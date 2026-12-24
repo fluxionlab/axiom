@@ -7,7 +7,7 @@ mechanism: concurrency-race
 module: async_computations
 lanes: facade-e2e, pg
 status: closed
-fix-commit: a66a0930
+fix-commit: 9ca346ab
 ```
 
 登记行 `OOS-52`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -31,7 +31,28 @@ fix-commit: a66a0930
 - 不该执行的不算一次失败，次数不加。
 - 每个目标仍是自己的事务。中间被取消时，已提交的留下，后面的不再执行。
 - 目标自己把宿主换到别的 fence，或删掉宿主，不算作废：进度里记下它留下的 fence，后一个目标照常执行。以前换一个执行者接着做就跳过，同一个执行者就不跳过。`on_due_patches` 以前两种都跳过，现在照常做（宿主已删的仍跳过）。
+- 上一条只在宿主因此不再到期、或不再符合 `match_exp` 时成立。宿主仍到期、仍符合的，换 fence 就是重新排上：这一行回到 `pending`，后面的步骤这一次不做，下一次从第一个目标做起。目标每次都这样换，后面的步骤就一直轮不到。
 - `Controller::rerun_post_commit` 以前只认交互名，现在也认事件源名。
+
+**第二次修复（`9ca346ab`）。** `a66a0930` 留下一处：各目标都已完成、剩下的步骤（事件源或补丁）在新版本的声明里去掉之后，没有哪一步去标 `fired`。报告说 `Fired`，行仍是 `leased`，租约每次到期都再领一次、再报一次，占 `limit` 的名额。现在在核对租约的同一条语句里标 `fired`，不再问宿主，因为已没有什么要对它做。另外，目标把触发器重新排上时 `drain_due_triggers` 以前没有任何结果，现在报 `Rescheduled`；重新排上又在同一个目标里作废的，报 `StaleFenceSkipped`。
+
+**每一条返回路径。** `execute_spec_trigger_with_dispatch` 返回时触发器行的状态：
+
+| 情形 | 报告 | 行的状态 |
+|---|---|---|
+| 租约已不在（被取消、被收回、已被别人重新排上） | 无 | 别人写的，不动 |
+| 宿主不在、换了 fence、不再到期或不再符合 `match_exp` | `StaleFenceSkipped` | `stale_fence_skipped` |
+| 交互调用了 `defer_scheduled_trigger`，或把到期时刻改到将来 | `Rescheduled` | `pending` |
+| 目标重新排上了触发器，后面还有步骤 | `Rescheduled`（以前没有结果） | `pending` |
+| 目标重新排上又作废，后面还有步骤 | `StaleFenceSkipped`（以前没有结果） | `cancelled` |
+| 最后一个目标派发完，没有补丁 | `Fired` | `fired`；这个目标又重新排上的是 `pending`，再作废的是 `cancelled` |
+| 目标都已完成，剩下的步骤不再声明 | `Fired` | `fired`（以前仍是 `leased`） |
+| 后面有补丁（`execute_spec_trigger_atomic`） | `Fired` 或 `StaleFenceSkipped`；租约已不在的没有 | 与报告相同；补丁自己重新排上的是 `pending` |
+| 某一步报错，由 `record_trigger_failure` 记下 | `FailedRetry`、`MovedToDeadLetter` 或 `StaleFenceSkipped`；宿主已不该执行的没有 | `pending`、`dead_letter`、`stale_fence_skipped`；没有结果的那种是 `cancelled` |
+| 最后一步提交之后，提交后的钩子报错（OOS-77） | 无 | `fired` |
+| 记失败时也报错（例如数据库断了） | 没有结果，`drain_due_triggers` 整个抛错 | 仍是 `leased`，同一批里还没执行的也是；租约到期后重新领 |
+
+返回了结果而行仍是 `leased` 的，修复之后没有了。只执行补丁的触发器、计算的计时器、外部过程超时都只有一个事务，读过每一条返回路径，状态都在那个事务里写定。
 
 **加锁次序。** 凡是两行都锁的事务，一律先宿主、后触发器：
 
@@ -45,7 +66,9 @@ fix-commit: a66a0930
 | `cancel_trigger` | 只锁一行触发器 | 不变 |
 | `reclaim_expired_leases`、`cleanup_terminal_triggers` | 锁多行触发器，次序不定 | PostgreSQL 上跳过别人锁着的行 |
 
-没有宿主的计时器（全局值的计算）没有宿主行可先锁，仍可能与写同一个全局值的事务互相等。PostgreSQL 会选一方报 `40P01`，按派发的重试次数重做。没有为它写测试。
+没有宿主的计时器（全局值的计算，或目标是实体、关系而没给 `host_id` 的）没有宿主行可先锁，仍可能与写同一行又重设这个计时器的事务互相等。PostgreSQL 会选一方报 `40P01`，按派发的重试次数重做。用探针在 PostgreSQL 上让两者相遇（关系存成外键与存成连接表各两次）：每次都中断执行者，写者成功，计时器停在写者设的新时刻，次数不加。没有为它写测试。
+
+存成外键的关系没有自己的行，按 id 查不到，所以也没有先锁。带 `host_id` 的计时器不会与写者互相等（同一个探针，没有语句被中断）：执行者锁住触发器行之后找不到宿主，标作废就结束，不再去锁别的行。但这也说明这种计时器从来不会执行；现在设的时候就拒绝，见[没有人存的计时器](2026-12-24-a-timer-or-a-task-that-nobody-keeps-is-dropped.md)。存成连接表的先锁连接那一行，同一个探针里也没有语句被中断。
 
 **次序的反例**（native）。在 `a66a0930` 上故意改成先锁触发器，三种触发方式都报 `deadlock detected`。`2afe5501` 上，`on_due_patches` 与计算的计时器也报；派发目标那一种不加锁，红在重复执行。`a66a0930` 里的这个测试只看执行者的结果，次序改反也通过：被中断的执行者随后发现租约已不在，什么都不报。`ceeee5cc` 起由事务连接记下每一条被中断的语句。
 
@@ -79,7 +102,15 @@ fix-commit: a66a0930
 | `the post-commit handlers of what a trigger dispatched can be run again` | red | green |
 | `a trigger whose targets write nothing is fired once and not after it was cancelled` | green | green |
 
-修复前就绿的三个：一个是正对照（该派发的照常留下事件、幂等记录与发件箱条目）；另两个守住原来就对的行为，即丢了租约的执行者不写失败、没有写的目标只到期一次。
+第二次修复（修复前 `0c309060`，修复后 `9ca346ab`，native 与 js），做法相同，14 个里 3 个红。
+
+| `src/timer_target_runs_once_test.mbt` 的测试 | `0c309060` | `9ca346ab` |
+|---|---|---|
+| `a firing whose remaining steps are no longer declared comes to its end`（去掉事件源，去掉补丁；结束之前租约被收回） | red | green |
+| `a firing that a target arms again is reported and begins anew` | red | green |
+| `a firing that a target arms again and then cancels is reported as skipped` | red | green |
+
+第一张表里修复前就绿的三个：一个是正对照（该派发的照常留下事件、幂等记录与发件箱条目）；另两个守住原来就对的行为，即丢了租约的执行者不写失败、没有写的目标只到期一次。
 
 | `src/timer_lock_order_test.mbt` 的测试（只在 PostgreSQL 上，不许重试，也不许有语句被数据库中断） | `2afe5501` | `a66a0930` |
 |---|---|---|

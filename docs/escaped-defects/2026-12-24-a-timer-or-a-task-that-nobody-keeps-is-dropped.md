@@ -7,7 +7,7 @@ mechanism: error-classification
 module: runtime, computations, async_computations
 lanes: facade-e2e, pg, contract
 status: closed
-fix-commit: 24557146
+fix-commit: 946629d2
 ```
 
 登记行 `OOS-51`、`OOS-66`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -17,6 +17,7 @@ fix-commit: 24557146
 - 症状：派发成功，结果却再也不会来：
   1. 控制器上没有挂 `ScheduledTriggerEngine` 时，`schedule_timer` 不存也不报错。`RealTime` 到期的重算从此不发生。
   2. 异步引擎没有这个目标的定义，或根本没有挂引擎时，计算交回 `AsyncScheduled` 或计划 `Async`，没有任务，目标列留空。
+  3. 目标是关系、关系存成外键时，带 `host_id` 的计时器存下了，到期却一律报「宿主不在」跳过。这种关系没有自己的行；`create_owned_relation` 交回的是外键所在的那一行，应用很容易拿它的 id 来用。
 - 证据：`setup` 与派发都成功，`_ScheduledTrigger_` 与任务表里没有行（两库、native 与 js）。
 - 层：runtime。
 - 根因：两种请求都是逐个告诉已登记的钩子，没有一个钩子存下它时，运行时无从知道，当作成功。
@@ -32,6 +33,7 @@ fix-commit: 24557146
 - 计算说明自己要什么：`ComputationHandle::needs_keeper`。`setup` 最先核对，没有人存就报 `RuntimeError::KeeperMissing(computation~, work~)`，库还没有改动。
 - 内置登记处造的自定义计算，声明成异步而没有登记处理函数的，`setup` 报同一个错误（`24557146`）；第一次修复之后，要到第一次建行才报 `ComputationFailed`。登记了处理函数的不要求有人存：它可以当场算出值，真的交回异步输出时由派发拒绝。声明了 `async_config` 的 `Transform` 等内置计算没有引擎的定义时当场算，也不要求。
 - 只有运行时才知道的（自定义计算里的 `schedule_timer`，工厂交回的异步输出），派发时报同一个错误，整个事务回滚。取消计时器也一样。
+- 目标是存成外键的关系时，设计时器给了 `host_id` 就报 `RuntimeError::Unsupported`（`946629d2`），取消也一样。改用不带 `host_id` 的计时器，用 `name` 区分是哪一条连接。
 - 同一个目标有两个都说存任务，报 `DuplicateComputation`：否则结果会应用两次。
 - 迁移为审批做的模拟不存计时器，也不要求有人存；真正执行时要求。
 
@@ -66,3 +68,9 @@ fix-commit: 24557146
 |---|---|---|
 | `a declared asynchronous computation that nothing defines is refused by setup` | red | green |
 | `a declared asynchronous computation is the engine's with the built-in registry too` | green（正对照） | green |
+
+第三次修复（修复前 `0c309060`，修复后 `946629d2`，native 与 js），做法相同。
+
+| `src/computation_timer_test.mbt` 的测试 | `0c309060` | `946629d2` |
+|---|---|---|
+| `a timer for a link that is stored as a foreign key is refused when it is set` | red | green |
