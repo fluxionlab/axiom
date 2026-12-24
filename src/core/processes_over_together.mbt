@@ -8,7 +8,8 @@
 ///
 /// Refused where the declarations show a row that starts both; `trigger_interaction_names` do not
 /// keep them apart, as entering the state starts a process whatever the interaction. Accepted is what
-/// they do not show: a condition over a relation, or a state that a handler answers. So is a process
+/// they do not show: a condition over a relation or on a column that a constraint of the host speaks
+/// of, or a state that a handler answers. So is a process
 /// that moves the state only when it fails, expires or is cancelled: as long as all goes well both
 /// are done.
 fn validate_processes_of_one_state(
@@ -41,10 +42,10 @@ fn validate_processes_of_one_state(
           continue
         }
         let column_of = name => {
-          match column_declarations(record, name, idx) {
-            [declared, ..] => Some(declared)
-            [] if name == "id" => Some(Property::id("id", nullable=false))
-            _ => None
+          if name == column {
+            column_declarations(record, name, idx).get(0)
+          } else {
+            column_with_free_values(schema, record, name, idx)
           }
         }
         let started = mover.starts_when(schema, record)
@@ -60,6 +61,33 @@ fn validate_processes_of_one_state(
         }
       }
     }
+  }
+}
+
+///|
+/// The column of the record, unless a `CheckConstraint` speaks of it: which values it may have is
+/// then not looked into. The state itself is not asked for here, as a process starts from it.
+fn column_with_free_values(
+  schema : Schema,
+  record : String,
+  name : String,
+  idx : SchemaIndex,
+) -> Property? {
+  guard schema.find_entity(record) is Some(host) else { return None }
+  if host.check_constraints
+    .iter()
+    .any(check => check.expr.referenced_columns().contains(name)) {
+    return None
+  }
+  match column_declarations(record, name, idx) {
+    [declared, ..] => {
+      let required = host.non_null_constraints
+        .iter()
+        .any(it => it.property == name)
+      Some({ ..declared, nullable: declared.nullable && !required, })
+    }
+    [] if name == "id" => Some(Property::id("id", nullable=false))
+    _ => None
   }
 }
 
