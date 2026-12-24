@@ -2710,127 +2710,41 @@ priv struct ConditionEvalFailure {
 }
 
 ///|
+/// What a function of the application has raised, told as it is: an error of the driver, of the
+/// storage or of the kernel says what went wrong, and is neither a refusal nor a failure of that
+/// function. `otherwise` gives the error for any other, by its text.
+pub fn handler_error(
+  _cap : @kernel.Cap,
+  err : Error,
+  otherwise : (String) -> RuntimeError,
+) -> RuntimeError {
+  if err is RuntimeError::ActionFailed(interaction~, message~) {
+    return ActionFailed(interaction~, message~)
+  }
+  match lift_runtime_error("", err) {
+    // The error is none of these, or it would be told as what it is.
+    ActionFailed(message~, ..) => otherwise(message)
+    known => known
+  }
+}
+
+///|
+/// An error of the application itself refuses: that the condition holds has not been found.
 fn lift_condition_handler_error(
   interaction_name : String,
   cond : @core.Condition,
   err : Error,
 ) -> RuntimeError {
-  match err {
-    RuntimeError::AdmissionDenied(
-      interaction~,
-      condition~,
+  handler_error(@kernel.Cap::mint(), err, reason => {
+    AdmissionDenied(
+      interaction=interaction_name,
+      condition=cond.name,
       reason~,
-      code~,
-      status_hint~,
-      params~,
-    ) =>
-      RuntimeError::AdmissionDenied(
-        interaction~,
-        condition~,
-        reason~,
-        code~,
-        status_hint~,
-        params~,
-      )
-    RuntimeError::ActionRejected(
-      interaction~,
-      code~,
-      message~,
-      status_hint~,
-      retryable~,
-      params~,
-    ) =>
-      RuntimeError::ActionRejected(
-        interaction~,
-        code~,
-        message~,
-        status_hint~,
-        retryable~,
-        params~,
-      )
-    RuntimeError::Driver(d) => RuntimeError::Driver(d)
-    RuntimeError::Storage(s) => RuntimeError::Storage(s)
-    RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
-      RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
-    RuntimeError::RetryableWriteConflict(reason~) =>
-      RuntimeError::RetryableWriteConflict(reason~)
-    RuntimeError::RequireSerializableRetry(reason~) =>
-      RuntimeError::RequireSerializableRetry(reason~)
-    RuntimeError::Idempotency(
-      code~,
-      scope_namespace~,
-      idempotency_key~,
-      interaction~,
-      message~,
-    ) =>
-      RuntimeError::Idempotency(
-        code~,
-        scope_namespace~,
-        idempotency_key~,
-        interaction~,
-        message~,
-      )
-    RuntimeError::NestedDispatch(
-      outer_interaction~,
-      nested_interaction~,
-      message~,
-    ) =>
-      RuntimeError::NestedDispatch(
-        outer_interaction~,
-        nested_interaction~,
-        message~,
-      )
-    RuntimeError::BusinessTransactionBoundary(
-      code~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::BusinessTransactionBoundary(
-        code~,
-        business_transaction_name~,
-        message~,
-      )
-    RuntimeError::InsufficientIsolation(
-      interaction~,
-      required~,
-      actual~,
-      business_transaction_name~,
-    ) =>
-      RuntimeError::InsufficientIsolation(
-        interaction~,
-        required~,
-        actual~,
-        business_transaction_name~,
-      )
-    RuntimeError::PostCommitRerun(
-      code~,
-      record_name~,
-      record_id~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::PostCommitRerun(
-        code~,
-        record_name~,
-        record_id~,
-        business_transaction_name~,
-        message~,
-      )
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      RuntimeError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
-    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
-    other =>
-      RuntimeError::AdmissionDenied(
-        interaction=interaction_name,
-        condition=cond.name,
-        reason=other.to_string(),
-        code=cond.violation_code,
-        status_hint=cond.status_hint,
-        params=None,
-      )
-  }
+      code=cond.violation_code,
+      status_hint=cond.status_hint,
+      params=None,
+    )
+  })
 }
 
 ///|

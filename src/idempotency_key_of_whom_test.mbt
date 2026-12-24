@@ -670,6 +670,11 @@ async fn ikw_refusing(
         raise @runtime.RuntimeError::Driver(
           QueryFailed(sqlstate=None, message="closed"),
         )
+      Text("bare driver") =>
+        raise @driver.DriverError::QueryFailed(sqlstate=None, message="closed")
+      Text("bare invalid") =>
+        raise @storage.StorageError::InvalidQuery("closed")
+      Text("unsupported") => raise @runtime.RuntimeError::Unsupported("closed")
       Text("failed") => fail("closed")
       _ => false
     }
@@ -727,6 +732,7 @@ async fn ikw_closed_twice(
       ConcurrencyConflict(..) => "ConcurrencyConflict"
       Storage(InvalidQuery(_)) => "Storage"
       Driver(QueryFailed(..)) => "Driver"
+      Unsupported(_) => "Unsupported"
       err => @debug.to_string(err)
     }
   }
@@ -787,6 +793,9 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
           ("driver", "Driver"),
           ("invalid", "Storage"),
           ("conflict", "ConcurrencyConflict"),
+          ("bare driver", "Driver"),
+          ("bare invalid", "Storage"),
+          ("unsupported", "Unsupported"),
         ] {
         let (order, word) = failure
         assert_eq(

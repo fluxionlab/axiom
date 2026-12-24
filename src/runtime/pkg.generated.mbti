@@ -32,6 +32,8 @@ pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @st
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 
+pub fn handler_error(@kernel.Cap, Error, (String) -> RuntimeError) -> RuntimeError
+
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
 pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
