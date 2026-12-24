@@ -218,11 +218,14 @@ async fn scr_async(
   db : &@driver.DatabaseDriver,
   target : @core.BindingTarget,
   log : Array[String],
+  data_deps~ : Array[@core.DataDepSpec] = [],
+  sources~ : Array[String] = ["Host", "Src"],
 ) -> (@runtime.Controller, @async_computations.AsyncComputationEngine) raise Error {
   let schema = scr_schema(
     target,
     @core.CustomComputationSpec::new(
       name="made",
+      data_deps~,
       async_config=Some(@core.AsyncConfig::new()),
     ),
   )
@@ -236,7 +239,7 @@ async fn scr_async(
     @async_computations.AsyncComputationDef::new(
       "made",
       scr_async_target(target),
-      data_dep_sources=["Host", "Src"],
+      data_dep_sources=sources,
       watched_properties=Map([("Host", ["text"])]),
       compute=(_ctx, host) => {
         log.push(host.unwrap_or("-"))
@@ -269,6 +272,24 @@ async test "an asynchronous computation of several columns follows its host and 
     async fn(db, target) {
       let log = []
       let (ctrl, _) = scr_async(db, target, log)
+      scr_story(ctrl, log)
+    },
+  )
+}
+
+///|
+async test "an asynchronous computation that names no sources follows those its binding declares" {
+  scr_same_story(
+    "scr_async_declared",
+    [
+      "hosts made: h1 h2", "text changed: h1", "other changed: ", "source made: h1 h2",
+    ],
+    async fn(db, target) {
+      let log = []
+      let (ctrl, _) = scr_async(db, target, log, sources=[], data_deps=[
+        scr_dep_on_src(),
+        @core.DataDepSpec::new("text", PropertyDep(property_path="text")),
+      ])
       scr_story(ctrl, log)
     },
   )
