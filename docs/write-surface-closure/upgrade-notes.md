@@ -720,6 +720,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `after_dispatch` 交回的上下文：`DispatchResult.after_dispatch_context`、提交后处理函数收到的、`_DispatchIdempotency_.context_json`；提交后处理函数交回的值；`reject` 的 `params` | 对象里的去掉，文本里的留着 | 都去掉 |
 | `_DispatchIdempotency_.result_json` | 第 8 层以下的留着 | 都去掉 |
 | `_Outbox_`、`_ScheduledTrigger_` 的 `payload_json`，外部过程收到的 `input` | 同第一行 | 都去掉 |
+| 幂等键本身是 JSON 文本的：`_DispatchIdempotency_.idempotency_key`，以及错误里的键 | 原样 | 去掉后接 ` sha256:` 与整个键的 SHA-256。这样的键，升级之前存下的不再认得，同一个请求会重新执行一次 |
 | `_InteractionEvent_.payload_json` 与遥测里的载荷 | 只去掉与机密列同名的项，项内部的留着 | 项内部的也去掉。从事件行算东西、又要用这样一个键的，把键改名 |
 
 机密值作键名的，键名也写成 `[REDACTED]`；因此同名的，后面加编号。没有要去掉的文本一字不改。动作收到的载荷、应用自己的列不受影响。已经存下的旧行不改：`_DispatchIdempotency_` 的旧行可以按 `created_at` 删去，删了之后同一个键会重新执行。
