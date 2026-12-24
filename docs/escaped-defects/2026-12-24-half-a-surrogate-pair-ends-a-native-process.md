@@ -76,10 +76,11 @@ fix-commit: d4534b5796a2994b30a8c35862e1d185db8c9316
 | 大对象存储：列、请求内容 | covered |
 | 库里记失败原因的列：发件箱与定时触发器的 `last_error`、迁移的 `error_message`（全部三处） | covered |
 | 后台进程的 `outbox_errors` | covered |
-| 各公开入口的错误 | covered：38 种 |
+| 各公开入口的错误 | 这次覆盖 38 种，复查又找出 17 处，见 `2026-12-24-json-with-half-a-surrogate-pair-ends-the-process.md` |
 | 后台引擎的事务里抛出的错误 | covered：统一在 `run_in_retryable_framework_transaction` 的出口处理 |
 | `core/sha256.mbt` | 不适用：自己编码，不中止，不同的文本仍得不同的摘要 |
 | `println` 与 `Debug` | 不适用：native 实测不中止 |
+| `Json::stringify` | 这次漏掉：只试了末尾的前半个字符，得出「不中止」。见 `2026-12-24-json-with-half-a-surrogate-pair-ends-the-process.md` |
 | schema 里的名字 | 建表时由驱动拒绝。编译 schema 的错误可能原样引用这样的名字，它由开发者写在代码里，没有处理 |
 
 `src` 里除驱动外没有别处调用 `@utf8.encode`。
@@ -109,4 +110,4 @@ PostgreSQL 上还要找 NUL，那是上一个修复就有的：native 合计 100
 | 半个代理项，SQLite | native 进程退出；js 存成另一个 `id` | 拒绝 |
 | 半个代理项，PostgreSQL | 同上 | 拒绝 |
 
-写入一侧没有剩下的。以前在 js 上已经换成 `U+FFFD` 的数据，与本来就是 `U+FFFD` 的分不开，不能自动找回。
+写入一侧，这次修复时还剩一处：要先写成 JSON 的值，由 `2026-12-24-json-with-half-a-surrogate-pair-ends-the-process.md` 关闭。以前在 js 上已经换成 `U+FFFD` 的数据，与本来就是 `U+FFFD` 的分不开，不能自动找回。
