@@ -64,6 +64,35 @@ fn check_commit_answer(
 }
 
 ///|
+/// Refuses a statement that has a NUL in its text or in a text parameter, before anything of it
+/// is sent. PostgreSQL text holds none: `libpq` takes what follows a NUL as not there, so that
+/// the statement would run with another value than it was given. The value is not repeated here.
+fn refuse_nul(sql : String, params : Array[SqlValue]) -> Unit raise DriverError {
+  let refuse = fn(what : String) -> Unit raise DriverError {
+    raise DriverError::QueryFailed(
+      sqlstate=Some("22021"),
+      message=what + " has a NUL, which PostgreSQL text cannot hold",
+    )
+  }
+  if sql.contains("\u{0}") {
+    refuse("the statement")
+  }
+  for i, param in params {
+    if param is Text(text) && text.contains("\u{0}") {
+      refuse("parameter " + (i + 1).to_string())
+    }
+  }
+}
+
+///|
+/// `refuse_nul` for the address of a server: one cut short names another database.
+fn refuse_nul_in_url(url : String) -> Unit raise DriverError {
+  if url.contains("\u{0}") {
+    raise DriverError::ConnectionFailed("the PostgreSQL URL has a NUL")
+  }
+}
+
+///|
 fn isolation_begin_sql(isolation : IsolationLevel) -> String {
   match isolation {
     IsolationLevel::ReadCommitted => "BEGIN ISOLATION LEVEL READ COMMITTED"

@@ -416,6 +416,26 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **结束之前要等完自己启动的操作。** 动作返回时还有它启动的读写在运行，派发失败并回滚；在业务事务里，整个事务不能提交，`Continue` 之下也一样。保存点的回调结束时还有派发或保存点在运行，报 `Aborted`。
 - **取消派发**（例如 `@async.with_timeout`）会回滚这次派发。PostgreSQL 的 native 上，若正等着语句的回答，会失去连接，整个事务不能提交。js 上这种等待不能取消，派发可能照常完成并返回结果。
 - `ActionWriteContext::schedule_erase_subject` 现在 `raise RuntimeError`：动作结束之后再登记会报错，以前可能悄悄丢掉。
+- **PostgreSQL 上，文本里有 NUL 的一律拒绝**，不论是列值、条件、`id` 还是键：报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，什么都没有发出，事务仍然可用。以前 `native` 在 NUL 处截断，不报错，写到或读到的是另一个值。SQLite 能存 NUL，照旧。
+- **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
+
+### 3.1 动作里的原子写
+
+`ActionWriteContext::atomic_increment` 与 `atomic_compare_and_set` 现在与 `update_fact` 是同一种写，方法的签名不变。
+
+- **声明拥有的目标被拒绝。** 列归计算、状态机、外部过程或定时触发器写的，全局键是某个计算的目标或以 `__axiom_` 开头的，报 `DerivedFieldWriteForbidden`，规则与 `update_fact` 相同。以前会写进去，把计算出的值改错。外部过程共同拥有的列，在 `Protected` 交互里也不能用原子写，改用条件里写明围栏或版本的 `update_fact`；用比较设置写版本列本身，可以。
+- **合并实体的行，用输入实体的名字写。** `In1`、`In2` 合并成 `Both` 时，`AtomicTarget::RecordField` 的 `entity` 写 `In1`。以前只认 `Both`，现在 `Both` 被拒绝，与 `update_fact` 相同。行其实属于别的输入时，增量报 `RecordNotFound`，比较设置返回 `false`。
+- **每次成功的原子写，各有一条变更事件**，读取那一列或那个全局键的计算随之更新，派发结果的 `mutations` 里也有。比较设置返回 `false` 的没有。以前没有事件，只在后面又用 `update_fact` 改同一行时，并进那一条事件里。为了补上这次更新而多写的一次 `update_fact`，可以去掉。
+- **值没有变的写，列与全局键不同。** 列增量 0，或设成原来的值，仍有一条事件，`changed_keys` 为空，与 `update_fact` 相同；全局键没有事件。
+- **后面没有 `update_fact` 的原子写，现在也进发件箱、重排定时触发器、运行 `RecordMutationSideEffect`。** 以前这三样都不会发生。
+- **`ExternalBlobRef` 的列，比较设置现在会把长文本存到库外**，列里留下引用，与 `update_fact` 相同。再用原文去比较，得到 `false`；要用读回来的引用。
+- **全局键的增量看键里原来是什么。** 浮点数加整数，得浮点数；以前丢掉原值，4.5 加 4 得 4。存的是十进制数、文本、布尔值或字节的，报 `InvalidRecord`，以前会覆盖。自定义计算的 `atomic_increment_internal_state` 也一样。
+- **错误的类别变了几处。** SQLite 上十进制列的增量超出精度，现在报错，以前写进去。对不是数的列做增量，由 `InvalidRecord` 变为 `InvalidQuery`。用过滤视图的名字写，由 `UnknownEntity` 变为 `DerivedFieldWriteForbidden`。
+
+因为不再合并，「先原子写、再用 `update_fact` 改同一行」的动作有两处变化：
+
+- **发件箱按每次写各发一条**，以前合成一条。消费方要能接受多出的消息；中间那条带的是只改了一半的行。带 `match_exp` 的，按每一条各自的行判断。
+- **要求两列在同一次变更里都变的条件，不再命中**，例如状态机的 `trigger_match` 同时比较两列的 `old_record` 与 `record`。要它命中，把两处改动放进同一次 `update_fact`：先用 `find_one` 加锁读出这一行，算好新值，一次写入。`trigger_keys` 是列出的列有一个变就算，不受影响，但两次写都改到所列的列时会触发两次。
 
 ## 4. 接住写失败的代码
 
@@ -537,7 +557,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 ## 10. 新增、可以不管的
 
 - 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
-- 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。
+- 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
+- 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
 
@@ -561,7 +582,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 其它限度：
 
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
-- `ActionWriteContext::atomic_increment` 与 `atomic_compare_and_set` 能改写由声明拥有的列与全局键，而且不引起下游计算。只用在没有声明管、也没有计算依赖的列上，否则用 `update_fact`（OOS-08、OOS-10）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。

@@ -465,8 +465,7 @@ priv struct ScheduledSubjectErasure {
 
 ///|
 /// Guarded transactional write context passed to interaction action handlers.
-/// Enforces `DerivedFieldGuard` on every fact and relation mutation except `atomic_increment`
-/// and `atomic_compare_and_set`.
+/// Enforces `DerivedFieldGuard` on every mutation, and records the events of each.
 /// Lent to the action: once the action has returned, failed or been cancelled, every method that
 /// reads, writes or leaves something to be done raises
 /// `Driver(DriverError::TransactionCapability(_))`. If a task the action started is still inside
@@ -484,7 +483,6 @@ pub struct ActionWriteContext {
   priv interaction_visibility : @core.InteractionVisibility
   priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]
-  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
   priv scheduled_erasures : Array[ScheduledSubjectErasure]
   priv deferred_trigger_due_at_ms : Array[Int64]
@@ -512,10 +510,9 @@ async fn[T] ActionWriteContext::read(
 
 ///|
 /// Every write of this context: `statements` puts its events into the array it is given. Where it
-/// takes effect, `settle` does what is to be done with them before they are recorded.
+/// takes effect, they are recorded.
 async fn[T] ActionWriteContext::write(
   self : ActionWriteContext,
-  settle~ : (T, Array[@storage.RecordMutationEvent]) -> Unit = (_, _) => (),
   statements : async (
     &@driver.TransactionConn,
     Array[@storage.RecordMutationEvent],
@@ -523,10 +520,7 @@ async fn[T] ActionWriteContext::write(
 ) -> T raise RuntimeError {
   self.tx.write(
     Some(self.loan),
-    record=(result, written) => {
-      settle(result, written)
-      self.events.append(written)
-    },
+    record=(_, written) => self.events.append(written),
     undone=written => {
       // The error may show what the statements have met.
       collect_secret_values_from_events(
@@ -634,35 +628,19 @@ pub async fn ActionWriteContext::update_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  let settle = (_, written) => {
-    merge_tx_baseline_snapshots_into_events(
-      self.storage,
-      self.tx_baseline_snapshots,
-      written,
-      0,
-    )
-  }
-  self.write(settle~, async fn(tx, written) raise RuntimeError {
+  self.write(async fn(tx, written) raise RuntimeError {
     self.derived_guard.check_action_update(
       entity_name,
       match_exp,
       patch,
       self.interaction_visibility,
     )
-    let policy = if has_tx_baseline_for_entity(
-        self.storage,
-        self.tx_baseline_snapshots,
-        entity_name,
-      ) {
-      @storage.UpdateOldRecordPolicy::FullSnapshot
-    } else {
-      resolve_runtime_update_policy(
-        self.storage,
-        self.hooks,
-        Some(self.full_old_record_entities),
-        entity_name,
-      )
-    }
+    let policy = resolve_runtime_update_policy(
+      self.storage,
+      self.hooks,
+      Some(self.full_old_record_entities),
+      entity_name,
+    )
     self.storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -684,15 +662,7 @@ pub async fn ActionWriteContext::delete_fact(
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
   let match_exp = detached_match(match_exp)
-  let settle = (_, written) => {
-    clear_tx_baselines_for_deleted_events(
-      self.storage,
-      self.tx_baseline_snapshots,
-      written,
-      0,
-    )
-  }
-  self.write(settle~, async fn(tx, written) raise RuntimeError {
+  self.write(async fn(tx, written) raise RuntimeError {
     self.derived_guard.check_delete(entity_name)
     self.storage.delete_in_tx(
       @kernel.Cap::mint(),
@@ -999,50 +969,92 @@ pub async fn ActionWriteContext::hydrate_lookups(
 }
 
 ///|
-/// Atomically increments a record field or `_RealDictionary_` key inside the active dispatch transaction.
+/// Of what an atomic write to `target` is given or finds, `values` are secret
+/// where the column is: they are kept out of what the dispatch tells.
+fn ActionWriteContext::note_atomic_secrets(
+  self : ActionWriteContext,
+  target : @storage.AtomicTarget,
+  values : Array[@driver.SqlValue],
+) -> Unit {
+  guard target is RecordField(entity~, property~, ..) else { return }
+  for value in values {
+    for
+      sv in collect_secret_values_from_fields(
+        self.storage.schema.plan(),
+        self.storage.table_map(@kernel.Cap::mint()),
+        entity,
+        Map([(property, value)]),
+      ) {
+      self.touched_secret_values.push(sv)
+    }
+  }
+}
+
+///|
+/// How much of the row before the write the events of an atomic write carry, as
+/// for `update_fact`.
+fn ActionWriteContext::atomic_policy(
+  self : ActionWriteContext,
+  target : @storage.AtomicTarget,
+) -> @storage.UpdateOldRecordPolicy {
+  match target {
+    RecordField(entity~, ..) =>
+      resolve_runtime_update_policy(
+        self.storage,
+        self.hooks,
+        Some(self.full_old_record_entities),
+        entity,
+      )
+    GlobalKey(_) => FullSnapshot
+  }
+}
+
+///|
+/// Adds `delta` to a record field or `_RealDictionary_` key inside the active dispatch transaction
+/// and gives the sum; a null, and a key that is not there, count as zero. The database adds, so
+/// increments of transactions that run at the same time are all counted.
 ///
-/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
-/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
-/// the event of that update covers this change too.
+/// A key holds a value of any type. An integer added to a float gives a float, as in a float
+/// column; a key that holds neither, a decimal included, is refused and keeps what it holds.
+///
+/// It is a write as `update_fact` is one. A target that a declaration owns is refused, as is a
+/// name `update_fact` does not take; the change has its own events, and the computations that read
+/// the target follow it. The row must be there.
 pub async fn ActionWriteContext::atomic_increment(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
-  let settle = (done : (_, _), _) => {
-    record_tx_baseline_after_atomic(
-      self.storage,
-      self.tx_baseline_snapshots,
+  self.note_atomic_secrets(target, [delta])
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_atomic(
       target,
-      done.1,
+      None,
+      self.interaction_visibility,
     )
-  }
-  self.write(settle~, async fn(tx, _) raise RuntimeError {
-    let pre_read = pre_read_tx_baseline_if_needed(
-      self.storage,
-      tx,
-      self.tx_baseline_snapshots,
-      target,
-      self.supports_for_update,
-    )
-    let next_val = self.storage.atomic_increment_in_tx(
+    self.storage.atomic_increment_in_tx(
       @kernel.Cap::mint(),
       tx,
       target,
       delta,
+      written,
+      old_record_policy=self.atomic_policy(target),
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    (next_val, pre_read)
-  }).0
+  })
 }
 
 ///|
-/// Atomically compares and sets a record field or `_RealDictionary_` key inside the active dispatch transaction.
+/// Gives a record field or `_RealDictionary_` key the value `next` inside the active dispatch
+/// transaction, if it has `expected` now, and says whether it did. A null, and a key that is not
+/// there, count as `default_value`. Of transactions that run at the same time and expect the same
+/// value, one sets.
 ///
-/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
-/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
-/// the event of that update covers this change too.
+/// It is a write as `update_fact` is one. A target that a declaration owns is refused, as is a
+/// name `update_fact` does not take; where it sets, the change has its own events, and the
+/// computations that read the target follow it. Where it does not, nothing has changed: there is
+/// no event.
 pub async fn ActionWriteContext::atomic_compare_and_set(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -1050,37 +1062,31 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
   next : @driver.SqlValue,
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise RuntimeError {
-  let settle = (done : (_, _), _) => {
-    if done.0 {
-      record_tx_baseline_after_atomic(
-        self.storage,
-        self.tx_baseline_snapshots,
-        target,
-        done.1,
-      )
-    }
-  }
-  self.write(settle~, async fn(tx, _) raise RuntimeError {
-    let pre_read = pre_read_tx_baseline_if_needed(
-      self.storage,
-      tx,
-      self.tx_baseline_snapshots,
+  self.note_atomic_secrets(target, [
+    expected,
+    next,
+    default_value.unwrap_or(Null),
+  ])
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_atomic(
       target,
-      self.supports_for_update,
+      Some(expected),
+      self.interaction_visibility,
     )
-    let ok = self.storage.atomic_compare_and_set_in_tx(
+    self.storage.atomic_compare_and_set_in_tx(
       @kernel.Cap::mint(),
       tx,
       target,
       expected,
       next,
+      written,
       default_value~,
       supports_for_update=Some(self.supports_for_update),
+      old_record_policy=self.atomic_policy(target),
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    (ok, pre_read)
-  }).0
+  })
 }
 
 ///|
@@ -3676,7 +3682,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           interaction_visibility: interaction.visibility,
           hooks: self.hooks,
           full_old_record_entities: dyn_full,
-          tx_baseline_snapshots: Map([]),
           touched_secret_values: secret_values,
           scheduled_erasures,
           deferred_trigger_due_at_ms,

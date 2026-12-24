@@ -287,7 +287,8 @@ fn decimal_error_message(err : @core.DecimalError) -> String {
 
 ///|
 /// Rescales an exact `DecimalValue` to the target column's declared `(precision, scale)`
-/// and wraps it in `SqlValue::Decimal`.
+/// and wraps it in `SqlValue::Decimal`. An error does not show the value, which is computed from
+/// what the database holds and may tell a secret.
 fn encode_decimal_output(
   handle_id : String,
   v : @core.DecimalValue,
@@ -305,9 +306,7 @@ fn encode_decimal_output(
   if !rescaled.fits_precision(precision, scale) {
     raise @runtime.RuntimeError::ComputationFailed(
       computation=handle_id,
-      message="decimal output '" +
-        rescaled.to_string() +
-        "' overflows Decimal(" +
+      message="decimal output overflows Decimal(" +
         precision.to_string() +
         ", " +
         scale.to_string() +

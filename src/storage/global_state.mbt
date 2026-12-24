@@ -388,8 +388,7 @@ pub async fn ERStorage::get_global_value(
 ///|
 /// Gives the dictionary entry `key` the value `value` inside the transaction
 /// and returns the event of the change; when that is its value already, writes
-/// nothing and returns `None`. The one place that says what a change of a
-/// global value is, so every writer of one propagates alike.
+/// nothing and returns `None`.
 pub async fn ERStorage::change_global_value_in_tx(
   self : ERStorage,
   cap : @kernel.Cap,
@@ -402,6 +401,21 @@ pub async fn ERStorage::change_global_value_in_tx(
     return None
   }
   self.set_global_value_in_tx(cap, tx, key, value)
+  global_change_event(key, old_value, value)
+}
+
+///|
+/// The event of the dictionary entry `key` going from `old_value`, `None` where
+/// it was not there, to `value`; `None` when that is no change. The one place that
+/// says what a change of a global value is, so every writer of one propagates alike.
+fn global_change_event(
+  key : String,
+  old_value : @driver.SqlValue?,
+  value : @driver.SqlValue,
+) -> RecordMutationEvent? {
+  if old_value == Some(value) {
+    return None
+  }
   let entry = fn(v : @driver.SqlValue) {
     Record::new(
       fields=Map([("key", @driver.SqlValue::Text(key)), ("value", v)]),

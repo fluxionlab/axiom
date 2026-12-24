@@ -5,12 +5,14 @@ issue: #23
 tier: full
 mechanism: admission-policy
 module: runtime
-lanes: facade-e2e
-status: open
-fix-commit: none
+lanes: facade-e2e, pg
+status: closed
+fix-commit: babd6449f838ede619c2624b7ac4b467f70b81cf
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-1「`atomic_increment` / `atomic_compare_and_set` 不过 `DerivedFieldGuard`」中持有者为 `ActionWriteContext` 的 4 格：{`ActionWriteContext`} × {`atomic_increment`、`atomic_compare_and_set`} × {`AtomicTarget::RecordField` 指向声明拥有的列、`AtomicTarget::GlobalKey` 指向声明拥有的全局键}，SQLite。4 格都在基线上复现。
+
+**已修复（2026-12-24）**，见文末「修复」。下面「处置」与「逐格结论」是修复之前写的，保留当时的原文。
 
 同一候选中持有者为 `Controller` 与 `BusinessTransactionScope` 的 8 格见 `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`。那 8 格所在的写面由该任务删除；本条的写面不删除，所以分开登记。
 
@@ -77,13 +79,56 @@ fix-commit: none
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的是「原子写的目标由声明拥有」这一维度。
 - 要补的覆盖（层、推导方法、目标文件）：修复时，把本条探针作为回归测试放入根包（facade-e2e），覆盖两种操作 × 两种目标。修复归写入模型内核改造第 2 项。
-- 类别普查（修复后；A / B）：待修复时做。需核对 `ActionWriteContext` 全部写方法与守卫的对应关系，以及全局键归属在守卫中的表达。
-- red-first 证明（修复后；命令与结果）：待修复时做。本条探针在基线上为 `red [test-failure]`（见上），修复后应为 `green`。
+- 类别普查（修复后）：见「修复」。
+- red-first 证明（修复后；命令与结果）：见「修复」。
 - 最小 schema 复现（下游报告时必填）：不适用。复现用的是本仓库的最小 schema：一个实体、一个定时触发器、两个全局值、三个交互。
 - 依赖缺陷（仅 C2）：不适用。
 
 ## 未探测的观察量
 
-- 本条只用了两种「声明拥有」：定时触发器补丁写的列，以及 `Count` 声明的全局键。状态机拥有的列、派生实体上的列、外部过程拥有的列没有探测。
-- `Protected` 交互下守卫对外部过程共同拥有列的放行与原子写的关系，也没有探测。
-- 原子写是否发变更事件属于候选 H-2，由该任务 M-01 第 3 步探测。
+登记时没有探测的几种归属，修复时都核对并写进了测试，见「修复」。原子写是否发变更事件见 `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`。
+
+## 修复
+
+**规则。** `ActionWriteContext::atomic_increment` 与 `atomic_compare_and_set` 在读行、加锁之前问 `DerivedFieldGuard::check_action_atomic`：
+
+- 记录字段：就是 `update_fact` 的规则 `check_action_update`，不另写一份。条件是「`id` 等于这一行」；比较设置再加上「该列等于 `expected`」。
+- 全局键：有计算以它为目标的，拒绝；键以 `__axiom_` 开头的，也拒绝，内核把计算的状态、外部过程的结清记录存在这些键下。归属取自 `schema.resolved_bindings()` 里目标为 `Global` 的绑定，写在 `RealDictionary` 上的计算编译时已经化成这种绑定。报 `DerivedFieldWriteForbidden(entity="_RealDictionary_", field=键名)`。
+
+**键带 NUL 的旁路。** 守卫比的是完整的键，而 native 的 PostgreSQL 驱动曾在 NUL 处截断，`inline_key\u{0}x` 因此写到 `inline_key` 上。已在 `6c7b327e` 修复，见 `2026-12-24-text-with-a-nul-is-cut-short-on-postgres.md`。
+
+**一处随之改变的行为。** 合并实体的行，原子写以前只认合并实体的名字，而 `update_fact` 恰好拒绝这个名字、只认输入实体的名字。现在两者相同：用输入实体的名字；用合并实体的名字被拒；行不属于所写的输入时，增量报 `RecordNotFound`，比较设置返回 `false`；列不属于该输入时报 `UnknownProperty`。
+
+**测试**：`src/action_atomic_write_owned_target_test.mbt`，5 个，每个都在 SQLite 与 PostgreSQL 上跑。每一格同时跑 `update_fact` 作对照，并核对行没有变。
+
+| 声明拥有的是什么 | 交互 | 结果 |
+|---|---|---|
+| 列上的计算：写在属性上的、`Property` 绑定、`Properties` 绑定、`Lookup`、`ScopedSequence` | `Public`、`Protected` | 拒绝 |
+| 状态机的状态列、版本列、`owned_properties` | 同上 | 拒绝 |
+| 外部过程的围栏列、补丁写的列 | 同上 | 拒绝 |
+| 定时触发器补丁写的列 | 同上 | 拒绝 |
+| 由计算产出的关系的外键列 | 同上 | 拒绝 |
+| 派生实体的列；合并实体的派生列（按输入实体的名字）；合并实体自己的名字 | 同上 | 拒绝 |
+| 外部过程共同拥有的列 | `Public` | 拒绝 |
+| 同上 | `Protected` | `update_fact` 要在条件里写明围栏或版本才放行。原子写的条件里只有行和这一列，所以拒绝；唯一的例外是这一列自己就是版本列，比较设置等于写明了版本，放行 |
+| 全局键：写在字典上的计算、`Global` 绑定、`__axiom_` 开头的键 | `Public` | 拒绝，库里的字典逐行不变 |
+| 没有声明的列、合并输入的列、全局键 | `Public` | 照常写入 |
+
+**red-first 证明**：测试先提交（`da19d245`），再修复。
+
+- `bash scripts/escape-proof.sh --target native|js src 79a9b9ce "*atomic write*"` → 两个目标都是 `Total tests: 14, passed: 1, failed: 13`，`ESCAPE-PROOF: red [test-failure]`。通过的一个是「比较设置没有写成时没有事件」，它守的行为修复之前就对。
+- 同一命令在 `53b703d5`（两条都修复之后）上 → 两个目标都是 `Total tests: 14, passed: 14, failed: 0`，`ESCAPE-PROOF: green`。
+
+**类别普查。** 登记处是 `src/runtime/pkg.generated.mbti` 里 `ActionWriteContext` 的全部写方法。
+
+| 写方法 | 问哪条规则 | 状态 |
+|---|---|---|
+| `create_fact`、`create_facts_batch` | `check_action_create` | covered（既有测试） |
+| `update_fact` | `check_action_update` | covered（既有测试；本条测试的对照） |
+| `delete_fact` | `check_delete` | covered（既有测试） |
+| `create_relation`、`update_relation` | `check_relation_write` | covered（既有测试） |
+| `delete_relation` | `check_relation_delete` | covered（既有测试） |
+| `atomic_increment`、`atomic_compare_and_set` | `check_action_atomic` | covered（本条） |
+| `lock_records`、`schedule_erase_subject`、`defer_scheduled_trigger` | 不写列与全局键的值 | 不适用 |
+
+能写全局键的只有两个原子写方法，没有 `debt`。

@@ -1,8 +1,8 @@
 ///|
 /// Schema for atomic writes performed by interaction handlers dispatched inside a
 /// business transaction: an Outbox-observed ledger task, and a blind task whose plan
-/// does not need a full old-record snapshot unless an atomic write in the same
-/// transaction forces one. Each interaction replays one fixed write sequence.
+/// does not need a full old-record snapshot. Each interaction replays one fixed write
+/// sequence.
 fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaError {
   let ledger_task = @core.Entity::new("AtomicLedgerTask", properties=[
     @core.Property::string("status"),
@@ -167,7 +167,7 @@ async fn run_atomic_baseline_dispatch_suite(
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
       Map([("note", @driver.SqlValue::Text("bt_step_1"))]),
     )
-    // The second update in the same transaction sees the post-bt_step_1 row (baseline consumed)
+    // The second update in the same transaction sees the post-bt_step_1 row
     let _ = wctx.update_fact(
       "AtomicLedgerTask",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
@@ -217,11 +217,14 @@ async fn run_atomic_baseline_dispatch_suite(
       ),
       ictx.payload.get("delta").unwrap(),
     )
-    let _ = wctx.update_fact(
-      "AtomicBlindTask",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
-      Map([("note", ictx.payload.get("note").unwrap())]),
-    )
+    let note = ictx.payload.get("note").unwrap()
+    if note != @driver.SqlValue::Text("") {
+      let _ = wctx.update_fact(
+        "AtomicBlindTask",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+        Map([("note", note)]),
+      )
+    }
   })
 
   ctrl.setup()
@@ -277,33 +280,27 @@ async fn run_atomic_baseline_dispatch_suite(
   let bt_ob_entries = outbox
     .list_entries(driver, topic=Some("atomic.ledger.updated"))
     .filter(fn(e) { e.record_id == "bt_t1" })
-  assert_eq(bt_ob_entries.length(), 2)
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "balance"),
-    Some(200L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "fence"),
-    Some(10L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[0].old_record.unwrap(), "note"),
-    Some("bt_init"),
-  )
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "balance"), Some(275L))
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "fence"), Some(11L))
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "balance"),
-    Some(275L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "fence"),
-    Some(11L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[1].old_record.unwrap(), "note"),
-    Some("bt_step_1"),
-  )
+  // One for each write, with the row before and after that write.
+  let rows = [
+    (200L, 10L, "bt_init"),
+    (275L, 10L, "bt_init"),
+    (275L, 11L, "bt_init"),
+    (275L, 11L, "bt_step_1"),
+    (275L, 11L, "bt_step_2"),
+  ]
+  assert_eq(bt_ob_entries.length(), 4)
+  for i, entry in bt_ob_entries {
+    for
+      shown in [
+        (entry.old_record.unwrap(), rows[i]),
+        (entry.payload, rows[i + 1]),
+      ] {
+      let (json, (balance, fence, note)) = shown
+      assert_eq(read_json_int(json, "balance"), Some(balance))
+      assert_eq(read_json_int(json, "fence"), Some(fence))
+      assert_eq(read_json_str(json, "note"), Some(note))
+    }
+  }
 
   assert_eq(
     sched_eng
@@ -357,7 +354,7 @@ async fn run_atomic_baseline_dispatch_suite(
     @async_computations.ScheduledTriggerStatus::Fired,
   )
 
-  // Successful atomic increment(fence) + unrelated note update MUST override BlindSetUpdate and re-arm Fired -> Pending!
+  // Successful atomic increment(fence) + unrelated note update MUST re-arm Fired -> Pending!
   let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_fired"),
     async fn(bt) {
@@ -382,10 +379,37 @@ async fn run_atomic_baseline_dispatch_suite(
     @async_computations.ScheduledTriggerStatus::Pending,
   )
   assert_eq(rearmed_blind.generation_fence, 13L)
+
+  // 3. And so MUST an atomic increment(fence) that no update of the row follows.
+  let _ = sched_eng.drain_due_triggers(ctrl)
+  let blind = async fn() {
+    let trigger = sched_eng
+      .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+      .unwrap()
+    (@debug.to_string(trigger.status), trigger.generation_fence)
+  }
+  assert_eq(blind(), ("Fired", 13L))
+  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_alone"),
+    async fn(bt) {
+      let res = bt.dispatch(
+        "AtomicBlindIncAndUpdate",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("blind_id", @driver.SqlValue::Text("bt_b1")),
+            ("delta", @driver.SqlValue::Int(1L)),
+            ("note", @driver.SqlValue::Text("")),
+          ]),
+        ),
+      )
+      assert_true(res.error is None)
+    },
+  )
+  assert_eq(blind(), ("Pending", 14L))
 }
 
 ///|
-async test "Atomic writes followed by updates in an interaction dispatched inside a business transaction carry the pre-transaction old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)" {
+async test "Atomic writes followed by updates in an interaction dispatched inside a business transaction each carry their own old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_atomic_baseline_dispatch_suite(sqlite_drv)

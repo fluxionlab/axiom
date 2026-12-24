@@ -942,3 +942,28 @@ test "async field_patch_eval Decimal Div matches sync patch_eval on Decimal(18, 
     Some(@driver.SqlValue::Decimal(dec_wb("0.3333"))),
   )
 }
+
+///|
+/// The value is computed from the row, which may hold a secret.
+test "a patch whose decimal does not fit its column is refused without the value" {
+  let schema = @core.Schema::new(entities=[
+    @core.Entity::new("Purse", properties=[
+      @core.Property::decimal("held", precision=6, scale=2, sensitivity=Secret),
+    ]),
+  ])
+  let purse = @storage.EntityToTableMap::from_schema(schema)
+    .get_entity("Purse")
+    .unwrap()
+  let held = purse.columns.iter().find_first(c => c.property_name == "held")
+  let sum : @driver.SqlValue = Decimal(
+    @core.DecimalValue::from_string("10076.54"),
+  )
+  let told = try {
+    ignore(coerce_sql_value_for_column(sum, held))
+    "fits"
+  } catch {
+    AsyncError::InvalidConfiguration(message) => message
+    _ => "another error"
+  }
+  assert_eq(told, "decimal value exceeds DECIMAL(6,2) for column 'held'")
+}
