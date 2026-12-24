@@ -2058,6 +2058,13 @@ fn run_passes_3_4_records(
   for r in schema.relations {
     known_fields_cache[r.name] = collect_known_fields_for_record(r.name, idx)
   }
+  // The foreign key is in the table of the host, though the relation may be
+  // declared on a view of it
+  for _, host in inline_fk_map {
+    if known_fields_cache.get(host.0) is Some(known) {
+      known[host.1] = true
+    }
+  }
 
   let live_map : Map[String, Map[String, Bool]] = Map([])
   let full_map : Map[String, Bool] = Map([])
