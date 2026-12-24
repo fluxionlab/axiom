@@ -21,7 +21,7 @@ fix-commit: aad84139
 - 层：migration（`ddl_executor.mbt`、`setup_acceptance.mbt`），storage（建表语句）。
 - 根因：框架有哪些表、各有哪些列写了几遍：安装一份，迁移两份（记日志的与不记的），任务表的建表语句又抄了一份，接受检查另列一遍名字。迁移的那份停在早先的三列。
 - 最近的现有测试（路径）：`src/migration/v2_ddl_compat_wbtest.mbt`，从已经装好的库开始，框架的表都在。
-- 逃逸证明：该文件在 PR 44 的头 `0fb7602b` 上通过（那次提交单独跑 `scripts/ci.sh` 退出 0，它在其中）。
+- 逃逸证明：该文件在提交 `0fb7602b` 上单独跑过，SQLite 与 PostgreSQL，native 与 js，全部通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有「库里框架的表缺了一样」这一维。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/framework_tables_wbtest.mbt`，两库，3 条。五张表都去掉再迁移，与安装建的逐列、逐索引相同，字典写得进浮点；五张表逐一不在，`setup` 与补基线都报出来并给出建表语句，任务表另提示改名，迁移会建上；少一列、少一个索引都报。

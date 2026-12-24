@@ -1095,6 +1095,27 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
   GROUP BY "spec_name", "host_entity", "trigger_kind";
   ```
 
+- **关系换了名字，原有的连接要人定**（`2026-12-25-links-under-another-name-read-as-none.md`）。连接凭名字认关系：连接表、外键列、合并表里的 `__type` 都从关系名来，没写 `name` 的从端点名来。旧清单里有、新声明里没有哪条关系会读到的连接，差异里逐条关系列出 `UnclaimedLinks`，写明在哪里、几条、能给谁；没有裁定，在动手之前报 `MigrationError::UnclaimedLinks(found~, message~)`。以前合并关系的输入改名，迁移报成功，经新名字读到 0 条；连接有自己的表的，一律挡住。
+  - 要留着旧名字的，在新声明里写上 `name=旧名字`，就不问了。改的若是外键那一端的名字，`name` 管不到列名，仍要裁定。
+  - 改了名的，写 `RenameTo(to=新名字)`。两条关系除了名字与端点名都要相同（两端的实体、基数、属性）；连接连同它的属性过去，旧表或旧列随即删掉。由连接算的值不变。
+  - 不要了的，写 `Discard(entries=条数)`，条数要与库里的相同。连接删掉，两端的行留着，由连接算的值重算。
+  - 批准之后旧版又写了连接的：移交的一并过去；丢弃的条数对不上，整个退回，重新生成差异。
+  - 由计算产出的关系、另有关系以它为一端的关系，改名仍然挡住。
+  - 名字没变而存法变了的（例如 n:n 改成 n:1）、合并关系改成普通关系或反过来，挡住，要换一个名字。合并实体的输入改名也挡住。
+  - 每个裁定办了几条，在 `MigrationPlan.unclaimed_links` 里。逐个字段构造 `MigrationPlan` 的要加上这个字段。
+  - 两条关系互换名字，迁移认不出来，连接会各读成对方的，不要这样改。
+- **没有清单的库，`setup` 与补基线遇到没有人认领的连接也拒绝。** 看的是三处：声明里没有的 `rel_*` 连接表里有行，实体的表上声明里没有的 `fk_*` 列里有值，合并表里有不属于任何输入的 `__type`（合并实体的表同样看）。没有挂迁移钩子的 `Controller::setup` 报 `RuntimeError::UnclaimedRows(found~, message~)`，补基线报 `MigrationError::UnclaimedLinks`。先按旧名字补基线（第 1.5 节），再迁移到新名字。
+  - 每次这样的 `setup` 都要把合并表读一遍，表大时会慢；有清单的库不读。
+  - 库里有别的程序建的 `rel_*` 表、恰好也有 `id`、`source_id`、`target_id` 三列而且有行的，会被当成连接表报出来，改个名字。
+  - 实体、属性或全局值改名，没有清单的 `setup` 照旧不报，读到的是空。全局值改名，迁移也不报，旧值留在 `_RealDictionary_` 的旧名字下。改之前自己把值搬过去。
+  - 以前已经这样迁移过的库，清单里没有旧名字了，查合并表：
+
+  ```sql
+  SELECT "__type", COUNT(*) FROM "rel_合并关系的名字" GROUP BY "__type";
+  ```
+
+- **挡住的改动先报**。差异里有怎样裁定都做不成的改动时，`migrate` 先报它，不先要别的裁定。
+
 - **清单的类型搬到了包 `fluxionlab/axiom/manifest`**，`@axiom` 与 `@migration` 照旧转出类型。要读字段或逐个字段构造的，`moon.pkg` 里加上这个包。`MigrationManifest::from_json` 与 `from_json_string` 改成 `@migration` 的函数 `migration_manifest_from_json` 与 `migration_manifest_from_json_string`。
 - **默认值生成器收到的行没有机密列**（声明为 `Secret` 的）。靠它们算出新列的，改由应用在迁移之后写进去。重算计算的处理器收到的行没有变，仍带机密列。
 - **生成器与处理器交回的值，要是那一列的类别**，否则迁移报 `MigrationError::Storage(InvalidRecord(_))`，只写哪一列、要什么类别，不带值。以前 SQLite 上给整数、时间、小数以外的数、布尔或 JSON 列一段别的文字，照收并报成功，列里就是那段文字；PostgreSQL 报数据库的错误。以前在 SQLite 上这样迁移过的库，要自己查那些列。照收的写法：
@@ -1123,7 +1144,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::UnfinishedMigration(…)` 与 `RuntimeError::ManifestMismatch(…)`、`RuntimeError::UnfinishedWork(…)`、`MigrationError::UnfinishedWork(…)`、`MigrationDecisionRequirement::UnfinishedWork(…)`（第 8 节）、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::UnfinishedMigration(…)` 与 `RuntimeError::ManifestMismatch(…)`、`RuntimeError::UnfinishedWork(…)`、`MigrationError::UnfinishedWork(…)`、`MigrationDecisionRequirement::UnfinishedWork(…)`、`RuntimeError::UnclaimedRows(…)`、`MigrationError::UnclaimedLinks(…)`、`MigrationDecisionRequirement::UnclaimedLinks(…)`（第 8 节）、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
 - 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。

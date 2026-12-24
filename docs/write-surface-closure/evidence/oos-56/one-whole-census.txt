@@ -1,4 +1,4 @@
-src/ 里在事务之外直接在驱动上执行的：105 个函数，145 处（不含 src/driver 与测试）。q 查询，e 写入，b 开始事务。每个函数下面写明：连着的几条里，后一条是不是靠着前一条，为什么安全或怎样改。
+src/ 里在事务之外直接在驱动上执行的：107 个函数，149 处（不含 src/driver 与测试）。q 查询，e 写入，b 开始事务。每个函数下面写明：连着的几条里，后一条是不是靠着前一条，为什么安全或怎样改。
 除「已改」的几处与逐条放弃的测试（migration_beside_other_tasks_wbtest.mbt）走到的语句以外，都是读码所得。
 migration 的各条在合入「迁移缺陷」第二批甲之后重列过（行号照那时的代码）；别的包仍是原来列的。
 
@@ -50,19 +50,19 @@ migration/catalog.mbt : resolve_pg_regtype [q247]
     只在 PostgreSQL 上
 migration/catalog.mbt : introspect_database_catalog [q582]
     已改：SQLite 上一条语句读完，触发器与视图（临时的也在内）也在这一条里
-migration/ddl_executor.mbt : apply_pre_recompute_ddl_with_op_log [introspect_database_catalog 977]
+migration/ddl_executor.mbt : apply_pre_recompute_ddl_with_op_log [introspect_database_catalog 983]
     持有迁移锁。建一样东西与登记它，同在一个事务里，断在中间的认得出是谁建的；看表在不在、与建它之间可以插进别的任务：真有别人刚建的同名表，会当成已有，之后的核对查列与索引
 migration/destructive_audit.mbt : simulate_cascade_deletion_scope_inner [with_table_evolutions_tx 509]
     已改：在 with_table_evolutions_tx 里占着连接
-migration/diff.mbt : query_table_row_count [q3688]
+migration/diff.mbt : query_table_row_count [q3744]
     写进差异给人看的数；迁移时在事务里再核对
-migration/diff.mbt : query_table_non_null_count [q3710]
+migration/diff.mbt : query_table_non_null_count [q3766]
     写进差异给人看的数；迁移时在事务里再核对
-migration/diff.mbt : query_table_any_non_null_count [q3872]
+migration/diff.mbt : query_table_any_non_null_count [q3928]
     写进差异给人看的数；迁移时在事务里再核对
-migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_catalog 4189]
+migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_catalog 4254]
     读好几条，可能是前后两个时刻，与 PostgreSQL 相同；迁移时再核对
-migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1625]
+migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1656]
     持有迁移锁；会变的行数与要删的行在迁移的事务里再核对
 migration/fault_injector.mbt : query [q503,q506,q573,q576]
     故障注入的包装，照样转交
@@ -78,7 +78,7 @@ migration/foreign_keys_off.mbt : with_foreign_keys_off [e57]
     已改：只在占着的连接上用
 migration/foreign_keys_off.mbt : with_table_evolutions_tx [with_transaction 88,with_connection_held 98,introspect_database_catalog 103]
     SQLite 上占着连接，从看要重建哪几张表到外键重新打开；重建与迁移其余的写入在同一个事务里，表的定义、索引、触发器与视图在那个事务里读
-migration/keyset_batch.mbt : with_migration_tx [with_transaction 533]
+migration/keyset_batch.mbt : with_migration_tx [with_transaction 538]
     每批一个事务，进度写在同一个事务里；批与批之间本来就允许别的任务写，两种库相同
 migration/lock.mbt : load_migration_lock_lease [introspect_database_catalog 98,q119]
     只给人看
@@ -94,7 +94,7 @@ migration/manifest.mbt : ensure_migration_manifest_table [e840]
     连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
 migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 1069,q1086]
     先看表在不在、再读：表不会被删
-migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 600,with_transaction 799]
+migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 605,with_transaction 809]
     持有迁移锁；每个事务都先锁住运行记录并核对；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
 migration/recompute_executor.mbt : validate_takeover_preserve_checks_before_phase1 [q1316]
     提前报错用的检查；之后写进的坏行由数据库的检查约束拒绝，迁移报错
@@ -112,7 +112,7 @@ migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_
     先拿迁移锁；在一个事务里锁住运行记录，重读再决定
 migration/setup_acceptance.mbt : find_catalog_superset_violations [introspect_database_catalog 864]
     只读目录一次
-migration/setup_acceptance.mbt : MigrationEngine::run_setup [with_connection_held 1195]
+migration/setup_acceptance.mbt : MigrationEngine::run_setup [with_connection_held 1200]
     已改：先不占连接看一次，要装时占着连接再看一次，一直占到写完清单
 migration/computation_succession.mbt : find_unclaimed_state [introspect_database_catalog 108,q113,q120]
     生成差异与核对批准时读新出现的计算名下已有的状态与计时器，几条查询；会变的只有条数，迁移照裁定处理当时在的
@@ -192,26 +192,30 @@ storage/rich_queries.mbt : ERStorage::aggregate [q919]
     只有一条语句或一个事务
 storage/rich_queries.mbt : ERStorage::find_page [with_transaction 1650,q1667]
     读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
-migration/diff.mbt : query_live_record_ids [q3845]
+migration/diff.mbt : query_live_record_ids [q3901]
     生成差异与核对批准时读要接管的行的 id，一条查询；迁移时在事务里再核对
-internal/unfinished_run/unfinished_run.mbt : has_unfinished [q371,q375]
+internal/unfinished_run/unfinished_run.mbt : has_unfinished [q375,q379]
     只用来决定要不要开那个事务；表不会被删
-internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 402]
+internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 406]
     一个事务：锁住运行记录，重读记录、日志与清单再决定；之后调用方再读一次清单
-migration/setup_acceptance.mbt : accept_database [introspect_database_catalog 1287,q1327,introspect_database_catalog 1359]
+migration/setup_acceptance.mbt : accept_database [introspect_database_catalog 1292,q1332,introspect_database_catalog 1364]
     接上已有的库时，清单、运行记录与目录依次读；旧版接上的记号在一个事务里写，之后再读一次清单，变了就从头判断；要装时由 setup 占着连接再问一次
-internal/unfinished_run/unfinished_run.mbt : manifest_hash [q212]
+internal/unfinished_run/unfinished_run.mbt : manifest_hash [q216]
     只读：先看有没有清单的表，再读哈希；表不会被删。没有挂迁移钩子的 setup 用它拒绝另一个模型，之后由没做完的迁移那一查再看一次
-migration/setup_acceptance.mbt : ensure_framework_tables [e1067]
+migration/setup_acceptance.mbt : ensure_framework_tables [e1072]
     安装开始的记号已经写下之后，逐条建框架的表，都是 IF NOT EXISTS；断在中间的，下一次安装接着建
-migration/setup_acceptance.mbt : finish_installation [with_connection_held 1098]
+migration/setup_acceptance.mbt : finish_installation [with_connection_held 1103]
     占着连接，在一个事务里写清单并删掉安装开始的记号；PostgreSQL 上用事务级的锁排队
-migration/setup_acceptance.mbt : require_model_there [introspect_database_catalog 1222]
+migration/setup_acceptance.mbt : require_model_there [introspect_database_catalog 1227]
     只读一次目录，与声明比较
 migration/unfinished_work.mbt : require_unfinished_work_decisions [q310]
     只用来在动手之前问；换清单的那个事务里再查一遍
 migration/unfinished_work.mbt : refuse_unfinished_work [q797]
     只读，只用来拒绝；此后旧控制器再写进的，下一次 setup 再查
+migration/diff.mbt : enrich_diff_with_live_db [q4406,introspect_database_catalog 4407,q4429]
+    生成差异与核对批准时读，数出没有人认领的连接，不改库；批准之后又写进来的，换清单的那个事务里锁住行再数一遍
+migration/unclaimed_links.mbt : refuse_unclaimed_rows [q669]
+    补基线之前读一次，只用来拒绝；这时库还没有清单，之后仍可能有别的程序按旧名字写连接，由下一次迁移问出来
 
 几个函数连着用、中间没有事务的：
 Controller::setup（装表、钩子、初始值、写清单）

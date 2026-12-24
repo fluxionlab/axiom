@@ -19,7 +19,7 @@ fix-commit: eb7f3c4c
 - 层：migration（差异与执行），runtime（`setup`）。
 - 根因：这些行只凭名字认声明，而迁移比较两个版本的声明时只看声明本身，不看库里有没有等着它的行；`setup` 也不看。
 - 最近的现有测试（路径）：`src/computation_timer_migration_test.mbt`，计算设的计时器（`RealTime`）随计算的去留清掉。声明的计时器不归它管。
-- 逃逸证明：该文件在 PR 44 的头 `0fb7602b` 上通过（那次提交单独跑 `scripts/ci.sh` 退出 0，它在其中）。
+- 逃逸证明：该文件在提交 `0fb7602b` 上单独跑过，SQLite 与 PostgreSQL，native 与 js，全部通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：去掉、改名声明的迁移测试，都从没有在途工作的库开始。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/unfinished_work_wbtest.mbt`，11 条，10 条两库都跑，1 条要两个连接，只在 PostgreSQL 上。整个一个事务的与分批的迁移各一遍。

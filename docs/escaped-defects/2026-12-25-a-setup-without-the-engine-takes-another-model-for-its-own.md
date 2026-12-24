@@ -19,7 +19,7 @@ fix-commit: ce8a48d2
 - 层：runtime（`Controller::setup_with_mode`）。
 - 根因：清单由迁移包读，运行时不依赖它，所以不看；挂了钩子才有人比。
 - 最近的现有测试（路径）：`src/migration/between_two_versions_wbtest.mbt`，只看做到一半的迁移。
-- 逃逸证明：该文件在 PR 44 的头 `0fb7602b` 上通过（那次提交单独跑 `scripts/ci.sh` 退出 0，它在其中）。
+- 逃逸证明：该文件在提交 `0fb7602b` 上单独跑过，SQLite 与 PostgreSQL，native 与 js，全部通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有「启动时没有引擎」乘「清单是别的模型的」这一格。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/setup_without_the_engine_wbtest.mbt`，两库，3 条：三种 `setup` 方式 × 没有钩子、不看清单的钩子（放行与跳过各一）；拒绝之后库里一样不变，自己的模型照旧接得上；没有清单的照旧；引擎按另外的函数版本写的清单也拒绝。

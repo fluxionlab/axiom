@@ -19,7 +19,7 @@ fix-commit: ca814d84
 - 层：migration（`src/migration/setup_acceptance.mbt`）。
 - 根因：建表一律 `IF NOT EXISTS`，为的是中断之后能接着装；而库里没有任何记录说哪些表是这次安装建的，两种情形分不出来，于是都当成自己的。
 - 最近的现有测试（路径）：`src/migration/setup_acceptance_contract_wbtest.mbt`，从空库安装。
-- 逃逸证明：该文件在 PR 44 的头 `0fb7602b` 上通过（那次提交单独跑 `scripts/ci.sh` 退出 0，它在其中）。
+- 逃逸证明：该文件在提交 `0fb7602b` 上单独跑过，SQLite 与 PostgreSQL，native 与 js，全部通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：安装的测试没有「库里已经有什么」这一维。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/installation_wbtest.mbt`，两库，7 条，经引擎与经控制器的钩子各一遍。
