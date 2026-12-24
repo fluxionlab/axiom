@@ -37,6 +37,6 @@ fix-commit: e85ab656
 
   **没有修的一条路径**：运行时一个事件只重算一个来源，仍只看它自己的记录。两行都已删掉，再先后更新两个来源、各自改出对方的 id，后一个仍会认错，两行剩一行（SQLite 与 PostgreSQL、native，探针，没有留在仓库里）。要补上，得为回调给了 id 的行另记一笔「现在属于哪个来源」，即新增一种内部状态，另立一项。
 - 持久化的旧数据：已经少了一行的，给计算一个新的 `version` 再迁移一次：行归回调给它 id 的来源，另一个来源的重新建（同一文件第三条测试）。
-- red-first 证明：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*rows are gone*'` 与 `'*rows deleted as the schema*'` → `ESCAPE-PROOF: red [test-failure]`；对 `e85ab656` → `green`。
+- red-first 证明（在提交 `4d6d85e1` 的工作区里跑，以后的测试用到新的接口，在修复前编译不过）：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*rows are gone*'` 与 `'*rows deleted as the schema*'` → `ESCAPE-PROOF: red [test-failure]`；对 `e85ab656` → `green`。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。

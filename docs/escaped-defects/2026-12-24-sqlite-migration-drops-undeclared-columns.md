@@ -42,6 +42,6 @@ fix-commit: 84ac6612
 
 - 带不过去的不止一处时，报错一次列出全部的列、约束、索引、触发器与视图（`e64a9a42`）。
 - 持久化的旧数据：以前的迁移已经丢掉的列，框架找不回来，要从备份取。
-- red-first 证明：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*nobody declares*'` 与 `'*undeclared*'` → 三条测试都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js；同样的命令对 `84ac6612` → `green`。
+- red-first 证明（在提交 `4d6d85e1` 的工作区里跑，以后的测试用到新的接口，在修复前编译不过）：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*nobody declares*'` 与 `'*undeclared*'` → 三条测试都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js；同样的命令对 `84ac6612` → `green`。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。

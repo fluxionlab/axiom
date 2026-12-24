@@ -335,7 +335,7 @@ let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
 
 不补基线、直接迁移，要多做裁定，也容易丢东西：
 
-- 旧版本上没有声明的计算，对迁移来说是新的。库里它名下有状态或等着的计时器时，差异里会列出 `UnclaimedComputationState`，要逐项裁定 `Keep` 或 `Discard`，没有裁定就在动手之前拒绝。照差异推荐的批准，状态机的列会被清空；要留下现有的值或行，接管一项选 `takeover-preserve-existing`，计算一项选 `StateOnly`，实体与关系上的行也可以这样留下（由数据产出行的 `Transform` 除外）。
+- 旧版本上没有声明的计算，对迁移来说是新的。库里它名下有状态或等着的计时器时，差异里会列出 `UnclaimedComputationState`，要逐项裁定 `Keep` 或 `Discard`，没有裁定就在动手之前拒绝；由数据产出行的 `Transform` 只能选 `Discard`。照差异推荐的批准，状态机的列会被清空；要留下现有的值或行，接管一项选 `takeover-preserve-existing`，计算一项选 `StateOnly`，实体与关系上的行也可以这样留下（由数据产出行的 `Transform` 除外；`KeyedProjection` 要同时选 `Keep`）。
 - 目标是几列的异步计算，差异里可能推荐 `Changed`。照选，没有应用的任务会被删掉，也不会重算出值来。
 
 **再迁移。** 另改了 schema，或有第 1.6 节要重算的，才有这一步。换上完整的 schema，用 `generate_migration_diff` 列出差异，逐项定下来，`approve_migration_diff` 之后交给 `migrate`。要留意：
