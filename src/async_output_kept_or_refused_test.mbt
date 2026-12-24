@@ -167,3 +167,61 @@ async test "a plan to go on asynchronously that no engine keeps fails the dispat
     assert_eq(ctrl.find_records("Host")[0].get("text"), Some(css_text("t")))
   })
 }
+
+///|
+async test "a declared asynchronous computation that nothing defines is refused by setup" {
+  // The built-in registry makes the handle.
+  css_on_both("aok_builtin", async fn(db) {
+    let schema = aok_schema(true)
+    let callbacks = @computations.ComputationCallbacks::new()
+    let ctrl = @runtime.Controller::new(
+      schema,
+      db,
+      registry=@computations.builtin_computation_registry(
+        schema,
+        callbacks=Some(callbacks),
+      ),
+    )
+    let refused : @runtime.RuntimeError? = try {
+      ctrl.setup()
+      None
+    } catch {
+      err => Some(err)
+    }
+    assert_eq(
+      refused,
+      Some(KeeperMissing(computation="answer", work=AsyncTasks)),
+    )
+    // Handlers that give the value at once need nobody.
+    callbacks.register_custom_handlers(
+      "answer",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_ctx, _host, _deps) => Value(css_text("made"))),
+      ),
+    )
+    ctrl.setup()
+    assert_eq(aok_make_host(ctrl), "accepted")
+    assert_eq(
+      ctrl.find_records("Host")[0].get("answer"),
+      Some(css_text("made")),
+    )
+  })
+}
+
+///|
+async test "a declared asynchronous computation is the engine's with the built-in registry too" {
+  css_on_both("aok_engine", async fn(db) {
+    let schema = aok_schema(true)
+    let ctrl = @runtime.Controller::new(
+      schema,
+      db,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(aok_def())
+    engine.attach(ctrl)
+    ctrl.setup()
+    assert_eq(aok_make_host(ctrl), "accepted")
+    assert_eq(engine.list_tasks(db, "answer").length(), 1)
+  })
+}

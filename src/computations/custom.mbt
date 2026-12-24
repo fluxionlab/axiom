@@ -161,6 +161,17 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_n
 }
 
 ///|
+/// A computation that is declared as asynchronous and has no handlers here is one an engine
+/// has the definition of; without that engine nothing computes it.
+pub impl @runtime.ComputationHandle for CustomHandle with fn needs_keeper(self) {
+  if self.spec.async_config is Some(_) && self.lookup_handlers() is None {
+    Some(AsyncTasks)
+  } else {
+    None
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
   self,
   event,
