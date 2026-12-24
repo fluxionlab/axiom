@@ -388,6 +388,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 | `ERStorage` 的写方法：`create*`、`update*`、`delete*`、`upsert_by_key*`、`compare_and_set_*`、`atomic_*`、`ensure_record_by_key_in_tx`、`set_global_value*`、`lock_global_key_in_tx`、`delete_beyond_cap_window_in_tx`、幂等记录的三个方法 | 带 `Cap`，应用不能调用。改法同第一行；保留期清理用 `Controller::maintain_entity_retention` |
 | `with_transaction`（根门面与 `driver` 包） | 根门面不再导出，`driver` 包的带 `Cap`。用 `run_in_business_transaction` |
 
+`Controller::claim_idempotency_in_tx`、`finish_idempotency_in_tx`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx` 与 `Scheduler::new_with_schema` 是内核各包之间用的，现在带 `Cap`；经 `dispatch` 写入时，幂等与传播由内核完成。
+
 ```moonbit
 // 原来
 let _ = ctrl.create_fact("Item", { "name": Text("a") })
