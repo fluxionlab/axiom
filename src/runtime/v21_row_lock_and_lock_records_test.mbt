@@ -17,7 +17,7 @@ fn build_row_locking_test_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="AChild",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let parent_children = @core.Relation::new(

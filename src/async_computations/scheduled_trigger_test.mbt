@@ -603,7 +603,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
   ])
   let hold = @core.Entity::new("Hold", properties=[
@@ -611,7 +611,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "status",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("active")),
+        @core.DefaultValueSpec::literal(Json::string("active")),
       ),
     ),
     @core.Property::new(
@@ -619,21 +619,21 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "held_amount",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "released_amount",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "due_at_ms",
@@ -643,12 +643,12 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "expired_at_ms",
@@ -719,7 +719,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("SettleHold")),
+            @core.MatchOp::eq(Json::string("SettleHold")),
           ),
         ),
       ),
@@ -731,7 +731,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("ReactivateHold")),
+            @core.MatchOp::eq(Json::string("ReactivateHold")),
           ),
         ),
       ),
@@ -744,12 +744,12 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
     due_at_property="due_at_ms",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
       @core.FieldPatchSpec::new(
         property="released_amount",
@@ -784,7 +784,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
     source_record="Hold",
     mutation_types=[@core.MutationEventKind::Update],
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("expired"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("expired"))),
     ),
     payload_fields=["account_id", "status", "held_amount", "released_amount"],
     include_old_record=true,
@@ -1547,7 +1547,7 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("queued_inter")),
+        @core.MatchOp::eq(Json::string("queued_inter")),
       ),
     ),
     target_interaction=Some("ExpireJobInteraction"),
@@ -1561,7 +1561,7 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("queued_es")),
+        @core.MatchOp::eq(Json::string("queued_es")),
       ),
     ),
     target_event_source=Some("JobTimedOut"),
@@ -1759,7 +1759,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   let sub_entity = @core.Entity::new("Subscription", properties=[
     @core.Property::string(
       "stage",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("init"))),
     ),
     @core.Property::new(
       "trial_end_ms",
@@ -1772,12 +1772,12 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "cancelled",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let outbox_stage = @core.OutboxSpec::new(
@@ -2321,19 +2321,19 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     @core.Property::new(
       "due_at_ms",
       @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(5000.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(5000.0))),
     ),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "fee",
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
   ])
   let recurring_spec = @core.ScheduledTriggerSpec::new(
@@ -2341,7 +2341,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     host_entity="Reminder",
     due_at_property="due_at_ms",
     match_exp=Some(
-      @core.BoolExp::atom("fire_count", @core.MatchOp::Lt(Json::number(2.0))),
+      @core.BoolExp::atom("fire_count", @core.MatchOp::lt(Json::number(2.0))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
@@ -2371,7 +2371,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
   let sub_entity = @core.Entity::new("Subscription", properties=[
     @core.Property::string(
       "stage",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("init"))),
     ),
     @core.Property::new(
       "trial_end_ms",
@@ -2384,12 +2384,12 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "cancelled",
       @core.PropertyKind::Scalar(@core.ScalarType::Boolean),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let schema = @core.Schema::compile([
@@ -2564,7 +2564,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     @core.Property::string(
       "status",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("pending_a")),
+        @core.DefaultValueSpec::literal(Json::string("pending_a")),
       ),
     ),
     @core.Property::string("stage_b", nullable=true),
@@ -2576,17 +2576,17 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "dual_fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("tag"),
   ])
@@ -2616,16 +2616,16 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
       @core.BoolExp::and_(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("pending_a")),
+          @core.MatchOp::eq(Json::string("pending_a")),
         ),
-        @core.BoolExp::atom("lane", @core.MatchOp::Eq(Json::string("a"))),
+        @core.BoolExp::atom("lane", @core.MatchOp::eq(Json::string("a"))),
       ),
     ),
     target_interaction=Some("NotifyComboExpired"),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired_a")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired_a")),
       ),
       @core.FieldPatchSpec::new(
         property="fire_count",
@@ -2643,7 +2643,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "stage_b",
-        @core.MatchOp::Eq(Json::string("pending_b")),
+        @core.MatchOp::eq(Json::string("pending_b")),
       ),
     ),
     target_interaction=Some("MutateComboExpired"),
@@ -2860,7 +2860,7 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
   let task = @core.Entity::new("RelTask", properties=[
     @core.Property::string(
       "status",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("open"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("open"))),
     ),
     @core.Property::new(
       "due_at_ms",
@@ -2870,7 +2870,7 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("note", nullable=true),
   ])
@@ -2888,14 +2888,14 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     due_at_property="due_at_ms",
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
-        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("open"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::eq(Json::string("vip"))),
       ),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("escalated")),
+        expr=@core.FieldPatchExpr::literal(Json::string("escalated")),
       ),
       @core.FieldPatchSpec::new(
         property="fire_count",
@@ -3058,7 +3058,7 @@ async fn run_c02_external_process_timeout_suite(
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "held_credits",
@@ -3071,7 +3071,7 @@ async fn run_c02_external_process_timeout_suite(
       @core.PropertyKind::Scalar(
         @core.ScalarType::Decimal(precision=10, scale=2),
       ),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("0.00"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("0.00"))),
     ),
     @core.Property::new(
       "expired_at_ms",
@@ -3090,7 +3090,7 @@ async fn run_c02_external_process_timeout_suite(
     on_expired=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("timed_out")),
+        expr=@core.FieldPatchExpr::literal(Json::string("timed_out")),
       ),
       @core.FieldPatchSpec::new(
         property="refunded_credits",
@@ -3117,7 +3117,7 @@ async fn run_c02_external_process_timeout_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("timed_out")),
+        @core.MatchOp::eq(Json::string("timed_out")),
       ),
     ),
     payload_fields=["status", "refunded_credits"],
@@ -3445,12 +3445,12 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("note", nullable=true),
   ])
@@ -3480,8 +3480,8 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_a"))),
-        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("mode_a"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::eq(Json::string("vip"))),
       ),
     ),
     target_interaction=Some("B4DowngradeOrg"),
@@ -3492,7 +3492,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
       ),
       @core.FieldPatchSpec::new(
         property="note",
-        expr=@core.FieldPatchExpr::Literal(Json::string("patched-after-org")),
+        expr=@core.FieldPatchExpr::literal(Json::string("patched-after-org")),
       ),
     ],
   )
@@ -3504,8 +3504,8 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_b"))),
-        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("mode_b"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::eq(Json::string("vip"))),
       ),
     ),
     target_interaction=Some("B4DowngradeOrg"),
@@ -3518,8 +3518,8 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("mode_c"))),
-        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("mode_c"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::eq(Json::string("vip"))),
       ),
     ),
     target_interaction=Some("B4DowngradeOrg"),
@@ -3807,7 +3807,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
   ])
   let order_org = @core.Relation::new(
@@ -3839,7 +3839,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     due_at_property="due_at_ms",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     target_interaction=Some("B5FailingDispatch"),
   )
@@ -3852,9 +3852,9 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       @core.BoolExp::and_(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("vip_act")),
+          @core.MatchOp::eq(Json::string("vip_act")),
         ),
-        @core.BoolExp::atom("org.tier", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("org.tier", @core.MatchOp::eq(Json::string("vip"))),
       ),
     ),
     target_interaction=Some("B5FailingDispatch"),
@@ -3869,7 +3869,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("two_stage")),
+        @core.MatchOp::eq(Json::string("two_stage")),
       ),
     ),
     target_interaction=Some("B5PassInter"),
@@ -4183,17 +4183,17 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::new(
       "patch_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::new(
       "note",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let audit_ev = @core.Entity::new("B6AuditEvent", properties=[
@@ -4213,7 +4213,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     due_at_property="due_at_ms",
     fence_property=None,
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("s1_armed"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("s1_armed"))),
     ),
     target_interaction=Some("B6Notify"),
     target_event_source=Some("B6AuditEs"),
@@ -4225,7 +4225,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     due_at_property="due_at_ms",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("s2_armed"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("s2_armed"))),
     ),
     target_interaction=Some("B6Notify"),
     on_due_patches=[
@@ -4235,7 +4235,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       ),
       @core.FieldPatchSpec::new(
         property="note",
-        expr=@core.FieldPatchExpr::Literal(Json::string("s2-done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("s2-done")),
       ),
     ],
   )
@@ -4248,7 +4248,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("s3a_armed")),
+        @core.MatchOp::eq(Json::string("s3a_armed")),
       ),
     ),
     target_interaction=Some("B6Notify"),
@@ -4263,7 +4263,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("s3b_armed")),
+        @core.MatchOp::eq(Json::string("s3b_armed")),
       ),
     ),
     target_event_source=Some("B6AuditEs"),
@@ -4274,7 +4274,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       ),
       @core.FieldPatchSpec::new(
         property="note",
-        expr=@core.FieldPatchExpr::Literal(Json::string("s3b-done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("s3b-done")),
       ),
     ],
   )
@@ -4288,7 +4288,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("s4a_armed")),
+        @core.MatchOp::eq(Json::string("s4a_armed")),
       ),
     ),
     target_interaction=Some("B6Notify"),
@@ -4308,7 +4308,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     match_exp=Some(
       @core.BoolExp::atom(
         "status",
-        @core.MatchOp::Eq(Json::string("s4b_armed")),
+        @core.MatchOp::eq(Json::string("s4b_armed")),
       ),
     ),
     target_interaction=Some("B6Notify"),

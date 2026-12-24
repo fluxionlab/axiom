@@ -481,7 +481,7 @@ fn ev_trigger_to_sm_transfer(
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string(ix_name)),
+            @core.MatchOp::eq(Json::string(ix_name)),
           ),
         ),
         target_id_path=if sm.is_global { "id" } else { "payload.target_id" },
@@ -494,7 +494,7 @@ fn ev_trigger_to_sm_transfer(
         trigger_mutation=@core.MutationEventKind::Create,
         trigger_match=if hot_only {
           Some(
-            @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot"))),
+            @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot"))),
           )
         } else {
           None
@@ -510,7 +510,7 @@ fn ev_trigger_to_sm_transfer(
         trigger_keys=["kind"],
         trigger_match=if hot_only {
           Some(
-            @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot"))),
+            @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot"))),
           )
         } else {
           None
@@ -602,9 +602,9 @@ fn build_seq_spec(seq : EvSeqDesc) -> @core.ScopedSequenceSpec {
   }
   let match_exp : @core.BoolExp? = match seq.match_mode {
     1 =>
-      Some(@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot"))))
+      Some(@core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot"))))
     2 =>
-      Some(@core.BoolExp::atom("score", @core.MatchOp::Gte(Json::number(30.0))))
+      Some(@core.BoolExp::atom("score", @core.MatchOp::gte(Json::number(30.0))))
     _ => None
   }
   @core.ScopedSequenceSpec::new(
@@ -677,7 +677,7 @@ fn build_event_fuzz_schema(decls : EventFuzzDecls) -> @core.Schema raise Error {
     @core.Property::string("tier"),
     @core.Property::int(
       "score",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
     ),
   ]
   let props_b : Array[@core.Property] = [
@@ -686,7 +686,7 @@ fn build_event_fuzz_schema(decls : EventFuzzDecls) -> @core.Schema raise Error {
     @core.Property::string("region"),
     @core.Property::int(
       "score",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
     ),
   ]
 
@@ -763,7 +763,9 @@ fn build_event_fuzz_schema(decls : EventFuzzDecls) -> @core.Schema raise Error {
       ],
       computation=Some(
         @core.ComputationSpec::Transform({
-          track: @core.TransformTrack::EventTrack(event_deps~),
+          track: @core.TransformTrack::EventTrack(
+            event_deps=ReadOnlyArray::from_array(event_deps),
+          ),
           callback_name: tf.cb_name,
           async_config: None,
         }),

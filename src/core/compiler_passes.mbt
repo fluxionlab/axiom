@@ -5,7 +5,7 @@
 /// Strictly pure, zero FFI, zero closures in public types, zero `Ref`, Perceus cycle-free.
 
 ///|
-fn sort_dedup_strings(items : Array[String]) -> Array[String] {
+fn sort_dedup_strings(items : ArrayView[String]) -> Array[String] {
   let out : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   for s in items {
@@ -20,8 +20,8 @@ fn sort_dedup_strings(items : Array[String]) -> Array[String] {
 
 ///|
 fn intersect_sorted_strings(
-  a : Array[String],
-  b : Array[String],
+  a : ArrayView[String],
+  b : ArrayView[String],
 ) -> Array[String] {
   let set_b : Map[String, Bool] = Map([])
   for s in b {
@@ -37,7 +37,10 @@ fn intersect_sorted_strings(
 }
 
 ///|
-fn union_sorted_strings(a : Array[String], b : Array[String]) -> Array[String] {
+fn union_sorted_strings(
+  a : ArrayView[String],
+  b : ArrayView[String],
+) -> Array[String] {
   let merged : Array[String] = []
   for s in a {
     merged.push(s)
@@ -86,7 +89,7 @@ fn mutation_kind_matches_event(
 
 ///|
 fn mutation_list_matches(
-  list : Array[MutationEventKind],
+  list : ArrayView[MutationEventKind],
   target : MutationEventKind,
 ) -> Bool {
   for k in list {
@@ -131,12 +134,12 @@ fn extract_constrained_interaction_names_expr(expr : BoolExp) -> Array[String]? 
     Atom(a) =>
       if a.key == "interaction_name" || a.key == "record.interaction_name" {
         match a.op {
-          Eq(Json::String(s)) => Some([s])
+          Eq({ value: String(s), }) => Some([s])
           In(vals) => {
             let names : Array[String] = []
             for v in vals {
               match v {
-                Json::String(s) => names.push(s)
+                { value: String(s), } => names.push(s)
                 _ => ()
               }
             }
@@ -204,7 +207,7 @@ fn WatchAccumulator::new() -> WatchAccumulator {
 }
 
 ///|
-fn attr_query_contains_wildcard(attribute_query : Array[String]) -> Bool {
+fn attr_query_contains_wildcard(attribute_query : ArrayView[String]) -> Bool {
   for k in attribute_query {
     if k == "*" || strip_event_record_prefix(k) == "*" {
       return true
@@ -214,7 +217,7 @@ fn attr_query_contains_wildcard(attribute_query : Array[String]) -> Bool {
 }
 
 ///|
-fn attr_query_is_full_projection(attribute_query : Array[String]) -> Bool {
+fn attr_query_is_full_projection(attribute_query : ArrayView[String]) -> Bool {
   attribute_query.length() == 0 || attr_query_contains_wildcard(attribute_query)
 }
 
@@ -223,7 +226,7 @@ fn WatchAccumulator::add_watch(
   self : WatchAccumulator,
   record_name : String,
   mutation_kind : MutationEventKind,
-  watched_fields : Array[String],
+  watched_fields : ArrayView[String],
 ) -> Unit {
   let clean_fields = if attr_query_contains_wildcard(watched_fields) {
     []
@@ -246,14 +249,18 @@ fn WatchAccumulator::add_watch(
       } else {
         union_sorted_strings(cur.watched_fields, clean_fields)
       }
-      self.watches[i] = { record_name, mutation_kind, watched_fields: merged, }
+      self.watches[i] = {
+        record_name,
+        mutation_kind,
+        watched_fields: ReadOnlyArray::from_array(merged),
+      }
       return
     }
   }
   self.watches.push({
     record_name,
     mutation_kind,
-    watched_fields: clean_fields,
+    watched_fields: ReadOnlyArray::from_array(clean_fields),
   })
 }
 
@@ -291,7 +298,7 @@ fn WatchAccumulator::record_event_entity_subscription(
 fn WatchAccumulator::record_event_entity_interaction_names(
   self : WatchAccumulator,
   record_name : String,
-  interaction_names : Array[String],
+  interaction_names : ArrayView[String],
   interaction_event_entities : Map[String, Bool],
 ) -> Unit {
   if !interaction_event_entities.contains(record_name) {
@@ -337,9 +344,11 @@ fn WatchAccumulator::finalize(
   {
     binding_id,
     target,
-    interaction_names: sort_dedup_strings(self.interaction_names),
+    interaction_names: ReadOnlyArray::from_array(
+      sort_dedup_strings(self.interaction_names),
+    ),
     wildcard_interaction: self.wildcard_interaction,
-    record_watches: sorted_watches,
+    record_watches: ReadOnlyArray::from_array(sorted_watches),
   }
 }
 
@@ -415,7 +424,7 @@ fn add_join_key_watches(
 ///|
 fn add_data_deps_watches(
   owner_record : String?,
-  data_deps : Array[DataDepSpec],
+  data_deps : ArrayView[DataDepSpec],
   interaction_event_entities : Map[String, Bool],
   acc : WatchAccumulator,
 ) -> Unit {
@@ -466,8 +475,8 @@ fn add_aggregation_watches(
   property_name : String?,
   join_key : JoinKeySpec?,
   match_exp : BoolExp?,
-  attribute_query : Array[String],
-  extra_fields : Array[String],
+  attribute_query : ArrayView[String],
+  extra_fields : ArrayView[String],
   has_callback : Bool,
   idx : SchemaIndex,
   inline_fk_map : Map[String, (String, String)],
@@ -765,7 +774,9 @@ fn run_pass_2_for_binding(
         DataTrack(record_name~, attribute_query~) => {
           acc.add_watch(record_name, MutationEventKind::Create, [])
           acc.add_watch(record_name, MutationEventKind::Delete, [])
-          let upd = if attr_query_is_full_projection(attribute_query) {
+          let upd : ReadOnlyArray[String] = if attr_query_is_full_projection(
+              attribute_query,
+            ) {
             []
           } else {
             attribute_query
@@ -794,7 +805,7 @@ fn run_pass_2_for_binding(
       }
     StateMachine(sm) =>
       for tr in sm.transfers {
-        let fields = match tr.trigger_mutation {
+        let fields : ReadOnlyArray[String] = match tr.trigger_mutation {
           Create | Delete => []
           Update | Any => tr.trigger_keys
         }
@@ -812,7 +823,7 @@ fn run_pass_2_for_binding(
       }
     RecordStateMachine(rsm) =>
       for tr in rsm.transfers {
-        let fields = match tr.trigger_mutation {
+        let fields : ReadOnlyArray[String] = match tr.trigger_mutation {
           Create | Delete => []
           Update | Any => tr.trigger_keys
         }
@@ -1036,7 +1047,7 @@ fn max_binding_isolation(schema : Schema) -> ExecutionIsolation {
 /// Cycle-proof BFS over the dependency graph adjacency list returning reachable
 /// `ComputationBinding` IDs in deterministic topological order.
 fn compute_reachable_bindings(
-  seed_indices : Array[Int32],
+  seed_indices : ArrayView[Int32],
   dep_graph : DepGraphResult,
   binding_by_id : Map[String, ComputationBinding],
 ) -> (Array[String], Bool) {
@@ -1098,7 +1109,7 @@ fn collect_direct_view_and_binding_nodes_watching_record(
   schema : Schema,
   record_name : String,
   mutation_kind : MutationEventKind,
-  pass2_results : Array[Pass2BindingResult],
+  pass2_results : ArrayView[Pass2BindingResult],
   node_idx_by_key : Map[DepGraphKey, Int32],
   seeds : Array[Int32],
 ) -> Unit {
@@ -1252,7 +1263,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     // 1c. OutboxSpecs subscribing to this interaction
     for ob in schema.outboxes {
       let ob_filter = if ob.interaction_names.length() > 0 {
-        Some(ob.interaction_names)
+        Some([..ob.interaction_names])
       } else {
         extract_constrained_interaction_names(ob.match_exp)
       }
@@ -1281,7 +1292,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     // 1d. ExternalProcessSpecs triggered by this interaction
     for ep in schema.external_processes {
       let ep_filter = if ep.trigger_interaction_names.length() > 0 {
-        Some(ep.trigger_interaction_names)
+        Some([..ep.trigger_interaction_names])
       } else {
         extract_constrained_interaction_names(ep.trigger_match)
       }
@@ -1471,10 +1482,18 @@ fn run_passes_1_2_4_6_interactions_and_events(
       skip_scheduler_wakeup,
       isolation,
       route_to_read_replica,
-      direct_subscriber_ids: sorted_direct_subscribers,
-      reachable_computation_ids,
-      redacted_payload_items: sort_dedup_strings(redacted_payload),
-      external_blob_payload_items: sort_dedup_strings(blob_payload),
+      direct_subscriber_ids: ReadOnlyArray::from_array(
+        sorted_direct_subscribers,
+      ),
+      reachable_computation_ids: ReadOnlyArray::from_array(
+        reachable_computation_ids,
+      ),
+      redacted_payload_items: ReadOnlyArray::from_array(
+        sort_dedup_strings(redacted_payload),
+      ),
+      external_blob_payload_items: ReadOnlyArray::from_array(
+        sort_dedup_strings(blob_payload),
+      ),
       retain_payload_after_commit,
     })
   }
@@ -1547,7 +1566,9 @@ fn run_passes_1_2_4_6_interactions_and_events(
       emit_telemetry,
       skip_scheduler_wakeup,
       isolation,
-      reachable_computation_ids,
+      reachable_computation_ids: ReadOnlyArray::from_array(
+        reachable_computation_ids,
+      ),
     })
   }
 
@@ -1732,7 +1753,7 @@ fn add_join_key_live_old(
 ///|
 fn add_data_deps_live_old(
   owner_record : String?,
-  data_deps : Array[DataDepSpec],
+  data_deps : ArrayView[DataDepSpec],
   idx : SchemaIndex,
   known_fields_cache : Map[String, Map[String, Bool]],
   live_map : Map[String, Map[String, Bool]],
@@ -1774,8 +1795,8 @@ fn add_aggregation_live_old(
   property_name : String?,
   join_key : JoinKeySpec?,
   match_exp : BoolExp?,
-  attribute_query : Array[String],
-  extra_fields : Array[String],
+  attribute_query : ArrayView[String],
+  extra_fields : ArrayView[String],
   has_callback : Bool,
   idx : SchemaIndex,
   inline_fk_map : Map[String, (String, String)],
@@ -2622,11 +2643,11 @@ fn run_passes_3_4_records(
     {
       record_name,
       is_relation,
-      live_old_columns: sort_dedup_strings(live_cols),
+      live_old_columns: ReadOnlyArray::from_array(sort_dedup_strings(live_cols)),
       requires_full_old_record_snapshot: full_map.contains(record_name),
-      redacted_secret_columns: secrets,
-      pii_bindings,
-      external_blob_columns: external_blobs,
+      redacted_secret_columns: ReadOnlyArray::from_array(secrets),
+      pii_bindings: ReadOnlyArray::from_array(pii_bindings),
+      external_blob_columns: ReadOnlyArray::from_array(external_blobs),
     }
   }
 
@@ -2642,7 +2663,7 @@ fn run_passes_3_4_records(
 ///|
 priv struct IndexKeyEntry {
   owner_record : String
-  columns : Array[String]
+  columns : ReadOnlyArray[String]
   where_clause : BoolExp?
   index_method : IndexMethod
 }
@@ -2660,7 +2681,7 @@ priv struct IndexCandidate {
 fn index_key_subsumes(
   covering : IndexKeyEntry,
   cand_owner : String,
-  cand_columns : Array[String],
+  cand_columns : ArrayView[String],
   cand_where : BoolExp?,
 ) -> Bool {
   if covering.owner_record != cand_owner {
@@ -2780,7 +2801,7 @@ fn collect_physical_indexable_columns(
 ///|
 fn push_index_candidate(
   raw_record : String,
-  raw_columns : Array[String],
+  raw_columns : ArrayView[String],
   where_clause : BoolExp?,
   reason : String,
   idx : SchemaIndex,
@@ -2822,7 +2843,7 @@ fn push_index_candidate(
 ///|
 fn extract_exists_index_candidates(
   target_entity : String,
-  join_pairs : Array[KeyEquiJoinPair],
+  join_pairs : ArrayView[KeyEquiJoinPair],
   filter : BoolExp,
   reason_prefix : String,
   idx : SchemaIndex,
@@ -3177,7 +3198,7 @@ fn resolve_source_group_key_columns(
   inline_fk_map : Map[String, (String, String)],
 ) -> Array[String] {
   match join_key {
-    Some(KeyEquiJoin(pairs~)) => pairs.map(fn(p) { p.source_property })
+    Some(KeyEquiJoin(pairs~)) => [ for p in pairs => p.source_property ]
     Some(RelationPath(relation_name~, ..)) =>
       match inline_fk_map.get(relation_name) {
         Some((fk_host, fk_prop)) =>
@@ -3213,7 +3234,7 @@ fn resolve_source_group_key_columns(
 }
 
 ///|
-fn compare_string_arrays(a : Array[String], b : Array[String]) -> Int32 {
+fn compare_string_arrays(a : ArrayView[String], b : ArrayView[String]) -> Int32 {
   let min_len = if a.length() < b.length() { a.length() } else { b.length() }
   for i = 0; i < min_len; i = i + 1 {
     let cmp = a[i].lexical_compare(b[i])
@@ -4073,7 +4094,7 @@ fn run_pass_5_inferred_indexes(
     if !covered {
       accepted_keys.push({
         owner_record: cand.owner_record,
-        columns: cand.columns,
+        columns: ReadOnlyArray::from_array(cand.columns),
         where_clause: cand.where_clause,
         index_method: IndexMethod::BTree,
       })
@@ -4150,14 +4171,14 @@ fn run_backward_inference_passes(
   )
   (
     {
-      interaction_plans,
-      event_source_plans,
-      computation_routes,
-      record_plans,
-      inferred_indexes,
-      topological_order: dep_graph.topological_order.map(i => {
-        dep_graph.nodes[i].key.shown()
-      }),
+      interaction_plans: ReadOnlyArray::from_array(interaction_plans),
+      event_source_plans: ReadOnlyArray::from_array(event_source_plans),
+      computation_routes: ReadOnlyArray::from_array(computation_routes),
+      record_plans: ReadOnlyArray::from_array(record_plans),
+      inferred_indexes: ReadOnlyArray::from_array(inferred_indexes),
+      topological_order: ReadOnlyArray::from_array(
+        dep_graph.topological_order.map(i => dep_graph.nodes[i].key.shown()),
+      ),
       max_binding_isolation: max_binding_isolation(schema),
     },
     non_wildcard_subscribers,

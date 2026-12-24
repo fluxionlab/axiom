@@ -296,7 +296,7 @@ fn build_c01_decimal_and_check_schema() -> @core.Schema raise @core.SchemaError 
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -329,7 +329,7 @@ fn build_c01_decimal_and_check_schema() -> @core.Schema raise @core.SchemaError 
     base_entity="LedgerAccount",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let module_core = @core.SchemaModule::new(

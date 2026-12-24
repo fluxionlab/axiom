@@ -312,7 +312,7 @@ async fn verify_r1_allowed_host_topologies(
             match_exp=Some(
               @core.BoolExp::atom(
                 "eligible",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
             initial_value=10L,
@@ -359,7 +359,7 @@ async fn verify_r1_allowed_host_topologies(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -483,7 +483,7 @@ async fn verify_r1_allowed_host_topologies(
     base_entity="R1MixConC",
     match_exp=@core.BoolExp::atom(
       "flag",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let pure_mid = @core.Entity::merged(
@@ -599,7 +599,7 @@ async fn verify_r1_allowed_host_topologies(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "flag",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let pure_mid_rel = @core.Relation::merged(
@@ -1897,13 +1897,13 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejBase",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let f2_e = @core.Entity::filtered(
     "RejFilt2",
     base_entity="RejFilt1",
-    match_exp=@core.BoolExp::atom("vip", @core.MatchOp::Eq(Json::boolean(true))),
+    match_exp=@core.BoolExp::atom("vip", @core.MatchOp::eq(Json::boolean(true))),
   )
   let f_true_e = @core.Entity::filtered(
     "RejFiltTrue",
@@ -1935,7 +1935,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejPureA",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let filt_over_pure_m = @core.Entity::filtered(
@@ -1943,7 +1943,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejPureMerged",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -1963,7 +1963,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejMix1B",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let mix_norm = @core.Entity::merged("RejMixedNorm", input_entities=[
@@ -1974,7 +1974,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejMixedNorm",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -2035,7 +2035,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     base_entity="RejMix4Mid",
     match_exp=@core.BoolExp::atom(
       "__type",
-      @core.MatchOp::Eq(Json::string("RejMix4A")),
+      @core.MatchOp::eq(Json::string("RejMix4A")),
     ),
   )
   let mix_sneaky = @core.Entity::merged("RejMixedSneakyDisc", input_entities=[
@@ -2066,7 +2066,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let f2_r = @core.Relation::filtered(
@@ -2077,7 +2077,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     target="RejTarget",
     target_property="rf2_o",
     cardinality=@core.Cardinality::ManyToMany,
-    match_exp=@core.BoolExp::atom("vip", @core.MatchOp::Eq(Json::boolean(true))),
+    match_exp=@core.BoolExp::atom("vip", @core.MatchOp::eq(Json::boolean(true))),
   )
   let f_true_r = @core.Relation::filtered(
     name="RejFiltRelTrue",
@@ -2142,7 +2142,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let filt_over_mr = @core.Relation::filtered(
@@ -2155,7 +2155,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let mr1_a = @core.Relation::new(
@@ -2192,7 +2192,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let mix_rel_norm = @core.Relation::merged(
@@ -2568,7 +2568,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       base_entity="BadFEBase",
       match_exp=@core.BoolExp::atom(
         "active",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
       properties=[
         @core.Property::int(
@@ -2740,7 +2740,7 @@ async fn verify_r1_rejected_dynamic_view_hosts(
         cardinality=@core.Cardinality::ManyToMany,
         match_exp=@core.BoolExp::atom(
           "ok",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Relation::merged(
@@ -2840,7 +2840,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
             match_exp=Some(
               @core.BoolExp::atom(
                 "elig",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -2881,7 +2881,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
     base_entity="SwConC",
     match_exp=@core.BoolExp::atom(
       "flag",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let pure_mid = @core.Entity::merged(

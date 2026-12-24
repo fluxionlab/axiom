@@ -2,6 +2,9 @@
 /// The kernel goes by the schema it was given. Application code gets at that schema by
 /// `ctx.schema()`, `Controller.schema`, the hooks and what it kept when it wrote the
 /// declarations. What it makes of what it got must not change what the kernel does.
+///
+/// Up to 79a9b9ce these lists were the kernel's own and could be changed in place; every change
+/// below but the one of the names was followed by the kernel (docs/escaped-defects).
 
 ///|
 fn sho_text(value : String) -> @driver.SqlValue {
@@ -72,7 +75,9 @@ fn sho_schema(allowed : Array[Json]) -> @core.Schema raise {
               @core.Conditions::single(
                 @core.Condition::new(
                   "on_the_list",
-                  predicate=Some(@core.BoolExp::atom("role", In(allowed))),
+                  predicate=Some(
+                    @core.BoolExp::atom("role", @core.MatchOp::in_(allowed)),
+                  ),
                 ),
               ),
             ),
@@ -317,13 +322,37 @@ let sho_declared : String =
   #|retention removed 0
 
 ///|
-fn sho_binding(schema : @core.Schema, id : String) -> Int32 {
-  schema.computation_bindings.search_by(b => b.id == id).unwrap()
+/// What a schema or a definition lists is read-only: this compiles only while it is. A list an
+/// application can change is its own copy.
+fn[T] sho_own(given : ReadOnlyArray[T]) -> Array[T] {
+  [..given]
 }
 
 ///|
-fn sho_entity(schema : @core.Schema, name : String) -> Int32 {
-  schema.entities.search_by(e => e.name == name).unwrap()
+fn sho_entity(entities : Array[@core.Entity], name : String) -> Int32 {
+  entities.search_by(e => e.name == name).unwrap()
+}
+
+///|
+/// The plan of the interaction `add`, changed in a copy of the plans.
+fn sho_plan_of_add(
+  schema : @core.Schema,
+  change : (@core.InteractionExecutionPlan) -> @core.InteractionExecutionPlan,
+) -> Unit {
+  let plans = sho_own(schema.plan.interaction_plans)
+  let i = plans.search_by(p => p.interaction_name == "add").unwrap()
+  plans[i] = change(plans[i])
+}
+
+///|
+/// The binding of `made`, changed in a copy of the bindings.
+fn sho_binding_of_made(
+  schema : @core.Schema,
+  change : (@core.ComputationBinding) -> @core.ComputationBinding,
+) -> Unit {
+  let bindings = sho_own(schema.computation_bindings)
+  let i = bindings.search_by(b => b.id == "made").unwrap()
+  bindings[i] = change(bindings[i])
 }
 
 ///|
@@ -333,36 +362,39 @@ let sho_changes : Array[(String, (@core.Schema, Array[Json]) -> Unit)] = [
   (
     "the spec of its own binding",
     (s, _a) => {
-      let i = sho_binding(s, "made")
-      s.computation_bindings[i] = {
-        ..s.computation_bindings[i],
-        spec: s.computation_bindings[sho_binding(s, "numbers")].spec,
-      }
+      let numbers = s.resolved_bindings().search_by(b => b.id == "numbers")
+      sho_binding_of_made(s, b => {
+        ..b,
+        spec: s.resolved_bindings()[numbers.unwrap()].spec,
+      })
     },
   ),
   (
     "the target of its own binding",
     (s, _a) => {
-      let i = sho_binding(s, "made")
-      s.computation_bindings[i] = {
-        ..s.computation_bindings[i],
+      sho_binding_of_made(s, b => {
+        ..b,
         target: @core.BindingTarget::Entity("Ledger"),
-      }
+      })
     },
   ),
   (
     "the names of two entities",
     (s, _a) => {
-      let i = sho_entity(s, "Note")
-      let j = sho_entity(s, "Ledger")
-      s.entities[i] = { ..s.entities[i], name: "Ledger", }
-      s.entities[j] = { ..s.entities[j], name: "Note", }
+      let entities = sho_own(s.entities)
+      let i = sho_entity(entities, "Note")
+      let j = sho_entity(entities, "Ledger")
+      entities[i] = { ..entities[i], name: "Ledger", }
+      entities[j] = { ..entities[j], name: "Note", }
     },
   ),
   (
     "a default of a column",
     (s, _a) => {
-      let properties = s.entities[sho_entity(s, "Note")].properties
+      let entities = sho_own(s.entities)
+      let properties = sho_own(
+        entities[sho_entity(entities, "Note")].properties,
+      )
       let i = properties.search_by(p => p.name == "at").unwrap()
       properties[i] = { ..properties[i], default_value: Some(NowMs), }
     },
@@ -370,7 +402,7 @@ let sho_changes : Array[(String, (@core.Schema, Array[Json]) -> Unit)] = [
   (
     "a state machine on a column",
     (s, _a) => {
-      s.computation_bindings.push(
+      sho_own(s.computation_bindings).push(
         @core.ComputationBinding::new(
           id=Some("put_in"),
           target=@core.BindingTarget::Property(record="Note", property="other"),
@@ -389,32 +421,27 @@ let sho_changes : Array[(String, (@core.Schema, Array[Json]) -> Unit)] = [
   (
     "a retention",
     (s, _a) => {
-      let i = sho_entity(s, "Note")
-      s.entities[i] = {
-        ..s.entities[i],
+      let entities = sho_own(s.entities)
+      let i = sho_entity(entities, "Note")
+      entities[i] = {
+        ..entities[i],
         retention: Some(
           Cap(partition_by=[], retain_latest=0, order_by=["text"], ttl=None),
         ),
       }
     },
   ),
-  ("the policies", (s, _a) => s.policy_bindings.clear()),
-  ("the side effects", (s, _a) => s.side_effects.clear()),
+  ("the policies", (s, _a) => sho_own(s.policy_bindings).clear()),
+  ("the side effects", (s, _a) => sho_own(s.side_effects).clear()),
   (
     "whether the event is kept",
     (s, _a) => {
-      let plans = s.plan.interaction_plans
-      let i = plans.search_by(p => p.interaction_name == "add").unwrap()
-      plans[i] = { ..plans[i], persist_interaction_event: false, }
+      sho_plan_of_add(s, p => { ..p, persist_interaction_event: false, })
     },
   ),
   (
     "the way an interaction is run",
-    (s, _a) => {
-      let plans = s.plan.interaction_plans
-      let i = plans.search_by(p => p.interaction_name == "add").unwrap()
-      plans[i] = { ..plans[i], execution_mode: ReadOnlyQuery, }
-    },
+    (s, _a) => sho_plan_of_add(s, p => { ..p, execution_mode: ReadOnlyQuery, }),
   ),
   (
     "the list of a condition",
@@ -540,9 +567,15 @@ async test "an asynchronous definition kept and changed: the engine does what wa
     (String, (@async_computations.AsyncComputationDef) -> Unit),
   ] = [
     ("nothing", _d => ()),
-    ("the sources", d => d.data_dep_sources.clear()),
-    ("the watched properties", d => d.watched_properties["Note"] = ["other"]),
-    ("one list of them", d => d.watched_properties["Note"][0] = "other"),
+    ("the sources", d => sho_own(d.data_dep_sources).clear()),
+    (
+      "the watched properties",
+      d => ignore(d.watched_properties.insert("Note", ["other"])),
+    ),
+    (
+      "one list of them",
+      d => sho_own(d.watched_properties["Note"])[0] = "other",
+    ),
   ]
   for pair in changes {
     let (name, change) = pair

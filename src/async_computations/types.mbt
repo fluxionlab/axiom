@@ -213,8 +213,8 @@ pub struct AsyncComputationDef {
   id : String
   target : @runtime.ComputationTarget
   config : @core.AsyncConfig
-  data_dep_sources : Array[String]
-  watched_properties : Map[String, Array[String]]
+  data_dep_sources : ReadOnlyArray[String]
+  watched_properties : @sorted_map.SortedMap[String, ReadOnlyArray[String]]
   skip_setup_init : Bool
   resolve_target_ids : (async (
     @runtime.ComputationContext,
@@ -230,7 +230,7 @@ pub struct AsyncComputationDef {
 pub fn AsyncComputationDef::new(
   id : String,
   target : @runtime.ComputationTarget,
-  data_dep_sources~ : Array[String] = [],
+  data_dep_sources~ : ArrayView[String] = [],
   watched_properties~ : Map[String, Array[String]] = Map([]),
   config~ : @core.AsyncConfig = @core.AsyncConfig::new(),
   skip_setup_init~ : Bool? = None,
@@ -256,8 +256,12 @@ pub fn AsyncComputationDef::new(
     id,
     target,
     config,
-    data_dep_sources: data_dep_sources.copy(),
-    watched_properties,
+    data_dep_sources: ReadOnlyArray::from_array(data_dep_sources),
+    watched_properties: @sorted_map.from_iter(
+      watched_properties
+      .iter()
+      .map(entry => (entry.0, ReadOnlyArray::from_array(entry.1))),
+    ),
     skip_setup_init: effective_skip_setup,
     resolve_target_ids,
     compute,

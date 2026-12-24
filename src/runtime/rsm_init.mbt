@@ -299,12 +299,12 @@ fn rsm_init_eval_match_op_tri(
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::False
         Some(_) => RsmInitTriBool::True
       }
-    @core.MatchOp::Eq(Null) =>
+    @core.MatchOp::Eq(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::True
         Some(_) => RsmInitTriBool::False
       }
-    @core.MatchOp::Ne(Null) =>
+    @core.MatchOp::Ne(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::False
         Some(_) => RsmInitTriBool::True
@@ -313,7 +313,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          if rsm_init_sql_eq_json(v, expected) {
+          if rsm_init_sql_eq_json(v, expected.to_json()) {
             RsmInitTriBool::True
           } else {
             RsmInitTriBool::False
@@ -323,7 +323,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          if rsm_init_sql_eq_json(v, expected) {
+          if rsm_init_sql_eq_json(v, expected.to_json()) {
             RsmInitTriBool::False
           } else {
             RsmInitTriBool::True
@@ -333,7 +333,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected) {
+          match rsm_init_compare_sql_json(v, expected.to_json()) {
             Some(cmp) =>
               if cmp > 0 {
                 RsmInitTriBool::True
@@ -347,7 +347,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected) {
+          match rsm_init_compare_sql_json(v, expected.to_json()) {
             Some(cmp) =>
               if cmp >= 0 {
                 RsmInitTriBool::True
@@ -361,7 +361,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected) {
+          match rsm_init_compare_sql_json(v, expected.to_json()) {
             Some(cmp) =>
               if cmp < 0 {
                 RsmInitTriBool::True
@@ -375,7 +375,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected) {
+          match rsm_init_compare_sql_json(v, expected.to_json()) {
             Some(cmp) =>
               if cmp <= 0 {
                 RsmInitTriBool::True
@@ -391,7 +391,7 @@ fn rsm_init_eval_match_op_tri(
       }
       let mut has_null = false
       for item in items {
-        if item is Null {
+        if item.is_null() {
           has_null = true
         }
       }
@@ -399,7 +399,7 @@ fn rsm_init_eval_match_op_tri(
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) => {
           for item in items {
-            if !(item is Null) && rsm_init_sql_eq_json(v, item) {
+            if !item.is_null() && rsm_init_sql_eq_json(v, item.to_json()) {
               return RsmInitTriBool::True
             }
           }

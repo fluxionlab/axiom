@@ -1,8 +1,8 @@
 ///|
-/// The target of an asynchronous computation of several columns holds an array.
+/// The target of an asynchronous computation of several columns lists them.
 /// The application can ask the engine's handle for its target: it keeps the
-/// computation registry it gave the controller. What it does to the array it
-/// gets decides neither which columns the computation may write nor whether its
+/// computation registry it gave the controller. What it does to a copy of the
+/// list it gets decides neither which columns the computation may write nor whether its
 /// definition is still the one the schema declares.
 ///
 /// `parts` is a computation of `Acct.name`. `Acct.note` is no computation's.
@@ -31,7 +31,7 @@ impl @runtime.Clock for AthClock with fn now_ms(self) {
 let ath_ways : Array[String] = ["delivery", "compute", "resolved"]
 
 ///|
-/// When the application adds `note` to the array: not at all, right before the
+/// When the application adds `note` to its copy: not at all, right before the
 /// operation, or while the operation runs, when it asks for the time.
 let ath_moments : Array[String] = ["never", "before", "during"]
 
@@ -167,7 +167,8 @@ async fn ath_cell(
     for handle in registry.registered_handles() {
       if handle.target() is Properties(properties~, ..) &&
         !properties.contains("note") {
-        properties.push("note")
+        let own = ath_own(properties)
+        own.push("note")
       }
     }
   }
@@ -233,13 +234,19 @@ async test "async target: a column added to the target the engine's handle gave 
 }
 
 ///|
+/// What a target lists is read-only: who asks a handle can change only a copy of it.
+fn ath_own(given : ReadOnlyArray[String]) -> Array[String] {
+  [..given]
+}
+
+///|
 /// A handle shares the array neither with who made it nor with who asks it.
 async test "async target: a handle keeps its target to itself" {
   let columns = ["name"]
   let handle = @async_computations.AsyncComputationHandle::new(
     @async_computations.AsyncComputationDef::new(
       "parts",
-      Properties(record="Acct", properties=columns),
+      Properties(record="Acct", properties=ReadOnlyArray::from_array(columns)),
       compute=(_ctx, _host_id) => Skip,
       async_return=(_rctx, _result, _args) => NoOp,
     ),
@@ -255,7 +262,8 @@ async test "async target: a handle keeps its target to itself" {
     }
   }
   if @runtime.ComputationHandle::target(handle) is Properties(properties~, ..) {
-    properties.push("of the reader")
+    let own = ath_own(properties)
+    own.push("of the reader")
   }
   look("changed by who asked")
   columns.push("of the maker")

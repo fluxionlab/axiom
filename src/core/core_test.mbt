@@ -15,12 +15,12 @@ test "valid full schema covers all downstream concepts and isolates independent 
       @core.Property::string(
         "role",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("member")),
+          @core.DefaultValueSpec::literal(Json::string("member")),
         ),
       ),
       @core.Property::boolean(
         "active",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
       @core.Property::json("profile"),
       @core.Property::custom("avatarVec", vector_type),
@@ -84,7 +84,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
             match_exp: Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
             attribute_query: ["status"],
@@ -102,7 +102,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
             match_exp: Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
             attribute_query: ["status"],
@@ -117,7 +117,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
         "uniq_active_name",
         ["name"],
         where_clause=Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
         violation_code=Some("USER_NAME_TAKEN"),
       ),
@@ -144,7 +144,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
         trigger_match=Some(
           @core.BoolExp::atom(
             "interactionName",
-            @core.MatchOp::Eq(Json::string("publishPost")),
+            @core.MatchOp::eq(Json::string("publishPost")),
           ),
         ),
       ),
@@ -177,11 +177,11 @@ test "valid full schema covers all downstream concepts and isolates independent 
       @core.Property::string("title", nullable=false),
       @core.Property::float(
         "score",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::float(
         "weight",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::timestamp(
         "createdAt",
@@ -233,7 +233,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
                 retention_ms=Some(86400000L),
               ),
             ),
-            config: Some(Json::string("v1")),
+            config: Some(@core.JsonLiteral::new(Json::string("v1"))),
           }),
         ),
       ),
@@ -291,7 +291,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
     base_entity="Post",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("published")),
+      @core.MatchOp::eq(Json::string("published")),
     ),
   )
 
@@ -339,7 +339,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "rank",
-      @core.MatchOp::Gte(Json::number(10.0)),
+      @core.MatchOp::gte(Json::number(10.0)),
     ),
   )
 
@@ -405,7 +405,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
             predicate=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("draft")),
+                @core.MatchOp::eq(Json::string("draft")),
               ),
             ),
           ),
@@ -500,15 +500,15 @@ test "valid full schema covers all downstream concepts and isolates independent 
 test "bool_exp combinators and referenced_keys" {
   let e1 = @core.BoolExp::atom(
     "status",
-    @core.MatchOp::Eq(Json::string("open")),
+    @core.MatchOp::eq(Json::string("open")),
   )
   let e2 = @core.BoolExp::atom(
     "priority",
-    @core.MatchOp::Gte(Json::number(2.0)),
+    @core.MatchOp::gte(Json::number(2.0)),
   )
   let e3 = @core.BoolExp::atom(
     "status",
-    @core.MatchOp::Ne(Json::string("closed")),
+    @core.MatchOp::ne(Json::string("closed")),
   )
   let combined = @core.BoolExp::all([
     e1,
@@ -764,7 +764,7 @@ test "rejects invalid cardinalities, conflicting declarations, and invalid ident
   let conflict_prop = @core.Entity::new("Counter", properties=[
     @core.Property::int(
       "n",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       computation=Some(
         @core.ComputationSpec::Count(@core.CountSpec::new(record_name="User")),
       ),
@@ -1049,7 +1049,7 @@ test "rejects computation combined with filtered/merged and unknown nested match
           match_exp=Some(
             @core.BoolExp::atom(
               "ghost_col",
-              @core.MatchOp::Eq(Json::string("x")),
+              @core.MatchOp::eq(Json::string("x")),
             ),
           ),
         ),
@@ -1447,7 +1447,7 @@ test "Entity.identity guards: default_value, computation, unconditional same-set
     properties=[
       @core.Property::string(
         "code",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::string("x"))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::string("x"))),
       ),
     ],
     identity=Some(@core.EntityIdentity::new("by_code", ["code"])),
@@ -1532,7 +1532,7 @@ test "Entity.identity guards: default_value, computation, unconditional same-set
       @core.Property::string(
         "status",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("active")),
+          @core.DefaultValueSpec::literal(Json::string("active")),
         ),
       ),
     ],
@@ -1596,7 +1596,7 @@ test "Entity.identity guards: default_value, computation, unconditional same-set
         "uc_partial_same",
         ["tx_id", "merchant"],
         where_clause=Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
       ),
       // Proper subset -> allowed
@@ -1641,7 +1641,7 @@ test "Entity.identity guards: default_value, computation, unconditional same-set
     base_entity="IdEnt",
     match_exp=@core.BoolExp::atom(
       "tier",
-      @core.MatchOp::Eq(Json::string("vip")),
+      @core.MatchOp::eq(Json::string("vip")),
     ),
   )
   let filt_2 = @core.Entity::filtered(
@@ -1729,7 +1729,7 @@ test "EventDepSpec.keys and StateTransferSpec.trigger_keys guards across Update/
     base_entity="Ticket",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("open")),
+      @core.MatchOp::eq(Json::string("open")),
     ),
   )
   let note = @core.Entity::new("Note", properties=[
@@ -2284,7 +2284,7 @@ test "Core declaration guard matrix: reserved fields, duplicate names, structura
         @core.Property::new(
           "x",
           @core.PropertyKind::Scalar(@core.ScalarType::Int),
-          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+          default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
           computation=Some(
             @core.ComputationSpec::Count(@core.CountSpec::new(record_name="U")),
           ),
@@ -2302,7 +2302,7 @@ test "Core declaration guard matrix: reserved fields, duplicate names, structura
       @core.RealDictionary::new(
         "badDict",
         @core.ScalarType::Int,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
         computation=Some(
           @core.ComputationSpec::Count(@core.CountSpec::new(record_name="U")),
         ),

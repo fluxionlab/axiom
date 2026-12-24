@@ -19,7 +19,7 @@ fn explicit_id_schema() -> @axiom.Schema raise @axiom.SchemaError {
     @axiom.Property::string(
       "state",
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("draft")),
+        @axiom.DefaultValueSpec::literal(Json::string("draft")),
       ),
     ),
     @axiom.Property::new(
@@ -91,7 +91,7 @@ fn explicit_id_schema() -> @axiom.Schema raise @axiom.SchemaError {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("XPlaceOrder")),
+            @axiom.MatchOp::eq(Json::string("XPlaceOrder")),
           ),
         ),
         target_id_path="payload.order_id",

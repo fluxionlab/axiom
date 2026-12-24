@@ -18,7 +18,10 @@ fn ttkm_schema(declared : Array[String]?) -> @core.Schema raise Error {
       [
         @core.ComputationBinding::new(
           id=Some("pp_async"),
-          target=@core.BindingTarget::Properties(record="Acct", properties~),
+          target=@core.BindingTarget::Properties(
+            record="Acct",
+            properties=ReadOnlyArray::from_array(properties),
+          ),
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
               name="pp_async",
@@ -112,7 +115,10 @@ async fn ttkm_run(
   engine.register(
     tidm_def(
       "pp_async",
-      @runtime.ComputationTarget::Properties(record="Acct", properties=defined),
+      @runtime.ComputationTarget::Properties(
+        record="Acct",
+        properties=ReadOnlyArray::from_array(defined),
+      ),
     ),
   )
   let attached = try {

@@ -75,13 +75,13 @@ async fn run_batch_create_full_stack(
     host_entity="BatchTask",
     attempt_fence_property="attempt_fence",
     trigger_match=Some(
-      @axiom.BoolExp::atom("state", @axiom.MatchOp::Eq(Json::string("queued"))),
+      @axiom.BoolExp::atom("state", @axiom.MatchOp::eq(Json::string("queued"))),
     ),
     outbox_topic="tasks.ep.dispatch",
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="ep_outcome",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -92,7 +92,7 @@ async fn run_batch_create_full_stack(
     on_due_patches=[
       @axiom.FieldPatchSpec::new(
         property="due_status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("overdue")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("overdue")),
       ),
     ],
   )

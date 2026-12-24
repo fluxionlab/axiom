@@ -1411,7 +1411,7 @@ fn nmd_ordering_schema() -> @core.Schema raise @core.SchemaError {
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "interaction_name",
-                      @core.MatchOp::Eq(Json::string("NmdCloseRuled")),
+                      @core.MatchOp::eq(Json::string("NmdCloseRuled")),
                     ),
                   ),
                 ),
@@ -1545,7 +1545,7 @@ async fn nmd_merged_run(drv : &@driver.DatabaseDriver) -> Unit {
       @core.Property::int(
         "score",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
       ),
     ],
   )

@@ -69,7 +69,7 @@ fn build_df_fuzz_schema(
       @core.Property::string(
         "label",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("init")),
+          @core.DefaultValueSpec::literal(Json::string("init")),
         ),
       ),
       @core.Property::string("tag", nullable=true),
@@ -77,7 +77,7 @@ fn build_df_fuzz_schema(
       @core.Property::int("alt_score", nullable=true),
       @core.Property::boolean(
         "active",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
       @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
       @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
@@ -88,14 +88,14 @@ fn build_df_fuzz_schema(
     @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("init"))),
     ),
     @core.Property::string("tag", nullable=true),
     @core.Property::int("score", nullable=true),
     @core.Property::int("alt_score", nullable=true),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::decimal("balance", precision=18, scale=6, nullable=true),
     @core.Property::decimal("reserved", precision=18, scale=6, nullable=true),
@@ -104,13 +104,13 @@ fn build_df_fuzz_schema(
     @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("init"))),
     ),
     @core.Property::string("tag", nullable=true),
     @core.Property::int("score", nullable=true),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
 
@@ -118,26 +118,26 @@ fn build_df_fuzz_schema(
     @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("a_def"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("a_def"))),
     ),
     @core.Property::int("score", nullable=true),
     @core.Property::string(
       "tagA",
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("ta0"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("ta0"))),
     ),
   ])
   let input_b = @core.Entity::new("DfInputB", properties=[
     @core.Property::int("seq", nullable=false),
     @core.Property::string(
       "label",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("b_def"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("b_def"))),
     ),
     @core.Property::int("score", nullable=true),
     @core.Property::string(
       "tagB",
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("tb0"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("tb0"))),
     ),
   ])
   let union_ent = @core.Entity::merged(
@@ -155,7 +155,7 @@ fn build_df_fuzz_schema(
     base_entity="DfE0",
     match_exp=@core.BoolExp::atom(
       "score",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
   let nested_high_e0 = @core.Entity::filtered(
@@ -163,7 +163,7 @@ fn build_df_fuzz_schema(
     base_entity="DfHighE0",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let high_union = @core.Entity::filtered(
@@ -171,7 +171,7 @@ fn build_df_fuzz_schema(
     base_entity="DfUnion",
     match_exp=@core.BoolExp::atom(
       "score",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
   let high_input_a = @core.Entity::filtered(
@@ -179,7 +179,7 @@ fn build_df_fuzz_schema(
     base_entity="DfInputA",
     match_exp=@core.BoolExp::atom(
       "score",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
 
@@ -343,9 +343,9 @@ fn build_df_fuzz_schema(
 
   // FilteredRelation over DfR0
   let fr0_match = if r0_has_props {
-    @core.BoolExp::atom("weight", @core.MatchOp::Gte(Json::number(5.0)))
+    @core.BoolExp::atom("weight", @core.MatchOp::gte(Json::number(5.0)))
   } else {
-    @core.BoolExp::atom("source.score", @core.MatchOp::Gte(Json::number(5.0)))
+    @core.BoolExp::atom("source.score", @core.MatchOp::gte(Json::number(5.0)))
   }
   let fr0 = @core.Relation::filtered(
     name="DfFilteredR0",
@@ -371,7 +371,7 @@ fn build_df_fuzz_schema(
       @core.Property::string(
         "kindA",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::string("ka0"))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::string("ka0"))),
       ),
     ],
   )
@@ -387,7 +387,7 @@ fn build_df_fuzz_schema(
       @core.Property::string(
         "kindB",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::string("kb0"))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::string("kb0"))),
       ),
     ],
   )
@@ -411,7 +411,7 @@ fn build_df_fuzz_schema(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "weight",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
 
@@ -455,7 +455,7 @@ fn build_df_fuzz_schema(
       base_entity="DfE0",
       match_exp=@core.BoolExp::atom(
         "r0_src.score",
-        @core.MatchOp::Gte(Json::number(5.0)),
+        @core.MatchOp::gte(Json::number(5.0)),
       ),
     )
     entities.push(linked_high_e0)

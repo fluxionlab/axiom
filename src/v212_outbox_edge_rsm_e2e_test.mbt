@@ -43,12 +43,12 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
     @axiom.Property::string(
       "status",
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("draft")),
+        @axiom.DefaultValueSpec::literal(Json::string("draft")),
       ),
     ),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::string("note", nullable=true),
     @axiom.Property::string("artifact_uri", nullable=true),
@@ -72,7 +72,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("QueueWorkItem")),
+            @axiom.MatchOp::eq(Json::string("QueueWorkItem")),
           ),
         ),
       ),
@@ -84,7 +84,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApproveWorkItem")),
+            @axiom.MatchOp::eq(Json::string("ApproveWorkItem")),
           ),
         ),
       ),
@@ -96,7 +96,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ReopenWorkItem")),
+            @axiom.MatchOp::eq(Json::string("ReopenWorkItem")),
           ),
         ),
       ),
@@ -108,7 +108,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApproveWorkItem")),
+            @axiom.MatchOp::eq(Json::string("ApproveWorkItem")),
           ),
         ),
       ),
@@ -126,7 +126,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("approved")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("approved")),
       ),
       @axiom.FieldPatchSpec::new(
         property="artifact_uri",
@@ -137,7 +137,7 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
 
   let approved_match = @axiom.BoolExp::atom(
     "status",
-    @axiom.MatchOp::Eq(Json::string("approved")),
+    @axiom.MatchOp::eq(Json::string("approved")),
   )
   let ob_edge = @axiom.OutboxSpec::new(
     name="ob_work_approved_edge",

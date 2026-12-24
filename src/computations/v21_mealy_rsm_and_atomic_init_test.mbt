@@ -26,15 +26,15 @@ async fn run_mealy_rsm_case(
     @core.Property::int("ver", nullable=false),
     @core.Property::int(
       "retry_count",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "max_retries",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(2.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(2.0))),
     ),
     @core.Property::int(
       "priority",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::string("note", nullable=true),
   ])
@@ -67,7 +67,7 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("start"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("start"))),
         ),
       ),
       // Complete: running | retrying -> completed
@@ -79,7 +79,7 @@ async fn run_mealy_rsm_case(
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("complete")),
+            @core.MatchOp::eq(Json::string("complete")),
           ),
         ),
       ),
@@ -90,7 +90,7 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("cancel"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("cancel"))),
         ),
         patch_fields=[
           @core.FieldPatchSpec::new(
@@ -107,7 +107,7 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("retry"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("retry"))),
         ),
         host_match=Some(
           @core.BoolExp::field_ref(
@@ -133,7 +133,7 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("retry"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("retry"))),
         ),
         host_match=Some(
           @core.BoolExp::field_ref(
@@ -153,13 +153,13 @@ async fn run_mealy_rsm_case(
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("escalate")),
+            @core.MatchOp::eq(Json::string("escalate")),
           ),
         ),
         host_match=Some(
           @core.BoolExp::atom(
             "priority",
-            @core.MatchOp::Gte(Json::number(10.0)),
+            @core.MatchOp::gte(Json::number(10.0)),
           ),
         ),
       ),
@@ -170,10 +170,10 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("ambig"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("ambig"))),
         ),
         host_match=Some(
-          @core.BoolExp::atom("priority", @core.MatchOp::Gte(Json::number(5.0))),
+          @core.BoolExp::atom("priority", @core.MatchOp::gte(Json::number(5.0))),
         ),
       ),
       @core.RecordStateTransferSpec::new(
@@ -182,10 +182,10 @@ async fn run_mealy_rsm_case(
         trigger_record="MealyJobEvt",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("ambig"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("ambig"))),
         ),
         host_match=Some(
-          @core.BoolExp::atom("priority", @core.MatchOp::Gte(Json::number(1.0))),
+          @core.BoolExp::atom("priority", @core.MatchOp::gte(Json::number(1.0))),
         ),
       ),
     ],
@@ -512,11 +512,11 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
       @core.Property::string("status", nullable=false),
       @core.Property::int(
         "hits",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::int(
         "max_hits",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(100.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(100.0))),
       ),
     ])
     let evt = @core.Entity::new("ConcMealyEvt", properties=[
@@ -543,7 +543,7 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
           trigger_match=Some(
             @core.BoolExp::atom(
               "kind",
-              @core.MatchOp::Eq(Json::string("activate")),
+              @core.MatchOp::eq(Json::string("activate")),
             ),
           ),
         ),
@@ -555,7 +555,7 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
           trigger_record="ConcMealyEvt",
           target_id_path="job_id",
           trigger_match=Some(
-            @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("bump"))),
+            @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("bump"))),
           ),
           host_match=Some(
             @core.BoolExp::field_ref(
@@ -580,7 +580,7 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
           trigger_match=Some(
             @core.BoolExp::atom(
               "kind",
-              @core.MatchOp::Eq(Json::string("finish")),
+              @core.MatchOp::eq(Json::string("finish")),
             ),
           ),
         ),
@@ -710,11 +710,11 @@ async fn run_atomic_init_rules_case(
     @core.Property::int("amount"),
     @core.Property::int(
       "threshold",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(100.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(100.0))),
     ),
     @core.Property::boolean(
       "is_vip",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   // 2. Relation-hosted RSM with NOT NULL status & ver
@@ -737,7 +737,7 @@ async fn run_atomic_init_rules_case(
       @core.Property::boolean(
         "pre_approved",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          @core.DefaultValueSpec::literal(Json::boolean(false)),
         ),
       ),
     ],
@@ -770,7 +770,7 @@ async fn run_atomic_init_rules_case(
     initial_state_rules=[
       // Rule 1 takes precedence over Rule 2 when both match!
       (
-        @core.BoolExp::atom("is_vip", @core.MatchOp::Eq(Json::boolean(true))),
+        @core.BoolExp::atom("is_vip", @core.MatchOp::eq(Json::boolean(true))),
         "vip_review",
       ),
       // Rule 2 compares amount >= threshold (where threshold defaults to 100!)
@@ -797,7 +797,7 @@ async fn run_atomic_init_rules_case(
       (
         @core.BoolExp::atom(
           "pre_approved",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
         "active",
       ),
@@ -817,7 +817,7 @@ async fn run_atomic_init_rules_case(
     initial_state="normal",
     initial_state_rules=[
       (
-        @core.BoolExp::atom("vip", @core.MatchOp::Eq(Json::boolean(true))),
+        @core.BoolExp::atom("vip", @core.MatchOp::eq(Json::boolean(true))),
         "vip_node",
       ),
     ],
@@ -1377,11 +1377,11 @@ async fn run_shared_event_host_match_truth_table_case(
     @core.Property::int("ver", nullable=false),
     @core.Property::int(
       "priority",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::int(
       "flag",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let evt = @core.Entity::new("SharedEvtTrigger", properties=[
@@ -1408,12 +1408,12 @@ async fn run_shared_event_host_match_truth_table_case(
         trigger_record="SharedEvtTrigger",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+          @core.BoolExp::atom("op", @core.MatchOp::eq(Json::string("eval"))),
         ),
         host_match=Some(
           @core.BoolExp::atom(
             "priority",
-            @core.MatchOp::Gte(Json::number(10.0)),
+            @core.MatchOp::gte(Json::number(10.0)),
           ),
         ),
       ),
@@ -1424,7 +1424,7 @@ async fn run_shared_event_host_match_truth_table_case(
         trigger_record="SharedEvtTrigger",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+          @core.BoolExp::atom("op", @core.MatchOp::eq(Json::string("eval"))),
         ),
       ),
       // T3: running -> urgent when flag >= 100 (for Case 2 ambiguity)
@@ -1434,10 +1434,10 @@ async fn run_shared_event_host_match_truth_table_case(
         trigger_record="SharedEvtTrigger",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("eval"))),
+          @core.BoolExp::atom("op", @core.MatchOp::eq(Json::string("eval"))),
         ),
         host_match=Some(
-          @core.BoolExp::atom("flag", @core.MatchOp::Gte(Json::number(100.0))),
+          @core.BoolExp::atom("flag", @core.MatchOp::gte(Json::number(100.0))),
         ),
       ),
       // Helper transfer: running -> completed
@@ -1447,7 +1447,7 @@ async fn run_shared_event_host_match_truth_table_case(
         trigger_record="SharedEvtTrigger",
         target_id_path="job_id",
         trigger_match=Some(
-          @core.BoolExp::atom("op", @core.MatchOp::Eq(Json::string("finish"))),
+          @core.BoolExp::atom("op", @core.MatchOp::eq(Json::string("finish"))),
         ),
       ),
       // Guarded-only op='guarded_only' (Case 5: all transfers fail host_match -> Skip even on other state)
@@ -1459,13 +1459,13 @@ async fn run_shared_event_host_match_truth_table_case(
         trigger_match=Some(
           @core.BoolExp::atom(
             "op",
-            @core.MatchOp::Eq(Json::string("guarded_only")),
+            @core.MatchOp::eq(Json::string("guarded_only")),
           ),
         ),
         host_match=Some(
           @core.BoolExp::atom(
             "priority",
-            @core.MatchOp::Gte(Json::number(50.0)),
+            @core.MatchOp::gte(Json::number(50.0)),
           ),
         ),
       ),
@@ -1879,7 +1879,7 @@ async fn run_real_db_not_null_ddl_parity_case(
                 (
                   @core.BoolExp::atom(
                     "amount",
-                    @core.MatchOp::Gte(Json::number(100.0)),
+                    @core.MatchOp::gte(Json::number(100.0)),
                   ),
                   "high",
                 ),
@@ -1927,7 +1927,7 @@ async fn run_real_db_not_null_ddl_parity_case(
                 (
                   @core.BoolExp::atom(
                     "vip",
-                    @core.MatchOp::Eq(Json::boolean(true)),
+                    @core.MatchOp::eq(Json::boolean(true)),
                   ),
                   "vip_custom",
                 ),
@@ -1969,7 +1969,7 @@ async fn run_real_db_not_null_ddl_parity_case(
                 (
                   @core.BoolExp::atom(
                     "score",
-                    @core.MatchOp::Gte(Json::number(50.0)),
+                    @core.MatchOp::gte(Json::number(50.0)),
                   ),
                   "top",
                 ),

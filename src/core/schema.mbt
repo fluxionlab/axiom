@@ -3,23 +3,25 @@
 /// Replaces legacy global static registries with explicit, isolated schema values.
 /// Holds `plan : CompiledSchemaPlan` unidirectionally (Perceus cycle-free).
 ///
-/// The kernel goes by the very value it is given, not a copy, and nothing stops a change to an
-/// array in it. Do not make one, neither here nor in the declarations it was compiled from, whose
-/// arrays it shares: what was validated and compiled would no longer be what the kernel reads.
+/// The kernel goes by the very value it is given, not a copy, so what was validated and compiled
+/// has to stay what the kernel reads: every list in it and in the declarations it was compiled from
+/// is a `ReadOnlyArray`, and JSON in them is a `JsonLiteral`. The constructors take ordinary arrays
+/// and JSON and copy them. A public field of a declaration must not be of a type that can be
+/// changed in place (`Array`, `Map`, `Json`).
 #derive(Eq, Debug)
 pub struct Schema {
-  entities : Array[Entity]
-  relations : Array[Relation]
-  dictionaries : Array[RealDictionary]
-  event_sources : Array[EventSource]
-  interactions : Array[Interaction]
-  side_effects : Array[RecordMutationSideEffect]
-  custom_property_types : Array[CustomPropertyTypeDesc]
-  computation_bindings : Array[ComputationBinding]
-  policy_bindings : Array[PolicyBinding]
-  outboxes : Array[OutboxSpec]
-  scheduled_triggers : Array[ScheduledTriggerSpec]
-  external_processes : Array[ExternalProcessSpec]
+  entities : ReadOnlyArray[Entity]
+  relations : ReadOnlyArray[Relation]
+  dictionaries : ReadOnlyArray[RealDictionary]
+  event_sources : ReadOnlyArray[EventSource]
+  interactions : ReadOnlyArray[Interaction]
+  side_effects : ReadOnlyArray[RecordMutationSideEffect]
+  custom_property_types : ReadOnlyArray[CustomPropertyTypeDesc]
+  computation_bindings : ReadOnlyArray[ComputationBinding]
+  policy_bindings : ReadOnlyArray[PolicyBinding]
+  outboxes : ReadOnlyArray[OutboxSpec]
+  scheduled_triggers : ReadOnlyArray[ScheduledTriggerSpec]
+  external_processes : ReadOnlyArray[ExternalProcessSpec]
   plan : CompiledSchemaPlan
   priv entity_index_by_name : Map[String, Int32]
   priv relation_index_by_name : Map[String, Int32]
@@ -43,13 +45,13 @@ pub struct Schema {
 /// Delegates to `Schema::compile` with `CompileOptions::legacy_compat()` so both entrypoints
 /// execute the single authoritative validation and compilation pipeline.
 pub fn Schema::new(
-  entities~ : Array[Entity] = [],
-  relations~ : Array[Relation] = [],
-  dictionaries~ : Array[RealDictionary] = [],
-  event_sources~ : Array[EventSource] = [],
-  interactions~ : Array[Interaction] = [],
-  side_effects~ : Array[RecordMutationSideEffect] = [],
-  custom_property_types~ : Array[CustomPropertyTypeDesc] = [],
+  entities~ : ArrayView[Entity] = [],
+  relations~ : ArrayView[Relation] = [],
+  dictionaries~ : ArrayView[RealDictionary] = [],
+  event_sources~ : ArrayView[EventSource] = [],
+  interactions~ : ArrayView[Interaction] = [],
+  side_effects~ : ArrayView[RecordMutationSideEffect] = [],
+  custom_property_types~ : ArrayView[CustomPropertyTypeDesc] = [],
 ) -> Schema raise SchemaError {
   Schema::compile(
     [
@@ -108,7 +110,9 @@ pub fn Schema::non_wildcard_subscribers_for_interaction(
 
 ///|
 /// Returns all normalized computation bindings (inline-desugared + external).
-pub fn Schema::resolved_bindings(self : Schema) -> Array[ComputationBinding] {
+pub fn Schema::resolved_bindings(
+  self : Schema,
+) -> ReadOnlyArray[ComputationBinding] {
   self.computation_bindings
 }
 
@@ -150,19 +154,23 @@ pub fn Schema::effective_conditions(
 
 ///|
 /// Returns all declared transactional `_Outbox_` subscriptions in this schema.
-pub fn Schema::outboxes(self : Schema) -> Array[OutboxSpec] {
+pub fn Schema::outboxes(self : Schema) -> ReadOnlyArray[OutboxSpec] {
   self.outboxes
 }
 
 ///|
 /// Returns all declared persistent `_ScheduledTrigger_` specs in this schema.
-pub fn Schema::scheduled_triggers(self : Schema) -> Array[ScheduledTriggerSpec] {
+pub fn Schema::scheduled_triggers(
+  self : Schema,
+) -> ReadOnlyArray[ScheduledTriggerSpec] {
   self.scheduled_triggers
 }
 
 ///|
 /// Returns all declared `ExternalProcess` ports in this schema.
-pub fn Schema::external_processes(self : Schema) -> Array[ExternalProcessSpec] {
+pub fn Schema::external_processes(
+  self : Schema,
+) -> ReadOnlyArray[ExternalProcessSpec] {
   self.external_processes
 }
 
@@ -228,13 +236,17 @@ pub fn Schema::find_interaction(self : Schema, name : String) -> Interaction? {
 ///|
 /// Returns all declared entity names in declaration order.
 pub fn Schema::entity_names(self : Schema) -> Array[String] {
-  self.entities.map(fn(e) { e.name })
+  [
+    for e in self.entities => e.name
+  ]
 }
 
 ///|
 /// Returns all declared relation names in declaration order.
 pub fn Schema::relation_names(self : Schema) -> Array[String] {
-  self.relations.map(fn(r) { r.name })
+  [
+    for r in self.relations => r.name
+  ]
 }
 
 ///|
@@ -1535,7 +1547,7 @@ fn validate_field_annotations(
 fn validate_properties(
   owner_kind : String,
   owner_name : String,
-  properties : Array[Property],
+  properties : ArrayView[Property],
   is_relation : Bool,
   custom_types : Map[String, CustomPropertyTypeDesc],
 ) -> Map[String, Property] raise SchemaError {
@@ -1599,7 +1611,7 @@ fn validate_properties(
 ///|
 fn validate_unique_constraints(
   owner_name : String,
-  constraints : Array[UniqueConstraint],
+  constraints : ArrayView[UniqueConstraint],
   prop_map : Map[String, Property],
 ) -> Map[String, Bool] raise SchemaError {
   let seen_names : Map[String, Bool] = Map([])
@@ -1955,7 +1967,7 @@ fn is_known_record(
 ///|
 fn validate_data_deps(
   owner : String,
-  deps : Array[DataDepSpec],
+  deps : ArrayView[DataDepSpec],
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
   entity_prop_maps : Map[String, Map[String, Property]],
@@ -2025,7 +2037,7 @@ fn validate_mutation_event_keys(
   owner : String,
   record_name : String,
   mutation_type : MutationEventKind,
-  keys : Array[String],
+  keys : ArrayView[String],
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
   entity_prop_maps : Map[String, Map[String, Property]],
@@ -2081,7 +2093,7 @@ fn validate_mutation_event_keys(
 ///|
 fn validate_event_deps(
   owner : String,
-  deps : Array[EventDepSpec],
+  deps : ArrayView[EventDepSpec],
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
   entity_prop_maps : Map[String, Map[String, Property]],
@@ -3199,7 +3211,7 @@ fn validate_admission_snapshot(
               record_name,
               BoolExp::HierarchyMatch(
                 parent_key~,
-                root_id=Json::string("__placeholder__"),
+                root_id=JsonLiteral::new("__placeholder__"),
                 direction~,
                 include_self~,
                 max_depth~,

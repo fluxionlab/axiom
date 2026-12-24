@@ -339,11 +339,10 @@ pub(all) enum ComputationTarget {
   Global(String)
   Entity(String)
   Property(entity~ : String, property~ : String)
-  Properties(record~ : String, properties~ : Array[String])
+  Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
 pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
-pub fn ComputationTarget::owned_copy(Self) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
 pub fn ComputationTarget::source_key(Self) -> String
 

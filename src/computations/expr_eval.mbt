@@ -428,12 +428,12 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
         None | Some(@driver.SqlValue::Null) => TriBool::False
         Some(_) => TriBool::True
       }
-    @core.MatchOp::Eq(Null) =>
+    @core.MatchOp::Eq(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::True
         Some(_) => TriBool::False
       }
-    @core.MatchOp::Ne(Null) =>
+    @core.MatchOp::Ne(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::False
         Some(_) => TriBool::True
@@ -442,7 +442,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          if sql_value_equals_json_non_null(v, expected) {
+          if sql_value_equals_json_non_null(v, expected.to_json()) {
             TriBool::True
           } else {
             TriBool::False
@@ -452,7 +452,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          if sql_value_equals_json_non_null(v, expected) {
+          if sql_value_equals_json_non_null(v, expected.to_json()) {
             TriBool::False
           } else {
             TriBool::True
@@ -462,7 +462,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected) {
+          match compare_sql_value_with_json(v, expected.to_json()) {
             Some(cmp) => if cmp > 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -471,7 +471,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected) {
+          match compare_sql_value_with_json(v, expected.to_json()) {
             Some(cmp) => if cmp >= 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -480,7 +480,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected) {
+          match compare_sql_value_with_json(v, expected.to_json()) {
             Some(cmp) => if cmp < 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -489,7 +489,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected) {
+          match compare_sql_value_with_json(v, expected.to_json()) {
             Some(cmp) => if cmp <= 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -500,7 +500,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       }
       let mut has_null = false
       for item in items {
-        if item is Null {
+        if item.is_null() {
           has_null = true
         }
       }
@@ -508,7 +508,8 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) => {
           for item in items {
-            if !(item is Null) && sql_value_equals_json_non_null(v, item) {
+            if !item.is_null() &&
+              sql_value_equals_json_non_null(v, item.to_json()) {
               return TriBool::True
             }
           }
@@ -851,10 +852,10 @@ fn bool_exp_has_null_order_cmp(exp : @core.BoolExp) -> Bool {
       bool_exp_has_null_order_cmp(l) || bool_exp_has_null_order_cmp(r)
     @core.BoolExp::Atom(atom) =>
       match atom.op {
-        @core.MatchOp::Gt(Null)
-        | @core.MatchOp::Gte(Null)
-        | @core.MatchOp::Lt(Null)
-        | @core.MatchOp::Lte(Null) => true
+        @core.MatchOp::Gt(bound)
+        | @core.MatchOp::Gte(bound)
+        | @core.MatchOp::Lt(bound)
+        | @core.MatchOp::Lte(bound) => bound.is_null()
         _ => false
       }
   }

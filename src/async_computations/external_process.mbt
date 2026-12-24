@@ -600,13 +600,19 @@ fn extract_external_process_started_states(
     Some(sp) => {
       for pf in proc.on_started {
         if pf.property == sp {
-          match pf.expr {
-            @core.FieldPatchExpr::Literal(Json::String(s))
-            | @core.FieldPatchExpr::Scalar(@core.ScalarExpr::StringLit(s)) =>
-              if !out.contains(s) {
-                out.push(s)
+          let state = match pf.expr {
+            @core.FieldPatchExpr::Literal(literal) =>
+              match literal.to_json() {
+                Json::String(s) => Some(s)
+                _ => None
               }
-            _ => has_dynamic = true
+            @core.FieldPatchExpr::Scalar(@core.ScalarExpr::StringLit(s)) =>
+              Some(s)
+            _ => None
+          }
+          match state {
+            Some(s) => if !out.contains(s) { out.push(s) }
+            None => has_dynamic = true
           }
         }
       }
@@ -1803,13 +1809,13 @@ async fn settle_external_process_impl(
 
       let (patch_specs, outcome_json) : (Array[@core.FieldPatchSpec], Json?) = match
         outcome {
-        ExternalProcessOutcome::Started => (proc.on_started, None)
+        ExternalProcessOutcome::Started => ([..proc.on_started], None)
         ExternalProcessOutcome::Completed(fields) =>
-          (proc.on_completed, Some(Json::object(fields)))
+          ([..proc.on_completed], Some(Json::object(fields)))
         ExternalProcessOutcome::Failed(fields) =>
-          (proc.on_failed, Some(Json::object(fields)))
-        ExternalProcessOutcome::Cancelled => (proc.on_cancelled, None)
-        ExternalProcessOutcome::Expired => (proc.on_expired, None)
+          ([..proc.on_failed], Some(Json::object(fields)))
+        ExternalProcessOutcome::Cancelled => ([..proc.on_cancelled], None)
+        ExternalProcessOutcome::Expired => ([..proc.on_expired], None)
       }
       let outcome_fields = match outcome_json {
         Some(j) => payload_json_to_sql_map(j)

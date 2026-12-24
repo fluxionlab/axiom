@@ -104,7 +104,7 @@ fn tmi_controller(
         @core.Entity::filtered(
           "V2",
           base_entity="In2",
-          match_exp=@core.BoolExp::atom("name", Eq("b")),
+          match_exp=@core.BoolExp::atom("name", @core.MatchOp::eq("b")),
         ),
         @core.Entity::merged("N", input_entities=["In2", "In3"], common_properties=[
           text("name"),

@@ -103,7 +103,7 @@ fn btdi_schema() -> @core.Schema raise @core.SchemaError {
           Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ListHeard")),
+              @core.MatchOp::eq(Json::string("ListHeard")),
             ),
           ),
           "btdi_heard",

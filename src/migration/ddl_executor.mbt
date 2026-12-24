@@ -873,10 +873,7 @@ fn collect_schema_async_task_targets(
       @core.BindingTarget::Property(record~, property~) =>
         @runtime.ComputationTarget::Property(entity=record, property~)
       @core.BindingTarget::Properties(record~, properties~) =>
-        @runtime.ComputationTarget::Properties(
-          record~,
-          properties=properties.copy(),
-        )
+        @runtime.ComputationTarget::Properties(record~, properties~)
     }
     try_add(target, Some(b.spec))
   }

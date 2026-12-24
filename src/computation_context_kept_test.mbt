@@ -573,7 +573,9 @@ fn cck_schema(
   let column = (name : String) => {
     @core.BindingTarget::Property(record="Item", property=name)
   }
-  let folded = @core.TransformTrack::EventTrack(event_deps=cwe_trig_created())
+  let folded = @core.TransformTrack::EventTrack(
+    event_deps=ReadOnlyArray::from_array(cwe_trig_created()),
+  )
   let rebuilt = [
     cck_custom("custom", version, data_deps=cwe_trig_data()),
     cck_custom("app", version),

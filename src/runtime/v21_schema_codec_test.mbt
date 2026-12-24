@@ -66,7 +66,7 @@ fn build_runtime_codec_schema() -> @core.Schema raise {
     base_entity="CodecAccount",
     match_exp=@core.BoolExp::atom(
       "verified",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let rel_org_acct = @core.Relation::new(
@@ -430,7 +430,7 @@ fn build_runtime_merged_codec_schema() -> @core.Schema raise {
     base_entity="QuotaAccount",
     match_exp=@core.BoolExp::atom(
       "verified",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let rel_links = @core.Relation::new(

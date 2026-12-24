@@ -247,7 +247,7 @@ test "v2 pure AST declarations, annotations, ScalarType::Decimal validation, and
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
       @core.FieldPatchSpec::new(
         property="resultUrl",

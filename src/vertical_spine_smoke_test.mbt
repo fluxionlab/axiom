@@ -44,7 +44,7 @@ async test "vertical spine smoke: core -> driver -> storage -> runtime -> comput
           @core.Condition::new(
             "non_empty_title",
             predicate=Some(
-              @core.BoolExp::atom("payload.title", @core.MatchOp::Ne("")),
+              @core.BoolExp::atom("payload.title", @core.MatchOp::ne("")),
             ),
           ),
         ),

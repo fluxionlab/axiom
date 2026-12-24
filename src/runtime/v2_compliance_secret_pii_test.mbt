@@ -504,7 +504,7 @@ async fn verify_secret_full_channel_redaction(
       @core.Property::boolean(
         "has_secret",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          @core.DefaultValueSpec::literal(Json::boolean(false)),
         ),
       ),
     ],
@@ -1691,7 +1691,7 @@ async fn verify_erase_subject_end_to_end(
     ),
     @core.Property::string(
       "email_mirror",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let active_user = @core.Entity::filtered(
@@ -1699,7 +1699,7 @@ async fn verify_erase_subject_end_to_end(
     base_entity="PiiUser",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let profile = @core.Entity::new("PiiProfile", properties=[
@@ -1819,12 +1819,12 @@ async fn verify_erase_subject_end_to_end(
   let total_users_dict = @core.RealDictionary::new(
     "total_pii_users",
     @core.ScalarType::Int,
-    default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
   )
   let total_score_dict = @core.RealDictionary::new(
     "total_note_score",
     @core.ScalarType::Int,
-    default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
   )
 
   let schema = @core.Schema::compile([

@@ -64,8 +64,8 @@ async fn write_persisted_sm_state(
 
 ///|
 fn transfer_keys_match_changed(
-  trigger_keys : Array[String],
-  changed_keys : Array[String],
+  trigger_keys : ArrayView[String],
+  changed_keys : ArrayView[String],
 ) -> Bool {
   for k in trigger_keys {
     let stripped = if k.has_prefix("record.") {

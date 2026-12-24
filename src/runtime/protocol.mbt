@@ -27,7 +27,7 @@ pub(all) enum ComputationTarget {
   Global(String)
   Entity(String)
   Property(entity~ : String, property~ : String)
-  Properties(record~ : String, properties~ : Array[String])
+  Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
 
@@ -69,8 +69,7 @@ fn ComputationTarget::binding_target(
 }
 
 ///|
-/// The computation target a binding target denotes; shares no mutable array
-/// with it.
+/// The computation target a binding target denotes.
 pub fn ComputationTarget::of_binding_target(
   target : @core.BindingTarget,
 ) -> ComputationTarget {
@@ -81,7 +80,7 @@ pub fn ComputationTarget::of_binding_target(
     @core.BindingTarget::Property(record~, property~) =>
       Property(entity=record, property~)
     @core.BindingTarget::Properties(record~, properties~) =>
-      Properties(record~, properties=properties.copy())
+      Properties(record~, properties~)
   }
 }
 
@@ -203,7 +202,7 @@ pub fn ComputationContext::new(
     now_ms,
     hooks: RuntimeHooks::of_application(hooks),
     full_old_record_entities: None,
-    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+    active_owner,
     allow_external_process_fence: false,
     auto_created_host_events: None,
     recorded_events: Some([]),
@@ -265,17 +264,11 @@ fn ComputationContext::for_runtime_hook(
 }
 
 ///|
-/// The context keeps its own copy of `owner`: the scheduler hands the same target
-/// value to hooks, and changing that value must not change the owner.
 fn ComputationContext::with_owner_scope(
   self : ComputationContext,
   owner : ComputationOwner?,
 ) -> ComputationContext {
-  {
-    ..self,
-    active_owner: owner.map(fn(o) { o.owned_copy() }),
-    allow_external_process_fence: false,
-  }
+  { ..self, active_owner: owner, allow_external_process_fence: false, }
 }
 
 ///|
@@ -1898,33 +1891,28 @@ pub fn ComputationRegistry::build_handle(
 ///
 /// The factory is application code, and the target its handle reports is the
 /// owner of every write the handle performs through its context. The declared
-/// target is fixed before the factory runs (the factory receives its own copy of
-/// `target`); the handle's reported target is then read once, copied, and must be
-/// `target` itself or, for a `RecordStateMachine`, a set of properties on the
-/// same record drawn from `target` and the spec's owned and version properties.
-/// Otherwise this raises `RuntimeError::Unsupported`. The returned handle keeps
-/// the declared target or, for a state machine that reports other columns than
-/// the declared ones, the checked set of columns; its `target()` returns a fresh
-/// copy on every call. Its `id()` is `id`, whatever id the factory's handle has:
-/// the id names the state and the timers the computation may touch.
+/// target is fixed before the factory runs; the handle's reported target is then
+/// read once and must be `target` itself or, for a `RecordStateMachine`, a set of
+/// properties on the same record drawn from `target` and the spec's owned and
+/// version properties. Otherwise this raises `RuntimeError::Unsupported`. The
+/// returned handle keeps the declared target or, for a state machine that reports
+/// other columns than the declared ones, the checked set of columns. Its `id()` is
+/// `id`, whatever id the factory's handle has: the id names the state and the
+/// timers the computation may touch.
 pub fn ComputationRegistry::build_handle_from_binding(
   self : ComputationRegistry,
   id : String,
   target : ComputationTarget,
   binding : @core.ComputationBinding,
 ) -> &ComputationHandle raise RuntimeError {
-  let declared = target.owned_copy()
+  let declared = target
   let state_machine_owned : Array[String]? = match binding.spec {
     @core.ComputationSpec::RecordStateMachine(rsm) =>
       Some(rsm.all_owned_properties().copy())
     _ => None
   }
-  let handle = self.build_handle_from_binding_unchecked(
-    id,
-    target.owned_copy(),
-    binding,
-  )
-  let reported = handle.target().owned_copy()
+  let handle = self.build_handle_from_binding_unchecked(id, target, binding)
+  let reported = handle.target()
   let pinned = if reported.source_key() == declared.source_key() {
     Some(declared)
   } else {
@@ -1945,18 +1933,6 @@ pub fn ComputationRegistry::build_handle_from_binding(
 }
 
 ///|
-/// A copy that shares no mutable array with the value it was made from.
-pub fn ComputationTarget::owned_copy(
-  self : ComputationTarget,
-) -> ComputationTarget {
-  match self {
-    ComputationTarget::Properties(record~, properties~) =>
-      ComputationTarget::Properties(record~, properties=properties.copy())
-    other => other
-  }
-}
-
-///|
 /// The target of a state machine whose handle reports other columns than its
 /// binding declares: the reported columns, each once, if they are on the bound
 /// record and each is a bound property or one the state machine's spec declares
@@ -1973,13 +1949,19 @@ fn state_machine_target(
   }
   let (declared_record, declared_properties) = match declared {
     ComputationTarget::Property(entity~, property~) => (entity, [property])
-    ComputationTarget::Properties(record~, properties~) => (record, properties)
+    ComputationTarget::Properties(record~, properties~) =>
+      (record, [..properties])
     _ => return None
   }
   let columns = @core.canonical_target_properties(properties)
   if record == declared_record &&
     columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
-    Some(ComputationTarget::Properties(record~, properties=columns))
+    Some(
+      ComputationTarget::Properties(
+        record~,
+        properties=ReadOnlyArray::from_array(columns),
+      ),
+    )
   } else {
     None
   }
@@ -2012,7 +1994,7 @@ impl ComputationHandle for PinnedHandle with fn id(self) {
 
 ///|
 impl ComputationHandle for PinnedHandle with fn target(self) {
-  self.pinned.owned_copy()
+  self.pinned
 }
 
 ///|
@@ -2199,7 +2181,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
   let out : Array[&ComputationHandle] = []
   let covered_targets : Map[String, Bool] = Map([])
   for idx, h in self.handles {
-    let reported = h.target().owned_copy()
+    let reported = h.target()
     let key = reported.source_key()
     if self.needs_declaration[idx] {
       guard declared_async_computation(schema, key) is Some(declared) else {

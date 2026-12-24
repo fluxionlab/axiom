@@ -41,7 +41,7 @@ async fn run_ep_coownership_guard_matrix(
   let bare_job = @core.Entity::new("BareFenceJob", properties=[
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("label"),
@@ -126,7 +126,7 @@ async fn run_ep_coownership_guard_matrix(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="result_url",
@@ -819,7 +819,7 @@ async fn run_merged_ep_member_rsm_version_guard_case(
     @core.Property::int("ver", nullable=false),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("title"),
@@ -827,7 +827,7 @@ async fn run_merged_ep_member_rsm_version_guard_case(
   let sub_plain = @core.Entity::new("MergedGuardSubPlain", properties=[
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("title"),
@@ -838,7 +838,7 @@ async fn run_merged_ep_member_rsm_version_guard_case(
     common_properties=[
       @core.Property::int(
         "attempt_fence",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::string("result_url", nullable=true),
       @core.Property::string("title"),

@@ -382,7 +382,7 @@ fn build_c01_all_18_specs_schema(
           record_name="Order",
           property_name=Some("orders"),
           match_exp=Some(
-            @core.BoolExp::atom("paid", @core.MatchOp::Eq(Json::boolean(true))),
+            @core.BoolExp::atom("paid", @core.MatchOp::eq(Json::boolean(true))),
           ),
           not_empty=true,
         ),
@@ -401,7 +401,7 @@ fn build_c01_all_18_specs_schema(
           match_exp=Some(
             @core.BoolExp::atom(
               "urgent",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -740,7 +740,7 @@ fn build_c01_02_v2_primitives_schema(
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(
+            @core.MatchOp::eq(
               Json::string(
                 if mutate == "idx_where" {
                   "pending"
@@ -773,7 +773,7 @@ fn build_c01_02_v2_primitives_schema(
     base_entity="Wallet",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let wallet_summary = @core.Entity::new("WalletSummary", properties=[
@@ -819,7 +819,7 @@ fn build_c01_02_v2_primitives_schema(
         predicate=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -845,7 +845,7 @@ fn build_c01_02_v2_primitives_schema(
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -861,7 +861,7 @@ fn build_c01_02_v2_primitives_schema(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("active")),
+        expr=@core.FieldPatchExpr::literal(Json::string("active")),
       ),
     ],
   )
@@ -1043,7 +1043,7 @@ async test "AST + explicit semantic version stability across inline <-> external
       @core.Condition::new(
         "allow_active",
         predicate=Some(
-          @core.BoolExp::atom("price", @core.MatchOp::Gte(Json::number(0.0))),
+          @core.BoolExp::atom("price", @core.MatchOp::gte(Json::number(0.0))),
         ),
       ),
     ),
@@ -1211,7 +1211,7 @@ fn build_c01_04_ledger_schema(
       ["owner_id"],
       unique=true,
       where_clause=Some(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
       ),
     ),
   ]
@@ -1604,7 +1604,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("open")),
+      @core.MatchOp::eq(Json::string("open")),
     ),
   )
   let audit_v2 = @core.Entity::new(
@@ -2282,7 +2282,7 @@ async test "MigrationDependencyGraph v2 channels & __axiom_ext__/__axiom_kp_* ca
             match_exp=Some(
               @core.BoolExp::atom(
                 "job_status",
-                @core.MatchOp::Eq(Json::string("ready")),
+                @core.MatchOp::eq(Json::string("ready")),
               ),
             ),
           ),

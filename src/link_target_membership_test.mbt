@@ -33,7 +33,7 @@ fn ltm_schema(
           base_entity="In1",
           match_exp=@core.BoolExp::atom(
             "name",
-            @core.MatchOp::Eq(Json::string("in")),
+            @core.MatchOp::eq(Json::string("in")),
           ),
         ),
       ],

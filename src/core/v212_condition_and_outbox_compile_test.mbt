@@ -190,7 +190,7 @@ test "Condition.predicate rejects Exists, NotExists, and HierarchyMatch in Inter
     @core.BoolExp::or_(
       @core.BoolExp::atom(
         "payload.role",
-        @core.MatchOp::Eq(Json::string("editor")),
+        @core.MatchOp::eq(Json::string("editor")),
       ),
       @core.BoolExp::field_ref(
         "payload.owner_id",
@@ -201,7 +201,7 @@ test "Condition.predicate rejects Exists, NotExists, and HierarchyMatch in Inter
     @core.BoolExp::not_(
       @core.BoolExp::atom(
         "payload.locked",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
     ),
   )
@@ -314,7 +314,7 @@ test "OutboxSpec.trigger_on_enter_match defaults to false and validates precondi
           match_exp=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("done")),
+              @core.MatchOp::eq(Json::string("done")),
             ),
           ),
           trigger_on_enter_match=true,
@@ -343,7 +343,7 @@ test "OutboxSpec.trigger_on_enter_match defaults to false and validates precondi
         source_record="WorkOrder",
         mutation_types=[@core.MutationEventKind::Create],
         match_exp=Some(
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("done"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("done"))),
         ),
         trigger_on_enter_match=true,
       ),
@@ -356,9 +356,9 @@ test "OutboxSpec.trigger_on_enter_match defaults to false and validates precondi
           @core.BoolExp::and_(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("done")),
+              @core.MatchOp::eq(Json::string("done")),
             ),
-            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::string("pro"))),
+            @core.BoolExp::atom("tier", @core.MatchOp::eq(Json::string("pro"))),
           ),
         ),
         trigger_on_enter_match=true,
@@ -372,7 +372,7 @@ test "OutboxSpec.trigger_on_enter_match defaults to false and validates precondi
           @core.MutationEventKind::Delete,
         ],
         match_exp=Some(
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("done"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("done"))),
         ),
         trigger_on_enter_match=true,
       ),
@@ -400,7 +400,7 @@ test "Pass 3 captures live_old_columns for Create-only rising-edge outbox and pr
     base_entity="LedgerItem",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Ne(Json::string("archived")),
+      @core.MatchOp::ne(Json::string("archived")),
     ),
   )
   let schema = @core.Schema::compile([

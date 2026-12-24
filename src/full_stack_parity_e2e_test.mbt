@@ -178,11 +178,11 @@ fn build_risk_approval_specs() -> (
       @axiom.Property::string("decision_note", nullable=true),
       @axiom.Property::int(
         "version",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @axiom.Property::int(
         "attempt_fence",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
     ],
     constraints=[
@@ -212,7 +212,7 @@ fn build_risk_approval_specs() -> (
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("submit_review")),
+            @axiom.MatchOp::eq(Json::string("submit_review")),
           ),
         ),
         patch_fields=[
@@ -236,7 +236,7 @@ fn build_risk_approval_specs() -> (
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("approved")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("approved")),
       ),
       @axiom.FieldPatchSpec::new(
         property="decision_note",
@@ -246,7 +246,7 @@ fn build_risk_approval_specs() -> (
     on_failed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("rejected")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("rejected")),
       ),
       @axiom.FieldPatchSpec::new(
         property="decision_note",
@@ -322,7 +322,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
           match_exp: Some(
             @axiom.BoolExp::atom(
               "status",
-              @axiom.MatchOp::Eq(Json::string("settled")),
+              @axiom.MatchOp::eq(Json::string("settled")),
             ),
           ),
           attribute_query: ["status"],
@@ -340,7 +340,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
           match_exp: Some(
             @axiom.BoolExp::atom(
               "amount",
-              @axiom.MatchOp::Gte(Json::number(1000.0)),
+              @axiom.MatchOp::gte(Json::number(1000.0)),
             ),
           ),
           attribute_query: ["amount"],
@@ -361,7 +361,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
               match_exp=Some(
                 @axiom.BoolExp::atom(
                   "amount",
-                  @axiom.MatchOp::Gte(Json::number(1000.0)),
+                  @axiom.MatchOp::gte(Json::number(1000.0)),
                 ),
               ),
               attribute_query=["amount"],
@@ -396,7 +396,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("approveOrder")),
+            @axiom.MatchOp::eq(Json::string("approveOrder")),
           ),
         ),
       ),
@@ -409,7 +409,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("settleOrder")),
+            @axiom.MatchOp::eq(Json::string("settleOrder")),
           ),
         ),
       ),
@@ -422,7 +422,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("rejectOrder")),
+            @axiom.MatchOp::eq(Json::string("rejectOrder")),
           ),
         ),
       ),
@@ -444,7 +444,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
       @axiom.Property::string(
         "currency",
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("USD")),
+          @axiom.DefaultValueSpec::literal(Json::string("USD")),
         ),
       ),
     )
@@ -525,7 +525,7 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
     base_entity="Order",
     match_exp=@axiom.BoolExp::atom(
       "amount",
-      @axiom.MatchOp::Gte(Json::number(1000.0)),
+      @axiom.MatchOp::gte(Json::number(1000.0)),
     ),
   )
 
@@ -718,7 +718,9 @@ fn build_fulfillment_schema(is_v2~ : Bool) -> @axiom.Schema raise Error {
           id=Some("rsm_risk_approval_case"),
           target=@axiom.BindingTarget::Properties(
             record="RiskApprovalCase",
-            properties=risk_rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              risk_rsm.all_owned_properties(),
+            ),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(risk_rsm),
         ),

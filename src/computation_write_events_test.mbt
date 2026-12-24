@@ -1113,7 +1113,7 @@ async fn cwe_state_run(driver : &@driver.DatabaseDriver) -> String raise Error {
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "mode",
-                      @core.MatchOp::Eq(Json::string("go")),
+                      @core.MatchOp::eq(Json::string("go")),
                     ),
                   ),
                   compute_target_name=Some("phase_target"),
@@ -1585,7 +1585,7 @@ async fn cwe_trigger_run(
           on_due_patches=[
             @core.FieldPatchSpec::new(
               property="state",
-              expr=@core.FieldPatchExpr::Literal(Json::string("due")),
+              expr=@core.FieldPatchExpr::literal(Json::string("due")),
             ),
           ],
         ),

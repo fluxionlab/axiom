@@ -241,7 +241,8 @@ fn default_sql_value_for_property(
   logical_kind : ColumnLogicalKind,
 ) -> @driver.SqlValue? {
   match prop.default_value {
-    Some(@core.DefaultValueSpec::Literal(j)) =>
+    Some(@core.DefaultValueSpec::Literal(literal)) => {
+      let j = literal.to_json()
       match j {
         Null => Some(@driver.SqlValue::Null)
         True => Some(@driver.SqlValue::Bool(true))
@@ -275,6 +276,7 @@ fn default_sql_value_for_property(
           }
         _ => Some(@driver.SqlValue::Text(j.stringify()))
       }
+    }
     _ => None
   }
 }
@@ -395,7 +397,7 @@ fn build_entity_mapping(
             c.name,
             col_names,
           ),
-          properties: c.properties.copy(),
+          properties: [..c.properties],
           columns: col_names,
           where_clause: c.where_clause,
           check_expr: None,
@@ -466,7 +468,7 @@ fn build_entity_mapping(
       if all_present {
         let index_name = managed_identity_index_name(
           entity.name,
-          id_spec.properties,
+          [..id_spec.properties],
         )
         managed_constraints.push({
           kind: ManagedConstraintKind::EntityIdentity,
@@ -475,7 +477,7 @@ fn build_entity_mapping(
           table_name,
           constraint_name: id_spec.name,
           physical_name: index_name,
-          properties: id_spec.properties.copy(),
+          properties: [..id_spec.properties],
           columns: id_cols.copy(),
           where_clause: None,
           check_expr: None,
@@ -483,7 +485,7 @@ fn build_entity_mapping(
         })
         Some({
           name: id_spec.name,
-          properties: id_spec.properties.copy(),
+          properties: [..id_spec.properties],
           columns: id_cols,
           index_name,
         })
@@ -702,7 +704,7 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     ) =>
       MatchExp::HierarchyMatch(
         parent_key~,
-        root_id=json_to_sql_value_for_view(root_id),
+        root_id=json_to_sql_value_for_view(root_id.to_json()),
         direction~,
         include_self~,
         max_depth~,
@@ -710,33 +712,43 @@ pub fn bool_exp_to_match_exp(exp : @core.BoolExp) -> MatchExp {
     @core.BoolExp::Exists(target_entity~, join_pairs~, filter~) =>
       MatchExp::Exists(
         target_entity~,
-        join_pairs=join_pairs.copy(),
+        join_pairs=[..join_pairs],
         filter=bool_exp_to_match_exp(filter),
       )
     @core.BoolExp::NotExists(target_entity~, join_pairs~, filter~) =>
       MatchExp::NotExists(
         target_entity~,
-        join_pairs=join_pairs.copy(),
+        join_pairs=[..join_pairs],
         filter=bool_exp_to_match_exp(filter),
       )
     @core.BoolExp::Atom(atom) =>
       match atom.op {
         @core.MatchOp::Eq(j) =>
-          MatchExp::Eq(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Eq(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::Ne(j) =>
-          MatchExp::Ne(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Ne(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::Gt(j) =>
-          MatchExp::Gt(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Gt(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::Gte(j) =>
-          MatchExp::Gte(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Gte(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::Lt(j) =>
-          MatchExp::Lt(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Lt(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::Lte(j) =>
-          MatchExp::Lte(atom.key, json_to_sql_value_for_view(j))
+          MatchExp::Lte(atom.key, json_to_sql_value_for_view(j.to_json()))
         @core.MatchOp::In(items) =>
-          MatchExp::In(atom.key, items.map(json_to_sql_value_for_view))
+          MatchExp::In(
+            atom.key,
+            [
+              for item in items => json_to_sql_value_for_view(item.to_json())
+            ],
+          )
         @core.MatchOp::NotIn(items) =>
-          MatchExp::NotIn(atom.key, items.map(json_to_sql_value_for_view))
+          MatchExp::NotIn(
+            atom.key,
+            [
+              for item in items => json_to_sql_value_for_view(item.to_json())
+            ],
+          )
         @core.MatchOp::IsNull => MatchExp::IsNull(atom.key)
         @core.MatchOp::IsNotNull => MatchExp::IsNotNull(atom.key)
         @core.MatchOp::Contains(s) => MatchExp::Contains(atom.key, s)
@@ -1220,119 +1232,6 @@ fn register_input_relation_prop_for_entity(
 }
 
 ///|
-/// `value` with arrays and objects of its own.
-fn own_json(value : Json) -> Json {
-  match value {
-    Array(items) => Json::array(items.map(own_json))
-    Object(fields) => {
-      let own : Map[String, Json] = Map([])
-      for name, field in fields {
-        own.set(name, own_json(field))
-      }
-      Json::object(own)
-    }
-    Null | True | False | Number(_, ..) | String(_) => value
-  }
-}
-
-///|
-/// `exp` with arrays and objects of its own. Every case is written out, as in `own_scalar_expr`:
-/// one that is added has to be thought of here.
-fn own_bool_exp(exp : @core.BoolExp) -> @core.BoolExp {
-  match exp {
-    True | False | FieldRef(..) => exp
-    And(l, r) => And(own_bool_exp(l), own_bool_exp(r))
-    Or(l, r) => Or(own_bool_exp(l), own_bool_exp(r))
-    Not(inner) => Not(own_bool_exp(inner))
-    HierarchyMatch(parent_key~, root_id~, direction~, include_self~, max_depth~) =>
-      HierarchyMatch(
-        parent_key~,
-        root_id=own_json(root_id),
-        direction~,
-        include_self~,
-        max_depth~,
-      )
-    Exists(target_entity~, join_pairs~, filter~) =>
-      Exists(
-        target_entity~,
-        join_pairs=join_pairs.copy(),
-        filter=own_bool_exp(filter),
-      )
-    NotExists(target_entity~, join_pairs~, filter~) =>
-      NotExists(
-        target_entity~,
-        join_pairs=join_pairs.copy(),
-        filter=own_bool_exp(filter),
-      )
-    Atom({ key, op, }) => {
-      let op : @core.MatchOp = match op {
-        Eq(value) => Eq(own_json(value))
-        Ne(value) => Ne(own_json(value))
-        Gt(value) => Gt(own_json(value))
-        Gte(value) => Gte(own_json(value))
-        Lt(value) => Lt(own_json(value))
-        Lte(value) => Lte(own_json(value))
-        In(values) => In(values.map(own_json))
-        NotIn(values) => NotIn(values.map(own_json))
-        IsNull | IsNotNull | Contains(_) | StartsWith(_) | EndsWith(_) => op
-      }
-      Atom({ key, op, })
-    }
-  }
-}
-
-///|
-/// `expr` with arrays of its own.
-fn own_scalar_expr(expr : @core.ScalarExpr) -> @core.ScalarExpr {
-  match expr {
-    Column(_)
-    | IntLit(_)
-    | FloatLit(_)
-    | DecimalLit(_)
-    | StringLit(_)
-    | BoolLit(_)
-    | NullLit => expr
-    Neg(inner) => Neg(own_scalar_expr(inner))
-    Abs(inner) => Abs(own_scalar_expr(inner))
-    Binary(op~, lhs~, rhs~) =>
-      Binary(op~, lhs=own_scalar_expr(lhs), rhs=own_scalar_expr(rhs))
-    Coalesce(items) => Coalesce(items.map(own_scalar_expr))
-    Compare(op~, lhs~, rhs~) =>
-      Compare(op~, lhs=own_scalar_expr(lhs), rhs=own_scalar_expr(rhs))
-    And(l, r) => And(own_scalar_expr(l), own_scalar_expr(r))
-    Or(l, r) => Or(own_scalar_expr(l), own_scalar_expr(r))
-    Not(inner) => Not(own_scalar_expr(inner))
-    IsNull(inner) => IsNull(own_scalar_expr(inner))
-    IsNotNull(inner) => IsNotNull(own_scalar_expr(inner))
-    If(cond~, then_expr~, else_expr~) =>
-      If(
-        cond=own_scalar_expr(cond),
-        then_expr=own_scalar_expr(then_expr),
-        else_expr=own_scalar_expr(else_expr),
-      )
-  }
-}
-
-///|
-/// Gives the constraints and the indexes of one table conditions of their own, in place of those of
-/// the schema they were compiled from.
-fn own_conditions(
-  managed_constraints : Array[ManagedConstraintSpec],
-  indexes : Array[ManagedIndexSpec],
-) -> Unit {
-  for i, spec in managed_constraints {
-    managed_constraints[i] = {
-      ..spec,
-      where_clause: spec.where_clause.map(own_bool_exp),
-      check_expr: spec.check_expr.map(own_scalar_expr),
-    }
-  }
-  for i, spec in indexes {
-    indexes[i] = { ..spec, where_clause: spec.where_clause.map(own_bool_exp), }
-  }
-}
-
-///|
 /// Compiles a validated `@core.Schema` into an acyclic `EntityToTableMap`.
 /// Maps `n:1`/`1:1`/`1:n` relations without attached properties to inline foreign key columns
 /// on their host entity table, `n:n` or property-bearing relations to join tables `rel_<relationName>`,
@@ -1625,7 +1524,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               if all_present {
                 let type_pred = @core.BoolExp::atom(
                   merged_type_column_name,
-                  @core.MatchOp::Eq(Json::string(cname)),
+                  @core.MatchOp::eq(Json::string(cname)),
                 )
                 let combined_where = match c.where_clause {
                   Some(w) => @core.BoolExp::and_(type_pred, w)
@@ -1642,7 +1541,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                     cname + "_" + c.name,
                     col_names,
                   ),
-                  properties: c.properties.copy(),
+                  properties: [..c.properties],
                   columns: col_names,
                   where_clause: Some(combined_where),
                   check_expr: None,
@@ -2257,7 +2156,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               if all_present {
                 let type_pred = @core.BoolExp::atom(
                   merged_type_column_name,
-                  @core.MatchOp::Eq(Json::string(cname)),
+                  @core.MatchOp::eq(Json::string(cname)),
                 )
                 let combined_where = match c.where_clause {
                   Some(w) => @core.BoolExp::and_(type_pred, w)
@@ -2274,7 +2173,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                     cname + "_" + c.name,
                     col_names,
                   ),
-                  properties: c.properties.copy(),
+                  properties: [..c.properties],
                   columns: col_names,
                   where_clause: Some(combined_where),
                   check_expr: None,
@@ -2706,7 +2605,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   c.name,
                   col_names,
                 ),
-                properties: c.properties.copy(),
+                properties: [..c.properties],
                 columns: col_names,
                 where_clause: c.where_clause,
                 check_expr: None,
@@ -2983,14 +2882,14 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
           Some(
             @core.BoolExp::atom(
               merged_type_column_name,
-              @core.MatchOp::Eq(Json::string(e.name)),
+              @core.MatchOp::eq(Json::string(e.name)),
             ),
           )
         } else {
           None
         }
         for idx in e.indexes {
-          match resolve_cols(em.column_by_property, idx.columns) {
+          match resolve_cols(em.column_by_property, [..idx.columns]) {
             Some(cols) => {
               let eff_where = match (scope_pred, idx.where_clause) {
                 (Some(sp), Some(w)) => Some(@core.BoolExp::and_(sp, w))
@@ -3018,7 +2917,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   table_name: em.table_name,
                   index_name: raw_name,
                   physical_name: phys_idx_name,
-                  properties: idx.columns.copy(),
+                  properties: [..idx.columns],
                   columns: cols,
                   unique: idx.unique,
                   where_clause: eff_where,
@@ -3050,14 +2949,14 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               Some(
                 @core.BoolExp::atom(
                   merged_type_column_name,
-                  @core.MatchOp::Eq(Json::string(r.name)),
+                  @core.MatchOp::eq(Json::string(r.name)),
                 ),
               )
             } else {
               None
             }
             for idx in r.indexes {
-              match resolve_cols(rm.column_by_property, idx.columns) {
+              match resolve_cols(rm.column_by_property, [..idx.columns]) {
                 Some(cols) => {
                   let eff_where = match (scope_pred, idx.where_clause) {
                     (Some(sp), Some(w)) => Some(@core.BoolExp::and_(sp, w))
@@ -3084,7 +2983,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                       table_name,
                       index_name: raw_name,
                       physical_name: phys_idx_name,
-                      properties: idx.columns.copy(),
+                      properties: [..idx.columns],
                       columns: cols,
                       unique: idx.unique,
                       where_clause: eff_where,
@@ -3113,7 +3012,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             let phys_name = entity_base_of.get(target_ent).unwrap_or(target_ent)
             match entities.get(phys_name) {
               Some(em) =>
-                match resolve_cols(em.column_by_property, kp.key_properties) {
+                match
+                  resolve_cols(em.column_by_property, [..kp.key_properties]) {
                   Some(cols) => {
                     let eff_where : @core.BoolExp? = if merged_entity_inputs.contains(
                         target_ent,
@@ -3121,7 +3021,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                       Some(
                         @core.BoolExp::atom(
                           merged_type_column_name,
-                          @core.MatchOp::Eq(Json::string(target_ent)),
+                          @core.MatchOp::eq(Json::string(target_ent)),
                         ),
                       )
                     } else {
@@ -3147,7 +3047,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                         table_name: em.table_name,
                         index_name: kp_name,
                         physical_name: phys_idx_name,
-                        properties: kp.key_properties.copy(),
+                        properties: [..kp.key_properties],
                         columns: cols,
                         unique: true,
                         where_clause: eff_where,
@@ -3171,7 +3071,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                 match rm.layout {
                   RelationLayout::JoinTable(table_name~, ..) =>
                     match
-                      resolve_cols(rm.column_by_property, kp.key_properties) {
+                      resolve_cols(rm.column_by_property, [..kp.key_properties]) {
                       Some(cols) => {
                         let eff_where : @core.BoolExp? = if merged_relation_inputs.contains(
                             target_rel,
@@ -3179,7 +3079,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                           Some(
                             @core.BoolExp::atom(
                               merged_type_column_name,
-                              @core.MatchOp::Eq(Json::string(target_rel)),
+                              @core.MatchOp::eq(Json::string(target_rel)),
                             ),
                           )
                         } else {
@@ -3204,7 +3104,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                             table_name,
                             index_name: kp_name,
                             physical_name: phys_idx_name,
-                            properties: kp.key_properties.copy(),
+                            properties: [..kp.key_properties],
                             columns: cols,
                             unique: true,
                             where_clause: eff_where,
@@ -3237,7 +3137,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
         .unwrap_or(inf.owner_record)
       match entities.get(phys_name) {
         Some(em) =>
-          match resolve_cols(em.column_by_property, inf.index.columns) {
+          match resolve_cols(em.column_by_property, [..inf.index.columns]) {
             Some(cols) =>
               if !entity_index_covered(
                   em,
@@ -3255,7 +3155,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                   table_name: em.table_name,
                   index_name: inf.index.name,
                   physical_name: phys_idx_name,
-                  properties: inf.index.columns.copy(),
+                  properties: [..inf.index.columns],
                   columns: cols,
                   unique: inf.index.unique,
                   where_clause: inf.index.where_clause,
@@ -3276,7 +3176,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
         Some(rm) =>
           match rm.layout {
             RelationLayout::JoinTable(table_name~, ..) =>
-              match resolve_cols(rm.column_by_property, inf.index.columns) {
+              match resolve_cols(rm.column_by_property, [..inf.index.columns]) {
                 Some(cols) =>
                   if !rel_index_covered(
                       rm,
@@ -3294,7 +3194,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                       table_name,
                       index_name: inf.index.name,
                       physical_name: phys_idx_name,
-                      properties: inf.index.columns.copy(),
+                      properties: [..inf.index.columns],
                       columns: cols,
                       unique: inf.index.unique,
                       where_clause: inf.index.where_clause,
@@ -3709,12 +3609,6 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     }
   }
 
-  for _, mapping in entities {
-    own_conditions(mapping.managed_constraints, mapping.indexes)
-  }
-  for _, mapping in relations {
-    own_conditions(mapping.managed_constraints, mapping.indexes)
-  }
   {
     entities,
     relations,

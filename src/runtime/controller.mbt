@@ -2521,31 +2521,33 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
         ctx.payload.get(lookup_key)
       }
       match atom.op {
-        @core.MatchOp::Eq(expected) => sql_value_equals_json(actual, expected)
-        @core.MatchOp::Ne(expected) => !sql_value_equals_json(actual, expected)
+        @core.MatchOp::Eq(expected) =>
+          sql_value_equals_json(actual, expected.to_json())
+        @core.MatchOp::Ne(expected) =>
+          !sql_value_equals_json(actual, expected.to_json())
         @core.MatchOp::Gt(expected) =>
-          match eval_payload_ordered_compare(actual, expected) {
+          match eval_payload_ordered_compare(actual, expected.to_json()) {
             Some(cmp) => cmp > 0
             None => false
           }
         @core.MatchOp::Gte(expected) =>
-          match eval_payload_ordered_compare(actual, expected) {
+          match eval_payload_ordered_compare(actual, expected.to_json()) {
             Some(cmp) => cmp >= 0
             None => false
           }
         @core.MatchOp::Lt(expected) =>
-          match eval_payload_ordered_compare(actual, expected) {
+          match eval_payload_ordered_compare(actual, expected.to_json()) {
             Some(cmp) => cmp < 0
             None => false
           }
         @core.MatchOp::Lte(expected) =>
-          match eval_payload_ordered_compare(actual, expected) {
+          match eval_payload_ordered_compare(actual, expected.to_json()) {
             Some(cmp) => cmp <= 0
             None => false
           }
         @core.MatchOp::In(items) => {
           for item in items {
-            if sql_value_equals_json(actual, item) {
+            if sql_value_equals_json(actual, item.to_json()) {
               return true
             }
           }
@@ -2553,7 +2555,7 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
         }
         @core.MatchOp::NotIn(items) => {
           for item in items {
-            if sql_value_equals_json(actual, item) {
+            if sql_value_equals_json(actual, item.to_json()) {
               return false
             }
           }
@@ -2993,7 +2995,7 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 /// Pass 4 `@secret` payload items.
 fn serialize_payload_json(
   payload : Map[String, @driver.SqlValue],
-  redacted_items~ : Array[String] = [],
+  redacted_items~ : ArrayView[String] = [],
 ) -> String {
   let obj : Map[String, Json] = Map([])
   if redacted_items.length() == 0 {

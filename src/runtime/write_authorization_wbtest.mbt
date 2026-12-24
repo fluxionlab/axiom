@@ -128,7 +128,7 @@ fn wa_schema() -> @core.Schema raise Error {
           on_due_patches=[
             @core.FieldPatchSpec::new(
               property="due_note",
-              expr=@core.FieldPatchExpr::Literal(Json::string("due")),
+              expr=@core.FieldPatchExpr::literal(Json::string("due")),
             ),
           ],
         ),
@@ -695,9 +695,11 @@ async test "write authorization: every write method changes only what the table 
     err => fail(@debug.to_string(err))
   }
   let schema = storage.schema
-  let owners = schema
-    .resolved_bindings()
-    .map(fn(b) { Some(ComputationTarget::of_binding_target(b.target)) })
+  let owners : Array[ComputationTarget?] = [
+    for b in schema.resolved_bindings() => {
+      Some(ComputationTarget::of_binding_target(b.target))
+    }
+  ]
   owners.push(None)
   let columns_of : Map[String, Array[String]] = Map([
     ("Trig", ["mode"]),
@@ -828,9 +830,11 @@ async test "write authorization: every write method changes only what the table 
 ///|
 async test "write authorization: a dictionary entry and an attempt fence are written only by their owner" {
   let (storage, db, _link_id) = wa_database()
-  let owners = storage.schema
-    .resolved_bindings()
-    .map(fn(b) { Some(ComputationTarget::of_binding_target(b.target)) })
+  let owners : Array[ComputationTarget?] = [
+    for b in storage.schema.resolved_bindings() => {
+      Some(ComputationTarget::of_binding_target(b.target))
+    }
+  ]
   owners.push(None)
   for owner in owners {
     for key in ["own", "other"] {
@@ -880,7 +884,10 @@ async test "write authorization: the owner of a context does not change with the
       active_owner=Some(
         wa_owner(
           storage.schema,
-          ComputationTarget::Properties(record="Doc", properties=columns),
+          ComputationTarget::Properties(
+            record="Doc",
+            properties=ReadOnlyArray::from_array(columns),
+          ),
         ),
       ),
     )

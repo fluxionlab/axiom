@@ -85,7 +85,7 @@ fn handler_closure_matrix_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("HcRsmDriven")),
+            @core.MatchOp::eq(Json::string("HcRsmDriven")),
           ),
         ),
       ),

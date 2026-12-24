@@ -745,14 +745,14 @@ async fn run_c02_06_local_filtered_entity_suite(
     "ActiveHighOrder",
     base_entity="LocalOrder",
     match_exp=@core.BoolExp::all([
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
-      @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::string("9.500000"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
+      @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::string("9.500000"))),
       @core.BoolExp::not_(
         @core.BoolExp::atom("code", @core.MatchOp::StartsWith("TEST_")),
       ),
       @core.BoolExp::atom(
         "amount",
-        @core.MatchOp::Lte(Json::string("1000.000000")),
+        @core.MatchOp::lte(Json::string("1000.000000")),
       ),
     ]),
   )
@@ -761,7 +761,7 @@ async fn run_c02_06_local_filtered_entity_suite(
     base_entity="ActiveHighOrder",
     match_exp=@core.BoolExp::atom(
       "amount",
-      @core.MatchOp::Gte(Json::string("100.000000")),
+      @core.MatchOp::gte(Json::string("100.000000")),
     ),
   )
 
@@ -936,7 +936,7 @@ async fn run_c02_06_local_filtered_entity_suite(
     base_entity="XOrder",
     match_exp=@core.BoolExp::atom(
       "customer.tier",
-      @core.MatchOp::Eq(Json::string("gold")),
+      @core.MatchOp::eq(Json::string("gold")),
     ),
   )
   let schema_cross = @core.Schema::new(entities=[cust, xord, gold_ord], relations=[
@@ -1299,7 +1299,7 @@ async fn run_c02_02_to_05_primitives_suite(
     base_entity="Job",
     match_exp=@core.BoolExp::atom(
       "state",
-      @core.MatchOp::Eq(Json::string("running")),
+      @core.MatchOp::eq(Json::string("running")),
     ),
   )
   let plain_cas = @core.Entity::new("PlainCas", properties=[
@@ -1345,7 +1345,7 @@ async fn run_c02_02_to_05_primitives_suite(
     base_entity="ViewedWallet",
     match_exp=@core.BoolExp::atom(
       "balance",
-      @core.MatchOp::Gte(Json::string("100.000000")),
+      @core.MatchOp::gte(Json::string("100.000000")),
     ),
   )
   let kp_src = @core.Entity::new("KpRawSrc", properties=[
@@ -2045,7 +2045,7 @@ async fn run_c02_oracle_with_fault(fault : C02OracleFault) -> Unit {
     base_entity="QualItem",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let schema = @core.Schema::new(entities=[item, plain, active_item])

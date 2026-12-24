@@ -17,7 +17,7 @@ priv struct PniView {
 ///|
 /// A filtered and a merged view, of an entity and of a relation.
 fn pni_views() -> Array[PniView] {
-  let every = @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("k")))
+  let every = @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("k")))
   let merged_relation = @core.Relation::new(
     name=Some("MergedLink"),
     source="Left",
@@ -186,7 +186,7 @@ test "a computation behind a view is reached whatever id another computation has
           (
             place,
             of_interaction.isolation,
-            of_interaction.reachable_computation_ids,
+            [..of_interaction.reachable_computation_ids],
           ),
         )
         expected.push(
@@ -197,7 +197,11 @@ test "a computation behind a view is reached whatever id another computation has
             fail("one event source")
           }
           found.push(
-            (place, of_source.isolation, of_source.reachable_computation_ids),
+            (
+              place,
+              of_source.isolation,
+              [..of_source.reachable_computation_ids],
+            ),
           )
           expected.push(
             (place, @core.ExecutionIsolation::Serializable, ["behind"]),
@@ -347,7 +351,7 @@ test "a computation behind a view of the events is reached whatever id another c
         base_entity="Done",
         match_exp=@core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string("Do")),
+          @core.MatchOp::eq(Json::string("Do")),
         ),
       ),
       @core.Entity::new(
@@ -394,7 +398,7 @@ test "a computation behind a view of the events is reached whatever id another c
         ])
         let place = (view.merged is Some(_), id, first)
         let plan = schema.plan().find_interaction_plan("Do").unwrap()
-        found.push((place, plan.isolation, plan.reachable_computation_ids))
+        found.push((place, plan.isolation, [..plan.reachable_computation_ids]))
         expected.push(
           (place, @core.ExecutionIsolation::Serializable, ["behind"]),
         )

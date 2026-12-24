@@ -156,7 +156,7 @@ fn build_v2_keyed_groupby_schema() -> @core.Schema raise Error {
           match_exp=Some(
             @core.BoolExp::atom(
               "settled",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -175,7 +175,7 @@ fn build_v2_keyed_groupby_schema() -> @core.Schema raise Error {
           match_exp=Some(
             @core.BoolExp::atom(
               "flagged",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -1727,7 +1727,7 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
           @core.CountSpec::new(
             record_name="Charge",
             match_exp=Some(
-              @core.BoolExp::atom("v", @core.MatchOp::Gte(Json::string("1.50"))),
+              @core.BoolExp::atom("v", @core.MatchOp::gte(Json::string("1.50"))),
             ),
           ),
         ),

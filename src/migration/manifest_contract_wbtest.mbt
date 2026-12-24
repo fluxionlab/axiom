@@ -3,7 +3,7 @@ fn build_rich_schema(
   reverse_order~ : Bool = false,
   custom_args~ : Json? = Some(Json::object(Map([("dim", Json::number(128.0))]))),
   default_val~ : @core.DefaultValueSpec? = Some(
-    @core.DefaultValueSpec::Literal(Json::string("draft")),
+    @core.DefaultValueSpec::literal(Json::string("draft")),
   ),
   every_not_empty~ : Bool = true,
   sm_extra_transfer~ : Bool = false,
@@ -14,7 +14,7 @@ fn build_rich_schema(
   custom_config~ : Json? = Some(Json::object(Map([("v", Json::number(1.0))]))),
   identity_props~ : Array[String] = ["code", "tenant"],
   unique_where~ : @core.BoolExp? = Some(
-    @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+    @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
   ),
   include_non_null~ : Bool = true,
   rel_cardinality~ : @core.Cardinality = @core.Cardinality::ManyToMany,
@@ -91,15 +91,15 @@ fn build_rich_schema(
     @core.Property::string("status", default_value=default_val),
     @core.Property::int(
       "amount",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "weight",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::boolean(
       "verified",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::timestamp(
       "createdAt",
@@ -161,7 +161,7 @@ fn build_rich_schema(
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let audit_summary = @core.Entity::new(
@@ -247,7 +247,7 @@ fn build_rich_schema(
           match_exp: Some(
             @core.BoolExp::atom(
               "verified",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["verified"],
@@ -266,7 +266,7 @@ fn build_rich_schema(
           match_exp: Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("active")),
+              @core.MatchOp::eq(Json::string("active")),
             ),
           ),
           attribute_query: ["status"],
@@ -331,7 +331,7 @@ fn build_rich_schema(
           attribute_query: ["amount"],
           use_last_value: false,
           async_config: None,
-          config: custom_config,
+          config: custom_config.map(@core.JsonLiteral::new),
         }),
       ),
     ),
@@ -513,7 +513,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
       build_migration_manifest(
         build_rich_schema(
           default_val=Some(
-            @core.DefaultValueSpec::Literal(Json::string("open")),
+            @core.DefaultValueSpec::literal(Json::string("open")),
           ),
         ),
       ),
@@ -577,7 +577,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
           unique_where=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("open")),
+              @core.MatchOp::eq(Json::string("open")),
             ),
           ),
         ),
@@ -649,7 +649,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
         base_entity="EA",
         match_exp=@core.BoolExp::atom(
           "tag",
-          @core.MatchOp::Eq(Json::string("x")),
+          @core.MatchOp::eq(Json::string("x")),
         ),
       ),
       @core.Entity::merged("MAB", input_entities=["EA", "EB"], common_properties=[
@@ -667,7 +667,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
         base_entity="EA",
         match_exp=@core.BoolExp::atom(
           "tag",
-          @core.MatchOp::Eq(Json::string("y")),
+          @core.MatchOp::eq(Json::string("y")),
         ),
       ),
       @core.Entity::merged("MAB", input_entities=["EA", "EB"], common_properties=[
@@ -685,7 +685,7 @@ async test "Pure MoonBit SHA-256, canonical JSON, order-invariance, full 12-comp
         base_entity="EA",
         match_exp=@core.BoolExp::atom(
           "tag",
-          @core.MatchOp::Eq(Json::string("x")),
+          @core.MatchOp::eq(Json::string("x")),
         ),
       ),
       @core.Entity::merged("MAB", input_entities=["EA", "EC"], common_properties=[

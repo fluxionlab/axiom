@@ -559,7 +559,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
     @axiom.Property::string("output_url", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let submit_job = @axiom.Interaction::public(
@@ -594,7 +594,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("submitJob")),
+            @axiom.MatchOp::eq(Json::string("submitJob")),
           ),
         ),
         patch_fields=[
@@ -618,7 +618,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="output_url",
@@ -628,7 +628,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
     on_expired=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -643,7 +643,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
         id=Some("rsm_render_job"),
         target=@axiom.BindingTarget::Properties(
           record="RenderJob",
-          properties=rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
       ),
@@ -1061,7 +1061,7 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
       (
         @axiom.BoolExp::atom(
           "priority_lane",
-          @axiom.MatchOp::Eq(Json::boolean(true)),
+          @axiom.MatchOp::eq(Json::boolean(true)),
         ),
         "expedited",
       ),
@@ -1075,7 +1075,7 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("CompleteMediaTask")),
+            @axiom.MatchOp::eq(Json::string("CompleteMediaTask")),
           ),
         ),
       ),

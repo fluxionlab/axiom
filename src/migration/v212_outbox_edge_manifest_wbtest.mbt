@@ -13,7 +13,7 @@ test "MigrationManifest omits trigger_on_enter_match when false and deterministi
       match_exp=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("settled")),
+          @core.MatchOp::eq(Json::string("settled")),
         ),
       ),
       trigger_on_enter_match=edge,
@@ -41,7 +41,7 @@ test "MigrationManifest omits trigger_on_enter_match when false and deterministi
           match_exp=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("settled")),
+              @core.MatchOp::eq(Json::string("settled")),
             ),
           ),
         ),

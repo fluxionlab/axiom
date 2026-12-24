@@ -141,7 +141,7 @@ async fn verify_q04_c1_t1_data_track_suite(
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let badge_sm = @core.ComputationSpec::StateMachine(
@@ -989,7 +989,7 @@ async fn verify_q04_c1_t1_data_track_suite(
     cardinality=@core.Cardinality::ManyToOne,
     match_exp=@core.BoolExp::atom(
       "source.vip",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fr_rel_prop = @core.Relation::new(
@@ -1218,7 +1218,7 @@ async fn run_transform_data_track_reference_sweep(
     base_entity="SwItem",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let card = @core.Entity::new(
@@ -2626,7 +2626,7 @@ async fn verify_d_c11_transform_regressions(
         cardinality=@core.Cardinality::ManyToMany,
         match_exp=@core.BoolExp::atom(
           "qty",
-          @core.MatchOp::Gte(Json::number(2.0)),
+          @core.MatchOp::gte(Json::number(2.0)),
         ),
       ),
     ],
@@ -3002,7 +3002,7 @@ async fn verify_d_c11_transform_regressions(
         base_entity="C12Emp",
         match_exp=@core.BoolExp::atom(
           "tier",
-          @core.MatchOp::Ne(Json::string("off")),
+          @core.MatchOp::ne(Json::string("off")),
         ),
       ),
       @core.Entity::new(

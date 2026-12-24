@@ -5,7 +5,7 @@
 ///|
 test "BoolExp::Exists/NotExists referenced_keys isolates outer host_property only" {
   let expr = @core.BoolExp::and_(
-    @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+    @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     @core.BoolExp::exists(
       target_entity="Membership",
       join_pairs=[
@@ -19,7 +19,7 @@ test "BoolExp::Exists/NotExists referenced_keys isolates outer host_property onl
         ),
       ],
       filter=@core.BoolExp::and_(
-        @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("admin"))),
+        @core.BoolExp::atom("role", @core.MatchOp::eq(Json::string("admin"))),
         @core.BoolExp::not_exists(
           target_entity="Suspension",
           join_pairs=[
@@ -30,7 +30,7 @@ test "BoolExp::Exists/NotExists referenced_keys isolates outer host_property onl
           ],
           filter=@core.BoolExp::atom(
             "reason",
-            @core.MatchOp::Eq(Json::string("fraud")),
+            @core.MatchOp::eq(Json::string("fraud")),
           ),
         ),
       ),
@@ -51,7 +51,7 @@ test "BoolExp::Exists/NotExists referenced_keys isolates outer host_property onl
         source_property="secondary_email",
       ),
     ],
-    filter=@core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+    filter=@core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
   )
   assert_eq(standalone_not_exists.referenced_keys(), ["email"])
 }
@@ -81,7 +81,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
     base_entity="ExGrant",
     match_exp=@core.BoolExp::atom(
       "revoked",
-      @core.MatchOp::Eq(Json::boolean(false)),
+      @core.MatchOp::eq(Json::boolean(false)),
     ),
   )
   let note_asset = @core.Entity::new("ExNoteAsset", properties=[
@@ -116,7 +116,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
           ),
         ],
         filter=@core.BoolExp::and_(
-          @core.BoolExp::atom("level", @core.MatchOp::Eq(Json::string("read"))),
+          @core.BoolExp::atom("level", @core.MatchOp::eq(Json::string("read"))),
           @core.BoolExp::exists(
             target_entity="ExFolder",
             join_pairs=[
@@ -145,7 +145,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
         ],
         filter=@core.BoolExp::atom(
           "__type",
-          @core.MatchOp::Eq(Json::string("ExVideoAsset")),
+          @core.MatchOp::eq(Json::string("ExVideoAsset")),
         ),
       ),
     ),
@@ -172,7 +172,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
                 ],
                 filter=@core.BoolExp::atom(
                   "level",
-                  @core.MatchOp::Eq(Json::string("read")),
+                  @core.MatchOp::eq(Json::string("read")),
                 ),
               ),
             ),
@@ -202,7 +202,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
             ],
             filter=@core.BoolExp::atom(
               "level",
-              @core.MatchOp::Eq(Json::string("admin")),
+              @core.MatchOp::eq(Json::string("admin")),
             ),
           ),
           attribute_query=["*"],
@@ -344,7 +344,7 @@ test "Schema::compile validates Exists/NotExists targets, views, nested Hierarch
         ],
         filter=@core.BoolExp::atom(
           "nonexistent_filter_col",
-          @core.MatchOp::Eq(Json::string("x")),
+          @core.MatchOp::eq(Json::string("x")),
         ),
       ),
     )
@@ -420,7 +420,7 @@ test "Schema::compile rejects Exists/NotExists in all single-row, DDL, and Filte
         source_property="folder_id",
       ),
     ],
-    filter=@core.BoolExp::atom("level", @core.MatchOp::Eq(Json::string("read"))),
+    filter=@core.BoolExp::atom("level", @core.MatchOp::eq(Json::string("read"))),
   )
   let not_exists_pred = @core.BoolExp::not_exists(target_entity="FbdGrant", join_pairs=[
     @core.KeyEquiJoinPair::new(
@@ -646,7 +646,7 @@ test "Pass 5 synthesizes target-table indexes for Exists/NotExists across DataPo
     base_entity="P5Acl",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   // Explicit index already covering ["user_id", "code"] on P5Block -> Pass 5 must NOT duplicate
@@ -686,12 +686,12 @@ test "Pass 5 synthesizes target-table indexes for Exists/NotExists across DataPo
                   filter=@core.BoolExp::and_(
                     @core.BoolExp::atom(
                       "role",
-                      @core.MatchOp::Eq(Json::string("editor")),
+                      @core.MatchOp::eq(Json::string("editor")),
                     ),
                     @core.BoolExp::and_(
                       @core.BoolExp::atom(
                         "priority",
-                        @core.MatchOp::Gte(Json::number(5.0)),
+                        @core.MatchOp::gte(Json::number(5.0)),
                       ),
                       // Nested Exists with HierarchyMatch -> synthesizes P5Folder(parent_id)
                       @core.BoolExp::exists(
@@ -722,7 +722,7 @@ test "Pass 5 synthesizes target-table indexes for Exists/NotExists across DataPo
                     ],
                     filter=@core.BoolExp::atom(
                       "code",
-                      @core.MatchOp::Eq(Json::string("ban")),
+                      @core.MatchOp::eq(Json::string("ban")),
                     ),
                   ),
                 ),
@@ -745,7 +745,8 @@ test "Pass 5 synthesizes target-table indexes for Exists/NotExists across DataPo
 
   let has_index = fn(owner : String, cols : Array[String]) -> Bool {
     for ix in inferred {
-      if ix.owner_record == owner && ix.index.columns == cols {
+      if ix.owner_record == owner &&
+        ix.index.columns == ReadOnlyArray::from_array(cols) {
         return true
       }
     }

@@ -1,5 +1,5 @@
-// The target of a computation of several columns holds an array. A hook is given
-// a target of its own: what it does to it decides neither which queue a task
+// The target of a computation of several columns lists them. A hook is given
+// that list to read: what it does to a copy of it decides neither which queue a task
 // goes to, nor where an output is written, nor what the other hooks are given.
 // The engine that keeps the tasks is such a hook itself.
 
@@ -116,16 +116,17 @@ fn htc_differing(cells : Array[(String, String, String)]) -> String {
 }
 
 ///|
-/// A hook that, in `place`, makes of the target of `One` one without columns,
-/// or the target of `Two`.
+/// A hook that, in `place`, makes of the columns of `One` a list without any, or
+/// the columns of `Two`.
 fn htc_changing(place : String, columns : Array[String]) -> HtcHook {
   {
     given: (method_, target) => {
       if method_ == place &&
         target is Properties(properties~, ..) &&
         properties.contains("one") {
-        properties.clear()
-        properties.append(columns)
+        let own = [..properties]
+        own.clear()
+        own.append(columns)
       }
     },
   }
@@ -139,7 +140,10 @@ fn htc_custom(
 ) -> @core.ComputationBinding {
   @core.ComputationBinding::new(
     id=Some(id),
-    target=Properties(record="Host", properties=columns),
+    target=Properties(
+      record="Host",
+      properties=ReadOnlyArray::from_array(columns),
+    ),
     spec=Custom(@core.CustomComputationSpec::new(name=id, async_config~)),
   )
 }
@@ -326,7 +330,7 @@ impl @runtime.ComputationHandle for HtcHandle with fn id(self) {
 
 ///|
 impl @runtime.ComputationHandle for HtcHandle with fn target(self) {
-  Properties(record="Host", properties=self.columns)
+  Properties(record="Host", properties=ReadOnlyArray::from_array(self.columns))
 }
 
 ///|

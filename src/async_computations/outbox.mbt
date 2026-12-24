@@ -164,7 +164,7 @@ fn mutation_kind_to_db_string(kind : @core.MutationEventKind) -> String {
 
 ///|
 fn outbox_spec_matches_mutation(
-  kinds : Array[@core.MutationEventKind],
+  kinds : ArrayView[@core.MutationEventKind],
   actual : @core.MutationEventKind,
 ) -> Bool {
   for k in kinds {
@@ -523,35 +523,36 @@ fn eval_bool_exp_on_fields(
         @core.MatchOp::IsNull => is_null
         @core.MatchOp::IsNotNull => !is_null
         @core.MatchOp::Eq(target) =>
-          sql_value_equals_json(sv_opt, j_opt, target)
+          sql_value_equals_json(sv_opt, j_opt, target.to_json())
         @core.MatchOp::Ne(target) =>
-          match target {
-            Null => !is_null
-            _ => !is_null && !sql_value_equals_json(sv_opt, j_opt, target)
-          }
+          !is_null &&
+          (
+            target.is_null() ||
+            !sql_value_equals_json(sv_opt, j_opt, target.to_json())
+          )
         @core.MatchOp::Gt(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target) {
+          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
             Some(c) => c > 0
             None => false
           }
         @core.MatchOp::Gte(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target) {
+          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
             Some(c) => c >= 0
             None => false
           }
         @core.MatchOp::Lt(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target) {
+          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
             Some(c) => c < 0
             None => false
           }
         @core.MatchOp::Lte(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target) {
+          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
             Some(c) => c <= 0
             None => false
           }
         @core.MatchOp::In(targets) => {
           for t in targets {
-            if sql_value_equals_json(sv_opt, j_opt, t) {
+            if sql_value_equals_json(sv_opt, j_opt, t.to_json()) {
               return true
             }
           }
@@ -562,7 +563,7 @@ fn eval_bool_exp_on_fields(
             return false
           }
           for t in targets {
-            if sql_value_equals_json(sv_opt, j_opt, t) {
+            if sql_value_equals_json(sv_opt, j_opt, t.to_json()) {
               return false
             }
           }
@@ -799,15 +800,15 @@ fn build_redacted_record_json(
   record_name : String,
   interaction_name : String?,
   fields : Map[String, @driver.SqlValue],
-  payload_fields : Array[String],
-  extra_secret_values : Array[String],
+  payload_fields : ArrayView[String],
+  extra_secret_values : ArrayView[String],
 ) -> Json {
   let rec_secrets = collect_record_secret_columns(
     schema, record_name, interaction_name,
   )
   let nested_secrets = collect_all_schema_secret_keys(schema)
   rec_secrets.each(fn(k, _v) { nested_secrets.set(k, true) })
-  let secret_values = extra_secret_values.copy()
+  let secret_values = [..extra_secret_values]
   collect_secret_plaintext_values(fields, rec_secrets, secret_values)
 
   let obj : Map[String, Json] = Map([])

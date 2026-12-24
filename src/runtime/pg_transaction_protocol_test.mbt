@@ -775,7 +775,7 @@ fn build_admission_snapshot_schema() -> @core.Schema raise @core.SchemaError {
                 record_name="Voucher",
                 match_exp=@core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("available")),
+                  @core.MatchOp::eq(Json::string("available")),
                 ),
                 attribute_query=["id", "batch", "status"],
               ),

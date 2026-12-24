@@ -45,7 +45,7 @@ async fn run_transfer_cas_guard_matrix(
         [
           @core.FieldPatchSpec::new(
             property="note",
-            expr=@core.FieldPatchExpr::Literal(Json::string(s)),
+            expr=@core.FieldPatchExpr::literal(Json::string(s)),
           ),
         ]
       None => []
@@ -58,7 +58,7 @@ async fn run_transfer_cas_guard_matrix(
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string(act_name)),
+          @core.MatchOp::eq(Json::string(act_name)),
         ),
       ),
       patch_fields=patches,
@@ -205,7 +205,9 @@ async fn run_transfer_cas_guard_matrix(
           id=Some("rsm_primary"),
           target=@core.BindingTarget::Properties(
             record="GuardMatrixOrder",
-            properties=rsm_primary.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_primary.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_primary),
         ),
@@ -213,7 +215,9 @@ async fn run_transfer_cas_guard_matrix(
           id=Some("rsm_implicit"),
           target=@core.BindingTarget::Properties(
             record="GuardImplicitOrder",
-            properties=rsm_implicit.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_implicit.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_implicit),
         ),
@@ -221,7 +225,9 @@ async fn run_transfer_cas_guard_matrix(
           id=Some("rsm_ignore"),
           target=@core.BindingTarget::Properties(
             record="GuardIgnoreOrder",
-            properties=rsm_ignore.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_ignore.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_ignore),
         ),
@@ -554,7 +560,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string(act_name)),
+          @core.MatchOp::eq(Json::string(act_name)),
         ),
       ),
       version_guard=vg,
@@ -746,7 +752,9 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_amb_ver"),
           target=@core.BindingTarget::Properties(
             record="AmbVerJob",
-            properties=rsm_amb_ver.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_amb_ver.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_amb_ver),
         ),
@@ -754,7 +762,9 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_amb_fence"),
           target=@core.BindingTarget::Properties(
             record="AmbFenceJob",
-            properties=rsm_amb_fence.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_amb_fence.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_amb_fence),
         ),
@@ -762,7 +772,9 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_amb_same_str"),
           target=@core.BindingTarget::Properties(
             record="AmbSameStrJob",
-            properties=rsm_amb_same_str.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_amb_same_str.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_amb_same_str),
         ),
@@ -770,7 +782,9 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_amb_ok"),
           target=@core.BindingTarget::Properties(
             record="AmbConsistentJob",
-            properties=rsm_amb_ok.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_amb_ok.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_amb_ok),
         ),
@@ -778,7 +792,9 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_prec"),
           target=@core.BindingTarget::Properties(
             record="PrecGuardJob",
-            properties=rsm_prec.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_prec.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_prec),
         ),
@@ -786,7 +802,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
           id=Some("b_rel"),
           target=@core.BindingTarget::Properties(
             record="GuardRelEdge",
-            properties=rsm_rel.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm_rel.all_owned_properties()),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_rel),
         ),

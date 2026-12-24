@@ -140,7 +140,7 @@ fn build_exists_storage_test_schema() -> @core.Schema raise {
     base_entity="ExsGrant",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let quota_rule = @core.Entity::new("ExsQuotaRule", properties=[

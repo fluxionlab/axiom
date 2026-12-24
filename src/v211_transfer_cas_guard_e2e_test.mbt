@@ -15,7 +15,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     @axiom.Property::int("version", nullable=true),
     @axiom.Property::int(
       "generation_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @axiom.Property::new(
       "due_at_ms",
@@ -77,7 +77,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("UserEditHeteroOrder")),
+            @axiom.MatchOp::eq(Json::string("UserEditHeteroOrder")),
           ),
         ),
         patch_fields=[
@@ -98,13 +98,13 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("UserConfirmHeteroOrder")),
+            @axiom.MatchOp::eq(Json::string("UserConfirmHeteroOrder")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="note",
-            expr=@axiom.FieldPatchExpr::Literal(
+            expr=@axiom.FieldPatchExpr::literal(
               Json::string("confirmed_by_user"),
             ),
           ),
@@ -121,13 +121,13 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("TimerExpireHeteroOrder")),
+            @axiom.MatchOp::eq(Json::string("TimerExpireHeteroOrder")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="note",
-            expr=@axiom.FieldPatchExpr::Literal(
+            expr=@axiom.FieldPatchExpr::literal(
               Json::string("expired_by_timer"),
             ),
           ),
@@ -144,13 +144,13 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("WebhookSettleHeteroOrder")),
+            @axiom.MatchOp::eq(Json::string("WebhookSettleHeteroOrder")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="note",
-            expr=@axiom.FieldPatchExpr::Literal(
+            expr=@axiom.FieldPatchExpr::literal(
               Json::string("settled_by_webhook"),
             ),
           ),
@@ -169,7 +169,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     match_exp=Some(
       @axiom.BoolExp::atom(
         "status",
-        @axiom.MatchOp::Eq(Json::string("pending")),
+        @axiom.MatchOp::eq(Json::string("pending")),
       ),
     ),
     target_interaction=Some("TimerExpireHeteroOrder"),
@@ -186,7 +186,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
             id=Some("hetero_order_rsm"),
             target=@axiom.BindingTarget::Properties(
               record="HeteroCasOrder",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
           ),

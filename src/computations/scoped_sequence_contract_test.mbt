@@ -94,16 +94,16 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
                 @core.BoolExp::And(
                   @core.BoolExp::atom(
                     "kind",
-                    @core.MatchOp::Eq(Json::string("issued")),
+                    @core.MatchOp::eq(Json::string("issued")),
                   ),
                   @core.BoolExp::atom(
                     "meta.billable",
-                    @core.MatchOp::Eq(Json::boolean(true)),
+                    @core.MatchOp::eq(Json::boolean(true)),
                   ),
                 ),
                 @core.BoolExp::atom(
                   "order.org.active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -139,7 +139,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
               match_exp: Some(
                 @core.BoolExp::atom(
                   "legacy_status",
-                  @core.MatchOp::Eq(Json::string("final")),
+                  @core.MatchOp::eq(Json::string("final")),
                 ),
               ),
             }),
@@ -2491,7 +2491,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
             match_exp=Some(
               @core.BoolExp::atom(
                 "billable",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
             initial_value=10L,

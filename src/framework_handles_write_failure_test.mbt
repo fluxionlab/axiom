@@ -17,7 +17,7 @@ fn fhw_schema() -> @core.Schema raise @core.SchemaError {
           @core.Property::string(
             "state",
             default_value=Some(
-              @core.DefaultValueSpec::Literal(Json::string("queued")),
+              @core.DefaultValueSpec::literal(Json::string("queued")),
             ),
           ),
           @core.Property::int("fence", nullable=true),
@@ -70,11 +70,11 @@ fn fhw_schema() -> @core.Schema raise @core.SchemaError {
           on_completed=[
             @core.FieldPatchSpec::new(
               property="state",
-              expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+              expr=@core.FieldPatchExpr::literal(Json::string("done")),
             ),
             @core.FieldPatchSpec::new(
               property="cost",
-              expr=@core.FieldPatchExpr::Literal(Json::number(7.0)),
+              expr=@core.FieldPatchExpr::literal(Json::number(7.0)),
             ),
           ],
         ),

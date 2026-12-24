@@ -125,7 +125,7 @@ fn gen_fuzz_build_constraints(
           tag + "_ck",
           ["ckey"],
           where_clause=Some(
-            @core.BoolExp::atom("cflag", @core.MatchOp::Eq(Json::string("x"))),
+            @core.BoolExp::atom("cflag", @core.MatchOp::eq(Json::string("x"))),
           ),
         ),
       )
@@ -280,13 +280,13 @@ fn gen_fuzz_make_plan(
         @core.Property::int(
           "score",
           nullable=false,
-          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+          default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
         ),
         @core.Property::string("ckey", nullable=true),
         @core.Property::string(
           "cflag",
           nullable=true,
-          default_value=Some(@core.DefaultValueSpec::Literal(Json::string("x"))),
+          default_value=Some(@core.DefaultValueSpec::literal(Json::string("x"))),
         ),
       ]
       if is_v2 {
@@ -304,7 +304,7 @@ fn gen_fuzz_make_plan(
                       @core.Property::int(
                         property_name,
                         default_value=Some(
-                          @core.DefaultValueSpec::Literal(Json::number(5.0)),
+                          @core.DefaultValueSpec::literal(Json::number(5.0)),
                         ),
                       ),
                     )
@@ -373,7 +373,7 @@ fn gen_fuzz_make_plan(
           @core.Property::int(
             "weight",
             default_value=Some(
-              @core.DefaultValueSpec::Literal(Json::number(1.0)),
+              @core.DefaultValueSpec::literal(Json::number(1.0)),
             ),
           ),
         ]
@@ -406,7 +406,7 @@ fn gen_fuzz_make_plan(
                     "score",
                     nullable=false,
                     default_value=Some(
-                      @core.DefaultValueSpec::Literal(Json::number(7.0)),
+                      @core.DefaultValueSpec::literal(Json::number(7.0)),
                     ),
                   ),
                 ],
@@ -431,7 +431,7 @@ fn gen_fuzz_make_plan(
                 @core.Property::int(
                   "weight",
                   default_value=Some(
-                    @core.DefaultValueSpec::Literal(Json::number(2.0)),
+                    @core.DefaultValueSpec::literal(Json::number(2.0)),
                   ),
                 ),
               ]
@@ -1706,7 +1706,7 @@ fn gen_v2_build_schema(
     @core.Property::boolean(
       "active",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::string("primary_profile_id", nullable=true),
     @core.Property::string("job_state", nullable=false),
@@ -1717,7 +1717,7 @@ fn gen_v2_build_schema(
     @core.Property::int(
       "trig_fence",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ]
 
@@ -1727,7 +1727,7 @@ fn gen_v2_build_schema(
     acct_props.push(
       @core.Property::int(
         "added_lit",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(42.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(42.0))),
       ),
     )
     acct_props.push(
@@ -1736,7 +1736,7 @@ fn gen_v2_build_schema(
         precision=12,
         scale=2,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("12.50")),
+          @core.DefaultValueSpec::literal(Json::string("12.50")),
         ),
       ),
     )
@@ -1825,7 +1825,7 @@ fn gen_v2_build_schema(
         "idx_order_paid_acct",
         ["acct_code"],
         where_clause=Some(
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("paid"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("paid"))),
         ),
       ),
     ]
@@ -1902,7 +1902,7 @@ fn gen_v2_build_schema(
             match_exp=Some(
               @core.BoolExp::atom(
                 "active",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -2082,7 +2082,7 @@ fn gen_v2_build_schema(
                     trigger_match=Some(
                       @core.BoolExp::atom(
                         "action",
-                        @core.MatchOp::Eq(Json::string("start")),
+                        @core.MatchOp::eq(Json::string("start")),
                       ),
                     ),
                     patch_fields=[
@@ -2103,7 +2103,7 @@ fn gen_v2_build_schema(
                     trigger_match=Some(
                       @core.BoolExp::atom(
                         "action",
-                        @core.MatchOp::Eq(Json::string("finish")),
+                        @core.MatchOp::eq(Json::string("finish")),
                       ),
                     ),
                     patch_fields=[
@@ -2136,7 +2136,7 @@ fn gen_v2_build_schema(
           predicate=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Ne(Json::string("blocked")),
+              @core.MatchOp::ne(Json::string("blocked")),
             ),
           ),
         ),
@@ -2153,7 +2153,7 @@ fn gen_v2_build_schema(
             predicate=Some(
               @core.BoolExp::atom(
                 "seq_no",
-                @core.MatchOp::Gt(Json::number(0.0)),
+                @core.MatchOp::gt(Json::number(0.0)),
               ),
             ),
           ),

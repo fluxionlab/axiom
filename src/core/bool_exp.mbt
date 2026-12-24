@@ -2,19 +2,59 @@
 /// Declarative predicate comparison operators for `BoolExp`.
 #derive(Eq, Debug)
 pub(all) enum MatchOp {
-  Eq(Json)
-  Ne(Json)
-  Gt(Json)
-  Gte(Json)
-  Lt(Json)
-  Lte(Json)
-  In(Array[Json])
-  NotIn(Array[Json])
+  Eq(JsonLiteral)
+  Ne(JsonLiteral)
+  Gt(JsonLiteral)
+  Gte(JsonLiteral)
+  Lt(JsonLiteral)
+  Lte(JsonLiteral)
+  In(ReadOnlyArray[JsonLiteral])
+  NotIn(ReadOnlyArray[JsonLiteral])
   IsNull
   IsNotNull
   Contains(String)
   StartsWith(String)
   EndsWith(String)
+}
+
+///|
+pub fn MatchOp::eq(value : Json) -> MatchOp {
+  MatchOp::Eq(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::ne(value : Json) -> MatchOp {
+  MatchOp::Ne(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::gt(value : Json) -> MatchOp {
+  MatchOp::Gt(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::gte(value : Json) -> MatchOp {
+  MatchOp::Gte(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::lt(value : Json) -> MatchOp {
+  MatchOp::Lt(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::lte(value : Json) -> MatchOp {
+  MatchOp::Lte(JsonLiteral::new(value))
+}
+
+///|
+pub fn MatchOp::in_(values : ArrayView[Json]) -> MatchOp {
+  MatchOp::In(ReadOnlyArray::from_iter(values.iter().map(JsonLiteral::new)))
+}
+
+///|
+pub fn MatchOp::not_in(values : ArrayView[Json]) -> MatchOp {
+  MatchOp::NotIn(ReadOnlyArray::from_iter(values.iter().map(JsonLiteral::new)))
 }
 
 ///|
@@ -52,19 +92,19 @@ pub(all) enum BoolExp {
   FieldRef(lhs~ : String, op~ : ScalarCompareOp, rhs~ : String)
   HierarchyMatch(
     parent_key~ : String,
-    root_id~ : Json,
+    root_id~ : JsonLiteral,
     direction~ : HierarchyDirection,
     include_self~ : Bool,
     max_depth~ : Int32,
   )
   Exists(
     target_entity~ : String,
-    join_pairs~ : Array[KeyEquiJoinPair],
+    join_pairs~ : ReadOnlyArray[KeyEquiJoinPair],
     filter~ : BoolExp,
   )
   NotExists(
     target_entity~ : String,
-    join_pairs~ : Array[KeyEquiJoinPair],
+    join_pairs~ : ReadOnlyArray[KeyEquiJoinPair],
     filter~ : BoolExp,
   )
 }
@@ -72,19 +112,27 @@ pub(all) enum BoolExp {
 ///|
 pub fn BoolExp::exists(
   target_entity~ : String,
-  join_pairs~ : Array[KeyEquiJoinPair],
+  join_pairs~ : ArrayView[KeyEquiJoinPair],
   filter~ : BoolExp = BoolExp::True,
 ) -> BoolExp {
-  BoolExp::Exists(target_entity~, join_pairs~, filter~)
+  BoolExp::Exists(
+    target_entity~,
+    join_pairs=ReadOnlyArray::from_array(join_pairs),
+    filter~,
+  )
 }
 
 ///|
 pub fn BoolExp::not_exists(
   target_entity~ : String,
-  join_pairs~ : Array[KeyEquiJoinPair],
+  join_pairs~ : ArrayView[KeyEquiJoinPair],
   filter~ : BoolExp = BoolExp::True,
 ) -> BoolExp {
-  BoolExp::NotExists(target_entity~, join_pairs~, filter~)
+  BoolExp::NotExists(
+    target_entity~,
+    join_pairs=ReadOnlyArray::from_array(join_pairs),
+    filter~,
+  )
 }
 
 ///|
@@ -97,7 +145,7 @@ pub fn BoolExp::hierarchy_match(
 ) -> BoolExp {
   BoolExp::HierarchyMatch(
     parent_key~,
-    root_id~,
+    root_id=JsonLiteral::new(root_id),
     direction~,
     include_self~,
     max_depth~,
@@ -135,7 +183,7 @@ pub fn BoolExp::not_(inner : BoolExp) -> BoolExp {
 
 ///|
 /// Combines a list of boolean expressions with logical conjunction (`True` for empty).
-pub fn BoolExp::all(exprs : Array[BoolExp]) -> BoolExp {
+pub fn BoolExp::all(exprs : ArrayView[BoolExp]) -> BoolExp {
   if exprs.length() == 0 {
     return BoolExp::True
   }
@@ -148,7 +196,7 @@ pub fn BoolExp::all(exprs : Array[BoolExp]) -> BoolExp {
 
 ///|
 /// Combines a list of boolean expressions with logical disjunction (`False` for empty).
-pub fn BoolExp::any(exprs : Array[BoolExp]) -> BoolExp {
+pub fn BoolExp::any(exprs : ArrayView[BoolExp]) -> BoolExp {
   if exprs.length() == 0 {
     return BoolExp::False
   }

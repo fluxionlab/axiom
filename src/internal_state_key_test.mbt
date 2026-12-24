@@ -249,7 +249,7 @@ fn isk_kinds_schema() -> @core.Schema raise @core.SchemaError {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),

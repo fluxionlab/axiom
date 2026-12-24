@@ -19,7 +19,7 @@ fn build_facade_mw_audit_schema() -> @axiom.Schema raise Error {
     @axiom.Property::int("due_at", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let submit_inter = @axiom.Interaction::public(
@@ -59,7 +59,7 @@ fn build_facade_mw_audit_schema() -> @axiom.Schema raise Error {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="result_uri",
@@ -80,7 +80,7 @@ fn build_facade_mw_audit_schema() -> @axiom.Schema raise Error {
     match_exp=Some(
       @axiom.BoolExp::atom(
         "status",
-        @axiom.MatchOp::Eq(Json::string("completed")),
+        @axiom.MatchOp::eq(Json::string("completed")),
       ),
     ),
     target_interaction=Some("FacadeJobReminder"),

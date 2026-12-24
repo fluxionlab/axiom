@@ -166,7 +166,7 @@ async fn run_v212_facade_latest_record_e2e(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("CloseTicket")),
+            @axiom.MatchOp::eq(Json::string("CloseTicket")),
           ),
         ),
       ),
@@ -264,7 +264,9 @@ async fn run_v212_facade_latest_record_e2e(
           id=Some("rsm_ticket_lifecycle"),
           target=@axiom.BindingTarget::Properties(
             record="Ticket",
-            properties=rsm_spec.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_spec.all_owned_properties(),
+            ),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm_spec),
         ),

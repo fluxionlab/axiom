@@ -161,7 +161,7 @@ priv struct KpKeyContributorsState {
 
 ///|
 fn kp_encode_canonical_key_id(
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   key_fields : Map[String, @driver.SqlValue],
 ) -> String {
   let arr : Array[Json] = []
@@ -174,7 +174,7 @@ fn kp_encode_canonical_key_id(
 
 ///|
 fn kp_encode_key_fields_json(
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   key_fields : Map[String, @driver.SqlValue],
 ) -> Json {
   let obj : Map[String, Json] = Map([])
@@ -211,8 +211,8 @@ fn kp_decode_key_fields_json(j : Json) -> Map[String, @driver.SqlValue]? {
 
 ///|
 fn kp_serialize_source_keys(
-  key_properties : Array[String],
-  keys : Array[KpNormalizedKey],
+  key_properties : ArrayView[String],
+  keys : ArrayView[KpNormalizedKey],
 ) -> String {
   let arr : Array[Json] = []
   for k in keys {
@@ -253,7 +253,7 @@ fn kp_parse_source_keys(raw : String) -> Array[KpNormalizedKey] {
 
 ///|
 fn kp_serialize_key_state(
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   state : KpKeyContributorsState,
 ) -> String {
   let contribs : Array[Json] = []
@@ -329,8 +329,8 @@ async fn kp_write_source_keys(
   ctx : @runtime.ComputationContext,
   source_alias : String,
   source_id : String,
-  key_properties : Array[String],
-  keys : Array[KpNormalizedKey],
+  key_properties : ArrayView[String],
+  keys : ArrayView[KpNormalizedKey],
 ) -> Unit raise @runtime.RuntimeError {
   let val = if keys.length() == 0 {
     @driver.SqlValue::Null
@@ -359,7 +359,7 @@ async fn kp_read_key_state(
 async fn kp_write_key_state(
   ctx : @runtime.ComputationContext,
   canonical_key_id : String,
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   state : KpKeyContributorsState?,
 ) -> Unit raise @runtime.RuntimeError {
   let val = match state {
@@ -451,7 +451,7 @@ fn kp_normalize_value_for_column(
 
 ///|
 fn kp_build_key_match_exp(
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   key_fields : Map[String, @driver.SqlValue],
 ) -> @storage.MatchExp {
   let mut expr = @storage.MatchExp::All
@@ -700,7 +700,7 @@ fn kp_is_rel_target_key(kp : String) -> Bool {
 }
 
 ///|
-fn kp_has_both_rel_endpoint_keys(key_properties : Array[String]) -> Bool {
+fn kp_has_both_rel_endpoint_keys(key_properties : ArrayView[String]) -> Bool {
   let mut has_s = false
   let mut has_t = false
   for kp in key_properties {
@@ -1228,7 +1228,7 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
   kp_run_with_upsert_race_retry(async fn() raise @runtime.RuntimeError {
     ctx.upsert_owned_entity_by_key(
       target_entity,
-      self.spec.key_properties,
+      [..self.spec.key_properties],
       fields,
       emitted,
     )
@@ -1550,7 +1550,7 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
 fn kp_relation_record_matches_key(
   tm : @storage.EntityToTableMap,
   target_relation : String,
-  key_properties : Array[String],
+  key_properties : ArrayView[String],
   key_fields : Map[String, @driver.SqlValue],
   rec : @storage.Record,
   handle_id : String,
@@ -2185,7 +2185,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
   self : KeyedProjectionHandle,
   ctx : @runtime.ComputationContext,
   target_entity : String,
-  matching_sources : Array[@core.KeyedProjectionSourceSpec],
+  matching_sources : ArrayView[@core.KeyedProjectionSourceSpec],
   source_id : String,
   is_delete : Bool,
   deps_cache : Ref[ResolvedDataDeps?],
@@ -2305,7 +2305,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
   self : KeyedProjectionHandle,
   ctx : @runtime.ComputationContext,
   target_relation : String,
-  matching_sources : Array[@core.KeyedProjectionSourceSpec],
+  matching_sources : ArrayView[@core.KeyedProjectionSourceSpec],
   source_id : String,
   is_delete : Bool,
   deps_cache : Ref[ResolvedDataDeps?],

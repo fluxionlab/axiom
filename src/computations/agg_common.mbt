@@ -691,7 +691,7 @@ fn build_equi_join_match_exp(
 fn record_matches_equi_join_host(
   source_rec : @storage.Record,
   host_rec : @storage.Record,
-  pairs : Array[@core.KeyEquiJoinPair],
+  pairs : ArrayView[@core.KeyEquiJoinPair],
 ) -> Bool {
   for pair in pairs {
     match
@@ -1185,8 +1185,8 @@ fn classify_join_table_fields(
   spec_record_name : String,
   target_is_view : Bool,
   match_exp : @core.BoolExp?,
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
 ) -> (Bool, Bool, Array[String], Array[String]) {
   // Keep two orthogonal dimensions strictly separate:
@@ -1321,8 +1321,8 @@ fn classify_unbound_relation_fields(
   target_is_view : Bool,
   is_inline_fk : Bool,
   match_exp : @core.BoolExp?,
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
 ) -> (Bool, Bool, Array[String], Array[String], Array[String]) {
   let mut needs_source = source_is_view
@@ -1380,8 +1380,8 @@ fn classify_unbound_relation_fields(
 fn resolve_unbound_binding(
   record_name : String,
   match_exp : @core.BoolExp?,
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
   table_map : @storage.EntityToTableMap?,
 ) -> AggRelationBinding {
@@ -1461,8 +1461,8 @@ fn resolve_agg_relation_path_binding(
   direction : @core.JoinDirection,
   record_name : String,
   match_exp : @core.BoolExp?,
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
   tm : @storage.EntityToTableMap,
 ) -> AggRelationBinding? {
@@ -1611,8 +1611,8 @@ fn resolve_agg_binding(
   record_name : String,
   property_name : String?,
   match_exp : @core.BoolExp?,
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
   table_map : @storage.EntityToTableMap?,
   join_key~ : @core.JoinKeySpec? = None,
@@ -1632,7 +1632,7 @@ fn resolve_agg_binding(
       return AggRelationBinding::KeyEquiJoin(
         host_entity~,
         source_entity=record_name,
-        pairs=pairs.copy(),
+        pairs=[..pairs],
         host_key_fields~,
         source_key_fields~,
         auto_create_host~,
@@ -1993,7 +1993,7 @@ fn analyze_agg_filter(
 
 ///|
 fn nested_deps_trigger_event(
-  rules : Array[NestedDepRule],
+  rules : ArrayView[NestedDepRule],
   event : @storage.RecordMutationEvent,
 ) -> Bool {
   for rule in rules {
@@ -2386,10 +2386,10 @@ fn collect_agg_data_dep_sources(
   target_scope : @runtime.ComputationTarget,
   record_name : String,
   binding : AggRelationBinding,
-  local_filter_keys : Array[String],
-  local_value_fields : Array[String],
-  attribute_query : Array[String],
-  nested_filter_deps : Array[NestedDepRule],
+  local_filter_keys : ArrayView[String],
+  local_value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
+  nested_filter_deps : ArrayView[NestedDepRule],
   inline_host_needs_target : Bool,
 ) -> Array[String] {
   let deps : Array[String] = []
@@ -2559,9 +2559,9 @@ fn collect_agg_data_dep_sources(
 /// `host_entity` so updates to unrelated columns are pruned before invoking the handle.
 fn collect_agg_watched_fields_for_source(
   binding : AggRelationBinding,
-  local_filter_keys : Array[String],
-  local_value_fields : Array[String],
-  attribute_query : Array[String],
+  local_filter_keys : ArrayView[String],
+  local_value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
   source_record : String,
 ) -> Array[String] {
@@ -2748,8 +2748,8 @@ fn extract_numeric_field(rec : @storage.Record, field : String) -> Double {
 
 ///|
 fn extract_local_keys_from_fields(
-  value_fields : Array[String],
-  attribute_query : Array[String],
+  value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
 ) -> Array[String] {
   let out : Array[String] = []
   for f in value_fields {
@@ -3809,12 +3809,12 @@ fn plan_inline_fk_host_incremental(
 fn plan_agg_incremental(
   record_name : String,
   binding : AggRelationBinding,
-  local_filter_keys : Array[String],
-  local_value_fields : Array[String],
-  attribute_query : Array[String],
+  local_filter_keys : ArrayView[String],
+  local_value_fields : ArrayView[String],
+  attribute_query : ArrayView[String],
   has_callback : Bool,
   filter_is_local : Bool,
-  nested_filter_deps : Array[NestedDepRule],
+  nested_filter_deps : ArrayView[NestedDepRule],
   inline_host_needs_target : Bool,
   trace : ExecutionTrace,
   event : @storage.RecordMutationEvent,

@@ -391,7 +391,7 @@ test "patch_eval wb: all 10 FieldPatchExpr variants + ColumnLogicalKind normaliz
   assert_eq(
     eval_field_patch_expr(
       h,
-      @core.FieldPatchExpr::Literal(Json::string("999999999999.654321")),
+      @core.FieldPatchExpr::literal(Json::string("999999999999.654321")),
       host,
       Some(ev),
       1700000000123L,

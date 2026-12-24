@@ -103,7 +103,7 @@ fn gen_surrounding_schema(
               @axiom.Property::int(
                 pname,
                 default_value=Some(
-                  @axiom.DefaultValueSpec::Literal(Json::number(0.0)),
+                  @axiom.DefaultValueSpec::literal(Json::number(0.0)),
                 ),
               ),
             )
@@ -838,7 +838,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
           base_entity=base.name,
           match_exp=@axiom.BoolExp::atom(
             "nonexistent_col",
-            @axiom.MatchOp::Eq(Json::string("hot")),
+            @axiom.MatchOp::eq(Json::string("hot")),
           ),
         )
         expect_schema_error(
@@ -882,7 +882,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
           cardinality=@axiom.Cardinality::ManyToMany,
           match_exp=@axiom.BoolExp::atom(
             "ghost_rel_prop",
-            @axiom.MatchOp::Gt(Json::number(1.0)),
+            @axiom.MatchOp::gt(Json::number(1.0)),
           ),
         )
         expect_schema_error(
@@ -1090,7 +1090,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
             @axiom.Property::string(
               "ns",
               default_value=Some(
-                @axiom.DefaultValueSpec::Literal(Json::string("default")),
+                @axiom.DefaultValueSpec::literal(Json::string("default")),
               ),
             ),
           ],
@@ -1144,7 +1144,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
               base_entity=base.name,
               match_exp=@axiom.BoolExp::atom(
                 "label",
-                @axiom.MatchOp::Eq(Json::string("x")),
+                @axiom.MatchOp::eq(Json::string("x")),
               ),
             ),
           ),
@@ -1258,7 +1258,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
           @axiom.Property::int(
             "n",
             default_value=Some(
-              @axiom.DefaultValueSpec::Literal(Json::number(0.0)),
+              @axiom.DefaultValueSpec::literal(Json::number(0.0)),
             ),
             computation=Some(
               @axiom.ComputationSpec::Count(
@@ -1525,7 +1525,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
                 trigger_match=Some(
                   @axiom.BoolExp::atom(
                     "approval_count",
-                    @axiom.MatchOp::Gte(Json::number(2.0)),
+                    @axiom.MatchOp::gte(Json::number(2.0)),
                   ),
                 ),
               ),
@@ -1539,7 +1539,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
             match_exp=Some(
               @axiom.BoolExp::atom(
                 "post.status",
-                @axiom.MatchOp::Eq(Json::string("approved")),
+                @axiom.MatchOp::eq(Json::string("approved")),
               ),
             ),
           ),
@@ -2039,7 +2039,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
               id=Some("rsm_own_" + tag),
               target=@axiom.BindingTarget::Properties(
                 record=host.name,
-                properties=rsm.all_owned_properties(),
+                properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
               ),
               spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
             ),
@@ -2250,7 +2250,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
               match_exp=Some(
                 @axiom.BoolExp::atom(
                   "interaction_name",
-                  @axiom.MatchOp::Eq(Json::string(iname)),
+                  @axiom.MatchOp::eq(Json::string(iname)),
                 ),
               ),
             ),
@@ -3109,7 +3109,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
               patch_fields=[
                 @axiom.FieldPatchSpec::new(
                   property="unowned_col",
-                  expr=@axiom.FieldPatchExpr::Literal(Json::string("hack")),
+                  expr=@axiom.FieldPatchExpr::literal(Json::string("hack")),
                 ),
               ],
             ),
@@ -3398,7 +3398,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
           on_due_patches=[
             @axiom.FieldPatchSpec::new(
               property="ghost_status",
-              expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+              expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
             ),
           ],
         )
@@ -3617,7 +3617,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
             @axiom.FieldPatchSpec::new(
               property="status",
               expr=if rng.next_bool() {
-                @axiom.FieldPatchExpr::Literal(Json::string("undeclared_fin"))
+                @axiom.FieldPatchExpr::literal(Json::string("undeclared_fin"))
               } else {
                 @axiom.FieldPatchExpr::Null
               },
@@ -3682,7 +3682,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
                 @axiom.ScalarExpr::col("hint"),
                 @axiom.ScalarExpr::str("fast"),
               ),
-              then_expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+              then_expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
               else_expr=@axiom.FieldPatchExpr::OutcomePath("fallback_state"),
             )
           _ =>
@@ -3759,7 +3759,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
           on_completed=[
             @axiom.FieldPatchSpec::new(
               property="result_metric",
-              expr=@axiom.FieldPatchExpr::Literal(Json::number(1.0)),
+              expr=@axiom.FieldPatchExpr::literal(Json::number(1.0)),
             ),
           ],
         )
@@ -4150,7 +4150,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           @axiom.Property::int(
             "attempt_fence",
             default_value=Some(
-              @axiom.DefaultValueSpec::Literal(Json::number(0.0)),
+              @axiom.DefaultValueSpec::literal(Json::number(0.0)),
             ),
           ),
           @axiom.Property::string("result_note", nullable=true),
@@ -4174,7 +4174,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               trigger_match=Some(
                 @axiom.BoolExp::atom(
                   "interaction_name",
-                  @axiom.MatchOp::Eq(Json::string(start_name)),
+                  @axiom.MatchOp::eq(Json::string(start_name)),
                 ),
               ),
             ),
@@ -4190,7 +4190,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           on_completed=[
             @axiom.FieldPatchSpec::new(
               property="status",
-              expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+              expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
             ),
             @axiom.FieldPatchSpec::new(
               property="result_note",
@@ -4227,7 +4227,9 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
                 id=Some("rsm_" + tag),
                 target=@axiom.BindingTarget::Properties(
                   record=job_name,
-                  properties=rsm.all_owned_properties(),
+                  properties=ReadOnlyArray::from_array(
+                    rsm.all_owned_properties(),
+                  ),
                 ),
                 spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
               ),
@@ -4320,7 +4322,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               where_clause=Some(
                 @axiom.BoolExp::atom(
                   "payload",
-                  @axiom.MatchOp::Ne(Json::string("archived")),
+                  @axiom.MatchOp::ne(Json::string("archived")),
                 ),
               ),
             ),
@@ -4411,7 +4413,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           base_entity=base.name,
           match_exp=@axiom.BoolExp::atom(
             "score",
-            @axiom.MatchOp::Gte(Json::number(50.0)),
+            @axiom.MatchOp::gte(Json::number(50.0)),
           ),
         )
         let vip_active = @axiom.Entity::filtered(
@@ -4419,7 +4421,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           base_entity=active.name,
           match_exp=@axiom.BoolExp::atom(
             "label",
-            @axiom.MatchOp::Eq(Json::string("vip")),
+            @axiom.MatchOp::eq(Json::string("vip")),
           ),
         )
         let schema = build_schema_with(sur, extra_entities=[
@@ -4521,7 +4523,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
                 trigger_match=Some(
                   @axiom.BoolExp::atom(
                     "child_count",
-                    @axiom.MatchOp::Gte(Json::number(2.0)),
+                    @axiom.MatchOp::gte(Json::number(2.0)),
                   ),
                 ),
               ),
@@ -4696,7 +4698,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           @axiom.Property::string(
             "state",
             default_value=Some(
-              @axiom.DefaultValueSpec::Literal(Json::string("active")),
+              @axiom.DefaultValueSpec::literal(Json::string("active")),
             ),
           ),
         ])
@@ -4770,7 +4772,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               on_due_patches=[
                 @axiom.FieldPatchSpec::new(
                   property="state",
-                  expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+                  expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
                 ),
               ],
             ),
@@ -5643,7 +5645,7 @@ test "compile-time unrepresentable taboo registry and static type-signature audi
 
   // 1. Verify DefaultValueSpec closed ADT & exhaustive match
   let defs : Array[@axiom.DefaultValueSpec] = [
-    @axiom.DefaultValueSpec::Literal(Json::string("user")),
+    @axiom.DefaultValueSpec::literal(Json::string("user")),
     @axiom.DefaultValueSpec::NowMs,
     @axiom.DefaultValueSpec::NamedGenerator("gen_code"),
   ]
@@ -5699,7 +5701,7 @@ test "compile-time unrepresentable taboo registry and static type-signature audi
   // 3 & 4. Verify nominal event pattern structs and typed BoolExp fields
   let typed_match : @axiom.BoolExp = @axiom.BoolExp::atom(
     "label",
-    @axiom.MatchOp::Eq(Json::string("published")),
+    @axiom.MatchOp::eq(Json::string("published")),
   )
   let tr = @axiom.StateTransferSpec::new(
     current="s0",

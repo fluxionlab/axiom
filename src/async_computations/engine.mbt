@@ -79,10 +79,6 @@ pub fn AsyncComputationEngine::register(
   self : AsyncComputationEngine,
   def : AsyncComputationDef,
 ) -> Unit raise AsyncError {
-  // The engine keeps its own copy of the target: the definition's value stays
-  // with the application and must not change what the engine later scopes
-  // writes to.
-  let def = { ..def, target: def.target.owned_copy(), }
   if def.id.length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "async computation id must not be empty",

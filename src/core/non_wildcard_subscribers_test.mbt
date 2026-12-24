@@ -17,7 +17,7 @@ fn nws_custom(name : String, event_entity_name? : String) -> @core.Interaction {
 
 ///|
 fn nws_interaction_name_is(name : String) -> @core.BoolExp {
-  @core.BoolExp::atom("interaction_name", @core.MatchOp::Eq(Json::string(name)))
+  @core.BoolExp::atom("interaction_name", @core.MatchOp::eq(Json::string(name)))
 }
 
 ///|
@@ -273,7 +273,7 @@ test "non_wildcard_subscribers_for_interaction ignores business-record ports and
           "nwb_mixed_rsm",
           "mixed_state",
           name_is("NwbOrMixed").or_(
-            @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("x"))),
+            @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("x"))),
           ),
         ),
         nws_rsm_binding("nwb_not_rsm", "not_state", name_is("NwbNot").not_()),

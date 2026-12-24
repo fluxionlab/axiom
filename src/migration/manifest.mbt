@@ -347,13 +347,13 @@ fn opt_json_to_json(v : Json?) -> Json {
 }
 
 ///|
-fn string_array_to_json(arr : Array[String]) -> Json {
+fn string_array_to_json(arr : ArrayView[String]) -> Json {
   Json::array(arr.map(Json::string))
 }
 
 ///|
-fn sorted_strings(arr : Array[String]) -> Array[String] {
-  let out = arr.copy()
+fn sorted_strings(arr : ArrayView[String]) -> Array[String] {
+  let out = [..arr]
   out.sort()
   out
 }
@@ -450,35 +450,35 @@ fn encode_match_op(op : @core.MatchOp) -> Json {
   match op {
     @core.MatchOp::Eq(v) => {
       obj.set("tag", Json::string("Eq"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::Ne(v) => {
       obj.set("tag", Json::string("Ne"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::Gt(v) => {
       obj.set("tag", Json::string("Gt"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::Gte(v) => {
       obj.set("tag", Json::string("Gte"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::Lt(v) => {
       obj.set("tag", Json::string("Lt"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::Lte(v) => {
       obj.set("tag", Json::string("Lte"))
-      obj.set("value", v)
+      obj.set("value", v.to_json())
     }
     @core.MatchOp::In(vs) => {
       obj.set("tag", Json::string("In"))
-      obj.set("values", Json::array(vs))
+      obj.set("values", Json::array([ for v in vs => v.to_json() ]))
     }
     @core.MatchOp::NotIn(vs) => {
       obj.set("tag", Json::string("NotIn"))
-      obj.set("values", Json::array(vs))
+      obj.set("values", Json::array([ for v in vs => v.to_json() ]))
     }
     @core.MatchOp::IsNull => obj.set("tag", Json::string("IsNull"))
     @core.MatchOp::IsNotNull => obj.set("tag", Json::string("IsNotNull"))
@@ -538,7 +538,7 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
     ) => {
       obj.set("tag", Json::string("HierarchyMatch"))
       obj.set("parent_key", Json::string(parent_key))
-      obj.set("root_id", root_id)
+      obj.set("root_id", root_id.to_json())
       obj.set(
         "direction",
         Json::string(
@@ -557,12 +557,14 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set(
         "join_pairs",
         Json::array(
-          join_pairs.map(fn(p) {
-            let pobj : Map[String, Json] = Map([])
-            pobj.set("host_property", Json::string(p.host_property))
-            pobj.set("source_property", Json::string(p.source_property))
-            Json::object(pobj)
-          }),
+          [
+            ..join_pairs.map(fn(p) {
+              let pobj : Map[String, Json] = Map([])
+              pobj.set("host_property", Json::string(p.host_property))
+              pobj.set("source_property", Json::string(p.source_property))
+              Json::object(pobj)
+            }),
+          ],
         ),
       )
       obj.set("filter", encode_bool_exp(filter))
@@ -573,12 +575,14 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set(
         "join_pairs",
         Json::array(
-          join_pairs.map(fn(p) {
-            let pobj : Map[String, Json] = Map([])
-            pobj.set("host_property", Json::string(p.host_property))
-            pobj.set("source_property", Json::string(p.source_property))
-            Json::object(pobj)
-          }),
+          [
+            ..join_pairs.map(fn(p) {
+              let pobj : Map[String, Json] = Map([])
+              pobj.set("host_property", Json::string(p.host_property))
+              pobj.set("source_property", Json::string(p.source_property))
+              Json::object(pobj)
+            }),
+          ],
         ),
       )
       obj.set("filter", encode_bool_exp(filter))
@@ -593,7 +597,7 @@ fn encode_default_value(dv : @core.DefaultValueSpec) -> Json {
   match dv {
     @core.DefaultValueSpec::Literal(j) => {
       obj.set("tag", Json::string("Literal"))
-      obj.set("value", j)
+      obj.set("value", j.to_json())
     }
     @core.DefaultValueSpec::NowMs => obj.set("tag", Json::string("NowMs"))
     @core.DefaultValueSpec::NamedGenerator(name) => {
@@ -682,7 +686,7 @@ fn encode_data_dep_spec(dep : @core.DataDepSpec) -> Json {
 }
 
 ///|
-fn encode_data_deps_sorted(deps : Array[@core.DataDepSpec]) -> Json {
+fn encode_data_deps_sorted(deps : ArrayView[@core.DataDepSpec]) -> Json {
   let encoded : Array[(String, Json)] = deps.map(fn(d) {
     let j = encode_data_dep_spec(d)
     (d.alias_name + "|" + canonical_json_stringify(j), j)
@@ -712,7 +716,7 @@ fn encode_event_dep_spec(dep : @core.EventDepSpec) -> Json {
 }
 
 ///|
-fn encode_event_deps_sorted(deps : Array[@core.EventDepSpec]) -> Json {
+fn encode_event_deps_sorted(deps : ArrayView[@core.EventDepSpec]) -> Json {
   let encoded : Array[(String, Json)] = deps.map(fn(d) {
     let j = encode_event_dep_spec(d)
     (d.alias_name + "|" + canonical_json_stringify(j), j)
@@ -750,7 +754,7 @@ fn encode_scoped_sequence_initializer(
   let obj : Map[String, Json] = Map([])
   obj.set("record_name", Json::string(init.record_name))
   obj.set("value_path", Json::string(init.value_path))
-  let sp = init.scope_paths.copy()
+  let sp = [..init.scope_paths]
   sp.sort_by(fn(a, b) { a.0.compare(b.0) })
   obj.set(
     "scope_paths",
@@ -861,7 +865,7 @@ fn encode_scalar_expr(expr : @core.ScalarExpr) -> Json {
     }
     @core.ScalarExpr::Coalesce(args) => {
       obj.set("tag", Json::string("Coalesce"))
-      obj.set("args", Json::array(args.map(encode_scalar_expr)))
+      obj.set("args", Json::array([..args.map(encode_scalar_expr)]))
     }
     @core.ScalarExpr::Compare(op~, lhs~, rhs~) => {
       obj.set("tag", Json::string("Compare"))
@@ -929,7 +933,7 @@ fn encode_join_key(jk : @core.JoinKeySpec) -> Json {
     }
     @core.JoinKeySpec::KeyEquiJoin(pairs~) => {
       obj.set("tag", Json::string("KeyEquiJoin"))
-      let sorted_pairs = pairs.copy()
+      let sorted_pairs = [..pairs]
       sorted_pairs.sort_by(fn(a, b) {
         let c1 = a.host_property.compare(b.host_property)
         if c1 != 0 {
@@ -960,7 +964,7 @@ fn encode_field_patch_expr(expr : @core.FieldPatchExpr) -> Json {
   match expr {
     @core.FieldPatchExpr::Literal(j) => {
       obj.set("tag", Json::string("Literal"))
-      obj.set("value", j)
+      obj.set("value", j.to_json())
     }
     @core.FieldPatchExpr::DecimalLiteral(d) => {
       obj.set("tag", Json::string("DecimalLiteral"))
@@ -1043,7 +1047,9 @@ fn encode_transfer_cas_guard(guard_spec : @core.TransferCasGuard) -> Json {
 }
 
 ///|
-fn encode_field_patches_sorted(patches : Array[@core.FieldPatchSpec]) -> Json {
+fn encode_field_patches_sorted(
+  patches : ArrayView[@core.FieldPatchSpec],
+) -> Json {
   let encoded : Array[(String, Json)] = patches.map(fn(p) {
     let j = encode_field_patch_spec(p)
     (p.property + "|" + canonical_json_stringify(j), j)
@@ -1056,90 +1062,92 @@ fn encode_field_patches_sorted(patches : Array[@core.FieldPatchSpec]) -> Json {
 fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
   let obj : Map[String, Json] = Map([])
   obj.set("seal_before_conditions", Json::boolean(snap.seal_before_conditions))
-  let locks : Array[(String, Json)] = snap.locks.map(fn(lk) {
-    let lobj : Map[String, Json] = Map([])
-    match lk {
-      @core.AdmissionLockMode::RecordLock(
-        record_name~,
-        id_path~,
-        attribute_query~,
-      ) => {
-        lobj.set("tag", Json::string("RecordLock"))
-        lobj.set("record_name", Json::string(record_name))
-        lobj.set("id_path", Json::string(id_path))
-        lobj.set(
-          "attribute_query",
-          string_array_to_json(sorted_strings(attribute_query)),
-        )
+  let locks : Array[(String, Json)] = [
+    ..snap.locks.map(fn(lk) {
+      let lobj : Map[String, Json] = Map([])
+      match lk {
+        @core.AdmissionLockMode::RecordLock(
+          record_name~,
+          id_path~,
+          attribute_query~,
+        ) => {
+          lobj.set("tag", Json::string("RecordLock"))
+          lobj.set("record_name", Json::string(record_name))
+          lobj.set("id_path", Json::string(id_path))
+          lobj.set(
+            "attribute_query",
+            string_array_to_json(sorted_strings(attribute_query)),
+          )
+        }
+        @core.AdmissionLockMode::MatchLock(
+          record_name~,
+          match_exp~,
+          attribute_query~,
+        ) => {
+          lobj.set("tag", Json::string("MatchLock"))
+          lobj.set("record_name", Json::string(record_name))
+          lobj.set("match_exp", encode_bool_exp(match_exp))
+          lobj.set(
+            "attribute_query",
+            string_array_to_json(sorted_strings(attribute_query)),
+          )
+        }
+        @core.AdmissionLockMode::HierarchyLock(
+          record_name~,
+          parent_key~,
+          root_id_path~,
+          direction~,
+          include_self~,
+          max_depth~,
+          attribute_query~,
+        ) => {
+          lobj.set("tag", Json::string("HierarchyLock"))
+          lobj.set("record_name", Json::string(record_name))
+          lobj.set("parent_key", Json::string(parent_key))
+          lobj.set("root_id_path", Json::string(root_id_path))
+          lobj.set(
+            "direction",
+            Json::string(
+              match direction {
+                @core.HierarchyDirection::Descendants => "Descendants"
+                @core.HierarchyDirection::Ancestors => "Ancestors"
+              },
+            ),
+          )
+          lobj.set("include_self", Json::boolean(include_self))
+          lobj.set("max_depth", Json::number(max_depth.to_double()))
+          lobj.set(
+            "attribute_query",
+            string_array_to_json(sorted_strings(attribute_query)),
+          )
+        }
+        @core.AdmissionLockMode::RelatedRecordLock(
+          child_record_name~,
+          child_id_path~,
+          foreign_key_field~,
+          parent_record_name~,
+          child_attribute_query~,
+          parent_attribute_query~,
+        ) => {
+          lobj.set("tag", Json::string("RelatedRecordLock"))
+          lobj.set("child_record_name", Json::string(child_record_name))
+          lobj.set("child_id_path", Json::string(child_id_path))
+          lobj.set("foreign_key_field", Json::string(foreign_key_field))
+          lobj.set("parent_record_name", Json::string(parent_record_name))
+          lobj.set(
+            "child_attribute_query",
+            string_array_to_json(sorted_strings(child_attribute_query)),
+          )
+          lobj.set(
+            "parent_attribute_query",
+            string_array_to_json(sorted_strings(parent_attribute_query)),
+          )
+        }
       }
-      @core.AdmissionLockMode::MatchLock(
-        record_name~,
-        match_exp~,
-        attribute_query~,
-      ) => {
-        lobj.set("tag", Json::string("MatchLock"))
-        lobj.set("record_name", Json::string(record_name))
-        lobj.set("match_exp", encode_bool_exp(match_exp))
-        lobj.set(
-          "attribute_query",
-          string_array_to_json(sorted_strings(attribute_query)),
-        )
-      }
-      @core.AdmissionLockMode::HierarchyLock(
-        record_name~,
-        parent_key~,
-        root_id_path~,
-        direction~,
-        include_self~,
-        max_depth~,
-        attribute_query~,
-      ) => {
-        lobj.set("tag", Json::string("HierarchyLock"))
-        lobj.set("record_name", Json::string(record_name))
-        lobj.set("parent_key", Json::string(parent_key))
-        lobj.set("root_id_path", Json::string(root_id_path))
-        lobj.set(
-          "direction",
-          Json::string(
-            match direction {
-              @core.HierarchyDirection::Descendants => "Descendants"
-              @core.HierarchyDirection::Ancestors => "Ancestors"
-            },
-          ),
-        )
-        lobj.set("include_self", Json::boolean(include_self))
-        lobj.set("max_depth", Json::number(max_depth.to_double()))
-        lobj.set(
-          "attribute_query",
-          string_array_to_json(sorted_strings(attribute_query)),
-        )
-      }
-      @core.AdmissionLockMode::RelatedRecordLock(
-        child_record_name~,
-        child_id_path~,
-        foreign_key_field~,
-        parent_record_name~,
-        child_attribute_query~,
-        parent_attribute_query~,
-      ) => {
-        lobj.set("tag", Json::string("RelatedRecordLock"))
-        lobj.set("child_record_name", Json::string(child_record_name))
-        lobj.set("child_id_path", Json::string(child_id_path))
-        lobj.set("foreign_key_field", Json::string(foreign_key_field))
-        lobj.set("parent_record_name", Json::string(parent_record_name))
-        lobj.set(
-          "child_attribute_query",
-          string_array_to_json(sorted_strings(child_attribute_query)),
-        )
-        lobj.set(
-          "parent_attribute_query",
-          string_array_to_json(sorted_strings(parent_attribute_query)),
-        )
-      }
-    }
-    let lj = Json::object(lobj)
-    (canonical_json_stringify(lj), lj)
-  })
+      let lj = Json::object(lobj)
+      (canonical_json_stringify(lj), lj)
+    }),
+  ]
   locks.sort_by(fn(a, b) { a.0.compare(b.0) })
   obj.set("locks", Json::array(locks.map(fn(p) { p.1 })))
   Json::object(obj)
@@ -1258,7 +1266,7 @@ fn encode_outbox_spec(ob : @core.OutboxSpec) -> Json {
   obj.set("name", Json::string(ob.name))
   obj.set("topic", Json::string(ob.topic))
   obj.set("source_record", Json::string(ob.source_record))
-  let muts = sorted_strings(ob.mutation_types.map(mutation_event_kind_str))
+  let muts = sorted_strings([..ob.mutation_types.map(mutation_event_kind_str)])
   obj.set("mutation_types", string_array_to_json(muts))
   obj.set(
     "interaction_names",
@@ -1487,7 +1495,7 @@ fn build_property_manifest(
         Some(desc.name),
         Some(desc.sqlite_type),
         Some(desc.postgres_type),
-        desc.args,
+        desc.args.map(args => args.to_json()),
       )
   }
   let computed = match computed_override {
@@ -1512,7 +1520,7 @@ fn build_property_manifest(
 
 ///|
 fn build_sorted_property_manifests(
-  props : Array[@core.Property],
+  props : ArrayView[@core.Property],
 ) -> Array[PropertyManifest] {
   let out = props.map(fn(p) { build_property_manifest(p) })
   out.sort_by(fn(a, b) { a.name.compare(b.name) })
@@ -1523,7 +1531,7 @@ fn build_sorted_property_manifests(
 fn build_sorted_record_property_manifests(
   schema : @core.Schema,
   record_name : String,
-  props : Array[@core.Property],
+  props : ArrayView[@core.Property],
 ) -> Array[PropertyManifest] {
   let out = props.map(fn(p) {
     let is_comp = schema.is_derived_field(record_name, p.name) || p.is_derived()
@@ -1560,7 +1568,7 @@ fn runtime_target_for_manifest_binding(
     "properties" =>
       @runtime.ComputationTarget::Properties(
         record=target_record,
-        properties=target_properties.copy(),
+        properties=ReadOnlyArray::from_array(target_properties),
       )
     _ =>
       @runtime.ComputationTarget::Property(
@@ -1810,7 +1818,7 @@ fn build_computation_manifest(
       )
     }
     @core.ComputationSpec::StateMachine(s) => {
-      let sorted_nodes = s.states.copy()
+      let sorted_nodes = [..s.states]
       sorted_nodes.sort_by(fn(a, b) { a.name.compare(b.name) })
       let node_names = sorted_nodes.map(fn(st) { st.name })
       let encoded_nodes = sorted_nodes.map(fn(st) {
@@ -1822,34 +1830,36 @@ fn build_computation_manifest(
         )
         Json::object(nobj)
       })
-      let encoded_transfers : Array[(String, Json)] = s.transfers.map(fn(tr) {
-        let tobj : Map[String, Json] = Map([])
-        tobj.set("current", Json::string(tr.current))
-        tobj.set("next", Json::string(tr.next))
-        tobj.set("trigger_record", Json::string(tr.trigger_record))
-        tobj.set(
-          "trigger_mutation",
-          Json::string(mutation_event_kind_str(tr.trigger_mutation)),
-        )
-        tobj.set(
-          "trigger_match",
-          match tr.trigger_match {
-            Some(tm) => encode_bool_exp(tm)
-            None => Json::null()
-          },
-        )
-        tobj.set(
-          "trigger_keys",
-          string_array_to_json(sorted_strings(tr.trigger_keys)),
-        )
-        tobj.set("target_id_path", Json::string(tr.target_id_path))
-        tobj.set(
-          "compute_target_name",
-          opt_string_to_json(tr.compute_target_name),
-        )
-        let tj = Json::object(tobj)
-        (canonical_json_stringify(tj), tj)
-      })
+      let encoded_transfers : Array[(String, Json)] = [
+        ..s.transfers.map(fn(tr) {
+          let tobj : Map[String, Json] = Map([])
+          tobj.set("current", Json::string(tr.current))
+          tobj.set("next", Json::string(tr.next))
+          tobj.set("trigger_record", Json::string(tr.trigger_record))
+          tobj.set(
+            "trigger_mutation",
+            Json::string(mutation_event_kind_str(tr.trigger_mutation)),
+          )
+          tobj.set(
+            "trigger_match",
+            match tr.trigger_match {
+              Some(tm) => encode_bool_exp(tm)
+              None => Json::null()
+            },
+          )
+          tobj.set(
+            "trigger_keys",
+            string_array_to_json(sorted_strings(tr.trigger_keys)),
+          )
+          tobj.set("target_id_path", Json::string(tr.target_id_path))
+          tobj.set(
+            "compute_target_name",
+            opt_string_to_json(tr.compute_target_name),
+          )
+          let tj = Json::object(tobj)
+          (canonical_json_stringify(tj), tj)
+        }),
+      ]
       encoded_transfers.sort_by(fn(a, b) { a.0.compare(b.0) })
       let transfers_json = Json::array(encoded_transfers.map(fn(p) { p.1 }))
 
@@ -1925,7 +1935,7 @@ fn build_computation_manifest(
     }
     @core.ComputationSpec::ScopedSequence(s) => {
       let scope_json = Json::array(
-        s.scope.map(encode_scoped_sequence_scope_item),
+        [..s.scope.map(encode_scoped_sequence_scope_item)],
       )
       let match_exp_json = s.match_exp.map(encode_bool_exp)
       let init_json = s.initialize_from.map(encode_scoped_sequence_initializer)
@@ -1986,7 +1996,10 @@ fn build_computation_manifest(
           target_properties,
         ),
       )
-      args_obj.set("config", opt_json_to_json(s.config))
+      args_obj.set(
+        "config",
+        opt_json_to_json(s.config.map(config => config.to_json())),
+      )
       fn_obj.set("custom_name", Json::string(s.name))
     }
     @core.ComputationSpec::Min(s) => {
@@ -2059,13 +2072,16 @@ fn build_computation_manifest(
         Some(jk) => data_deps_obj.set("join_key", encode_join_key(jk))
         None => ()
       }
-      let sorted_projs = s.projections.copy()
+      let sorted_projs = [..s.projections]
       sorted_projs.sort_by(fn(a, b) { a.host_property.compare(b.host_property) })
       let encoded_projs = sorted_projs.map(fn(pr) {
         let pobj : Map[String, Json] = Map([])
         pobj.set("host_property", Json::string(pr.host_property))
         pobj.set("target_property", Json::string(pr.target_property))
-        pobj.set("default_value", opt_json_to_json(pr.default_value))
+        pobj.set(
+          "default_value",
+          opt_json_to_json(pr.default_value.map(value => value.to_json())),
+        )
         Json::object(pobj)
       })
       args_obj.set("pointer_property", Json::string(s.pointer_property))
@@ -2076,31 +2092,33 @@ fn build_computation_manifest(
       )
     }
     @core.ComputationSpec::KeyedProjection(s) => {
-      let encoded_sources : Array[(String, Json)] = s.sources.map(fn(src) {
-        let sobj : Map[String, Json] = Map([])
-        sobj.set("alias_name", Json::string(src.alias_name))
-        sobj.set("record_name", Json::string(src.record_name))
-        sobj.set(
-          "attribute_query",
-          string_array_to_json(sorted_strings(src.attribute_query)),
-        )
-        sobj.set(
-          "match_exp",
-          match src.match_exp {
-            Some(m) => encode_bool_exp(m)
-            None => Json::null()
-          },
-        )
-        let sj = Json::object(sobj)
-        (
-          src.alias_name +
-          "|" +
-          src.record_name +
-          "|" +
-          canonical_json_stringify(sj),
-          sj,
-        )
-      })
+      let encoded_sources : Array[(String, Json)] = [
+        ..s.sources.map(fn(src) {
+          let sobj : Map[String, Json] = Map([])
+          sobj.set("alias_name", Json::string(src.alias_name))
+          sobj.set("record_name", Json::string(src.record_name))
+          sobj.set(
+            "attribute_query",
+            string_array_to_json(sorted_strings(src.attribute_query)),
+          )
+          sobj.set(
+            "match_exp",
+            match src.match_exp {
+              Some(m) => encode_bool_exp(m)
+              None => Json::null()
+            },
+          )
+          let sj = Json::object(sobj)
+          (
+            src.alias_name +
+            "|" +
+            src.record_name +
+            "|" +
+            canonical_json_stringify(sj),
+            sj,
+          )
+        }),
+      ]
       encoded_sources.sort_by(fn(a, b) { a.0.compare(b.0) })
       data_deps_obj.set(
         "sources",
@@ -2121,7 +2139,7 @@ fn build_computation_manifest(
       fn_obj.set("callback_name", Json::string(s.callback_name))
     }
     @core.ComputationSpec::RecordStateMachine(s) => {
-      let sorted_nodes = s.states.copy()
+      let sorted_nodes = [..s.states]
       sorted_nodes.sort_by(fn(a, b) { a.name.compare(b.name) })
       let node_names = sorted_nodes.map(fn(st) { st.name })
       let encoded_nodes = sorted_nodes.map(fn(st) {
@@ -2133,55 +2151,60 @@ fn build_computation_manifest(
         )
         Json::object(nobj)
       })
-      let encoded_transfers : Array[(String, Json)] = s.transfers.map(fn(tr) {
-        let tobj : Map[String, Json] = Map([])
-        tobj.set("current", Json::string(tr.current))
-        if tr.from_states.length() > 0 {
+      let encoded_transfers : Array[(String, Json)] = [
+        ..s.transfers.map(fn(tr) {
+          let tobj : Map[String, Json] = Map([])
+          tobj.set("current", Json::string(tr.current))
+          if tr.from_states.length() > 0 {
+            tobj.set(
+              "from_states",
+              string_array_to_json(sorted_strings(tr.from_states)),
+            )
+          }
+          tobj.set("next", Json::string(tr.next))
+          tobj.set("trigger_record", Json::string(tr.trigger_record))
           tobj.set(
-            "from_states",
-            string_array_to_json(sorted_strings(tr.from_states)),
+            "trigger_mutation",
+            Json::string(mutation_event_kind_str(tr.trigger_mutation)),
           )
-        }
-        tobj.set("next", Json::string(tr.next))
-        tobj.set("trigger_record", Json::string(tr.trigger_record))
-        tobj.set(
-          "trigger_mutation",
-          Json::string(mutation_event_kind_str(tr.trigger_mutation)),
-        )
-        tobj.set(
-          "trigger_match",
-          match tr.trigger_match {
-            Some(tm) => encode_bool_exp(tm)
-            None => Json::null()
-          },
-        )
-        match tr.host_match {
-          Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
-          None => ()
-        }
-        tobj.set(
-          "trigger_keys",
-          string_array_to_json(sorted_strings(tr.trigger_keys)),
-        )
-        tobj.set("target_id_path", Json::string(tr.target_id_path))
-        tobj.set(
-          "compute_target_name",
-          opt_string_to_json(tr.compute_target_name),
-        )
-        tobj.set(
-          "compute_patch_name",
-          opt_string_to_json(tr.compute_patch_name),
-        )
-        tobj.set("patch_fields", encode_field_patches_sorted(tr.patch_fields))
-        if tr.version_guard != @core.TransferCasGuard::Inherit {
-          tobj.set("version_guard", encode_transfer_cas_guard(tr.version_guard))
-        }
-        if tr.fence_guard != @core.TransferCasGuard::Inherit {
-          tobj.set("fence_guard", encode_transfer_cas_guard(tr.fence_guard))
-        }
-        let tj = Json::object(tobj)
-        (canonical_json_stringify(tj), tj)
-      })
+          tobj.set(
+            "trigger_match",
+            match tr.trigger_match {
+              Some(tm) => encode_bool_exp(tm)
+              None => Json::null()
+            },
+          )
+          match tr.host_match {
+            Some(hm) => tobj.set("host_match", encode_bool_exp(hm))
+            None => ()
+          }
+          tobj.set(
+            "trigger_keys",
+            string_array_to_json(sorted_strings(tr.trigger_keys)),
+          )
+          tobj.set("target_id_path", Json::string(tr.target_id_path))
+          tobj.set(
+            "compute_target_name",
+            opt_string_to_json(tr.compute_target_name),
+          )
+          tobj.set(
+            "compute_patch_name",
+            opt_string_to_json(tr.compute_patch_name),
+          )
+          tobj.set("patch_fields", encode_field_patches_sorted(tr.patch_fields))
+          if tr.version_guard != @core.TransferCasGuard::Inherit {
+            tobj.set(
+              "version_guard",
+              encode_transfer_cas_guard(tr.version_guard),
+            )
+          }
+          if tr.fence_guard != @core.TransferCasGuard::Inherit {
+            tobj.set("fence_guard", encode_transfer_cas_guard(tr.fence_guard))
+          }
+          let tj = Json::object(tobj)
+          (canonical_json_stringify(tj), tj)
+        }),
+      ]
       encoded_transfers.sort_by(fn(a, b) { a.0.compare(b.0) })
       let transfers_json = Json::array(encoded_transfers.map(fn(p) { p.1 }))
       let owned = sorted_strings(s.all_owned_properties())
@@ -2219,12 +2242,14 @@ fn build_computation_manifest(
       }
       if s.initial_state_rules.length() > 0 {
         let rules_json = Json::array(
-          s.initial_state_rules.map(fn(rule) {
-            let robj : Map[String, Json] = Map([])
-            robj.set("match_exp", encode_bool_exp(rule.0))
-            robj.set("state", Json::string(rule.1))
-            Json::object(robj)
-          }),
+          [
+            ..s.initial_state_rules.map(fn(rule) {
+              let robj : Map[String, Json] = Map([])
+              robj.set("match_exp", encode_bool_exp(rule.0))
+              robj.set("state", Json::string(rule.1))
+              Json::object(robj)
+            }),
+          ],
         )
         state_obj.set("initial_state_rules", rules_json)
         args_obj.set("initial_state_rules", rules_json)
@@ -3156,11 +3181,11 @@ pub fn build_migration_manifest(
 
   let entities : Array[EntityManifest] = []
   for e in schema.entities {
-    let constraints_sorted = e.constraints.copy()
+    let constraints_sorted = [..e.constraints]
     constraints_sorted.sort_by(fn(a, b) { a.name.compare(b.name) })
-    let nn_sorted = e.non_null_constraints.copy()
+    let nn_sorted = [..e.non_null_constraints]
     nn_sorted.sort_by(fn(a, b) { a.name.compare(b.name) })
-    let chk_sorted = e.check_constraints.copy()
+    let chk_sorted = [..e.check_constraints]
     chk_sorted.sort_by(fn(a, b) { a.name.compare(b.name) })
     let filtered_json : Json? = match e.filtered {
       Some(f) => {
@@ -3211,9 +3236,9 @@ pub fn build_migration_manifest(
 
   let relations : Array[RelationManifest] = []
   for r in schema.relations {
-    let constraints_sorted = r.constraints.copy()
+    let constraints_sorted = [..r.constraints]
     constraints_sorted.sort_by(fn(a, b) { a.name.compare(b.name) })
-    let chk_sorted = r.check_constraints.copy()
+    let chk_sorted = [..r.check_constraints]
     chk_sorted.sort_by(fn(a, b) { a.name.compare(b.name) })
     let layout_json : Json? = match table_map.get_relation(r.name) {
       Some(rm) => Some(encode_relation_layout(rm.layout))
@@ -3278,28 +3303,29 @@ pub fn build_migration_manifest(
       _ => ()
     }
   }
-  let dictionaries : Array[DictionaryManifest] = schema.dictionaries.map(fn(d) {
-    {
-      name: d.name,
-      scalar_type: d.scalar_type.as_str(),
-      collection: d.collection,
-      default_value_json: d.default_value.map(encode_default_value),
-      computed: d.computation is Some(_) || derived_globals.contains(d.name),
-    }
-  })
+  let dictionaries : Array[DictionaryManifest] = [
+    ..schema.dictionaries.map(fn(d) {
+      {
+        name: d.name,
+        scalar_type: d.scalar_type.as_str(),
+        collection: d.collection,
+        default_value_json: d.default_value.map(encode_default_value),
+        computed: d.computation is Some(_) || derived_globals.contains(d.name),
+      }
+    }),
+  ]
   dictionaries.sort_by(fn(a, b) { a.name.compare(b.name) })
 
-  let custom_property_types : Array[CustomPropertyTypeManifest] = schema.custom_property_types.map(fn(
-      ct,
-    ) {
+  let custom_property_types : Array[CustomPropertyTypeManifest] = [
+    ..schema.custom_property_types.map(fn(ct) {
       {
         name: ct.name,
         sqlite_type: ct.sqlite_type,
         postgres_type: ct.postgres_type,
-        args: ct.args,
+        args: ct.args.map(args => args.to_json()),
       }
-    },
-  )
+    }),
+  ]
   custom_property_types.sort_by(fn(a, b) { a.name.compare(b.name) })
 
   // Build computations from `schema.resolved_bindings()` (authoritative desugared + external source)
@@ -3331,9 +3357,8 @@ pub fn build_migration_manifest(
   sequences.sort_by(fn(a, b) { a.data_context.compare(b.data_context) })
 
   // Policy bindings (module_name deliberately excluded for cross-module move stability)
-  let policy_bindings : Array[PolicyBindingManifest] = schema.policy_bindings.map(fn(
-      pb,
-    ) {
+  let policy_bindings : Array[PolicyBindingManifest] = [
+    ..schema.policy_bindings.map(fn(pb) {
       let cond_json = encode_conditions(pb.conditions)
       let sig_obj : Map[String, Json] = Map([])
       sig_obj.set("interaction_name", Json::string(pb.interaction_name))
@@ -3343,8 +3368,8 @@ pub fn build_migration_manifest(
         conditions_json: cond_json,
         signature: sha256_canonical_json(Json::object(sig_obj)),
       }
-    },
-  )
+    }),
+  ]
   policy_bindings.sort_by(fn(a, b) {
     let c1 = a.interaction_name.compare(b.interaction_name)
     if c1 != 0 {
@@ -3388,22 +3413,23 @@ pub fn build_migration_manifest(
   interactions.sort_by(fn(a, b) { a.name.compare(b.name) })
 
   // Outbox specs
-  let outboxes : Array[OutboxManifest] = schema.outboxes.map(fn(ob) {
-    let sj = encode_outbox_spec(ob)
-    {
-      name: ob.name,
-      topic: ob.topic,
-      source_record: ob.source_record,
-      spec_json: sj,
-      signature: sha256_canonical_json(sj),
-    }
-  })
+  let outboxes : Array[OutboxManifest] = [
+    ..schema.outboxes.map(fn(ob) {
+      let sj = encode_outbox_spec(ob)
+      {
+        name: ob.name,
+        topic: ob.topic,
+        source_record: ob.source_record,
+        spec_json: sj,
+        signature: sha256_canonical_json(sj),
+      }
+    }),
+  ]
   outboxes.sort_by(fn(a, b) { a.name.compare(b.name) })
 
   // Scheduled trigger specs
-  let scheduled_triggers : Array[ScheduledTriggerManifest] = schema.scheduled_triggers.map(fn(
-      st,
-    ) {
+  let scheduled_triggers : Array[ScheduledTriggerManifest] = [
+    ..schema.scheduled_triggers.map(fn(st) {
       let sj = encode_scheduled_trigger_spec(st)
       {
         name: st.name,
@@ -3413,14 +3439,13 @@ pub fn build_migration_manifest(
         spec_json: sj,
         signature: sha256_canonical_json(sj),
       }
-    },
-  )
+    }),
+  ]
   scheduled_triggers.sort_by(fn(a, b) { a.name.compare(b.name) })
 
   // External process specs
-  let external_processes : Array[ExternalProcessManifest] = schema.external_processes.map(fn(
-      ep,
-    ) {
+  let external_processes : Array[ExternalProcessManifest] = [
+    ..schema.external_processes.map(fn(ep) {
       let sj = encode_external_process_spec(ep)
       {
         name: ep.name,
@@ -3431,8 +3456,8 @@ pub fn build_migration_manifest(
         spec_json: sj,
         signature: sha256_canonical_json(sj),
       }
-    },
-  )
+    }),
+  ]
   external_processes.sort_by(fn(a, b) { a.name.compare(b.name) })
 
   let storage = build_storage_manifest(schema, table_map)

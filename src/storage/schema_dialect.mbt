@@ -415,13 +415,13 @@ fn compile_constraint_bool_exp(
       match atom.op {
         @core.MatchOp::IsNull => qcol + " IS NULL"
         @core.MatchOp::IsNotNull => qcol + " IS NOT NULL"
-        @core.MatchOp::Eq(Null) => qcol + " IS NULL"
+        @core.MatchOp::Eq(v) if v.is_null() => qcol + " IS NULL"
         @core.MatchOp::Eq(v) =>
-          qcol + " = " + dialect.encode_literal(v, logical_kind=lk)
-        @core.MatchOp::Ne(Null) => qcol + " IS NOT NULL"
+          qcol + " = " + dialect.encode_literal(v.to_json(), logical_kind=lk)
+        @core.MatchOp::Ne(v) if v.is_null() => qcol + " IS NOT NULL"
         @core.MatchOp::Ne(v) =>
-          qcol + " <> " + dialect.encode_literal(v, logical_kind=lk)
-        @core.MatchOp::Gt(Null) =>
+          qcol + " <> " + dialect.encode_literal(v.to_json(), logical_kind=lk)
+        @core.MatchOp::Gt(v) if v.is_null() =>
           raise StorageError::InvalidQuery(
             "Gt does not accept Null in constraint predicate on " +
             owner_name +
@@ -429,8 +429,8 @@ fn compile_constraint_bool_exp(
             atom.key,
           )
         @core.MatchOp::Gt(v) =>
-          qcol + " > " + dialect.encode_literal(v, logical_kind=lk)
-        @core.MatchOp::Gte(Null) =>
+          qcol + " > " + dialect.encode_literal(v.to_json(), logical_kind=lk)
+        @core.MatchOp::Gte(v) if v.is_null() =>
           raise StorageError::InvalidQuery(
             "Gte does not accept Null in constraint predicate on " +
             owner_name +
@@ -438,8 +438,8 @@ fn compile_constraint_bool_exp(
             atom.key,
           )
         @core.MatchOp::Gte(v) =>
-          qcol + " >= " + dialect.encode_literal(v, logical_kind=lk)
-        @core.MatchOp::Lt(Null) =>
+          qcol + " >= " + dialect.encode_literal(v.to_json(), logical_kind=lk)
+        @core.MatchOp::Lt(v) if v.is_null() =>
           raise StorageError::InvalidQuery(
             "Lt does not accept Null in constraint predicate on " +
             owner_name +
@@ -447,8 +447,8 @@ fn compile_constraint_bool_exp(
             atom.key,
           )
         @core.MatchOp::Lt(v) =>
-          qcol + " < " + dialect.encode_literal(v, logical_kind=lk)
-        @core.MatchOp::Lte(Null) =>
+          qcol + " < " + dialect.encode_literal(v.to_json(), logical_kind=lk)
+        @core.MatchOp::Lte(v) if v.is_null() =>
           raise StorageError::InvalidQuery(
             "Lte does not accept Null in constraint predicate on " +
             owner_name +
@@ -456,7 +456,7 @@ fn compile_constraint_bool_exp(
             atom.key,
           )
         @core.MatchOp::Lte(v) =>
-          qcol + " <= " + dialect.encode_literal(v, logical_kind=lk)
+          qcol + " <= " + dialect.encode_literal(v.to_json(), logical_kind=lk)
         @core.MatchOp::In(vals) => {
           if vals.length() == 0 {
             return match dialect.dialect {
@@ -467,9 +467,12 @@ fn compile_constraint_bool_exp(
           let non_null : Array[String] = []
           let mut has_null = false
           for v in vals {
-            match v {
-              Null => has_null = true
-              _ => non_null.push(dialect.encode_literal(v, logical_kind=lk))
+            if v.is_null() {
+              has_null = true
+            } else {
+              non_null.push(
+                dialect.encode_literal(v.to_json(), logical_kind=lk),
+              )
             }
           }
           if non_null.length() == 0 {
@@ -496,9 +499,12 @@ fn compile_constraint_bool_exp(
           let non_null : Array[String] = []
           let mut has_null = false
           for v in vals {
-            match v {
-              Null => has_null = true
-              _ => non_null.push(dialect.encode_literal(v, logical_kind=lk))
+            if v.is_null() {
+              has_null = true
+            } else {
+              non_null.push(
+                dialect.encode_literal(v.to_json(), logical_kind=lk),
+              )
             }
           }
           if non_null.length() == 0 {
@@ -624,8 +630,8 @@ fn eval_constraint_bool_exp(
             None | Some(@driver.SqlValue::Null) => false
             _ => true
           }
-        @core.MatchOp::Eq(v) => sql_value_eq_json(actual, v)
-        @core.MatchOp::Ne(Null) =>
+        @core.MatchOp::Eq(v) => sql_value_eq_json(actual, v.to_json())
+        @core.MatchOp::Ne(v) if v.is_null() =>
           match actual {
             None | Some(@driver.SqlValue::Null) => false
             _ => true
@@ -633,10 +639,10 @@ fn eval_constraint_bool_exp(
         @core.MatchOp::Ne(v) =>
           match actual {
             None | Some(@driver.SqlValue::Null) => false
-            _ => !sql_value_eq_json(actual, v)
+            _ => !sql_value_eq_json(actual, v.to_json())
           }
         @core.MatchOp::Gt(v) =>
-          match (actual, v) {
+          match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
                 _ => return false
@@ -657,7 +663,7 @@ fn eval_constraint_bool_exp(
             _ => false
           }
         @core.MatchOp::Gte(v) =>
-          match (actual, v) {
+          match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
                 _ => return false
@@ -678,7 +684,7 @@ fn eval_constraint_bool_exp(
             _ => false
           }
         @core.MatchOp::Lt(v) =>
-          match (actual, v) {
+          match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
                 _ => return false
@@ -699,7 +705,7 @@ fn eval_constraint_bool_exp(
             _ => false
           }
         @core.MatchOp::Lte(v) =>
-          match (actual, v) {
+          match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
                 _ => return false
@@ -721,7 +727,7 @@ fn eval_constraint_bool_exp(
           }
         @core.MatchOp::In(vals) => {
           for v in vals {
-            if sql_value_eq_json(actual, v) {
+            if sql_value_eq_json(actual, v.to_json()) {
               return true
             }
           }
@@ -730,9 +736,9 @@ fn eval_constraint_bool_exp(
         @core.MatchOp::NotIn(vals) => {
           let mut has_null = false
           for v in vals {
-            if v is Null {
+            if v.is_null() {
               has_null = true
-            } else if sql_value_eq_json(actual, v) {
+            } else if sql_value_eq_json(actual, v.to_json()) {
               return false
             }
           }
