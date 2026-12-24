@@ -1,0 +1,231 @@
+///|
+let dir : String = "@DIR@"
+
+///|
+/// `declares`: name the computations the older version knew only as registered handles.
+/// `more`: the other changes to the schema that come with the upgrade: a column of another type, a
+/// new column, a new entity, a new computation, an interaction, a new version of `total`.
+/// `bump`: computations given a new version. `only`: which of the bindings to declare.
+fn lschema(declares~ : Bool, more~ : Bool, bump? : Array[String] = [], only? : (String) -> Bool = _ => true) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let v = (id : String) => if bump.contains(id) { Some("2") } else { None }
+  let own = (id : String, target : @axiom.BindingTarget) => @axiom.ComputationBinding::new(
+    id=Some(id), target~, version=v(id), spec=Custom(@core.CustomComputationSpec::new(name=id)),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new("late",
+      entities=[
+        @axiom.Entity::new("Item", properties=[
+          if more { @axiom.Property::float("size") } else { @axiom.Property::int("size") },
+          @axiom.Property::int("hits", nullable=true),
+          @axiom.Property::string("phase", nullable=true),
+          @axiom.Property::int("ha", nullable=true),
+          @axiom.Property::int("hb", nullable=true),
+          @axiom.Property::string("zz", nullable=true),
+          @axiom.Property::string("note", nullable=true),
+          @axiom.Property::string("name", nullable=true),
+          @axiom.Property::string("nb", nullable=true),
+          @axiom.Property::new("seen", Scalar(Int), computation=Some(RealTime(@core.RealTimeSpec::new(callback_name="rt", next_recompute_name=Some("rn"))))),
+          ..if more { [@axiom.Property::string("extra", nullable=true)] } else { [] },
+        ]),
+        @axiom.Entity::new("Note", properties=[@axiom.Property::string("of"), @axiom.Property::int("n")]),
+        ..if more { [@axiom.Entity::new("Added", properties=[@axiom.Property::string("name")])] } else { [] },
+      ],
+      dictionaries=[
+        @axiom.RealDictionary::new("tally", Int),
+        @axiom.RealDictionary::new("total", Int, computation_version=if more { Some("2") } else { v("total") }, computation=Some(Count(@core.CountSpec::new(record_name="Item")))),
+        ..if more { [@axiom.RealDictionary::new("fresh", Int, computation=Some(Count(@core.CountSpec::new(record_name="Item"))))] } else { [] },
+      ],
+      interactions=[..["AddItem", "Step"], ..if more { ["Extra"] } else { [] }].map(name => @axiom.Interaction::public(
+        name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+        payload=Some(@axiom.Payload::new([@axiom.PayloadItem::new("id", text)])),
+      )),
+      computation_bindings=[
+        // declared all along: the manifest of the older version has its columns in another order
+        @axiom.ComputationBinding::new(id=Some("kept"), target=Properties(record="Item", properties=["name", "nb"]), spec=Custom(
+          @core.CustomComputationSpec::new(name="kept", async_config=Some(@core.AsyncConfig::new())),
+        )),
+        ..if !declares { [] } else { [
+        own("hits", Property(record="Item", property="hits")),
+        @axiom.ComputationBinding::new(id=Some("phase"), target=Property(record="Item", property="phase"), version=v("phase"), spec=StateMachine(phases())),
+        own("pair", Properties(record="Item", properties=["hb", "ha"])),
+        own("tally", Global("tally")),
+        own("notes", Entity("Note")),
+        @axiom.ComputationBinding::new(id=Some("sent"), target=Properties(record="Item", properties=["zz", "note"]), spec=Custom(
+          @core.CustomComputationSpec::new(name="sent", async_config=Some(@core.AsyncConfig::new())),
+        )),
+        ] },
+      ].filter(b => only(b.id)),
+    ),
+  ])
+}
+
+///|
+fn phases() -> @core.StateMachineSpec raise {
+  let step = (current : String, next : String) => @core.StateTransferSpec::new(
+    current~, next~, trigger_record=@axiom.interaction_event_entity_name, target_id_path="payload.id",
+    trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Step")))),
+  )
+  @core.StateMachineSpec::new(
+    states=["one", "two", "three", "four", "five"].map(s => @core.StateNodeSpec::new(s)), initial_state="one",
+    transfers=[step("one", "two"), step("two", "three"), step("three", "four"), step("four", "five")],
+  )
+}
+
+///|
+/// Counts the steps in state of its own, which nothing in the database could give back.
+priv struct Late {
+  id : String
+  target : @runtime.ComputationTarget
+}
+
+///|
+let lates : Array[(String, @runtime.ComputationTarget)] = [
+  ("hits", Property(entity="Item", property="hits")),
+  ("pair", Properties(record="Item", properties=["hb", "ha"])),
+  ("tally", Global("tally")),
+  ("notes", Entity("Note")),
+]
+
+///|
+impl @runtime.ComputationHandle for Late with fn id(self) { self.id }
+
+///|
+impl @runtime.ComputationHandle for Late with fn target(self) { self.target }
+
+///|
+impl @runtime.ComputationHandle for Late with fn kind(_) { EventBased }
+
+///|
+impl @runtime.ComputationHandle for Late with fn data_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for Late with fn event_dep_sources(_) { [@axiom.interaction_event_entity_name, "_ClockTick_"] }
+
+///|
+impl @runtime.ComputationHandle for Late with fn plan_incremental(_, _) { Skip("event based") }
+
+///|
+fn step_of(ev : @axiom.RecordMutationEvent) -> String? {
+  guard ev.record is Some(rec) && rec.get("interaction_name") == Some(Text("Step")) else { return None }
+  guard rec.get("payload_json") is Some(Text(text)) else { return None }
+  guard (@json.parse(text) catch { _ => return None }) is Object({ "id": String(id), .. }) else { return None }
+  Some(id)
+}
+
+///|
+impl @runtime.ComputationHandle for Late with fn resolve_target_ids(self, _, ev) {
+  let host = if ev.record_name == "_ClockTick_" {
+    ev.record.unwrap().get("record_id").bind(@axiom.SqlValue::as_text)
+  } else {
+    step_of(ev)
+  }
+  match (self.target, host) {
+    (_, None) => []
+    (Property(..) | Properties(..), Some(id)) => [id]
+    _ => if ev.record_name == "_ClockTick_" { [] } else { ["__global__"] }
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for Late with fn compute_full(_, _, _) {
+  println("  compute_full called")
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Late with fn compute_incremental(_, _, _, _, _) { Skip }
+
+///|
+impl @runtime.ComputationHandle for Late with fn apply_event(self, ctx, ev, host, _) {
+  // On the older version it says it is `my-…`
+  let name = self.id.replace(old="my-", new="")
+  let place = match self.target { Property(..) | Properties(..) => "_" + host.unwrap(); _ => "" }
+  if ev.record_name == "_ClockTick_" {
+    guard self.id.has_suffix("hits") && is_mine(ctx, ev, host.unwrap()) else { return Skip }
+    return Value(count(ctx, name + place, 100L))
+  }
+  guard step_of(ev) is Some(of) else { return Skip }
+  let n = count(ctx, name + place, 1L)
+  match self.target {
+    Property(..) => { set_timer(ctx, host.unwrap()); Value(n) }
+    Properties(..) => RecordPatch(Map([("ha", n), ("hb", n)]))
+    Global(_) => Value(n)
+    _ => {
+      let events : Array[@axiom.RecordMutationEvent] = []
+      let _ = ctx.create_owned_entity("Note", Map([("of", Text(of)), ("n", n)]), events)
+      written(events)
+    }
+  }
+}
+
+///|
+fn lapp(s : @axiom.Schema, db : &@axiom.DatabaseDriver, float? : Bool = false, sent? : Bool = true) -> (@axiom.ManagedRuntime, @runtime.ManualClock, @axiom.AsyncComputationEngine) raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_realtime_value("rt", fn(_, now, _) { Int(now) })
+  cb.register_realtime_next("rn", fn(_, now, _) { Some(now + 1000L) })
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let rt = @axiom.new_managed_controller(s, db, callbacks=Some(cb), clock~)
+  lregister(rt.controller)
+  let engine = @axiom.AsyncComputationEngine::new()
+  for d in [("sent", ["zz", "note"]), ("kept", ["name", "nb"])] {
+    if d.0 == "sent" && !sent { continue }
+    engine.register(@async_computations.AsyncComputationDef::new(
+      d.0, Properties(record="Item", properties=d.1), skip_setup_init=Some(true), data_dep_sources=["Item"],
+      resolve_target_ids=Some(async fn(_, e) { if e.record_name == "Item" && e.kind == Create { [e.record_id] } else { [] } }),
+      compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+      async_return=async fn(rc, _, _) { send(rc, d.1) },
+    ))
+  }
+  engine.attach(rt.controller)
+  rt.controller.register_action("AddItem", async fn(w, i) {
+    let _ = w.create_fact("Item", Map([("id", i.payload.get("id").unwrap()), ("size", if float { Float(3.0) } else { Int(3L) })]))
+  })
+  (rt, clock, engine)
+}
+
+///|
+async fn go(rt : @axiom.ManagedRuntime, name : String, id : String) -> Unit {
+  let _ = rt.dispatch(name, @axiom.InteractionContext::new(payload=Map([("id", Text(id))]))) catch {
+    e => { println("  \{name} \{id}: " + flat(e)); return }
+  }
+}
+
+///|
+fn[T : @debug.Debug] flat(x : T) -> String {
+  @debug.to_string(x).split("\n").map(s => s.trim().to_owned()).collect().join(" ")
+}
+
+///|
+/// Before the upgrade. One task is done by the worker and not applied, one waits.
+async fn early(rt : @axiom.ManagedRuntime, engine : @axiom.AsyncComputationEngine, db : &@axiom.DatabaseDriver) -> Unit {
+  for a in [("AddItem", "i1"), ("AddItem", "i2"), ("Step", "i1"), ("Step", "i1"), ("Step", "i2")] { go(rt, a.0, a.1) }
+  for id in ["sent", "kept"] { let _ = engine.complete_task_as_worker(db, id, 1L, Json::null()) }
+}
+
+///|
+/// After it: steps, a new row, the tasks, the timers.
+async fn later(rt : @axiom.ManagedRuntime, engine : @axiom.AsyncComputationEngine, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock) -> Unit {
+  for of in ["sent", "kept"] {
+    for id in [1L, 2L] {
+      if id == 2L { let _ = engine.complete_task_as_worker(db, of, id, Json::null()) }
+      println("  \{of}, task \{id}: " + flat(engine.handle_async_return(rt.controller, of, id)))
+    }
+  }
+  clock.set(6500L)
+  println("  timers handled: " + rt.drain_due_triggers(now_ms=Some(6500L)).length().to_string())
+  for a in [("Step", "i1"), ("Step", "i2"), ("AddItem", "i3"), ("Step", "i3")] { go(rt, a.0, a.1) }
+}
+
+///|
+async fn rows(db : &@axiom.DatabaseDriver, sql : String) -> Array[String] raise {
+  db.query(sql, []).map(r => flat(r.values))
+}
+
+///|
+let looks : Array[(String, String)] = [
+  ("items", "SELECT \"id\",\"size\",\"hits\",\"phase\",\"ha\",\"hb\",\"zz\",\"note\",\"name\",\"nb\",\"seen\" FROM \"Item\" ORDER BY 1"),
+  ("notes", "SELECT \"of\",\"n\" FROM \"Note\" ORDER BY 2"),
+  ("values and state", "SELECT \"key\",\"value_int\",\"value_float\",\"value_text\" FROM \"_RealDictionary_\" ORDER BY 1"),
+  ("timers", "SELECT \"trigger_key\",\"status\",\"due_at_ms\" FROM \"_ScheduledTrigger_\" ORDER BY 1"),
+]
