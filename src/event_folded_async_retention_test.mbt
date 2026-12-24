@@ -347,15 +347,15 @@ async fn efa_engine_run(
   let produced : Array[(String, Int64)] = [("old", 1_000L)]
   let _ = ctrl.dispatch("CreateDoc", efa_ictx("old"))
   let t_old = efa_latest_task_id(engine, drv)
-  assert_eq(
+  assert_true(
     efa_apply(
       engine,
       ctrl,
       drv,
       t_old,
       efa_result(efa_return_rows(shape, produced)),
-    ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    )
+    is @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let _ = ctrl.dispatch("CreateFactDoc", efa_ictx("old"))
   clock.set(1_000_000L)
@@ -363,15 +363,15 @@ async fn efa_engine_run(
   produced.push(("fresh", 1_000_000L))
   let _ = ctrl.dispatch("CreateDoc", efa_ictx("fresh"))
   let t_fresh = efa_latest_task_id(engine, drv)
-  assert_eq(
+  assert_true(
     efa_apply(
       engine,
       ctrl,
       drv,
       t_fresh,
       efa_result(efa_return_rows(shape, produced)),
-    ),
-    @async_computations.AsyncReturnOutcome::Applied,
+    )
+    is @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let _ = ctrl.dispatch("CreateFactDoc", efa_ictx("fresh"))
   // A task still in flight when retention runs.
@@ -423,7 +423,10 @@ async fn efa_engine_assert(
   let (before, after, late, after_late) = efa_engine_run(drv, shape)
   assert_eq(before, efa_sorted(["old", "fresh"]))
   assert_eq(after, ["fresh"])
-  assert_eq(late, @async_computations.AsyncReturnOutcome::Applied)
+  assert_true(
+    late
+    is @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+  )
   match shape {
     // The late row is appended after retention ran; it stays until the next run.
     AppendMutations => assert_eq(after_late, efa_sorted(["fresh", "late"]))

@@ -108,8 +108,9 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
     Map([]),
     [],
   )
-  let (decoded_ev_id, decoded_events) = decode_idempotency_result(Some(encoded))
-  assert_eq(decoded_ev_id, "ev-100")
+  let decoded = decode_idempotency_result(Some(encoded))
+  let decoded_events = decoded.mutations
+  assert_eq(decoded.event_id, "ev-100")
   assert_eq(decoded_events, events)
 
   // Verify exact Decimal scale preservation (0.0000 has scale == 4, not 0)
@@ -154,15 +155,15 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
   assert_true(scrubbed_json.contains("ok"))
 
   // Verify legacy result_json without "mutations", None, and malformed JSON
-  let (leg_id, leg_muts) = decode_idempotency_result(
+  let short = decode_idempotency_result(
     Some("{\"event_id\":\"ev-legacy\",\"interaction_name\":\"old_op\"}"),
   )
-  assert_eq(leg_id, "ev-legacy")
-  assert_eq(leg_muts.length(), 0)
-  let (none_id, none_muts) = decode_idempotency_result(None)
-  assert_eq(none_id, "")
-  assert_eq(none_muts.length(), 0)
-  let (bad_id, bad_muts) = decode_idempotency_result(Some("not-json"))
-  assert_eq(bad_id, "")
-  assert_eq(bad_muts.length(), 0)
+  assert_eq(short.event_id, "ev-legacy")
+  assert_eq(short.mutations.length(), 0)
+  let none = decode_idempotency_result(None)
+  assert_eq(none.event_id, "")
+  assert_eq(none.mutations.length(), 0)
+  let bad = decode_idempotency_result(Some("not-json"))
+  assert_eq(bad.event_id, "")
+  assert_eq(bad.mutations.length(), 0)
 }

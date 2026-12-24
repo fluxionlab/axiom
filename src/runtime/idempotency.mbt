@@ -968,8 +968,12 @@ fn encode_idempotency_result_json(
   mutations : Array[@storage.RecordMutationEvent],
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
+  deferred_to_ms? : Int64,
 ) -> String {
   let obj : Map[String, Json] = Map([])
+  if deferred_to_ms is Some(ms) {
+    obj.set("scheduled_trigger_deferred_to_ms", Json::string(ms.to_string()))
+  }
   obj.set(
     "event_id",
     Json::string(@storage.sanitize_secret_text(event_id, secret_values)),
@@ -984,36 +988,37 @@ fn encode_idempotency_result_json(
 }
 
 ///|
-/// Decodes `(event_id, mutations)` from `_DispatchIdempotency_.result_json`.
-fn decode_idempotency_result(
-  result_json : String?,
-) -> (String, Array[@storage.RecordMutationEvent]) {
-  match result_json {
-    None => ("", [])
-    Some(raw) => {
-      let parsed = @text.parse_json(raw) catch { _ => return ("", []) }
-      match parsed {
-        Object(map) => {
-          let ev_id = match map.get("event_id") {
-            Some(String(s)) => s
-            _ => ""
-          }
-          let mutations : Array[@storage.RecordMutationEvent] = []
-          match map.get("mutations") {
-            Some(Array(arr)) =>
-              for item in arr {
-                match decode_idempotency_mutation_event(item) {
-                  Some(ev) => mutations.push(ev)
-                  None => ()
-                }
-              }
-            _ => ()
-          }
-          (ev_id, mutations)
-        }
-        _ => ("", [])
-      }
-    }
+/// What `_DispatchIdempotency_.result_json` keeps of a dispatch.
+priv struct KeptDispatchResult {
+  event_id : String
+  mutations : Array[@storage.RecordMutationEvent]
+  deferred_to_ms : Int64?
+}
+
+///|
+/// Reads what `encode_idempotency_result_json` wrote. What is missing or cannot be read is empty.
+fn decode_idempotency_result(result_json : String?) -> KeptDispatchResult {
+  let parsed = @text.parse_json(result_json.unwrap_or("{}")) catch {
+    _ => Json::object(Map([]))
+  }
+  let kept = match parsed {
+    Object(kept) => kept
+    _ => Map([])
+  }
+  {
+    event_id: match kept.get("event_id") {
+      Some(String(id)) => id
+      _ => ""
+    },
+    mutations: match kept.get("mutations") {
+      Some(Array(events)) =>
+        events.filter_map(decode_idempotency_mutation_event)
+      _ => []
+    },
+    deferred_to_ms: match kept.get("scheduled_trigger_deferred_to_ms") {
+      Some(String(ms)) => @exact_int.from_text(ms)
+      _ => None
+    },
   }
 }
 
@@ -1047,6 +1052,7 @@ fn decode_idempotency_after_context(
 priv struct ReplayedDispatch {
   event_id : String
   events : Array[@storage.RecordMutationEvent]
+  deferred_to_ms : Int64?
   after_dispatch_context : Map[String, Json]
 }
 
@@ -1088,10 +1094,11 @@ fn Controller::replay_of(
       "The idempotency key was used with another payload",
     )
   }
-  let (event_id, events) = decode_idempotency_result(row.result_json)
+  let kept = decode_idempotency_result(row.result_json)
   {
-    event_id,
-    events: self.redact_mutation_events(events),
+    event_id: kept.event_id,
+    events: self.redact_mutation_events(kept.mutations),
+    deferred_to_ms: kept.deferred_to_ms,
     after_dispatch_context: redact_json_map_secrets(
       decode_idempotency_after_context(row.context_json),
       secret_keys,
@@ -1161,6 +1168,7 @@ async fn Controller::keep_for_replay(
   event_id : String,
   events : Array[@storage.RecordMutationEvent],
   after_dispatch_context : Map[String, Json],
+  deferred_to_ms : Int64?,
   now_ms : Int64,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
@@ -1178,6 +1186,7 @@ async fn Controller::keep_for_replay(
         self.redact_mutation_events(events),
         secret_keys,
         secret_values,
+        deferred_to_ms?,
       ),
     ),
     Some(encode_idempotency_after_context(after_dispatch_context)),

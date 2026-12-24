@@ -189,48 +189,6 @@ fn SecretCheck::attribute_query(
 }
 
 ///|
-fn detached_modifier(modifier : @storage.Modifier) -> @storage.Modifier {
-  {
-    ..modifier,
-    order_by: modifier.order_by.map(order => {
-      match order.expr {
-        Property(_) => order
-        Distance(property~, vector~, metric~) =>
-          { ..order, expr: Distance(property~, vector=vector.copy(), metric~), }
-      }
-    }),
-  }
-}
-
-///|
-fn detached_attribute_query(
-  query : @storage.AttributeQuery,
-) -> @storage.AttributeQuery {
-  match query {
-    All => All
-    Fields(fields) => Fields(fields.copy())
-    Tree(fields~, relations~) =>
-      Tree(
-        fields=fields.copy(),
-        relations=relations.map(relation => {
-          ..relation,
-          fields: relation.fields.copy(),
-          match_exp: detached_match(relation.match_exp),
-          modifier: relation.modifier.map(detached_modifier),
-          sub_nodes: relation.sub_nodes.map(node => {
-            ..node,
-            fields: node.fields.copy(),
-            match_exp: detached_match(node.match_exp),
-            modifier: node.modifier.map(detached_modifier),
-            child_indices: node.child_indices.copy(),
-          }),
-          child_indices: relation.child_indices.copy(),
-        }),
-      )
-  }
-}
-
-///|
 /// The query of the caller of `interaction`, a `Get` of `record_name`, if it
 /// names no secret column. It is a copy: what is checked here is what is
 /// executed, whatever the caller does to its own query in between.
@@ -240,12 +198,7 @@ fn Controller::admit_get_query(
   record_name : String,
   query : GetQueryOptions,
 ) -> GetQueryOptions raise RuntimeError {
-  let admitted = {
-    ..query,
-    match_exp: query.match_exp.map(detached_match),
-    attribute_query: query.attribute_query.map(detached_attribute_query),
-    modifier: query.modifier.map(detached_modifier),
-  }
+  let admitted = query.detached()
   let check : SecretCheck = { controller: self, interaction, }
   if admitted.match_exp is Some(exp) {
     check.match_exp(record_name, exp)

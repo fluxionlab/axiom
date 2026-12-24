@@ -71,6 +71,7 @@ pub(all) struct AsyncCleanupTableReport {
   computation_id : String
   task_table_name : String
   removed : Int64
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure]
 }
 
 pub struct AsyncComputationDef {
@@ -150,7 +151,7 @@ pub(all) struct AsyncReturnContext {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum AsyncReturnOutcome {
-  Applied
+  Applied(post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
   Skipped(AsyncReturnSkipReason)
 }
 
@@ -190,11 +191,11 @@ pub fn AsyncTaskStatus::to_db_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DrainTriggerOutcome {
-  Fired(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, generation_fence~ : Int64, mutation_count~ : Int32)
-  StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String)
-  FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String)
-  MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String)
-  Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64)
+  Fired(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, generation_fence~ : Int64, mutation_count~ : Int32, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
 }
 
 #derive(Eq, @debug.Debug)
@@ -266,6 +267,7 @@ pub(all) struct ManagedWorkerTickReport {
   outbox_claimed : Int32
   outbox_acked : Int32
   outbox_failed : Int32
+  outbox_unacknowledged : Array[Int64]
   external_process_outcomes : Array[SettleOutcome]
   triggers_skipped_due_to_lock : Bool
   trigger_outcomes : Array[DrainTriggerOutcome]
@@ -401,7 +403,7 @@ pub fn ScheduledTriggerStatus::to_db_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SettleOutcome {
-  Applied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, mutation_count~ : Int32)
+  Applied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, mutation_count~ : Int32, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
   StaleAttemptIgnored(process_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?)
   AlreadySettled(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64, settled_as~ : String)
   HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)

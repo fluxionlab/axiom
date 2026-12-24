@@ -460,6 +460,7 @@ async fn run_ep_settle_host_match_case(
       record_id="mj-1",
       attempt_fence=1L,
       mutation_count~,
+      ..
     ) => assert_true(mutation_count > 0)
     other =>
       fail(
