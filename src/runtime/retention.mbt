@@ -26,17 +26,6 @@ pub(all) enum EntityRetentionHookOutcome {
 }
 
 ///|
-fn is_retryable_retention_error(err : RuntimeError) -> Bool {
-  match err {
-    RuntimeError::Driver(@driver.DriverError::RetryableConflict(..)) => true
-    RuntimeError::Storage(
-      @storage.StorageError::Driver(@driver.DriverError::RetryableConflict(..)),
-    ) => true
-    _ => false
-  }
-}
-
-///|
 /// What a run has removed so far. Each batch is a transaction of its own and is noted here once it
 /// has committed, so that it is told also where a later one fails.
 priv struct RetentionProgress {
@@ -78,7 +67,7 @@ async fn Controller::remove_batch(
   ) raise RuntimeError,
 ) -> (Int32, Int32) raise RuntimeError {
   self
-  .run_retention_batch_tx(op_name, async fn(tx, events) {
+  .in_own_transaction(op_name, async fn(tx, events) {
     let (found, removed) = remove(tx, events)
     (found, removed, @kept_events.KeptEvents::new(events))
   })
@@ -90,36 +79,6 @@ async fn Controller::remove_batch(
     }
     (found, removed)
   })
-}
-
-///|
-async fn[T] Controller::run_retention_batch_tx(
-  self : Controller,
-  op_name : String,
-  f : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> T,
-) -> @committed.Committed[T] raise RuntimeError {
-  let max_attempts = 5
-  let mut attempt = 0
-  for ;; {
-    attempt = attempt + 1
-    try {
-      return @committed.Committed::new(
-        @driver.with_transaction(@kernel.Cap::mint(), self.driver, async fn(
-          tx,
-        ) {
-          self.with_attempt_events(op_name, async fn(events) { f(tx, events) })
-        }),
-      )
-    } catch {
-      err => {
-        let lifted = lift_runtime_error(op_name, err)
-        if attempt < max_attempts && is_retryable_retention_error(lifted) {
-          continue
-        }
-        raise lifted
-      }
-    }
-  }
 }
 
 ///|
@@ -303,7 +262,7 @@ async fn Controller::delete_beyond_cap(
   let op_name = "maintain_entity_retention:" + entity_name
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
     self
-    .run_retention_batch_tx(op_name, async fn(tx, _) {
+    .in_own_transaction(op_name, async fn(tx, _) {
       self.storage.delete_beyond_cap_window_in_tx(
         @kernel.Cap::mint(),
         tx,

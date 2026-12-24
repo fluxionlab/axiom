@@ -54,6 +54,11 @@ impl @driver.TransactionConn for RtSqlSpyTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for RtSqlSpyTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for RtSqlSpyTx with fn query(self, sql, params) {
   let rows = self.inner.query(sql, params)
   self.log.sqls.push(sql)

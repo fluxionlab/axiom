@@ -248,7 +248,7 @@ pub(all) struct CompiledSchemaPlan {
   secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
-  max_binding_isolation : ExecutionIsolation
+  serializable_computation_ids : ReadOnlyArray[String]
 }
 pub fn CompiledSchemaPlan::empty() -> Self
 pub fn CompiledSchemaPlan::explain(Self) -> String

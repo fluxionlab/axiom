@@ -103,22 +103,28 @@ fn PayloadSecrets::of_interaction(
 }
 
 ///|
-/// An event source declares no payload but that of the interaction of its name, if there is one.
-/// An item that is called as a secret of the schema is left out.
+/// The interaction that declares what `source` is sent: the one of its name, if there is one.
+fn declared_for_source(source : EventSource, idx : SchemaIndex) -> Interaction? {
+  idx.interaction_map.get(source.name)
+}
+
+///|
+/// Where nobody declares what an event source is sent, an item that is called as a secret of the
+/// schema is left out.
 fn PayloadSecrets::of_event_source(
   source : EventSource,
   secrets : SchemaSecrets,
   idx : SchemaIndex,
 ) -> PayloadSecrets {
-  let payload = match idx.interaction_map.get(source.name) {
-    Some(interaction) => interaction.payload
-    None => None
-  }
-  {
-    items: ReadOnlyArray::from_array(
-      sort_dedup_strings([..secrets.names.keys()]),
-    ),
-    parts: secrets.parts(payload),
+  match declared_for_source(source, idx) {
+    Some(interaction) => PayloadSecrets::of_interaction(interaction, secrets)
+    None =>
+      {
+        items: ReadOnlyArray::from_array(
+          sort_dedup_strings([..secrets.names.keys()]),
+        ),
+        parts: [],
+      }
   }
 }
 
@@ -388,36 +394,40 @@ fn payload_read_refused(
   let told = (why : String, operation : String) => {
     "'\{read.path}' is not in the event of '\{operation}', where it would be read: \{why}, and is not stored with it. Use an item that is not secret and does not have the name of a secret, or a column that an action writes"
   }
+  let hidden = (payload : PayloadSecrets) => {
+    payload.hides(steps, secrets.records, whole=read.whole)
+  }
+  // Each operation that is read of, with the interaction that declares what it is sent
+  let operations : Array[(String, Interaction)] = []
+  for interaction in schema.interactions {
+    if is_read(interaction.event_entity_name, interaction.name) {
+      operations.push((interaction.name, interaction))
+    }
+  }
+  for source in schema.event_sources {
+    guard is_read(source.entity_name, source.name) else { continue }
+    match declared_for_source(source, idx) {
+      Some(interaction) => operations.push((source.name, interaction))
+      None =>
+        if hidden(PayloadSecrets::of_event_source(source, secrets, idx))
+          is Some(why) {
+          return Some(told(why, source.name))
+        }
+    }
+  }
   let mut declared = false
   let mut undeclared : String? = None
-  for interaction in schema.interactions {
-    guard is_read(interaction.event_entity_name, interaction.name) else {
-      continue
-    }
-    let why = PayloadSecrets::of_interaction(interaction, secrets).hides(
-      steps,
-      secrets.records,
-      whole=read.whole,
-    )
+  for operation in operations {
+    let (name, interaction) = operation
+    let why = hidden(PayloadSecrets::of_interaction(interaction, secrets))
     if interaction.payload is Some(payload) &&
       payload.items.iter().any(item => item.name == steps[0]) {
       declared = true
       if why is Some(why) {
-        return Some(told(why, interaction.name))
+        return Some(told(why, name))
       }
     } else if why is Some(why) {
-      undeclared = Some(told(why, interaction.name))
-    }
-  }
-  for source in schema.event_sources {
-    if is_read(source.entity_name, source.name) &&
-      PayloadSecrets::of_event_source(source, secrets, idx).hides(
-        steps,
-        secrets.records,
-        whole=read.whole,
-      )
-      is Some(why) {
-      return Some(told(why, source.name))
+      undeclared = Some(told(why, name))
     }
   }
   // An interaction that does not declare the item is not expected to be sent it, unless there is no
