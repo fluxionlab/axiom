@@ -136,26 +136,28 @@ async fn tlo_app(
     clock~,
     registry=@computations.builtin_computation_registry(),
   )
-  ctrl.register_custom_computation_binding_factory("tlo_timed", fn(
-    _id,
-    target,
-    _binding,
-  ) {
-    let handle : CtHandle = {
+  if timed {
+    ctrl.register_custom_computation_binding_factory("tlo_timed", fn(
+      _id,
       target,
-      other_ticks: Ref(0),
-      on_command: async fn(ctx, mode, host) raise @runtime.RuntimeError {
-        ctx.schedule_timer(
-          host_id=Some(host),
-          due_at_ms=if mode == "later" { 900_000L } else { 500L },
-        )
-      },
-      on_timer: fn(_ctx, _timer, _current) {
-        @runtime.ComputationOutput::Value(css_text("ticked"))
-      },
-    }
-    handle
-  })
+      _binding,
+    ) {
+      let handle : CtHandle = {
+        target,
+        other_ticks: Ref(0),
+        on_command: async fn(ctx, mode, host) raise @runtime.RuntimeError {
+          ctx.schedule_timer(
+            host_id=Some(host),
+            due_at_ms=if mode == "later" { 900_000L } else { 500L },
+          )
+        },
+        on_timer: fn(_ctx, _timer, _current) {
+          @runtime.ComputationOutput::Value(css_text("ticked"))
+        },
+      }
+      handle
+    })
+  }
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)
   ctrl.register_action("expire", async fn(writer, ctx) {

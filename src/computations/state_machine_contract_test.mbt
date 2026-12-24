@@ -842,7 +842,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -1991,9 +1991,9 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
   )
   let mut saw_missing_mut = false
   miss_ctrl.setup() catch {
-    @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
-        "compute_mutation",
-      ) => saw_missing_mut = true
+    @runtime.RuntimeError::HandlersMissing(
+      [{ kind: ComputationCallback, name: "unregistered_mut_fn", .. }],
+    ) => saw_missing_mut = true
     _ => ()
   }
   assert_true(saw_missing_mut)
@@ -2321,7 +2321,7 @@ async fn verify_state_machine_reference_sweep(
             )
           let sched = @runtime.Scheduler::new_with_schema(
             @kernel.Cap::mint(),
-            reg.resolve_schema_handles(schema, strict=true),
+            reg.resolve_schema_handles(schema),
             schema,
           )
           sched.propagate(

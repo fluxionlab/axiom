@@ -94,11 +94,11 @@ async fn ttkm_run(
   defined : Array[String],
 ) -> TtkmRun raise Error {
   let _ = MigrationEngine::new().setup(
-    @runtime.Controller::new(ttkm_schema(None), driver),
+    between_controller(ttkm_schema(None), driver),
     options=SetupMigrationOptions::install(),
   )
   let schema = ttkm_schema(Some(declared))
-  let added = between_migrate(@runtime.Controller::new(schema, driver))
+  let added = between_migrate(between_controller(schema, driver))
   let d = driver.dialect()
   for status in ["pending", "success"] {
     let _ = driver.execute(
@@ -136,9 +136,7 @@ async fn ttkm_run(
     }
   }
   let with_engine = ttkm_task_tables(driver)
-  let removed = between_migrate(
-    @runtime.Controller::new(ttkm_schema(None), driver),
-  )
+  let removed = between_migrate(between_controller(ttkm_schema(None), driver))
   {
     declared: added,
     engine: attached,

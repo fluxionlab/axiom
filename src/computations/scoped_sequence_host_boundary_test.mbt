@@ -904,7 +904,7 @@ async fn verify_r1_allowed_host_topologies(
   let reg1 = @computations.builtin_computation_registry(
     callbacks=Some(build_callbacks()),
   )
-  let resolved_handles = reg1.resolve_schema_handles(schema, strict=true)
+  let resolved_handles = reg1.resolve_schema_handles(schema)
   assert_true(resolved_handles.length() >= 12)
 
   // Process 1: `Controller::setup()` initializes all pre-populated rows (tx_id starts at 1L)
@@ -1433,7 +1433,7 @@ async fn verify_r1_allowed_host_topologies(
   //     top-level pure MergedEntity (`R1TopPureAll`), and nested pure MergedRelation (`R1PureMidRel`)!
   let sched = @runtime.Scheduler::new_with_schema(
     @kernel.Cap::mint(),
-    reg1.resolve_schema_handles(schema, strict=true),
+    reg1.resolve_schema_handles(schema),
     schema,
   )
   let storage = ctrl1.storage(@kernel.Cap::mint())
@@ -3070,7 +3070,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
     ctrl.setup()
     let mut sched = @runtime.Scheduler::new_with_schema(
       @kernel.Cap::mint(),
-      reg.resolve_schema_handles(schema, strict=true),
+      reg.resolve_schema_handles(schema),
       schema,
     )
     let mut storage = ctrl.storage(@kernel.Cap::mint())
@@ -3372,7 +3372,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
         ctrl.setup()
         sched = @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
-          reg_r.resolve_schema_handles(schema, strict=true),
+          reg_r.resolve_schema_handles(schema),
           schema,
         )
         storage = ctrl.storage(@kernel.Cap::mint())

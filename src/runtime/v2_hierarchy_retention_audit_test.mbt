@@ -435,6 +435,15 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
   let sqlite_drv = @driver.SqliteDriver::open(":memory:")
   let sq_schema = build_subtree_schema("root_a")
   let sq_ctrl = @runtime.Controller::new(sq_schema, sqlite_drv)
+  let locked_ids : Array[String] = []
+  sq_ctrl.register_condition("check_subtree_snapshot", cctx => {
+    assert_true(cctx.snapshot().is_sealed())
+    for rec in cctx.snapshot().get_all("TreeFolder") {
+      locked_ids.push(rec.id().unwrap())
+    }
+    cctx.snapshot().get("TreeFolder", "sibling_b") is None &&
+    cctx.snapshot().get("TreeFolder", "a_leaf") is Some(_)
+  })
   sq_ctrl.setup()
   let _ = sq_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -481,15 +490,6 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
       ]),
     )
 
-  let locked_ids : Array[String] = []
-  sq_ctrl.register_condition("check_subtree_snapshot", cctx => {
-    assert_true(cctx.snapshot().is_sealed())
-    for rec in cctx.snapshot().get_all("TreeFolder") {
-      locked_ids.push(rec.id().unwrap())
-    }
-    cctx.snapshot().get("TreeFolder", "sibling_b") is None &&
-    cctx.snapshot().get("TreeFolder", "a_leaf") is Some(_)
-  })
   sq_ctrl.register_action("LockSubtree", async fn(wctx, _ictx) {
     let _ = wctx.update_fact(
       "TreeFolder",
@@ -506,6 +506,30 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
   let _ : Unit = @driver.with_isolated_pg_db("m022_sublock", async fn(pg_drv) {
     let pg_schema = build_subtree_schema("root_a")
     let ctrl1 = @runtime.Controller::new(pg_schema, pg_drv)
+    let timeline : Array[String] = []
+    let mut tx1_locked_leaf = false
+    let mut tx1_lock_acquired = false
+    let mut sibling_done = false
+    ctrl1.register_condition("check_subtree_snapshot", async fn(cctx) {
+      let tag = match cctx.interaction_ctx.payload.get("tag") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      if tag == "tx1" {
+        tx1_locked_leaf = cctx.snapshot().get("TreeFolder", "a_leaf") is Some(_)
+        timeline.push("tx1_locked_subtree")
+        tx1_lock_acquired = true
+        // Hold FOR UPDATE subtree lock while sibling_tx updates sibling_b unblocked
+        // and tx2 enters PostgreSQL FOR UPDATE wait on a_leaf.
+        let mut waited = 0
+        while !sibling_done && waited < 2000 {
+          @async.sleep(10)
+          waited = waited + 10
+        }
+        @async.sleep(150)
+      }
+      true
+    })
     ctrl1.setup()
 
     let _ = ctrl1
@@ -553,30 +577,6 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
         ]),
       )
 
-    let timeline : Array[String] = []
-    let mut tx1_locked_leaf = false
-    let mut tx1_lock_acquired = false
-    let mut sibling_done = false
-    ctrl1.register_condition("check_subtree_snapshot", async fn(cctx) {
-      let tag = match cctx.interaction_ctx.payload.get("tag") {
-        Some(@driver.SqlValue::Text(s)) => s
-        _ => ""
-      }
-      if tag == "tx1" {
-        tx1_locked_leaf = cctx.snapshot().get("TreeFolder", "a_leaf") is Some(_)
-        timeline.push("tx1_locked_subtree")
-        tx1_lock_acquired = true
-        // Hold FOR UPDATE subtree lock while sibling_tx updates sibling_b unblocked
-        // and tx2 enters PostgreSQL FOR UPDATE wait on a_leaf.
-        let mut waited = 0
-        while !sibling_done && waited < 2000 {
-          @async.sleep(10)
-          waited = waited + 10
-        }
-        @async.sleep(150)
-      }
-      true
-    })
     ctrl1.register_action("LockSubtree", async fn(wctx, ictx) {
       let tag = match ictx.payload.get("tag") {
         Some(@driver.SqlValue::Text(s)) => s
@@ -973,6 +973,29 @@ async test "Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_id
       ro_get, audited_get, long_audit_get, nocap_audit_get, audited_create,
     ])
     let ctrl = @runtime.Controller::new(schema, spy, clock~)
+    let mut cond_saw_count = 0L
+    let mut cond_saw_sum : @driver.SqlValue = @driver.SqlValue::Null
+    let mut cond_saw_page_total : Int64? = None
+    ctrl.register_condition("check_rich_readonly", async fn(cctx) {
+      cond_saw_count = cctx.count("AuditDoc")
+      let agg = cctx.aggregate(
+        "AuditDoc",
+        @storage.AggregateRequest::new(
+          group_by=["group_key"],
+          metrics=[@storage.AggregateMetric::sum("total_price", "price")],
+          order_by=[@storage.OrderBy::asc("group_key")],
+        ),
+      )
+      cond_saw_sum = agg[0].metrics.get("total_price").unwrap()
+      let pg = cctx.find_page(
+        "AuditDoc",
+        order_by=[@storage.OrderBy::desc("rank")],
+        page=@storage.PageRequest::Keyset(limit=2, cursor=None),
+        include_total=true,
+      )
+      cond_saw_page_total = pg.total_count
+      true
+    })
     ctrl.setup()
 
     let _ = ctrl
@@ -1013,29 +1036,6 @@ async test "Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_id
       )
 
     // 1. Controller & ReadOnlyQuery ConditionCheckContext rich queries (count, aggregate, find_page) with 0 tx begins!
-    let mut cond_saw_count = 0L
-    let mut cond_saw_sum : @driver.SqlValue = @driver.SqlValue::Null
-    let mut cond_saw_page_total : Int64? = None
-    ctrl.register_condition("check_rich_readonly", async fn(cctx) {
-      cond_saw_count = cctx.count("AuditDoc")
-      let agg = cctx.aggregate(
-        "AuditDoc",
-        @storage.AggregateRequest::new(
-          group_by=["group_key"],
-          metrics=[@storage.AggregateMetric::sum("total_price", "price")],
-          order_by=[@storage.OrderBy::asc("group_key")],
-        ),
-      )
-      cond_saw_sum = agg[0].metrics.get("total_price").unwrap()
-      let pg = cctx.find_page(
-        "AuditDoc",
-        order_by=[@storage.OrderBy::desc("rank")],
-        page=@storage.PageRequest::Keyset(limit=2, cursor=None),
-        include_total=true,
-      )
-      cond_saw_page_total = pg.total_count
-      true
-    })
     log.clear()
     let ro_res = ctrl.dispatch(
       "ReadOnlySummaryGet",
@@ -1630,9 +1630,6 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
     schema,
     (sq_spy : &@driver.DatabaseDriver),
   )
-  sq_ctrl.setup()
-  seed_tree(sq_ctrl)
-
   let captured_ids : Array[String] = []
   sq_ctrl.register_condition("check_dynamic_subtree", cctx => {
     assert_true(cctx.snapshot().is_sealed())
@@ -1654,6 +1651,9 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
       Map([("touches", @driver.SqlValue::Int(1L))]),
     )
   })
+
+  sq_ctrl.setup()
+  seed_tree(sq_ctrl)
 
   sq_spy.sqls.clear()
   let _ = sq_ctrl.dispatch(
@@ -1718,10 +1718,6 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
       (pg_spy_a : &@driver.DatabaseDriver),
     )
     let ctrl_b = @runtime.Controller::new(schema, drv_b)
-    ctrl_a.setup()
-    ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
-    seed_tree(ctrl_a)
-
     let timeline : Array[String] = []
     let mut tx_a_locked = false
     let mut sibling_b_done = false
@@ -1789,6 +1785,10 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
         )
       }
     })
+
+    ctrl_a.setup()
+    ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
+    seed_tree(ctrl_a)
 
     pg_spy_a.sqls.clear()
     @async.with_task_group(async fn(group) {

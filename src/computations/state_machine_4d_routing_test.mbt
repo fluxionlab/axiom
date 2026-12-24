@@ -154,7 +154,7 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
     tracer=Some(traces),
   )
 
-  let sm = ctrl.build_source_map(strict=true)
+  let sm = ctrl.build_source_map()
   assert_eq(sm.node_count(), 202)
   // Static 4D O(1) index assertions:
   assert_eq(sm.subscribers_for_interaction("approve_order").length(), 2)

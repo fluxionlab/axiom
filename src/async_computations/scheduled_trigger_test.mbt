@@ -409,7 +409,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn data_dep_sources(
 }
 
 ///|
-fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit {
+fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit raise {
   controller.register_computation_factory("RecordStateMachine", fn(
     _id,
     _target,

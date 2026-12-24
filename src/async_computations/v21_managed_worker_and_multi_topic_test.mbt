@@ -425,6 +425,8 @@ async fn run_multi_topic_sql_interception_suite(
   outbox.attach(ctrl)
   let ep_eng = @async_computations.ExternalProcessEngine::new(schema, clock~)
   ep_eng.attach(ctrl)
+  ctrl.register_condition("allow_queue", fn(_cctx) { true })
+  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.setup()
 
   // Seed 4 outbox entries across 4 topics
@@ -516,7 +518,6 @@ async fn run_multi_topic_sql_interception_suite(
   assert_eq(delta_claimed[0].topic, "t.delta")
 
   // 6. End-to-end > 2^53-1 ExternalProcess attempt_fence through _Outbox_ + from_outbox_entry + settle
-  ctrl.register_condition("allow_queue", fn(_cctx) { true })
   ctrl.register_action("QueueMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let expected_fence = ictx.payload.get("fence").unwrap().as_int().unwrap()
@@ -628,6 +629,8 @@ async fn run_managed_worker_closure_and_ep_suite(
   ep_eng.attach(ctrl)
   let trig_eng = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   trig_eng.attach(ctrl)
+  ctrl.register_condition("allow_queue", fn(_cctx) { true })
+  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.setup()
 
   let worker = @async_computations.ManagedWorker::new(
@@ -703,7 +706,6 @@ async fn run_managed_worker_closure_and_ep_suite(
   //    - job_skipped: locked_by_admin flipped to true before settle -> HostConditionUnsatisfied (acked!)
   //    - job_already: already settled manually before worker polls -> AlreadySettled (acked!)
   //    - job_stale: fence re-triggered (1 -> 2) so first outbox entry (fence=1) -> StaleAttemptIgnored (acked!)
-  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.register_action("CancelMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let fence = ictx.payload.get("fence").unwrap().as_int().unwrap()
@@ -721,7 +723,6 @@ async fn run_managed_worker_closure_and_ep_suite(
       Map([("status", @driver.SqlValue::Text(next_status))]),
     )
   })
-  ctrl.register_condition("allow_queue", fn(_cctx) { true })
   ctrl.register_action("QueueMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let _ = wctx.create_fact(

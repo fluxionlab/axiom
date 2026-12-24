@@ -1815,7 +1815,7 @@ pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
 
 ///|
 /// Makes, from the schema computations are resolved for, the builder of their handles.
-pub type SchemaComputationFactory = (@core.Schema) -> ComputationBindingBuilder
+pub type SchemaComputationFactory = (@core.Schema) -> ComputationBindingBuilder raise RuntimeError
 
 ///|
 /// The builders the schema factories of a registry make for one schema, each made once.
@@ -1870,6 +1870,8 @@ pub fn ComputationRegistry::register_factory(
   kind_key : String,
   factory : ComputationBuilder,
 ) -> Unit {
+  self.schema_factory_of.remove(kind_key)
+  self.binding_factories.remove(kind_key)
   self.factories.set(kind_key, factory)
 }
 
@@ -1911,7 +1913,7 @@ fn ComputationRegistry::binding_builder(
   self : ComputationRegistry,
   kind_key : String,
   bound : BoundFactories,
-) -> ComputationBindingBuilder? {
+) -> ComputationBindingBuilder? raise RuntimeError {
   match self.schema_factory_of.get(kind_key) {
     None => self.binding_factories.get(kind_key)
     Some(at) =>
@@ -1933,6 +1935,7 @@ pub fn ComputationRegistry::register_custom_factory(
   custom_name : String,
   factory : ComputationBuilder,
 ) -> Unit {
+  self.custom_binding_factories.remove(custom_name)
   self.custom_factories.set(custom_name, factory)
 }
 
@@ -1990,6 +1993,36 @@ pub fn ComputationRegistry::register_declared_handle(
 ) -> Unit {
   self.handles.push(handle)
   self.needs_declaration.push(true)
+}
+
+///|
+fn ComputationRegistry::missing_factory(
+  self : ComputationRegistry,
+  id : String,
+  spec : @core.ComputationSpec,
+) -> MissingHandler {
+  match spec {
+    Custom(custom) =>
+      {
+        kind: CustomComputation,
+        name: custom.name,
+        declared_by: id,
+        similar: @text.similar_names(
+          custom.name,
+          [
+            ..self.custom_binding_factories.keys(),
+            ..self.custom_factories.keys(),
+          ],
+        ),
+      }
+    _ =>
+      {
+        kind: ComputationFactory,
+        name: computation_spec_kind_key(spec),
+        declared_by: id,
+        similar: [],
+      }
+  }
 }
 
 ///|
@@ -2265,13 +2298,12 @@ pub fn ComputationRegistry::registered_handles(
 /// binding has the id of one: `RuntimeError::DuplicateComputation` otherwise,
 /// since the id names the state and the timers a computation may touch.
 /// Traverses `schema.resolved_bindings()`, which holds the inline computations
-/// too, preferring `register_binding_factory` over `register_factory`. When `strict=true`, any
-/// schema-declared computation lacking both a direct handle and a factory raises
-/// `RuntimeError::Unsupported`.
+/// too. A declared computation that has neither a handle nor a factory would leave its target
+/// unset and tell nobody, so `RuntimeError::HandlersMissing` names every such computation, and
+/// every callback the factories did not find.
 pub fn ComputationRegistry::resolve_schema_handles(
   self : ComputationRegistry,
   schema : @core.Schema,
-  strict~ : Bool = false,
 ) -> Array[&ComputationHandle] raise RuntimeError {
   let declared_ids : Map[String, String] = Map([])
   let taken_ids : Map[String, Bool] = Map([])
@@ -2317,6 +2349,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
   }
 
   let bound = BoundFactories::to(schema)
+  let missing : Array[MissingHandler] = []
   let try_add_binding = fn(
     id : String,
     target : ComputationTarget,
@@ -2326,13 +2359,19 @@ pub fn ComputationRegistry::resolve_schema_handles(
     if covered_targets.contains(tkey) {
       return
     }
-    if self.has_factory(binding.spec) {
-      let handle = self.build_bound_handle(id, target, binding, bound)
-      out.push(handle)
-      covered_targets.set(tkey, true)
-    } else if strict {
-      let _ = self.build_bound_handle(id, target, binding, bound)
+    if !self.has_factory(binding.spec) {
+      missing.push(self.missing_factory(id, binding.spec))
+      return
     }
+    let handle = self.build_bound_handle(id, target, binding, bound) catch {
+      RuntimeError::HandlersMissing(callbacks) => {
+        missing.append(callbacks)
+        return
+      }
+      err => raise err
+    }
+    out.push(handle)
+    covered_targets.set(tkey, true)
   }
 
   for binding in schema.resolved_bindings() {
@@ -2341,6 +2380,9 @@ pub fn ComputationRegistry::resolve_schema_handles(
       ComputationTarget::of_binding_target(binding.target),
       binding,
     )
+  }
+  if !missing.is_empty() {
+    raise RuntimeError::HandlersMissing(missing)
   }
   let resolved_ids : Map[String, Bool] = Map([])
   for h in out {
@@ -2440,6 +2482,11 @@ fn RuntimeHooks::push(
   of_kernel~ : Bool,
 ) -> Unit {
   self.entries.push({ hook, of_kernel, })
+}
+
+///|
+fn RuntimeHooks::has_of_application(self : RuntimeHooks) -> Bool {
+  self.entries.iter().any(entry => !entry.of_kernel)
 }
 
 ///|

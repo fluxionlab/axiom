@@ -522,7 +522,9 @@ async fn run_c1_a4_core_scenario(
   @computations.register_builtin_computations_on_controller(bad_ctrl)
   let mut saw_missing_cb_err = false
   bad_ctrl.setup() catch {
-    @runtime.RuntimeError::ComputationFailed(..) => saw_missing_cb_err = true
+    @runtime.RuntimeError::HandlersMissing(
+      [{ kind: ComputationCallback, name: "missing_cb", .. }],
+    ) => saw_missing_cb_err = true
     _ => ()
   }
   assert_true(saw_missing_cb_err)

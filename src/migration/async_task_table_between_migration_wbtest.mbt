@@ -55,6 +55,33 @@ fn between_schema(
 }
 
 ///|
+/// A controller of `schema` with no asynchronous engine: the built-in computations, and
+/// handlers that give nothing for every asynchronous Custom computation.
+fn between_controller(
+  schema : @core.Schema,
+  driver : &@driver.DatabaseDriver,
+) -> @runtime.Controller {
+  let callbacks = @computations.ComputationCallbacks::new()
+  for binding in schema.resolved_bindings() {
+    if binding.spec is Custom({ async_config: Some(_), name, .. }) {
+      callbacks.register_custom_handlers(
+        name,
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some((_ctx, _host_id, _deps) => Skip),
+        ),
+      )
+    }
+  }
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      callbacks=Some(callbacks),
+    ),
+  )
+}
+
+///|
 /// Generates, approves and runs the migration to `controller`'s schema; the
 /// outcome as `migration_collision_outcome` names it.
 async fn between_migrate(controller : @runtime.Controller) -> String {
@@ -129,10 +156,7 @@ async fn run_between_migration(
     )
   }
   let outcome = between_migrate(
-    @runtime.Controller::new(
-      between_schema(tag_table, memo_table, entity~),
-      driver,
-    ),
+    between_controller(between_schema(tag_table, memo_table, entity~), driver),
   )
   let rows = ctrl1
     .find_records(entity)
@@ -195,7 +219,7 @@ async test "async task table between: installing or baselining two asynchronous 
   let outcomes : Array[(String, String, Array[String])] = []
   for step in ["setup(install)", "create_migration_baseline"] {
     let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let ctrl = @runtime.Controller::new(
+    let ctrl = between_controller(
       between_schema(Some("Shared"), Some("Shared")),
       driver,
     )
@@ -285,7 +309,7 @@ async fn run_between_previous(
 ) -> (String, Array[String]) raise Error {
   let v1 = between_schema(Some("Shared"), None)
   let _ = MigrationEngine::new().setup(
-    @runtime.Controller::new(v1, driver),
+    between_controller(v1, driver),
     options=SetupMigrationOptions::install(),
   )
   let ctrl1 = @runtime.Controller::new(v1, driver)
@@ -320,7 +344,7 @@ async fn run_between_previous(
     )
   }
   let outcome = between_migrate(
-    @runtime.Controller::new(between_schema(next_tag, next_memo), driver),
+    between_controller(between_schema(next_tag, next_memo), driver),
   )
   (outcome, between_statuses(driver, "Shared"))
 }

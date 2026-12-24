@@ -590,6 +590,7 @@ pub async fn BusinessTransactionScope::dispatch(
       interaction,
       ctx,
     )
+    self.controller.require_handlers(@kernel.Cap::mint())
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
     let max_attempts = effective_max_retries + 1

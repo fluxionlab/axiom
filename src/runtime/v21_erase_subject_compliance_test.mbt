@@ -598,7 +598,11 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     !schema.is_data_based_derived_field("GovJob", "st_timeout_reason"),
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   let _ = ctrl

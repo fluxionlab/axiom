@@ -629,7 +629,12 @@ async fn ltr_second_schema(
       computation_bindings=[ltr_late_binding("Tk")],
     ),
   ])
-  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let ctrl_a = @runtime.Controller::new(
+    schema_a,
+    a,
+    // A computation without handlers and without a definition is refused by `setup`.
+    registry=pin_registry("late_async", Ref("skip")),
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl_a)
   ctrl_a.setup()

@@ -20,7 +20,7 @@ pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.
 
 pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
-pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit raise @runtime.RuntimeError
 
 pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 

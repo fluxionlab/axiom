@@ -1173,6 +1173,9 @@ pub struct Controller {
   priv registry : ComputationRegistry
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
+  /// Nothing the schema leaves to the application is missing (`require_handlers`). What is
+  /// registered is never taken away again.
+  priv mut handlers_complete : Bool
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
   priv policy_condition_handlers : Map[
     String,
@@ -1232,6 +1235,7 @@ pub fn Controller::new(
     registry,
     scheduler: None,
     scheduler_dirty: true,
+    handlers_complete: false,
     condition_handlers: Map([]),
     policy_condition_handlers: Map([]),
     action_handlers: Map([]),
@@ -1305,7 +1309,12 @@ pub fn Controller::register_condition(
   self : Controller,
   name : String,
   handler : async (ConditionCheckContext) -> Bool,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    Condition,
+    name,
+    declared_condition_handlers(self.schema).map(entry => entry.0),
+  )
   self.policy_condition_handlers.remove(name)
   self.condition_handlers.set(name, handler)
 }
@@ -1318,7 +1327,12 @@ pub fn Controller::register_policy_condition(
   self : Controller,
   name : String,
   handler : async (ConditionCheckContext) -> PolicyDecision,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    Condition,
+    name,
+    declared_condition_handlers(self.schema).map(entry => entry.0),
+  )
   self.condition_handlers.remove(name)
   self.policy_condition_handlers.set(name, handler)
 }
@@ -1332,6 +1346,11 @@ pub fn Controller::register_action(
   interaction_name : String,
   handler : async (ActionWriteContext, InteractionContext) -> Unit,
 ) -> Unit raise RuntimeError {
+  require_name_in(
+    Action,
+    interaction_name,
+    self.schema.interactions.iter().map(it => it.name).collect(),
+  )
   match self.schema.find_interaction(interaction_name) {
     Some(inter) if inter.action.kind == @core.ActionKind::Get =>
       raise RuntimeError::Unsupported(
@@ -1376,7 +1395,8 @@ pub fn Controller::register_computation_factory(
   self : Controller,
   kind_key : String,
   factory : ComputationBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(ComputationFactory, kind_key, computation_kind_keys)
   self.registry.register_factory(kind_key, factory)
   self.scheduler_dirty = true
 }
@@ -1388,7 +1408,8 @@ pub fn Controller::register_computation_binding_factory(
   self : Controller,
   kind_key : String,
   factory : ComputationBindingBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(ComputationFactory, kind_key, computation_kind_keys)
   self.registry.register_binding_factory(kind_key, factory)
   self.scheduler_dirty = true
 }
@@ -1400,7 +1421,10 @@ pub fn Controller::register_computation_schema_factory(
   self : Controller,
   kind_keys : ArrayView[String],
   factory : SchemaComputationFactory,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  for kind_key in kind_keys {
+    require_name_in(ComputationFactory, kind_key, computation_kind_keys)
+  }
   self.registry.register_schema_factory(kind_keys, factory)
   self.scheduler_dirty = true
 }
@@ -1410,7 +1434,12 @@ pub fn Controller::register_custom_computation_factory(
   self : Controller,
   custom_name : String,
   factory : ComputationBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    CustomComputation,
+    custom_name,
+    custom_computation_names(self.schema),
+  )
   self.registry.register_custom_factory(custom_name, factory)
   self.scheduler_dirty = true
 }
@@ -1421,7 +1450,12 @@ pub fn Controller::register_custom_computation_binding_factory(
   self : Controller,
   custom_name : String,
   factory : ComputationBindingBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    CustomComputation,
+    custom_name,
+    custom_computation_names(self.schema),
+  )
   self.registry.register_custom_binding_factory(custom_name, factory)
   self.scheduler_dirty = true
 }
@@ -1710,9 +1744,8 @@ fn Controller::reader(self : Controller) -> ReadExecutor {
 /// Resolves all computation handles attached to this controller's schema and registry.
 pub fn Controller::resolved_handles(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Array[&ComputationHandle] raise RuntimeError {
-  self.registry.resolve_schema_handles(self.schema, strict~)
+  self.registry.resolve_schema_handles(self.schema)
 }
 
 ///|
@@ -1727,9 +1760,8 @@ pub fn Controller::reset_scheduler(self : Controller) -> Unit {
 /// physical DDL or mutating persisted computation outputs.
 pub fn Controller::initialize_scheduler_only(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Scheduler raise RuntimeError {
-  self.ensure_scheduler(strict~)
+  self.ensure_scheduler()
 }
 
 ///|
@@ -2025,12 +2057,11 @@ pub fn Controller::computation_count(self : Controller) -> Int32 {
 ///|
 fn Controller::ensure_scheduler(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Scheduler raise RuntimeError {
   match self.scheduler {
-    Some(sched) if !self.scheduler_dirty && !strict => sched
+    Some(sched) if !self.scheduler_dirty => sched
     _ => {
-      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+      let handles = self.registry.resolve_schema_handles(self.schema)
       let sched = Scheduler::new_with_schema(
         @kernel.Cap::mint(),
         handles,
@@ -2050,9 +2081,8 @@ fn Controller::ensure_scheduler(
 /// It is made anew by each call and is the caller's own: this controller does not run by it.
 pub fn Controller::build_source_map(
   self : Controller,
-  strict~ : Bool = false,
 ) -> ComputationSourceMap raise RuntimeError {
-  let sched = self.ensure_scheduler(strict~)
+  let sched = self.ensure_scheduler()
   ComputationSourceMap::build_with_schema(sched.handles, self.schema)
 }
 
@@ -2131,6 +2161,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    RuntimeError::HandlersMissing(missing) =>
+      RuntimeError::HandlersMissing(missing)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2365,6 +2399,7 @@ pub async fn Controller::setup_on(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
+  self.require_handlers(@kernel.Cap::mint())
   self.require_keepers()
   if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
@@ -4547,6 +4582,7 @@ async fn Controller::dispatch_claimed(
       interaction,
       ctx,
     )
+    self.require_handlers(@kernel.Cap::mint())
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -4904,6 +4940,7 @@ async fn Controller::dispatch_event_source_claimed(
       })
     }
 
+    self.require_handlers(@kernel.Cap::mint())
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 

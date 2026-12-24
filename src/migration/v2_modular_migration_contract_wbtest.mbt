@@ -1123,7 +1123,11 @@ async test "AST + explicit semantic version stability across inline <-> external
   // Live diff between Schema A (installed) and Schema B (refactored) must have 0 changes & 0 decisions
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let engine = MigrationEngine::new()
-  let ctrl_a = @runtime.Controller::new(schema_a, drv)
+  let ctrl_a = @runtime.Controller::new(
+    schema_a,
+    drv,
+    registry=@computations.builtin_computation_registry(),
+  )
   let _ = engine.setup(ctrl_a, options=SetupMigrationOptions::install())
 
   let ctrl_b = @runtime.Controller::new(schema_b, drv)

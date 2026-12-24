@@ -205,3 +205,19 @@ test "JSON is looked at, written and told however deep it is" {
     "{\"\u{FFFD}\":" + nested_text(depth, "\"\u{FFFD}\"") + "}",
   )
 }
+
+///|
+test "a name is told with the few it may have been meant for" {
+  let known = ["AddItem", "AddItems", "RemoveItem", "Pay", "additem", "Ship"]
+  assert_eq(@text.similar_names("AddItme", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("ADDITEM", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("Pya", known), ["Pay"])
+  assert_eq(@text.similar_names("Pay", known), [])
+  assert_eq(@text.similar_names("Cancel", known), [])
+  assert_eq(@text.similar_names("", known), [])
+  assert_eq(@text.similar_names("x", []), [])
+}

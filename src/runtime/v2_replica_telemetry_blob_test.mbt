@@ -432,12 +432,12 @@ async fn verify_read_replica_routing(
     read_replica_driver=Some(replica_proxy),
     telemetry_sink=Some(rep_sink),
   )
-  ctrl.setup()
   ctrl.register_condition("allow_replica_reader", async fn(cctx) {
     // Performs a DB query inside admission condition -> MUST also execute on replica_proxy!
     let cnt = cctx.count("Article")
     cnt >= 1L
   })
+  ctrl.setup()
   ctrl.register_action("create_article", async fn(wctx, ctx) {
     let title = match ctx.payload.get("title") {
       Some(@driver.SqlValue::Text(s)) => s

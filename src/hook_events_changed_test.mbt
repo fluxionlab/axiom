@@ -366,11 +366,18 @@ async test "what a hook does to the events it was given is not seen by the next 
       ": " +
       rcl_on_both("hec_next", async fn(db) {
         let schema = rcl_schema(Patch, false, @core.AsyncConfig::new())
+        let callbacks = rcl_callbacks()
+        callbacks.register_custom_handlers(
+          "w",
+          @computations.CustomComputationHandlers::new(
+            compute_full=Some((_ctx, _hid, _deps) => Skip),
+          ),
+        )
         let ctrl = @runtime.Controller::new(
           schema,
           db,
           registry=@computations.builtin_computation_registry(
-            callbacks=Some(rcl_callbacks()),
+            callbacks=Some(callbacks),
           ),
         )
         ctrl.register_action("AddSrc", async fn(writer, _ctx) {

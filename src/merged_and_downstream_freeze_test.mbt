@@ -1427,7 +1427,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
       _ => raise @runtime.RuntimeError::Unsupported("expected property target")
     }
   })
-  let resolved_handles = reg_a.resolve_schema_handles(schema_a, strict=true)
+  let resolved_handles = reg_a.resolve_schema_handles(schema_a)
   assert_eq(resolved_handles.length(), 1)
   assert_eq(resolved_handles[0].id(), "AllLinks.doubledWeight")
 

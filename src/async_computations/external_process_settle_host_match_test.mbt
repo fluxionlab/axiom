@@ -171,8 +171,8 @@ async fn run_ep_settle_host_match_case(
   )
   ctrl.register_hook(ep_engine)
   ctrl.register_hook(trig_engine)
-  ctrl.setup()
   ctrl.register_condition("allow_operator", fn(_ctx) { true })
+  ctrl.setup()
 
   ctrl.register_action("CreateMediaJob", async fn(wctx, ctx) {
     let _ = wctx.create_fact(

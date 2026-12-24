@@ -148,7 +148,7 @@ async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
     ctrl.setup()
 
     // Verify O(1) four-dimensional routing table has ZERO wildcard interaction subscribers
-    let handles = ctrl.resolved_handles(strict=true)
+    let handles = ctrl.resolved_handles()
     let smap = @runtime.ComputationSourceMap::build(handles)
     assert_eq(
       smap.wildcard_interaction_subscribers.length(),

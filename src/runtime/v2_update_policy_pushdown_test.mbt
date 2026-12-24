@@ -396,6 +396,18 @@ async fn run_runtime_update_policy_pushdown_suite(
   //    effective_update_old_record_policy == PlanDriven across update_fact,
   //    ActionWriteContext::update_fact, on its own and in a business transaction (0 pre-SELECTs!)
   let ctrl = @runtime.Controller::new(schema, drv)
+  ctrl.register_action("update_doc_note", async fn(wctx, ictx) {
+    let did = match ictx.payload.get("doc_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let note = ictx.payload.get("note").unwrap_or(@driver.SqlValue::Text(""))
+    let _ = wctx.update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      Map([("note", note)]),
+    )
+  })
   ctrl.setup()
   assert_eq(
     ctrl.effective_update_old_record_policy("DocItem"),
@@ -427,18 +439,6 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(u1[0].get("note"), Some(@driver.SqlValue::Text("n1")))
 
   // 1b. ActionWriteContext::update_fact -> 0 SELECTs!
-  ctrl.register_action("update_doc_note", async fn(wctx, ictx) {
-    let did = match ictx.payload.get("doc_id") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => ""
-    }
-    let note = ictx.payload.get("note").unwrap_or(@driver.SqlValue::Text(""))
-    let _ = wctx.update_fact(
-      "DocItem",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
-      Map([("note", note)]),
-    )
-  })
   log.clear()
   let _ = ctrl.dispatch(
     "update_doc_note",

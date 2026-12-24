@@ -247,8 +247,12 @@ fn builtin_computation_factory(
   callbacks : ComputationCallbacks?,
 ) -> @runtime.SchemaComputationFactory {
   schema => {
+    if callbacks is Some(callbacks) {
+      require_optional_callbacks_used(schema, callbacks)
+    }
     let table_map = Some(@storage.EntityToTableMap::from_schema(schema))
     (id, target, binding) => {
+      require_callbacks(id, target, binding.spec, callbacks)
       build_handle_with_table_map(
         id,
         target,
@@ -295,7 +299,7 @@ pub fn register_builtin_computations_on_controller(
   controller : @runtime.Controller,
   tracer~ : ExecutionTraceBook? = None,
   callbacks~ : ComputationCallbacks? = None,
-) -> Unit {
+) -> Unit raise @runtime.RuntimeError {
   controller.register_computation_schema_factory(
     registered_builtin_operator_keys,
     builtin_computation_factory(tracer, callbacks),

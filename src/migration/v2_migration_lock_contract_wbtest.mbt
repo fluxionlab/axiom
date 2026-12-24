@@ -164,7 +164,7 @@ fn build_lock_contract_controller(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
   clock : @runtime.ManualClock,
-) -> @runtime.Controller {
+) -> @runtime.Controller raise {
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl

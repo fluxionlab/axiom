@@ -506,12 +506,15 @@ let _ = ctrl.dispatch("createItem", ctx)
 | 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation` 或 `ComputationRegistry::register_declared_handle`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
 
-| `builtin_computation_registry(schema)`、`register_builtin_computations(registry, schema)`、`register_builtin_computations_on_controller(controller, schema)` | 去掉 `schema` 这个参数，其余照旧。内置计算按控制器自己的 schema 建；以前给了另一份也不报错，结果按那一份的小数位数、基数与筛选条件算（OOS-46） |
+| `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-100）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
+| 往登记表里登记自定义计算的工厂（`register_custom_factory`、`register_custom_binding_factory`），再交给控制器 | 先建控制器，再调它的 `register_custom_computation_factory`、`register_custom_computation_binding_factory` |
 | `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |
-| 工厂要按 schema 决定怎么算，自己留一份 schema | `ComputationRegistry::register_schema_factory(算子名, schema => 工厂)`，或控制器上的 `register_computation_schema_factory`，收到的是控制器的那一份 |
+| 工厂要按 schema 决定怎么算，自己留一份 schema | 控制器上的 `register_computation_schema_factory(算子名, schema => 工厂)`，收到的是控制器的那一份 |
 
 - 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败；`RecordStateMachine` 也一样，它写的列现在都在声明的目标里（第 7.1 节）。
 - handle 自己报的 `id` 不再使用，一律用声明的 id。`on_async_scheduled` 钩子收到的也是声明的 id，应用按 id 分辨的代码要核对。`_ScheduledTrigger_` 的 `spec_name` 列对计算的计时器也存声明的 id。
+
+- **内置算子的工厂，后登记的生效**，两种登记（带不带绑定）相同。以前内置登记之后再用 `register_computation_factory` 登记的，不起作用，也不报错。
 
 ### 5.2 交回结果与写入
 
@@ -627,6 +630,36 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
+### 6.1 按名字登记的处理器
+
+以前名字拼错、忘了登记，大多不报错：派发返回成功，什么也没做（OOS-100）。现在：
+
+**登记时拒绝 schema 里没有的名字**，报 `RuntimeError::UnknownHandlerName(kind~, name~, similar~)`，`similar` 是相近的已声明名字。这些登记函数因此都 `raise RuntimeError`，在不能抛错的函数里调用的，要给那个函数加上 `raise`。
+
+| 登记 | 名字要是 |
+|---|---|
+| `register_action` | 一个交互 |
+| `register_condition`、`register_policy_condition` | 某个交互的条件或策略里写的 `handler_name` |
+| `register_after_dispatch`、`register_post_commit` | 一个交互或事件源 |
+| `register_side_effect_handler` | 某个副作用的 `handler_name`，含先用 `register_record_mutation_side_effect` 另加的 |
+| `register_record_mutation_side_effect` | `record_name` 是一个实体、关系，或交互事件的记录名；自己的名字不能与已有的副作用相同（报 `Unsupported`），以前后一个被丢掉 |
+| `register_computation_factory` 与它的几种变体 | 一个算子的种类 |
+| `register_custom_computation_factory`、`…_binding_factory` | 某个 `Custom` 计算的 `name` |
+| `ComputationCallbacks` 里字典的增量函数、事件变换的目标行函数 | 某个计算的 `callback_name`，或同名的主函数也登记了。`setup` 时查。其余的回调名没有用到不报错：一份回调可以给几个 schema 用 |
+| `ManagedWorker::register_outbox_handler`、`ignore_topic` | 某个投递或外部过程的 topic（报 `AsyncError::InvalidConfiguration`） |
+
+- 已经不再声明的 topic，发件箱里还有没发完的条目时，新版本没有地方登记它的处理器：先用旧版本发完，再升级。
+- 只读执行的 `Get` 没有提交，给它登记 `register_post_commit` 报 `Unsupported`；以前收下，从不运行。用 `register_after_dispatch`。
+
+**`setup` 拒绝缺的处理器**，报 `RuntimeError::HandlersMissing(清单)`，一次列全，写任何东西之前就报；没有执行过 `setup` 的控制器，在第一次写派发之前查同一遍。所以**处理器要在 `setup` 之前登记完**。查这些：
+
+- 条件、策略、副作用点名的处理器没有登记。
+- 声明的计算没有人算：`Custom` 既没有工厂，也没有回调，也不是异步的。
+- 计算点名的回调没有登记。以前有的在 `setup`、有的到派发才报 `ComputationFailed`。
+- `Ephemeral` 的交互（不是 `Get`）什么也不会留下：没有动作、`after_dispatch` 与提交后处理器，没有条件，不擦除数据，应用也没有登记 `RuntimeHook`。
+
+**没有动作处理器的其他交互照旧接受**：只靠计算、投递或外部过程的，或只为留一行事件记录的，都是正当写法，从声明上与忘了登记分不清。要查这一种，登记完之后调 `Controller::verify_handler_closure()`。它不再报 `UnmatchedHandler`，这一种已经在登记时拒绝。
+
 ## 7. schema：原来能编译、现在被拒绝的声明
 
 `Schema::compile` 与 `Schema::new` 都查。
@@ -734,13 +767,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 | 原来 | 现在 |
 |---|---|
-| `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
+| `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`new_controller(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
 | `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::UnknownHandlerName(kind~, name~, similar~)`、`RuntimeError::HandlersMissing(_)`（第 6.1 节）、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。

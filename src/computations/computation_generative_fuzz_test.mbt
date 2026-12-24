@@ -2143,7 +2143,7 @@ async fn assert_data_fresh_db_oracle(
         let ora_reg = @computations.builtin_computation_registry(
           callbacks=Some(callbacks),
         )
-        let handles = ora_reg.resolve_schema_handles(schema, strict=true)
+        let handles = ora_reg.resolve_schema_handles(schema)
         @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
           handles,
@@ -2544,7 +2544,7 @@ async fn run_data_fuzz_seed(
       let ora_reg = @computations.builtin_computation_registry(
         callbacks=Some(callbacks),
       )
-      let ora_handles = ora_reg.resolve_schema_handles(schema, strict=true)
+      let ora_handles = ora_reg.resolve_schema_handles(schema)
       let ora_sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
         ora_handles,

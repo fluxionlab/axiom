@@ -817,7 +817,12 @@ async test "Controller dispatch commits atomically, escapes payload_json legally
   let schema = @core.Schema::new(entities=[post], interactions=[create_post])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=idle_computations(),
+  )
 
   // Verify SystemClock produces real epoch millis on both native and js
   let sys_clock = @runtime.SystemClock::new()
@@ -1022,7 +1027,11 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
     interactions=[tamper_update],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=idle_computations(),
+  )
   controller.setup()
 
   // Seed legitimate Post & Tag
@@ -1558,16 +1567,18 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     add_post,
   ])
 
-  // Verify ComputationRegistry strict rejection when factory is missing
+  // A registry without the factory is refused, and the computation named
   let empty_reg = @runtime.ComputationRegistry::new()
-  let mut saw_missing_factory = false
-  try {
-    let _ = empty_reg.resolve_schema_handles(schema, strict=true)
+  let missing = try {
+    let _ = empty_reg.resolve_schema_handles(schema)
+    []
   } catch {
-    @runtime.RuntimeError::Unsupported(_) => saw_missing_factory = true
-    _ => ()
+    @runtime.RuntimeError::HandlersMissing(missing) => missing
+    err => raise err
   }
-  assert_true(saw_missing_factory)
+  assert_eq(missing.map(it => (it.kind, it.name)), [
+    (@runtime.HandlerKind::CustomComputation, "four_branch_metric"),
+  ])
 
   // Register custom factory in ComputationRegistry and verify resolution
   let shared_handle = MockFourBranchHandle::new(
@@ -1584,7 +1595,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
   ) {
     (shared_handle : &@runtime.ComputationHandle)
   })
-  assert_eq(registry.resolve_schema_handles(schema, strict=true).length(), 1)
+  assert_eq(registry.resolve_schema_handles(schema).length(), 1)
 
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=5000L)
@@ -1880,7 +1891,11 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
     interactions=[tamper_fk_create, tamper_fk_update],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=idle_computations(),
+  )
   controller.setup()
 
   // Verify guard metadata covers all three inline FK cardinalities and excludes ordinary fact FK
@@ -2669,13 +2684,7 @@ async test "Entity and Relation computation handles propagate Mutations downstre
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let controller = @runtime.Controller::new(schema, driver)
-  controller.setup()
-
-  // Seed default tag for Relation computation
-  let default_tag = controller
-    .test_writer(@test_support.TestCap::mint())
-    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("auto"))]))
-  let default_tag_id = default_tag.id().unwrap()
+  let default_tag_id = "auto_tag"
 
   // Register handles deliberately in REVERSE topological order
   let h_audit_count : MockAuditCountHandle = {
@@ -2735,6 +2744,17 @@ async test "Entity and Relation computation handles propagate Mutations downstre
 
   // Initialize globals to 0
   controller.setup()
+
+  // Seed default tag for Relation computation
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Tag",
+      Map([
+        ("id", @driver.SqlValue::Text(default_tag_id)),
+        ("label", @driver.SqlValue::Text("auto")),
+      ]),
+    )
   assert_eq(
     controller.get_global_value("audit_count"),
     Some(@driver.SqlValue::Int(0L)),

@@ -118,7 +118,7 @@ async fn retired_name_e1_start(
 ) -> Unit raise Error {
   let v1 = retired_name_v1()
   let _ = MigrationEngine::new().setup(
-    @runtime.Controller::new(v1, driver),
+    between_controller(v1, driver),
     options=SetupMigrationOptions::install(),
   )
   let ctrl1 = @runtime.Controller::new(v1, driver)
@@ -178,7 +178,7 @@ async fn run_retired_name_e2(
   driver : &@driver.DatabaseDriver,
 ) -> (String, Array[(String, String)]) raise Error {
   let v1 = migration_collision_schema(Some("Tk"))
-  let ctrl1 = @runtime.Controller::new(v1, driver)
+  let ctrl1 = between_controller(v1, driver)
   ctrl1.setup()
   save_migration_manifest(driver, build_migration_manifest(v1), 1000L)
   let writer = ctrl1.test_writer(@test_support.TestCap::mint())

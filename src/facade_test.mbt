@@ -1147,7 +1147,11 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   )
 
   let drv = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(schema, drv)
+  let ctrl = @axiom.Controller::new(
+    schema,
+    drv,
+    registry=@axiom.builtin_computation_registry(),
+  )
   let pii_spy : FacadePiiSpyHook = { calls: 0, }
   ctrl.register_pii_erasure_hook(pii_spy)
   ctrl.setup()

@@ -1315,15 +1315,18 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
   }
 
   let reg = @runtime.ComputationRegistry::new()
-  // Strict mode MUST fail when factories are missing
-  let mut strict_failed = false
-  try {
-    let _ = reg.resolve_schema_handles(schema, strict=true)
+  // Without factories every one of the kinds is named
+  let missing = try {
+    let _ = reg.resolve_schema_handles(schema)
+    []
   } catch {
-    @runtime.RuntimeError::Unsupported(_) => strict_failed = true
-    _ => fail("expected Unsupported in strict mode")
+    @runtime.RuntimeError::HandlersMissing(missing) => missing
+    err => raise err
   }
-  assert_true(strict_failed)
+  assert_eq(
+    missing.map(it => (it.kind, it.name)),
+    seen_keys.map(key => (@runtime.HandlerKind::ComputationFactory, key)),
+  )
 
   // Register legacy factory AND binding_factory for "Min" -> binding_factory MUST win!
   let mut legacy_min_called = 0
@@ -1364,7 +1367,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
   )
   reg.register_handle(@kernel.Cap::mint(), direct_lookup)
 
-  let handles = reg.resolve_schema_handles(schema, strict=true)
+  let handles = reg.resolve_schema_handles(schema)
   assert_eq(handles.length(), 6)
   assert_eq(legacy_min_called, 0)
   assert_eq(binding_min_called, 1)
@@ -1758,7 +1761,11 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   ])
   let schema = @core.Schema::compile([vocab, rules])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   // Compiled schema & DerivedFieldGuard single authority assertions

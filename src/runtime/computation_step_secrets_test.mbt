@@ -545,9 +545,9 @@ async fn run_host_making(driver : &@driver.DatabaseDriver) -> Unit {
       Map([("code", @driver.SqlValue::Text("plain"))]),
     )
   })
-  ctrl.setup()
   let making : HostMaking = { created: false, }
   ctrl.register_computation(@kernel.Cap::mint(), making)
+  ctrl.setup()
   let ictx = @runtime.InteractionContext::new()
   let messages : Array[String] = []
   let told = fn(err : @runtime.RuntimeError) raise {

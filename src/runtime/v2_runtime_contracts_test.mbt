@@ -206,7 +206,7 @@ impl @runtime.ComputationHandle for V2EventCountHandle with fn apply_event(
 }
 
 ///|
-fn register_v2_test_count_factory(ctrl : @runtime.Controller) -> Unit {
+fn register_v2_test_count_factory(ctrl : @runtime.Controller) -> Unit raise {
   ctrl.register_computation_factory("Count", fn(
     id,
     target,
@@ -2298,7 +2298,12 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
 
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=7777L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    clock~,
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   // 1. _InteractionEvent_ system columns MUST NOT be spoofable by ctx.payload

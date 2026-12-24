@@ -29,7 +29,11 @@ fn test_writer_schema() -> @core.Schema raise {
 ///|
 async test "test-support writer forwards all seven writes and keeps the derived-field guard" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(test_writer_schema(), driver)
+  let controller = @runtime.Controller::new(
+    test_writer_schema(),
+    driver,
+    registry=idle_computations(),
+  )
   controller.setup()
   let writer = controller.test_writer(@test_support.TestCap::mint())
 

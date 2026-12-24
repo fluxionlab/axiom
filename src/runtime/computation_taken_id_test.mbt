@@ -103,11 +103,14 @@ async test "a handle on an undeclared target takes no id of another computation,
 }
 
 ///|
-/// The registry alone, without a factory for `declared_on_shadow`: the id is
-/// the binding's whether or not its computation can be built.
+/// The registry alone. Where no handle takes the place of `declared_on_shadow` and there is no
+/// factory for it, the id is still the binding's; two handles with one id of their own are told
+/// once all that is declared can be built.
 test "the registry gives out no id twice" {
-  let resolve = fn(handles : Array[&@runtime.ComputationHandle]) raise Error {
-    let registry = @runtime.ComputationRegistry::new()
+  let resolve = fn(
+    registry : @runtime.ComputationRegistry,
+    handles : Array[&@runtime.ComputationHandle],
+  ) raise Error {
     for handle in handles {
       registry.register_handle(@kernel.Cap::mint(), handle)
     }
@@ -120,16 +123,18 @@ test "the registry gives out no id twice" {
   }
   assert_eq(
     [
-      resolve([taken_id_handle("declared_on_shadow", "Acct")]),
-      resolve([
+      resolve(@runtime.ComputationRegistry::new(), [
+        taken_id_handle("declared_on_shadow", "Acct"),
+      ]),
+      resolve(idle_computations(), [
         taken_id_handle("mine", "Acct"),
         taken_id_handle("mine", "_InteractionEvent_"),
       ]),
-      resolve([
+      resolve(@runtime.ComputationRegistry::new(), [
         taken_id_handle("mine", "Shadow"),
         taken_id_handle("yours", "Shadow"),
       ]),
-      resolve([
+      resolve(@runtime.ComputationRegistry::new(), [
         taken_id_handle("mine", "Acct"),
         taken_id_handle("yours", "Shadow"),
       ]),

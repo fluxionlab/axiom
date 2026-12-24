@@ -65,7 +65,7 @@ async fn aok_make_host(ctrl : @runtime.Controller) -> String {
 fn aok_controller(
   db : &@driver.DatabaseDriver,
   schema : @core.Schema,
-) -> @runtime.Controller {
+) -> @runtime.Controller raise {
   let ctrl = @runtime.Controller::new(
     schema,
     db,

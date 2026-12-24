@@ -673,7 +673,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -867,7 +867,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -912,7 +912,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -962,7 +962,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
       )
     let sched = @runtime.Scheduler::new_with_schema(
       @kernel.Cap::mint(),
-      registry.resolve_schema_handles(schema, strict=true),
+      registry.resolve_schema_handles(schema),
       schema,
     )
     sched.propagate(
@@ -2002,9 +2002,23 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
       ),
     ],
   )
+  let all12_cbs = @computations.ComputationCallbacks::new()
+  all12_cbs.register_transform_data("tfd", (_ctx, _rec) => [])
+  all12_cbs.register_transform_event("tfe", (_ctx, _event) => [])
+  all12_cbs.register_realtime_value("rt", (_ctx, _host, _now) => Null)
+  all12_cbs.register_dictionary_compute("rd", (_ctx, _deps) => Null)
+  for name in ["cd", "ce"] {
+    all12_cbs.register_custom_handlers(
+      name,
+      @computations.CustomComputationHandlers::new(),
+    )
+  }
   let manual_reg = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(manual_reg)
-  let resolved14 = manual_reg.resolve_schema_handles(all12_schema, strict=true)
+  @computations.register_builtin_computations(
+    manual_reg,
+    callbacks=Some(all12_cbs),
+  )
+  let resolved14 = manual_reg.resolve_schema_handles(all12_schema)
   assert_eq(resolved14.length(), 14)
 }
 
@@ -2398,7 +2412,7 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
     // (holds each tx open 15ms via `after_dispatch` BEFORE commit so concurrent readers
     // genuinely overlap in READ COMMITTED on both native & JS; naive non-atomic get+set
     // deterministically collides, while atomic_increment row-locks serialize cleanly!).
-    let register_hold_after = fn(c : @runtime.Controller) -> Unit {
+    let register_hold_after = fn(c : @runtime.Controller) -> Unit raise {
       c.register_after_dispatch("CreateTicket", async fn(adctx) {
         match adctx.interaction_ctx.payload.get("tag") {
           Some(@driver.SqlValue::Text(s)) if s.has_prefix("HOLD_") =>
@@ -2601,7 +2615,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
             )
           let sched = @runtime.Scheduler::new_with_schema(
             @kernel.Cap::mint(),
-            reg.resolve_schema_handles(schema, strict=true),
+            reg.resolve_schema_handles(schema),
             schema,
           )
           sched.propagate(
@@ -2641,7 +2655,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
           )
         let sched = @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
-          reg.resolve_schema_handles(schema, strict=true),
+          reg.resolve_schema_handles(schema),
           schema,
         )
         sched.propagate(

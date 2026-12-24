@@ -588,7 +588,12 @@ pub fn Controller::register_after_dispatch(
   self : Controller,
   interaction_name : String,
   handler : async (AfterDispatchContext) -> Map[String, Json],
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    AfterDispatch,
+    interaction_name,
+    dispatched_names(self.schema),
+  )
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(list) => list.push(handler)
     None => self.after_dispatch_handlers.set(interaction_name, [handler])
@@ -603,7 +608,9 @@ pub fn Controller::register_post_commit(
   interaction_name : String,
   handler : async (PostCommitContext) -> Json?,
   name~ : String = "__postCommit",
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(PostCommit, interaction_name, dispatched_names(self.schema))
+  self.require_commit(interaction_name)
   let entry : PostCommitHandlerEntry = { name, handler, }
   match self.post_commit_handlers.get(interaction_name) {
     Some(list) => list.push(entry)
@@ -617,7 +624,15 @@ pub fn Controller::register_side_effect_handler(
   self : Controller,
   handler_name : String,
   handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    SideEffect,
+    handler_name,
+    [
+      ..self.schema.side_effects.iter().map(it => it.handler_name).collect(),
+      ..self.extra_side_effects.map(it => it.handler_name),
+    ],
+  )
   self.side_effect_handlers.set(handler_name, handler)
 }
 
@@ -627,7 +642,20 @@ pub fn Controller::register_record_mutation_side_effect(
   self : Controller,
   spec : @core.RecordMutationSideEffect,
   handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  let records = [
+    ..self.schema.entities.iter().map(it => it.name).collect(),
+    ..self.schema.relations.iter().map(it => it.name).collect(),
+    @core.interaction_event_entity_name,
+  ]
+  require_name_in(WatchedRecord, spec.record_name, records)
+  if self.collect_side_effect_specs().iter().any(it => it.name == spec.name) {
+    raise RuntimeError::Unsupported(
+      "there is a side effect named '" +
+      spec.name +
+      "' already, and only one of a name runs",
+    )
+  }
   self.extra_side_effects.push(spec)
   self.side_effect_handlers.set(spec.handler_name, handler)
 }

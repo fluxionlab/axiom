@@ -180,10 +180,10 @@ async fn tidm_run(
   v2 : @core.Schema,
 ) -> TidmRun raise Error {
   let _ = MigrationEngine::new().setup(
-    @runtime.Controller::new(tidm_schema(None), driver),
+    between_controller(tidm_schema(None), driver),
     options=SetupMigrationOptions::install(),
   )
-  let declared = between_migrate(@runtime.Controller::new(v1, driver))
+  let declared = between_migrate(between_controller(v1, driver))
   let built = tidm_pp_tables(driver)
   let recorded = tidm_manifest_table(driver)
   let ctrl = @runtime.Controller::new(v1, driver)
@@ -225,7 +225,7 @@ async fn tidm_run(
       )
     }
   }
-  let migration = between_migrate(@runtime.Controller::new(v2, driver))
+  let migration = between_migrate(between_controller(v2, driver))
   {
     declared,
     built,
@@ -367,14 +367,14 @@ async test "async task table target identity: installing, baselining or migratin
     driver : &@driver.DatabaseDriver,
     step : String,
   ) -> (String, Bool) raise Error {
-    let ctrl = @runtime.Controller::new(
+    let ctrl = between_controller(
       tidm_schema(Some(["note", "name"]), with_acct_name=true),
       driver,
     )
     let engine = MigrationEngine::new()
     if step == "migrate" {
       let _ = engine.setup(
-        @runtime.Controller::new(tidm_schema(None), driver),
+        between_controller(tidm_schema(None), driver),
         options=SetupMigrationOptions::install(),
       )
       let outcome = between_migrate(ctrl)

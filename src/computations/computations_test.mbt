@@ -145,7 +145,7 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
     ],
   )
   let agg_reg = @computations.builtin_computation_registry()
-  let resolved_agg = agg_reg.resolve_schema_handles(agg_schema, strict=true)
+  let resolved_agg = agg_reg.resolve_schema_handles(agg_schema)
   assert_eq(resolved_agg.length(), 3)
 
   // ScopedSequence is built-in and resolves cleanly via both
@@ -186,7 +186,7 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
     ]),
   ])
   let seq_reg = @computations.builtin_computation_registry()
-  let resolved_seq = seq_reg.resolve_schema_handles(seq_schema, strict=true)
+  let resolved_seq = seq_reg.resolve_schema_handles(seq_schema)
   assert_eq(resolved_seq.length(), 1)
   driver.close()
 }

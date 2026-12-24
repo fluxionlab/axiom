@@ -2864,7 +2864,7 @@ async test "e2e vertical spine: scope boundary typed errors for reserved unimple
     assert_true(saw_unsupported)
   }
 
-  // 3. Strict Controller::build_source_map rejects schema operator lacking a registered factory with RuntimeError::Unsupported
+  // 3. Controller::build_source_map rejects schema operator lacking a registered factory with RuntimeError::HandlersMissing
   let sum_schema = @core.Schema::new(
     entities=[
       @core.Entity::new("Order", properties=[@core.Property::int("amount")]),
@@ -2889,13 +2889,15 @@ async test "e2e vertical spine: scope boundary typed errors for reserved unimple
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let registry = @runtime.ComputationRegistry::new()
   let controller = @runtime.Controller::new(sum_schema, driver, registry~)
-  let mut saw_strict_err = false
+  let mut saw_missing_factory = false
   try {
-    let _ = controller.build_source_map(strict=true)
+    let _ = controller.build_source_map()
   } catch {
-    @runtime.RuntimeError::Unsupported(_) => saw_strict_err = true
+    @runtime.RuntimeError::HandlersMissing(
+      [{ kind: ComputationFactory, name: "Summation", .. }],
+    ) => saw_missing_factory = true
     _ => ()
   }
-  assert_true(saw_strict_err)
+  assert_true(saw_missing_factory)
   driver.close()
 }

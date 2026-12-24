@@ -24,6 +24,8 @@ pub fn number_text(Double, String?) -> String
 
 pub fn parse_json(String) -> @json.Json raise @json.ParseError
 
+pub fn similar_names(String, ArrayView[String]) -> Array[String]
+
 pub fn split_written_number(String) -> (Bool, String, Int64)?
 
 pub fn without_half_pairs(String) -> String

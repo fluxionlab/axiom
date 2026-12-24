@@ -3965,7 +3965,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
 }
 
 ///|
-fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit {
+fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit raise {
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers(
     "c0208_sig_cb",
@@ -4432,7 +4432,7 @@ fn c0209_build_v2_schema() -> @core.Schema {
 }
 
 ///|
-fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit {
+fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit raise {
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers(
     "c0209_score_label_cb",
@@ -4980,7 +4980,7 @@ async fn run_c02_09_exact_multiple_takeover_resume(
     err => abort("s_v2 failed: " + @debug.to_string(err))
   }
 
-  let reg_cb = fn(ctrl : @runtime.Controller) {
+  let reg_cb = fn(ctrl : @runtime.Controller) raise {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0209_tk_cb",
@@ -5279,7 +5279,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_del_v2 failed: " + @debug.to_string(err))
   }
-  let reg_del = fn(ctrl : @runtime.Controller) {
+  let reg_del = fn(ctrl : @runtime.Controller) raise {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_hard_del_cb",
@@ -5436,7 +5436,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_uq_v2 failed: " + @debug.to_string(err))
   }
-  let reg_uq = fn(ctrl : @runtime.Controller) {
+  let reg_uq = fn(ctrl : @runtime.Controller) raise {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_norm_cb",
@@ -5607,7 +5607,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_def_v2 failed: " + @debug.to_string(err))
   }
-  let reg_note = fn(ctrl : @runtime.Controller) {
+  let reg_note = fn(ctrl : @runtime.Controller) raise {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_note_cb",

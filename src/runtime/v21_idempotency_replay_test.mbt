@@ -307,6 +307,10 @@ async fn run_dispatch_idempotency_replay_suite(
     )
   })
 
+  ctrl.register_side_effect_handler("se_idem_webhook_handler", fn(_sctx, _ev) {
+    None
+  })
+
   ctrl.setup()
 
   let big_int : Int64 = 9007199254740995L

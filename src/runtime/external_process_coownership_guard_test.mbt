@@ -175,9 +175,9 @@ async fn run_ep_coownership_guard_matrix(
     ),
   ])
 
-  let ctrl = @runtime.Controller::new(schema, drv)
-  ctrl.setup()
+  let ctrl = @runtime.Controller::new(schema, drv, registry=idle_computations())
   ctrl.register_condition("allow_admin", fn(_ctx) { true })
+  ctrl.setup()
 
   // Introspection on DerivedFieldGuard
   assert_eq(
@@ -916,9 +916,9 @@ async fn run_merged_ep_member_rsm_version_guard_case(
     ),
   ])
 
-  let ctrl = @runtime.Controller::new(schema, drv)
-  ctrl.setup()
+  let ctrl = @runtime.Controller::new(schema, drv, registry=idle_computations())
   ctrl.register_condition("allow_merged_admin", fn(_ctx) { true })
+  ctrl.setup()
 
   // Concrete member with RSM exposes BOTH attempt_fence and its own RSM ver;
   // sibling without RSM exposes ONLY attempt_fence (no cross-sibling leakage).

@@ -107,6 +107,17 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// A handler was to be registered under `name`, and the schema declares nothing of the kind
+  /// by that name, so it would never run. `similar` are the declared names it may have been
+  /// meant for.
+  UnknownHandlerName(
+    kind~ : HandlerKind,
+    name~ : String,
+    similar~ : Array[String],
+  )
+  /// The schema leaves these to the application, and they are not registered. Nothing was
+  /// written: register them before `setup`.
+  HandlersMissing(Array[MissingHandler])
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,

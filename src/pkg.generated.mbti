@@ -171,7 +171,7 @@ pub let redacted_secret_placeholder : String
 
 pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 
-pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
+pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit raise @runtime.RuntimeError
 
 pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> @computations.ReservedSequenceRange raise @runtime.RuntimeError
 

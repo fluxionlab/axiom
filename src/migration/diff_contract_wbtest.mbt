@@ -218,7 +218,7 @@ async fn reset_driver_tables(driver : &@driver.DatabaseDriver) -> Unit {
 fn make_controller_with_builtins(
   driver : &@driver.DatabaseDriver,
   schema : @core.Schema,
-) -> @runtime.Controller {
+) -> @runtime.Controller raise {
   let ctrl = @runtime.Controller::new(schema, driver)
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_transform_data("identity_tx", fn(_ctx, rec) {

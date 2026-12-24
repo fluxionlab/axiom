@@ -522,6 +522,10 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    RuntimeError::HandlersMissing(missing) =>
+      RuntimeError::HandlersMissing(missing)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,

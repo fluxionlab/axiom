@@ -1559,7 +1559,9 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
   )
   let mut missing_custom_failed = false
   mctrl.setup() catch {
-    @runtime.RuntimeError::ComputationFailed(..) => missing_custom_failed = true
+    @runtime.RuntimeError::HandlersMissing(
+      [{ kind: ComputationCallback, name: "unregistered_custom", .. }],
+    ) => missing_custom_failed = true
     _ => ()
   }
   assert_true(missing_custom_failed)
@@ -1790,8 +1792,21 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
       ),
     ],
   )
-  let strict_reg = @computations.builtin_computation_registry()
-  let resolved = strict_reg.resolve_schema_handles(reg_all_schema, strict=true)
+  let reg_cbs = @computations.ComputationCallbacks::new()
+  reg_cbs.register_transform_data("cb1", (_ctx, _rec) => [])
+  reg_cbs.register_transform_event("cb2", (_ctx, _event) => [])
+  reg_cbs.register_realtime_value("rt_cb", (_ctx, _host, _now) => Null)
+  reg_cbs.register_dictionary_compute("dict_cb", (_ctx, _deps) => Null)
+  for name in ["c_data", "c_ev"] {
+    reg_cbs.register_custom_handlers(
+      name,
+      @computations.CustomComputationHandlers::new(),
+    )
+  }
+  let strict_reg = @computations.builtin_computation_registry(
+    callbacks=Some(reg_cbs),
+  )
+  let resolved = strict_reg.resolve_schema_handles(reg_all_schema)
   assert_eq(resolved.length(), 14)
 }
 
@@ -3738,7 +3753,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
     db,
     registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
-  let _ = ctrl.build_source_map(strict=true)
+  let _ = ctrl.build_source_map()
   ctrl.setup()
 
   let board = ctrl
@@ -4233,7 +4248,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
     registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   // Must build acyclic ComputationSourceMap and setup without CyclicComputationDependency!
-  let _ = ctrl.build_source_map(strict=true)
+  let _ = ctrl.build_source_map()
   ctrl.setup()
 
   let cust1 = ctrl

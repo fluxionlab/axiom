@@ -1128,6 +1128,8 @@ async fn run_q02_c3_r5_suite(driver : &@driver.DatabaseDriver) -> Unit {
     None
   })
 
+  ctrl.register_condition("cond_nested", fn(_check_ctx) { true })
+
   ctrl.setup()
 
   // 1. In-tx after_dispatch failure rolls back ENTIRE transaction and skips Stage P completely
@@ -1372,6 +1374,8 @@ async fn run_q02_c3_r6_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }
     Some(Json::string("replayed_rel:" + ev.record_id))
   })
+
+  ctrl.register_condition("cond_nested", fn(_check_ctx) { true })
 
   ctrl.setup()
 

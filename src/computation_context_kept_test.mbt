@@ -938,7 +938,19 @@ fn cck_controller(
       callbacks=Some(cck_callbacks(notes)),
     ),
   )
+  let declared = schema
+    .resolved_bindings()
+    .filter_map(it => {
+      if it.spec is Custom(custom) {
+        Some(custom.name)
+      } else {
+        None
+      }
+    })
   for name in ["app", "folded", "planned"] {
+    if !declared.contains(name) {
+      continue
+    }
     ctrl.register_custom_computation_binding_factory(name, (_id, target, _b) => CckHandle::{
       name,
       target,

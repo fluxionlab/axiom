@@ -363,34 +363,24 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   )
   assert_eq(h_legacy.id(), "kp_l")
 
-  // 3. Unregistered callback fails cleanly with ComputationFailed
+  // 3. Unregistered callback is refused by setup with HandlersMissing
   let raw : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   let ctrl_missing_cb = @runtime.Controller::new(schema, raw)
   @computations.register_builtin_computations_on_controller(ctrl_missing_cb)
   let missing_err : @runtime.RuntimeError? = try {
     ctrl_missing_cb.setup()
-    let _ = ctrl_missing_cb
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "KpOrderLine",
-        Map([
-          ("tenant_id", @driver.SqlValue::Text("t1")),
-          ("sku", @driver.SqlValue::Text("A")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("label", @driver.SqlValue::Text("x")),
-          ("unit_price", kp_dec_sql("1.000000")),
-          ("priority", @driver.SqlValue::Int(1L)),
-        ]),
-      )
     None
   } catch {
     err => Some(err)
   }
   match missing_err {
-    Some(@runtime.RuntimeError::ComputationFailed(message~, ..)) =>
-      assert_true(message.contains("unregistered KeyedProjection callback"))
-    _ => fail("expected ComputationFailed for missing callback")
+    Some(
+      @runtime.RuntimeError::HandlersMissing(
+        [{ kind: ComputationCallback, name: "project_catalog_slot", .. }],
+      ),
+    ) => ()
+    _ => fail("expected HandlersMissing for missing callback")
   }
 
   // 4. Missing/null natural key property fails cleanly with ComputationFailed

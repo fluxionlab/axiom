@@ -178,7 +178,41 @@ pub fn ManagedWorker::new(
 }
 
 ///|
-/// Registers an async handler for a raw `_Outbox_` topic.
+/// `; did you mean ...` with the declared names `name` may have been meant for, or nothing.
+fn meant_instead(name : String, declared : Array[String]) -> String {
+  let similar = @text.similar_names(name, declared)
+  if similar.is_empty() {
+    ""
+  } else {
+    "; did you mean " + similar.map(it => "\"" + it + "\"").join(", ") + "?"
+  }
+}
+
+///|
+/// Refuses a topic nothing the schema declares is ever queued under.
+fn ManagedWorker::require_declared_topic(
+  self : ManagedWorker,
+  topic : String,
+) -> Unit raise AsyncError {
+  let declared = [
+    ..self.controller.schema.outboxes.iter().map(it => it.topic).collect(),
+    ..self.controller.schema.external_processes
+    .iter()
+    .map(it => it.outbox_topic)
+    .collect(),
+  ]
+  if !declared.contains(topic) {
+    raise AsyncError::InvalidConfiguration(
+      "the schema declares no topic \"" +
+      @text.without_half_pairs(topic) +
+      "\"" +
+      meant_instead(topic, declared),
+    )
+  }
+}
+
+///|
+/// Registers an async handler for a raw `_Outbox_` topic the schema declares.
 pub fn ManagedWorker::register_outbox_handler(
   self : ManagedWorker,
   topic : String,
@@ -196,6 +230,7 @@ pub fn ManagedWorker::register_outbox_handler(
       "' is already bound to an ExternalProcess handler",
     )
   }
+  self.require_declared_topic(topic)
   self.ignored_topics.remove(topic)
   self.outbox_handlers.set(topic, handler)
 }
@@ -226,9 +261,16 @@ pub fn ManagedWorker::register_external_process_handler(
     Some(s) => s
     None =>
       raise AsyncError::InvalidConfiguration(
-        "ManagedWorker unknown ExternalProcessSpec '" +
+        "ManagedWorker unknown ExternalProcessSpec \"" +
         @text.without_half_pairs(process_name) +
-        "'",
+        "\"" +
+        meant_instead(
+          process_name,
+          self.controller.schema.external_processes
+          .iter()
+          .map(ep => ep.name)
+          .collect(),
+        ),
       )
   }
   if self.outbox_handlers.contains(spec.outbox_topic) {
@@ -265,6 +307,7 @@ pub fn ManagedWorker::ignore_topic(
       "' because a handler is already registered for it",
     )
   }
+  self.require_declared_topic(topic)
   self.ignored_topics.set(topic, true)
 }
 

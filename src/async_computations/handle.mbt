@@ -19,6 +19,10 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::Unsupported(s)
     @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
       @runtime.RuntimeError::KeeperMissing(computation~, work~)
+    @runtime.RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      @runtime.RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    @runtime.RuntimeError::HandlersMissing(missing) =>
+      @runtime.RuntimeError::HandlersMissing(missing)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @storage.StorageError::UnknownEntity(e) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))

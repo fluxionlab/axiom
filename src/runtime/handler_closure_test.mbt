@@ -20,20 +20,21 @@ fn handler_closure_baseline_schema() -> @core.Schema raise @core.SchemaError {
 ///|
 /// Characterizes the pre-existing behavior described in issue #19: dispatching a
 /// handler-less, unsubscribed `Custom` interaction commits successfully and the
-/// only mutation is the persisted interaction event row; registering a handler
-/// whose name matches no compiled interaction is silently accepted.
+/// only mutation is the persisted interaction event row. A handler whose name
+/// matches no compiled interaction is refused.
 async fn run_handler_closure_baseline(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = handler_closure_baseline_schema()
   assert_eq(schema.plan.subscribers_for_interaction("HcGhost"), [])
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.setup()
-  // A handler for a name that matches no compiled interaction is accepted.
-  ctrl.register_action("HcGhostTypo", async fn(wctx, _ctx) {
-    let _ = wctx.create_fact(
-      "HcNote",
-      Map([("title", @driver.SqlValue::Text("never"))]),
-    )
-  })
+  let refused = try {
+    ctrl.register_action("HcGohst", (_wctx, _ctx) => ())
+    false
+  } catch {
+    UnknownHandlerName(kind=Action, name="HcGohst", similar=["HcGhost"]) => true
+    _ => false
+  }
+  assert_true(refused)
   let res = ctrl.dispatch("HcGhost", @runtime.InteractionContext::new())
   assert_eq(res.interaction_name, "HcGhost")
   assert_false(res.read_only)
@@ -150,14 +151,12 @@ fn run_handler_closure_matrix(drv : &@driver.DatabaseDriver) -> Unit raise {
   let schema = handler_closure_matrix_schema()
   let ctrl = @runtime.Controller::new(schema, drv)
   ctrl.register_action("HcHandled", fn(_wctx, _ctx) { () })
-  ctrl.register_action("HcGhostTypo", fn(_wctx, _ctx) { () })
 
-  // Missing handler (unsubscribed / wildcard-only Custom) and unmatched handler name.
+  // Missing handler (unsubscribed / wildcard-only Custom).
   // Not reported: HcHandled (handler), HcRsmDriven (named RSM trigger),
   // HcCreate (non-Custom kind), HcRead (Get).
   assert_eq(ctrl.handler_closure_violations(), [
     hc_violation("HcGhost", MissingHandler),
-    hc_violation("HcGhostTypo", UnmatchedHandler),
     hc_violation("HcWildcardOnly", MissingHandler),
   ])
   let msg = try {
@@ -168,26 +167,24 @@ fn run_handler_closure_matrix(drv : &@driver.DatabaseDriver) -> Unit raise {
     _ => "unexpected error"
   }
   assert_eq(
-    msg, "Controller handler closure check failed; violations: HcGhost (missing handler), HcGhostTypo (unmatched handler), HcWildcardOnly (missing handler)",
+    msg, "Controller handler closure check failed; violations: HcGhost (missing handler), HcWildcardOnly (missing handler)",
   )
 
-  // `ignore` suppresses named entries of either kind.
-  assert_eq(
-    ctrl.handler_closure_violations(ignore=["HcWildcardOnly", "HcGhostTypo"]),
-    [hc_violation("HcGhost", MissingHandler)],
-  )
+  // `ignore` suppresses named entries.
+  assert_eq(ctrl.handler_closure_violations(ignore=["HcWildcardOnly"]), [
+    hc_violation("HcGhost", MissingHandler),
+  ])
 
   // Registering the missing handler closes it; verify passes once only ignored remain.
   ctrl.register_action("HcGhost", fn(_wctx, _ctx) { () })
-  ctrl.verify_handler_closure(ignore=["HcWildcardOnly", "HcGhostTypo"])
+  ctrl.verify_handler_closure(ignore=["HcWildcardOnly"])
   assert_eq(ctrl.handler_closure_violations(), [
-    hc_violation("HcGhostTypo", UnmatchedHandler),
     hc_violation("HcWildcardOnly", MissingHandler),
   ])
 }
 
 ///|
-async test "issue 19: handler_closure_violations reports missing and unmatched handlers (sqlite + pg)" {
+async test "issue 19: handler_closure_violations reports missing handlers (sqlite + pg)" {
   let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_handler_closure_matrix(sq)
   sq.close()
@@ -312,26 +309,19 @@ fn run_handler_closure_review_matrix(
   // Hooks may be keyed by an EventSource name.
   ctrl.register_after_dispatch("hc_webhook", fn(_ad) { Map([]) })
   ctrl.register_post_commit("hc_webhook", fn(_pc) { None })
-  // Hook names matching nothing are unmatched; a name typo'd in two registries is
-  // reported once.
-  ctrl.register_post_commit("HcPostCommitTypo", fn(_pc) { None })
-  ctrl.register_action("HcDocTypo", fn(_wctx, _ctx) { () })
-  ctrl.register_after_dispatch("HcDocTypo", fn(_ad) { Map([]) })
 
   // Not reported: HcPostCommitOnly / HcAfterDispatchOnly (hooks), HcEraseUser
   // (auto_erase_subject). Reported: business-record outbox / external process
   // naming a handler-less interaction never fire.
   assert_eq(ctrl.handler_closure_violations(), [
-    hc_violation("HcDocTypo", UnmatchedHandler),
     hc_violation("HcEditDoc", MissingHandler),
-    hc_violation("HcPostCommitTypo", UnmatchedHandler),
     hc_violation("HcStartJob", MissingHandler),
   ])
 
   // Registering the write handlers closes the missing entries.
   ctrl.register_action("HcEditDoc", fn(_wctx, _ctx) { () })
   ctrl.register_action("HcStartJob", fn(_wctx, _ctx) { () })
-  ctrl.verify_handler_closure(ignore=["HcDocTypo", "HcPostCommitTypo"])
+  ctrl.verify_handler_closure()
 }
 
 ///|
