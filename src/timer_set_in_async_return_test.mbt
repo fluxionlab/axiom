@@ -268,7 +268,7 @@ async test "a timer set in async_return is told to the hooks once, and they hear
 }
 
 ///|
-async test "a timer set in async_return is gone when the result is not applied, and nobody stores it without an engine" {
+async test "a timer set in async_return is gone when the result is not applied, and without an engine the result is not applied" {
   css_on_both("tar_refused", async fn(driver) {
     let fails = Ref(true)
     let hook : TsmHook = { calls: [], refuses: false, }
@@ -312,6 +312,7 @@ async test "a timer set in async_return is gone when the result is not applied, 
     )
     assert_eq(tar_deliver(driver, ctrl, engine), "failed Success")
   })
+  // So does a timer that nobody stores.
   css_on_both("tar_none", async fn(driver) {
     let (ctrl, engine, _) = tar_run(
       driver,
@@ -325,7 +326,7 @@ async test "a timer set in async_return is gone when the result is not applied, 
       },
       timers=false,
     )
-    assert_eq(tar_deliver(driver, ctrl, engine), "accepted Applied")
+    assert_eq(tar_deliver(driver, ctrl, engine), "failed Success")
     assert_eq(tsm_waiting(driver).filter(line => line != "no table"), [])
   })
 }

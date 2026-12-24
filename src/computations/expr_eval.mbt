@@ -331,11 +331,14 @@ fn json_to_decimal_opt(val : Json) -> @core.DecimalValue? {
     Number(n, repr~) => {
       let raw = match repr {
         Some(r) if r.length() > 0 => r
-        _ => n.to_string()
+        // The shortest text of a large float is not the integer it is.
+        _ =>
+          match @exact_int.from_double(n) {
+            Some(i) => i.to_string()
+            None => n.to_string()
+          }
       }
-      Some(@core.DecimalValue::from_string(raw)) catch {
-        _ => None
-      }
+      @exact_int.decimal_from_written(raw)
     }
     _ => None
   }
@@ -884,11 +887,4 @@ fn keys_intersect(a : Array[String], b : Array[String]) -> Bool {
     }
   }
   false
-}
-
-///|
-fn push_unique_str(list : Array[String], item : String) -> Unit {
-  if item.length() > 0 && !list.contains(item) {
-    list.push(item)
-  }
 }

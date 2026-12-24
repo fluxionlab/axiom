@@ -101,15 +101,15 @@ pub fn without_half_pairs(text : String) -> String {
 ///|
 /// The JSON text of `value`. The framework writes JSON by this alone:
 /// `Json::stringify` ends the process where the second half of a surrogate pair
-/// stands without the first next to a character it escapes. A half is written as
-/// it is, so that the text is refused, like any other that has one, by the
-/// driver it is given to.
+/// stands without the first next to a character it escapes, and writes some
+/// integers beyond 2^53 as others. A half is written as it is, so that the text
+/// is refused, like any other that has one, by the driver it is given to.
 pub fn json_text(value : Json) -> String {
-  if !json_has_half_pair(value) {
+  if !any_in_json(value, is_written_here) {
     return value.stringify()
   }
   let out = StringBuilder()
-  write_json_with_half_pairs(out, value)
+  write_json(out, value)
   out.to_string()
 }
 
@@ -118,13 +118,14 @@ pub fn json_text(value : Json) -> String {
 /// `@json.parse` ends the process where the second half of a surrogate pair
 /// stands without the first outside of a string. No JSON has a half there, so
 /// it is refused as other malformed text is. Within a string a half is read as
-/// it is, as `json_text` writes it.
+/// it is, as `json_text` writes it, and a number keeps its value: it has its
+/// text with it where a `Double` does not hold it.
 pub fn parse_json(text : String) -> Json raise @json.ParseError {
   if has_half_pair(text) && has_half_pair_outside_strings(text) {
     // As malformed with U+FFFD in its place, and reported where it stands.
     return @json.parse(without_half_pairs(text))
   }
-  @json.parse(text)
+  with_one_text_each(@json.parse(text, preserve_number_repr=true))
 }
 
 ///|
@@ -156,21 +157,38 @@ fn has_half_pair_outside_strings(text : String) -> Bool {
 /// array: a call for each level would end the process where JSON is deep, which
 /// the core library reads and writes at any depth.
 pub fn json_has_half_pair(value : Json) -> Bool {
+  any_in_json(value, fn(item) { item is String(text) && has_half_pair(text) })
+}
+
+///|
+/// Whether `Json::stringify` cannot write the string or the number `item`.
+fn is_written_here(item : Json) -> Bool {
+  match item {
+    String(text) => has_half_pair(text)
+    Number(n, repr=None) => text_not_the_shortest(n) is Some(_)
+    _ => false
+  }
+}
+
+///|
+/// Whether `found` a string or a number of `value`, at any depth, or a key has
+/// half a surrogate pair.
+fn any_in_json(value : Json, found : (Json) -> Bool) -> Bool {
   let rest : Array[Json] = []
-  if has_half_pair_or_is_left(value, rest) {
+  if found_or_left(value, rest, found) {
     return true
   }
   while rest.pop() is Some(next) {
     match next {
       Array(items) =>
         for item in items {
-          if has_half_pair_or_is_left(item, rest) {
+          if found_or_left(item, rest, found) {
             return true
           }
         }
       Object(map) =>
         for key, item in map {
-          if has_half_pair(key) || has_half_pair_or_is_left(item, rest) {
+          if has_half_pair(key) || found_or_left(item, rest, found) {
             return true
           }
         }
@@ -181,16 +199,19 @@ pub fn json_has_half_pair(value : Json) -> Bool {
 }
 
 ///|
-/// Whether `value` is a string with half a surrogate pair. An array or an object
-/// is put in `rest`, to be looked into later.
-fn has_half_pair_or_is_left(value : Json, rest : Array[Json]) -> Bool {
+/// Whether `value` is `found`. An array or an object is put in `rest`, to be
+/// looked into later.
+fn found_or_left(
+  value : Json,
+  rest : Array[Json],
+  found : (Json) -> Bool,
+) -> Bool {
   match value {
-    String(text) => has_half_pair(text)
     Array(_) | Object(_) => {
       rest.push(value)
       false
     }
-    _ => false
+    _ => found(value)
   }
 }
 
@@ -202,7 +223,7 @@ priv enum OpenJson {
 }
 
 ///|
-fn write_json_with_half_pairs(out : StringBuilder, value : Json) -> Unit {
+fn write_json(out : StringBuilder, value : Json) -> Unit {
   let open : Array[OpenJson] = []
   for next = Some(value) {
     match next {
@@ -215,6 +236,8 @@ fn write_json_with_half_pairs(out : StringBuilder, value : Json) -> Unit {
         out.write_char('{')
         open.push(Fields(map.iter(), first=true))
       }
+      Some(Number(n, repr=None)) if text_not_the_shortest(n) is Some(text) =>
+        out.write_string(text)
       Some(other) => out.write_string(other.stringify())
       None => ()
     }

@@ -3791,6 +3791,22 @@ impl @runtime.RuntimeHook for PostCommitCancelTriggerHook with fn requires_full_
 }
 
 ///|
+/// Returns once a transaction of the PostgreSQL database waits for a lock another one holds.
+async fn wait_until_blocked(driver : &@driver.DatabaseDriver) -> Unit {
+  for _ in 0..<500 {
+    let rows = driver.query(
+      "SELECT 1 AS \"blocked\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+      [],
+    )
+    if rows.length() > 0 {
+      return
+    }
+    @async.sleep(10)
+  }
+  fail("nothing waited for a lock")
+}
+
+///|
 async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
   driver : &@driver.DatabaseDriver,
   use_concurrent_external_tx : Bool,
@@ -3905,6 +3921,8 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
 
   let mut action_mode = "cancel_api"
   let mut dispatch_calls = 0
+  // Runs beside the dispatch what waits for it to end.
+  let mut beside : ((async () -> Unit) -> Unit)? = None
   controller.register_action("B5PassInter", fn(_wctx, _ictx) { () })
   controller.register_after_dispatch("B5FailEs", fn(_ctx) raise {
     raise @runtime.RuntimeError::ActionFailed(
@@ -3921,21 +3939,28 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     if use_concurrent_external_tx {
       // On real PostgreSQL (multi-connection pool), run the external cancellation
       // concurrently on another connection while this interaction is in-flight, then fail!
+      // What concerns the same host or trigger waits for this transaction to end.
       if action_mode == "cancel_api" {
-        let ok = trig_engine.cancel_trigger(
-          driver,
-          "spec:b5_local_trig:" + rid,
-          now_ms=Some(5000L),
-        )
-        assert_true(ok)
-      } else if action_mode == "ext_host_update" {
-        let _ = controller
-          .test_writer(@test_support.TestCap::mint())
-          .update_fact(
-            "B5Order",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-            Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
+        beside.unwrap()(async fn() {
+          let ok = trig_engine.cancel_trigger(
+            driver,
+            "spec:b5_local_trig:" + rid,
+            now_ms=Some(5000L),
           )
+          assert_true(ok)
+        })
+        wait_until_blocked(driver)
+      } else if action_mode == "ext_host_update" {
+        beside.unwrap()(async fn() {
+          let _ = controller
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "B5Order",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+              Map([("status", @driver.SqlValue::Text("user_cancelled"))]),
+            )
+        })
+        wait_until_blocked(driver)
       } else if action_mode == "ext_rel_update" {
         let _ = controller
           .test_writer(@test_support.TestCap::mint())
@@ -4010,7 +4035,11 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
         ]),
       )
     action_mode = "cancel_api"
-    let o1 = trig_engine.drain_due_triggers(controller, now_ms=Some(5000L))
+    let o1 : Array[@async_computations.DrainTriggerOutcome] = []
+    @async.with_task_group(async fn(group) {
+      beside = Some(fn(act) { group.spawn_bg(act) })
+      o1.append(trig_engine.drain_due_triggers(controller, now_ms=Some(5000L)))
+    })
     assert_eq(o1.length(), 0)
     let t1 = trig_engine
       .find_trigger_by_key(driver, "spec:b5_local_trig:ord_cancel_api")
@@ -4037,7 +4066,11 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
         ]),
       )
     action_mode = "ext_host_update"
-    let o2 = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
+    let o2 : Array[@async_computations.DrainTriggerOutcome] = []
+    @async.with_task_group(async fn(group) {
+      beside = Some(fn(act) { group.spawn_bg(act) })
+      o2.append(trig_engine.drain_due_triggers(controller, now_ms=Some(6000L)))
+    })
     assert_eq(o2.length(), 0)
     let t2 = trig_engine
       .find_trigger_by_key(driver, "spec:b5_local_trig:ord_ext_host")
@@ -4108,7 +4141,6 @@ async test "External cancel_trigger and concurrent external business tx cancella
 ///|
 priv struct AfterCommitCallbackHook {
   mut armed : Bool
-  mut skip_next : Int32
   mut callback : (async () -> Unit raise @runtime.RuntimeError)?
 }
 
@@ -4137,10 +4169,6 @@ impl @runtime.RuntimeHook for AfterCommitCallbackHook with fn after_commit(
   _events,
 ) {
   if self.armed {
-    if self.skip_next > 0 {
-      self.skip_next = self.skip_next - 1
-      return
-    }
     self.armed = false
     match self.callback {
       Some(cb) => cb()
@@ -4343,7 +4371,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   controller.register_hook(fail_before_commit_hook)
   let after_commit_cb_hook : AfterCommitCallbackHook = {
     armed: false,
-    skip_next: 0,
     callback: None,
   }
   controller.register_hook(after_commit_cb_hook)
@@ -4553,7 +4580,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   // then Step 3 (on_due_patches) runs before_commit a 2nd time!
   // Use after_commit_cb_hook on B6AuditEs to arm fail_before_commit_hook for Step 3!
   after_commit_cb_hook.armed = true
-  after_commit_cb_hook.skip_next = 0
   after_commit_cb_hook.callback = Some(fn() {
     fail_before_commit_hook.remaining_failures = 1
   })
@@ -4601,8 +4627,8 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       ]),
     )
   // Worker A claims j4a at t = 5000 with lease_timeout_ms = 500 (expires at 5500).
-  // In Stage 1 after_commit (outside tx): Worker B reclaims at t = 5600, runs Stage 1
-  // (persisting inter_done=true) and fails Stage 2 once (leaving Pending with inter_done=true).
+  // In Stage 1 after_commit (outside tx): Worker B reclaims at t = 5600, finds Stage 1 done
+  // and fails Stage 2 once (leaving Pending with inter_done=true).
   // Then after_commit raises ActionFailed so Worker A enters `record_trigger_failure` (!lease_ok)!
   after_commit_cb_hook.armed = true
   after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
@@ -4647,10 +4673,10 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   )
   // Late Worker A lost its lease -> returns 0 outcomes and MUST NOT overwrite row or wipe progress!
   assert_eq(oa_4a.length(), 0)
-  // Both Worker A (before expiry) and Worker B (on takeover) ran Stage 1 once each -> total = 2
+  // Worker A committed Stage 1 together with the note that it is done -> Worker B did not run it again
   let calls_before_b_retry = notify_calls.get("j4a").unwrap_or(0)
-  assert_eq(calls_before_b_retry, 2)
-  // Worker B retries at t = 6100 -> MUST skip Stage 1 (count stays 2!) and complete Stage 2 + patch!
+  assert_eq(calls_before_b_retry, 1)
+  // Worker B retries at t = 6100 -> MUST skip Stage 1 (count stays 1!) and complete Stage 2 + patch!
   let ob_4a_retry = trig_engine.drain_due_triggers(
     controller,
     now_ms=Some(6100L),
@@ -4683,10 +4709,9 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
-  // Worker A runs Stage 1 (B6Notify -> inter_done=true) then Stage 2 (B6AuditEs).
-  // After B6Notify's after_commit, arm callback for B6AuditEs's after_commit (right before Step 3!).
+  // Worker A runs Stage 1 (B6Notify, committed together with inter_done=true). Worker B takes over
+  // in its after_commit, before Worker A comes to Stage 2 (B6AuditEs), which commits with `fired`.
   after_commit_cb_hook.armed = true
-  after_commit_cb_hook.skip_next = 1
   after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
     fail_es_remaining = 1
     let ob = trig_engine.drain_due_triggers(
@@ -4723,7 +4748,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     lease_owner="worker_a",
     lease_timeout_ms=Some(500L),
   )
-  // Late Worker A hit Step 3 `!lease_ok`: MUST NOT return Fired and MUST NOT wipe progress!
+  // Late Worker A lost the lease before Stage 2: MUST NOT return Fired and MUST NOT wipe progress!
   assert_eq(oa_4b.length(), 0)
   // Worker A ran Stage 1 once, Worker B reclaimed with inter_done=true (skipped Stage 1) -> calls = 1!
   assert_eq(notify_calls.get("j4b"), Some(1))
@@ -4752,10 +4777,9 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
           ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
-    // Worker A runs Stage 1 -> inter_done=true -> runs Stage 2 -> right before Step 3,
+    // Worker A runs Stage 1 -> inter_done=true -> right before Stage 2,
     // simulate Worker B actively holding `status='leased', lease_owner='worker_b'`!
     after_commit_cb_hook.armed = true
-    after_commit_cb_hook.skip_next = 1
     after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
       let d = driver.dialect()
       let sql = "UPDATE " +
@@ -4849,7 +4873,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       ]),
     )
   after_commit_cb_hook.armed = true
-  after_commit_cb_hook.skip_next = 0
   after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
     fail_es_remaining = 1
     let ob = trig_engine.drain_due_triggers(
@@ -4885,10 +4908,14 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   // Progress MUST still be persisted on `_ScheduledTrigger_.dispatch_progress_json` (not wiped!)
   assert_eq(
     query_progress_json("spec:b6_lease_step3:j4d"),
-    Some(@driver.SqlValue::Text("{\"es_done\":false,\"inter_done\":true}")),
+    Some(
+      @driver.SqlValue::Text(
+        "{\"es_done\":false,\"host_fence\":\"1\",\"inter_done\":true}",
+      ),
+    ),
   )
   let calls_4d_before = notify_calls.get("j4d").unwrap_or(0)
-  assert_eq(calls_4d_before, 2)
+  assert_eq(calls_4d_before, 1)
   let ob_4d_retry = trig_engine.drain_due_triggers(
     controller,
     now_ms=Some(6100L),

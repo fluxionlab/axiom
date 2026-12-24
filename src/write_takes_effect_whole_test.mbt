@@ -488,6 +488,11 @@ impl @runtime.RuntimeHook for WtwTimers with fn on_async_scheduled(
 }
 
 ///|
+impl @runtime.RuntimeHook for WtwTimers with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for WtwTimers with fn on_schedule_timer(
   self,
   _tx,
@@ -2099,6 +2104,11 @@ impl @runtime.RuntimeHook for WtwForwards with fn on_async_scheduled(
   _payload,
 ) {
   ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn keeps_timers(self) {
+  @runtime.RuntimeHook::keeps_timers(self.engine)
 }
 
 ///|

@@ -517,6 +517,8 @@ fn sanitize_runtime_error_with_keys(
         message=s(message),
       )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
+    RuntimeError::KeeperMissing(computation~, work~) =>
+      RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,
@@ -735,48 +737,21 @@ fn split_path_segments(path : String) -> Array[String] {
 }
 
 ///|
-fn parse_signed_int64_opt(s : String) -> Int64? {
-  if s.length() == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut neg = false
-  let c0 = s.code_unit_at(0)
-  if c0 == 45 {
-    // '-'
-    neg = true
-    idx = 1
-  } else if c0 == 43 {
-    // '+'
-    idx = 1
-  }
-  if idx >= s.length() {
-    return None
-  }
-  let mut acc : Int64 = 0L
-  for i = idx; i < s.length(); i = i + 1 {
-    let cu = s.code_unit_at(i)
-    if cu < 48 || cu > 57 {
-      return None
-    }
-    let digit = (cu.to_int() - 48).to_int64()
-    acc = acc * 10L + digit
-  }
-  Some(if neg { -acc } else { acc })
-}
-
-///|
-fn subject_sql_value_for_column(
+/// The rows whose column `name` holds the subject. An `Int` column holds only a subject whose id
+/// is written as an integer of it is: any other id is of no row, and never of the row of another.
+fn subject_column_match(
+  name : String,
   col : @storage.ColumnMapping,
   subject_id : String,
-) -> @driver.SqlValue {
+) -> @storage.MatchExp {
   match col.logical_kind {
     @storage.ColumnLogicalKind::Int =>
-      match parse_signed_int64_opt(subject_id) {
-        Some(n) => @driver.SqlValue::Int(n)
-        None => @driver.SqlValue::Text(subject_id)
+      match @exact_int.from_text(subject_id) {
+        Some(n) if n.to_string() == subject_id =>
+          @storage.MatchExp::Eq(name, @driver.SqlValue::Int(n))
+        _ => @storage.MatchExp::In(name, [])
       }
-    _ => @driver.SqlValue::Text(subject_id)
+    _ => @storage.MatchExp::Eq(name, @driver.SqlValue::Text(subject_id))
   }
 }
 
@@ -811,13 +786,7 @@ fn build_subject_match_exp_for_entity(
     if segs.length() == 1 {
       let seg = segs[0]
       match mapping.column_by_property.get(seg) {
-        Some(col) =>
-          branches.push(
-            @storage.MatchExp::Eq(
-              seg,
-              subject_sql_value_for_column(col, subject_id),
-            ),
-          )
+        Some(col) => branches.push(subject_column_match(seg, col, subject_id))
         None =>
           if mapping.relation_endpoints.contains(seg) {
             branches.push(

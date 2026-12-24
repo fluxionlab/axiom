@@ -308,6 +308,7 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type KeptWork,
   type InternalDispatchCredential,
   type LockRecordTarget,
   type ManualClock,

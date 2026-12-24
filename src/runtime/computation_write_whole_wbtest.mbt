@@ -187,6 +187,11 @@ impl RuntimeHook for CwwTimers with fn on_async_scheduled(
 }
 
 ///|
+impl RuntimeHook for CwwTimers with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl RuntimeHook for CwwTimers with fn on_schedule_timer(
   self,
   tx,
@@ -711,6 +716,11 @@ impl RuntimeHook for CwwWriter with fn on_async_scheduled(
   _payload,
 ) {
   ()
+}
+
+///|
+impl RuntimeHook for CwwWriter with fn keeps_timers(_self) {
+  true
 }
 
 ///|

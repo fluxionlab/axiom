@@ -82,6 +82,19 @@ fn forbidden_state(family : @storage.InternalStateFamily) -> RuntimeError {
 }
 
 ///|
+/// Whether the links of `relation` are values in a column of an entity.
+fn has_no_own_rows(
+  table_map : @storage.EntityToTableMap,
+  relation : String,
+) -> Bool {
+  let base = match table_map.get_merged_relation_input(relation) {
+    Some(input) => input.physical_base_name
+    None => table_map.resolve_base_relation_name(relation)
+  }
+  table_map.get_relation(base) is Some({ layout: InlineForeignKey(..), .. })
+}
+
+///|
 fn forbidden_timer(record_name : String) -> RuntimeError {
   RuntimeError::DerivedFieldWriteForbidden(
     entity="_ScheduledTrigger_",
@@ -151,7 +164,9 @@ pub(all) enum ComputationWriteRequest {
 /// - every computation: its own state. The counters of a sequence belong to the
 ///   computation whose binding declares the sequence.
 /// - every computation: its own timers, for a row of the record it is on; one on
-///   a `Global` has no row, one on a `Property` or `Properties` always one.
+///   a `Global` has no row, one on a `Property` or `Properties` always one. A
+///   relation stored as a foreign key has no rows of its own, so no timer is for
+///   one of them (`RuntimeError::Unsupported`).
 /// - no computation: the attempt fence of a declared external process, on the
 ///   entity that process is declared on.
 pub fn authorize_computation_write(
@@ -293,6 +308,14 @@ pub fn authorize_computation_write(
       if state_namespace_owner(schema, owner, family) is None {
         raise forbidden_state(family)
       }
+    (Timer(host_id=Some(_)), Some(Relation(relation))) if has_no_own_rows(
+        table_map, relation,
+      ) =>
+      raise RuntimeError::Unsupported(
+        "relation '" +
+        relation +
+        "' is stored as a foreign key and has no rows of its own for a timer to be for; set the timer without host_id and tell the links apart by its name",
+      )
     (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
     | (
       Timer(host_id=Some(_)),

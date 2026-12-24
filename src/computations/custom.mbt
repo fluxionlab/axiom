@@ -131,16 +131,11 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn kind(self) {
 pub impl @runtime.ComputationHandle for CustomHandle with fn data_dep_sources(
   self,
 ) {
-  if self.is_event_track {
-    []
-  } else {
-    collect_data_dep_sources(
-      self.target_scope,
-      self.table_map,
-      self.spec.data_deps,
-      self.spec.attribute_query,
-    )
-  }
+  @runtime.declared_data_dep_sources(
+    self.target_scope,
+    Custom(self.spec),
+    self.table_map,
+  ).unwrap_or([])
 }
 
 ///|
@@ -162,6 +157,17 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_n
     collect_event_dep_interaction_names(self.spec.event_deps)
   } else {
     []
+  }
+}
+
+///|
+/// A computation that is declared as asynchronous and has no handlers here is one an engine
+/// has the definition of; without that engine nothing computes it.
+pub impl @runtime.ComputationHandle for CustomHandle with fn needs_keeper(self) {
+  if self.spec.async_config is Some(_) && self.lookup_handlers() is None {
+    Some(AsyncTasks)
+  } else {
+    None
   }
 }
 
@@ -237,8 +243,8 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
   ctx,
   event,
 ) {
-  match self.target_scope {
-    @runtime.ComputationTarget::Property(entity~, ..) => {
+  match self.target_scope.host_columns() {
+    Some((entity, _)) => {
       if self.is_event_track {
         if !event_matches_any_dep(self.spec.event_deps, event) {
           self.trace.record_skip()
@@ -278,7 +284,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
         fallback_all_on_irrelevant=has_custom_plan,
       )
     }
-    _ => []
+    None => []
   }
 }
 

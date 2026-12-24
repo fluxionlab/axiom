@@ -394,25 +394,9 @@ pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger
 
 ///|
 fn parse_positive_int64_decimal(raw : String) -> Int64? {
-  let trimmed = raw.trim().to_owned()
-  if trimmed.length() == 0 {
-    return None
-  }
-  let mut acc : Int64 = 0L
-  for c in trimmed {
-    if c < '0' || c > '9' {
-      return None
-    }
-    let digit = (c.to_int() - '0'.to_int()).to_int64()
-    if acc > (9223372036854775807L - digit) / 10L {
-      return None
-    }
-    acc = acc * 10L + digit
-  }
-  if acc > 0L {
-    Some(acc)
-  } else {
-    None
+  match @exact_int.from_text(raw.trim().to_owned()) {
+    Some(n) if n > 0L => Some(n)
+    _ => None
   }
 }
 
@@ -420,7 +404,13 @@ fn parse_positive_int64_decimal(raw : String) -> Int64? {
 /// Extracts an explicit positive `_ScheduledTrigger_` deferral timestamp (`next_due_at_ms > 0`)
 /// emitted by `ActionWriteContext::defer_scheduled_trigger` from `DispatchResult.after_dispatch_context`.
 pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
-  match res.after_dispatch_context.get(scheduled_trigger_defer_due_at_key) {
+  deferred_trigger_due_at_ms(res.after_dispatch_context)
+}
+
+///|
+/// The same signal, read from what an `after_dispatch` phase left.
+pub fn deferred_trigger_due_at_ms(context : Map[String, Json]) -> Int64? {
+  match context.get(scheduled_trigger_defer_due_at_key) {
     Some(Json::String(s)) => parse_positive_int64_decimal(s)
     Some(Json::Number(n, repr~)) =>
       match repr {
@@ -2109,6 +2099,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::KeeperMissing(computation~, work~) =>
+      RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2292,6 +2284,31 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
 }
 
 ///|
+/// Raises `KeeperMissing` for a computation that is known to leave work to a hook
+/// (`ComputationHandle::needs_keeper`) which no hook of this controller keeps. What only shows
+/// when a computation runs is refused there.
+///
+/// It runs before anything is written. Computations that make no graph at all are not judged
+/// here: `setup` raises what is wrong with them when it comes to them, after the hooks have
+/// compared their definitions with the schema, which tells more.
+fn Controller::require_keepers(self : Controller) -> Unit raise RuntimeError {
+  let scheduler = self.ensure_scheduler() catch { _ => return }
+  for handle in scheduler.handles {
+    match handle.needs_keeper() {
+      Some(Timers) => self.hooks.require_timer_keeper(handle.id())
+      Some(AsyncTasks) =>
+        require_one_task_keeper(
+          self.hooks,
+          self.async_hooks,
+          handle.id(),
+          handle.target(),
+        )
+      None => ()
+    }
+  }
+}
+
+///|
 /// Executes controller setup under an explicit `SetupMode` (`Default`, `Install`, or `Attach`),
 /// coordinating any registered `SetupAcceptanceHook`s while preserving `Controller::setup` semantics.
 pub async fn Controller::setup_with_mode(
@@ -2318,6 +2335,7 @@ pub async fn Controller::setup_on(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
+  self.require_keepers()
   if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
       let _ = self.ensure_scheduler()
@@ -3065,7 +3083,7 @@ async fn Controller::evaluate_conditions(
 fn sql_value_to_json(val : @driver.SqlValue) -> Json {
   match val {
     @driver.SqlValue::Null => Json::null()
-    @driver.SqlValue::Int(i) => Json::number(i.to_double())
+    @driver.SqlValue::Int(i) => @text.json_of_int(i)
     @driver.SqlValue::Float(f) => Json::number(f)
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
@@ -4281,6 +4299,101 @@ pub async fn Controller::dispatch(
 }
 
 ///|
+/// What a dispatch is made under, when it is only to be made while something the caller holds in
+/// the database still stands.
+///
+/// `take` runs in the transaction of the dispatch, before anything else in it, and again in each
+/// attempt. It looks at what is held and says whether to go on. With `takes_effect` it also writes
+/// down that the dispatch has been made, which commits with the dispatch or not at all. Where it
+/// says not to go on, what it wrote commits, no handler is called, and the dispatch leaves nothing:
+/// no event, no idempotency record, no outbox entry.
+///
+/// `settle` runs last in the same transaction, with the mutation events of the dispatch and what
+/// its `after_dispatch` handlers left.
+///
+/// A dispatch that writes nothing has no transaction of its own: a `Get` that only reads, an event
+/// source that is neither persisted nor idempotent. There `take` runs in a transaction before it
+/// without `takes_effect` and in another one after it with `takes_effect`, and `settle` does not
+/// run. Such a dispatch can be made once more when the process is gone in between.
+pub(all) struct DispatchClaim {
+  take : async (&@driver.TransactionConn, Bool) -> Bool
+  settle : async (
+    &@driver.TransactionConn,
+    Array[@storage.RecordMutationEvent],
+    Map[String, Json],
+  ) -> Unit
+}
+
+///|
+/// Takes `claim` in a transaction of its own, for a dispatch that has none.
+async fn Controller::take_claim(
+  self : Controller,
+  claim : DispatchClaim?,
+  operation : String,
+  options : DispatchOptions,
+  takes_effect~ : Bool,
+) -> Bool raise RuntimeError {
+  guard claim is Some(claim) else { return true }
+  let (taken, _, _) = run_with_transaction_retry(
+    self.driver,
+    operation,
+    options,
+    async fn(tx, _isolation, _attempt_num) { (claim.take)(tx, takes_effect) },
+    on_rollback=fn(tid) { self.notify_rollback(tid) },
+  )
+  taken
+}
+
+///|
+/// Dispatches an interaction under `claim`. `None` says that the claim no longer stood and that
+/// nothing was dispatched.
+pub async fn Controller::dispatch_under_claim(
+  self : Controller,
+  _cap : @kernel.Cap,
+  interaction_name : String,
+  ctx : InteractionContext,
+  claim : DispatchClaim,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult? raise RuntimeError {
+  self.dispatch_claimed(interaction_name, ctx, options, 0, Some(claim))
+}
+
+///|
+/// Dispatches an event source under `claim`. `None` says that the claim no longer stood and that
+/// nothing was dispatched.
+pub async fn Controller::dispatch_event_source_under_claim(
+  self : Controller,
+  _cap : @kernel.Cap,
+  event_source_name : String,
+  ctx : InteractionContext,
+  claim : DispatchClaim,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> DispatchResult? raise RuntimeError {
+  self.dispatch_event_source_claimed(
+    event_source_name,
+    ctx,
+    options,
+    0,
+    Some(claim),
+  )
+}
+
+///|
+/// The result of a dispatch made under no claim, which nothing can refuse.
+fn unclaimed_result(
+  name : String,
+  result : DispatchResult?,
+) -> DispatchResult raise RuntimeError {
+  match result {
+    Some(res) => res
+    None =>
+      raise RuntimeError::Unsupported(
+        "the dispatch of '" + name + "' was refused by a claim it does not have",
+      )
+  }
+}
+
+///|
 async fn Controller::dispatch_with_post_commit_depth(
   self : Controller,
   interaction_name : String,
@@ -4288,6 +4401,27 @@ async fn Controller::dispatch_with_post_commit_depth(
   options~ : DispatchOptions = DispatchOptions::default(),
   post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
+  unclaimed_result(
+    interaction_name,
+    self.dispatch_claimed(
+      interaction_name,
+      ctx,
+      options,
+      post_commit_depth,
+      None,
+    ),
+  )
+}
+
+///|
+async fn Controller::dispatch_claimed(
+  self : Controller,
+  interaction_name : String,
+  ctx : InteractionContext,
+  options : DispatchOptions,
+  post_commit_depth : Int32,
+  claim : DispatchClaim?,
+) -> DispatchResult? raise RuntimeError {
   let secret_keys = collect_interaction_secret_keys(
     self.schema,
     interaction_name,
@@ -4324,6 +4458,14 @@ async fn Controller::dispatch_with_post_commit_depth(
         } else {
           self.driver
         }
+        if !self.take_claim(
+            claim,
+            interaction_name,
+            options,
+            takes_effect=false,
+          ) {
+          return None
+        }
         let ro_res = self.execute_readonly_get_dispatch(
           match self.within {
             Some(tx) => ReadExecutor::Tx(tx)
@@ -4355,7 +4497,10 @@ async fn Controller::dispatch_with_post_commit_depth(
             occurred_at_ms: now_ms,
           })
         }
-        return ro_res
+        if !self.take_claim(claim, interaction_name, options, takes_effect=true) {
+          return None
+        }
+        return Some(ro_res)
       }
       _ => ()
     }
@@ -4376,7 +4521,7 @@ async fn Controller::dispatch_with_post_commit_depth(
     let use_for_update = self.driver.capabilities().supports_for_update
 
     let (attempt_out, attempts, committed_isolation) : (
-      DispatchAttemptOutput,
+      DispatchAttemptOutput?,
       Int32,
       @driver.IsolationLevel,
     ) = run_with_transaction_retry(
@@ -4384,7 +4529,10 @@ async fn Controller::dispatch_with_post_commit_depth(
       interaction_name,
       effective_options,
       async fn(tx, attempt_isolation, _attempt_num) {
-        self.execute_dispatch_attempt_in_tx(
+        if claim is Some(claim) && !(claim.take)(tx, true) {
+          return None
+        }
+        let out = self.execute_dispatch_attempt_in_tx(
           tx,
           interaction,
           plan_opt,
@@ -4398,9 +4546,14 @@ async fn Controller::dispatch_with_post_commit_depth(
           secret_keys,
           secret_values,
         )
+        if claim is Some(claim) {
+          (claim.settle)(tx, out.events, out.after_dispatch_context)
+        }
+        Some(out)
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
+    guard attempt_out is Some(attempt_out) else { return None }
     let event_id = attempt_out.event_id
     let events = attempt_out.events
     let data = attempt_out.data
@@ -4412,7 +4565,7 @@ async fn Controller::dispatch_with_post_commit_depth(
       let clean_after_ctx = redact_json_map_secrets(
         after_dispatch_context, secret_keys, secret_values,
       )
-      return {
+      return Some({
         event_id,
         interaction_name,
         mutations: self.redact_mutation_events(events),
@@ -4426,7 +4579,7 @@ async fn Controller::dispatch_with_post_commit_depth(
         side_effect_results: [],
         after_dispatch_context: clean_after_ctx,
         error: None,
-      }
+      })
     }
 
     // Strictly post-commit: reclaim any ExternalBlobRef objects collected by
@@ -4495,7 +4648,7 @@ async fn Controller::dispatch_with_post_commit_depth(
     } else {
       None
     }
-    {
+    Some({
       event_id,
       interaction_name,
       mutations: redacted_events,
@@ -4509,7 +4662,7 @@ async fn Controller::dispatch_with_post_commit_depth(
       side_effect_results,
       after_dispatch_context: redacted_after_ctx,
       error: None,
-    }
+    })
   } catch {
     err =>
       raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)
@@ -4620,6 +4773,27 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
   options~ : DispatchOptions = DispatchOptions::default(),
   post_commit_depth~ : Int32 = 0,
 ) -> DispatchResult raise RuntimeError {
+  unclaimed_result(
+    event_source_name,
+    self.dispatch_event_source_claimed(
+      event_source_name,
+      ctx,
+      options,
+      post_commit_depth,
+      None,
+    ),
+  )
+}
+
+///|
+async fn Controller::dispatch_event_source_claimed(
+  self : Controller,
+  event_source_name : String,
+  ctx : InteractionContext,
+  options : DispatchOptions,
+  post_commit_depth : Int32,
+  claim : DispatchClaim?,
+) -> DispatchResult? raise RuntimeError {
   let secret_keys = collect_all_schema_secret_keys(self.schema)
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   try {
@@ -4661,6 +4835,9 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
     }
 
     if !persist_event && participation is None {
+      if !self.take_claim(claim, event_source_name, options, takes_effect=false) {
+        return None
+      }
       if emit_telemetry && self.telemetry_sink is Some(_) {
         self.emit_telemetry_best_effort({
           interaction_name: event_source_name,
@@ -4677,7 +4854,10 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
           occurred_at_ms: now_ms,
         })
       }
-      return {
+      if !self.take_claim(claim, event_source_name, options, takes_effect=true) {
+        return None
+      }
+      return Some({
         event_id: "",
         interaction_name: event_source_name,
         mutations: [],
@@ -4691,23 +4871,19 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
         side_effect_results: [],
         after_dispatch_context: Map([]),
         error: None,
-      }
+      })
     }
 
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
-    let (
-      (event_id, events, outcome, after_dispatch_context),
-      attempts,
-      committed_isolation,
-    ) : (
+    let (attempt_out, attempts, committed_isolation) : (
       (
         String,
         Array[@storage.RecordMutationEvent],
         DispatchOutcome?,
         Map[String, Json],
-      ),
+      )?,
       Int32,
       @driver.IsolationLevel,
     ) = run_with_transaction_retry(
@@ -4715,7 +4891,10 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
       event_source_name,
       effective_options,
       async fn(tx, attempt_isolation, _attempt_num) {
-        self.with_attempt_events(secret_keys, secret_values, async fn(
+        if claim is Some(claim) && !(claim.take)(tx, true) {
+          return None
+        }
+        let out = self.with_attempt_events(secret_keys, secret_values, async fn(
           events,
         ) raise RuntimeError {
           match participation {
@@ -4919,15 +5098,23 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
           }
           (ev_id, events, outcome, clean_after_dispatch_context)
         })
+        if claim is Some(claim) {
+          (claim.settle)(tx, out.1, out.3)
+        }
+        Some(out)
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
     )
+    guard attempt_out
+      is Some((event_id, events, outcome, after_dispatch_context)) else {
+      return None
+    }
 
     if outcome == Some(DispatchOutcome::Replayed) {
       let clean_after_ctx = redact_json_map_secrets(
         after_dispatch_context, secret_keys, secret_values,
       )
-      return {
+      return Some({
         event_id,
         interaction_name: event_source_name,
         mutations: self.redact_mutation_events(events),
@@ -4941,7 +5128,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
         side_effect_results: [],
         after_dispatch_context: clean_after_ctx,
         error: None,
-      }
+      })
     }
 
     let redacted_events = self.redact_mutation_events(events)
@@ -4997,7 +5184,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
     } else {
       None
     }
-    {
+    Some({
       event_id,
       interaction_name: event_source_name,
       mutations: redacted_events,
@@ -5011,7 +5198,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
       side_effect_results,
       after_dispatch_context: redacted_after_ctx,
       error: None,
-    }
+    })
   } catch {
     err =>
       raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)

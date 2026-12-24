@@ -29,59 +29,60 @@ fn PatchEvalContext::new(
 }
 
 ///|
+/// The value of an `Int` expression, unless no `Int` column holds it.
+fn patch_int(
+  what : String,
+  value : Int64?,
+) -> @driver.SqlValue raise AsyncError {
+  match value {
+    Some(n) => @driver.SqlValue::Int(n)
+    None =>
+      raise AsyncError::InvalidConfiguration("integer overflow in " + what)
+  }
+}
+
+///|
+fn int64_of_double_checked(
+  number : Double,
+  what : String,
+) -> Int64 raise AsyncError {
+  match @exact_int.from_double(number) {
+    Some(n) => n
+    None =>
+      raise AsyncError::InvalidConfiguration(
+        what + " requires an exact Int64, got " + number.to_string(),
+      )
+  }
+}
+
+///|
+fn int64_of_decimal_checked(
+  number : @core.DecimalValue,
+  what : String,
+) -> Int64 raise AsyncError {
+  let exact = number.normalize()
+  match
+    (if exact.scale == 0 {
+      @exact_int.from_text(exact.to_string())
+    } else {
+      None
+    }) {
+    Some(n) => n
+    None =>
+      raise AsyncError::InvalidConfiguration(
+        what + " requires an exact Int64, got " + number.to_string(),
+      )
+  }
+}
+
+///|
 fn parse_int64_str_checked(raw : String) -> Int64 raise AsyncError {
-  let trimmed = raw.trim().to_owned()
-  let chars = trimmed.to_array()
-  if chars.length() == 0 {
-    raise AsyncError::InvalidConfiguration("cannot parse empty string as Int64")
-  }
-  let mut idx = 0
-  let mut neg = false
-  if chars[0] == '-' {
-    neg = true
-    idx = 1
-  } else if chars[0] == '+' {
-    idx = 1
-  }
-  if idx >= chars.length() {
-    raise AsyncError::InvalidConfiguration(
-      "cannot parse '" + raw + "' as Int64",
-    )
-  }
-  // Accumulate as negative to cover `Int64::min_value()` (`-9223372036854775808`)
-  let limit : Int64 = if neg {
-    -9223372036854775808L
-  } else {
-    -9223372036854775807L
-  }
-  let multmin : Int64 = limit / 10L
-  let mut acc : Int64 = 0L
-  while idx < chars.length() {
-    let ch = chars[idx]
-    if ch < '0' || ch > '9' {
+  match @exact_int.from_text(raw.trim().to_owned()) {
+    Some(n) => n
+    None =>
       raise AsyncError::InvalidConfiguration(
         "cannot parse '" + raw + "' as Int64",
       )
-    }
-    let digit = (ch.to_int() - '0'.to_int()).to_int64()
-    if acc < multmin {
-      raise AsyncError::InvalidConfiguration(
-        "Int64 overflow parsing '" + raw + "'",
-      )
-    }
-    acc = acc * 10L
-    if acc < limit + digit {
-      raise AsyncError::InvalidConfiguration(
-        "Int64 overflow parsing '" + raw + "'",
-      )
-    }
-    acc = acc - digit
-    idx = idx + 1
-  }
-  if neg {
-    acc
-  } else {
-    -acc
   }
 }
 
@@ -329,7 +330,11 @@ fn decimal_from_double(
       context + ": cannot convert non-finite float to Decimal",
     )
   }
-  decimal_from_string_flexible(f.to_string(), context)
+  // The shortest text of a large float is not the integer it is.
+  match @exact_int.from_double(f) {
+    Some(n) => decimal_from_string_flexible(n.to_string(), context)
+    None => decimal_from_string_flexible(f.to_string(), context)
+  }
 }
 
 ///|
@@ -358,10 +363,43 @@ fn decimal_from_sql_value(
 }
 
 ///|
+/// What a JSON number that a patch reads is needed for.
+priv enum NumberReading {
+  /// The value of the column the patch writes.
+  ForColumn
+  /// A summand of a decimal.
+  AsDecimal
+  /// A summand of an integer. It is an integer, and may be beyond `Int64` as long as the sum
+  /// is not.
+  AsWhole
+}
+
+///|
 fn json_value_to_sql_value(
   j : Json,
   target_col : @storage.ColumnMapping?,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue raise AsyncError {
+  match (reading, j) {
+    (AsDecimal, Number(n, repr~)) =>
+      return @driver.SqlValue::Decimal(
+        match repr {
+          Some(r) if r.trim().length() > 0 =>
+            decimal_from_string_flexible(r, "numeric literal")
+          _ => decimal_from_double(n, "numeric literal")
+        },
+      )
+    (AsWhole, Number(n, repr~)) =>
+      match @exact_int.whole_from_json_number(n, repr) {
+        Ok(whole) =>
+          return @driver.SqlValue::Decimal(
+            decimal_from_string_flexible(whole.to_string(), "numeric literal"),
+          )
+        Err(message) =>
+          raise AsyncError::InvalidConfiguration("numeric literal: " + message)
+      }
+    _ => ()
+  }
   match j {
     Null => @driver.SqlValue::Null
     True => @driver.SqlValue::Bool(true)
@@ -406,7 +444,13 @@ fn json_value_to_sql_value(
         Some(cm) =>
           match cm.logical_kind {
             @storage.ColumnLogicalKind::Int =>
-              @driver.SqlValue::Int(n.to_int64())
+              match @exact_int.from_json_number(n, repr) {
+                Ok(i) => @driver.SqlValue::Int(i)
+                Err(message) =>
+                  raise AsyncError::InvalidConfiguration(
+                    "numeric literal: " + message,
+                  )
+              }
             @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
             @storage.ColumnLogicalKind::Decimal(precision~, scale~) => {
               let dv = match repr {
@@ -434,24 +478,12 @@ fn json_value_to_sql_value(
             @storage.ColumnLogicalKind::Json =>
               @driver.SqlValue::Text(@core.canonical_json_stringify(j))
             @storage.ColumnLogicalKind::Text
-            | @storage.ColumnLogicalKind::Custom(_) => {
-              let i = n.to_int64()
-              if i.to_double() == n {
-                @driver.SqlValue::Text(i.to_string())
-              } else {
-                @driver.SqlValue::Text(n.to_string())
-              }
-            }
-            _ => @driver.SqlValue::Float(n)
+            | @storage.ColumnLogicalKind::Custom(_) =>
+              @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
+            // A number written for one of these is refused.
+            Bool | Bytes => @driver.SqlValue::Float(n)
           }
-        None => {
-          let i = n.to_int64()
-          if i.to_double() == n {
-            @driver.SqlValue::Int(i)
-          } else {
-            @driver.SqlValue::Float(n)
-          }
-        }
+        None => @exact_int.value_from_json_number(n, repr)
       }
     Object(_) | Array(_) =>
       @driver.SqlValue::Text(@core.canonical_json_stringify(j))
@@ -464,12 +496,19 @@ fn lookup_dotted_in_fields_or_json(
   root_json : Json?,
   path : String,
   target_col : @storage.ColumnMapping?,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue raise AsyncError {
   if path.length() == 0 {
     return match root_json {
-      Some(j) => json_value_to_sql_value(j, target_col)
+      Some(j) => json_value_to_sql_value(j, target_col, reading~)
       None => @driver.SqlValue::Null
     }
+  }
+  // `fields` has the numbers of `root_json` as they are read without regard to what they are for.
+  if root_json is Some(Object(map)) &&
+    map.get(path) is Some(Number(_) as number) &&
+    !(target_col is Some({ logical_kind: Bool | Bytes, .. })) {
+    return json_value_to_sql_value(number, target_col, reading~)
   }
   match fields.get(path) {
     Some(sv) => return sv
@@ -481,7 +520,8 @@ fn lookup_dotted_in_fields_or_json(
       Some(@driver.SqlValue::Text(raw)) => {
         let parsed = @text.parse_json(raw) catch { _ => Json::null() }
         match lookup_json_dotted_path(parsed, segs, 1) {
-          Some(found) => return json_value_to_sql_value(found, target_col)
+          Some(found) =>
+            return json_value_to_sql_value(found, target_col, reading~)
           None => ()
         }
       }
@@ -491,10 +531,10 @@ fn lookup_dotted_in_fields_or_json(
   match root_json {
     Some(j) =>
       if segs.length() == 0 {
-        json_value_to_sql_value(j, target_col)
+        json_value_to_sql_value(j, target_col, reading~)
       } else {
         match lookup_json_dotted_path(j, segs, 0) {
-          Some(found) => json_value_to_sql_value(found, target_col)
+          Some(found) => json_value_to_sql_value(found, target_col, reading~)
           None => @driver.SqlValue::Null
         }
       }
@@ -655,16 +695,19 @@ fn eval_scalar_binary(
     }
     (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
       match op {
-        @core.ScalarBinaryOp::Add => @driver.SqlValue::Int(a + b)
-        @core.ScalarBinaryOp::Sub => @driver.SqlValue::Int(a - b)
-        @core.ScalarBinaryOp::Mul => @driver.SqlValue::Int(a * b)
+        @core.ScalarBinaryOp::Add =>
+          patch_int("ScalarExpr::Binary(Add)", @exact_int.add(a, b))
+        @core.ScalarBinaryOp::Sub =>
+          patch_int("ScalarExpr::Binary(Sub)", @exact_int.sub(a, b))
+        @core.ScalarBinaryOp::Mul =>
+          patch_int("ScalarExpr::Binary(Mul)", @exact_int.mul(a, b))
         @core.ScalarBinaryOp::Div =>
           if b == 0L {
             raise AsyncError::InvalidConfiguration(
               "integer division by zero in ScalarExpr::Binary(Div)",
             )
           } else {
-            @driver.SqlValue::Int(a / b)
+            patch_int("ScalarExpr::Binary(Div)", @exact_int.div(a, b))
           }
         @core.ScalarBinaryOp::Mod =>
           if b == 0L {
@@ -672,7 +715,7 @@ fn eval_scalar_binary(
               "integer modulo by zero in ScalarExpr::Binary(Mod)",
             )
           } else {
-            @driver.SqlValue::Int(a % b)
+            @driver.SqlValue::Int(if b == -1L { 0L } else { a % b })
           }
       }
     (@driver.SqlValue::Float(a), @driver.SqlValue::Float(b)) =>
@@ -720,10 +763,13 @@ fn eval_float_binary(
 ///|
 /// Evaluates all 17 variants of `@core.ScalarExpr` with exact `@core.DecimalValue`
 /// arithmetic and Kleene 3-valued SQL `NULL` logic.
+/// `into_int`: the outcome goes into an `Int` column, so an `Int` and a `Float` are not both
+/// computed with as floats where that would give another integer.
 fn eval_scalar_expr(
   expr : @core.ScalarExpr,
   host_fields : Map[String, @driver.SqlValue],
   target_decimal_scale~ : Int32? = None,
+  into_int~ : Bool = false,
 ) -> @driver.SqlValue raise AsyncError {
   match expr {
     @core.ScalarExpr::Column(name) =>
@@ -735,9 +781,11 @@ fn eval_scalar_expr(
     @core.ScalarExpr::BoolLit(v) => @driver.SqlValue::Bool(v)
     @core.ScalarExpr::NullLit => @driver.SqlValue::Null
     @core.ScalarExpr::Neg(inner) =>
-      match eval_scalar_expr(inner, host_fields, target_decimal_scale~) {
+      match
+        eval_scalar_expr(inner, host_fields, target_decimal_scale~, into_int~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
-        @driver.SqlValue::Int(i) => @driver.SqlValue::Int(-i)
+        @driver.SqlValue::Int(i) =>
+          patch_int("ScalarExpr::Neg", @exact_int.neg(i))
         @driver.SqlValue::Float(f) => @driver.SqlValue::Float(-f)
         @driver.SqlValue::Decimal(d) => @driver.SqlValue::Decimal(d.neg())
         _ =>
@@ -746,10 +794,11 @@ fn eval_scalar_expr(
           )
       }
     @core.ScalarExpr::Abs(inner) =>
-      match eval_scalar_expr(inner, host_fields, target_decimal_scale~) {
+      match
+        eval_scalar_expr(inner, host_fields, target_decimal_scale~, into_int~) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) =>
-          @driver.SqlValue::Int(if i < 0L { -i } else { i })
+          patch_int("ScalarExpr::Abs", @exact_int.abs(i))
         @driver.SqlValue::Float(f) =>
           @driver.SqlValue::Float(if f < 0.0 { -f } else { f })
         @driver.SqlValue::Decimal(d) => @driver.SqlValue::Decimal(d.abs())
@@ -759,13 +808,40 @@ fn eval_scalar_expr(
           )
       }
     @core.ScalarExpr::Binary(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr(lhs, host_fields, target_decimal_scale~)
-      let rv = eval_scalar_expr(rhs, host_fields, target_decimal_scale~)
+      // The operands of a sum or a product are summands and factors of the outcome.
+      let exactly = into_int && op is (Add | Sub | Mul)
+      let lv = eval_scalar_expr(
+        lhs,
+        host_fields,
+        target_decimal_scale~,
+        into_int=exactly,
+      )
+      let rv = eval_scalar_expr(
+        rhs,
+        host_fields,
+        target_decimal_scale~,
+        into_int=exactly,
+      )
+      if into_int {
+        match @exact_int.mixed(op, lv, rv) {
+          Exactly(n) => return @driver.SqlValue::Int(n)
+          Lost =>
+            raise AsyncError::InvalidConfiguration(
+              "ScalarExpr::Binary of an Int and a Float for an Int column: the outcome is not exact",
+            )
+          AsFloats => ()
+        }
+      }
       eval_scalar_binary(op, lv, rv, target_decimal_scale)
     }
     @core.ScalarExpr::Coalesce(items) => {
       for item in items {
-        let v = eval_scalar_expr(item, host_fields, target_decimal_scale~)
+        let v = eval_scalar_expr(
+          item,
+          host_fields,
+          target_decimal_scale~,
+          into_int~,
+        )
         if !v.is_null() {
           return v
         }
@@ -855,9 +931,19 @@ fn eval_scalar_expr(
     @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
       match eval_scalar_expr(cond, host_fields, target_decimal_scale~) {
         @driver.SqlValue::Bool(true) =>
-          eval_scalar_expr(then_expr, host_fields, target_decimal_scale~)
+          eval_scalar_expr(
+            then_expr,
+            host_fields,
+            target_decimal_scale~,
+            into_int~,
+          )
         @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
-          eval_scalar_expr(else_expr, host_fields, target_decimal_scale~)
+          eval_scalar_expr(
+            else_expr,
+            host_fields,
+            target_decimal_scale~,
+            into_int~,
+          )
         _ =>
           raise AsyncError::InvalidConfiguration(
             "non-boolean condition in ScalarExpr::If",
@@ -908,16 +994,20 @@ fn coerce_sql_value_for_column(
         @storage.ColumnLogicalKind::Int =>
           match val {
             @driver.SqlValue::Int(i) => @driver.SqlValue::Int(i)
-            @driver.SqlValue::Float(f) => @driver.SqlValue::Int(f.to_int64())
-            @driver.SqlValue::Decimal(d) => {
-              let r = d.rescale(0) catch {
-                err =>
-                  raise AsyncError::InvalidConfiguration(
-                    "decimal to int failed: " + decimal_error_message(err),
-                  )
-              }
-              @driver.SqlValue::Int(parse_int64_str_checked(r.to_string()))
-            }
+            @driver.SqlValue::Float(f) =>
+              @driver.SqlValue::Int(
+                int64_of_double_checked(
+                  f,
+                  "Int column '" + cm.property_name + "'",
+                ),
+              )
+            @driver.SqlValue::Decimal(d) =>
+              @driver.SqlValue::Int(
+                int64_of_decimal_checked(
+                  d,
+                  "Int column '" + cm.property_name + "'",
+                ),
+              )
             @driver.SqlValue::Bool(b) =>
               @driver.SqlValue::Int(if b { 1L } else { 0L })
             @driver.SqlValue::Text(s) =>
@@ -927,19 +1017,27 @@ fn coerce_sql_value_for_column(
                 "cannot coerce value to Int column '" + cm.property_name + "'",
               )
           }
-        @storage.ColumnLogicalKind::Float =>
-          match val {
-            @driver.SqlValue::Float(f) => @driver.SqlValue::Float(f)
-            @driver.SqlValue::Int(i) => @driver.SqlValue::Float(i.to_double())
+        @storage.ColumnLogicalKind::Float => {
+          let number = match val {
+            @driver.SqlValue::Float(f) => f
+            @driver.SqlValue::Int(i) => i.to_double()
             @driver.SqlValue::Decimal(d) =>
-              @driver.SqlValue::Float(parse_double_str_checked(d.to_string()))
-            @driver.SqlValue::Text(s) =>
-              @driver.SqlValue::Float(parse_double_str_checked(s))
+              parse_double_str_checked(d.to_string())
+            @driver.SqlValue::Text(s) => parse_double_str_checked(s)
             _ =>
               raise AsyncError::InvalidConfiguration(
                 "cannot coerce value to Float column '" + cm.property_name + "'",
               )
           }
+          if number.is_nan() || number.is_inf() {
+            raise AsyncError::InvalidConfiguration(
+              "Float column '" +
+              cm.property_name +
+              "' holds no number as large as the one of its patch",
+            )
+          }
+          @driver.SqlValue::Float(number)
+        }
         @storage.ColumnLogicalKind::Bool =>
           match val {
             @driver.SqlValue::Bool(b) => @driver.SqlValue::Bool(b)
@@ -1014,6 +1112,7 @@ fn eval_field_patch_expr(
   expr : @core.FieldPatchExpr,
   ctx : PatchEvalContext,
   target_col~ : @storage.ColumnMapping? = None,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue raise AsyncError {
   let target_decimal_scale : Int32? = match target_col {
     Some(cm) =>
@@ -1025,7 +1124,7 @@ fn eval_field_patch_expr(
   }
   let raw_val = match expr {
     @core.FieldPatchExpr::Literal(j) =>
-      json_value_to_sql_value(j.to_json(), target_col)
+      json_value_to_sql_value(j.to_json(), target_col, reading~)
     @core.FieldPatchExpr::DecimalLiteral(dv) => @driver.SqlValue::Decimal(dv)
     @core.FieldPatchExpr::Null => @driver.SqlValue::Null
     @core.FieldPatchExpr::NowMs => @driver.SqlValue::Int(ctx.now_ms)
@@ -1035,37 +1134,41 @@ fn eval_field_patch_expr(
         ctx.outcome_json,
         path,
         target_col,
+        reading~,
       )
     @core.FieldPatchExpr::HostField(path) =>
-      lookup_dotted_in_fields_or_json(ctx.host_fields, None, path, target_col)
+      lookup_dotted_in_fields_or_json(
+        ctx.host_fields,
+        None,
+        path,
+        target_col,
+        reading~,
+      )
     @core.FieldPatchExpr::EventPath(path) =>
       lookup_dotted_in_fields_or_json(
         ctx.event_fields,
         ctx.event_json,
         path,
         target_col,
+        reading~,
       )
     @core.FieldPatchExpr::IncrementInt(field~, delta~) => {
       let cur = match ctx.host_fields.get(field) {
         None | Some(@driver.SqlValue::Null) => 0L
         Some(@driver.SqlValue::Int(i)) => i
-        Some(@driver.SqlValue::Float(f)) => f.to_int64()
-        Some(@driver.SqlValue::Decimal(d)) => {
-          let r = d.rescale(0) catch {
-            err =>
-              raise AsyncError::InvalidConfiguration(
-                "IncrementInt decimal rescale failed: " +
-                decimal_error_message(err),
-              )
-          }
-          parse_int64_str_checked(r.to_string())
-        }
+        Some(@driver.SqlValue::Float(f)) =>
+          int64_of_double_checked(f, "IncrementInt on field '" + field + "'")
+        Some(@driver.SqlValue::Decimal(d)) =>
+          int64_of_decimal_checked(d, "IncrementInt on field '" + field + "'")
         Some(_) =>
           raise AsyncError::InvalidConfiguration(
             "IncrementInt requires integer field '" + field + "'",
           )
       }
-      @driver.SqlValue::Int(cur + delta)
+      patch_int(
+        "IncrementInt on field '" + field + "'",
+        @exact_int.add(cur, delta),
+      )
     }
     @core.FieldPatchExpr::AddInt(field~, delta_expr~) => {
       let cur = match ctx.host_fields.get(field) {
@@ -1076,39 +1179,25 @@ fn eval_field_patch_expr(
             "AddInt requires integer field '" + field + "'",
           )
       }
-      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      let delta_val = eval_field_patch_expr(
+        delta_expr,
+        ctx,
+        target_col=None,
+        reading=AsWhole,
+      )
       if delta_val.is_null() {
         @driver.SqlValue::Null
       } else {
-        let delta = match delta_val {
-          @driver.SqlValue::Int(i) => i
-          @driver.SqlValue::Float(f) => {
-            let i = f.to_int64()
-            if i.to_double() == f {
-              i
-            } else {
-              raise AsyncError::InvalidConfiguration(
-                "AddInt delta_expr requires exact integer value",
-              )
-            }
-          }
-          @driver.SqlValue::Decimal(d) => {
-            let norm = d.normalize()
-            if norm.scale == 0 {
-              parse_int64_str_checked(norm.to_string())
-            } else {
-              raise AsyncError::InvalidConfiguration(
-                "AddInt delta_expr requires integer Decimal value",
-              )
-            }
-          }
-          @driver.SqlValue::Text(s) => parse_int64_str_checked(s)
-          _ =>
-            raise AsyncError::InvalidConfiguration(
-              "AddInt delta_expr requires integer value",
-            )
+        guard @exact_int.whole_from_value(delta_val) is Some(delta) else {
+          raise AsyncError::InvalidConfiguration(
+            "AddInt delta_expr requires an integer, got " +
+            @debug.to_string(delta_val),
+          )
         }
-        @driver.SqlValue::Int(cur + delta)
+        patch_int(
+          "AddInt on field '" + field + "'",
+          @exact_int.from_whole(@bigint.BigInt::from_int64(cur) + delta),
+        )
       }
     }
     @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
@@ -1120,39 +1209,25 @@ fn eval_field_patch_expr(
             "SubInt requires integer field '" + field + "'",
           )
       }
-      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      let delta_val = eval_field_patch_expr(
+        delta_expr,
+        ctx,
+        target_col=None,
+        reading=AsWhole,
+      )
       if delta_val.is_null() {
         @driver.SqlValue::Null
       } else {
-        let delta = match delta_val {
-          @driver.SqlValue::Int(i) => i
-          @driver.SqlValue::Float(f) => {
-            let i = f.to_int64()
-            if i.to_double() == f {
-              i
-            } else {
-              raise AsyncError::InvalidConfiguration(
-                "SubInt delta_expr requires exact integer value",
-              )
-            }
-          }
-          @driver.SqlValue::Decimal(d) => {
-            let norm = d.normalize()
-            if norm.scale == 0 {
-              parse_int64_str_checked(norm.to_string())
-            } else {
-              raise AsyncError::InvalidConfiguration(
-                "SubInt delta_expr requires integer Decimal value",
-              )
-            }
-          }
-          @driver.SqlValue::Text(s) => parse_int64_str_checked(s)
-          _ =>
-            raise AsyncError::InvalidConfiguration(
-              "SubInt delta_expr requires integer value",
-            )
+        guard @exact_int.whole_from_value(delta_val) is Some(delta) else {
+          raise AsyncError::InvalidConfiguration(
+            "SubInt delta_expr requires an integer, got " +
+            @debug.to_string(delta_val),
+          )
         }
-        @driver.SqlValue::Int(cur - delta)
+        patch_int(
+          "SubInt on field '" + field + "'",
+          @exact_int.from_whole(@bigint.BigInt::from_int64(cur) - delta),
+        )
       }
     }
     @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
@@ -1166,7 +1241,12 @@ fn eval_field_patch_expr(
           }
         Some(v) => decimal_from_sql_value(v, "AddDecimal field '" + field + "'")
       }
-      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      let delta_val = eval_field_patch_expr(
+        delta_expr,
+        ctx,
+        target_col=None,
+        reading=AsDecimal,
+      )
       if delta_val.is_null() {
         @driver.SqlValue::Null
       } else {
@@ -1187,7 +1267,12 @@ fn eval_field_patch_expr(
           }
         Some(v) => decimal_from_sql_value(v, "SubDecimal field '" + field + "'")
       }
-      let delta_val = eval_field_patch_expr(delta_expr, ctx, target_col=None)
+      let delta_val = eval_field_patch_expr(
+        delta_expr,
+        ctx,
+        target_col=None,
+        reading=AsDecimal,
+      )
       if delta_val.is_null() {
         @driver.SqlValue::Null
       } else {
@@ -1200,16 +1285,22 @@ fn eval_field_patch_expr(
     @core.FieldPatchExpr::If(cond~, then_expr~, else_expr~) =>
       match eval_scalar_expr(cond, ctx.host_fields, target_decimal_scale~) {
         @driver.SqlValue::Bool(true) =>
-          eval_field_patch_expr(then_expr, ctx, target_col~)
+          eval_field_patch_expr(then_expr, ctx, target_col~, reading~)
         @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
-          eval_field_patch_expr(else_expr, ctx, target_col~)
+          eval_field_patch_expr(else_expr, ctx, target_col~, reading~)
         _ =>
           raise AsyncError::InvalidConfiguration(
             "non-boolean condition in FieldPatchExpr::If",
           )
       }
     @core.FieldPatchExpr::Scalar(se) =>
-      eval_scalar_expr(se, ctx.host_fields, target_decimal_scale~)
+      eval_scalar_expr(
+        se,
+        ctx.host_fields,
+        target_decimal_scale~,
+        into_int=reading is AsWhole ||
+          target_col is Some({ logical_kind: Int, .. }),
+      )
   }
   coerce_sql_value_for_column(raw_val, target_col)
 }

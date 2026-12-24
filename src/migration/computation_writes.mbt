@@ -78,8 +78,11 @@ async fn write_computation_columns_in_tx(
     err => raise MigrationError::Storage(err)
   }
   guard found is Some(row) else { return }
-  if patch.get(@core.hard_deletion_property_name) is Some(value) &&
-    @runtime.is_hard_deletion_truthy(value) {
+  let patch = patch.copy()
+  let deletes = @runtime.settle_deletion(storage, record, patch) catch {
+    err => raise MigrationError::Runtime(err)
+  }
+  if deletes {
     if !is_relation {
       let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
         err => raise MigrationError::Storage(err)
