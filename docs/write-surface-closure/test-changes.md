@@ -386,7 +386,7 @@
 - **属主参数由目标改为「id 与目标」（6 个文件，只改实参）。** `src/computations/state_machine_contract_test.mbt`（补 `active_owner`：原来不给属主也能写状态）、`src/computations/v2_keyed_projection_contract_test.mbt`、`src/migration/computation_output_window_migration_wbtest.mbt`、`src/runtime/computation_owner_scope_wbtest.mbt`、`src/runtime/computation_recorded_events_wbtest.mbt`、`src/runtime/write_authorization_wbtest.mbt`（经新辅助函数 `wa_owner`，给出绑定声明的 id）。
 - **清缓存的函数多一个存储参数（2 个文件，只改实参）。** `src/migration/v2_bool_agg_backfill_wbtest.mbt`、`src/migration/v2_modular_migration_contract_wbtest.mbt`。
 - **`TimerScheduleRequest::new` 多 `computation_id`（1 个文件）。** `src/facade_test.mbt`。
-- **上下文方法改收子键，触发键改取编码函数的输出。** `src/async_computations/async_concurrency_and_retry_test.mbt`、`src/async_computations/scheduled_trigger_test.mbt`（`sub_rt_next`、`sub_rt_trigger_key`）、`src/runtime/runtime_test.mbt`（`mock_async_key`；两处按 `LIKE` 数行的改用同一个函数）、`src/computations/v2_sequence_range_and_realtime_timer_test.mbt`（`rt2_timer_request` 与 `V2RtTimerHookSpy` 的状态键；请求的到期时间、围栏、是否取消逐字段照旧断言）。
+- **上下文方法改收子键，触发键改取编码函数的输出。** `src/async_computations/async_concurrency_and_retry_test.mbt`、`src/async_computations/scheduled_trigger_test.mbt`（`sub_rt_next`、`sub_rt_trigger_key`）、`src/runtime/runtime_test.mbt`（`mock_async_key`；三处按 `LIKE` 数行的改用同一个函数，见「第 56 圈：契约 3 的 B、C 两类在最后的树上核对」）、`src/computations/v2_sequence_range_and_realtime_timer_test.mbt`（`rt2_timer_request` 与 `V2RtTimerHookSpy` 的状态键；请求的到期时间、围栏、是否取消逐字段照旧断言）。
 - **`src/runtime/write_authorization_wbtest.mbt` 另加一个测试块**（账本 N-90 (4)）：组宿主只能带键列建出，多给一列就被拒、不建行。
 
 ### M-04 第 (6c) 步（迁移一侧）：内部函数改签名
@@ -796,7 +796,7 @@
 - **处置合计。** 6 个单元，15 处调用全部迁到交互派发，在原单元内迁移，没有新文件。其中 2 处的断言改写：A1 的断言形式、F2 的期望值。另有 5 组只换种子、断言行未改，2 组不涉及被删符号。留在测试支撑入口 0 组：README 是对外文档，不写 `TestCap`（契约 3「可执行文档」）。随写面删除 0 组。
 - **测试数。** README 仍为 7 个测试块；`ci.sh` 在 `d9076f6` 上为 82 / 843 / 810，与基线相同，没有减少（`evidence/cycle-40/lane-a/ci.txt`）。
 - **反向还原（契约 3 B 类）。** 非 README 的 144 个文件按 B 类还原后，与派发提交 `aefaae5` 上同样还原的结果逐字节相同。145 个文件里只有 README 不同，它的 39 个块都在 C2-01–C2-06 的范围内（`rev-compare.txt`；负对照见 `rev-compare-neg.txt`）。
-- **README 里留下的文档句子。** README 第 1360 行（基线 1207）的说明文字仍列出 `Controller::create_fact`。它在单元范围之外，本步不改（README 的差异只允许落在单元范围与 314、322 行之内）。按 R-08，文档句子在 M-07 第 1 步检索取数。
+- **README 里留下的文档句子。** README 第 1360 行（基线 1207）的说明文字仍列出 `Controller::create_fact`。它在单元范围之外，本步不改（README 的差异只允许落在单元范围与 314、322 行之内）。按 R-08，文档句子在 M-07 第 1 步检索取数。后来第 55 圈的文档一步（`4487c29c`）已改这一句，见「可执行文档」的「第 55 圈：说明文字」。
 
 ### M-05 第 (6) 步首批：五个单元（B4 的校准批，第 46 圈 B 路）
 
@@ -1408,6 +1408,15 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 
 README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写单元的划分（第二类 66 个）」），按第二类的三种处置逐组裁定，见上文「M-05 第 (5) 步：README 六个单元迁到交互派发」。它们的改写不是本节「改为语义等价的公开入口、断言行不变」的情形。本节 M-03 第 (2) 步的两行仍是与基线相同的改写。
 
+### 第 55 圈：说明文字
+
+文档一步改了 `README.mbt.md` 的三行说明文字（基线行号；提交 `4487c29c`、`94b9d261`、`40eb91b3`）。都不在代码块里，断言与代码没有动。
+
+| 基线行 | 改动 |
+|---|---|
+| 16、27 | 不再说声明的 schema「不可变」：编译之后当作只读，内核用的就是交给它的那个 `Schema`，不是副本 |
+| 1207 | 可以给出 `id` 的写入，去掉应用已经没有的 `Controller::create_fact` 与 `ERStorage::create*` |
+
 ## 新增测试文件
 
 | 文件 | 服务的对象 | 内容 |
@@ -1441,8 +1450,8 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/computation_callback_event_copy_test.mbt` | 设计 D-13 (iii) 的 (I3)，按账本 N-80 的 Q3 含输入事件 | 根包黑盒，六个测试块，各两库：自定义计算（两种 kind）、全局字典、状态机、记录状态机、事件 `Transform` 各一块。每次回调先记下收到的事件是否原样，再改动它；断言同一计算的后一次回调（含另一个宿主的）读到的仍是原样。在 `b3fda4d` 上六块全部失败，native 与 js |
 | `src/runtime/computation_recorded_events_wbtest.mbt` | 设计 D-13 (iii) (I3) 的深拷贝（含关系内部、嵌套记录）与 (I4) 的记账规则 | 白盒（`detached_event` 与上下文的构造函数是私有的），两个测试块，SQLite 内存库：副本与原件不共享可变部分；同一本账由 `with_owner_scope` 共用、取走即清空、`for_runtime_hook` 的上下文不记账。判别见 `evidence/cycle-50/lane-a/mutations.txt` 的 W13、W15、W16、W17 |
 | `src/async_computations/async_target_key_identity_wbtest.mbt` | 设计 D-12 A1「普查与验收的停止条件」复评 c48 的全称检查（第 48 圈卡片 4） | 白盒（`admission_refusal` 与 `resolve_freshness_key` 是私有的），两个测试块，SQLite 内存库只用来构造控制器：`mulberry32` 种子 48，20,000 个生成的目标加 18 个固定写法。第一块：准入放行当且仅当恰有一条异步绑定在同一目标上，引擎持有的任务表名与新鲜度键等于那条绑定推出的，放行不少于 1,000 个；第二块：键相等当且仅当目标相同。在 `7b1c270` 与 `648c0d3` 上两块都失败，native 与 js |
-| `src/async_task_table_target_key_test.mbt` | 卡片 4 的端到端一半 | 根包黑盒，五个测试块，各两库，只经公开入口；包装的 driver 记下全部语句。定义把声明的两列、三列中的几列写成一列时 `setup` 拒绝，显式任务表名时 `attach` 拒绝，都没有一条语句提到任务表、没有建出任务表；在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js。两块对照在修复前后都通过：定义与声明同列；第 48 圈验收者的 R7 探针改作的一块（声明不按字典序时，绑定一侧的任务表名也取列的集合；五个文件里只有它抓到变体 R7） |
-| `src/migration/async_task_table_target_key_migration_wbtest.mbt` | 卡片 4 的迁移一半 | 白盒（复用本包测试的 `between_migrate`、`between_statuses`、`tidm_def`），两个测试块，各两库：迁移建出声明的任务表并写入两条任务，挂上把声明的列写成一列的定义后被拒、没有第二张任务表，删掉计算的迁移清空声明的那张表。在 `7b1c270` 与 `648c0d3` 上失败，native 与 js；对照（定义与声明同列）在修复前后都通过 |
+| `src/async_task_table_target_key_test.mbt` | 设计 D-12 A1「普查与验收的停止条件」（第 48 圈卡片 4）的端到端一半 | 根包黑盒，五个测试块，各两库，只经公开入口；包装的 driver 记下全部语句。定义把声明的两列、三列中的几列写成一列时 `setup` 拒绝，显式任务表名时 `attach` 拒绝，都没有一条语句提到任务表、没有建出任务表；在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js。两块对照在修复前后都通过：定义与声明同列；第 48 圈验收者的 R7 探针改作的一块（声明不按字典序时，绑定一侧的任务表名也取列的集合；五个文件里只有它抓到变体 R7） |
+| `src/migration/async_task_table_target_key_migration_wbtest.mbt` | 设计 D-12 A1「普查与验收的停止条件」（第 48 圈卡片 4）的迁移一半 | 白盒（复用本包测试的 `between_migrate`、`between_statuses`、`tidm_def`），两个测试块，各两库：迁移建出声明的任务表并写入两条任务，挂上把声明的列写成一列的定义后被拒、没有第二张任务表，删掉计算的迁移清空声明的那张表。在 `7b1c270` 与 `648c0d3` 上失败，native 与 js；对照（定义与声明同列）在修复前后都通过 |
 | `src/runtime/computation_target_key_test.mbt` | 设计 D-11 (ii)、D-12 的按声明注册，与直接注册的覆盖判断（卡片 4） | 包级黑盒，三个测试块，SQLite，复用 `OwnerProbeHandle`：handle 报告把声明的列写成一列的目标时，工厂构造的与按声明注册的都在 `setup` 被拒，直接注册的不顶掉声明的计算；换序与重复的写法照旧视为同一目标。在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js |
 | `src/core/binding_target_key_test.mbt` | 设计 D-12 A1「钉住」的「键是身份的单射编码」 | 包级黑盒，三个测试块，native、js 与 wasm-gc：标识符组成的目标的键与绑定的默认 id 逐字节固定（修复前后都通过）；重复的列不改变键；名字含分隔符、转义符与空名的几组目标各有自己的键（后两块在 `7b1c270` 与 `648c0d3` 上失败）。五个文件的判别见 `evidence/cycle-51/lane-a/mutations.txt` |
 | `src/computation_write_authorization_test.mbt` | 设计 D-19 的 P2、D-11 (iii)、契约 1 A 类第 (8) 段的模块之内一半；台账 `docs/escaped-defects/2026-12-22-computation-writes-columns-and-hosts-it-does-not-own.md`（`tier: full`） | 根包黑盒，49 个测试块，各两库，只经公开入口：每种写请求的越出与合法写入各成一块（对照见 `evidence/cycle-51/lane-a2/proposal.md` 第 4 节），另有异步两条路、应用输出时的错误归属、拒绝之后计算继续。在 `9174d67` 上 26 块失败，native 与 js；另 23 块是对照 |
@@ -1539,6 +1548,31 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/async_computations/async_lifecycle_test.mbt`，辅助的 `compute_prefix_full` | 像应用那样写的计算，经 `ctx.table_map()` 问一个名字是不是关系 | 用 `EntityToTableMap::from_schema(ctx.schema())` 自己算一份，即升级说明给应用的写法 |
 | `src/facade_test.mbt`，外部大对象与受管索引一块 | 读存储的 `table_map.managed_indexes()` | 同上，由 schema 算 |
 | `src/runtime/setup_hook_and_hard_delete_test.mbt` 的 `reset_scheduler` 一段 | `initialize_scheduler_only().source_map.node_count()` 是 1 | 同一个控制器的 `build_source_map().node_count()` 是 1。字段已是私有的 |
+
+### 第 56 圈：契约 3 的 B、C 两类在最后的树上核对
+
+命令：`bash docs/write-surface-closure/evidence/cycle-56/contract-3/contract3.sh <暂存目录> [<提交>]`。它把每个既有测试文件与 README 反向替换之后同基线 `e225a67` 比，剩下的差异每一处都要落在改写过的第二类单元、M-06 各表所列的声明，或 `places.tsv` 的一行里，并与读过的文本 `residual.diff` 逐行相同。
+
+**原来没有写明的改动。** 没有一条断言变弱。
+
+| 文件 | 基线行 | 原来 | 现在 |
+|---|---|---|---|
+| `src/runtime/pg_transaction_protocol_test.mbt`，`Controller.dispatch configurable isolation, …`（提交 `0e555f93`） | 567–580、637 | 先读完的一方最多等另一方 200 次、每次 1 毫秒，等不到就照样往下走，这一轮于是没有竞争，也没有人报 | 等到另一方读过为止；30_000 次之后仍不来，派发报 `ActionFailed`，这段文字进 `unexpected_err`，测试失败。各轮的断言没有动 |
+| `src/async_computations/async_concurrency_and_retry_test.mbt`，C2-07 的 TOCTOU 一段（提交 `35b95716`） | 164–172、686–696、717 | T1 等 T2 的交付开始（250 次、每次 2 毫秒，再断言它已开始），然后持锁再睡 60 毫秒；T2 同样等 T1 进入 | 新的辅助函数 `await_other_side` 最多等 30 秒，等不到就报错。T1 持锁到 T2 在等锁或已经应用为止：没有行锁时 T2 先应用，仍被次序的断言抓到。交付的次数、次序与结果的断言没有动 |
+| 同上，可串行化冲突的一段（提交 `35b95716`） | 1429–1433 | 两次交付互等 250 次，等不到就照样往下走 | 经 `await_other_side`，等不到就报错 |
+| 同上，两段里记下错误的 `catch` | 686、717、1548、1562 | 后到的错误盖掉先到的 | 留先到的；`async_err_to_string` 收任何 `Error`，并写出 `ComputationFailed` 的消息 |
+| 同上，`retry_state_key` | 844 起 | 测试自己的状态写在 `__axiom_test_retry_audit:`、`__axiom_test_ssi_budget:` 开头的键下 | 同一个计算的 `Application` 子键，名字是原来键的后半段；读写的值与断言没有动 |
+| `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | 629、765 | 事务里的两处预留不给属主 | 给 `ComputationOwner::of_sequence(schema, single_ref_spec)`；结果的断言没有动 |
+| `src/runtime/runtime_test.mbt`，`plan_incremental 4 branches, …` | 1651–1732 | 三处按 `LIKE '__axiom_mock_async:%'` 数行，不分计算 | 只数 `global:post_metric` 的行。这个 schema 里只有它安排异步任务；每次派发里钩子收到的全部调用另由 `events_log` 的整条比较断言，别的计算若安排了任务，那里会失败 |
+| `src/runtime/async_hook_test.mbt`（M6-19） | 60 | 测试名写「fact, storage-tx, BT」 | 写「fact, dispatch, BT」，说的是现在断言的入口 |
+
+**C 类所引的别处的断言。** 各节的「现在的位置」是那一节写明的提交上的行号，后来的步移动过它们，以声明的名字为准。裁定之后又改过的单元只有五个文件里的几处，都已在本文件写明：`src/facade_test.mbt`（M6-08 之外的一块改经 `erase_subject`，与由 schema 算映射）、`src/now_ms_default_insert_paths_test.mbt`（M6-16 加一条断言）、`src/runtime/v21_transactional_audit_test.mbt`（M6-25 补一条断言，改一句注释）、`src/v21_related_record_lock_test.mbt` 与 `src/v21_batch_create_and_facade_test.mbt`（映射访问器的写法）。所引的断言现在在：
+
+| 单元 | 声明 | 说明 |
+|---|---|---|
+| M6-12 的业务事务一组 | `nmd_tx_dispatch_run` | 第 (1) 步写的行号是 799–802；第 (2) 步之后另断言关系，承接 M6-13 |
+| M6-25 | `run_tx_audit_business_tx_suite` | 第 (1) 步写的 762、776、801、809–816 在第 (2) 步补断言之后各后移 6 至 13 行，断言没有动 |
+| M6-10、M6-12、M6-14、M6-15、M6-21、M6-24、M6-26、M6-29、M6-02，C2-01、C2-22、C2-47、C2-54、C2-65，W2-A、W2-C | 见 `evidence/cycle-56/contract-3/cites.tsv` | 每行写明声明与必须还在的断言文字，由上面的命令核对 |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

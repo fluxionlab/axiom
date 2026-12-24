@@ -1,0 +1,29 @@
+# Where a disposition of class C (moved to a dispatch elsewhere, or removed with the write surface) says that something is asserted
+# in another place. That declaration must still be there and contain each text, white space aside.
+# unit	file	function or test	text	...
+C2-01 A1	src/declaration_taboo_fuzz_test.mbt	registered_legal_twin_cells	second.id() != first.id()	second.get("payload") != Some(@axiom.SqlValue::Text("kept"))
+C2-01 A1	src/storage/v21_cross_dialect_decode_and_batch_test.mbt	run_create_batch_storage_contracts	assert_eq(nat_recs[0].id(), nat_recs[1].id())
+C2-22 G1	src/computations/state_machine_contract_test.mbt	verify_q04_c2_s1_state_machine_suite	let _ = amb_ctrl.dispatch( "Decide",	"ambiguous"	assert_true(saw_prop_amb)
+C2-47 G1	src/runtime/external_process_coownership_guard_test.mbt	run_merged_ep_member_rsm_version_guard_case	caught_public = true	assert_true( caught_public,
+C2-54 D5	src/runtime/record_patch_hard_deletion_declared_test.mbt	record patch hard deletion: a computation declared on another property cannot
+C2-54 D5	src/runtime/record_patch_hard_deletion_declared_test.mbt	record patch hard deletion: a computation declared on another relation property cannot
+C2-65 G	src/runtime/state_authorization_wbtest.mbt	state authorization: every method reaches the state of the computation that runs and no other
+W2-A A1	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	run_atomic_baseline_dispatch_suite	assert_eq(cas_results, [true])	read_json_int(bt_ob_entries[0].old_record.unwrap(), "balance"), Some(200L)	read_json_int(bt_ob_entries[0].payload, "balance"), Some(275L)	read_json_str(bt_ob_entries[1].old_record.unwrap(), "note"), Some("bt_step_1")
+W2-A A2	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	run_atomic_baseline_dispatch_suite	"spec:st_atomic_ledger_due:bt_t1") .unwrap().generation_fence, 11L	"spec:st_atomic_blind_due:bt_b1") .unwrap().generation_fence, 12L
+W2-A A3	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	run_atomic_baseline_dispatch_suite	assert_eq( fired_blind.status, @async_computations.ScheduledTriggerStatus::Fired
+W2-A A4	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	run_atomic_baseline_dispatch_suite	assert_eq(cas_results, [true, false])
+W2-A A5	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	run_atomic_baseline_dispatch_suite	assert_eq( rearmed_blind.status, @async_computations.ScheduledTriggerStatus::Pending	assert_eq(rearmed_blind.generation_fence, 13L)
+W2-C	src/pg_retention_and_atomic_test.mbt	run_real_dict_interop_on_driver	assert_eq(cas_results, [true])	assert_eq(increment_results, [@driver.SqlValue::Int(5L)])
+M6-10	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	run_atomic_init_rules_case	assert_eq( action_seen_states.val, ["vip_review", "manual_review", "auto_approved"],	assert_eq( action_seen_vers.val, [0L, 0L, 0L],
+M6-12	src/now_ms_default_insert_paths_test.mbt	nmd_handler_run	"h-batch-1=5000;h-batch-2=5000;h-batch-explicit=42;h-default=5000;h-explicit=42;h-null=NULL"
+M6-12, M6-13	src/now_ms_default_insert_paths_test.mbt	nmd_tx_dispatch_run	"h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL"	"h-link-default=20200;h-link-explicit=42;h-link-null=NULL"
+M6-14	src/now_ms_default_insert_paths_test.mbt	nmd_handler_run	"h-batch-1=5000;h-batch-2=5000;h-batch-explicit=42;h-default=5000;h-explicit=42;h-null=NULL"
+M6-15	src/now_ms_default_insert_paths_test.mbt	nmd_keyed_run	"p-default=12000;p-explicit=42;p-null=NULL"
+M6-15	src/now_ms_default_insert_paths_test.mbt	nmd_tx_computation_run	18100	18700
+M6-21	src/runtime/pg_business_tx_and_post_commit_test.mbt	run_q02_c3_r4_suite	assert_eq( ctrl.get_global_value("total_work_items"), Some(@driver.SqlValue::Int(2L)), )	assert_eq( ctrl.get_global_value("total_work_items"), Some(@driver.SqlValue::Int(4L)), )	assert_eq( ctrl.get_global_value("total_work_items"), Some(@driver.SqlValue::Int(7L)), )	Eq("code", @driver.SqlValue::Text("cont_ok_1")), ) is Some(_)
+M6-24	src/runtime/v21_transactional_audit_test.mbt	run_tx_audit_single_dispatch_suite	assert_eq(captured_calls.val, 1)	assert_eq(acc_c_after_rb.get("balance"), Some(@driver.SqlValue::Int(350L)))
+M6-25	src/runtime/v21_transactional_audit_test.mbt	run_tx_audit_business_tx_suite	assert_eq(bt_audit_calls.val, 1)	assert_eq(x_after.get("balance"), Some(@driver.SqlValue::Int(40L)))	Eq("id", @driver.SqlValue::Text("bt_temp"))
+M6-26	src/runtime/v2_runtime_contracts_test.mbt	ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx	assert_eq(g_res.data.length(), 1)	assert_true(g_res.read_only)
+M6-29	src/v21_managed_worker_and_audit_facade_test.mbt	run_facade_mw_audit_e2e	assert_eq(audit_deltas.length(), 1)
+M6-02	src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	run_bt_direct_hooks_suite	assert_eq( spy.after_commit_op_ids, all_res.dispatch_results.map(fn(r) { r.event_id }), )
+M6-04	src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint
