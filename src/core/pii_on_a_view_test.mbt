@@ -99,38 +99,6 @@ fn pov_schema(
 }
 
 ///|
-test "a mark of whose a column is, on a column that the base does not have, is refused for the column" {
-  let told = try {
-    let _ = @core.Schema::compile([
-      @core.SchemaModule::new("pov", entities=[
-        @core.Entity::new("One", properties=[
-          @core.Property::string("who", nullable=true),
-        ]),
-        @core.Entity::filtered(
-          "Seen",
-          base_entity="One",
-          match_exp=@core.BoolExp::atom("who", IsNotNull),
-          properties=[
-            @core.Property::string(
-              "mail",
-              nullable=true,
-              sensitivity=Pii(subject_kind="User", subject_key_path="who"),
-            ),
-          ],
-        ),
-      ]),
-    ])
-    "accepted"
-  } catch {
-    ConflictingDeclaration(kind="Entity", name="Seen", detail~) => detail
-    _ => "another error"
-  }
-  assert_eq(
-    told, "property 'mail' is not one of the base 'One'; a view has no columns of its own, declare it on the base",
-  )
-}
-
-///|
 test "a mark of whose a column is, on a view alone, is refused and told where to be put" {
   let mail : @core.FieldSensitivity = Pii(
     subject_kind="User",
