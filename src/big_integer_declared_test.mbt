@@ -633,6 +633,155 @@ async test "the unique constraint that a row violates is the one named (PostgreS
 }
 
 ///|
+/// A database whose index was made from the condition as a `Double` holds it: the migration
+/// lists the index, and makes it anew, or leaves everything as it was.
+async fn bid_old_index(
+  db : &@driver.DatabaseDriver,
+  twice~ : Bool,
+  unique~ : Bool = true,
+) -> Unit raise Error {
+  let schema = (more : Array[@core.Property]) => {
+    bid_schema([
+      @core.Entity::new(
+        "Row",
+        properties=[
+          @core.Property::string("k"),
+          @core.Property::int("n"),
+          ..more,
+        ],
+        indexes=[
+          @core.IndexSpec::new(
+            "one_big",
+            ["k"],
+            unique~,
+            where_clause=Some(
+              @core.BoolExp::atom(
+                "n",
+                @core.MatchOp::eq(bid_json(9007199254740993L)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  }
+  let engine = @migration.MigrationEngine::new()
+  let before = @axiom.new_managed_controller(schema([]), db).controller
+  let _ = engine.setup(
+    before,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  // Nothing is to be changed in what was just made.
+  assert_eq(engine.generate_migration_diff(before).changes.length(), 0)
+  let index = before
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
+    .managed_indexes()[0]
+  let quoted = (name : String) => db.dialect().quote_identifier(name)
+  let kind = if unique { "UNIQUE INDEX" } else { "INDEX" }
+  let _ = db.execute("DROP INDEX \{quoted(index.physical_name)}", [])
+  let _ = db.execute(
+    "CREATE \{kind} \{quoted(index.physical_name)} ON \{quoted(index.table_name)} (\"k\") WHERE \"n\" = 9007199254740992",
+    [],
+  )
+  let add = async fn(
+    controller : @runtime.Controller,
+    k : String,
+    n : Int64,
+  ) raise Error {
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Row", { "k": Text(k), "n": Int(n) })
+  }
+  add(before, "a", 9007199254740993L)
+  if twice {
+    add(before, "a", 9007199254740993L)
+  }
+  let listed = (diff : @migration.MigrationDiff) => {
+    diff.changes
+    .filter(change => {
+      change is Storage(change_type=Changed, data_context=[.. "index:", ..], ..)
+    })
+    .length()
+  }
+  // The same declaration, or one with something else to do in batches of its own.
+  let added = if twice {
+    [@core.Property::int("more", nullable=true, default_value=bid_default(5))]
+  } else {
+    []
+  }
+  let after = @axiom.new_managed_controller(schema(added), db).controller
+  let diff = engine.generate_migration_diff(after)
+  assert_eq(listed(diff), 1)
+  let migrated = try {
+    let _ = engine.migrate(
+      after,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(@migration.approve_migration_diff(diff, [])),
+        batch_size=Some(1),
+      ),
+    )
+    true
+  } catch {
+    error if twice => {
+      assert_true(error is @migration.MigrationError::Driver(_))
+      false
+    }
+    error => raise error
+  }
+  assert_eq(migrated, !twice)
+  if twice {
+    // Two rows that the condition writes: the index cannot be made. The old one is there, and
+    // no row got what the migration was to give it.
+    assert_eq(listed(engine.generate_migration_diff(after)), 1)
+    let given = db.query(
+      "SELECT 1 AS one FROM \{quoted(index.table_name)} WHERE \"more\" IS NOT NULL",
+      [],
+    )
+    assert_eq(given.length(), 0)
+    return
+  }
+  assert_eq(engine.generate_migration_diff(after).changes.length(), 0)
+  add(after, "b", 9007199254740992L)
+  add(after, "b", 9007199254740992L)
+  let refused = try {
+    add(after, "a", 9007199254740993L)
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(refused, unique)
+}
+
+///|
+async test "a migration makes an index anew whose condition is another one (SQLite)" {
+  bid_on_sqlite(db => bid_old_index(db, twice=false))
+  bid_on_sqlite(db => bid_old_index(db, twice=false, unique=false))
+}
+
+///|
+async test "a migration makes an index anew whose condition is another one (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_old_index", async fn(db) {
+    bid_old_index(db, twice=false)
+  })
+  @driver.with_isolated_pg_db("bid_old_plain_index", async fn(db) {
+    bid_old_index(db, twice=false, unique=false)
+  })
+}
+
+///|
+async test "rows that the condition of an index refuses stop the migration (SQLite)" {
+  bid_on_sqlite(db => bid_old_index(db, twice=true))
+}
+
+///|
+async test "rows that the condition of an index refuses stop the migration (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_two_rows", async fn(db) {
+    bid_old_index(db, twice=true)
+  })
+}
+
+///|
 /// Checks of a column `n`, and which values pass.
 fn bid_checks() -> Array[(String, @core.ScalarExpr, (Int64) -> Bool)] raise Error {
   let n = @core.ScalarExpr::col("n")
