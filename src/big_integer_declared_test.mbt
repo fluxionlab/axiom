@@ -938,7 +938,7 @@ async fn bid_locked_row(db : &@driver.DatabaseDriver) -> Unit raise Error {
     ),
   ])
   let ctrl = @runtime.Controller::new(schema, db)
-  ctrl.register_action("ask", (_, _) => ())
+  ctrl.register_action("Ask", (_, _) => ())
   let locked : Array[String] = []
   ctrl.register_condition("seen", ctx => {
     locked.append(ctx.snapshot().get_all("Row").map(row => row.id().unwrap()))
@@ -967,4 +967,81 @@ async test "the row that an integer of the payload names is the one locked (SQLi
 ///|
 async test "the row that an integer of the payload names is the one locked (PostgreSQL)" {
   @driver.with_isolated_pg_db("bid_locked", async fn(db) { bid_locked_row(db) })
+}
+
+///|
+/// The key of a request, and the subject to erase after it, are integers in the JSON of the
+/// payload.
+async fn bid_request_and_subject(
+  db : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let schema = bid_schema(
+    [
+      @core.Entity::new("Row", properties=[
+        @core.Property::string("subject"),
+        @core.Property::string(
+          "note",
+          nullable=true,
+          sensitivity=Pii(subject_kind="Owner", subject_key_path="subject"),
+        ),
+      ]),
+    ],
+    interactions=[
+      @core.Interaction::public(
+        name="Ask",
+        action=@core.Action::new("ask"),
+        payload=Some(
+          @core.Payload::new([@core.PayloadItem::new("doc", Scalar(Json))]),
+        ),
+        idempotency=Some(@core.IdempotencySpec::new("payload.doc.id")),
+        auto_erase_subject=Some(
+          @core.AutoEraseSubjectSpec::new(
+            subject_kind="Owner",
+            subject_id_path="payload.doc.id",
+          ),
+        ),
+      ),
+    ],
+  )
+  let ctrl = @runtime.Controller::new(schema, db)
+  let mut done = 0
+  ctrl.register_action("Ask", (_, _) => done += 1)
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let ids = bid_rows().map(r => r.to_string())
+  for id in ids {
+    let _ = writer.create_fact("Row", {
+      "id": Text(id),
+      "subject": Text(id),
+      "note": Text("n"),
+    })
+  }
+  for i, id in ids {
+    let _ = ctrl.dispatch(
+      "Ask",
+      @runtime.InteractionContext::new(payload={ "doc": Text("{\"id\":\{id}}") }),
+    )
+    assert_eq((id, done), (id, i + 1))
+    let left = ctrl
+      .storage(@kernel.Cap::mint())
+      .find(db, "Row")
+      .filter(row => row.get("note") is Some(Text("n")))
+      .map(row => row.id().unwrap())
+    let expected = ids[i + 1:].to_owned()
+    left.sort()
+    expected.sort()
+    assert_eq(left, expected)
+  }
+}
+
+///|
+async test "requests and subjects that integers of the payload name are told apart (SQLite)" {
+  bid_on_sqlite(bid_request_and_subject)
+}
+
+///|
+async test "requests and subjects that integers of the payload name are told apart (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_request", async fn(db) {
+    bid_request_and_subject(db)
+  })
 }
