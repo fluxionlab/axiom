@@ -505,9 +505,8 @@ let _ = ctrl.dispatch("createItem", ctx)
 | 原来 | 现在 |
 |---|---|
 | `Controller::register_computation(handle)`、`ComputationRegistry::register_handle(handle)` | 在 schema 里声明 `Custom` 计算，用 `ComputationCallbacks::register_custom_handlers` 登记回调，或用 `Controller::register_custom_computation_factory(名字, 工厂)`（要读绑定的用 `register_custom_computation_binding_factory`）登记工厂；名字是 `CustomComputationSpec` 的 `name` |
-| 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation` 或 `ComputationRegistry::register_declared_handle`，schema 在同一目标上要有带 `async_config` 的声明 |
+| 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
-
 | `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-100）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
 | 往登记表里登记自定义计算的工厂（`register_custom_factory`、`register_custom_binding_factory`），再交给控制器 | 先建控制器，再调它的 `register_custom_computation_factory`、`register_custom_computation_binding_factory` |
 | `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |

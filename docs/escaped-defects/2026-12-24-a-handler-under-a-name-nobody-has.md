@@ -44,13 +44,14 @@ fix-commit: 455ecc66
   | 副作用 | covered | covered |
   | 另加的副作用（记录名、重名） | covered | 不适用 |
   | 计算工厂（算子、`Custom` 的名字） | covered | covered |
-  | 计算的回调 | 缺了不报错的两种 covered；其余不拒绝，一份回调可以给几个 schema 用，拼错时由右边一列报出 | covered |
+  | 计算的回调 | 缺了不报错的（字典的增量函数，连同与它一起登记的计划；事件变换的目标行函数）covered；其余不拒绝，一份回调可以给几个 schema 用，拼错时由右边一列报出 | covered |
   | 投递处理器、`ignore_topic` | covered | 原来就拒绝（`require_topic_closure`） |
   | 外部过程处理器 | 原来就拒绝，现在附相近的名字 | 原来就拒绝 |
   | 异步计算的定义 | 原来就拒绝 | 原来就拒绝（`KeeperMissing`） |
   | 事务审计回调、`RuntimeHook`、`setup` 与擦除的钩子 | 不按名字，不适用 | 不适用 |
 
 - 查出而不在这里修：`custom_property_types` 在控制器上没有编解码的登记入口；声明 `TelemetryStream` 而控制器没有遥测出口时，事件不发也不报。
+- 后续提交：`beac97d1` 控制器自建登记表；`0df1ec9d` 迁移只查计算的那些（`455ecc66` 上还要求条件与副作用，`src/facade_test.mbt` 的第一个测试在那里失败）；12c40915 没有用到的回调也在建表之前拒绝，原来到建表之后才报（测试先断言没有表，得到 8 张）。
 - red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `455ecc66` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
 - 改写的现有测试：约 40 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
 - 最小 schema 复现（下游报告时必填）：`src/handler_names_test.mbt` 的 `hn_schema`。
