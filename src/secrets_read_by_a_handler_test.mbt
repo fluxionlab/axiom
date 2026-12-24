@@ -644,3 +644,84 @@ async test "what a computation reads, and what is read as its tasks are deleted,
     }
   })
 }
+
+///|
+/// The descriptor is given to the function, which has read no row: the row is one that the dispatch
+/// has written.
+async test "the content of a row that the dispatch has written itself is not told" {
+  css_on_both("srh_written", async fn(db) {
+    let elsewhere = @core.StorageMode::ExternalBlobRef(max_inline_bytes=8)
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "srw",
+        entities=[
+          @core.Entity::new("Vault", properties=[
+            @core.Property::string(
+              "paper",
+              nullable=true,
+              sensitivity=Secret,
+              storage_mode=elsewhere,
+            ),
+            @core.Property::string(
+              "memo",
+              nullable=true,
+              storage_mode=elsewhere,
+            ),
+          ]),
+        ],
+        interactions=[
+          @core.Interaction::new(
+            name="Put",
+            visibility=Public,
+            action=@core.Action::new("Put"),
+          ),
+        ],
+      ),
+    ])
+    let managed = @axiom.new_managed_controller(
+      schema,
+      db,
+      blob_store=Some(@storage.InMemoryBlobStore::new()),
+    )
+    let ctrl = managed.controller
+    let place = Ref("")
+    ctrl.register_action("Put", async fn(ctx, _given) {
+      let vault = ctx.create_fact(
+        "Vault",
+        Map([
+          ("paper", css_text("a paper, PAPER-5151")),
+          ("memo", css_text("a memo of no secret")),
+        ]),
+      )
+      if place.val == "action" {
+        let content : SrhContent = { read: d => ctx.read_external_blob(d), }
+        let paper = content.text(Some(vault), "paper")
+        fail("\{paper} \{content.text(Some(vault), "memo")}")
+      }
+    })
+    ctrl.register_after_dispatch("Put", async fn(ctx) {
+      if place.val == "after_dispatch" {
+        let content : SrhContent = { read: d => ctx.read_external_blob(d), }
+        let vault = ctx.mutations
+          .iter()
+          .find_first(event => event.record_name == "Vault")
+        let paper = content.text(vault.unwrap().record, "paper")
+        assert_eq(paper, "a paper, PAPER-5151")
+        fail("\{paper} \{content.text(vault.unwrap().record, "memo")}")
+      }
+      Map([])
+    })
+    managed.setup()
+    for at in ["action", "after_dispatch"] {
+      place.val = at
+      let told = try {
+        ignore(ctrl.dispatch("Put", @runtime.InteractionContext::new()))
+        "none"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      assert_true(!srh_tells(told))
+      assert_true(told.contains("[REDACTED] a memo of no secret"))
+    }
+  })
+}

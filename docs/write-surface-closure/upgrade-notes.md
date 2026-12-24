@@ -825,7 +825,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **处理函数经上下文读到的机密，写进错误时都会去掉**（OOS-154）。以前条件、策略、动作与业务事务用 `find_records`、`find_one`、`find_relations`、`find_page` 读到的行才算数；`after_dispatch`、审计回调、提交后处理函数与副作用读到的一概不算，错误里、触发器的失败里与 `post_commit_phase.failures` 里都是明文。现在这几处都算，`aggregate` 的分组、最大、最小、合计与平均也算，按机密列排序的分页游标也算。只影响错误的文字：读到的行、交回的上下文与存下的内容都没有变。
 
-**处理函数里读大对象，改用上下文的 `read_external_blob(descriptor)`**，不要用 `Controller::read_external_blob`。条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算与 `on_tasks_deleted` 的上下文都有，参数与报的错相同。描述符来自机密列的，内容写进错误时会去掉；经 `Controller` 读的认不出来，会原样带出。**超过 65536 字节的只认整段**：把其中一项或一段写进错误的，去不掉，不要这样写。
+**处理函数里读大对象，改用上下文的 `read_external_blob(descriptor)`**，不要用 `Controller::read_external_blob`。条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算与 `on_tasks_deleted` 的上下文都有，参数与报的错相同。描述符来自机密列的，内容写进错误时会去掉；经 `Controller` 读的认不出来，会原样带出。**超过 65536 字节的只认整段的文字**：把其中一项或一段写进错误的，或内容是二进制的，去不掉，不要这样写。读出的内容留在内存里，到派发或整个业务事务结束。
 
 `cleanup_async_tasks` 的 `on_tasks_deleted` 里读行，用上下文新加的 `find_one`、`find_records`、`find_relations`；仍用 `ctx.tx` 或 `ctx.storage` 读到的机密，写进错误会带出。`AsyncCleanupHookContext` 有了私有字段，不能再用字面量自己造一个（例如在测试里直接调用回调），改经 `cleanup_async_tasks` 调用。
 
@@ -1139,7 +1139,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 机密值在下面几处仍会原样出现：处理函数不经它收到的上下文、直接用 `Controller` 的读方法（`read_external_blob` 也是）读到，又写进错误的（经上下文读到的都会去掉，见第 6.3 节）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到的，`on_tasks_deleted` 用 `ctx.tx`、`ctx.storage` 读到的，又写进错误的；机密的大对象超过 65536 字节，只把其中一段写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：处理函数不经它收到的上下文、直接用 `Controller` 的读方法（`read_external_blob` 也是）读到，又写进错误的（经上下文读到的都会去掉，见第 6.3 节）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到的，`on_tasks_deleted` 用 `ctx.tx`、`ctx.storage` 读到的，又写进错误的；机密的大对象超过 65536 字节，只把其中一段写进错误的，或内容是二进制的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
 - 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

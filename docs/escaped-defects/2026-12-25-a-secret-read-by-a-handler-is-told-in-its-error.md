@@ -42,10 +42,10 @@ fix-commit: 2c09de22
 一列同时是机密与 `ExternalBlobRef`，列里只有描述符，内容在别处。处理函数只能用 `Controller::read_external_blob` 读，它不属于哪次派发，读出的内容写进错误就原样带出，而同一行的小机密去掉了。
 
 - 每个上下文加同名的方法 `read_external_blob(descriptor)`：条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算，与 `on_tasks_deleted` 的上下文。`Controller` 上的留着，给处理函数以外的代码用。
-- 是不是机密看描述符：它的地址在已知的机密列里，内容就算机密。这在说出错误时才判断，因为行可能后登记，例如 `after_dispatch` 从 `ctx.mutations` 拿到描述符。普通列的内容照样写在错误里。
+- 是不是机密看描述符：它的地址在已知的机密列里，内容就算机密。这在说出错误时才判断，因为拿到描述符不一定要先读那一行：`after_dispatch` 可以从 `ctx.mutations` 里拿，动作可以从自己写入后交回的行里拿。普通列的内容照样写在错误里。
 - `on_tasks_deleted` 的上下文另加 `find_one`、`find_records`、`find_relations`，经它们与 `read_external_blob` 读到的，从它的错误里去掉。`AsyncCleanupHookContext` 因此有了私有字段，应用不能再自己造这个值。
-- **上限 65536 字节。** 不超过的与小机密一样，各种写法都认：原文、JSON 里的每一项、字节的十六进制等。超过的只认整段原文（与它在 JSON、`Debug` 里的写法）；只写出其中一项或一段的，认不出来，会带出。不超过的只写出一段的，也与小机密一样认不出。
-- 上限的由来，在 release 下量的，js 比 native 慢，下面是 js：认全部写法，1 MB 的字节要 270 ms，10 MB 要 4 秒；1 MB、十万项的 JSON，错误里每一段文字要 350 ms。只认整段，1 MB 17 ms，10 MB 0.4 秒。只在说出错误时才算，每次派发一遍；没有出错的不花时间，只多留住读出的内容到派发结束。内容与错误几乎全是同一个字符的，仍是长度的平方：各约 100 KB 与 200 KB 时 js 要 18 秒，没有处理。
+- **上限 65536 字节。** 不超过的与小机密一样，各种写法都认：原文、JSON 里的每一项、字节的十六进制等。超过的只认整段原文（与它在 JSON、`Debug` 里的写法）；只写出其中一项或一段的，认不出来，会带出；超过而又不是 UTF-8 文字的，什么写法都认不出。不超过的只写出一段的，也与小机密一样认不出。
+- 上限的由来，在 release 下量的，js 比 native 慢，下面是 js：认全部写法，1 MB 的字节要 270 ms，10 MB 要 4 秒；1 MB、十万项的 JSON，错误里每一段文字要 350 ms。只认整段，1 MB 17 ms，10 MB 0.4 秒。只在说出错误时才算；没有出错的不花时间，但经上下文读出的内容，不论机密与否，都留在内存里到派发或整个业务事务结束。内容与错误几乎全是同一个字符的，仍是长度的平方：各约 100 KB 与 200 KB 时 js 要 18 秒，没有处理。
 
 ## 修复
 
@@ -54,7 +54,7 @@ fix-commit: 2c09de22
 - 游标里是排序的各列的值，按机密列排的那几项登记。判断一条路径是不是通到机密列，与 `Get` 拒绝按机密列排序用同一个函数 `names_secret`。
 - 登记的值只用来清洗错误的文字。读到的行、`after_dispatch` 交回的内容与存下的派发结果都没有变。
 
-**测试**：`src/secrets_read_by_a_handler_test.mbt`，三条，每条都写成在 SQLite 与 PostgreSQL 上跑：上表十七格各用十一种读法，后两种是大对象的文字与字节；再各用四种错误（内核的、驱动的、`AsyncError` 包着的、`ExternalBlobReadError::Store`）。每一格都核对过那次读确实读到了机密。第三条是计算与 `on_tasks_deleted`，也核对普通列的内容仍在错误里。`src/internal/secret_values/content_elsewhere_test.mbt` 两条：描述符先后登记都认，与上限两侧。
+**测试**：`src/secrets_read_by_a_handler_test.mbt`，四条，每条都写成在 SQLite 与 PostgreSQL 上跑：上表十七格各用十一种读法，后两种是大对象的文字与字节；再各用四种错误（内核的、驱动的、`AsyncError` 包着的、`ExternalBlobReadError::Store`）。每一格都核对过那次读确实读到了机密。第三条是计算与 `on_tasks_deleted`，也核对普通列的内容仍在错误里。第四条的描述符不是读来的，是派发自己写的那一行的，动作与 `after_dispatch` 各一次。`src/internal/secret_values/content_elsewhere_test.mbt` 三条：描述符先后登记都认，上限两侧，超过上限的二进制内容。
 
 **red-first 证明**
 
@@ -68,6 +68,8 @@ fix-commit: 2c09de22
 大对象的方法在 `2127f4f7` 加上，以前没有，没有修复前可跑，用变体代替（js，只跑 SQLite）：去掉登记，十七格都带出大对象的文字与字节，第三条也红；去掉 `on_tasks_deleted` 的清洗，第三条红。
 
 **类别普查**：`RecordReader` 的实现有八个。上表七个；第八个是 `Controller` 自己，它的读方法不属于哪次派发，见下。计算的上下文以前就登记了行与聚合，这次补上游标。
+
+**新的公开成员**：`read_external_blob` 在八个上下文上（条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算）；`AsyncCleanupHookContext` 上的 `find_one`、`find_records`、`find_relations`、`read_external_blob`；包之间用的 `@runtime.HandlerReads`，它的 `within` 与 `redact` 要 `Cap`，应用造不出来，也不在 `src/facade.mbt` 里。
 
 **没有做的**
 

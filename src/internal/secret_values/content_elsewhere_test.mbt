@@ -45,3 +45,16 @@ test "of a long content kept elsewhere the whole is looked for and not what is i
     "it is \"[REDACTED]\"",
   )
 }
+
+///|
+test "a long content kept elsewhere that is no text is not looked for" {
+  let told = (length : Int32) => {
+    let content = Bytes::make(length, b'\xff')
+    let known = @secret_values.SecretValues::new()
+    known.add(Text("blob:1"))
+    known.add_kept_elsewhere(["blob:1"], content)
+    known.redact("it is " + "ff".repeat(length))
+  }
+  assert_eq(told(100), "it is [REDACTED]")
+  assert_eq(told(70000).length(), 140006)
+}
