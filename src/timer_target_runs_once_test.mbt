@@ -1061,13 +1061,13 @@ async test "idempotency key: a target with one runs at the time it was put off t
     assert_true(drain(2500L) is [Fired(..)])
     assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (2, 2, 1))
     assert_eq(app.trigger().0, "fired")
-    let _ = app.ctrl
-      .test_writer(@test_support.TestCap::mint())
-      .update_fact(
-        "Job",
-        Eq("id", css_text("j1")),
-        Map([("due_at", css_int(3000L)), ("fence", css_int(2L))]),
-      )
+    let writer = app.ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = writer.update_fact(
+      "Job",
+      Eq("id", css_text("j1")),
+      Map([("due_at", css_int(3000L))]),
+    )
+    let _ = writer.create_fact("Move", Map([("job", css_text("j1"))]))
     assert_true(drain(3500L) is [Fired(..)])
     assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (3, 3, 2))
     assert_eq(drain(4000L).length(), 0)
