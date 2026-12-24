@@ -148,8 +148,9 @@ fn srp_payloads() -> Array[(String, String, String)] {
 priv struct SrpApp {
   ctrl : @runtime.Controller
   sink : @runtime.InMemoryTelemetrySink
-  /// What the action, or the handler after the commit, fails with the payload of.
+  /// Which of `action`, `audit` and `handler` fails, with the text of the payload the action has.
   mut failing : String
+  mut said : String
   /// The payloads that were handed on, by who was given it.
   handed : Array[(String, String)]
 }
@@ -172,25 +173,31 @@ async fn SrpApp::new(db : &@driver.DatabaseDriver) -> SrpApp {
       telemetry_sink=Some(sink),
     ).controller
   ctrl.setup()
-  let app = { ctrl, sink, failing: "", handed: [], }
+  let app = { ctrl, sink, failing: "", said: "", handed: [], }
+  let fail_in = (place : String) => {
+    if app.failing == place {
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction=place,
+        message=app.said,
+      )
+    }
+  }
   for name in ["Send", "Tell"] {
     ctrl.register_action(name, (_writer, ctx) => {
-      if app.failing == "action" {
-        raise @runtime.RuntimeError::ActionFailed(
-          interaction=name,
-          message=srp_text(ctx),
-        )
-      }
+      app.said = srp_text(ctx)
+      fail_in("action")
     })
     ctrl.register_post_commit(name, ctx => {
       app.handed.push(
         ("handler after the commit", srp_text(ctx.interaction_ctx)),
       )
+      fail_in("handler")
       None
     })
   }
   ctrl.register_transactional_audit_callback(ctx => {
     app.handed.push(("audit", srp_text(ctx.interaction_ctx)))
+    fail_in("audit")
   })
   app
 }
@@ -222,9 +229,9 @@ fn SrpApp::ways(
         ctrl.run_in_business_transaction(
           @runtime.BusinessTransactionOptions::new(name="srp"),
           async fn(scope) {
-            scope.dispatch(name, ctx, internal_credential=credential)
+            ignore(scope.dispatch(name, ctx, internal_credential=credential))
           },
-        ).value
+        ).dispatch_results[0]
       },
     ),
     ("event source", ctx => ctrl.dispatch_event_source(name, ctx)),
@@ -290,31 +297,42 @@ async test "the secrets in a record of a payload are neither stored nor told" {
 }
 
 ///|
+/// The error of a handler after the commit is among the failures of the dispatch.
 async test "an error is without the secrets in a record of the payload" {
   let actual = rcl_on_both("srp_error", async fn(db) {
     let app = SrpApp::new(db)
-    app.failing = "action"
     let wrong : Array[String] = []
     for sent in srp_payloads() {
       let (shape, item, text) = sent
+      let ctx = @runtime.InteractionContext::new(
+        payload=Map([(item, rcl_text(text))]),
+      )
       for way in app.ways("Send") {
         let (name, dispatch) = way
+        // An event source has no action of its own, and none of the callbacks of the audit.
         if name == "event source" {
           continue
         }
-        let told = try
-          dispatch(
-            @runtime.InteractionContext::new(
-              payload=Map([(item, rcl_text(text))]),
-            ),
-          )
-        catch {
-          err => srp_told(@debug.to_string(err))
-        } noraise {
-          _ => "no error"
-        }
-        if !told.is_empty() {
-          wrong.push("\{shape}, \{name}: \{told}")
+        for place in ["action", "audit", "handler"] {
+          app.failing = place
+          let told = try dispatch(ctx) catch {
+            err => (true, srp_told(@debug.to_string(err)))
+          } noraise {
+            result => {
+              let failures = result.post_commit_phase.failures
+              (
+                false,
+                if failures.length() == 1 {
+                  srp_told(@debug.to_string(failures))
+                } else {
+                  "\{failures.length()} failures"
+                },
+              )
+            }
+          }
+          if told != (place != "handler", "") {
+            wrong.push("\{shape}, \{name}, \{place}: \{told.0} \{told.1}")
+          }
         }
       }
     }
