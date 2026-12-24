@@ -10,7 +10,7 @@ status: closed
 fix-commit: b5fc3da9
 ```
 
-本条关闭写面关闭任务账本（`docs/write-surface-closure/write-surface-closure-review.md`）的 OOS-20、OOS-38、OOS-55、OOS-59，以及 OOS-41 里提交之后的部分。载荷的只读类型在 `badb1ce2`，其余在 `fix-commit`。`2026-12-23-values-handed-over-stay-the-applications.md` 是同一机制先前的一条：那里修的是计算与动作交进来的值、交给钩子的事务内事件；这里是请求本身与提交之后交出去的值。
+本条关闭写面关闭任务账本（`docs/write-surface-closure/write-surface-closure-review.md`）的 OOS-20、OOS-38、OOS-55、OOS-59，以及 OOS-41 里提交之后的部分。载荷的只读类型在 `badb1ce2`，`Receiver` 在 `9d473f79`，其余在 `fix-commit`。`2026-12-23-values-handed-over-stay-the-applications.md` 是同一机制先前的一条：那里修的是计算与动作交进来的值、交给钩子的事务内事件；这里是请求本身与提交之后交出去的值。
 
 ## Escaped defect
 
@@ -40,14 +40,18 @@ fix-commit: b5fc3da9
   | 条件、策略、动作、`after_dispatch`、审计、提交后处理函数 | 载荷与 `metadata` | covered：只读类型 `InteractionFields`，没有写的方法，取副本进来，`to_map` 每次另给一份 |
   | `after_dispatch`、`before_commit`、擦除钩子 | 事件、擦除之前的行 | covered：各一份。带机密列，因为在事务之内；按列给机密是账本 OOS-40、OOS-44、OOS-61 的事 |
   | 审计回调 | 增量、交互名、事件号 | covered：各一份 |
-  | `after_commit`（派发、业务事务、保留期、擦除、异步交付、任务清理、外部过程、计时器、`recompute_time_dependent`） | 提交后的事件 | covered：全部经 `Controller::tell_committed` 一处，各一份，不带机密列 |
+  | `after_commit`（派发、业务事务、保留期、擦除、异步交付、任务清理、外部过程、计时器、`recompute_time_dependent`） | 提交后的事件 | covered：全部经 `Receiver::tell`，各一份，不带机密列 |
   | 提交后处理函数、副作用 | 事件与 `after_dispatch_context` | covered：各一份 |
   | 调用者 | `DispatchResult`、业务事务里 `dispatch` 的返回值 | covered：自己的一份 |
   | 计时器引擎 | 动作要的改期 | covered：由内核自己传递，不经过应用拿得到的值 |
   | `on_tasks_deleted` | 删掉的任务 | covered：删除数在交出之前数好 |
   | 动作把机密值写进不是机密的列之后，`after_commit` 与结果里的明文 | | 不在本条：账本 OOS-41 余下的一半，与按列给机密一起做 |
 
-- 守住它的是编译器：提交后的事件在 `src/internal/kept_events` 的 `KeptEvents` 里，不取出就交给钩子，编译不过；取出只有一个办法，要给出「怎样去掉机密列」，得到的是新的一份。编译器管不到的一点是还没有放进去的数组，所以调用钩子只有一处，`src/runtime/after_commit_test.mbt` 核对源码里确实只有一处。
+- 守住它的是编译器：
+  - 提交后的事件在 `src/internal/kept_events` 的 `KeptEvents` 里。`after_commit`、提交后处理函数与副作用处理函数登记时就交给同一个包的 `Receiver` 保管，`runtime` 之后拿不到原来的函数。
+  - `Receiver` 只能经 `tell`、`tell_one` 调用，它们只收包着的事件，由它们为每个函数另取一份、按给定的办法去掉机密列。把没有包的数组交给它、直接调用它、取出里面的函数，在 `runtime` 里都编译不过（逐一试过）。
+  - `KeptEvents::for_application` 只剩一个用处：造给调用者的结果。
+  - 登记进来的钩子拆成各个方法（`RegisteredHook`），`runtime` 只在登记的那一刻经手 `&RuntimeHook`。保管的函数只引用钩子自己，不引用 `Controller`，不成环。
 - red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src be7895e3 'given: *'` → 两个目标都是 `Total tests: 14, passed: 0, failed: 14.`、`ESCAPE-PROOF: red [test-failure]`，失败内容即上面的证据。其中七条属于另外两条台账：`2026-12-24-an-error-after-the-commit-is-told-as-if-nothing-was-committed.md` 与 `2026-12-24-a-list-changed-during-the-call-changes-what-the-call-does.md`。修复之后全部通过。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。最小 schema 在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。
