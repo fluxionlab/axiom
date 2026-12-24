@@ -91,7 +91,6 @@ async fn ath_cell(
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
               name="parts",
-              attribute_query=["how"],
               async_config=Some(config),
             ),
           ),

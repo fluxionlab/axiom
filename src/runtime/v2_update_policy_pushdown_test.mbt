@@ -686,16 +686,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     @core.ScalarType::Int,
     computation=Some(
       @core.ComputationSpec::Custom(
-        @core.CustomComputationSpec::new(name="async_price_placeholder", data_deps=[
-          @core.DataDepSpec::new(
-            "proditem",
-            RecordDep(
-              record_name="ProdItem",
-              attribute_query=["price"],
-              match_exp=None,
-            ),
-          ),
-        ]),
+        @core.CustomComputationSpec::new(name="async_price_placeholder"),
       ),
     ),
   )

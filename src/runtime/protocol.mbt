@@ -1681,12 +1681,6 @@ pub(open) trait ComputationHandle {
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
-  /// Of which interactions a new row of this event entity has the computation run: `None` for
-  /// all of them. That a new row has its own column computed does not count. A handle that is
-  /// woken by more than its declaration says is refused
-  /// (`RuntimeError::UndeclaredComputationSource`). By default, the names of
-  /// `event_interaction_names` for the default event entity, and all for another.
-  fn interactions_heard(Self, String) -> ReadOnlyArray[String]? = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
   /// The work this computation is known, before it runs, to leave to a hook of the controller.
   /// `Controller::setup` raises `KeeperMissing` when no hook keeps it. `None` promises nothing:
@@ -1728,16 +1722,6 @@ pub(open) trait ComputationHandle {
 ///|
 impl ComputationHandle with fn event_interaction_names(_self) {
   []
-}
-
-///|
-impl ComputationHandle with fn interactions_heard(self, event_entity) {
-  let names = self.event_interaction_names()
-  if event_entity == @core.interaction_event_entity_name && !names.is_empty() {
-    Some(ReadOnlyArray::from_array(names))
-  } else {
-    None
-  }
 }
 
 ///|
@@ -2110,14 +2094,6 @@ impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
 ///|
 impl ComputationHandle for PinnedHandle with fn event_interaction_names(self) {
   self.inner.event_interaction_names()
-}
-
-///|
-impl ComputationHandle for PinnedHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  self.inner.interactions_heard(event_entity)
 }
 
 ///|

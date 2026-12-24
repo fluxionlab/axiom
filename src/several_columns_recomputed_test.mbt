@@ -223,8 +223,6 @@ async fn scr_async(
     target,
     @core.CustomComputationSpec::new(
       name="made",
-      attribute_query=["text"],
-      data_deps=[scr_dep_on_src()],
       async_config=Some(@core.AsyncConfig::new()),
     ),
   )
@@ -332,7 +330,6 @@ async test "one column is one value, listed or not: given by a task, and as the 
         target,
         @core.CustomComputationSpec::new(
           name="made",
-          attribute_query=["text"],
           async_config=Some(@core.AsyncConfig::new()),
         ),
       )

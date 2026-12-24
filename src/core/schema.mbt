@@ -37,13 +37,6 @@ pub struct Schema {
   priv event_folded_entity_set : Map[String, Bool]
   priv event_folded_relation_set : Map[String, Bool]
   priv non_wildcard_interaction_subscribers : Map[String, Array[String]]
-  priv shapes : RecordShapes
-}
-
-///|
-/// The records of this schema as the paths of its declarations see them.
-pub fn Schema::shapes(self : Schema) -> RecordShapes {
-  self.shapes
 }
 
 ///|

@@ -28,8 +28,6 @@ pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
 
 pub fn declared_data_dep_sources(ComputationTarget, @core.ComputationSpec, @storage.EntityToTableMap?) -> Array[String]?
 
-pub fn declared_interactions_heard(ComputationTarget, @core.ComputationSpec, @storage.EntityToTableMap?, String) -> ReadOnlyArray[String]?
-
 pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
@@ -93,7 +91,6 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
-  UndeclaredComputationSource(computation~ : String, source~ : String, remedy~ : String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
@@ -961,7 +958,6 @@ pub(open) trait ComputationHandle {
   fn data_dep_sources(Self) -> Array[String]
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
-  fn interactions_heard(Self, String) -> ReadOnlyArray[String]? = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
   fn needs_keeper(Self) -> KeptWork? = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan

@@ -27,16 +27,6 @@ fn binding_owner_record(target : BindingTarget) -> String? {
 }
 
 ///|
-/// The record whose rows a computation is run for, one by one. What makes rows of its own is not
-/// run for any.
-fn host_of(target : BindingTarget) -> String? {
-  match target {
-    Property(record~, ..) | Properties(record~, ..) => Some(record)
-    Global(_) | Entity(_) | Relation(_) => None
-  }
-}
-
-///|
 fn binding_owner_label(b : ComputationBinding) -> String {
   match b.module_name {
     Some(m) => "binding(\{m}):\{b.id}"
@@ -2918,26 +2908,33 @@ fn add_join_key_deps(
 }
 
 ///|
-/// What the graph has for declared data dependencies. One on whole rows of the record that is
-/// computed for is not one on its columns, among which are the computed ones.
 fn add_data_dep_list(
-  host : String?,
+  owner_record : String?,
   data_deps : ArrayView[DataDepSpec],
-  shapes : RecordShapes,
+  idx : SchemaIndex,
   deps : Array[DepRef],
 ) -> Unit {
-  for source in shapes.sources_of_data_deps(host, data_deps, []) {
-    match source {
-      Rows(record~, any_column~, ..) => {
-        deps.push(DepRef::RecordExistence(record))
-        if any_column && !(host is Some(host) && host == record) {
-          deps.push(DepRef::RecordAnyField(record))
+  for d in data_deps {
+    match d.dep {
+      RecordDep(record_name~, attribute_query~, match_exp~) => {
+        deps.push(DepRef::RecordExistence(record_name))
+        add_match_exp_deps(record_name, match_exp, idx, deps)
+        if attribute_query.length() > 0 {
+          add_attr_query_deps(record_name, attribute_query, idx, deps)
+        } else if match_exp is None {
+          match owner_record {
+            Some(hr) if hr == record_name => ()
+            _ => deps.push(DepRef::RecordAnyField(record_name))
+          }
         }
       }
-      Passed(record~) => deps.push(DepRef::RecordExistence(record))
-      Column(record~, column~) => deps.push(DepRef::RecordField(record, column))
-      Dictionary(name~) => deps.push(DepRef::Dictionary(name))
-      OwnRow(_) | Trigger(_) => ()
+      PropertyDep(property_path~) =>
+        match owner_record {
+          Some(hr) => add_dotted_field_deps(hr, property_path, idx, deps)
+          None => ()
+        }
+      DictionaryDep(dictionary_name~) =>
+        deps.push(DepRef::Dictionary(dictionary_name))
     }
   }
 }
@@ -3017,7 +3014,6 @@ fn add_patch_expr_host_deps(
 ///|
 fn extract_binding_deps(
   b : ComputationBinding,
-  shapes : RecordShapes,
   idx : SchemaIndex,
 ) -> Array[DepRef] {
   let deps : Array[DepRef] = []
@@ -3190,7 +3186,7 @@ fn extract_binding_deps(
         }
         add_match_exp_deps(src.record_name, src.match_exp, idx, deps)
       }
-      add_data_dep_list(host_of(b.target), kp.data_deps, shapes, deps)
+      add_data_dep_list(owner_rec, kp.data_deps, idx, deps)
     }
     Transform(t) =>
       match t.track {
@@ -3273,7 +3269,7 @@ fn extract_binding_deps(
       }
     }
     RealTime(rt) => {
-      add_data_dep_list(host_of(b.target), rt.data_deps, shapes, deps)
+      add_data_dep_list(owner_rec, rt.data_deps, idx, deps)
       match owner_rec {
         Some(hr) => add_attr_query_deps(hr, rt.attribute_query, idx, deps)
         None => ()
@@ -3292,10 +3288,9 @@ fn extract_binding_deps(
         }
         None => ()
       }
-    RealDictionary(dc) =>
-      add_data_dep_list(host_of(b.target), dc.data_deps, shapes, deps)
+    RealDictionary(dc) => add_data_dep_list(owner_rec, dc.data_deps, idx, deps)
     Custom(cc) => {
-      add_data_dep_list(host_of(b.target), cc.data_deps, shapes, deps)
+      add_data_dep_list(owner_rec, cc.data_deps, idx, deps)
       for ed in cc.event_deps {
         add_event_trigger_deps(
           ed.record_name,
@@ -3545,7 +3540,7 @@ fn enforce_theorem_2_acyclic_graph(
         NodeProduct::RecordProperties(record, props)
       }
     }
-    let deps = extract_binding_deps(b, schema.shapes, idx)
+    let deps = extract_binding_deps(b, idx)
     nodes.push({ key: Binding(b.id), product, deps, })
   }
 
@@ -4000,12 +3995,10 @@ pub fn Schema::compile(
     event_folded_entity_set: Map([]),
     event_folded_relation_set: Map([]),
     non_wildcard_interaction_subscribers: Map([]),
-    shapes: RecordShapes::empty(),
   }
 
   // 1. Base concept & reference validation
   let idx = validate_schema_base(draft)
-  let draft = { ..draft, shapes: RecordShapes::new(draft, idx), }
   validate_table_names(draft)
 
   // 2. v2 CheckConstraint & IndexSpec validation

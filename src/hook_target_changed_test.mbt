@@ -153,19 +153,7 @@ fn htc_custom(
       record="Host",
       properties=ReadOnlyArray::from_array(columns),
     ),
-    spec=Custom(
-      @core.CustomComputationSpec::new(
-        name=id,
-        attribute_query=["how"],
-        data_deps=[
-          @core.DataDepSpec::new(
-            "src",
-            RecordDep(record_name="Src", attribute_query=[], match_exp=None),
-          ),
-        ],
-        async_config~,
-      ),
-    ),
+    spec=Custom(@core.CustomComputationSpec::new(name=id, async_config~)),
   )
 }
 

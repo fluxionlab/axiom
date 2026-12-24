@@ -90,8 +90,7 @@ fn css_average(
 ///|
 /// `victim` averages `CssItem.v` into `css_avg`; `intruder`, an application's
 /// computation of `css_out`, runs when a `CssTrig` is created.
-/// `intruder` listens to `CssTrig`, or, when it `averages`, to the items.
-fn css_schema(averages~ : Bool = false) -> @core.Schema raise @core.SchemaError {
+fn css_schema() -> @core.Schema raise @core.SchemaError {
   @core.Schema::compile([
     @core.SchemaModule::new(
       "css",
@@ -112,26 +111,13 @@ fn css_schema(averages~ : Bool = false) -> @core.Schema raise @core.SchemaError 
           id=Some("intruder"),
           target=@core.BindingTarget::Global("css_out"),
           spec=@core.ComputationSpec::Custom(
-            if averages {
-              @core.CustomComputationSpec::new(name="css_cb", data_deps=[
-                @core.DataDepSpec::new(
-                  "items",
-                  RecordDep(
-                    record_name="CssItem",
-                    attribute_query=["w"],
-                    match_exp=None,
-                  ),
-                ),
-              ])
-            } else {
-              @core.CustomComputationSpec::new(name="css_cb", event_deps=[
-                @core.EventDepSpec::new(
-                  "trig",
-                  "CssTrig",
-                  mutation_type=@core.MutationEventKind::Create,
-                ),
-              ])
-            },
+            @core.CustomComputationSpec::new(name="css_cb", event_deps=[
+              @core.EventDepSpec::new(
+                "trig",
+                "CssTrig",
+                mutation_type=@core.MutationEventKind::Create,
+              ),
+            ]),
           ),
         ),
       ],
@@ -430,7 +416,7 @@ async fn css_delegate_scenario(
   inner : String,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
-  let schema = css_schema(averages=true)
+  let schema = css_schema()
   let ctrl = @runtime.Controller::new(
     schema,
     driver,

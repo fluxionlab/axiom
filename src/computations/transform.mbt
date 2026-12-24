@@ -928,19 +928,6 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn event_interactio
 }
 
 ///|
-pub impl @runtime.ComputationHandle for TransformHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    self.target_scope,
-    Transform(self.spec),
-    self.table_map,
-    event_entity,
-  )
-}
-
-///|
 pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental(
   self,
   event,

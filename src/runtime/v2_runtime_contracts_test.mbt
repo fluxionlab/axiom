@@ -146,14 +146,6 @@ impl @runtime.ComputationHandle for V2EventCountHandle with fn event_dep_sources
 }
 
 ///|
-impl @runtime.ComputationHandle for V2EventCountHandle with fn interactions_heard(
-  self,
-  _event_entity,
-) {
-  self.filter_interaction.map(name => [name])
-}
-
-///|
 impl @runtime.ComputationHandle for V2EventCountHandle with fn plan_incremental(
   self,
   ev,

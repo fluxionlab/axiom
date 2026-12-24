@@ -103,14 +103,6 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
-  /// The handle of `computation` runs it again for `source`, which its declaration in the schema
-  /// does not have. What the plan says of the computation, the isolation of a dispatch among it,
-  /// would be wrong. Declare it in the binding (`remedy` says how), or have the handle leave it.
-  UndeclaredComputationSource(
-    computation~ : String,
-    source~ : String,
-    remedy~ : String,
-  )
   /// `computation` leaves `work` to a hook, and no hook of the controller keeps it, so nothing
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.

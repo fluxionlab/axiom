@@ -2420,19 +2420,6 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn event_dep_s
 }
 
 ///|
-pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    self.target_scope,
-    ScopedSequence(self.spec),
-    None,
-    event_entity,
-  )
-}
-
-///|
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn plan_incremental(
   _self,
   _event,

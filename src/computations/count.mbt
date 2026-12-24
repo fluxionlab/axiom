@@ -169,19 +169,6 @@ pub impl @runtime.ComputationHandle for CountHandle with fn watched_fields_for_s
 }
 
 ///|
-pub impl @runtime.ComputationHandle for CountHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    self.target_scope,
-    Count(self.spec),
-    None,
-    event_entity,
-  )
-}
-
-///|
 pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
   self,
   event,

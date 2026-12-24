@@ -549,19 +549,6 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn event_dep_sources(
 }
 
 ///|
-impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    @runtime.ComputationHandle::target(self),
-    RecordStateMachine(self.spec),
-    None,
-    event_entity,
-  )
-}
-
-///|
 impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn plan_incremental(
   _self,
   ev,

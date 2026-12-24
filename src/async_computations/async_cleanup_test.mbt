@@ -258,7 +258,7 @@ fn build_c2_r1_all_scopes_schema() -> @core.Schema raise @core.SchemaError {
   let derived_ent = @core.Entity::new(
     "RetDerivedRow",
     properties=[@core.Property::string("label")],
-    computation=Some(custom_async_spec("ret_derived_row", records=["RetSeed"])),
+    computation=Some(custom_async_spec("ret_derived_row")),
   )
   let edge = @core.Relation::new(
     name=Some("RetEdge"),
@@ -283,15 +283,13 @@ fn build_c2_r1_all_scopes_schema() -> @core.Schema raise @core.SchemaError {
     source_property="derived_peers",
     target_property="derived_items",
     cardinality=@core.Cardinality::ManyToMany,
-    computation=Some(custom_async_spec("ret_derived_link", records=["RetSeed"])),
+    computation=Some(custom_async_spec("ret_derived_link")),
   )
   let dict = [
     @core.RealDictionary::new(
       "ret_global_summary",
       @core.ScalarType::String,
-      computation=Some(
-        custom_async_spec("ret_global_summary", records=["RetSeed"]),
-      ),
+      computation=Some(custom_async_spec("ret_global_summary")),
     ),
   ]
   @core.Schema::new(
@@ -1183,9 +1181,7 @@ async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, a
         @core.RealDictionary::new(
           "race_glob",
           @core.ScalarType::String,
-          computation=Some(
-            custom_async_spec("race_glob_comp", records=["RaceSeed"]),
-          ),
+          computation=Some(custom_async_spec("race_glob_comp")),
         ),
       ],
     )
@@ -1313,9 +1309,7 @@ fn build_c2_r2_isolation_schema() -> @core.Schema raise @core.SchemaError {
   let derived_ent = @core.Entity::new(
     "CleanDerived",
     properties=[@core.Property::string("label")],
-    computation=Some(
-      custom_async_spec("clean_derived_entity", records=["CleanSeed"]),
-    ),
+    computation=Some(custom_async_spec("clean_derived_entity")),
   )
   let canary = @core.Entity::new("CleanCanary", properties=[
     @core.Property::string("marker"),
@@ -1324,9 +1318,7 @@ fn build_c2_r2_isolation_schema() -> @core.Schema raise @core.SchemaError {
     @core.RealDictionary::new(
       "clean_glob",
       @core.ScalarType::String,
-      computation=Some(
-        custom_async_spec("clean_glob_comp", records=["CleanSeed"]),
-      ),
+      computation=Some(custom_async_spec("clean_glob_comp")),
     ),
     @core.RealDictionary::new(
       "clean_link_observer",

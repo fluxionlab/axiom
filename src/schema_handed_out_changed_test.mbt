@@ -526,7 +526,6 @@ async fn sho_tasks(
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
               name="rate",
-              attribute_query=["text"],
               async_config=Some(config),
             ),
           ),

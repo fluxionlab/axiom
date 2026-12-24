@@ -35,9 +35,6 @@ fn atm_schema(
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="atm",
-              data_deps=[
-                @core.DataDepSpec::new("x", PropertyDep(property_path="Host.x")),
-              ],
               attribute_query=["x"],
               async_config=Some(atm_config()),
             ),

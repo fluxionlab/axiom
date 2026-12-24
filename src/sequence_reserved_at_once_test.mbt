@@ -8,10 +8,7 @@
 // the second waits for it. The numbers have to be those of one after the other.
 
 ///|
-fn sro_sequence(
-  from~ : String = "Old",
-  by_hand~ : Bool = false,
-) -> @core.ScopedSequenceSpec {
+fn sro_sequence() -> @core.ScopedSequenceSpec {
   let scope = [
     @core.ScopedSequenceScopeItem::ScalarScope(
       name="shop",
@@ -22,9 +19,8 @@ fn sro_sequence(
   @core.ScopedSequenceSpec::new(
     name="row_no",
     scope~,
-    allow_manual_value=by_hand,
     initialize_from=Some(
-      @core.ScopedSequenceInitializer::new(record_name=from, value_path="no", scope_paths=[
+      @core.ScopedSequenceInitializer::new(record_name="Old", value_path="no", scope_paths=[
         ("shop", "shop"),
       ]),
     ),
@@ -75,7 +71,6 @@ priv struct SroApp {
 fn sro_app(
   schema : @core.Schema,
   db : &@driver.DatabaseDriver,
-  spec : @core.ScopedSequenceSpec,
 ) -> SroApp raise Error {
   let hook : ScnHook = { at_commit: None, skip: 0, committed: [], }
   let driver : ScnDriver = { inner: db, hook, }
@@ -87,7 +82,7 @@ fn sro_app(
   let handle = @computations.ScopedSequenceHandle::new(
     "row_no",
     Property(entity="Row", property="no"),
-    spec,
+    sro_sequence(),
     schema=Some(schema),
   )
   let storage = @storage.ERStorage::new(schema, db.dialect())
@@ -128,8 +123,8 @@ async fn sro_two_at_once(
   @driver.with_isolated_pg_db("sro", max_connections=4, async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
     let schema = sro_schema()
-    let first = sro_app(schema, db, sro_sequence())
-    let second = sro_app(schema, db, sro_sequence())
+    let first = sro_app(schema, db)
+    let second = sro_app(schema, db)
     first.ctrl.setup()
     second.ctrl.setup_with_mode(@runtime.SetupMode::Attach)
     let _ = first.ctrl
@@ -190,57 +185,32 @@ async test "numbers reserved while others are given out are given out once, with
 }
 
 ///|
-/// Numbers the rows of a shop on from those written by hand among them.
-fn sro_by_hand_schema() -> @core.Schema raise @core.SchemaError {
-  @core.Schema::compile([
-    @core.SchemaModule::new(
-      "sro",
-      entities=[
-        @core.Entity::new("Row", properties=[
-          @core.Property::string("shop"),
-          @core.Property::int("no", nullable=true),
-        ]),
-      ],
-      computation_bindings=[
-        @core.ComputationBinding::new(
-          id=Some("row_no"),
-          target=Property(record="Row", property="no"),
-          spec=ScopedSequence(sro_sequence(from="Row", by_hand=true)),
-          requires_serializable=true,
-        ),
-      ],
-    ),
-  ])
-}
-
-///|
-async test "a number written by hand and not committed is not seen by who gives out the first, at whatever isolation (PostgreSQL)" {
+async test "what the first number goes on from is what is committed, at whatever isolation it is given out (PostgreSQL)" {
   let given : Array[Array[Int64]] = []
   for step in [SroStep::Reserve, Make] {
-    @driver.with_isolated_pg_db("sro_hand", max_connections=4, async fn(pg) {
+    @driver.with_isolated_pg_db("sro_old", max_connections=4, async fn(pg) {
       let db : &@driver.DatabaseDriver = pg
-      let schema = sro_by_hand_schema()
-      let spec = sro_sequence(from="Row", by_hand=true)
-      let first = sro_app(schema, db, spec)
-      let second = sro_app(schema, db, spec)
+      let schema = sro_schema()
+      let first = sro_app(schema, db)
+      let second = sro_app(schema, db)
       first.ctrl.setup()
       second.ctrl.setup_with_mode(@runtime.SetupMode::Attach)
-      let by_hand = async fn(no : Int64) {
+      let old = async fn(no : Int64) {
         let _ = first.ctrl
           .test_writer(@test_support.TestCap::mint())
-          .create_fact("Row", Map([("shop", Text("a")), ("no", Int(no))]))
+          .create_fact("Old", Map([("shop", Text("a")), ("no", Int(no))]))
       }
-      by_hand(100L)
+      old(100L)
       let numbers : Array[Int64] = []
-      // The first counter of the shop is made while 200 is written and not committed.
+      // The counter of the shop is made while 200 is written and not committed.
       first.hook.at_commit = Some(async fn() {
         numbers.append(second.step(step))
       })
-      by_hand(200L)
+      old(200L)
       numbers.append(second.step(Make))
       given.push(numbers)
     })
   }
-  // As if 200 had been written after: it is no matter of the isolation.
+  // As if 200 had been written after, also at Serializable.
   assert_eq(given, [[101L, 102L, 103L, 104L], [101L, 102L]])
 }

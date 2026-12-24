@@ -111,7 +111,6 @@ fn sga_schema(kept : SgaKept, config : @core.AsyncConfig) -> @core.Schema raise 
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
               name="rate",
-              attribute_query=["text"],
               async_config=Some(config),
             ),
           ),

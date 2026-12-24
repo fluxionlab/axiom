@@ -154,7 +154,6 @@ fn scn_schema(
         spec=Custom(
           @core.CustomComputationSpec::new(
             name="later",
-            attribute_query=["base"],
             async_config=Some(@core.AsyncConfig::new()),
           ),
         ),
@@ -652,7 +651,6 @@ async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="later",
-              attribute_query=["base"],
               async_config=Some(@core.AsyncConfig::new()),
             ),
           ),
@@ -689,7 +687,7 @@ async test "the result of an asynchronous computation that needs Serializable is
 
 ///|
 /// `heard` reads the event rows of `hear` only, and computes anew whatever wakes it. The plan
-/// begins `note` at ReadCommitted for that.
+/// begins `note` at ReadCommitted for that, and it is run again at Serializable.
 async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
   let act = fn(name) {
     @core.Interaction::public(
@@ -736,14 +734,13 @@ async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
-  let runs = Ref(0)
+  let hook = ScnHook::{ at_commit: None, skip: 0, committed: [], }
+  let ctrl = @runtime.Controller::new(schema, ScnDriver::{ inner: db, hook, })
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "heard",
     @computations.CustomComputationHandlers::new(
       compute_full=Some((ctx, _host, _deps) => {
-        runs.val += 1
         let rows = ctx.find_records(
           @core.interaction_event_entity_name,
           match_exp=@storage.MatchExp::Eq("interaction_name", Text("hear")),
@@ -757,32 +754,30 @@ async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
     callbacks=Some(callbacks),
   )
   ctrl.setup()
-  runs.val = 0
   let seen : Array[String] = []
   for name in ["note", "hear", "note"] {
-    let r = ctrl.dispatch(
+    let _ = ctrl.dispatch(
       name,
       @runtime.InteractionContext::new(payload=Map([("text", Text("t"))])),
     )
     seen.push(
-      "\{name} \{@debug.to_string(r.isolation)} \{r.attempts}, run \{runs.val}, heard \{scn_int(ctrl.get_global_value("heard"))}",
+      "\{name} \{@debug.to_string(hook.committed.last())}, heard \{scn_int(ctrl.get_global_value("heard"))}",
     )
   }
   assert_eq(seen, [
-    "note ReadCommitted 1, run 0, heard 0", "hear Serializable 1, run 1, heard 1",
-    "note ReadCommitted 1, run 1, heard 1",
+    "note Some(Serializable), heard 0", "hear Some(Serializable), heard 1", "note Some(Serializable), heard 1",
   ])
 }
 
 ///|
-async test "a computation that needs Serializable is not run for the event of an interaction it does not read (SQLite)" {
+async test "a computation that needs Serializable commits at it also for the event of an interaction it does not read (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   scn_event_of_another(db)
   db.close()
 }
 
 ///|
-async test "a computation that needs Serializable is not run for the event of an interaction it does not read (PostgreSQL)" {
+async test "a computation that needs Serializable commits at it also for the event of an interaction it does not read (PostgreSQL)" {
   @driver.with_isolated_pg_db("scne", max_connections=4, async fn(pg) {
     scn_event_of_another(pg)
   })

@@ -172,19 +172,6 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn needs_keeper(self) 
 }
 
 ///|
-pub impl @runtime.ComputationHandle for CustomHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    self.target_scope,
-    Custom(self.spec),
-    self.table_map,
-    event_entity,
-  )
-}
-
-///|
 pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
   self,
   event,

@@ -1,0 +1,873 @@
+// A computation that needs Serializable, come to in a transaction at less, has the whole
+// transaction run again, whatever the plan says of the change that woke it. So declaring that it
+// needs it changes no value, and what is told after a commit is told once.
+//
+// On SQLite a connection says it runs at what it was begun with, so that the same happens there
+// as on PostgreSQL.
+
+///|
+priv struct RasConn {
+  inner : &@driver.TransactionConn
+  asked : @driver.IsolationLevel
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn isolation(self) {
+  self.asked
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for RasConn with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+/// How each transaction ended: `S` or `RC` for one that committed at it, `-` for one rolled back.
+priv struct RasDriver {
+  inner : &@driver.DatabaseDriver
+  ended : Array[String]
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let inner = self.inner.begin_transaction(isolation)
+  guard inner.dialect() is Sqlite else { return inner }
+  let conn : &@driver.TransactionConn = RasConn::{ inner, asked: isolation, }
+  conn
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn commit(self, tx) {
+  let at = if tx.isolation() is Serializable { "S" } else { "RC" }
+  self.inner.commit(tx)
+  self.ended.push(at)
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn rollback(self, tx) {
+  self.ended.push("-")
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for RasDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+/// What `run` had the transactions end with.
+async fn RasDriver::see(self : RasDriver, run : async () -> Unit) -> String {
+  self.ended.clear()
+  run()
+  self.ended.join(" ")
+}
+
+///|
+/// A computation of `Global(name)`, or of the column `name` of `Item`.
+priv struct RasCase {
+  name : String
+  of_item : Bool
+  spec : @core.ComputationSpec
+  /// what it is after the facts are there, and after `c`, `d` and `c`
+  want : String
+}
+
+///|
+fn ras_named(name : String) -> @core.BoolExp {
+  @core.BoolExp::atom("interaction_name", @core.MatchOp::eq(Json::string(name)))
+}
+
+///|
+/// That the user of a row, in its column `of`, has dispatched `d`.
+fn ras_after_d(of : String) -> @core.BoolExp {
+  @core.BoolExp::exists(
+    target_entity="Ev",
+    join_pairs=[
+      @core.KeyEquiJoinPair::new(host_property=of, source_property="user_id"),
+    ],
+    filter=ras_named("d"),
+  )
+}
+
+///|
+fn ras_rows(record : String, match_exp? : @core.BoolExp) -> @core.DataDepSpec {
+  @core.DataDepSpec::new(
+    record,
+    RecordDep(record_name=record, attribute_query=[], match_exp~),
+  )
+}
+
+///|
+/// The event rows of `c`, and more that only other rows tell. Once the compiler refuses a
+/// condition of that kind, the cases with `ras_after_d` assert that instead.
+fn ras_cases() -> Array[RasCase] {
+  let custom = (name, data_deps) => {
+    @core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name~, data_deps~),
+    )
+  }
+  let of_c = ras_rows("Ev", match_exp=ras_named("c"))
+  let after_d = ras_rows("Item", match_exp=ras_after_d("code"))
+  let both = @core.BoolExp::and_(ras_named("c"), ras_after_d("user_id"))
+  let dictionary = (name, record) => {
+    @core.ComputationSpec::RealDictionary(
+      @core.DictionaryComputationSpec::new(
+        dictionary_name=name,
+        callback_name=name,
+        data_deps=[ras_rows(record)],
+      ),
+    )
+  }
+  let count = (record, callback) => {
+    @core.ComputationSpec::Count(
+      @core.CountSpec::new(record_name=record, callback_name=callback),
+    )
+  }
+  let case = (name, spec, want) => RasCase::{
+    name,
+    of_item: false,
+    spec,
+    want,
+  }
+  [
+    case("only_c", custom("only_c", [of_c]), "0 1 1 2"),
+    case("other_row", custom("other_row", [of_c, after_d]), "0 1 3 4"),
+    {
+      name: "of_item",
+      of_item: true,
+      spec: custom("of_item", [of_c, after_d]),
+      want: "0,0 1,1 3,3 4,4",
+    },
+    case("view", custom("view", [of_c, ras_rows("AfterD")]), "0 1 3 4"),
+    case(
+      "same_row",
+      custom("same_row", [ras_rows("Ev", match_exp=both)]),
+      "0 0 1 2",
+    ),
+    case("links", count("HostItem", None), "2 2 2 2"),
+    case("links_asked", count("HostItem", Some("any")), "2 2 2 2"),
+    case("tags", count("ItemTag", None), "1 1 1 1"),
+    case("links_dep", dictionary("links_dep", "HostItem"), "2 2 2 2"),
+  ]
+}
+
+///|
+/// What each of `cases` is after every step, and how the transactions of `c`, `d`, `c` ended.
+async fn ras_values(
+  db : &@driver.DatabaseDriver,
+  cases : Array[RasCase],
+  merged : Bool,
+  serializable : Bool,
+) -> (Array[String], String) {
+  let text = name => @core.Property::string(name, nullable=true)
+  let entities = [
+    @core.Entity::new("Host", properties=[text("name")]),
+    @core.Entity::new(
+      "Item",
+      properties=[
+        text("code"),
+        ..cases
+        .filter(c => c.of_item)
+        .map(c => @core.Property::int(c.name, nullable=true)),
+      ],
+    ),
+    @core.Entity::new("Other", properties=[text("code")]),
+    @core.Entity::new("Tag", properties=[text("name")]),
+    @core.Entity::new("Ev", properties=[
+      @core.Property::string("interaction_name"),
+      text("user_id"),
+      text("payload_json"),
+      @core.Property::int("created_at", nullable=true),
+    ]),
+    @core.Entity::filtered(
+      "AfterD",
+      base_entity="Item",
+      match_exp=ras_after_d("code"),
+    ),
+  ]
+  if merged {
+    entities.push(
+      @core.Entity::merged("Either", input_entities=["Item", "Other"], common_properties=[
+        text("code"),
+      ]),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras",
+      entities~,
+      relations=[
+        @core.Relation::new(
+          name=Some("HostItem"),
+          source="Host",
+          source_property="items",
+          target="Item",
+          target_property="host",
+          cardinality=OneToMany,
+        ),
+        @core.Relation::new(
+          name=Some("ItemTag"),
+          source="Item",
+          source_property="tags",
+          target="Tag",
+          target_property="items",
+          cardinality=ManyToMany,
+        ),
+      ],
+      dictionaries=cases
+        .filter(c => !c.of_item)
+        .map(c => @core.RealDictionary::new(c.name, @core.ScalarType::Int)),
+      interactions=["c", "d"].map(name => {
+        @core.Interaction::public(
+          name~,
+          action=@core.Action::new(name),
+          event_entity_name="Ev",
+        )
+      }),
+      computation_bindings=cases.map(c => {
+        @core.ComputationBinding::new(
+          id=Some(c.name),
+          target=if c.of_item {
+            Property(record="Item", property=c.name)
+          } else {
+            Global(c.name)
+          },
+          spec=c.spec,
+          requires_serializable=serializable,
+        )
+      }),
+    ),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let callbacks = @computations.ComputationCallbacks::new()
+  let rows = (deps : @computations.ResolvedDataDeps) => {
+    let mut n = 0L
+    for name in deps.keys() {
+      if deps.get(name) is Some(Records(found)) {
+        n += found.length().to_int64()
+      }
+    }
+    @driver.SqlValue::Int(n)
+  }
+  callbacks.register_count_predicate("any", _row => true)
+  for c in cases {
+    callbacks.register_custom_handlers(
+      c.name,
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_ctx, _host, deps) => Value(rows(deps))),
+      ),
+    )
+    callbacks.register_dictionary_compute(c.name, (_ctx, deps) => rows(deps))
+  }
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.setup()
+  let seen : Array[Array[String]] = cases.map(_c => [])
+  let look = async fn() {
+    for i, c in cases {
+      let values = if c.of_item {
+        ctrl.find_records("Item").map(row => row.get(c.name))
+      } else {
+        [ctrl.get_global_value(c.name)]
+      }
+      seen[i].push(
+        values
+        .map(v => if v is Some(Int(n)) { n.to_string() } else { "-" })
+        .join(","),
+      )
+    }
+  }
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = w.create_fact("Host", Map([("id", Text("h"))]))
+  let _ = w.create_fact("Tag", Map([("id", Text("t"))]))
+  for id in ["i1", "i2"] {
+    let _ = w.create_fact("Item", Map([("id", Text(id)), ("code", Text("u"))]))
+    let _ = w.create_relation("HostItem", "h", id)
+  }
+  let _ = w.create_relation("ItemTag", "i1", "t")
+  look()
+  let ended : Array[String] = []
+  for name in ["c", "d", "c"] {
+    ended.push(
+      driver.see(async fn() {
+        let _ = ctrl.dispatch(
+          name,
+          @runtime.InteractionContext::new(user_id=Some("u")),
+        )
+      }),
+    )
+    look()
+  }
+  (seen.map(values => values.join(" ")), ended.join(", "))
+}
+
+///|
+async test "a computation gives the same whether it is declared to need Serializable or not (SQLite)" {
+  let wrong : Array[String] = []
+  for c in ras_cases() {
+    for merged in [false, true] {
+      for serializable in [false, true] {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let (seen, ended) = ras_values(db, [c], merged, serializable)
+        db.close()
+        // Each dispatch wakes those that read event rows; the plan knows of `c` only.
+        let ends = if !serializable ||
+          c.want == "2 2 2 2" ||
+          c.want == "1 1 1 1" {
+          "RC, RC, RC"
+        } else {
+          "S, - S, S"
+        }
+        if seen != [c.want] || ended != ends {
+          wrong.push(
+            "\{c.name} merged=\{merged} serializable=\{serializable}: \{seen[0]}, not \{c.want}; \{ended}, not \{ends}",
+          )
+        }
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a computation gives the same whether it is declared to need Serializable or not (PostgreSQL)" {
+  let cases = ras_cases()
+  for merged in [false, true] {
+    for serializable in [false, true] {
+      let (seen, ended) = @driver.with_isolated_pg_db(
+        "ras",
+        max_connections=4,
+        async fn(pg) { ras_values(pg, cases, merged, serializable) },
+      )
+      assert_eq(seen, cases.map(c => c.want))
+      assert_eq(ended, if serializable { "S, - S, S" } else { "RC, RC, RC" })
+    }
+  }
+}
+
+///|
+/// A handle of the application that is run for every event row, whatever its binding says.
+priv struct RasHandle {
+  id : String
+  runs : Ref[Int32]
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn id(self) {
+  self.id
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn target(_self) {
+  Global("g")
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn kind(_self) {
+  DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn data_dep_sources(_self) {
+  ["_InteractionEvent_"]
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn plan_incremental(
+  _self,
+  _event,
+) {
+  FullRecompute("event")
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn compute_full(
+  self,
+  _ctx,
+  _host,
+) {
+  self.runs.val += 1
+  Value(Int(0L))
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _host,
+  _last,
+) {
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for RasHandle with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host,
+  _last,
+) {
+  Skip
+}
+
+///|
+#derive(Eq)
+priv enum RasMaker {
+  BuiltIn
+  Engine
+  Application
+}
+
+///|
+/// How the transactions of `a` and `b` ended and how often the computation ran in each, then `b`
+/// without retries, and in a business transaction at ReadCommitted.
+async fn ras_heard(
+  db : &@driver.DatabaseDriver,
+  maker : RasMaker,
+  data_deps : Array[@core.DataDepSpec],
+) -> String {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_heard",
+      dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::Int)],
+      interactions=["a", "b"].map(name => {
+        @core.Interaction::public(name~, action=@core.Action::new(name))
+      }),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("x"),
+          target=Global("g"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="x",
+              data_deps~,
+              async_config=if maker == Engine {
+                Some(@core.AsyncConfig::new())
+              } else {
+                None
+              },
+            ),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let runs = Ref(0)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "x",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => {
+        runs.val += 1
+        Value(Int(0L))
+      }),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  match maker {
+    BuiltIn => ()
+    Engine => {
+      let tasks = @axiom.AsyncComputationEngine::new()
+      tasks.register(
+        @axiom.AsyncComputationDef::new(
+          "x",
+          Global("g"),
+          data_dep_sources=["_InteractionEvent_"],
+          compute=(_ctx, _host) => {
+            runs.val += 1
+            Async(args=Json::null(), freshness_key=None)
+          },
+          async_return=(_ctx, _result, _args) => Value(Int(0L)),
+        ),
+      )
+      tasks.attach(ctrl)
+    }
+    Application =>
+      ctrl.register_custom_computation_factory("x", (id, _target, _spec) => {
+        (RasHandle::{ id, runs, } : &@runtime.ComputationHandle)
+      })
+  }
+  ctrl.setup()
+  let seen : Array[String] = []
+  let see = async fn(name : String, options : @runtime.DispatchOptions) {
+    runs.val = 0
+    let ended = driver.see(async fn() {
+      let _ = ctrl.dispatch(name, @runtime.InteractionContext::new(), options~)
+    })
+    seen.push("\{ended} ran \{runs.val}")
+  }
+  see("a", @runtime.DispatchOptions::default())
+  see("b", @runtime.DispatchOptions::default())
+  see("b", @runtime.DispatchOptions::new(max_retries=0))
+  let refused = try {
+    let _ = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(isolation=ReadCommitted),
+      async fn(bt) {
+        let _ = bt.dispatch("b", @runtime.InteractionContext::new())
+      },
+    )
+    "ran"
+  } catch {
+    @runtime.RuntimeError::InsufficientIsolation(
+      required=Serializable,
+      actual=ReadCommitted,
+      ..
+    ) => "refused"
+    err => raise err
+  }
+  seen.push(refused)
+  seen.join("; ")
+}
+
+///|
+/// The plan foresees none, one or both of `a` and `b`; the computation runs once, at Serializable.
+async fn ras_every_hearing(
+  db : async (async (&@driver.DatabaseDriver) -> String) -> String,
+) -> Unit {
+  let rows = ras_rows("_InteractionEvent_")
+  let of_a = ras_rows("_InteractionEvent_", match_exp=ras_named("a"))
+  let column = @core.DataDepSpec::new(
+    "d",
+    PropertyDep(property_path="_InteractionEvent_.interaction_name"),
+  )
+  let known = "S ran 1"
+  let not_known = "- S ran 1"
+  let cases : Array[
+    (String, RasMaker, Array[@core.DataDepSpec], String, String),
+  ] = [
+    ("rows", BuiltIn, [rows], known, known),
+    ("rows of a", BuiltIn, [of_a], known, not_known),
+    ("a column", BuiltIn, [column], not_known, not_known),
+    ("an engine, undeclared", Engine, [], not_known, not_known),
+    ("the application, undeclared", Application, [], not_known, not_known),
+  ]
+  for case in cases {
+    let (label, maker, deps, a, b) = case
+    let seen = db(async fn(db) { ras_heard(db, maker, deps) })
+    assert_eq((label, seen), (label, "\{a}; \{b}; \{b}; refused"))
+  }
+}
+
+///|
+async test "however a computation listens, it runs once and at Serializable (SQLite)" {
+  ras_every_hearing(async fn(run) {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let seen = run(db)
+    db.close()
+    seen
+  })
+}
+
+///|
+async test "however a computation listens, it runs once and at Serializable (PostgreSQL)" {
+  ras_every_hearing(async fn(run) {
+    @driver.with_isolated_pg_db("rash", max_connections=4, async fn(pg) {
+      run(pg)
+    })
+  })
+}
+
+///|
+/// A column a new row has computed, and the end of an external process.
+async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_ways",
+      entities=[
+        @core.Entity::new("Row", properties=[
+          @core.Property::int("own", nullable=true),
+        ]),
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("status", nullable=true),
+          @core.Property::int(
+            "fence",
+            default_value=Some(@core.DefaultValueSpec::literal(Json::number(0))),
+          ),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("paid", @core.ScalarType::Int)],
+      interactions=[
+        @core.Interaction::internal(
+          name="queue",
+          action=@core.Action::new("queue"),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="pay",
+          host_entity="Job",
+          attempt_fence_property="fence",
+          outbox_topic="pay",
+          state_property=Some("status"),
+          trigger_state=Some("queued"),
+          co_owned_properties=["status"],
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=Literal(@core.JsonLiteral::new(Json::string("paid"))),
+            ),
+          ],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("own"),
+          target=Property(record="Row", property="own"),
+          spec=Custom(@core.CustomComputationSpec::new(name="own")),
+          requires_serializable=true,
+        ),
+        @core.ComputationBinding::new(
+          id=Some("paid"),
+          target=Global("paid"),
+          spec=Count(
+            @core.CountSpec::new(
+              record_name="Job",
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "status",
+                  @core.MatchOp::eq(Json::string("paid")),
+                ),
+              ),
+            ),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let managed = @axiom.new_managed_controller(schema, driver)
+  let ctrl = managed.controller
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "own",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => Value(Int(7L))),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.register_action("queue", async fn(writer, _ctx) {
+    let _ = writer.create_fact("Job", Map([("id", Text("j"))]))
+    let _ = writer.update_fact(
+      "Job",
+      And(scn_id("j"), Eq("fence", Int(0L))),
+      Map([("status", Text("queued"))]),
+    )
+  })
+  managed.setup()
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  assert_eq(
+    driver.see(async fn() { let _ = w.create_fact("Row", Map([])) }),
+    "- S",
+  )
+  assert_true(ctrl.find_records("Row")[0].get("own") is Some(Int(7L)))
+  let _ = managed.dispatch_internal("queue", @runtime.InteractionContext::new())
+  let fence = scn_int(ctrl.find_records("Job")[0].get("fence"))
+  let ended = driver.see(async fn() {
+    let _ = @async_computations.settle_external_process(
+      ctrl,
+      "pay",
+      "j",
+      fence,
+      Completed(Map([])),
+    )
+  })
+  assert_eq(ended, "- S")
+  assert_true(ctrl.get_global_value("paid") is Some(Int(1L)))
+}
+
+///|
+async test "a new row and the end of an external process are run again at Serializable (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ras_more_ways(db)
+  db.close()
+}
+
+///|
+async test "a new row and the end of an external process are run again at Serializable (PostgreSQL)" {
+  @driver.with_isolated_pg_db("rasw", max_connections=4, async fn(pg) {
+    ras_more_ways(pg)
+  })
+}
+
+///|
+/// `other` is no matter to the declaration of `heard`, and has it run all the same.
+async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_told",
+      dictionaries=[@core.RealDictionary::new("heard", @core.ScalarType::Int)],
+      interactions=[
+        @core.Interaction::public(
+          name="other",
+          action=@core.Action::new("other"),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("heard"),
+          target=Global("heard"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="heard", data_deps=[
+              ras_rows("_InteractionEvent_", match_exp=ras_named("hear")),
+            ]),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "heard",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => Value(Int(0L))),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  let told : Array[String] = []
+  let asks_again = Ref(false)
+  let tell = fn(what : String) -> Unit raise @runtime.RuntimeError {
+    told.push(what)
+    if asks_again.val {
+      raise RequireSerializableRetry(reason="after the commit")
+    }
+  }
+  ctrl.register_post_commit("other", _ctx => {
+    tell("post-commit")
+    None
+  })
+  ctrl.register_record_mutation_side_effect(
+    @core.RecordMutationSideEffect::new(
+      name="told",
+      record_name="_InteractionEvent_",
+      handler_name="told",
+    ),
+    (_ctx, _event) => {
+      tell("side effect")
+      None
+    },
+  )
+  ctrl.setup()
+  for again in [false, true] {
+    asks_again.val = again
+    told.clear()
+    let ended = driver.see(async fn() {
+      let done = ctrl.dispatch("other", @runtime.InteractionContext::new())
+      assert_eq(done.attempts, 2)
+    })
+    assert_eq((again, ended), (again, "- S"))
+    assert_eq((again, told), (again, ["post-commit", "side effect"]))
+    assert_eq(
+      ctrl.find_records("_InteractionEvent_").length(),
+      if again {
+        2
+      } else {
+        1
+      },
+    )
+  }
+}
+
+///|
+async test "what is told after a commit is told once, and does not have it run again (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ras_told_once(db)
+  db.close()
+}
+
+///|
+async test "what is told after a commit is told once, and does not have it run again (PostgreSQL)" {
+  @driver.with_isolated_pg_db("rast", max_connections=4, async fn(pg) {
+    ras_told_once(pg)
+  })
+}

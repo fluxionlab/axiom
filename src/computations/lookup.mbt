@@ -1018,19 +1018,6 @@ pub impl @runtime.ComputationHandle for LookupHandle with fn event_dep_sources(
 }
 
 ///|
-pub impl @runtime.ComputationHandle for LookupHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  // Of rows it only computes for, each is run for on its own.
-  if event_entity == self.host_record && event_entity != self.spec.target_entity {
-    Some([])
-  } else {
-    None
-  }
-}
-
-///|
 pub impl @runtime.ComputationHandle for LookupHandle with fn watched_fields_for_source(
   self,
   source_record,

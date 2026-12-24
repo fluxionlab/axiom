@@ -2890,19 +2890,6 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn watched_fi
 }
 
 ///|
-pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn interactions_heard(
-  self,
-  event_entity,
-) {
-  @runtime.declared_interactions_heard(
-    self.target_scope,
-    KeyedProjection(self.spec),
-    self.table_map,
-    event_entity,
-  )
-}
-
-///|
 pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn plan_incremental(
   self,
   event,
