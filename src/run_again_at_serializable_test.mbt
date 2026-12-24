@@ -1020,3 +1020,63 @@ async test "an asynchronous column without an id is run again at Serializable (P
     ras_async_column(pg)
   })
 }
+
+///|
+/// A callback of the application may ask for `Serializable` as well. Once it has it, asking again
+/// is counted as any other retry, so that it comes to an end.
+async fn ras_asks_for_ever(db : &@driver.DatabaseDriver) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("ras_asks", interactions=[
+      @core.Interaction::public(name="ask", action=@core.Action::new("ask")),
+    ]),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let mut runs = 0
+  ctrl.register_action("ask", (_writer, _ctx) => {
+    runs += 1
+    raise @runtime.RuntimeError::RequireSerializableRetry(reason="again")
+  })
+  ctrl.setup()
+  let cases : Array[(@driver.IsolationLevel, Int32, Int32)] = [
+    (ReadCommitted, 0, 2),
+    (ReadCommitted, 2, 4),
+    (Serializable, 0, 1),
+    (Serializable, 2, 3),
+  ]
+  for case in cases {
+    let (isolation, max_retries, expected) = case
+    runs = 0
+    let told = try {
+      let _ = ctrl.dispatch(
+        "ask",
+        @runtime.InteractionContext::new(),
+        options=@runtime.DispatchOptions::new(isolation~, max_retries~, retry_backoff_ms=[]),
+      )
+      0
+    } catch {
+      @runtime.RuntimeError::TransactionRetryExhausted(
+        attempts~,
+        isolation=Serializable,
+        ..
+      ) => attempts
+      err => raise err
+    }
+    assert_eq((max_retries, runs, told), (max_retries, expected, expected))
+  }
+  assert_eq(ctrl.find_records("_InteractionEvent_").length(), 0)
+}
+
+///|
+async test "asking for Serializable again when it is there already is counted as a retry (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ras_asks_for_ever(db)
+  db.close()
+}
+
+///|
+async test "asking for Serializable again when it is there already is counted as a retry (PostgreSQL)" {
+  @driver.with_isolated_pg_db("rasf", max_connections=4, async fn(pg) {
+    ras_asks_for_ever(pg)
+  })
+}

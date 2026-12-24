@@ -113,7 +113,7 @@ fix-commit: ae0f8f1c
 
 SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 
-`src/run_again_at_serializable_test.mbt` 用一层包装让 SQLite 也报事务开始时要的级别，所以两种库都走重跑这条路。修复之前的结果（SQLite）：前三条在照计划跳过、抬级也占 `max_retries` 的检出上，后两条在没有 `ae0f8f1c` 的检出上：
+`src/run_again_at_serializable_test.mbt` 用一层包装让 SQLite 也报事务开始时要的级别，所以两种库都走重跑这条路。修复之前的结果（SQLite）：前三条在照计划跳过、抬级也占 `max_retries` 的检出上，后三条在没有 `ae0f8f1c` 的检出上：
 
 | 测试 | 修复之前 | 说明 |
 |---|---|---|
@@ -124,4 +124,4 @@ SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 | `an asynchronous column without an id is run again at Serializable` | red | 与新行同一个原因，经异步任务的两步 |
 | `a sequence is told of the rows that have a number at Serializable` | red | 绑定没写 `id`；写了 `id` 的，看已有编号的那一步也不核对 |
 
-`src/async_computations/async_concurrency_and_retry_test.mbt` 原来断言 `max_retries` 为 0 时抬级报 `TransactionRetryExhausted`，改成断言它成功、只提交一次。
+`src/async_computations/async_concurrency_and_retry_test.mbt` 原来断言 `max_retries` 为 0 时抬级报 `TransactionRetryExhausted`，改成断言它成功、只提交一次。回调一直抛 `RequireSerializableRetry` 的，由 `asking for Serializable again when it is there already is counted as a retry` 断言次数：从 `ReadCommitted` 开始的跑 `max_retries + 2` 次，从 `Serializable` 开始的跑 `max_retries + 1` 次，然后报 `TransactionRetryExhausted`。
