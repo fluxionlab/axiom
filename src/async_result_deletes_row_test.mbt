@@ -386,6 +386,89 @@ async test "a value deletes the row when the column holds it as true" {
 }
 
 ///|
+async test "a row that is written with a value of _isDeleted_ is deleted by every one that is true" {
+  let gone = @core.hard_deletion_property_name
+  let given : Array[(@driver.SqlValue, Bool)] = [
+    (Text("2"), true),
+    (Text("007"), true),
+    (Float(0.5), true),
+    (Int(-1L), true),
+    (Text("00"), false),
+    (Text("of"), false),
+    (Float(0.0), false),
+  ]
+  for item in given {
+    let (value, deletes) = item
+    let values = () => Map([("text", css_text("a")), (gone, value)])
+    // The way, what it is for, and which of `Host`, `Made`, `Link` it writes.
+    let ways : Array[(AdrOwn, @core.BindingTarget, Int32)] = [
+      (
+        (ctx, id) => {
+          let _ = ctx.compare_and_set_owned("Host", id, Map([(gone, value)]), [])
+          Mutations
+        },
+        Property(record="Host", property=gone),
+        0,
+      ),
+      (
+        (ctx, _id) => {
+          let _ = ctx.create_owned_entity("Made", values(), [])
+          Mutations
+        },
+        Entity("Made"),
+        1,
+      ),
+      (
+        (ctx, _id) => {
+          let _ = ctx.upsert_owned_entity_by_key("Made", ["text"], values(), [])
+          Mutations
+        },
+        Entity("Made"),
+        1,
+      ),
+      (
+        (ctx, id) => {
+          let _ = ctx.create_owned_relation(
+            "Link",
+            id,
+            "p",
+            [],
+            properties=Map([(gone, value)]),
+          )
+          Mutations
+        },
+        Relation("Link"),
+        2,
+      ),
+      (
+        (ctx, id) => {
+          let _ = ctx.compare_and_set_relation_owned(
+            "Link",
+            id,
+            Map([(gone, value)]),
+            [],
+          )
+          Mutations
+        },
+        Property(record="Link", property=gone),
+        2,
+      ),
+    ]
+    for i, way in ways {
+      css_on_both("adr_written", async fn(db) {
+        let (outcome, left) = adr_own(db, way.1, way.0)
+        let rows = left[way.2]
+        let kept = if deletes { 0 } else { 1 }
+        assert_eq(
+          (i, value, outcome, rows),
+          (i, value, "accepted", (kept, Some(Int(kept.to_int64())))),
+        )
+      })
+    }
+  }
+}
+
+///|
 async test "an integer column for _isDeleted_ deletes the row the same way" {
   let gone = @core.hard_deletion_property_name
   let deletion = @core.Property::int(gone, nullable=true)

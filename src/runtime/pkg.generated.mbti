@@ -70,6 +70,8 @@ pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
 
+pub fn settle_deletion(@storage.ERStorage, String, Map[String, @driver.SqlValue]) -> Bool raise RuntimeError
+
 pub fn strip_link_field_prefix(String) -> String
 
 pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> Bool

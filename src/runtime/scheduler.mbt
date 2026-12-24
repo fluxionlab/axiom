@@ -1355,8 +1355,7 @@ fn boolean_value(val : @driver.SqlValue) -> Bool? {
 
 ///|
 /// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: it does with
-/// every value that is true once the column holds it. The scheduler and a rebuild by the
-/// migration both ask here.
+/// every value that is true once the column holds it.
 pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
   boolean_value(val) is Some(true)
 }
@@ -1378,6 +1377,35 @@ fn deletes_row(
         "'\{record_name}.\{@core.hard_deletion_property_name}' takes a boolean\{got}",
       ),
     )
+  }
+  deletes
+}
+
+///|
+/// `deletes_row` for a patch that is written before the row is deleted, or because it does not
+/// delete it. A boolean column is given the boolean the value is: PostgreSQL has no other way to
+/// store `2` or `'00'` there. The scheduler and a rebuild by the migration both ask here.
+pub fn settle_deletion(
+  storage : @storage.ERStorage,
+  record_name : String,
+  patch : Map[String, @driver.SqlValue],
+) -> Bool raise RuntimeError {
+  let deletes = deletes_row(record_name, patch)
+  let gone = @core.hard_deletion_property_name
+  if patch.get(gone) is Some(value) && !value.is_null() {
+    let table_map = storage.table_map(@kernel.Cap::mint())
+    let columns = match
+      table_map.get_entity(table_map.resolve_base_entity_name(record_name)) {
+      Some(entity) => Some(entity.column_by_property)
+      None =>
+        table_map
+        .get_relation(table_map.resolve_base_relation_name(record_name))
+        .map(relation => relation.column_by_property)
+    }
+    if columns is Some(columns) &&
+      columns.get(gone) is Some({ logical_kind: Bool, .. }) {
+      patch[gone] = Bool(deletes)
+    }
   }
   deletes
 }
@@ -1486,7 +1514,8 @@ async fn apply_record_patch_in_tx(
     computation,
     RecordColumns(record=record_name, columns=keys),
   )
-  if deletes_row(record_name, patch) {
+  let patch = patch.copy()
+  if settle_deletion(ctx.storage, record_name, patch) {
     hard_delete_host_in_tx(
       ctx.storage,
       ctx.tx.conn,

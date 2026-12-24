@@ -228,6 +228,11 @@ async test "a rebuild takes the same values of _isDeleted_ for a deletion as the
     (Int(1L), true),
     (Int(2L), true),
     (Int(-1L), true),
+    (Float(0.5), true),
+    (Text("2"), true),
+    (Text("yes"), true),
+    (Text("00"), false),
+    (Text("of"), false),
     (Bool(false), false),
     (Int(0L), false),
     (Null, false),
@@ -308,4 +313,34 @@ async test "a rebuild that would delete a row nobody approved deletes nothing" {
     }
   }
   assert_eq(wrong, [])
+}
+
+///|
+async test "a rebuild refuses a value of _isDeleted_ that is no boolean, as the scheduler does" {
+  let values : Array[@driver.SqlValue] = [
+    Text("perhaps"),
+    Text("1.0"),
+    Text(""),
+    Float(0.0 / 0.0),
+  ]
+  for target in hdo_targets {
+    for value in values {
+      iskm_on_both("hdo_refused", async fn(driver) {
+        let engine = MigrationEngine::new()
+        hdo_install(engine, driver, target)
+        let before = rwa_rows(driver, "Out")
+        let in_diff = Ref(true)
+        let ctrl = rwa_controller(driver, "2", target, _ => {
+          RecordPatch(
+            Map([("_isDeleted_", if in_diff.val { Bool(false) } else { value })]),
+          )
+        })
+        let diff = engine.generate_migration_diff(ctrl)
+        in_diff.val = false
+        let outcome = hdo_migrate(engine, ctrl, diff, None, true)
+        assert_true(@debug.to_string(outcome).contains("takes a boolean"))
+        assert_eq(rwa_rows(driver, "Out"), before)
+      })
+    }
+  }
 }

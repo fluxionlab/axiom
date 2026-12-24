@@ -1015,7 +1015,7 @@ pub async fn ComputationContext::create_owned_entity(
     self.authorize_write(
       EntityRows(entity=entity_name, columns=given_columns(fields)),
     )
-    let deletes = deletes_row(entity_name, fields)
+    let deletes = settle_deletion(self.storage, entity_name, fields)
     let row = insert_entity_row_in_tx(
       self.storage,
       tx,
@@ -1108,7 +1108,7 @@ pub async fn ComputationContext::update_owned_entity(
         return rows
       }
     }
-    if deletes_row(entity_name, patch) {
+    if settle_deletion(self.storage, entity_name, patch) {
       return self.storage.delete_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -1159,7 +1159,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
         columns=key_properties + given_columns(fields),
       ),
     )
-    let deletes = deletes_row(entity_name, fields)
+    let deletes = settle_deletion(self.storage, entity_name, fields)
     // A sequence column that is part of the key is found by, not written.
     let settled = self.take_settled_values(entity_name, fields)
     for column in key_properties {
@@ -1258,7 +1258,7 @@ pub async fn ComputationContext::create_owned_relation(
     self.authorize_write(
       RelationLinks(relation=relation_name, columns=given_columns(properties)),
     )
-    let deletes = deletes_row(relation_name, properties)
+    let deletes = settle_deletion(self.storage, relation_name, properties)
     let link = insert_relation_link_in_tx(
       self.storage,
       tx,
@@ -1308,7 +1308,7 @@ pub async fn ComputationContext::update_owned_relation_by_id(
         }
       }
     }
-    if deletes_row(relation_name, patch) {
+    if settle_deletion(self.storage, relation_name, patch) {
       let link = self.storage.find_relation_by_id_in_tx(
         tx, relation_name, link_id,
       ) catch {
@@ -1423,7 +1423,7 @@ pub async fn ComputationContext::update_owned_property(
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
-    if deletes_row(record_name, patch) {
+    if settle_deletion(self.storage, record_name, patch) {
       hard_delete_host_in_tx(self.storage, tx, record_name, record_id, written)
       return
     }
@@ -1528,7 +1528,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     self.authorize_write(
       RecordColumns(record=entity_name, columns=given_columns(patch)),
     )
-    let deletes = deletes_row(entity_name, patch)
+    let deletes = settle_deletion(self.storage, entity_name, patch)
     let outcome = self.storage.compare_and_set_record_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -1569,7 +1569,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
     self.authorize_write(
       RecordColumns(record=relation_name, columns=given_columns(patch)),
     )
-    let deletes = deletes_row(relation_name, patch)
+    let deletes = settle_deletion(self.storage, relation_name, patch)
     let outcome = self.storage.compare_and_set_relation_in_tx(
       @kernel.Cap::mint(),
       tx,
