@@ -31,9 +31,9 @@ fix-commit: fe714f41
   | `register_outbox_handler` 收到外部过程的条目 | covered |
   | `register_outbox_handler` 收到别的条目 | 不适用：没有结算，内核不知道办成与否；确认不成的会再调用一次，已写进升级说明 |
   | 计时器的目标 | 不适用：核对、执行与记下在同一个事务里 |
-  | 处理函数回答 `Started`，而条目确认不成 | 未覆盖，会再调用一次：记下的 `Started` 分不出是处理函数的回答，还是它做到一半自己报的；后者中断了要再调用才能做完。升级说明要求把 `record_id` 与 `attempt_fence` 作为幂等键交给对方 |
+  | 处理函数回答 `Started`，而条目确认不成 | 已知，登记为 OOS-128，会再调用一次：记下的 `Started` 分不出是处理函数的回答，还是它做到一半自己报的；后者中断了要再调用才能做完。升级说明要求把 `record_id` 与 `attempt_fence` 作为幂等键交给对方 |
 
 - 现在的做法：`external_process_attempt_in_tx` 是唯一判断一次尝试是否了结的地方，结算与工人都问它。结算记录认不出写法的报错，不再当成没有结算。
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 1a4a06f2 'settled process: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `1a4a06f2` 上 native 是 4 条全部失败，修复之后 native 与 js 全部通过
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 1a4a06f2 'settled process: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条全部失败；修复之后两种库、native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
