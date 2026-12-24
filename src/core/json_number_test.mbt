@@ -172,6 +172,21 @@ test "a number is stored again in the way @json.parse and stringify store it" {
       texts.push(n.to_string())
     }
   }
+  // Up to 15 digits and beyond, with the point in every place.
+  for i in 0..<20000 {
+    let digits = (next_random(state) >> (i % 64)).to_string()
+    let point = (next_random(state) % (digits.length().to_uint64() + 1UL)).to_int()
+    let before = if point == 0 { "0" } else { digits[:point].to_owned() }
+    let text = if point == digits.length() {
+      digits
+    } else {
+      before + "." + digits[point:].to_owned()
+    }
+    let one = @text.parse_json(text)
+    guard one is Number(n, repr~) else { fail(text) }
+    // The number `text` is, whether the text is kept or the `Double` is that number.
+    assert_eq(@text.number_text(n, repr), @text.number_text(n, Some(text)))
+  }
   for text in texts {
     let object = "{\"a\":[\{text},{\"b\":\{text}}],\"c\":\"\{text}\"}"
     assert_eq(

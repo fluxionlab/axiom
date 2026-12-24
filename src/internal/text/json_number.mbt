@@ -187,9 +187,28 @@ fn with_one_text_each(value : Json) -> Json {
 }
 
 ///|
+/// Whether `text` is a number of at most 15 digits without an exponent. No two such numbers are
+/// the same `Double`, so the shortest text of the one it is read as is that of the number: there
+/// is nothing to keep. Nearly every number is one, and is told from the others at a glance.
+fn is_held_by_double(text : String) -> Bool {
+  let mut digits = 0
+  for i in 0..<text.length() {
+    match text.unsafe_get(i) {
+      '0'..<='9' => digits += 1
+      '.' | '-' => ()
+      _ => return false
+    }
+  }
+  digits <= 15
+}
+
+///|
 fn number_or_left(value : Json, rest : Array[Json]) -> Json {
   match value {
     Number(n, repr=Some(text)) => {
+      if is_held_by_double(text) {
+        return Json::number(n)
+      }
       // An exponent no one can compute with: the text is all there is.
       guard split_written_number(text) is Some(_) else { return value }
       let one = number_text(n, Some(text))
