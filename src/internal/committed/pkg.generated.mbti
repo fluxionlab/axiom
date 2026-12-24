@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/committed"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Committed[T] {
+  // private fields
+}
+pub fn[T] Committed::new(T) -> Self[T]
+pub async fn[T, U] Committed::then(Self[T], async (T) -> U noraise) -> U noraise
+
+// Type aliases
+
+// Traits

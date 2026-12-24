@@ -757,7 +757,7 @@ async fn verify_secret_full_channel_redaction(
     for ev in pctx.mutations {
       post_commit_mutations.push(ev)
     }
-    post_commit_payloads.push(pctx.interaction_ctx.payload)
+    post_commit_payloads.push(pctx.interaction_ctx.payload.to_map())
     post_commit_after_ctxs.push(pctx.after_dispatch_context)
     Some(
       Json::object(

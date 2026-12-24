@@ -382,53 +382,13 @@ fn detached_json(json : Json) -> Json {
 }
 
 ///|
-/// A condition that shares no array with `match_exp`, at any depth.
-fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
-  match match_exp {
-    In(key, values) => In(key, values.copy())
-    NotIn(key, values) => NotIn(key, values.copy())
-    RelationMatch(relation, of_target) =>
-      RelationMatch(relation, detached_match(of_target))
-    RelationLinkMatch(relation, of_link, of_target) =>
-      RelationLinkMatch(
-        relation,
-        detached_match(of_link),
-        detached_match(of_target),
-      )
-    Exists(target_entity~, join_pairs~, filter~) =>
-      Exists(
-        target_entity~,
-        join_pairs=join_pairs.copy(),
-        filter=detached_match(filter),
-      )
-    NotExists(target_entity~, join_pairs~, filter~) =>
-      NotExists(
-        target_entity~,
-        join_pairs=join_pairs.copy(),
-        filter=detached_match(filter),
-      )
-    And(left, right) => And(detached_match(left), detached_match(right))
-    Or(left, right) => Or(detached_match(left), detached_match(right))
-    Not(inner) => Not(detached_match(inner))
-    All
-    | Eq(_, _)
-    | Ne(_, _)
-    | Gt(_, _)
-    | Gte(_, _)
-    | Lt(_, _)
-    | Lte(_, _)
-    | IsNull(_)
-    | IsNotNull(_)
-    | Like(_, _)
-    | NotLike(_, _)
-    | Contains(_, _)
-    | StartsWith(_, _)
-    | EndsWith(_, _)
-    | Between(_, _, _)
-    | FieldRef(_, _, _)
-    | HierarchyMatch(..)
-    | CustomOp(_, _, _) => match_exp
+/// `detached_json` of every value.
+fn detached_fields(fields : Map[String, Json]) -> Map[String, Json] {
+  let copied : Map[String, Json] = Map([])
+  for key, value in fields {
+    copied.set(key, detached_json(value))
   }
+  copied
 }
 
 ///|
@@ -539,7 +499,7 @@ fn resolve_runtime_update_policy(
   }
   for hook in hooks {
     for cname in checked_names {
-      if hook.requires_full_old_record(cname) {
+      if (hook.requires_full_old_record)(cname) {
         return @storage.UpdateOldRecordPolicy::FullSnapshot
       }
     }
@@ -636,8 +596,7 @@ pub async fn ComputationContext::schedule_timer(
     // The hooks write inside this write, with turns of their own. What else is asked of this
     // context waits for a statement of the kernel, but not for code of the application that gives
     // way.
-    for entry in self.hooks.entries {
-      let { hook, of_kernel, } = entry
+    for hook in self.hooks {
       let call = async fn(inside : ContextTx) raise RuntimeError {
         let ctx = {
           ..self,
@@ -648,10 +607,10 @@ pub async fn ComputationContext::schedule_timer(
         ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
           lent,
         ) raise RuntimeError {
-          hook.on_schedule_timer(tx, lent, request)
+          (hook.on_schedule_timer)(tx, lent, request)
         })
       }
-      if of_kernel {
+      if hook.of_kernel {
         call(self.tx.inside())
       } else {
         self.tx.run_inside(call)
@@ -764,6 +723,9 @@ pub async fn ComputationContext::find_records(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(@storage.Modifier::detached)
   self.read(async fn(tx) raise RuntimeError {
     self.storage.find_in_tx(tx, entity_name, match_exp~, query~, modifier~) catch {
       err => raise RuntimeError::Storage(err)
@@ -782,6 +744,9 @@ pub async fn ComputationContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(@storage.Modifier::detached)
   self.read(async fn(tx) raise RuntimeError {
     self.storage.find_one_in_tx(
       tx,
@@ -836,6 +801,7 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
   lock_mode~ : @storage.RowLockMode? = Some(@storage.RowLockMode::ForUpdate),
   symmetric_endpoints~ : Bool = false,
 ) -> @storage.Record? raise RuntimeError {
+  let eq_fields = eq_fields.copy()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.find_first_relation_by_fields_in_tx(
       tx,
@@ -1091,7 +1057,7 @@ pub async fn ComputationContext::update_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let match_exp = detached_match(match_exp)
+  let match_exp = match_exp.detached()
   let patch = patch.copy()
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
@@ -1224,7 +1190,7 @@ pub async fn ComputationContext::delete_owned_entity(
   match_exp : @storage.MatchExp,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  let match_exp = detached_match(match_exp)
+  let match_exp = match_exp.detached()
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(EntityRows(entity=entity_name, columns=[]))
@@ -1626,6 +1592,7 @@ pub async fn ComputationContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
+  let match_exp = match_exp.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.count_in_tx(tx, entity_name, match_exp~) catch {
       err => raise RuntimeError::Storage(err)
@@ -1640,6 +1607,7 @@ pub async fn ComputationContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
+  let request = request.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
@@ -1658,6 +1626,9 @@ pub async fn ComputationContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let order_by = order_by.map(@storage.OrderBy::detached)
   self.read(async fn(tx) raise RuntimeError {
     self.storage.find_page_in_tx(
       tx,
@@ -2401,17 +2372,77 @@ priv struct RuntimeHooks {
 }
 
 ///|
+/// A hook, taken apart when it is registered. Nothing here has the hook itself, so that its
+/// `after_commit` cannot be called with events that are not its own: `after_commit` takes them only
+/// as they are kept (`@kept_events.Receiver`).
 priv struct RegisteredHook {
-  hook : &RuntimeHook
+  on_setup : async (@storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+  after_propagation_before_finalize : async (
+    ComputationContext,
+    Array[@storage.RecordMutationEvent],
+  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+  before_commit : async (
+    &@driver.TransactionConn,
+    Array[@storage.RecordMutationEvent],
+  ) -> Unit raise RuntimeError
+  after_commit : @kept_events.Receiver[
+    String,
+    Array[@storage.RecordMutationEvent],
+    Unit,
+  ]
+  on_async_scheduled : async (
+    ComputationContext,
+    String,
+    ComputationTarget,
+    String?,
+    Json,
+  ) -> Unit raise RuntimeError
+  on_schedule_timer : async (
+    &@driver.TransactionConn,
+    ComputationContext,
+    TimerScheduleRequest,
+  ) -> Unit raise RuntimeError
+  keeps_timers : () -> Bool
+  keeps_tasks_of : (ComputationTarget) -> Bool
+  on_rollback : (Int64) -> Unit
+  requires_full_old_record : (String) -> Bool
   /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
   /// itself: one of the application that hands on to an engine would say it too.
   of_kernel : Bool
 }
 
 ///|
+fn RegisteredHook::new(
+  hook : &RuntimeHook,
+  of_kernel~ : Bool,
+) -> RegisteredHook {
+  {
+    on_setup: (storage, driver) => hook.on_setup(storage, driver),
+    after_propagation_before_finalize: (ctx, events) => {
+      hook.after_propagation_before_finalize(ctx, events)
+    },
+    before_commit: (tx, events) => hook.before_commit(tx, events),
+    after_commit: @kept_events.Receiver::new((operation, events) => {
+      hook.after_commit(operation, events)
+    }),
+    on_async_scheduled: (ctx, computation, target, host, args) => {
+      hook.on_async_scheduled(ctx, computation, target, host, args)
+    },
+    on_schedule_timer: (tx, ctx, request) => {
+      hook.on_schedule_timer(tx, ctx, request)
+    },
+    keeps_timers: () => hook.keeps_timers(),
+    keeps_tasks_of: target => hook.keeps_tasks_of(target),
+    on_rollback: tx_id => hook.on_rollback(tx_id),
+    requires_full_old_record: name => hook.requires_full_old_record(name),
+    of_kernel,
+  }
+}
+
+///|
 fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
   {
-    entries: hooks.map(hook => { hook, of_kernel: false, }),
+    entries: hooks.map(hook => RegisteredHook::new(hook, of_kernel=false)),
     timers_need_keeper: true,
   }
 }
@@ -2422,12 +2453,12 @@ fn RuntimeHooks::push(
   hook : &RuntimeHook,
   of_kernel~ : Bool,
 ) -> Unit {
-  self.entries.push({ hook, of_kernel, })
+  self.entries.push(RegisteredHook::new(hook, of_kernel~))
 }
 
 ///|
-fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[&RuntimeHook] {
-  self.entries.iter().map(entry => entry.hook)
+fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[RegisteredHook] {
+  self.entries.iter()
 }
 
 ///|
@@ -2440,7 +2471,7 @@ fn RuntimeHooks::require_timer_keeper(
   self : RuntimeHooks,
   computation : String,
 ) -> Unit raise RuntimeError {
-  if !self.iter().any(hook => hook.keeps_timers()) {
+  if !self.iter().any(hook => (hook.keeps_timers)()) {
     raise RuntimeError::KeeperMissing(computation~, work=Timers)
   }
 }
@@ -2550,6 +2581,22 @@ pub fn PiiErasureHookContext::new(
   external_blobs~ : Array[@storage.ExternalBlobDescriptor] = [],
 ) -> PiiErasureHookContext {
   { subject_kind, subject_id, mode, before_snapshots, external_blobs, }
+}
+
+///|
+/// A context that shares no mutable part with this one.
+fn PiiErasureHookContext::detached(
+  self : PiiErasureHookContext,
+) -> PiiErasureHookContext {
+  {
+    ..self,
+    before_snapshots: self.before_snapshots.map(snapshot => {
+      ..snapshot,
+      record: snapshot.record.clone(),
+      affected_columns: snapshot.affected_columns.copy(),
+    }),
+    external_blobs: self.external_blobs.copy(),
+  }
 }
 
 ///|

@@ -16,6 +16,17 @@ pub(all) struct GetQueryOptions {
 }
 
 ///|
+/// A query that shares no array with `self`, at any depth.
+fn GetQueryOptions::detached(self : GetQueryOptions) -> GetQueryOptions {
+  {
+    ..self,
+    match_exp: self.match_exp.map(@storage.MatchExp::detached),
+    attribute_query: self.attribute_query.map(@storage.AttributeQuery::detached),
+    modifier: self.modifier.map(@storage.Modifier::detached),
+  }
+}
+
+///|
 pub fn GetQueryOptions::new(
   match_exp~ : @storage.MatchExp? = None,
   attribute_query~ : @storage.AttributeQuery? = None,
@@ -110,6 +121,17 @@ pub fn DispatchOptions::with_internal_credential(
 }
 
 ///|
+/// These options as they are now: what the caller does later to an array in them does not reach the
+/// copy. For an operation that goes on asking them after it has waited for something.
+pub fn DispatchOptions::detached(self : DispatchOptions) -> DispatchOptions {
+  {
+    ..self,
+    retry_backoff_ms: self.retry_backoff_ms.copy(),
+    query: self.query.map(GetQueryOptions::detached),
+  }
+}
+
+///|
 /// Resolves effective transaction isolation for a dispatch by honoring explicit caller
 /// overrides (`options.isolation_override`) and otherwise applying the statically
 /// decided `ExecutionIsolation` `plan_iso` (Pass 6, raised by
@@ -192,13 +214,15 @@ fn retry_backoff_delay_ms(backoff : Array[Int32], retry_index : Int32) -> Int32 
 /// - Upgrades isolation to `Serializable` on `RuntimeError::RequireSerializableRetry`.
 /// - Retries up to `options.max_retries` times on retryable conflicts, raising
 ///   `RuntimeError::TransactionRetryExhausted` once attempts are exhausted.
+/// - Gives the value, the attempts and the isolation only to what comes after the commit.
 async fn[T] run_with_transaction_retry(
   driver : &@driver.DatabaseDriver,
   operation : String,
   options : DispatchOptions,
   run_attempt : async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T,
   on_rollback~ : (Int64) -> Unit = fn(_) { () },
-) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError {
+) -> @committed.Committed[(T, Int32, @driver.IsolationLevel)] raise RuntimeError {
+  let options = options.detached()
   if options.max_retries < 0 {
     raise RuntimeError::Unsupported(
       "dispatch max_retries must be non-negative (got " +
@@ -226,7 +250,7 @@ async fn[T] run_with_transaction_retry(
           run_attempt(tx, current_isolation, attempt)
         },
       )
-      return (value, attempt, current_isolation)
+      return @committed.Committed::new((value, attempt, current_isolation))
     } catch {
       err => {
         match attempt_tx_id {

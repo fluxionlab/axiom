@@ -4,6 +4,8 @@ package "fluxionlab/axiom/runtime"
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/committed",
+  "fluxionlab/axiom/internal/kept_events",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/test_support",
   "fluxionlab/axiom/storage",
@@ -29,10 +31,6 @@ pub fn declared_data_dep_sources(ComputationTarget, @core.ComputationSpec, @stor
 pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
-
-pub fn deferred_trigger_due_at_ms(Map[String, @json.Json]) -> Int64?
-
-pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
@@ -65,8 +63,6 @@ pub let real_dictionary_table_name : String
 pub fn resolve_relation_logical_endpoints(@storage.EntityToTableMap, String) -> (String, String)
 
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
-
-pub let scheduled_trigger_defer_due_at_key : String
 
 pub fn strip_link_field_prefix(String) -> String
 
@@ -103,6 +99,8 @@ pub(all) suberror RuntimeError {
   BusinessTransactionBoundary(code~ : BusinessTransactionBoundaryCode, business_transaction_name~ : String?, message~ : String)
   InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
   PostCommitRerun(code~ : PostCommitRerunErrorCode, record_name~ : String?, record_id~ : String?, business_transaction_name~ : String?, message~ : String)
+  AfterCommitFailed(operation~ : String, failures~ : Array[PostCommitPhaseFailure])
+  RetentionIncomplete(report~ : RetentionReport, error~ : RuntimeError)
 }
 pub fn RuntimeError::action_rejected(interaction~ : String, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Self
 pub fn RuntimeError::admission_denied(interaction~ : String, condition~ : String, reason~ : String, code? : String?, status_hint? : Int32?, params? : Map[String, @json.Json]?) -> Self
@@ -455,7 +453,7 @@ pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
-pub async fn Controller::notify_after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
 pub fn Controller::notify_rollback(Self, Int64) -> Unit
@@ -467,7 +465,6 @@ pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDr
 pub fn Controller::reading_in(Self, @kernel.Cap, &@driver.TransactionConn) -> Self
 pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
-pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
 pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
@@ -492,7 +489,7 @@ pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, eve
 pub fn Controller::reset_scheduler(Self) -> Unit
 pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
-pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> @committed.Committed[(T, Int32, @driver.IsolationLevel)] raise RuntimeError
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
@@ -529,7 +526,7 @@ pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
 
 pub(all) struct DispatchClaim {
   take : async (&@driver.TransactionConn, Bool) -> Bool
-  settle : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent], Map[String, @json.Json]) -> Unit
+  settle : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent], Int64?) -> Unit
 }
 
 #derive(Eq, @debug.Debug)
@@ -542,6 +539,7 @@ pub(all) struct DispatchOptions {
   internal_credential : InternalDispatchCredential?
 }
 pub fn DispatchOptions::default() -> Self
+pub fn DispatchOptions::detached(Self) -> Self
 pub fn DispatchOptions::new(isolation? : @driver.IsolationLevel, max_retries? : Int32, retry_backoff_ms? : Array[Int32], query? : GetQueryOptions?, internal_credential? : InternalDispatchCredential?) -> Self
 pub fn DispatchOptions::with_internal_credential(Self, InternalDispatchCredential) -> Self
 
@@ -565,6 +563,7 @@ pub(all) struct DispatchResult {
   post_commit_phase : PostCommitPhase
   side_effect_results : Array[SideEffectResultEntry]
   after_dispatch_context : Map[String, @json.Json]
+  scheduled_trigger_deferred_to_ms : Int64?
   error : RuntimeError?
 }
 pub fn DispatchResult::final_records(Self, String) -> Array[@storage.Record]
@@ -575,6 +574,7 @@ pub(all) enum EntityRetentionHookOutcome {
   Complete(RetentionReport)
   Failed(error~ : RuntimeError, message~ : String)
 }
+pub fn EntityRetentionHookOutcome::failures(Self) -> Array[PostCommitPhaseFailure]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GetQueryOptions {
@@ -621,12 +621,27 @@ pub(all) enum IncrementalPlan {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct InteractionContext {
+pub struct InteractionContext {
   user_id : String?
-  payload : Map[String, @driver.SqlValue]
-  metadata : Map[String, @driver.SqlValue]
+  payload : InteractionFields
+  metadata : InteractionFields
 }
 pub fn InteractionContext::new(user_id? : String?, payload? : Map[String, @driver.SqlValue], metadata? : Map[String, @driver.SqlValue]) -> Self
+
+#derive(Eq)
+pub struct InteractionFields {
+  // private fields
+}
+pub fn InteractionFields::contains(Self, String) -> Bool
+pub fn InteractionFields::each(Self, (String, @driver.SqlValue) -> Unit) -> Unit
+pub fn InteractionFields::get(Self, String) -> @driver.SqlValue?
+pub fn InteractionFields::is_empty(Self) -> Bool
+pub fn InteractionFields::iter2(Self) -> Iter2[String, @driver.SqlValue]
+pub fn InteractionFields::keys(Self) -> Iter[String]
+pub fn InteractionFields::length(Self) -> Int32
+pub fn InteractionFields::new(Map[String, @driver.SqlValue]) -> Self
+pub fn InteractionFields::to_map(Self) -> Map[String, @driver.SqlValue]
+pub impl @debug.Debug for InteractionFields
 
 #derive(Eq, @debug.Debug)
 pub struct InternalDispatchCredential {
@@ -768,6 +783,7 @@ pub(all) struct RetentionEntityReport {
 pub(all) struct RetentionReport {
   entities : Array[RetentionEntityReport]
   removed : Int32
+  post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
 pub struct Scheduler {
@@ -844,6 +860,7 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
 pub struct SystemClock {

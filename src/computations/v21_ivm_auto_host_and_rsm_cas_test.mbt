@@ -642,7 +642,7 @@ async fn run_v21_auto_create_host_matrix(
   let ctrl = @runtime.Controller::new(schema, drv)
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
+    let _ = wctx.create_fact("AcMatEvent", ictx.payload.to_map())
   })
   ctrl.setup()
 
