@@ -523,7 +523,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 ### 5.7 该算的都算，算出的数存不下就报错
 
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
-- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。绑定声明了依赖而内核取不出时（只声明了事件，或没有登记工厂），`setup` 报 `RuntimeError::Unsupported`，在定义里写明即可。
+- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。写了的照写的：写了较少的是有意收窄；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。
+- `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
 - 目标有两列以上时不能用 `use_last_value`，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
 - **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
 - **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
