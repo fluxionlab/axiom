@@ -68,7 +68,7 @@ fix-commit: 9ca346ab
 
 没有宿主的计时器（全局值的计算，或目标是实体、关系而没给 `host_id` 的）没有宿主行可先锁，仍可能与写同一行又重设这个计时器的事务互相等。PostgreSQL 会选一方报 `40P01`，按派发的重试次数重做。用探针在 PostgreSQL 上让两者相遇（关系存成外键与存成连接表各两次）：每次都中断执行者，写者成功，计时器停在写者设的新时刻，次数不加。没有为它写测试。
 
-存成外键的关系没有自己的行，按 id 查不到，所以也没有先锁。带 `host_id` 的计时器不会与写者互相等（同一个探针，没有语句被中断）：执行者锁住触发器行之后找不到宿主，标作废就结束，不再去锁别的行。但这也说明这种计时器从来不会执行；现在设的时候就拒绝，见[没有人存的计时器](2026-12-24-a-timer-or-a-task-that-nobody-keeps-is-dropped.md)。存成连接表的先锁连接那一行，同一个探针里也没有语句被中断。
+存成外键的关系没有自己的行，按 id 查不到，所以也没有先锁。带 `host_id` 的计时器不会与写者互相等（同一个探针，没有语句被中断）：执行者锁住触发器行之后找不到宿主，标作废就结束，不再去锁别的行。但这也说明这种计时器从来不会执行；现在设的时候就拒绝，见[没有人存的计时器](2026-12-24-a-timer-or-a-task-that-nobody-keeps-is-dropped.md)。存成连接表的先锁连接那一行，有 `4ce95eb1` 的测试 `a worker that fires a timer on a link and a transaction that sets it again do not deadlock`；去掉这一步锁，它报 `deadlock detected`。
 
 **次序的反例**（native）。在 `a66a0930` 上故意改成先锁触发器，三种触发方式都报 `deadlock detected`。`2afe5501` 上，`on_due_patches` 与计算的计时器也报；派发目标那一种不加锁，红在重复执行。`a66a0930` 里的这个测试只看执行者的结果，次序改反也通过：被中断的执行者随后发现租约已不在，什么都不报。`ceeee5cc` 起由事务连接记下每一条被中断的语句。
 
@@ -102,7 +102,7 @@ fix-commit: 9ca346ab
 | `the post-commit handlers of what a trigger dispatched can be run again` | red | green |
 | `a trigger whose targets write nothing is fired once and not after it was cancelled` | green | green |
 
-第二次修复（修复前 `0c309060`，修复后 `9ca346ab`，native 与 js），做法相同，14 个里 3 个红。
+第二次修复（修复前 `0c309060`，修复后 `9ca346ab`，native 与 js），做法相同，日志里共 21 个测试，3 个红。
 
 | `src/timer_target_runs_once_test.mbt` 的测试 | `0c309060` | `9ca346ab` |
 |---|---|---|

@@ -501,7 +501,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=due, name=Some("expiry"), payload
 ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=true)
 ```
 
-- 目标是关系、关系存成外键（没有自己的属性，又不是多对多）时，不能给 `host_id`，否则报 `RuntimeError::Unsupported`：这种关系没有自己的行，以前计时器收下了，到期一律跳过。改成给 `None`，用 `name` 区分是哪一条连接。
+- 目标是关系、关系存成外键（没有自己的属性，又不是多对多）时，不能给 `host_id`，否则报 `RuntimeError::Unsupported`：这种关系没有自己的行，以前计时器收下了，到期一律跳过。改成给 `None`，用 `name` 区分是哪一条连接；这样的计时器没有「连接已删就跳过」，要自己取消。PostgreSQL 上，它到期执行时若正好有事务在写同一行又重设它，数据库可能中断其中一方，按派发的重试次数重做，所以不要把 `max_retries` 设成 0。
 - 触发键与记录名由内核填。同一行上的几个计时器用 `name` 区分。收到到期的触发时，用 `ctx.own_timer(trigger_key)` 认出是不是自己的、是哪一个。
 - 目标是一列或几列的计算必须给 `host_id`；全局值的计算必须给 `None`，用 `name` 区分。全局值的计时器因此没有「宿主行已删就跳过」，要自己取消，或在重算时处理已不存在的行。
 - 实现 `RuntimeHook::on_schedule_timer` 的钩子收到的 `TimerScheduleRequest` 多了 `computation_id`，`TimerScheduleRequest::new` 必须给它。存之前可以用 `ctx.require_own_timer(request)` 核对。

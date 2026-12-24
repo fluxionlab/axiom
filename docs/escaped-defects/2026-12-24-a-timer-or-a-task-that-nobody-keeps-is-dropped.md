@@ -69,7 +69,7 @@ fix-commit: 946629d2
 | `a declared asynchronous computation that nothing defines is refused by setup` | red | green |
 | `a declared asynchronous computation is the engine's with the built-in registry too` | green（正对照） | green |
 
-第三次修复（修复前 `0c309060`，修复后 `946629d2`，native 与 js），做法相同。
+第三次修复（修复前 `0c309060`，修复后 `946629d2`，native 与 js），做法相同，日志里共 12 个测试，1 个红。
 
 | `src/computation_timer_test.mbt` 的测试 | `0c309060` | `946629d2` |
 |---|---|---|
