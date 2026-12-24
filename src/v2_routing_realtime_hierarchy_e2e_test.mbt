@@ -15,6 +15,11 @@ impl @axiom.TransactionConn for RootSqlSpyTx with fn tx_id(self) {
 }
 
 ///|
+impl @axiom.TransactionConn for RootSqlSpyTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @axiom.TransactionConn for RootSqlSpyTx with fn dialect(self) {
   self.inner.dialect()
 }

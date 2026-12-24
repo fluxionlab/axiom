@@ -210,9 +210,9 @@ async fn hdi_run_handler_backed(
 }
 
 ///|
-/// Isolation that must not change: interactions without a handler, query
-/// interactions, explicit `isolation_override`, and handler-backed interactions in
-/// a schema where no binding requires serializable execution.
+/// Interactions without a handler, query interactions, and handler-backed interactions in a
+/// schema where no binding requires serializable execution run at what they are planned at; one
+/// that asks for less than a computation it reaches needs is run again.
 async fn hdi_run_unchanged(
   drv : &@driver.DatabaseDriver,
   plain_drv : &@driver.DatabaseDriver,
@@ -250,10 +250,17 @@ async fn hdi_run_unchanged(
   for name in ["WriteBNoData", "WriteAOnly"] {
     observed.push("plain-schema " + hdi_observe(plain, name))
   }
+  // What a caller asks for does not lower what a computation needs: PostgreSQL runs it again.
+  // A transaction of SQLite is Serializable whatever it is begun with.
+  let asked_for_less = if drv.dialect() is Postgres {
+    "WriteBNoData:result=Serializable,handler=Serializable,attempts=2"
+  } else {
+    "WriteBNoData:result=ReadCommitted,handler=ReadCommitted,attempts=1"
+  }
   assert_eq(
     observed.join(";"),
     [
-      "PlainNoHandler:result=ReadCommitted,handler=none,attempts=1", "WriteBNoData:result=ReadCommitted,handler=ReadCommitted,attempts=1",
+      "PlainNoHandler:result=ReadCommitted,handler=none,attempts=1", asked_for_less,
       "ListB:read_only=true,result=ReadCommitted", "plan(WriteBNoData)=Some(ReadCommitted)",
       "plain-schema WriteBNoData:result=ReadCommitted,handler=ReadCommitted,attempts=1",
       "plain-schema WriteAOnly:result=ReadCommitted,handler=ReadCommitted,attempts=1",

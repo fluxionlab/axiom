@@ -40,6 +40,11 @@ impl @driver.TransactionConn for GclTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for GclTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for GclTx with fn dialect(self) {
   self.inner.dialect()
 }

@@ -132,6 +132,11 @@ impl @driver.TransactionConn for CckTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for CckTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for CckTx with fn dialect(self) {
   self.inner.dialect()
 }

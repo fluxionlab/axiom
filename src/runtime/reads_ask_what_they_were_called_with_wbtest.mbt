@@ -21,6 +21,11 @@ impl @driver.TransactionConn for RawTx with fn dialect(self) {
 }
 
 ///|
+impl @driver.TransactionConn for RawTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for RawTx with fn query(self, sql, params) {
   @async.pause()
   self.inner.query(sql, params)

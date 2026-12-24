@@ -16,6 +16,11 @@ impl @driver.TransactionConn for R1ResetTxConn with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for R1ResetTxConn with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for R1ResetTxConn with fn dialect(self) {
   self.inner.dialect()
 }

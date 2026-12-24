@@ -452,6 +452,8 @@ pub async fn BusinessTransactionScope::dispatch_internal(
 /// `Controller::dispatch` would run at a stricter one, by its plan or because it has an action
 /// handler, is refused with `RuntimeError::InsufficientIsolation` before anything is run,
 /// also when its idempotency key has been used. A read-only query is never refused.
+/// One that comes to a computation that needs a stricter one, which the plan did not foresee, is
+/// refused with the same error and rolled back to its savepoint.
 ///
 /// One dispatch runs at a time. Another one started before it has ended, by a callback of it or
 /// by a concurrent task, is refused: `BusinessTransactionBoundaryCode::Reentrant` is raised, also
@@ -657,6 +659,16 @@ pub async fn BusinessTransactionScope::dispatch(
       } catch {
         err => {
           let lifted = lift_runtime_error(interaction_name, err)
+          if is_require_serializable_retry(lifted) &&
+            self.isolation is ReadCommitted {
+            // Only a transaction begun anew can run at another isolation.
+            raise RuntimeError::InsufficientIsolation(
+              interaction=interaction_name,
+              required=Serializable,
+              actual=self.isolation,
+              business_transaction_name=self.name,
+            )
+          }
           if undone && is_bt_savepoint_retryable_error(lifted) {
             if attempts_done < max_attempts {
               let delay = retry_backoff_delay_ms(

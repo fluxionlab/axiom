@@ -74,6 +74,11 @@ impl @driver.TransactionConn for KpRaceInjectTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for KpRaceInjectTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for KpRaceInjectTx with fn dialect(self) {
   self.inner.dialect()
 }

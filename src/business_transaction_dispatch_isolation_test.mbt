@@ -15,7 +15,9 @@
 /// - `PlainNote`: `ReadCommitted`, no handler.
 /// - `ListNotes`: a `Get` nothing listens to, a read-only query outside any transaction.
 /// - `ListAudited`: a `Get` that is recorded, `ReadCommitted`.
-/// - `ListHeard`: a `Get` whose event a serializable binding counts.
+/// - `ListHeard`: a `Get` whose event a serializable binding makes a row of. The binding takes the
+///   events of this interaction only. One that takes all event rows, as a `Count` of them with a
+///   condition does, would have every interaction here need `Serializable`.
 let btdi_required : Array[(String, @driver.IsolationLevel)] = [
   ("RecordLedger", Serializable),
   ("RecordNoteAndLedger", Serializable),
@@ -59,12 +61,12 @@ fn btdi_schema() -> @core.Schema raise @core.SchemaError {
       persistence~,
     )
   }
-  let count_of = fn(record : String, match_exp : @core.BoolExp?, key : String) {
+  let count_of = fn(record : String, key : String) {
     @core.ComputationBinding::new(
       id=Some(key),
       target=@core.BindingTarget::Global(key),
       spec=@core.ComputationSpec::Count(
-        @core.CountSpec::new(record_name=record, match_exp~),
+        @core.CountSpec::new(record_name=record),
       ),
       requires_serializable=true,
     )
@@ -79,10 +81,10 @@ fn btdi_schema() -> @core.Schema raise @core.SchemaError {
         @core.Entity::new("BtdiNote", properties=[
           @core.Property::string("body"),
         ]),
+        @core.Entity::new("BtdiHeard", properties=[@core.Property::int("times")]),
       ],
       dictionaries=[
         @core.RealDictionary::new("btdi_ledgers", @core.ScalarType::Int),
-        @core.RealDictionary::new("btdi_heard", @core.ScalarType::Int),
       ],
       interactions=[
         write("RecordLedger", "BtdiLedger", Public),
@@ -97,16 +99,19 @@ fn btdi_schema() -> @core.Schema raise @core.SchemaError {
         list("ListHeard", Auto),
       ],
       computation_bindings=[
-        count_of("BtdiLedger", None, "btdi_ledgers"),
-        count_of(
-          @core.interaction_event_entity_name,
-          Some(
-            @core.BoolExp::atom(
-              "interaction_name",
-              @core.MatchOp::eq(Json::string("ListHeard")),
+        count_of("BtdiLedger", "btdi_ledgers"),
+        @core.ComputationBinding::new(
+          id=Some("btdi_heard"),
+          target=Entity("BtdiHeard"),
+          spec=Transform(
+            @core.TransformSpec::new(
+              track=EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("heard", ["ListHeard"]),
+              ]),
+              callback_name="btdi_heard",
             ),
           ),
-          "btdi_heard",
+          requires_serializable=true,
         ),
       ],
     ),
@@ -124,7 +129,15 @@ priv struct BtdiHarness {
 ///|
 async fn btdi_harness(driver : &@driver.DatabaseDriver) -> BtdiHarness {
   let schema = btdi_schema()
-  let ctrl = @computations.new_controller(schema, driver)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_transform_event("btdi_heard", (_ctx, _event) => {
+    [@computations.TransformRowOutput::entity(Map([("times", Int(1L))]))]
+  })
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
+    callbacks=Some(callbacks),
+  )
   let handler_runs : Ref[Int32] = Ref(0)
   for name in ["RecordLedger", "RecordNoteAndLedger", "CloseLedger"] {
     ctrl.register_action(name, async fn(wctx, _ictx) {
