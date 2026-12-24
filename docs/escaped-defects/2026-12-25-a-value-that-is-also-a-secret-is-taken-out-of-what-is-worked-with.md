@@ -23,7 +23,7 @@ fix-commit: 19c06416
 - 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_what_is_stored_test.mbt`，两种库。
   - `sent as it is: a column that holds the same as a secret one`：机密的整数、小数、JSON，普通的 JSON、文本、整数、小数列里放同样的值；查发件箱、旧行、外部过程的命令、计时器，与计时器触发之后的事件行。
   - `a replay gives back what the first dispatch did`：行的 id、每种列、JSON 与文本里的键名都与机密相同；单独派发、业务事务、事件源三种，比较整份 `mutations`；上下文比较交回的、提交后处理函数收到的、存下的、重放的四处。
-  - `src/idempotency_key_of_whom_test.mbt` 的 `idempotency key: what is not declared secret is compared, whatever it holds` 与 `idempotency key: a record that cannot be read is refused, and is not taken for done`：交互、业务事务、事件源。
+  - `src/idempotency_key_of_whom_test.mbt` 的三条 `idempotency key: what is not declared secret is compared…` 与 `idempotency key: a record that cannot be read is refused, and is not taken for done`：交互、业务事务、事件源。
 - 类别普查（修复后）：产品代码里每一处用到「见过的机密值」（`SecretValues`）与按键名去的函数。包 `async_computations` 不再引入 `internal/secret_values`；编码要存、要发的内容的函数，参数里没有机密值，编译器保证不会再抹。
 
   | 位置 | 哪一种 | 做法 |
@@ -48,7 +48,7 @@ fix-commit: 19c06416
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `19c06416`，这个文件之后没有改过；下一条相同）。
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'a replay gives back what the first dispatch did'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败。
   - 摘要的两条，修复前是 `538c403c`：这个包别的测试文件用到了那时没有的接口，`escape-proof.sh` 在那里只会得到编译失败，所以在 `538c403c` 的检出里只换上 `src/idempotency_key_of_whom_test.mbt`，逐条跑 `moon test`。SQLite，native 与 js 都是断言失败：
-    - `what is not declared secret…`：四位的机密也出现在 `text` 里、`doc` 与 `text` 里的 JSON 只差与机密同名的键，这三种得到 `applied, replayed`，应为 `applied, PayloadMismatch`。机密只有一位的那一种，以前也比较（太短的值不抹）。
-    - `a record that cannot be read…`：`"Some(Applied)" != "refused"`。
+    - `what is not declared secret is compared…`，三条：交互、业务事务、事件源。机密（一位的、四位的）也出现在 `text` 里，`doc` 与 `text` 里的 JSON 只差与机密同名的键，这四种得到 `applied, replayed`，应为 `applied, PayloadMismatch`。
+    - `a record that cannot be read…`：得到 `applied`，应为 `refused`。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
