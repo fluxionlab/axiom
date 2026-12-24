@@ -41,7 +41,7 @@ fn canonical_json_value(j : Json) -> String {
     True => "true"
     False => "false"
     Number(n, ..) => if n == 0.0 { "0" } else { Json::number(n).stringify() }
-    String(s) => Json::string(s).stringify()
+    String(s) => @text.json_text(Json::string(s))
     Array(items) => {
       let parts = items.map(canonical_json_value)
       "[" + parts.join(",") + "]"
@@ -55,7 +55,7 @@ fn canonical_json_value(j : Json) -> String {
         match map.get(k) {
           Some(v) =>
             parts.push(
-              Json::string(k).stringify() + ":" + canonical_json_value(v),
+              @text.json_text(Json::string(k)) + ":" + canonical_json_value(v),
             )
           None => ()
         }

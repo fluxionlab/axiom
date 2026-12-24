@@ -64,7 +64,7 @@ fn json_to_sql_value(val : Json) -> @driver.SqlValue {
         @driver.SqlValue::Float(n)
       }
     }
-    _ => @driver.SqlValue::Text(val.stringify())
+    _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
 

@@ -68,3 +68,111 @@ pub fn without_half_pairs(text : String) -> String {
   out.write_string(text.unsafe_substring(start=from, end=text.length()))
   out.to_string()
 }
+
+///|
+/// The JSON text of `value`. The framework writes JSON by this alone:
+/// `Json::stringify` ends the process where the second half of a surrogate pair
+/// stands without the first next to a character it escapes. A half is written as
+/// it is, so that the text is refused, like any other that has one, by the
+/// driver it is given to.
+pub fn json_text(value : Json) -> String {
+  if !json_has_half_pair(value) {
+    return value.stringify()
+  }
+  let out = StringBuilder()
+  write_json_with_half_pairs(out, value)
+  out.to_string()
+}
+
+///|
+/// Whether a key or a string of `value`, at any depth, has half a surrogate pair.
+/// To ask where the text of a value is not given to a driver, which would refuse
+/// it: where it goes elsewhere, or back to the caller.
+pub fn json_has_half_pair(value : Json) -> Bool {
+  match value {
+    String(text) => has_half_pair(text)
+    Array(items) => items.iter().any(json_has_half_pair)
+    Object(map) =>
+      map
+      .iter()
+      .any(entry => has_half_pair(entry.0) || json_has_half_pair(entry.1))
+    _ => false
+  }
+}
+
+///|
+fn write_json_with_half_pairs(out : StringBuilder, value : Json) -> Unit {
+  match value {
+    String(text) => write_string_with_half_pairs(out, text)
+    Array(items) => {
+      out.write_char('[')
+      for i, item in items {
+        if i > 0 {
+          out.write_char(',')
+        }
+        write_json_with_half_pairs(out, item)
+      }
+      out.write_char(']')
+    }
+    Object(map) => {
+      out.write_char('{')
+      let mut first = true
+      for key, item in map {
+        if !first {
+          out.write_char(',')
+        }
+        first = false
+        write_string_with_half_pairs(out, key)
+        out.write_char(':')
+        write_json_with_half_pairs(out, item)
+      }
+      out.write_char('}')
+    }
+    other => out.write_string(other.stringify())
+  }
+}
+
+///|
+/// `text` as a JSON string: what is between two halves is written by
+/// `Json::stringify`, without the quotes it puts around it.
+fn write_string_with_half_pairs(out : StringBuilder, text : String) -> Unit {
+  let write_whole = fn(start : Int32, end : Int32) {
+    let quoted = Json::string(text.unsafe_substring(start~, end~)).stringify()
+    out.write_string(quoted.unsafe_substring(start=1, end=quoted.length() - 1))
+  }
+  out.write_char('"')
+  let mut from = 0
+  for i in 0..<text.length() {
+    if is_half_pair_at(text, i) {
+      write_whole(from, i)
+      out.write_string(text.unsafe_substring(start=i, end=i + 1))
+      from = i + 1
+    }
+  }
+  write_whole(from, text.length())
+  out.write_char('"')
+}
+
+///|
+/// `value` with `without_half_pairs` for each key and string, at any depth: for
+/// what an error carries.
+pub fn json_without_half_pairs(value : Json) -> Json {
+  match value {
+    String(text) => Json::string(without_half_pairs(text))
+    Array(items) => Json::array(items.map(json_without_half_pairs))
+    Object(map) => Json::object(fields_without_half_pairs(map))
+    other => other
+  }
+}
+
+///|
+/// `json_without_half_pairs` for the fields of an object.
+pub fn fields_without_half_pairs(
+  fields : Map[String, Json],
+) -> Map[String, Json] {
+  let out : Map[String, Json] = Map([])
+  for key, item in fields {
+    out.set(without_half_pairs(key), json_without_half_pairs(item))
+  }
+  out
+}

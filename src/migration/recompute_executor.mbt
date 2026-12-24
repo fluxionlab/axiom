@@ -81,7 +81,7 @@ fn json_literal_to_sql_value(
           @driver.SqlValue::Decimal(rescaled)
         }
         @storage.ColumnLogicalKind::Json =>
-          @driver.SqlValue::Text(j.stringify())
+          @driver.SqlValue::Text(@text.json_text(j))
         @storage.ColumnLogicalKind::Text => {
           let iv = n.to_int64()
           if iv.to_double() == n {
@@ -102,7 +102,7 @@ fn json_literal_to_sql_value(
     String(s) =>
       match logical_kind {
         @storage.ColumnLogicalKind::Json =>
-          @driver.SqlValue::Text(j.stringify())
+          @driver.SqlValue::Text(@text.json_text(j))
         @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
           let parsed = @core.DecimalValue::from_string(s) catch {
             _ => return @driver.SqlValue::Text(s)
@@ -112,7 +112,7 @@ fn json_literal_to_sql_value(
         }
         _ => @driver.SqlValue::Text(s)
       }
-    Array(_) | Object(_) => @driver.SqlValue::Text(j.stringify())
+    Array(_) | Object(_) => @driver.SqlValue::Text(@text.json_text(j))
   }
 }
 
@@ -2600,7 +2600,7 @@ fn decode_json_value_for_column_kind(
           }
         }
       }
-    other => @driver.SqlValue::Text(other.stringify())
+    other => @driver.SqlValue::Text(@text.json_text(other))
   }
 }
 
@@ -4559,7 +4559,7 @@ fn seq_encode_scope_json_for_row(
       }
     }
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|

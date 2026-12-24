@@ -46,9 +46,9 @@ pub fn ExternalBlobDescriptor::to_json_string(
   "{\"" +
   external_blob_ref_marker_key +
   "\":true,\"uri\":" +
-  Json::string(self.uri).stringify() +
+  @text.json_text(Json::string(self.uri)) +
   ",\"sha256\":" +
-  Json::string(self.sha256).stringify() +
+  @text.json_text(Json::string(self.sha256)) +
   ",\"byte_length\":" +
   self.byte_length.to_string() +
   "}"

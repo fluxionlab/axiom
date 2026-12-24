@@ -66,7 +66,7 @@ fn serialize_string_array_json(items : Array[String]) -> String {
   for item in items {
     arr.push(Json::string(item))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
@@ -97,7 +97,7 @@ fn serialize_tf_entity_entries(entries : Array[TfTrackedEntityEntry]) -> String 
     ])
     arr.push(Json::object(obj))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
@@ -137,7 +137,7 @@ fn serialize_tf_relation_entries(
     ])
     arr.push(Json::object(obj))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|

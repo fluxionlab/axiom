@@ -186,6 +186,22 @@ pub async fn ERStorage::find_first_relation_by_fields_in_tx(
   lock_mode~ : RowLockMode? = None,
   symmetric_endpoints~ : Bool = false,
 ) -> Record? raise StorageError {
+  self.find_first_relation_by_fields_in_tx_internal(
+    tx, relation_name, eq_fields, lock_mode, symmetric_endpoints,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+async fn ERStorage::find_first_relation_by_fields_in_tx_internal(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  relation_name : String,
+  eq_fields : Array[(String, @driver.SqlValue)],
+  lock_mode : RowLockMode?,
+  symmetric_endpoints : Bool,
+) -> Record? raise StorageError {
   let merged_inp_opt = self.table_map.get_merged_relation_input(relation_name)
   let (rel, rel_view_opt) : (RelationMapping, ViewMapping?) = match
     merged_inp_opt {

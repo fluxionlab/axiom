@@ -546,17 +546,11 @@ pub async fn BusinessTransactionScope::dispatch(
             err => raise RuntimeError::Driver(err)
           }
           if plan.emit_telemetry && self.controller.telemetry_sink is Some(_) {
-            let payload_json = self.controller.serialize_interaction_payload_json(
+            let payload_json = self.controller.telemetry_payload_json(
               interaction,
               plan_opt,
               ctx.payload,
-            ) catch {
-              _ =>
-                serialize_payload_json(
-                  ctx.payload,
-                  redacted_items=plan.redacted_payload_items,
-                )
-            }
+            )
             self.deferred_telemetry.push({
               interaction_name,
               is_event_source: false,
@@ -711,19 +705,11 @@ pub async fn BusinessTransactionScope::dispatch(
         let payload_json = match final_payload_json {
           Some(s) => s
           None =>
-            self.controller.serialize_interaction_payload_json(
+            self.controller.telemetry_payload_json(
               interaction,
               plan_opt,
               ctx.payload,
-            ) catch {
-              _ => {
-                let redacted = match plan_opt {
-                  Some(p) => p.redacted_payload_items
-                  None => []
-                }
-                serialize_payload_json(ctx.payload, redacted_items=redacted)
-              }
-            }
+            )
         }
         self.deferred_telemetry.push({
           interaction_name,

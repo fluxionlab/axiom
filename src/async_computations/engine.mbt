@@ -550,7 +550,7 @@ async fn insert_pending_task_in_tx(
 ) -> Int64 raise @runtime.RuntimeError {
   let d = tx.dialect()
   let qtable = d.quote_identifier(entry.task_table_name)
-  let args_text = args.stringify()
+  let args_text = @text.json_text(args)
   match entry.def.target {
     @runtime.ComputationTarget::Property(..)
     | @runtime.ComputationTarget::Properties(..) => {
@@ -980,7 +980,7 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
     " = " +
     d.placeholder(3)
   let res = driver.execute(sql, [
-    @driver.SqlValue::Text(result.stringify()),
+    @driver.SqlValue::Text(@text.json_text(result)),
     @driver.SqlValue::Text(AsyncTaskStatus::Success.to_db_string()),
     @driver.SqlValue::Int(task_id),
   ]) catch {
@@ -1343,9 +1343,9 @@ fn task_record_to_storage_record(
   let fields : Map[String, @driver.SqlValue] = Map([])
   fields.set("id", @driver.SqlValue::Int(task.id))
   fields.set("status", @driver.SqlValue::Text(task.status.to_db_string()))
-  fields.set("args", @driver.SqlValue::Text(task.args.stringify()))
+  fields.set("args", @driver.SqlValue::Text(@text.json_text(task.args)))
   match task.result {
-    Some(r) => fields.set("result", @driver.SqlValue::Text(r.stringify()))
+    Some(r) => fields.set("result", @driver.SqlValue::Text(@text.json_text(r)))
     None => fields.set("result", @driver.SqlValue::Null)
   }
   fields.set("freshness_key", @driver.SqlValue::Text(task.freshness_key))

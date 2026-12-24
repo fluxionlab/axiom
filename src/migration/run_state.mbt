@@ -137,7 +137,7 @@ pub fn MigrationBatchCheckpoint::to_json(
 pub fn MigrationBatchCheckpoint::to_json_string(
   self : MigrationBatchCheckpoint,
 ) -> String {
-  self.to_json().stringify()
+  @text.json_text(self.to_json())
 }
 
 ///|

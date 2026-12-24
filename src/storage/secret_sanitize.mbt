@@ -117,21 +117,37 @@ pub fn sanitize_driver_error(
   secret_values : Array[String],
 ) -> @driver.DriverError {
   let s = fn(text : String) { sanitize_error_text(text, secret_values) }
+  let whole = @text.without_half_pairs
   match err {
     @driver.DriverError::ConnectionFailed(m) =>
       @driver.DriverError::ConnectionFailed(s(m))
     @driver.DriverError::QueryFailed(sqlstate~, message~) =>
-      @driver.DriverError::QueryFailed(sqlstate~, message=s(message))
+      @driver.DriverError::QueryFailed(
+        sqlstate=sqlstate.map(whole),
+        message=s(message),
+      )
     @driver.DriverError::UniqueViolation(constraint~, message~) =>
-      @driver.DriverError::UniqueViolation(constraint~, message=s(message))
+      @driver.DriverError::UniqueViolation(
+        constraint=constraint.map(whole),
+        message=s(message),
+      )
     @driver.DriverError::CheckViolation(constraint~, message~) =>
-      @driver.DriverError::CheckViolation(constraint~, message=s(message))
+      @driver.DriverError::CheckViolation(
+        constraint=constraint.map(whole),
+        message=s(message),
+      )
     @driver.DriverError::ForeignKeyViolation(message~) =>
       @driver.DriverError::ForeignKeyViolation(message=s(message))
     @driver.DriverError::NotNullViolation(column~, message~) =>
-      @driver.DriverError::NotNullViolation(column~, message=s(message))
+      @driver.DriverError::NotNullViolation(
+        column=column.map(whole),
+        message=s(message),
+      )
     @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      @driver.DriverError::RetryableConflict(sqlstate~, message=s(message))
+      @driver.DriverError::RetryableConflict(
+        sqlstate=sqlstate.map(whole),
+        message=s(message),
+      )
     @driver.DriverError::TransactionCapability(m) =>
       @driver.DriverError::TransactionCapability(s(m))
     @driver.DriverError::Closed => @driver.DriverError::Closed
@@ -148,6 +164,7 @@ pub fn sanitize_storage_error(
   secret_values : Array[String],
 ) -> StorageError {
   let s = fn(text : String) { sanitize_error_text(text, secret_values) }
+  let whole = @text.without_half_pairs
   match err {
     StorageError::UnknownEntity(e) => StorageError::UnknownEntity(s(e))
     StorageError::UnknownProperty(entity~, property~) =>
@@ -155,7 +172,7 @@ pub fn sanitize_storage_error(
     StorageError::UnknownRelation(owner~, relation~) =>
       StorageError::UnknownRelation(owner=s(owner), relation=s(relation))
     StorageError::RecordNotFound(entity~, id~) =>
-      StorageError::RecordNotFound(entity~, id=s(id))
+      StorageError::RecordNotFound(entity=whole(entity), id=s(id))
     StorageError::UniqueConstraintViolation(
       entity~,
       constraint~,
@@ -163,9 +180,9 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::UniqueConstraintViolation(
-        entity~,
-        constraint~,
-        violation_code~,
+        entity=whole(entity),
+        constraint=whole(constraint),
+        violation_code=violation_code.map(whole),
         message=s(message),
       )
     StorageError::NonNullConstraintViolation(
@@ -176,10 +193,10 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::NonNullConstraintViolation(
-        entity~,
-        constraint~,
-        property~,
-        violation_code~,
+        entity=whole(entity),
+        constraint=whole(constraint),
+        property=whole(property),
+        violation_code=violation_code.map(whole),
         message=s(message),
       )
     StorageError::CheckConstraintViolation(
@@ -189,15 +206,15 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::CheckConstraintViolation(
-        entity~,
-        constraint~,
-        violation_code~,
+        entity=whole(entity),
+        constraint=whole(constraint),
+        violation_code=violation_code.map(whole),
         message=s(message),
       )
     StorageError::Driver(d) =>
       StorageError::Driver(sanitize_driver_error(d, secret_values))
     StorageError::OlderInternalState(key~, message~) =>
-      StorageError::OlderInternalState(key=s(key), message~)
+      StorageError::OlderInternalState(key=s(key), message=whole(message))
     StorageError::InvalidRecord(m) => StorageError::InvalidRecord(s(m))
     StorageError::InvalidQuery(m) => StorageError::InvalidQuery(s(m))
     StorageError::Unsupported(m) => StorageError::Unsupported(s(m))

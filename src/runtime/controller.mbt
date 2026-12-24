@@ -3007,26 +3007,81 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 ///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
 /// escaping of quotes, backslashes, control characters, and Unicode, redacting any
-/// Pass 4 `@secret` payload items.
+/// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
 fn serialize_payload_json(
+  interaction_name : String,
   payload : Map[String, @driver.SqlValue],
-  redacted_items~ : ArrayView[String] = [],
-) -> String {
+  redacted_items : Array[String],
+) -> String raise RuntimeError {
   let obj : Map[String, Json] = Map([])
-  if redacted_items.length() == 0 {
-    payload.each(fn(k, v) { obj.set(k, sql_value_to_json(v)) })
-  } else {
-    let secret_set : Map[String, Bool] = Map([])
-    for r in redacted_items {
-      secret_set.set(r, true)
+  for name, value in payload {
+    if !redacted_items.contains(name) {
+      refuse_item_with_half_pair(interaction_name, name, value)
+      obj.set(name, sql_value_to_json(value))
     }
-    payload.each(fn(k, v) {
-      if !secret_set.contains(k) {
-        obj.set(k, sql_value_to_json(v))
-      }
-    })
   }
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
+}
+
+///|
+/// Not left to the driver: a large text goes to the blob store, and telemetry to
+/// a sink. The name of the item is told; its value is not.
+fn refuse_item_with_half_pair(
+  interaction_name : String,
+  name : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  if @text.has_half_pair(name) ||
+    (value is Text(text) && @text.has_half_pair(text)) {
+    raise RuntimeError::InvalidPayload(
+      interaction=interaction_name,
+      detail="payload item '\{name}' has half a surrogate pair, which cannot be stored",
+    )
+  }
+}
+
+///|
+/// The `payload_json` of a telemetry event whose payload could not be told as it
+/// would be stored. Nothing of the payload is in it: what failed may be the very
+/// step that keeps a secret or a large text out.
+const OMITTED_PAYLOAD_JSON : String = "{\"__axiom_payload_omitted__\":true}"
+
+///|
+/// The payload for telemetry, which is told of what has happened and so cannot
+/// refuse it.
+async fn Controller::telemetry_payload_json(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  payload : Map[String, @driver.SqlValue],
+) -> String noraise {
+  let json = self.serialize_interaction_payload_json(
+    interaction, plan_opt, payload,
+  ) catch {
+    _ => return OMITTED_PAYLOAD_JSON
+  }
+  // From the descriptor of a blob, where the half was escaped.
+  if @text.has_half_pair(json) {
+    OMITTED_PAYLOAD_JSON
+  } else {
+    json
+  }
+}
+
+///|
+/// `Controller::telemetry_payload_json` for an event source.
+fn Controller::event_source_telemetry_payload_json(
+  self : Controller,
+  es : @core.EventSource,
+  payload : Map[String, @driver.SqlValue],
+) -> String {
+  serialize_payload_json(
+    es.name,
+    payload,
+    self.collect_event_source_secret_columns(es),
+  ) catch {
+    _ => OMITTED_PAYLOAD_JSON
+  }
 }
 
 ///|
@@ -3084,7 +3139,7 @@ async fn Controller::serialize_interaction_payload_json(
   if !has_blob_items {
     let redacted : Array[String] = []
     secret_set.each(fn(k, _v) { redacted.push(k) })
-    return serialize_payload_json(payload, redacted_items=redacted)
+    return serialize_payload_json(interaction.name, payload, redacted)
   }
   let obj : Map[String, Json] = Map([])
   let entries : Array[(String, @driver.SqlValue)] = []
@@ -3094,6 +3149,7 @@ async fn Controller::serialize_interaction_payload_json(
     if secret_set.contains(k) {
       continue
     }
+    refuse_item_with_half_pair(interaction.name, k, v)
     match blob_thresholds.get(k) {
       None => obj.set(k, sql_value_to_json(v))
       Some(max_inline_bytes) =>
@@ -3103,13 +3159,6 @@ async fn Controller::serialize_interaction_payload_json(
             match @storage.ExternalBlobDescriptor::parse(s) {
               Some(desc) => obj.set(k, desc.to_json())
               None => {
-                // The text would go to the store, past the driver that refuses it.
-                if @text.has_half_pair(s) {
-                  raise RuntimeError::InvalidPayload(
-                    interaction=interaction.name,
-                    detail="payload item '\{k}' has half a surrogate pair, which cannot be stored",
-                  )
-                }
                 let raw = @storage.utf8_encode_string(s)
                 if raw.length() > max_inline_bytes {
                   let store = self.storage.ensure_blob_store(
@@ -3136,7 +3185,7 @@ async fn Controller::serialize_interaction_payload_json(
             }
           _ => {
             let jv = sql_value_to_json(v)
-            let raw = @storage.utf8_encode_string(jv.stringify())
+            let raw = @storage.utf8_encode_string(@text.json_text(jv))
             if raw.length() > max_inline_bytes {
               let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
               let desc = store.put(raw) catch {
@@ -3150,18 +3199,25 @@ async fn Controller::serialize_interaction_payload_json(
         }
     }
   }
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
 /// Delivers a `TelemetryEvent` to the configured `TelemetrySink`, isolating any sink error
 /// so telemetry failures can never roll back committed transactions or fail read dispatches.
+/// It has U+FFFD for half a surrogate pair in the id of the user: a sink writes it out.
 async fn Controller::emit_telemetry_best_effort(
   self : Controller,
   event : TelemetryEvent,
 ) -> Unit noraise {
   match self.telemetry_sink {
-    Some(sink) => sink.emit(event) catch { _ => () }
+    Some(sink) =>
+      sink.emit({
+        ..event,
+        user_id: event.user_id.map(@text.without_half_pairs),
+      }) catch {
+        _ => ()
+      }
     None => ()
   }
 }
@@ -3862,7 +3918,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           }
         }
       }
-      let ids_json = Json::array(result_ids).stringify()
+      let ids_json = @text.json_text(Json::array(result_ids))
       let audit_events : Array[@storage.RecordMutationEvent] = []
       let _ = self.storage.update_in_tx(
         @kernel.Cap::mint(),
@@ -4167,17 +4223,11 @@ async fn Controller::dispatch_with_post_commit_depth(
           secret_values,
         )
         if emit_telemetry && self.telemetry_sink is Some(_) {
-          let payload_json = self.serialize_interaction_payload_json(
+          let payload_json = self.telemetry_payload_json(
             interaction,
             plan_opt,
             ctx.payload,
-          ) catch {
-            _ =>
-              serialize_payload_json(
-                ctx.payload,
-                redacted_items=plan.redacted_payload_items,
-              )
-          }
+          )
           self.emit_telemetry_best_effort({
             interaction_name,
             is_event_source: false,
@@ -4277,20 +4327,7 @@ async fn Controller::dispatch_with_post_commit_depth(
     if emit_telemetry && self.telemetry_sink is Some(_) {
       let payload_json = match persisted_payload_json {
         Some(s) => s
-        None =>
-          self.serialize_interaction_payload_json(
-            interaction,
-            plan_opt,
-            ctx.payload,
-          ) catch {
-            _ => {
-              let redacted = match plan_opt {
-                Some(p) => p.redacted_payload_items
-                None => []
-              }
-              serialize_payload_json(ctx.payload, redacted_items=redacted)
-            }
-          }
+        None => self.telemetry_payload_json(interaction, plan_opt, ctx.payload)
       }
       self.emit_telemetry_best_effort({
         interaction_name,
@@ -4370,7 +4407,7 @@ fn Controller::build_event_source_row_data(
   es : @core.EventSource,
   ctx : InteractionContext,
   now_ms : Int64,
-) -> Map[String, @driver.SqlValue] {
+) -> Map[String, @driver.SqlValue] raise RuntimeError {
   let redacted_cols = self.collect_event_source_secret_columns(es)
   let event_data : Map[String, @driver.SqlValue] = Map([])
   if es.entity_name == @core.interaction_event_entity_name {
@@ -4385,7 +4422,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(ctx.payload, redacted_items=redacted_cols),
+        serialize_payload_json(es.name, ctx.payload, redacted_cols),
       ),
     )
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
@@ -4426,7 +4463,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(ctx.payload, redacted_items=redacted_cols),
+        serialize_payload_json(es.name, ctx.payload, redacted_cols),
       ),
     )
   }
@@ -4505,15 +4542,14 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
     if !persist_event && participation is None {
       if emit_telemetry && self.telemetry_sink is Some(_) {
-        let redacted = self.collect_event_source_secret_columns(es)
         self.emit_telemetry_best_effort({
           interaction_name: event_source_name,
           is_event_source: true,
           event_id: "",
           user_id: ctx.user_id,
-          payload_json: serialize_payload_json(
+          payload_json: self.event_source_telemetry_payload_json(
+            es,
             ctx.payload,
-            redacted_items=redacted,
           ),
           read_only: false,
           result_count: 0,
@@ -4795,16 +4831,12 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
     )
 
     if emit_telemetry && self.telemetry_sink is Some(_) {
-      let redacted = self.collect_event_source_secret_columns(es)
       self.emit_telemetry_best_effort({
         interaction_name: event_source_name,
         is_event_source: true,
         event_id,
         user_id: ctx.user_id,
-        payload_json: serialize_payload_json(
-          ctx.payload,
-          redacted_items=redacted,
-        ),
+        payload_json: self.event_source_telemetry_payload_json(es, ctx.payload),
         read_only: false,
         result_count: 0,
         mutation_count: redacted_events.length(),

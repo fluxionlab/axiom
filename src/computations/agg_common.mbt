@@ -2933,7 +2933,7 @@ fn serialize_sum_count_json(sum : Double, count : Int64) -> String {
     ("sum", Json::number(sanitize_double(sum))),
     ("count", Json::number(count.to_double())),
   ])
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -2980,7 +2980,7 @@ fn serialize_bool_counts_json(
     ("t", Json::number(total_count.to_double())),
     ("m", Json::number(matched_count.to_double())),
   ])
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -3033,7 +3033,7 @@ fn serialize_agg_join_item_json(state : AggJoinItemState) -> String {
       None => ()
     }
   }
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -3080,7 +3080,7 @@ fn serialize_decimal_sum_count_json(
     ("decimal_sum", Json::string(sum.to_string())),
     ("count", Json::number(count.to_double())),
   ])
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|

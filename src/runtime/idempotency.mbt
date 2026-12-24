@@ -345,9 +345,11 @@ fn sanitize_idempotency_text_value(
           if idempotency_json_contains_secret(
               parsed, secret_keys, secret_values, depth,
             ) {
-            return redact_idempotency_nested_json(
-              parsed, secret_keys, secret_values, depth,
-            ).stringify()
+            return @text.json_text(
+              redact_idempotency_nested_json(
+                parsed, secret_keys, secret_values, depth,
+              ),
+            )
           } else {
             return s
           }
@@ -892,7 +894,7 @@ fn encode_idempotency_result_json(
     encode_idempotency_mutation_event(ev, secret_keys, secret_values)
   })
   obj.set("mutations", Json::array(encoded_mutations))
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -933,7 +935,7 @@ fn decode_idempotency_result(
 
 ///|
 fn encode_idempotency_after_context(after_ctx : Map[String, Json]) -> String {
-  Json::object(after_ctx).stringify()
+  @text.json_text(Json::object(after_ctx))
 }
 
 ///|

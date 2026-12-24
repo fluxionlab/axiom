@@ -169,7 +169,7 @@ fn kp_encode_canonical_key_id(
     let v = key_fields.get(kp).unwrap_or(@driver.SqlValue::Null)
     arr.push(Json::array([Json::string(kp), encode_typed_sql_value_json(v)]))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
@@ -222,7 +222,7 @@ fn kp_serialize_source_keys(
     ])
     arr.push(Json::object(obj))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
@@ -268,7 +268,7 @@ fn kp_serialize_key_state(
     Some(lid) if lid.length() > 0 => obj.set("link_id", Json::string(lid))
     _ => ()
   }
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|

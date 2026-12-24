@@ -48,7 +48,7 @@ fn equi_join_tuple_bucket_key(vals : Array[@driver.SqlValue]) -> String {
     }
     parts.push(Json::string(tagged))
   }
-  Json::array(parts).stringify()
+  @text.json_text(Json::array(parts))
 }
 
 ///|

@@ -419,7 +419,7 @@ fn redact_json_string_secrets(
   let parsed = @json.parse(raw) catch {
     _ => return @storage.sanitize_secret_text(raw, secret_values)
   }
-  redact_json_secrets(parsed, secret_keys, secret_values).stringify()
+  @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))
 }
 
 ///|
@@ -432,28 +432,11 @@ fn sanitize_opt_json_map_secrets(
     None => None
     Some(map) =>
       Some(
-        json_map_without_half_pairs(
+        @text.fields_without_half_pairs(
           redact_json_map_secrets(map, secret_keys, secret_values),
         ),
       )
   }
-}
-
-///|
-/// The keys and strings of `map`, at any depth, as `@text.without_half_pairs`
-/// makes them: for what an error carries.
-fn json_map_without_half_pairs(map : Map[String, Json]) -> Map[String, Json] {
-  letrec whole = fn(value : Json) -> Json {
-    match value {
-      Object(inner) => Json::object(json_map_without_half_pairs(inner))
-      Array(items) => Json::array(items.map(whole))
-      String(s) => Json::string(@text.without_half_pairs(s))
-      other => other
-    }
-  }
-  let out : Map[String, Json] = Map([])
-  map.each((key, value) => out.set(@text.without_half_pairs(key), whole(value)))
-  out
 }
 
 ///|
@@ -487,8 +470,8 @@ fn sanitize_runtime_error_with_keys(
       params~,
     ) =>
       RuntimeError::AdmissionDenied(
-        interaction~,
-        condition~,
+        interaction=whole(interaction),
+        condition=whole(condition),
         reason=s(reason),
         code=match code {
           Some(c) => Some(s(c))
@@ -506,7 +489,7 @@ fn sanitize_runtime_error_with_keys(
       params~,
     ) =>
       RuntimeError::ActionRejected(
-        interaction~,
+        interaction=whole(interaction),
         code=s(code),
         message=s(message),
         status_hint~,
@@ -514,24 +497,33 @@ fn sanitize_runtime_error_with_keys(
         params=sanitize_opt_json_map_secrets(params, secret_keys, secret_values),
       )
     RuntimeError::ActionFailed(interaction~, message~) =>
-      RuntimeError::ActionFailed(interaction~, message=s(message))
+      RuntimeError::ActionFailed(
+        interaction=whole(interaction),
+        message=s(message),
+      )
     RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
+      RuntimeError::DerivedFieldWriteForbidden(
+        entity=whole(entity),
+        field=whole(field),
+      )
     RuntimeError::CyclicComputationDependency(cycle) =>
-      RuntimeError::CyclicComputationDependency(cycle)
+      RuntimeError::CyclicComputationDependency(cycle.map(whole))
     RuntimeError::DuplicateComputation(cid) =>
-      RuntimeError::DuplicateComputation(cid)
+      RuntimeError::DuplicateComputation(whole(cid))
     RuntimeError::Storage(se) =>
       RuntimeError::Storage(@storage.sanitize_storage_error(se, secret_values))
     RuntimeError::Driver(de) =>
       RuntimeError::Driver(@storage.sanitize_driver_error(de, secret_values))
     RuntimeError::ComputationFailed(computation~, message~) =>
-      RuntimeError::ComputationFailed(computation~, message=s(message))
+      RuntimeError::ComputationFailed(
+        computation=whole(computation),
+        message=s(message),
+      )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,
-        entity~,
+        entity=whole(entity),
         record_id=whole(record_id),
         detail=s(detail),
       )
@@ -560,7 +552,7 @@ fn sanitize_runtime_error_with_keys(
     ) =>
       RuntimeError::Idempotency(
         code~,
-        scope_namespace~,
+        scope_namespace=whole(scope_namespace),
         idempotency_key=s(idempotency_key),
         interaction=whole(interaction),
         message=s(message),
@@ -571,7 +563,7 @@ fn sanitize_runtime_error_with_keys(
       message~,
     ) =>
       RuntimeError::NestedDispatch(
-        outer_interaction~,
+        outer_interaction=whole(outer_interaction),
         nested_interaction=whole(nested_interaction),
         message=s(message),
       )
@@ -592,7 +584,7 @@ fn sanitize_runtime_error_with_keys(
       business_transaction_name~,
     ) =>
       RuntimeError::InsufficientIsolation(
-        interaction~,
+        interaction=whole(interaction),
         required~,
         actual~,
         business_transaction_name=whole(business_transaction_name),
@@ -1089,7 +1081,7 @@ fn pseudonym_value_for_column(
     @storage.ColumnLogicalKind::Text | @storage.ColumnLogicalKind::Custom(_) =>
       @driver.SqlValue::Text(token)
     @storage.ColumnLogicalKind::Json =>
-      @driver.SqlValue::Text(Json::string(token).stringify())
+      @driver.SqlValue::Text(@text.json_text(Json::string(token)))
     @storage.ColumnLogicalKind::Int =>
       if col.nullable {
         @driver.SqlValue::Null

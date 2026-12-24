@@ -15,6 +15,25 @@ pub fn ERStorage::compile_find_sql(
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let _ = iterative_scan
+  self.compile_find_sql_internal(
+    entity_name, match_exp, query, limit, modifier, for_update, lock_mode, include_distance_as,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+fn ERStorage::compile_find_sql_internal(
+  self : ERStorage,
+  entity_name : String,
+  match_exp : MatchExp,
+  query : AttributeQuery,
+  limit : Int32?,
+  modifier : Modifier?,
+  for_update : Bool,
+  lock_mode : RowLockMode?,
+  include_distance_as : String?,
+) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let effective_match = match view_match_opt {
     Some(vm) => MatchExp::And(vm, match_exp)
@@ -1079,7 +1098,7 @@ fn decode_keyset_cursor_value(j : Json) -> @driver.SqlValue raise StorageError {
 
 ///|
 fn encode_keyset_cursor(values : Array[@driver.SqlValue]) -> String {
-  Json::array(values.map(encode_keyset_cursor_value)).stringify()
+  @text.json_text(Json::array(values.map(encode_keyset_cursor_value)))
 }
 
 ///|
@@ -1812,6 +1831,23 @@ pub async fn ERStorage::find_beyond_cap_ids_in_tx(
   retain_latest : Int32,
   order_by : Array[String],
   limit~ : Int32? = None,
+) -> Array[String] raise StorageError {
+  self.find_beyond_cap_ids_in_tx_internal(
+    tx, entity_name, partition_by, retain_latest, order_by, limit,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+async fn ERStorage::find_beyond_cap_ids_in_tx_internal(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  partition_by : Array[String],
+  retain_latest : Int32,
+  order_by : Array[String],
+  limit : Int32?,
 ) -> Array[String] raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let params : Array[@driver.SqlValue] = []

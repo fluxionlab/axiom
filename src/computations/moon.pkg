@@ -1,4 +1,5 @@
 import {
+  "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",

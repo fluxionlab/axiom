@@ -804,7 +804,7 @@ fn resolve_canonical_scope_json(
     let ov = lookup_scope_override_path(scope_paths_override, item_name)
     encoded.push(encode_scope_item_json(handle_id, item, rec, ov))
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|
@@ -819,7 +819,7 @@ fn encode_scoped_sequence_key_with_id(
     let raw = scope_values.get(item_name)
     encoded.push(encode_scope_item_value_json(handle_id, item, raw))
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|
@@ -1174,7 +1174,7 @@ fn try_validate_canonical_scope_array(
         )
     }
   }
-  Ok(Json::array(canonical_items).stringify())
+  Ok(@text.json_text(Json::array(canonical_items)))
 }
 
 ///|
@@ -1434,7 +1434,7 @@ fn encode_scope_item_from_json_value(
           extract_ref_id_checked(
             handle_id,
             name,
-            Some(@driver.SqlValue::Text(val.stringify())),
+            Some(@driver.SqlValue::Text(@text.json_text(val))),
           )
         Null =>
           raise @runtime.RuntimeError::ComputationFailed(
@@ -1733,19 +1733,23 @@ fn normalize_scope_key_for_spec(
           if obj.length() == 1 && obj.contains(single_name) {
             match obj.get(single_name) {
               Some(v) =>
-                return Json::array([
-                  encode_scope_item_from_json_value(handle_id, scope[0], v),
-                ]).stringify()
+                return @text.json_text(
+                  Json::array([
+                    encode_scope_item_from_json_value(handle_id, scope[0], v),
+                  ]),
+                )
               None => ()
             }
           } else {
-            return Json::array([
+            return @text.json_text(
               Json::array([
-                Json::string(single_name),
-                Json::string("json"),
-                canonicalize_json_for_scope(Json::object(obj)),
+                Json::array([
+                  Json::string(single_name),
+                  Json::string("json"),
+                  canonicalize_json_for_scope(Json::object(obj)),
+                ]),
               ]),
-            ]).stringify()
+            )
           }
         }
         // Reject unknown keys to fail fast on typos or mismatched scope definitions.
@@ -1786,7 +1790,7 @@ fn normalize_scope_key_for_spec(
               )
           }
         }
-        return Json::array(encoded).stringify()
+        return @text.json_text(Json::array(encoded))
       }
       None =>
         if scope.length() > 1 {
@@ -1801,9 +1805,11 @@ fn normalize_scope_key_for_spec(
 
   // Case 3: single-dimension raw scalar/ID text
   if scope.length() == 1 {
-    return Json::array([
-      encode_scope_item_from_raw_text(handle_id, scope[0], scope_key),
-    ]).stringify()
+    return @text.json_text(
+      Json::array([
+        encode_scope_item_from_raw_text(handle_id, scope[0], scope_key),
+      ]),
+    )
   }
 
   raise @runtime.RuntimeError::ComputationFailed(

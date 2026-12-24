@@ -190,7 +190,7 @@ pub fn ManagedWorker::register_outbox_handler(
   if self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' is already bound to an ExternalProcess handler",
     )
   }
@@ -224,7 +224,9 @@ pub fn ManagedWorker::register_external_process_handler(
     Some(s) => s
     None =>
       raise AsyncError::InvalidConfiguration(
-        "ManagedWorker unknown ExternalProcessSpec '" + process_name + "'",
+        "ManagedWorker unknown ExternalProcessSpec '" +
+        @text.without_half_pairs(process_name) +
+        "'",
       )
   }
   if self.outbox_handlers.contains(spec.outbox_topic) {
@@ -257,7 +259,7 @@ pub fn ManagedWorker::ignore_topic(
   if self.outbox_handlers.contains(topic) || self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker cannot ignore topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' because a handler is already registered for it",
     )
   }

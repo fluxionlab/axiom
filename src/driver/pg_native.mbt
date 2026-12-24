@@ -720,10 +720,7 @@ impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
 impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let res = run_pg_raw_native(
     slot,
@@ -737,10 +734,7 @@ impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
 impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let res = run_pg_raw_native(
     slot,
@@ -757,10 +751,7 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
 ) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let res = run_pg_raw_native(
     slot,
