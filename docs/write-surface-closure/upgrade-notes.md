@@ -859,7 +859,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
 
-**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`），来源是关系时连接两端自己的列（`source.size`）。
+**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`），来源是关系时连接两端自己的列（`source.size`）。但编译放过不等于读得到：来源是以外键存储的关系、又写了 `property_name` 的，`source.size` 仍一直是 0 或 null；求和与平均写了来源没有的属性也不报错，一直是 0；写成 `record.size` 的，那一列改了不跟着变。这几种没有改，用到的改成来源自己的属性名。
 
 **聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。改法见第 7.5 节：写成过滤实体、再以它为来源，也编译不过。
 
@@ -899,7 +899,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 还有两处经引用的路径（OOS-123，没有修），编译通过，但路径那一头改了并不会重新判断，要自己避开：
 
 - `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列，当作没有值。写 `owner.active` 等于真的，**一次都不会发**；外面加 `Not` 的，不管那一头是什么，每次都发。改法：以过滤实体为 `source_record`，把条件写在视图里。这时：
-  - 行进入视图，发 `create`，载荷是进入时的行；在视图里改，发 `update`。写的是这一行还是 `owner` 那一行都一样。
+  - 行进入视图，发 `create`，载荷是进入时的行；在视图里改这一行，发 `update`。进入与离开，不论写的是这一行还是 `owner` 那一行，都发。
   - 行离开视图，发 `delete`，载荷是**离开之前**的行。`mutation_types` 默认只有 `Create`，要知道离开，得写上 `Delete` 或 `Any`。
   - `RecordMutationSideEffect` 以视图为 `record_name` 时相同：离开收到 `Delete`，`old_record` 是离开之前的行，`record` 是 `None`。所以收到 `delete` 不等于这一行被删了。
 
