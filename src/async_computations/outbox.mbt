@@ -700,35 +700,6 @@ fn collect_secret_plaintext_values(
 }
 
 ///|
-fn redact_json_recursive(
-  val : Json,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
-  match val {
-    Object(map) => {
-      let clean : Map[String, Json] = Map([])
-      map.each(fn(k, v) {
-        if !secret_keys.contains(k) {
-          clean.set(k, redact_json_recursive(v, secret_keys, secret_values))
-        }
-      })
-      Json::object(clean)
-    }
-    Array(items) =>
-      Json::array(
-        items.map(fn(item) {
-          redact_json_recursive(item, secret_keys, secret_values)
-        }),
-      )
-    String(s) => Json::string(secret_values.redact(s))
-    Number(number, repr~) if secret_values.is_number(number, repr) =>
-      Json::string(@secret_values.placeholder)
-    other => other
-  }
-}
-
-///|
 fn is_json_column_for_record(
   table_map : @storage.EntityToTableMap,
   record_name : String,
@@ -771,12 +742,10 @@ fn serialize_redacted_field_value(
   match sv {
     @driver.SqlValue::Text(raw) =>
       if is_json_column_for_record(table_map, record_name, field_name) {
-        let parsed = @text.parse_json(raw) catch {
-          _ => return Json::string(secret_values.redact(raw))
+        let clean = secret_values.redact_json_text(raw, nested_secret_keys)
+        let cleaned = @text.parse_json(clean) catch {
+          _ => return Json::string(clean)
         }
-        let cleaned = redact_json_recursive(
-          parsed, nested_secret_keys, secret_values,
-        )
         if record_name == @core.interaction_event_entity_name &&
           field_name == "payload_json" {
           Json::string(@core.canonical_json_stringify(cleaned))
@@ -784,7 +753,7 @@ fn serialize_redacted_field_value(
           cleaned
         }
       } else {
-        Json::string(secret_values.redact(raw))
+        Json::string(secret_values.redact_text(raw, nested_secret_keys))
       }
     _ => outbox_sql_value_to_json(sv)
   }
@@ -865,10 +834,7 @@ fn build_redacted_record_json(
             let parsed = @text.parse_json(raw) catch { _ => continue }
             match lookup_json_dotted_path(parsed, segs, 1) {
               Some(v) =>
-                obj.set(
-                  pf,
-                  redact_json_recursive(v, nested_secrets, secret_values),
-                )
+                obj.set(pf, secret_values.redact_json(v, nested_secrets))
               None => ()
             }
           }

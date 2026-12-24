@@ -88,3 +88,39 @@ test "what is added later is taken out, too, and a copy stays as it was" {
 test "true, false and nothing are no secrets to look for" {
   assert_true(sv_of([Null, Bool(true), Bool(false)]).is_empty())
 }
+
+///|
+test "JSON is without the fields of the names and without the secrets" {
+  let secrets = sv_of([Text("TOK-1"), Int(918273645), Int(5)])
+  let names = Map([("pin", true)])
+  let told = (value : Json) => secrets.redact_json(value, names).stringify()
+  assert_eq(
+    told({ "pin": 1, "a": [{ "pin": { "x": 1 }, "n": 918273645 }, "is TOK-1"] }),
+    "{\"a\":[{\"n\":\"[REDACTED]\"},\"is [REDACTED]\"]}",
+  )
+  // Two names that are the same without the secrets stay two fields.
+  assert_eq(
+    told({ "TOK-1": 1, "[REDACTED]": 2, "x": 3 }),
+    "{\"[REDACTED] 2\":1,\"[REDACTED]\":2,\"x\":3}",
+  )
+  // The text of JSON stays JSON. A number of few digits is told in it as it is in JSON.
+  let told = text => secrets.redact_json_text(text, names)
+  assert_eq(told(" { \"n\" : 5.0 , \"m\":5 }"), " { \"n\" : 5.0 , \"m\":5 }")
+  assert_eq(told("{\"pin\":0,\"n\":5}"), "{\"n\":5}")
+  assert_eq(
+    secrets.redact_text("{\"pin\":0,\"n\":5}", names),
+    "{\"n\":[REDACTED]}",
+  )
+  assert_eq(told("{\"pin\":TOK-1"), "{\"pin\":[REDACTED]")
+}
+
+///|
+test "JSON is looked through however deep it is" {
+  let secrets = sv_of([Text("TOK-1")])
+  let names = Map([("pin", true)])
+  let depth = 200000
+  let nested = inner => "[".repeat(depth) + inner + "]".repeat(depth)
+  assert_true(
+    secrets.redact_json_text(nested("{\"pin\":1}"), names) == nested("{}"),
+  )
+}

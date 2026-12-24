@@ -334,64 +334,6 @@ fn redact_interaction_context_secrets(
 }
 
 ///|
-/// Recursively strips keys declared `@sensitivity(Secret)` from JSON objects and scrubs
-/// any plaintext secret values from JSON strings at arbitrary depth.
-fn redact_json_secrets(
-  val : Json,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
-  match val {
-    Object(map) => {
-      let clean : Map[String, Json] = Map([])
-      map.each(fn(k, v) {
-        if !secret_keys.contains(k) {
-          clean.set(k, redact_json_secrets(v, secret_keys, secret_values))
-        }
-      })
-      Json::object(clean)
-    }
-    Array(items) =>
-      Json::array(
-        items.map(fn(item) {
-          redact_json_secrets(item, secret_keys, secret_values)
-        }),
-      )
-    String(s) => Json::string(secret_values.redact(s))
-    Number(number, repr~) if secret_values.is_number(number, repr) =>
-      Json::string(@secret_values.placeholder)
-    other => other
-  }
-}
-
-///|
-fn redact_json_map_secrets(
-  map : Map[String, Json],
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Map[String, Json] {
-  let clean : Map[String, Json] = Map([])
-  map.each(fn(k, v) {
-    if !secret_keys.contains(k) {
-      clean.set(k, redact_json_secrets(v, secret_keys, secret_values))
-    }
-  })
-  clean
-}
-
-///|
-fn redact_json_string_secrets(
-  raw : String,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> String {
-  let parsed = @text.parse_json(raw) catch {
-    _ => return secret_values.redact(raw)
-  }
-  @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))
-}
-
-///|
 fn sanitize_opt_json_map_secrets(
   params : Map[String, Json]?,
   secret_keys : Map[String, Bool],
@@ -402,7 +344,7 @@ fn sanitize_opt_json_map_secrets(
     Some(map) =>
       Some(
         @text.fields_without_half_pairs(
-          redact_json_map_secrets(map, secret_keys, secret_values),
+          secret_values.redact_fields(map, secret_keys),
         ),
       )
   }

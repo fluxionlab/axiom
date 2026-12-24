@@ -3123,6 +3123,20 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 }
 
 ///|
+/// A payload item that is stored or told, without what has the name of an item that is `withheld`
+/// where it is JSON.
+fn payload_item_kept(
+  value : @driver.SqlValue,
+  withheld : Map[String, Bool],
+) -> @driver.SqlValue {
+  match value {
+    Text(text) =>
+      Text(@secret_values.SecretValues::new().redact_json_text(text, withheld))
+    _ => value
+  }
+}
+
+///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
 /// escaping of quotes, backslashes, control characters, and Unicode, redacting any
 /// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
@@ -3131,9 +3145,11 @@ fn serialize_payload_json(
   payload : InteractionFields,
   redacted_items : Array[String],
 ) -> String raise RuntimeError {
+  let withheld = Map::from_iter(redacted_items.iter().map(name => (name, true)))
   let obj : Map[String, Json] = Map([])
   for name, value in payload {
-    if !redacted_items.contains(name) {
+    if !withheld.contains(name) {
+      let value = payload_item_kept(value, withheld)
       refuse_item_with_half_pair(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
@@ -3185,7 +3201,7 @@ async fn Controller::telemetry_payload_json(
     let json = self.payload_item_json(
       name,
       item,
-      value,
+      payload_item_kept(value, withheld),
       blob_thresholds.get(item),
     ) catch {
       _ => omitted_payload_item()
@@ -3329,7 +3345,8 @@ async fn Controller::payload_item_json(
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 JSON while:
-/// 1. Stripping all Pass 4 `@secret` payload items (`withheld_payload_items`), and
+/// 1. Stripping all Pass 4 `@secret` payload items (`withheld_payload_items`), also from within
+///    items that are JSON, and
 /// 2. Automatically offloading Pass 4 `@storageMode(ExternalBlobRef)` payload items
 ///    whose UTF-8 or raw byte length exceeds `max_inline_bytes` into `ExternalBlobStore`,
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
@@ -3347,7 +3364,7 @@ async fn Controller::serialize_interaction_payload_json(
       let json = self.payload_item_json(
         interaction.name,
         item,
-        value,
+        payload_item_kept(value, withheld),
         thresholds.get(item),
       )
       obj.set(item, json)
@@ -3540,8 +3557,8 @@ async fn Controller::execute_readonly_get_dispatch(
       }
       None => ()
     }
-    let clean_after_ctx = redact_json_map_secrets(
-      after_dispatch_context, secret_keys, secret_values,
+    let clean_after_ctx = secret_values.redact_fields(
+      after_dispatch_context, secret_keys,
     )
     {
       event_id: "",
@@ -3742,10 +3759,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
                 events: self.redact_mutation_events(replayed.mutations),
                 data: [],
                 outcome: Some(DispatchOutcome::Replayed),
-                after_dispatch_context: redact_json_map_secrets(
+                after_dispatch_context: secret_values.redact_fields(
                   decode_idempotency_after_context(row.context_json),
                   secret_keys,
-                  secret_values,
                 ),
                 persisted_payload_json: None,
                 blobs_to_delete: [],
@@ -3786,10 +3802,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             events: self.redact_mutation_events(replayed.mutations),
             data: [],
             outcome: Some(DispatchOutcome::Replayed),
-            after_dispatch_context: redact_json_map_secrets(
+            after_dispatch_context: secret_values.redact_fields(
               decode_idempotency_after_context(row.context_json),
               secret_keys,
-              secret_values,
             ),
             persisted_payload_json: None,
             blobs_to_delete: [],
@@ -4127,8 +4142,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     events,
     secret_values,
   )
-  let clean_after_dispatch_context = redact_json_map_secrets(
-    after_dispatch_context, secret_keys, secret_values,
+  let clean_after_dispatch_context = secret_values.redact_fields(
+    after_dispatch_context, secret_keys,
   )
 
   if !defer_transactional_audit &&
@@ -4591,8 +4606,8 @@ async fn Controller::dispatch_claimed(
       let persisted_payload_json = attempt_out.persisted_payload_json
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = redact_json_map_secrets(
-          after_dispatch_context, secret_keys, secret_values,
+        let clean_after_ctx = secret_values.redact_fields(
+          after_dispatch_context, secret_keys,
         )
         return Some({
           event_id,
@@ -4618,8 +4633,8 @@ async fn Controller::dispatch_claimed(
       )
 
       let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = redact_json_map_secrets(
-        after_dispatch_context, secret_keys, secret_values,
+      let redacted_after_ctx = secret_values.redact_fields(
+        after_dispatch_context, secret_keys,
       )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
@@ -4930,10 +4945,9 @@ async fn Controller::dispatch_event_source_claimed(
                           replayed.event_id,
                           self.redact_mutation_events(replayed.mutations),
                           Some(DispatchOutcome::Replayed),
-                          redact_json_map_secrets(
+                          secret_values.redact_fields(
                             decode_idempotency_after_context(row.context_json),
                             secret_keys,
-                            secret_values,
                           ),
                         )
                       }
@@ -4972,10 +4986,9 @@ async fn Controller::dispatch_event_source_claimed(
                       replayed.event_id,
                       self.redact_mutation_events(replayed.mutations),
                       Some(DispatchOutcome::Replayed),
-                      redact_json_map_secrets(
+                      secret_values.redact_fields(
                         decode_idempotency_after_context(row.context_json),
                         secret_keys,
-                        secret_values,
                       ),
                     )
                   }
@@ -5064,8 +5077,8 @@ async fn Controller::dispatch_event_source_claimed(
               events,
               secret_values,
             )
-            let clean_after_dispatch_context = redact_json_map_secrets(
-              after_dispatch_context, secret_keys, secret_values,
+            let clean_after_dispatch_context = secret_values.redact_fields(
+              after_dispatch_context, secret_keys,
             )
 
             match participation {
@@ -5131,8 +5144,8 @@ async fn Controller::dispatch_event_source_claimed(
       let events = @kept_events.KeptEvents::new(events)
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = redact_json_map_secrets(
-          after_dispatch_context, secret_keys, secret_values,
+        let clean_after_ctx = secret_values.redact_fields(
+          after_dispatch_context, secret_keys,
         )
         return Some({
           event_id,
@@ -5153,8 +5166,8 @@ async fn Controller::dispatch_event_source_claimed(
       }
 
       let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = redact_json_map_secrets(
-        after_dispatch_context, secret_keys, secret_values,
+      let redacted_after_ctx = secret_values.redact_fields(
+        after_dispatch_context, secret_keys,
       )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {

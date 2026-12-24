@@ -730,9 +730,7 @@ async fn Controller::run_post_commit_handlers(
     } noraise {
       value =>
         Succeeded(
-          value.map(json => {
-            redact_json_secrets(json, secret_keys, secret_values)
-          }),
+          value.map(json => secret_values.redact_json(json, secret_keys)),
         )
     }
     results.push({
@@ -800,9 +798,7 @@ async fn Controller::run_record_mutation_side_effects(
           } noraise {
             value =>
               Succeeded(
-                value.map(json => {
-                  redact_json_secrets(json, secret_keys, secret_values)
-                }),
+                value.map(json => secret_values.redact_json(json, secret_keys)),
               )
           }
       }
@@ -925,8 +921,8 @@ pub async fn Controller::rerun_post_commit(
   let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
   // The caller may change what it gave while a handler runs
   let events = @kept_events.KeptEvents::new(detached_events(mutations))
-  let redacted_after_ctx = redact_json_map_secrets(
-    after_dispatch_context, secret_keys, secret_values,
+  let redacted_after_ctx = secret_values.redact_fields(
+    after_dispatch_context, secret_keys,
   )
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []

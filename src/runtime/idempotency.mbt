@@ -165,165 +165,6 @@ fn decode_idempotency_bytes_hex(hex : String) -> Bytes? {
 }
 
 ///|
-fn idempotency_json_contains_secret(
-  val : Json,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-  depth : Int32,
-) -> Bool {
-  if depth > 8 {
-    return false
-  }
-  match val {
-    Object(map) => {
-      let mut found = false
-      map.each(fn(k, v) {
-        if !found {
-          if secret_keys.contains(k) ||
-            idempotency_json_contains_secret(
-              v,
-              secret_keys,
-              secret_values,
-              depth + 1,
-            ) {
-            found = true
-          }
-        }
-      })
-      found
-    }
-    Array(items) => {
-      for item in items {
-        if idempotency_json_contains_secret(
-            item,
-            secret_keys,
-            secret_values,
-            depth + 1,
-          ) {
-          return true
-        }
-      }
-      false
-    }
-    String(s) => {
-      if secret_values.redact(s) != s {
-        return true
-      }
-      if !secret_keys.is_empty() {
-        let trimmed = s.trim()
-        if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-          let nested_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
-          match nested_opt {
-            Some(Object(_) as nested) | Some(Array(_) as nested) =>
-              if idempotency_json_contains_secret(
-                  nested,
-                  secret_keys,
-                  secret_values,
-                  depth + 1,
-                ) {
-                return true
-              }
-            _ => ()
-          }
-        }
-      }
-      false
-    }
-    _ => false
-  }
-}
-
-///|
-fn redact_idempotency_nested_json(
-  val : Json,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-  depth : Int32,
-) -> Json {
-  if depth > 8 {
-    return val
-  }
-  match val {
-    Object(map) => {
-      let clean : Map[String, Json] = Map([])
-      map.each(fn(k, v) {
-        if !secret_keys.contains(k) {
-          clean.set(
-            k,
-            redact_idempotency_nested_json(
-              v,
-              secret_keys,
-              secret_values,
-              depth + 1,
-            ),
-          )
-        }
-      })
-      Json::object(clean)
-    }
-    Array(items) =>
-      Json::array(
-        items.map(fn(item) {
-          redact_idempotency_nested_json(
-            item,
-            secret_keys,
-            secret_values,
-            depth + 1,
-          )
-        }),
-      )
-    String(s) =>
-      Json::string(
-        sanitize_idempotency_text_value(
-          s,
-          secret_keys,
-          secret_values,
-          depth=depth + 1,
-        ),
-      )
-    other => other
-  }
-}
-
-///|
-fn sanitize_idempotency_text_value(
-  s : String,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-  depth~ : Int32 = 0,
-) -> String {
-  if (secret_keys.is_empty() && secret_values.is_empty()) || depth > 8 {
-    return s
-  }
-  if !secret_keys.is_empty() {
-    let trimmed = s.trim()
-    if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-      let parsed_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
-      match parsed_opt {
-        Some(Object(_) as parsed) | Some(Array(_) as parsed) =>
-          if idempotency_json_contains_secret(
-              parsed, secret_keys, secret_values, depth,
-            ) {
-            return @text.json_text(
-              redact_idempotency_nested_json(
-                parsed, secret_keys, secret_values, depth,
-              ),
-            )
-          } else {
-            return s
-          }
-        _ => ()
-      }
-    }
-  }
-  if secret_values.is_empty() {
-    s
-  } else {
-    secret_values.redact(s)
-  }
-}
-
-///|
 fn encode_idempotency_sql_value(
   val : @driver.SqlValue,
   secret_keys : Map[String, Bool],
@@ -363,9 +204,7 @@ fn encode_idempotency_sql_value(
       obj.set("$t", Json::string("text"))
       obj.set(
         "$v",
-        Json::string(
-          sanitize_idempotency_text_value(s, secret_keys, secret_values),
-        ),
+        Json::string(secret_values.redact_json_text(s, secret_keys)),
       )
     }
     @driver.SqlValue::Bytes(bs) => {
@@ -1010,22 +849,14 @@ pub async fn Controller::finish_idempotency_in_tx(
   let clean_result_json = match result_json {
     Some(raw) =>
       Some(
-        redact_json_string_secrets(
-          raw,
-          secret_keys,
-          @secret_values.SecretValues::new(),
-        ),
+        @secret_values.SecretValues::new().redact_json_text(raw, secret_keys),
       )
     None => None
   }
   let clean_context_json = match context_json {
     Some(raw) =>
       Some(
-        redact_json_string_secrets(
-          raw,
-          secret_keys,
-          @secret_values.SecretValues::new(),
-        ),
+        @secret_values.SecretValues::new().redact_json_text(raw, secret_keys),
       )
     None => None
   }

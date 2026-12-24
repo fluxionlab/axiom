@@ -680,8 +680,8 @@ pub async fn BusinessTransactionScope::dispatch(
 
     let events = @kept_events.KeptEvents::new(final_events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = redact_json_map_secrets(
-      final_after_ctx, secret_keys, secret_values,
+    let redacted_after_ctx = secret_values.redact_fields(
+      final_after_ctx, secret_keys,
     )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
