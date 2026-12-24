@@ -119,7 +119,7 @@ fn validate_secrets_not_named(
     }
   }
   for source in schema.event_sources {
-    let payload = match idx.interaction_map.get(source.name) {
+    let payload = match declared_for_source(source, idx) {
       Some(interaction) => interaction.payload
       None => None
     }

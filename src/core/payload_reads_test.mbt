@@ -320,6 +320,15 @@ test "a computation cannot read a secret in an event" {
       ),
     ),
     (
+      "of an event source, whose interaction declares the item",
+      prt_told(
+        prt_machine(by=Some("Put"), takes="payload.code"),
+        on_board=true,
+        sources=["Put"],
+      ),
+      prt_missing("payload.code", "Put", item),
+    ),
+    (
       "a count",
       prt_told(
         Count(
@@ -372,6 +381,15 @@ test "a computation can read in an event what is no secret" {
     (
       "an item that is no secret there",
       machine(Some("Say"), "payload.code"),
+      "compiles",
+    ),
+    (
+      "an item that is no secret there, of an event source",
+      prt_told(
+        prt_machine(by=Some("Say"), takes="payload.code"),
+        on_board=true,
+        sources=["Say"],
+      ),
       "compiles",
     ),
     ("of any operation", machine(None, "payload.board"), "compiles"),

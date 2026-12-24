@@ -81,6 +81,7 @@ fn snt_schema(
       action=@core.Action::new(name, kind=Custom(name)),
       payload=Some(@core.Payload::new(items)),
       persistence~,
+      idempotency=Some(srp_idempotency),
     )
   }
   @core.Schema::compile([
@@ -96,7 +97,11 @@ fn snt_schema(
         interaction("Tell", TelemetryStream),
       ],
       event_sources=[
-        @core.EventSource::new("Send", @core.interaction_event_entity_name),
+        @core.EventSource::new(
+          "Send",
+          @core.interaction_event_entity_name,
+          idempotency=Some(srp_idempotency),
+        ),
         @core.EventSource::new(
           "Tell",
           @core.interaction_event_entity_name,
@@ -278,6 +283,53 @@ async test "a secret behind a relation is told under no name of the table" {
     "\{found} secrets\n\{wrong.join("\n")}"
   })
   inspect(actual, content="480 secrets\n")
+}
+
+///|
+/// Whoever reads what is kept of a payload could try all the values of a short secret if it were in it.
+async test "a secret behind a relation makes no payload another one, under no name of the table" {
+  let actual = rcl_on_both("snt_again", async fn(db) {
+    let app = SrpApp::new(db, schema=snt_schema())
+    let wrong : Array[String] = []
+    for payload in snt_payloads(app.ctrl) {
+      let (item, fields, kept) = payload
+      let first = fields.stringify()
+      let mut another_secret = first
+      for secret in snt_told(first) {
+        if !kept.contains(secret) {
+          another_secret = another_secret.replace_all(
+            old="<\{secret}>",
+            new="<another>",
+          )
+        }
+      }
+      for way in app.ways("Send") {
+        let (name, dispatch) = way
+        for
+          it in [
+            ("a secret", another_secret, "Applied, Replayed"),
+            (
+              "another field",
+              first.replace_all(old="OPEN", new="CLOSED"),
+              "Applied, PayloadMismatch",
+            ),
+          ] {
+          let (what, second, expected) = it
+          let told = srp_again(
+            dispatch,
+            "\{name} \{item} \{what}",
+            Map([(item, rcl_text(first))]),
+            Map([(item, rcl_text(second))]),
+          )
+          if told != expected {
+            wrong.push("\{item}, \{name}, \{what}: \{told}")
+          }
+        }
+      }
+    }
+    wrong.join("\n")
+  })
+  assert_eq(actual, "")
 }
 
 ///|

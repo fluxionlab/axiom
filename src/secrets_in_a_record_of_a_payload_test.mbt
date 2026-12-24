@@ -20,6 +20,36 @@ fn srp_told(text : String) -> String {
 }
 
 ///|
+/// A dispatch has a key where it is given one.
+let srp_idempotency : @core.IdempotencySpec = @core.IdempotencySpec::new(
+  "metadata.request",
+)
+
+///|
+/// Whether the second of two dispatches with one key is taken for the first made again.
+async fn srp_again(
+  dispatch : async (@runtime.InteractionContext) -> @runtime.DispatchResult,
+  key : String,
+  first : Map[String, @driver.SqlValue],
+  second : Map[String, @driver.SqlValue],
+) -> String {
+  let send = async fn(payload) {
+    let ctx = @runtime.InteractionContext::new(
+      payload~,
+      metadata=Map([("request", rcl_text(key))]),
+    )
+    try dispatch(ctx) catch {
+      @runtime.RuntimeError::Idempotency(code~, ..) => @debug.to_string(code)
+      err => raise err
+    } noraise {
+      { outcome: Some(outcome), .. } => @debug.to_string(outcome)
+      _ => "no outcome"
+    }
+  }
+  "\{send(first)}, \{send(second)}"
+}
+
+///|
 fn srp_schema() -> @core.Schema raise {
   let secret = @core.FieldSensitivity::Secret
   let items = [
@@ -42,12 +72,14 @@ fn srp_schema() -> @core.Schema raise {
     @core.PayloadItem::new("pin", Scalar(String), required=false),
     @core.PayloadItem::new("token", Scalar(String), required=false),
   ]
+  let idempotency = Some(srp_idempotency)
   let interaction = (name : String, persistence : @core.EventPersistence) => {
     @core.Interaction::internal(
       name~,
       action=@core.Action::new(name, kind=Custom(name)),
       payload=Some(@core.Payload::new(items)),
       persistence~,
+      idempotency~,
     )
   }
   @core.Schema::compile([
@@ -102,7 +134,17 @@ fn srp_schema() -> @core.Schema raise {
         ),
       ],
       event_sources=[
-        @core.EventSource::new("Send", @core.interaction_event_entity_name),
+        @core.EventSource::new(
+          "Send",
+          @core.interaction_event_entity_name,
+          idempotency~,
+        ),
+        // No interaction has its name, so nobody declares what it is sent.
+        @core.EventSource::new(
+          "Heard",
+          @core.interaction_event_entity_name,
+          idempotency~,
+        ),
         @core.EventSource::new(
           "Tell",
           @core.interaction_event_entity_name,
@@ -232,8 +274,10 @@ async fn SrpApp::new(
       )
     }
   }
-  for name in ["Send", "Tell"] {
-    ctrl.register_action(name, (_writer, _ctx) => fail_in("action"))
+  for name in ["Send", "Tell", "Heard"] {
+    if name != "Heard" {
+      ctrl.register_action(name, (_writer, _ctx) => fail_in("action"))
+    }
     ctrl.register_post_commit(name, ctx => {
       app.handed.push(
         ("handler after the commit", srp_text(ctx.interaction_ctx)),
@@ -273,12 +317,21 @@ fn SrpApp::ways(
     (
       "in a transaction",
       ctx => {
-        ctrl.run_in_business_transaction(
+        let inside = []
+        let done = ctrl.run_in_business_transaction(
           @runtime.BusinessTransactionOptions::new(name="srp"),
           async fn(scope) {
-            ignore(scope.dispatch(name, ctx, internal_credential=credential))
+            inside.push(
+              scope.dispatch(name, ctx, internal_credential=credential),
+            )
           },
-        ).dispatch_results[0]
+        )
+        // One that was done before is not among the results.
+        if done.dispatch_results is [result, ..] {
+          result
+        } else {
+          inside[0]
+        }
       },
     ),
     ("event source", ctx => ctrl.dispatch_event_source(name, ctx)),
@@ -376,7 +429,14 @@ async test "what is no secret in a record of a payload is kept, whatever it is c
       ]),
     )
     let told = []
-    for way in app.ways("Send") {
+    let ways = app.ways("Send")
+    ways.push(
+      (
+        "event source without an interaction",
+        ctx => app.ctrl.dispatch_event_source("Heard", ctx),
+      ),
+    )
+    for way in ways {
       let (name, dispatch) = way
       app.handed.clear()
       let _ = db.execute("DELETE FROM \"_InteractionEvent_\"", [])
@@ -400,13 +460,19 @@ async test "what is no secret in a record of a payload is kept, whatever it is c
       }
     }
     app.handed.clear()
-    let _ = app.ctrl.rerun_post_commit("Send", sent)
-    told.push("again: \{app.handed[0].1}")
+    for name in ["Send", "Heard"] {
+      let _ = app.ctrl.rerun_post_commit(name, sent)
+    }
+    for one in app.handed {
+      told.push("again: \{one.1}")
+    }
     told.join("\n")
   })
   let owner = "owner: Text(\"{\\\"cards\\\":[{\\\"id\\\":\\\"c\\\",\\\"code\\\":\\\"ordinary\\\",\\\"&\\\":{\\\"why\\\":\\\"a gift\\\"}}]}\")"
   let whole = "pin: Text(\"a pin on a map\"), token: Text(\"a token of thanks\"), \{owner}"
-  // An event source declares no item itself: there what has the name of a secret is left out.
+  // Where nobody declares the items, what has the name of a secret is left out, and what is in the
+  // others is not known.
+  let heard = "owner: Text(\"{\\\"cards\\\":[{\\\"id\\\":\\\"c\\\",\\\"code\\\":\\\"ordinary\\\",\\\"phrase\\\":\\\"HOLD-SEC-4\\\",\\\"&\\\":{\\\"why\\\":\\\"a gift\\\",\\\"code\\\":\\\"HOLD-SEC-4\\\"}}]}\")"
   assert_eq(
     actual,
     (
@@ -416,9 +482,56 @@ async test "what is no secret in a record of a payload is kept, whatever it is c
       $|in a transaction: \{whole}
       $|audit: the same
       $|handler after the commit: the same
-      $|event source: \{owner}
+      $|event source: \{whole}
+      $|handler after the commit: the same
+      $|event source without an interaction: \{heard}
       $|handler after the commit: the same
       $|again: \{whole}
+      $|again: \{heard}
+    ),
+  )
+}
+
+///|
+/// Two reports that differ in an item declared to be no secret are two things to do, whoever sends
+/// them. Were the second taken for the first, nobody would hear that it was not done.
+async test "what is no secret in a payload makes it another one, whatever it is called" {
+  let actual = rcl_on_both("srp_again", async fn(db) {
+    let app = SrpApp::new(db)
+    let ways = app.ways("Send")
+    ways.push(
+      (
+        "event source without an interaction",
+        ctx => app.ctrl.dispatch_event_source("Heard", ctx),
+      ),
+    )
+    let told = []
+    for way in ways {
+      let (name, dispatch) = way
+      for item in ["pin", "token", "other"] {
+        let sent = (value : String) => Map([(item, rcl_text(value))])
+        told.push(
+          "\{name}, \{item}: \{srp_again(dispatch, "\{name} \{item}", sent("1"), sent("2"))}",
+        )
+      }
+    }
+    told.join("\n")
+  })
+  inspect(
+    actual,
+    content=(
+      #|interaction, pin: Applied, PayloadMismatch
+      #|interaction, token: Applied, PayloadMismatch
+      #|interaction, other: Applied, PayloadMismatch
+      #|in a transaction, pin: Applied, PayloadMismatch
+      #|in a transaction, token: Applied, PayloadMismatch
+      #|in a transaction, other: Applied, PayloadMismatch
+      #|event source, pin: Applied, PayloadMismatch
+      #|event source, token: Applied, PayloadMismatch
+      #|event source, other: Applied, PayloadMismatch
+      #|event source without an interaction, pin: Applied, Replayed
+      #|event source without an interaction, token: Applied, Replayed
+      #|event source without an interaction, other: Applied, PayloadMismatch
     ),
   )
 }
