@@ -502,7 +502,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
-- 钩子收到的事件与目标、工厂收到的声明是副本，改它们不再影响内核。
+- 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
 
@@ -514,6 +514,24 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 名字以 `__axiom_` 开头的字典。
 
 删连接与级联删除不再动合并实体里别的输入的行。
+
+### 7.1 声明的类型是只读的
+
+行为与存进库里的格式都不变，写法要改；没有改的编译不过。
+
+| 原来 | 现在 |
+|---|---|
+| `MatchOp::Eq(json)`、`Ne`、`Gt`、`Gte`、`Lt`、`Lte`、`In([json, …])`、`NotIn([…])` | `MatchOp::eq(json)`、`ne`、`gt`、`gte`、`lt`、`lte`、`in_([json, …])`、`not_in([…])` |
+| `DefaultValueSpec::Literal(json)`、`FieldPatchExpr::Literal(json)` | `DefaultValueSpec::literal(json)`、`FieldPatchExpr::literal(json)` |
+| 直接写 `HierarchyMatch(root_id=json, …)`，或在结构体字面量里给 `config`、`default_value`、`args`、`modifier` 一个 `Json` | 用构造函数，或 `JsonLiteral::new(json)` |
+| 从声明里取出 JSON 再用：`match op { Eq(json) => … }` | `match op { Eq(literal) => … literal.to_json() … }`；只问是不是空值用 `is_null()` |
+| 把数组变量直接放进枚举或结构体：`Properties(record~, properties=columns)`、`{ ..entity, properties }` | `properties=ReadOnlyArray::from_array(columns)`（`[..columns]` 得到的是普通数组，编译不过）。数组字面量与各个 `::new` 的参数照旧 |
+| 改声明里的列表：`schema.entities.push(…)`、`entity.properties[0] = …`、`d.watched_properties[k] = …` | 编译之前改自己的数组，再用它声明 |
+| `x.properties.copy()`、把声明里的列表当 `Array` 传 | `[..x.properties]`，得到自己的一份 |
+| `Schema::resolved_bindings`、`outboxes`、`scheduled_triggers`、`external_processes` 交回 `Array` | 交回 `ReadOnlyArray` |
+| `ComputationTarget::owned_copy()` | 删去这个调用：目标是只读的值 |
+
+**为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
 
 ## 8. 迁移
 
@@ -543,9 +561,17 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 11. 前提与已知限度
 
-**「内核只写声明过的目标」，是相对内核读到的那份 schema 说的。** `Schema` 里的数组在编译之后仍能被改动，内核会照改过的执行。它已登记，本次没有修，是下一项要做的（OOS-09）。在那之前，把编译好的 schema 与造它时用的数组当作只读，`ctx.schema()` 与 `storage.schema` 交出的也是同一份；几个控制器用同一份 schema 时，改一处都受影响。实测的后果：
+**编译好的 schema 不能再改动。** 「内核只写声明过的目标」以内核读到的那份 schema 为准。内核用的就是交给它的那一份，`ctx.schema()` 与 `storage.schema` 交出的也是它；它和声明里的列表现在都是 `ReadOnlyArray`，JSON 是只读的 `JsonLiteral`，构造函数收下普通数组与 JSON 时取副本。所以下表里的改动，直接改写的编译不过，改自己留着的数组、`Map`、JSON 或改自己的副本，内核都照声明的做（两库、native 与 js，`src/schema_handed_out_changed_test.mbt` 与 `src/schema_given_arrays_changed_test.mbt`）。声明的写法因此有几处要改，见第 7.1 节。
 
-| 编译之后改了什么 | 结果 |
+**管不到的是应用自己的函数。** schema 里只有数据，凡是写函数的地方，声明只写名字，函数另外登记：条件与策略的处理器、动作、副作用、计算的回调与工厂、异步定义的 `compute` 与 `async_return`、自定义属性类型的编解码。所以下面几件事，「编译之后不能再改」都不保证：
+
+- 函数里读了会变的东西（应用的变量、缓存、开关），它的回答就跟着变。例如条件处理器查一个应用自己的名单，往名单里加一个人，这个人就被放行。要由内核保证的规则，写成声明里的条件（`predicate`），不要写在处理器里。
+- 同一个名字再登记一次，`register_condition`、`register_policy_condition`、`register_action` 与 `ComputationCallbacks` 的登记函数以后一个为准。登记在启动时做完，之后不要再做。
+- `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，随时能加。
+
+到 `79a9b9ce` 为止的版本没有这一条（OOS-09），那时改了的后果是：
+
+| 编译之后改了什么 | 到 `79a9b9ce` 为止的后果 |
 |---|---|
 | 自己绑定的 `spec`，换成别的绑定的序列 | 同一次运行里就能改那个序列的计数器 |
 | 自己绑定的 `target`，改成别的实体 | 当时与下一次派发都拒绝；`Controller::reset_scheduler()` 之后接受，行写进那个实体 |
@@ -554,9 +580,11 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 加一个指向别的实体的 `RecordStateMachine` 绑定 | 新行的这一列写入初始状态 |
 | 给别的实体加 `retention` | 调 `maintain_entity_retention()` 时删掉它的行 |
 | 清空 `policy_bindings` | 原来拒绝的受保护交互被放行 |
+| 往准入条件 `In` 的名单里加一个值（只要留着写声明时的那个数组） | 原来拒绝的调用者被放行 |
 | 清空 `side_effects` | 副作用不再运行 |
 | 交互计划的 `persist_interaction_event` 改成 `false` | 照常写，不留事件行 |
 | 交互计划的 `execution_mode` 改成 `ReadOnlyQuery` | `dispatch` 正常返回，动作的写没有落库 |
+| 登记过的异步定义的 `data_dep_sources` 或 `watched_properties` | 该排的任务不排 |
 
 其它限度：
 

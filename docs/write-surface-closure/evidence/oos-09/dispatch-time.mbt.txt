@@ -1,0 +1,64 @@
+///|
+/// How long a dispatch takes by declarations that are read on the way: a list of 200 names (`list`, and in the policy of `read`),
+/// and an object of 20 arrays, which is copied each time it is read (`object`). Put into src/ by dispatch-time.sh.
+fn dt_schema() -> @core.Schema raise {
+  let names = Array::makei(200, i => Json::string("name \{i}"))
+  let fields : Map[String, Json] = Map([])
+  for i in 0..<20 {
+    fields["field \{i}"] = Json::array([Json::number(i.to_double()), Json::string("value")])
+  }
+  let one_of : @core.MatchOp = ONE_OF(names)
+  let other : @core.MatchOp = OTHER_THAN(Json::object(fields))
+  let make = (name : String, key : String, type_ : @core.ScalarType, op : @core.MatchOp) => @core.Interaction::new(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Create),
+    visibility=Protected,
+    payload=Some(@core.Payload::new([@core.PayloadItem::new(key, @core.PayloadItemType::Scalar(type_))])),
+    conditions=Some(@core.Conditions::single(@core.Condition::new("may", predicate=Some(@core.BoolExp::atom(key, op))))),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "timed",
+      entities=[
+        @core.Entity::new("Note", properties=[@core.Property::string("text"), @core.Property::int("n")]),
+        @core.Entity::new("Sum", properties=[@core.Property::int("total", nullable=true)]),
+      ],
+      dictionaries=[@core.RealDictionary::new("notes", @core.ScalarType::Int)],
+      interactions=[
+        make("list", "role", String, one_of),
+        make("object", "role", String, other),
+        @core.Interaction::public(
+          name="read",
+          action=@core.Action::new("read", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("Sum", policy=Some(@core.DataPolicy::new(attribute_query=["id", "total"], match_exp=Some(@core.BoolExp::atom("id", one_of)))))),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(target=Global("notes"), spec=Count(@core.CountSpec::new(record_name="Note", match_exp=Some(@core.BoolExp::atom("text", one_of))))),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "dt time" {
+  let schema = dt_schema()
+  let driver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  for name in ["list", "object"] {
+    ctrl.register_action(name, async fn(writer, _ctx) {
+      let _ = writer.create_fact("Note", Map([("text", @driver.SqlValue::Text("name 199")), ("n", Int(1L))]))
+    })
+  }
+  ctrl.setup()
+  for round in 0..<4 {
+    for name in ["list", "object", "read"] {
+      let payload : Map[String, @driver.SqlValue] = if name == "read" { Map([]) } else { Map([("role", @driver.SqlValue::Text("name 199"))]) }
+      let start = @env.now()
+      for _ in 0..<2000 {
+        ctrl.dispatch(name, @runtime.InteractionContext::new(payload~)) |> ignore
+      }
+      println("TIME \{name} round \{round}: \{(@env.now() - start).to_double() / 2000.0} ms")
+    }
+  }
+}
