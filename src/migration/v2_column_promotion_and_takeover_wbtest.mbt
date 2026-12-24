@@ -394,10 +394,10 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         relations=s1.relations,
       )
       let c_ov = @runtime.Controller::new(s_overflow, driver, clock~)
-      let diff_ov = engine.generate_migration_diff(c_ov)
-      assert_eq(diff_ov.safety.blocking_changes, [])
       let mut got_pg_overflow = false
       try {
+        let diff_ov = engine.generate_migration_diff(c_ov)
+        assert_eq(diff_ov.safety.blocking_changes, [])
         let _ = engine.migrate(
           c_ov,
           options=MigrationOptions::new(
@@ -407,16 +407,15 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
           ),
         )
       } catch {
-        MigrationError::Driver(@driver.DriverError::QueryFailed(sqlstate~, ..)) => {
-          assert_eq(sqlstate, Some("22003"))
-          got_pg_overflow = true
-        }
+        MigrationError::RowsAgainstSchema(..) => got_pg_overflow = true
         other =>
-          fail("expected PG 22003 numeric overflow, got: " + other.message())
+          fail(
+            "expected PG 22003 numeric overflow, got: " +
+            @debug.to_string(other),
+          )
       }
       assert_true(got_pg_overflow)
-      // Clean failed unfinished run record before continuing positive test
-      let _ = driver.execute("DELETE FROM \"_MigrationRunState_\"", [])
+      assert_true(load_unfinished_migration_run(driver) is None)
       assert_eq(
         load_migration_manifest(driver).unwrap().model_hash,
         engine.build_manifest(s1).model_hash,
@@ -550,9 +549,9 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       // Negative control 2: Tightening memo nullable -> NOT NULL when l4.memo IS NULL MUST fail & roll back!
       let s3_bad_null = build_c02_pg_v3_schema(tighten_memo=true)
       let c3_bad_null = @runtime.Controller::new(s3_bad_null, driver, clock~)
-      let diff_bad_null = engine.generate_migration_diff(c3_bad_null)
       let mut got_nn_err = false
       try {
+        let diff_bad_null = engine.generate_migration_diff(c3_bad_null)
         let _ = engine.migrate(
           c3_bad_null,
           options=MigrationOptions::new(
@@ -565,8 +564,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
           ),
         )
       } catch {
-        MigrationError::Driver(@driver.DriverError::NotNullViolation(..)) =>
-          got_nn_err = true
+        MigrationError::RowsAgainstSchema(..) => got_nn_err = true
         other =>
           fail(
             "expected NotNullViolation when tightening memo with NULL, got: " +
@@ -574,7 +572,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
           )
       }
       assert_true(got_nn_err)
-      let _ = driver.execute("DELETE FROM \"_MigrationRunState_\"", [])
+      assert_true(load_unfinished_migration_run(driver) is None)
       // Verify amount remained numeric(10,2) and memo remained nullable!
       let cat_after_nn = introspect_database_catalog(driver)
       assert_eq(
@@ -596,9 +594,9 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         amount_floor_str="0.0000",
       )
       let c3_bad_chk = @runtime.Controller::new(s3_bad_chk, driver, clock~)
-      let diff_bad_chk = engine.generate_migration_diff(c3_bad_chk)
       let mut got_chk_err = false
       try {
+        let diff_bad_chk = engine.generate_migration_diff(c3_bad_chk)
         let _ = engine.migrate(
           c3_bad_chk,
           options=MigrationOptions::new(
@@ -611,8 +609,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
           ),
         )
       } catch {
-        MigrationError::Driver(@driver.DriverError::CheckViolation(..)) =>
-          got_chk_err = true
+        MigrationError::RowsAgainstSchema(..) => got_chk_err = true
         other =>
           fail(
             "expected CheckViolation on tightened PG CheckConstraint, got: " +
@@ -620,7 +617,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
           )
       }
       assert_true(got_chk_err)
-      let _ = driver.execute("DELETE FROM \"_MigrationRunState_\"", [])
+      assert_true(load_unfinished_migration_run(driver) is None)
       // Verify rollback left amount as numeric(10,2) and old CheckConstraint intact!
       let cat_after_chk = introspect_database_catalog(driver)
       assert_eq(
@@ -976,9 +973,9 @@ async fn run_c02_02_sqlite_promotion_suite(
     relations=s1.relations,
   )
   let c_bad_nn = @runtime.Controller::new(s_bad_nn, driver, clock~)
-  let diff_bad_nn = engine.generate_migration_diff(c_bad_nn)
   let mut got_sq_nn_err = false
   try {
+    let diff_bad_nn = engine.generate_migration_diff(c_bad_nn)
     let _ = engine.migrate(
       c_bad_nn,
       options=MigrationOptions::new(
@@ -991,8 +988,7 @@ async fn run_c02_02_sqlite_promotion_suite(
       ),
     )
   } catch {
-    MigrationError::Driver(@driver.DriverError::NotNullViolation(..)) =>
-      got_sq_nn_err = true
+    MigrationError::RowsAgainstSchema(..) => got_sq_nn_err = true
     other =>
       fail(
         "expected SQLite NotNullViolation when tightening score with NULL, got: " +
@@ -1001,7 +997,7 @@ async fn run_c02_02_sqlite_promotion_suite(
   }
   assert_true(got_sq_nn_err)
   assert_eq(c02_sqlite_pragma_foreign_keys(driver), 1L)
-  let _ = driver.execute("DELETE FROM \"_MigrationRunState_\"", [])
+  assert_true(load_unfinished_migration_run(driver) is None)
 
   // Negative control 1: SQLite precision > 18 MUST raise DialectCapability before touching DB
   let s_bad_prec = build_c02_sqlite_v2_schema(balance_prec=20, balance_scale=4)
@@ -1038,9 +1034,9 @@ async fn run_c02_02_sqlite_promotion_suite(
   // Negative control 2: Tightening CheckConstraint violated by A-NEG (balance=-15 < 0) MUST roll back!
   let s_bad_chk = build_c02_sqlite_v2_schema(bal_floor_str="0.0000")
   let c_bad_chk = @runtime.Controller::new(s_bad_chk, driver, clock~)
-  let diff_bad_chk = engine.generate_migration_diff(c_bad_chk)
   let mut got_chk_fail = false
   try {
+    let diff_bad_chk = engine.generate_migration_diff(c_bad_chk)
     let _ = engine.migrate(
       c_bad_chk,
       options=MigrationOptions::new(
@@ -1053,8 +1049,7 @@ async fn run_c02_02_sqlite_promotion_suite(
       ),
     )
   } catch {
-    MigrationError::Driver(@driver.DriverError::CheckViolation(..)) =>
-      got_chk_fail = true
+    MigrationError::RowsAgainstSchema(..) => got_chk_fail = true
     other =>
       fail(
         "expected CheckViolation on tightened SQLite CheckConstraint, got: " +
@@ -1064,7 +1059,7 @@ async fn run_c02_02_sqlite_promotion_suite(
   assert_true(got_chk_fail)
   assert_eq(c02_sqlite_pragma_foreign_keys(driver), 1L)
   assert_eq(c02_sqlite_pragma_fk_check_count(driver), 0)
-  let _ = driver.execute("DELETE FROM \"_MigrationRunState_\"", [])
+  assert_true(load_unfinished_migration_run(driver) is None)
   // Original unscaled integer must remain intact
   let raw_check = driver.query(
     "SELECT typeof(\"balance\"), \"balance\" FROM \"SqAcct\" WHERE \"code\" = 'A-ROOT'",
@@ -1302,9 +1297,9 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
       ]),
     ])
     let c2 = @runtime.Controller::new(s2, drv)
-    let diff = engine.generate_migration_diff(c2)
     let mut caught_overflow = false
     try {
+      let diff = engine.generate_migration_diff(c2)
       let _ = engine.migrate(
         c2,
         options=MigrationOptions::new(
@@ -1314,10 +1309,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
         ),
       )
     } catch {
-      MigrationError::Storage(@storage.StorageError::InvalidRecord(msg)) => {
-        assert_true(msg.contains("overflow"))
-        caught_overflow = true
-      }
+      MigrationError::RowsAgainstSchema(..) => caught_overflow = true
       other =>
         fail(
           "expected SQLite overflow pre-check error for " +
@@ -1335,7 +1327,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
   }
 
   // 4. Fault-injected kill-resume across shadow table rebuild & post-Phase-1 boundaries
-  // 4a. Sweep FaultInjectingDriver crashes (before & after commit/execute) across Phase 1 shadow rebuild
+  // 4a. Sweep FaultInjectingDriver crashes (before & after commit/execute) up to and across the shadow rebuild
   let fault_calls : Array[(Int32, Bool)] = [
     (2, false),
     (4, false),
@@ -1343,7 +1335,12 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
     (8, false),
     (10, false),
     (12, false),
+    (16, false),
+    (20, false),
+    (24, false),
+    (28, false),
     (6, true),
+    (26, true),
     (10, true),
   ]
   for fc in fault_calls {
@@ -1412,7 +1409,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
           other.message(),
         )
     }
-    assert_true(crashed)
+    assert_true(crashed, msg="at \{call_n}")
     // CRITICAL SQLite shadow-rebuild invariant: PRAGMA foreign_keys MUST ALWAYS be restored to 1 after ANY crash!
     assert_eq(c02_sqlite_pragma_foreign_keys(real_sq), 1L)
     assert_eq(c02_sqlite_pragma_fk_check_count(real_sq), 0)
@@ -1966,17 +1963,16 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       ),
     ])
     let c2 = @runtime.Controller::new(s2, sq, clock~)
-    let diff = engine.generate_migration_diff(c2)
-    let approved = approve_migration_diff(diff, c02_default_decisions(diff))
     let mut got_uniq_err = false
     try {
+      let diff = engine.generate_migration_diff(c2)
+      let approved = approve_migration_diff(diff, c02_default_decisions(diff))
       let _ = engine.migrate(
         c2,
         options=MigrationOptions::new(approved_diff=Some(approved)),
       )
     } catch {
-      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        got_uniq_err = true
+      MigrationError::RowsAgainstSchema(..) => got_uniq_err = true
       other =>
         fail("expected UniqueViolation in Phase 2, got: " + other.message())
     }
@@ -2104,20 +2100,19 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       relations=s1.relations,
     )
     let c2_conf = @runtime.Controller::new(s2_conflict, sq, clock~)
-    let diff_conf = engine.generate_migration_diff(c2_conf)
-    let appr_conf = approve_migration_diff(
-      diff_conf,
-      c02_default_decisions(diff_conf),
-    )
     let mut got_idx_uniq_err = false
     try {
+      let diff_conf = engine.generate_migration_diff(c2_conf)
+      let appr_conf = approve_migration_diff(
+        diff_conf,
+        c02_default_decisions(diff_conf),
+      )
       let _ = engine.migrate(
         c2_conf,
         options=MigrationOptions::new(approved_diff=Some(appr_conf)),
       )
     } catch {
-      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        got_idx_uniq_err = true
+      MigrationError::RowsAgainstSchema(..) => got_idx_uniq_err = true
       other =>
         fail(
           "expected Phase 2 UniqueViolation on changed unique ManagedIndexSpec, got: " +
@@ -2134,8 +2129,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       owner_idxs.get(u_slug_phys).unwrap().definition.contains("slug"),
     )
     assert_true(owner_idxs.contains(u_legacy_phys))
-    let _ = sq.execute("DELETE FROM \"_MigrationRunState_\"", [])
-    let _ = sq.execute("DELETE FROM \"_MigrationOpLog_\"", [])
+    assert_true(load_unfinished_migration_run(sq) is None)
 
     // 3b. JoinTable column promotion (`weight: Int -> Decimal(10,2)`) + JoinTable `uniq_slot` removal
     //     + JoinTable unique `u_join_slot` removal with `AfterSchemaApplied` kill-resume!

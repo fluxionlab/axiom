@@ -462,7 +462,7 @@ async fn refuse_relation_duplicates(
     .join(". ")
   raise MigrationError::DuplicateRelationLinks(
     found~,
-    message="the database has links that the schema does not allow: \{text}. The migration does not choose which to keep: delete the others, with the version of the application that is running, and migrate then",
+    message="the database has links that the schema does not allow: \{text}. Nothing of them has been changed, and the version that is running goes on. The migration does not choose which to keep: delete the others with that version, or where a computation makes them, correct what it makes them from, and migrate then",
   )
 }
 

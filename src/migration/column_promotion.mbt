@@ -513,57 +513,6 @@ fn sqlite_decimal_overflow_bounds(
 }
 
 ///|
-/// Returns the deterministic `_MigrationOpLog_` key for a table's Phase 1 evolution
-/// (column promotion / nullability / SQLite `CheckConstraint` rebuild).
-fn table_evolution_op_key(
-  table_name : String,
-  table_ops : Array[ColumnPromotionOp],
-  declared_check_ddls : Array[String],
-) -> String {
-  let parts : Array[String] = ["table:" + table_name]
-  for op in table_ops {
-    parts.push(
-      "col:" +
-      op.column_name +
-      ":" +
-      op.evolution_kind.as_str() +
-      ":" +
-      op.old_nullable.to_string() +
-      "->" +
-      op.new_nullable.to_string(),
-    )
-  }
-  let sorted_chks = declared_check_ddls.copy()
-  sorted_chks.sort()
-  for chk in sorted_chks {
-    parts.push("chk:" + chk)
-  }
-  evolve_table_op_prefix + table_name + ":" + sha256_hex(parts.join("|"))
-}
-
-///|
-let evolve_table_op_prefix : String = "pre-ddl:promote-table:"
-
-///|
-/// The key that stands beside the one of an evolution that has left the type of
-/// every column as it was, so that all the rows read as before. An evolution
-/// without it, as an earlier version of the framework has logged all of them, may
-/// have converted numbers.
-fn types_kept_op_key(table_name : String) -> String {
-  "pre-ddl:types-kept:" + table_name
-}
-
-///|
-/// The table an operation has evolved, if it has evolved one.
-fn table_evolved_by_operation(op_key : String) -> String? {
-  guard op_key.strip_prefix(evolve_table_op_prefix) is Some(rest) &&
-    rest.length() > 65 else {
-    None
-  }
-  Some(rest[:rest.length() - 65].to_owned())
-}
-
-///|
 fn collect_declared_check_constraint_specs_for_table(
   storage : @storage.ERStorage,
   table_name : String,
@@ -611,7 +560,7 @@ fn compile_declared_check_ddls_for_table(
 }
 
 ///|
-/// Collects the sorted list of existing retained tables requiring Phase 1 table evolution:
+/// Collects the sorted list of existing retained tables that are converted or made anew:
 /// - PostgreSQL: tables with at least one `ColumnPromotionOp`;
 /// - SQLite: tables with at least one `ColumnPromotionOp` OR any `ManagedConstraintKind::Check`
 ///   (`axiom_chk_*`) change (added / changed / removed).
@@ -651,79 +600,10 @@ fn collect_evolution_tables_for_dialect(
 }
 
 ///|
-/// Collects all tables whose Phase 1 evolution op (`table_evolution_op_key`) is already
-/// recorded complete in `_MigrationOpLog_` for `migration_id` (used during kill-resume validation).
-async fn collect_already_promoted_tables(
-  driver : &@driver.DatabaseDriver,
-  storage : @storage.ERStorage,
-  previous_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  pre_catalog : DatabaseCatalog,
-  dropped_tables : Map[String, Bool],
-  migration_id : String,
-) -> Map[String, Bool] raise MigrationError {
-  let promoted : Map[String, Bool] = Map([])
-  let prev_tables : Map[String, Bool] = Map([])
-  for t in previous_manifest.storage.tables {
-    prev_tables.set(t.table_name, true)
-  }
-  let candidate_tables : Map[String, Bool] = Map([])
-  for op in schema_plan.column_promotions {
-    if prev_tables.contains(op.table_name) &&
-      pre_catalog.tables.contains(op.table_name) &&
-      !dropped_tables.contains(op.table_name) {
-      candidate_tables.set(op.table_name, true)
-    }
-  }
-  if driver.dialect() == @driver.Dialect::Sqlite {
-    for t in previous_manifest.storage.tables {
-      if pre_catalog.tables.contains(t.table_name) &&
-        !dropped_tables.contains(t.table_name) {
-        // Also check any table whose CheckConstraint set differs between previous & next manifests
-        let prev_chks : Array[String] = []
-        for mc in previous_manifest.storage.managed_constraints {
-          if mc.table_name == t.table_name &&
-            mc.kind == @storage.ManagedConstraintKind::Check {
-            prev_chks.push(mc.physical_name)
-          }
-        }
-        let next_chks : Array[String] = []
-        for mc in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
-          if mc.table_name == t.table_name &&
-            mc.kind == @storage.ManagedConstraintKind::Check {
-            next_chks.push(mc.physical_name)
-          }
-        }
-        if prev_chks.length() > 0 || next_chks.length() > 0 {
-          candidate_tables.set(t.table_name, true)
-        }
-      }
-    }
-  }
-  let sorted_candidates : Array[String] = []
-  candidate_tables.each(fn(k, _v) { sorted_candidates.push(k) })
-  sorted_candidates.sort()
-  for tname in sorted_candidates {
-    let ops : Array[ColumnPromotionOp] = []
-    for op in schema_plan.column_promotions {
-      if op.table_name == tname {
-        ops.push(op)
-      }
-    }
-    let chk_ddls = compile_declared_check_ddls_for_table(storage, tname)
-    let op_key = table_evolution_op_key(tname, ops, chk_ddls)
-    if is_migration_op_complete(driver, migration_id, op_key) {
-      promoted.set(tname, true)
-    }
-  }
-  promoted
-}
-
-///|
 /// Rewrites identifier references to scaled columns inside the `WHERE ...` clause of a
 /// preserved SQLite partial index definition (`"col"` -> `("col" / factor)`) so existing
-/// rows scaled by `factor = 10^delta_scale` during Phase 1 shadow rebuild preserve exact
-/// v1 partial-index membership until Phase 2 reconciles constraints.
+/// rows scaled by `factor = 10^delta_scale` by the shadow rebuild preserve exact
+/// v1 partial-index membership until the constraints are reconciled.
 fn rewrite_sqlite_partial_index_where_for_scaling(
   index_def : String,
   scaled_factors : Map[String, Int64],
@@ -921,108 +801,13 @@ async fn run_sqlite_promotion_prechecks_with_query(
 }
 
 ///|
-/// The evolution of one table, and its key in `_MigrationOpLog_`.
-priv struct TableEvolution {
-  table_name : String
-  ops : Array[ColumnPromotionOp]
-  op_key : String
-}
-
-///|
-async fn TableEvolution::mark_complete_in_tx(
-  self : TableEvolution,
-  tx : &@driver.TransactionConn,
-  migration_id : String,
-  now_ms : Int64,
-) -> Unit raise MigrationError {
-  mark_migration_op_complete_in_tx(tx, migration_id, self.op_key, now_ms)
-  let converts = self.ops.any(op => {
-    op.evolution_kind is (IntToFloat | IntToDecimal(..) | DecimalWidening(..))
-  })
-  if !converts {
-    mark_migration_op_complete_in_tx(
-      tx,
-      migration_id,
-      types_kept_op_key(self.table_name),
-      now_ms,
-    )
-  }
-}
-
-///|
-/// Evolves SQLite tables (column promotion / nullability / `CheckConstraint`), all of them or
-/// none: the numbers of one that was committed would be wrong to the version before while
-/// another fails. One transaction makes the tables anew, checks the foreign keys and writes
-/// `_MigrationOpLog_`. From the look at the rows until the foreign keys are on again the
-/// connection is kept, so that no other task writes a row that has not been looked at, or one
-/// that refers to nothing.
-async fn execute_sqlite_table_evolutions_with_op_log(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-  previous_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  evolutions : Array[TableEvolution],
-  migration_id : String,
-  now_ms : Int64,
-) -> Unit raise MigrationError {
-  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
-    let pending : Array[TableEvolution] = []
-    for evolution in evolutions {
-      if !is_migration_op_complete(held, migration_id, evolution.op_key) {
-        // Zero-NULL and exact 64-bit integer overflow bounds
-        run_sqlite_promotion_prechecks_with_query(
-          storage.dialect,
-          evolution.table_name,
-          evolution.ops,
-          async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
-            held.query(sql, params) catch {
-              err => raise MigrationError::Driver(err)
-            }
-          },
-        )
-        pending.push(evolution)
-      }
-    }
-    if pending.is_empty() {
-      return
-    }
-    // What a table is by now is read in the transaction: another task may have changed it since
-    // the migration began.
-    with_foreign_keys_off(held, () => {
-      @driver.with_transaction(
-        @kernel.Cap::mint(),
-        held,
-        isolation=@driver.IsolationLevel::Serializable,
-        async fn(tx) -> Unit {
-          for evolution in pending {
-            rebuild_sqlite_table_in_tx(
-              storage,
-              tx,
-              previous_manifest,
-              schema_plan,
-              evolution.table_name,
-            )
-            evolution.mark_complete_in_tx(tx, migration_id, now_ms)
-          }
-        },
-      )
-    })
-  }) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-}
-
-///|
 /// Executes PostgreSQL native `ALTER TABLE ... ALTER COLUMN ... TYPE ...` and nullability
 /// evolution inside `tx`.
 async fn apply_postgres_table_evolution_in_tx(
-  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
-  previous_manifest : MigrationManifest,
   pre_catalog : DatabaseCatalog,
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
-  readd_checks~ : Bool = true,
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let qtable = d.quote_identifier(table_name)
@@ -1067,7 +852,8 @@ async fn apply_postgres_table_evolution_in_tx(
   }
 
   // 2. Drop existing managed `axiom_chk_*` CHECK constraints before ALTER COLUMN TYPE so
-  //    PG expression coercion or changed CHECK predicates never block the type change.
+  //    PG expression coercion or changed CHECK predicates never block the type change. The
+  //    declared ones are made when all rows are written.
   let dropped_chk_names : Array[String] = []
   match pre_catalog.tables.get(table_name) {
     Some(cat_tbl) => {
@@ -1154,139 +940,12 @@ async fn apply_postgres_table_evolution_in_tx(
       }
     }
   }
-
-  // 4. Re-add declared `axiom_chk_*` constraints whose referenced columns already existed
-  //    (validates all rows atomically inside the SAME PG transaction so violations roll back
-  //    the ALTER COLUMN TYPE too). Any CHECK referencing brand-new/computed columns is still
-  //    enforced in Phase 2 `reconcile_post_recompute_constraints_in_tx`.
-  if readd_checks {
-    let prev_cols : Map[String, Bool] = Map([])
-    for pt in previous_manifest.storage.tables {
-      if pt.table_name == table_name {
-        for pc in pt.columns {
-          prev_cols.set(pc.column_name, true)
-        }
-      }
-    }
-    let declared_chks = collect_declared_check_constraint_specs_for_table(
-      storage, table_name,
-    )
-    for pair in declared_chks {
-      let (spec, col_map) = pair
-      let mut all_prev_cols = true
-      for c in spec.columns {
-        if !prev_cols.contains(c) {
-          all_prev_cols = false
-          break
-        }
-      }
-      if all_prev_cols {
-        let clause = @storage.compile_managed_constraint_ddl(
-          storage.schema_dialect,
-          spec,
-          col_map,
-        ) catch {
-          err => raise MigrationError::Storage(err)
-        }
-        let add_sql = "ALTER TABLE " + qtable + " ADD " + clause
-        let _ = tx.execute(add_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-      }
-    }
-  }
 }
 
 ///|
-/// Evolves PostgreSQL tables, all of them or none, in a single transaction together with their
-/// marks in `_MigrationOpLog_`.
-async fn execute_postgres_table_evolutions_with_op_log(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-  previous_manifest : MigrationManifest,
-  pre_catalog : DatabaseCatalog,
-  evolutions : Array[TableEvolution],
-  migration_id : String,
-  now_ms : Int64,
-) -> Unit raise MigrationError {
-  let _ : Unit = @driver.with_transaction(
-    @kernel.Cap::mint(),
-    driver,
-    isolation=@driver.IsolationLevel::Serializable,
-    async fn(tx) -> Unit {
-      for evolution in evolutions {
-        if is_migration_op_complete_in_tx(tx, migration_id, evolution.op_key) {
-          continue
-        }
-        apply_postgres_table_evolution_in_tx(
-          storage,
-          tx,
-          previous_manifest,
-          pre_catalog,
-          evolution.table_name,
-          evolution.ops,
-          readd_checks=true,
-        )
-        evolution.mark_complete_in_tx(tx, migration_id, now_ms)
-      }
-    },
-  ) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-}
-
-///|
-/// Applies all planned Phase 1 column promotions and SQLite `CheckConstraint` evolutions
-/// guarded by `_MigrationOpLog_`.
-async fn apply_table_evolutions_with_op_log(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-  previous_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  pre_catalog : DatabaseCatalog,
-  dropped_tables : Map[String, Bool],
-  migration_id : String,
-  now_ms : Int64,
-) -> Unit raise MigrationError {
-  let tables = collect_evolution_tables_for_dialect(
-    storage.dialect,
-    previous_manifest,
-    schema_plan,
-    pre_catalog,
-    dropped_tables,
-  )
-  if tables.length() == 0 {
-    return
-  }
-  let evolutions = tables.map(table_name => {
-    let ops = schema_plan.column_promotions.filter(op => {
-      op.table_name == table_name
-    })
-    let checks = compile_declared_check_ddls_for_table(storage, table_name)
-    TableEvolution::{
-      table_name,
-      ops,
-      op_key: table_evolution_op_key(table_name, ops, checks),
-    }
-  })
-  match storage.dialect {
-    @driver.Dialect::Sqlite =>
-      execute_sqlite_table_evolutions_with_op_log(
-        storage, driver, previous_manifest, schema_plan, evolutions, migration_id,
-        now_ms,
-      )
-    @driver.Dialect::Postgres =>
-      execute_postgres_table_evolutions_with_op_log(
-        storage, driver, previous_manifest, pre_catalog, evolutions, migration_id,
-        now_ms,
-      )
-  }
-}
-
-///|
-/// Applies table evolutions inside an active transaction `tx` (used by rolled-back cascade
-/// deletion simulation in `destructive_audit.mbt`). On SQLite the caller runs `tx` within
-/// `with_foreign_keys_off`.
+/// Converts columns and makes tables anew, all of them or none, in the transaction that has the
+/// rest of the migration: the numbers in one that was committed before would be wrong to the
+/// version before. On SQLite the caller runs `tx` within `with_foreign_keys_off`.
 async fn apply_table_evolutions_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -1314,15 +973,7 @@ async fn apply_table_evolutions_in_tx(
     }
     match storage.dialect {
       @driver.Dialect::Postgres =>
-        apply_postgres_table_evolution_in_tx(
-          storage,
-          tx,
-          previous_manifest,
-          pre_catalog,
-          tname,
-          table_ops,
-          readd_checks=false,
-        )
+        apply_postgres_table_evolution_in_tx(tx, pre_catalog, tname, table_ops)
       @driver.Dialect::Sqlite => {
         run_sqlite_promotion_prechecks_with_query(
           storage.dialect,

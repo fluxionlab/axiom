@@ -4171,6 +4171,18 @@ async fn MigrationEngine::run_generate_diff(
     schema_plan.relation_index_changes,
     table => written.contains(table),
   )
+  require_rows_keep_the_rules(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan,
+    Map([]),
+    columns_written_by(
+      controller.storage(@kernel.Cap::mint()),
+      next_manifest.computations,
+      schema_plan.fact_property_backfills,
+    ),
+  )
   let base_diff = build_migration_diff_pure(
     previous_manifest,
     next_manifest,

@@ -5402,7 +5402,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(c_del_v2.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 34L)
 
   // 2. Retained table UniqueConstraint tightening auto-guard: even with `batch_size = Some(17)`,
-  //    MUST run atomically so UniqueViolation rolls back Phase 2 Custom updates completely!
+  //    MUST run in one transaction; duplicates that are there already stop it before it begins.
   let s_uq_v1 = @core.Schema::new(entities=[
     @core.Entity::new("K10User", properties=[
       @core.Property::string("email", nullable=false),
@@ -5511,10 +5511,10 @@ async fn run_c02_10_atomic_guards_on_driver(
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
   )
   reg_uq(c_uq_v2)
-  let uq_diff = engine.generate_migration_diff(c_uq_v2)
-  let uq_appr = c0207_approve_all(uq_diff)
   let mut caught_uq = false
   try {
+    let uq_diff = engine.generate_migration_diff(c_uq_v2)
+    let uq_appr = c0207_approve_all(uq_diff)
     let _ = engine.migrate(
       c_uq_v2,
       options=MigrationOptions::new(
@@ -5523,29 +5523,16 @@ async fn run_c02_10_atomic_guards_on_driver(
       ),
     )
   } catch {
-    MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-      caught_uq = true
+    MigrationError::RowsAgainstSchema(..) => caught_uq = true
     err =>
       fail(
-        "expected UniqueViolation on constraint tightening, got " +
+        "expected RowsAgainstSchema on constraint tightening, got " +
         err.message(),
       )
   }
   assert_true(caught_uq)
-  // Prove Phase 2 `norm_email` updates were 100% rolled back (ZERO rows leaked!)
-  let leaked = c_uq_v2
-    .storage(@kernel.Cap::mint())
-    .count(
-      drv_uq,
-      "K10User",
-      match_exp=@storage.MatchExp::IsNotNull("norm_email"),
-    )
-  assert_eq(leaked, 0L)
-  assert_eq(
-    load_latest_migration_run(drv_uq).unwrap().phase,
-    MigrationPhase::SchemaApplied,
-  )
-  assert_eq(load_latest_migration_run(drv_uq).unwrap().checkpoint_json, None)
+  // Nothing has begun.
+  assert_true(load_latest_migration_run(drv_uq) is None)
 
   // Fix duplicate and re-run with batch_size=Some(17) -> succeeds atomically with Keyset pagination!
   let _ = c_uq_v1
@@ -5558,6 +5545,8 @@ async fn run_c02_10_atomic_guards_on_driver(
       Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
       [],
     )
+  let uq_diff = engine.generate_migration_diff(c_uq_v2)
+  let uq_appr = c0207_approve_all(uq_diff)
   let uq_plan = engine.migrate(
     c_uq_v2,
     options=MigrationOptions::new(

@@ -1122,7 +1122,6 @@ async fn apply_pre_recompute_ddl_with_op_log(
   schema_plan : MigrationSchemaPlan,
   migration_id : String,
   now_ms : Int64,
-  dropped_tables~ : Map[String, Bool] = Map([]),
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
   let pre_catalog = introspect_database_catalog(driver)
@@ -1312,12 +1311,6 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 3b. Safe lossless column promotions & SQLite CheckConstraint atomic shadow rebuild
-  apply_table_evolutions_with_op_log(
-    storage, driver, previous_manifest, schema_plan, pre_catalog, dropped_tables,
-    migration_id, now_ms,
-  )
-
   // 4. Framework system tables & PG auto-ID sequence
   let qdict = storage.dialect.quote_identifier(
     @storage.real_dictionary_table_name,
@@ -1451,7 +1444,7 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
               }
               @driver.Dialect::Sqlite =>
                 if ch.constraint_kind == @storage.ManagedConstraintKind::Check {
-                  // Reconciled atomically in Phase 1 SQLite shadow table rebuild.
+                  // The table has been made anew with the declared ones.
                   continue
                 } else {
                   raise MigrationError::DialectCapability(
@@ -1724,7 +1717,7 @@ async fn reconcile_post_recompute_constraints_in_tx(
                         spec.physical_name +
                         "' on '" +
                         spec.table_name +
-                        "' does not match target definition after Phase 1 shadow table rebuild",
+                        "' does not match target definition after the table was made anew",
                       ),
                     )
                   } else {
@@ -1766,7 +1759,7 @@ async fn reconcile_post_recompute_constraints_in_tx(
                       spec.physical_name +
                       "' on '" +
                       spec.table_name +
-                      "' is missing after Phase 1 shadow table rebuild",
+                      "' is missing after the table was made anew",
                     ),
                   )
                 } else {
@@ -1913,4 +1906,37 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
         reasons.join("; "),
     )
   }
+}
+
+///|
+/// What a migration does to the schema after all rows are written: drops the approved empty
+/// tables, whose names it returns, and makes the indexes and constraints as declared.
+async fn settle_schema_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  previous : MigrationManifest,
+  approved_diff : MigrationDiff,
+  ignore_unsupported_index_methods~ : Bool,
+) -> Array[String] raise MigrationError {
+  let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
+  refuse_rows_against(
+    rule_questions(storage, introspect_database_catalog_in_tx(tx), [], (_, _) => {
+      false
+    }),
+    async fn(sql) -> Array[@driver.SqlRow] raise MigrationError {
+      tx.query(sql, []) catch {
+        err => raise MigrationError::Driver(err)
+      }
+    },
+    computed=true,
+  )
+  align_relation_indexes_in_tx(storage, tx, previous)
+  reconcile_post_recompute_constraints_in_tx(storage, tx)
+  reconcile_post_recompute_managed_indexes_in_tx(
+    storage,
+    tx,
+    previous,
+    ignore_unsupported_index_methods~,
+  )
+  dropped
 }

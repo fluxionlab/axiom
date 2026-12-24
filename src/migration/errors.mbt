@@ -340,6 +340,9 @@ pub(all) suberror MigrationError {
   )
   /// The database has links that a relation as declared does not allow.
   DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
+  /// Rows in the database, or as the migration computes them, break rules of the
+  /// schema. Raised with nothing of them changed.
+  RowsAgainstSchema(found~ : Array[RowsAgainstRule], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -368,6 +371,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::MigrationRunConflict(message~, ..) => message
     MigrationError::UnfinishedMigration(message~, ..) => message
     MigrationError::DuplicateRelationLinks(message~, ..) => message
+    MigrationError::RowsAgainstSchema(message~, ..) => message
     MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
@@ -523,6 +527,18 @@ fn whole_migration_error(err : MigrationError) -> MigrationError {
             ids: g.ids.map(whole),
             count: g.count,
           }),
+        }),
+        message=whole(message),
+      )
+    RowsAgainstSchema(found~, message~) =>
+      RowsAgainstSchema(
+        found=found.map(r => {
+          table_name: whole(r.table_name),
+          rule: whole(r.rule),
+          columns: r.columns.map(whole),
+          row_count: r.row_count,
+          ids: r.ids.map(whole),
+          statement: r.statement.map(whole),
         }),
         message=whole(message),
       )

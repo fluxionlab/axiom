@@ -164,81 +164,107 @@ async fn btv_install(
 }
 
 ///|
-async test "a migration that has converted a column is finished, and nothing else" {
+/// The numbers of a converted column would be wrong to the version before, so they
+/// are converted in the one transaction that has the rest.
+async test "a migration that converts a column leaves the version before all of it until it is done" {
   let int = @core.Property::int("n")
   let decimal = (precision, scale) => {
     @core.Property::decimal("n", precision~, scale~)
   }
   let tenths : @driver.SqlValue = Decimal(c02_dec("7.5"))
-  let cases : Array[(@core.Property, @driver.SqlValue, @core.Property, String)] = [
-    (int, Int(7L), decimal(10, 2), "decimal 7.00"),
-    (int, Int(7L), @core.Property::float("n"), "float 7"),
-    (decimal(10, 1), tenths, decimal(14, 3), "decimal 7.500"),
+  let cases : Array[
+    (@core.Property, @driver.SqlValue, String, @core.Property, String),
+  ] = [
+    (int, Int(7L), "int 7", decimal(10, 2), "decimal 7.00"),
+    (int, Int(7L), "int 7", @core.Property::float("n"), "float 7"),
+    (decimal(10, 1), tenths, "decimal 7.5", decimal(14, 3), "decimal 7.500"),
   ]
-  let refused = "unfinished, changed the type of columns of the table 'Aa', and with it the numbers in them"
   for i, case in cases {
-    let (before, value, after, expected) = case
-    iskm_on_both("btv_converted", async fn(driver) {
-      let engine = MigrationEngine::new()
-      btv_install(btv_controller(driver, before), value)
-      let fault = MigrationFaultInjector::at_point(AfterSchemaApplied)
-      let next = btv_controller(driver, after)
-      assert_eq((i, btv_migrate(engine, next, fault~)), (i, "stopped"))
-      for _ in 0..<2 {
-        assert_eq((i, btv_attach(btv_controller(driver, before))), (i, refused))
-        // It is told what it is told before: to migrate.
-        assert_eq(
-          (i, btv_attach(btv_controller(driver, after))),
-          (i, "another model"),
-        )
-        assert_eq((i, btv_discard(driver)), (i, refused))
+    let (before, value, as_before, after, expected) = case
+    for point in [AfterSchemaApplied, BeforeManifestWritten] {
+      for batch_size in rwa_batch_sizes {
+        iskm_on_both("btv_converted", async fn(driver) {
+          let engine = MigrationEngine::new()
+          btv_install(btv_controller(driver, before), value)
+          let next = () => btv_controller(driver, after, computed="2")
+          for discarded in [false, true] {
+            let fault = MigrationFaultInjector::at_point(point)
+            assert_eq(
+              (i, btv_migrate(engine, next(), batch_size?, fault~)),
+              (i, "stopped"),
+            )
+            let ctrl = btv_controller(driver, before)
+            assert_eq((i, btv_attach(ctrl)), (i, "Some(Exact)"))
+            assert_eq((i, btv_rows(ctrl)), (i, as_before + ", version 1"))
+            if discarded {
+              assert_eq((i, btv_discard(driver)), (i, "true"))
+            }
+          }
+          assert_eq((i, btv_migrate(engine, next(), batch_size?)), (i, "ok"))
+          let ctrl = next()
+          assert_eq((i, btv_attach(ctrl)), (i, "Some(Exact)"))
+          assert_eq((i, btv_rows(ctrl)), (i, expected + ", version 2"))
+        })
       }
-      assert_eq((i, btv_migrate(engine, next)), (i, "ok"))
-      let next = btv_controller(driver, after)
-      assert_eq((i, btv_attach(next)), (i, "Some(Exact)"))
-      assert_eq((i, btv_rows(next)), (i, expected + ", version 1"))
-    })
+    }
   }
 }
 
 ///|
-/// A check that is taken away makes a table of SQLite anew, and leaves the
-/// numbers as they are. A run of an earlier version of the framework has not
-/// logged which of the two an evolution was.
-async test "a migration that has made a table anew without converting it can be discarded" {
+/// A run of an earlier version of the framework may have converted columns, and
+/// has not said so where this one looks.
+async test "a migration that an earlier version of the framework began is finished with that version" {
   let int = @core.Property::int("n")
-  let check = @core.CheckConstraint::new(
-    "small",
-    Compare(
-      op=Lte,
-      lhs=@core.ScalarExpr::col("n"),
-      rhs=@core.ScalarExpr::int(100),
-    ),
-  )
-  for earlier in [false, true] {
-    iskm_on_both("btv_check", async fn(driver) {
-      btv_install(btv_controller(driver, int, checks=[check]), Int(7L))
-      let fault = MigrationFaultInjector::at_point(AfterSchemaApplied)
-      let next = btv_controller(driver, int)
-      assert_eq(btv_migrate(MigrationEngine::new(), next, fault~), "stopped")
-      if earlier {
-        let _ = driver.execute(
-          "DELETE FROM \"_MigrationOpLog_\" WHERE \"op_key\" LIKE 'pre-ddl:types-kept:%'",
-          [],
-        )
-      }
-      // PostgreSQL drops the check with the rest, at the end.
-      let refused = earlier && driver.dialect() is Sqlite
-      let ctrl = btv_controller(driver, int, checks=[check])
-      assert_eq(btv_attach(ctrl).has_prefix("unfinished"), refused)
-      assert_eq(btv_discard(driver).has_prefix("unfinished"), refused)
-      if refused {
-        assert_eq(btv_migrate(MigrationEngine::new(), next), "ok")
-      } else {
-        assert_eq(btv_rows(ctrl), "int 7, version 1")
-      }
-    })
-  }
+  let refused = "unfinished, changed what an earlier version of the framework, which has begun it, has not written down"
+  iskm_on_both("btv_earlier", async fn(driver) {
+    let engine = MigrationEngine::new()
+    btv_install(btv_controller(driver, int), Int(7L))
+    let fault = MigrationFaultInjector::at_point(AfterSchemaApplied)
+    let next = btv_controller(driver, @core.Property::float("n"), added=true)
+    assert_eq(btv_migrate(engine, next, fault~), "stopped")
+    let _ = driver.execute(
+      "DELETE FROM \"_MigrationOpLog_\" WHERE \"op_key\" = 'run:says-what-it-has-changed'",
+      [],
+    )
+    for _ in 0..<2 {
+      assert_eq(btv_attach(btv_controller(driver, int)), refused)
+      assert_eq(btv_discard(driver), refused)
+      assert_eq(btv_migrate(engine, next), refused)
+    }
+  })
+}
+
+///|
+/// Batches change what the version before keeps from their first step on: it is
+/// said, and what.
+async test "a migration that has cleared the state of a computation says so" {
+  let removed = "what computations kept that are no more, or are on another target: it is cleared"
+  iskm_on_both("btv_cleared", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let target = @core.BindingTarget::Global("g1")
+    let before = () => {
+      crp_controller(driver, [crp_bind("t", target, crp_own())])
+    }
+    let _ = engine.setup(before(), options=SetupMigrationOptions::install())
+    let after = () => crp_controller(driver, [])
+    let stop = () => {
+      let fault = MigrationFaultInjector::at_point(AfterComputationApplied)
+      btv_migrate(engine, after(), batch_size=1, fault~)
+    }
+    // There was nothing to clear.
+    assert_eq(stop(), "stopped")
+    assert_eq(btv_attach(before()), "Some(Exact)")
+    assert_eq(btv_discard(driver), "true")
+    for slot in crp_kinds {
+      let _ = iskm_plant(driver, "t", slot)
+    }
+    assert_eq(stop(), "stopped")
+    let refused = "unfinished, changed " + removed
+    assert_eq(btv_attach(before()), refused)
+    assert_eq(btv_discard(driver), refused)
+    assert_eq(btv_migrate(engine, after(), batch_size=1), "ok")
+    assert_eq(btv_attach(after()), "Some(Exact)")
+  })
 }
 
 ///|
@@ -256,8 +282,8 @@ async test "of two tables to convert, none is when one cannot be" {
         MigrationEngine::new(),
         btv_controller(driver, after, m=small),
       )
-      assert_true(outcome.contains("overflow"))
-      for discarded in ["true", "no run"] {
+      assert_true(outcome.contains("'m' as Decimal(5,2)"), msg=outcome)
+      for discarded in ["no run", "no run"] {
         let ctrl = before()
         assert_eq((i, btv_attach(ctrl)), (i, "Some(Exact)"))
         assert_eq((i, btv_rows(ctrl)), (i, "int 7, version 1"))
@@ -287,7 +313,7 @@ async test "a migration that has only added can be discarded" {
 ///|
 async test "a migration that has computed some of the rows is finished, and nothing else" {
   let int = @core.Property::int("n")
-  let refused = "unfinished, changed what computations have written, and what they keep"
+  let refused = "unfinished, changed what the computation 'c' has written"
   // After the second of three rows, and with all of them done.
   let faults = [
     () => MigrationFaultInjector::at_recompute_batch(batch_index=2),

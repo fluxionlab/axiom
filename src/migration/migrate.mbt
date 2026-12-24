@@ -261,6 +261,7 @@ fn normalize_migration_error(
       )
     MigrationError::UnfinishedMigration(..) as err => err
     MigrationError::DuplicateRelationLinks(..) as err => err
+    MigrationError::RowsAgainstSchema(..) as err => err
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
       MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
@@ -601,6 +602,9 @@ async fn MigrationEngine::migrate_with_lock(
       }
     None => ()
   }
+  if !options.dry_run && unfinished_opt is Some(run) {
+    prepare_to_resume(driver, run)
+  }
 
   let pre_catalog = introspect_database_catalog(driver) catch {
     err => raise normalize_migration_error(err, "pre-run")
@@ -701,7 +705,6 @@ async fn MigrationEngine::migrate_with_lock(
       validated.schema_plan,
       run.id,
       next_ts(),
-      dropped_tables~,
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     )
 
@@ -745,15 +748,16 @@ async fn MigrationEngine::migrate_with_lock(
       approved_diff,
       validated.deletion_scope,
       dropped_tables,
+      controller.storage(@kernel.Cap::mint()),
     )
     let use_batched_short_tx = !atomic_coupled &&
       (options.batch_size is Some(_) || run.checkpoint_json is Some(_))
 
     let tx_out = if use_batched_short_tx {
-      let (inv_cnt, seeded_cnt) = if !current_phase.reached(
+      let inv_cnt = if !current_phase.reached(
           MigrationPhase::ComputationApplied,
         ) {
-        let p2 = run_batched_short_tx_phase2(
+        let invalidated = run_batched_short_tx_phase2(
           controller,
           driver,
           lock_guard,
@@ -764,43 +768,39 @@ async fn MigrationEngine::migrate_with_lock(
           validated.schema_plan,
           validated.rebuild_plan,
           options.handlers,
-          dropped_tables,
           effective_batch_size,
           options.fault_injector,
           stats_tracker,
           next_ts,
         )
         current_phase = MigrationPhase::ComputationApplied
-        (p2.invalidated_async_task_count, p2.seeded_sequence_scopes)
+        invalidated
       } else {
         stats_tracker.mark_batched_short_tx()
-        (0L, 0)
+        0L
       }
 
       // Phase 3..4 finalization tx: drop empty fact tables, reconcile constraints & indexes,
       // switch `_MigrationManifest_`, and advance durable phase -> `manifest-written`.
       heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-      let dropped = @driver.with_transaction(
+      let (dropped, seeded) = @driver.with_transaction(
         @kernel.Cap::mint(),
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
-          let dropped_tbls = assert_and_drop_empty_fact_tables_in_tx(
-            tx, approved_diff,
+          refuse_if_attached_meanwhile_in_tx(tx, run)
+          // The version before counts on with the sequences until now.
+          let seeded = seed_scoped_sequences_in_tx(
+            controller,
+            tx,
+            approved_diff,
+            batch_size=effective_batch_size,
           )
-          align_relation_indexes_in_tx(
+          let dropped_tbls = settle_schema_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
             previous_manifest,
-          )
-          reconcile_post_recompute_constraints_in_tx(
-            controller.storage(@kernel.Cap::mint()),
-            tx,
-          )
-          reconcile_post_recompute_managed_indexes_in_tx(
-            controller.storage(@kernel.Cap::mint()),
-            tx,
-            previous_manifest,
+            approved_diff,
             ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
           )
           check_fault_opt(
@@ -850,20 +850,32 @@ async fn MigrationEngine::migrate_with_lock(
             options.fault_injector,
             MigrationFaultPoint::AfterManifestWrittenInTx,
           )
-          dropped_tbls
+          (dropped_tbls, seeded)
         },
       )
-      (dropped, inv_cnt, seeded_cnt)
+      (dropped, inv_cnt, seeded)
     } else {
       // Phase 2..4: computation-applied -> constraints-applied -> manifest-written
       // atomically inside a single SERIALIZABLE transaction (with Keyset cursor pagination).
-      @driver.with_transaction(
-        @kernel.Cap::mint(),
+      // The conversion of columns is in it: to the version before, the numbers would be wrong.
+      with_table_evolutions_tx(
         driver,
-        isolation=@driver.IsolationLevel::Serializable,
+        previous_manifest,
+        validated.schema_plan,
+        dropped_tables,
         async fn(tx) {
           // The transaction's clock reading for the rows the rebuild inserts.
           let tx_now_ms = controller.now_ms()
+          // 0. Convert columns, and make tables of SQLite anew for their checks
+          apply_table_evolutions_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+            previous_manifest,
+            validated.schema_plan,
+            introspect_database_catalog_in_tx(tx),
+            dropped_tables,
+          )
+
           // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
           drop_relation_indexes_in_tx(
             tx,
@@ -955,25 +967,12 @@ async fn MigrationEngine::migrate_with_lock(
             MigrationFaultPoint::AfterComputationApplied,
           )
 
-          // 7. Re-verify and drop approved empty fact tables
-          let dropped = assert_and_drop_empty_fact_tables_in_tx(
-            tx, approved_diff,
-          )
-
-          // 8. Reconcile and verify all post-recompute managed constraints & secondary indexes against live catalog
-          align_relation_indexes_in_tx(
+          // 7. Drop approved empty fact tables, and make the indexes and constraints as declared
+          let dropped = settle_schema_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
             previous_manifest,
-          )
-          reconcile_post_recompute_constraints_in_tx(
-            controller.storage(@kernel.Cap::mint()),
-            tx,
-          )
-          reconcile_post_recompute_managed_indexes_in_tx(
-            controller.storage(@kernel.Cap::mint()),
-            tx,
-            previous_manifest,
+            approved_diff,
             ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
           )
 

@@ -67,6 +67,7 @@ pub(all) suberror MigrationError {
   MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
+  RowsAgainstSchema(found~ : Array[RowsAgainstRule], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -814,6 +815,16 @@ pub(all) struct RelationManifest {
   check_constraints_json : Array[@json.Json]
   filtered_json : @json.Json?
   merged_json : @json.Json?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RowsAgainstRule {
+  table_name : String
+  rule : String
+  columns : Array[String]
+  row_count : Int64
+  ids : Array[String]
+  statement : String?
 }
 
 #derive(Eq, @debug.Debug)

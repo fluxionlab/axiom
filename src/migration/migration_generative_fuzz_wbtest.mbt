@@ -1576,6 +1576,17 @@ fn gen_v2_takeover_label(t : GenV2TakeoverKind) -> String {
 }
 
 ///|
+/// Whether the migration changes the type of a column, or lets it be null, which it
+/// does in the one transaction with all the rest.
+fn gen_v2_one_transaction(
+  promo : GenV2PromoKind,
+  takeover : GenV2TakeoverKind,
+) -> Bool {
+  !(promo is PromoNone) ||
+  takeover is (TakeoverGroupByBackfill | TakeoverGroupByPreserve)
+}
+
+///|
 fn gen_v2_pick_config(
   seed : Int32,
   rng : MigFuzzRng,
@@ -1631,10 +1642,10 @@ fn gen_v2_pick_config(
   } else {
     batch_size * 2 + 4 + rng.next_int(5)
   }
-  let atomic_coupled = promo == GenV2PromoKind::PromoCombinedWithCheck
+  let atomic_coupled = gen_v2_one_transaction(promo, takeover)
   let inject_batch_fault = match bad_truth {
     GenV2BadTruth::KeysetBatchResumeRowOmitted => true
-    _ => !atomic_coupled && seed % 2 == 0
+    _ => !atomic_coupled && seed % 3 != 0
   }
   let fault_batch_index : Int32 = if inject_batch_fault {
     1 + rng.next_int(2)
@@ -2712,7 +2723,7 @@ async fn run_v2_modular_generative_fuzz_seed(
   // ---- Oracle 1: White-box MigrationExecutionStats ----
   match final_plan {
     Some(p) => {
-      let atomic_coupled = cfg.promo == GenV2PromoKind::PromoCombinedWithCheck
+      let atomic_coupled = gen_v2_one_transaction(cfg.promo, cfg.takeover)
       if p.execution_stats.used_batched_short_tx != !atomic_coupled {
         fail(
           fail_ctx(

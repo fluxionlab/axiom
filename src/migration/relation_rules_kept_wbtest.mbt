@@ -702,8 +702,8 @@ async test "links that a migration computes anew are looked at when they are com
   let mended = Map([("s1", ("x", "y")), ("s2", ("p", "z"))])
   let cases = [
     ("2", mended, "ok"),
-    ("2", before, "late"),
-    ("1", before, "early"),
+    ("2", before, "refused"),
+    ("1", before, "refused"),
   ]
   rrk_on_each("rrk_computed", cases.length(), async fn(driver, i) {
     let (version, after, ends) = cases[i]
@@ -726,10 +726,8 @@ async test "links that a migration computes anew are looked at when they are com
       assert_true(outcome.has_prefix("DuplicateRelationLinks"))
       assert_eq(driver.query(links, []).length(), 2)
       assert_eq(rrk_indexes(driver), indexes)
-      assert_eq(
-        load_unfinished_migration_run(driver) is Some(_),
-        ends == "late",
-      )
+      // It has been tried, and has not begun.
+      assert_true(load_unfinished_migration_run(driver) is None)
       // The version before can go on.
       assert_eq(
         rrk_attach(rrk_computed(driver, ManyToMany, "1", before)),
