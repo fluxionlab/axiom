@@ -412,10 +412,7 @@ pub async fn MigrationEngine::migrate(
       )
     _ => ()
   }
-  require_distinct_physical_names(
-    controller.storage(@kernel.Cap::mint()),
-    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
-  )
+  require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }

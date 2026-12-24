@@ -6,7 +6,15 @@
 /// a word, or have two owners write to one table. So names are claimed here, and
 /// a second claim is refused, before anything is made.
 pub struct PhysicalNames {
-  priv owners : Map[String, String]
+  priv owners : Map[String, NameOwner]
+}
+
+///|
+priv struct NameOwner {
+  whose : String
+  /// PostgreSQL chose the name, and gives the next one that would have it a
+  /// number.
+  chosen_by_postgres : Bool
 }
 
 ///|
@@ -16,10 +24,19 @@ pub fn PhysicalNames::claim(
   name : String,
   owner : String,
 ) -> Unit raise StorageError {
+  self.claim_as(name, { whose: owner, chosen_by_postgres: false, })
+}
+
+///|
+fn PhysicalNames::claim_as(
+  self : PhysicalNames,
+  name : String,
+  owner : NameOwner,
+) -> Unit raise StorageError {
   let key = @core.table_name_key(name)
   if self.owners.get(key) is Some(other) {
     raise StorageError::Unsupported(
-      "the name '\{name}' in the database would belong both to \{other} and to \{owner} (names are compared without case, and by their first 63 bytes). Rename one of them",
+      "the name '\{name}' in the database would belong both to \{other.whose} and to \{owner.whose} (names are compared without case, and by their first 63 bytes). Rename one of them",
     )
   }
   self.owners[key] = owner
@@ -40,11 +57,17 @@ pub fn PhysicalNames::claim_statement(
   }
   self.claim(name, owner)
   let added = fn(columns : String, label : String) -> Unit raise StorageError {
-    let made = postgres_added_name(name, columns, label)
-    self.claim(
-      made,
-      "'\{made}', which PostgreSQL makes with the table of \{owner}",
-    )
+    let mut made = postgres_added_name(name, columns, label)
+    let mut n = 1
+    while self.owners.get(@core.table_name_key(made))
+          is Some({ chosen_by_postgres: true, .. }) {
+      made = postgres_added_name(name, columns, "\{label}\{n}")
+      n = n + 1
+    }
+    self.claim_as(made, {
+      whose: "'\{made}', which PostgreSQL makes with the table of \{owner}",
+      chosen_by_postgres: true,
+    })
   }
   if sql.contains(" PRIMARY KEY") {
     added("", "pkey")
@@ -91,10 +114,12 @@ fn postgres_added_name(
 
 ///|
 /// Claims the name of everything `setup` makes, and refuses two things with one
-/// name, and two columns or constraints of one table with one name.
+/// name, and two columns or constraints of one table with one name. Only names
+/// are looked at: a table or an index this database cannot make, for a type or a
+/// method it does not have, is refused by what makes it, with an error of its
+/// own.
 pub fn ERStorage::physical_names(
   self : ERStorage,
-  ignore_unsupported_index_methods~ : Bool = false,
 ) -> PhysicalNames raise StorageError {
   let names : PhysicalNames = { owners: Map([]), }
   for name in @core.framework_table_names {
@@ -105,15 +130,16 @@ pub fn ERStorage::physical_names(
   for name, entity in self.table_map.entities {
     let owner = "entity '\{name}'"
     require_distinct_parts(owner, entity.columns, entity.managed_constraints)
-    names.claim_statement(
+    let made = [
       self.compile_create_table_sql(entity, Map([]), []),
-      owner,
-    )
-    for
-      sql in self.compile_entity_indexes_sql(
+      ..self.compile_entity_indexes_sql(
         entity,
-        ignore_unsupported_index_methods~,
-      ) {
+        ignore_unsupported_index_methods=true,
+      ),
+    ] catch {
+      _ => []
+    }
+    for sql in made {
       names.claim_statement(sql, owner)
     }
   }
@@ -124,11 +150,13 @@ pub fn ERStorage::physical_names(
       relation.columns,
       relation.managed_constraints,
     )
-    for
-      sql in self.compile_join_table_sql(
-        relation,
-        ignore_unsupported_index_methods~,
-      ) {
+    let made = self.compile_join_table_sql(
+      relation,
+      ignore_unsupported_index_methods=true,
+    ) catch {
+      _ => []
+    }
+    for sql in made {
       names.claim_statement(sql, owner)
     }
   }

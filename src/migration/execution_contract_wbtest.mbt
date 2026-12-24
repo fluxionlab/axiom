@@ -5,6 +5,7 @@ fn exec_test_build_decisions(
   async_handler_ref~ : String = "default_async_handler",
   comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   seq_seed_mode_override~ : ScopedSequenceSeedMode? = None,
+  unclaimed? : UnclaimedStateDecision,
 ) -> Array[MigrationDecision] {
   let decisions : Array[MigrationDecision] = []
   for req in diff.required_decisions {
@@ -181,8 +182,18 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
-      // What a test does not expect has no decision.
-      _ => ()
+      // Only what a test gives a decision on has one.
+      UnclaimedComputationState(computation_id~, data_context~, reason~, ..) =>
+        if unclaimed is Some(decision) {
+          decisions.push(
+            UnclaimedComputationState(
+              computation_id~,
+              data_context~,
+              decision~,
+              reason~,
+            ),
+          )
+        }
     }
   }
   decisions

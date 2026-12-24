@@ -880,6 +880,21 @@ fn validate_approved_diff_pure(
               ": the Transform makes its rows from the data, and would not know those there are for its own",
           )
         }
+        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+          comp.computation_type == "KeyedProjection" &&
+          !approved_diff.decisions
+          .iter()
+          .any(kept => {
+            kept
+            is UnclaimedComputationState(computation_id=id, decision=Keep, ..) &&
+            id == computation_id
+          }) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="Computation takeover strategy 'takeover-preserve-existing' is not for " +
+              data_context +
+              " without the state of the projection: which sources each of its rows is from is kept there and nowhere else. Keep the state under its id, if there is any",
+          )
+        }
         if takeover_target_type_for_comp(comp) != target_type {
           raise MigrationError::InvalidApprovedDiff(
             message="Computation takeover target_type does not match data_context: " +
@@ -978,6 +993,7 @@ fn validate_approved_diff_pure(
       MigrationDecision::UnclaimedComputationState(
         computation_id~,
         data_context~,
+        decision~,
         ..
       ) =>
         if !(req_map.get(k)
@@ -992,6 +1008,16 @@ fn validate_approved_diff_pure(
             message="The decision on the state under the id of '" +
               computation_id +
               "' matches no required review item",
+          )
+        } else if decision is Keep &&
+          find_computation_manifest(next_manifest, computation_id) is Some(comp) &&
+          keeps_account_of_rows(comp) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="The state under the id of '" +
+              computation_id +
+              "' cannot be kept for " +
+              data_context +
+              ": a Transform of data goes by it as the account of the rows it made, and the migration makes them anew. Discard it, or, if the rows and the state are its own, record the schema with create_migration_baseline",
           )
         }
       MigrationDecision::ScopedSequenceSeed(

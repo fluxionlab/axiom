@@ -252,6 +252,55 @@ async test "no entity can have the name of anything setup makes" {
     assert_eq(free, [])
     assert_true(names.length() > 15)
   })
+  // A migration gives some indexes other names than `setup` does.
+  iskm_on_both("one_owner_all_names_migrated", async fn(driver) {
+    oon_install(oon_controller(driver))
+    upk_migrate(oon_controller(driver, entities~, relations~))
+    let names = oon_names(driver)
+    let free : Array[String] = []
+    for name in names {
+      // An entity's table has a shorter name than its own from 64 on.
+      if name.has_prefix("sqlite_") ||
+        name.length() > 63 ||
+        (name.has_prefix("_") && name.has_suffix("_pkey")) ||
+        name == @core.interaction_event_entity_name {
+        continue
+      }
+      let taken = try {
+        require_distinct_physical_names(
+          oon_controller(
+            driver,
+            entities=[..entities, @core.Entity::new(name, properties=[])],
+            relations~,
+          ).storage(@kernel.Cap::mint()),
+        )
+        false
+      } catch {
+        @core.SchemaError::DuplicateName(..)
+        | @core.SchemaError::ConflictingDeclaration(..)
+        | MigrationError::Storage(Unsupported(_)) => true
+        err => fail("\{name}: \{@debug.to_string(err)}")
+      }
+      if !taken {
+        free.push(name)
+      }
+    }
+    assert_eq(free, [])
+    assert_true(names.contains("rel_Knows_src_idx"))
+    // The names of its indexes are alike up to the 63rd byte.
+    require_distinct_physical_names(
+      oon_controller(driver, entities~, relations=[
+        @core.Relation::new(
+          name=Some("L".repeat(59)),
+          source="Foo",
+          source_property="items",
+          target="Item",
+          target_property="foos",
+          cardinality=ManyToMany,
+        ),
+      ]).storage(@kernel.Cap::mint()),
+    )
+  })
 }
 
 ///|

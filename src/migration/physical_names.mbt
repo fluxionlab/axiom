@@ -6,22 +6,29 @@
 fn require_distinct_physical_names(
   storage : @storage.ERStorage,
   previous? : MigrationManifest,
-  ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
   let schema = storage.schema
   require_distinct_async_task_tables(schema, previous?)
   try {
-    let names = storage.physical_names(ignore_unsupported_index_methods~)
+    let names = storage.physical_names()
     // The two indexes of a join table have other names when a migration makes it.
+    // On SQLite they are not cut to 63 bytes, and one that is longer is like no
+    // other name: those are.
     for name, relation in storage.table_map(@kernel.Cap::mint()).relations {
       let made = compile_migration_join_table_sql(
         storage,
         relation,
-        ignore_unsupported_index_methods~,
-      )
+        ignore_unsupported_index_methods=true,
+      ) catch {
+        // Refused by what makes it.
+        _ => []
+      }
       if made is [_, by_source, by_target, ..] {
-        names.claim_statement(by_source, "relation '\{name}'")
-        names.claim_statement(by_target, "relation '\{name}'")
+        for sql in [by_source, by_target] {
+          if sql.split("\"").collect() is [_, index, ..] && index.length() <= 63 {
+            names.claim_statement(sql, "relation '\{name}'")
+          }
+        }
       }
     }
     for task in collect_schema_async_task_targets(schema) {

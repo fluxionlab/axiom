@@ -5,10 +5,11 @@
 ///|
 /// `Row` has three rows once installed. The computation `t`, if there is one,
 /// counts how often it was asked for a value, in state of its own, and answers
-/// with the count.
+/// with the count. While it is `broken` it fails.
 fn ucs_controller(
   driver : &@driver.DatabaseDriver,
   target : @core.BindingTarget?,
+  broken~ : Ref[Bool] = Ref(false),
 ) -> @runtime.Controller raise Error {
   let properties = [@core.Property::int("v", nullable=true)]
   if target is Some(Property(..)) {
@@ -53,6 +54,9 @@ fn ucs_controller(
     "count",
     @computations.CustomComputationHandlers::new(
       compute_full=Some((ctx, _host, _deps) => {
+        if broken.val {
+          raise ComputationFailed(computation="t", message="broken")
+        }
         let count = ctx.atomic_increment_internal_state(
           Application(name="n"),
           css_int(1L),
@@ -259,56 +263,72 @@ async test "a computation goes on from the state found under its id, or starts w
 
 ///|
 async test "a migration interrupted after it dealt with state found under an id goes on with the decision it had" {
-  for keep in [true, false] {
-    css_on_both("ucs_resumed", async fn(driver) {
-      ucs_installed(driver)
-      let ctrl = ucs_controller(
-        driver,
-        Some(Property(record="Row", property="n")),
-      )
-      let approved = ucs_approved(
-        ctrl,
-        if keep {
-          Keep
-        } else {
-          Discard
-        },
-        Changed,
-      )
-      let migrate = async fn(
-        fault_injector : @migration.MigrationFaultInjector?,
-      ) -> String {
-        css_outcome(() => {
-          let _ = @migration.MigrationEngine::new().migrate(
-            ctrl,
-            options=@migration.MigrationOptions::new(
-              approved_diff=Some(approved),
-              batch_size=Some(1),
-              fault_injector~,
+  // Before anything is counted, and after some was.
+  for before_any in [true, false] {
+    for keep in [true, false] {
+      css_on_both("ucs_resumed", async fn(driver) {
+        ucs_installed(driver)
+        let broken = Ref(before_any)
+        let ctrl = ucs_controller(
+          driver,
+          Some(Property(record="Row", property="n")),
+          broken~,
+        )
+        let approved = ucs_approved(
+          ctrl,
+          if keep {
+            Keep
+          } else {
+            Discard
+          },
+          Changed,
+        )
+        let migrate = async fn(
+          fault_injector : @migration.MigrationFaultInjector?,
+        ) -> String {
+          css_outcome(() => {
+            let _ = @migration.MigrationEngine::new().migrate(
+              ctrl,
+              options=@migration.MigrationOptions::new(
+                approved_diff=Some(approved),
+                batch_size=Some(1),
+                fault_injector~,
+              ),
+            )
+          })
+        }
+        assert_true(
+          migrate(
+            Some(
+              @migration.MigrationFaultInjector::at_recompute_batch(
+                batch_index=1,
+              ),
             ),
-          )
-        })
-      }
-      assert_true(
-        migrate(
-          Some(
-            @migration.MigrationFaultInjector::at_recompute_batch(batch_index=1),
-          ),
-        ) !=
-        "accepted",
-      )
-      // The first batches have counted under the id already.
-      assert_eq(migrate(None), "accepted")
-      let before = if keep { 2L } else { 0L }
-      assert_eq(ucs_values(ctrl), [
-        Some(css_int(before + 1L)),
-        Some(css_int(before + 2L)),
-        Some(css_int(before + 3L)),
-      ])
-      assert_eq(
-        ucs_left(driver),
-        (Some(css_int(before + 3L)), if keep { 1 } else { 0 }),
-      )
-    })
+          ) !=
+          "accepted",
+        )
+        assert_eq(
+          ucs_left(driver).0,
+          match (before_any, keep) {
+            (true, true) => Some(css_int(2L))
+            (true, false) => None
+            (false, true) => Some(css_int(3L))
+            (false, false) => Some(css_int(1L))
+          },
+        )
+        broken.val = false
+        assert_eq(migrate(None), "accepted")
+        let before = if keep { 2L } else { 0L }
+        assert_eq(ucs_values(ctrl), [
+          Some(css_int(before + 1L)),
+          Some(css_int(before + 2L)),
+          Some(css_int(before + 3L)),
+        ])
+        assert_eq(
+          ucs_left(driver),
+          (Some(css_int(before + 3L)), if keep { 1 } else { 0 }),
+        )
+      })
+    }
   }
 }
