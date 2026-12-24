@@ -417,7 +417,6 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
     ]
   })
   let registry = @axiom.builtin_computation_registry(
-    schema_v1,
     tracer=Some(trace_book),
     callbacks=Some(callbacks),
   )
@@ -865,10 +864,7 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
     schema_v2,
     sqlite,
     clock~,
-    registry=@axiom.builtin_computation_registry(
-      schema_v2,
-      callbacks=Some(callbacks),
-    ),
+    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
   )
   async_engine.attach(ctrl_v2)
 
@@ -2118,10 +2114,7 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
   let entity = @axiom.Entity::new("FacadeCasDoc", properties=[
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int("version", nullable=true),
-    @axiom.Property::int(
-      "fence",
-      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(1.0))),
-    ),
+    @axiom.Property::int("fence"),
     @axiom.Property::string("summary", nullable=true),
   ])
   let inter_inherit = @axiom.Interaction::public(
@@ -2172,6 +2165,14 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
       @axiom.SchemaModule::new(
         "facade_cas_bad",
         entities=[entity],
+        external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="facade_cas_attempt",
+            host_entity="FacadeCasDoc",
+            attempt_fence_property="fence",
+            outbox_topic="facade_cas_attempt",
+          ),
+        ],
         interactions=[inter_inherit],
         computation_bindings=[
           @axiom.ComputationBinding::new(
@@ -2219,6 +2220,14 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
       @axiom.SchemaModule::new(
         "facade_cas_strict",
         entities=[entity],
+        external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="facade_cas_attempt",
+            host_entity="FacadeCasDoc",
+            attempt_fence_property="fence",
+            outbox_topic="facade_cas_attempt",
+          ),
+        ],
         interactions=[inter_inherit],
         computation_bindings=[
           @axiom.ComputationBinding::new(
@@ -2328,6 +2337,14 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
       @axiom.SchemaModule::new(
         "facade_cas_runtime",
         entities=[entity],
+        external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="facade_cas_attempt",
+            host_entity="FacadeCasDoc",
+            attempt_fence_property="fence",
+            outbox_topic="facade_cas_attempt",
+          ),
+        ],
         interactions=[inter_inherit, inter_override, inter_snapshot],
         computation_bindings=[
           @axiom.ComputationBinding::new(
@@ -2420,6 +2437,14 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
     @axiom.SchemaModule::new(
       "facade_cas_runtime",
       entities=[entity],
+      external_processes=[
+        @axiom.ExternalProcessSpec::new(
+          name="facade_cas_attempt",
+          host_entity="FacadeCasDoc",
+          attempt_fence_property="fence",
+          outbox_topic="facade_cas_attempt",
+        ),
+      ],
       interactions=[inter_inherit, inter_override, inter_snapshot],
       computation_bindings=[
         @axiom.ComputationBinding::new(

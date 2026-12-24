@@ -707,6 +707,7 @@ async fn run_atomic_init_rules_case(
     @core.Property::string("status", nullable=false),
     @core.Property::int("ver", nullable=false),
     @core.Property::int("fence", nullable=true),
+    @core.Property::int("renew_at", nullable=true),
     @core.Property::int("amount"),
     @core.Property::int(
       "threshold",
@@ -830,6 +831,7 @@ async fn run_atomic_init_rules_case(
       entities=[order, user, team, custom_ent],
       relations=[membership],
       interactions=[create_action_it],
+      scheduled_triggers=[rsm_fence_timer("InitOrder")],
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("rsm_init_order"),

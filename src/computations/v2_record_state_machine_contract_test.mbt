@@ -36,6 +36,91 @@ fn rsm_eq(key : String, val : String) -> @core.BoolExp {
 }
 
 ///|
+/// A fence column whose rows start with `value`.
+fn rsm_fence(name : String, value : Double) -> @core.Property {
+  @core.Property::int(
+    name,
+    nullable=true,
+    default_value=Some(@core.DefaultValueSpec::literal(Json::number(value))),
+  )
+}
+
+///|
+/// Owns the fence of `record` where a test needs its value to stay: it advances the fence when
+/// `renew_at` is due, and the tests leave that column null.
+fn rsm_fence_timer(
+  record : String,
+  fence~ : String = "fence",
+) -> @core.ScheduledTriggerSpec {
+  @core.ScheduledTriggerSpec::new(
+    name="renew_" + record,
+    host_entity=record,
+    due_at_property="renew_at",
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property=fence,
+        expr=@core.FieldPatchExpr::IncrementInt(field=fence, delta=1L),
+      ),
+    ],
+  )
+}
+
+///|
+/// Owns the fence of `record` where a test advances it: a second state machine, on the column
+/// `lease`, has the fence as its version, so each `interaction` with a `job_id` adds 1.
+fn rsm_fence_lease(
+  record : String,
+  interaction : String,
+  fence~ : String = "fence",
+) -> @core.ComputationBinding {
+  let lease = @core.RecordStateMachineSpec::new(
+    state_property="lease",
+    version_property=Some(fence),
+    states=[@core.StateNodeSpec::new("held")],
+    initial_state="held",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="held",
+        next="held",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.job_id",
+        trigger_match=Some(rsm_eq("interaction_name", interaction)),
+      ),
+    ],
+  )
+  @core.ComputationBinding::new(
+    id=Some("lease_" + record),
+    target=@core.BindingTarget::Properties(
+      record~,
+      properties=ReadOnlyArray::from_array(lease.all_owned_properties()),
+    ),
+    spec=@core.ComputationSpec::RecordStateMachine(lease),
+  )
+}
+
+///|
+fn rsm_custom_action(name : String) -> @core.Interaction {
+  @core.Interaction::public(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom")),
+  )
+}
+
+///|
+async fn rsm_renew(
+  ctrl : @runtime.Controller,
+  interaction : String,
+  id : String,
+) -> Unit {
+  let _ = ctrl.dispatch(
+    interaction,
+    @runtime.InteractionContext::new(
+      payload=Map([("job_id", @driver.SqlValue::Text(id))]),
+    ),
+  )
+}
+
+///|
 /// Test 1: Factory registration (`register_builtin_computations`,
 /// `register_builtin_computations_on_controller`, `build_computation_handle_from_binding`,
 /// `build_computation_handle`), multi-column `Properties` + single-column `Property`
@@ -49,7 +134,8 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
     ])
     let ticket = @core.Entity::new("SinglePropTicket", properties=[
       @core.Property::string("phase", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 7.0),
+      @core.Property::int("renew_at", nullable=true),
     ])
     let legacy = @core.Entity::new("LegacyOrder", properties=[
       @core.Property::string(
@@ -150,6 +236,7 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
         "rsm_factory_mod",
         entities=[job, ticket, legacy],
         interactions=[act_job, act_ticket, act_legacy],
+        scheduled_triggers=[rsm_fence_timer("SinglePropTicket")],
         computation_bindings=[
           @core.ComputationBinding::new(
             id=Some("rsm_factory_job"),
@@ -227,10 +314,7 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
 
     let t1 = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "SinglePropTicket",
-        Map([("fence", @driver.SqlValue::Int(7L))]),
-      )
+      .create_fact("SinglePropTicket", Map([]))
     let tid = t1.id().unwrap()
     let t1_init = ctrl
       .find_one(
@@ -713,7 +797,8 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
       @core.Property::string("status", nullable=true),
       @core.Property::string("summary", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("attempt_fence", nullable=true),
+      rsm_fence("attempt_fence", 3.0),
+      @core.Property::string("lease", nullable=true),
       @core.Property::string("unowned_secret", nullable=true),
     ])
     let rsm = @core.RecordStateMachineSpec::new(
@@ -780,6 +865,7 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
         "rsm_guard_mod",
         entities=[job],
         interactions=[
+          rsm_custom_action("renew_job"),
           @core.Interaction::public(
             name="enqueue_job",
             action=@core.Action::new(
@@ -810,6 +896,7 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
           ),
         ],
         computation_bindings=[
+          rsm_fence_lease("GuardJob", "renew_job", fence="attempt_fence"),
           @core.ComputationBinding::new(
             id=Some("rsm_guard_job"),
             target=@core.BindingTarget::Properties(
@@ -852,6 +939,7 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
       ctrl,
       callbacks=Some(cbs),
     )
+    ctrl.register_action("renew_job", fn(_wctx, _ictx) { () })
     ctrl.register_action("enqueue_job", fn(_wctx, _ictx) { () })
     ctrl.register_action("bulk_cancel", fn(_wctx, _ictx) { () })
     ctrl.register_action("try_write_unowned", fn(_wctx, _ictx) { () })
@@ -862,32 +950,26 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
         "GuardJob",
-        Map([
-          ("attempt_fence", @driver.SqlValue::Int(3L)),
-          ("unowned_secret", @driver.SqlValue::Text("orig")),
-        ]),
+        Map([("unowned_secret", @driver.SqlValue::Text("orig"))]),
       )
     let j2 = ctrl
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
         "GuardJob",
-        Map([
-          ("attempt_fence", @driver.SqlValue::Int(3L)),
-          ("unowned_secret", @driver.SqlValue::Text("orig2")),
-        ]),
+        Map([("unowned_secret", @driver.SqlValue::Text("orig2"))]),
       )
     let j3 = ctrl
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
         "GuardJob",
-        Map([
-          ("attempt_fence", @driver.SqlValue::Int(5L)),
-          ("unowned_secret", @driver.SqlValue::Text("untouched")),
-        ]),
+        Map([("unowned_secret", @driver.SqlValue::Text("untouched"))]),
       )
     let id1 = j1.id().unwrap()
     let id2 = j2.id().unwrap()
     let id3 = j3.id().unwrap()
+    // j3 has another fence than the other two: 3 -> 5
+    rsm_renew(ctrl, "renew_job", id3)
+    rsm_renew(ctrl, "renew_job", id3)
 
     // Transition j2 draft -> queued (version 0 -> 1) before bulk_cancel
     let _ = ctrl.dispatch(
@@ -1084,13 +1166,15 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       @core.Property::string("status", nullable=true),
       @core.Property::string("reason", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 10.0),
+      @core.Property::int("renew_at", nullable=true),
     ])
     let stale_ent = @core.Entity::new("StaleJob", properties=[
       @core.Property::string("status", nullable=true),
       @core.Property::string("reason", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 10.0),
+      @core.Property::int("renew_at", nullable=true),
     ])
     let audit_log = @core.Entity::new("TentativeLog", properties=[
       @core.Property::string("tag"),
@@ -1131,6 +1215,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
               kind=@core.ActionKind::Custom("custom"),
             ),
           ),
+        ],
+        scheduled_triggers=[
+          rsm_fence_timer("StrictJob"),
+          rsm_fence_timer("StaleJob"),
         ],
         computation_bindings=[
           @core.ComputationBinding::new(
@@ -1184,11 +1272,11 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
 
     let sj = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_fact("StrictJob", Map([("fence", @driver.SqlValue::Int(10L))]))
+      .create_fact("StrictJob", Map([]))
     let sjid = sj.id().unwrap()
     let ij = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_fact("StaleJob", Map([("fence", @driver.SqlValue::Int(10L))]))
+      .create_fact("StaleJob", Map([]))
     let ijid = ij.id().unwrap()
 
     // 1. Unmatched interaction MUST Skip cleanly (no error even under FailWithConflict)
@@ -1429,7 +1517,8 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
         @core.Property::int("attempts", nullable=true),
         @core.Property::int("completed_at", nullable=true),
         @core.Property::int("version", nullable=true),
-        @core.Property::int("fence", nullable=true),
+        rsm_fence("fence", 3.0),
+        @core.Property::string("lease", nullable=true),
       ],
     )
     let rsm = @core.RecordStateMachineSpec::new(
@@ -1483,6 +1572,7 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
         entities=[worker, task],
         relations=[assignment],
         interactions=[
+          rsm_custom_action("renew_assignment"),
           @core.Interaction::public(
             name="begin_assignment",
             action=@core.Action::new(
@@ -1499,6 +1589,7 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
           ),
         ],
         computation_bindings=[
+          rsm_fence_lease("TaskAssignment", "renew_assignment"),
           @core.ComputationBinding::new(
             id=Some("rsm_task_assignment"),
             target=@core.BindingTarget::Properties(
@@ -1517,6 +1608,7 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
       clock=(clock : &@runtime.Clock),
     )
     @computations.register_builtin_computations_on_controller(ctrl)
+    ctrl.register_action("renew_assignment", fn(_wctx, _ictx) { () })
     ctrl.register_action("begin_assignment", fn(_wctx, _ictx) { () })
     ctrl.register_action("complete_assignment", fn(_wctx, _ictx) { () })
     ctrl.setup()
@@ -1535,13 +1627,10 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
       )
     let link = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_relation(
-        "TaskAssignment",
-        w.id().unwrap(),
-        t.id().unwrap(),
-        properties=Map([("fence", @driver.SqlValue::Int(4L))]),
-      )
+      .create_relation("TaskAssignment", w.id().unwrap(), t.id().unwrap())
     let lid = link.id().unwrap()
+    // fence 3 -> 4, so 3 below is one that was right before
+    rsm_renew(ctrl, "renew_assignment", lid)
 
     let init_link = ctrl
       .storage(@kernel.Cap::mint())
@@ -1717,7 +1806,8 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
       ),
       @core.Property::int("updated_at", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("attempt_fence", nullable=true),
+      rsm_fence("attempt_fence", 2.0),
+      @core.Property::int("renew_at", nullable=true),
     ])
     let rsm = @core.RecordStateMachineSpec::new(
       state_property="status",
@@ -1781,6 +1871,7 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
             ),
           ),
         ],
+        scheduled_triggers=[rsm_fence_timer("MediaJob", fence="attempt_fence")],
         computation_bindings=[
           @core.ComputationBinding::new(
             id=Some("rsm_media_job"),
@@ -1904,7 +1995,6 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
         Map([
           ("tenant_code", @driver.SqlValue::Text("T1")),
           ("note", @driver.SqlValue::Text("initial")),
-          ("attempt_fence", @driver.SqlValue::Int(2L)),
         ]),
       )
     let jid = j.id().unwrap()
@@ -2116,7 +2206,8 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
         ),
       ),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 1.0),
+      @core.Property::string("lease", nullable=true),
     ])
     let rsm = @core.RecordStateMachineSpec::new(
       state_property="status",
@@ -2191,6 +2282,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
         "rsm_oracle_mod",
         entities=[job_ent],
         interactions=[
+          rsm_custom_action("renew"),
           @core.Interaction::public(
             name="start",
             action=@core.Action::new(
@@ -2221,6 +2313,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
           ),
         ],
         computation_bindings=[
+          rsm_fence_lease("OracleJob", "renew"),
           @core.ComputationBinding::new(
             id=Some("rsm_oracle_job"),
             target=@core.BindingTarget::Properties(
@@ -2234,6 +2327,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     ])
     let ctrl = @runtime.Controller::new(schema, drv)
     @computations.register_builtin_computations_on_controller(ctrl)
+    ctrl.register_action("renew", fn(_wctx, _ictx) { () })
     ctrl.register_action("start", fn(_wctx, _ictx) { () })
     ctrl.register_action("retry", fn(_wctx, _ictx) { () })
     ctrl.register_action("complete", fn(_wctx, _ictx) { () })
@@ -2245,7 +2339,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     for i = 0; i < 3; i = i + 1 {
       let rec = ctrl
         .test_writer(@test_support.TestCap::mint())
-        .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
+        .create_fact("OracleJob", Map([]))
       ids.push(rec.id().unwrap())
       refs.push({
         status: "pending",
@@ -2285,13 +2379,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
       let ref_st = refs[idx]
       if bump_fence {
         ref_st.fence = ref_st.fence + 1L
-        let _ = ctrl
-          .test_writer(@test_support.TestCap::mint())
-          .update_fact(
-            "OracleJob",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
-            Map([("fence", @driver.SqlValue::Int(ref_st.fence))]),
-          )
+        rsm_renew(ctrl, "renew", jid)
       }
       let exp_ver = ref_st.version + ver_off
       let exp_fence = ref_st.fence + fence_off
@@ -2355,7 +2443,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     //          AND DB-row reconciliation MUST reject the stale write (RED)!
     let bad_cas_target = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
+      .create_fact("OracleJob", Map([]))
     let bad_cas_id = bad_cas_target.id().unwrap()
     let true_st : RefJobState = {
       status: "pending",
@@ -2423,7 +2511,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     //          2 events, AND intermediate Torn Row (`status == running` while `version == 0`)!
     let torn_target = ctrl
       .test_writer(@test_support.TestCap::mint())
-      .create_fact("OracleJob", Map([("fence", @driver.SqlValue::Int(1L))]))
+      .create_fact("OracleJob", Map([]))
     let torn_id = torn_target.id().unwrap()
     spy.reset()
     let torn_events : Array[@storage.RecordMutationEvent] = []

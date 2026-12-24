@@ -119,7 +119,7 @@ async fn dlr_run(
 ) -> (String, Array[(String, String)], Array[String]) raise Error {
   let mode : Ref[String] = { val: "skip", }
   let schema = dlr_schema(task_table)
-  let registry = pin_registry(schema, "note_async", mode)
+  let registry = pin_registry("note_async", mode)
   let skips_init = path.has_prefix("registered between attach and")
   if skips_init {
     @runtime.Controller::new(schema, driver, registry~).setup()
@@ -297,13 +297,13 @@ async fn dlr_two_controllers(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
-    registry=pin_registry(schema_a, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let schema_b = dlr_schema("Tk")
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
-    registry=pin_registry(schema_b, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl_a)

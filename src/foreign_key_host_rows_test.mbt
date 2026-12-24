@@ -235,10 +235,7 @@ async fn fkh_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())

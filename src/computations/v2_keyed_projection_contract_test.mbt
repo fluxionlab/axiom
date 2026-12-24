@@ -332,7 +332,6 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
 
   // 1. Registry + Controller registration resolves "KeyedProjection" cleanly
   let reg = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )

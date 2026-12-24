@@ -2276,7 +2276,7 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
     @core.SchemaModule::new(
       "es_security_mod",
       entities=[event_entity, custom_audit_ev, hook_with_derived, derived_ent],
-      event_sources=[billing_es, audit_es, derived_col_es, derived_ent_es],
+      event_sources=[billing_es, audit_es, derived_col_es],
       computation_bindings=[
         @core.ComputationBinding::new(
           target=@core.BindingTarget::Property(
@@ -2406,28 +2406,21 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
   assert_true(ok_res.event_id.length() > 0)
   assert_eq(ctrl.find_records("HookEventWithDerived").length(), 1)
 
-  // 4. DerivedFieldGuard MUST block writing to a derived entity EventSource target (0 rows!)
-  let mut blocked_derived_ent = false
-  try {
-    let _ = ctrl.dispatch_event_source(
-      "DerivedEntHook",
-      @runtime.InteractionContext::new(
-        payload=Map([("label", @driver.SqlValue::Text("forged_row"))]),
+  // 4. An EventSource whose rows a computation makes does not compile
+  let refused = try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "es_derived_entity_mod",
+        entities=[event_entity, derived_ent],
+        event_sources=[derived_ent_es],
       ),
-    )
+    ])
+    "compiles"
   } catch {
-    @runtime.RuntimeError::DerivedFieldWriteForbidden(
-      entity="DerivedEventEntity",
-      field="*",
-    ) => blocked_derived_ent = true
-    other =>
-      fail(
-        "expected DerivedFieldWriteForbidden(DerivedEventEntity.*), got: " +
-        v2_err_str(other),
-      )
+    @core.SchemaError::InvalidEventSource(event_source~, ..) => event_source
+    _ => "refused otherwise"
   }
-  assert_true(blocked_derived_ent)
-  assert_eq(ctrl.find_records("DerivedEventEntity").length(), 0)
+  assert_eq(refused, "DerivedEntHook")
 
   @driver.DatabaseDriver::close(driver)
 }

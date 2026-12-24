@@ -1392,10 +1392,7 @@ async fn verify_m032_realtime_schedule_timer_suite(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_hook(hook)
   let abort_task_id : Array[String] = [""]
@@ -1754,7 +1751,6 @@ async fn verify_m032_realtime_schedule_timer_suite(
     driver,
     clock=open_clock,
     registry=@computations.builtin_computation_registry(
-      open_schema,
       callbacks=Some(open_cbs),
     ),
   )
@@ -1831,10 +1827,7 @@ async fn verify_m032_realtime_no_hook_compat(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   // Zero RuntimeHooks registered!
   ctrl.setup()

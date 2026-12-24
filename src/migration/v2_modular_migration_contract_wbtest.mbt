@@ -224,7 +224,7 @@ fn build_c01_all_18_specs_schema(
 
   let rsm_spec = @core.RecordStateMachineSpec::new(
     state_property="job_state",
-    owned_properties=["job_version", "job_fence"],
+    owned_properties=["job_version"],
     states=[
       @core.StateNodeSpec::new("idle"),
       @core.StateNodeSpec::new("running"),
@@ -534,14 +534,24 @@ fn build_c01_all_18_specs_schema(
     // 20. Properties multi-column target + RecordStateMachine
     @core.ComputationBinding::new(
       target=@core.BindingTarget::Properties(record="Account", properties=[
-        "job_state", "job_version", "job_fence",
+        "job_version", "job_state",
       ]),
       spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
       id=Some("rsm_acct_job"),
     ),
   ])
 
-  @core.Schema::compile([vocab_mod, rules_mod])
+  // The machine only reads its fence; the attempts of this process advance it.
+  let attempts_mod = @core.SchemaModule::new("c01_attempts", external_processes=[
+    @core.ExternalProcessSpec::new(
+      name="acct_job_attempts",
+      host_entity="Account",
+      attempt_fence_property="job_fence",
+      outbox_topic="acct_job_attempts",
+    ),
+  ])
+
+  @core.Schema::compile([vocab_mod, rules_mod, attempts_mod])
 }
 
 ///|
@@ -588,7 +598,7 @@ test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingT
 
   let rsm_cm = comp_by_id.get("rsm_acct_job").unwrap()
   assert_eq(rsm_cm.target_kind, "properties")
-  assert_eq(rsm_cm.target_properties, ["job_fence", "job_state", "job_version"])
+  assert_eq(rsm_cm.target_properties, ["job_state", "job_version"])
   assert_true(rsm_cm.is_event_based)
   assert_eq(
     rsm_cm.state_graph,
@@ -614,6 +624,7 @@ test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingT
         if p.name == "order_count" ||
           p.name == "doc_title_proj" ||
           p.name == "job_state" ||
+          p.name == "job_fence" ||
           p.name == "min_amount" {
           assert_true(p.computed)
           saw_acct_props_computed = saw_acct_props_computed + 1
@@ -625,7 +636,7 @@ test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingT
   }
   assert_true(saw_mirror_derived)
   assert_true(saw_summary_derived)
-  assert_eq(saw_acct_props_computed, 4)
+  assert_eq(saw_acct_props_computed, 5)
 
   let mut saw_rel_derived = false
   for r in manifest.relations {

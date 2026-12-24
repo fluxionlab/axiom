@@ -770,7 +770,7 @@ async test "json: the result of a task may be nested as deep as JSON is written"
     let ctrl = @runtime.Controller::new(
       schema,
       db,
-      registry=@computations.builtin_computation_registry(schema),
+      registry=@computations.builtin_computation_registry(),
     )
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(

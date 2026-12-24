@@ -1892,7 +1892,16 @@ async fn settle_external_process_impl(
             err => raise @runtime.RuntimeError::Storage(err)
           }
         match cas_out {
-          @storage.CasUpdateOutcome::Applied(_) => ()
+          @storage.CasUpdateOutcome::Applied(_) =>
+            @runtime.delete_row_if_patched_so_in_tx(
+              @kernel.Cap::mint(),
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              proc.host_entity,
+              record_id,
+              patch,
+              tx_events,
+            )
           @storage.CasUpdateOutcome::NotFound =>
             return (
               SettleOutcome::HostNotFound(

@@ -207,10 +207,7 @@ async fn gve_sync(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let spy : GveSpy = { changes: [], }
   ctrl.register_hook(spy)
@@ -322,10 +319,7 @@ async fn gve_async(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let spy : GveSpy = { changes: [], }
   ctrl.register_hook(spy)

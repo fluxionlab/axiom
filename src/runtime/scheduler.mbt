@@ -1336,22 +1336,38 @@ pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
 }
 
 ///|
-/// Deletes the row a computation is running for. Deleting the row is the write
-/// of its hard-deletion property, which the caller has authorized.
-async fn hard_delete_host_in_tx(
-  ctx : ComputationContext,
+/// Deletes the row when `patch`, which a declaration gave for it and which has been written,
+/// gives `_isDeleted_` a value that deletes (`is_hard_deletion_truthy`). The engines call this
+/// after the guarded write of a trigger's or a process's patch, in the same transaction.
+pub async fn delete_row_if_patched_so_in_tx(
+  _cap : @kernel.Cap,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  record_name : String,
+  rid : String,
+  patch : Map[String, @driver.SqlValue],
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  if patch.get(@core.hard_deletion_property_name) is Some(value) &&
+    is_hard_deletion_truthy(value) {
+    hard_delete_row_in_tx(storage, tx, record_name, rid, emitted_out)
+  }
+}
+
+///|
+/// Deletes a row by the value a declaration gave its `_isDeleted_`. Deleting the row is the
+/// write of that column, which the caller has authorized.
+async fn hard_delete_row_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
   record_name : String,
   rid : String,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if ctx.storage
+  if storage
     .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(record_name) {
-    let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx.conn,
-      record_name,
-      rid,
-    ) catch {
+    let existing = storage.find_relation_by_id_in_tx(tx, record_name, rid) catch {
       err => raise RuntimeError::Storage(err)
     }
     match existing {
@@ -1363,9 +1379,9 @@ async fn hard_delete_host_in_tx(
             rec.get("target_id").bind(@driver.SqlValue::as_text),
           ) {
           (Some(src_id), Some(tgt_id)) => {
-            let _ = ctx.storage.delete_relation_in_tx(
+            let _ = storage.delete_relation_in_tx(
               @kernel.Cap::mint(),
-              ctx.tx.conn,
+              tx,
               record_name,
               src_id,
               tgt_id,
@@ -1378,8 +1394,8 @@ async fn hard_delete_host_in_tx(
         }
     }
   } else {
-    let existing = ctx.storage.find_one_in_tx(
-      ctx.tx.conn,
+    let existing = storage.find_one_in_tx(
+      tx,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
     ) catch {
@@ -1388,9 +1404,9 @@ async fn hard_delete_host_in_tx(
     match existing {
       None => ()
       Some(_) => {
-        let _ = ctx.storage.delete_in_tx(
+        let _ = storage.delete_in_tx(
           @kernel.Cap::mint(),
-          ctx.tx.conn,
+          tx,
           record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
           emitted_out,
@@ -1444,7 +1460,13 @@ async fn apply_record_patch_in_tx(
   )
   match patch.get(@core.hard_deletion_property_name) {
     Some(del_val) if is_hard_deletion_truthy(del_val) => {
-      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+      hard_delete_row_in_tx(
+        ctx.storage,
+        ctx.tx.conn,
+        record_name,
+        rid,
+        emitted_out,
+      )
       return
     }
     _ => ()

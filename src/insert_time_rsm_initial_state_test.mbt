@@ -248,10 +248,7 @@ async fn itrs_folded_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
 
@@ -431,10 +428,7 @@ async fn itrs_projected_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_action("CreateNote", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
@@ -615,7 +609,7 @@ async fn itrs_event_source_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
 
@@ -745,7 +739,7 @@ async fn itrs_event_source_natural_key_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let open = async fn() -> @runtime.DispatchResult {

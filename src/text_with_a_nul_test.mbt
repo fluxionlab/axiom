@@ -128,7 +128,7 @@ async test "text with a NUL is stored or refused, never taken for the text befor
     let ctrl = @runtime.Controller::new(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(schema),
+      registry=@computations.builtin_computation_registry(),
     )
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())

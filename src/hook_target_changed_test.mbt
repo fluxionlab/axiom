@@ -413,7 +413,7 @@ async fn htc_two_hooks(
   changing : HtcHook,
 ) -> String raise Error {
   let schema = htc_schema(["one", "un"], ["two", "deux"], None)
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   for given in [("One", ["one", "un"]), ("Two", ["two", "deux"])] {
     let (handle_id, columns) = given
     registry.register_custom_factory(handle_id, (_id, _target, _spec) => {

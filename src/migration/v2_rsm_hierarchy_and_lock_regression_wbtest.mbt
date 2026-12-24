@@ -11,7 +11,7 @@ fn build_rsm_sgm_controller(
   driver : &@driver.DatabaseDriver,
   clock : @runtime.ManualClock,
 ) -> @runtime.Controller {
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   @runtime.Controller::new(schema, driver, registry~, clock~)
 }
 

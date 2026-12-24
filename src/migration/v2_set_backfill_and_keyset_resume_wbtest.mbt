@@ -1796,7 +1796,7 @@ async fn run_c02_07_whitebox_matrix_on_driver(
 
 ///|
 /// Builds schemas verifying explicit fallback safety:
-/// - `NamedGenerator` fact default (cannot push down -> fallback)
+/// - backfill generator (cannot push down -> fallback)
 /// - `Count` with custom `callback_name` (cannot push down -> fallback)
 /// - `Count` over a `FilteredEntity` with a relation-hop `RelationMatch` predicate (non-local -> fallback)
 /// - White-box `Summation` (MUST push down -> `set_based_sql_backfills == 1`)
@@ -1853,12 +1853,11 @@ fn c0207_build_fallback_v2_schema() -> @core.Schema {
       "name",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
     ),
-    // NamedGenerator fact default -> MUST NOT increment set_based_sql_backfills
+    // backfill generator -> MUST NOT increment set_based_sql_backfills
     @core.Property::new(
       "slug",
       @core.PropertyKind::Scalar(@core.ScalarType::String),
-      default_value=Some(@core.DefaultValueSpec::NamedGenerator("slug_gen")),
-    ),
+    ).backfilled_by("slug_gen"),
     // Callback Count -> MUST fall back
     @core.Property::new(
       "even_point_tasks",
@@ -2049,7 +2048,7 @@ async fn run_c02_07_fallback_safety_on_driver(
     .test_writer(@test_support.TestCap::mint())
     .create_relation("TaskOrg", "k3", "o_vip")
 
-  // 2. Migrate V1 -> V2 with NamedGenerator handler
+  // 2. Migrate V1 -> V2 with backfill generator handler
   let s_v2 = c0207_build_fallback_v2_schema()
   let c_v2 = @runtime.Controller::new(
     s_v2,
@@ -2079,7 +2078,7 @@ async fn run_c02_07_fallback_safety_on_driver(
   )
 
   // ONLY total_points (white-box Summation) uses set-based SQL!
-  // NamedGenerator + callback Count + relation-hop FilteredEntity Count MUST explicitly fall back!
+  // backfill generator + callback Count + relation-hop FilteredEntity Count MUST explicitly fall back!
   assert_eq(plan.execution_stats.set_based_sql_backfills, 1)
 
   // 3. Compare byte-for-byte against fresh V2 oracle
@@ -2604,7 +2603,7 @@ async test "Set-based SQL backfill for white-box Lookup, Keyed GroupBy, Min/Max/
 }
 
 ///|
-async test "Explicit fallback for NamedGenerator, callback Count & non-local FilteredEntity predicate (SQLite + PG)" {
+async test "Explicit fallback for backfill generator, callback Count & non-local FilteredEntity predicate (SQLite + PG)" {
   let sq_mig : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_c02_07_fallback_safety_on_driver(sq_mig, sq_fresh)
@@ -3883,12 +3882,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
         @core.DefaultValueSpec::literal(Json::string("0.0750")),
       ),
     ),
-    @core.Property::string(
-      "tag_code",
-      default_value=Some(
-        @core.DefaultValueSpec::NamedGenerator("c0208_tag_gen"),
-      ),
-    ),
+    @core.Property::string("tag_code").backfilled_by("c0208_tag_gen"),
     @core.Property::string("computed_sig"),
   ])
   let tag = @core.Entity::new("K8Tag", properties=[
@@ -3903,12 +3897,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
     cardinality=@core.Cardinality::ManyToMany,
     properties=[
       @core.Property::int("weight", nullable=false),
-      @core.Property::string(
-        "edge_note",
-        default_value=Some(
-          @core.DefaultValueSpec::NamedGenerator("c0208_edge_gen"),
-        ),
-      ),
+      @core.Property::string("edge_note").backfilled_by("c0208_edge_gen"),
     ],
   )
   let acct_join = @core.JoinKeySpec::equi_join([
@@ -4208,8 +4197,8 @@ async fn run_c02_08_keyset_bound_on_driver(
   // White-box stats proof:
   // - 3 set-based SQL ops: K8Item.fee_rate (Literal Decimal) + K8Account.total_value + K8Account.max_qty
   // - Keyset batches:
-  //   - K8Item.tag_code NamedGenerator: ceil(205 / 17) = 13 batches
-  //   - K8ItemTag.edge_note NamedGenerator: ceil(40 / 17) = 3 batches
+  //   - K8Item.tag_code backfill generator: ceil(205 / 17) = 13 batches
+  //   - K8ItemTag.edge_note backfill generator: ceil(40 / 17) = 3 batches
   //   - K8Item.computed_sig Custom: ceil(205 / 17) = 13 batches
   //   Total = 29 Keyset batches, max_batch_rows_read == 17 strictly!
   assert_eq(plan.execution_stats.used_batched_short_tx, true)

@@ -145,7 +145,7 @@ async fn arm_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   engine.register(
     ltr_def(ltr_summary_id, Property(entity="Hst", property="summary"), ""),

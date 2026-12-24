@@ -412,7 +412,6 @@ pub fn DecimalValue::zero(scale? : Int32) -> Self raise DecimalError
 pub(all) enum DefaultValueSpec {
   Literal(JsonLiteral)
   NowMs
-  NamedGenerator(String)
 }
 pub fn DefaultValueSpec::literal(@json.Json) -> Self
 
@@ -949,7 +948,9 @@ pub(all) struct Property {
   storage_mode : StorageMode
   join_key : JoinKeySpec?
   computation_version : String?
+  backfill_generator : String?
 }
+pub fn Property::backfilled_by(Self, String) -> Self
 pub fn Property::boolean(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::bytes(String, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 pub fn Property::custom(String, CustomPropertyTypeDesc, collection? : Bool, nullable? : Bool, default_value? : DefaultValueSpec?, computation? : ComputationSpec?, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self

@@ -364,7 +364,6 @@ async test "what a hook does to the events it was given is not seen by the next 
           schema,
           db,
           registry=@computations.builtin_computation_registry(
-            schema,
             callbacks=Some(rcl_callbacks()),
           ),
         )
@@ -522,7 +521,6 @@ async test "what a hook does to the events of upkeep is not seen by the next hoo
           db,
           clock=(clock : &@runtime.Clock),
           registry=@computations.builtin_computation_registry(
-            schema,
             callbacks=Some(cbs),
           ),
         )
@@ -590,7 +588,6 @@ async test "arguments of a task a hook changes are stored as the computation gav
       schema,
       db,
       registry=@computations.builtin_computation_registry(
-        schema,
         callbacks=Some(rcl_callbacks()),
       ),
     )

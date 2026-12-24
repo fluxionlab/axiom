@@ -66,7 +66,7 @@ async fn ltm_link(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())

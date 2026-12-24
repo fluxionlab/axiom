@@ -95,7 +95,7 @@ fn tnk_def(
 ///|
 /// The built-in registry for `schema` with handlers that compute nothing for
 /// the Custom computations `note_async` and `memo_async`.
-fn tnk_registry(schema : @core.Schema) -> @runtime.ComputationRegistry {
+fn tnk_registry() -> @runtime.ComputationRegistry {
   let callbacks = @computations.ComputationCallbacks::new()
   for name in ["note_async", "memo_async"] {
     callbacks.register_custom_handlers(
@@ -107,7 +107,7 @@ fn tnk_registry(schema : @core.Schema) -> @runtime.ComputationRegistry {
       ),
     )
   }
-  @computations.builtin_computation_registry(schema, callbacks=Some(callbacks))
+  @computations.builtin_computation_registry(callbacks=Some(callbacks))
 }
 
 ///|
@@ -162,7 +162,7 @@ async fn tnk_entity_run(
   declared~ : String = task_table,
 ) -> (String, Array[(String, String)], Array[String]) raise Error {
   let schema = tnk_entity_schema(entity, declared)
-  let registry = tnk_registry(schema)
+  let registry = tnk_registry()
   let before_attach = path == "registered before attach"
   // A first controller creates the entity tables and writes the rows.
   let seed = @runtime.Controller::new(schema, driver, registry~)
@@ -409,11 +409,7 @@ async fn tnk_two_computations(
       ]),
     ]),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=tnk_registry(schema),
-  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=tnk_registry())
   let engine_a = @async_computations.AsyncComputationEngine::new()
   let engine_b = @async_computations.AsyncComputationEngine::new()
   let log : Array[String] = []

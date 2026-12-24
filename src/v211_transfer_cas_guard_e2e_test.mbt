@@ -45,6 +45,13 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
       kind=@axiom.ActionKind::Custom("custom"),
     ),
   )
+  let rearm = @axiom.Interaction::public(
+    name="RearmHeteroOrder",
+    action=@axiom.Action::new(
+      "RearmHeteroOrder",
+      kind=@axiom.ActionKind::Custom("custom"),
+    ),
+  )
   let webhook_settle = @axiom.Interaction::public(
     name="WebhookSettleHeteroOrder",
     action=@axiom.Action::new(
@@ -180,7 +187,20 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
       @axiom.SchemaModule::new(
         "hetero_transfer_cas_guard_mod",
         entities=[order],
-        interactions=[user_edit, user_confirm, timer_expire, webhook_settle],
+        interactions=[
+          user_edit, user_confirm, timer_expire, rearm, webhook_settle,
+        ],
+        // Each time an order is armed again is a new generation: a timer set for
+        // an earlier one no longer passes the fence.
+        external_processes=[
+          @axiom.ExternalProcessSpec::new(
+            name="hetero_order_generation",
+            host_entity="HeteroCasOrder",
+            attempt_fence_property="generation_fence",
+            outbox_topic="hetero_order_generation",
+            trigger_interaction_names=["RearmHeteroOrder"],
+          ),
+        ],
         computation_bindings=[
           @axiom.ComputationBinding::new(
             id=Some("hetero_order_rsm"),
@@ -204,7 +224,25 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
   ctrl.register_action("UserConfirmHeteroOrder", fn(_wctx, _ictx) { () })
   ctrl.register_action("TimerExpireHeteroOrder", fn(_wctx, _ictx) { () })
   ctrl.register_action("WebhookSettleHeteroOrder", fn(_wctx, _ictx) { () })
+  ctrl.register_action("RearmHeteroOrder", async fn(wctx, ictx) {
+    let _ = wctx.update_fact(
+      "HeteroCasOrder",
+      @axiom.MatchExp::Eq("id", ictx.payload["order_id"]),
+      Map([("due_at_ms", ictx.payload["due_at_ms"])]),
+    )
+  })
   ctrl.setup()
+  let rearm = async fn(id : String, due_at_ms : Int64) {
+    let _ = managed.dispatch(
+      "RearmHeteroOrder",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("order_id", @axiom.SqlValue::Text(id)),
+          ("due_at_ms", @axiom.SqlValue::Int(due_at_ms)),
+        ]),
+      ),
+    )
+  }
 
   let expect_public_conflict = async fn(
     interaction_name : String,
@@ -276,10 +314,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
-      Map([
-        ("generation_fence", @axiom.SqlValue::Int(1L)),
-        ("due_at_ms", @axiom.SqlValue::Int(50000L)),
-      ]),
+      Map([("due_at_ms", @axiom.SqlValue::Int(50000L))]),
     )
     .id()
     .unwrap()
@@ -406,13 +441,13 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
-      Map([
-        ("generation_fence", @axiom.SqlValue::Int(3L)),
-        ("due_at_ms", @axiom.SqlValue::Int(5000L)),
-      ]),
+      Map([("due_at_ms", @axiom.SqlValue::Int(3000L))]),
     )
     .id()
     .unwrap()
+  // Armed again twice: generation_fence 1 -> 3, due at 5000L
+  rearm(ord_timer_id, 4000L)
+  rearm(ord_timer_id, 5000L)
 
   // User edits pending order first (version 0 -> 1, generation_fence remains 3)
   let _ = managed.dispatch(
@@ -524,37 +559,25 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "HeteroCasOrder",
-      Map([
-        ("generation_fence", @axiom.SqlValue::Int(10L)),
-        ("due_at_ms", @axiom.SqlValue::Int(6000L)),
-      ]),
+      Map([("due_at_ms", @axiom.SqlValue::Int(6000L))]),
     )
     .id()
     .unwrap()
-  // Advance generation_fence (10 -> 11) and extend due_at_ms to 9000L
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .update_fact(
-      "HeteroCasOrder",
-      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(ord_rearm_id)),
-      Map([
-        ("generation_fence", @axiom.SqlValue::Int(11L)),
-        ("due_at_ms", @axiom.SqlValue::Int(9000L)),
-      ]),
-    )
-  // Draining at old due_at_ms=6000L fires nothing; stale fence 10L is rejected by RSM
+  // Arming it again advances generation_fence (1 -> 2) and extends due_at_ms to 9000L
+  rearm(ord_rearm_id, 9000L)
+  // Draining at old due_at_ms=6000L fires nothing; stale fence 1L is rejected by RSM
   let early_out = managed.drain_due_triggers(now_ms=Some(6000L))
   assert_eq(early_out.length(), 0)
   expect_internal_conflict(
     "TimerExpireHeteroOrder",
     Map([
       ("record_id", @axiom.SqlValue::Text(ord_rearm_id)),
-      ("generation_fence", @axiom.SqlValue::Int(10L)),
+      ("generation_fence", @axiom.SqlValue::Int(1L)),
     ]),
     @axiom.ConcurrencyConflictKind::FenceLost,
     "rearmed_old_fence_rejected",
   )
-  // Draining at new due_at_ms=9000L fires with generation_fence=11L and bumps version 0 -> 1
+  // Draining at new due_at_ms=9000L fires with generation_fence=2L and bumps version 0 -> 1
   let late_out = managed.drain_due_triggers(now_ms=Some(9000L))
   assert_eq(late_out.length(), 1)
   assert_true(late_out[0] is @axiom.DrainTriggerOutcome::Fired(..))
@@ -566,7 +589,7 @@ async fn run_heterogeneous_transfer_cas_guard_e2e(
     .unwrap()
   assert_eq(rearm_done.get("status"), Some(@axiom.SqlValue::Text("timed_out")))
   assert_eq(rearm_done.get("version"), Some(@axiom.SqlValue::Int(1L)))
-  assert_eq(rearm_done.get("generation_fence"), Some(@axiom.SqlValue::Int(11L)))
+  assert_eq(rearm_done.get("generation_fence"), Some(@axiom.SqlValue::Int(2L)))
 }
 
 ///|

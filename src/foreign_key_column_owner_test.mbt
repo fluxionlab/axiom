@@ -21,6 +21,16 @@ fn fko_tables(record : String) -> Array[String] {
 }
 
 ///|
+/// `record` is what the view `view` is on, itself or through another view.
+fn fko_on_base_of(record : String, view : String) -> Bool {
+  match view {
+    "V" | "W" => record == "Base"
+    "VV" => record == "Base" || record == "V"
+    _ => false
+  }
+}
+
+///|
 /// The relation `Lk` with `Peer`, whose foreign key is the column `p` of
 /// `relation_on`, and the property `p` of `property_on`.
 ///
@@ -42,7 +52,8 @@ fn fko_schema(
       @core.Property::int("fence", nullable=true),
       @core.Property::timestamp("due", nullable=true),
     ]
-    if record == property_on {
+    // A view names a column of its base, so the base has it too.
+    if record == property_on || fko_on_base_of(record, property_on) {
       out.push(
         if owner == "fence" {
           @core.Property::int("p", nullable=true)
@@ -231,7 +242,10 @@ test "foreign key column owner: a relation and a property that are one column ar
                 "rows" => shared.contains(fko_tables(property_on)[0])
                 _ => true
               }
-              let expected = if relation_on == property_on &&
+              let expected = if (
+                  relation_on == property_on ||
+                  fko_on_base_of(relation_on, property_on)
+                ) &&
                 !["M", "MM"].contains(relation_on) {
                 "one record"
               } else if !shared.is_empty() && (computed || owned) {
@@ -272,7 +286,7 @@ test "foreign key column owner: a relation and a property that are one column ar
   assert_eq(wrong, [])
   assert_eq(
     counts,
-    Map([("accepted", 282), ("two owners", 670), ("one record", 196)]),
+    Map([("accepted", 274), ("two owners", 566), ("one record", 308)]),
   )
 }
 
@@ -354,10 +368,7 @@ async fn fko_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())

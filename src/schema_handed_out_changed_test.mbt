@@ -158,7 +158,6 @@ fn sho_app(
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

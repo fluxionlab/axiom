@@ -99,7 +99,7 @@ async fn iskj_scenario(
     @runtime.Controller::new(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(schema),
+      registry=@computations.builtin_computation_registry(),
     )
   }
   let first = controller()

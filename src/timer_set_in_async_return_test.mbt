@@ -74,7 +74,7 @@ async fn tar_run(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   let ticking = Ref(false)

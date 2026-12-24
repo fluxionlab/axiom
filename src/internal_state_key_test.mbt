@@ -124,7 +124,7 @@ async fn isk_shared_key_scenario(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
@@ -384,10 +384,7 @@ fn isk_kinds_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
 }
 

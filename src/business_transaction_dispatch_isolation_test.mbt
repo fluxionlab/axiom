@@ -127,7 +127,7 @@ async fn btdi_harness(driver : &@driver.DatabaseDriver) -> BtdiHarness {
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let handler_runs : Ref[Int32] = Ref(0)
   for name in ["RecordLedger", "RecordNoteAndLedger", "CloseLedger"] {

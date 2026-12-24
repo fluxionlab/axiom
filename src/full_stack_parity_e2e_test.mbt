@@ -966,10 +966,7 @@ async fn run_fulfillment_parity_scenario(
     schema_v1,
     driver,
     clock~,
-    registry=@axiom.builtin_computation_registry(
-      schema_v1,
-      callbacks=Some(callbacks),
-    ),
+    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
     config=@axiom.ControllerConfig::default(),
   )
   let outbox_v1 = @axiom.OutboxEngine::new(schema_v1, clock~)
@@ -1646,10 +1643,7 @@ async fn run_fulfillment_parity_scenario(
     schema_v2,
     driver,
     clock~,
-    registry=@axiom.builtin_computation_registry(
-      schema_v2,
-      callbacks=Some(callbacks),
-    ),
+    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
     config=@axiom.ControllerConfig::default(),
   )
   let outbox_v2 = @axiom.OutboxEngine::new(schema_v2, clock~)

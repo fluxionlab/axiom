@@ -4045,6 +4045,9 @@ pub fn Schema::compile(
   // The columns a computation names to be written are ones it can write
   validate_named_write_columns(cached_draft, idx)
 
+  // What is declared can be carried out, and something goes by it
+  refuse_declarations_without_effect(cached_draft, idx)
+
   // 7a. Retention is only honoured on fact and event-folded entities
   validate_state_derived_view_retention(cached_draft)
 

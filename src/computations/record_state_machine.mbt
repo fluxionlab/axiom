@@ -1289,7 +1289,15 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   match outcome {
     @storage.CasUpdateOutcome::Applied(_) => {
       self.trace.record_incremental()
-      @runtime.ComputationOutput::Mutations
+      // The scheduler deletes the row for a patch that gives `_isDeleted_`, as for any other
+      // computation; the guarded write above has settled that the transition takes place.
+      match patch.get(@core.hard_deletion_property_name) {
+        Some(value) if @runtime.is_hard_deletion_truthy(value) =>
+          @runtime.ComputationOutput::RecordPatch(
+            Map([(@core.hard_deletion_property_name, value)]),
+          )
+        _ => @runtime.ComputationOutput::Mutations
+      }
     }
     @storage.CasUpdateOutcome::NotFound => {
       self.trace.record_skip()

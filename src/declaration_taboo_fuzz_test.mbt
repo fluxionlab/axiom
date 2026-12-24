@@ -1568,7 +1568,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return TabooOutcome::RejectedUnexpected(@debug.to_string(err))
         }
-        let reg = @axiom.builtin_computation_registry(schema)
+        let reg = @axiom.builtin_computation_registry()
         let ctrl = @axiom.Controller::new(schema, db, registry=reg)
         let outcome = try {
           let _ = ctrl.build_source_map()
@@ -1632,7 +1632,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return TabooOutcome::RejectedUnexpected(@debug.to_string(err))
         }
-        let reg = @axiom.builtin_computation_registry(schema)
+        let reg = @axiom.builtin_computation_registry()
         let ctrl = @axiom.Controller::new(schema, db, registry=reg)
         let outcome = try {
           ctrl.setup()
@@ -3986,7 +3986,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
@@ -4078,7 +4078,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
@@ -4245,7 +4245,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         let outbox = @axiom.OutboxEngine::new(schema)
         let ep_engine = @axiom.ExternalProcessEngine::new(schema)
@@ -4337,7 +4337,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
@@ -4435,7 +4435,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
@@ -4597,7 +4597,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         ctrl.register_action(add_inter.name, async fn(wctx, ictx) {
           let pid = ictx.payload.get("pid").unwrap().as_text().unwrap()
@@ -4763,6 +4763,14 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               payload_fields=["ws_id", "state"],
             ),
           ],
+          external_processes=[
+            @axiom.ExternalProcessSpec::new(
+              name="lg_ep_" + tag,
+              host_entity=asset_name,
+              attempt_fence_property="fence",
+              outbox_topic="lg.asset.attempt",
+            ),
+          ],
           scheduled_triggers=[
             @axiom.ScheduledTriggerSpec::new(
               name="lg_st_" + tag,
@@ -4811,7 +4819,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(schema),
+          registry=@axiom.builtin_computation_registry(),
         )
         ctrl.register_condition("allow_member", fn(ctx) {
           ctx.interaction_ctx.payload.get("role") ==
@@ -4843,7 +4851,6 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
               Map([
                 ("ws_id", @axiom.SqlValue::Text(wid)),
                 ("due_at", @axiom.SqlValue::Int(1700000000000L)),
-                ("fence", @axiom.SqlValue::Int(1L)),
               ]),
             )
           let ws_after = ctrl
@@ -5022,10 +5029,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let ctrl = @axiom.Controller::new(
           schema,
           db,
-          registry=@axiom.builtin_computation_registry(
-            schema,
-            callbacks=Some(cbs),
-          ),
+          registry=@axiom.builtin_computation_registry(callbacks=Some(cbs)),
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
@@ -5600,7 +5604,7 @@ test "compile-time unrepresentable taboo registry and static type-signature audi
     {
       id: "ct_non_function_default_value_literal",
       reference_taboo: "Property with a non-function defaultValue literal (TypeScript runtime ignored raw literals)",
-      moonbit_mechanism: "Closed ADT DefaultValueSpec (Literal(Json) | NowMs | NamedGenerator(String)); raw unboxed literals or arbitrary values cannot bypass Property.default_value",
+      moonbit_mechanism: "Closed ADT DefaultValueSpec (Literal(Json) | NowMs); raw unboxed literals or arbitrary values cannot bypass Property.default_value",
       verified_signature: "Property::string(name, default_value~ : DefaultValueSpec?)",
     },
     {
@@ -5647,17 +5651,15 @@ test "compile-time unrepresentable taboo registry and static type-signature audi
   let defs : Array[@axiom.DefaultValueSpec] = [
     @axiom.DefaultValueSpec::literal(Json::string("user")),
     @axiom.DefaultValueSpec::NowMs,
-    @axiom.DefaultValueSpec::NamedGenerator("gen_code"),
   ]
   let mut def_kinds = 0
   for d in defs {
     match d {
       @axiom.DefaultValueSpec::Literal(_) => def_kinds = def_kinds + 1
       @axiom.DefaultValueSpec::NowMs => def_kinds = def_kinds + 1
-      @axiom.DefaultValueSpec::NamedGenerator(_) => def_kinds = def_kinds + 1
     }
   }
-  assert_eq(def_kinds, 3)
+  assert_eq(def_kinds, 2)
   let prop_with_typed_default = @axiom.Property::string(
     "role",
     default_value=Some(defs[0]),

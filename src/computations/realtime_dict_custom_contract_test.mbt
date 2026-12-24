@@ -240,7 +240,6 @@ async fn verify_q04_c1_r1_realtime_suite(
     driver,
     clock~,
     registry=@computations.builtin_computation_registry(
-      schema,
       tracer=Some(tracer),
       callbacks=Some(cbs),
     ),
@@ -1174,7 +1173,6 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       tracer=Some(tracer),
       callbacks=Some(cbs),
     ),
@@ -1548,7 +1546,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
   let mctrl = @runtime.Controller::new(
     missing_schema,
     mdb,
-    registry=@computations.builtin_computation_registry(missing_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let mut missing_custom_failed = false
   mctrl.setup() catch {
@@ -1783,7 +1781,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
       ),
     ],
   )
-  let strict_reg = @computations.builtin_computation_registry(reg_all_schema)
+  let strict_reg = @computations.builtin_computation_registry()
   let resolved = strict_reg.resolve_schema_handles(reg_all_schema, strict=true)
   assert_eq(resolved.length(), 14)
 }
@@ -1986,10 +1984,7 @@ async fn verify_d_c11_realtime_regressions(
   let ctrl = @runtime.Controller::new(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock~,
   )
   ctrl.setup()
@@ -2864,7 +2859,6 @@ async fn verify_d_c11_deps_and_custom_regressions(
     schema,
     db,
     registry=@computations.builtin_computation_registry(
-      schema,
       tracer=Some(traces),
       callbacks=Some(cbs),
     ),
@@ -3732,10 +3726,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
   let ctrl = @runtime.Controller::new(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let _ = ctrl.build_source_map(strict=true)
   ctrl.setup()
@@ -4229,10 +4220,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
   let ctrl = @runtime.Controller::new(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   // Must build acyclic ComputationSourceMap and setup without CyclicComputationDependency!
   let _ = ctrl.build_source_map(strict=true)

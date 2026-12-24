@@ -974,9 +974,11 @@ fn build_render_lifecycle_schema(
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("rsm_render_job_status"),
-          target=@core.BindingTarget::Property(
+          target=@core.BindingTarget::Properties(
             record="RenderJob",
-            property="status",
+            properties=ReadOnlyArray::from_array(
+              rsm_spec.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
         ),

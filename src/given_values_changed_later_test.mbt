@@ -94,7 +94,6 @@ async fn gcl_controller(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(rcl_callbacks()),
     ),
   )
@@ -447,7 +446,6 @@ async test "a condition a computation changes after handing it over finds what i
           schema,
           ({ inner, later, } : RclDriver),
           registry=@computations.builtin_computation_registry(
-            schema,
             callbacks=Some(cbs),
           ),
         )
@@ -724,7 +722,7 @@ async test "a sequence changed after it was compared with the declared one numbe
         let ctrl = @runtime.Controller::new(
           schema,
           driver,
-          registry=@computations.builtin_computation_registry(schema),
+          registry=@computations.builtin_computation_registry(),
         )
         ctrl.setup()
         for old in [("a", 41L), ("b", 7L)] {

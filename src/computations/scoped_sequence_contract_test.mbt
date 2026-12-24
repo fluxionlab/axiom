@@ -278,7 +278,6 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
@@ -778,7 +777,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   let bad_ctrl = @runtime.Controller::new(
     bad_scope_schema,
     driver,
-    registry=@computations.builtin_computation_registry(bad_scope_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   bad_ctrl.setup()
   let mut saw_null_scope = false
@@ -1148,7 +1147,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   let self_ctrl = @runtime.Controller::new(
     self_schema,
     driver,
-    registry=@computations.builtin_computation_registry(self_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   self_ctrl.setup()
   // Pre-existing NULL row initialized during setup() sees max=12 -> receives 13!
@@ -1275,7 +1274,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   let jt_ctrl = @runtime.Controller::new(
     jt_schema,
     driver,
-    registry=@computations.builtin_computation_registry(jt_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   jt_ctrl.setup()
   let jo1 = jt_ctrl
@@ -1779,7 +1778,6 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
     miss_schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      miss_schema,
       callbacks=Some(miss_cbs),
     ),
   )
@@ -2005,7 +2003,7 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
     ],
   )
   let manual_reg = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(manual_reg, all12_schema)
+  @computations.register_builtin_computations(manual_reg)
   let resolved14 = manual_reg.resolve_schema_handles(all12_schema, strict=true)
   assert_eq(resolved14.length(), 14)
 }
@@ -2105,7 +2103,7 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
     let ctrl1 = @runtime.Controller::new(
       conc_schema,
       pg_drv,
-      registry=@computations.builtin_computation_registry(conc_schema),
+      registry=@computations.builtin_computation_registry(),
     )
     register_action_on(ctrl1)
     ctrl1.setup()
@@ -2113,7 +2111,7 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
     let ctrl2 = @runtime.Controller::new(
       conc_schema,
       pg2_drv,
-      registry=@computations.builtin_computation_registry(conc_schema),
+      registry=@computations.builtin_computation_registry(),
     )
     register_action_on(ctrl2)
     ctrl2.setup()
@@ -2548,10 +2546,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       }),
     ),
   )
-  let reg = @computations.builtin_computation_registry(
-    schema,
-    callbacks=Some(cbs),
-  )
+  let reg = @computations.builtin_computation_registry(callbacks=Some(cbs))
   let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
   ctrl.setup()
 

@@ -45,7 +45,7 @@ async test "migration public API black-box lifecycle (V1->V2)" {
     schema_v1,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
-    registry=@computations.builtin_computation_registry(schema_v1),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl_v1.setup()
   let baseline = engine.create_migration_baseline(ctrl_v1)
@@ -62,7 +62,7 @@ async test "migration public API black-box lifecycle (V1->V2)" {
     schema_v2,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=2000L),
-    registry=@computations.builtin_computation_registry(schema_v2),
+    registry=@computations.builtin_computation_registry(),
   )
   let diff = engine.generate_migration_diff(ctrl_v2)
   assert_eq(@migration.compute_migration_diff_hash(diff), diff.diff_hash)

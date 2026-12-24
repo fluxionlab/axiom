@@ -183,7 +183,7 @@ async fn itrsp_event_row_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let first = itrsp_dispatch(ctrl, "PingDoc", Map([("title", itrs_text("a"))]))
@@ -337,10 +337,7 @@ async fn itrsp_keyed_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_action("CreateSlotSource", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
@@ -541,10 +538,7 @@ async fn itrsp_relation_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_action("CreateLinkDoc", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
@@ -710,7 +704,7 @@ async fn itrsp_host_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.register_action("CreateBucketItem", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])

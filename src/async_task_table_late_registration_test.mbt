@@ -300,7 +300,7 @@ async fn ltr_run(
   let schema = ltr_schema(
     path == "async scheduled, id of an asynchronous computation",
   )
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   let skips_init = path.has_prefix("registered between attach and")
   if skips_init {
     @runtime.Controller::new(schema, driver, registry~).setup()
@@ -510,7 +510,7 @@ async fn ltr_driver_only(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl)
@@ -638,7 +638,7 @@ async fn ltr_second_schema(
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
-    registry=@computations.builtin_computation_registry(schema_b),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl_b.setup()
   let writer = ctrl_b.test_writer(@test_support.TestCap::mint())
@@ -730,7 +730,7 @@ async fn ltr_two_controllers() -> (
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
-    registry=@computations.builtin_computation_registry(schema_b),
+    registry=@computations.builtin_computation_registry(),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl_a)

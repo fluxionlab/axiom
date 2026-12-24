@@ -1190,10 +1190,7 @@ async test "e2e vertical spine: multi-step editorial workflow (Interaction -> Ev
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(tracer),
-  )
+  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
   let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
   let hook = E2eLifecycleHook::new()
   controller.register_hook(hook)
@@ -1734,10 +1731,7 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700001000000L)
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(tracer),
-  )
+  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
   let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
   let audit_handle = FaultInjectingAuditHandle::new(
     "global:audit_mirror",
@@ -2227,7 +2221,7 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
     interactions=[tamper_prop_action, tamper_fk_action, publish_post],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   let controller = @runtime.Controller::new(schema, driver, registry~)
   // Provide explicit no-op handles for the mock Transform relations declared solely
   // to test DerivedFieldGuard on inline FKs (preventing unregistered-callback fail-fast
@@ -2483,10 +2477,7 @@ async test "e2e vertical spine: StateMachine illegal transition rejection, non-m
   let schema = build_editorial_schema()
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(tracer),
-  )
+  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
   let controller = @runtime.Controller::new(schema, driver, registry~)
   register_editorial_handlers(controller)
 
@@ -2857,10 +2848,14 @@ async test "e2e vertical spine: scope boundary typed errors for reserved unimple
     let (label, spec) = pair
     let mut saw_unsupported = false
     try {
-      let _ = empty_registry.build_handle(
+      let _ = empty_registry.build_handle_from_binding(
         "reserved_" + label,
         @runtime.ComputationTarget::Global(label),
-        spec,
+        @core.ComputationBinding::new(
+          target=@core.BindingTarget::Global(label),
+          spec~,
+        ),
+        schema=@core.Schema::new(),
       )
     } catch {
       @runtime.RuntimeError::Unsupported(_) => saw_unsupported = true

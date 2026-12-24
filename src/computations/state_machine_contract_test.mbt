@@ -485,7 +485,6 @@ async fn verify_q04_c2_s1_state_machine_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
@@ -1013,7 +1012,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
   let amb_ctrl = @runtime.Controller::new(
     amb_schema,
     driver,
-    registry=@computations.builtin_computation_registry(amb_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   amb_ctrl.setup()
 
@@ -1157,7 +1156,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
   let fe_ctrl = @runtime.Controller::new(
     fe_schema,
     driver,
-    registry=@computations.builtin_computation_registry(fe_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   fe_ctrl.setup()
   // Create closed case -> wf initializes to "closed"
@@ -1272,7 +1271,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
   let merged_ctrl = @runtime.Controller::new(
     merged_schema,
     driver,
-    registry=@computations.builtin_computation_registry(merged_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   merged_ctrl.setup()
   let wr = merged_ctrl
@@ -1858,7 +1857,6 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )
@@ -1989,7 +1987,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
   let miss_ctrl = @runtime.Controller::new(
     miss_schema,
     driver,
-    registry=@computations.builtin_computation_registry(miss_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let mut saw_missing_mut = false
   miss_ctrl.setup() catch {
@@ -2055,7 +2053,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
   let amb_ent_ctrl = @runtime.Controller::new(
     amb_ent_schema,
     driver,
-    registry=@computations.builtin_computation_registry(amb_ent_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   amb_ent_ctrl.setup()
   let mut saw_ent_amb = false
@@ -2262,10 +2260,7 @@ async fn verify_state_machine_reference_sweep(
     @driver.SqlValue::Text("done")
   })
 
-  let reg = @computations.builtin_computation_registry(
-    schema,
-    callbacks=Some(cbs),
-  )
+  let reg = @computations.builtin_computation_registry(callbacks=Some(cbs))
   let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
   ctrl.setup()
 

@@ -27,7 +27,7 @@ pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget,
 
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> @migration.MigrationManifest
 
-pub fn builtin_computation_registry(@core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> @runtime.ComputationRegistry
+pub fn builtin_computation_registry(tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> @runtime.ComputationRegistry
 
 pub fn canonical_json_stringify(@json.Json) -> String
 
@@ -169,7 +169,7 @@ pub let real_dictionary_table_name : String
 
 pub let redacted_secret_placeholder : String
 
-pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
+pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 
 pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 

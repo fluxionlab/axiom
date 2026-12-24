@@ -102,7 +102,7 @@ async fn cis_average_after_return(
   let first = @runtime.Controller::new(
     first_schema,
     driver,
-    registry=@computations.builtin_computation_registry(first_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let engine = cis_engine([])
   engine.attach(first)

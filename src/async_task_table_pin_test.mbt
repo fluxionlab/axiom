@@ -116,11 +116,10 @@ fn pin_def(case : String) -> @async_computations.AsyncComputationDef {
 }
 
 ///|
-/// The built-in registry for `schema` with handlers for the Custom computation
+/// The built-in registry with handlers for the Custom computation
 /// `name`: what it computes for a new host follows `mode` ("sync": a value,
 /// "async": a scheduled task, otherwise nothing).
 fn pin_registry(
-  schema : @core.Schema,
   name : String,
   mode : Ref[String],
 ) -> @runtime.ComputationRegistry {
@@ -139,7 +138,7 @@ fn pin_registry(
       }),
     ),
   )
-  @computations.builtin_computation_registry(schema, callbacks=Some(callbacks))
+  @computations.builtin_computation_registry(callbacks=Some(callbacks))
 }
 
 ///|
@@ -252,7 +251,7 @@ async fn pin_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=pin_registry(schema, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   if path == "on_setup" {
@@ -537,7 +536,7 @@ async fn pin_two_definitions(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=pin_registry(schema, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let one_engine = shape == "one engine"
   let first = @async_computations.AsyncComputationEngine::new()
@@ -735,13 +734,13 @@ async fn pin_driver_only_two_controllers(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
-    registry=pin_registry(schema_a, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let schema_b = pin_schema(second)
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
-    registry=pin_registry(schema_b, "note_async", mode),
+    registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl_a)

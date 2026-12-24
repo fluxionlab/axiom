@@ -1401,6 +1401,18 @@ pub fn Controller::register_computation_binding_factory(
 }
 
 ///|
+/// Registers one factory for the operator kinds, which is given the schema of this controller
+/// (`ComputationRegistry::register_schema_factory`).
+pub fn Controller::register_computation_schema_factory(
+  self : Controller,
+  kind_keys : ArrayView[String],
+  factory : SchemaComputationFactory,
+) -> Unit {
+  self.registry.register_schema_factory(kind_keys, factory)
+  self.scheduler_dirty = true
+}
+
+///|
 pub fn Controller::register_custom_computation_factory(
   self : Controller,
   custom_name : String,

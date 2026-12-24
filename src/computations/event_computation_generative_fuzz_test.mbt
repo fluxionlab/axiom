@@ -1725,7 +1725,6 @@ async fn run_event_fuzz_seed(
   let schema = build_event_fuzz_schema(decls)
   let callbacks = build_event_fuzz_callbacks(decls)
   let registry = @computations.builtin_computation_registry(
-    schema,
     callbacks=Some(callbacks),
   )
   let ctrl = @runtime.Controller::new(schema, drv, registry~)

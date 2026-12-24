@@ -87,6 +87,7 @@ pub(all) struct PropertyManifest {
   collection : Bool
   nullable : Bool
   default_value_json : Json?
+  backfill_generator : String?
   computed : Bool
   sensitivity_json : Json?
 }
@@ -600,10 +601,6 @@ fn encode_default_value(dv : @core.DefaultValueSpec) -> Json {
       obj.set("value", j.to_json())
     }
     @core.DefaultValueSpec::NowMs => obj.set("tag", Json::string("NowMs"))
-    @core.DefaultValueSpec::NamedGenerator(name) => {
-      obj.set("tag", Json::string("NamedGenerator"))
-      obj.set("name", Json::string(name))
-    }
   }
   Json::object(obj)
 }
@@ -1513,6 +1510,7 @@ fn build_property_manifest(
     collection: prop.collection,
     nullable: prop.nullable,
     default_value_json: prop.default_value.map(encode_default_value),
+    backfill_generator: prop.backfill_generator,
     computed,
     sensitivity_json: encode_field_sensitivity(prop.sensitivity),
   }
@@ -2745,6 +2743,9 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
   obj.set("collection", Json::boolean(p.collection))
   obj.set("nullable", Json::boolean(p.nullable))
   obj.set("default_value", opt_json_to_json(p.default_value_json))
+  if p.backfill_generator is Some(generator) {
+    obj.set("backfill_generator", Json::string(generator))
+  }
   obj.set("computed", Json::boolean(p.computed))
   match p.sensitivity_json {
     Some(sj) => obj.set("sensitivity", sj)
@@ -3690,6 +3691,7 @@ fn property_manifest_from_json(
     collection: req_bool(m, "collection", "PropertyManifest"),
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
+    backfill_generator: opt_str(m, "backfill_generator", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
     sensitivity_json: opt_json_field(m, "sensitivity"),
   }

@@ -1727,6 +1727,12 @@ fn validate_entity_identity(
                 detail="identity property '\{pname}' cannot be owned by a computation",
               )
             }
+            if prop.backfill_generator is Some(_) {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="identity property '\{pname}' cannot declare a backfill generator",
+              )
+            }
             if prop.default_value is Some(_) {
               raise SchemaError::InvalidIdentity(
                 entity=entity.name,
@@ -3864,22 +3870,8 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
 
   // 3b. Validate relation endpoint references, property collisions, filtered/merged relations
   for r in schema.relations {
-    if !entity_map.contains(r.source) && !relation_map.contains(r.source) {
-      raise SchemaError::UnknownReference(
-        owner_kind="Relation",
-        owner_name=r.name,
-        ref_kind="Entity",
-        ref_name=r.source,
-      )
-    }
-    if !entity_map.contains(r.target) && !relation_map.contains(r.target) {
-      raise SchemaError::UnknownReference(
-        owner_kind="Relation",
-        owner_name=r.name,
-        ref_kind="Entity",
-        ref_name=r.target,
-      )
-    }
+    validate_relation_end(r.name, "source", r.source, entity_map, relation_map)
+    validate_relation_end(r.name, "target", r.target, entity_map, relation_map)
     // Check collision with scalar properties on source / target entities
     match entity_prop_maps.get(r.source) {
       Some(pm) if pm.contains(r.source_property) =>

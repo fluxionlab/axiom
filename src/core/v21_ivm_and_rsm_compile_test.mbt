@@ -518,6 +518,14 @@ test "v2.1 RSM compile guard: enforce_explicit_rsm_cas_paths, CompileOptions::st
           "rsm_strict_mod",
           entities=[job],
           interactions=[act],
+          external_processes=[
+            @core.ExternalProcessSpec::new(
+              name="strict_rsm_attempt",
+              host_entity="StrictRsmJob",
+              attempt_fence_property="fence",
+              outbox_topic="strict_rsm_attempt",
+            ),
+          ],
           computation_bindings=[
             @core.ComputationBinding::new(
               id=Some("rsm_b"),

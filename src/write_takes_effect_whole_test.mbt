@@ -548,7 +548,6 @@ async fn WtwApp::new(
     schema,
     WtwDriver::{ inner: db, stop, },
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

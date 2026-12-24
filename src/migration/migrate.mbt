@@ -372,7 +372,7 @@ fn validate_post_commit_resume_diff(
 ///    existence checks before advancing `phase` to `schema-applied`;
 /// 6. Inside a single `SERIALIZABLE` transaction, atomically executes:
 ///    - pre-recompute managed constraint cleanup;
-///    - new fact property default backfill (`Literal`/`NowMs`/`NamedGenerator`);
+///    - new fact property default backfill (`Literal`/`NowMs`/backfill generator);
 ///    - `FilteredEntity`/`FilteredRelation` membership diff event generation;
 ///    - live `computation-takeover` count verification;
 ///    - topological computation recomputation (incl. takeover discard-and-rebuild & transactional

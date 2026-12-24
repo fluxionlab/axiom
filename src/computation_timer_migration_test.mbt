@@ -102,7 +102,6 @@ fn ctm_controller(
     driver,
     clock~,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

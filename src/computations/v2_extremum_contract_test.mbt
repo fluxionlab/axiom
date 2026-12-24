@@ -1102,7 +1102,7 @@ async fn run_v2_extremum_bindings_and_types_suite(
   )
   assert_eq(direct_lb.id(), "direct_lb")
 
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   let ctrl = @runtime.Controller::new(schema, drv, registry~)
   ctrl.setup()
 

@@ -1367,7 +1367,7 @@ async test "v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & F
 
   let driver : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 

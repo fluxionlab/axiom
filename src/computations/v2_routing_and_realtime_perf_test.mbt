@@ -130,7 +130,6 @@ async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
     )
 
     let reg = @computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     )
     let ctrl = @runtime.Controller::new(schema, spy_drv, registry=reg)
@@ -323,7 +322,6 @@ async test "realtime_broadcast_recompute_scans_due_hosts" {
       }
     })
     let reg = @computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     )
     let ctrl = @runtime.Controller::new(

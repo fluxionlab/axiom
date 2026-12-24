@@ -377,7 +377,7 @@ async fn verify_m1_controller_and_counts_suite(
     ],
   )
   let registry = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(registry, schema)
+  @computations.register_builtin_computations(registry)
   let ctrl = @runtime.Controller::new(schema, driver, registry~)
   ctrl.register_action("registerVendor", async fn(wctx, ictx) {
     let _ = wctx.create_fact(
@@ -670,7 +670,7 @@ async fn verify_d1_downstream_freeze_suite(
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let registry = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(registry, schema)
+  @computations.register_builtin_computations(registry)
   let ctrl = @runtime.Controller::new(schema, driver, clock~, registry~)
   let rel_score_handle : RelScoreHandle = {
     handle_id: "Membership.effectiveScore",
@@ -1045,7 +1045,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     dictionaries=[total_strong_social, total_social],
   )
   let registry = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(registry, schema)
+  @computations.register_builtin_computations(registry)
   let ctrl = @runtime.Controller::new(schema, driver, registry~)
   let follow_score : RelScoreHandle = {
     handle_id: "Follow.effectiveScore",
@@ -1617,7 +1617,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     relations=[person_dept, user_team],
   )
   let reg_b = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(reg_b, schema_b)
+  @computations.register_builtin_computations(reg_b)
   // Mount CountHandle directly on FilteredEntity host `C5ActiveUser.teamCount`
   let active_user_team_count = @computations.CountHandle::new(
     "C5ActiveUser.teamCount",
@@ -1830,7 +1830,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     ],
   )
   let reg_c = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(reg_c, schema_c)
+  @computations.register_builtin_computations(reg_c)
   let ctrl_c = @runtime.Controller::new(schema_c, driver, registry=reg_c)
   ctrl_c.register_action("createFiOrg", async fn(wctx, ictx) {
     let _ = wctx.create_fact(
@@ -2053,7 +2053,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     ],
   )
   let reg = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(reg, schema)
+  @computations.register_builtin_computations(reg)
   reg.register_handle(
     @kernel.Cap::mint(),
     @computations.CountHandle::new(

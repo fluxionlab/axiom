@@ -463,10 +463,7 @@ async fn nmd_transform_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   let fold = async fn(label : String, mode : String) {
@@ -563,10 +560,7 @@ async fn nmd_keyed_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   // The clock moves on while the handlers run.
   ctrl.register_action("NmdWriteSources", async fn(wctx, _ictx) {
@@ -882,10 +876,7 @@ async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_hook(NmdPhase1Hook::{ fired: Ref(false), })
   ctrl.register_action("NmdWritePlain", async fn(wctx, _ictx) {
@@ -999,10 +990,7 @@ async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
@@ -1115,7 +1103,7 @@ async fn nmd_host_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let _ = ctrl
@@ -1220,10 +1208,7 @@ async fn nmd_relation_transform_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   let doc_id = ctrl
@@ -1311,7 +1296,7 @@ async fn nmd_event_row_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   let _ = nmd_dispatch(ctrl, "NmdPing", Map([("label", nmd_text("one"))]))
@@ -1432,7 +1417,7 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.setup()
   // `initial_state_rules` read the clock value of the row being inserted.

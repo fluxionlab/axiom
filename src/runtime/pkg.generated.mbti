@@ -24,6 +24,8 @@ pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @st
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 
+pub async fn delete_row_if_patched_so_in_tx(@kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
 pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
@@ -290,8 +292,7 @@ pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> 
 pub struct ComputationRegistry {
   // private fields
 }
-pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
-pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding, schema~ : @core.Schema) -> &ComputationHandle raise RuntimeError
 pub fn ComputationRegistry::has_factory(Self, @core.ComputationSpec) -> Bool
 pub fn ComputationRegistry::new() -> Self
 pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
@@ -300,6 +301,7 @@ pub fn ComputationRegistry::register_custom_factory(Self, String, (String, Compu
 pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
 pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+pub fn ComputationRegistry::register_schema_factory(Self, ArrayView[String], (@core.Schema) -> (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
 pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 
@@ -440,6 +442,7 @@ pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
 pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn Controller::register_computation_schema_factory(Self, ArrayView[String], (@core.Schema) -> (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
 pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
@@ -871,6 +874,8 @@ pub impl RecordReader for TransactionalAuditContext
 pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
 
 pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+
+pub type SchemaComputationFactory = (@core.Schema) -> (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
 
 // Traits
 pub(open) trait AsyncTaskLifecycleHook {

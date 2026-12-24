@@ -58,7 +58,7 @@ fn atm_controller(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let engine = @axiom.AsyncComputationEngine::new()
   for c in asynchronous {

@@ -150,7 +150,6 @@ fn arn_controller(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

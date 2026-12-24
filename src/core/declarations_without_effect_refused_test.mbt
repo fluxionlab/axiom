@@ -98,7 +98,9 @@ fn DweCases::refused(
 ) -> Unit {
   let answer = dwe_answer(m)
   if answer == "compiles" || names.iter().any(n => !answer.contains(n)) {
-    self.wrong.push("\{label}: wanted a refusal with \{names}, got: \{answer}")
+    self.wrong.push(
+      "\{label}: wanted a refusal with \{names.join(", ")}, got: \{answer}",
+    )
   }
 }
 
@@ -656,7 +658,7 @@ test "the event entity of an interaction can take the event" {
     kind, wrong in [
       @core.Property::int("interaction_name"),
       @core.Property::int("user_id", nullable=true),
-      @core.Property::string("user_id"),
+      @core.Property::string("user_id", nullable=false),
       @core.Property::int("payload_json"),
       @core.Property::bytes("payload_json"),
       @core.Property::string("created_at"),
@@ -686,7 +688,7 @@ test "the event entity of an interaction can take the event" {
   )
   cases.refused(
     "a column nobody fills",
-    dwe_event([..all, @core.Property::string("title")]),
+    dwe_event([..all, @core.Property::string("title", nullable=false)]),
     ["TheAction", "'E'", "'title'"],
   )
   cases.refused(
@@ -704,10 +706,12 @@ test "the event entity of an interaction can take the event" {
         @core.Property::string("title", nullable=true),
         @core.Property::int(
           "weight",
+          nullable=false,
           default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
         ),
         @core.Property::timestamp(
           "seen_at",
+          nullable=false,
           default_value=Some(@core.DefaultValueSpec::NowMs),
         ),
       ],
@@ -715,7 +719,7 @@ test "the event entity of an interaction can take the event" {
   )
   cases.compiles(
     "the state of a machine",
-    dwe_event([..all, @core.Property::string("status")], bindings=[
+    dwe_event([..all, @core.Property::string("status", nullable=false)], bindings=[
       dwe_binding(
         Property(record="E", property="status"),
         RecordStateMachine(dwe_machine()),
@@ -800,7 +804,7 @@ test "the event entity of an event source can take the event" {
       @core.Property::int("interaction_name", nullable=true),
       @core.Property::int("event_source_name", nullable=true),
       @core.Property::int("user_id", nullable=true),
-      @core.Property::string("user_id"),
+      @core.Property::string("user_id", nullable=false),
       @core.Property::int("payload_json", nullable=true),
       @core.Property::string("created_at", nullable=true),
     ] {
@@ -818,7 +822,7 @@ test "the event entity of an event source can take the event" {
           "S",
           properties=[
             @core.Property::string("event_source_name"),
-            @core.Property::string("needed"),
+            @core.Property::string("needed", nullable=false),
             ..dwe_event_columns(),
           ],
         ),
@@ -931,14 +935,6 @@ test "a computation has a target it can write" {
     )
     cases.compiles("\{spec.0} on a dictionary", on(Global("d"), spec.1))
   }
-  let lookup = @core.ComputationSpec::Lookup(
-    @core.LookupSpec::new(pointer_property="x", target_entity="B", projections=[
-      @core.LookupProjectionField::new(host_property="n", target_property="n"),
-    ]),
-  )
-  cases.refused("Lookup on an entity", on(Entity("A"), lookup), [
-    "the_binding", "Lookup", "A",
-  ])
   let dictionary = @core.ComputationSpec::RealDictionary(
     @core.DictionaryComputationSpec::new(
       dictionary_name="d",

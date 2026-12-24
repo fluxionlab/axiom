@@ -95,10 +95,7 @@ async test "definitions are kept apart by their targets, whatever they are calle
     let ctrl = @runtime.Controller::new(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
+      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     )
     // Two definitions called `job_b`, one of them on another computation than
     // the one with that id, and one called like the computation of `Adn.c`.

@@ -1706,6 +1706,22 @@ pub fn computation_spec_kind_key(spec : @core.ComputationSpec) -> String {
 }
 
 ///|
+/// Makes, from the schema computations are resolved for, the builder of their handles.
+pub type SchemaComputationFactory = (@core.Schema) -> ComputationBindingBuilder
+
+///|
+/// The builders the schema factories of a registry make for one schema, each made once.
+priv struct BoundFactories {
+  schema : @core.Schema
+  builders : Map[Int32, ComputationBindingBuilder]
+}
+
+///|
+fn BoundFactories::to(schema : @core.Schema) -> BoundFactories {
+  { schema, builders: Map([]), }
+}
+
+///|
 /// Pluggable per-controller registry mapping declarative `@core.ComputationSpec`
 /// and `@core.ComputationBinding` operators to concrete `&ComputationHandle` factories
 /// plus directly registered handles.
@@ -1714,6 +1730,9 @@ pub struct ComputationRegistry {
   priv custom_factories : Map[String, ComputationBuilder]
   priv binding_factories : Map[String, ComputationBindingBuilder]
   priv custom_binding_factories : Map[String, ComputationBindingBuilder]
+  // By operator kind, the place in `schema_factories` of the one that serves it.
+  priv schema_factory_of : Map[String, Int32]
+  priv schema_factories : Array[SchemaComputationFactory]
   priv handles : Array[&ComputationHandle]
   // Parallel to `handles`: true for a handle offered through
   // `register_declared_handle`, which is checked against the schema and pinned
@@ -1728,6 +1747,8 @@ pub fn ComputationRegistry::new() -> ComputationRegistry {
     custom_factories: Map([]),
     binding_factories: Map([]),
     custom_binding_factories: Map([]),
+    schema_factory_of: Map([]),
+    schema_factories: [],
     handles: [],
     needs_declaration: [],
   }
@@ -1753,7 +1774,48 @@ pub fn ComputationRegistry::register_binding_factory(
   kind_key : String,
   factory : ComputationBindingBuilder,
 ) -> Unit {
+  self.schema_factory_of.remove(kind_key)
   self.binding_factories.set(kind_key, factory)
+}
+
+///|
+/// Registers one factory for the operator kinds, in place of what they had. It is given the
+/// schema of the controller the computations are resolved for, so what it builds goes by the
+/// tables and types of that schema and of no other.
+pub fn ComputationRegistry::register_schema_factory(
+  self : ComputationRegistry,
+  kind_keys : ArrayView[String],
+  factory : SchemaComputationFactory,
+) -> Unit {
+  let at = self.schema_factories.length()
+  self.schema_factories.push(factory)
+  for key in kind_keys {
+    self.binding_factories.remove(key)
+    self.factories.remove(key)
+    self.schema_factory_of.set(key, at)
+  }
+}
+
+///|
+/// The builder for an operator kind: what was registered last of a binding-aware factory and a
+/// schema factory.
+fn ComputationRegistry::binding_builder(
+  self : ComputationRegistry,
+  kind_key : String,
+  bound : BoundFactories,
+) -> ComputationBindingBuilder? {
+  match self.schema_factory_of.get(kind_key) {
+    None => self.binding_factories.get(kind_key)
+    Some(at) =>
+      match bound.builders.get(at) {
+        Some(builder) => Some(builder)
+        None => {
+          let builder = self.schema_factories[at](bound.schema)
+          bound.builders.set(at, builder)
+          Some(builder)
+        }
+      }
+  }
 }
 
 ///|
@@ -1832,54 +1894,14 @@ pub fn ComputationRegistry::has_factory(
     @core.ComputationSpec::Custom(cc) =>
       self.custom_binding_factories.contains(cc.name) ||
       self.custom_factories.contains(cc.name) ||
+      self.schema_factory_of.contains("Custom") ||
       self.binding_factories.contains("Custom") ||
       self.factories.contains("Custom")
     _ => {
       let key = computation_spec_kind_key(spec)
-      self.binding_factories.contains(key) || self.factories.contains(key)
-    }
-  }
-}
-
-///|
-/// Builds a `&ComputationHandle` for `spec` via the registered legacy factory,
-/// or raises `RuntimeError::Unsupported` if no factory is registered.
-pub fn ComputationRegistry::build_handle(
-  self : ComputationRegistry,
-  id : String,
-  target : ComputationTarget,
-  spec : @core.ComputationSpec,
-) -> &ComputationHandle raise RuntimeError {
-  match spec {
-    @core.ComputationSpec::Custom(cc) =>
-      match self.custom_factories.get(cc.name) {
-        Some(factory) => factory(id, target, spec)
-        None =>
-          match self.factories.get("Custom") {
-            Some(factory) => factory(id, target, spec)
-            None =>
-              raise RuntimeError::Unsupported(
-                "no custom computation factory registered for '" +
-                cc.name +
-                "' (id=" +
-                id +
-                ")",
-              )
-          }
-      }
-    _ => {
-      let kind_key = computation_spec_kind_key(spec)
-      match self.factories.get(kind_key) {
-        Some(factory) => factory(id, target, spec)
-        None =>
-          raise RuntimeError::Unsupported(
-            "no computation factory registered for operator '" +
-            kind_key +
-            "' (id=" +
-            id +
-            ")",
-          )
-      }
+      self.schema_factory_of.contains(key) ||
+      self.binding_factories.contains(key) ||
+      self.factories.contains(key)
     }
   }
 }
@@ -1887,84 +1909,50 @@ pub fn ComputationRegistry::build_handle(
 ///|
 /// Builds a `&ComputationHandle` for a normalized `@core.ComputationBinding`,
 /// preferring binding-aware factories (`register_binding_factory` / `register_custom_binding_factory`)
-/// over legacy `register_factory` / `register_custom_factory`.
+/// over legacy `register_factory` / `register_custom_factory`. `schema` is the one the binding
+/// is declared in; a `register_schema_factory` factory builds by it.
 ///
 /// The factory is application code, and the target its handle reports is the
 /// owner of every write the handle performs through its context. The declared
 /// target is fixed before the factory runs; the handle's reported target is then
-/// read once and must be `target` itself or, for a `RecordStateMachine`, a set of
-/// properties on the same record drawn from `target` and the spec's owned and
-/// version properties. Otherwise this raises `RuntimeError::Unsupported`. The
-/// returned handle keeps the declared target or, for a state machine that reports
-/// other columns than the declared ones, the checked set of columns. Its `id()` is
-/// `id`, whatever id the factory's handle has: the id names the state and the
+/// read once and must be `target`, its columns in any order. Otherwise this raises
+/// `RuntimeError::Unsupported`. The returned handle keeps the declared target. Its
+/// `id()` is `id`, whatever id the factory's handle has: the id names the state and the
 /// timers the computation may touch.
 pub fn ComputationRegistry::build_handle_from_binding(
   self : ComputationRegistry,
   id : String,
   target : ComputationTarget,
   binding : @core.ComputationBinding,
+  schema~ : @core.Schema,
 ) -> &ComputationHandle raise RuntimeError {
-  let declared = target
-  let state_machine_owned : Array[String]? = match binding.spec {
-    @core.ComputationSpec::RecordStateMachine(rsm) =>
-      Some(rsm.all_owned_properties().copy())
-    _ => None
-  }
-  let handle = self.build_handle_from_binding_unchecked(id, target, binding)
+  self.build_bound_handle(id, target, binding, BoundFactories::to(schema))
+}
+
+///|
+fn ComputationRegistry::build_bound_handle(
+  self : ComputationRegistry,
+  id : String,
+  target : ComputationTarget,
+  binding : @core.ComputationBinding,
+  bound : BoundFactories,
+) -> &ComputationHandle raise RuntimeError {
+  let handle = self.build_handle_from_binding_unchecked(
+    id, target, binding, bound,
+  )
   let reported = handle.target()
-  let pinned = if reported.source_key() == declared.source_key() {
-    Some(declared)
-  } else {
-    state_machine_target(reported, declared, state_machine_owned)
-  }
-  guard pinned is Some(pinned) else {
+  guard reported.source_key() == target.source_key() else {
     raise RuntimeError::Unsupported(
       "computation handle for binding '" +
       id +
       "' reports target '" +
       reported.source_key() +
       "' but the schema declares '" +
-      declared.source_key() +
+      target.source_key() +
       "'",
     )
   }
-  PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
-}
-
-///|
-/// The target of a state machine whose handle reports other columns than its
-/// binding declares: the reported columns, each once, if they are on the bound
-/// record and each is a bound property or one the state machine's spec declares
-/// as owned (its state, `owned_properties` and `version_property`). `None` if
-/// not, or if the binding is not of a state machine.
-fn state_machine_target(
-  reported : ComputationTarget,
-  declared : ComputationTarget,
-  state_machine_owned : Array[String]?,
-) -> ComputationTarget? {
-  guard state_machine_owned is Some(owned) &&
-    reported is ComputationTarget::Properties(record~, properties~) else {
-    return None
-  }
-  let (declared_record, declared_properties) = match declared {
-    ComputationTarget::Property(entity~, property~) => (entity, [property])
-    ComputationTarget::Properties(record~, properties~) =>
-      (record, [..properties])
-    _ => return None
-  }
-  let columns = @core.canonical_target_properties(properties)
-  if record == declared_record &&
-    columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
-    Some(
-      ComputationTarget::Properties(
-        record~,
-        properties=ReadOnlyArray::from_array(columns),
-      ),
-    )
-  } else {
-    None
-  }
+  PinnedHandle::{ inner: handle, pinned: target, pinned_id: id, }
 }
 
 ///|
@@ -2092,6 +2080,7 @@ fn ComputationRegistry::build_handle_from_binding_unchecked(
   id : String,
   target : ComputationTarget,
   binding : @core.ComputationBinding,
+  bound : BoundFactories,
 ) -> &ComputationHandle raise RuntimeError {
   match binding.spec {
     @core.ComputationSpec::Custom(cc) =>
@@ -2101,7 +2090,7 @@ fn ComputationRegistry::build_handle_from_binding_unchecked(
           match self.custom_factories.get(cc.name) {
             Some(factory) => factory(id, target, binding.spec)
             None =>
-              match self.binding_factories.get("Custom") {
+              match self.binding_builder("Custom", bound) {
                 Some(factory) => factory(id, target, binding)
                 None =>
                   match self.factories.get("Custom") {
@@ -2120,7 +2109,7 @@ fn ComputationRegistry::build_handle_from_binding_unchecked(
       }
     _ => {
       let kind_key = computation_spec_kind_key(binding.spec)
-      match self.binding_factories.get(kind_key) {
+      match self.binding_builder(kind_key, bound) {
         Some(factory) => factory(id, target, binding)
         None =>
           match self.factories.get(kind_key) {
@@ -2214,6 +2203,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
     covered_targets.set(key, true)
   }
 
+  let bound = BoundFactories::to(schema)
   let try_add_binding = fn(
     id : String,
     target : ComputationTarget,
@@ -2224,11 +2214,11 @@ pub fn ComputationRegistry::resolve_schema_handles(
       return
     }
     if self.has_factory(binding.spec) {
-      let handle = self.build_handle_from_binding(id, target, binding)
+      let handle = self.build_bound_handle(id, target, binding, bound)
       out.push(handle)
       covered_targets.set(tkey, true)
     } else if strict {
-      let _ = self.build_handle_from_binding(id, target, binding)
+      let _ = self.build_bound_handle(id, target, binding, bound)
     }
   }
 

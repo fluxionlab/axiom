@@ -71,7 +71,7 @@ async fn iskm_controller(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
   if install {
@@ -637,10 +637,7 @@ fn iskm_means_controller(
   @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
 }
@@ -874,10 +871,7 @@ fn iskm_changing_controller(
   @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
 }

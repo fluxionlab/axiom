@@ -132,7 +132,7 @@ async fn cwe_input_run(
     event_based=kind == @runtime.ComputationKind::EventBased,
   )
   let called : Array[String] = []
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   registry.register_custom_factory("item_derived", fn(id, target, _spec) {
     let handle : &@runtime.ComputationHandle = CweInputHandle::{
       handle_id: id,

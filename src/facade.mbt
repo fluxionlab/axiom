@@ -654,7 +654,7 @@ pub fn new_managed_controller(
   telemetry_sink~ : &TelemetrySink? = None,
   blob_store~ : &ExternalBlobStore? = None,
 ) -> ManagedRuntime {
-  let registry = builtin_computation_registry(schema, tracer~, callbacks~)
+  let registry = builtin_computation_registry(tracer~, callbacks~)
   let controller = Controller::new(
     schema,
     driver,

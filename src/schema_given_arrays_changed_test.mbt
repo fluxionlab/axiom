@@ -174,7 +174,7 @@ async fn sga_seen(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)

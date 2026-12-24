@@ -11,18 +11,21 @@ async fn run_transfer_cas_guard_matrix(
   let order = @core.Entity::new("GuardMatrixOrder", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 5.0),
+    @core.Property::int("renew_at", nullable=true),
     @core.Property::string("note", nullable=true),
   ])
   let implicit_order = @core.Entity::new("GuardImplicitOrder", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 9.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let ignore_order = @core.Entity::new("GuardIgnoreOrder", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 3.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
 
   let mk_act = fn(name : String) -> @core.Interaction {
@@ -200,6 +203,11 @@ async fn run_transfer_cas_guard_matrix(
       "guard_matrix_mod",
       entities=[order, implicit_order, ignore_order],
       interactions=acts,
+      scheduled_triggers=[
+        rsm_fence_timer("GuardMatrixOrder"),
+        rsm_fence_timer("GuardImplicitOrder"),
+        rsm_fence_timer("GuardIgnoreOrder"),
+      ],
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("rsm_primary"),
@@ -274,10 +282,7 @@ async fn run_transfer_cas_guard_matrix(
   // 1. Primary order with RequirePath overriding parent paths
   let o1 = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "GuardMatrixOrder",
-      Map([("fence", @driver.SqlValue::Int(5L))]),
-    )
+    .create_fact("GuardMatrixOrder", Map([]))
     .id()
     .unwrap()
 
@@ -409,10 +414,7 @@ async fn run_transfer_cas_guard_matrix(
   // - RequirePath edge enforces strict fail-closed extraction despite parent None
   let oi = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "GuardImplicitOrder",
-      Map([("fence", @driver.SqlValue::Int(9L))]),
-    )
+    .create_fact("GuardImplicitOrder", Map([]))
     .id()
     .unwrap()
   let _ = ctrl.dispatch(
@@ -468,10 +470,7 @@ async fn run_transfer_cas_guard_matrix(
   // 6. IgnoreStale policy with RequirePath safely skips without raising
   let og = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "GuardIgnoreOrder",
-      Map([("fence", @driver.SqlValue::Int(3L))]),
-    )
+    .create_fact("GuardIgnoreOrder", Map([]))
     .id()
     .unwrap()
   let _ = ctrl.dispatch(
@@ -498,12 +497,14 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   let amb_ver = @core.Entity::new("AmbVerJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 1.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let amb_fence = @core.Entity::new("AmbFenceJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 1.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let amb_same_str = @core.Entity::new("AmbSameStrJob", properties=[
     @core.Property::string("status", nullable=true),
@@ -512,12 +513,14 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   let amb_ok = @core.Entity::new("AmbConsistentJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 1.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let prec_job = @core.Entity::new("PrecGuardJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 10.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let rel_src = @core.Entity::new("GuardRelSrc", properties=[
     @core.Property::string("name"),
@@ -535,7 +538,8 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
     properties=[
       @core.Property::string("status", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 4.0),
+      @core.Property::string("lease", nullable=true),
     ],
   )
 
@@ -746,8 +750,15 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
         amb_ver, amb_fence, amb_same_str, amb_ok, prec_job, rel_src, rel_dst,
       ],
       relations=[rel_edge],
-      interactions=acts,
+      interactions=[..acts, rsm_custom_action("renew_edge")],
+      scheduled_triggers=[
+        rsm_fence_timer("AmbVerJob"),
+        rsm_fence_timer("AmbFenceJob"),
+        rsm_fence_timer("AmbConsistentJob"),
+        rsm_fence_timer("PrecGuardJob"),
+      ],
       computation_bindings=[
+        rsm_fence_lease("GuardRelEdge", "renew_edge"),
         @core.ComputationBinding::new(
           id=Some("b_amb_ver"),
           target=@core.BindingTarget::Properties(
@@ -876,7 +887,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   // Multi-edge ambiguity rejection
   let id_av = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("AmbVerJob", Map([("fence", @driver.SqlValue::Int(1L))]))
+    .create_fact("AmbVerJob", Map([]))
     .id()
     .unwrap()
   expect_comp_failed(
@@ -890,7 +901,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
 
   let id_af = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("AmbFenceJob", Map([("fence", @driver.SqlValue::Int(1L))]))
+    .create_fact("AmbFenceJob", Map([]))
     .id()
     .unwrap()
   expect_comp_failed(
@@ -920,10 +931,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   // Control: identical guards on duplicate edges succeed
   let id_ok = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "AmbConsistentJob",
-      Map([("fence", @driver.SqlValue::Int(1L))]),
-    )
+    .create_fact("AmbConsistentJob", Map([]))
     .id()
     .unwrap()
   let _ = ctrl.dispatch(
@@ -947,7 +955,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   // Conflict precedence: State -> Version -> Fence
   let id_p = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("PrecGuardJob", Map([("fence", @driver.SqlValue::Int(10L))]))
+    .create_fact("PrecGuardJob", Map([]))
     .id()
     .unwrap()
 
@@ -1014,12 +1022,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
     .unwrap()
   let rel_id = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_relation(
-      "GuardRelEdge",
-      s_id,
-      d_id,
-      properties=Map([("fence", @driver.SqlValue::Int(4L))]),
-    )
+    .create_relation("GuardRelEdge", s_id, d_id)
     .id()
     .unwrap()
   expect_conflict(

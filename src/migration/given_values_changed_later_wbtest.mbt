@@ -183,11 +183,7 @@ fn gcl_controller(
   ]
   if later {
     columns.push(
-      @core.Property::string(
-        "tag",
-        nullable=true,
-        default_value=Some(NamedGenerator("tag")),
-      ),
+      @core.Property::string("tag", nullable=true).backfilled_by("tag"),
     )
   }
   let schema = @core.Schema::compile([
@@ -274,10 +270,7 @@ fn gcl_controller(
   @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
 }

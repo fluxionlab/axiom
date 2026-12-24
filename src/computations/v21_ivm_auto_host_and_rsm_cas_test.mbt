@@ -1151,17 +1151,20 @@ async fn run_v21_rsm_cas_guard_case(
   let job_fail = @core.Entity::new("CasFailJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 7.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let job_ignore = @core.Entity::new("CasIgnoreJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 7.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
   let job_implicit = @core.Entity::new("CasImplicitJob", properties=[
     @core.Property::string("status", nullable=true),
     @core.Property::int("version", nullable=true),
-    @core.Property::int("fence", nullable=true),
+    rsm_fence("fence", 7.0),
+    @core.Property::int("renew_at", nullable=true),
   ])
 
   let act_fail = @core.Interaction::public(
@@ -1247,6 +1250,11 @@ async fn run_v21_rsm_cas_guard_case(
       "cas_guard_matrix_mod",
       entities=[job_fail, job_ignore, job_implicit],
       interactions=[act_fail, act_ignore, act_implicit],
+      scheduled_triggers=[
+        rsm_fence_timer("CasFailJob"),
+        rsm_fence_timer("CasIgnoreJob"),
+        rsm_fence_timer("CasImplicitJob"),
+      ],
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("cas_fail_rsm"),
@@ -1281,17 +1289,17 @@ async fn run_v21_rsm_cas_guard_case(
 
   let jf_id = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("CasFailJob", Map([("fence", @driver.SqlValue::Int(7L))]))
+    .create_fact("CasFailJob", Map([]))
     .id()
     .unwrap()
   let ji_id = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("CasIgnoreJob", Map([("fence", @driver.SqlValue::Int(7L))]))
+    .create_fact("CasIgnoreJob", Map([]))
     .id()
     .unwrap()
   let jimp_id = ctrl
     .test_writer(@test_support.TestCap::mint())
-    .create_fact("CasImplicitJob", Map([("fence", @driver.SqlValue::Int(7L))]))
+    .create_fact("CasImplicitJob", Map([]))
     .id()
     .unwrap()
 

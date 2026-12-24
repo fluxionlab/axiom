@@ -80,10 +80,7 @@ fn rwa_controller(
   @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
 }
@@ -363,7 +360,7 @@ fn rwa_jobs_controller(
     @driver.SqlValue::Bool(true)
   })
   let registry = if handles {
-    @computations.builtin_computation_registry(schema, callbacks=Some(cbs))
+    @computations.builtin_computation_registry(callbacks=Some(cbs))
   } else {
     @runtime.ComputationRegistry::new()
   }
@@ -392,8 +389,32 @@ fn rwa_jobs_controller(
 }
 
 ///|
-/// Three jobs, two of them `stuck`; the migration maps `stuck` to `over`, whose
-/// value, if it has one, is what `gone` gives.
+/// Three jobs, two of them `stuck`.
+async fn rwa_make_jobs(
+  c1 : @runtime.Controller,
+  driver : &@driver.DatabaseDriver,
+  column : String,
+) -> Unit raise Error {
+  for job in [("j1", "open"), ("j2", "stuck"), ("j3", "stuck")] {
+    let _ = c1
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        driver,
+        "Job",
+        Map([
+          ("id", @driver.SqlValue::Text(job.0)),
+          ("name", Text(job.0)),
+          (column, Text(job.1)),
+          ("version", Int(0L)),
+        ]),
+        [],
+      )
+  }
+}
+
+///|
+/// The jobs of `rwa_make_jobs`; the migration maps `stuck` to `over`, whose value, if it has one, is what `gone` gives.
 async fn rwa_remap_jobs(
   driver : &@driver.DatabaseDriver,
   batch_size : Int32?,
@@ -413,22 +434,7 @@ async fn rwa_remap_jobs(
     true,
   )
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
-  for job in [("j1", "open"), ("j2", "stuck"), ("j3", "stuck")] {
-    let _ = c1
-      .storage(@kernel.Cap::mint())
-      .create(
-        @kernel.Cap::mint(),
-        driver,
-        "Job",
-        Map([
-          ("id", @driver.SqlValue::Text(job.0)),
-          ("name", Text(job.0)),
-          (column, Text(job.1)),
-          ("version", Int(0L)),
-        ]),
-        [],
-      )
-  }
+  rwa_make_jobs(c1, driver, column)
   let before = rwa_rows(driver, "Job")
   let c2 = rwa_jobs_controller(
     driver,
@@ -466,67 +472,151 @@ async fn rwa_remap_jobs(
 }
 
 ///|
+/// No schema declares a machine without its state column in its target, so the
+/// mapping is given such an owner here.
 async test "mapping the states of a machine writes no column its target does not have" {
   let wrong = []
-  for handles in [true, false] {
-    for batch_size in rwa_batch_sizes {
-      for
-        case in (
-          [
-            ("deletes the jobs", "_isDeleted_", Some("gone"), StateOnly),
-            ("writes the state", "phase", None, StateOnly),
-            ("writes the state before a rebuild", "phase", None, Changed),
-          ] : Array[(String, String, String?, ComputationDecisionKind)]) {
-        let (what, column, value, decision) = case
-        iskm_on_both("rwa_jobs", async fn(driver) {
-          rwa_expect_refused(
-            wrong,
-            "\{what}, handles \{handles}",
-            rwa_remap_jobs(
-              driver,
-              batch_size,
-              column,
-              ["version"],
-              value?,
-              handles~,
-              decision~,
-            ),
-            "m",
-            "Job",
-            column,
-          )
-        })
+  for column in ["phase", "_isDeleted_"] {
+    for later in [false, true] {
+      let refused = try {
+        ignore(rwa_jobs_schema(later, column, ["version"]))
+        false
+      } catch {
+        InvalidComputation(detail~, ..) =>
+          detail.contains("'m'") &&
+          detail.contains("state_property '\{column}' is not in its target")
+        _ => false
       }
+      assert_true(refused, msg="\{column}, later \{later}")
+    }
+  }
+  for batch_size in ([500, 1] : Array[Int32]) {
+    for
+      case in (
+        [
+          ("deletes the jobs", "_isDeleted_", Some("gone"), true),
+          ("writes the state", "phase", None, true),
+          ("writes the state before a rebuild", "phase", None, false),
+        ] : Array[(String, String, String?, Bool)]) {
+      let (what, column, value, align_output) = case
+      iskm_on_both("rwa_jobs", async fn(driver) {
+        let target = [column, "version"]
+        let c1 = rwa_jobs_controller(
+          driver,
+          rwa_jobs_schema(false, column, target),
+          true,
+        )
+        ignore(
+          MigrationEngine::new().setup(
+            c1,
+            options=SetupMigrationOptions::install(),
+          ),
+        )
+        rwa_make_jobs(c1, driver, column)
+        let schema = rwa_jobs_schema(true, column, target, value?)
+        let c2 = rwa_jobs_controller(driver, schema, true)
+        guard schema.computation_bindings
+          .iter()
+          .find_first(b => b.computation_id() == "m")
+          is Some({ spec: RecordStateMachine(spec), .. } as declared) else {
+          fail("no machine")
+        }
+        let owned_by = @runtime.ComputationOwner::of_binding(declared)
+        let map = async fn(owner : @runtime.ComputationOwner) {
+          try {
+            @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+              let mapped = apply_rsm_state_graph_mapping_in_tx(
+                c2,
+                tx,
+                owner,
+                spec,
+                Map([("stuck", Some("over"))]),
+                MigrationHandlers::new(
+                  state_values=Map([("gone", fn(_prev, _next) { Bool(true) })]),
+                ),
+                [],
+                align_output~,
+                batch_size~,
+              )
+              assert_eq(mapped, 2)
+            })
+            None
+          } catch {
+            err => Some(err)
+          }
+        }
+        let before = rwa_rows(driver, "Job")
+        let outcome : MigrationError? = match
+          map({
+            ..owned_by,
+            target: Properties(record="Job", properties=["version"]),
+          }) {
+          None => None
+          Some(MigrationError::Runtime(err)) => Some(Runtime(err))
+          Some(err) => fail(@debug.to_string(err))
+        }
+        rwa_expect_refused(
+          wrong,
+          what,
+          (outcome, rwa_rows(driver, "Job") == before),
+          "m",
+          "Job",
+          column,
+        )
+        // The same mapping for the machine as it is declared.
+        guard map(owned_by) is None else { fail("\{what}: refused its owner") }
+        assert_true(rwa_rows(driver, "Job") != before)
+      })
     }
   }
   assert_eq(wrong, [])
 }
 
 ///|
-async test "the columns a machine's handle reports are not those its mapping may write" {
-  let wrong = []
+async test "a machine whose handle reports other columns than its target is not migrated" {
   for batch_size in rwa_batch_sizes {
     for decision in ([StateOnly, Changed] : Array[ComputationDecisionKind]) {
-      iskm_on_both("rwa_jobs_reported", async fn(driver) {
-        rwa_expect_refused(
-          wrong,
-          @debug.to_string(decision),
-          rwa_remap_jobs(
+      for
+        reported in [
+          ["version"],
+          ["phase"],
+          ["name", "phase", "version"],
+          ["_isDeleted_", "phase", "version"],
+        ] {
+        iskm_on_both("rwa_jobs_reported", async fn(driver) {
+          let (outcome, unchanged) = rwa_remap_jobs(
             driver,
             batch_size,
             "phase",
-            ["version"],
-            reported=["phase", "version"],
+            ["phase", "version"],
+            reported~,
             decision~,
-          ),
-          "m",
-          "Job",
+          )
+          guard outcome is Some(Runtime(Unsupported(message))) &&
+            message.contains("binding 'm' reports target") &&
+            unchanged else {
+            fail(
+              "\{reported.join("+")}, \{@debug.to_string(decision)}: unchanged \{unchanged}, \{@debug.to_string(outcome)}",
+            )
+          }
+        })
+      }
+      // The order of the columns says nothing.
+      iskm_on_both("rwa_jobs_reordered", async fn(driver) {
+        let (outcome, unchanged) = rwa_remap_jobs(
+          driver,
+          batch_size,
           "phase",
+          ["phase", "version"],
+          reported=["version", "phase"],
+          decision~,
         )
+        guard outcome is None && !unchanged else {
+          fail(@debug.to_string(outcome))
+        }
       })
     }
   }
-  assert_eq(wrong, [])
 }
 
 ///|

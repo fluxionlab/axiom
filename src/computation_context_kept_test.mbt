@@ -924,7 +924,6 @@ fn cck_controller(
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(cck_callbacks(notes)),
     ),
   )
@@ -1589,11 +1588,10 @@ async fn cck_hands_on(
     binding,
   ) => {
     let registry = @computations.builtin_computation_registry(
-      schema,
       callbacks=Some(cck_callbacks(notes)),
     )
     CckHandsOn::{
-      inner: registry.build_handle_from_binding(id, target, binding),
+      inner: registry.build_handle_from_binding(id, target, binding, schema~),
       group,
       there,
       got,

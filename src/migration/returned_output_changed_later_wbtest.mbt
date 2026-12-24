@@ -376,10 +376,8 @@ async fn mcl_row_run(
   let controller = fn(version : String) -> @runtime.Controller raise Error {
     let name = @core.Property::string("name")
     let schema = if generated {
-      let tag = @core.Property::string(
+      let tag = @core.Property::string("tag", nullable=true).backfilled_by(
         "tag",
-        nullable=true,
-        default_value=Some(@core.DefaultValueSpec::NamedGenerator("tag")),
       )
       @core.Schema::compile([
         @core.SchemaModule::new("mcl", entities=[
@@ -430,10 +428,7 @@ async fn mcl_row_run(
     @runtime.Controller::new(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
+      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
       clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
     )
   }

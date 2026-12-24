@@ -29,7 +29,12 @@ fn aao_schema() -> @core.Schema raise Error {
   let machine = fn(record : String, owned_properties : Array[String]) {
     @core.ComputationBinding::new(
       id=Some(record + "_phase"),
-      target=Property(record~, property="phase"),
+      target=Properties(
+        record~,
+        properties=ReadOnlyArray::from_array(
+          ["phase", "ver", ..owned_properties],
+        ),
+      ),
       spec=RecordStateMachine(
         @core.RecordStateMachineSpec::new(
           state_property="phase",
@@ -235,7 +240,6 @@ async fn aao_controller(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(rcl_callbacks()),
     ),
   )

@@ -315,10 +315,7 @@ fn build_c1_a1_count_schema() -> @core.Schema raise Error {
 async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_c1_a1_count_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(tracer),
-  )
+  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
   let ctrl = @runtime.Controller::new(schema, driver, registry~)
   ctrl.setup()
 
@@ -804,7 +801,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let oracle_ctrl = @runtime.Controller::new(
     oracle_schema,
     oracle_db,
-    registry=@computations.builtin_computation_registry(oracle_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   oracle_ctrl.setup()
   assert_eq(
@@ -1700,7 +1697,7 @@ async fn verify_q04_c1_a2_summation_suite(
   let tmp_ctrl = @runtime.Controller::new(
     missing_cb_schema,
     tmp_db,
-    registry=@computations.builtin_computation_registry(missing_cb_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let mut missing_cb_failed = false
   tmp_ctrl.setup() catch {
@@ -1864,7 +1861,6 @@ async fn verify_q04_c1_a3_average_suite(
     }
   })
   let reg = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
@@ -2732,7 +2728,6 @@ async fn verify_join_table_filter_regression(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       tracer=Some(tracer),
       callbacks=Some(cbs),
     ),
@@ -3354,7 +3349,6 @@ async fn verify_join_table_filter_regression(
     oracle_schema,
     oracle_db,
     registry=@computations.builtin_computation_registry(
-      oracle_schema,
       callbacks=Some(make_join_table_regression_callbacks()),
     ),
   )
@@ -3470,10 +3464,7 @@ async fn verify_int_target_fractional_sum_regression(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      tracer=Some(tracer),
-    ),
+    registry=@computations.builtin_computation_registry(tracer=Some(tracer)),
   )
   ctrl.register_action("AddParcelMaybeAbort", async fn(wctx, ictx) {
     let bid = match ictx.payload.get("box_id") {
@@ -3761,7 +3752,7 @@ async fn verify_int_target_fractional_sum_regression(
   let oracle_ctrl = @runtime.Controller::new(
     oracle_schema,
     oracle_db,
-    registry=@computations.builtin_computation_registry(oracle_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   oracle_ctrl.setup()
   assert_eq(
@@ -4093,10 +4084,7 @@ async fn verify_d_c2_01_colliding_view_fields(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      tracer=Some(tracer),
-    ),
+    registry=@computations.builtin_computation_registry(tracer=Some(tracer)),
   )
   ctrl.setup()
 
@@ -4482,7 +4470,7 @@ async fn verify_d_c2_01_colliding_view_fields(
   let oracle_ctrl = @runtime.Controller::new(
     oracle_schema,
     oracle_db,
-    registry=@computations.builtin_computation_registry(oracle_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   oracle_ctrl.setup()
   let oc_fin = oracle_ctrl

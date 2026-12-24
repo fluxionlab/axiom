@@ -217,10 +217,7 @@ async test "readme: open schema modules, decimal check constraint, and relationa
   let ctrl = @axiom.Controller::new(
     schema,
     db,
-    registry=@axiom.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
+    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
   )
   ctrl.register_condition("pos_size", fn(cctx) {
     match cctx.interaction_ctx.payload.get("size_bytes") {
@@ -820,7 +817,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   let ctrl_v1 = @axiom.Controller::new(
     schema_v1,
     db,
-    registry=@axiom.builtin_computation_registry(schema_v1),
+    registry=@axiom.builtin_computation_registry(),
   )
   register_studio_actions(ctrl_v1)
   assert_true(
@@ -890,7 +887,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   let ctrl_v2 = @axiom.Controller::new(
     schema_v2,
     db,
-    registry=@axiom.builtin_computation_registry(schema_v2),
+    registry=@axiom.builtin_computation_registry(),
   )
   register_studio_actions(ctrl_v2)
   let diff = engine.generate_migration_diff(ctrl_v2)

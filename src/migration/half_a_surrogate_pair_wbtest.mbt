@@ -33,12 +33,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
   let schema = fn(later : Bool) raise {
     let properties = [@core.Property::string("name")]
     if later {
-      properties.push(
-        @core.Property::string(
-          "code",
-          default_value=Some(@core.DefaultValueSpec::NamedGenerator("code")),
-        ),
-      )
+      properties.push(@core.Property::string("code").backfilled_by("code"))
     }
     @core.Schema::compile([
       @core.SchemaModule::new("m", entities=[

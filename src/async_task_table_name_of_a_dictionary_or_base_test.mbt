@@ -120,7 +120,7 @@ async test "a task table is not named as the framework names the rows of a merge
       let ctrl = @runtime.Controller::new(
         schema,
         driver,
-        registry=@computations.builtin_computation_registry(schema),
+        registry=@computations.builtin_computation_registry(),
       )
       let engine = @async_computations.AsyncComputationEngine::new()
       engine.register(arn_def(name))

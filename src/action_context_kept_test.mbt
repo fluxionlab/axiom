@@ -188,7 +188,7 @@ async fn akc_controller(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   ctrl.register_action("PutShelf", async fn(write, _ctx) {
     let _ = write.create_fact("Shelf", Map([("code", akc_text("s"))]))

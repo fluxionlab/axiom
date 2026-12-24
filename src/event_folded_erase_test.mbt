@@ -428,10 +428,7 @@ fn efe_harness(
     schema,
     drv,
     clock=@runtime.ManualClock::new(initial_ms=1_000L),
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.register_action("CreateFactDoc", async fn(wctx, ictx) {
     let get = fn(k : String) {
@@ -982,10 +979,7 @@ async fn efe_view_run(
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   efe_seed(ctrl)

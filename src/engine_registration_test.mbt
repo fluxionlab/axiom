@@ -195,7 +195,7 @@ fn er_controller(
     schema,
     db,
     clock=@runtime.ManualClock::new(initial_ms=now),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   for p in [("make_old", "Old"), ("make_twin", "Twin"), ("make_host", "Host")] {
     ctrl.register_action(p.0, async fn(w, ctx) {

@@ -3023,7 +3023,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
             err => raise @runtime.RuntimeError::Storage(err)
           }
         match cas_out {
-          @storage.CasUpdateOutcome::Applied(_) => ()
+          @storage.CasUpdateOutcome::Applied(_) =>
+            @runtime.delete_row_if_patched_so_in_tx(
+              @kernel.Cap::mint(),
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              spec.host_entity,
+              entry.record_id,
+              patch,
+              tx_events,
+            )
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
             let actual_i = match actual {
               @driver.SqlValue::Int(i) => Some(i)
@@ -3979,7 +3988,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
               err => raise @runtime.RuntimeError::Storage(err)
             }
           match cas_out {
-            @storage.CasUpdateOutcome::Applied(_) => ()
+            @storage.CasUpdateOutcome::Applied(_) =>
+              @runtime.delete_row_if_patched_so_in_tx(
+                @kernel.Cap::mint(),
+                controller.storage(@kernel.Cap::mint()),
+                tx,
+                spec.host_entity,
+                entry.record_id,
+                patch,
+                tx_events,
+              )
             @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
               let actual_i = match actual {
                 @driver.SqlValue::Int(i) => Some(i)
@@ -4570,7 +4588,16 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
             err => raise @runtime.RuntimeError::Storage(err)
           }
         match cas_out {
-          @storage.CasUpdateOutcome::Applied(_) => ()
+          @storage.CasUpdateOutcome::Applied(_) =>
+            @runtime.delete_row_if_patched_so_in_tx(
+              @kernel.Cap::mint(),
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              proc.host_entity,
+              entry.record_id,
+              patch,
+              tx_events,
+            )
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
             let actual_i = match actual {
               @driver.SqlValue::Int(i) => Some(i)

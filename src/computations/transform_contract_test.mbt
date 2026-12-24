@@ -509,7 +509,6 @@ async fn verify_q04_c1_t1_data_track_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )
@@ -925,7 +924,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   let bad_ctrl = @runtime.Controller::new(
     bad_schema,
     bad_db,
-    registry=@computations.builtin_computation_registry(bad_schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let mut missing_cb_failed = false
   bad_ctrl.setup() catch {
@@ -943,7 +942,6 @@ async fn verify_q04_c1_t1_data_track_suite(
     bad_schema,
     wrong_db,
     registry=@computations.builtin_computation_registry(
-      bad_schema,
       callbacks=Some(wrong_out_cbs),
     ),
   )
@@ -1059,10 +1057,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   let fr_ctrl = @runtime.Controller::new(
     fr_schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      fr_schema,
-      callbacks=Some(fr_cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(fr_cbs)),
   )
   fr_ctrl.setup()
   let tm1 = fr_ctrl
@@ -1435,10 +1430,7 @@ async fn run_transform_data_track_reference_sweep(
     let ctrl = @runtime.Controller::new(
       schema,
       active_driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
+      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     )
     ctrl.register_action("SwMultiTx", async fn(wctx, ictx) {
       let mode = tf_sql_int(ictx.payload.get("mode"))
@@ -1746,7 +1738,6 @@ async fn run_transform_data_track_reference_sweep(
       schema,
       ora_db,
       registry=@computations.builtin_computation_registry(
-        schema,
         callbacks=Some(make_callbacks()),
       ),
     )
@@ -2049,7 +2040,6 @@ async fn verify_q04_c2_t2_event_track_suite(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       tracer=Some(tracer),
       callbacks=Some(cbs),
     ),
@@ -2409,10 +2399,7 @@ async fn verify_q04_c2_t2_event_track_suite(
   let x_ctrl = @runtime.Controller::new(
     x_schema,
     x_db,
-    registry=@computations.builtin_computation_registry(
-      x_schema,
-      callbacks=Some(x_cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(x_cbs)),
   )
   x_ctrl.setup()
   let a1 = x_ctrl
@@ -2731,10 +2718,7 @@ async fn verify_d_c11_transform_regressions(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     db,
-    registry=@computations.builtin_computation_registry(
-      schema_a,
-      callbacks=Some(cbs_a),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs_a)),
   )
   ctrl_a.setup()
 
@@ -3111,7 +3095,6 @@ async fn verify_d_c11_transform_regressions(
     schema_b,
     db,
     registry=@computations.builtin_computation_registry(
-      schema_b,
       tracer=Some(traces_b),
       callbacks=Some(cbs_b),
     ),

@@ -134,10 +134,7 @@ async fn nmr_run(drv : &@driver.DatabaseDriver) -> Unit {
     schema_v2,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema_v2,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let diff = engine.generate_migration_diff(ctrl_v2)
   let decisions : Array[@migration.MigrationDecision] = []

@@ -1814,10 +1814,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
       "migrated_at",
       default_value=Some(@core.DefaultValueSpec::NowMs),
     ),
-    @core.Property::string(
-      "code",
-      default_value=Some(@core.DefaultValueSpec::NamedGenerator("cust_code")),
-    ),
+    @core.Property::string("code").backfilled_by("cust_code"),
     @core.Property::int(
       "order_count",
       computation=Some(
@@ -2538,7 +2535,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
     options=MigrationOptions::new(approved_diff=Some(approved_v2), handlers~),
   )
 
-  // 1. Verify default backfills (Literal, NowMs from ManualClock, NamedGenerator, JoinTable Literal)
+  // 1. Verify default backfills (Literal, NowMs from ManualClock, backfill generator, JoinTable Literal)
   let c1_v2 = ctrl_v2
     .find_one(
       "Customer",

@@ -2141,7 +2141,6 @@ async fn assert_data_fresh_db_oracle(
       Some(s) => s
       None => {
         let ora_reg = @computations.builtin_computation_registry(
-          schema,
           callbacks=Some(callbacks),
         )
         let handles = ora_reg.resolve_schema_handles(schema, strict=true)
@@ -2240,7 +2239,6 @@ async fn assert_data_fresh_db_oracle(
     })
     if run_ctrl_setup {
       let ora_reg = @computations.builtin_computation_registry(
-        schema,
         callbacks=Some(callbacks),
       )
       let ora_ctrl = @runtime.Controller::new(schema, ora_drv, registry=ora_reg)
@@ -2472,7 +2470,6 @@ async fn run_data_fuzz_seed(
   let callbacks = build_data_fuzz_callbacks()
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
@@ -2545,7 +2542,6 @@ async fn run_data_fuzz_seed(
       )
       ora_storage.setup(ora_pg)
       let ora_reg = @computations.builtin_computation_registry(
-        schema,
         callbacks=Some(callbacks),
       )
       let ora_handles = ora_reg.resolve_schema_handles(schema, strict=true)

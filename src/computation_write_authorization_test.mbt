@@ -389,10 +389,7 @@ async fn cwa_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let spy : CwaSpy = { events: [], }
   ctrl.register_hook(spy)
@@ -1260,10 +1257,7 @@ async fn cwa_async_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   let src_id : Ref[String] = Ref("")
   let eng = @async_computations.AsyncComputationEngine::new()
@@ -1473,7 +1467,7 @@ async fn cwa_host_run(
       computation_bindings=[declared],
     ),
   ])
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   registry.register_binding_factory("Count", fn(
     id,
     target,
@@ -1622,10 +1616,7 @@ async fn cwa_host_key_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   ctrl.setup()
   let peer_id = ctrl
@@ -1783,10 +1774,7 @@ async fn cwa_output_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
   )
   match reported {
     Some(other) =>

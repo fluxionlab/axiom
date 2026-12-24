@@ -7,7 +7,6 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
   let ledger_task = @core.Entity::new("AtomicLedgerTask", properties=[
     @core.Property::string("status"),
     @core.Property::int("balance"),
-    @core.Property::int("fence"),
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
@@ -17,8 +16,12 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
   ])
   let blind_task = @core.Entity::new("AtomicBlindTask", properties=[
     @core.Property::string("status"),
-    @core.Property::int("fence"),
     @core.Property::int("due_at"),
+    @core.Property::int(
+      "fence",
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
+    ),
+    renew_at_column(),
     @core.Property::boolean(
       "expired",
       default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
@@ -53,8 +56,8 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     payload=Some(
       @core.Payload::new([
         string_item("blind_id"),
-        int_item("expected_fence"),
-        int_item("next_fence"),
+        int_item("expected_due"),
+        int_item("next_due"),
         string_item("note"),
       ]),
     ),
@@ -83,7 +86,6 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     name="st_atomic_ledger_due",
     host_entity="AtomicLedgerTask",
     due_at_property="due_at",
-    fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
@@ -115,7 +117,11 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
       entities=[ledger_task, blind_task],
       interactions=[ledger_sequence, blind_cas_and_update, blind_inc_and_update],
       outboxes=[ob_ledger],
-      scheduled_triggers=[st_ledger, st_blind],
+      scheduled_triggers=[
+        st_ledger,
+        st_blind,
+        renews_fence_of("AtomicBlindTask"),
+      ],
     ),
   ])
 }
@@ -156,10 +162,10 @@ async fn run_atomic_baseline_dispatch_suite(
       @storage.AtomicTarget::RecordField(
         entity="AtomicLedgerTask",
         record_id=tid,
-        property="fence",
+        property="due_at",
       ),
-      @driver.SqlValue::Int(10L),
-      @driver.SqlValue::Int(11L),
+      @driver.SqlValue::Int(1700000010000L),
+      @driver.SqlValue::Int(1700000010001L),
     )
     cas_results.push(cas_ok)
     let _ = wctx.update_fact(
@@ -177,7 +183,7 @@ async fn run_atomic_baseline_dispatch_suite(
       @storage.AtomicTarget::RecordField(
         entity="AtomicBlindTask",
         record_id=bid,
-        property="fence",
+        property="due_at",
       ),
       @driver.SqlValue::Int(2L),
     )
@@ -194,10 +200,10 @@ async fn run_atomic_baseline_dispatch_suite(
       @storage.AtomicTarget::RecordField(
         entity="AtomicBlindTask",
         record_id=bid,
-        property="fence",
+        property="due_at",
       ),
-      ictx.payload.get("expected_fence").unwrap(),
-      ictx.payload.get("next_fence").unwrap(),
+      ictx.payload.get("expected_due").unwrap(),
+      ictx.payload.get("next_due").unwrap(),
     )
     cas_results.push(ok)
     let _ = wctx.update_fact(
@@ -213,7 +219,7 @@ async fn run_atomic_baseline_dispatch_suite(
       @storage.AtomicTarget::RecordField(
         entity="AtomicBlindTask",
         record_id=bid,
-        property="fence",
+        property="due_at",
       ),
       ictx.payload.get("delta").unwrap(),
     )
@@ -242,7 +248,6 @@ async fn run_atomic_baseline_dispatch_suite(
         ("id", @driver.SqlValue::Text("bt_t1")),
         ("status", @driver.SqlValue::Text("active")),
         ("balance", @driver.SqlValue::Int(200L)),
-        ("fence", @driver.SqlValue::Int(10L)),
         ("due_at", @driver.SqlValue::Int(1700000010000L)),
         ("note", @driver.SqlValue::Text("bt_init")),
       ]),
@@ -254,7 +259,6 @@ async fn run_atomic_baseline_dispatch_suite(
       Map([
         ("id", @driver.SqlValue::Text("bt_b1")),
         ("status", @driver.SqlValue::Text("active")),
-        ("fence", @driver.SqlValue::Int(10L)),
         ("due_at", @driver.SqlValue::Int(1700000010000L)),
         ("note", @driver.SqlValue::Text("bt_blind_init")),
       ]),
@@ -282,11 +286,11 @@ async fn run_atomic_baseline_dispatch_suite(
     .filter(fn(e) { e.record_id == "bt_t1" })
   // One for each write, with the row before and after that write.
   let rows = [
-    (200L, 10L, "bt_init"),
-    (275L, 10L, "bt_init"),
-    (275L, 11L, "bt_init"),
-    (275L, 11L, "bt_step_1"),
-    (275L, 11L, "bt_step_2"),
+    (200L, 1700000010000L, "bt_init"),
+    (275L, 1700000010000L, "bt_init"),
+    (275L, 1700000010001L, "bt_init"),
+    (275L, 1700000010001L, "bt_step_1"),
+    (275L, 1700000010001L, "bt_step_2"),
   ]
   assert_eq(bt_ob_entries.length(), 4)
   for i, entry in bt_ob_entries {
@@ -295,9 +299,9 @@ async fn run_atomic_baseline_dispatch_suite(
         (entry.old_record.unwrap(), rows[i]),
         (entry.payload, rows[i + 1]),
       ] {
-      let (json, (balance, fence, note)) = shown
+      let (json, (balance, due_at, note)) = shown
       assert_eq(read_json_int(json, "balance"), Some(balance))
-      assert_eq(read_json_int(json, "fence"), Some(fence))
+      assert_eq(read_json_int(json, "due_at"), Some(due_at))
       assert_eq(read_json_str(json, "note"), Some(note))
     }
   }
@@ -305,18 +309,18 @@ async fn run_atomic_baseline_dispatch_suite(
   assert_eq(
     sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:bt_t1")
-    .unwrap().generation_fence,
-    11L,
+    .unwrap().due_at_ms,
+    1700000010001L,
   )
   assert_eq(
     sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap().generation_fence,
-    12L,
+    .unwrap().due_at_ms,
+    1700000010002L,
   )
 
   // 2. Fired trigger re-arm on AtomicBlindTask (requires_full_old_record_snapshot == false):
-  //    Drain to Fired -> failed CAS + update(note) keeps Fired -> successful atomic increment(fence) + update(note) re-arms to Pending!
+  //    Drain to Fired -> failed CAS + update(note) keeps Fired -> successful atomic increment(due_at) + update(note) re-arms to Pending!
   clock.advance(20000L)
   let drained = sched_eng.drain_due_triggers(ctrl)
   assert_true(drained.length() > 0)
@@ -337,8 +341,8 @@ async fn run_atomic_baseline_dispatch_suite(
         @runtime.InteractionContext::new(
           payload=Map([
             ("blind_id", @driver.SqlValue::Text("bt_b1")),
-            ("expected_fence", @driver.SqlValue::Int(999L)),
-            ("next_fence", @driver.SqlValue::Int(1000L)),
+            ("expected_due", @driver.SqlValue::Int(999L)),
+            ("next_due", @driver.SqlValue::Int(1000L)),
             ("note", @driver.SqlValue::Text("still_fired")),
           ]),
         ),
@@ -354,7 +358,7 @@ async fn run_atomic_baseline_dispatch_suite(
     @async_computations.ScheduledTriggerStatus::Fired,
   )
 
-  // Successful atomic increment(fence) + unrelated note update MUST re-arm Fired -> Pending!
+  // Successful atomic increment(due_at) + unrelated note update MUST re-arm Fired -> Pending!
   let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_fired"),
     async fn(bt) {
@@ -378,17 +382,17 @@ async fn run_atomic_baseline_dispatch_suite(
     rearmed_blind.status,
     @async_computations.ScheduledTriggerStatus::Pending,
   )
-  assert_eq(rearmed_blind.generation_fence, 13L)
+  assert_eq(rearmed_blind.due_at_ms, 1700000010003L)
 
-  // 3. And so MUST an atomic increment(fence) that no update of the row follows.
+  // 3. And so MUST an atomic increment(due_at) that no update of the row follows.
   let _ = sched_eng.drain_due_triggers(ctrl)
   let blind = async fn() {
     let trigger = sched_eng
       .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
       .unwrap()
-    (@debug.to_string(trigger.status), trigger.generation_fence)
+    (@debug.to_string(trigger.status), trigger.due_at_ms)
   }
-  assert_eq(blind(), ("Fired", 13L))
+  assert_eq(blind(), ("Fired", 1700000010003L))
   let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_alone"),
     async fn(bt) {
@@ -405,7 +409,28 @@ async fn run_atomic_baseline_dispatch_suite(
       assert_true(res.error is None)
     },
   )
-  assert_eq(blind(), ("Pending", 14L))
+  assert_eq(blind(), ("Pending", 1700000010004L))
+
+  // 4. And so MUST the declaration that advances the fence, with due_at as it was.
+  let _ = sched_eng.drain_due_triggers(ctrl)
+  assert_eq(blind(), ("Fired", 1700000010004L))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "AtomicBlindTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
+      Map([("renew_at_ms", @driver.SqlValue::Int(1700000010000L))]),
+    )
+  assert_eq(blind(), ("Fired", 1700000010004L))
+  let renewed = sched_eng.drain_due_triggers(ctrl)
+  assert_eq(renewed.length(), 1)
+  assert_eq(blind(), ("Pending", 1700000010004L))
+  assert_eq(
+    sched_eng
+    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+    .unwrap().generation_fence,
+    2L,
+  )
 }
 
 ///|

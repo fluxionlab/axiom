@@ -444,7 +444,7 @@ async fn iee_twin_run(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)
@@ -716,7 +716,7 @@ async fn iee_unmatched_run(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)
@@ -1036,7 +1036,7 @@ async fn iee_declared_default_propagation_run(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
+    registry=@computations.builtin_computation_registry(),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)

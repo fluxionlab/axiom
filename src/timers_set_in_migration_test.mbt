@@ -135,7 +135,6 @@ fn tsm_controller(
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

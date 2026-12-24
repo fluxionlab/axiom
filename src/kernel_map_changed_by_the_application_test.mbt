@@ -139,7 +139,6 @@ async fn KmcApp::new(driver : &@driver.DatabaseDriver) -> KmcApp {
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )
@@ -338,7 +337,7 @@ async test "the mapping the hook of a cleanup has: changed, the kernel writes as
     let ctrl = @runtime.Controller::new(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(schema),
+      registry=@computations.builtin_computation_registry(),
     )
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(
@@ -558,7 +557,6 @@ async fn kmc_conditions_kept(
     schema,
     driver,
     registry=@computations.builtin_computation_registry(
-      schema,
       callbacks=Some(callbacks),
     ),
   )

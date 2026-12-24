@@ -14,11 +14,11 @@ pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.Comput
 
 pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
 
-pub fn builtin_computation_registry(@core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> @runtime.ComputationRegistry
+pub fn builtin_computation_registry(tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> @runtime.ComputationRegistry
 
 pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
-pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
 pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 

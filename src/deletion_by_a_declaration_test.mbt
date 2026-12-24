@@ -92,9 +92,10 @@ fn dbd_state_machine() -> @axiom.ComputationSpec {
 
 ///|
 /// The entities whose rows a declaration deletes: `Patched` and `Stated` by a state machine,
-/// `Timed` by a trigger, the others by a process at the step they are named after.
+/// `Timed` by a trigger, `Told` by one that also calls an interaction, the others by a process at the step they are named after.
 let dbd_hosts : Array[String] = [
-  "Patched", "Stated", "Timed", "Started", "Completed", "Failed", "Cancelled", "Expired",
+  "Patched", "Stated", "Timed", "Told", "Started", "Completed", "Failed", "Cancelled",
+  "Expired",
 ]
 
 ///|
@@ -139,6 +140,7 @@ fn dbd_schema() -> @axiom.Schema raise {
         }),
         @axiom.Entity::new("End1"),
         @axiom.Entity::new("End2"),
+        @axiom.Entity::new("Heard", properties=[@axiom.Property::string("of")]),
       ],
       relations=[
         @axiom.Relation::new(
@@ -151,7 +153,7 @@ fn dbd_schema() -> @axiom.Schema raise {
           properties=dbd_columns(),
         ),
       ],
-      interactions=["Make", "End", "Keep"].map(action),
+      interactions=["Make", "End", "Keep", "Hear"].map(action),
       dictionaries=[..dbd_hosts, "Link"].map(name => {
         @axiom.RealDictionary::new("rows_\{name}", @axiom.ScalarType::Int)
       }),
@@ -181,6 +183,13 @@ fn dbd_schema() -> @axiom.Schema raise {
           host_entity="Timed",
           due_at_property="due",
           on_due_patches=[dbd_deleted(true)],
+        ),
+        @axiom.ScheduledTriggerSpec::new(
+          name="end_of_told",
+          host_entity="Told",
+          due_at_property="due",
+          on_due_patches=[dbd_deleted(true)],
+          target_interaction=Some("Hear"),
         ),
       ],
       external_processes=[
@@ -258,7 +267,7 @@ async fn dbd_app(driver : &@axiom.DatabaseDriver) -> DbdApp {
       for n in ["1", "2"] {
         let row = Map([("id", dbd_text(host + n))])
         match host {
-          "Timed" =>
+          "Timed" | "Told" =>
             row["due"] = @axiom.SqlValue::Int(
               if n == "1" {
                 2_000L
@@ -281,6 +290,10 @@ async fn dbd_app(driver : &@axiom.DatabaseDriver) -> DbdApp {
   for name in ["End", "Keep"] {
     rt.controller.register_action(name, fn(_, _) { () })
   }
+  rt.controller.register_action("Hear", async fn(w, ctx) {
+    let of = ctx.payload.get("record_id").unwrap_or(Null)
+    let _ = w.create_fact("Heard", Map([("of", of)]))
+  })
   rt.setup()
   let _ = rt.dispatch("Make", @axiom.InteractionContext::new())
   { rt, clock, wrong: [], }
@@ -329,13 +342,17 @@ async fn dbd_ports(driver : &@axiom.DatabaseDriver) -> Unit {
   settle("Completed", Completed(Map([])))
   settle("Failed", Failed(Map([])))
   settle("Cancelled", Cancelled)
-  for host in ["Timed", "Expired"] {
+  for host in ["Timed", "Told", "Expired"] {
     app.has("made", host, [host + "1", host + "2"])
   }
   app.clock.set(10_000L)
   let _ = app.rt.drain_due_triggers(now_ms=Some(10_000L))
-  for host in ["Timed", "Expired"] {
+  for host in ["Timed", "Told", "Expired"] {
     app.has("due", host, [host + "2"])
+  }
+  let heard = app.rt.find_records("Heard").map(r => r.get("of"))
+  if heard != [Some(dbd_text("Told1"))] {
+    app.wrong.push("Told, due: heard \{@debug.to_string(heard)}")
   }
   app.done()
 }

@@ -131,7 +131,7 @@ async fn build_fresh_oracle_controller(
       )
     }
   }
-  let ora_reg = @computations.builtin_computation_registry(schema)
+  let ora_reg = @computations.builtin_computation_registry()
   let ora_ctrl = @runtime.Controller::new(schema, fresh_drv, registry=ora_reg)
   ora_ctrl.setup()
   ora_ctrl
@@ -349,7 +349,7 @@ async fn replay_raw_ops_to_oracle(
       }
     }
   }
-  let ora_reg = @computations.builtin_computation_registry(schema)
+  let ora_reg = @computations.builtin_computation_registry()
   let ora_ctrl = @runtime.Controller::new(schema, fresh_drv, registry=ora_reg)
   ora_ctrl.setup()
   ora_ctrl
@@ -706,7 +706,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     ],
     dictionaries=dicts,
   )
-  let reg = @computations.builtin_computation_registry(schema)
+  let reg = @computations.builtin_computation_registry()
   let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
   ctrl.setup()
 
@@ -2025,10 +2025,7 @@ async fn run_m01_agg_diff_oracle_seed(
   let rng = AggDiffRng::new(seed)
   let schema = build_m01_differential_oracle_schema()
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(traces),
-  )
+  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
   let ctrl = @runtime.Controller::new(schema, main_drv, registry=reg)
   ctrl.register_action("DiffAbortTx", async fn(wctx, _ictx) {
     // Perform real writes that fire aggregations and mutate internal _RealDictionary_ states,
@@ -3205,10 +3202,7 @@ async fn run_c10_n04_2_local_json_scenario(
     dictionaries=dicts,
   )
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(traces),
-  )
+  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
   let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
   ctrl.setup()
 
@@ -3725,10 +3719,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     dictionaries=dicts,
   )
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(
-    schema,
-    tracer=Some(traces),
-  )
+  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
   let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
   ctrl.setup()
 

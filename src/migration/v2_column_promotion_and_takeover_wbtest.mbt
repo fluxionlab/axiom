@@ -2897,7 +2897,13 @@ fn c02_build_rsm_and_sm_v2_schema(
           @core.Property::string("status", nullable=true),
           @core.Property::int("version", nullable=true),
           @core.Property::string("note", nullable=true),
-          @core.Property::int("attempt_fence", nullable=true),
+          @core.Property::int(
+            "attempt_fence",
+            nullable=true,
+            default_value=Some(
+              @core.DefaultValueSpec::literal(Json::number(0.0)),
+            ),
+          ),
         ]),
         @core.Entity::new("TkJobEvent", properties=[
           @core.Property::string("job_id", nullable=false),
@@ -2935,8 +2941,51 @@ fn c02_build_rsm_and_sm_v2_schema(
         ),
       ],
       computation_bindings=bindings,
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="tk_job_attempts",
+          host_entity="TkJob",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="tk_job_attempts",
+        ),
+      ],
     ),
   ])
+}
+
+///|
+/// The fence of `TkJob` was a column of the application and is one the process
+/// advances now. No computation has it, so nothing asks to take it over: its
+/// values stay as they are.
+fn c02_check_fence_changes_owner(diff : MigrationDiff) -> Unit raise {
+  let told : Array[(String, ChangeType, String)] = []
+  for change in diff.changes {
+    match change {
+      Property(data_context~, change_type~, reason~, ..)
+      | Storage(data_context~, change_type~, reason~, ..) =>
+        if data_context
+          is ("property:TkJob.attempt_fence"
+          | "external-process:tk_job_attempts") {
+          told.push((data_context, change_type, reason))
+        }
+      _ => ()
+    }
+  }
+  assert_eq(told, [
+    (
+      "property:TkJob.attempt_fence",
+      ChangeType::Changed,
+      "property default_value, computed changed",
+    ),
+    (
+      "external-process:tk_job_attempts",
+      ChangeType::Added,
+      "external process 'tk_job_attempts' was added",
+    ),
+  ])
+  for req in diff.required_decisions {
+    assert_false(@debug.to_string(req).contains("attempt_fence"))
+  }
 }
 
 ///|
@@ -3403,6 +3452,7 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
     let c2 = make_controller_with_builtins(driver, s2)
     let diff = engine.generate_migration_diff(c2)
     let rsm_ctx = "properties:TkJob:note,status,version"
+    c02_check_fence_changes_owner(diff)
     assert_eq(diff.summary.computation_takeovers.length(), 1)
     assert_eq(
       diff.summary.computation_takeovers[0].target_type,
@@ -3498,13 +3548,7 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
     let _ = engine.setup(cf, options=SetupMigrationOptions::install())
     let fj1 = cf
       .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "TkJob",
-        Map([
-          ("code", @driver.SqlValue::Text("J1")),
-          ("attempt_fence", @driver.SqlValue::Int(4L)),
-        ]),
-      )
+      .create_fact("TkJob", Map([("code", @driver.SqlValue::Text("J1"))]))
     let _ = cf
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
@@ -3514,7 +3558,8 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
           ("action", @driver.SqlValue::Text("start")),
           ("next_note", @driver.SqlValue::Text("worker-started")),
           ("expected_version", @driver.SqlValue::Int(0L)),
-          ("expected_fence", @driver.SqlValue::Int(4L)),
+          // No attempt was started yet.
+          ("expected_fence", @driver.SqlValue::Int(0L)),
         ]),
       )
     let fj1_running = cf
@@ -3990,6 +4035,7 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
   let c2 = make_controller_with_builtins(driver, s2)
   let diff = engine.generate_migration_diff(c2)
   assert_eq(diff.summary.computation_takeovers.length(), 2)
+  c02_check_fence_changes_owner(diff)
   // ZERO EventRebuildHandler supplied or approved!
   let approved = approve_migration_diff(
     diff,
@@ -4266,10 +4312,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
     let c2 = @runtime.Controller::new(
       s2,
       driver,
-      registry=@computations.builtin_computation_registry(
-        s2,
-        callbacks=Some(cbs),
-      ),
+      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     )
     let diff = engine.generate_migration_diff(c2)
     let bad_entity_preserve = approve_migration_diff(
@@ -4415,7 +4458,8 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
   // 6C. TakeoverPreserveExisting with illegal StateMachine / RecordStateMachine state,
   //     invalid version_property (NULL & negative), invalid fence_property (NULL & negative)
   // =========================================================================
-  let bad_rsm_cases : Array[(String, Map[String, @driver.SqlValue], Bool)] = [
+  // The last is what the refusal names; `None` for a state outside the graph.
+  let bad_rsm_cases : Array[(String, Map[String, @driver.SqlValue], String?)] = [
     (
       "illegal_rsm_state",
       Map([
@@ -4425,7 +4469,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      true,
+      None,
     ),
     (
       "null_rsm_state",
@@ -4435,7 +4479,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      true,
+      None,
     ),
     (
       "null_version",
@@ -4445,7 +4489,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      false,
+      Some("version_property 'version'"),
     ),
     (
       "negative_version",
@@ -4456,7 +4500,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      false,
+      Some("version_property 'version'"),
     ),
     (
       "null_fence",
@@ -4466,7 +4510,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("version", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("x")),
       ]),
-      false,
+      Some("fence_property 'attempt_fence'"),
     ),
     (
       "negative_fence",
@@ -4477,11 +4521,11 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(-2L)),
       ]),
-      false,
+      Some("fence_property 'attempt_fence'"),
     ),
   ]
   for tc in bad_rsm_cases {
-    let (label, row_fields, expect_invalid_state) = tc
+    let (label, row_fields, refused_property) = tc
     reset_driver_tables(driver)
     let s1 = c02_build_rsm_and_sm_v1_schema()
     let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=false)
@@ -4507,10 +4551,11 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         options=MigrationOptions::new(approved_diff=Some(approved)),
       )
     } catch {
-      MigrationError::InvalidPersistedState(..) if expect_invalid_state =>
+      MigrationError::InvalidPersistedState(..) if refused_property is None =>
         matched_err = true
-      MigrationError::InvalidApprovedDiff(..) if !expect_invalid_state =>
-        matched_err = true
+      MigrationError::InvalidApprovedDiff(message~) if refused_property
+        is Some(named) &&
+        message.contains(named) => matched_err = true
       other =>
         fail("unexpected error for case '" + label + "': " + other.message())
     }

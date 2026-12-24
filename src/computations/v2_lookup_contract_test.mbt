@@ -275,7 +275,7 @@ test "v2 Lookup: factory registration (binding-aware & legacy), Properties & Pro
   }
 
   // 3. builtin_computation_registry resolves both multi-column and single-column Lookup bindings
-  let reg = @computations.builtin_computation_registry(schema)
+  let reg = @computations.builtin_computation_registry()
   let resolved = reg.resolve_schema_handles(schema)
   assert_eq(resolved.length(), 2)
 }
