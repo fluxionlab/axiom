@@ -197,7 +197,7 @@ async test "text with a NUL is stored or refused, never taken for the text befor
     "increment, entry by key: 1; \{was}",
     "create, id: created; a/a/1 \{cut}/b/1 2 1",
     "create, column: created; a/a/1 \{cut}/b/1 c/\{cut}/1 3 1",
-    "update, column: 1; a/\{cut}/1 \{cut}/b/1 c/\{cut}/1 3 1",
+    "update, column: 1; \{cut}/b/1 a/\{cut}/1 c/\{cut}/1 3 1",
   ])
   assert_eq(on_postgres, writes.map(write => "\{write.0}: refused; \{was}"))
 }

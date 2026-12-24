@@ -484,11 +484,17 @@ fn stored_unchanged(d : @driver.Dialect, text : String) -> Bool {
 /// The key under which the older format would hold what `key` names; `None`
 /// when `key` is not a key of computation state, or its older key does not
 /// follow from it. Refuses a key of the older format, so that nothing reads or
-/// writes one, a malformed key, and a sub-key the database cannot store.
+/// writes one, a malformed key, and a key or sub-key the database cannot store:
+/// it would be taken for another, which may be a computation's.
 fn older_format_key(
   d : @driver.Dialect,
   key : String,
 ) -> String? raise StorageError {
+  if !stored_unchanged(d, key) {
+    raise StorageError::InvalidRecord(
+      "dictionary key " + key.escape() + " is text the database cannot store",
+    )
+  }
   if key.has_prefix(internal_state_marker) {
     guard decode_internal_state_key(key) is Some((owner, slot)) else {
       raise StorageError::InvalidRecord(
