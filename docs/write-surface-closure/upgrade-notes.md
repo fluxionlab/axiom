@@ -379,7 +379,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
-- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.2 节）。
+- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
+- SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -663,15 +664,17 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 到 `0e28eaad` 为止的版本，`data` 是关系或关系的视图时，策略与调用方的查询都不生效，**交回全部连接**。现在与实体同一套规则，只交回策略允许的；原来依赖全部连接的页面会变少行、变少列。升级之后核对每一个读关系的 `Get`。
 
-没有写策略的 `Get` 也有两处变化：
+没有写策略的 `Get` 也有三处变化：
 
 - 调用方给的条件、列、排序、行数现在生效，以前写了也没有用。
 - 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键时，别的输入的行不再当作连接交回。
 - 没有给排序时，连接按 id 的字节次序排，与实体相同。以前在 PostgreSQL 上按库的排序规则。
 
-**关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。
+**关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。例外：策略限了列时，`Tree` 的 `relations` 因为不在放行的列里而去掉，不报错。
 
 **调用方不能按机密列筛选、排序**，实体与关系相同，隔着关系、写在 `Exists` 或子树里也相同。报 `AdmissionDenied`，`condition` 是 `FieldSensitivity::Secret`。要用机密列来限定行的，写进声明的 `DataPolicy.match_exp`。
+
+**限制谁看得到哪一行，必须写在 `match_exp` 里。** 策略的 `limit`、`offset`、`orderBy` 不是权限，这一点没有变：行数取策略与调用方里较小的，但调用方给的 `offset`、`orderBy` 盖过策略的，换着给就能读遍 `match_exp` 放行的每一行。策略也只管 `data` 的行：调用方用 `Tree` 经关系走到的行不受它约束，绕一圈回到同一种记录也一样（OOS-102）。
 
 **`attribute_query` 只管交回哪些列，不防推断。** 没有放行的普通列，调用方仍能用来筛选、排序（OOS-88）。不想被推断的列标 `Secret`。
 
@@ -681,7 +684,30 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 |---|---|---|
 | `modifier` | 一个对象，只有 `limit`、`offset`（不小于 0 的整数）与 `orderBy` 或 `order_by`（二者取一）。每个排序写 `[列, 方向]`，或 `{property, direction, nulls}`，方向是 `asc` 或 `desc` | `"limit": "1"`；方向写错；多出别的键；按对多关系那一头的列排序 |
 | `attribute_query` | 空的、`"*"`、`<自己或自己的基>.*` 都是不限列，与以前相同；否则逐个写列名 | `Doc` 的策略写 `Person.*`，以前等于不限列；写了没有的列 |
-| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 路径中途没有这条关系；最后一段不是列 |
+| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 与视图的条件相同，见第 7.3 节的表 |
+
+### 7.3 视图的条件：存储执行不了的，编译不过
+
+过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
+
+| 条件 | 拒绝的写法 |
+|---|---|
+| 任何条件 | 路径中途没有这条关系；最后一段不是列；以外键存储的关系（没有自己的属性、也不是多对多）上写它自己的 `id` |
+| `FieldRef` | 任一边是自定义类型的列；任一边经过对多的关系 |
+| `Gt`、`Gte`、`Lt`、`Lte` | 与 null 比较 |
+| `In`、`NotIn` | 用在自定义类型的列上 |
+| 与十进制列比较 | 值不是十进制数，或超出这一列的精度与小数位 |
+| `Exists`、`NotExists` | `join_pairs` 的任一边是自定义类型的列，或经过对多的关系 |
+| `HierarchyMatch` | `parent_key` 不是列、是自定义类型的列、是指向别的记录的关系，或者是一条关系的视图 |
+
+有两种写法以前能执行，现在也拒绝，因为结果本来不对：
+
+- 过滤关系的 `FieldRef` 比较自定义类型的列。以前比的是存储的原样，不经这个类型的编解码器；过滤实体一直不支持。改法：把要比较的值另存成一个普通的列。
+- 过滤实体的 `parent_key` 写关系的视图，或写指向别的记录的关系。前者走的是全部上级，不看视图的条件；后者拿别的记录的 id 当上级。改法：写指向自己的那条基关系。
+
+这三处的条件，编译仍然看不到的只有一种：自定义类型的列与一个值比较，而登记的编解码器没有给出这个运算。它在写入或读取时报 `InvalidQuery`。
+
+**SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
@@ -726,6 +752,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
+- 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
+- 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
 
