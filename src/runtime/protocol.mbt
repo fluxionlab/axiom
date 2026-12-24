@@ -1025,7 +1025,7 @@ pub async fn ComputationContext::create_owned_entity(
       self.now_ms,
     )
     if deletes && row.id() is Some(id) {
-      hard_delete_host_in_tx(self.storage, tx, entity_name, id, written)
+      delete_written_row_in_tx(self.storage, tx, entity_name, id, written)
     }
     row
   })
@@ -1207,7 +1207,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
     if deletes {
       let Inserted(row) | Updated(row) | Unchanged(row) = outcome
       if row.id() is Some(id) {
-        hard_delete_host_in_tx(self.storage, tx, entity_name, id, written)
+        delete_written_row_in_tx(self.storage, tx, entity_name, id, written)
       }
     }
     outcome
@@ -1270,7 +1270,7 @@ pub async fn ComputationContext::create_owned_relation(
       self.now_ms,
     )
     if deletes && link.id() is Some(id) {
-      hard_delete_host_in_tx(self.storage, tx, relation_name, id, written)
+      delete_written_row_in_tx(self.storage, tx, relation_name, id, written)
     }
     link
   })
@@ -1315,7 +1315,7 @@ pub async fn ComputationContext::update_owned_relation_by_id(
         err => raise RuntimeError::Storage(err)
       }
       if link is Some(link) {
-        hard_delete_host_in_tx(
+        let _ = hard_delete_host_in_tx(
           self.storage,
           tx,
           relation_name,
@@ -1424,7 +1424,13 @@ pub async fn ComputationContext::update_owned_property(
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
     if settle_deletion(self.storage, record_name, patch) {
-      hard_delete_host_in_tx(self.storage, tx, record_name, record_id, written)
+      let _ = hard_delete_host_in_tx(
+        self.storage,
+        tx,
+        record_name,
+        record_id,
+        written,
+      )
       return
     }
     if self.storage
@@ -1494,7 +1500,7 @@ pub async fn ComputationContext::atomic_delta_owned(
     if deltas.contains(@core.hard_deletion_property_name) {
       for row in rows {
         if deletes_row(entity_name, row.fields) {
-          hard_delete_host_in_tx(
+          delete_written_row_in_tx(
             self.storage,
             tx,
             entity_name,
@@ -1544,7 +1550,13 @@ pub async fn ComputationContext::compare_and_set_owned(
       err => raise RuntimeError::Storage(err)
     }
     if outcome is Applied(_) && deletes {
-      hard_delete_host_in_tx(self.storage, tx, entity_name, record_id, written)
+      delete_written_row_in_tx(
+        self.storage,
+        tx,
+        entity_name,
+        record_id,
+        written,
+      )
     }
     outcome
   })
@@ -1584,7 +1596,13 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
       err => raise RuntimeError::Storage(err)
     }
     if outcome is Applied(_) && deletes {
-      hard_delete_host_in_tx(self.storage, tx, relation_name, link_id, written)
+      delete_written_row_in_tx(
+        self.storage,
+        tx,
+        relation_name,
+        link_id,
+        written,
+      )
     }
     outcome
   })

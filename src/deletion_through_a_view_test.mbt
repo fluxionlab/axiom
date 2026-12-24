@@ -19,23 +19,20 @@ fn dtv_is(column : String, value : String) -> @axiom.BoolExp {
 }
 
 ///|
-/// Every row begins as `open`: by its default, or by the machine that owns the state.
-fn dtv_state(owned : Bool) -> @axiom.Property {
+/// Every row begins in all of the views, which have those that are `shown`.
+fn dtv_shown() -> @axiom.Property {
   @axiom.Property::string(
-    "st",
+    "shown",
     nullable=true,
-    default_value=if owned {
-      None
-    } else {
-      Some(@axiom.DefaultValueSpec::literal(Json::string("open")))
-    },
+    default_value=Some(@axiom.DefaultValueSpec::literal(Json::string("yes"))),
   )
 }
 
 ///|
-fn dtv_columns(owned : Bool) -> Array[@axiom.Property] {
+fn dtv_columns() -> Array[@axiom.Property] {
   [
-    dtv_state(owned),
+    dtv_shown(),
+    @axiom.Property::string("st", nullable=true),
     @axiom.Property::string("kind", nullable=true),
     @axiom.Property::timestamp("due", nullable=true),
     @axiom.Property::int("fence", nullable=true),
@@ -44,13 +41,16 @@ fn dtv_columns(owned : Bool) -> Array[@axiom.Property] {
 }
 
 ///|
-fn dtv_link_columns(owned : Bool) -> Array[@axiom.Property] {
-  [dtv_state(owned), @axiom.Property::boolean("_isDeleted_", nullable=true)]
+fn dtv_link_columns() -> Array[@axiom.Property] {
+  [
+    dtv_shown(),
+    @axiom.Property::string("st", nullable=true),
+    @axiom.Property::boolean("_isDeleted_", nullable=true),
+  ]
 }
 
 ///|
-/// What gives `_isDeleted_`, and the row it is about with it. With `leaves` it also takes the row
-/// out of the views, which have those that are `open`.
+/// What gives `_isDeleted_`, and with `leaves` also takes the row out of the views.
 fn dtv_patches(leaves : Bool) -> Array[@axiom.FieldPatchSpec] {
   let set = fn(property : String, value : Json) {
     @axiom.FieldPatchSpec::new(
@@ -60,21 +60,21 @@ fn dtv_patches(leaves : Bool) -> Array[@axiom.FieldPatchSpec] {
   }
   let deleted = set("_isDeleted_", Json::boolean(true))
   if leaves {
-    [set("st", Json::string(dtv_gone)), deleted]
+    [set("shown", Json::string("no")), deleted]
   } else {
     [deleted]
   }
 }
 
 ///|
-/// Leaves the views by its state, and deletes by a patch.
-fn dtv_machine() -> @axiom.ComputationSpec {
+/// Deletes by a patch of its only step.
+fn dtv_machine(leaves : Bool) -> @axiom.ComputationSpec {
   RecordStateMachine(
     @axiom.RecordStateMachineSpec::new(
       state_property="st",
       states=["open", dtv_gone].map(name => @axiom.StateNodeSpec::new(name)),
       initial_state="open",
-      owned_properties=["_isDeleted_"],
+      owned_properties=["_isDeleted_", "shown"],
       transfers=[
         @axiom.RecordStateTransferSpec::new(
           current="open",
@@ -82,12 +82,7 @@ fn dtv_machine() -> @axiom.ComputationSpec {
           trigger_record=@axiom.interaction_event_entity_name,
           target_id_path="payload.id",
           trigger_match=Some(dtv_is("interaction_name", "End")),
-          patch_fields=[
-            @axiom.FieldPatchSpec::new(
-              property="_isDeleted_",
-              expr=@axiom.FieldPatchExpr::literal(Json::boolean(true)),
-            ),
-          ],
+          patch_fields=dtv_patches(leaves),
         ),
       ],
     ),
@@ -103,10 +98,14 @@ let dtv_entities : Array[String] = [
 
 ///|
 /// `by` deletes rows of `host`.
-fn dtv_schema(by : String, host : String, leaves : Bool) -> @axiom.Schema raise {
-  let of_links = host == "Tag" || host == "OpenTag"
-  let columns = dtv_columns(by == "machine" && !of_links)
-  let link_columns = dtv_link_columns(by == "machine" && of_links)
+fn dtv_schema(
+  by : String,
+  host : String,
+  leaves : Bool,
+  inputs : Array[String],
+) -> @axiom.Schema raise {
+  let columns = dtv_columns()
+  let link_columns = dtv_link_columns()
   let view = fn(name : String, base : String, match_exp : @axiom.BoolExp) {
     @axiom.Entity::new(
       name,
@@ -137,8 +136,8 @@ fn dtv_schema(by : String, host : String, leaves : Bool) -> @axiom.Schema raise 
     bindings.push(
       @axiom.ComputationBinding::new(
         id=Some("machine"),
-        target=Properties(record=host, properties=["st", "_isDeleted_"]),
-        spec=dtv_machine(),
+        target=Properties(record=host, properties=["st", "_isDeleted_", "shown"]),
+        spec=dtv_machine(leaves),
       ),
     )
   }
@@ -152,18 +151,18 @@ fn dtv_schema(by : String, host : String, leaves : Bool) -> @axiom.Schema raise 
         @axiom.Entity::new("Box", properties=[
           @axiom.Property::int("tags", nullable=true),
         ]),
-        view("OpenDoc", "Doc", dtv_is("st", "open")),
+        view("OpenDoc", "Doc", dtv_is("shown", "yes")),
         view("OpenBig", "OpenDoc", dtv_is("kind", "big")),
         @axiom.Entity::new(
           "Paper",
           merged=Some(
             @axiom.MergedEntitySpec::new(
-              input_entities=["Doc", "Memo"],
+              input_entities=inputs,
               common_properties=columns,
             ),
           ),
         ),
-        view("OpenPaper", "Paper", dtv_is("st", "open")),
+        view("OpenPaper", "Paper", dtv_is("shown", "yes")),
       ],
       relations=[
         @axiom.Relation::new(
@@ -186,7 +185,7 @@ fn dtv_schema(by : String, host : String, leaves : Bool) -> @axiom.Schema raise 
           filtered=Some(
             @axiom.FilteredRelationSpec::new(
               base_relation="Tag",
-              match_exp=dtv_is("st", "open"),
+              match_exp=dtv_is("shown", "yes"),
             ),
           ),
         ),
@@ -234,10 +233,11 @@ async fn dtv_run(
   by : String,
   host : String,
   leaves : Bool,
+  inputs : Array[String],
 ) -> String raise Error {
   let clock = @axiom.ManualClock::new(initial_ms=1000L)
   let rt = @axiom.new_managed_controller(
-    dtv_schema(by, host, leaves),
+    dtv_schema(by, host, leaves, inputs),
     db,
     clock~,
   )
@@ -315,7 +315,7 @@ async fn dtv_check(
   by : String,
   hosts : Array[String],
   left : Int32,
-  leaves~ : Array[Bool] = [false, true],
+  inputs~ : Array[String] = ["Doc", "Memo"],
 ) -> Unit raise Error {
   let wanted : Array[String] = []
   let one = "Some(Int(1))"
@@ -333,9 +333,9 @@ async fn dtv_check(
   wanted.push("tags=\{one}")
   let wanted = "done: " + wanted.join(" ")
   for host in hosts {
-    for leave in leaves {
+    for leave in [false, true] {
       css_on_both("dtv_\{by}", async fn(db) {
-        let got = dtv_run(db, by, host, leave)
+        let got = dtv_run(db, by, host, leave, inputs)
         assert_eq(
           ("\{by} on \{host}, leaves=\{leave}", got),
           ("\{by} on \{host}, leaves=\{leave}", wanted),
@@ -348,6 +348,8 @@ async fn dtv_check(
 ///|
 async test "deletion through a view: a trigger deletes the row it patches" {
   dtv_check("trigger", dtv_entities, 1)
+  // The view is what is merged.
+  dtv_check("trigger", ["Paper", "OpenPaper"], 1, inputs=["OpenDoc", "Memo"])
 }
 
 ///|
@@ -362,10 +364,10 @@ async test "deletion through a view: a process that ran out of time deletes the 
 
 ///|
 async test "deletion through a view: a state machine deletes the row it moves" {
-  dtv_check("machine", dtv_entities, 1, leaves=[true])
+  dtv_check("machine", dtv_entities, 1)
 }
 
 ///|
 async test "deletion through a view: a state machine deletes the link it moves" {
-  dtv_check("machine", ["Tag", "OpenTag"], 2, leaves=[true])
+  dtv_check("machine", ["Tag", "OpenTag"], 2)
 }
