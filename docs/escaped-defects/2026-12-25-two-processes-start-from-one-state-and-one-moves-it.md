@@ -48,5 +48,9 @@ fix-commit: 2a885ddd
   1. 改法：约束说到的列当作看不透，放行；状态那一列除外，过程本来就从那个状态开始。`NonNullConstraint` 管着的列不当作可空。
   2. 覆盖：同一个 core 测试文件的 `processes of one state that a constraint may keep apart are accepted`。
   3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core 800d19d5 'processes of one state that a constraint*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。
+- 并入 `main` 时又查出：`main` 从 `6c4899cb` 起，一张名单多长都行，走它不靠栈（`2026-12-25-a-long-condition-ends-the-process.md`）。这个分支自己新加的三处走法还是一项一层：上面的 `conditions_together.mbt` 与 `processes_over_together.mbt`，以及找出条件点名的处理器的 `src/runtime/handler_names.mbt`（OOS-117）。几千项的条件使 js 进程退出；native 上看到一半就放弃，漏拒。
+  1. 改法（`3cbe1f2e`）：都经过 `terms`；岔口记在一张表里，不靠调用。看多少有一个总数，超过的当作看不出，放行。
+  2. 覆盖：core 测试文件的 `processes of one state with long conditions are looked at to the end`，两万项的 `And`、五千项的 `Or`，从左连与从右连，写在过程上与写在视图上；`src/handler_names_test.mbt` 的 `handler names: every condition of a long list is asked for its handler`。
+  3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core 946d949b 'processes of one state with long*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。处理器名字那一条在 js 上使测试进程退出，脚本读不到条数、不给判词；native 上修复前就是绿的。
 - 最小 schema 复现（下游报告时必填）：不适用（合入时查出）。
 - 依赖缺陷（仅 C2）：不适用。

@@ -475,9 +475,18 @@ async test "interactions that may well have no handler are accepted" {
 /// A list of conditions may have any length: it is gone over, not gone into by a call for each.
 async test "handler names: every condition of a long list is asked for its handler" {
   let count = 5000
+  let handler = (i : Int32) => {
+    if i == 0 {
+      "may_first"
+    } else if i == count - 1 {
+      "may_last"
+    } else {
+      "may"
+    }
+  }
   let each = Array::makei(count, i => {
     @core.Conditions::single(
-      @core.Condition::new("c\{i}", handler_name=Some("may_\{i}")),
+      @core.Condition::new("c\{i}", handler_name=Some(handler(i))),
     )
   })
   let to_those_before = each[1:]
@@ -498,15 +507,12 @@ async test "handler names: every condition of a long list is asked for its handl
     ])
     let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     let ctrl = @computations.new_controller(schema, db)
-    for i in 0..<(count - 1) {
-      ctrl.register_condition("may_\{i}", _ => true)
-    }
-    let last = "may_\{count - 1}"
+    ctrl.register_condition("may", _ => true)
     let said = hn_said_later(async fn() { ctrl.setup() })
     assert_true(said.has_prefix("HandlersMissing"), msg=said)
-    hn_names("one is missing", said, [last])
-    assert_false(said.contains("\"may_0\""), msg=said)
-    ctrl.register_condition(last, _ => true)
+    hn_names("two are missing", said, ["may_first", "may_last"])
+    ctrl.register_condition("may_first", _ => true)
+    ctrl.register_condition("may_last", _ => true)
     ctrl.setup()
     db.close()
   }
