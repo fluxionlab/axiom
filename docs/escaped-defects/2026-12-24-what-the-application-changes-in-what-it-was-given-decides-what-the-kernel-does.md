@@ -10,7 +10,7 @@ status: closed
 fix-commit: b5fc3da9
 ```
 
-本条关闭写面关闭任务账本（`docs/write-surface-closure/write-surface-closure-review.md`）的 OOS-20、OOS-38、OOS-55、OOS-59，以及 OOS-41 里提交之后的部分。`2026-12-23-values-handed-over-stay-the-applications.md` 是同一机制先前的一条：那里修的是计算与动作交进来的值、交给钩子的事务内事件；这里是请求本身与提交之后交出去的值。
+本条关闭写面关闭任务账本（`docs/write-surface-closure/write-surface-closure-review.md`）的 OOS-20、OOS-38、OOS-55、OOS-59，以及 OOS-41 里提交之后的部分。载荷的只读类型在 `badb1ce2`，其余在 `fix-commit`。`2026-12-23-values-handed-over-stay-the-applications.md` 是同一机制先前的一条：那里修的是计算与动作交进来的值、交给钩子的事务内事件；这里是请求本身与提交之后交出去的值。
 
 ## Escaped defect
 
@@ -48,6 +48,6 @@ fix-commit: b5fc3da9
   | 动作把机密值写进不是机密的列之后，`after_commit` 与结果里的明文 | | 不在本条：账本 OOS-41 余下的一半，与按列给机密一起做 |
 
 - 守住它的是编译器：提交后的事件在 `src/internal/kept_events` 的 `KeptEvents` 里，不取出就交给钩子，编译不过；取出只有一个办法，要给出「怎样去掉机密列」，得到的是新的一份。编译器管不到的一点是还没有放进去的数组，所以调用钩子只有一处，`src/runtime/after_commit_test.mbt` 核对源码里确实只有一处。
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src be7895e3 'given: *'` → 两个目标都是 `Total tests: 13, passed: 0, failed: 13.`、`ESCAPE-PROOF: red [test-failure]`，失败内容即上面的证据。其中五条属于另外两条台账：`2026-12-24-an-error-after-the-commit-is-told-as-if-nothing-was-committed.md` 与 `2026-12-24-a-list-changed-during-the-call-changes-what-the-call-does.md`。修复之后全部通过。
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src be7895e3 'given: *'` → 两个目标都是 `Total tests: 14, passed: 0, failed: 14.`、`ESCAPE-PROOF: red [test-failure]`，失败内容即上面的证据。其中七条属于另外两条台账：`2026-12-24-an-error-after-the-commit-is-told-as-if-nothing-was-committed.md` 与 `2026-12-24-a-list-changed-during-the-call-changes-what-the-call-does.md`。修复之后全部通过。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。最小 schema 在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

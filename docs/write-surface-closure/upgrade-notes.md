@@ -602,9 +602,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 | 原来 | 现在 |
 |---|---|
-| `ctx.payload.get("x")`、`contains`、`length`、`each`、`for name, value in ctx.payload` | 照旧 |
+| `ctx.payload.get("x")`、`contains`、`length`、`is_empty`、`keys`、`each`、`for name, value in ctx.payload` | 照旧 |
 | 把 `ctx.payload` 当 `Map` 传，例如 `writer.create_fact("Doc", ctx.payload)` | `ctx.payload.to_map()`，每次给一份新的 |
-| `ctx.payload["x"]`、`ctx.payload.keys()` 之外的 `Map` 方法 | 先 `to_map()` |
+| `ctx.payload["x"]`，以及上一行没有列出的 `Map` 方法 | 先 `to_map()` |
 | 条件、策略或钩子里 `ctx.payload.set(…)` | 编译不过。要用算出来的值，在动作里算；要给后面的步骤看，由 `after_dispatch` 返回 |
 | `{ ..ctx, payload }`、`{ user_id, payload, metadata }` | `InteractionContext::new(user_id=…, payload=…, metadata=…)` |
 
@@ -643,12 +643,14 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `cleanup_async_tasks` | 这张表算作失败 | 照常报告，错误在 `AsyncCleanupTableReport.post_commit_failures` |
 | `maintain_entity_retention` | 停在这一批，后面的不清理 | 清理完，错误在 `RetentionReport.post_commit_failures` |
 | `erase_subject` | 抛出 | 照常报告，错误在 `SubjectErasureReport.post_commit_failures` |
-| `handle_async_return`、`settle_external_process`、`recompute_time_dependent` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
+| `handle_async_return`、`settle_external_process` | 抛出钩子自己的错误。`ManagedWorker` 因此把条目记为失败，之后再调用一次外部处理函数 | 照常返回 `Applied`，错误在它新增的 `post_commit_failures` 里；`ManagedWorker` 确认条目，报告的 `external_process_outcomes` 里看得到 |
+| `recompute_time_dependent` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
 
 要改的代码：
 
 - **靠派发抛错得知 `after_commit` 失败的，改看 `post_commit_phase.failures`。**
-- 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed`；逐个字段构造或匹配 `DrainTriggerOutcome`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
+- 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed`；逐个字段构造或匹配 `DrainTriggerOutcome`、`SettleOutcome::Applied`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
+- `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
 - 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
