@@ -510,14 +510,15 @@ fn eval_decimal_from_int64(i : Int64) -> @core.DecimalValue raise StorageError {
 }
 
 ///|
-/// `result`, or what it is where that is beyond an `Int64`: nothing wraps around.
-fn eval_int_or_beyond(
+/// `result`; an error where there is none, for want of an `Int64`: PostgreSQL computes with no
+/// other integers, and SQLite would go on with a float.
+fn eval_int(
   result : Int64?,
-  beyond : () -> @core.DecimalValue raise StorageError,
+  beyond : () -> StorageError,
 ) -> EvalScalarValue raise StorageError {
   match result {
     Some(i) => EvalScalarValue::Int(i)
-    None => EvalScalarValue::Decimal(beyond())
+    None => raise beyond()
   }
 }
 
@@ -582,6 +583,7 @@ fn eval_compare_ord(op : @core.ScalarCompareOp, cmp : Int32) -> Bool {
 fn eval_scalar_expr_on_fields(
   expr : @core.ScalarExpr,
   fields : Map[String, @driver.SqlValue],
+  beyond : () -> StorageError,
 ) -> EvalScalarValue raise StorageError {
   match expr {
     @core.ScalarExpr::Column(name) => sql_value_to_eval_scalar(fields.get(name))
@@ -592,23 +594,17 @@ fn eval_scalar_expr_on_fields(
     @core.ScalarExpr::BoolLit(b) => EvalScalarValue::Bool(b)
     @core.ScalarExpr::NullLit => EvalScalarValue::Null
     @core.ScalarExpr::Neg(inner) =>
-      match eval_scalar_expr_on_fields(inner, fields) {
+      match eval_scalar_expr_on_fields(inner, fields, beyond) {
         EvalScalarValue::Null => EvalScalarValue::Null
-        EvalScalarValue::Int(i) =>
-          eval_int_or_beyond(@exact_int.neg(i), () => {
-            eval_decimal_from_int64(i).neg()
-          })
+        EvalScalarValue::Int(i) => eval_int(@exact_int.neg(i), beyond)
         EvalScalarValue::Float(f) => EvalScalarValue::Float(-f)
         EvalScalarValue::Decimal(d) => EvalScalarValue::Decimal(d.neg())
         _ => EvalScalarValue::Null
       }
     @core.ScalarExpr::Abs(inner) =>
-      match eval_scalar_expr_on_fields(inner, fields) {
+      match eval_scalar_expr_on_fields(inner, fields, beyond) {
         EvalScalarValue::Null => EvalScalarValue::Null
-        EvalScalarValue::Int(i) =>
-          eval_int_or_beyond(@exact_int.abs(i), () => {
-            eval_decimal_from_int64(i).abs()
-          })
+        EvalScalarValue::Int(i) => eval_int(@exact_int.abs(i), beyond)
         EvalScalarValue::Float(f) =>
           EvalScalarValue::Float(if f < 0.0 { -f } else { f })
         EvalScalarValue::Decimal(d) => EvalScalarValue::Decimal(d.abs())
@@ -616,7 +612,7 @@ fn eval_scalar_expr_on_fields(
       }
     @core.ScalarExpr::Coalesce(items) => {
       for item in items {
-        let v = eval_scalar_expr_on_fields(item, fields)
+        let v = eval_scalar_expr_on_fields(item, fields, beyond)
         match v {
           EvalScalarValue::Null => ()
           _ => return v
@@ -625,8 +621,8 @@ fn eval_scalar_expr_on_fields(
       EvalScalarValue::Null
     }
     @core.ScalarExpr::Binary(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr_on_fields(lhs, fields)
-      let rv = eval_scalar_expr_on_fields(rhs, fields)
+      let lv = eval_scalar_expr_on_fields(lhs, fields, beyond)
+      let rv = eval_scalar_expr_on_fields(rhs, fields, beyond)
       match (lv, rv) {
         (EvalScalarValue::Null, _) | (_, EvalScalarValue::Null) =>
           EvalScalarValue::Null
@@ -638,26 +634,14 @@ fn eval_scalar_expr_on_fields(
           eval_decimal_binary(op, eval_decimal_from_int64(a), b)
         (EvalScalarValue::Int(a), EvalScalarValue::Int(b)) =>
           match op {
-            @core.ScalarBinaryOp::Add =>
-              eval_int_or_beyond(@exact_int.add(a, b), () => {
-                eval_decimal_from_int64(a).add(eval_decimal_from_int64(b))
-              })
-            @core.ScalarBinaryOp::Sub =>
-              eval_int_or_beyond(@exact_int.sub(a, b), () => {
-                eval_decimal_from_int64(a).sub(eval_decimal_from_int64(b))
-              })
-            @core.ScalarBinaryOp::Mul =>
-              eval_int_or_beyond(@exact_int.mul(a, b), () => {
-                eval_decimal_from_int64(a).mul(eval_decimal_from_int64(b))
-              })
+            @core.ScalarBinaryOp::Add => eval_int(@exact_int.add(a, b), beyond)
+            @core.ScalarBinaryOp::Sub => eval_int(@exact_int.sub(a, b), beyond)
+            @core.ScalarBinaryOp::Mul => eval_int(@exact_int.mul(a, b), beyond)
             @core.ScalarBinaryOp::Div =>
               if b == 0L {
                 EvalScalarValue::Null
               } else {
-                // Beyond an `Int64` only for the smallest one by -1.
-                eval_int_or_beyond(@exact_int.div(a, b), () => {
-                  eval_decimal_from_int64(a).neg()
-                })
+                eval_int(@exact_int.div(a, b), beyond)
               }
             @core.ScalarBinaryOp::Mod =>
               if b == 0L {
@@ -692,6 +676,7 @@ fn eval_scalar_expr_on_fields(
               rhs=@core.ScalarExpr::FloatLit(b.to_double()),
             ),
             fields,
+            beyond,
           )
         (EvalScalarValue::Int(a), EvalScalarValue::Float(b)) =>
           eval_scalar_expr_on_fields(
@@ -701,13 +686,14 @@ fn eval_scalar_expr_on_fields(
               rhs=@core.ScalarExpr::FloatLit(b),
             ),
             fields,
+            beyond,
           )
         _ => EvalScalarValue::Null
       }
     }
     @core.ScalarExpr::Compare(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr_on_fields(lhs, fields)
-      let rv = eval_scalar_expr_on_fields(rhs, fields)
+      let lv = eval_scalar_expr_on_fields(lhs, fields, beyond)
+      let rv = eval_scalar_expr_on_fields(rhs, fields, beyond)
       match (lv, rv) {
         (EvalScalarValue::Null, _) | (_, EvalScalarValue::Null) =>
           EvalScalarValue::Null
@@ -743,9 +729,13 @@ fn eval_scalar_expr_on_fields(
         _ => EvalScalarValue::Null
       }
     }
+    // As the databases do, the right one is computed only where the left one does not decide.
     @core.ScalarExpr::And(l, r) => {
-      let lv = eval_scalar_expr_on_fields(l, fields)
-      let rv = eval_scalar_expr_on_fields(r, fields)
+      let lv = eval_scalar_expr_on_fields(l, fields, beyond)
+      if lv is EvalScalarValue::Bool(false) {
+        return lv
+      }
+      let rv = eval_scalar_expr_on_fields(r, fields, beyond)
       match (lv, rv) {
         (EvalScalarValue::Bool(false), _) | (_, EvalScalarValue::Bool(false)) =>
           EvalScalarValue::Bool(false)
@@ -755,8 +745,11 @@ fn eval_scalar_expr_on_fields(
       }
     }
     @core.ScalarExpr::Or(l, r) => {
-      let lv = eval_scalar_expr_on_fields(l, fields)
-      let rv = eval_scalar_expr_on_fields(r, fields)
+      let lv = eval_scalar_expr_on_fields(l, fields, beyond)
+      if lv is EvalScalarValue::Bool(true) {
+        return lv
+      }
+      let rv = eval_scalar_expr_on_fields(r, fields, beyond)
       match (lv, rv) {
         (EvalScalarValue::Bool(true), _) | (_, EvalScalarValue::Bool(true)) =>
           EvalScalarValue::Bool(true)
@@ -766,58 +759,61 @@ fn eval_scalar_expr_on_fields(
       }
     }
     @core.ScalarExpr::Not(inner) =>
-      match eval_scalar_expr_on_fields(inner, fields) {
+      match eval_scalar_expr_on_fields(inner, fields, beyond) {
         EvalScalarValue::Bool(b) => EvalScalarValue::Bool(!b)
         _ => EvalScalarValue::Null
       }
     @core.ScalarExpr::IsNull(inner) =>
-      match eval_scalar_expr_on_fields(inner, fields) {
+      match eval_scalar_expr_on_fields(inner, fields, beyond) {
         EvalScalarValue::Null => EvalScalarValue::Bool(true)
         _ => EvalScalarValue::Bool(false)
       }
     @core.ScalarExpr::IsNotNull(inner) =>
-      match eval_scalar_expr_on_fields(inner, fields) {
+      match eval_scalar_expr_on_fields(inner, fields, beyond) {
         EvalScalarValue::Null => EvalScalarValue::Bool(false)
         _ => EvalScalarValue::Bool(true)
       }
     @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
-      match eval_scalar_expr_on_fields(cond, fields) {
+      match eval_scalar_expr_on_fields(cond, fields, beyond) {
         EvalScalarValue::Bool(true) =>
-          eval_scalar_expr_on_fields(then_expr, fields)
-        _ => eval_scalar_expr_on_fields(else_expr, fields)
+          eval_scalar_expr_on_fields(then_expr, fields, beyond)
+        _ => eval_scalar_expr_on_fields(else_expr, fields, beyond)
       }
   }
 }
 
 ///|
 /// Pre-write exact BigInt/Decimal evaluation of all declared `CheckConstraint`s on a record.
-/// Per SQL semantics, `CHECK (NULL)` passes and only `CHECK (FALSE)` rejects the write.
+/// Per SQL semantics, `CHECK (NULL)` passes and only `CHECK (FALSE)` rejects the write. One that
+/// takes an integer of more than 64 bits to compute rejects it too.
 fn validate_check_constraints_for_row(
   record_name : String,
   managed_constraints : Array[ManagedConstraintSpec],
   fields : Map[String, @driver.SqlValue],
 ) -> Unit raise StorageError {
   for mc in managed_constraints {
-    if mc.kind == ManagedConstraintKind::Check {
-      match mc.check_expr {
-        Some(expr) =>
-          match eval_scalar_expr_on_fields(expr, fields) {
-            EvalScalarValue::Bool(false) =>
-              raise StorageError::CheckConstraintViolation(
-                entity=record_name,
-                constraint=mc.constraint_name,
-                violation_code=mc.violation_code,
-                message="check constraint '" +
-                  mc.constraint_name +
-                  "' (" +
-                  mc.physical_name +
-                  ") violated on " +
-                  record_name,
-              )
-            _ => ()
-          }
-        None => ()
-      }
+    guard mc.kind == ManagedConstraintKind::Check && mc.check_expr is Some(expr) else {
+      continue
+    }
+    let violated = (why : String) => {
+      StorageError::CheckConstraintViolation(
+        entity=record_name,
+        constraint=mc.constraint_name,
+        violation_code=mc.violation_code,
+        message="check constraint '" +
+          mc.constraint_name +
+          "' (" +
+          mc.physical_name +
+          ") violated on " +
+          record_name +
+          why,
+      )
+    }
+    let value = eval_scalar_expr_on_fields(expr, fields, () => {
+      violated(": it takes an integer beyond 64 bits to compute")
+    })
+    if value is EvalScalarValue::Bool(false) {
+      raise violated("")
     }
   }
 }

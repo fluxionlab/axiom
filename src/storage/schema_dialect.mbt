@@ -228,6 +228,9 @@ pub fn SchemaDialect::encode_literal(
           let dec = decimal_from_json(value)
           return encode_decimal_literal_sql(self.dialect, dec, precision, scale)
         }
+        // The float that the number is read as, as a query and a row in memory are asked for it.
+        // SQLite compares an integer and a float as the numbers they are.
+        Some(ColumnLogicalKind::Float) => return @text.number_text(n, None)
         _ => ()
       }
       match @exact_int.value_from_json_number(n, repr) {
