@@ -74,11 +74,7 @@ fn sro_app(
 ) -> SroApp raise Error {
   let hook : ScnHook = { at_commit: None, skip: 0, committed: [], }
   let driver : ScnDriver = { inner: db, hook, }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let handle = @computations.ScopedSequenceHandle::new(
     "row_no",
     Property(entity="Row", property="no"),

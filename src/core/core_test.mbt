@@ -366,7 +366,7 @@ test "valid full schema covers all downstream concepts and isolates independent 
     @core.ScalarType::Int,
     computation=Some(
       @core.ComputationSpec::RealDictionary({
-        dictionary_name: "totalPosts",
+        dictionary_name: "mirroredTotalPosts",
         data_deps: [
           @core.DataDepSpec::new(
             "tp",
@@ -1477,15 +1477,12 @@ test "Entity.identity guards: default_value, computation, unconditional same-set
     e_now is Some(@core.SchemaError::InvalidIdentity(entity="TokenNow", ..)),
   )
 
-  // 1c. Composite Entity.identity where second property has NamedGenerator default_value rejected
+  // 1c. Composite Entity.identity where second property has a backfill generator rejected
   let id_gen_default = @core.Entity::new(
     "TokenGen",
     properties=[
       @core.Property::string("tenant"),
-      @core.Property::string(
-        "ext_id",
-        default_value=Some(@core.DefaultValueSpec::NamedGenerator("uuid_v4")),
-      ),
+      @core.Property::string("ext_id").backfilled_by("uuid_v4"),
     ],
     identity=Some(
       @core.EntityIdentity::new("by_tenant_ext", ["tenant", "ext_id"]),

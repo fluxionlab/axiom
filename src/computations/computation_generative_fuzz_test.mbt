@@ -2141,10 +2141,9 @@ async fn assert_data_fresh_db_oracle(
       Some(s) => s
       None => {
         let ora_reg = @computations.builtin_computation_registry(
-          schema,
           callbacks=Some(callbacks),
         )
-        let handles = ora_reg.resolve_schema_handles(schema, strict=true)
+        let handles = ora_reg.resolve_schema_handles(schema)
         @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
           handles,
@@ -2245,10 +2244,14 @@ async fn assert_data_fresh_db_oracle(
     )
     if run_ctrl_setup {
       let ora_reg = @computations.builtin_computation_registry(
-        schema,
         callbacks=Some(callbacks),
       )
-      let ora_ctrl = @runtime.Controller::new(schema, ora_drv, registry=ora_reg)
+      let ora_ctrl = @runtime.Controller::new(
+        schema,
+        ora_drv,
+        @kernel.Cap::mint(),
+        registry=ora_reg,
+      )
       ora_ctrl.setup()
       fetch_dict_map(ora_drv).each(fn(k, v) { ora_dicts.set(k, v) })
       ora_entity_rows.set("CfOrg", ora_storage.find(ora_drv, "CfOrg"))
@@ -2476,12 +2479,12 @@ async fn run_data_fuzz_seed(
   let schema = build_data_fuzz_schema(cfg)
   let callbacks = build_data_fuzz_callbacks()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(
+  let ctrl = @computations.new_controller(
     schema,
+    main_drv,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
-  let ctrl = @runtime.Controller::new(schema, main_drv, registry~)
 
   ctrl.register_action("CfMultiWriteTx", async fn(wctx, ictx) {
     let sid = comp_fuzz_sql_text(ictx.payload.get("store_id"))
@@ -2550,10 +2553,9 @@ async fn run_data_fuzz_seed(
       )
       ora_storage.setup(ora_pg)
       let ora_reg = @computations.builtin_computation_registry(
-        schema,
         callbacks=Some(callbacks),
       )
-      let ora_handles = ora_reg.resolve_schema_handles(schema, strict=true)
+      let ora_handles = ora_reg.resolve_schema_handles(schema)
       let ora_sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
         ora_handles,

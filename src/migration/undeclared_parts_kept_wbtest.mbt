@@ -15,7 +15,7 @@ fn upk_controller(
     @core.Property::int("m", nullable=true),
     @core.Property::string("name", nullable=true),
   ]
-  @runtime.Controller::new(
+  @computations.new_controller(
     @core.Schema::compile([
       @core.SchemaModule::new(
         "upk",

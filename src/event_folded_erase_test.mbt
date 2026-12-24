@@ -424,14 +424,11 @@ fn efe_harness(
       }
     })
   }
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock=@runtime.ManualClock::new(initial_ms=1_000L),
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   ctrl.register_action("CreateFactDoc", async fn(wctx, ictx) {
     let get = fn(k : String) {
@@ -668,6 +665,9 @@ async fn efe_run(
   assert_true(schema.is_derived_entity("Doc"))
   assert_true(schema.is_derived_relation("Link"))
   let h = efe_harness(schema, drv)
+  if folder is AsyncConfigTransform {
+    let _ = tasks_kept(h.ctrl)
+  }
   h.ctrl.setup()
   efe_seed(h.ctrl)
   for pair in [("u1", "t1"), ("u2", "t2")] {
@@ -830,6 +830,8 @@ async fn efe_engine_run(
   let h = efe_harness(schema, drv)
   let engine = efe_engine()
   engine.attach(h.ctrl)
+  // The engine has the definition of `Doc` only.
+  let _ = tasks_kept(h.ctrl, except=[Entity("Doc")])
   h.ctrl.setup()
   efe_seed(h.ctrl)
   for pair in [("u1", "t1"), ("u2", "t2")] {
@@ -981,14 +983,7 @@ async fn efe_view_run(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
   efe_seed(ctrl)
   for uid in ["u1", "u2"] {

@@ -78,7 +78,7 @@ async fn dee_run(
   mode : @runtime.PiiErasureMode,
 ) -> Unit {
   let schema = dee_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   for uid in ["u1", "u2"] {
     let _ = ctrl
@@ -166,7 +166,7 @@ fn dee_str(v : @driver.SqlValue?) -> String {
 /// interaction's own row in its dedicated event entity is kept.
 async fn dee_tail_run(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = dee_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   let ictx = fn(uid : String) {
     @runtime.InteractionContext::new(
@@ -319,7 +319,7 @@ async fn dee_pii_standalone_run(
   drv : &@driver.DatabaseDriver,
   mode : @runtime.PiiErasureMode,
 ) -> Unit {
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     dee_pii_schema(@core.AutoEraseMode::Erase),
     drv,
   )
@@ -341,7 +341,7 @@ async fn dee_pii_tail_run(
   drv : &@driver.DatabaseDriver,
   tail_mode : @core.AutoEraseMode,
 ) -> Unit {
-  let ctrl = @runtime.Controller::new(dee_pii_schema(tail_mode), drv)
+  let ctrl = @computations.new_controller(dee_pii_schema(tail_mode), drv)
   ctrl.setup()
   dee_pii_seed(ctrl)
   let res = ctrl.dispatch(

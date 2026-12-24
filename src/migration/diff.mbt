@@ -2061,7 +2061,20 @@ fn plan_migration_schema(
       Some(srec) =>
         for prop in next_props {
           if !prop.computed && !prev_prop_names.contains(prop.name) {
-            match prop.default_value_json {
+            // A generator declared for the rows that are there goes before the default.
+            let value_json = match prop.backfill_generator {
+              Some(generator) =>
+                Some(
+                  Json::object(
+                    Map([
+                      ("tag", Json::string("BackfillGenerator")),
+                      ("name", Json::string(generator)),
+                    ]),
+                  ),
+                )
+              None => prop.default_value_json
+            }
+            match value_json {
               Some(dv_json) =>
                 for attr in srec.attributes {
                   if attr.name == prop.name {
@@ -2682,6 +2695,9 @@ fn diff_property_lists(
           }
           if old_p.default_value_json != p.default_value_json {
             diffs.push("default_value")
+          }
+          if old_p.backfill_generator != p.backfill_generator {
+            diffs.push("backfill_generator")
           }
           if old_p.computed != p.computed {
             diffs.push("computed")

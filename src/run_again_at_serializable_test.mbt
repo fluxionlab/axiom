@@ -308,7 +308,6 @@ async fn ras_values(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   let rows = (deps : @computations.ResolvedDataDeps) => {
     let mut n = 0L
@@ -329,8 +328,9 @@ async fn ras_values(
     )
     callbacks.register_dictionary_compute(c.name, (_ctx, deps) => rows(deps))
   }
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   ctrl.setup()
@@ -542,7 +542,6 @@ async fn ras_heard(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let runs = Ref(0)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
@@ -554,8 +553,9 @@ async fn ras_heard(
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   match maker {
@@ -729,8 +729,6 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let managed = @axiom.new_managed_controller(schema, driver)
-  let ctrl = managed.controller
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "own",
@@ -738,10 +736,12 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
       compute_full=Some((_ctx, _host, _deps) => Value(Int(7L))),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let managed = @axiom.new_managed_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
+  let ctrl = managed.controller
   ctrl.register_action("queue", async fn(writer, _ctx) {
     let _ = writer.create_fact("Job", Map([("id", Text("j"))]))
     let _ = writer.update_fact(
@@ -814,7 +814,6 @@ async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "heard",
@@ -822,8 +821,9 @@ async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
       compute_full=Some((_ctx, _host, _deps) => Value(Int(0L))),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   let told : Array[String] = []
@@ -995,8 +995,7 @@ async fn ras_async_column(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   let tasks = @axiom.AsyncComputationEngine::new()
   tasks.register(
     @axiom.AsyncComputationDef::new(
@@ -1044,7 +1043,7 @@ async fn ras_asks_for_ever(db : &@driver.DatabaseDriver) -> Unit {
     ]),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let mut runs = 0
   ctrl.register_action("ask", (_writer, _ctx) => {
     runs += 1
@@ -1134,8 +1133,7 @@ async fn ras_keyed(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   let asked = Ref(0)
   let taken = Ref(0)
   ctrl.register_condition("may", async fn(ctx) {

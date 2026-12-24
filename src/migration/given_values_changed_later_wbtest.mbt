@@ -188,11 +188,7 @@ fn gcl_controller(
   ]
   if later {
     columns.push(
-      @core.Property::string(
-        "tag",
-        nullable=true,
-        default_value=Some(NamedGenerator("tag")),
-      ),
+      @core.Property::string("tag", nullable=true).backfilled_by("tag"),
     )
   }
   let schema = @core.Schema::compile([
@@ -276,14 +272,11 @@ fn gcl_controller(
       @driver.SqlValue::Text(state)
     })
   }
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 
@@ -323,6 +316,7 @@ async fn gcl_ready(
 ) -> GclMigration raise Error {
   let engine = MigrationEngine::new()
   let first = gcl_controller(driver, false)
+  tasks_kept(first)
   let _ = engine.setup(first, options=SetupMigrationOptions::install())
   let tw = first.test_writer(@test_support.TestCap::mint())
   let _ = tw.create_fact("Src", Map([("id", Text("s")), ("v", Float(1.0))]))

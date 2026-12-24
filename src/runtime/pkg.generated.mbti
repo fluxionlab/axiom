@@ -32,6 +32,8 @@ pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @st
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 
+pub async fn delete_row_if_patched_so_in_tx(@kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+
 pub fn handler_error(@kernel.Cap, Error, (String) -> RuntimeError) -> RuntimeError
 
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
@@ -98,6 +100,8 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  UnknownHandlerName(kind~ : HandlerKind, name~ : String, similar~ : Array[String])
+  HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   SequenceExhausted(sequence~ : String, scope~ : String)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
@@ -333,8 +337,7 @@ pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> 
 pub struct ComputationRegistry {
   // private fields
 }
-pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
-pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding, schema~ : @core.Schema) -> &ComputationHandle raise RuntimeError
 pub fn ComputationRegistry::has_factory(Self, @core.ComputationSpec) -> Bool
 pub fn ComputationRegistry::new() -> Self
 pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
@@ -343,8 +346,9 @@ pub fn ComputationRegistry::register_custom_factory(Self, String, (String, Compu
 pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
 pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+pub fn ComputationRegistry::register_schema_factory(Self, ArrayView[String], (@core.Schema) -> ((String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) raise RuntimeError) -> Unit
 pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
-pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema) -> Array[&ComputationHandle] raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ComputationSourceMap {
@@ -437,7 +441,7 @@ pub struct Controller {
 }
 pub async fn Controller::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
-pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+pub fn Controller::build_source_map(Self) -> ComputationSourceMap raise RuntimeError
 pub fn Controller::capabilities(Self) -> @driver.DriverCapability
 pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, user_id? : String, created_at? : Int64?) -> Unit raise RuntimeError
 pub fn Controller::computation_count(Self) -> Int32
@@ -461,13 +465,13 @@ pub async fn Controller::find_relations(Self, String, source_id? : String?, targ
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub fn Controller::handler_closure_violations(Self, ignore? : Array[String]) -> Array[HandlerClosureViolation]
 pub async fn Controller::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
-pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
+pub fn Controller::initialize_scheduler_only(Self) -> Scheduler raise RuntimeError
 pub fn Controller::know_engine_errors(Self, @kernel.Cap, (Error) -> Error?) -> Unit
 pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, user_id? : String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
-pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
+pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, @kernel.Cap, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
 pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
@@ -481,29 +485,32 @@ pub fn Controller::reading_in(Self, @kernel.Cap, &@driver.TransactionConn) -> Se
 pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
-pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
+pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit raise RuntimeError
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
-pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
-pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
-pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
-pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
-pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit raise RuntimeError
+pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit raise RuntimeError
+pub fn Controller::register_computation_schema_factory(Self, ArrayView[String], (@core.Schema) -> ((String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) raise RuntimeError) -> Unit raise RuntimeError
+pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit raise RuntimeError
+pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit raise RuntimeError
+pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit raise RuntimeError
 pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
 pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
-pub fn Controller::register_policy_condition(Self, String, async (ConditionCheckContext) -> PolicyDecision) -> Unit
-pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
-pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_policy_condition(Self, String, async (ConditionCheckContext) -> PolicyDecision) -> Unit raise RuntimeError
+pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit raise RuntimeError
+pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit raise RuntimeError
 pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
-pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit raise RuntimeError
 pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
 pub fn Controller::require_isolation_of(Self, @kernel.Cap, &@driver.TransactionConn, String) -> Unit raise RuntimeError
+pub fn Controller::require_ready(Self, @kernel.Cap, String, HandledWork, also_missing? : Array[MissingHandler]) -> Unit raise RuntimeError
+pub fn Controller::require_registered(Self, @kernel.Cap, String, HandledWork, also_missing? : Array[MissingHandler]) -> Unit raise RuntimeError
 pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn Controller::reset_scheduler(Self) -> Unit
-pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+pub fn Controller::resolved_handles(Self) -> Array[&ComputationHandle] raise RuntimeError
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32, AttemptRecords) -> T, options? : DispatchOptions) -> @committed.Committed[(T, Int32, @driver.IsolationLevel)] raise RuntimeError
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
@@ -603,6 +610,13 @@ pub(all) struct GetQueryOptions {
 pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : @storage.AttributeQuery?, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HandledWork {
+  Dispatch
+  Compute
+  Rebuild
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HandlerClosureViolation {
   interaction_name : String
   kind : HandlerClosureViolationKind
@@ -611,7 +625,22 @@ pub(all) struct HandlerClosureViolation {
 #derive(Eq, @debug.Debug)
 pub(all) enum HandlerClosureViolationKind {
   MissingHandler
-  UnmatchedHandler
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HandlerKind {
+  Action
+  Condition
+  AfterDispatch
+  PostCommit
+  SideEffect
+  WatchedRecord
+  ComputationFactory
+  CustomComputation
+  ComputationCallback
+  OutboxTopic
+  ExternalProcess
+  AsyncDefinition
 }
 
 #derive(Eq, @debug.Debug)
@@ -688,6 +717,16 @@ pub fn ManualClock::advance(Self, Int64) -> Unit
 pub fn ManualClock::new(initial_ms? : Int64) -> Self
 pub fn ManualClock::set(Self, Int64) -> Unit
 pub impl Clock for ManualClock
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MissingHandler {
+  kind : HandlerKind
+  name : String
+  declared_by : String
+  similar : Array[String]
+  registered_with : String
+}
+pub fn MissingHandler::new(HandlerKind, String, declared_by~ : String, similar~ : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NodeId {
@@ -953,6 +992,8 @@ pub type ComputationBindingBuilder = (String, ComputationTarget, @core.Computati
 
 pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
 
+pub type SchemaComputationFactory = (@core.Schema) -> ((String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) raise RuntimeError
+
 // Traits
 pub(open) trait AsyncTaskLifecycleHook {
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
@@ -976,6 +1017,7 @@ pub(open) trait ComputationHandle {
   fn event_interaction_names(Self) -> Array[String] = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
   fn needs_keeper(Self) -> KeptWork? = _
+  fn missing_callbacks(Self) -> Array[MissingHandler] = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError

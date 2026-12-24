@@ -4062,6 +4062,9 @@ pub fn Schema::compile(
   // The columns a computation names to be written are ones it can write
   validate_named_write_columns(cached_draft, idx)
 
+  // What is declared can be carried out, and something goes by it
+  refuse_declarations_without_effect(cached_draft, idx)
+
   // 7a. Retention is only honoured on fact and event-folded entities
   validate_state_derived_view_retention(cached_draft)
 
@@ -4081,5 +4084,13 @@ pub fn Schema::compile(
     cached_draft, idx, dep_graph, secrets,
   )
 
-  { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }
+  let compiled : Schema = {
+    ..cached_draft,
+    plan: compiled_plan,
+    non_wildcard_interaction_subscribers,
+  }
+
+  // 9. The events that are kept go to entities that can take them
+  refuse_event_entities_that_take_no_event(compiled, idx)
+  compiled
 }

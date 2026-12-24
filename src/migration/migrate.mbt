@@ -363,7 +363,7 @@ fn validate_post_commit_resume_diff(
 ///    existence checks before advancing `phase` to `schema-applied`;
 /// 6. Inside a single `SERIALIZABLE` transaction, atomically executes:
 ///    - pre-recompute managed constraint cleanup;
-///    - new fact property default backfill (`Literal`/`NowMs`/`NamedGenerator`);
+///    - new fact property default backfill (`Literal`/`NowMs`/backfill generator);
 ///    - `FilteredEntity`/`FilteredRelation` membership diff event generation;
 ///    - live `computation-takeover` count verification;
 ///    - topological computation recomputation (incl. takeover discard-and-rebuild & transactional
@@ -417,6 +417,9 @@ async fn MigrationEngine::run_migrate(
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
+  }
+  controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
+    err => raise MigrationError::Runtime(err)
   }
   let driver = controller.driver(@kernel.Cap::mint())
   let lock_guard = acquire_migration_lock(

@@ -314,6 +314,64 @@ fn expand_derived_field_owners(
 }
 
 ///|
+/// The records the rows of `record_name` are of: itself, or those a view and a merged record come
+/// down to, by any number of steps.
+fn concrete_records(schema : Schema, record_name : String) -> Array[String] {
+  expand_derived_field_owners(schema, record_name).filter(name => {
+    !(schema.find_entity(name) is Some(e) &&
+    (e.filtered is Some(_) || e.merged is Some(_))) &&
+    !(schema.find_relation(name) is Some(r) &&
+    (r.filtered is Some(_) || r.merged is Some(_)))
+  })
+}
+
+///|
+/// Adds to `owned`, which has the columns by the records the declarations name and by those these
+/// are views of or merge, the same columns by every other name: a column of a view or of a merged
+/// record is owned when it is on each of the records its rows are of, and in `manual` when it is
+/// there on each.
+fn add_owned_by_other_names(
+  schema : Schema,
+  owned : Map[String, Bool],
+  manual : Map[String, Bool],
+) -> Unit {
+  let add = fn(name : String) {
+    let records = concrete_records(schema, name)
+    guard records is [first, ..] else { return }
+    let columns : Array[String] = []
+    let prefix = derived_field_cache_key(first, "")
+    for key, _ in owned {
+      if key.strip_prefix(prefix) is Some(column) {
+        columns.push(column.to_owned())
+      }
+    }
+    for column in columns {
+      if records.all(record => {
+          owned.contains(derived_field_cache_key(record, column))
+        }) {
+        let key = derived_field_cache_key(name, column)
+        owned[key] = true
+        if records.all(record => {
+            manual.contains(derived_field_cache_key(record, column))
+          }) {
+          manual[key] = true
+        }
+      }
+    }
+  }
+  for e in schema.entities {
+    if e.filtered is Some(_) || e.merged is Some(_) {
+      add(e.name)
+    }
+  }
+  for r in schema.relations {
+    if r.filtered is Some(_) || r.merged is Some(_) {
+      add(r.name)
+    }
+  }
+}
+
+///|
 fn derived_field_cache_key(
   record_name : String,
   property_name : String,
@@ -322,7 +380,8 @@ fn derived_field_cache_key(
 }
 
 ///|
-/// The columns the declarations of `schema` own, as pairs, as a set, and the
+/// The columns the declarations of `schema` own, as pairs, as a set that also has them by every
+/// other name of their records (`add_owned_by_other_names`), and the
 /// subset of them that takes a value from the writer of the row: the columns
 /// whose every declaration is a `ScopedSequence` with `allow_manual_value`.
 fn compute_derived_fields_cache(
@@ -436,6 +495,7 @@ fn compute_derived_fields_cache(
       add(st.host_entity, pf.property)
     }
   }
+  add_owned_by_other_names(schema, seen, manual)
   (out, seen, manual)
 }
 
@@ -577,6 +637,7 @@ fn compute_data_based_derived_fields_cache(
       _ => ()
     }
   }
+  add_owned_by_other_names(schema, seen, Map([]))
   (out, seen)
 }
 
@@ -765,6 +826,10 @@ pub fn Schema::is_event_folded_relation(
 /// field (via inline `computation`, external `ComputationBinding`
 /// `Property`/`Properties`/`Lookup`/`RecordStateMachine`, `ExternalProcess`, or
 /// transitive `MergedEntity`/`MergedRelation` propagation).
+///
+/// It is the same column under every name of its record: owned on an entity, it is on the views of
+/// it. On a merged record it is when it is on each input. `derived_fields` lists it by the names
+/// the declarations give and those below them only.
 pub fn Schema::is_derived_field(
   self : Schema,
   record_name : String,
@@ -1728,6 +1793,12 @@ fn validate_entity_identity(
               raise SchemaError::InvalidIdentity(
                 entity=entity.name,
                 detail="identity property '\{pname}' cannot be owned by a computation",
+              )
+            }
+            if prop.backfill_generator is Some(_) {
+              raise SchemaError::InvalidIdentity(
+                entity=entity.name,
+                detail="identity property '\{pname}' cannot declare a backfill generator",
               )
             }
             if prop.default_value is Some(_) {
@@ -3866,22 +3937,8 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
 
   // 3b. Validate relation endpoint references, property collisions, filtered/merged relations
   for r in schema.relations {
-    if !entity_map.contains(r.source) && !relation_map.contains(r.source) {
-      raise SchemaError::UnknownReference(
-        owner_kind="Relation",
-        owner_name=r.name,
-        ref_kind="Entity",
-        ref_name=r.source,
-      )
-    }
-    if !entity_map.contains(r.target) && !relation_map.contains(r.target) {
-      raise SchemaError::UnknownReference(
-        owner_kind="Relation",
-        owner_name=r.name,
-        ref_kind="Entity",
-        ref_name=r.target,
-      )
-    }
+    validate_relation_end(r.name, "source", r.source, entity_map, relation_map)
+    validate_relation_end(r.name, "target", r.target, entity_map, relation_map)
     // Check collision with scalar properties on source / target entities
     match entity_prop_maps.get(r.source) {
       Some(pm) if pm.contains(r.source_property) =>

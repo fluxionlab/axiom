@@ -115,6 +115,24 @@ fn snn_trigger(
         target_interaction=Some("Make"),
         payload_fields=[field],
       ),
+      // A fence is a column that a declaration advances.
+      ..if fence is Some(fence) {
+        [
+          @core.ScheduledTriggerSpec::new(
+            name="advances",
+            host_entity="Vault",
+            due_at_property="due",
+            on_due_patches=[
+              @core.FieldPatchSpec::new(
+                property=fence,
+                expr=IncrementInt(field=fence, delta=1L),
+              ),
+            ],
+          ),
+        ]
+      } else {
+        []
+      },
     ],
   }
 }

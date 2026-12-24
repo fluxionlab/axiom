@@ -87,7 +87,7 @@ async fn nmr_run(drv : &@driver.DatabaseDriver) -> Unit {
   let schema_v1 = @core.Schema::compile([
     @core.SchemaModule::new("nmr_mod", entities=[nmr_source()]),
   ])
-  let ctrl_v1 = @runtime.Controller::new(schema_v1, drv, clock~)
+  let ctrl_v1 = @computations.new_controller(schema_v1, drv, clock~)
   let engine = @migration.MigrationEngine::new()
   let _ = engine.setup(
     ctrl_v1,
@@ -130,14 +130,11 @@ async fn nmr_run(drv : &@driver.DatabaseDriver) -> Unit {
   }
   cbs.register_transform_data("nmr_first_rows", fn(_ctx, rec) { project(rec) })
   cbs.register_transform_data("nmr_second_rows", fn(_ctx, rec) { project(rec) })
-  let ctrl_v2 = @runtime.Controller::new(
+  let ctrl_v2 = @computations.new_controller(
     schema_v2,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema_v2,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   let diff = engine.generate_migration_diff(ctrl_v2)
   let decisions : Array[@migration.MigrationDecision] = []

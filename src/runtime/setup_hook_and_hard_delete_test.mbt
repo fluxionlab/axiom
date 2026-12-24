@@ -257,7 +257,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   let schema = @core.Schema::new(entities=[item], dictionaries=[dict])
 
   // 1. Proceed mode creates tables and runs initialization
-  let ctrl1 = @runtime.Controller::new(schema, driver)
+  let ctrl1 = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let proceed_hook : RecordingSetupHook = {
     action: @runtime.SetupAction::Proceed,
     before_modes: [],
@@ -299,7 +299,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   )
 
   // 2. SkipInit mode attaches scheduler without re-running DDL or init
-  let ctrl2 = @runtime.Controller::new(schema, driver)
+  let ctrl2 = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let skip_hook : RecordingSetupHook = {
     action: @runtime.SetupAction::SkipInit,
     before_modes: [],
@@ -322,7 +322,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   assert_eq(ctrl2.find_records("Item").length(), 1)
 
   // 3. Handled mode returns immediately before after_setup
-  let ctrl3 = @runtime.Controller::new(schema, driver)
+  let ctrl3 = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let handled_hook : RecordingSetupHook = {
     action: @runtime.SetupAction::Handled,
     before_modes: [],
@@ -410,7 +410,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
     ],
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   // Register downstream consumers FIRST (worst-case reverse registration order)
   ctrl.register_computation(
     @kernel.Cap::mint(),

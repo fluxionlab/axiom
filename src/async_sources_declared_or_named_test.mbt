@@ -108,8 +108,9 @@ async fn asd_start(
   let ctrl = @runtime.Controller::new(
     schema,
     db,
+    @kernel.Cap::mint(),
     registry=if builtin {
-      @computations.builtin_computation_registry(schema)
+      @computations.builtin_computation_registry()
     } else {
       @runtime.ComputationRegistry::new()
     },

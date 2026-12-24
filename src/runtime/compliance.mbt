@@ -456,6 +456,10 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    RuntimeError::HandlersMissing(needed_by~, missing~) =>
+      RuntimeError::HandlersMissing(needed_by~, missing~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>
       RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
@@ -2256,6 +2260,7 @@ pub async fn Controller::erase_subject(
       detail="subject_id must not be empty",
     )
   }
+  self.require_ready(@kernel.Cap::mint(), "erase_subject", Compute)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   self

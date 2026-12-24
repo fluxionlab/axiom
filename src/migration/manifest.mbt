@@ -87,6 +87,7 @@ pub(all) struct PropertyManifest {
   collection : Bool
   nullable : Bool
   default_value_json : Json?
+  backfill_generator : String?
   computed : Bool
   sensitivity_json : Json?
 }
@@ -598,10 +599,6 @@ fn encode_default_value(dv : @core.DefaultValueSpec) -> Json {
       obj.set("value", j.to_json())
     }
     @core.DefaultValueSpec::NowMs => obj.set("tag", Json::string("NowMs"))
-    @core.DefaultValueSpec::NamedGenerator(name) => {
-      obj.set("tag", Json::string("NamedGenerator"))
-      obj.set("name", Json::string(name))
-    }
   }
   Json::object(obj)
 }
@@ -1513,6 +1510,7 @@ fn build_property_manifest(
     collection: prop.collection,
     nullable: prop.nullable,
     default_value_json: prop.default_value.map(encode_default_value),
+    backfill_generator: prop.backfill_generator,
     computed,
     sensitivity_json: encode_field_sensitivity(prop.sensitivity),
   }
@@ -1528,13 +1526,25 @@ fn build_sorted_property_manifests(
 }
 
 ///|
+/// The columns that have an owner, by the names the declarations give, as `record.column`. A
+/// manifest records these, and not that the same column has other names too
+/// (`Schema::is_derived_field`): databases have manifests that were made so.
+fn columns_owned_by_name(schema : @core.Schema) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  for pair in schema.derived_fields() {
+    out.set(pair.0 + "." + pair.1, true)
+  }
+  out
+}
+
+///|
 fn build_sorted_record_property_manifests(
-  schema : @core.Schema,
+  owned : Map[String, Bool],
   record_name : String,
   props : ArrayView[@core.Property],
 ) -> Array[PropertyManifest] {
   let out = props.map(fn(p) {
-    let is_comp = schema.is_derived_field(record_name, p.name) || p.is_derived()
+    let is_comp = owned.contains(record_name + "." + p.name) || p.is_derived()
     build_property_manifest(p, computed_override=Some(is_comp))
   })
   out.sort_by(fn(a, b) { a.name.compare(b.name) })
@@ -2369,24 +2379,20 @@ fn build_storage_manifest(
   table_map : @storage.EntityToTableMap,
 ) -> StorageManifest {
   // Build lookup of computed property flags per logical record (both inline & external bindings)
-  let computed_prop_keys : Map[String, Bool] = Map([])
+  let computed_prop_keys = columns_owned_by_name(schema)
   for e in schema.entities {
     for p in e.declared_properties() {
-      if schema.is_derived_field(e.name, p.name) || p.is_derived() {
+      if p.is_derived() {
         computed_prop_keys.set(e.name + "." + p.name, true)
       }
     }
   }
   for r in schema.relations {
     for p in r.declared_properties() {
-      if schema.is_derived_field(r.name, p.name) || p.is_derived() {
+      if p.is_derived() {
         computed_prop_keys.set(r.name + "." + p.name, true)
       }
     }
-  }
-  for pair in schema.derived_fields() {
-    let (rec, prop) = pair
-    computed_prop_keys.set(rec + "." + prop, true)
   }
 
   let tables : Array[StorageTableManifest] = []
@@ -2738,6 +2744,9 @@ fn property_manifest_to_json(p : PropertyManifest) -> Json {
   obj.set("collection", Json::boolean(p.collection))
   obj.set("nullable", Json::boolean(p.nullable))
   obj.set("default_value", opt_json_to_json(p.default_value_json))
+  if p.backfill_generator is Some(generator) {
+    obj.set("backfill_generator", Json::string(generator))
+  }
   obj.set("computed", Json::boolean(p.computed))
   match p.sensitivity_json {
     Some(sj) => obj.set("sensitivity", sj)
@@ -3171,6 +3180,7 @@ pub fn build_migration_manifest(
   function_versions~ : Map[String, String] = Map([]),
 ) -> MigrationManifest {
   let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let owned = columns_owned_by_name(schema)
 
   let entities : Array[EntityManifest] = []
   for e in schema.entities {
@@ -3211,7 +3221,7 @@ pub fn build_migration_manifest(
     entities.push({
       name: e.name,
       properties: build_sorted_record_property_manifests(
-        schema,
+        owned,
         e.name,
         e.declared_properties(),
       ),
@@ -3277,7 +3287,7 @@ pub fn build_migration_manifest(
       is_derived: schema.is_derived_relation(r.name),
       layout_json,
       properties: build_sorted_record_property_manifests(
-        schema,
+        owned,
         r.name,
         r.declared_properties(),
       ),
@@ -3683,6 +3693,7 @@ fn property_manifest_from_json(
     collection: req_bool(m, "collection", "PropertyManifest"),
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
+    backfill_generator: opt_str(m, "backfill_generator", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
     sensitivity_json: opt_json_field(m, "sensitivity"),
   }

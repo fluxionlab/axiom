@@ -356,7 +356,7 @@ async fn grp_answers(
   driver : &@driver.DatabaseDriver,
   cases : Array[GrpCase],
 ) -> Array[String] {
-  let ctrl = @runtime.Controller::new(grp_schema(cases), driver)
+  let ctrl = @computations.new_controller(grp_schema(cases), driver)
   ctrl.setup()
   grp_seed(ctrl)
   let answers : Array[String] = []
@@ -884,7 +884,7 @@ async test "a caller of a Get cannot filter or order by a secret column (Postgre
 async test "an order a Get query changes after handing it over does not tell the order of a secret" {
   let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let later : SclLater = { left: 0, change: None, }
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     grp_schema([grp_case("List", "Doc", "")]),
     SclDriver::{ inner, later, },
   )
@@ -942,7 +942,7 @@ async test "a Get of a relation orders by the distance to a vector that is not s
       sqlite_type="TEXT",
       postgres_type="vector(2)",
     )
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       @core.Schema::new(
         entities=[@core.Entity::new("Doc")],
         relations=[

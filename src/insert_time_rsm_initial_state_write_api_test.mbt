@@ -62,11 +62,7 @@ fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
 ///|
 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = itrsw_schema()
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.register_action("PinWa", async fn(wctx, ictx) {
     let text = fn(k : String) {
       match ictx.payload.get(k) {

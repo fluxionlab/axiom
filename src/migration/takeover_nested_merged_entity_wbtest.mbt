@@ -66,14 +66,7 @@ fn tnm_controller(
   ])
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_transform_data("rows", (_ctx, _source) => [])
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(cbs))
 }
 
 ///|

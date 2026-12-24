@@ -285,6 +285,22 @@ test "JSON that is taken can be read once the framework has put its own around i
 }
 
 ///|
+test "a name is told with the few it may have been meant for" {
+  let known = ["AddItem", "AddItems", "RemoveItem", "Pay", "additem", "Ship"]
+  assert_eq(@text.similar_names("AddItme", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("ADDITEM", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("Pya", known), ["Pay"])
+  assert_eq(@text.similar_names("Pay", known), [])
+  assert_eq(@text.similar_names("Cancel", known), [])
+  assert_eq(@text.similar_names("", known), [])
+  assert_eq(@text.similar_names("x", []), [])
+}
+
+///|
 test "a number is written without its exponent" {
   for
     item in [

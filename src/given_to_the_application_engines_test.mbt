@@ -166,11 +166,7 @@ async fn gte_docs(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@runtime.ComputationRegistry::new(),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(
@@ -403,11 +399,7 @@ async test "given: a cleanup waits as long as it was told when it was called" {
         }),
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@runtime.ComputationRegistry::new(),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let engine = @async_computations.AsyncComputationEngine::new()
     for name in names {
       engine.register(
@@ -650,7 +642,7 @@ async test "given: a read answers what it was asked, whatever becomes of the arr
           ],
         ),
       ])
-      let ctrl = @runtime.Controller::new(schema, db)
+      let ctrl = @computations.new_controller(schema, db)
       ctrl.setup()
       let writer = ctrl.test_writer(@test_support.TestCap::mint())
       let _ = writer.create_fact(

@@ -2843,6 +2843,18 @@ async fn KeyedProjectionHandle::compute_full_relation(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn missing_callbacks(
+  self,
+) {
+  callbacks_not_given(
+    self.handle_id,
+    self.target_scope,
+    KeyedProjection(self.spec),
+    self.callbacks,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn id(self) {
   self.handle_id
 }

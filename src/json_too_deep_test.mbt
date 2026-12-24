@@ -425,11 +425,7 @@ async test "too deep: what a task is given and what comes of it" {
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let mut args = Json::null()
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(

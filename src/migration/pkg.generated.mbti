@@ -762,6 +762,7 @@ pub(all) struct PropertyManifest {
   collection : Bool
   nullable : Bool
   default_value_json : @json.Json?
+  backfill_generator : String?
   computed : Bool
   sensitivity_json : @json.Json?
 }

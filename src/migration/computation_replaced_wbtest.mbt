@@ -101,15 +101,44 @@ fn crp_controller(
       }),
     ),
   )
-  @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
+  crp_define_async(ctrl, bindings)
+  ctrl
+}
+
+///|
+/// Gives each asynchronous one of `bindings` its definition, which `setup` asks for. No worker runs
+/// here, so none of them computes anything.
+fn crp_define_async(
+  ctrl : @runtime.Controller,
+  bindings : Array[@core.ComputationBinding],
+) -> Unit raise Error {
+  let engine = @async_computations.AsyncComputationEngine::new()
+  for binding in bindings {
+    guard binding.spec.async_config() is Some(config) else { continue }
+    engine.register(
+      @async_computations.AsyncComputationDef::new(
+        "def",
+        match binding.target {
+          Global(name) => Global(name)
+          Entity(name) => Entity(name)
+          Relation(name) => Relation(name)
+          Property(record~, property~) => Property(entity=record, property~)
+          Properties(record~, properties~) => Properties(record~, properties~)
+        },
+        config~,
+        skip_setup_init=Some(true),
+        compute=(_ctx, _id) => Skip,
+        async_return=(_ctx, _args, _result) => NoOp,
+      ),
+    )
+  }
+  engine.attach(ctrl)
 }
 
 ///|

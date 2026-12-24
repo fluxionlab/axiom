@@ -67,7 +67,7 @@ async fn mdp_entity_case(
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=mdp_clock_ms)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -130,7 +130,7 @@ async fn mdp_relation_case(
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=mdp_clock_ms)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let ids : Array[String] = []
   for i in 0..<3 {

@@ -9,7 +9,8 @@
 ///   `NowMs`, `EventPath`, `HostField`, `IncrementInt`, `AddDecimal`, `Scalar` with
 ///   arithmetic/Coalesce/Abs/Compare) + `compute_patch_name` callback
 /// - High-precision `Decimal(18, 4)` arithmetic with zero `Double` truncation
-/// - Correct and stale `expected_version` & `expected_fence` (with external `fence` bumps)
+/// - Correct and stale `expected_version` & `expected_fence` (a second machine
+///   on the row advances `fence`)
 /// - Both `CasConflictPolicy::FailWithConflict` (`FuzzOrderStrict`) and
 ///   `CasConflictPolicy::IgnoreStale` (`FuzzOrderLenient`)
 /// - Multi-target batch transitions via `compute_target_name`
@@ -19,7 +20,7 @@
 /// 1. Strictly 1 consolidated `Update` `RecordMutationEvent` per transitioned host and
 ///    zero Torn Rows observed by hooks/downstream computations
 /// 2. 100% field-by-field parity against an independent reference state machine model
-///    (with read-only `fence` never written by RecordStateMachine)
+///    (with `fence` never written by the machine that compares it)
 /// 3. Exact `RuntimeError::ConcurrencyConflict(StateCasMismatch | VersionConflict | FenceLost)`
 ///    classification and clean rollback on conflict
 ///
@@ -436,7 +437,8 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
       ),
       @core.Property::int("last_ts", nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 1.0),
+      @core.Property::string("lease", nullable=true),
     ])
   }
 
@@ -467,7 +469,7 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
       "strict_submit", "strict_edit", "strict_approve", "strict_batch_approve", "strict_reject",
       "strict_settle", "strict_reopen", "lenient_submit", "lenient_edit", "lenient_approve",
       "lenient_batch_approve", "lenient_reject", "lenient_settle", "lenient_reopen",
-      "noop_ping",
+      "strict_renew", "lenient_renew", "noop_ping",
     ] {
     interactions.push(
       @core.Interaction::public(
@@ -483,6 +485,8 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
     interactions~,
   )
   let rules_mod = @core.SchemaModule::new("v2_rsm_fuzz_rules", computation_bindings=[
+    rsm_fence_lease("FuzzOrderStrict", "strict_renew"),
+    rsm_fence_lease("FuzzOrderLenient", "lenient_renew"),
     @core.ComputationBinding::new(
       id=Some("rsm_strict_order"),
       target=@core.BindingTarget::Properties(
@@ -970,13 +974,10 @@ async fn run_v2_rsm_fuzz_seed(
   let spy = V2RsmFuzzEventSpy::new()
   let clock : V2RsmFuzzClock = { current_ms: 1700000000000L, }
 
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock=(clock : &@runtime.Clock),
-  )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
     callbacks=Some(callbacks),
   )
   ctrl.register_hook((spy : &@runtime.RuntimeHook))
@@ -985,7 +986,7 @@ async fn run_v2_rsm_fuzz_seed(
       "strict_submit", "strict_edit", "strict_approve", "strict_batch_approve", "strict_reject",
       "strict_settle", "strict_reopen", "lenient_submit", "lenient_edit", "lenient_approve",
       "lenient_batch_approve", "lenient_reject", "lenient_settle", "lenient_reopen",
-      "noop_ping",
+      "strict_renew", "lenient_renew", "noop_ping",
     ] {
     ctrl.register_action(name, fn(_wctx, _ictx) { () })
   }
@@ -1015,10 +1016,7 @@ async fn run_v2_rsm_fuzz_seed(
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
         "FuzzOrderStrict",
-        Map([
-          ("tenant", @driver.SqlValue::Text(t)),
-          ("fence", @driver.SqlValue::Int(1L)),
-        ]),
+        Map([("tenant", @driver.SqlValue::Text(t))]),
       )
     let id = rec.id().unwrap()
     strict_ids.push(id)
@@ -1046,10 +1044,7 @@ async fn run_v2_rsm_fuzz_seed(
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
         "FuzzOrderLenient",
-        Map([
-          ("tenant", @driver.SqlValue::Text(t)),
-          ("fence", @driver.SqlValue::Int(1L)),
-        ]),
+        Map([("tenant", @driver.SqlValue::Text(t))]),
       )
     let id = rec.id().unwrap()
     lenient_ids.push(id)
@@ -1119,23 +1114,17 @@ async fn run_v2_rsm_fuzz_seed(
       )
       executed = executed + 1
     } else if mode == 1 {
-      // External fence bump (simulating ExternalProcess incrementing attempt_fence)
+      // The second machine on the row advances the fence
       let use_strict = rng.chance(2, 3)
-      let (ename, ids, refs) = if use_strict {
-        ("FuzzOrderStrict", strict_ids, strict_refs)
+      let (ename, prefix, ids, refs) = if use_strict {
+        ("FuzzOrderStrict", "strict", strict_ids, strict_refs)
       } else {
-        ("FuzzOrderLenient", lenient_ids, lenient_refs)
+        ("FuzzOrderLenient", "lenient", lenient_ids, lenient_refs)
       }
       let oid = rng.pick(ids)
       let ro = refs.get(oid).unwrap()
       let next_fence = ro.fence + 1L
-      let _ = ctrl
-        .test_writer(@test_support.TestCap::mint())
-        .update_fact(
-          ename,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-          Map([("fence", @driver.SqlValue::Int(next_fence))]),
-        )
+      rsm_renew(ctrl, prefix + "_renew", oid)
       ro.fence = next_fence
       op_desc = "bump_fence(" +
         ename +
@@ -1144,6 +1133,15 @@ async fn run_v2_rsm_fuzz_seed(
         "->" +
         next_fence.to_string() +
         ")"
+      // One update, with every column of the first machine as it was
+      assert_rsm_outcome_and_events(
+        V2RsmExpectedOutcome::ExpectApplied,
+        V2RsmActualOutcome::ActualOk,
+        ename,
+        Map([(oid, ro)]),
+        spy.last_events,
+        make_ctx(step, op_desc),
+      )
       executed = executed + 1
     } else if mode == 2 {
       // Multi-target batch_approve (targets 2 distinct orders in 1 event!)

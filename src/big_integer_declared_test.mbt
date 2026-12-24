@@ -1181,7 +1181,7 @@ async fn bid_interactions(db : &@driver.DatabaseDriver) -> Unit raise Error {
     [@core.Entity::new("Row", properties=[@core.Property::int("n")])],
     interactions~,
   )
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   for item in asked {
     ctrl.register_action("pay_\{item.0}", (_, _) => ())
     ctrl.register_action("lock_\{item.0}", (_, _) => ())
@@ -1279,7 +1279,7 @@ async fn bid_locked_row(db : &@driver.DatabaseDriver) -> Unit raise Error {
       ),
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.register_action("Ask", (_, _) => ())
   let locked : Array[String] = []
   ctrl.register_condition("seen", ctx => {
@@ -1345,7 +1345,7 @@ async fn bid_request_and_subject(
       ),
     ],
   )
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   let mut done = 0
   ctrl.register_action("Ask", (_, _) => done += 1)
   ctrl.setup()
@@ -1406,7 +1406,7 @@ async fn bid_payload_of_key(db : &@driver.DatabaseDriver) -> Unit raise Error {
       idempotency=Some(@core.IdempotencySpec::new("payload.key")),
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.setup()
   let said = async fn(key : String, doc : String) -> String {
     let ctx = @runtime.InteractionContext::new(payload={
@@ -1784,11 +1784,7 @@ async fn bid_states(db : &@driver.DatabaseDriver) -> Unit raise Error {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new("bid", entities~, computation_bindings=machines),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
   let names = entities.filter(e => e.name != "Go").map(e => e.name)

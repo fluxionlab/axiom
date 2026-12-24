@@ -300,12 +300,11 @@ async fn ltr_run(
   let schema = ltr_schema(
     path == "async scheduled, id of an asynchronous computation",
   )
-  let registry = @computations.builtin_computation_registry(schema)
   let skips_init = path.has_prefix("registered between attach and")
   if skips_init {
-    @runtime.Controller::new(schema, driver, registry~).setup()
+    @computations.new_controller(schema, driver).setup()
   }
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @computations.new_controller(schema, driver)
   let engine = @async_computations.AsyncComputationEngine::new()
   let late = ltr_late_def(path, task_table)
   match path {
@@ -318,7 +317,7 @@ async fn ltr_run(
           @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
         ]),
       ])
-      let other_ctrl = @runtime.Controller::new(other_schema, other)
+      let other_ctrl = @computations.new_controller(other_schema, other)
       engine.attach(other_ctrl)
       other_ctrl.setup()
       ctrl.setup()
@@ -510,10 +509,11 @@ async fn ltr_driver_only(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    // A computation without handlers and without a definition is refused by `setup`.
-    registry=pin_registry(schema, "late_async", Ref("skip")),
+    @kernel.Cap::mint(),
+    registry=pin_registry("late_async", Ref("skip")),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(ctrl)
   engine.attach(ctrl)
   ctrl.setup()
   if task_table == "TkTasks" {
@@ -535,6 +535,7 @@ async fn ltr_driver_only(
       ]),
     )
   }
+  kept.ends()
   engine.register(ltr_late_def("registered after setup", task_table))
   let first_id = match
     driver.query(
@@ -629,18 +630,21 @@ async fn ltr_second_schema(
       computation_bindings=[ltr_late_binding("Tk")],
     ),
   ])
-  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let ctrl_a = @runtime.Controller::new(
+    schema_a,
+    a,
+    @kernel.Cap::mint(),
+    registry=pin_registry("late_async", Ref("skip")),
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(ctrl_a)
   engine.attach(ctrl_a)
   ctrl_a.setup()
   ltr_create_own_task_table(a, name="Tk")
+  kept.ends()
   engine.register(ltr_late_def("registered after setup", "Tk"))
   let schema_b = ltr_schema(false)
-  let ctrl_b = @runtime.Controller::new(
-    schema_b,
-    b,
-    registry=@computations.builtin_computation_registry(schema_b),
-  )
+  let ctrl_b = @computations.new_controller(schema_b, b)
   ctrl_b.setup()
   let writer = ctrl_b.test_writer(@test_support.TestCap::mint())
   for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
@@ -726,13 +730,9 @@ async fn ltr_two_controllers() -> (
       @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
     ]),
   ])
-  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let ctrl_a = @computations.new_controller(schema_a, a)
   let schema_b = ltr_schema(false)
-  let ctrl_b = @runtime.Controller::new(
-    schema_b,
-    b,
-    registry=@computations.builtin_computation_registry(schema_b),
-  )
+  let ctrl_b = @computations.new_controller(schema_b, b)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl_a)
   engine.attach(ctrl_b)

@@ -84,8 +84,8 @@ async fn run_self_chosen_target_setup(
   let schema = async_target_schema(false)
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   // The refusal comes before any table is made: the rows are read from these.
-  @runtime.Controller::new(schema, driver).setup()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  @runtime.Controller::new(schema, driver, @kernel.Cap::mint()).setup()
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(self_chosen_target_def(via_context))
   engine.attach(ctrl)
@@ -139,7 +139,7 @@ fn shadow_named_def(target : String) -> @async_computations.AsyncComputationDef 
 async test "an engine that was never attached cannot apply a task result under a self-chosen target" {
   let schema = async_target_schema(true)
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let attached = @async_computations.AsyncComputationEngine::new()
   attached.register(shadow_named_def("Shadow"))
   attached.attach(ctrl)
@@ -200,7 +200,7 @@ async test "the engine keeps its own copy of a definition's target" {
     ),
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let application_array = ["name"]
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(

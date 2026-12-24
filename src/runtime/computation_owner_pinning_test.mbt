@@ -137,7 +137,7 @@ async fn run_owner_probe_setup(
 ) -> (Bool, Int32, Int32) raise Error {
   let schema = owner_probe_entity_schema()
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   ctrl.register_custom_computation_factory("probe", fn(_id, _target, _spec) {
     handle
   })
@@ -221,7 +221,7 @@ fn owner_probe_properties_binding() -> (@core.Schema, @core.ComputationBinding) 
 
 ///|
 async test "computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle" {
-  let (_schema, binding) = owner_probe_properties_binding()
+  let (schema, binding) = owner_probe_properties_binding()
   let registry = @runtime.ComputationRegistry::new()
   // The handle reports its target from an array the application keeps.
   let kept_by_application : Array[String] = ["name"]
@@ -241,6 +241,7 @@ async test "computation owner pinning: the owner the kernel keeps does not chang
     "declared_on_name",
     @runtime.ComputationTarget::Properties(record="Acct", properties=["name"]),
     binding,
+    schema~,
   )
   assert_eq(resolved.target().source_key(), "properties:Acct.[name]")
   kept_by_application.push("note")
@@ -249,7 +250,7 @@ async test "computation owner pinning: the owner the kernel keeps does not chang
 
 ///|
 async test "computation owner pinning: a factory that widens the declared target it receives is rejected" {
-  let (_schema, binding) = owner_probe_properties_binding()
+  let (schema, binding) = owner_probe_properties_binding()
   let registry = @runtime.ComputationRegistry::new()
   registry.register_custom_factory("probe", fn(_id, target, _spec) {
     // The factory reports a target with one column more than the one it was given.
@@ -274,7 +275,10 @@ async test "computation owner pinning: a factory that widens the declared target
   ])
   let outcome = try {
     let resolved = registry.build_handle_from_binding(
-      "declared_on_name", declared, binding,
+      "declared_on_name",
+      declared,
+      binding,
+      schema~,
     )
     "accepted with target " + resolved.target().source_key()
   } catch {

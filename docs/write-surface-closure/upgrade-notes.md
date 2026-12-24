@@ -2,7 +2,7 @@
 
 写给使用 axiom 的应用开发者。升到含本次改动的版本，公开接口与行为有下面这些变化，各节按紧要程度排列。
 
-一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变，变的是 `Get` 交互读到什么（第 7.2 节）。
+一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变，变的是 `Get` 交互读到什么（第 7.3 节）。
 
 带 `@kernel.Cap` 参数的函数，应用调用不到：这个类型在 axiom 的内部包里，模块之外造不出它的值。
 
@@ -379,8 +379,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
-- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
-- SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
+- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.4 节）。
+- SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.4 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -576,7 +576,9 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **只有四种算拒绝，没有例外**：返回 `false`；返回 `Deny`；抛 `AdmissionDenied`；抛 `ActionRejected`。以前靠抛别的错误来拒绝的要改：自己的错误、`fail("…")`、`DecimalError`、超时、`ExternalBlobReadError::NotFound` 与 `ContentMismatch`、`RuntimeError::Unsupported` 等。不改的，调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
 - 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 报 `ActionFailed`：引用还在而内容没了、对不上，或没有配存储，都是库坏了，不是「不准」。
 - 处理函数里向引擎要东西得到的 `AsyncError`，里面包着驱动、存储或内核的错误的，按里面的错误报出，条件、策略、动作、`after_dispatch`、事务内审计、业务事务的主体与异步计算都是。以前只剩名字。
-- **条件的处理函数没有登记**，报 `RuntimeError::Unsupported`，写明是哪个条件、哪个名字；以前是 `AdmissionDenied`，看上去像没有权限。
+- **条件的处理函数没有登记**，以前是 `AdmissionDenied`，看上去像没有权限；现在是故障，分两种：
+  - `setup` 与会写的派发，在开始之前就查，先报 `RuntimeError::HandlersMissing`，一次列全缺的（第 6.5 节）。走不到条件那一步。
+  - 只读执行的 `Get` 不先查，走到这个条件时报 `RuntimeError::Unsupported`，写明是哪个条件、哪个名字。只有没有执行过 `setup` 的程序才会遇到。
 - 带幂等键重发时，条件里出的这些故障不再报 `AlreadyDone`，处理函数没有登记的也不报。
 - 到期触发器的目标，条件里碰上 `ConnectionBusy`，不再算一次失败的尝试，与动作里碰上一样（第 6 节）：租约到期后再来，**一直忙就一直再来，不会进死信**，只在每一轮的结果里看得到。别的故障与应用自己的错误仍算一次。
 - 异步计算的 `resolve_target_ids`、`compute` 与 `async_return` 里抛出的 `ConcurrencyConflict`、`InvalidPayload`、`ActionFailed`、`AdmissionDenied` 等也原样报出，以前是 `ComputationFailed`，只有错误的名字。清理任务时的 `on_tasks_deleted` 不同：仍报 `AsyncError::MaintenanceFailed`，这几种错误在里面只写名字。
@@ -588,11 +590,17 @@ let _ = ctrl.dispatch("createItem", ctx)
 | 原来 | 现在 |
 |---|---|
 | `Controller::register_computation(handle)`、`ComputationRegistry::register_handle(handle)` | 在 schema 里声明 `Custom` 计算，用 `ComputationCallbacks::register_custom_handlers` 登记回调，或用 `Controller::register_custom_computation_factory(名字, 工厂)`（要读绑定的用 `register_custom_computation_binding_factory`）登记工厂；名字是 `CustomComputationSpec` 的 `name` |
-| 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation` 或 `ComputationRegistry::register_declared_handle`，schema 在同一目标上要有带 `async_config` 的声明 |
+| 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
+| `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-117）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
+| 往登记表里登记自定义计算的工厂（`register_custom_factory`、`register_custom_binding_factory`），再交给控制器 | 先建控制器，再调它的 `register_custom_computation_factory`、`register_custom_computation_binding_factory` |
+| `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |
+| 工厂要按 schema 决定怎么算，自己留一份 schema | 控制器上的 `register_computation_schema_factory([算子名, …], schema => 工厂)`，第一个参数是一组名字，收到的是控制器的那一份 |
 
-- 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败。
+- 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败；`RecordStateMachine` 也一样，它写的列现在都在声明的目标里（第 7.1 节）。
 - handle 自己报的 `id` 不再使用，一律用声明的 id。`on_async_scheduled` 钩子收到的也是声明的 id，应用按 id 分辨的代码要核对。`_ScheduledTrigger_` 的 `spec_name` 列对计算的计时器也存声明的 id。
+
+- **内置算子的工厂，后登记的生效**，两种登记（带不带绑定）相同。以前内置登记之后再用 `register_computation_factory` 登记的，不起作用，也不报错。
 
 ### 5.2 交回结果与写入
 
@@ -600,6 +608,8 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 引起下游计算的，是存储层为实际写入记下的事件，与返回哪一种结果无关。经上下文写了行再返回 `Skip` 的，下游照样更新；用 `set_owned_global_value` 写全局值也会引起下游。值没有变就没有事件。
 - 结果里有别的声明的列，或不存在的列，报 `RuntimeError::ComputationFailed`，带计算 id。计算自己调上下文的方法越出目标，报 `DerivedFieldWriteForbidden`，异步的 `async_return` 里也是。
 - 只有目标里写明了 `_isDeleted_` 的计算，才能以它为真来删宿主行。
+- **触发器的 `on_due_patches`、外部过程各步的补丁把 `_isDeleted_` 写成真，也删这一行**，与计算写它相同（第 5.7 节）。以前只写这一列，行还在；现在在同一个事务里、守卫通过之后删行，连接、级联、下游计算都照删行处理。只想做标记、行要留下的，用另一个名字的列。触发器同时有 `target_interaction` 的，行删掉之前交互照常派发一次。以前留下的「这一列为真、行还在」的行不会自己消失，要删的由动作删。
+  宿主是视图时也删：补丁同时把行移出了视图的，删的是基表里的那一行。
 - 序列（`ScopedSequence`）给的号，建行之后不能再改，也不能清空。
 - `ScopedSequenceHandle::reserve_sequence_range*` 只接受与 schema 里声明完全相同的序列。
 - `invalidate_unapplied_tasks` 在没有宿主行的目标（全局值、实体、关系）上给出一行的范围时，报 `Unsupported`；以前会删掉整张任务表。
@@ -648,6 +658,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 原来 | 现在 |
 |---|---|
 | `ctx.table_map()`、`ERStorage.table_map`、`Controller.storage.table_map` | `EntityToTableMap::from_schema(schema)`；计算里 `schema` 是 `ctx.schema()`，钩子里是 `storage.schema`。它要走遍整个 schema，反复用的留着 |
+| `Controller::resolved_handles`、`initialize_scheduler_only`、`build_source_map` 与 `ComputationRegistry::resolve_schema_handles` 的参数 `strict` | 删去。以前默认 `false`，没有人算的计算悄悄略过；现在一律报 `HandlersMissing`，与 `strict=true` 一样拒绝，只是错误的种类不同，并一次列全 |
 | `Scheduler.source_map` | `Controller::build_source_map()`，每次调用都新算一份，改它不影响内核 |
 
 ### 5.7 该算的都算，算出的数存不下就报错
@@ -715,7 +726,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
-- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；用内置登记处时，登记了处理函数的 `Custom` 以及 `Transform` 等内置计算除外：它们当场算出值。迁移的安装同样核对。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步，而控制器上没有挂它的定义，每个会写的入口都在写之前报 `HandlersMissing`，三种计算一样，登记了处理函数的也不例外（第 6.5 节）；`migrate` 不排任务，不查，而 `MigrationEngine::setup`（安装）与 `Controller::setup` 一样查。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，而计算没有声明成异步的，派发时报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`，这时不用挂定义。
 - 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
 - **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
 - **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：
@@ -792,7 +803,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 还会再调用的，只有调用过而尚未了结的：处理函数没有做完就中断，它的回答没有结算成，或它回答的是 `Started`。这时对方可能已经收到过请求。**会花钱或不能重做的，把 `record_id` 与 `attempt_fence` 作为幂等键交给对方。**
 - 第一次领到条目时已经了结的（例如排队时宿主就被取消或删除），处理函数一次也不调用，以前会调用。要在这时做清理的，改在取消或删除它的动作里做。
-- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。要都办的，各用各的状态属性，或串成先后。
+- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。从声明上看得出两个会一同开始、而一个在开始或办成时改状态的，现在编译就拒绝（第 7.1 节，那里有改法）；其余的编译通过，还会这样：失败、过期、取消时才改状态的，状态由处理函数的回答决定的，条件要经关系才知道、或写在声明自己写的列上的。
 - 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明；记录认不得的，写出它的键。这个过程的超时计时器也停在那里，`attempts` 不增加，每一轮的 `FailedRetry` 里写出同一个键。把那一行改对，两边都会接着做。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
@@ -901,6 +912,89 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 动作收到的载荷、应用自己的列不受影响。已经存下的旧行不改，里面的 `[REDACTED]` 也还在：`_DispatchIdempotency_` 的旧行可以按 `created_at` 删去，删了之后同一个键会重新执行。
 
+### 6.5 按名字登记的处理器
+
+以前名字拼错、忘了登记，大多不报错：派发返回成功，什么也没做（OOS-117）。现在：
+
+**登记时拒绝 schema 里没有的名字**，报 `RuntimeError::UnknownHandlerName(kind~, name~, similar~)`，`similar` 是相近的已声明名字。这些登记函数因此都 `raise RuntimeError`，在不能抛错的函数里调用的，要给那个函数加上 `raise`。
+
+| 登记 | 名字要是 |
+|---|---|
+| `register_action` | 一个交互 |
+| `register_condition`、`register_policy_condition` | 某个交互的条件或策略里写的 `handler_name` |
+| `register_after_dispatch`、`register_post_commit` | 一个交互或事件源 |
+| `register_side_effect_handler` | 某个副作用的 `handler_name`，含先用 `register_record_mutation_side_effect` 另加的 |
+| `register_record_mutation_side_effect` | `record_name` 是一个实体、关系，或交互事件的记录名；自己的名字不能与已有的副作用相同（报 `Unsupported`），以前后一个被丢掉 |
+| `register_computation_factory` 与它的几种变体 | 一个算子的种类 |
+| `register_custom_computation_factory`、`…_binding_factory` | 某个 `Custom` 计算的 `name` |
+| `ComputationCallbacks` 里字典的增量函数、事件变换的目标行函数 | 某个计算的 `callback_name`，或同名的主函数也登记了。`setup` 时查。其余的回调名没有用到不报错：一份回调可以给几个 schema 用 |
+| `ManagedWorker::register_outbox_handler`、`ignore_topic` | 某个投递或外部过程的 topic（报 `AsyncError::InvalidConfiguration`） |
+
+- 已经不再声明的 topic，发件箱里还有没发完的条目时，新版本没有地方登记它的处理器：先用旧版本发完，再升级。
+- 只读执行的 `Get` 没有提交，给它登记 `register_post_commit` 报 `Unsupported`；以前收下，从不运行。用 `register_after_dispatch`。
+
+**缺的处理器在写任何东西之前拒绝**，报 `RuntimeError::HandlersMissing(needed_by~, missing~)`：`needed_by` 是要用它们的那个入口，`missing` 一次列全。`setup` 查全部；没有执行过 `setup` 的程序，每个会写的入口自己查（下一节）。所以**处理器要在 `setup` 之前登记完**。查这些：
+
+- 条件、策略、副作用点名的处理器没有登记。没有执行过 `setup` 就做只读执行的 `Get`，不在这里查，走到缺处理器的条件时报 `Unsupported`（第 4.1 节）。
+- 声明的计算没有人算：`Custom` 既没有工厂，也没有回调；异步的计算没有挂定义（下一节）。
+- 计算点名的回调没有登记。以前有的在 `setup`、有的到派发才报 `ComputationFailed`。
+- 外部过程与发件箱主题的处理器：只由 `ManagedWorker` 的轮询查。以前缺了报 `InvalidConfiguration`，现在同在这份清单里；`verify_topic_closure()` 仍报 `InvalidConfiguration`。关掉 `require_topic_closure` 时，一个主题上有几个外部过程的，仍要登记全：轮询这个主题会认领它们全部的条目，以前没登记的那个被计成失败，直到进死信。
+- `Ephemeral` 的交互（不是 `Get`）什么也不会留下：没有动作、`after_dispatch` 与提交后处理器，没有条件，不擦除数据，应用也没有登记 `RuntimeHook`。
+
+**没有动作处理器的其他交互照旧接受**：只靠计算、投递或外部过程的，或只为留一行事件记录的，都是正当写法，从声明上与忘了登记分不清。要查这一种，登记完之后调 `Controller::verify_handler_closure()`。它不再报 `UnmatchedHandler`，这一种已经在登记时拒绝。
+
+#### 每种程序各要登记什么
+
+以前一个后台程序可以只登记自己用到的处理器，不调 `setup`。现在它要登记齐**它自己会执行的那些**，缺了整个调用报错。这时没有认领任何一行，不计重试次数，外部过程的处理器也没有运行；补上登记之后，同一批照常办。
+
+先看是哪种程序，再按它实际调用的入口核对下一张表：
+
+| 程序 | 要登记 | 不用登记 |
+|---|---|---|
+| 网页进程：`setup`、`dispatch` | 动作、条件、策略条件、`after_dispatch`、提交后处理器、副作用；计算的工厂与回调；异步计算的定义 | 外部过程与发件箱主题的处理器；取任务用的密钥 |
+| 后台工作者：`tick_once` | 每个外部过程与发件箱主题的处理器，或 `ignore_topic`；计算的工厂与回调；异步计算的定义；有触发器派发交互或事件源的，再加网页进程的那些 | 没有这种触发器的，动作与条件等都不用 |
+| 取异步任务的程序 | 异步计算的定义；计算的工厂与回调，因为送回结果会写数据 | 动作与条件等，除非它也派发 |
+| 迁移程序：`migrate` | 计算的工厂与回调，不含异步计算的；`MigrationHandlers` | 其余都不用 |
+| 安装：`MigrationEngine::setup`、`Controller::setup` | 与网页进程相同 | 同网页进程 |
+| 只读的程序：`find_*`、`count`、只读执行的 `Get` | 什么都不用，也不要调 `setup` | |
+
+不管哪种程序，调 `setup` 就按网页进程那一行查全部，包括 `setup(Attach)`。
+
+**不齐时**：整个调用报 `HandlersMissing`，写之前就停下，一次列全缺的每一个、谁声明的、用什么登记；补上再来，数据没有变。漏掉动作、`after_dispatch` 与提交后处理器的不报，因为从声明上看不出是不是忘了（`Ephemeral` 的交互例外，见上）。
+
+| 程序调用 | 要登记 |
+|---|---|
+| `dispatch`、`dispatch_event_source`、业务事务里的 `dispatch` | 动作（见上）、条件、策略条件、副作用、计算的工厂与回调。副作用在派发的那个进程里运行，所以一样要登记 |
+| `drain_due_triggers`、`poll_triggers_once`，schema 里有触发器写了 `target_interaction` 或 `target_event_source` | 同上，触发器的派发也是派发 |
+| 同样两个，触发器都只写 `on_due_patches`，或只有外部过程的超时、`RealTime` | 计算的工厂与回调 |
+| `poll_outbox_once` | 每个主题与外部过程的处理器，或 `ignore_topic`；有外部过程要办的，再加计算的工厂与回调，因为结算会写数据 |
+| `tick_once` | 上面两项合起来，在两项都没有开始之前查 |
+| `settle_external_process`、`handle_async_return`、`erase_subject`、`maintain_entity_retention`、`recompute_time_dependent` | 计算的工厂与回调 |
+| `migrate`（不含 `dry_run`） | 计算的工厂与回调，在取锁之前查 |
+| 只读：`find_*`、`count`、只读执行的 `Get` | 什么都不用；不要调 `setup`，它查全部 |
+
+- **网页进程不用登记外部过程与发件箱主题的处理器**，它们只登记在轮询的 `ManagedWorker` 上。
+- **异步计算的定义，每个会写数据的程序都要挂；取任务去做的程序才需要密钥。** `Custom`、`Transform`、`KeyedProjection` 三种一样，网页进程也要挂：`AsyncComputationEngine::register` 登记定义，再 `attach(controller)`。任务是在写数据的那个事务里由定义排进去的。没有定义时，以前有的新建宿主报 `ComputationFailed`；有的更新宿主返回成功，任务却没有排进去。现在写之前就报 `HandlersMissing`，一次列全缺哪几个定义（`kind=AsyncDefinition`，`name` 是目标，如 `Item.title`），`registered_with` 写明怎样挂。
+  - 挂定义不启动取任务的循环，`AsyncComputationDef::new` 也不要密钥。`compute` 在写数据的程序里运行，只给出任务的参数，不要在里面用密钥；拿密钥去做事的是取任务的那个程序。
+  - 不用挂的只有两种：应用用自己的钩子存这条计算的任务（`keeps_tasks_of` 返回 `true`），或自己给它登记了 handle（`Controller::register_declared_computation`）。
+  - 另外登记了当场给出值的回调，也不能代替定义。挂了定义的，声明里点名的回调不用登记；由应用自己的钩子存任务的，仍要登记，缺了写之前就报。
+  - 上表里写着「计算的工厂与回调」的入口，除 `migrate` 外都查这一条。`migrate` 不排任务，它向 `MigrationHandlers.async_completion` 要结果，所以异步计算的定义与回调都不要；`MigrationEngine::setup` 的安装走 `setup`，要定义。只读的程序不用挂。
+- 主题的处理器自己又派发，而这个程序缺派发要用的处理器：这一轮到此为止，这一条与还没办的原样放回，不计次数。它是这一轮第一条的，`poll_outbox_once` 抛出这个错误；前面已经办了几条的，照常返回报告，错误在 `outbox_errors` 里，下一轮再抛。触发器同样：前面已经触发过的，这一个报成 `FailedRetry`，次数不变。
+- 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
+- 建议把登记写成一个函数，**用同一份 schema 的**各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记。
+- **同一份登记代码不能原样给只含部分声明的控制器用**，例如测试或工具里只编译了几个模块的那种：登记它的 schema 里没有的名字，报 `UnknownHandlerName`，以前收下不管。按模块各写一个登记函数，控制器含哪些模块就调哪几个；`ComputationCallbacks` 大多不受这个限制（上面的第一张表）。
+
+一个登记函数的样子：
+
+```moonbit nocheck
+fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
+  app.controller.register_condition("may_place", may_place)
+  app.controller.register_side_effect_handler("tell", tell)
+  app.controller.register_action("Place", place)
+  // 其余的动作、条件与副作用
+}
+```
+
 ## 7. schema：原来能编译、现在被拒绝的声明
 
 `Schema::compile` 与 `Schema::new` 都查。
@@ -915,7 +1009,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
-- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.4 节）。
+- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.5 节）。
 
 - **声明里可能已经不是所写的那个数**：`let n : Json = 9007199254740993` 编译之后就是 `9007199254740992`，不留痕迹。绝对值超过 2^53-1 而没有原文的数，用作 `Int`、`Timestamp`、`Decimal`、文本列与自定义类型的列的默认值，或在条件里与它们比较，报错。schema 里能写数的地方都查：默认值（列、字典、`Lookup`），索引、约束与视图的条件，交互、策略、锁、outbox、计时器、外部过程、各种计算与状态机的条件，以及补丁里的数（以前写入时才报错）。条件的路径指向事件、载荷里面，看不出是哪种列的，也要原文。改用 `Json::number(9007199254740992.0, repr="9007199254740993")` 或 `@json.parse(text, preserve_number_repr=true)`。`Json` 列的默认值，里层的数也查。只有 `Float` 列不受影响：那里的数处处先读成浮点数；交给回调或编解码器的 `config`、`args` 原样给，不查。
 - **自定义类型的列的默认值，既不是 64 位整数、浮点数也不能精确表示的**（`0.12345678901234567890`）：报错，写成字符串。以前先舍入。
@@ -923,7 +1017,54 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
-### 7.1 声明的类型是只读的
+### 7.1 写不成、或写了不生效的声明
+
+以前编译通过，到建库、派发时才失败，或者一直不报错也不生效。现在编译就拒绝，错误写明是哪个声明、哪一项。
+
+| 原来的写法 | 以前的后果 | 现在报 | 改成 |
+|---|---|---|---|
+| 关系的 `source` 或 `target` 是另一条关系，或关系的视图 | 存不了链接；外键指向关系的实体建不出行 | `ConflictingDeclaration(kind="Relation")` | 两端都用实体；要连到一条关系上的，把它改成实体，两端各连一条关系 |
+| `RecordStateMachine` 的绑定目标里，没有它写的某一列：状态、`owned_properties`、`version_property` 或补丁里的列 | 转移报错；只缺 `version_property` 的不报错，版本一直是空，版本校验不起作用 | `InvalidComputation`，写明列与它的用处 | `target=Properties(record~, properties=ReadOnlyArray::from_array(spec.all_owned_properties()))` |
+| 状态机写自己的 `fence_property` | 转移报错 | `InvalidComputation` | 围栏由另一个声明推进，见下一行；要每次转移加一的是 `version_property` |
+| 触发器或状态机的 `fence_property` 是动作手写的普通列 | 漏写一处加一，过期的计时照样触发，过期的写照样通过 | 触发器报 `InvalidScheduledTrigger`，状态机报 `InvalidComputation` | 让声明拥有这一列：状态机的 `version_property`，状态机或触发器补丁里的 `FieldPatchExpr::IncrementInt`，或外部过程的 `attempt_fence_property`。声明可以写在同一条记录的另一个名字上：触发器在视图上、外部过程在基表上，算有属主；合并实体上的，要每个输入的这一列都有属主，错误写明缺的是哪个输入。删去动作里的加一；这一列从此不能手写，初始值用 `default_value` |
+| 视图声明了基表没有的列，或与基表声明得不同的列 | 按它筛选报 `UnknownProperty`，在它上面的计算每次都失败；类型不同的按基表的存 | `ConflictingDeclaration(kind="Entity"` 或 `"Relation")` | 把列声明在基表上。只对视图里的行计算的，计算仍可以声明在视图上，列写成与基表相同 |
+| `ScopedSequence` 在过滤实体、过滤关系，或输入里有过滤视图的合并记录上 | `setup` 失败 | `InvalidComputation` | 声明在基表上，编号的条件用 `match_exp` |
+| 只给一个值的算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Min`、`Max`、`LatestBy`）的目标是整个实体或关系 | 照常建库、派发，什么都不写 | `InvalidComputation` | 目标写成一列或一个字典 |
+| `RealTime` 的目标是整个实体或关系；`RealDictionary` 的目标不是它自己 `dictionary_name` 的那个字典；`Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | `InvalidComputation` | 目标写成一列或那个字典；`Custom` 只留一种依赖，或拆成两条 |
+| 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
+| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写。只查事件会留下一行的：`Ephemeral` 不查；`TelemetryStream` 与不是 `TransactionalAudit` 的 `Get`，没有别的声明用到这个事件的也不查 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
+| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source`。同样只查事件会留下一行的 | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
+| 同一宿主上两个 `ExternalProcessSpec` 的 `state_property` 与 `trigger_state` 都相同，而其中一个的 `on_started` 或 `on_completed` 把这一列改成别的值，从声明上看得出有的行会让两个都开始 | 先办的一改状态，另一个就算了结，处理函数不会被调用，结果也写不进来，报告只写 `AlreadySettled`（第 6.2 节） | `InvalidExternalProcess`：`process` 是办不成的那个，`detail` 写明另一个、是它的哪个结果、改成什么 | 见下面「同一状态触发的几个外部过程」 |
+| `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
+
+**同一状态触发的几个外部过程。** 三种改法，任选一种，处理函数都会被调用（`src/two_processes_of_one_state_test.mbt`，两种库）：
+
+- **各用各的状态属性**：例如 `bill_state` 与 `notice_state`，动作在同一次写里把两个都置成开始的状态。
+- **串成先后**：后一个的 `trigger_state` 写成前一个办成之后的状态。
+- **用 `trigger_match` 分开**：两个的条件不能同时成立，例如一个写 `kind` 等于 `a`，另一个写等于 `b`。条件可以经关系，例如 `owner.kind`。
+
+只有从声明上看得出两个会一同开始的才拒绝，也就是在宿主自己的列上找得到一组值，让两个的条件都成立。看不出的编译通过：经关系的条件（哪怕只有一个过程带着它，或两个写得一样）、文字比大小、两列相比，以及条件用到的列由声明写（计算、外部过程、触发器），或宿主上有 `CheckConstraint` 管着（两种都不含状态那一列）。所以**一个过程等别的过程的结果、最后由它结束这个状态的，编译通过**：例如 `publish` 的 `trigger_match` 是另外两个的结果列都不为空，办成时才改状态，三个都办得成，与声明的先后无关。**这样通过的，若真有一行让两个条件同时成立，先办的一个改了状态，后办的一个就不会被调用**，它的结果列留空，发件箱里那一条照样算办完，不报错，只有那一轮的 `external_process_outcomes` 里有一条 `AlreadySettled`（OOS-153）；条件能不能同时成立，要自己核对。
+
+只在 `on_failed`、`on_expired`、`on_cancelled` 里改状态的，编译通过：都办成时两个都会被调用；先办的一个失败、过期或取消，后办的一个就不会被调用。
+
+两个都不改这个状态的，互不影响，照旧编译通过。一个不改、另一个在 `on_completed` 改的，仍拒绝，声明的先后不论：不改的那个先办才办得成，靠的是次序。`trigger_interaction_names` 不同不算分开：进入这个状态就触发，不看是哪个交互。宿主写成视图或合并实体、实际是同一批行的，也查。改成什么要看处理函数的回答才知道的（例如 `OutcomePath`），编译看不出，照旧通过，运行时仍会作废另一个。
+
+**已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
+
+反过来，把声明写的列交还给动作、又声明为非空的，迁移会加回 `NOT NULL`（以前漏掉）。旧行里还有空值时，迁移拒绝，报 `NotNullViolation`，写明哪一列、有几行，数据与列都不变。这次迁移还记着没有做完，所以换一个模型再迁会报 `MigrationRunConflict`。按下面的次序做（两库试过，`src/migration/not_null_again_wbtest.mbt`）：
+
+1. 放弃它：`discard_unfinished_migration_run(driver, run_id)`。`run_id` 是 `MigrationRunConflict` 里的 `active_run_id`，也是 `_MigrationRunState_` 里那一行的 id。
+2. 把这一列声明为可空，迁移一次。
+3. 由动作把空值填上。
+4. 改回非空，再迁移一次。
+
+已经知道旧行里有空值的，直接从第 2 步开始。
+
+反方向的迁移（列交给声明、去掉 `NOT NULL`）做到一半就放弃的，列可能已经可空；旧版应用照常启动，动作漏写这一列时存空，不再报错。把它做完，不要放弃。
+
+`backfilled_by` 只管加这一列的那次迁移里已有的行，先于 `default_value`。它存在 `Property` 与迁移清单的 `PropertyManifest` 新增的字段 `backfill_generator` 里；直接写这两个结构体的字面量的，要补上 `backfill_generator: None`，用 `Property::string(…)` 等函数或 `{ ..property, … }` 的不用改。由别的声明写的列、`identity` 的列用它，编译拒绝。迁移的清单里它单独一项 `backfill_generator`，待执行的补值里写作 `{"tag":"BackfillGenerator","name":名字}`。用过 `NamedGenerator` 的库，旧清单里那一列的默认值带 `NamedGenerator`，换成新写法之后第一次迁移会列出这一列的改动，不动数据。**这样的库若有一次没有做完的迁移，先用旧版本把它做完，再升级**：新版本里没有 `NamedGenerator`，目标模型不同，直接续跑会报 `MigrationRunConflict`。
+
+### 7.2 声明的类型是只读的
 
 行为与存进库里的格式都不变，写法要改；没有改的编译不过。
 
@@ -947,7 +1088,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 **为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
 
-### 7.2 `Get` 交互：读到什么，什么会被拒绝
+### 7.3 `Get` 交互：读到什么，什么会被拒绝
 
 到 `0e28eaad` 为止的版本，`data` 是关系或关系的视图时，策略与调用方的查询都不生效，**交回全部连接**。现在与实体同一套规则，只交回策略允许的；原来依赖全部连接的页面会变少行、变少列。升级之后核对每一个读关系的 `Get`。
 
@@ -971,9 +1112,9 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 |---|---|---|
 | `modifier` | 一个对象，只有 `limit`、`offset`（不小于 0 的整数）与 `orderBy` 或 `order_by`（二者取一）。每个排序写 `[列, 方向]`，或 `{property, direction, nulls}`，方向是 `asc` 或 `desc` | `"limit": "1"`；方向写错；多出别的键；按对多关系那一头的列排序 |
 | `attribute_query` | 空的、`"*"`、`<自己或自己的基>.*` 都是不限列，与以前相同；否则逐个写列名 | `Doc` 的策略写 `Person.*`，以前等于不限列；写了没有的列 |
-| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 与视图的条件相同，见第 7.3 节的表 |
+| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 与视图的条件相同，见第 7.4 节的表 |
 
-### 7.3 视图的条件：存储执行不了的，编译不过
+### 7.4 视图的条件：存储执行不了的，编译不过
 
 过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。路径的第一段就不认得时，与以前一样报 `UnknownReference`；过滤关系的条件里 `source_id`、`target_id` 也还是这样，改写 `source.id`、`target.id`（策略里两种都可以）。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
 
@@ -998,7 +1139,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
-### 7.4 条件可以多长，可以套多深
+### 7.5 条件可以多长，可以套多深
 
 **一张名单多长都行。** 用同一个 `And` 或同一个 `Or` 连着的算一层，不论怎样连。以前在 `js` 上一百多项就使进程退出，几百项的声明还会让 `setup` 与迁移报 `InstallFailed(phase="manifest")`；为此拆短的可以改回来。同一列的许多个相等，仍以 `In`（声明里是 `MatchOp::in_`）为好：长的 `Or` 要数据库逐项判断，SQLite 上几千项的一条语句要几秒。
 
@@ -1083,7 +1224,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 | 原来 | 现在 |
 |---|---|
-| `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
+| `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`new_controller(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
 | `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
 
@@ -1091,7 +1232,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::UnknownHandlerName(kind~, name~, similar~)` 与 `RuntimeError::HandlersMissing(_)`（第 6.5 节）、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
 - 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
@@ -1106,7 +1247,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 ## 11. 前提与已知限度
 
-**编译好的 schema 不能再改动。** 「内核只写声明过的目标」以内核读到的那份 schema 为准。内核用的就是交给它的那一份，`ctx.schema()` 与 `storage.schema` 交出的也是它；它和声明里的列表现在都是 `ReadOnlyArray`，JSON 是只读的 `JsonLiteral`，构造函数收下普通数组与 JSON 时取副本。所以下表里的改动，直接改写的编译不过，改自己留着的数组、`Map`、JSON 或改自己的副本，内核都照声明的做（两库、native 与 js，`src/schema_handed_out_changed_test.mbt` 与 `src/schema_given_arrays_changed_test.mbt`）。声明的写法因此有几处要改，见第 7.1 节。
+**编译好的 schema 不能再改动。** 「内核只写声明过的目标」以内核读到的那份 schema 为准。内核用的就是交给它的那一份，`ctx.schema()` 与 `storage.schema` 交出的也是它；它和声明里的列表现在都是 `ReadOnlyArray`，JSON 是只读的 `JsonLiteral`，构造函数收下普通数组与 JSON 时取副本。所以下表里的改动，直接改写的编译不过，改自己留着的数组、`Map`、JSON 或改自己的副本，内核都照声明的做（两库、native 与 js，`src/schema_handed_out_changed_test.mbt` 与 `src/schema_given_arrays_changed_test.mbt`）。声明的写法因此有几处要改，见第 7.2 节。
 
 **管不到的是应用自己的函数。** schema 里只有数据，凡是写函数的地方，声明只写名字，函数另外登记：条件与策略的处理器、动作、副作用、计算的回调与工厂、异步定义的 `compute` 与 `async_return`、自定义属性类型的编解码。所以下面几件事，「编译之后不能再改」都不保证：
 
@@ -1135,9 +1276,11 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 其它限度：
 
+- **约束写在视图上不起作用，也不报错**（OOS-131）。`UniqueConstraint`、`CheckConstraint`、`NonNullConstraint` 声明在过滤实体或过滤关系上，编译通过，违反它的行照样写得进去。**不要以为它们在生效**：声明在基表上；只想约束视图里的行的，在基表上写 `CheckConstraint`，表达式是「不满足视图的条件，或满足约束」；只在视图里唯一的，在基表上写带 `where_clause` 的 `UniqueConstraint`，条件与视图的相同。`IndexSpec(unique=true)` 写在视图上则相反，管的是整张基表，视图之外的行重复也拒绝。以前也是这样。
+- 触发器与外部过程写的、删的行，不通知 `RecordMutationSideEffect`（OOS-132）；动作写的才通知。要跟着做的，用 `OutboxSpec`，它两种都收得到。以前也是这样。
+- 还有几种写了不起作用而编译通过的（OOS-133）：不是 `Get` 的交互上的 `Data.policy`；既没有目标又没有补丁的 `ScheduledTriggerSpec`；`trigger_match` 里拿不存在的交互名来比较；没有任何依赖的 `Custom`；目标是实体或关系、没有一个状态给出 `compute_value_name` 的 `StateMachine`。
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）；只拒绝读不懂的实体与关系（第 6.4 节）。
-- 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
@@ -1145,8 +1288,6 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
-- 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；`after_dispatch` 与审计回调里用普通的 `find_records` 等读到，又写进错误的（OOS-154，下一个 PR 修）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
-- 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

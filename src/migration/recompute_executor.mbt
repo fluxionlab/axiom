@@ -135,11 +135,11 @@ fn resolve_default_backfill_value(
   let logical_kind = find_column_logical_kind(
     table_map, record_name, property_name,
   )
-  match prop.default_value {
-    Some(@core.DefaultValueSpec::Literal(j)) =>
+  match (prop.backfill_generator, prop.default_value) {
+    (None, Some(@core.DefaultValueSpec::Literal(j))) =>
       json_literal_to_sql_value(j.to_json(), logical_kind)
-    Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
-    Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
+    (None, Some(@core.DefaultValueSpec::NowMs)) => @driver.SqlValue::Int(now_ms)
+    (Some(gen_name), _) =>
       match handlers.default_generators.get(gen_name) {
         // The batch goes on from `rec`; the generator gets a copy.
         Some(gen_fn) => {
@@ -165,13 +165,13 @@ fn resolve_default_backfill_value(
               property_name,
           )
       }
-    None =>
+    (None, None) =>
       raise MigrationError::InvalidApprovedDiff(
         message="Cannot backfill " +
           record_name +
           "." +
           property_name +
-          ": property has no declared default_value",
+          ": property declares neither a default_value nor a backfill generator",
       )
   }
 }
@@ -234,7 +234,7 @@ async fn apply_fact_backfill_row_in_tx(
 }
 
 ///|
-/// Backfills declared default values (`Literal`, `NowMs`, `NamedGenerator`) on all existing
+/// Backfills declared default values (`Literal`, `NowMs`) and backfill generators on all existing
 /// rows whose newly added fact property column is currently NULL, preserving any already
 /// populated column values and emitting real storage `RecordMutationEvent`s inside the active migration transaction.
 async fn backfill_new_fact_property_defaults_in_tx(

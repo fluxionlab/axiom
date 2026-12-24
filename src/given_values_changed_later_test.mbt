@@ -90,13 +90,10 @@ async fn gcl_controller(
   driver : &@driver.DatabaseDriver,
 ) -> @runtime.Controller raise Error {
   let schema = gcl_schema()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(rcl_callbacks()),
-    ),
+    callbacks=Some(rcl_callbacks()),
   )
   @async_computations.OutboxEngine::new(schema).attach(ctrl)
   ctrl.setup()
@@ -443,13 +440,10 @@ async test "a condition a computation changes after handing it over finds what i
           }
           []
         })
-        let ctrl = @runtime.Controller::new(
+        let ctrl = @computations.new_controller(
           schema,
           ({ inner, later, } : RclDriver),
-          registry=@computations.builtin_computation_registry(
-            schema,
-            callbacks=Some(cbs),
-          ),
+          callbacks=Some(cbs),
         )
         ctrl.setup()
         let _ = ctrl
@@ -721,11 +715,7 @@ async test "a sequence changed after it was compared with the declared one numbe
             ),
           ]),
         ])
-        let ctrl = @runtime.Controller::new(
-          schema,
-          driver,
-          registry=@computations.builtin_computation_registry(schema),
-        )
+        let ctrl = @computations.new_controller(schema, driver)
         ctrl.setup()
         for old in [("a", 41L), ("b", 7L)] {
           let _ = ctrl

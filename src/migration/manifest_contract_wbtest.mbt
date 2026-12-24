@@ -105,10 +105,7 @@ fn build_rich_schema(
       "createdAt",
       default_value=Some(@core.DefaultValueSpec::NowMs),
     ),
-    @core.Property::string(
-      "token",
-      default_value=Some(@core.DefaultValueSpec::NamedGenerator("uuid_v4")),
-    ),
+    @core.Property::string("token").backfilled_by("uuid_v4"),
     @core.Property::custom("vec", vec_type, nullable=true),
     @core.Property::string("workflowState", computation=Some(sm_spec)),
     @core.Property::int("seqNo", computation=Some(seq_spec)),

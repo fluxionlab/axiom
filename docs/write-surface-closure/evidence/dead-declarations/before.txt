@@ -1,0 +1,436 @@
+What the runtime made of the declarations before this change: probes run on cb308808, SQLite,
+native. A line begins with the letter of its probe. `sets up` means that Schema::compile and
+`setup` both accept the declaration, not that it does anything.
+
+S  an operator (first name) on a kind of target; `V` is a view, `M` a merged entity
+R  a state machine that writes the column n, or its own fence_property f
+T  state machine, trigger and process on a view: these are carried out
+U  an operator that gives one value, on the entity A, after a row of B was made
+V  a trigger whose patch gives _isDeleted_
+X  a registry built from another schema than the controller's
+Y  an event entity where the column named is declared as said: the rows of two dispatches
+Z  an event entity whose rows, or whose column created_at, a computation gives too
+N  an event entity with a required user_id, or another required column; a default by a generator
+
+R [n] compiles
+R [f] compiles
+S RealTime on Global SETUP FAILED ComputationFailed(
+  computation="c",
+  message="unregistered RealTime value callback: cb",
+)
+S RealTime on Property sets up
+S RealTime on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S RealTime on Entity SETUP FAILED ComputationFailed(
+  computation="c",
+  message="RealTime only supports Global or Property target scope",
+)
+S RealTime on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S RealTime on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Dict d on Global SETUP FAILED ComputationFailed(
+  computation="c",
+  message="unregistered RealDictionary callback: cb",
+)
+S Dict d on Property SETUP FAILED ComputationFailed(
+  computation="c",
+  message="RealDictionary computation only supports Global target scope",
+)
+S Dict d on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S Dict d on Entity SETUP FAILED ComputationFailed(
+  computation="c",
+  message="RealDictionary computation only supports Global target scope",
+)
+S Dict d on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Dict d on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Dict d2 on Global SETUP FAILED ComputationFailed(
+  computation="c",
+  message="unregistered RealDictionary callback: cb",
+)
+S Dict d2 on Property SETUP FAILED ComputationFailed(
+  computation="c",
+  message="RealDictionary computation only supports Global target scope",
+)
+S Dict d2 on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S Dict d2 on Entity SETUP FAILED ComputationFailed(
+  computation="c",
+  message="RealDictionary computation only supports Global target scope",
+)
+S Dict d2 on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Dict d2 on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Custom both on Global SETUP FAILED ComputationFailed(
+  computation="c",
+  message="Custom computation 'cu' cannot declare both non-empty data_deps and event_deps; choose either DataBased (data_deps) or EventBased (event_deps)",
+)
+S Custom both on Property SETUP FAILED ComputationFailed(
+  computation="c",
+  message="Custom computation 'cu' cannot declare both non-empty data_deps and event_deps; choose either DataBased (data_deps) or EventBased (event_deps)",
+)
+S Custom both on Properties SETUP FAILED ComputationFailed(
+  computation="c",
+  message="Custom computation 'cu' cannot declare both non-empty data_deps and event_deps; choose either DataBased (data_deps) or EventBased (event_deps)",
+)
+S Custom both on Entity SETUP FAILED ComputationFailed(
+  computation="c",
+  message="Custom computation 'cu' cannot declare both non-empty data_deps and event_deps; choose either DataBased (data_deps) or EventBased (event_deps)",
+)
+S Custom both on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Custom both on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Count on Global sets up
+S Count on Property sets up
+S Count on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S Count on Entity sets up
+S Count on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Count on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Transform on Global sets up
+S Transform on Property sets up
+S Transform on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S Transform on Entity sets up
+S Transform on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Transform on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+S Keyed on Global REFUSED InvalidComputation(
+  owner="d",
+  detail="KeyedProjection must target an Entity or Relation",
+)
+S Keyed on Property REFUSED InvalidComputation(
+  owner="A.n",
+  detail="KeyedProjection must target an Entity or Relation",
+)
+S Keyed on Properties REFUSED InvalidComputation(
+  owner="A.[n,status]",
+  detail="BindingTarget::Properties only supports multi-column specs (Lookup, RecordStateMachine, Custom)",
+)
+S Keyed on Entity SETUP FAILED ComputationFailed(
+  computation="c",
+  message="unregistered KeyedProjection callback: cb",
+)
+S Keyed on EntityView REFUSED DuplicateDerivedOwner(
+  target="entity:V",
+  first_owner="filtered_entity:V",
+  second_owner="binding(s):c",
+)
+S Keyed on EntityMerged REFUSED DuplicateDerivedOwner(
+  target="entity:M",
+  first_owner="merged_entity:M",
+  second_owner="binding(s):c",
+)
+T rsm on V sets up
+T rsm V created 2 rows: { "id": Text("a1"), "x": Text("1"), "n": Null, "status": Text("s") } | { "id": Text("a2"), "x": Text("2"), "n": Null, "status": Null }
+T rsm V after 2 rows: { "id": Text("a1"), "x": Text("1"), "n": Int(7), "status": Text("u") } | { "id": Text("a2"), "x": Text("2"), "n": Null, "status": Null }
+T trigger on V sets up
+T process on V sets up
+T rsm on A sets up
+T rsm A created 2 rows: { "id": Text("a1"), "x": Text("1"), "n": Null, "status": Text("s") } | { "id": Text("a2"), "x": Text("2"), "n": Null, "status": Text("s") }
+T rsm A after 2 rows: { "id": Text("a1"), "x": Text("1"), "n": Int(7), "status": Text("u") } | { "id": Text("a2"), "x": Text("2"), "n": Int(7), "status": Text("u") }
+T trigger on A sets up
+T process on A sets up
+
+U Count sets up
+U Count A 0 rows:
+U Count B 1 rows: {
+  "id": Text("rec_2"),
+  "__type": Text("B"),
+  "cn": Null,
+  "x": Text("1"),
+}
+U Max sets up
+U Max A 0 rows:
+U Max B 1 rows: {
+  "id": Text("rec_2"),
+  "__type": Text("B"),
+  "cn": Null,
+  "x": Text("1"),
+}
+U Every sets up
+U Every A 0 rows:
+U Every B 1 rows: {
+  "id": Text("rec_2"),
+  "__type": Text("B"),
+  "cn": Null,
+  "x": Text("1"),
+}
+V drained [
+  Fired(
+    trigger_id=1,
+    trigger_key="spec:t:rec_2",
+    trigger_kind=Spec,
+    spec_name="t",
+    host_entity="J",
+    record_id="rec_2",
+    generation_fence=0,
+    mutation_count=1,
+  ),
+]
+V after 1 rows: {
+  "id": Text("rec_2"),
+  "x": Text("1"),
+  "f": Null,
+  "due": Int(2000),
+  "_isDeleted_": Bool(true),
+}
+W created 1 rows: {
+  "id": Text("j1"),
+  "x": Text("1"),
+  "f": Null,
+  "due": Null,
+  "_isDeleted_": Null,
+}
+
+X registry compiled with t=yes: H.n = Some(Int(1)) (one row matches)
+X registry compiled with t=no: H.n = Some(Int(1)) (one row matches)
+Z entity 1 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741333),
+}
+Z column 1 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Int(0),
+}
+Y payload_json Scalar(String) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "created_at": Int(1798116741364),
+  "payload_json": Text("{}"),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "created_at": Int(1798116741365),
+  "payload_json": Text("{}"),
+}
+Y payload_json JsonObject null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "created_at": Int(1798116741408),
+  "payload_json": Text("{}"),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "created_at": Int(1798116741410),
+  "payload_json": Text("{}"),
+}
+Y payload_json Scalar(Int) null=true coll=false FAILED Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("22P02"),
+      message="invalid input syntax for type bigint: \"{}\"",
+    ),
+  ),
+)
+Y created_at Scalar(Timestamp) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741518),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741520),
+}
+Y created_at Scalar(String) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Text("1798116741593"),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Text("1798116741595"),
+}
+Y interaction_name Scalar(Int) null=true coll=false FAILED Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("22P02"),
+      message="invalid input syntax for type bigint: \"Do\"",
+    ),
+  ),
+)
+Y user_id Scalar(Id) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741707),
+  "user_id": Null,
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741708),
+  "user_id": Text("u1"),
+}
+Y payload_json Scalar(Json) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "created_at": Int(1798116741761),
+  "payload_json": Text("{}"),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "created_at": Int(1798116741763),
+  "payload_json": Text("{}"),
+}
+Y user_id Scalar(String) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741826),
+  "user_id": Null,
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741828),
+  "user_id": Text("u1"),
+}
+Y other Scalar(String) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741880),
+  "other": Null,
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116741882),
+  "other": Null,
+}
+Y created_at Scalar(Float) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Float(1798116741947),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Float(1798116741949),
+}
+Y created_at Scalar(Decimal(precision=18, scale=2)) null=true coll=false 2 rows: {
+  "id": Text("rec_1"),
+  "interaction_name": Text("Do"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Decimal({ unscaled: 179811674201800, scale: 2 }),
+} | {
+  "id": Text("rec_2"),
+  "interaction_name": Text("Do"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Decimal({ unscaled: 179811674202000, scale: 2 }),
+}
+Y interaction_name Scalar(String) null=true coll=true 2 rows: {
+  "id": Text("rec_1"),
+  "user_id": Null,
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116742075),
+  "interaction_name": Text("Do"),
+} | {
+  "id": Text("rec_2"),
+  "user_id": Text("u1"),
+  "payload_json": Text("{}"),
+  "created_at": Int(1798116742077),
+  "interaction_name": Text("Do"),
+}
+
+X registry with scale 2: Some(Decimal({ unscaled: 125, scale: 2 }))
+X registry with scale 0: Some(Decimal({ unscaled: 100, scale: 2 }))
+N user_id FAILED Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("E.user_id"),
+      message="NOT NULL constraint failed: E.user_id",
+    ),
+  ),
+)
+N other FAILED Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("E.other"),
+      message="NOT NULL constraint failed: E.other",
+    ),
+  ),
+)
+N gen 1 rows: { "id": Text("rec_2"), "tok": Null, "x": Text("1") }

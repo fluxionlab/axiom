@@ -907,15 +907,19 @@ async fn verify_r1_allowed_host_topologies(
 
   // Verify strict resolution succeeds with ZERO Unsupported across all 9 allowed host types
   let reg1 = @computations.builtin_computation_registry(
-    schema,
     callbacks=Some(build_callbacks()),
   )
-  let resolved_handles = reg1.resolve_schema_handles(schema, strict=true)
+  let resolved_handles = reg1.resolve_schema_handles(schema)
   assert_true(resolved_handles.length() >= 12)
 
   // Process 1: `Controller::setup()` initializes all pre-populated rows (tx_id starts at 1L)
   reset_drv.simulate_process_restart()
-  let ctrl1 = @runtime.Controller::new(schema, driver, registry=reg1)
+  let ctrl1 = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg1,
+  )
   register_actions(ctrl1)
   ctrl1.setup()
 
@@ -1439,7 +1443,7 @@ async fn verify_r1_allowed_host_topologies(
   //     top-level pure MergedEntity (`R1TopPureAll`), and nested pure MergedRelation (`R1PureMidRel`)!
   let sched = @runtime.Scheduler::new_with_schema(
     @kernel.Cap::mint(),
-    reg1.resolve_schema_handles(schema, strict=true),
+    reg1.resolve_schema_handles(schema),
     schema,
   )
   let storage = ctrl1.storage(@kernel.Cap::mint())
@@ -1777,11 +1781,11 @@ async fn verify_r1_allowed_host_topologies(
     }
     None => driver
   }
-  let reg2 = @computations.builtin_computation_registry(
+  let ctrl2 = @computations.new_controller(
     schema,
+    driver2,
     callbacks=Some(build_callbacks()),
   )
-  let ctrl2 = @runtime.Controller::new(schema, driver2, registry=reg2)
   register_actions(ctrl2)
   ctrl2.setup()
 
@@ -1873,15 +1877,45 @@ async fn verify_r1_allowed_host_topologies(
 }
 
 ///|
-/// Part 2: Exhaustive dual-entry fail-fast verification for ALL REJECTED dynamic/re-enterable
-/// view host topologies (zero `Unsupported` on rejected view hosts):
-/// Every single rejected host is tested across BOTH:
-/// - Construction-time (`schema = Some(s)`): `ScopedSequenceHandle::new`, `build_computation_handle`,
-///   and `builtin_computation_registry(s).resolve_schema_handles(s, strict=true)`
-/// - Runtime (`schema = None` direct construction): `compute_full(Some/None)`,
-///   `resolve_target_ids` (on `Update` BEFORE event.kind filter, `Delete`, and `Create`),
-///   `apply_event` (`Update` and `Create`), and `compute_incremental` (`Update`)
-/// Every entry point MUST raise `RuntimeError::ComputationFailed` (and NEVER `Unsupported`).
+/// What `Schema::compile` says to a sequence: `None` where it takes it, the error where not.
+fn r1_compile_refusal(modules : Array[@core.SchemaModule]) -> String? {
+  try {
+    let _ = @core.Schema::compile(modules)
+    None
+  } catch {
+    @core.SchemaError::InvalidComputation(owner~, detail~) =>
+      Some("InvalidComputation on \{owner}: \{detail}")
+    err => {
+      let other : Error = err
+      Some("another error: " + other.to_string())
+    }
+  }
+}
+
+///|
+/// The refusal is the one of the host rule and names the computation.
+fn r1_is_host_refusal(
+  answer : String?,
+  computation : String,
+  host : String,
+) -> Bool {
+  answer is Some(text) &&
+  text.has_prefix("InvalidComputation on ") &&
+  text.contains("computation '\{computation}'") &&
+  text.contains("ScopedSequence") &&
+  text.contains("is on '\{host}'") &&
+  text.contains("match_exp")
+}
+
+///|
+/// Part 2: every host whose rows come and go is refused, by both rules:
+/// - `Schema::compile` refuses each of the 20 as the target of a declared sequence and names the
+///   computation, refuses the filtered inputs of the merged ones too, and takes every other
+///   record of the same schema; the runtime rule says the same of each of these records.
+/// - A handle built by hand on a schema that does not declare the sequence is refused with
+///   `RuntimeError::ComputationFailed` (never `Unsupported`): at construction with the schema
+///   (`ScopedSequenceHandle::new`, `build_computation_handle`), and without it by `compute_full`,
+///   `resolve_target_ids`, `apply_event` and `compute_incremental`, for every kind of event.
 async fn verify_r1_rejected_dynamic_view_hosts(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
@@ -2284,19 +2318,18 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     input_relations=["RejMixRel3A", "RejMixRel3FiltFalse"],
   )
 
-  let schema = @core.Schema::new(
-    entities=[
-      owner, target, base_e, f1_e, f2_e, f_true_e, f_false_e, p_a, p_b, pure_m, filt_over_con,
-      filt_over_pure_m, m1_a, m1_b, m1_fb, mix_norm, filt_over_mix, m2_a, m2_b, m2_fb,
-      mix_true, m3_a, m3_b, m3_fb, mix_false, m4_a, m4_b, m4_c, m4_mid, m4_sneaky_f,
-      mix_sneaky,
-    ],
-    relations=[
-      base_r, f1_r, f2_r, f_true_r, f_false_r, pr_a, pr_b, pure_mr, filt_over_con_r,
-      filt_over_mr, mr1_a, mr1_b, mr1_fb, mix_rel_norm, mr2_a, mr2_b, mr2_fb, mix_rel_true,
-      mr3_a, mr3_b, mr3_fb, mix_rel_false,
-    ],
-  )
+  let entities = [
+    owner, target, base_e, f1_e, f2_e, f_true_e, f_false_e, p_a, p_b, pure_m, filt_over_con,
+    filt_over_pure_m, m1_a, m1_b, m1_fb, mix_norm, filt_over_mix, m2_a, m2_b, m2_fb,
+    mix_true, m3_a, m3_b, m3_fb, mix_false, m4_a, m4_b, m4_c, m4_mid, m4_sneaky_f,
+    mix_sneaky,
+  ]
+  let relations = [
+    base_r, f1_r, f2_r, f_true_r, f_false_r, pr_a, pr_b, pure_mr, filt_over_con_r,
+    filt_over_mr, mr1_a, mr1_b, mr1_fb, mix_rel_norm, mr2_a, mr2_b, mr2_fb, mix_rel_true,
+    mr3_a, mr3_b, mr3_fb, mix_rel_false,
+  ]
+  let schema = @core.Schema::new(entities~, relations~)
 
   let storage = @storage.ERStorage::new(schema, driver.dialect())
   storage.setup(driver)
@@ -2324,15 +2357,8 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     ("RejMixedRelFalse", true),
   ]
 
-  // 1. Construction-time & Runtime (`schema=None`) dual-entry fail-fast for ALL 20 rejected hosts
-  for entry in rejected_hosts {
-    let (host, is_rel) = entry
-    let comp_id = host + ".seq"
-    let target_scope = @runtime.ComputationTarget::Property(
-      entity=host,
-      property="seq",
-    )
-    let spec = if is_rel {
+  let spec_on = fn(host : String, is_rel : Bool) -> @core.ScopedSequenceSpec {
+    if is_rel {
       @core.ScopedSequenceSpec::new(name="rej_" + host, scope=[
         @core.ScopedSequenceScopeItem::RefScope(
           name="src",
@@ -2343,6 +2369,119 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     } else {
       r1_tenant_seq_spec("rej_" + host)
     }
+  }
+
+  // 0. The compile rule and the runtime rule agree on every record of the schema with a `seq`:
+  //    the 20 are refused by both, and so are the views that the mixed merged records have as
+  //    inputs; the others are taken by both.
+  assert_eq(rejected_hosts.length(), 20)
+  let filtered_inputs = [
+    "RejMix1FiltB", "RejMix2FiltTrue", "RejMix3FiltFalse", "RejMix4SneakyFilt", "RejMixRel1FiltB",
+    "RejMixRel2FiltTrue", "RejMixRel3FiltFalse",
+  ]
+  let records : Array[(String, Bool)] = []
+  for e in entities {
+    if e.name != "RejOwner" && e.name != "RejTarget" {
+      records.push((e.name, false))
+    }
+  }
+  for r in relations {
+    records.push((r.name, true))
+  }
+  // A view or a merged record names the column of its base or inputs to have it computed.
+  let seq_columns = ReadOnlyArray::from_array([
+    @core.Property::int("seq", nullable=true),
+  ])
+  let wrong : Array[String] = []
+  for entry in records {
+    let (host, is_rel) = entry
+    let answer = r1_compile_refusal([
+      @core.SchemaModule::new(
+        "rejected_host",
+        entities=entities.map(e => {
+          if e.name != host {
+            e
+          } else if e.merged is Some(merged) {
+            {
+              ..e,
+              merged: Some({ ..merged, common_properties: seq_columns, }),
+            }
+          } else if e.filtered is Some(_) {
+            { ..e, properties: seq_columns, }
+          } else {
+            e
+          }
+        }),
+        relations=relations.map(r => {
+          if r.name != host {
+            r
+          } else if r.merged is Some(merged) {
+            {
+              ..r,
+              merged: Some({ ..merged, common_properties: seq_columns, }),
+            }
+          } else if r.filtered is Some(_) {
+            { ..r, properties: seq_columns, }
+          } else {
+            r
+          }
+        }),
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("numbers_" + host),
+            target=@core.BindingTarget::Property(record=host, property="seq"),
+            spec=@core.ComputationSpec::ScopedSequence(spec_on(host, is_rel)),
+          ),
+        ],
+      ),
+    ])
+    let runtime_refuses = try {
+      let _ = @computations.ScopedSequenceHandle::new(
+        host + ".seq",
+        @runtime.ComputationTarget::Property(entity=host, property="seq"),
+        spec_on(host, is_rel),
+        schema=Some(schema),
+      )
+      false
+    } catch {
+      err => {
+        r1_assert_computation_failed_not_unsupported(
+          err,
+          host + ".seq",
+          "the runtime rule on " + host,
+        )
+        true
+      }
+    }
+    let as_wanted = if rejected_hosts.contains(entry) ||
+      filtered_inputs.contains(host) {
+      r1_is_host_refusal(answer, "numbers_" + host, host) && runtime_refuses
+    } else {
+      answer is None && !runtime_refuses
+    }
+    if !as_wanted {
+      wrong.push(
+        host +
+        ": compile says '" +
+        answer.unwrap_or("it compiles") +
+        "', refused at runtime: " +
+        runtime_refuses.to_string(),
+      )
+    }
+  }
+  if !wrong.is_empty() {
+    fail("the two host rules do not agree:\n" + wrong.join("\n"))
+  }
+
+  // 1. Handles built by hand on the schema, which declares no sequence: fail-fast for ALL 20
+  for entry in rejected_hosts {
+    let (host, is_rel) = entry
+    let comp_id = host + ".seq"
+    let target_scope = @runtime.ComputationTarget::Property(
+      entity=host,
+      property="seq",
+    )
+    let spec = spec_on(host, is_rel)
 
     // 1a. ScopedSequenceHandle::new(..., schema=Some(schema))
     let ctor_rejected = try {
@@ -2558,11 +2697,10 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     })
   }
 
-  // 2. Also verify `builtin_computation_registry` + `resolve_schema_handles(..., strict=true)`
-  //    rejects schemas declaring ScopedSequence on:
+  // 2. The same refusal where the sequence is declared on the property itself:
   //    (a) FilteredEntity, (b) FilteredRelation, (c) Mixed MergedEntity (with BoolExp::True),
-  //    (d) Mixed MergedRelation (with normal filter) — ALL with ComputationFailed, NEVER Unsupported!
-  let bad_fe_schema = @core.Schema::new(entities=[
+  //    (d) Mixed MergedRelation (with normal filter)
+  let bad_fe = @core.SchemaModule::new("bad_fe", entities=[
     @core.Entity::new("BadFEBase", properties=[
       @core.Property::string("tenant"),
       @core.Property::boolean("active"),
@@ -2588,23 +2726,14 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       ],
     ),
   ])
-  let bad_fe_res = try {
-    let _ = @computations.builtin_computation_registry(bad_fe_schema).resolve_schema_handles(
-      bad_fe_schema,
-      strict=true,
-    )
-    false
-  } catch {
-    err => {
-      r1_assert_computation_failed_not_unsupported(
-        err, "BadFEView.vseq", "resolve_schema_handles(strict=true) on BadFEView",
-      )
-      true
-    }
-  }
-  assert_true(bad_fe_res)
+  let bad_fe_refusal = r1_compile_refusal([bad_fe])
+  assert_true(
+    r1_is_host_refusal(bad_fe_refusal, "BadFEView.vseq", "BadFEView"),
+    msg="BadFEView: " + bad_fe_refusal.unwrap_or("it compiles"),
+  )
 
-  let bad_fr_schema = @core.Schema::new(
+  let bad_fr = @core.SchemaModule::new(
+    "bad_fr",
     entities=[
       @core.Entity::new("BadFRO", properties=[@core.Property::string("c")]),
       @core.Entity::new("BadFRT", properties=[@core.Property::string("c")]),
@@ -2655,23 +2784,13 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       ),
     ],
   )
-  let bad_fr_res = try {
-    let _ = @computations.builtin_computation_registry(bad_fr_schema).resolve_schema_handles(
-      bad_fr_schema,
-      strict=true,
-    )
-    false
-  } catch {
-    err => {
-      r1_assert_computation_failed_not_unsupported(
-        err, "BadFRView.rseq", "resolve_schema_handles(strict=true) on BadFRView",
-      )
-      true
-    }
-  }
-  assert_true(bad_fr_res)
+  let bad_fr_refusal = r1_compile_refusal([bad_fr])
+  assert_true(
+    r1_is_host_refusal(bad_fr_refusal, "BadFRView.rseq", "BadFRView"),
+    msg="BadFRView: " + bad_fr_refusal.unwrap_or("it compiles"),
+  )
 
-  let bad_me_schema = @core.Schema::new(entities=[
+  let bad_me = @core.SchemaModule::new("bad_me", entities=[
     @core.Entity::new("BadMEA", properties=[@core.Property::string("tenant")]),
     @core.Entity::new("BadMEB", properties=[@core.Property::string("tenant")]),
     @core.Entity::filtered(
@@ -2695,23 +2814,14 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       ],
     ),
   ])
-  let bad_me_res = try {
-    let _ = @computations.builtin_computation_registry(bad_me_schema).resolve_schema_handles(
-      bad_me_schema,
-      strict=true,
-    )
-    false
-  } catch {
-    err => {
-      r1_assert_computation_failed_not_unsupported(
-        err, "BadMEMixed.mseq", "resolve_schema_handles(strict=true) on BadMEMixed",
-      )
-      true
-    }
-  }
-  assert_true(bad_me_res)
+  let bad_me_refusal = r1_compile_refusal([bad_me])
+  assert_true(
+    r1_is_host_refusal(bad_me_refusal, "BadMEMixed.mseq", "BadMEMixed"),
+    msg="BadMEMixed: " + bad_me_refusal.unwrap_or("it compiles"),
+  )
 
-  let bad_mr_schema = @core.Schema::new(
+  let bad_mr = @core.SchemaModule::new(
+    "bad_mr",
     entities=[
       @core.Entity::new("BadMRO", properties=[@core.Property::string("c")]),
       @core.Entity::new("BadMRT", properties=[@core.Property::string("c")]),
@@ -2776,21 +2886,11 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       ),
     ],
   )
-  let bad_mr_res = try {
-    let _ = @computations.builtin_computation_registry(bad_mr_schema).resolve_schema_handles(
-      bad_mr_schema,
-      strict=true,
-    )
-    false
-  } catch {
-    err => {
-      r1_assert_computation_failed_not_unsupported(
-        err, "BadMRMixed.mrseq", "resolve_schema_handles(strict=true) on BadMRMixed",
-      )
-      true
-    }
-  }
-  assert_true(bad_mr_res)
+  let bad_mr_refusal = r1_compile_refusal([bad_mr])
+  assert_true(
+    r1_is_host_refusal(bad_mr_refusal, "BadMRMixed.mrseq", "BadMRMixed"),
+    msg="BadMRMixed: " + bad_mr_refusal.unwrap_or("it compiles"),
+  )
 }
 
 ///|
@@ -2943,8 +3043,13 @@ async fn verify_r1_allowed_host_reference_sweeper(
       }
     }
     reset_drv.simulate_process_restart()
-    let reg = @computations.builtin_computation_registry(schema)
-    let mut ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+    let reg = @computations.builtin_computation_registry()
+    let mut ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      registry=reg,
+    )
     let register_x1 = fn(c : @runtime.Controller) -> Unit raise {
       c.register_action("SwCaseX1", async fn(act, ctx) {
         let ent = match ctx.payload.get("entity") {
@@ -2981,7 +3086,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
     ctrl.setup()
     let mut sched = @runtime.Scheduler::new_with_schema(
       @kernel.Cap::mint(),
-      reg.resolve_schema_handles(schema, strict=true),
+      reg.resolve_schema_handles(schema),
       schema,
     )
     let mut storage = ctrl.storage(@kernel.Cap::mint())
@@ -3280,13 +3385,18 @@ async fn verify_r1_allowed_host_reference_sweeper(
       } else {
         // Simulate process restart (`tx_id` reset to `1L`) + fresh Controller + idempotent setup()!
         reset_drv.simulate_process_restart()
-        let reg_r = @computations.builtin_computation_registry(schema)
-        ctrl = @runtime.Controller::new(schema, driver, registry=reg_r)
+        let reg_r = @computations.builtin_computation_registry()
+        ctrl = @runtime.Controller::new(
+          schema,
+          driver,
+          @kernel.Cap::mint(),
+          registry=reg_r,
+        )
         register_x1(ctrl)
         ctrl.setup()
         sched = @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
-          reg_r.resolve_schema_handles(schema, strict=true),
+          reg_r.resolve_schema_handles(schema),
           schema,
         )
         storage = ctrl.storage(@kernel.Cap::mint())

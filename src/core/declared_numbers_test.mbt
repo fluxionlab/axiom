@@ -610,9 +610,18 @@ fn dnt_everywhere(json : Json) -> Array[(String, @core.SchemaModule)] {
   )
   add(
     "default of a dictionary",
-    dnt_module(dictionaries=[
-      @core.RealDictionary::new("total", Int, default_value=default),
-    ]),
+    dnt_module(
+      dictionaries=[
+        @core.RealDictionary::new("total", Int, default_value=default),
+      ],
+      // It reads the default when there is no row; one that nothing reads is refused.
+      bindings=[
+        @core.ComputationBinding::new(
+          target=Global("total"),
+          spec=Max(@core.MaxSpec::new(record_name="Row", value_field="n")),
+        ),
+      ],
+    ),
   )
   add(
     "default of a lookup",

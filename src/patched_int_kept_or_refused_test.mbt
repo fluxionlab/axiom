@@ -266,11 +266,7 @@ async test "a transfer stores the integer its patch comes to or is refused" {
         }),
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let said = []
@@ -318,7 +314,7 @@ async test "a trigger stores the integer its patch comes to or is refused" {
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
-    let ctrl = @runtime.Controller::new(schema, db, clock~)
+    let ctrl = @computations.new_controller(schema, db, clock~)
     let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     engine.attach(ctrl)
     ctrl.setup()
@@ -422,11 +418,7 @@ async test "a transfer stores the number an event has in its JSON or is refused"
           ],
         ),
       ])
-      let ctrl = @runtime.Controller::new(
-        schema,
-        db,
-        registry=@computations.builtin_computation_registry(schema),
-      )
+      let ctrl = @computations.new_controller(schema, db)
       ctrl.setup()
       let writer = ctrl.test_writer(@test_support.TestCap::mint())
       let said = []
@@ -482,7 +474,7 @@ async test "an erasure touches the rows of its own subject only" {
         ]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let _ = writer.create_fact(
@@ -513,7 +505,7 @@ async test "an id with a number none can follow leaves the ids given out as they
         @core.Entity::new("Row", properties=[@core.Property::string("text")]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let made : Array[String] = []
@@ -538,7 +530,7 @@ async test "automatic ids end where no number is left, before a restart and afte
       ]),
     ])
     let open = async fn() raise Error {
-      let ctrl = @runtime.Controller::new(schema, db)
+      let ctrl = @computations.new_controller(schema, db)
       ctrl.setup()
       ctrl
     }
@@ -586,7 +578,7 @@ async test "a batch gets an automatic id for every row or makes none" {
         @core.Entity::new("Row", properties=[@core.Property::string("text")]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let last = "rec_9223372036854775806"

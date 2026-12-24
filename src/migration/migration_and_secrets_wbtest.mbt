@@ -9,7 +9,7 @@
 async fn mas_run(
   driver : &@driver.DatabaseDriver,
   generated : Bool,
-  property : (@core.DefaultValueSpec?) -> @core.Property,
+  property : @core.Property,
   give : (@storage.Record) -> @driver.SqlValue raise MigrationError,
 ) -> String raise Error {
   let controller = fn(version : String) -> @runtime.Controller raise Error {
@@ -26,7 +26,7 @@ async fn mas_run(
             properties=if version == "1" {
               own
             } else {
-              [..own, property(Some(NamedGenerator("made")))]
+              [..own, property.backfilled_by("made")]
             },
           ),
         ]),
@@ -36,7 +36,7 @@ async fn mas_run(
         @core.SchemaModule::new(
           "mas",
           entities=[
-            @core.Entity::new("Vault", properties=[..own, property(None)]),
+            @core.Entity::new("Vault", properties=[..own, property]),
             @core.Entity::new("Src", properties=[@core.Property::string("code")]),
           ],
           computation_bindings=[
@@ -62,14 +62,7 @@ async fn mas_run(
         apply_event=Some((_ctx, _event, _host, _current) => Skip),
       ),
     )
-    @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(callbacks),
-      ),
-    )
+    @computations.new_controller(schema, driver, callbacks=Some(callbacks))
   }
   let engine = MigrationEngine::new()
   let first = controller("1")
@@ -150,16 +143,11 @@ async fn mas_on_both(
 ///|
 async test "migration and secrets: a default generator is not given the secret columns" {
   let given = mas_on_both("mas_given", async fn(driver) {
-    mas_run(
-      driver,
-      true,
-      default_value => @core.Property::string("made", default_value~),
-      row => {
-        let columns = row.fields.keys().collect()
-        columns.sort_by((a, b) => a.lexical_compare(b))
-        Text(columns.filter(name => name != "made").join(" "))
-      },
-    )
+    mas_run(driver, true, @core.Property::string("made"), row => {
+      let columns = row.fields.keys().collect()
+      columns.sort_by((a, b) => a.lexical_compare(b))
+      Text(columns.filter(name => name != "made").join(" "))
+    })
   })
   assert_eq(given, "done; made Text(\"id label\")")
 }
@@ -186,12 +174,9 @@ async test "migration and secrets: a failed run is noted by which error it was" 
     for error in errors {
       reset_driver_tables(driver)
       told.push(
-        mas_run(
-          driver,
-          true,
-          default_value => @core.Property::string("made", default_value~),
-          _row => raise error,
-        ),
+        mas_run(driver, true, @core.Property::string("made"), _row => {
+          raise error
+        }),
       )
     }
     "\n" + told.join("\n")
@@ -212,36 +197,16 @@ async test "migration and secrets: a failed run is noted by which error it was" 
 async test "migration and secrets: a value of another kind than its column is refused, and not repeated" {
   let refused = mas_on_both("mas_kinds", async fn(driver) {
     let told : Array[String] = []
-    let kinds : Array[(String, (@core.DefaultValueSpec?) -> @core.Property)] = [
-      ("int", d => @core.Property::int("made", nullable=true, default_value=d)),
-      (
-        "timestamp",
-        d => @core.Property::timestamp("made", nullable=true, default_value=d),
-      ),
-      (
-        "float",
-        d => @core.Property::float("made", nullable=true, default_value=d),
-      ),
+    let kinds : Array[(String, @core.Property)] = [
+      ("int", @core.Property::int("made", nullable=true)),
+      ("timestamp", @core.Property::timestamp("made", nullable=true)),
+      ("float", @core.Property::float("made", nullable=true)),
       (
         "decimal",
-        d => {
-          @core.Property::decimal(
-            "made",
-            precision=10,
-            scale=2,
-            nullable=true,
-            default_value=d,
-          )
-        },
+        @core.Property::decimal("made", precision=10, scale=2, nullable=true),
       ),
-      (
-        "boolean",
-        d => @core.Property::boolean("made", nullable=true, default_value=d),
-      ),
-      (
-        "json",
-        d => @core.Property::json("made", nullable=true, default_value=d),
-      ),
+      ("boolean", @core.Property::boolean("made", nullable=true)),
+      ("json", @core.Property::json("made", nullable=true)),
     ]
     for generated in [true, false] {
       for kind in kinds {
@@ -279,12 +244,9 @@ async test "migration and secrets: a value of another kind than its column is re
 /// What PostgreSQL reads as a value of the column is one.
 async test "migration and secrets: a value that is one of its column is written" {
   let written = mas_on_both("mas_written", async fn(driver) {
-    mas_run(
-      driver,
-      true,
-      default_value => @core.Property::int("made", default_value~),
-      row => Int(row.fields.length().to_int64()),
-    )
+    mas_run(driver, true, @core.Property::int("made"), row => {
+      Int(row.fields.length().to_int64())
+    })
   })
   assert_eq(written, "done; made Int(3)")
 }

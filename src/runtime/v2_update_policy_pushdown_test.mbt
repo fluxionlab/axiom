@@ -400,7 +400,19 @@ async fn run_runtime_update_policy_pushdown_suite(
   // 1. Clean Controller (no dynamic hooks/SE/handles):
   //    effective_update_old_record_policy == PlanDriven across update_fact,
   //    ActionWriteContext::update_fact, on its own and in a business transaction (0 pre-SELECTs!)
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
+  ctrl.register_action("update_doc_note", async fn(wctx, ictx) {
+    let did = match ictx.payload.get("doc_id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => ""
+    }
+    let note = ictx.payload.get("note").unwrap_or(@driver.SqlValue::Text(""))
+    let _ = wctx.update_fact(
+      "DocItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      Map([("note", note)]),
+    )
+  })
   ctrl.setup()
   assert_eq(
     ctrl.effective_update_old_record_policy("DocItem"),
@@ -432,18 +444,6 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(u1[0].get("note"), Some(@driver.SqlValue::Text("n1")))
 
   // 1b. ActionWriteContext::update_fact -> 0 SELECTs!
-  ctrl.register_action("update_doc_note", async fn(wctx, ictx) {
-    let did = match ictx.payload.get("doc_id") {
-      Some(@driver.SqlValue::Text(s)) => s
-      _ => ""
-    }
-    let note = ictx.payload.get("note").unwrap_or(@driver.SqlValue::Text(""))
-    let _ = wctx.update_fact(
-      "DocItem",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
-      Map([("note", note)]),
-    )
-  })
   log.clear()
   let _ = ctrl.dispatch(
     "update_doc_note",
@@ -514,7 +514,7 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // 4. Fresh Controller + dynamic register_record_mutation_side_effect:
   //    Create-only side effect keeps PlanDriven; Update side effect falls back to FullSnapshot!
-  let ctrl_se = @runtime.Controller::new(schema, drv)
+  let ctrl_se = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
   ctrl_se.register_record_mutation_side_effect(
     @core.RecordMutationSideEffect::new(
       name="dyn_create_se",
@@ -572,7 +572,7 @@ async fn run_runtime_update_policy_pushdown_suite(
 
   // 5. Fresh Controller + dynamic uncompiled ComputationHandle via register_computation:
   //    Safely falls back to FullSnapshot and delivers exact old_record to handle!
-  let ctrl_dyn = @runtime.Controller::new(schema, drv)
+  let ctrl_dyn = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
   let dyn_handle : DynamicDocWatcherHandle = { saw_old_notes: [], }
   ctrl_dyn.register_computation(@kernel.Cap::mint(), dyn_handle)
   assert_eq(
@@ -616,7 +616,11 @@ async fn run_runtime_update_policy_pushdown_suite(
     ),
   ])
   let sched_schema = @core.Schema::new(entities=[metric_ent])
-  let ctrl_sched = @runtime.Controller::new(sched_schema, drv)
+  let ctrl_sched = @runtime.Controller::new(
+    sched_schema,
+    drv,
+    @kernel.Cap::mint(),
+  )
   ctrl_sched.register_custom_computation_factory("double_raw", fn(
     id,
     target,
@@ -693,7 +697,11 @@ async fn run_runtime_update_policy_pushdown_suite(
   let prod_schema = @core.Schema::new(entities=[prod_ent], dictionaries=[
     prod_dict,
   ])
-  let ctrl_override = @runtime.Controller::new(prod_schema, drv)
+  let ctrl_override = @runtime.Controller::new(
+    prod_schema,
+    drv,
+    @kernel.Cap::mint(),
+  )
   let override_handle : CustomOverrideWatcherHandle = {
     cid: "async_price_override",
     target: @runtime.ComputationTarget::Global("global_price_mirror"),
@@ -767,7 +775,11 @@ async fn run_runtime_update_policy_pushdown_suite(
     @core.Property::string("note"),
   ])
   let host_schema = @core.Schema::new(entities=[host_box, other_box])
-  let ctrl_host_prop = @runtime.Controller::new(host_schema, drv)
+  let ctrl_host_prop = @runtime.Controller::new(
+    host_schema,
+    drv,
+    @kernel.Cap::mint(),
+  )
   let host_prop_handle : CustomOverrideWatcherHandle = {
     cid: "host_tag_override",
     target: @runtime.ComputationTarget::Property(
@@ -820,7 +832,11 @@ async fn run_runtime_update_policy_pushdown_suite(
   assert_eq(host_observer.observed_old_present, [true])
 
   // Properties target + prefixed dotted dep "entity:OtherBox.note" falls back BOTH HostBox and OtherBox!
-  let ctrl_host_props = @runtime.Controller::new(host_schema, drv)
+  let ctrl_host_props = @runtime.Controller::new(
+    host_schema,
+    drv,
+    @kernel.Cap::mint(),
+  )
   let host_props_handle : CustomOverrideWatcherHandle = {
     cid: "host_props_override",
     target: @runtime.ComputationTarget::Properties(record="HostBox", properties=[
@@ -1148,7 +1164,7 @@ async fn run_rt_policy_oracle_with_fault(fault : RtPolicyOracleFault) -> Unit {
     @core.Property::string("note"),
   ])
   let schema = @core.Schema::new(entities=[ent])
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
   ctrl.setup()
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())

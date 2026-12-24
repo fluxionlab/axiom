@@ -476,7 +476,7 @@ fn Array::push_default(
 ) -> Unit {
   match value {
     Literal(literal) => self.push({ numbers: Default(kind, literal), refuse, })
-    NowMs | NamedGenerator(_) => ()
+    NowMs => ()
   }
 }
 
@@ -680,6 +680,7 @@ fn table_written_numbers(
       name,
       kind,
       default_value,
+      backfill_generator: _,
       collection: _,
       nullable: _,
       computation: _,
