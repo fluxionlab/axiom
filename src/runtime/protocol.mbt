@@ -1636,6 +1636,10 @@ pub(open) trait ComputationHandle {
     Array[@storage.RecordMutationEvent],
     Map[String, Bool],
   ) -> Bool raise RuntimeError = _
+  /// Whether the events that created rows are applied before the rows created
+  /// without a value are given one, and not after. For an event-based computation
+  /// that gives values the writers of other rows may have given already.
+  fn applies_creations_first(Self) -> Bool = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1662,6 +1666,11 @@ impl ComputationHandle with fn compute_batch_incremental(
   _events,
   _skip_hosts,
 ) {
+  false
+}
+
+///|
+impl ComputationHandle with fn applies_creations_first(_self) {
   false
 }
 
@@ -2010,6 +2019,11 @@ impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
 ///|
 impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
   self.inner.event_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn applies_creations_first(self) {
+  self.inner.applies_creations_first()
 }
 
 ///|

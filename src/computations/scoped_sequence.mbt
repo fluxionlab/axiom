@@ -17,11 +17,12 @@
 ///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
 ///   under the `SequenceCounter` key of the sequence name and scope (the ONLY persisted state
 ///   for `ScopedSequence` in `_RealDictionary_`).
-/// - Phase B (`resolve_target_ids` + `apply_event`): inspects the original `Create`
-///   event snapshot to enforce `allow_manual_value` (rejecting manual values when false
-///   and validating finite numeric manual values without consuming the sequence counter
-///   when true) while strictly skipping normal empty-value creates so no double allocation
-///   ever occurs.
+/// - Phase B (`resolve_target_ids` + `apply_event`), which comes before Phase A
+///   (`applies_creations_first`): inspects the original `Create` event snapshot to enforce
+///   `allow_manual_value` (rejecting manual values when false; when true, validating finite
+///   numeric manual values and moving the sequence counter up to them, so that no number is
+///   allocated that a row was given before or is given in the same propagation) while strictly
+///   skipping normal empty-value creates so no double allocation ever occurs.
 
 ///|
 /// Returns true iff `expr` is composed exclusively of immutable Single Table
@@ -1942,14 +1943,16 @@ async fn record_matches_bool_exp_in_tx(
 }
 
 ///|
+/// The number a row was given, as the counter counts it: the whole number that
+/// is not greater.
 fn validate_manual_sequence_value(
   handle_id : String,
   host_entity : String,
   host_property : String,
   val : @driver.SqlValue,
-) -> Unit raise @runtime.RuntimeError {
+) -> Int64 raise @runtime.RuntimeError {
   match val {
-    @driver.SqlValue::Int(_) => ()
+    @driver.SqlValue::Int(n) => n
     @driver.SqlValue::Float(f) =>
       if f.is_nan() || f.is_inf() {
         raise @runtime.RuntimeError::ComputationFailed(
@@ -1960,6 +1963,20 @@ fn validate_manual_sequence_value(
             host_property +
             " manual value must be a finite number",
         )
+      } else if f >= 9223372036854775808.0 {
+        // 2^63: no number of the sequence would be beyond it.
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence property " +
+            host_entity +
+            "." +
+            host_property +
+            " manual value is beyond the numbers a sequence counts",
+        )
+      } else if f < -9223372036854775808.0 {
+        -9223372036854775807L - 1L
+      } else {
+        f.floor().to_int64()
       }
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
@@ -2096,6 +2113,78 @@ fn validate_sequence_reserve_params(
 }
 
 ///|
+/// The sequence `ctx` runs for, which has to be `given`.
+fn declared_sequence_of(
+  ctx : @runtime.ComputationContext,
+  given : @core.ScopedSequenceSpec,
+) -> @core.ScopedSequenceSpec raise @runtime.RuntimeError {
+  let declared = ctx.declared_sequence()
+  guard declared is Some(spec) && declared == Some(given) else {
+    raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity=@storage.real_dictionary_table_name,
+      field=@storage.internal_state_namespace(SequenceCounter, given.name),
+    )
+  }
+  spec
+}
+
+///|
+/// What the counter of a scope that has none yet stands at.
+async fn seed_of_new_scope(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+) -> Int64 raise @runtime.RuntimeError {
+  let before_first = spec.initial_value - spec.step
+  guard spec.initialize_from is Some(init) &&
+    compute_seed_from_initializer_for_spec(
+      handle_id, spec, ctx, init, canonical_scope_json,
+    )
+    is Some(max_existing) &&
+    max_existing > before_first else {
+    return before_first
+  }
+  max_existing
+}
+
+///|
+/// Moves the counter of a scope up to `number`, which a row was given, so that
+/// the numbers allocated from then on are beyond it. A counter that is there
+/// already stays; it never goes down.
+async fn pass_number_in_tx(
+  handle_id : String,
+  given : @core.ScopedSequenceSpec,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+  number : Int64,
+) -> Unit raise @runtime.RuntimeError {
+  let spec = declared_sequence_of(ctx, given)
+  ignore(validate_sequence_reserve_params(handle_id, spec, 1))
+  let counter = @storage.InternalStateSlot::SequenceCounter(
+    scope_json=canonical_scope_json,
+  )
+  if ctx.get_internal_state(counter) is Some(Int(at)) && at >= number {
+    return
+  }
+  // Another transaction may have moved it since: it is looked at again, and kept
+  // from the others until this one ends.
+  let next = match ctx.lock_internal_state(counter) {
+    Some(Int(at)) if at >= number => return
+    Some(Int(_)) => number
+    _ => {
+      let seed = seed_of_new_scope(handle_id, spec, ctx, canonical_scope_json)
+      if seed > number {
+        seed
+      } else {
+        number
+      }
+    }
+  }
+  ctx.set_internal_state(@kernel.Cap::mint(), counter, Int(next))
+}
+
+///|
 /// Shared transactional sequence allocator used identically by single-record creation
 /// (`count = 1`) and batch range reservation (`count >= 1`).
 /// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
@@ -2113,13 +2202,7 @@ async fn allocate_steps_in_tx_for_spec(
   canonical_scope_json : String,
   count : Int32,
 ) -> (Int64, Int64) raise @runtime.RuntimeError {
-  let declared = ctx.declared_sequence()
-  guard declared is Some(spec) && declared == Some(given) else {
-    raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
-      entity=@storage.real_dictionary_table_name,
-      field=@storage.internal_state_namespace(SequenceCounter, given.name),
-    )
-  }
+  let spec = declared_sequence_of(ctx, given)
   let total_delta = validate_sequence_reserve_params(handle_id, spec, count)
   let int64_max : Int64 = 9223372036854775807L
   let counter = @storage.InternalStateSlot::SequenceCounter(
@@ -2138,21 +2221,9 @@ async fn allocate_steps_in_tx_for_spec(
         )
       }
     _ => {
-      let mut seed_before_first = spec.initial_value - spec.step
-      match spec.initialize_from {
-        Some(init) =>
-          match
-            compute_seed_from_initializer_for_spec(
-              handle_id, spec, ctx, init, canonical_scope_json,
-            ) {
-            Some(max_existing) =>
-              if max_existing > seed_before_first {
-                seed_before_first = max_existing
-              }
-            None => ()
-          }
-        None => ()
-      }
+      let seed_before_first = seed_of_new_scope(
+        handle_id, spec, ctx, canonical_scope_json,
+      )
       if seed_before_first > int64_max - total_delta {
         raise @runtime.RuntimeError::ComputationFailed(
           computation=handle_id,
@@ -2619,6 +2690,14 @@ async fn ScopedSequenceHandle::matches_spec_for_event(
 }
 
 ///|
+/// The numbers rows were given are passed before any is allocated.
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn applies_creations_first(
+  _self,
+) {
+  true
+}
+
+///|
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
   self,
   ctx,
@@ -2644,8 +2723,8 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
     return @runtime.ComputationOutput::Skip
   }
 
-  // Inspect the original Create event snapshot (not `current_value`, which Phase A
-  // already populated for normal empty creates) per the Phase B initialization protocol.
+  // Inspect the original Create event snapshot, not `current_value`: only it tells what
+  // the writer of the row gave.
   let manual_val_opt = event_record_non_null_prop(
     event.record,
     self.host_property,
@@ -2670,13 +2749,23 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
             " cannot be set manually (allow_manual_value=false)",
         )
       }
-      validate_manual_sequence_value(
+      let number = validate_manual_sequence_value(
         self.handle_id,
         self.host_entity,
         self.host_property,
         manual_val,
       )
-      // Valid finite numeric manual value preserved as written without consuming counter.
+      // The value stays as written; the counter goes on from there.
+      let paths = collect_scope_hydrate_paths(self.spec.scope, None)
+      if load_property_host_record(ctx, self.host_entity, rid, paths)
+        is Some(host_rec) {
+        let scope = resolve_canonical_scope_json(
+          self.handle_id,
+          self.spec.scope,
+          host_rec,
+        )
+        pass_number_in_tx(self.handle_id, self.spec, ctx, scope, number)
+      }
       self.trace.record_skip()
       @runtime.ComputationOutput::Skip
     }

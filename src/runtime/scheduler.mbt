@@ -2072,28 +2072,35 @@ async fn Scheduler::propagate_with_async_hooks(
       }
 
       // Phase A: Initialize derived properties on newly created host records.
-      match target {
-        ComputationTarget::Property(entity~, ..) =>
-          match created_by_entity.get(entity) {
-            Some(new_ids) =>
-              for rid in new_ids {
-                if init_single_host_for_rank(rank, rid) {
-                  full_recomputed_hosts.set(rid, true)
+      let initialize_created = async fn() raise RuntimeError {
+        match target {
+          ComputationTarget::Property(entity~, ..) =>
+            match created_by_entity.get(entity) {
+              Some(new_ids) =>
+                for rid in new_ids {
+                  if init_single_host_for_rank(rank, rid) {
+                    full_recomputed_hosts.set(rid, true)
+                  }
                 }
-              }
-            None => ()
-          }
-        ComputationTarget::Properties(record~, ..) =>
-          match created_by_entity.get(record) {
-            Some(new_ids) =>
-              for rid in new_ids {
-                if init_single_host_for_rank(rank, rid) {
-                  full_recomputed_hosts.set(rid, true)
+              None => ()
+            }
+          ComputationTarget::Properties(record~, ..) =>
+            match created_by_entity.get(record) {
+              Some(new_ids) =>
+                for rid in new_ids {
+                  if init_single_host_for_rank(rank, rid) {
+                    full_recomputed_hosts.set(rid, true)
+                  }
                 }
-              }
-            None => ()
-          }
-        _ => ()
+              None => ()
+            }
+          _ => ()
+        }
+      }
+      let creations_first = handle.kind() == ComputationKind::EventBased &&
+        handle.applies_creations_first()
+      if !creations_first {
+        initialize_created()
       }
 
       let current_target_entity : String? = match target {
@@ -2332,6 +2339,9 @@ async fn Scheduler::propagate_with_async_hooks(
         for em in emitted {
           propagate_own_event(em)
         }
+      }
+      if creations_first {
+        initialize_created()
       }
     }
   }
