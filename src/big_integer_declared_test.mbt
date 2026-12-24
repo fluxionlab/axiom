@@ -2016,3 +2016,94 @@ async test "a message is sent for the integer inside JSON that its condition wri
     bid_inside_json(db)
   })
 }
+
+///|
+/// A dictionary gives its default where no row is left for the computation that is bound to it.
+async fn bid_dictionary_of_none(
+  db : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let value = 9007199254740993L
+  let whole = bid_json(value)
+  let decimal = Json::number(1234567890123456.78, repr=bid_default_decimal)
+  let kinds : Array[
+    (@core.Property, @core.ScalarType, Json, @driver.SqlValue, String),
+  ] = [
+    (@core.Property::int("int"), Int, whole, Int(5L), "Int \{value}"),
+    (
+      @core.Property::timestamp("time"),
+      Timestamp,
+      whole,
+      Int(5L),
+      "Int \{value}",
+    ),
+    (@core.Property::string("text"), String, whole, Text("5"), "Text \{value}"),
+    (@core.Property::json("json"), Json, whole, Text("5"), "Text \{value}"),
+    (
+      @core.Property::decimal("decimal", precision=18, scale=2),
+      Decimal(precision=18, scale=2),
+      decimal,
+      Decimal(@core.DecimalValue::from_int64(5L)),
+      "Decimal \{bid_default_decimal}",
+    ),
+  ]
+  let managed = @axiom.new_managed_controller(
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "bid",
+        entities=[
+          @core.Entity::new("Row", properties=kinds.map(kind => kind.0)),
+        ],
+        dictionaries=kinds.map(kind => {
+          @core.RealDictionary::new(
+            "most_\{kind.0.name}",
+            kind.1,
+            default_value=bid_default(kind.2),
+          )
+        }),
+        computation_bindings=kinds.map(kind => {
+          @core.ComputationBinding::new(
+            target=Global("most_\{kind.0.name}"),
+            spec=Max(
+              @core.MaxSpec::new(record_name="Row", value_field=kind.0.name),
+            ),
+          )
+        }),
+      ),
+    ]),
+    db,
+  )
+  managed.setup()
+  let ctrl = managed.controller
+  let wrong : Array[String] = []
+  let look = async fn(when : String) raise Error {
+    for kind in kinds {
+      let said = bid_text(ctrl.get_global_value("most_\{kind.0.name}"))
+      if said != kind.4 {
+        wrong.push("\{when}: \{kind.0.name}, \{said} for \{kind.4}")
+      }
+    }
+  }
+  look("at first")
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let row : Map[String, @driver.SqlValue] = { "id": Text("r") }
+  for kind in kinds {
+    row[kind.0.name] = kind.3
+  }
+  let _ = writer.create_fact("Row", row)
+  assert_eq(bid_text(ctrl.get_global_value("most_int")), "Int 5")
+  let _ = writer.delete_fact("Row", @storage.MatchExp::Eq("id", Text("r")))
+  look("with the row gone")
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a dictionary with no row to compute from gives the number that its default writes (SQLite)" {
+  bid_on_sqlite(bid_dictionary_of_none)
+}
+
+///|
+async test "a dictionary with no row to compute from gives the number that its default writes (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_dictionary", async fn(db) {
+    bid_dictionary_of_none(db)
+  })
+}
