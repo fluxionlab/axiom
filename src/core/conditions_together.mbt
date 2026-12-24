@@ -7,54 +7,107 @@
 type Said = (BoolExp, Bool)
 
 ///|
-/// `column` is the declaration of a column of the row; `None` for what is not one.
+/// Of the conditions `terms` one is to hold, or not to hold: those before `next` have been tried.
+/// `said` is what else is left to look at, and `known` what is said of each column so far.
+priv struct Choice {
+  terms : Array[BoolExp]
+  holds : Bool
+  mut next : Int32
+  said : Array[Said]
+  known : Map[String, Array[(MatchOp, Bool)]]
+}
+
+///|
+/// How much is looked at, in conditions and in values tried: conditions with more choices than that
+/// show nothing.
+const MOST_WORK = 1000000
+
+///|
+/// `column` is the declaration of a column of the row; `None` for what is not one. A list of
+/// conditions may have any length, so the choices are kept here, not in calls.
 fn show_a_row_of_all(
   conditions : Array[BoolExp],
   column : (String) -> Property?,
 ) -> Bool {
-  a_row_is_shown(conditions.map(it => (it, true)), Map([]), column, Ref(2000))
+  let work = Ref(MOST_WORK)
+  let choices = [
+    {
+      terms: [True],
+      holds: true,
+      next: 0,
+      said: conditions.map(it => (it, true)),
+      known: Map([]),
+    },
+  ]
+  while choices.last() is Some(choice) {
+    if choice.next >= choice.terms.length() {
+      let _ = choices.pop()
+      continue
+    }
+    let term = choice.terms[choice.next]
+    choice.next += 1
+    let said = [..choice.said, (term, choice.holds)]
+    let known = choice.known.map((_, ops) => {
+      work.val -= ops.length()
+      ops.copy()
+    })
+    work.val -= said.length()
+    if work.val <= 0 {
+      return false
+    }
+    let outcome = next_choice(said, known)
+    // What cannot be met already is not gone on with.
+    if outcome is Unmet ||
+      !known
+      .iter()
+      .all(one => {
+        column(one.0) is Some(property) &&
+        a_value_is_shown(one.1, property, work)
+      }) {
+      continue
+    }
+    match outcome {
+      Open(terms, holds) =>
+        choices.push({ terms, holds, next: 0, said, known, })
+      _ => return true
+    }
+  }
+  false
 }
 
 ///|
-/// `known` has what is said of each column so far. `steps` bounds the work: with more cases than that
-/// nothing is shown.
-fn a_row_is_shown(
+priv enum Outcome {
+  /// One of these is to hold, or not to hold.
+  Open(Array[BoolExp], Bool)
+  /// All there was to look at is in `known`.
+  Settled
+  /// It cannot be met, or that is not known.
+  Unmet
+}
+
+///|
+/// Takes what has to be from `said` to `known`, up to the first choice.
+fn next_choice(
   said : Array[Said],
   known : Map[String, Array[(MatchOp, Bool)]],
-  column : (String) -> Property?,
-  steps : Ref[Int32],
-) -> Bool {
-  if steps.val <= 0 {
-    return false
-  }
-  steps.val -= 1
-  let said = said.copy()
-  let known = known.map((_, ops) => ops.copy())
+) -> Outcome {
   while said.pop() is Some((condition, holds)) {
     match (condition, holds) {
       (True, true) | (False, false) => ()
-      (True, false) | (False, true) => return false
+      (True, false) | (False, true) => return Unmet
       (Not(inner), _) => said.push((inner, !holds))
-      (And(a, b), true) | (Or(a, b), false) => {
-        said.push((a, holds))
-        said.push((b, holds))
-      }
-      (And(a, b), false) | (Or(a, b), true) =>
-        return [a, b]
-          .iter()
-          .any(one => {
-            a_row_is_shown([..said, (one, holds)], known, column, steps)
-          })
+      (And(_, _), true) | (Or(_, _), false) =>
+        for term in condition.terms() {
+          said.push((term, holds))
+        }
+      (And(_, _), false) | (Or(_, _), true) =>
+        return Open(condition.terms(), holds)
       (Atom(atom), _) =>
         known.get_or_init(atom.key, () => []).push((atom.op, holds))
-      _ => return false
+      _ => return Unmet
     }
   }
-  known
-  .iter()
-  .all(one => {
-    column(one.0) is Some(property) && a_value_is_shown(one.1, property)
-  })
+  Settled
 }
 
 ///|
@@ -70,25 +123,38 @@ priv enum ColumnValue {
 
 ///|
 /// Whether there is a value of the column of which all of `said` is true.
-fn a_value_is_shown(said : Array[(MatchOp, Bool)], property : Property) -> Bool {
+fn a_value_is_shown(
+  said : Array[(MatchOp, Bool)],
+  property : Property,
+  work : Ref[Int32],
+) -> Bool {
   guard property is { kind: Scalar(type_), collection: false, .. } else {
     return false
   }
-  let values = values_to_try(said, type_)
-  if property.nullable {
-    values.push(Missing)
+  let is_one = fn(value : ColumnValue) -> Bool {
+    for one in said {
+      let (op, holds) = one
+      work.val -= if op is (In(others) | NotIn(others)) {
+        others.length() + 1
+      } else {
+        1
+      }
+      if work.val <= 0 || op.holds_of(value, type_) != Some(holds) {
+        return false
+      }
+    }
+    true
   }
-  values
-  .iter()
-  .any(value => said.iter().all(it => it.0.holds_of(value, type_) == Some(it.1)))
+  (property.nullable && is_one(Missing)) || a_value_to_try(said, type_, is_one)
 }
 
 ///|
-/// The values next to those that are named, and one that is not.
-fn values_to_try(
+/// Whether `is_one` is true of a value next to those that are named, or of one that is not.
+fn a_value_to_try(
   said : Array[(MatchOp, Bool)],
   type_ : ScalarType,
-) -> Array[ColumnValue] {
+  is_one : (ColumnValue) -> Bool,
+) -> Bool {
   let named : Array[Json] = []
   for one in said {
     match one.0 {
@@ -102,13 +168,11 @@ fn values_to_try(
     }
   }
   match type_ {
-    Boolean => [Flag(true), Flag(false)]
+    Boolean => is_one(Flag(true)) || is_one(Flag(false))
     String | Id => {
-      let out = []
       let mut longest = 0
       for value in named {
         if value is String(text) {
-          out.push(Word(text))
           longest = longest.max(text.length())
         }
       }
@@ -125,64 +189,51 @@ fn values_to_try(
           _ => ()
         }
       }
-      let parts = start.to_string() + middle.to_string() + end.to_string()
-      out.push(Word(parts))
-      out.push(
-        Word(
-          start.to_string() +
-          middle.to_string() +
-          "~".repeat(longest + 1) +
-          end.to_string(),
-        ),
-      )
-      out
+      let before = start.to_string() + middle.to_string()
+      let end = end.to_string()
+      is_one(Word(before + "~".repeat(longest + 1) + end)) ||
+      is_one(Word(before + end)) ||
+      named.iter().any(value => value is String(text) && is_one(Word(text)))
     }
-    Int | Timestamp => amounts_to_try(named, type_, 0)
-    Decimal(scale~, ..) => amounts_to_try(named, type_, scale)
-    Float => amounts_to_try(named, type_, 6)
-    _ => [Something]
+    Int | Timestamp => an_amount_to_try(named, type_, 0, is_one)
+    Decimal(scale~, ..) => an_amount_to_try(named, type_, scale, is_one)
+    Float => an_amount_to_try(named, type_, 6, is_one)
+    _ => is_one(Something)
   }
 }
 
 ///|
 /// The amounts the column keeps that are named, and one unit of `scale` and a whole one beside them.
-fn amounts_to_try(
+fn an_amount_to_try(
   named : Array[Json],
   type_ : ScalarType,
   scale : Int32,
-) -> Array[ColumnValue] {
+  is_one : (ColumnValue) -> Bool,
+) -> Bool {
   try {
     let unit = DecimalValue::from_unscaled_int64(1L, scale)
     let one = DecimalValue::from_int64(1L)
-    let near = [DecimalValue::from_int64(0L)]
-    for value in named {
-      if amount_of(value, type_) is Some(amount) {
-        near.push(amount)
-      }
-    }
-    let out = []
-    for amount in near {
-      for
-        value in [
-          amount,
-          amount.sub(unit),
-          amount.add(unit),
-          amount.sub(one),
-          amount.add(one),
-        ] {
+    let zero = DecimalValue::from_int64(0L)
+    let beside = [zero, unit.neg(), unit, one.neg(), one]
+    let next_to = fn(amount : DecimalValue) -> Bool {
+      beside
+      .iter()
+      .any(step => {
+        let value = amount.add(step)
         let kept = match type_ {
           Float => true
           Decimal(precision~, scale~) => value.fits_precision(precision, scale)
           _ => value.fits_precision(15, 0)
         }
-        if kept {
-          out.push(Amount(value))
-        }
-      }
+        kept && is_one(Amount(value))
+      })
     }
-    out
+    next_to(zero) ||
+    named
+    .iter()
+    .any(value => amount_of(value, type_) is Some(it) && next_to(it))
   } catch {
-    _ => []
+    _ => false
   }
 }
 

@@ -121,10 +121,10 @@ fn collect_condition_handlers(
       if condition.handler_name is Some(handler) {
         out.push((handler, condition.name))
       }
-    And(left, right) | Or(left, right) => {
-      collect_condition_handlers(left, out)
-      collect_condition_handlers(right, out)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conditions.terms() {
+        collect_condition_handlers(term, out)
+      }
     Not(inner) => collect_condition_handlers(inner, out)
   }
 }

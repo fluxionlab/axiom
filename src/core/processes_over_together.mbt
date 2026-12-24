@@ -193,8 +193,8 @@ fn BoolExp::pins(self : BoolExp, column : String, state : String) -> Bool {
     Atom({ key, op: In(only), }) =>
       key == column &&
       only.iter().all(it => it.value is String(one) && one == state)
-    And(a, b) => a.pins(column, state) || b.pins(column, state)
-    Or(a, b) => a.pins(column, state) && b.pins(column, state)
+    And(_, _) => self.terms().any(term => term.pins(column, state))
+    Or(_, _) => self.terms().iter().all(term => term.pins(column, state))
     False => true
     _ => false
   }
