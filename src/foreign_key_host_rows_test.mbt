@@ -1,12 +1,12 @@
-// The inputs of a merged entity share a table, so a property or a relation end
-// `p` of one input and the foreign key `p` of a relation on another are one
-// column of the table, each in rows of its own. Removing links of the relation,
-// or the records at their other end, changes the rows of its own input only.
+// The inputs of a merged entity share a table. Removing links of a relation of
+// one input, or the records at their other end, changes the rows of this input
+// only: what the rows of another have in their column `q` stays, also if it is
+// the id of the same record.
 //
 // Every case runs on SQLite and on PostgreSQL.
 
 ///|
-/// What has the column `p` in the rows of `In1`.
+/// What has the column `q` in the rows of `In1`.
 priv enum FkhOther {
   /// A property that applications write.
   Fact
@@ -42,7 +42,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
     @core.Entity::new(
       name,
       properties=if name == c.other && !(c.holds is Related) {
-        [kind(), @core.Property::string("p", nullable=true)]
+        [kind(), @core.Property::string("q", nullable=true)]
       } else {
         [kind()]
       },
@@ -106,7 +106,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
       bindings.push(
         custom(
           "value",
-          @core.BindingTarget::Property(record=c.other, property="p"),
+          @core.BindingTarget::Property(record=c.other, property="q"),
         ),
       )
     Related =>
@@ -114,7 +114,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
         @core.Relation::new(
           name=Some("Rk"),
           source=c.other,
-          source_property="p",
+          source_property="q",
           target="Peer",
           target_property="others",
           cardinality=@core.Cardinality::ManyToOne,
@@ -153,7 +153,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
 
 ///|
 /// Links the row `own` by `Lk` to a peer, gives the row `other` the same value
-/// in its column `p`, does `act`, and returns what is left of the two rows and
+/// in its column `q`, does `act`, and returns what is left of the two rows and
 /// of the peers. Two relations of which one is 1:1 cannot have links to one
 /// peer: there `other` has a peer of its own.
 async fn fkh_run(
@@ -282,7 +282,7 @@ async fn fkh_run(
       let _ = tw.update_fact(
         c.other,
         by_id(other),
-        Map([("p", @driver.SqlValue::Text(peer))]),
+        Map([("q", @driver.SqlValue::Text(peer))]),
       )
     }
     Computed => step("value", other, peer)
@@ -327,12 +327,16 @@ async fn fkh_run(
         }
       }
   }
-  let row = async fn(record : String, id : String) raise Error {
+  let row = async fn(
+    record : String,
+    id : String,
+    column : String,
+  ) raise Error {
     let rows = ctrl.find_records(record, match_exp=by_id(id))
     if rows.is_empty() {
       "gone"
     } else {
-      match rows[0].get("p") {
+      match rows[0].get(column) {
         Some(Text(s)) =>
           if s == peer {
             "the peer"
@@ -346,7 +350,7 @@ async fn fkh_run(
     }
   }
   let peers = ctrl.find_records("Peer").length()
-  "own \{row(c.own, own)}, other \{row(c.other, other)}, \{peers} peer"
+  "own \{row(c.own, own, "p")}, other \{row(c.other, other, "q")}, \{peers} peer"
 }
 
 ///|
@@ -545,7 +549,7 @@ async test "foreign key host rows: replacing the links of a record leaves the ro
       }
       let peer = create("Peer", Map([]))
       let own = create("In2", Map([]))
-      let other = create("In1", Map([("p", @driver.SqlValue::Text(peer))]))
+      let other = create("In1", Map([("q", @driver.SqlValue::Text(peer))]))
       let ops = if one_to_many {
         [("hosts", @storage.RelationWriteOp::Unlink)]
       } else {
@@ -564,7 +568,7 @@ async test "foreign key host rows: replacing the links of a record leaves the ro
         "In1",
         match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text(other)),
       )
-      rows[0].get("p") == Some(@driver.SqlValue::Text(peer))
+      rows[0].get("q") == Some(@driver.SqlValue::Text(peer))
     }
     let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     assert_true(run(sqlite))

@@ -205,7 +205,7 @@ fn grp_schema(cases : Array[GrpCase]) -> @core.Schema raise Error {
         ]),
         @core.Entity::new("Card", properties=[@core.Property::string("face")]),
         @core.Entity::new("Note", properties=[
-          @core.Property::string("holder", sensitivity=secret),
+          @core.Property::string("hidden", sensitivity=secret),
         ]),
         @core.Entity::new(
           "Paper",
@@ -256,7 +256,7 @@ async fn grp_seed(ctrl : @runtime.Controller) -> Unit {
   let _ = writer.create_relation("Held", "c1", "ann")
   let _ = writer.create_fact(
     "Note",
-    Map([("id", grp_text("n1")), ("holder", grp_text("hidden"))]),
+    Map([("id", grp_text("n1")), ("hidden", grp_text("ann"))]),
   )
   for
     row in [
@@ -809,17 +809,17 @@ fn grp_entity_cases() -> Array[GrpCase] {
         child_indices=[0],
       ),
     ),
-    // `holder` is a secret of the input `Note`
+    // `hidden` is a secret of the input `Note`
     grp_case(
       "MergedSecret",
       "Paper",
-      query=grp_asks(match_exp=Some(StartsWith("holder", "hid"))),
+      query=grp_asks(match_exp=Some(StartsWith("hidden", "an"))),
       secret,
     ),
     grp_case(
       "MergedSecretOrder",
       "Paper",
-      query=grp_asks(order_by=[@storage.OrderBy::asc("holder")]),
+      query=grp_asks(order_by=[@storage.OrderBy::asc("hidden")]),
       secret,
     ),
     grp_case(

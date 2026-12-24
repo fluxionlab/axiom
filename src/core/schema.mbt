@@ -3518,10 +3518,87 @@ priv struct SchemaIndex {
   entity_top_merged : Map[String, String]
   relation_map : Map[String, Relation]
   relation_prop_maps : Map[String, Map[String, Property]]
+  /// The relations that each entity has, those of what it is a part of included.
   entity_rel_props : Map[String, Map[String, String]]
+  entity_wholes : Map[String, Array[String]]
   dict_map : Map[String, RealDictionary]
   event_source_map : Map[String, EventSource]
   interaction_map : Map[String, Interaction]
+}
+
+///|
+/// Refuses a relation that is known on an entity by a name that another relation,
+/// or a property, has in the same table. A path is resolved by the table, so it
+/// would lead by one of the two for all rows, and a foreign key would be the
+/// column of both.
+fn validate_names_of_tables(
+  schema : Schema,
+  wholes : Map[String, Array[String]],
+) -> Unit raise SchemaError {
+  let roots = record_roots(schema.entities.iter().map(e => e.name), wholes)
+  let taken : Map[String, Map[String, (String, String?)]] = Map([])
+  for entity in schema.entities {
+    let names = taken.get_or_init(roots[entity.name], () => Map([]))
+    for property in entity.declared_properties() {
+      names[property.name] = (entity.name, None)
+    }
+  }
+  for relation in schema.relations {
+    let source = (relation.source, relation.source_property)
+    let target = (relation.target, relation.target_property)
+    for end in (if source == target { [source] } else { [source, target] }) {
+      let (entity, name) = end
+      let names = taken.get_or_init(roots[entity], () => Map([]))
+      if names.get(name) is Some((other, of_relation)) {
+        let own = "ive each a name of its own"
+        let (what, advice) = match of_relation {
+          None => ("a property", "G" + own)
+          Some(first) => {
+            // The nearest record that has the rows of both
+            let of_other = record_and_wholes(other, wholes)
+            let both = record_and_wholes(entity, wholes)
+              .iter()
+              .find_first(whole => of_other.contains(whole))
+              .unwrap_or(roots[entity])
+            (
+              "an end of the relation '\{first}'",
+              if entity == other {
+                "G" + own
+              } else {
+                "If they mean the same relation, declare it once, on '\{both}', and both have it; else g" +
+                own
+              },
+            )
+          }
+        }
+        raise ConflictingDeclaration(
+          kind="Relation",
+          name=relation.name,
+          detail="'\{entity}.\{name}' has the name of '\{other}.\{name}', \{what}, and their rows are in one table. \{advice}",
+        )
+      }
+      names[name] = (entity, Some(relation.name))
+    }
+  }
+}
+
+///|
+/// Where `relation` leads from `record`, which has it as `property`.
+fn SchemaIndex::other_end(
+  self : SchemaIndex,
+  relation : Relation,
+  record : String,
+  property : String,
+) -> String? {
+  let same = record_and_wholes(record, self.entity_wholes)
+  if relation.source_property == property && same.contains(relation.source) {
+    Some(relation.target)
+  } else if relation.target_property == property &&
+    same.contains(relation.target) {
+    Some(relation.source)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -4175,6 +4252,25 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
     }
   }
 
+  // What is a view or an input has the relations of what it is a part of too
+  let declared_ends = Map::from_iter(
+    entity_rel_props.iter().map(pair => (pair.0, pair.1.copy())),
+  )
+  let wholes = entity_wholes(entity_map)
+  validate_names_of_tables(schema, wholes)
+  for name in entity_map.keys() {
+    for whole in record_and_wholes(name, wholes) {
+      if whole != name && declared_ends.get(whole) is Some(ends) {
+        let known = entity_rel_props.get_or_init(name, () => Map([]))
+        for property, relation in ends {
+          if !known.contains(property) {
+            known[property] = relation
+          }
+        }
+      }
+    }
+  }
+
   // 3c. Validate FilteredEntity match_exp field references now that relation properties are indexed
   for e in schema.entities {
     match e.filtered {
@@ -4465,6 +4561,7 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
     relation_map,
     relation_prop_maps,
     entity_rel_props,
+    entity_wholes: wholes,
     dict_map,
     event_source_map,
     interaction_map,

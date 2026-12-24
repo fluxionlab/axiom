@@ -1645,12 +1645,7 @@ fn add_dotted_live_old_path(
         match idx.relation_map.get(rel_name) {
           None => break
           Some(rel) => {
-            let next_rec = if rel.source == cur_rec &&
-              rel.source_property == seg {
-              rel.target
-            } else if rel.target == cur_rec && rel.target_property == seg {
-              rel.source
-            } else {
+            guard idx.other_end(rel, cur_rec, seg) is Some(next_rec) else {
               break
             }
             add_live_old_col(next_rec, next_seg, known_fields_cache, live_map)
