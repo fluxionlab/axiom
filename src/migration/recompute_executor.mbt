@@ -87,7 +87,11 @@ fn json_literal_to_sql_value(
           @driver.SqlValue::Text(@text.json_text(j))
         @storage.ColumnLogicalKind::Text =>
           @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
-        _ => @exact_int.value_from_json_number(n, repr)
+        // Its codec is given the integer that is written.
+        @storage.ColumnLogicalKind::Custom(_)
+        | @storage.ColumnLogicalKind::Bool
+        | @storage.ColumnLogicalKind::Bytes =>
+          @exact_int.value_from_json_number(n, repr)
       }
     String(s) =>
       match logical_kind {

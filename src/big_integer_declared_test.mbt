@@ -290,6 +290,21 @@ fn bid_defaults(
         "Text \{v}",
       ),
     )
+    out.push(
+      (
+        @core.Property::custom(
+          "\{prefix}custom_\{i}",
+          @core.CustomPropertyTypeDesc::new(
+            "bid_counter",
+            sqlite_type="INTEGER",
+            postgres_type="BIGINT",
+          ),
+          nullable~,
+          default_value=bid_default(bid_json(v)),
+        ),
+        "Int \{v}",
+      ),
+    )
   }
   out.push(
     (
@@ -1047,7 +1062,8 @@ async test "requests and subjects that integers of the payload name are told apa
 }
 
 ///|
-/// For each operation a timer, a process that starts and one that settles where it holds.
+/// For each operation a timer, a message, a process that starts and one that settles where it
+/// holds.
 async fn bid_timers_and_processes(
   db : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
@@ -1065,6 +1081,7 @@ async fn bid_timers_and_processes(
   let properties = [@core.Property::int("n"), @core.Property::timestamp("due")]
   let timers : Array[@core.ScheduledTriggerSpec] = []
   let processes : Array[@core.ExternalProcessSpec] = []
+  let outboxes : Array[@core.OutboxSpec] = []
   for i, op in bid_ops {
     let on = Some(@core.BoolExp::atom("n", (op.1)(bid_json(value))))
     let fence = name => {
@@ -1079,6 +1096,14 @@ async fn bid_timers_and_processes(
         due_at_property="due",
         match_exp=on,
         target_interaction=Some("Ring"),
+      ),
+    )
+    outboxes.push(
+      @core.OutboxSpec::new(
+        name="o\{i}",
+        topic="o\{i}",
+        source_record="Row",
+        match_exp=on,
       ),
     )
     processes.push(
@@ -1111,6 +1136,7 @@ async fn bid_timers_and_processes(
         ),
         @core.Interaction::public(name="Add", action=@core.Action::new("add")),
       ],
+      outboxes~,
       scheduled_triggers=timers,
       external_processes=processes,
     ),
@@ -1140,12 +1166,20 @@ async fn bid_timers_and_processes(
     .map(row => {
       bid_text(row.get("spec_name")) + " " + bid_text(row.get("record_id"))
     })
+  let sent = db
+    .query("SELECT \"spec_name\", \"record_id\" FROM \"_Outbox_\"", [])
+    .map(row => {
+      bid_text(row.get("spec_name")) + " " + bid_text(row.get("record_id"))
+    })
   for row in ctrl.storage(@kernel.Cap::mint()).find(db, "Row") {
     guard row.get("n") is Some(Int(n)) else { fail("no n") }
     for i, op in bid_ops {
       let holds = (op.2)(n, value)
       if timed.contains("Text t\{i} Text \{n}") != holds {
         wrong.push("timer: \{n} \{op.0}")
+      }
+      if sent.contains("Text o\{i} Text \{n}") != holds {
+        wrong.push("message: \{n} \{op.0}")
       }
       if (row.get("a\{i}") is Some(Int(1L))) != holds {
         wrong.push("start: \{n} \{op.0}")
@@ -1168,12 +1202,12 @@ async fn bid_timers_and_processes(
 }
 
 ///|
-async test "a timer and a process ask for the integer that their conditions write (SQLite)" {
+async test "timers, messages and processes ask for the integer that their conditions write (SQLite)" {
   bid_on_sqlite(bid_timers_and_processes)
 }
 
 ///|
-async test "a timer and a process ask for the integer that their conditions write (PostgreSQL)" {
+async test "timers, messages and processes ask for the integer that their conditions write (PostgreSQL)" {
   @driver.with_isolated_pg_db("bid_timers", async fn(db) {
     bid_timers_and_processes(db)
   })

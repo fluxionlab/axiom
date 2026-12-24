@@ -282,7 +282,12 @@ fn default_sql_value_for_property(
               )
             ColumnLogicalKind::Json =>
               Some(@driver.SqlValue::Text(@text.json_text(j)))
-            _ => Some(@driver.SqlValue::Float(n))
+            // Its codec is given the integer that is written.
+            ColumnLogicalKind::Custom(_) =>
+              Some(@exact_int.value_from_json_number(n, repr))
+            ColumnLogicalKind::Float
+            | ColumnLogicalKind::Bool
+            | ColumnLogicalKind::Bytes => Some(@driver.SqlValue::Float(n))
           }
         _ => Some(@driver.SqlValue::Text(@text.json_text(j)))
       }
