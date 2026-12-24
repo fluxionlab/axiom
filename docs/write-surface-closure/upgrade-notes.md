@@ -21,7 +21,7 @@
 3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
 4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。有序列的，另看第 1.3 节末尾：作用域里很大的数，那两句查不出来。
 5. **给任务表改名**（第 1.4 节）。必须在下一步之前。
-6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节的查询与语句）。每个库都要，用不用 `MigrationEngine` 都一样：没有改的，下面两步里补基线与 `setup` 都会拒绝。
+6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节）。用新版本启动一次，`setup` 会拒绝，照它给的语句执行。每个库都要，用不用 `MigrationEngine` 都一样：没有改的，下面两步里补基线与 `setup` 都会拒绝。
 7. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
 8. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
 
@@ -382,7 +382,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
 - 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
 - SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
-- 关系的端点声明在视图上，而且是一对一或多对一，对面那一侧的聚合（计数、求和等）：来源离开视图时没有减，回来时又加了一次。只有同时有别的声明要读来源的这一列时才对。
+- 关系的端点声明在视图上，而且是一对一或多对一，对面那一侧的聚合（计数、求和等）：来源离开视图时没有减，回来时又加了一次。只有同时有别的声明要读来源的这一列时才对。关系声明在合并实体（或它的视图）上、聚合的是一个视图时也一样。
+- 聚合的字段写了别的记录的列（`value_field="owner.points"`）：`Summation`、`WeightedSummation`、`Average` 一直是 0，`Min`、`Max`、`LatestBy` 一直是 null（第 7.4 节）。
 - 聚合的条件里写了 `Exists`、`HierarchyMatch`，或在内存里求值时写了一边在别的记录上的 `FieldRef`（第 7.4 节）。
 - 依赖了由别的行决定的视图（条件里有 `HierarchyMatch`、`Exists`、`NotExists`）的计算、发件箱与副作用（第 7.5 节）。
 - 合并实体的两个输入有同名的关系端点，或一个输入的关系端点与另一个输入的属性同名：以这条关系为来源的 `Transform` 多产出行，经这个名字筛选的计数是 0（第 7.5 节）。
@@ -858,6 +859,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
 
+**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`），来源是关系时连接两端自己的列（`source.size`）。
+
 **聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。改法见第 7.5 节：写成过滤实体、再以它为来源，也编译不过。
 
 还有几种写法以前不报错，现在也拒绝，因为问的不是写的那件事：
@@ -895,7 +898,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 还有两处经引用的路径（OOS-123，没有修），编译通过，但路径那一头改了并不会重新判断，要自己避开：
 
-- `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列。写 `owner.active` 的，**一次都不会发**。改法：以过滤实体为 `source_record`，把条件写在视图里。
+- `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列，当作没有值。写 `owner.active` 等于真的，**一次都不会发**；外面加 `Not` 的，不管那一头是什么，每次都发。改法：以过滤实体为 `source_record`，把条件写在视图里。这时：
+  - 行进入视图，发 `create`，载荷是进入时的行；在视图里改，发 `update`。写的是这一行还是 `owner` 那一行都一样。
+  - 行离开视图，发 `delete`，载荷是**离开之前**的行。`mutation_types` 默认只有 `Create`，要知道离开，得写上 `Delete` 或 `Any`。
+  - `RecordMutationSideEffect` 以视图为 `record_name` 时相同：离开收到 `Delete`，`old_record` 是离开之前的行，`record` 是 `None`。所以收到 `delete` 不等于这一行被删了。
+
+  以上由 `src/told_of_a_view_test.mbt` 核对，两库都跑。
 - `ExternalProcessSpec` 的 `trigger_match` 只在宿主自己写入时判断，`owner` 后来改了不会启动过程。
 
 计算、过滤实体与计时器里的引用路径没有这个问题，那一头改了会跟着变。
@@ -938,20 +946,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
 - 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
-- **PostgreSQL 上，文字列一律是 `text COLLATE "C"`，要在列上明写。** 查询一直按字节次序比较与排序，以前列与索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错。规则只有一条：声明里的文字列、连接表的列、自定义类型里 `postgres_type` 是 `TEXT` 的列，与框架自己的表（发件箱、计时器、任务表、迁移的几张控制表等）全都算；库的默认恰好是 C 的，也要明写。应用自己另建的表与列不管。自定义类型的这种列，排序与大小比较以前跟着库的默认规则，现在按字节次序，与 SQLite 相同。
+- **PostgreSQL 上，文字列一律是 `text COLLATE "C"`，要在列上明写。** 查询一直按字节次序比较与排序，以前列与索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错。规则只有一条：声明里的文字列、连接表的列，与框架自己的表（发件箱、计时器、任务表、迁移的几张控制表等）全都算；库的默认恰好是 C 的，也要明写。应用自己另建的表与列不管。
+
+  **自定义类型的列由应用自己负责。** 类型（`postgres_type`）是应用写的，框架照写的建，不核对、也不改它的排序规则。`postgres_type` 是 `TEXT` 的，在 PostgreSQL 上按库的默认规则排序与比大小，在 SQLite 上按字节次序，**两种库的次序可能不同**。
 
   **已有的库都不合这条规则，要先改。** 没有改的，`setup`（包括只接上库的、不挂迁移钩子的、`install=true` 遇到同一个模型的）与 `create_migration_baseline` 都会拒绝，什么也不动，错误里一次列出全部不符的列与要执行的语句。改法有两种，任选一种：
 
-  - **执行语句。** 停掉写入，执行错误里给的那几条，或下面这条查询交回的。查询也会列出应用自己的表与列，不想改的从结果里去掉。
-
-    ```sql
-    SELECT format('ALTER TABLE %I %s;', table_name,
-      string_agg(format('ALTER COLUMN %I TYPE text COLLATE "C"', column_name), ', '))
-    FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
-    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-      AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'
-    GROUP BY table_name;
-    ```
+  - **执行语句。** 停掉写入，用新版本启动一次，照错误里给的语句执行，再启动。
   - **经迁移。** 库里已有清单的，`generate_migration_diff` 把它列成 `MigrationChange::TextCollation`，每张表一步，写明是哪几列；模型没有别的改动也列。批准之后由 `migrate` 在最前面执行，每张表一个事务，中断了从没有做完的表接着做。批准之后、迁移之前手工执行过语句的，同一份批准仍然有效。
 
   两种做法都会**锁住那张表，并重建有这些列的索引**，外键与检查约束也重新核对，大表要算好时间。有视图或写明了列的触发器用到这些列时，PostgreSQL 不让改，先去掉，改完再建。清单里多了 `text_collation` 一项，不算在 `modelHash` 里；逐项匹配 `MigrationChange` 的代码要加 `TextCollation`，直接写出 `CatalogColumn`、`MigrationManifest` 或 `MigrationSchemaPlan` 的值的代码，要补上新字段。
@@ -966,6 +967,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `Secret` | 发件箱的载荷带出原值；有一个输入是视图时，`Get` 读输入也交回原值，还能按它筛选。标在一个输入上、合并者有视图作输入时，别的输入的同名列也交回 | 都抹去，都不能用来筛选 |
 | `Pii` | `erase_subject` 一行也不擦，报告里是 0 行 | 每个输入的行都擦。标在一个输入上的，仍只管那个输入的行 |
 | `ExternalBlobRef` | 有一个输入是视图时，大的值留在行里，没有外存 | 都外存；几处上限不同时取最小的 |
+
+**普通的过滤视图也一样按列算。** `Secret`、`ExternalBlobRef` 标在视图自己的属性上，以前只管经这个视图读的，现在对基实体也生效：`Get` 基实体不再交回这一列，按它筛选报 `AdmissionDenied`，大的值写入时外存。只想在视图里藏起一列的，这样声明会把它在基实体上也藏起来。
+
+**`Pii`、`SecretPii` 只标在视图上的，编译不过**，报 `ConflictingDeclaration`，写明要标到哪个记录上：擦除按基的行进行，以前 `erase_subject` 一行也不擦，也不报错。改成标在基的属性上；视图重复写与基相同的标记，可以。以前只标在视图上的，**执行过的擦除要重做一遍**。
 
 升级之后：
 
