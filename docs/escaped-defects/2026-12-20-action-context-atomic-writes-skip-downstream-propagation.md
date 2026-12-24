@@ -157,4 +157,11 @@ schema、预期的定义与正对照同 `2026-12-20-atomic-writes-outside-intera
 | `atomic_increment`、`atomic_compare_and_set` × 记录字段、全局键 | 同上 | covered（本条） |
 | `schedule_erase_subject` | 擦除自己产生事件 | covered（既有测试） |
 
-存储层的 `atomic_increment_in_tx` 与 `atomic_compare_and_set_in_tx` 现在必须交给它们一个事件数组，漏掉就编译不过。不产生事件的只剩 `atomic_*_global_in_tx`，只用于计算的内部状态。没有 `debt`。
+存储层的 `atomic_increment_in_tx` 与 `atomic_compare_and_set_in_tx` 现在必须交给它们一个事件数组，漏掉就编译不过。其余的存储层原子写不把事件交给调用方：
+
+| 存储层方法 | 谁在用 | 归类 |
+|---|---|---|
+| `atomic_increment_global_in_tx`、`atomic_compare_and_set_global_in_tx` | 计算的内部状态 | 不适用：没有声明能读这些键 |
+| `atomic_increment`、`atomic_compare_and_set` 与两个 `_global`（自己开事务、收 driver 的四个） | 只有 axiom 自己的测试 | 不适用：带 `Cap`，应用不能调用；产品代码里没有调用者。注释写明不交出事件 |
+
+没有 `debt`。
