@@ -303,44 +303,20 @@ async fn introspect_catalog_with_query(
   let sqlite_dependents : Array[CatalogDependent] = []
   match dialect {
     @driver.Dialect::Sqlite => {
-      let dependent_rows = run_query(
-        "SELECT type, name, tbl_name, sql, temporary FROM (SELECT type, name, tbl_name, sql, 0 AS temporary, rowid AS nr FROM sqlite_master UNION ALL SELECT type, name, tbl_name, sql, 1, rowid FROM sqlite_temp_master) WHERE type IN ('trigger', 'view') ORDER BY temporary, nr",
-        [],
-      ) catch {
-        err => raise lift_catalog_error(err)
-      }
-      for row in dependent_rows {
-        if (
-            row.get("type"),
-            row.get("name"),
-            row.get("tbl_name"),
-            row.get("sql"),
-          )
-          is (
-            Some(Text(kind)),
-            Some(Text(name)),
-            Some(Text(table_name)),
-            Some(Text(definition)),
-          ) {
-          sqlite_dependents.push({
-            kind,
-            name,
-            table_name,
-            definition,
-            temporary: !(row.get("temporary") is Some(Int(0L))),
-          })
-        }
-      }
       // One statement: between two of them another task could rebuild a table, and it would be
-      // found without its columns. The tables come first, each with a row for every column.
+      // found without its columns. The tables come first, each with a row for every column, and
+      // the triggers and views last, in the order they were made.
       let rows = run_query(
         "SELECT m.type AS kind, m.name AS name, m.tbl_name AS tbl_name, m.sql AS sql, " +
+        "m.temporary AS temporary, " +
         "c.name AS column_name, c.type AS column_type, c.\"notnull\" AS not_null " +
-        "FROM sqlite_master AS m " +
-        "LEFT JOIN pragma_table_info(m.name) AS c ON m.type = 'table' " +
-        "WHERE (m.type = 'table' AND m.name NOT LIKE 'sqlite_%') " +
-        "OR (m.type = 'index' AND m.sql IS NOT NULL) " +
-        "ORDER BY m.type DESC, m.name, c.cid",
+        "FROM (SELECT type, name, tbl_name, sql, 0 AS temporary, rowid AS nr FROM sqlite_master " +
+        "UNION ALL SELECT type, name, tbl_name, sql, 1, rowid FROM sqlite_temp_master " +
+        "WHERE type IN ('trigger', 'view')) AS m " +
+        "LEFT JOIN pragma_table_info(CASE m.type WHEN 'table' THEN m.name END, 'main') AS c " +
+        "WHERE m.sql IS NOT NULL AND (m.type <> 'table' OR m.name NOT LIKE 'sqlite_%') " +
+        "ORDER BY CASE m.type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, m.temporary, " +
+        "CASE WHEN m.type IN ('trigger', 'view') THEN m.nr END, m.name, c.cid",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -351,6 +327,19 @@ async fn introspect_catalog_with_query(
       for row in rows {
         guard text(row, "name") is Some(name) else { continue }
         let sql = text(row, "sql")
+        if text(row, "kind") is Some("trigger" | "view" as kind) {
+          if sql is Some(definition) &&
+            text(row, "tbl_name") is Some(table_name) {
+            sqlite_dependents.push({
+              kind,
+              name,
+              table_name,
+              definition,
+              temporary: !(row.get("temporary") is Some(Int(0L))),
+            })
+          }
+          continue
+        }
         if text(row, "kind") == Some("index") {
           if sql is Some(definition) &&
             text(row, "tbl_name") is Some(table_name) &&
