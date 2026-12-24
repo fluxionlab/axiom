@@ -1,0 +1,30 @@
+== native block 0: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:333 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== native block 1: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:388 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== native block 2: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:447 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== native block 3: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:489 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== native block 4: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:552 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== js block 0: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:333 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== js block 1: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:388 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== js block 2: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:447 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== js block 3: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:489 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
+== js block 4: Total tests: 1, passed: 0, failed: 1. ConnectionFailed in the output: 0
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:552 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+Total tests: 1, passed: 0, failed: 1.
