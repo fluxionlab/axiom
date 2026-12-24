@@ -24,7 +24,7 @@ fix-commit: 37a01aec
 - 逃逸证明：`bash scripts/escape-proof.sh src/migration cb308808 'N-1 rolling update compatibility*'` → `ESCAPE-PROOF: green`（`proofs.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：迁移后的表与新建的表逐项对照的模糊测试（`migration_v2_modular_generative_fuzz`）早就有，但它的围栏列一直由动作写，没有「列换属主」这一维。这次它的围栏交给外部过程，修复前两个目标都红，修复后绿。
-- 要补的覆盖：`src/column_given_to_a_declaration_test.mbt`，两库：动作 → 外部过程、动作 → 触发器、外部过程 → 触发器、两者 → 动作，与新建的库对照能不能建出没有这一列的行，并核对差异里是否写明可空变了。
+- 要补的覆盖：`src/column_given_to_a_declaration_test.mbt`，两库：动作 → 外部过程、动作 → 触发器、外部过程 → 触发器、两者 → 动作，与新建的库对照能不能建出没有这一列的行，并核对差异里是否写明可空变了。同一文件另核对迁移前已有的行：交给声明时值不动；交还给动作而行里有空值时，迁移拒绝，写明列与行数，行不变（这两条是修复之后加的，没有另取修复前的证明）。
 - 类别普查：列的属主。
 
   | 属主 | 修复前 | 状态 |

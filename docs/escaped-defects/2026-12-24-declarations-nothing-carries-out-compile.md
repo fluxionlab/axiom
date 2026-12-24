@@ -62,7 +62,7 @@ fix-commit: 28bb3a51
 
 | 测试 | 原来 | 现在 |
 |---|---|---|
-| `src/computations/scoped_sequence_host_boundary_test.mbt` | 声明在视图上的序列，`resolve_schema_handles` 报 `ComputationFailed` | `Schema::compile` 拒绝；手工造的 handle 在 20 种宿主上仍报 `ComputationFailed`；另核对两处规则对 schema 里的每个记录答案相同 |
+| `src/computations/scoped_sequence_host_boundary_test.mbt` | 声明在视图上的序列，`resolve_schema_handles` 报 `ComputationFailed` | `Schema::compile` 拒绝；手工造的 handle 在 20 种宿主上仍报 `ComputationFailed`；另核对两处规则对 schema 里的每个记录答案相同。列上直接声明的 4 条同样改为编译拒绝。`resolve_schema_handles(strict=true)` 拒绝这种宿主不再有测试：这样的 schema 已经编译不出来 |
 | `src/runtime/v2_runtime_contracts_test.mbt` | 事件源指向计算产出的实体，派发报 `DerivedFieldWriteForbidden` | 编译报 `InvalidEventSource` |
 | `src/runtime/computation_declared_target_pinning_test.mbt`、`src/migration/recompute_write_authorization_wbtest.mbt` | 状态机的 handle 可以报出目标之外、但归它所有的列 | 报出的列必须与声明相同，次序不计；少报、多报、报别的记录都拒绝 |
 | `src/migration/recompute_write_authorization_wbtest.mbt`，状态映射 | 目标里没有状态列的状态机，迁移时拒绝 | 编译拒绝；迁移一侧的规则改为直接给它一个更窄的属主来核对，并以声明的属主作对照 |

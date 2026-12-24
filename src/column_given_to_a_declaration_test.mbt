@@ -157,3 +157,92 @@ async test "a column given to a declaration, or taken back, is as null as in a n
   }
   assert_true(wrong.is_empty(), msg="\n" + wrong.join("\n"))
 }
+
+///|
+/// What a migration from `before` to `after` does with the Job there is: one with the fence 5
+/// where actions write it, one without where a declaration does.
+async fn cgd_row_after(
+  driver : &@driver.DatabaseDriver,
+  before : String,
+  after : String,
+) -> String raise Error {
+  let engine = @migration.MigrationEngine::new()
+  let old = cgd_controller(driver, before)
+  let _ = engine.setup(old, options=@migration.SetupMigrationOptions::install())
+  let row : Map[String, @driver.SqlValue] = Map([
+    ("name", @driver.SqlValue::Text("there")),
+  ])
+  if before == "actions" {
+    row.set("fence", @driver.SqlValue::Int(5L))
+  }
+  let _ = old.test_writer(@test_support.TestCap::mint()).create_fact("Job", row)
+  let new = cgd_controller(driver, after)
+  let diff = engine.generate_migration_diff(new)
+  let answer = try {
+    let _ = engine.migrate(
+      new,
+      options=@migration.MigrationOptions::new(
+        approved_diff=Some(@migration.approve_migration_diff(diff, [])),
+      ),
+    )
+    "migrated"
+  } catch {
+    @migration.MigrationError::Driver(NotNullViolation(column~, message~)) =>
+      "refused for \{column.unwrap_or("no column")}: \{message}"
+    err => @debug.to_string(err)
+  }
+  let fences = driver
+    .query("SELECT fence FROM \"Job\"", [])
+    .map(found => {
+      match found.get("fence") {
+        Some(Int(n)) => n.to_string()
+        Some(Null) => "null"
+        _ => "something else"
+      }
+    })
+  "\{answer}; fence \{fences.join(", ")}"
+}
+
+///|
+let cgd_null_kept_out = "refused for fence: Cannot tighten column 'Job.fence' to NOT NULL: 1 existing row(s) contain NULL; fence null"
+
+///|
+let cgd_row_cases : Array[(String, String, String)] = [
+  ("actions", "process", "migrated; fence 5"),
+  ("actions", "trigger", "migrated; fence 5"),
+  ("process", "trigger", "migrated; fence null"),
+  ("process", "actions", cgd_null_kept_out),
+  ("trigger", "actions", cgd_null_kept_out),
+]
+
+///|
+async test "the rows there are keep their value, and one without stops its column from being taken back (sqlite)" {
+  let wrong = []
+  for item in cgd_row_cases {
+    let (before, after, wanted) = item
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let got = cgd_row_after(driver, before, after)
+    if got != wanted {
+      wrong.push("\{before} to \{after}: \{got}")
+    }
+    driver.close()
+  }
+  assert_true(wrong.is_empty(), msg="\n" + wrong.join("\n"))
+}
+
+///|
+async test "the rows there are keep their value, and one without stops its column from being taken back (pg)" {
+  let wrong = []
+  for item in cgd_row_cases {
+    let (before, after, wanted) = item
+    let _ : Unit = @driver.with_isolated_pg_db("cgd", max_connections=4, async fn(
+      driver,
+    ) {
+      let got = cgd_row_after(driver, before, after)
+      if got != wanted {
+        wrong.push("\{before} to \{after}: \{got}")
+      }
+    })
+  }
+  assert_true(wrong.is_empty(), msg="\n" + wrong.join("\n"))
+}
