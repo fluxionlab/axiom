@@ -1,0 +1,42 @@
+///|
+fn bump_key(h : String) -> String { "__axiom_visits:" + h }
+
+///|
+async fn bump(ctx : @runtime.ComputationContext, h : String, n : Int64) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  let old = match ctx.lock_internal_state(bump_key(h)) { Some(Int(o)) => o; _ => 0L }
+  ctx.set_internal_state(bump_key(h), Int(old + n))
+  Int(old + n)
+}
+
+///|
+async fn nag(ctx : @runtime.ComputationContext, h : String, due : Int64) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(@runtime.TimerScheduleRequest::new(trigger_key="nag:" + h, record_name="Dept", record_id=h, due_at_ms=due))
+}
+
+///|
+fn own_nag(_ : @runtime.ComputationContext, key : String) -> String? { key.strip_prefix("nag:").map(s => s.to_owned()) }
+
+///|
+fn add_visits(c : @axiom.Controller) -> Unit { c.register_computation(Visits::{ reported: "legacy-visits" }) }
+
+///|
+async fn put_columns(rc : @async_computations.AsyncReturnContext, rec : String, m : Map[String, @axiom.SqlValue]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for k, v in m { rc.comp_ctx.update_owned_property(rec, rc.host_id.unwrap(), k, v, events) }
+  Mutations(events)
+}
+
+///|
+async test "seed" {
+  for f in [("plain", "", true), ("colon", "x:", true), ("noengine", "", false)] {
+    let db = db_new("shop_" + f.0)
+    let clock = @runtime.ManualClock::new(initial_ms=5000L)
+    let (rt, engine) = shop(schema(false), db, clock)
+    if f.2 {
+      let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    } else { rt.setup() }
+    life(rt, engine, db, clock, f.1)
+    if f.0 == "plain" { dump(db, f.0 + " under main", true) }
+    rt.close()
+  }
+}

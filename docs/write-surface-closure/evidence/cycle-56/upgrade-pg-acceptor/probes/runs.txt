@@ -1,0 +1,91 @@
+d-beside-n.txt Total tests: 1, passed: 1, failed: 0.
+d-cancel-n.txt Total tests: 1, passed: 1, failed: 0.
+d-caught-n.txt Total tests: 1, passed: 1, failed: 0.
+d-column-n.txt Total tests: 1, passed: 1, failed: 0.
+d-conflict-n.txt Total tests: 1, passed: 1, failed: 0.
+d-reads-n.txt Total tests: 1, passed: 1, failed: 0.
+d-timers-n.txt Total tests: 1, passed: 1, failed: 0.
+e-direct-n.txt Total tests: 1, passed: 1, failed: 0.
+e-forgotten-n.txt Total tests: 1, passed: 1, failed: 0.
+e-plain-n.txt Total tests: 1, passed: 1, failed: 0.
+f-conflicts-n.txt Total tests: 1, passed: 1, failed: 0.
+f-left-n.txt Total tests: 1, passed: 1, failed: 0.
+g-colon-n.txt Total tests: 1, passed: 1, failed: 0.
+g-noengine-n.txt Total tests: 1, passed: 1, failed: 0.
+g-plain-n.txt Total tests: 1, passed: 1, failed: 0.
+h-colon-n.txt Total tests: 1, passed: 1, failed: 0.
+h-noengine-n.txt Total tests: 1, passed: 1, failed: 0.
+h-not-n.txt Total tests: 1, passed: 1, failed: 0.
+h-plain-n.txt Total tests: 1, passed: 1, failed: 0.
+p-lines-n.txt Total tests: 1, passed: 1, failed: 0.
+q-ids-n.txt Total tests: 1, passed: 1, failed: 0.
+s-baseline-kinds-n.txt Total tests: 1, passed: 1, failed: 0.
+s-baseline-limits-n.txt Total tests: 1, passed: 1, failed: 0.
+s-destructive-n.txt Total tests: 1, passed: 1, failed: 0.
+s-setup-first-n.txt Total tests: 1, passed: 1, failed: 0.
+s-timers-n.txt Total tests: 1, passed: 1, failed: 0.
+seed-n.txt Total tests: 2, passed: 2, failed: 0.
+shop-seed-n.txt Total tests: 1, passed: 1, failed: 0.
+walk-full-n.txt Total tests: 1, passed: 1, failed: 0.
+walk-up-n.txt Total tests: 1, passed: 1, failed: 0.
+d-beside-j.txt Total tests: 1, passed: 1, failed: 0.
+d-cancel-j.txt Total tests: 1, passed: 1, failed: 0.
+d-caught-j.txt Total tests: 1, passed: 1, failed: 0.
+d-column-j.txt Total tests: 1, passed: 1, failed: 0.
+d-conflict-j.txt Total tests: 1, passed: 1, failed: 0.
+d-reads-j.txt Total tests: 1, passed: 1, failed: 0.
+d-timers-j.txt Total tests: 1, passed: 1, failed: 0.
+e-direct-j.txt Total tests: 1, passed: 1, failed: 0.
+e-forgotten-j.txt Total tests: 1, passed: 1, failed: 0.
+e-plain-j.txt Total tests: 1, passed: 1, failed: 0.
+f-conflicts-j.txt Total tests: 1, passed: 1, failed: 0.
+f-left-j.txt Total tests: 1, passed: 1, failed: 0.
+g-colon-j.txt Total tests: 1, passed: 1, failed: 0.
+g-noengine-j.txt Total tests: 1, passed: 1, failed: 0.
+g-plain-j.txt Total tests: 1, passed: 1, failed: 0.
+h-colon-j.txt Total tests: 1, passed: 1, failed: 0.
+h-noengine-j.txt Total tests: 1, passed: 1, failed: 0.
+h-not-j.txt Total tests: 1, passed: 1, failed: 0.
+h-plain-j.txt Total tests: 1, passed: 1, failed: 0.
+p-lines-j.txt Total tests: 1, passed: 1, failed: 0.
+q-ids-j.txt Total tests: 1, passed: 1, failed: 0.
+s-baseline-kinds-j.txt Total tests: 1, passed: 1, failed: 0.
+s-baseline-limits-j.txt Total tests: 1, passed: 1, failed: 0.
+s-destructive-j.txt Total tests: 1, passed: 1, failed: 0.
+s-setup-first-j.txt Total tests: 1, passed: 1, failed: 0.
+s-timers-j.txt Total tests: 1, passed: 1, failed: 0.
+seed-j.txt Total tests: 2, passed: 2, failed: 0.
+shop-seed-j.txt Total tests: 1, passed: 1, failed: 0.
+walk-full-j.txt Total tests: 1, passed: 1, failed: 0.
+walk-up-j.txt Total tests: 1, passed: 1, failed: 0.
+native and js, lines that differ:
+d-beside 0
+d-cancel 10
+d-caught 0
+d-column 0
+d-conflict 0
+d-reads 2
+d-timers 0
+e-direct 0
+e-forgotten 0
+e-plain 0
+f-conflicts 0
+f-left 0
+g-colon 0
+g-noengine 0
+g-plain 0
+h-colon 0
+h-noengine 0
+h-not 0
+h-plain 0
+p-lines 0
+q-ids 0
+s-baseline-kinds 0
+s-baseline-limits 0
+s-destructive 0
+s-setup-first 0
+s-timers 0
+seed 0
+shop-seed 0
+walk-full 0
+walk-up 0

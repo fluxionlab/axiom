@@ -1,0 +1,24 @@
+///|
+async fn bump(ctx : @runtime.ComputationContext, h : String, n : Int64) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  ctx.atomic_increment_internal_state(Application(name="visits:" + h), Int(n))
+}
+
+///|
+async fn nag(ctx : @runtime.ComputationContext, h : String, due : Int64) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(host_id=Some(h), due_at_ms=due, name=Some("nag"))
+}
+
+///|
+fn own_nag(ctx : @runtime.ComputationContext, key : String) -> String? {
+  match ctx.own_timer(key) { Some({ name: Some("nag"), host_id, .. }) => host_id; _ => None }
+}
+
+///|
+fn add_visits(c : @axiom.Controller) -> Unit { c.register_custom_computation_factory("visits", (id, _, _) => Visits::{ reported: id }) }
+
+///|
+async fn put_columns(rc : @async_computations.AsyncReturnContext, rec : String, m : Map[String, @axiom.SqlValue]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for k, v in m { rc.comp_ctx.update_owned_property(rec, rc.host_id.unwrap(), k, v, events) }
+  Mutations
+}
