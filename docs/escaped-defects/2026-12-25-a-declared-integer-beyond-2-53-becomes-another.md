@@ -116,12 +116,20 @@ fix-commit: 00e90b49
 | `a check constraint compares with the number it writes`（加了越界的几格） | red | red | green |
 | `a computation counts the rows of the integer that its condition writes` | red | red | green |
 | `a state machine asks for the integer that its conditions write` | red | red | green |
-| `a computation with nothing to compute from gives the number that is written` | red | red（写入时报 `StorageError`） | SQLite green，PostgreSQL 待跑（见下） |
+| `a computation with nothing to compute from gives the number that is written` | red | red（写入时报 `StorageError`） | green |
 | `a message is sent for the integer inside JSON that its condition writes` | red | red | green |
 | `a dictionary with no row to compute from gives the number that its default writes` | red | red | green |
 | `src/core`：`a default that may be another number …`（加了范围与 JSON 里层）、`a condition of a payload …`（加了整个 JSON 值） | red | 不连库 | green |
 
-`a computation with nothing …` 修复后第一次在 PostgreSQL 上跑，存下的数都对，只是它把 JSON 写成 `{"n": …}`，多一个空格，与测试写定的文本不同；测试改成不计这个空格，改后的还没有在 PostgreSQL 上跑。
+`a computation with nothing …` 修复后第一次在 PostgreSQL 上跑，存下的数都对，只是它把 JSON 写成 `{"n": …}`，多一个空格，与测试写定的文本不同；测试改成不计这个空格，改后在 PostgreSQL 上也是 green（native 与 js）。
+
+复查时看出的一处：浮点列的条件写 `1e25`、`1e-7`，PostgreSQL 存回来的是 `10000000000000000000000000`、`0.0000001`，比较时不认指数，判成不同，刚建好的部分唯一约束、检查约束就列为 `Changed`；`diff.mbt` 改为与库里实际的比之后，二级索引也一样。现在按数比：`catalog.mbt` 把指数读成数的一部分，一个数不论怎么写都换成同一种文本。修复前取 `e90caffc`，native 与 js 相同：
+
+| 测试 | 修复前，SQLite | 修复前，PostgreSQL | 修复后 |
+|---|---|---|---|
+| `what was just made with a number is not listed as changed`：三样、九个数，刚建好与 `migrate` 之后各比一次 | green（SQLite 原样存下语句） | 待跑 | SQLite green，PostgreSQL 待跑 |
+| `src/migration`：`a number of a condition is the same however it is written` | red | 不连库 | green |
+| `src/migration`：`what follows a number is not a part of it` | red | 不连库 | green |
 
 加进 outbox 之后的 `timers, messages and processes …` 一条，修复前取合入过的主干 `c12b4831`：测试文件里别的测试用到主干后来的接口，在 `6a3a44e2` 上已编译不过。两种库、native 与 js 都是 red。
 

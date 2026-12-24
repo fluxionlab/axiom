@@ -2174,3 +2174,108 @@ async test "a dictionary with no row to compute from gives the number that its d
     bid_dictionary_of_none(db)
   })
 }
+
+///|
+/// A unique constraint, two indexes and a check for each of `written`, on a column of floats.
+fn bid_number_entity(
+  written : Array[Double],
+  more : Array[@core.Property],
+) -> @core.Entity {
+  let constraints : Array[@core.UniqueConstraint] = []
+  let indexes : Array[@core.IndexSpec] = []
+  let checks : Array[@core.CheckConstraint] = []
+  for i, number in written {
+    let json = Json::number(number)
+    let f = @core.ScalarExpr::col("f")
+    let literal = @core.ScalarExpr::float(number)
+    constraints.push(
+      @core.UniqueConstraint::new(
+        "one_\{i}",
+        ["k"],
+        where_clause=Some(@core.BoolExp::atom("f", @core.MatchOp::eq(json))),
+      ),
+    )
+    indexes.push(
+      @core.IndexSpec::new(
+        "some_\{i}",
+        ["k"],
+        where_clause=Some(@core.BoolExp::atom("f", @core.MatchOp::lt(json))),
+      ),
+    )
+    indexes.push(
+      @core.IndexSpec::new(
+        "either_\{i}",
+        ["k"],
+        where_clause=Some(
+          @core.BoolExp::atom("f", @core.MatchOp::in_([json, 1.5])),
+        ),
+      ),
+    )
+    checks.push(
+      @core.CheckConstraint::new("not_\{i}", f.ne(literal).or_(f.gt(literal))),
+    )
+  }
+  @core.Entity::new(
+    "Row",
+    properties=[
+      @core.Property::string("k"),
+      @core.Property::float("f", nullable=true),
+      ..more,
+    ],
+    constraints~,
+    indexes~,
+    check_constraints=checks,
+  )
+}
+
+///|
+/// PostgreSQL gives `1e25` back as `10000000000000000000000000`: the number is the same.
+async fn bid_number_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let written = [
+    1.0e25, -1.0e25, 1.0e-7, -1.5e-7, 1.0e300, 2.5e-300, 0.1, -3.0, 0.0,
+  ]
+  let schema = (more : Array[@core.Property]) => {
+    bid_schema([bid_number_entity(written, more)])
+  }
+  let engine = @migration.MigrationEngine::new()
+  let before = @axiom.new_managed_controller(schema([]), db).controller
+  let _ = engine.setup(
+    before,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  // What is to be changed in the database.
+  let listed = (diff : @migration.MigrationDiff) => {
+    diff.changes.filter_map(change => {
+      if change is Storage(data_context~, ..) {
+        Some(data_context)
+      } else {
+        None
+      }
+    })
+  }
+  assert_eq(listed(engine.generate_migration_diff(before)), [])
+  // Something else to do, after which what is there is compared with what is declared.
+  let after = @axiom.new_managed_controller(
+      schema([@core.Property::int("more", nullable=true)]),
+      db,
+    ).controller
+  let diff = engine.generate_migration_diff(after)
+  assert_eq(listed(diff), ["Row.more"])
+  let _ = engine.migrate(
+    after,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(@migration.approve_migration_diff(diff, [])),
+    ),
+  )
+  assert_eq(listed(engine.generate_migration_diff(after)), [])
+}
+
+///|
+async test "what was just made with a number is not listed as changed (SQLite)" {
+  bid_on_sqlite(bid_number_there)
+}
+
+///|
+async test "what was just made with a number is not listed as changed (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_there", async fn(db) { bid_number_there(db) })
+}
