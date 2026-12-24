@@ -782,6 +782,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
 
+**遥测送不出去的，也报出来。** `TelemetrySink::emit` 抛出的错误以前丢掉，现在写进这次派发的 `post_commit_phase.failures`，`name` 是 `"telemetry"`；计时器派发的，在 `DrainTriggerOutcome` 的 `post_commit_failures` 里。派发照样办成，提交后的步骤照常运行。
+
+- 只读的 `Get` 与什么都不存的事件源，`post_commit_phase.status` 以前总是 `NotRun`，现在遥测失败时是 `Failed`，数据照常返回。
+- **看到 `Failed` 就重跑提交后处理的（`rerun_post_commit`），先看 `failures` 的 `name`**：只有 `"telemetry"` 的不要重跑，处理函数已经做完了，重跑也不会补发遥测。
+- 业务事务里只读的 `Get`，遥测的错误仍然不报：业务事务的结果里没有它的位置。
+
 **提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`，没有删掉的大对象也没有报出。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
 
 要改的代码：

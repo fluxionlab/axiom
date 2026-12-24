@@ -40,7 +40,7 @@ fix-commit: dc4fcc64
 | 清理任务时的 `on_tasks_deleted` | `MaintenanceFailed`，里面写着 `DriverError::ConnectionFailed: gone` | 不变 |
 | 提交后处理函数、副作用 | 已经提交；`post_commit_phase.failures` 里写错误的名字 | 不变 |
 | 发件箱、外部过程的处理函数 | 记一次失败的尝试，`outbox_errors` 里写错误的名字；`ConnectionBusy` 不算尝试 | 不变 |
-| 遥测（`TelemetrySink::emit`） | **丢掉，哪里都不写** | 不变，见「没有做的」 |
+| 遥测（`TelemetrySink::emit`） | **丢掉，哪里都不写** | 这一批不变；后来修了，见[另一条台账](2026-12-25-what-a-telemetry-sink-fails-with-is-dropped.md) |
 
 内核自己的错误（`RuntimeError`）从这些函数里出来时：
 
@@ -119,7 +119,7 @@ fix-commit: dc4fcc64
 
 **没有做的**
 
-- `TelemetrySink::emit` 抛出的错误仍然丢掉。它的说明写着与派发隔离，没有写会不会报出。要报出，应与 `after_commit` 的错误一样进 `post_commit_phase.failures`，要改五处派发的收尾，登记为 OOS-148，另做一批。
+- `TelemetrySink::emit` 抛出的错误，这一批没有改。登记为 OOS-148，已另行修复，见[另一条台账](2026-12-25-what-a-telemetry-sink-fails-with-is-dropped.md)。
 - `NotFound`、`ContentMismatch`、`DecimalError`、超时，与引擎自己的错误（如 `UnknownComputation`），内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。超时没有单独测。
 - 只读的 `Get` 不开事务，条件里抛 `RequireSerializableRetry` 时没有可以重跑的，原样报给调用方。内核只在碰到计算时抛它，条件里碰不到；只有应用自己抛才会这样。
 - 提交之后只留名字的几处，包着的错误写成 `RuntimeError.Driver`，看不出里面是哪一种；没有包的反而看得出（`DriverError.ConnectionFailed`）。
