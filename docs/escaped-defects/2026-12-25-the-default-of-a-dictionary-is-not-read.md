@@ -27,7 +27,7 @@ fix-commit: 4337db1b
 - 没有采用：安装与迁移时把缺省值写成一行。那样库里多一份，之后改缺省值时分不清那一行是当初的缺省值，还是动作写的。
 - 「没有行」与「行里是空」：没有计算的字典上，两者分得开。只有框架内部状态的加锁会留下空的占位行，它的键以 `__axiom_` 开头，不能声明成字典；增量的占位行在同一条写里就换成数。所以写过空的读到空。
 - 最近的现有测试：`src/storage/atomic_test.mbt` 的 `GlobalKey` 几段（没有行时的读、比较设置与增量）。
-- 逃逸证明：@@GREEN@@
+- 逃逸证明：`bash scripts/escape-proof.sh src/storage c8a846bf 'storage.atomic*'` → `ESCAPE-PROOF: green`。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：字典的测试都没有声明缺省值；声明了的只有绑着极值算子的。没有「声明了缺省值 × 没有写过」这一维。
 - 要补的覆盖：`src/dictionary_default_test.mbt`（各处读取；八种写；每种类型的值）、`src/migration/dictionary_default_migration_wbtest.mbt`（八种改法，其中两种先把旧的缺省值写进去）、`src/core/declarations_without_effect_refused_test.mbt`（每种类型合与不合），前两个两种库。
@@ -42,7 +42,7 @@ fix-commit: 4337db1b
   | 框架内部状态（序列、计时器、外部过程的结算标记） | 不变：键以 `__axiom_` 开头 |
   | 条件语言里取全局值 | 没有这样的写法 |
   | 列的缺省值与类型不合 | debt：OOS-98 |
-- red-first 证明：@@RED@@
+- red-first 证明：修复之前这种声明编译不过，所以先单独放开那条拒绝（`c8a846bf`），再在它上面跑，native：`bash scripts/escape-proof.sh src c8a846bf '*dictionary without a value*'` → `red [test-failure]`，2 个全部失败；`src/migration` 的 `'a migration that changes the default*'` → `red [test-failure]`，1 个失败。类型不合的那条在 `c8a846bf` 上直接跑 `src/core/declarations_without_effect_refused_test.mbt`，失败。
 - 持久化格式：不变。缺省值原来就在迁移清单里。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。
 - 依赖缺陷（仅 C2）：不适用。
