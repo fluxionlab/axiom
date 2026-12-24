@@ -452,6 +452,7 @@ async fn tnk_two_computations(
     }
     return (log, pin_task_rows(driver, table=note_table))
   }
+  let kept = tasks_kept(ctrl)
   engine_a.attach(ctrl)
   engine_b.attach(ctrl)
   ctrl.setup()
@@ -466,6 +467,7 @@ async fn tnk_two_computations(
   )
   pin_insert_task(driver, "pending", "h1", table=note_table)
   pin_insert_task(driver, "pending", "h1", table=note_table)
+  kept.ends()
   engine_a.register(tnk_def("note", note_table))
   engine_b.register(tnk_def("memo", memo_table))
   let invalidate = tnk_outcome(note_table, async fn() raise Error {
