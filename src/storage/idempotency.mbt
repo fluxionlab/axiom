@@ -42,12 +42,9 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 }
 
 ///|
-/// Creates the `_DispatchIdempotency_` ledger table if absent with fixed-width
-/// `PRIMARY KEY ("namespace", "key_hash")`.
-async fn setup_dispatch_idempotency_table(
-  driver : &@driver.DatabaseDriver,
-) -> Unit raise StorageError {
-  let d = driver.dialect()
+/// The statement that makes the `_DispatchIdempotency_` ledger table if absent, with
+/// fixed-width `PRIMARY KEY ("namespace", "key_hash")`.
+pub fn compile_dispatch_idempotency_ddl(d : @driver.Dialect) -> String {
   let ts_ty = match d {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
@@ -55,30 +52,36 @@ async fn setup_dispatch_idempotency_table(
   let qns = d.quote_identifier("namespace")
   let qhash = d.quote_identifier("key_hash")
   let qkey = d.quote_identifier("idempotency_key")
-  let sql = "CREATE TABLE IF NOT EXISTS " +
-    d.quote_identifier(dispatch_idempotency_table_name) +
-    " (" +
-    qns +
-    " TEXT NOT NULL, " +
-    qhash +
-    " TEXT NOT NULL, " +
-    qkey +
-    " TEXT NOT NULL, " +
-    d.quote_identifier("state") +
-    " TEXT NOT NULL, " +
-    d.quote_identifier("result_json") +
-    " TEXT, " +
-    d.quote_identifier("context_json") +
-    " TEXT, " +
-    d.quote_identifier("created_at") +
-    " " +
-    ts_ty +
-    " NOT NULL, PRIMARY KEY (" +
-    qns +
-    ", " +
-    qhash +
-    "))"
-  let _ = driver.execute(sql, []) catch {
+  "CREATE TABLE IF NOT EXISTS " +
+  d.quote_identifier(dispatch_idempotency_table_name) +
+  " (" +
+  qns +
+  " TEXT NOT NULL, " +
+  qhash +
+  " TEXT NOT NULL, " +
+  qkey +
+  " TEXT NOT NULL, " +
+  d.quote_identifier("state") +
+  " TEXT NOT NULL, " +
+  d.quote_identifier("result_json") +
+  " TEXT, " +
+  d.quote_identifier("context_json") +
+  " TEXT, " +
+  d.quote_identifier("created_at") +
+  " " +
+  ts_ty +
+  " NOT NULL, PRIMARY KEY (" +
+  qns +
+  ", " +
+  qhash +
+  "))"
+}
+
+///|
+async fn setup_dispatch_idempotency_table(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise StorageError {
+  let _ = driver.execute(compile_dispatch_idempotency_ddl(driver.dialect()), []) catch {
     err => raise StorageError::Driver(err)
   }
 }

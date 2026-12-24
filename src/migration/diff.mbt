@@ -1686,6 +1686,13 @@ fn plan_migration_schema(
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
   require_distinct_physical_names(next_storage, previous=previous_manifest)
+  // Those that are not there are made; one that is there stays as it is.
+  refuse_violations(
+    framework_table_violations(next_storage, catalog, absent_too=false),
+    next_manifest.model_hash,
+    previous_manifest.model_hash,
+    Exact,
+  )
   let pre_recompute_ddl : Array[AdditiveDDLOp] = []
   let prev_tables_map : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {

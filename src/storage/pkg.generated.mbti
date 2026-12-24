@@ -16,9 +16,13 @@ pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit rais
 
 pub fn compile_check_constraint_ddl(SchemaDialect, String, String, @core.ScalarExpr, Map[String, ColumnMapping]) -> String raise StorageError
 
+pub fn compile_dispatch_idempotency_ddl(@driver.Dialect) -> String
+
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
 
 pub fn compile_managed_index_ddl(SchemaDialect, ManagedIndexSpec, Map[String, ColumnMapping]) -> String raise StorageError
+
+pub fn compile_real_dictionary_ddl(@driver.Dialect) -> String
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise StorageError
 

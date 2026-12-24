@@ -4,37 +4,41 @@
 pub let real_dictionary_table_name : String = "_RealDictionary_"
 
 ///|
-/// Creates the transactional `_RealDictionary_` 6-column typed state table if absent.
-async fn setup_real_dictionary_table(
-  driver : &@driver.DatabaseDriver,
-) -> Unit raise StorageError {
-  let d = driver.dialect()
+/// The statement that makes the transactional `_RealDictionary_` 6-column typed state
+/// table if absent.
+pub fn compile_real_dictionary_ddl(d : @driver.Dialect) -> String {
   let (int_ty, float_ty, bytes_ty) = match d {
     @driver.Dialect::Sqlite => ("INTEGER", "REAL", "BLOB")
     @driver.Dialect::Postgres => ("BIGINT", "DOUBLE PRECISION", "BYTEA")
   }
-  let sql = "CREATE TABLE IF NOT EXISTS " +
-    d.quote_identifier(real_dictionary_table_name) +
-    " (" +
-    d.quote_identifier("key") +
-    " TEXT PRIMARY KEY, " +
-    d.quote_identifier("value_type") +
-    " TEXT NOT NULL, " +
-    d.quote_identifier("value_int") +
-    " " +
-    int_ty +
-    ", " +
-    d.quote_identifier("value_float") +
-    " " +
-    float_ty +
-    ", " +
-    d.quote_identifier("value_text") +
-    " TEXT, " +
-    d.quote_identifier("value_bytes") +
-    " " +
-    bytes_ty +
-    ")"
-  let _ = driver.execute(sql, []) catch {
+  "CREATE TABLE IF NOT EXISTS " +
+  d.quote_identifier(real_dictionary_table_name) +
+  " (" +
+  d.quote_identifier("key") +
+  " TEXT PRIMARY KEY, " +
+  d.quote_identifier("value_type") +
+  " TEXT NOT NULL, " +
+  d.quote_identifier("value_int") +
+  " " +
+  int_ty +
+  ", " +
+  d.quote_identifier("value_float") +
+  " " +
+  float_ty +
+  ", " +
+  d.quote_identifier("value_text") +
+  " TEXT, " +
+  d.quote_identifier("value_bytes") +
+  " " +
+  bytes_ty +
+  ")"
+}
+
+///|
+async fn setup_real_dictionary_table(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise StorageError {
+  let _ = driver.execute(compile_real_dictionary_ddl(driver.dialect()), []) catch {
     err => raise StorageError::Driver(err)
   }
 }

@@ -26,34 +26,18 @@ fn require_distinct_physical_names(
         }
       }
     }
+    let task_of : Map[String, String] = Map([])
     for task in collect_schema_async_task_targets(schema) {
-      let (target, table) = task
-      for
-        sql in compile_migration_async_task_table_ddl(
-          storage.schema_dialect,
-          storage.dialect,
-          target,
-          table,
-        ) {
+      task_of[task.1] = "the asynchronous computation on '\{task.0.source_key()}'"
+    }
+    for table in framework_tables(storage) {
+      // The tables that have a fixed name are claimed with the framework's.
+      let from = if table.is_task_table { 0 } else { 1 }
+      for sql in table.statements[from:] {
         names.claim_statement(
           sql,
-          "the asynchronous computation on '\{target.source_key()}'",
+          task_of.get(table.name).unwrap_or("the framework's '\{table.name}'"),
         )
-      }
-    }
-    // The two tables themselves are claimed with the framework's.
-    if schema_needs_outbox_table(schema) {
-      for
-        sql in @async_computations.compile_outbox_ddl(storage.schema_dialect)[1:] {
-        names.claim_statement(sql, "the framework's outbox")
-      }
-    }
-    if schema_needs_scheduled_trigger_table(schema) {
-      for
-        sql in @async_computations.compile_scheduled_trigger_ddl(
-          storage.schema_dialect,
-        )[1:] {
-        names.claim_statement(sql, "the framework's scheduled triggers")
       }
     }
   } catch {

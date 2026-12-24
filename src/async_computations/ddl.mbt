@@ -269,19 +269,17 @@ fn scope_context_column_ddl(
 }
 
 ///|
-/// Creates the dedicated SQL task table and indexes for an asynchronous computation
-/// with strictly monotonic numeric primary keys (`INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite,
+/// The statements that make the dedicated SQL task table and indexes for an asynchronous
+/// computation if absent, with strictly monotonic numeric primary keys (`INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite,
 /// `BIGSERIAL PRIMARY KEY` on PostgreSQL).
-async fn setup_async_task_table(
+pub fn compile_async_task_table_ddl(
   schema_dialect : @storage.SchemaDialect,
-  driver : &@driver.DatabaseDriver,
   target : @runtime.ComputationTarget,
   task_table_name : String,
-) -> Unit raise @runtime.RuntimeError {
-  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
-  let d = driver.dialect()
+) -> Array[String] raise @storage.StorageError {
+  schema_dialect.validate_identifier_length("async task table", task_table_name)
+  let d = schema_dialect.dialect
+  let statements : Array[String] = []
   let qtable = d.quote_identifier(task_table_name)
   let id_col_ddl = match d {
     @driver.Dialect::Sqlite =>
@@ -304,18 +302,14 @@ async fn setup_async_task_table(
     " TEXT NOT NULL, " +
     scope_context_column_ddl(d, target) +
     ")"
-  let _ = driver.execute(create_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
+  statements.push(create_sql)
 
   let freshness_idx = bounded_async_index_name(
     schema_dialect,
     "idx_atf",
     "idx_" + task_table_name + "_freshness_id",
   )
-  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  schema_dialect.validate_identifier_length("async task index", freshness_idx)
   let freshness_idx_sql = "CREATE INDEX IF NOT EXISTS " +
     d.quote_identifier(freshness_idx) +
     " ON " +
@@ -325,18 +319,14 @@ async fn setup_async_task_table(
     ", " +
     d.quote_identifier("id") +
     " DESC)"
-  let _ = driver.execute(freshness_idx_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
+  statements.push(freshness_idx_sql)
 
   let status_idx = bounded_async_index_name(
     schema_dialect,
     "idx_ats",
     "idx_" + task_table_name + "_status_fk",
   )
-  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
+  schema_dialect.validate_identifier_length("async task index", status_idx)
   let status_idx_sql = "CREATE INDEX IF NOT EXISTS " +
     d.quote_identifier(status_idx) +
     " ON " +
@@ -346,9 +336,7 @@ async fn setup_async_task_table(
     ", " +
     d.quote_identifier("freshness_key") +
     ")"
-  let _ = driver.execute(status_idx_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
+  statements.push(status_idx_sql)
 
   match target {
     @runtime.ComputationTarget::Property(..)
@@ -358,9 +346,7 @@ async fn setup_async_task_table(
         "idx_ath",
         "idx_" + task_table_name + "_host_status",
       )
-      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      schema_dialect.validate_identifier_length("async task index", host_idx)
       let host_idx_sql = "CREATE INDEX IF NOT EXISTS " +
         d.quote_identifier(host_idx) +
         " ON " +
@@ -370,12 +356,26 @@ async fn setup_async_task_table(
         ", " +
         d.quote_identifier("status") +
         ")"
-      let _ = driver.execute(host_idx_sql, []) catch {
-        err => raise @runtime.RuntimeError::Driver(err)
-      }
+      statements.push(host_idx_sql)
     }
     _ => ()
   }
+  statements
+}
+
+///|
+async fn setup_async_task_table(
+  schema_dialect : @storage.SchemaDialect,
+  driver : &@driver.DatabaseDriver,
+  target : @runtime.ComputationTarget,
+  task_table_name : String,
+) -> Unit raise @runtime.RuntimeError {
+  let statements = compile_async_task_table_ddl(
+    schema_dialect, target, task_table_name,
+  ) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
+  execute_managed_ddl(driver, statements)
 }
 
 ///|

@@ -712,125 +712,18 @@ fn collect_schema_async_task_targets(
 }
 
 ///|
-/// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` DDL
-/// for an async computation task table, matching `src/async_computations/ddl.mbt` verbatim.
-fn compile_migration_async_task_table_ddl(
-  schema_dialect : @storage.SchemaDialect,
-  dialect : @driver.Dialect,
-  target : @runtime.ComputationTarget,
-  task_table_name : String,
-) -> Array[String] raise MigrationError {
-  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  let qtable = dialect.quote_identifier(task_table_name)
-  let id_col_ddl = match dialect {
-    @driver.Dialect::Sqlite =>
-      dialect.quote_identifier("id") + " INTEGER PRIMARY KEY AUTOINCREMENT"
-    @driver.Dialect::Postgres =>
-      dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
-  }
-  let scope_col_ddl = match target {
-    @runtime.ComputationTarget::Property(..)
-    | @runtime.ComputationTarget::Properties(..) =>
-      dialect.quote_identifier("host_record_id") + " TEXT"
-    @runtime.ComputationTarget::Global(_) =>
-      dialect.quote_identifier("global_key") + " TEXT NOT NULL"
-    @runtime.ComputationTarget::Entity(_) =>
-      dialect.quote_identifier("entity_name") + " TEXT NOT NULL"
-    @runtime.ComputationTarget::Relation(_) =>
-      dialect.quote_identifier("relation_name") + " TEXT NOT NULL"
-  }
-  let create_sql = "CREATE TABLE IF NOT EXISTS " +
-    qtable +
-    " (" +
-    id_col_ddl +
-    ", " +
-    dialect.quote_identifier("status") +
-    " TEXT NOT NULL, " +
-    dialect.quote_identifier("args") +
-    " TEXT NOT NULL, " +
-    dialect.quote_identifier("result") +
-    " TEXT, " +
-    dialect.quote_identifier("freshness_key") +
-    " TEXT NOT NULL, " +
-    scope_col_ddl +
-    ")"
-  let ddls : Array[String] = [create_sql]
-
-  let freshness_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_atf",
-    "idx_" + task_table_name + "_freshness_id",
-  )
-  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(freshness_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("freshness_key") +
-    ", " +
-    dialect.quote_identifier("id") +
-    " DESC)",
-  )
-
-  let status_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_ats",
-    "idx_" + task_table_name + "_status_fk",
-  )
-  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(status_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("status") +
-    ", " +
-    dialect.quote_identifier("freshness_key") +
-    ")",
-  )
-
-  match target {
-    @runtime.ComputationTarget::Property(..) => {
-      let host_idx = @async_computations.bounded_async_index_name(
-        schema_dialect,
-        "idx_ath",
-        "idx_" + task_table_name + "_host_status",
-      )
-      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
-        err => raise MigrationError::Storage(err)
-      }
-      ddls.push(
-        "CREATE INDEX IF NOT EXISTS " +
-        dialect.quote_identifier(host_idx) +
-        " ON " +
-        qtable +
-        " (" +
-        dialect.quote_identifier("host_record_id") +
-        ", " +
-        dialect.quote_identifier("status") +
-        ")",
-      )
-    }
-    _ => ()
-  }
-  ddls
-}
-
-///|
 async fn execute_ddl_stmt(
   exec : async (String) -> Unit raise MigrationError,
   sql : String,
 ) -> Unit raise MigrationError {
   exec(sql)
+}
+
+///|
+fn compile_id_sequence_sql(storage : @storage.ERStorage) -> String {
+  "CREATE SEQUENCE IF NOT EXISTS " +
+  storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
+  " START WITH 1 INCREMENT BY 1"
 }
 
 ///|
@@ -945,56 +838,14 @@ async fn apply_pre_recompute_ddl_with_exec(
     }
   }
 
-  // 4. Ensure framework system tables & PG auto-ID sequence exist idempotently
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " TEXT PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " TEXT NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " TEXT)"
-  execute_ddl_stmt(exec, dict_sql)
-
+  // 4. The framework's own tables, and the sequence of ids on PostgreSQL
+  for table in framework_tables(storage) {
+    for statement in table.statements {
+      execute_ddl_stmt(exec, statement)
+    }
+  }
   if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
-    execute_ddl_stmt(exec, seq_sql)
-  }
-
-  // 5. Ensure all declared async computation task tables & indexes exist idempotently
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    for
-      ddl in compile_migration_async_task_table_ddl(
-        storage.schema_dialect,
-        storage.dialect,
-        target,
-        task_table_name,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-
-  // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
-  // by directly reusing `@async_computations` DDL compilers.
-  if schema_needs_outbox_table(storage.schema) {
-    for ddl in @async_computations.compile_outbox_ddl(storage.schema_dialect) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    for
-      ddl in @async_computations.compile_scheduled_trigger_ddl(
-        storage.schema_dialect,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
+    execute_ddl_stmt(exec, compile_id_sequence_sql(storage))
   }
 }
 
@@ -1308,79 +1159,22 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 4. Framework system tables & PG auto-ID sequence
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " TEXT PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " TEXT NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " TEXT)"
-  run_logged_ddl(
-    "pre-ddl:sys-table:" + @storage.real_dictionary_table_name,
-    pre_catalog.tables.contains(@storage.real_dictionary_table_name),
-    dict_sql,
-  )
-
+  // 4. The framework's own tables, and the sequence of ids on PostgreSQL
+  for table in framework_tables(storage) {
+    for i, statement in table.statements {
+      run_logged_ddl(
+        "pre-ddl:framework:" + table.name + ":" + i.to_string(),
+        i == 0 && pre_catalog.tables.contains(table.name),
+        statement,
+      )
+    }
+  }
   if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
     run_logged_ddl(
       "pre-ddl:pg-seq:" + @storage.postgres_id_sequence_name,
       false,
-      seq_sql,
+      compile_id_sequence_sql(storage),
     )
-  }
-
-  // 5. Async computation task tables & indexes
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    let ddls = compile_migration_async_task_table_ddl(
-      storage.schema_dialect,
-      storage.dialect,
-      target,
-      task_table_name,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 && pre_catalog.tables.contains(task_table_name)
-      run_logged_ddl(
-        "pre-ddl:async-task:" + task_table_name + ":" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
-  }
-
-  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables
-  if schema_needs_outbox_table(storage.schema) {
-    let ddls = @async_computations.compile_outbox_ddl(storage.schema_dialect)
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(@async_computations.outbox_table_name)
-      run_logged_ddl("pre-ddl:outbox:" + i.to_string(), already, ddls[i])
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    let ddls = @async_computations.compile_scheduled_trigger_ddl(
-      storage.schema_dialect,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(
-          @async_computations.scheduled_trigger_table_name,
-        )
-      run_logged_ddl(
-        "pre-ddl:scheduled-trigger:" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
   }
 }
 
