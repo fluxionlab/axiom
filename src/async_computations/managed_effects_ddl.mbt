@@ -1,10 +1,10 @@
 ///|
 /// Canonical physical table name for transactional `_Outbox_` persistence.
-pub let outbox_table_name : String = "_Outbox_"
+pub let outbox_table_name : String = @unfinished_work.outbox_table_name
 
 ///|
 /// Canonical physical table name for durable `_ScheduledTrigger_` persistence.
-pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+pub let scheduled_trigger_table_name : String = @unfinished_work.scheduled_trigger_table_name
 
 ///|
 fn managed_int_sql_type(dialect : @driver.Dialect) -> String {

@@ -182,6 +182,7 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
+      UnfinishedWork(..) => ()
       // Only what a test gives a decision on has one.
       UnclaimedComputationState(computation_id~, data_context~, reason~, ..) =>
         if unclaimed is Some(decision) {

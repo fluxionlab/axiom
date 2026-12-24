@@ -73,6 +73,7 @@ pub(all) suberror MigrationError {
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
   RowsAgainstSchema(found~ : Array[RowsAgainstRule], message~ : String)
+  UnfinishedWork(found~ : Array[UnfinishedWork], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -378,6 +379,7 @@ pub(all) enum MigrationDecision {
   ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
   UnclaimedComputationState(computation_id~ : String, data_context~ : String, decision~ : UnclaimedStateDecision, reason~ : String)
+  UnfinishedWork(kind~ : UnfinishedWorkKind, name~ : String, host_record~ : String, decision~ : UnfinishedWorkDecision, reason~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -393,6 +395,7 @@ pub(all) enum MigrationDecisionRequirement {
   ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
   UnclaimedComputationState(computation_id~ : String, data_context~ : String, entries~ : Int32, reason~ : String)
+  UnfinishedWork(kind~ : UnfinishedWorkKind, name~ : String, host_record~ : String, topics~ : Array[String], entries~ : Int64, reason~ : String)
 }
 
 pub struct MigrationDeletionAudit {
@@ -562,6 +565,7 @@ pub(all) struct MigrationPlan {
   dropped_empty_tables : Array[String]
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
+  unfinished_work : Array[SettledUnfinishedWork]
   execution_stats : MigrationExecutionStats
 }
 
@@ -678,6 +682,15 @@ pub(all) enum ScopedSequenceSeedMode {
 pub fn ScopedSequenceSeedMode::as_str(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SettledUnfinishedWork {
+  kind : UnfinishedWorkKind
+  name : String
+  host_record : String
+  decision : UnfinishedWorkDecision
+  entries : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SetupAcceptance {
   accept_model_hashes : Array[String]
   require_schema_superset : Bool
@@ -752,6 +765,29 @@ pub(all) enum UnclaimedStateDecision {
   Discard
 }
 pub fn UnclaimedStateDecision::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnfinishedWork {
+  kind : UnfinishedWorkKind
+  name : String
+  host_record : String
+  topics : Array[String]
+  entries : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnfinishedWorkDecision {
+  Discard
+  HandOver(to~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnfinishedWorkKind {
+  Outbox
+  Timer
+  ExternalProcess
+}
+pub fn UnfinishedWorkKind::as_str(Self) -> String
 
 // Type aliases
 pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError

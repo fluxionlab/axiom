@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/unfinished_work"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/manifest",
+}
+
+// Values
+pub fn by_declaration(Array[Rows]) -> Array[Work]
+
+pub let external_process_prefix : String
+
+pub fn is_declared(@manifest.MigrationManifest, Kind, String, String, String?) -> Bool
+
+pub fn message(String, String, Array[Work]) -> String
+
+pub let outbox_table_name : String
+
+pub async fn rows_not_declared(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, @manifest.MigrationManifest, all? : Bool) -> Array[Rows] raise @driver.DriverError
+
+pub let scheduled_trigger_table_name : String
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash)
+pub(all) enum Kind {
+  Outbox
+  Timer
+  ExternalProcess
+}
+pub fn Kind::as_str(Self) -> String
+
+pub(all) struct Rows {
+  kind : Kind
+  name : String
+  host : String
+  topic : String?
+  count : Int64
+}
+
+pub(all) struct Work {
+  kind : Kind
+  name : String
+  host : String
+  topics : Array[String]
+  entries : Int64
+}
+pub fn Work::text(Self) -> String
+
+// Type aliases
+
+// Traits

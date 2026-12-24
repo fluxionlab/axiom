@@ -129,6 +129,10 @@ pub(all) suberror RuntimeError {
     changed~ : Array[String],
     message~ : String,
   )
+  /// Entries of the outbox, timers or attempts of external processes are not finished,
+  /// and the schema has no declaration that would take them up. `setup` does not start.
+  /// `found` says of which declarations, and how many of each.
+  UnfinishedWork(found~ : Array[String], message~ : String)
   /// The sequence has fewer numbers left in the scope than were asked for: the
   /// last one it gave, or a row was given, is too near the greatest `Int64`.
   /// `scope` is the scope as the counter of the sequence is kept under. Trying

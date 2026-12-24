@@ -980,7 +980,7 @@ async fn cancel_pending_external_process_timeouts_in_tx(
 
 ///|
 fn external_process_outbox_spec_name(process_name : String) -> String {
-  "external_process:" + process_name
+  @unfinished_work.external_process_prefix + process_name
 }
 
 ///|

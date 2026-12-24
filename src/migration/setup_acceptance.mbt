@@ -1339,6 +1339,7 @@ async fn accept_database(
       begins~,
     )
   }
+  refuse_unfinished_work(driver, stored)
   if mode is Exact {
     require_model_there(storage, driver, declared)
     return Some((mode, stored.model_hash))

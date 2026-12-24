@@ -764,6 +764,11 @@ fn validate_approved_diff_pure(
     req_map.set(requirement_key(req), req)
   }
 
+  require_unfinished_work_decided(
+    expected_diff.required_decisions,
+    decision_keys,
+  )
+
   // Validate every supplied decision
   for dec in approved_diff.decisions {
     let k = decision_key(dec)
@@ -988,6 +993,22 @@ fn validate_approved_diff_pure(
               ": a Transform of data goes by it as the account of the rows it made, and the migration makes them anew. Discard it, or, if the rows and the state are its own, record the schema with create_migration_baseline",
           )
         }
+      MigrationDecision::UnfinishedWork(
+        kind~,
+        name~,
+        host_record~,
+        decision~,
+        ..
+      ) =>
+        validate_unfinished_work_decision(
+          kind,
+          name,
+          host_record,
+          decision,
+          previous_manifest,
+          next_manifest,
+          required=req_map.contains(k),
+        )
       MigrationDecision::ScopedSequenceSeed(
         id~,
         data_context~,
@@ -1501,6 +1522,15 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           ids=ids.copy(),
           reason~,
         )
+      UnfinishedWork(kind~, name~, host_record~, topics~, entries~, reason~) =>
+        MigrationDecisionRequirement::UnfinishedWork(
+          kind~,
+          name~,
+          host_record~,
+          topics=topics.copy(),
+          entries~,
+          reason~,
+        )
       Computation(..)
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
@@ -1530,6 +1560,7 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
       Computation(..)
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
+      | UnfinishedWork(..)
       | EventRebuildHandler(..)
       | AsyncCompletionHandler(..)
       | EmptyFactRecordRemoval(..)

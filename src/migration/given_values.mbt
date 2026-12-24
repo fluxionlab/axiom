@@ -28,6 +28,7 @@ fn stored_migration_failure(
     UnfinishedMigration(..) => named("UnfinishedMigration")
     DuplicateRelationLinks(..) => named("DuplicateRelationLinks")
     RowsAgainstSchema(..) => named("RowsAgainstSchema")
+    UnfinishedWork(..) => named("UnfinishedWork")
     MigrationLockBusy(..) => named("MigrationLockBusy")
     ManifestCorrupted(..) => named("ManifestCorrupted")
   }

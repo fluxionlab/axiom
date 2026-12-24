@@ -472,6 +472,16 @@ pub(all) enum MigrationDecisionRequirement {
     entries~ : Int32,
     reason~ : String,
   )
+  /// `entries` pieces of work of the declaration `name` on `host_record` are not
+  /// finished, and the next version has no declaration that would take them up.
+  UnfinishedWork(
+    kind~ : UnfinishedWorkKind,
+    name~ : String,
+    host_record~ : String,
+    topics~ : Array[String],
+    entries~ : Int64,
+    reason~ : String,
+  )
 }
 
 ///|
@@ -555,6 +565,14 @@ pub(all) enum MigrationDecision {
     computation_id~ : String,
     data_context~ : String,
     decision~ : UnclaimedStateDecision,
+    reason~ : String,
+  )
+  /// Also on work that is finished by the time the migration comes to it.
+  UnfinishedWork(
+    kind~ : UnfinishedWorkKind,
+    name~ : String,
+    host_record~ : String,
+    decision~ : UnfinishedWorkDecision,
     reason~ : String,
   )
 }
@@ -1133,6 +1151,22 @@ fn requirement_to_json(req : MigrationDecisionRequirement) -> Json {
       obj.set("entries", Json::number(entries.to_double()))
       obj.set("reason", Json::string(reason))
     }
+    MigrationDecisionRequirement::UnfinishedWork(
+      kind~,
+      name~,
+      host_record~,
+      topics~,
+      entries~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("unfinished-work"))
+      obj.set("work_kind", Json::string(kind.as_str()))
+      obj.set("name", Json::string(name))
+      obj.set("host_record", Json::string(host_record))
+      obj.set("topics", string_array_to_json(topics))
+      obj.set("entries", @text.json_of_int(entries))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationDecisionRequirement::EmptyFactRecordRemoval(
       record_name~,
       table_name~,
@@ -1316,6 +1350,8 @@ fn requirement_key(req : MigrationDecisionRequirement) -> String {
       "scoped-sequence-no-seed:" + id
     MigrationDecisionRequirement::UnclaimedComputationState(computation_id~, ..) =>
       "unclaimed-computation-state:" + computation_id
+    MigrationDecisionRequirement::UnfinishedWork(kind~, name~, host_record~, ..) =>
+      unfinished_work_key(kind, name, host_record)
     MigrationDecisionRequirement::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -1350,6 +1386,8 @@ fn decision_key(dec : MigrationDecision) -> String {
       "scoped-sequence-no-seed:" + id
     MigrationDecision::UnclaimedComputationState(computation_id~, ..) =>
       "unclaimed-computation-state:" + computation_id
+    MigrationDecision::UnfinishedWork(kind~, name~, host_record~, ..) =>
+      unfinished_work_key(kind, name, host_record)
     MigrationDecision::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -4423,13 +4461,17 @@ async fn enrich_diff_with_live_db(
   match resumed {
     Some(diff) =>
       for requirement in diff.required_decisions {
-        if requirement is UnclaimedComputationState(..) {
+        if requirement is (UnclaimedComputationState(..) | UnfinishedWork(..)) {
           required_decisions.push(requirement)
         }
       }
     None =>
       required_decisions.append(
-        find_unclaimed_state(driver, previous_manifest, next_manifest),
+        find_unclaimed_state(driver, previous_manifest, next_manifest)..append(
+          require_unfinished_work_decisions(
+            driver, previous_manifest, next_manifest,
+          ),
+        ),
       )
   }
 

@@ -2176,6 +2176,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         changed~,
         message~,
       )
+    RuntimeError::UnfinishedWork(found~, message~) =>
+      RuntimeError::UnfinishedWork(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>
@@ -2421,6 +2423,7 @@ pub async fn Controller::setup_on(
   self.require_keepers()
   if !self.setup_hooks.any(hook => hook.reads_manifest()) {
     self.refuse_another_model(driver)
+    self.refuse_unfinished_work(driver)
   }
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
@@ -2490,6 +2493,32 @@ async fn Controller::refuse_another_model(
       declared_model_hash~,
       database_model_hash~,
       message="Cannot set up: the manifest of the database is of the model \{database_model_hash}, and the controller's schema is the model \{declared_model_hash}. Nothing was changed. Migrate the database with MigrationEngine, or register MigrationEngine::as_setup_hook on the controller, which also knows the function versions and the models that are compatible",
+    )
+  }
+}
+
+///|
+/// Raises `UnfinishedWork` where the database has work that the controller's schema has
+/// no declaration for.
+async fn Controller::refuse_unfinished_work(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unfinished_work.by_declaration(
+    @unfinished_work.rows_not_declared(
+      driver.dialect(),
+      (sql, params) => driver.query(sql, params),
+      @manifest.build_migration_manifest(self.schema),
+    ),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnfinishedWork(
+      found=found.map(work => work.text()),
+      message=@unfinished_work.message(
+        "Cannot set up", "the controller's schema", found,
+      ),
     )
   }
 }

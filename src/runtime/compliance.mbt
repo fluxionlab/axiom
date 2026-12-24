@@ -478,6 +478,8 @@ fn sanitize_runtime_error_with_keys(
         changed~,
         message~,
       )
+    RuntimeError::UnfinishedWork(found~, message~) =>
+      RuntimeError::UnfinishedWork(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>

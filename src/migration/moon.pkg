@@ -6,6 +6,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/unfinished_run",
+  "fluxionlab/axiom/internal/unfinished_work",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/async_computations",
   "moonbitlang/core/async",
