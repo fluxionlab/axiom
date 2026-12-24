@@ -592,7 +592,7 @@ fn grp_policy_cases() -> Array[GrpCase] {
       ),
       "ann->d1; bob->d2; ann->d2 | audited ann->d1, bob->d2, ann->d2",
     ),
-    grp_case("SharedColumn", "Held", "c1->ann | audited c1->ann"),
+    grp_case("LinksOfOneInput", "Held", "c1->ann | audited c1->ann"),
     grp_case(
       "Merged",
       "AnyLike",

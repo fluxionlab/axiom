@@ -170,3 +170,32 @@ test "a merged relation does not have the name of one it is merged from" {
   )
   assert_eq(merged("Any", "person"), "accepted")
 }
+
+///|
+test "a view on a relation does not have a name of another relation" {
+  let view = (source_property : String, target_property : String) => {
+    not_schema([
+      not_owns("One", "Card", "owner"),
+      not_owns("Two", "Note", "holder"),
+      @core.Relation::filtered(
+        name="View",
+        base_relation="One",
+        source="Card",
+        source_property~,
+        target="Person",
+        target_property~,
+        cardinality=ManyToOne,
+        match_exp=@core.BoolExp::atom(
+          "source.face",
+          @core.MatchOp::eq(Json::string("red")),
+        ),
+      ),
+    ])
+  }
+  assert_true(
+    view("holder", "seen").has_prefix(
+      "View: 'Card.holder' has the name of 'Note.holder'",
+    ),
+  )
+  assert_eq(view("seen", "seen"), "accepted")
+}
