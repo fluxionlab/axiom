@@ -44,9 +44,9 @@ src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_eq(e_r1.
 src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_eq(e_r2.scope_key,"[]")	removed	M-04 第 (6b) 步第二部分：断言
 src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_eq(e_r2.values(),[4L,5L])	removed	M-04 第 (6b) 步第二部分：断言
 src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("emptyscopereject"+bad_empty,asyncfn(){let_=@computations.reserve_sequence_range(ctrl,empty_spec,bad_empty,1)})	removed	M-04 第 (6b) 步第二部分：断言
-src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectcounter+deltaoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,add_overflow_spec,"",3)})	removed	M-04 第 (6b) 步第二部分：断言
-src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectoverflowpastInt64::max_value",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,max_bound_spec,"",1)})	removed	M-04 第 (6b) 步第二部分：断言
-src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectstep*countoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,mul_overflow_spec,"",2)})	removed	M-04 第 (6b) 步第二部分：断言
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectcounter+deltaoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,add_overflow_spec,"",3)})	rewritten	M-04 第 (6b) 步第二部分：断言
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectoverflowpastInt64::max_value",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,max_bound_spec,"",1)})	rewritten	M-04 第 (6b) 步第二部分：断言
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt	1	assert_seq_computation_failed_async("rejectstep*countoverflow",asyncfn(){let_=@computations.reserve_sequence_range(ctrl,mul_overflow_spec,"",2)})	rewritten	M-04 第 (6b) 步第二部分：断言
 src/facade_test.mbt	1	assert_eq(created.length(),1)	removed	M-06 第 (2) 步
 src/facade_test.mbt	1	assert_eq(erased,1)	rewritten	M-06 返工
 src/insert_time_rsm_initial_state_write_api_test.mbt	1	assert_eq(itrsp_stored(ctrl,"WaDoc","title"),"stx-1:open:0;stx-2:open:0;audit-1:open:0;audit-2:open:0;stx-3:escalated:0;audit-3:escalated:0")	removed	M-06 第 (1) 步

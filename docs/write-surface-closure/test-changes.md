@@ -1564,14 +1564,15 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | 同上，`retry_state_key` | 844 起 | 测试自己的状态写在 `__axiom_test_retry_audit:`、`__axiom_test_ssi_budget:` 开头的键下 | 同一个计算的 `Application` 子键，名字是原来键的后半段；读写的值与断言没有动 |
 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | 629、765 | 事务里的两处预留不给属主 | 给 `ComputationOwner::of_sequence(schema, single_ref_spec)`；结果的断言没有动 |
 | `src/runtime/runtime_test.mbt`，`plan_incremental 4 branches, …` | 1651–1732 | 三处按 `LIKE '__axiom_mock_async:%'` 数行，不分计算 | 只数 `global:post_metric` 的行。这个 schema 里只有它安排异步任务；每次派发里钩子收到的全部调用另由 `events_log` 的整条比较断言，别的计算若安排了任务，那里会失败 |
+| `src/computations/v2_sequence_range_and_realtime_timer_test.mbt`，空作用域的一组（第 (6b) 步写明删去，原因补在这里） | 507–530 | 对没有声明的空作用域序列预留两次、拒绝两种错的作用域键 | 删去。schema 不收空作用域的序列（`src/core/schema.mbt:2541`），预留只收声明的，这个状态到不了；空作用域的键编码仍由同文件第 189 行断言 |
 | `src/runtime/async_hook_test.mbt`（M6-19） | 60 | 测试名写「fact, storage-tx, BT」 | 写「fact, dispatch, BT」，说的是现在断言的入口 |
 
-**C 类所引的别处的断言。** 各节的「现在的位置」是那一节写明的提交上的行号，后来的步移动过它们，以声明的名字为准。裁定之后又改过的单元只有五个文件里的几处，都已在本文件写明：`src/facade_test.mbt`（M6-08 之外的一块改经 `erase_subject`，与由 schema 算映射）、`src/now_ms_default_insert_paths_test.mbt`（M6-16 加一条断言）、`src/runtime/v21_transactional_audit_test.mbt`（M6-25 补一条断言，改一句注释）、`src/v21_related_record_lock_test.mbt` 与 `src/v21_batch_create_and_facade_test.mbt`（映射访问器的写法）。所引的断言现在在：
+**C 类所引的别处的断言。** 各节的「现在的位置」是那一节写明的提交上的行号，后来的步移动过它们，以声明的名字为准。裁定之后又改过的单元只有六个文件里的几处，都已在本文件写明：`src/facade_test.mbt`（M6-08 之外的一块改经 `erase_subject`，与由 schema 算映射）、`src/now_ms_default_insert_paths_test.mbt`（M6-16 加一条断言）、`src/runtime/v21_transactional_audit_test.mbt`（M6-25 补一条断言，改一句注释）、`src/runtime/pg_business_tx_and_post_commit_test.mbt`（M6-21 的测试名，6 改为 4）、`src/v21_related_record_lock_test.mbt` 与 `src/v21_batch_create_and_facade_test.mbt`（映射访问器的写法）。所引的断言现在在：
 
 | 单元 | 声明 | 说明 |
 |---|---|---|
 | M6-12 的业务事务一组 | `nmd_tx_dispatch_run` | 第 (1) 步写的行号是 799–802；第 (2) 步之后另断言关系，承接 M6-13 |
-| M6-25 | `run_tx_audit_business_tx_suite` | 第 (1) 步写的 762、776、801、809–816 在第 (2) 步补断言之后各后移 6 至 13 行，断言没有动 |
+| M6-25 | `run_tx_audit_business_tx_suite` | 第 (1) 步写的 762、776、801、809–816 在第 (2) 步补断言之后现为 768、787、812、820–827，断言没有动 |
 | M6-10、M6-12、M6-14、M6-15、M6-21、M6-24、M6-26、M6-29、M6-02，C2-01、C2-22、C2-47、C2-54、C2-65，W2-A、W2-C | 见 `evidence/cycle-56/contract-3/cites.tsv` | 每行写明声明与必须还在的断言文字，由上面的命令核对 |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
