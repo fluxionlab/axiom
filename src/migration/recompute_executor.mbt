@@ -3295,7 +3295,7 @@ async fn apply_event_rebuild_properties_row_in_tx(
   let patch : Map[String, @driver.SqlValue] = Map([])
   match handler_fn(hctx) {
     Some(@driver.SqlValue::Text(raw)) if raw.trim().has_prefix("{") => {
-      let parsed = @json.parse(raw) catch {
+      let parsed = @text.parse_json(raw) catch {
         _ =>
           raise MigrationError::InvalidApprovedDiff(
             message="EventRebuildHandler for '" +
@@ -4471,7 +4471,7 @@ fn seq_encode_scope_json_for_row(
               @core.ScalarType::Json =>
                 match v {
                   @driver.SqlValue::Text(raw_json) => {
-                    let parsed = @json.parse(raw_json) catch {
+                    let parsed = @text.parse_json(raw_json) catch {
                       _ =>
                         raise MigrationError::InvalidApprovedDiff(
                           message="ScopedSequence '" +

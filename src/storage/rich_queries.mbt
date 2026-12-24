@@ -103,7 +103,7 @@ fn parse_double_from_sql_value(
     @driver.SqlValue::Float(f) => f
     @driver.SqlValue::Int(i) => i.to_double()
     @driver.SqlValue::Decimal(d) => {
-      let parsed = @json.parse(d.to_string()) catch {
+      let parsed = @text.parse_json(d.to_string()) catch {
         _ =>
           raise StorageError::InvalidRecord(
             context + " failed to parse double from decimal " + d.to_string(),
@@ -118,7 +118,7 @@ fn parse_double_from_sql_value(
       }
     }
     @driver.SqlValue::Text(s) => {
-      let parsed = @json.parse(s.trim().to_owned()) catch {
+      let parsed = @text.parse_json(s.trim().to_owned()) catch {
         _ =>
           raise StorageError::InvalidRecord(
             context + " failed to parse double from '" + s + "'",
@@ -1106,7 +1106,7 @@ fn decode_keyset_cursor(
   raw : String,
   expected_len : Int32,
 ) -> Array[@driver.SqlValue] raise StorageError {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ => raise StorageError::InvalidQuery("malformed keyset cursor JSON")
   }
   match parsed {

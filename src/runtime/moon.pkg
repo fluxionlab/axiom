@@ -6,11 +6,14 @@ import {
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/test_support",
   "moonbitlang/core/async",
-  "moonbitlang/core/json",
 }
 
 import {
   "moonbitlang/core/debug",
 } for "wbtest"
+
+import {
+  "moonbitlang/core/json",
+} for "test"
 
 supported_targets = "native+js"

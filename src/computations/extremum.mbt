@@ -490,7 +490,9 @@ fn serialize_winner_state_json(state : WinnerState) -> String {
 
 ///|
 fn parse_winner_state_json(raw : String) -> WinnerState {
-  let parsed = @json.parse(raw) catch { _ => return WinnerState::Uninitialized }
+  let parsed = @text.parse_json(raw) catch {
+    _ => return WinnerState::Uninitialized
+  }
   match parsed {
     Object(obj) =>
       match obj.get("s") {

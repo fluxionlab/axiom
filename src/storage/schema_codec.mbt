@@ -802,7 +802,10 @@ fn encode_decimal_to_json(
   let s = d.to_string()
   match mode {
     DecimalJsonMode::AlwaysString => Json::string(s)
-    DecimalJsonMode::Number => @json.parse(s) catch { _ => Json::string(s) }
+    DecimalJsonMode::Number =>
+      @text.parse_json(s) catch {
+        _ => Json::string(s)
+      }
   }
 }
 
@@ -836,7 +839,7 @@ fn encode_sql_value_for_property(
         Some(p) if p.collection ||
           p.kind == @core.PropertyKind::JsonObject ||
           p.kind == @core.PropertyKind::Scalar(@core.ScalarType::Json) =>
-          @json.parse(s) catch {
+          @text.parse_json(s) catch {
             _ => Json::string(s)
           }
         _ => Json::string(s)
@@ -1297,7 +1300,7 @@ fn decode_json_for_property_kind_single(
               decode_vector_array(arr, expected_dim, field_name),
             )
           String(s) => {
-            let parsed = @json.parse(s) catch {
+            let parsed = @text.parse_json(s) catch {
               _ =>
                 raise StorageError::InvalidRecord(
                   "field '" + field_name + "' expects valid vector literal text",
@@ -1355,7 +1358,7 @@ fn canonical_json_for_decoded_element(
       match kind {
         @core.PropertyKind::JsonObject
         | @core.PropertyKind::Scalar(@core.ScalarType::Json) =>
-          @json.parse(s) catch {
+          @text.parse_json(s) catch {
             _ => Json::string(s)
           }
         _ => Json::string(s)

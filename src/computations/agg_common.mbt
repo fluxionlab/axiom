@@ -200,7 +200,7 @@ fn decimal_zero(scale~ : Int32 = 0) -> @core.DecimalValue {
 
 ///|
 fn decimal_to_double_approx(d : @core.DecimalValue) -> Double {
-  let parsed = @json.parse(d.to_string()) catch { _ => return 0.0 }
+  let parsed = @text.parse_json(d.to_string()) catch { _ => return 0.0 }
   match parsed {
     Number(n, ..) => sanitize_double(n)
     _ => 0.0
@@ -2938,7 +2938,7 @@ fn serialize_sum_count_json(sum : Double, count : Int64) -> String {
 
 ///|
 fn parse_sum_count_json(raw : String) -> (Double, Int64)? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   match parsed {
     Object(map) =>
       match (map.get("sum"), map.get("count")) {
@@ -2985,7 +2985,7 @@ fn serialize_bool_counts_json(
 
 ///|
 fn parse_bool_counts_json(raw : String) -> (Int64, Int64)? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   match parsed {
     Object(map) =>
       match (map.get("t"), map.get("m")) {
@@ -3038,7 +3038,7 @@ fn serialize_agg_join_item_json(state : AggJoinItemState) -> String {
 
 ///|
 fn parse_agg_join_item_json(raw : String) -> AggJoinItemState? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   match parsed {
     Object(map) =>
       match (map.get("present"), map.get("matched"), map.get("value")) {
@@ -3085,7 +3085,7 @@ fn serialize_decimal_sum_count_json(
 
 ///|
 fn parse_decimal_sum_count_json(raw : String) -> (@core.DecimalValue, Int64)? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   match parsed {
     Object(map) =>
       match (map.get("decimal_sum"), map.get("count")) {

@@ -197,7 +197,7 @@ pub fn MigrationBatchCheckpoint::from_json(
 pub fn MigrationBatchCheckpoint::from_json_string(
   raw : String,
 ) -> MigrationBatchCheckpoint raise MigrationError {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ =>
       raise MigrationError::ManifestCorrupted(
         message="_MigrationRunState_.checkpoint_json contains malformed JSON",

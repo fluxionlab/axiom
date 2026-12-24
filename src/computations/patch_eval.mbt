@@ -100,7 +100,7 @@ fn patch_decimal_to_float(
   handle_id : String,
   d : @core.DecimalValue,
 ) -> Double raise @runtime.RuntimeError {
-  let parsed = @json.parse(d.to_string()) catch {
+  let parsed = @text.parse_json(d.to_string()) catch {
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,

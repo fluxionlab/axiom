@@ -135,7 +135,7 @@ fn lookup_json_nested_string(
   segments : Array[String],
   start_idx : Int32,
 ) -> String? {
-  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   let mut cur = parsed
   let mut idx = start_idx
   while idx < segments.length() {
@@ -221,7 +221,7 @@ fn lookup_json_nested_strict_string(
   segments : Array[String],
   start_idx : Int32,
 ) -> String? {
-  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   let mut cur = parsed
   let mut idx = start_idx
   while idx < segments.length() {

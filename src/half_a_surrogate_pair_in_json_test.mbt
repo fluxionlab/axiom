@@ -471,3 +471,271 @@ async test "json: telemetry leaves out what it cannot write, and tells no secret
     }
   }
 }
+
+///|
+/// Text to be read as JSON that has a half: where a value goes, where reading it
+/// ended the process, and within a string.
+fn hsj_unreadable() -> Array[String] {
+  let texts : Array[String] = []
+  for half in [hsj_units([0xD83D]), hsj_units([0xDE00])] {
+    texts.append([
+      half,
+      "[" + half,
+      "[1" + half + "]",
+      "{" + half + "}",
+      "{\"key\"" + half + ":\"k\"}",
+      "{\"key\":" + half + "}",
+      "{\"key\":\"k\"}" + half,
+      "{\"key\":\"" + half + "\"}",
+      "{\"key\":\"k\",\"more\":\"" + half + "\"}",
+    ])
+  }
+  texts
+}
+
+///|
+/// `Deep` and `deep` take their idempotency key from within a JSON item.
+async fn hsj_read_on_both(
+  name : String,
+  body : async (String, @axiom.ManagedRuntime) -> Unit,
+) -> Unit {
+  let custom = fn(name : String, payload : @core.Payload?, key : String?) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=Custom(name)),
+      payload~,
+      idempotency=key.map(key => @core.IdempotencySpec::new(key)),
+    )
+  }
+  let key = "payload.doc.key"
+  let document = @core.Payload::new([
+    @core.PayloadItem::new("doc", Scalar(Json)),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "hsj_read",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::json("doc", nullable=true),
+          @core.Property::string(
+            "body",
+            nullable=true,
+            storage_mode=ExternalBlobRef(max_inline_bytes=8),
+          ),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("any", Json)],
+      interactions=[
+        custom("Act", None, None),
+        custom("Deep", Some(document), Some(key)),
+      ],
+      event_sources=[
+        @core.EventSource::new(
+          "deep",
+          @core.interaction_event_entity_name,
+          idempotency=Some(@core.IdempotencySpec::new(key)),
+        ),
+      ],
+    ),
+  ])
+  wtw_on_both(name, async fn(db, on) {
+    let rt = @axiom.new_managed_controller(
+      schema,
+      db,
+      blob_store=Some(@storage.InMemoryBlobStore::new()),
+    )
+    rt.setup()
+    rt.controller.register_action("Deep", fn(_w, _ctx) { () })
+    hsp_act(rt, async fn(w) {
+      let job = Map([("id", rcl_text("a")), ("doc", rcl_text("[1]"))])
+      ignore(w.create_fact("Job", job))
+      let any = @storage.AtomicTarget::GlobalKey("any")
+      assert_true(w.atomic_compare_and_set(any, Null, rcl_text("[1]")))
+    })
+    body(on, rt)
+  })
+}
+
+///|
+async fn hsj_read_state(rt : @axiom.ManagedRuntime) -> String {
+  let jobs = @debug.to_string(rt.controller.find_records("Job"))
+  let any = @debug.to_string(rt.controller.get_global_value("any"))
+  let events = rt.controller.count(@core.interaction_event_entity_name)
+  "\{jobs} \{any} \{events}"
+}
+
+///|
+async test "json: a payload whose key is read from text with half a surrogate pair is refused" {
+  hsj_read_on_both("hsj_read_key", async fn(on, rt) {
+    let before = hsj_read_state(rt)
+    for text in hsj_unreadable() {
+      let ctx = @runtime.InteractionContext::new(
+        payload=Map([("doc", rcl_text(text))]),
+      )
+      let told = [
+        hsp_told(async fn() { ignore(rt.dispatch("Deep", ctx)) }),
+        hsp_told(async fn() {
+          ignore(rt.controller.dispatch_event_source("deep", ctx))
+        }),
+      ]
+      let refused = "refused, whole: true"
+      assert_eq((on, text, told), (on, text, [refused, refused]))
+      assert_eq((on, hsj_read_state(rt)), (on, before))
+    }
+  })
+}
+
+///|
+/// The database compares neither JSON nor what a dictionary has, so it does not
+/// refuse a half there; it was taken for a value that is not the one held.
+async test "json: a value to compare or to set with half a surrogate pair is refused" {
+  hsj_read_on_both("hsj_read_cas", async fn(on, rt) {
+    let any = @storage.AtomicTarget::GlobalKey("any")
+    let absent = @storage.AtomicTarget::GlobalKey("absent")
+    let field = fn(property : String) {
+      @storage.AtomicTarget::RecordField(entity="Job", record_id="a", property~)
+    }
+    let before = hsj_read_state(rt)
+    for text in hsj_unreadable() {
+      for target in [any, absent, field("doc"), field("name")] {
+        let value = rcl_text(text)
+        let other = rcl_text("[2]")
+        let given : Array[
+          (@driver.SqlValue, @driver.SqlValue, @driver.SqlValue?),
+        ] = [
+          (value, other, None),
+          (other, value, None),
+          (other, other, Some(value)),
+        ]
+        for place, given in given {
+          let (expected, next, default_value) = given
+          let told = hsp_told(async fn() {
+            hsp_act(rt, async fn(w) {
+              ignore(
+                w.atomic_compare_and_set(target, expected, next, default_value~),
+              )
+            })
+          })
+          let at = (on, text, @debug.to_string(target), place)
+          assert_eq((at, told), (at, "refused, whole: true"))
+        }
+      }
+      assert_eq((on, hsj_read_state(rt)), (on, before))
+    }
+    hsp_act(rt, async fn(w) {
+      for target in [any, field("doc")] {
+        assert_true(
+          w.atomic_compare_and_set(
+            target,
+            rcl_text(" [1]"),
+            rcl_text("[\"😀\"]"),
+          ),
+        )
+      }
+    })
+  })
+}
+
+///|
+/// Whether `run` says that something is wrong, in text without a half. It is not
+/// always the half: text that cannot be read is malformed.
+async fn hsj_wrong(run : async () -> Unit raise Error) -> Bool {
+  run() catch {
+    err => return hsp_is_whole(@debug.to_string(err))
+  }
+  false
+}
+
+///|
+async test "json: other text with half a surrogate pair that is read as JSON ends no process" {
+  hsj_read_on_both("hsj_read_other", async fn(on, rt) {
+    let scope = [
+      @core.ScopedSequenceScopeItem::ScalarScope(
+        name="t",
+        scalar_type=String,
+        path="t",
+      ),
+    ]
+    let sequence = @core.ScopedSequenceSpec::new(name="n", scope~)
+    let before = hsj_read_state(rt)
+    for text in hsj_unreadable() {
+      let runs : Array[(String, async () -> Unit raise Error)] = [
+        (
+          "cursor",
+          async fn() {
+            ignore(
+              rt.controller.find_page(
+                "Job",
+                order_by=[@storage.OrderBy::asc("name")],
+                page=Keyset(limit=2, cursor=Some(text)),
+              ),
+            )
+          },
+        ),
+        (
+          "blob",
+          async fn() {
+            let body = rcl_text(text + "__axiom_blob_ref__")
+            hsp_act(rt, async fn(w) {
+              ignore(w.update_fact("Job", All, Map([("body", body)])))
+            })
+          },
+        ),
+        (
+          "manifest",
+          fn() raise {
+            ignore(@migration.MigrationManifest::from_json_string(text))
+          },
+        ),
+        (
+          "checkpoint",
+          fn() raise {
+            ignore(@migration.MigrationBatchCheckpoint::from_json_string(text))
+          },
+        ),
+        (
+          "scope",
+          async fn() {
+            ignore(
+              @computations.reserve_sequence_range(
+                rt.controller,
+                sequence,
+                text,
+                1,
+              ),
+            )
+          },
+        ),
+      ]
+      for run in runs {
+        let (name, run) = run
+        assert_eq((on, name, text, hsj_wrong(run)), (on, name, text, true))
+      }
+      assert_eq((on, hsj_read_state(rt)), (on, before))
+    }
+  })
+}
+
+///|
+/// The sqlstate of a refused text says nothing of who raised the error: the
+/// words of a handler may repeat a value.
+async test "json: an entry does not keep the words of a handler that raises the refusal itself" {
+  hsj_on_both("hsj_own_words", async fn(on, rt, db) {
+    let worker = rt.new_worker(
+      config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
+    )
+    worker.register_external_process_handler("rate", _command => {
+      raise @async_computations.AsyncError::Driver(
+        QueryFailed(sqlstate=Some("22021"), message="no such row: the-pin"),
+      )
+    })
+    let report = worker.poll_outbox_once()
+    let entry = rt.outbox.unwrap().list_entries(db)[0]
+    for reason in [..report.outbox_errors, entry.last_error.unwrap()] {
+      assert_false(reason.contains("the-pin"))
+      assert_true(reason.contains("22021"))
+    }
+    assert_eq((on, report.outbox_errors.length()), (on, 1))
+  })
+}

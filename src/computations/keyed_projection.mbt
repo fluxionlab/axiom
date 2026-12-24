@@ -227,7 +227,7 @@ fn kp_serialize_source_keys(
 
 ///|
 fn kp_parse_source_keys(raw : String) -> Array[KpNormalizedKey] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[KpNormalizedKey] = []
@@ -273,7 +273,7 @@ fn kp_serialize_key_state(
 
 ///|
 fn kp_parse_key_state(raw : String) -> KpKeyContributorsState? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   match parsed {
     Object(obj) => {
       let contributors : Array[String] = []

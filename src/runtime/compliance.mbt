@@ -416,7 +416,7 @@ fn redact_json_string_secrets(
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
 ) -> String {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ => return @storage.sanitize_secret_text(raw, secret_values)
   }
   @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))

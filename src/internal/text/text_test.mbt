@@ -62,3 +62,74 @@ test "json_text writes what has no half as Json::stringify does" {
     },
   )
 }
+
+///|
+/// `@json.parse` ended the process where the second half stands without the
+/// first outside of a string.
+test "parse_json reads any text, or refuses it as malformed" {
+  let tokens = [
+    text_of([0xD83D]),
+    text_of([0xDE00]),
+    "\"",
+    "\\",
+    "\n",
+    "[",
+    "{",
+    ",",
+    ":",
+    "1",
+    "t",
+  ]
+  let mut last = [""]
+  for _ in 0..<4 {
+    last = last.map(start => tokens.map(token => start + token)).flatten()
+    for text in last {
+      let read = Some(@text.parse_json(text)) catch { _ => None }
+      if !@text.has_half_pair(text) {
+        let expected = Some(@json.parse(text)) catch { _ => None }
+        assert_eq(read, expected)
+      } else if read is Some(value) {
+        // Only where the half is in a string, which is read as it is.
+        assert_true(@text.json_has_half_pair(value))
+      }
+    }
+  }
+}
+
+///|
+test "parse_json reads a half within a string, and tells where one outside is" {
+  let half = text_of([0xDE00])
+  let within = "{\"a \\\"" + half + "\":[\"" + half + "\\n\"]}"
+  assert_eq(
+    @text.parse_json(within),
+    Json::object(Map([("a \"" + half, Json::array([half + "\n"]))])),
+  )
+  let told = @text.parse_json("[1,\n 2, " + half + "]") catch {
+    err => {
+      assert_true(err.to_string().has_suffix(" at line 2, column 4"))
+      return
+    }
+  }
+  fail("read as \{@debug.to_string(told)}")
+}
+
+///|
+/// The text is looked at in blocks: a pair and a half at each place of them,
+/// and over their ends.
+test "has_half_pair finds a half wherever it is, and no whole pair" {
+  let high = text_of([0xD83D])
+  let low = text_of([0xDE00])
+  for filler in ["a", "中", "😀"] {
+    for before in 0..<140 {
+      for after in [0, 1, 63, 64, 65] {
+        let start = filler.repeat(before)
+        let end = filler.repeat(after)
+        assert_false(@text.has_half_pair(start + end))
+        assert_false(@text.has_half_pair(start + "a😀" + end))
+        assert_true(@text.has_half_pair(start + high + end))
+        assert_true(@text.has_half_pair(start + low + end))
+        assert_true(@text.has_half_pair(start + low + high + end))
+      }
+    }
+  }
+}

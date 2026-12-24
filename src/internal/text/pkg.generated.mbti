@@ -18,6 +18,8 @@ pub fn json_text(@json.Json) -> String
 
 pub fn json_without_half_pairs(@json.Json) -> @json.Json
 
+pub fn parse_json(String) -> @json.Json raise @json.ParseError
+
 pub fn without_half_pairs(String) -> String
 
 // Errors

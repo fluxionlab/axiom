@@ -94,7 +94,7 @@ fn rsm_init_lookup_field(
   }
   match fields.get(segs[0]) {
     Some(@driver.SqlValue::Text(raw_json)) => {
-      let parsed = @json.parse(raw_json) catch { _ => return None }
+      let parsed = @text.parse_json(raw_json) catch { _ => return None }
       let mut cur = parsed
       for i = 1; i < segs.length(); i = i + 1 {
         match cur {

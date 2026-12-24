@@ -71,7 +71,7 @@ fn serialize_string_array_json(items : Array[String]) -> String {
 
 ///|
 fn parse_string_array_json(raw : String) -> Array[String] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[String] = []
@@ -102,7 +102,7 @@ fn serialize_tf_entity_entries(entries : Array[TfTrackedEntityEntry]) -> String 
 
 ///|
 fn parse_tf_entity_entries(raw : String) -> Array[TfTrackedEntityEntry] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[TfTrackedEntityEntry] = []
@@ -142,7 +142,7 @@ fn serialize_tf_relation_entries(
 
 ///|
 fn parse_tf_relation_entries(raw : String) -> Array[TfTrackedRelationEntry] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[TfTrackedRelationEntry] = []

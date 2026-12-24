@@ -67,8 +67,25 @@ fn canonical_json_value(j : Json) -> String {
 
 ///|
 fn try_canonical_json_text(raw : String) -> String? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   Some(canonical_json_value(parsed))
+}
+
+///|
+/// Refuses a value to compare or to set whose text has half a surrogate pair,
+/// before anything is compared: JSON and dictionary values are not compared by
+/// the database, which would refuse it.
+fn refuse_half_pairs(
+  values : Array[@driver.SqlValue],
+) -> Unit raise StorageError {
+  if values.iter().any(v => v is Text(text) && @text.has_half_pair(text)) {
+    raise StorageError::Driver(
+      QueryFailed(
+        sqlstate=Some("22021"),
+        message="a value to compare or to set has half a surrogate pair, which the database cannot hold",
+      ),
+    )
+  }
 }
 
 ///|
@@ -368,6 +385,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
     RecordField(entity~, record_id~, property~) => {
       let (mapping, view) = self.resolve_entity_target(entity)
       let col = validate_mutable_record_atomic_column(mapping, property)
+      refuse_half_pairs([expected, next, default_value.unwrap_or(Null)])
       if self.table_map.resolve_merged_entity_input(entity) is Some(input) &&
         !input.writable_properties.contains(property) {
         raise StorageError::UnknownProperty(entity~, property~)
@@ -521,6 +539,7 @@ async fn ERStorage::compare_and_set_global_row(
       "atomic_compare_and_set global key must not be empty",
     )
   }
+  refuse_half_pairs([expected, next, eff_default])
   let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     d,

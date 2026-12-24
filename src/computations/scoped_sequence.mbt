@@ -331,7 +331,7 @@ fn extract_ref_id_checked(
     Some(@driver.SqlValue::Text(s)) => {
       let trimmed = s.trim().to_owned()
       if trimmed.has_prefix("{") {
-        let parsed = @json.parse(trimmed) catch {
+        let parsed = @text.parse_json(trimmed) catch {
           _ =>
             if s.length() > 0 {
               return s
@@ -467,7 +467,7 @@ fn seq_parse_finite_double_strict(raw : String) -> Double? {
   } else {
     trimmed
   }
-  let parsed = @json.parse(normalized) catch { _ => return None }
+  let parsed = @text.parse_json(normalized) catch { _ => return None }
   match parsed {
     Number(n, ..) =>
       if n.is_nan() || n.is_inf() {
@@ -690,7 +690,7 @@ fn encode_scope_item_value_json(
             @core.ScalarType::Json =>
               match v {
                 @driver.SqlValue::Text(raw_json) => {
-                  let parsed = @json.parse(raw_json) catch {
+                  let parsed = @text.parse_json(raw_json) catch {
                     _ =>
                       raise @runtime.RuntimeError::ComputationFailed(
                         computation=handle_id,
@@ -1558,7 +1558,7 @@ fn encode_scope_item_from_raw_text(
           ])
         }
         @core.ScalarType::Json => {
-          let parsed = @json.parse(raw_text) catch {
+          let parsed = @text.parse_json(raw_text) catch {
             _ =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=handle_id,
@@ -1658,7 +1658,7 @@ fn normalize_scope_key_for_spec(
   // Case 1: canonical JSON array
   if trimmed.has_prefix("[") {
     let parsed_arr : Array[Json]? = match
-      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      (@text.parse_json(trimmed) catch { _ => Json::null() }) {
       Array(arr) => Some(arr)
       _ => None
     }
@@ -1722,7 +1722,7 @@ fn normalize_scope_key_for_spec(
   // Case 4: JSON object `{"scope_name": value, ...}`
   if trimmed.has_prefix("{") {
     let parsed_obj : Map[String, Json]? = match
-      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      (@text.parse_json(trimmed) catch { _ => Json::null() }) {
       Object(obj) => Some(obj)
       _ => None
     }

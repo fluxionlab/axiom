@@ -4287,7 +4287,7 @@ pub fn MigrationManifest::from_json(
 pub fn MigrationManifest::from_json_string(
   raw : String,
 ) -> MigrationManifest raise MigrationError {
-  let parsed : Json = @json.parse(raw) catch {
+  let parsed : Json = @text.parse_json(raw) catch {
     err =>
       raise MigrationError::ManifestCorrupted(
         message="Failed to parse _MigrationManifest_ JSON: " + err.to_string(),

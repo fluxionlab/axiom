@@ -450,10 +450,11 @@ pub async fn ManagedWorker::poll_outbox_once(
       } catch {
         err => {
           // `to_string` tells only the name of an error of the framework, as its
-          // text may repeat a value. That of a refused text (22021) tells only where.
+          // text may repeat a value. Of a refused text (22021) it is told that it
+          // was; not in the words of the error, which a handler may have raised.
           let msg = match err {
-            AsyncError::Driver(QueryFailed(sqlstate=Some("22021"), message~)) =>
-              @text.without_half_pairs(message)
+            AsyncError::Driver(QueryFailed(sqlstate=Some("22021"), ..)) =>
+              "a text has half a surrogate pair or a NUL, which the database cannot hold (22021)"
             _ => @text.without_half_pairs(err.to_string())
           }
           outbox_errors.push(msg)

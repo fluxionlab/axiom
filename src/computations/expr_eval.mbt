@@ -94,7 +94,7 @@ fn extract_json_path_from_text(
   segments : Array[String],
   start : Int32,
 ) -> Json? {
-  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   lookup_json_path(parsed, segments, start)
 }
 

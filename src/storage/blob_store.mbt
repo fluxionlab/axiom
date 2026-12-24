@@ -120,7 +120,7 @@ pub fn ExternalBlobDescriptor::parse(raw : String) -> ExternalBlobDescriptor? {
   if !raw.contains(external_blob_ref_marker_key) {
     return None
   }
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   ExternalBlobDescriptor::from_json(parsed)
 }
 
