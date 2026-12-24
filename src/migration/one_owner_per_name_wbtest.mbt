@@ -288,6 +288,7 @@ async test "no entity can have the name of anything setup makes" {
     target="Foo",
     target_property="friends",
     cardinality=ManyToMany,
+    is_symmetric=true,
   )
   let ranked = @core.Relation::new(
     name=Some("P".repeat(56)),
@@ -345,11 +346,11 @@ async test "no entity can have the name of anything setup makes" {
     assert_eq(free, [])
     assert_true(names.length() > 15)
   })
-  // A migration gives some indexes other names than `setup` does.
+  // Nor of anything a migration makes, or a migration of an earlier version made.
   iskm_on_both("one_owner_all_names_migrated", async fn(driver) {
     oon_install(oon_controller(driver))
     upk_migrate(oon_controller(driver, entities~, relations~))
-    let names = oon_names(driver)
+    let names = [..oon_names(driver), "rel_Knows_src_idx", "rel_Knows_tgt_idx"]
     let free : Array[String] = []
     for name in names {
       // An entity's table has a shorter name than its own from 64 on.
@@ -379,7 +380,7 @@ async test "no entity can have the name of anything setup makes" {
       }
     }
     assert_eq(free, [])
-    assert_true(names.contains("rel_Knows_src_idx"))
+    assert_true(names.contains("uq_sym_rel_Knows"))
     // The names of its indexes are alike up to the 63rd byte.
     require_distinct_physical_names(
       oon_controller(driver, entities~, relations=[
