@@ -2,6 +2,9 @@
 /// Active transactional database connection supporting parameterized queries and savepoints.
 pub(open) trait TransactionConn {
   fn tx_id(Self) -> Int64
+  /// The isolation the transaction runs at, which may be stricter than the one it was begun with:
+  /// a transaction of SQLite is always `Serializable`. One that wraps another passes its answer on.
+  fn isolation(Self) -> IsolationLevel
   fn dialect(Self) -> Dialect
   async fn query(Self, String, Array[SqlValue]) -> Array[SqlRow] raise DriverError
   async fn execute(Self, String, Array[SqlValue]) -> ExecResult raise DriverError

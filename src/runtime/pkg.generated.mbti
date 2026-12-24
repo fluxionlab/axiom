@@ -486,6 +486,7 @@ pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutati
 pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
 pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
 pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
+pub fn Controller::require_isolation_of(Self, @kernel.Cap, &@driver.TransactionConn, String) -> Unit raise RuntimeError
 pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn Controller::reset_scheduler(Self) -> Unit

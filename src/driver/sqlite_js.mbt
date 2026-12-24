@@ -433,6 +433,11 @@ impl TransactionConn for SqliteTxConn with fn tx_id(self) {
 }
 
 ///|
+impl TransactionConn for SqliteTxConn with fn isolation(_self) {
+  IsolationLevel::Serializable
+}
+
+///|
 impl TransactionConn for SqliteTxConn with fn dialect(_self) {
   Dialect::Sqlite
 }
