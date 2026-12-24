@@ -1686,6 +1686,16 @@ pub async fn ComputationContext::aggregate(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ComputationContext::read_external_blob(
+  self : ComputationContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.storage, descriptor, self.read_secrets)
+}
+
+///|
 /// Runs a paginated SQL query inside the active transaction.
 pub async fn ComputationContext::find_page(
   self : ComputationContext,

@@ -112,6 +112,16 @@ pub async fn TransactionalAuditContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn TransactionalAuditContext::read_external_blob(
+  self : TransactionalAuditContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the audit
 /// transaction using constant $K$ parameterized SQL queries and automatic Pass 4
 /// `@secret`/`@secretPii` redaction.

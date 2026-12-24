@@ -303,6 +303,16 @@ pub async fn ConditionCheckContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ConditionCheckContext::read_external_blob(
+  self : ConditionCheckContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
 /// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
 pub async fn ConditionCheckContext::hydrate_lookups(
@@ -841,6 +851,16 @@ pub async fn ActionWriteContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn ActionWriteContext::read_external_blob(
+  self : ActionWriteContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.storage, descriptor, self.touched_secret_values)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the active
 /// transaction using constant $K$ parameterized SQL queries and automatic Pass 4
 /// `@secret`/`@secretPii` redaction.
@@ -1196,6 +1216,8 @@ pub fn Controller::blob_store(
 /// is stored at the URI, `@storage.ExternalBlobReadError::Store` when the store
 /// itself fails, and `@storage.ExternalBlobReadError::ContentMismatch` when what
 /// it holds has not the digest and the length the descriptor tells.
+/// A function that is given a context reads by the method of the same name of that context: only
+/// that one knows of which errors to take the content out.
 pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,

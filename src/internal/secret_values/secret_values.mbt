@@ -22,7 +22,14 @@ priv enum Given {
   Value(@driver.SqlValue)
   InJson(Json)
   Listed(String)
+  /// What is kept elsewhere under one of these names. It is a secret if one of them is.
+  Elsewhere(Array[String], Bytes)
 }
+
+///|
+/// Of a longer content that is kept elsewhere only the whole of its text is looked for, and not what
+/// is in it if it is JSON, nor its bytes as numbers: that takes seconds for some megabytes.
+const LONGEST_CONTENT_IN_EVERY_FORM : Int32 = 65536
 
 ///|
 /// The values of secret columns and secret payload items that an operation has come across, to be
@@ -63,6 +70,17 @@ pub fn SecretValues::add(self : SecretValues, value : @driver.SqlValue) -> Unit 
 /// Adds every text and every number in `value`, and not the names of its fields.
 pub fn SecretValues::add_json(self : SecretValues, value : Json) -> Unit {
   self.give(InJson(value))
+}
+
+///|
+/// Adds `content`, which is kept elsewhere, for when a value given before or after this is or has in
+/// it one of `names`, by which it is found there.
+pub fn SecretValues::add_kept_elsewhere(
+  self : SecretValues,
+  names : Array[String],
+  content : Bytes,
+) -> Unit {
+  self.give(Elsewhere(names, content))
 }
 
 ///|
@@ -227,6 +245,20 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
 }
 
 ///|
+fn note_content(forms : Map[String, Stands], content : Bytes) -> Unit {
+  let whole = content.length() <= LONGEST_CONTENT_IN_EVERY_FORM
+  if whole {
+    note_value(forms, Bytes(content))
+  }
+  let text = @utf8.decode(content) catch { _ => return }
+  if whole {
+    note_value(forms, Text(text))
+  } else {
+    note_text(forms, text, Anywhere)
+  }
+}
+
+///|
 fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
   if self.forms is Some(forms) {
     return forms
@@ -237,7 +269,18 @@ fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
       Value(value) => note_value(forms, value)
       InJson(value) => note_json(forms, value)
       Listed(text) => note_text(forms, text, Anywhere)
+      Elsewhere(_) => ()
     }
+  }
+  let contents = self.given.filter_map(given => {
+    match given {
+      Elsewhere(names, content) if names.any(name => forms.contains(name)) =>
+        Some(content)
+      _ => None
+    }
+  })
+  for content in contents {
+    note_content(forms, content)
   }
   self.forms = Some(forms)
   forms

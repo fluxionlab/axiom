@@ -203,6 +203,16 @@ pub async fn AfterDispatchContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn AfterDispatchContext::read_external_blob(
+  self : AfterDispatchContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
 /// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
 pub async fn AfterDispatchContext::hydrate_lookups(
@@ -335,6 +345,16 @@ pub async fn PostCommitContext::find_page(
     include_distance_as~,
     iterative_scan~,
   )
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn PostCommitContext::read_external_blob(
+  self : PostCommitContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|
@@ -522,6 +542,16 @@ pub async fn SideEffectContext::find_page(
     include_distance_as~,
     iterative_scan~,
   )
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn SideEffectContext::read_external_blob(
+  self : SideEffectContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|

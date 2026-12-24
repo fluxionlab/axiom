@@ -23,6 +23,7 @@ pub fn record_text_without(String, ReadOnlyArray[@core.SecretRecord], Int32, Sec
 type SecretValues
 pub fn SecretValues::add(Self, @driver.SqlValue) -> Unit
 pub fn SecretValues::add_json(Self, @json.Json) -> Unit
+pub fn SecretValues::add_kept_elsewhere(Self, Array[String], Bytes) -> Unit
 pub fn SecretValues::append(Self, Self) -> Unit
 pub fn SecretValues::clear(Self) -> Unit
 pub fn SecretValues::copy(Self) -> Self

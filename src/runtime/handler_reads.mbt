@@ -5,15 +5,39 @@
 
 ///|
 /// The reads of one function, or of several whose errors are told to the same one.
-priv struct HandlerReads {
-  reader : ReadExecutor
-  storage : @storage.ERStorage
+pub struct HandlerReads {
+  priv reader : ReadExecutor
+  priv storage : @storage.ERStorage
   /// Those of the dispatch or the transaction, by which its errors are redacted.
-  secret_values : @secret_values.SecretValues
+  priv secret_values : @secret_values.SecretValues
 }
 
 ///|
-async fn HandlerReads::find_records(
+/// For a callback of another package that is called in `tx`. `redact` is for the errors it raises.
+pub fn HandlerReads::within(
+  _cap : @kernel.Cap,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+) -> HandlerReads {
+  {
+    reader: Tx(tx),
+    storage,
+    secret_values: @secret_values.SecretValues::new(),
+  }
+}
+
+///|
+/// `err` without the secrets that were read.
+pub fn HandlerReads::redact(
+  self : HandlerReads,
+  _cap : @kernel.Cap,
+  err : RuntimeError,
+) -> RuntimeError {
+  redact_runtime_error(err, self.secret_values)
+}
+
+///|
+pub async fn HandlerReads::find_records(
   self : HandlerReads,
   entity_name : String,
   match_exp : @storage.MatchExp,
@@ -30,7 +54,7 @@ async fn HandlerReads::find_records(
 }
 
 ///|
-async fn HandlerReads::find_one(
+pub async fn HandlerReads::find_one(
   self : HandlerReads,
   entity_name : String,
   match_exp : @storage.MatchExp,
@@ -44,7 +68,7 @@ async fn HandlerReads::find_one(
 }
 
 ///|
-async fn HandlerReads::find_relations(
+pub async fn HandlerReads::find_relations(
   self : HandlerReads,
   relation_name : String,
   source_id : String?,
@@ -125,6 +149,28 @@ async fn HandlerReads::hydrate_lookups(
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.reader.hydrate_lookups(self.storage, records, lookups)
+}
+
+///|
+pub async fn HandlerReads::read_external_blob(
+  self : HandlerReads,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.storage, descriptor, self.secret_values)
+}
+
+///|
+/// Whether the descriptor is of a secret column is known only when an error is told: the row it is
+/// in may be noted after this, as one that a dispatch has written is.
+async fn read_noted_blob(
+  storage : @storage.ERStorage,
+  descriptor : @storage.ExternalBlobDescriptor,
+  out : @secret_values.SecretValues,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  let content = storage.read_external_blob(descriptor)
+  // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
+  out.add_kept_elsewhere([descriptor.uri, descriptor.to_json_string()], content)
+  content
 }
 
 ///|

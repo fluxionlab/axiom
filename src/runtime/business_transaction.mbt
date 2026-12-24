@@ -1109,6 +1109,16 @@ pub async fn BusinessTransactionScope::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn BusinessTransactionScope::read_external_blob(
+  self : BusinessTransactionScope,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  read_noted_blob(self.controller.storage, descriptor, self.known_secret_values)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` inside the active
 /// business transaction using constant $K$ parameterized SQL queries and automatic Pass 4
 /// `@secret`/`@secretPii` redaction.

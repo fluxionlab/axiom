@@ -5,13 +5,38 @@
 ///|
 let srh_reads : Array[String] = [
   "rows", "one", "page", "cursor", "cursor by a path", "relations", "related", "highest",
-  "group",
+  "group", "content elsewhere", "bytes elsewhere",
 ]
+
+///|
+/// `read_external_blob` of the context.
+priv struct SrhContent {
+  read : async (@storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+}
+
+///|
+/// The text that the column of the vault keeps elsewhere.
+async fn SrhContent::text(
+  self : SrhContent,
+  vault : @storage.Record?,
+  column : String,
+) -> String raise Error {
+  let kept = match vault.unwrap().get(column) {
+    Some(Text(text)) => text
+    Some(Bytes(bytes)) => @utf8.decode(bytes)
+    _ => fail("nothing in \{column}")
+  }
+  guard @storage.ExternalBlobDescriptor::parse(kept) is Some(descriptor) else {
+    fail("\{column} is not kept elsewhere")
+  }
+  @utf8.decode((self.read)(descriptor))
+}
 
 ///|
 /// What the read gives, as a text. Each text has one of the two secrets.
 async fn srh_read(
   reader : &@runtime.RecordReader,
+  content : SrhContent,
   how : String,
 ) -> String raise Error {
   let related = @storage.AttributeQuery::Tree(fields=["id"], relations=[
@@ -64,6 +89,10 @@ async fn srh_read(
           include_total=false,
         ),
       )
+    "content elsewhere" =>
+      content.text(reader.find_one("Vault", All, query=All), "paper")
+    "bytes elsewhere" =>
+      content.text(reader.find_one("Vault", All, query=All), "scan")
     "highest" =>
       grouped(
         @storage.AggregateRequest::new(metrics=[
@@ -93,9 +122,10 @@ async fn SrhAsked::here(
   self : SrhAsked,
   place : String,
   reader : &@runtime.RecordReader,
+  content : SrhContent,
 ) -> Unit raise Error {
   if self.at == place {
-    let text = srh_read(reader, self.how)
+    let text = srh_read(reader, content, self.how)
     self.had = srh_tells(text)
     (self.raises)(text)
   }
@@ -103,7 +133,9 @@ async fn SrhAsked::here(
 
 ///|
 fn srh_tells(text : String) -> Bool {
-  text.contains("PIN-7319") || text.contains("CODE-4242")
+  ["PIN-7319", "CODE-4242", "PAPER-5151", "SCAN-6262"].any(secret => {
+    text.contains(secret)
+  })
 }
 
 ///|
@@ -129,6 +161,18 @@ async fn srh_app(
         @core.Entity::new("Owner", properties=[@core.Property::string("name")]),
         @core.Entity::new("Vault", properties=[
           secret("pin"),
+          @core.Property::string(
+            "paper",
+            nullable=true,
+            sensitivity=Secret,
+            storage_mode=ExternalBlobRef(max_inline_bytes=8),
+          ),
+          @core.Property::bytes(
+            "scan",
+            nullable=true,
+            sensitivity=Secret,
+            storage_mode=ExternalBlobRef(max_inline_bytes=8),
+          ),
           @core.Property::int("open", nullable=true),
         ]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
@@ -193,31 +237,34 @@ async fn srh_app(
     schema,
     db,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
+    blob_store=Some(@storage.InMemoryBlobStore::new()),
   )
   let ctrl = managed.controller
   ctrl.register_condition("may", async fn(ctx) {
-    asked.here("condition", ctx)
+    asked.here("condition", ctx, { read: d => ctx.read_external_blob(d), })
     true
   })
   ctrl.register_action("Put", async fn(ctx, _given) {
-    asked.here("action", ctx)
+    asked.here("action", ctx, { read: d => ctx.read_external_blob(d), })
     ignore(ctx.create_fact("Note", Map([("text", css_text("n"))])))
   })
   for name in ["Put", "Look", "Tell"] {
     ctrl.register_after_dispatch(name, async fn(ctx) {
-      asked.here("after_dispatch", ctx)
+      asked.here("after_dispatch", ctx, {
+        read: d => ctx.read_external_blob(d),
+      })
       Map([])
     })
   }
   ctrl.register_transactional_audit_callback(async fn(ctx) {
-    asked.here("audit", ctx)
+    asked.here("audit", ctx, { read: d => ctx.read_external_blob(d), })
   })
   ctrl.register_post_commit("Put", async fn(ctx) {
-    asked.here("post_commit", ctx)
+    asked.here("post_commit", ctx, { read: d => ctx.read_external_blob(d), })
     None
   })
   ctrl.register_side_effect_handler("effect", async fn(ctx, _event) {
-    asked.here("side effect", ctx)
+    asked.here("side effect", ctx, { read: d => ctx.read_external_blob(d), })
     None
   })
   managed.setup()
@@ -226,7 +273,12 @@ async fn srh_app(
     let owner = writer.create_fact("Owner", Map([("name", css_text("o"))]))
     let vault = writer.create_fact(
       "Vault",
-      Map([("pin", css_text("PIN-7319")), ("open", css_int(i))]),
+      Map([
+        ("pin", css_text("PIN-7319")),
+        ("open", css_int(i)),
+        ("paper", css_text("a paper, PAPER-5151")),
+        ("scan", Bytes(b"a scan, SCAN-6262")),
+      ]),
     )
     let ends = (owner.id().unwrap(), vault.id().unwrap())
     ignore(
@@ -289,7 +341,7 @@ fn srh_told(
     raised(async fn() {
       ignore(
         ctrl.run_in_business_transaction(options(Abort), async fn(scope) {
-          asked.here("body", scope)
+          asked.here("body", scope, { read: d => scope.read_external_blob(d), })
         }),
       )
     })
@@ -456,5 +508,139 @@ async test "what a handler has read of a secret is not told, in whichever error"
         new="report: \{names_alone}",
       ),
     )
+  })
+}
+
+///|
+/// The function told of deleted tasks has methods that read, beside the transaction itself.
+async test "what a computation reads, and what is read as its tasks are deleted, is not told" {
+  css_on_both("srh_tasks", async fn(db) {
+    let config = @core.AsyncConfig::new()
+    let elsewhere = @core.StorageMode::ExternalBlobRef(max_inline_bytes=8)
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "srt",
+        entities=[
+          @core.Entity::new("Vault", properties=[
+            @core.Property::string("how", nullable=true),
+            @core.Property::string("name", nullable=true),
+            @core.Property::string("pin", nullable=true, sensitivity=Secret),
+            @core.Property::string(
+              "paper",
+              nullable=true,
+              sensitivity=Secret,
+              storage_mode=elsewhere,
+            ),
+            @core.Property::string(
+              "memo",
+              nullable=true,
+              storage_mode=elsewhere,
+            ),
+          ]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("name"),
+            target=Properties(record="Vault", properties=["name"]),
+            spec=Custom(
+              @core.CustomComputationSpec::new(
+                name="name",
+                async_config=Some(config),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let ctrl = @runtime.Controller::new(
+      schema,
+      db,
+      blob_store=Some(@storage.InMemoryBlobStore::new()),
+    )
+    let computing_fails = Ref(false)
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(
+      @async_computations.AsyncComputationDef::new(
+        "name",
+        Properties(record="Vault", properties=["name"]),
+        config~,
+        data_dep_sources=["Vault.how"],
+        watched_properties=Map([("Vault", ["how"])]),
+        resolve_target_ids=Some((_ctx, event) => [event.record_id]),
+        compute=async fn(ctx, host_id) {
+          if computing_fails.val {
+            let vault = ctx.find_one("Vault", Eq("id", Text(host_id.unwrap())))
+            let content : SrhContent = { read: d => ctx.read_external_blob(d), }
+            fail(
+              content.text(vault, "paper") + " " + content.text(vault, "memo"),
+            )
+          }
+          Async(args=Json::null(), freshness_key=None)
+        },
+        async_return=(_ctx, _result, _args) => NoOp,
+      ),
+    )
+    engine.attach(ctrl)
+    ctrl.setup()
+    let make = async fn() {
+      ignore(
+        ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Vault",
+          Map([
+            ("how", css_text("so")),
+            ("pin", css_text("PIN-7319")),
+            ("paper", css_text("a paper, PAPER-5151")),
+            ("memo", css_text("a memo of no secret")),
+          ]),
+        ),
+      )
+    }
+    make()
+    computing_fails.val = true
+    let of_a_computation = try {
+      make()
+      "none"
+    } catch {
+      err => @debug.to_string(err)
+    }
+    computing_fails.val = false
+    assert_true(!srh_tells(of_a_computation))
+    assert_true(of_a_computation.contains("[REDACTED] a memo of no secret"))
+    let task = engine.list_tasks(db, "name")[0].id
+    ignore(engine.complete_task_as_worker(db, "name", task, Json::null()))
+    ignore(engine.handle_async_return(ctrl, "name", task))
+    let raisers : Array[(String) -> Unit raise] = [
+      text => {
+        raise @driver.DriverError::QueryFailed(sqlstate=None, message=text)
+      },
+      text => fail(text),
+    ]
+    for raises in raisers {
+      let failures = try {
+        ignore(
+          engine.cleanup_async_tasks(
+            ctrl,
+            on_tasks_deleted=Some(async fn(ctx) {
+              let content : SrhContent = {
+                read: d => ctx.read_external_blob(d),
+              }
+              let vault = ctx.find_one("Vault", All)
+              let paper = content.text(vault, "paper")
+              assert_eq(paper, "a paper, PAPER-5151")
+              raises(
+                "\{@debug.to_string(vault)} \{paper} \{content.text(vault, "memo")}",
+              )
+            }),
+          ),
+        )
+        "none"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      assert_true(!srh_tells(failures))
+      assert_true(failures.contains("[REDACTED] a memo of no secret"))
+    }
   })
 }
