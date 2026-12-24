@@ -7,7 +7,7 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: 50ea56e2
+fix-commit: 90190abf
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-93。跟踪去向是该登记表，不另开 issue。
@@ -43,10 +43,15 @@ fix-commit: 50ea56e2
 - 返工（独立检查在 `8d317a89` 上查出，两处都由第一次的修法带入或没有解决）：
   1. 完好的库被判成在两个版本之间。第一次的修法从「有没有检查点」「重建过没有」去推，所以只填了新列、分批的第 0 步什么也没做、PostgreSQL 上 `Decimal` 只加宽，都拒绝。改成按每一步实际写了什么来记。
   2. 换类型单独提交之后，才查出已有的行违反新规则，两个版本都打不开，也放弃不了。改成两样：现有数据能判的，第一条语句之前就查，按换算之后的值查，报 `RowsAgainstSchema`；算完才知道的，在同一个事务里查，全部退回。
-  - 覆盖：`src/migration/between_two_versions_random_wbtest.mbt`，两库。随机取旧版、新版与每批的行数，在每条语句、每次提交前后停下，比较旧版读得到的每个值：与迁移前相同的，必须接得上、写得了、放弃得掉，之后再迁移的结果与从头造的库相同；有一个不同的，必须拒绝。`src/migration/rows_against_rules_wbtest.mbt`，两库：每种规则走完「批准、行变坏、拒绝、旧版照常、按给的语句找到行并改掉、同一份批准迁移成功」。
+  - 覆盖：`src/migration/between_two_versions_random_wbtest.mbt`，两库。随机取旧版、新版与每批的行数，在每条语句、每次提交前后停下，比较旧版读得到的每个值：与迁移前相同的，必须接得上、写得了、放弃得掉，之后再迁移的结果与从头造的库相同；有一个不同的，必须拒绝。`src/migration/rows_against_rules_wbtest.mbt`，两库：每种规则走完「批准、行变坏、拒绝、旧版照常、按给的语句找到行并改掉、同一份批准迁移成功」，单独一遍，与这次迁移还会删别的行时再一遍；后一遍在返工的第一版（`50ea56e2`）上失败：无关的计算会删行时，整库的检查都推迟到试算里，换算的检查没有做。
+  - 改了的现有测试，都因为行为变了：
+    - 期望 `UniqueViolation`、`NotNullViolation`、`CheckViolation`、`22003`、`overflow` 的改成 `RowsAgainstSchema`：`v2_column_promotion_and_takeover_wbtest.mbt`、`execution_contract_wbtest.mbt`、`v2_set_backfill_and_keyset_resume_wbtest.mbt`。拒绝之后不再手工删运行记录，改为断言没有运行。
+    - `v2_set_backfill_and_keyset_resume_wbtest.mbt` 与 `migration_destructive_fuzz_wbtest.mbt` 里验证「整个退回」的两处，把唯一约束改到这次迁移写的列上：建在现有的列上时，还没有开始就拒绝了。
+    - `migration_generative_fuzz_wbtest.mbt`：换类型的不再分批；双数的种子固定为分批并停在两批之间，40 个种子里有 20 个。
+    - `relation_rules_kept_wbtest.mbt`：一端由计算重算的重复连接，现在开始之前就拒绝，没有运行。
   - 变异：让旧版接上之后续跑不从头来，随机测试报出旧值与漏填的值。
 - red-first 证明：
   - 第一次：取 `6a047deb` 的整份代码，只换上当时的 `between_two_versions_wbtest.mbt`，native 与 js 结果相同，6 条里 5 条断言失败；在 `ed63ffda` 上 6 条都通过。
-  - 返工：取 `f4bea3d1` 的整份代码，换上三个测试文件（另给它声明 `RowsAgainstSchema`，否则编译不过；它从不报这个错），native 与 js 结果相同。`between_two_versions` 7 条里 5 条失败（以前的版本留的运行、只清了状态、换类型、两张表、报错的文字），`rows_against_rules` 3 条都失败，随机测试第一轮就报「拒绝了，而旧版读到的值都没有变」。每条先跑 SQLite，断言在那里就失败；另去掉 SQLite 那一半在 PostgreSQL 上跑（native），失败的是同样的几条。
+  - 返工：取 `f4bea3d1` 的整份代码，换上三个测试文件（另给它声明 `RowsAgainstSchema`，否则编译不过；它从不报这个错），native 与 js 结果相同。`between_two_versions` 7 条里 5 条失败（以前的版本留的运行、只清了状态、换类型、两张表、报错的文字），`rows_against_rules` 当时的 3 条都失败，随机测试第一轮就报「拒绝了，而旧版读到的值都没有变」。每条先跑 SQLite，断言在那里就失败；另去掉 SQLite 那一半在 PostgreSQL 上跑（native），失败的是同样的几条。
 - 最小 schema 复现（下游报告时必填）：不适用（检查第一批时查出）。
 - 依赖缺陷（仅 C2）：不适用。

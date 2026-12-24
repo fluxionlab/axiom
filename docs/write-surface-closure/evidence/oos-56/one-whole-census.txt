@@ -152,7 +152,7 @@ migration/run_changes.mbt : RunSteps::step [with_transaction 142]
     每一步一个事务，改了旧版读写的什么，写在同一个事务里
 migration/run_changes.mbt : prepare_to_resume [q423,with_transaction 435]
     持有迁移锁；旧版接上过的，在一个事务里回到开头
-migration/rows_against_rules.mbt : require_rows_keep_the_rules [q386]
+migration/rows_against_rules.mbt : rows_there_against_rules [q386]
     动手前的核对，读好几条。之后才写进来的坏行，在建约束的那个事务里再查一遍
 migration/setup_acceptance.mbt : require_relation_rules_kept [introspect_database_catalog 1211]
     只读一次目录，在接受清单之后；与同一处的别的核对相同
