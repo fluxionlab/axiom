@@ -4075,5 +4075,13 @@ pub fn Schema::compile(
     cached_draft, idx, dep_graph,
   )
 
-  { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }
+  let compiled : Schema = {
+    ..cached_draft,
+    plan: compiled_plan,
+    non_wildcard_interaction_subscribers,
+  }
+
+  // 9. The events that are kept go to entities that can take them
+  refuse_event_entities_that_take_no_event(compiled, idx)
+  compiled
 }

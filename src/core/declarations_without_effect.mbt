@@ -59,7 +59,20 @@ fn refuse_declarations_without_effect(
       )
     }
   }
+}
+
+///|
+/// The entities of the events that are kept can take them. Which events are is in the plan, so
+/// `Schema::compile` calls this when it has one: an event that is not kept makes no row.
+fn refuse_event_entities_that_take_no_event(
+  schema : Schema,
+  idx : SchemaIndex,
+) -> Unit raise SchemaError {
   for interaction in schema.interactions {
+    if schema.plan.find_interaction_plan(interaction.name) is Some(plan) &&
+      !plan.persist_interaction_event {
+      continue
+    }
     validate_event_entity(
       schema,
       idx,
@@ -74,6 +87,10 @@ fn refuse_declarations_without_effect(
     )
   }
   for source in schema.event_sources {
+    if schema.plan.find_event_source_plan(source.name) is Some(plan) &&
+      !plan.persist_event {
+      continue
+    }
     validate_event_entity(
       schema,
       idx,

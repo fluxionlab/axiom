@@ -3,12 +3,14 @@
 
 ///|
 /// An attempt is over once the row has left the state it started from (or one that its own
-/// `on_started` sets), and the handler of an attempt that is over is not called. So where a result of
-/// one process moves the state that another one started from, the other does nothing.
+/// `on_started` sets), and the handler of an attempt that is over is not called. So where one process
+/// moves the state as it starts or completes, another that started from that state does nothing.
 ///
-/// Refused where the declarations show that both start at once: `trigger_interaction_names` do not
-/// keep them apart, as entering the state starts a process whatever the interaction. What the state
-/// becomes only when a handler answers is not known here, and is accepted.
+/// Refused where the declarations show a row that starts both; `trigger_interaction_names` do not
+/// keep them apart, as entering the state starts a process whatever the interaction. Accepted is what
+/// they do not show: a condition over a relation, or a state that a handler answers. So is a process
+/// that moves the state only when it fails, expires or is cancelled: as long as all goes well both
+/// are done.
 fn validate_processes_of_one_state(
   schema : Schema,
   idx : SchemaIndex,
@@ -38,23 +40,22 @@ fn validate_processes_of_one_state(
         if !records.contains(record) {
           continue
         }
-        let type_of = name => {
+        let column_of = name => {
           match column_declarations(record, name, idx) {
-            [{ kind: Scalar(type_), .. }, ..] => Some(type_)
-            [] if name == "id" => Some(Id)
+            [declared, ..] => Some(declared)
+            [] if name == "id" => Some(Property::id("id", nullable=false))
             _ => None
           }
         }
         let started = mover.starts_when(schema, record)
-        let elsewhere = BoolExp::atom(column, MatchOp::ne(Json::string(state)))
-        if !can_hold_together([started, elsewhere], type_of) &&
-          can_hold_together(
+        if started.pins(column, state) &&
+          show_a_row_of_all(
             [started, over.starts_when(schema, record)],
-            type_of,
+            column_of,
           ) {
           raise SchemaError::InvalidExternalProcess(
             process=over.name,
-            detail="'\{mover.name}' starts from the same state '\{state}' of '\{record}.\{column}', and its \{result} sets the state to \{to}: '\{over.name}' then counts as over, its handler is not called and what it answers is not written. Give each a state_property of its own, or start '\{over.name}' from the state '\{mover.name}' leaves behind, or keep them apart by trigger_match: conditions on columns of the host itself that show that no row meets both",
+            detail="'\{mover.name}' starts from the same state '\{state}' of '\{record}.\{column}', and its \{result} sets the state to \{to}: '\{over.name}' then counts as over, its handler is not called and what it answers is not written. Give each a state_property of its own, or start '\{over.name}' from the state '\{mover.name}' leaves behind, or keep them apart by trigger_match, with conditions that no row meets both of",
           )
         }
       }
@@ -63,8 +64,8 @@ fn validate_processes_of_one_state(
 }
 
 ///|
-/// The result of the process that sets the state to a text that is not one of `but`, or to none, and
-/// what it sets it to.
+/// Whether the process sets the state to a text that is not one of `but`, or to none, when it starts
+/// or completes: which of the two, and what it sets it to.
 fn ExternalProcessSpec::moves_state(
   self : ExternalProcessSpec,
   column : String,
@@ -74,9 +75,6 @@ fn ExternalProcessSpec::moves_state(
     result in [
       ("on_started", self.on_started),
       ("on_completed", self.on_completed),
-      ("on_failed", self.on_failed),
-      ("on_cancelled", self.on_cancelled),
-      ("on_expired", self.on_expired),
     ] {
     for patch in result.1 {
       if patch.property == column {
@@ -155,5 +153,21 @@ fn rows_among(schema : Schema, name : String, record : String) -> BoolExp {
         Or(rows, rows_among(schema, input, record))
       })
     _ => False
+  }
+}
+
+///|
+/// Whether the condition says itself that the column has the state.
+fn BoolExp::pins(self : BoolExp, column : String, state : String) -> Bool {
+  match self {
+    Atom({ key, op: Eq({ value: String(only), }), }) =>
+      key == column && only == state
+    Atom({ key, op: In(only), }) =>
+      key == column &&
+      only.iter().all(it => it.value is String(one) && one == state)
+    And(a, b) => a.pins(column, state) || b.pins(column, state)
+    Or(a, b) => a.pins(column, state) && b.pins(column, state)
+    False => true
+    _ => false
   }
 }
