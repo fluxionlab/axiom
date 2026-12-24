@@ -1,0 +1,28 @@
+# the rows of rows-to-add.md in a throwaway clone of 5cb428c4, and what reports a row that is missing or empty
+== the rows as they are
+outside_units.py exit 0
+  19 units, with an assertion gone 0
+  rows R4: 14 failures 0
+contract3.sh exit 0
+  all as expected
+== R4-07 taken out
+outside_units.py exit 1
+  20 units, with an assertion gone 1
+  FAIL R4-07 has no row
+  rows R4: 13 failures 1
+contract3.sh exit 0
+  all as expected
+== R4-04 taken out (no assertion of its own is gone)
+outside_units.py exit 1
+  20 units, with an assertion gone 0
+  FAIL R4-04 has no row
+  rows R4: 13 failures 1
+contract3.sh exit 0
+  all as expected
+== the disposition of R4-09 emptied
+outside_units.py exit 1
+  19 units, with an assertion gone 0
+  FAIL R4-09: no disposition, group, reason or decision
+  rows R4: 14 failures 1
+contract3.sh exit 0
+  all as expected

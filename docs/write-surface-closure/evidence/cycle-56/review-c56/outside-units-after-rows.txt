@@ -18,3 +18,4 @@ no assertion src/migration/v2_modular_migration_contract_wbtest.mbt 1928-2006 hu
 no assertion src/runtime/pg_transaction_protocol_test.mbt 519-680 hunks 3 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
 no assertion src/runtime/runtime_test.mbt 745-762 hunks 3 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
 19 units, with an assertion gone 0
+rows R4: 14 failures 0

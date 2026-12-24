@@ -19,4 +19,18 @@ for f in subprocess.run(['git','ls-tree','-r','--name-only',rev,'src'],capture_o
         what='gone' if t is None else 'Cap added' if 'kernel.Cap' in t and 'kernel.Cap' not in l else 'changed'
         c[what]+=1
         print('\t'.join([what,f.split('/')[-2],k,'notes' if k.split('::')[-1] in notes else '-',','.join(dict.fromkeys(i for i,s in rows if f'`{k}`' in s or f'`{k}`（' in s)) or '-']))
-print('#',dict(c),'interface lines that are not pub (fields, variants) are read in git diff')
+print('#',dict(c))
+print('# lines inside a public type that are gone or changed (fields, variants, methods of a trait)')
+def inside(r,f):
+    o='';out=[]
+    for l in subprocess.run(['git','show',f'{r}:{f}'],capture_output=True,text=True).stdout.split('\n'):
+        if l.startswith('pub'): o=name(l)
+        elif l.startswith('  ') and l.strip() and not l.strip().startswith('//'): out.append((o,l.strip()))
+    return out
+n=0
+for f in subprocess.run(['git','ls-tree','-r','--name-only',rev,'src'],capture_output=True,text=True).stdout.split():
+    if not f.endswith('pkg.generated.mbti') or '/internal/' in f: continue
+    new=set(inside(rev,f)); old=inside('e225a67',f)
+    for o,l in old:
+        if (o,l) not in new: n+=1; print('\t'.join(['inside',f.split('/')[-2],o,l]))
+print('#',n)

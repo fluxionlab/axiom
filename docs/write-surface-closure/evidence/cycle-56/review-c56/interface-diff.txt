@@ -119,4 +119,16 @@ Cap added	storage	ERStorage::update_with_relations	-	SW-041
 Cap added	storage	ERStorage::update_with_relations_in_tx	-	SW-042
 Cap added	storage	ERStorage::upsert_by_key	notes	SW-043
 Cap added	storage	ERStorage::upsert_by_key_in_tx	-	SW-044
-# {'changed': 10, 'gone': 43, 'Cap added': 68} interface lines that are not pub (fields, variants) are read in git diff
+# {'changed': 10, 'gone': 43, 'Cap added': 68}
+# lines inside a public type that are gone or changed (fields, variants, methods of a trait)
+inside	async_computations	AsyncComputeOutcome	SyncMutations(Array[@storage.RecordMutationEvent])
+inside	async_computations	AsyncReturnApplyResult	Mutations(Array[@storage.RecordMutationEvent])
+inside	runtime	BusinessTransactionBoundaryCode	NestedStorageTransaction
+inside	runtime	BusinessTransactionBoundaryCode	DispatchInNonBtTransaction
+inside	runtime	ComputationOutput	Mutations(Array[@storage.RecordMutationEvent])
+inside	runtime	Controller	storage : @storage.ERStorage
+inside	runtime	Scheduler	source_map : ComputationSourceMap
+inside	runtime	StorageTransactionScope	isolation : @driver.IsolationLevel
+inside	runtime	ComputationHandle	async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+inside	storage	ERStorage	table_map : EntityToTableMap
+# 10
