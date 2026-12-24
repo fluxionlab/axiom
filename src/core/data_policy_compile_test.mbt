@@ -310,6 +310,8 @@ fn dpc_view_answer(parent_key : String) -> String {
   } catch {
     @core.SchemaError::ConflictingDeclaration(kind~, name~, ..) =>
       "\{kind} \{name}"
+    @core.SchemaError::UnknownReference(owner_name~, ref_name~, ..) =>
+      "\{owner_name}: no \{ref_name}"
     _ => "another error"
   }
 }
@@ -317,10 +319,12 @@ fn dpc_view_answer(parent_key : String) -> String {
 ///|
 test "a view of a relation by a hierarchy names the parent of an end" {
   let answers = [
-    "target.parent", "role", "target.nope", "source.label", "source.nope", "target.pins",
+    "target.parent", "parent", "role", "target.nope", "source.label", "source.nope",
+    "target.pins",
   ].map(key => "\{key}: \{dpc_view_answer(key)}")
   assert_eq(answers, [
-    "target.parent: compiles", "role: FilteredRelation PinBelow", "target.nope: FilteredRelation PinBelow",
-    "source.label: compiles", "source.nope: FilteredRelation PinBelow", "target.pins: FilteredRelation PinBelow",
+    "target.parent: compiles", "parent: PinBelow: no Pin.parent", "role: FilteredRelation PinBelow",
+    "target.nope: FilteredRelation PinBelow", "source.label: compiles", "source.nope: FilteredRelation PinBelow",
+    "target.pins: FilteredRelation PinBelow",
   ])
 }

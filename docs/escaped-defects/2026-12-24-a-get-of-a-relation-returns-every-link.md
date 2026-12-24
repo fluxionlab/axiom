@@ -7,7 +7,7 @@ mechanism: admission-policy
 module: runtime, core, storage
 lanes: facade-e2e, compile, contract, pg
 status: closed
-fix-commit: 925d0022
+fix-commit: 925d00222c3b861f843fb129f64442c016b95456
 ```
 
 登记表里的编号是 OOS-85（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。修的时候查出实体的读也有三处不守策略（下面的 E1 至 E3），以及过滤关系的层级条件不生效，都在同一个提交里修。

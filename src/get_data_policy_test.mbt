@@ -364,7 +364,7 @@ async fn grp_answers(
     let options = @runtime.DispatchOptions::new(query=c.query)
     let ctx = () => @runtime.InteractionContext::new()
     let links : Map[String, String] = Map([])
-    if c.record != "Doc" {
+    if !["Doc", "Paper"].contains(c.record) {
       for row in ctrl.find_relations(c.record) {
         if row.id() is Some(id) {
           links[id] = grp_link(row)
@@ -673,6 +673,12 @@ fn grp_refused_cases() -> Array[GrpCase] {
       ),
       "invalid query",
     ),
+    grp_case(
+      "Distance",
+      "Share",
+      query=Some(@runtime.GetQueryOptions::new(include_distance_as=Some("far"))),
+      "invalid query",
+    ),
     matches("SecretColumn", StartsWith("code", "s"), secret),
     matches("SecretOfAnEnd", Eq("source.token", grp_text("t2")), secret),
     matches(
@@ -802,6 +808,19 @@ fn grp_entity_cases() -> Array[GrpCase] {
         ],
         child_indices=[0],
       ),
+    ),
+    // `holder` is a secret of the input `Note`
+    grp_case(
+      "MergedSecret",
+      "Paper",
+      query=grp_asks(match_exp=Some(StartsWith("holder", "hid"))),
+      secret,
+    ),
+    grp_case(
+      "MergedSecretOrder",
+      "Paper",
+      query=grp_asks(order_by=[@storage.OrderBy::asc("holder")]),
+      secret,
     ),
     grp_case(
       "OtherInput",
