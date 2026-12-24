@@ -300,7 +300,7 @@ async fn tpo_jobs(
                   current="empty",
                   next="filled",
                   trigger_record="Line",
-                  target_id_path="job.id",
+                  target_id_path="record.job",
                 ),
               ],
             ),
@@ -340,7 +340,7 @@ async fn tpo_jobs(
       assert_true(outcome is Applied(..), msg=@debug.to_string(outcome))
     }
   }
-  calls.sort()
+  calls.sort_by((a, b) => a.lexical_compare(b))
   let jobs = rt
     .find_records("Job")
     .map(job => {
@@ -352,7 +352,7 @@ async fn tpo_jobs(
       })
       told.join(" ")
     })
-  jobs.sort()
+  jobs.sort_by((a, b) => a.lexical_compare(b))
   "\{calls.join(", ")} | \{jobs.join(", ")}"
 }
 
