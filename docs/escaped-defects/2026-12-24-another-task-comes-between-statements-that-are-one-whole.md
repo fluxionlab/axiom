@@ -56,7 +56,7 @@ fix-commit: a8780715
   | `set_global_value`：先核对、再写 | 安全：写的那一条自己带着「不比现在的旧」的条件 |
   | 发件箱、计时器、异步任务 | 安全：各是一条语句或一个事务，按租约核对 |
   | `VACUUM` | 没有用到 |
-  | 计时器已经触发并提交，提交后的通知等满被放弃，报告写成 `FailedRetry` | 不在本条：库里已记为触发，错的只是报告，登记为 OOS-78 |
+  | 计时器已经触发并提交，提交后的通知等满被放弃，报告写成 `FailedRetry` | 不在本条：库里已记为触发，错的只是报告，登记为 OOS-90 |
 - red-first 证明（修复后；命令与结果）：`R/proofs.txt`，`escape-proof.sh` 对 `9a0c4fe1`，native 与 js 都是 `red [test-failure]`：`migration_beside_other_tasks_wbtest.mbt` 的 5 个测试都失败，原有的 147 个都通过。对 `66db4bbd` 再跑一次，后来加的 3 个（两个模型的表、释放锁时被取消、租约留到到期）在 native 与 js 上都失败，其余都通过。跑的时候把 `foreign_keys_off_wbtest.mbt` 移开：它与 `held_connection_test.mbt` 测的是新加的函数，修复前编译不过，不算红。
 - 最小 schema 复现（下游报告时必填）：不适用（检查发现）。
 - 依赖缺陷（仅 C2）：不适用。
