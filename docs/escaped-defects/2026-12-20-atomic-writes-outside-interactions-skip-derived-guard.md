@@ -85,7 +85,7 @@ fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2
   |---|---|---|
   | `Controller::atomic_increment`、`Controller::atomic_compare_and_set` | 已删除（检索为 0） | covered（本条，删除） |
   | `BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set` | 已删除（检索为 0） | covered（本条，删除） |
-  | `ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` | 保留（交互之内的写面） | debt → 评审账本 OOS-08（`docs/write-surface-closure/write-surface-closure-review.md` 第 21 行）；同样绕过守卫，已复现，台账 `2026-12-20-action-context-atomic-writes-skip-derived-guard.md`（`open`，修复归写入模型内核改造第 2 项） |
+  | `ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` | 保留（交互之内的写面） | covered（2026-12-24 修复）→ 台账 `2026-12-20-action-context-atomic-writes-skip-derived-guard.md`（`closed`）；登记时为 debt，跟踪在评审账本 OOS-08 |
   | `ComputationContext::atomic_increment_internal_state`、`ComputationContext::atomic_compare_and_set_internal_state` | 保留 | debt → 该任务 M-02 的人口归类（设计 D-04）。计算上下文写自己的内部状态键，不是交互之外的应用入口，同类与否由归类定 |
   | `ComputationContext::atomic_delta_owned` | 保留 | debt → 该任务 M-02 的人口归类（设计 D-04、D-11）。写属主声明的目标 |
   | `ERStorage::atomic_*`（`storage` 包 10 个） | 保留 | debt → 该任务 M-03（设计 D-03，存储写方法加闸） |

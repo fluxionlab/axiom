@@ -417,6 +417,19 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **取消派发**（例如 `@async.with_timeout`）会回滚这次派发。PostgreSQL 的 native 上，若正等着语句的回答，会失去连接，整个事务不能提交。js 上这种等待不能取消，派发可能照常完成并返回结果。
 - `ActionWriteContext::schedule_erase_subject` 现在 `raise RuntimeError`：动作结束之后再登记会报错，以前可能悄悄丢掉。
 
+### 3.1 动作里的原子写
+
+`ActionWriteContext::atomic_increment` 与 `atomic_compare_and_set` 现在与 `update_fact` 是同一种写，方法的签名不变。
+
+- **声明拥有的目标被拒绝。** 列归计算、状态机、外部过程或定时触发器写的，全局键是某个计算的目标或以 `__axiom_` 开头的，报 `DerivedFieldWriteForbidden`，规则与 `update_fact` 相同。以前会写进去，把计算出的值改错。外部过程共同拥有的列，在 `Protected` 交互里也不能用原子写，改用条件里写明围栏或版本的 `update_fact`；用比较设置写版本列本身，可以。
+- **合并实体的行，用输入实体的名字写。** `In1`、`In2` 合并成 `Both` 时，`AtomicTarget::RecordField` 的 `entity` 写 `In1`。以前只认 `Both`，现在 `Both` 被拒绝，与 `update_fact` 相同。行其实属于别的输入时，增量报 `RecordNotFound`，比较设置返回 `false`。
+- **每次改了值的原子写，各有一条变更事件**，读取那一列或那个全局键的计算随之更新，派发结果的 `mutations` 里也有。比较设置返回 `false` 的没有。以前没有事件，只在后面又用 `update_fact` 改同一行时，并进那一条事件里。为了补上这次更新而多写的一次 `update_fact`，可以去掉。
+
+因为不再合并，「先原子写、再用 `update_fact` 改同一行」的动作有两处变化：
+
+- **发件箱按每次写各发一条**，以前合成一条。消费方要能接受多出的消息；中间那条带的是只改了一半的行。带 `match_exp` 的，按每一条各自的行判断。
+- **要求两列在同一次变更里都变的条件，不再命中**，例如状态机的 `trigger_match` 同时比较两列的 `old_record` 与 `record`。要它命中，把两处改动放进同一次 `update_fact`：先用 `find_one` 加锁读出这一行，算好新值，一次写入。`trigger_keys` 是列出的列有一个变就算，不受影响，但两次写都改到所列的列时会触发两次。
+
 ## 4. 接住写失败的代码
 
 - **一次写要么整个生效，要么一行不留。** 动作或计算接住一次失败的写之后继续，这次写不留下行，也不引起下游计算，派发可以提交，PostgreSQL 上也一样。以前 SQLite 上会留下写了一半的行，而派生值不更新。
@@ -537,7 +550,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 ## 10. 新增、可以不管的
 
 - 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
-- 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。
+- 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
 
@@ -561,7 +574,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 其它限度：
 
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
-- `ActionWriteContext::atomic_increment` 与 `atomic_compare_and_set` 能改写由声明拥有的列与全局键，而且不引起下游计算。只用在没有声明管、也没有计算依赖的列上，否则用 `update_fact`（OOS-08、OOS-10）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。

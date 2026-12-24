@@ -4,13 +4,15 @@
 issue: #23
 tier: full
 mechanism: incremental-derivation
-module: runtime
-lanes: facade-e2e, pg
-status: open
-fix-commit: none
+module: runtime, storage
+lanes: facade-e2e, contract, pg, concurrency
+status: closed
+fix-commit: 53b703d510de3e4bfe8aec66dc7f43037e7ca046
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-2「原子写不发变更事件」中持有者为 `ActionWriteContext` 的 8 格：{`ActionWriteContext`} × {`atomic_increment`、`atomic_compare_and_set`} × {`AtomicTarget::RecordField` 指向一个没有声明拥有者、被下游计算读取的事实列；`AtomicTarget::GlobalKey` 指向一个没有声明拥有者、被下游计算读取的全局键} × {SQLite、PostgreSQL}。8 格都在基线上复现。
+
+**已修复（2026-12-24）**，见文末「修复」。下面「处置」与「逐格结论」是修复之前写的，保留当时的原文。
 
 持有者为 `Controller` 与 `BusinessTransactionScope` 的格子见 `2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`：那些写面由该任务删除，本条的写面不删除，所以分开登记。
 
@@ -99,8 +101,60 @@ schema、预期的定义与正对照同 `2026-12-20-atomic-writes-outside-intera
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的维度是「原子写之后同一事务内没有对该行的 `Update`」与「被原子写的列或全局键有下游读者」同时成立。
 - 要补的覆盖（层、推导方法、目标文件）：修复时，把本条探针作为回归测试放入根包（facade-e2e、pg），覆盖两种操作 × 两种目标 × 两种方言（全局键探针的处理见上文「处置」）。修复归写入模型内核改造第 2 项。
-- 类别普查（修复后；A / B）：待修复时做。需核对 `ActionWriteContext` 全部写方法、两种目标是否都把变更送入传播。
+- 类别普查与 red-first 证明（修复后）：见「修复」。
 
 ## 全局键格子的裁定经过
 
 本步第一次交付时这 4 格停在「期望未定义」，工作者提问；运行期复评 c2（评审账本，2026-12-21）裁定「继续」，改写了正对照的口径。经过与依据同另一条的同名一节。
+
+## 修复
+
+**规则。** 每次改了值的原子写，各有自己的变更事件，与 `update_fact` 对同一变更产生的事件相同，由同一套代码产生：
+
+| 写法 | 由谁写入并产生事件 | 改动前的值 |
+|---|---|---|
+| 增量 × 记录字段 | `ERStorage::atomic_delta_in_tx`（计算的增量写入本来就用它；加法由数据库做） | 先 `FOR UPDATE` 锁住行再读 |
+| 比较设置 × 记录字段 | 锁住行、由数据库比较，成立才走 `ERStorage::update_in_tx` | 同上 |
+| 增量、比较设置 × 全局键 | `global_change_event`，与计算写全局值（`change_global_value_in_tx`）共用 | 锁住键的行再读；键不存在时先建行，由建成的那一方产生 `Create` |
+
+- 比较设置返回 `false` 时没有写，也没有事件；值没有变的全局键写入没有事件，与计算写全局值相同；值没有变的记录字段写入与 `update_fact` 同样处理。
+- 事件的 `old_record` 带多少列，按编译计划决定：没有声明需要旧值时不读，`old_record` 为空。这一点与 `update_fact` 相同。唯一的差别：计划只要部分旧列时，`update_fact` 与比较设置只带那几列，增量带整行；带的值都准确。
+- 走同一条路之后，视图的进出、外键列对应的关系事件、检查约束也都与 `update_fact` 相同（评审账本 N-25 记的「比较设置写外键列绕过关系检查」随之消失）。
+- 失败的写随它的保存点撤回，不留事件；整个动作失败时照旧全部回滚。
+- 计算自己的内部状态（`ComputationContext::atomic_*_internal_state`）照旧不产生事件：没有声明能读它。
+
+**删去的合并机制。** `src/runtime/atomic_baseline.mbt`（`5cb5481d`，2026-12-16）把原子写并进同一行下一条 `update_fact` 的事件。它要保住的是「先原子抢占版本或计数、再 `update_fact` 改别的列时，发件箱能收到、定时触发器能重排、旧值准确」。这几件事现在由原子写自己的事件做到，后面没有 `update_fact` 时也成立。固定了合并行为的三个测试改了预期：
+
+| 测试 | 原来的预期 | 现在的预期 | 理由 |
+|---|---|---|---|
+| `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt`，增量两次再 `update_fact` 两次 | 2 条 `Update`；第一条的旧值是动作之前的，`changed_keys` 含 `balance`、`fence`、`note` 三列；发件箱 2 条 | 4 条，`changed_keys` 依次为 `[balance]`、`[fence]`、`[note]`、`[note]`，每条的前后值逐列核对；发件箱 4 条，同样逐条核对 | 每次写一条 |
+| 同一文件，比较设置成功再 `update_fact` | 1 条，`fence` 由 2 变 5 与 `note` 并在一起 | 2 条：`[fence]` 由 2 变 5；`[note]`，旧值里 `fence` 已是 5 | 同上 |
+| 同一文件，比较设置不成立再 `update_fact`；两个实体上触发器的重排 | 1 条，不含 `fence`；触发器的围栏变为 2、2、5 | 不变 | |
+| `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt` | 发件箱 2 条，第一条的旧值是动作之前的 | 4 条，逐条核对前后值。触发器的断言不变，另加一格：只有原子写、后面没有 `update_fact`，已触发的触发器也重排 | 同上；新加的一格在旧代码上做不到 |
+| `src/write_takes_effect_whole_test.mbt` 的 `a write of an action: an atomic write has an event if it took effect, and only then`（改名） | `[[uses]]`；`[[hits, uses]]` | `[[uses], [uses]]`；`[[hits], [uses]]`。比较设置多了一条读行的语句，注入失败的位置由第 2 条改为第 3 条，仍是那条 `UPDATE`（往后移一条就不再失败，已试） | 同上 |
+
+**隔离级：不用改。** 原子写只能由动作处理器发出。登记了处理器的非 `Get` 交互，隔离级取它自己的计划与全部计算绑定里最严的一级（`Controller::dispatch_static_isolation`）；业务事务里的派发用同一个推断来核对。处理器能写任何事实，所以推断本来就不看它写哪一列，原子写引起的计算已经算在内。测试：某个计算要求 `Serializable` 时，只做原子写的动作在 `Serializable` 上开始，一次就成功。
+
+**测试**：`src/action_atomic_write_events_test.mbt`，8 个，除并发一项只用 PostgreSQL 外都跑两种库。
+
+- 与 `update_fact` 逐条比较全部事件，连同视图、关系、计算产生的：整数、进入视图、值不变、小数、由空变有、外键列、机密列；
+- 全局键：由无到有、改变、不变、缺省值、下游计算；
+- 比较设置不成立：四种目标都没有事件；
+- 同一动作里原子写与 `update_fact`、删除、新建先后作用于同一行的多种次序：事件首尾相接，汇总不漏不重；
+- 失败与回滚；机密值；隔离级；
+- 并发：同时进行的派发各做一种写，`ReadCommitted` 与 `Serializable` 各一遍。每条事件的改动前必须等于另一条的改动后，连成一条链。判别：分别去掉增量读行的锁、全局键读行的锁、比较与更新读行的锁，这个测试都失败；只去掉比较的锁，`src/storage/atomic_test.mbt` 失败。
+
+**red-first 证明**
+
+- `bash scripts/escape-proof.sh --target native|js src 79a9b9ce "*atomic write*"` → 两个目标都是 `Total tests: 14, passed: 1, failed: 13`，`ESCAPE-PROOF: red [test-failure]`；在 `53b703d5` 上 → `Total tests: 14, passed: 14, failed: 0`，`ESCAPE-PROOF: green`。只修了归属时（`babd6449`）→ `Total tests: 14, passed: 5, failed: 9`，`red [test-failure]`。
+- `bash scripts/escape-proof.sh --target native|js src/async_computations 79a9b9ce "*tomic*"` → `Total tests: 5, passed: 3, failed: 2`，`red [test-failure]`；在 `53b703d5` 上 → `Total tests: 5, passed: 5, failed: 0`，`green`。
+
+**类别普查。** 登记处同 `2026-12-20-action-context-atomic-writes-skip-derived-guard.md`：`ActionWriteContext` 的全部写方法。
+
+| 写方法 | 事件 | 状态 |
+|---|---|---|
+| `create_fact`、`create_facts_batch`、`update_fact`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation` | 存储层写入时放进这次写的事件数组，写成了才记下 | covered（既有测试） |
+| `atomic_increment`、`atomic_compare_and_set` × 记录字段、全局键 | 同上 | covered（本条） |
+| `schedule_erase_subject` | 擦除自己产生事件 | covered（既有测试） |
+
+存储层的 `atomic_increment_in_tx` 与 `atomic_compare_and_set_in_tx` 现在必须交给它们一个事件数组，漏掉就编译不过。不产生事件的只剩 `atomic_*_global_in_tx`，只用于计算的内部状态。没有 `debt`。
