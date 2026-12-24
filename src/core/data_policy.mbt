@@ -313,14 +313,13 @@ fn RecordPaths::new(
       relation.target,
       relation.target,
     )
-    hops.get_or_init(target_root, () => Map([]))[relation.target_property] = (
-      relation.source,
-      relation.cardinality is (ManyToOne | ManyToMany),
-    )
-    hops.get_or_init(source_root, () => Map([]))[relation.source_property] = (
-      relation.target,
-      relation.cardinality is (OneToMany | ManyToMany),
-    )
+    for end in relation.ends(entity_roots) {
+      let root = entity_roots.get_or_default(end.entity, end.entity)
+      hops.get_or_init(root, () => Map([]))[end.property] = (
+        end.leads_to,
+        end.is_to_many,
+      )
+    }
     if relation_roots[name] == name && paths.is_foreign_key(name) {
       let (host, property) = if relation.cardinality is OneToMany {
         (target_root, relation.target_property)
