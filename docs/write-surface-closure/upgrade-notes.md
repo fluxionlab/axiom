@@ -532,7 +532,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **计算写不进去的键列**：`KeyedProjection` 的键列、`auto_create_host` 的宿主键列归别的声明所有时，报错。以前编译通过，每次写都失败。
 - **重名**：同名的两个 `ScopedSequence`（旧版本上它们共用一个计数器。改了名的那个，要在第 1.3 节之后把 `internal_state_key(旧名, SequenceCounter(scope_json~))` 的每一行按新名字的键复制一份，否则从起始值重新起号，会与发过的号重复）；两条计算声明换算之后 id 相同，例如一条显式写 `X.name`，另一条在 `X.name` 上而没有写 id；`Properties` 里重复的列。
 - 名字以 `__axiom_` 开头的字典。
-- **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
+- **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 
 删连接与级联删除不再动合并实体里别的输入的行。
@@ -570,9 +570,16 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 计算接管合并实体的一个输入时，待批准的行只列这个输入的，比以前短；以前的批准要重做。
 - 换了计算 id 或换了计算的列，前一个计算没有应用的异步任务会作废。
 - 重算交回的值与行上的全都相同时，不再有更新事件。
-- 由数据产出行的 `Transform`，重算时所有来源的行一起对齐：回调给了 id 的行，留下的就是那个 id 的行，不管它原来属于哪个来源；两个来源对调产出的行或边不再报错，也不再少一行。以前已经少了行的，给它一个新的 `version` 再迁移一次就会补上。
-- SQLite 上要改列的类型或检查约束时，表会重建。schema 之外的列、约束、触发器与表选项现在都留着，以前会丢。有两种带不过去，迁移在动手之前报 `DialectCapability`（`rebuild-table`），一次列出全部是哪些列、约束、索引、触发器或视图，要先去掉它们，迁移之后再加：用到了存储数值要换算的列（换成 `Decimal` 或改了小数位数）的表达式、索引条件、触发器或视图；在声明过的列上另加的默认值、检查、唯一或排序规则。
-- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
+- 由数据产出行的 `Transform`，重算时所有来源的行一起对齐：回调给的 id 在原有的行里有，就留下那一行，不管它原来属于哪个来源；两个来源对调产出的行或边，不再少一行。以前已经少了行的，给它一个新的 `version` 再迁移一次就会补上。三点要知道：
+  - 目标有唯一约束，而换过来的值在中途会与还没有改的行相同时，仍报唯一冲突，迁移做不成。可以分两次迁移，第一次先换成谁都没有的值（这个办法没有试过）。
+  - 回调没有给 id，或给的 id 原来没有，而这个来源在同一位置原来有一行时，就地改那一行，**沿用旧 id**，不换成回调给的。所以行的 id 可能与回调给的不同，与在空库上产出的也不同；只看 id 认内容的代码要核对。
+  - 目标声明了 `identity`（自然键）的，只有自然键相同的行才留下；自然键变了，是删一行、建一行，删除列进待批准的删除。
+- SQLite 上要改列的类型、可空性或检查约束时，表会重建。新表用库里原来的 `CREATE TABLE` 原文，只换要改的列的类型与 `NOT NULL`，以及框架写的检查约束；列的次序、主键、手工加的列与约束、注释都不动，每行的 `rowid` 也不变，索引与触发器照原样再建。以前 schema 之外的都会丢。带不过去的，迁移在动手之前报 `DialectCapability`（`rebuild-table`），一次列出每张表的全部原因，库不变；先去掉它们，迁移之后再加：
+  - 用到要换算的列（换成 `Float`、`Decimal`，或改了小数位数）的：别的列与约束，手工建的索引，触发器与视图，别的表指向它的外键，虚拟表。`SELECT *`、`NATURAL JOIN`、不列出列名的 `INSERT` 都算用到。
+  - 要改的列上，除了类型、`NOT NULL` 与 `REFERENCES 表(列)`，还手工写了别的，例如 `DEFAULT`、`CHECK`、`COLLATE`。
+  - 表里有 `AUTOINCREMENT`；定义里用表自己的名字限定列（`"Item".q`）；三个行号名字（`rowid`、`_rowid_`、`oid`）都被列占了；定义不是普通的 `CREATE TABLE`。这几种不管改的是哪一列都拒绝。
+- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、约束、外键、索引），而且没有行，才接着用，否则拒绝，先把它删掉。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
+- 旧版本没有做完的迁移，用旧版本做完再升级。新版本认不出它建的表，会拒绝。
 - SQLite 重建表用的影子表 `__axiom_shadow_<表>`，库里已经有的，迁移拒绝；以前把它删掉。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
@@ -590,7 +597,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
-- 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
+- 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
+- `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
 
 ## 11. 前提与已知限度
 
@@ -627,9 +635,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
-- 两个声明得出同一个物理表名或索引名时，不一定报错，例如只差大小写的两个实体，或超过 63 字节的长名（OOS-24）。
+- 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
-- SQLite 上，迁移要改一列的类型、可空性，或改表的 `CheckConstraint` 时，会重建整张表，新表只有 schema 里声明的列。**手工加在这张表上的列连同数据一起消失**，差异里不列，也不要求批准。PostgreSQL 上这些列还在。迁移之前核对有没有声明之外的列，要留的先声明进 schema，或搬到别的表（OOS-62）。
+- SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
+- 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。

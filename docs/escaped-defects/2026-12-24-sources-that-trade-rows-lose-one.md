@@ -35,8 +35,10 @@ fix-commit: e85ab656
   | `Transform`（事件） | 不重算 |
   | `KeyedProjection`、目标是实体或关系的 `Custom` | 迁移重算不了，报 `UnrebuildableComputation` |
 
-  **没有修的一条路径**：运行时一个事件只重算一个来源，仍只看它自己的记录。两行都已删掉，再先后更新两个来源、各自改出对方的 id，后一个仍会认错，两行剩一行（SQLite 与 PostgreSQL、native，探针，没有留在仓库里）。要补上，得为回调给了 id 的行另记一笔「现在属于哪个来源」，即新增一种内部状态，另立一项。
+  **没有修的一条路径**：运行时一个事件只重算一个来源，仍只看它自己的记录。两行都已删掉，再先后更新两个来源、各自改出对方的 id，后一个仍会认错，两行剩一行（SQLite 与 PostgreSQL、native，探针，没有留在仓库里）。要补上，得为回调给了 id 的行另记一笔「现在属于哪个来源」，即新增一种内部状态，登记为 OOS-82。同一处还有：运行时一个来源改了自然键，仍报 `cannot mutate immutable identity property`，因为那一行可能也属于别的来源。
+- 目标声明了 `identity` 的，另有一处：一起对齐的第一版按「来源原有的行」就地改，自然键不同也改，报 `cannot mutate immutable identity property`，修复前能成的迁移做不成了。现在全量重算时只有自然键相同的行才留下，其余的删一行、建一行（`c6fa5f8a`）。测试是同一文件的 `a row with another natural key is another row, and one with the same stays`：六种换法（一个来源换键、两个来源共有一行而其中一个或两个离开、对调、一个来源多行）× 两库 × 一次事务与分批。
+- 仍会报错的一种：目标有唯一约束，对调的值在中途与还没有改的行相同，报唯一冲突，迁移失败，不报成功。已写进升级说明。
 - 持久化的旧数据：已经少了一行的，给计算一个新的 `version` 再迁移一次：行归回调给它 id 的来源，另一个来源的重新建（同一文件第三条测试）。
-- red-first 证明（在提交 `4d6d85e1` 的工作区里跑，以后的测试用到新的接口，在修复前编译不过）：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*rows are gone*'` 与 `'*rows deleted as the schema*'` → `ESCAPE-PROOF: red [test-failure]`；对 `e85ab656` → `green`。
+- red-first 证明（在提交 `4d6d85e1` 的工作区里跑，以后的测试用到新的接口，在修复前编译不过）：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*rows are gone*'` 与 `'*rows deleted as the schema*'` → `ESCAPE-PROOF: red [test-failure]`；对 `e85ab656` → `green`。自然键的一处，在提交 `c6fa5f8a` 的工作区里对 `285d803d` 跑 `'a row with another natural key*'` → `red [test-failure]`，native 与 js。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。
