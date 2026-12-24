@@ -1011,7 +1011,8 @@ async fn run_batched_short_tx_phase2(
             )
         }
         match target {
-          @runtime.ComputationTarget::Property(entity~, property~) => {
+          @runtime.ComputationTarget::Property(entity~, ..)
+          | @runtime.ComputationTarget::Properties(record=entity, ..) => {
             let is_rel = controller
               .storage(@kernel.Cap::mint())
               .table_map(@kernel.Cap::mint())
@@ -1046,12 +1047,11 @@ async fn run_batched_short_tx_phase2(
                   )
                   let batch_events : Array[@storage.RecordMutationEvent] = []
                   for rec in rows {
-                    apply_async_property_row_in_tx(
+                    apply_async_row_in_tx(
                       controller,
                       tx,
                       item.data_context,
                       owner,
-                      property,
                       rec,
                       is_prop_takeover,
                       handler_fn,
@@ -1161,9 +1161,12 @@ async fn run_batched_short_tx_phase2(
                         )
                       None => ()
                     }
-                  _ => {
-                    let _ = handler_fn(hctx)
-                  }
+                  _ =>
+                    refuse_value_for_whole_record(
+                      "AsyncCompletionHandler",
+                      item.data_context,
+                      handler_fn(hctx),
+                    )
                 }
                 let next_cp : MigrationBatchCheckpoint = {
                   stage: "recompute",
@@ -1373,9 +1376,10 @@ async fn run_batched_short_tx_phase2(
                   )
                   let batch_events : Array[@storage.RecordMutationEvent] = []
                   for rec in rows {
-                    apply_event_rebuild_properties_row_in_tx(
+                    apply_handler_properties_row_in_tx(
                       controller,
                       tx,
+                      "EventRebuildHandler",
                       item.data_context,
                       owner,
                       record,
@@ -1529,7 +1533,11 @@ async fn run_batched_short_tx_phase2(
                   record=None,
                   persisted_state=pstate,
                 )
-                let _ = handler_fn(hctx)
+                refuse_value_for_whole_record(
+                  "EventRebuildHandler",
+                  item.data_context,
+                  handler_fn(hctx),
+                )
                 let next_cp : MigrationBatchCheckpoint = {
                   stage: "recompute",
                   item_index: item_idx + 1,

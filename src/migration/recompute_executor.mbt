@@ -3087,17 +3087,49 @@ fn prepare_recompute_plan_metadata(
 }
 
 ///|
-async fn apply_async_property_row_in_tx(
+/// Asks the handler of the asynchronous computation `owner` for the value of one
+/// row, or for the values of its columns, and writes them.
+async fn apply_async_row_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   data_context : String,
   owner : @runtime.ComputationOwner,
-  property : String,
   rec : @storage.Record,
   is_prop_takeover : Bool,
   handler_fn : async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError,
   item_events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
+  let property = match owner.target {
+    Property(property~, ..) => property
+    Properties(record~, properties~) => {
+      apply_handler_properties_row_in_tx(
+        controller,
+        tx,
+        "AsyncCompletionHandler",
+        data_context,
+        owner,
+        record,
+        properties,
+        match
+          resolve_host_table_and_columns(
+            controller.storage(@kernel.Cap::mint()),
+            record,
+          ) {
+          Some((_, columns)) => columns
+          None => Map([])
+        },
+        rec,
+        is_prop_takeover,
+        None,
+        Map([]),
+        [],
+        handler_fn,
+        item_events,
+      )
+      return
+    }
+    Entity(_) | Relation(_) | Global(_) => return
+  }
   let rid = rec.id().unwrap_or("")
   if rid.length() == 0 {
     return
@@ -3257,9 +3289,12 @@ async fn apply_event_rebuild_property_row_in_tx(
 }
 
 ///|
-async fn apply_event_rebuild_properties_row_in_tx(
+/// Asks a handler for the values of a row's columns, a JSON object of them or the
+/// value of the only one, and writes them.
+async fn apply_handler_properties_row_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  handler_kind : String,
   data_context : String,
   owner : @runtime.ComputationOwner,
   record : String,
@@ -3298,7 +3333,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
       let parsed = @text.parse_json(raw) catch {
         _ =>
           raise MigrationError::InvalidApprovedDiff(
-            message="EventRebuildHandler for '" +
+            message=handler_kind +
+              " for '" +
               data_context +
               "' returned malformed JSON patch object: " +
               raw,
@@ -3311,7 +3347,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
           if bad_keys.length() > 0 {
             bad_keys.sort()
             raise MigrationError::InvalidApprovedDiff(
-              message="EventRebuildHandler for '" +
+              message=handler_kind +
+                " for '" +
                 data_context +
                 "' returned unowned property key(s) [" +
                 bad_keys.join(", ") +
@@ -3347,7 +3384,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
         }
         _ =>
           raise MigrationError::InvalidApprovedDiff(
-            message="EventRebuildHandler for '" +
+            message=handler_kind +
+              " for '" +
               data_context +
               "' must return a JSON object for Properties target",
           )
@@ -3370,7 +3408,8 @@ async fn apply_event_rebuild_properties_row_in_tx(
             patch.set(properties[0], val)
           } else {
             raise MigrationError::InvalidApprovedDiff(
-              message="EventRebuildHandler for multi-column Properties target '" +
+              message=handler_kind +
+                " for multi-column Properties target '" +
                 data_context +
                 "' must return a JSON object patch",
             )
@@ -3407,6 +3446,22 @@ async fn apply_event_rebuild_properties_row_in_tx(
       rid,
       patch,
       item_events,
+    )
+  }
+}
+
+///|
+/// A handler that is asked once for a whole record answers for rows it has
+/// written itself. There is no row to put a value in, so one is refused rather
+/// than thrown away.
+fn refuse_value_for_whole_record(
+  handler_kind : String,
+  data_context : String,
+  value : @driver.SqlValue?,
+) -> Unit raise MigrationError {
+  if value is Some(_) {
+    raise MigrationError::InvalidApprovedDiff(
+      message="\{handler_kind} for '\{data_context}' returned a value, but the target is a whole record and has no place for one. Write the rows in the handler and return None",
     )
   }
 }
@@ -3704,7 +3759,8 @@ async fn run_migration_recomputations_in_tx(
           )
       }
       match target {
-        @runtime.ComputationTarget::Property(entity~, property~) => {
+        @runtime.ComputationTarget::Property(entity~, ..)
+        | @runtime.ComputationTarget::Properties(record=entity, ..) => {
           let is_rel = controller
             .storage(@kernel.Cap::mint())
             .table_map(@kernel.Cap::mint())
@@ -3723,12 +3779,11 @@ async fn run_migration_recomputations_in_tx(
               break
             }
             for rec in rows {
-              apply_async_property_row_in_tx(
+              apply_async_row_in_tx(
                 controller,
                 tx,
                 item.data_context,
                 owner,
-                property,
                 rec,
                 is_prop_takeover,
                 handler_fn,
@@ -3764,15 +3819,18 @@ async fn run_migration_recomputations_in_tx(
             None => ()
           }
         }
-        @runtime.ComputationTarget::Properties(..)
-        | @runtime.ComputationTarget::Entity(_)
+        @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let hctx = MigrationHandlerContext::new(
             controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
           )
-          let _ = handler_fn(hctx)
+          refuse_value_for_whole_record(
+            "AsyncCompletionHandler",
+            item.data_context,
+            handler_fn(hctx),
+          )
         }
       }
       finalize_item_events(comp_manifest, item, item_events)
@@ -3916,9 +3974,10 @@ async fn run_migration_recomputations_in_tx(
               break
             }
             for rec in rows {
-              apply_event_rebuild_properties_row_in_tx(
+              apply_handler_properties_row_in_tx(
                 controller,
                 tx,
+                "EventRebuildHandler",
                 item.data_context,
                 owner,
                 record,
@@ -4006,7 +4065,11 @@ async fn run_migration_recomputations_in_tx(
             record=None,
             persisted_state=pstate,
           )
-          let _ = handler_fn(hctx)
+          refuse_value_for_whole_record(
+            "EventRebuildHandler",
+            item.data_context,
+            handler_fn(hctx),
+          )
         }
       }
       finalize_item_events(comp_manifest, item, item_events)
