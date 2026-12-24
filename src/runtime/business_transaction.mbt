@@ -1096,6 +1096,10 @@ pub async fn[T] Controller::run_in_business_transaction(
   options : BusinessTransactionOptions,
   f : async (BusinessTransactionScope) -> T,
 ) -> BusinessTransactionResult[T] raise RuntimeError {
+  let options = {
+    ..options,
+    retry_backoff_ms: options.retry_backoff_ms.copy(),
+  }
   let caps = self.driver.capabilities()
   if !caps.supports_transactions {
     raise RuntimeError::BusinessTransactionBoundary(
@@ -1132,7 +1136,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       isolation: options.isolation,
       on_dispatch_error: options.on_dispatch_error,
       max_retries: options.max_retries,
-      retry_backoff_ms: options.retry_backoff_ms.copy(),
+      retry_backoff_ms: options.retry_backoff_ms,
       deferred: [],
       deferred_telemetry: [],
       audit_entries: [],
