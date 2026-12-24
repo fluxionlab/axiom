@@ -96,7 +96,7 @@ ROWS.update({
 
 _PINNED = ('每个 handle 的 id 与目标在解析时钉住（`src/runtime/protocol.mbt:1789`、`:2039`、`:2055`），`of_handle` 读钉住的两个值并复制目标（`src/runtime/write_authorization.mbt:39`），'
            '上下文再存一份副本（`src/runtime/protocol.mbt:{}`），handle 自报的目标与绑定声明的不符即拒绝，唯一的例外是状态机可以报它的 spec 自己声明所有的列（`src/runtime/protocol.mbt:1772`–`:1788`、`:1810`），所以属主的目标不出声明；不经声明而直接登记 handle 的两个入口带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:302`、`:441`）。')
-_PASSES = '这个上下文放行的写就是 P1 输出里各 GUARDED 声明的写，写集由属主的绑定决定，按 P-1 口径 (a) 成立；P2 对各种请求都有拒绝与接受的探针。不带前提。'
+_PASSES = '这个上下文放行的写是 P1 输出里 GUARDED 声明的写，写集由属主的绑定决定，按 P-1 口径 (a) 成立；P2 对各种请求都有拒绝与接受的探针。不带前提。'
 
 
 def _migration(where, call, owner, picked, private):

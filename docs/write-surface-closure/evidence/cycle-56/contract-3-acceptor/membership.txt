@@ -1,0 +1,44 @@
+2b96e69 926e60e files 14 of the changed ones 2
+3a14500 8b7dec2 files 30 of the changed ones 13
+4176e0c 21c9d46 files 18 of the changed ones 14
+777da16 6d24f13 files 7 of the changed ones 7
+808fc15 7b20b6c files 79 of the changed ones 79
+85b5b54 7186421 files 24 of the changed ones 22
+902f660 f1e0dd4 files 11 of the changed ones 11
+9174d67 cc6e9c7 files 9 of the changed ones 2
+a54b1dd 254b1e4 files 59 of the changed ones 59
+b3fda4d 8e161af files 20 of the changed ones 14
+d2fef42 652d219 files 106 of the changed ones 105
+d8989bb a23bfa2 files 4 of the changed ones 2
+changed 146 in a command's list 143 named 116 neither ['src/storage/v21_decode_fallback_wbtest.mbt']
+not named by path 30
+   src/computations/v2_sql_spy_test.mbt ['808fc15..7b20b6c']
+   src/driver/driver_test.mbt ['808fc15..7b20b6c']
+   src/driver/pg_driver_test.mbt ['808fc15..7b20b6c']
+   src/driver/v2_driver_contracts_test.mbt ['808fc15..7b20b6c']
+   src/event_folded_async_retention_test.mbt ['b3fda4d..8e161af']
+   src/event_folded_retention_test.mbt ['b3fda4d..8e161af']
+   src/runtime/row_insert_clock_default_wbtest.mbt ['808fc15..7b20b6c']
+   src/runtime/row_insert_wbtest.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/runtime/v212_record_guard_runtime_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/runtime/v21_exists_policy_and_lock_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/runtime/v21_secret_pii_runtime_test.mbt ['808fc15..7b20b6c']
+   src/storage/atomic_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/filtered_views_test.mbt ['a54b1dd..254b1e4']
+   src/storage/match_semantics_fuzz_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/merged_views_test.mbt ['a54b1dd..254b1e4']
+   src/storage/pg_storage_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/query_and_property_type_test.mbt ['a54b1dd..254b1e4']
+   src/storage/relation_matrix_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/storage_test.mbt ['a54b1dd..254b1e4']
+   src/storage/upsert_insert_only_fields_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/v21_concurrency_row_lock_test.mbt ['a54b1dd..254b1e4']
+   src/storage/v21_decode_fallback_wbtest.mbt None
+   src/storage/v21_equi_join_hydration_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/v21_exists_pushdown_test.mbt ['a54b1dd..254b1e4']
+   src/storage/v21_schema_codec_test.mbt ['a54b1dd..254b1e4']
+   src/storage/v21_secret_sanitize_test.mbt ['a54b1dd..254b1e4']
+   src/storage/v21_vector_distance_and_iterative_scan_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/v2_hierarchy_and_rich_query_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/v2_pushdown_and_primitives_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']
+   src/storage/v2_storage_ddl_contracts_test.mbt ['808fc15..7b20b6c', 'a54b1dd..254b1e4']

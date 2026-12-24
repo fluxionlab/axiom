@@ -1,0 +1,4194 @@
+=== README.mbt.md
+@@ -16 @@
+-| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free immutable Open Schema declarations (`SchemaModule`, `ComputationBinding`, `PolicyBinding`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `BoolExp::Exists`/`NotExists`/`FieldRef`, Mealy `RecordStateMachineSpec`, `IndexSpec`, `ExternalProcessSpec`, `OutboxSpec`, `ScheduledTriggerSpec`, annotations) & `Schema::compile` 6-pass backward inference (`CompiledSchemaPlan`) | `native`, `js`, `wasm-gc` |
++| `src/core/` | `fluxionlab/axiom/core` | Pure FFI-free Open Schema declarations (`SchemaModule`, `ComputationBinding`, `PolicyBinding`, `Entity`, `Property`, `Decimal`, `CheckConstraint`, `BoolExp::Exists`/`NotExists`/`FieldRef`, Mealy `RecordStateMachineSpec`, `IndexSpec`, `ExternalProcessSpec`, `OutboxSpec`, `ScheduledTriggerSpec`, annotations) & `Schema::compile` 6-pass backward inference (`CompiledSchemaPlan`) | `native`, `js`, `wasm-gc` |
+@@ -27 @@
+-- **Immutable Open Schemas, Zero Global Registry**: All schema declarations are immutable MoonBit values explicitly composed from independent `SchemaModule`s via `Schema::compile`, eliminating hidden global state and enabling isolated multi-instance execution.
++- **Declared Open Schemas, Zero Global Registry**: All schema declarations are MoonBit values explicitly composed from independent `SchemaModule`s via `Schema::compile`, eliminating hidden global state and enabling isolated multi-instance execution. Treat them as read-only once compiled: the kernel goes by the very `Schema` it is given, not by a copy. That `Schema` shares its arrays with the declarations it was compiled from, and nothing stops a change to them.
+@@ -97,0 @@
++  let create_workspace = @axiom.Interaction::public(
++    name="CreateWorkspace",
++    action=@axiom.Action::new("CreateWorkspace", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("Workspace")),
++  )
++  let create_version = @axiom.Interaction::public(
++    name="CreateAssetVersion",
++    action=@axiom.Action::new(
++      "CreateAssetVersion",
++      kind=@axiom.ActionKind::Create,
++    ),
++    data=Some(@axiom.Data::new("AssetVersion")),
++  )
+@@ -101 @@
+-    interactions=[add_asset],
++    interactions=[add_asset, create_workspace, create_version],
+@@ -227,0 @@
++  // Seeding interactions: each handler writes its payload as one new record
++  ctrl.register_action("CreateWorkspace", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("Workspace", ictx.payload)
++  })
++  ctrl.register_action("CreateAssetVersion", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("AssetVersion", ictx.payload)
++  })
+@@ -232,13 @@
+-  let ws1 = ctrl.create_fact(
+-    "Workspace",
+-    Map([
+-      ("slug", @axiom.SqlValue::Text("studio-alpha")),
+-      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+-    ]),
+-  )
+-  let ws2 = ctrl.create_fact(
+-    "Workspace",
+-    Map([
+-      ("slug", @axiom.SqlValue::Text("studio-alpha")),
+-      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+-    ]),
++  let ws1 = ctrl
++    .dispatch(
++      "CreateWorkspace",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("slug", @axiom.SqlValue::Text("studio-alpha")),
++          ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
++        ]),
++      ),
++    )
++    .latest_record("Workspace")
++    .unwrap()
++  let _ = ctrl.dispatch(
++    "CreateWorkspace",
++    @axiom.InteractionContext::new(
++      payload=Map([
++        ("slug", @axiom.SqlValue::Text("studio-alpha")),
++        ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
++      ]),
++    ),
+@@ -246 @@
+-  assert_eq(ws1.id(), ws2.id())
++  let alpha = ctrl.find_records(
++    "Workspace",
++    match_exp=@axiom.MatchExp::Eq("slug", @axiom.SqlValue::Text("studio-alpha")),
++  )
++  assert_eq(alpha.length(), 1)
++  assert_eq(alpha[0].id(), ws1.id())
+@@ -251,9 @@
+-    let _ = ctrl.create_fact(
+-      "Workspace",
+-      Map([
+-        ("slug", @axiom.SqlValue::Text("studio-negative")),
+-        (
+-          "credit_balance",
+-          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("-1.0000")),
+-        ),
+-      ]),
++    let _ = ctrl.dispatch(
++      "CreateWorkspace",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("slug", @axiom.SqlValue::Text("studio-negative")),
++          (
++            "credit_balance",
++            @axiom.SqlValue::Decimal(
++              @axiom.DecimalValue::from_string("-1.0000"),
++            ),
++          ),
++        ]),
++      ),
+@@ -287,7 @@
+-  let ver = ctrl.create_fact(
+-    "AssetVersion",
+-    Map([
+-      ("tag", @axiom.SqlValue::Text("v2-4k")),
+-      ("duration_ms", @axiom.SqlValue::Int(12500L)),
+-    ]),
+-  )
++  let ver = ctrl
++    .dispatch(
++      "CreateAssetVersion",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("tag", @axiom.SqlValue::Text("v2-4k")),
++          ("duration_ms", @axiom.SqlValue::Int(12500L)),
++        ]),
++      ),
++    )
++    .latest_record("AssetVersion")
++    .unwrap()
+@@ -314 @@
+-  let assets = ctrl.storage.find(db, "Asset")
++  let assets = ctrl.find_records("Asset")
+@@ -322 @@
+-  let entries = ctrl.storage.find(db, "CatalogEntry")
++  let entries = ctrl.find_records("CatalogEntry")
+@@ -374,0 @@
++  let create_doc = @axiom.Interaction::public(
++    name="CreateCanvasDoc",
++    action=@axiom.Action::new("CreateCanvasDoc", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("CanvasDoc")),
++  )
+@@ -387 @@
+-      create_user, get_doc,
++      create_user, create_doc, get_doc,
+@@ -420,0 @@
++  replica_ctrl.register_action("CreateCanvasDoc", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("CanvasDoc", ictx.payload)
++  })
+@@ -423,7 @@
+-  let seeded_doc = replica_ctrl.create_fact(
+-    "CanvasDoc",
+-    Map([
+-      ("title", @axiom.SqlValue::Text("Storyboard v1")),
+-      ("snapshot_json", @axiom.SqlValue::Text(large_payload)),
+-    ]),
+-  )
++  let seeded_doc = replica_ctrl
++    .dispatch(
++      "CreateCanvasDoc",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("title", @axiom.SqlValue::Text("Storyboard v1")),
++          ("snapshot_json", @axiom.SqlValue::Text(large_payload)),
++        ]),
++      ),
++    )
++    .latest_record("CanvasDoc")
++    .unwrap()
+@@ -517,0 @@
++  let create_job = @axiom.Interaction::public(
++    name="createJob",
++    action=@axiom.Action::new("createJob", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("RenderJob")),
++  )
+@@ -578 @@
+-    submit_job,
++    create_job, submit_job,
+@@ -600,0 @@
++  ctrl.register_action("createJob", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("RenderJob", ictx.payload)
++  })
+@@ -606,4 @@
+-  let j1 = ctrl.create_fact(
+-    "RenderJob",
+-    Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
+-  )
++  let j1 = ctrl
++    .dispatch(
++      "createJob",
++      @axiom.InteractionContext::new(
++        payload=Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
++      ),
++    )
++    .latest_record("RenderJob")
++    .unwrap()
+@@ -611,4 @@
+-  let j2 = ctrl.create_fact(
+-    "RenderJob",
+-    Map([("prompt", @axiom.SqlValue::Text("stalled scene"))]),
+-  )
++  let j2 = ctrl
++    .dispatch(
++      "createJob",
++      @axiom.InteractionContext::new(
++        payload=Map([("prompt", @axiom.SqlValue::Text("stalled scene"))]),
++      ),
++    )
++    .latest_record("RenderJob")
++    .unwrap()
+@@ -717,0 @@
++  let create_project = @axiom.Interaction::public(
++    name="CreateProject",
++    action=@axiom.Action::new("CreateProject", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("Project")),
++  )
++  let add_clip = @axiom.Interaction::public(
++    name="AddClip",
++    action=@axiom.Action::new("AddClip", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("Clip")),
++  )
++  let studio_interactions = [create_project, add_clip]
+@@ -719 @@
+-    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
++    @axiom.SchemaModule::new(
++      "studio_v1",
++      entities=[project_v1, clip_v1],
++      interactions=studio_interactions,
++    ),
+@@ -720,0 @@
++  // Each handler writes its payload as one new record
++  let register_studio_actions = fn(ctrl : @axiom.Controller) raise {
++    ctrl.register_action("CreateProject", async fn(wctx, ictx) {
++      let _ = wctx.create_fact("Project", ictx.payload)
++    })
++    ctrl.register_action("AddClip", async fn(wctx, ictx) {
++      let _ = wctx.create_fact("Clip", ictx.payload)
++    })
++  }
+@@ -728,0 @@
++  register_studio_actions(ctrl_v1)
+@@ -733,4 @@
+-  let p1 = ctrl_v1.create_fact(
+-    "Project",
+-    Map([("title", @axiom.SqlValue::Text("Trailer"))]),
+-  )
++  let p1 = ctrl_v1
++    .dispatch(
++      "CreateProject",
++      @axiom.InteractionContext::new(
++        payload=Map([("title", @axiom.SqlValue::Text("Trailer"))]),
++      ),
++    )
++    .latest_record("Project")
++    .unwrap()
+@@ -738,6 @@
+-  let _ = ctrl_v1.create_fact(
+-    "Clip",
+-    Map([
+-      ("project_id", @axiom.SqlValue::Text(p1_id)),
+-      ("label", @axiom.SqlValue::Text("intro")),
+-    ]),
++  let _ = ctrl_v1.dispatch(
++    "AddClip",
++    @axiom.InteractionContext::new(
++      payload=Map([
++        ("project_id", @axiom.SqlValue::Text(p1_id)),
++        ("label", @axiom.SqlValue::Text("intro")),
++      ]),
++    ),
+@@ -745,6 @@
+-  let _ = ctrl_v1.create_fact(
+-    "Clip",
+-    Map([
+-      ("project_id", @axiom.SqlValue::Text(p1_id)),
+-      ("label", @axiom.SqlValue::Text("outro")),
+-    ]),
++  let _ = ctrl_v1.dispatch(
++    "AddClip",
++    @axiom.InteractionContext::new(
++      payload=Map([
++        ("project_id", @axiom.SqlValue::Text(p1_id)),
++        ("label", @axiom.SqlValue::Text("outro")),
++      ]),
++    ),
+@@ -775 @@
+-    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
++    @axiom.SchemaModule::new(
++      "studio_v1",
++      entities=[project_v1, clip_v1],
++      interactions=studio_interactions,
++    ),
+@@ -784,0 @@
++  register_studio_actions(ctrl_v2)
+@@ -845,6 @@
+-  let _ = ctrl_v2.create_fact(
+-    "Clip",
+-    Map([
+-      ("project_id", @axiom.SqlValue::Text(p1_id)),
+-      ("label", @axiom.SqlValue::Text("credits")),
+-    ]),
++  let _ = ctrl_v2.dispatch(
++    "AddClip",
++    @axiom.InteractionContext::new(
++      payload=Map([
++        ("project_id", @axiom.SqlValue::Text(p1_id)),
++        ("label", @axiom.SqlValue::Text("credits")),
++      ]),
++    ),
+@@ -975,0 @@
++    ),
++  )
++  let create_owner = @axiom.Interaction::public(
++    name="CreateStudioOwner",
++    action=@axiom.Action::new(
++      "CreateStudioOwner",
++      kind=@axiom.ActionKind::Create,
++    ),
++    data=Some(@axiom.Data::new("StudioOwner")),
++    payload=Some(
++      @axiom.Payload::new([
++        @axiom.PayloadItem::new(
++          "display_name",
++          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
++        ),
++        @axiom.PayloadItem::new(
++          "signing_key",
++          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
++          sensitivity=@axiom.FieldSensitivity::Secret,
++        ),
++      ]),
+@@ -977,0 @@
++  let add_badge = @axiom.Interaction::public(
++    name="AddTaskBadge",
++    action=@axiom.Action::new("AddTaskBadge", kind=@axiom.ActionKind::Create),
++    data=Some(@axiom.Data::new("TaskBadge")),
++  )
+@@ -983 @@
+-      interactions=[create_task, complete_task],
++      interactions=[create_task, complete_task, create_owner, add_badge],
+@@ -1040,0 @@
++  })
++  // Seeding interactions: each handler writes its payload as one new record
++  rt.controller.register_action("CreateStudioOwner", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("StudioOwner", ictx.payload)
++  })
++  rt.controller.register_action("AddTaskBadge", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("TaskBadge", ictx.payload)
+@@ -1044,7 @@
+-  let studio = rt.create_fact(
+-    "StudioOwner",
+-    Map([
+-      ("display_name", @axiom.SqlValue::Text("Northlight Studio")),
+-      ("signing_key", @axiom.SqlValue::Text("sk-owner-private")),
+-    ]),
+-  )
++  let studio = rt
++    .dispatch(
++      "CreateStudioOwner",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("display_name", @axiom.SqlValue::Text("Northlight Studio")),
++          ("signing_key", @axiom.SqlValue::Text("sk-owner-private")),
++        ]),
++      ),
++    )
++    .latest_record("StudioOwner")
++    .unwrap()
+@@ -1125,6 @@
+-  let _ = rt.create_fact(
+-    "TaskBadge",
+-    Map([
+-      ("task_id", @axiom.SqlValue::Text(task_id)),
+-      ("kind", @axiom.SqlValue::Text("hdr")),
+-    ]),
++  let _ = rt.dispatch(
++    "AddTaskBadge",
++    @axiom.InteractionContext::new(
++      payload=Map([
++        ("task_id", @axiom.SqlValue::Text(task_id)),
++        ("kind", @axiom.SqlValue::Text("hdr")),
++      ]),
++    ),
+@@ -1207 @@
+-For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `Controller::create_fact`, `ActionWriteContext::create_fact` / `create_facts_batch`, `ERStorage::create*`, and `KeyedProjection` / `Transform` output rows all store the record under that ID.
++For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `ActionWriteContext::create_fact` / `create_facts_batch` and `KeyedProjection` / `Transform` output rows all store the record under that ID.
+@@ -1217,3 @@
+-  let schema = @axiom.Schema::new(entities=[
+-    @axiom.Entity::new("Invoice", properties=[@axiom.Property::string("no")]),
+-  ])
++  let schema = @axiom.Schema::new(
++    entities=[
++      @axiom.Entity::new("Invoice", properties=[@axiom.Property::string("no")]),
++    ],
++    interactions=[
++      @axiom.Interaction::public(
++        name="CreateInvoice",
++        action=@axiom.Action::new(
++          "CreateInvoice",
++          kind=@axiom.ActionKind::Create,
++        ),
++        data=Some(@axiom.Data::new("Invoice")),
++      ),
++    ],
++  )
+@@ -1221,0 @@
++  // The handler passes the payload, including an optional `id`, as the create data
++  ctrl.register_action("CreateInvoice", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("Invoice", ictx.payload)
++  })
+@@ -1223,7 @@
+-  let explicit = ctrl.create_fact(
+-    "Invoice",
+-    Map([
+-      ("id", @axiom.SqlValue::Text("inv_9f2c1b7e4d6a")),
+-      ("no", @axiom.SqlValue::Text("A-1")),
+-    ]),
+-  )
++  let explicit = ctrl
++    .dispatch(
++      "CreateInvoice",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("id", @axiom.SqlValue::Text("inv_9f2c1b7e4d6a")),
++          ("no", @axiom.SqlValue::Text("A-1")),
++        ]),
++      ),
++    )
++    .latest_record("Invoice")
++    .unwrap()
+@@ -1231,5 @@
+-  let automatic = ctrl.create_fact(
+-    "Invoice",
+-    Map([("no", @axiom.SqlValue::Text("A-2"))]),
+-  )
+-  inspect(automatic.id().unwrap(), content="rec_1")
++  let automatic = ctrl
++    .dispatch(
++      "CreateInvoice",
++      @axiom.InteractionContext::new(
++        payload=Map([("no", @axiom.SqlValue::Text("A-2"))]),
++      ),
++    )
++    .latest_record("Invoice")
++    .unwrap()
++  // The two `_InteractionEvent_` rows drew `rec_1` and `rec_2` from the same sequence
++  inspect(automatic.id().unwrap(), content="rec_3")
+
+=== src/async_computations/async_concurrency_and_retry_test.mbt
+@@ -69,3 @@
+-fn async_err_to_string(err : @async_computations.AsyncError) -> String {
+-  let g : Error = err
+-  g.to_string()
++fn async_err_to_string(err : Error) -> String {
++  match err {
++    @runtime.RuntimeError::ComputationFailed(message~, ..)
++    | @async_computations.AsyncError::Runtime(
++      @runtime.RuntimeError::ComputationFailed(message~, ..),
++    ) => err.to_string() + ": " + message
++    _ => err.to_string()
++  }
+@@ -74,0 @@
++/// Waits until the other side of a race has come, however long that takes on a
++/// busy machine. If it does not come at all, that is the failure reported.
++async fn await_other_side(
++  who : String,
++  come : async () -> Bool raise Error,
++) -> Unit raise Error {
++  let mut spins = 0
++  while !come() {
++    if spins >= 15_000 {
++      raise @runtime.RuntimeError::ComputationFailed(
++        computation="await_other_side",
++        message=who + " did not come, so there is no race to judge",
++      )
++    }
++    @async.sleep(2)
++    spins = spins + 1
++  }
++}
++
++///|
+@@ -164,9 @@
+-              let mut spins = 0
+-              while !toctou_t2_delivery_started.val && spins < 250 {
+-                @async.sleep(2)
+-                spins = spins + 1
+-              }
+-              assert_true(toctou_t2_delivery_started.val)
+-              // Hold the FOR UPDATE lock on T1 long enough for T2's handle_async_return
+-              // to reach Step 2 (and to guarantee T2 would commit first if FOR UPDATE were missing).
+-              @async.sleep(60)
++              // Hold the FOR UPDATE lock on T1 until T2's handle_async_return waits for a
++              // lock, or has applied: that it does first if FOR UPDATE is missing.
++              await_other_side("the delivery of T2", async fn() {
++                toctou_t2_delivery_started.val &&
++                (
++                  toctou_apply_order.contains("T2") ||
++                  !driver
++                  .query(
++                    "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
++                    [],
++                  )
++                  .is_empty()
++                )
++              })
+@@ -686 @@
+-            err => toctou_err = Some("t1: " + async_err_to_string(err))
++            err =>
++              if toctou_err is None {
++                toctou_err = Some("t1: " + async_err_to_string(err))
++              }
+@@ -691,6 @@
+-            let mut spins = 0
+-            while !toctou_t1_entered.val && spins < 250 {
+-              @async.sleep(2)
+-              spins = spins + 1
+-            }
+-            assert_true(toctou_t1_entered.val)
++            await_other_side("the delivery of T1", () => toctou_t1_entered.val)
+@@ -717 @@
+-            err => toctou_err = Some("t2: " + err.to_string())
++            err =>
++              if toctou_err is None {
++                toctou_err = Some("t2: " + async_err_to_string(err))
++              }
+@@ -844,0 @@
++/// The key of what the computation of `RetryItem.result_val` keeps as `name`.
++fn retry_state_key(name : String) -> String {
++  @storage.internal_state_key("RetryItem.result_val", Application(name~))
++}
++
++///|
+@@ -932,4 @@
+-          "__axiom_test_retry_audit:" +
+-          res_str +
+-          "_attempt_" +
+-          rctx.attempt.to_string(),
++          Application(name=res_str + "_attempt_" + rctx.attempt.to_string()),
+@@ -1412,4 @@
+-          let s1_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s1"
+-          let s2_key = "__axiom_test_ssi_budget:" + round_no.to_string() + ":s2"
+-          let s1_val = rctx.comp_ctx.get_global_value(s1_key)
+-          let s2_val = rctx.comp_ctx.get_global_value(s2_key)
++          let budget = fn(slot : String) {
++            @storage.InternalStateSlot::Application(
++              name=round_no.to_string() + ":" + slot,
++            )
++          }
++          let s1_val = rctx.comp_ctx.get_internal_state(budget("s1"))
++          let s2_val = rctx.comp_ctx.get_internal_state(budget("s2"))
+@@ -1429,5 @@
+-            let mut spins = 0
+-            while barrier_arrived.val < 2 && spins < 250 {
+-              @async.sleep(2)
+-              spins = spins + 1
+-            }
++            await_other_side("the other delivery", () => {
++              barrier_arrived.val >= 2
++            })
+@@ -1436,4 @@
+-            let own_key = "__axiom_test_ssi_budget:" +
+-              round_no.to_string() +
+-              ":" +
+-              slot
+@@ -1441 @@
+-              own_key,
++              budget(slot),
+@@ -1548 @@
+-            err => ssi_err = Some("s1: " + async_err_to_string(err))
++            err =>
++              if ssi_err is None {
++                ssi_err = Some("s1: " + async_err_to_string(err))
++              }
+@@ -1562 @@
+-            err => ssi_err = Some("s2: " + async_err_to_string(err))
++            err =>
++              if ssi_err is None {
++                ssi_err = Some("s2: " + async_err_to_string(err))
++              }
+
+=== src/async_computations/async_freshness_and_orphan_test.mbt
+@@ -1972 @@
+-  // Outer BT abort rolls back bt.delete_fact AND task detachment
++  // Outer BT abort rolls back the delete of a dispatch that ended well AND task detachment
+@@ -1975,0 @@
++  let mut bt_deleted = false
+@@ -1980,3 @@
+-      let _ = bt.delete_fact(
+-        "Job",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
++      let _ = bt.dispatch(
++        "delete_job",
++        @runtime.InteractionContext::new(
++          payload=Map([("job_id", @driver.SqlValue::Text(j_bt_abort_id))]),
++        ),
+@@ -1983,0 @@
++      bt_deleted = bt.find_one(
++          "Job",
++          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_bt_abort_id)),
++        )
++        is None
+@@ -1986 @@
+-        message="abort outer BT after delete_fact",
++        message="abort outer BT after the delete",
+@@ -1994,0 @@
++  assert_true(bt_deleted)
+
+=== src/async_computations/async_hygiene_compat_test.mbt
+@@ -737,0 @@
++  // Under the ids the schema declares, not the engine's names for them.
+@@ -739 @@
+-    hook.async_scheduled_comp_ids.contains("async:CompatItem.async_enriched"),
++    hook.async_scheduled_comp_ids.contains("CompatItem.async_enriched"),
+@@ -741 @@
+-  assert_true(hook.async_scheduled_comp_ids.contains("async:global.digest"))
++  assert_true(
++    hook.async_scheduled_comp_ids.contains("global:async_global_digest"),
++  )
+
+=== src/async_computations/async_lifecycle_test.mbt
+@@ -90 @@
+-      let row = if ctx.table_map().is_relation_or_relation_view(h.host_entity) {
++      let row = if @storage.EntityToTableMap::from_schema(ctx.schema()).is_relation_or_relation_view(
++          h.host_entity,
++        ) {
+
+=== src/async_computations/external_process_test.mbt
+@@ -624,0 @@
++    owned_properties=["retry_count", "held_credits", "refunded_credits"],
+
+=== src/async_computations/managed_effects_generative_fuzz_test.mbt
+@@ -590,0 @@
++/// Copies the SLA columns an interaction payload carries into `patch`: the fence
++/// when present, and the due time (null when absent).
++fn mf_patch_sla_from_payload(
++  patch : Map[String, @driver.SqlValue],
++  payload_obj : Map[String, Json],
++) -> Unit {
++  match payload_obj.get("sla_fence") {
++    Some(Json::Number(n, ..)) =>
++      patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
++    _ => ()
++  }
++  match payload_obj.get("sla_due_at") {
++    Some(Json::Number(n, ..)) =>
++      patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
++    _ => patch.set("sla_due_at", @driver.SqlValue::Null)
++  }
++}
++
++///|
+@@ -656,0 @@
++  }
++  // The SLA columns are owned by this state machine (its spec declares them in
++  // `owned_properties`), so the SLA update is applied here, in the state the job
++  // is in, without a transition.
++  if iname == "UpdateFuzzJobSla" {
++    let sla_patch : Map[String, @driver.SqlValue] = Map([])
++    mf_patch_sla_from_payload(sla_patch, payload_obj)
++    let sla_events : Array[@storage.RecordMutationEvent] = []
++    return match
++      ctx.compare_and_set_owned(
++        "FuzzJob",
++        rid,
++        sla_patch,
++        sla_events,
++        expected_state=Some(
++          (self.spec.state_property, @driver.SqlValue::Text(cur_state)),
++        ),
++      ) {
++      @storage.CasUpdateOutcome::Applied(_) =>
++        @runtime.ComputationOutput::Mutations(sla_events)
++      _ => @runtime.ComputationOutput::Skip
++    }
+@@ -686,0 @@
++    // The interaction event stores its payload with `@secret` columns removed, so the
++    // secret travels as a tag, as for `RetryFuzzJob` below.
++    match payload_obj.get("secret_tag") {
++      Some(Json::String(tag)) =>
++        patch.set("secret_token", @driver.SqlValue::Text("tok-sec-" + tag))
++      _ => patch.set("secret_token", @driver.SqlValue::Text(""))
++    }
++    mf_patch_sla_from_payload(patch, payload_obj)
+@@ -688,0 @@
++    patch.set("secret_token", @driver.SqlValue::Text("rollback-secret-" + rid))
++    patch.set("sla_fence", @driver.SqlValue::Int(1L))
++    match payload_obj.get("sla_due_at") {
++      Some(Json::Number(n, ..)) =>
++        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
++      _ => patch.set("sla_due_at", @driver.SqlValue::Int(200_000L))
++    }
+@@ -695,10 @@
+-    match payload_obj.get("sla_fence") {
+-      Some(Json::Number(n, ..)) =>
+-        patch.set("sla_fence", @driver.SqlValue::Int(n.to_int64()))
+-      _ => ()
+-    }
+-    match payload_obj.get("sla_due_at") {
+-      Some(Json::Number(n, ..)) =>
+-        patch.set("sla_due_at", @driver.SqlValue::Int(n.to_int64()))
+-      _ => patch.set("sla_due_at", @driver.SqlValue::Null)
+-    }
++    mf_patch_sla_from_payload(patch, payload_obj)
+@@ -957,0 @@
++    owned_properties=["held_credits", "sla_fence", "sla_due_at", "secret_token"],
+@@ -2411,12 @@
+-    }
+-    let secret_token = match ictx.payload.get("secret_token") {
+-      Some(@driver.SqlValue::Text(s)) => s
+-      _ => ""
+-    }
+-    let sla_due_val = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
+-      _ => @driver.SqlValue::Null
+-    }
+-    let sla_fence = match ictx.payload.get("sla_fence") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 0L
+@@ -2430,3 @@
+-        ("secret_token", @driver.SqlValue::Text(secret_token)),
+-        ("sla_due_at", sla_due_val),
+-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
+@@ -2448,4 @@
+-    let due_ms = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 200_000L
+-    }
+@@ -2458,3 @@
+-        ("secret_token", @driver.SqlValue::Text("rollback-secret-" + id)),
+-        ("sla_due_at", @driver.SqlValue::Int(due_ms)),
+-        ("sla_fence", @driver.SqlValue::Int(1L)),
+@@ -2479,22 @@
+-  controller.register_action("UpdateFuzzJobSla", async fn(actx, ictx) {
+-    let id = match ictx.payload.get("id") {
+-      Some(@driver.SqlValue::Text(s)) => s
+-      _ => ""
+-    }
+-    let sla_due_val = match ictx.payload.get("sla_due_at") {
+-      Some(@driver.SqlValue::Int(n)) => @driver.SqlValue::Int(n)
+-      _ => @driver.SqlValue::Null
+-    }
+-    let sla_fence = match ictx.payload.get("sla_fence") {
+-      Some(@driver.SqlValue::Int(n)) => n
+-      _ => 0L
+-    }
+-    let _ = actx.update_fact(
+-      "FuzzJob",
+-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+-      Map([
+-        ("sla_due_at", sla_due_val),
+-        ("sla_fence", @driver.SqlValue::Int(sla_fence)),
+-      ]),
+-    )
+-  })
++  // The SLA columns are owned by `FuzzJobRsmHandle`, which applies the update.
++  controller.register_action("UpdateFuzzJobSla", fn(_actx, _ictx) { () })
+@@ -2975,6 @@
+-      let sec = "tok-sec-" +
+-        seed.to_string() +
+-        "-" +
+-        jid +
+-        "-s" +
+-        step.to_string()
++      let sec_tag = seed.to_string() + "-" + jid + "-s" + step.to_string()
++      let sec = "tok-sec-" + sec_tag
+@@ -2994 @@
+-        ("secret_token", @driver.SqlValue::Text(sec)),
++        ("secret_tag", @driver.SqlValue::Text(sec_tag)),
+
+=== src/async_computations/scheduled_trigger_test.mbt
+@@ -155,2 @@
+-fn sub_rt_next_key(rid : String) -> String {
+-  "__axiom_test_sub_rt__:" + rid + ":next"
++fn sub_rt_next(rid : String) -> @storage.InternalStateSlot {
++  Application(name="next:" + rid)
+@@ -161 @@
+-  "realtime:Subscription.stage:" + rid
++  @storage.ComputationTimer::{
++    computation_id: "Subscription.stage",
++    name: None,
++    host_id: Some(rid),
++  }.key()
+@@ -3341,0 @@
++/// Whether the dictionary has the progress row an older version kept for the
++/// first attempt of a trigger. No access by key reads one.
++async fn progress_kept(
++  driver : &@driver.DatabaseDriver,
++  trigger_id : Int64,
++) -> Bool raise Error {
++  !driver
++  .query(
++    "SELECT 1 FROM \"_RealDictionary_\" WHERE \"key\" = " +
++    driver.dialect().placeholder(1),
++    [
++      @driver.SqlValue::Text(
++        "__axiom_st_prog__:" + trigger_id.to_string() + ":1",
++      ),
++    ],
++  )
++  .is_empty()
++}
++
++///|
+@@ -3555,4 @@
+-  let prog_a = controller.get_global_value(
+-    "__axiom_st_prog__:" + ta_id.to_string() + ":1",
+-  )
+-  assert_true(prog_a is None || prog_a == Some(@driver.SqlValue::Null))
++  assert_true(!progress_kept(driver, ta_id))
+@@ -3626,4 @@
+-  let prog_c = controller.get_global_value(
+-    "__axiom_st_prog__:" + tc_id.to_string() + ":1",
+-  )
+-  assert_true(prog_c is None || prog_c == Some(@driver.SqlValue::Null))
++  assert_true(!progress_kept(driver, tc_id))
+@@ -3895,4 @@
+-  let prog0 = controller.get_global_value(
+-    "__axiom_st_prog__:" + ts_id.to_string() + ":1",
+-  )
+-  assert_true(prog0 is None || prog0 == Some(@driver.SqlValue::Null))
++  assert_true(!progress_kept(driver, ts_id))
+
+=== src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+@@ -126,0 @@
++  let text = @core.PayloadItemType::Scalar(@core.ScalarType::String)
++  let create_job = @core.Interaction::new(
++    name="BtCreateJob",
++    action=@core.Action::new("write_job", kind=@core.ActionKind::Create),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new("id", text, required=true),
++        @core.PayloadItem::new("kind", text, required=true),
++        @core.PayloadItem::new("label", text, required=true),
++        @core.PayloadItem::new(
++          "due_at",
++          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
++        ),
++        @core.PayloadItem::new(
++          "secret_token",
++          text,
++          sensitivity=@core.FieldSensitivity::Secret,
++        ),
++      ]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
++  let relabel_job = @core.Interaction::new(
++    name="BtRelabelJob",
++    action=@core.Action::new("relabel_job", kind=@core.ActionKind::Update),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new("job_id", text, required=true),
++        @core.PayloadItem::new("label", text, required=true),
++      ]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
++  let delete_job = @core.Interaction::new(
++    name="BtDeleteJob",
++    action=@core.Action::new("delete_job", kind=@core.ActionKind::Delete),
++    payload=Some(
++      @core.Payload::new([@core.PayloadItem::new("job_id", text, required=true)]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
++  let tag_and_untag_job = @core.Interaction::new(
++    name="BtTagAndUntagJob",
++    action=@core.Action::new("tag_and_untag_job"),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new("job_id", text, required=true),
++        @core.PayloadItem::new("tag_id", text, required=true),
++      ]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
+@@ -186 @@
+-      interactions=[fail_or_create],
++      interactions=[
++        fail_or_create, create_job, relabel_job, delete_job, tag_and_untag_job,
++      ],
+@@ -230,0 @@
++  })
++  ctrl.register_action("BtCreateJob", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("BtDirectJob", ictx.payload)
++  })
++  ctrl.register_action("BtRelabelJob", async fn(wctx, ictx) {
++    let _ = wctx.update_fact(
++      "BtDirectJob",
++      @storage.MatchExp::Eq("id", ictx.payload.get("job_id").unwrap()),
++      Map([("label", ictx.payload.get("label").unwrap())]),
++    )
++  })
++  ctrl.register_action("BtDeleteJob", async fn(wctx, ictx) {
++    let _ = wctx.delete_fact(
++      "BtDirectJob",
++      @storage.MatchExp::Eq("id", ictx.payload.get("job_id").unwrap()),
++    )
++  })
++  ctrl.register_action("BtTagAndUntagJob", async fn(wctx, ictx) {
++    let job_id = ictx.payload.get("job_id").unwrap().as_text().unwrap()
++    let tag_id = ictx.payload.get("tag_id").unwrap().as_text().unwrap()
++    let _ = wctx.create_fact(
++      "BtDirectTag",
++      Map([
++        ("id", @driver.SqlValue::Text(tag_id)),
++        ("name", @driver.SqlValue::Text("urgent")),
++      ]),
++    )
++    let link = wctx.create_relation(
++      "BtDirectJobTags",
++      job_id,
++      tag_id,
++      properties=Map([("role", @driver.SqlValue::Text("primary"))]),
++    )
++    let _ = wctx.update_relation(
++      "BtDirectJobTags",
++      link.id().unwrap(),
++      Map([("role", @driver.SqlValue::Text("secondary"))]),
++    )
++    let _ = wctx.delete_relation("BtDirectJobTags", job_id, tag_id)
+@@ -235 @@
+-  // Seed one record outside BT so we can test direct delete_fact inside BT.
++  // Seed one record outside the business transaction so a dispatch inside it can delete it.
+@@ -249,4 @@
+-  // 1. Direct fact & relation writes inside run_in_business_transaction must atomically trigger
+-  //    OutboxSpec, ExternalProcessSpec (Phase 1 attempt_fence + Phase 2 outbox/timeout),
+-  //    ScheduledTriggerSpec, and redacted after_commit.
+-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
++  // 1. Fact & relation writes of the interactions dispatched inside run_in_business_transaction must
++  //    atomically trigger OutboxSpec, ExternalProcessSpec (Phase 1 attempt_fence + Phase 2
++  //    outbox/timeout), ScheduledTriggerSpec, and redacted after_commit.
++  let all_res : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+@@ -255,8 @@
+-      let _ = bt.create_fact(
+-        "BtDirectJob",
+-        Map([
+-          ("id", @driver.SqlValue::Text("j_ep")),
+-          ("kind", @driver.SqlValue::Text("ep")),
+-          ("label", @driver.SqlValue::Text("ep_direct")),
+-          ("secret_token", @driver.SqlValue::Text("top_secret_direct_123")),
+-        ]),
++      let _ = bt.dispatch(
++        "BtCreateJob",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("id", @driver.SqlValue::Text("j_ep")),
++            ("kind", @driver.SqlValue::Text("ep")),
++            ("label", @driver.SqlValue::Text("ep_direct")),
++            ("secret_token", @driver.SqlValue::Text("top_secret_direct_123")),
++          ]),
++        ),
+@@ -264,8 @@
+-      let _ = bt.create_fact(
+-        "BtDirectJob",
+-        Map([
+-          ("id", @driver.SqlValue::Text("j_sched")),
+-          ("kind", @driver.SqlValue::Text("scheduled")),
+-          ("due_at", @driver.SqlValue::Int(1700000010000L)),
+-          ("label", @driver.SqlValue::Text("sched_v1")),
+-        ]),
++      let _ = bt.dispatch(
++        "BtCreateJob",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("id", @driver.SqlValue::Text("j_sched")),
++            ("kind", @driver.SqlValue::Text("scheduled")),
++            ("due_at", @driver.SqlValue::Int(1700000010000L)),
++            ("label", @driver.SqlValue::Text("sched_v1")),
++          ]),
++        ),
+@@ -273,4 @@
+-      let _ = bt.update_fact(
+-        "BtDirectJob",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_sched")),
+-        Map([("label", @driver.SqlValue::Text("sched_v2"))]),
++      let _ = bt.dispatch(
++        "BtRelabelJob",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("job_id", @driver.SqlValue::Text("j_sched")),
++            ("label", @driver.SqlValue::Text("sched_v2")),
++          ]),
++        ),
+@@ -278,10 @@
+-      let _ = bt.delete_fact(
+-        "BtDirectJob",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_to_delete")),
+-      )
+-      let _ = bt.create_fact(
+-        "BtDirectTag",
+-        Map([
+-          ("id", @driver.SqlValue::Text("tag_1")),
+-          ("name", @driver.SqlValue::Text("urgent")),
+-        ]),
++      let _ = bt.dispatch(
++        "BtDeleteJob",
++        @runtime.InteractionContext::new(
++          payload=Map([("job_id", @driver.SqlValue::Text("j_to_delete"))]),
++        ),
+@@ -289,5 @@
+-      let link = bt.create_relation(
+-        "BtDirectJobTags",
+-        "j_ep",
+-        "tag_1",
+-        properties=Map([("role", @driver.SqlValue::Text("primary"))]),
++      let _ = bt.dispatch(
++        "BtTagAndUntagJob",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("job_id", @driver.SqlValue::Text("j_ep")),
++            ("tag_id", @driver.SqlValue::Text("tag_1")),
++          ]),
++        ),
+@@ -295,7 @@
+-      let link_id = link.id().unwrap()
+-      let _ = bt.update_relation(
+-        "BtDirectJobTags",
+-        link_id,
+-        Map([("role", @driver.SqlValue::Text("secondary"))]),
+-      )
+-      let _ = bt.delete_relation("BtDirectJobTags", "j_ep", "tag_1")
++      // Nothing is announced before the business transaction commits
++      assert_eq(spy.after_commit_op_ids.length(), 0)
+@@ -338 @@
+-  // Verify OutboxSpec persisted for BtDirectJob direct create/update/delete + Phase 1 fence update
++  // Verify OutboxSpec persisted for BtDirectJob create/update/delete + Phase 1 fence update
+@@ -366,2 @@
+-  // Verify after_commit received redacted direct_events with op_id == options.name
+-  assert_true(spy.after_commit_op_ids.contains("bt_direct_all"))
++  // Verify after_commit received the redacted events of every dispatch, with op_id == its event_id
++  assert_eq(all_res.dispatch_results.length(), 5)
++  assert_eq(
++    spy.after_commit_op_ids,
++    all_res.dispatch_results.map(fn(r) { r.event_id }),
++  )
++  assert_true(
++    spy.after_commit_events
++    .iter()
++    .any(fn(ev) {
++      ev.record_name == "BtDirectJob" &&
++      ev.record_id == "j_ep" &&
++      ev.record is Some(_)
++    }),
++  )
+@@ -379,2 @@
+-  // 2. Mixed direct write + failed bt.dispatch (Continue mode -> SAVEPOINT rollback):
+-  //    failed bt.dispatch must NOT leak Outbox/ExternalProcess/ScheduledTrigger nor wipe surviving direct writes.
++  // 2. Successful + failed bt.dispatch (Continue mode -> SAVEPOINT rollback):
++  //    failed bt.dispatch must NOT leak Outbox/ExternalProcess/ScheduledTrigger nor wipe what an earlier dispatch wrote.
+@@ -387,7 @@
+-      let _ = bt.create_fact(
+-        "BtDirectJob",
+-        Map([
+-          ("id", @driver.SqlValue::Text("j_survive")),
+-          ("kind", @driver.SqlValue::Text("ep")),
+-          ("label", @driver.SqlValue::Text("surviving_direct")),
+-        ]),
++      let survive_res = bt.dispatch(
++        "BtCreateJob",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("id", @driver.SqlValue::Text("j_survive")),
++            ("kind", @driver.SqlValue::Text("ep")),
++            ("label", @driver.SqlValue::Text("surviving")),
++          ]),
++        ),
+@@ -394,0 @@
++      assert_true(survive_res.error is None)
+@@ -457,0 @@
++  let mut written_before_rb = 0L
+@@ -462,9 @@
+-        let _ = bt.create_fact(
+-          "BtDirectJob",
+-          Map([
+-            ("id", @driver.SqlValue::Text("j_outer_rb")),
+-            ("kind", @driver.SqlValue::Text("ep")),
+-            ("label", @driver.SqlValue::Text("must_rollback")),
+-          ]),
+-        )
+-        let _ = bt.create_fact(
++        let _ = bt.dispatch(
++          "BtCreateJob",
++          @runtime.InteractionContext::new(
++            payload=Map([
++              ("id", @driver.SqlValue::Text("j_outer_rb")),
++              ("kind", @driver.SqlValue::Text("ep")),
++              ("label", @driver.SqlValue::Text("must_rollback")),
++            ]),
++          ),
++        )
++        let _ = bt.dispatch(
++          "BtCreateJob",
++          @runtime.InteractionContext::new(
++            payload=Map([
++              ("id", @driver.SqlValue::Text("j_outer_rb_sched")),
++              ("kind", @driver.SqlValue::Text("scheduled")),
++              ("due_at", @driver.SqlValue::Int(1700000020000L)),
++              ("label", @driver.SqlValue::Text("must_rollback_sched")),
++            ]),
++          ),
++        )
++        written_before_rb = bt.count(
+@@ -472,5 @@
+-          Map([
+-            ("id", @driver.SqlValue::Text("j_outer_rb_sched")),
+-            ("kind", @driver.SqlValue::Text("scheduled")),
+-            ("due_at", @driver.SqlValue::Int(1700000020000L)),
+-            ("label", @driver.SqlValue::Text("must_rollback_sched")),
++          match_exp=@storage.MatchExp::In("id", [
++            @driver.SqlValue::Text("j_outer_rb"),
++            @driver.SqlValue::Text("j_outer_rb_sched"),
+@@ -493,0 @@
++  assert_eq(written_before_rb, 2L)
+@@ -890,0 @@
++}
+@@ -892,23 @@
+-  // 3. BusinessTransactionScope: atomic_increment + atomic_compare_and_set + 2x update_fact
+-  //    plus BlindTask re-arm!
+-  let _ = ctrl.create_fact(
+-    "AtomicLedgerTask",
+-    Map([
+-      ("id", @driver.SqlValue::Text("bt_t1")),
+-      ("status", @driver.SqlValue::Text("active")),
+-      ("balance", @driver.SqlValue::Int(200L)),
+-      ("fence", @driver.SqlValue::Int(10L)),
+-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
+-      ("note", @driver.SqlValue::Text("bt_init")),
+-    ]),
+-  )
+-  let _ = ctrl.create_fact(
+-    "AtomicBlindTask",
+-    Map([
+-      ("id", @driver.SqlValue::Text("bt_b1")),
+-      ("status", @driver.SqlValue::Text("active")),
+-      ("fence", @driver.SqlValue::Int(10L)),
+-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
+-      ("note", @driver.SqlValue::Text("bt_blind_init")),
+-    ]),
+-  )
++///|
++fn sp_job_ctx(job_id : String, due_at? : Int64) -> @runtime.InteractionContext {
++  let payload = Map([("job_id", @driver.SqlValue::Text(job_id))])
++  match due_at {
++    Some(ms) => payload.set("due_at", @driver.SqlValue::Int(ms))
++    None => ()
++  }
++  @runtime.InteractionContext::new(payload~)
++}
+@@ -916,47 @@
+-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+-    @runtime.BusinessTransactionOptions::new(name="bt_atomic_baseline"),
+-    async fn(bt) {
+-      let _ = bt.atomic_increment(
+-        @storage.AtomicTarget::RecordField(
+-          entity="AtomicLedgerTask",
+-          record_id="bt_t1",
+-          property="balance",
+-        ),
+-        @driver.SqlValue::Int(75L),
+-      )
+-      let cas_ok = bt.atomic_compare_and_set(
+-        @storage.AtomicTarget::RecordField(
+-          entity="AtomicLedgerTask",
+-          record_id="bt_t1",
+-          property="fence",
+-        ),
+-        @driver.SqlValue::Int(10L),
+-        @driver.SqlValue::Int(11L),
+-      )
+-      assert_true(cas_ok)
+-      let _ = bt.update_fact(
+-        "AtomicLedgerTask",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
+-        Map([("note", @driver.SqlValue::Text("bt_step_1"))]),
+-      )
+-      // Second update_fact in same BT must see post-bt_step_1 snapshot (baseline consumed)
+-      let _ = bt.update_fact(
+-        "AtomicLedgerTask",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
+-        Map([("note", @driver.SqlValue::Text("bt_step_2"))]),
+-      )
+-      // BlindTask inside BT
+-      let _ = bt.atomic_increment(
+-        @storage.AtomicTarget::RecordField(
+-          entity="AtomicBlindTask",
+-          record_id="bt_b1",
+-          property="fence",
+-        ),
+-        @driver.SqlValue::Int(2L),
+-      )
+-      let _ = bt.update_fact(
+-        "AtomicBlindTask",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
+-        Map([("note", @driver.SqlValue::Text("bt_blind_step_1"))]),
+-      )
+-    },
++///|
++fn sp_note_ctx(
++  account_id : String,
++  note : String,
++) -> @runtime.InteractionContext {
++  @runtime.InteractionContext::new(
++    payload=Map([
++      ("account_id", @driver.SqlValue::Text(account_id)),
++      ("note", @driver.SqlValue::Text(note)),
++    ]),
+@@ -964,113 @@
+-
+-  let bt_ob_entries = outbox
+-    .list_entries(driver, topic=Some("atomic.ledger.updated"))
+-    .filter(fn(e) { e.record_id == "bt_t1" })
+-  assert_eq(bt_ob_entries.length(), 2)
+-  assert_eq(
+-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "balance"),
+-    Some(200L),
+-  )
+-  assert_eq(
+-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "fence"),
+-    Some(10L),
+-  )
+-  assert_eq(
+-    read_json_str(bt_ob_entries[0].old_record.unwrap(), "note"),
+-    Some("bt_init"),
+-  )
+-  assert_eq(read_json_int(bt_ob_entries[0].payload, "balance"), Some(275L))
+-  assert_eq(read_json_int(bt_ob_entries[0].payload, "fence"), Some(11L))
+-  assert_eq(
+-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "balance"),
+-    Some(275L),
+-  )
+-  assert_eq(
+-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "fence"),
+-    Some(11L),
+-  )
+-  assert_eq(
+-    read_json_str(bt_ob_entries[1].old_record.unwrap(), "note"),
+-    Some("bt_step_1"),
+-  )
+-
+-  assert_eq(
+-    sched_eng
+-    .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:bt_t1")
+-    .unwrap().generation_fence,
+-    11L,
+-  )
+-  assert_eq(
+-    sched_eng
+-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+-    .unwrap().generation_fence,
+-    12L,
+-  )
+-
+-  // 4. Fired trigger re-arm on AtomicBlindTask (requires_full_old_record_snapshot == false):
+-  //    Drain to Fired -> failed CAS + update_fact(note) keeps Fired -> successful atomic_increment(fence) + update_fact(note) re-arms to Pending!
+-  clock.advance(20000L)
+-  let drained = sched_eng.drain_due_triggers(ctrl)
+-  assert_true(drained.length() > 0)
+-  let fired_blind = sched_eng
+-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+-    .unwrap()
+-  assert_eq(
+-    fired_blind.status,
+-    @async_computations.ScheduledTriggerStatus::Fired,
+-  )
+-
+-  // Failed CAS + unrelated note update must NOT spuriously resurrect a Fired trigger
+-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+-    @runtime.BusinessTransactionOptions::new(name="bt_blind_failed_cas"),
+-    async fn(bt) {
+-      let ok = bt.atomic_compare_and_set(
+-        @storage.AtomicTarget::RecordField(
+-          entity="AtomicBlindTask",
+-          record_id="bt_b1",
+-          property="fence",
+-        ),
+-        @driver.SqlValue::Int(999L),
+-        @driver.SqlValue::Int(1000L),
+-      )
+-      assert_eq(ok, false)
+-      let _ = bt.update_fact(
+-        "AtomicBlindTask",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
+-        Map([("note", @driver.SqlValue::Text("still_fired"))]),
+-      )
+-    },
+-  )
+-  assert_eq(
+-    sched_eng
+-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+-    .unwrap().status,
+-    @async_computations.ScheduledTriggerStatus::Fired,
+-  )
+-
+-  // Successful atomic_increment(fence) + unrelated note update MUST override BlindSetUpdate and re-arm Fired -> Pending!
+-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+-    @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_fired"),
+-    async fn(bt) {
+-      let _ = bt.atomic_increment(
+-        @storage.AtomicTarget::RecordField(
+-          entity="AtomicBlindTask",
+-          record_id="bt_b1",
+-          property="fence",
+-        ),
+-        @driver.SqlValue::Int(1L),
+-      )
+-      let _ = bt.update_fact(
+-        "AtomicBlindTask",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
+-        Map([("note", @driver.SqlValue::Text("rearmed_now"))]),
+-      )
+-    },
+-  )
+-  let rearmed_blind = sched_eng
+-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
+-    .unwrap()
+-  assert_eq(
+-    rearmed_blind.status,
+-    @async_computations.ScheduledTriggerStatus::Pending,
+-  )
+-  assert_eq(rearmed_blind.generation_fence, 13L)
+@@ -1113,0 @@
++        @core.PayloadItem::new(
++          "due_at",
++          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
++        ),
+@@ -1117,0 @@
++  let set_sp_note = @core.Interaction::new(
++    name="SetSpNote",
++    action=@core.Action::new("set_sp_note", kind=@core.ActionKind::Update),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new(
++          "account_id",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++        @core.PayloadItem::new(
++          "note",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
+@@ -1168 @@
+-      interactions=[create_sp_job],
++      interactions=[create_sp_job, set_sp_note],
+@@ -1191,6 @@
+-    let _ = wctx.create_fact(
+-      "SpJob",
+-      Map([
+-        ("id", @driver.SqlValue::Text(jid)),
+-        ("kind", @driver.SqlValue::Text("ep")),
+-      ]),
++    let row = match ictx.payload.get("due_at") {
++      Some(due_at) =>
++        Map([
++          ("id", @driver.SqlValue::Text(jid)),
++          ("kind", @driver.SqlValue::Text("scheduled")),
++          ("due_at", due_at),
++        ])
++      None =>
++        Map([
++          ("id", @driver.SqlValue::Text(jid)),
++          ("kind", @driver.SqlValue::Text("ep")),
++        ])
++    }
++    let _ = wctx.create_fact("SpJob", row)
++  })
++  ctrl.register_action("SetSpNote", async fn(wctx, ictx) {
++    let _ = wctx.update_fact(
++      "SpAccount",
++      @storage.MatchExp::Eq("id", ictx.payload.get("account_id").unwrap()),
++      Map([("note", ictx.payload.get("note").unwrap())]),
+@@ -1233,16 @@
+-      // Surviving outer direct write + outer atomic_increment on sp_a1
+-      let _ = bt.create_fact(
+-        "SpJob",
+-        Map([
+-          ("id", @driver.SqlValue::Text("sp_outer_ok")),
+-          ("kind", @driver.SqlValue::Text("ep")),
+-        ]),
+-      )
+-      let _ = bt.atomic_increment(
+-        @storage.AtomicTarget::RecordField(
+-          entity="SpAccount",
+-          record_id="sp_a1",
+-          property="balance",
+-        ),
+-        @driver.SqlValue::Int(30L),
+-      )
++      // Surviving outer dispatch
++      let _ = bt.dispatch("CreateSpJob", sp_job_ctx("sp_outer_ok"))
+@@ -1250,2 @@
+-      // Rolled-back savepoint: creates direct EP job, ScheduledTrigger job, succeeds a bt.dispatch,
+-      // mutates & consumes sp_a1 baseline, creates phantom sp_a2 baseline, then fails!
++      // Rolled-back savepoint: dispatches create an EP job, a ScheduledTrigger job and another EP job,
++      // and update sp_a1, then the savepoint fails!
+@@ -1254,15 @@
+-          let _ = sp.create_fact(
+-            "SpJob",
+-            Map([
+-              ("id", @driver.SqlValue::Text("sp_rb_ep")),
+-              ("kind", @driver.SqlValue::Text("ep")),
+-            ]),
+-          )
+-          let _ = sp.create_fact(
+-            "SpJob",
+-            Map([
+-              ("id", @driver.SqlValue::Text("sp_rb_sched")),
+-              ("kind", @driver.SqlValue::Text("scheduled")),
+-              ("due_at", @driver.SqlValue::Int(1700000015000L)),
+-            ]),
+-          )
++          let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_rb_ep"))
+@@ -1271,3 @@
+-            @runtime.InteractionContext::new(
+-              payload=Map([("job_id", @driver.SqlValue::Text("sp_rb_disp"))]),
+-            ),
++            sp_job_ctx("sp_rb_sched", due_at=1700000015000L),
+@@ -1275,8 @@
+-          // Mutate & consume sp_a1 baseline inside savepoint, plus add phantom sp_a2 baseline
+-          let _ = sp.atomic_increment(
+-            @storage.AtomicTarget::RecordField(
+-              entity="SpAccount",
+-              record_id="sp_a1",
+-              property="fence",
+-            ),
+-            @driver.SqlValue::Int(9L),
++          let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_rb_disp"))
++          // Update sp_a1 inside the savepoint
++          let _ = sp.dispatch(
++            "SetSpNote",
++            sp_note_ctx("sp_a1", "consumed_in_sp"),
+@@ -1284,13 @@
+-          let _ = sp.update_fact(
+-            "SpAccount",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
+-            Map([("note", @driver.SqlValue::Text("consumed_in_sp"))]),
+-          )
+-          let _ = sp.atomic_increment(
+-            @storage.AtomicTarget::RecordField(
+-              entity="SpAccount",
+-              record_id="sp_a2",
+-              property="balance",
+-            ),
+-            @driver.SqlValue::Int(99L),
+-          )
+@@ -1314,7 @@
+-        let _ = sp.create_fact(
+-          "SpJob",
+-          Map([
+-            ("id", @driver.SqlValue::Text("sp_commit_ok")),
+-            ("kind", @driver.SqlValue::Text("ep")),
+-          ]),
+-        )
++        let _ = sp.dispatch("CreateSpJob", sp_job_ctx("sp_commit_ok"))
+@@ -1323,12 @@
+-      // After savepoint rollback, sp_a1's pre-savepoint baseline (balance=500, fence=1, fields=["balance"])
+-      // MUST be restored intact (not consumed and without "fence"!), and sp_a2's phantom baseline MUST be gone!
+-      let _ = bt.update_fact(
+-        "SpAccount",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
+-        Map([("note", @driver.SqlValue::Text("outer_final"))]),
+-      )
+-      let _ = bt.update_fact(
+-        "SpAccount",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a2")),
+-        Map([("note", @driver.SqlValue::Text("a2_final"))]),
+-      )
++      // After savepoint rollback, the outer updates see neither the rolled-back sp_a1 update
++      // nor any change to sp_a2
++      let _ = bt.dispatch("SetSpNote", sp_note_ctx("sp_a1", "outer_final"))
++      let _ = bt.dispatch("SetSpNote", sp_note_ctx("sp_a2", "a2_final"))
+@@ -1339,2 @@
+-  assert_eq(bt_res.dispatch_results.length(), 0)
+-  assert_eq(post_commit_fired.length(), 0)
++  assert_eq(bt_res.dispatch_results.map(fn(r) { r.interaction_name }), [
++    "CreateSpJob", "CreateSpJob", "SetSpNote", "SetSpNote",
++  ])
++  assert_eq(post_commit_fired, ["sp_outer_ok", "sp_commit_ok"])
+@@ -1386,2 @@
+-  // Verify restored baseline snapshot for sp_a1 (old balance=500, new balance=530, fence unchanged=1)
+-  // and zero phantom baseline for sp_a2 (old balance=800, new balance=800, changed_keys=["note"])
++  // Verify the outer sp_a1 update (old balance=500, fence unchanged=1) and the outer
++  // sp_a2 update (old balance=800, new balance=800, changed_keys=["note"])
+@@ -1394 @@
+-  assert_eq(read_json_int(a1_ob[0].payload, "balance"), Some(530L))
+@@ -1402 @@
+-  assert_true(a1_ev[0].changed_keys.contains("balance"))
+@@ -1423 @@
+-async test "BusinessTransactionScope::with_savepoint truncates rolled-back direct writes, deferred dispatches, and restores tx_baseline_snapshots (SQLite + PostgreSQL)" {
++async test "BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint (SQLite + PostgreSQL)" {
+@@ -1436 @@
+-async test "BusinessTransactionScope direct writes trigger Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
++async test "BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)" {
+
+=== src/computations/agg_differential_oracle_test.mbt
+@@ -1961,0 @@
++  )
++  // One write each; op 14 of the sweep dispatches all three in one business transaction.
++  let set_link_weight = @core.Interaction::new(
++    name="DiffSetLinkWeight",
++    action=@core.Action::new("diff_set_link_weight"),
+@@ -1962,0 @@
++  let set_tag_price = @core.Interaction::new(
++    name="DiffSetTagPrice",
++    action=@core.Action::new("diff_set_tag_price"),
++  )
++  let set_cust_active = @core.Interaction::new(
++    name="DiffSetCustActive",
++    action=@core.Action::new("diff_set_cust_active"),
++  )
+@@ -1971 @@
+-    interactions=[abort_interaction],
++    interactions=[
++      abort_interaction, set_link_weight, set_tag_price, set_cust_active,
++    ],
+@@ -2010,0 @@
++  ctrl.register_action("DiffSetLinkWeight", async fn(wctx, ictx) {
++    let _ = wctx.update_relation(
++      "DiffOrderTag",
++      ictx.payload.get("id").unwrap().as_text().unwrap(),
++      Map([("weight", ictx.payload.get("value").unwrap())]),
++    )
++  })
++  ctrl.register_action("DiffSetTagPrice", async fn(wctx, ictx) {
++    let _ = wctx.update_fact(
++      "DiffTag",
++      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
++      Map([("price", ictx.payload.get("value").unwrap())]),
++    )
++  })
++  ctrl.register_action("DiffSetCustActive", async fn(wctx, ictx) {
++    let _ = wctx.update_fact(
++      "DiffCust",
++      @storage.MatchExp::Eq("id", ictx.payload.get("id").unwrap()),
++      Map([("active", ictx.payload.get("value").unwrap())]),
++    )
++  })
+@@ -2784,15 @@
+-          let _ = bt.update_relation(
+-            "DiffOrderTag",
+-            lid,
+-            Map([("weight", new_w)]),
+-          )
+-          let _ = bt.update_fact(
+-            "DiffTag",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+-            Map([("price", new_p)]),
+-          )
+-          let _ = bt.update_fact(
+-            "DiffCust",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+-            Map([("active", @driver.SqlValue::Bool(next_act))]),
+-          )
++          for
++            w in [
++              ("DiffSetLinkWeight", lid, new_w),
++              ("DiffSetTagPrice", tid, new_p),
++              ("DiffSetCustActive", cid, @driver.SqlValue::Bool(next_act)),
++            ] {
++            let _ = bt.dispatch(
++              w.0,
++              @runtime.InteractionContext::new(
++                payload=Map([
++                  ("id", @driver.SqlValue::Text(w.1)),
++                  ("value", w.2),
++                ]),
++              ),
++            )
++          }
+
+=== src/computations/scoped_sequence_host_boundary_test.mbt
+@@ -154,2 @@
+-/// `__axiom_seq__:<seq_name>:<scope_json>` counter keys for `ScopedSequence`
+-/// and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
++/// counter keys of the one key format for `ScopedSequence`, at least one, and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
+@@ -158 @@
+-) -> Unit {
++) -> Unit raise Error {
+@@ -160 @@
+-    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_seq_%'",
++    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+@@ -162,0 @@
++  let mut counters = 0
+@@ -173 @@
+-        if !k.has_prefix("__axiom_seq__:") {
++        if k.has_prefix("__axiom_seq") {
+@@ -174,0 @@
++        }
++        if @storage.decode_internal_state_key(k)
++          is Some((_, SequenceCounter(..))) {
++          counters = counters + 1
+@@ -179,0 @@
++  assert_true(counters > 0)
+
+=== src/computations/state_machine_contract_test.mbt
+@@ -1308,0 @@
++      active_owner=Some(@runtime.ComputationOwner::of_handle(old_sm)),
+
+=== src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+@@ -623,0 @@
++      interactions=[
++        @core.Interaction::public(
++          name="add_ac_mat_event",
++          action=@core.Action::new("add_ac_mat_event"),
++        ),
++      ],
+@@ -627,0 @@
++  ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
++  })
+@@ -780,14 @@
+-      let _ = bt.create_fact(
+-        "AcMatEvent",
+-        Map([
+-          ("org", @driver.SqlValue::Text("acme")),
+-          ("bucket", @driver.SqlValue::Text("b3")),
+-          ("pk_group", @driver.SqlValue::Null),
+-          ("req_group", @driver.SqlValue::Null),
+-          ("amount", @driver.SqlValue::Int(12L)),
+-          ("weight", @driver.SqlValue::Int(1L)),
+-          ("score", @driver.SqlValue::Int(30L)),
+-          ("seq", @driver.SqlValue::Int(1L)),
+-          ("tag", @driver.SqlValue::Text("b3_a")),
+-          ("ok", @driver.SqlValue::Bool(true)),
+-        ]),
++      let _ = bt.dispatch(
++        "add_ac_mat_event",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("org", @driver.SqlValue::Text("acme")),
++            ("bucket", @driver.SqlValue::Text("b3")),
++            ("pk_group", @driver.SqlValue::Null),
++            ("req_group", @driver.SqlValue::Null),
++            ("amount", @driver.SqlValue::Int(12L)),
++            ("weight", @driver.SqlValue::Int(1L)),
++            ("score", @driver.SqlValue::Int(30L)),
++            ("seq", @driver.SqlValue::Int(1L)),
++            ("tag", @driver.SqlValue::Text("b3_a")),
++            ("ok", @driver.SqlValue::Bool(true)),
++          ]),
++        ),
+@@ -795,14 @@
+-      let _ = bt.create_fact(
+-        "AcMatEvent",
+-        Map([
+-          ("org", @driver.SqlValue::Text("acme")),
+-          ("bucket", @driver.SqlValue::Text("b3")),
+-          ("pk_group", @driver.SqlValue::Null),
+-          ("req_group", @driver.SqlValue::Null),
+-          ("amount", @driver.SqlValue::Int(18L)),
+-          ("weight", @driver.SqlValue::Int(2L)),
+-          ("score", @driver.SqlValue::Int(90L)),
+-          ("seq", @driver.SqlValue::Int(2L)),
+-          ("tag", @driver.SqlValue::Text("b3_b")),
+-          ("ok", @driver.SqlValue::Bool(true)),
+-        ]),
++      let _ = bt.dispatch(
++        "add_ac_mat_event",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("org", @driver.SqlValue::Text("acme")),
++            ("bucket", @driver.SqlValue::Text("b3")),
++            ("pk_group", @driver.SqlValue::Null),
++            ("req_group", @driver.SqlValue::Null),
++            ("amount", @driver.SqlValue::Int(18L)),
++            ("weight", @driver.SqlValue::Int(2L)),
++            ("score", @driver.SqlValue::Int(90L)),
++            ("seq", @driver.SqlValue::Int(2L)),
++            ("tag", @driver.SqlValue::Text("b3_b")),
++            ("ok", @driver.SqlValue::Bool(true)),
++          ]),
++        ),
+
+=== src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+@@ -11,2 @@
+-///   `state_property` and `version_property = 0` across `Controller`,
+-///   `ActionWriteContext`, and `BusinessTransactionScope` (single & batch),
++///   `state_property` and `version_property = 0` across `Controller` and
++///   `ActionWriteContext`, on its own and in a business transaction (single & batch),
+@@ -998 @@
+-  // D. BusinessTransactionScope::create_fact & create_facts_batch
++  // D. The same dispatch in a business transaction: the transaction reads the rows before its commit
+@@ -1003,15 @@
+-      let r1 = btx.create_fact(
+-        "InitOrder",
+-        Map([("amount", @driver.SqlValue::Int(300L))]),
+-      )
+-      let r1_read = btx
+-        .find_one(
+-          "InitOrder",
+-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1.id().unwrap())),
+-        )
+-        .unwrap()
+-      btx_seen.push(
+-        (
+-          r1_read.get("status").bind(@driver.SqlValue::as_text).unwrap(),
+-          r1_read.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
+-        ),
++      let res = btx.dispatch(
++        "CreateInitOrdersViaAction",
++        @runtime.InteractionContext::new(),
+@@ -1019,12 @@
+-      let rb = btx.create_facts_batch("InitOrder", [
+-        Map([
+-          ("amount", @driver.SqlValue::Int(10L)),
+-          ("is_vip", @driver.SqlValue::Bool(true)),
+-        ]),
+-        Map([("amount", @driver.SqlValue::Int(10L))]),
+-      ])
+-      for r in rb {
+-        let rr = btx
+-          .find_one(
+-            "InitOrder",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r.id().unwrap())),
++      for ev in res.mutations {
++        if ev.record_name == "InitOrder" &&
++          ev.kind == @core.MutationEventKind::Create {
++          let rr = btx
++            .find_one(
++              "InitOrder",
++              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev.record_id)),
++            )
++            .unwrap()
++          btx_seen.push(
++            (
++              rr.get("status").bind(@driver.SqlValue::as_text).unwrap(),
++              rr.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
++            ),
+@@ -1032,7 @@
+-          .unwrap()
+-        btx_seen.push(
+-          (
+-            rr.get("status").bind(@driver.SqlValue::as_text).unwrap(),
+-            rr.get("ver").bind(@driver.SqlValue::as_int).unwrap(),
+-          ),
+-        )
++        }
+@@ -1044 @@
+-    [("manual_review", 0L), ("vip_review", 0L), ("auto_approved", 0L)],
++    [("vip_review", 0L), ("manual_review", 0L), ("auto_approved", 0L)],
+@@ -1046 @@
+-      ": BusinessTransactionScope single & batch must materialize and expose initial state immediately",
++      ": single & batch rows of a dispatch in a business transaction must have their initial state there",
+
+=== src/computations/v2_keyed_projection_contract_test.mbt
+@@ -566 @@
+-        active_owner=Some(h_bind.target()),
++        active_owner=Some(@runtime.ComputationOwner::of_handle(h_bind)),
+
+=== src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+@@ -95 @@
+-      let key = prefix + request.trigger_key
+@@ -106 @@
+-      ctx.set_internal_state(key, @driver.SqlValue::Text(encoded))
++      ctx.set_internal_state(
++        Application(name=prefix + request.record_id),
++        @driver.SqlValue::Text(encoded),
++      )
+@@ -444,0 @@
++  let k_scope = @core.ScopedSequenceScopeItem::ScalarScope(
++    name="k",
++    scalar_type=@core.ScalarType::String,
++    path="k",
++  )
++  let mul_overflow_spec = @core.ScopedSequenceSpec::new(
++    name="sr_mul_overflow",
++    scope=[k_scope],
++    initial_value=1L,
++    step=5000000000000000000L,
++  )
++  let add_overflow_spec = @core.ScopedSequenceSpec::new(
++    name="sr_add_overflow",
++    scope=[k_scope],
++    initial_value=9223372036854775800L,
++    step=5L,
++  )
++  let int_scope_spec = @core.ScopedSequenceSpec::new(name="sr_int_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="year",
++      scalar_type=@core.ScalarType::Int,
++      path="year",
++    ),
++  ])
++  let bool_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bool_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="flag",
++      scalar_type=@core.ScalarType::Boolean,
++      path="flag",
++    ),
++  ])
++  let bytes_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bytes_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="bin",
++      scalar_type=@core.ScalarType::Bytes,
++      path="bin",
++    ),
++  ])
++  let float_scope_spec = @core.ScopedSequenceSpec::new(name="sr_float_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="ratio",
++      scalar_type=@core.ScalarType::Float,
++      path="ratio",
++    ),
++  ])
++  let dec_scope_spec = @core.ScopedSequenceSpec::new(name="sr_dec_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="rate",
++      scalar_type=@core.ScalarType::Decimal(precision=10, scale=2),
++      path="rate",
++    ),
++  ])
++  let json_scope_spec = @core.ScopedSequenceSpec::new(name="sr_json_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="meta",
++      scalar_type=@core.ScalarType::Json,
++      path="meta",
++    ),
++  ])
++  let ts_scope_spec = @core.ScopedSequenceSpec::new(name="sr_ts_scope", scope=[
++    @core.ScopedSequenceScopeItem::ScalarScope(
++      name="at_ms",
++      scalar_type=@core.ScalarType::Timestamp,
++      path="at_ms",
++    ),
++  ])
++  let max_bound_spec = @core.ScopedSequenceSpec::new(
++    name="sr_max_bound",
++    scope=[k_scope],
++    initial_value=9223372036854775807L,
++    step=1L,
++  )
++  let misc = @core.Entity::new(
++    "SrMisc",
++    properties=[
++      @core.Property::string("k"),
++      @core.Property::int("year"),
++      @core.Property::boolean("flag"),
++      @core.Property::bytes("bin"),
++      @core.Property::float("ratio"),
++      @core.Property::decimal("rate", precision=10, scale=2),
++      @core.Property::json("meta"),
++      @core.Property::timestamp("at_ms"),
++      ..[
++        mul_overflow_spec, add_overflow_spec, int_scope_spec, bool_scope_spec, bytes_scope_spec,
++        float_scope_spec, dec_scope_spec, json_scope_spec, ts_scope_spec, max_bound_spec,
++      ].map(fn(spec) {
++        @core.Property::int(
++          spec.name,
++          nullable=true,
++          computation=Some(@core.ComputationSpec::ScopedSequence(spec)),
++        )
++      }),
++    ],
++  )
+@@ -446 @@
+-    entities=[org, order, legacy_inv, invoice, filtered_inv, tag],
++    entities=[org, order, legacy_inv, invoice, filtered_inv, tag, misc],
+@@ -506,4 @@
+-  // --- A. Empty scope (`""` and `"[]"`) ---
+-  let empty_spec = @core.ScopedSequenceSpec::new(
+-    name="sr_global_empty_scope",
+-    scope=[],
++  // --- A. A sequence the schema does not declare gives no number and leaves no counter ---
++  let undeclared_spec = @core.ScopedSequenceSpec::new(
++    name="sr_undeclared",
++    scope=[k_scope],
+@@ -513,18 @@
+-  let e_r1 = @computations.reserve_sequence_range(ctrl, empty_spec, "", 3)
+-  assert_eq(e_r1.sequence_name, "sr_global_empty_scope")
+-  assert_eq(e_r1.scope_key, "[]")
+-  assert_eq(e_r1.start, 1L)
+-  assert_eq(e_r1.end, 3L)
+-  assert_eq(e_r1.step, 1L)
+-  assert_eq(e_r1.count, 3)
+-  assert_eq(e_r1.values(), [1L, 2L, 3L])
+-  let e_r2 = @computations.reserve_sequence_range(ctrl, empty_spec, "[]", 2)
+-  assert_eq(e_r2.scope_key, "[]")
+-  assert_eq(e_r2.values(), [4L, 5L])
+-  for bad_empty in ["foo", "{}", "[1]", "   "] {
+-    assert_seq_computation_failed_async("empty scope reject " + bad_empty, async fn() {
+-      let _ = @computations.reserve_sequence_range(
+-        ctrl, empty_spec, bad_empty, 1,
+-      )
+-    })
+-  }
++  assert_seq_computation_failed_async("reject undeclared sequence", async fn() {
++    let _ = @computations.reserve_sequence_range(ctrl, undeclared_spec, "x", 3)
++  })
++  assert_eq(
++    driver
++    .query(
++      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%sr_undeclared%'",
++      [],
++    )
++    .length(),
++    0,
++  )
+@@ -629,0 @@
++      active_owner=@runtime.ComputationOwner::of_sequence(
++        schema, single_ref_spec,
++      ),
+@@ -765,0 @@
++        active_owner=@runtime.ComputationOwner::of_sequence(
++          schema, single_ref_spec,
++        ),
+@@ -825,6 @@
+-  let mul_overflow_spec = @core.ScopedSequenceSpec::new(
+-    name="sr_mul_overflow",
+-    scope=[],
+-    initial_value=1L,
+-    step=5000000000000000000L,
+-  )
+@@ -832 @@
+-    let _ = @computations.reserve_sequence_range(ctrl, mul_overflow_spec, "", 2)
++    let _ = @computations.reserve_sequence_range(
++      ctrl, mul_overflow_spec, "x", 2,
++    )
+@@ -834,6 @@
+-  let add_overflow_spec = @core.ScopedSequenceSpec::new(
+-    name="sr_add_overflow",
+-    scope=[],
+-    initial_value=9223372036854775800L,
+-    step=5L,
+-  )
+@@ -841 @@
+-    let _ = @computations.reserve_sequence_range(ctrl, add_overflow_spec, "", 3)
++    let _ = @computations.reserve_sequence_range(
++      ctrl, add_overflow_spec, "x", 3,
++    )
+@@ -845,49 @@
+-  let int_scope_spec = @core.ScopedSequenceSpec::new(name="sr_int_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="year",
+-      scalar_type=@core.ScalarType::Int,
+-      path="year",
+-    ),
+-  ])
+-  let bool_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bool_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="flag",
+-      scalar_type=@core.ScalarType::Boolean,
+-      path="flag",
+-    ),
+-  ])
+-  let bytes_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bytes_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="bin",
+-      scalar_type=@core.ScalarType::Bytes,
+-      path="bin",
+-    ),
+-  ])
+-  let float_scope_spec = @core.ScopedSequenceSpec::new(name="sr_float_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="ratio",
+-      scalar_type=@core.ScalarType::Float,
+-      path="ratio",
+-    ),
+-  ])
+-  let dec_scope_spec = @core.ScopedSequenceSpec::new(name="sr_dec_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="rate",
+-      scalar_type=@core.ScalarType::Decimal(precision=10, scale=2),
+-      path="rate",
+-    ),
+-  ])
+-  let json_scope_spec = @core.ScopedSequenceSpec::new(name="sr_json_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="meta",
+-      scalar_type=@core.ScalarType::Json,
+-      path="meta",
+-    ),
+-  ])
+-  let ts_scope_spec = @core.ScopedSequenceSpec::new(name="sr_ts_scope", scope=[
+-    @core.ScopedSequenceScopeItem::ScalarScope(
+-      name="at_ms",
+-      scalar_type=@core.ScalarType::Timestamp,
+-      path="at_ms",
+-    ),
+-  ])
+@@ -944,7 @@
+-  let max_bound_spec = @core.ScopedSequenceSpec::new(
+-    name="sr_max_bound",
+-    scope=[],
+-    initial_value=9223372036854775807L,
+-    step=1L,
+-  )
+-  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
++  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
+@@ -953 @@
+-    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
++    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
+@@ -1148,0 @@
++}
++
++///|
++/// The request a computation makes for its unnamed timer on `host_id`.
++fn rt2_timer_request(
++  computation_id : String,
++  record_name : String,
++  host_id : String?,
++  due_at_ms~ : Int64,
++  generation_fence~ : Int64,
++  cancel~ : Bool,
++) -> @runtime.TimerScheduleRequest {
++  @runtime.TimerScheduleRequest::new(
++    computation_id~,
++    trigger_key=@storage.ComputationTimer::{
++      computation_id,
++      name: None,
++      host_id,
++    }.key(),
++    record_name~,
++    record_id=host_id.unwrap_or("__global__"),
++    due_at_ms~,
++    generation_fence~,
++    cancel~,
++  )
+@@ -1300 @@
+-  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("__axiom_test_timer__:"))
++  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("timer:"))
+@@ -1556,2 @@
+-  let t1_timer_db_key = "__axiom_test_timer__:realtime:Rt2Task.is_expired:" +
+-    t1_id
++  let t1_timer_db_key = @storage.internal_state_key(
++    "Rt2Task.is_expired",
++    Application(name="timer:" + t1_id),
++  )
+
+=== src/core/external_process_coownership_and_settle_match_test.mbt
+@@ -963,0 @@
++}
++
++///|
++test "a process sets the state of a record state machine only to a state the machine declares, whether or not it names it as its state_property" {
++  let outcome = fn(state : String, names_it : Bool, completed : Bool) {
++    let patch = [
++      @core.FieldPatchSpec::new(
++        property="status",
++        expr=@core.FieldPatchExpr::Literal(Json::string(state)),
++      ),
++    ]
++    try {
++      let _ = @core.Schema::compile([
++        @core.SchemaModule::new(
++          "undeclared_state_patch",
++          entities=[
++            @core.Entity::new("Host", properties=[
++              @core.Property::string("status"),
++              @core.Property::int("fence"),
++            ]),
++          ],
++          computation_bindings=[
++            @core.ComputationBinding::new(
++              target=@core.BindingTarget::Property(
++                record="Host",
++                property="status",
++              ),
++              spec=@core.ComputationSpec::RecordStateMachine(
++                @core.RecordStateMachineSpec::new(
++                  state_property="status",
++                  states=[
++                    @core.StateNodeSpec::new("idle"),
++                    @core.StateNodeSpec::new("done"),
++                  ],
++                  initial_state="idle",
++                  transfers=[],
++                ),
++              ),
++            ),
++          ],
++          external_processes=[
++            @core.ExternalProcessSpec::new(
++              name="proc",
++              host_entity="Host",
++              attempt_fence_property="fence",
++              outbox_topic="proc",
++              state_property=if names_it { Some("status") } else { None },
++              on_completed=if completed { patch } else { [] },
++              on_failed=if completed { [] } else { patch },
++            ),
++          ],
++        ),
++      ])
++      "accepted"
++    } catch {
++      @core.SchemaError::InvalidExternalProcess(process~, detail~) =>
++        "\{process}: \{detail}"
++      _ => "refused otherwise"
++    }
++  }
++  for names_it in [false, true] {
++    for completed in [false, true] {
++      let event = if completed { "on_completed" } else { "on_failed" }
++      assert_eq(outcome("done", names_it, completed), "accepted")
++      assert_eq(
++        outcome("crashed_unknown", names_it, completed),
++        "proc: \{event} sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine",
++      )
++    }
++  }
+
+=== src/facade_test.mbt
+@@ -1125,0 @@
++    computation_id="c",
+@@ -1173,7 @@
+-  )
+-  let erased = @axiom.with_transaction(
+-    drv,
+-    isolation=@axiom.IsolationLevel::ReadCommitted,
+-    async fn(tx) {
+-      ctrl.notify_pii_erasure_hooks_with_context_in_tx(tx, _hook_ctx)
+-    },
+@@ -1181 @@
+-  assert_eq(erased, 1)
++  let erased = ctrl.erase_subject("User", "u1", @axiom.PiiErasureMode::Erase)
++  assert_eq(erased.hook_rows_erased, 1)
+@@ -1774,0 @@
++    payload=Some(
++      @axiom.Payload::new([
++        @axiom.PayloadItem::new(
++          "code",
++          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
+@@ -1836 @@
+-  let managed_idx_skip = st_with_blob.table_map
++  let managed_idx_skip = @axiom.EntityToTableMap::from_schema(schema)
+@@ -1893,3 @@
+-  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true), ManagedRuntime::create_facts_batch,
+-  //    MigrationEngine::new(ignore_unsupported_index_methods=true), StorageTransactionScope::create_facts_batch,
+-  //    ActionWriteContext & BusinessTransactionScope locking / with_savepoint / batch,
++  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true),
++  //    MigrationEngine::new(ignore_unsupported_index_methods=true),
++  //    ActionWriteContext locking / batch, BusinessTransactionScope locking / with_savepoint / dispatch,
+@@ -1941,11 @@
+-
+-  // StorageTransactionScope::create_facts_batch
+-  let _ = rt.controller.run_in_storage_transaction(async fn(st_scope) {
+-    let created = st_scope.create_facts_batch("FacadeV21Item", [
+-      Map([
+-        ("code", @axiom.SqlValue::Text("IT-ST")),
+-        ("owner_id", @axiom.SqlValue::Text(u1_id)),
+-      ]),
+-    ])
+-    assert_eq(created.length(), 1)
+-  })
+@@ -1954 @@
+-  rt.controller.register_action("lockAndBatch", async fn(wctx, _ictx) {
++  rt.controller.register_action("lockAndBatch", async fn(wctx, ictx) {
+@@ -1977 @@
+-        ("code", @axiom.SqlValue::Text("IT-ACT")),
++        ("code", ictx.payload.get("code").unwrap()),
+@@ -1982 @@
+-  let _ = rt.dispatch("lockAndBatch", @axiom.InteractionContext::new())
++  let _ = rt.dispatch(
++    "lockAndBatch",
++    @axiom.InteractionContext::new(
++      payload=Map([("code", @axiom.SqlValue::Text("IT-ACT"))]),
++    ),
++  )
+@@ -1984 @@
+-  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, create_facts_batch
++  // BusinessTransactionScope: find_one(for_update), find_records(lock_mode), lock_records, with_savepoint, dispatch
+@@ -2009,6 @@
+-        let rows = sp.create_facts_batch("FacadeV21Item", [
+-          Map([
+-            ("code", @axiom.SqlValue::Text("IT-BT")),
+-            ("owner_id", @axiom.SqlValue::Text(u1_id)),
+-          ]),
+-        ])
++        let res = sp.dispatch(
++          "lockAndBatch",
++          @axiom.InteractionContext::new(
++            payload=Map([("code", @axiom.SqlValue::Text("IT-BT"))]),
++          ),
++        )
++        let rows = res.mutations.filter(fn(ev) {
++          ev.record_name == "FacadeV21Item" &&
++          ev.kind == @axiom.MutationEventKind::Create
++        })
+
+=== src/filtered_views_cascade_test.mbt
+@@ -735 @@
+-  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation, BusinessTransactionScope::update_relation
++  // 5. JoinTable FilteredRelation counts + Controller::update_relation, ActionWriteContext::update_relation on its own and in a business transaction
+@@ -806 @@
+-  // 5c. BusinessTransactionScope::update_relation inside run_in_business_transaction: isActive false -> true
++  // 5c. ActionWriteContext::update_relation inside run_in_business_transaction: isActive false -> true
+@@ -810,4 @@
+-      let _ = scope.update_relation(
+-        "Assignments",
+-        link1_id,
+-        Map([("isActive", @driver.SqlValue::Bool(true))]),
++      let _ = scope.dispatch(
++        "toggle_assignment_active",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("link_id", @driver.SqlValue::Text(link1_id)),
++            ("is_active", @driver.SqlValue::Bool(true)),
++          ]),
++        ),
+
+=== src/insert_time_rsm_initial_state_write_api_test.mbt
+@@ -2,2 @@
+-// version on the write APIs that no other test exercises on a record with a
+-// state machine:
++// version on the write API that no other test exercises on a record with a
++// state machine: `ActionWriteContext::create_relation` (a handler inserting a
++// link), in a dispatch of its own and in one inside a business transaction.
+@@ -5,9 @@
+-// - `ActionWriteContext::create_relation` (a handler inserting a link);
+-// - `BusinessTransactionScope::create_relation`;
+-// - `StorageTransactionScope::create_fact` and `create_facts_batch`;
+-// - `TransactionalAuditContext::create_fact` and `create_facts_batch`.
+-//
+-// These paths already materialized the initial values before every runtime
+-// insert went through the row-insert entry; the tests keep each of them bound
+-// to it. The state columns are declared `nullable=false`, so a path that skips
+-// the entry fails the insert. The shared helpers live in
++// This path already materialized the initial values before every runtime
++// insert went through the row-insert entry; the tests keep it bound to it. The
++// state columns are declared `nullable=false`, so a path that skips the entry
++// fails the insert. The shared helpers live in
+@@ -19,6 @@
+-  let doc = @core.Entity::new("WaDoc", properties=[
+-    @core.Property::string("title"),
+-    @core.Property::string("priority", nullable=true),
+-    @core.Property::string("status", nullable=false),
+-    @core.Property::int("version", nullable=false),
+-  ])
+@@ -48 @@
+-      entities=[doc, side_a, side_b],
++      entities=[side_a, side_b],
+@@ -63,13 @@
+-        @core.Interaction::public(
+-          name="AuditedPing",
+-          action=@core.Action::new(
+-            "auditedPing",
+-            kind=@core.ActionKind::Custom("auditedPing"),
+-          ),
+-          payload=Some(@core.Payload::new([itrs_string_item("title")])),
+-          persistence=@core.EventPersistence::TransactionalAudit(
+-            capture_result_ids=false,
+-            retention_ttl_ms=None,
+-          ),
+-        ),
+-        itrs_advance_interaction("CloseWaDoc"),
+@@ -79 @@
+-        itrs_state_machine_binding("itrsw_doc_rsm", "WaDoc", "CloseWaDoc"),
+@@ -115,26 @@
+-  ctrl.register_action("AuditedPing", async fn(wctx, ictx) {
+-    let _ = wctx.create_fact(
+-      "WaA",
+-      Map([
+-        ("title", ictx.payload.get("title").unwrap_or(@driver.SqlValue::Null)),
+-      ]),
+-    )
+-  })
+-  ctrl.register_transactional_audit_callback(
+-    async fn(actx) {
+-      if actx.interaction_name == "AuditedPing" {
+-        let _ = actx.create_fact(
+-          "WaDoc",
+-          Map([("title", itrs_text("audit-1"))]),
+-        )
+-        let _ = actx.create_facts_batch("WaDoc", [
+-          Map([("title", itrs_text("audit-2"))]),
+-          Map([
+-            ("title", itrs_text("audit-3")),
+-            ("priority", itrs_text("urgent")),
+-          ]),
+-        ])
+-      }
+-    },
+-    name="itrsw_audit",
+-  )
+@@ -188 @@
+-  // `BusinessTransactionScope::create_relation`.
++  // The same handler inside a business transaction.
+@@ -192,5 @@
+-      let _ = scope.create_relation(
+-        "WaPin",
+-        a,
+-        b3,
+-        properties=Map([("label", itrs_text("btx"))]),
++      let res = scope.dispatch(
++        "PinWa",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("a_id", itrs_text(a)),
++            ("b_id", itrs_text(b3)),
++            ("label", itrs_text("btx")),
++          ]),
++        ),
+@@ -197,0 @@
++      assert_true(res.error is None)
+@@ -204,24 @@
+-
+-  // `StorageTransactionScope::create_fact` and `create_facts_batch`.
+-  ctrl.run_in_storage_transaction(async fn(scope) {
+-    let _ = scope.create_fact("WaDoc", Map([("title", itrs_text("stx-1"))]))
+-    let _ = scope.create_facts_batch("WaDoc", [
+-      Map([("title", itrs_text("stx-2"))]),
+-      Map([("title", itrs_text("stx-3")), ("priority", itrs_text("urgent"))]),
+-    ])
+-  })
+-  assert_eq(
+-    itrsp_stored(ctrl, "WaDoc", "title"),
+-    "stx-1:open:0;stx-2:open:0;stx-3:escalated:0",
+-  )
+-
+-  // `TransactionalAuditContext::create_fact` and `create_facts_batch`.
+-  let _ = itrsp_dispatch(
+-    ctrl,
+-    "AuditedPing",
+-    Map([("title", itrs_text("audited"))]),
+-  )
+-  assert_eq(
+-    itrsp_stored(ctrl, "WaDoc", "title"),
+-    "stx-1:open:0;stx-2:open:0;audit-1:open:0;audit-2:open:0;stx-3:escalated:0;audit-3:escalated:0",
+-  )
+@@ -231 @@
+-async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)" {
++async test "insert-time RSM initial state write APIs: relation links (sqlite)" {
+@@ -236 @@
+-async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (pg)" {
++async test "insert-time RSM initial state write APIs: relation links (pg)" {
+
+=== src/merged_and_downstream_freeze_test.mbt
+@@ -628,0 @@
++      ),
++      @core.Interaction::new(
++        name="ApprovalFlow:overrideScore",
++        action=@core.Action::new("override_score"),
+@@ -704,0 @@
++  })
++  ctrl.register_action("ApprovalFlow:overrideScore", async fn(wctx, ictx) {
++    let lid = ictx.payload.get("linkId").unwrap().as_text().unwrap()
++    let _ = wctx.update_relation(
++      "Membership",
++      lid,
++      Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
++    )
+@@ -768 @@
+-  // 6. BusinessTransactionScope::update_relation + DerivedFieldGuard on Relation derived property
++  // 6. ActionWriteContext::update_relation in a business transaction + DerivedFieldGuard on Relation derived property
+@@ -770 @@
+-    @runtime.BusinessTransactionOptions::new(name="demote_link"),
++    @runtime.BusinessTransactionOptions::new(
++      name="demote_link",
++      on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
++    ),
+@@ -772,11 @@
+-      let guard_hit = try {
+-        let _ = bt.update_relation(
+-          "Membership",
+-          link2_id,
+-          Map([("effectiveScore", @driver.SqlValue::Int(999L))]),
+-        )
+-        false
+-      } catch {
+-        @runtime.RuntimeError::DerivedFieldWriteForbidden(
+-          entity="Membership",
+-          field="effectiveScore",
++      let refused = bt.dispatch(
++        "ApprovalFlow:overrideScore",
++        @runtime.InteractionContext::new(
++          payload=Map([("linkId", @driver.SqlValue::Text(link2_id))]),
++        ),
++      )
++      let guard_hit = match refused.error {
++        Some(
++          @runtime.RuntimeError::DerivedFieldWriteForbidden(
++            entity="Membership",
++            field="effectiveScore",
++          ),
+@@ -787,4 @@
+-      let _ = bt.update_relation(
+-        "Membership",
+-        link2_id,
+-        Map([("rawScore", @driver.SqlValue::Int(3L))]),
++      let demoted = bt.dispatch(
++        "ApprovalFlow:approve",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("linkId", @driver.SqlValue::Text(link2_id)),
++            ("rawScore", @driver.SqlValue::Int(3L)),
++          ]),
++        ),
+@@ -791,0 @@
++      assert_true(demoted.error is None)
+
+=== src/migration/v2_bool_agg_backfill_wbtest.mbt
+@@ -126 @@
+-    clear_computation_internal_cache_in_tx(tx, "bm_all_ok_vac")
++    clear_computation_internal_cache_in_tx(c1.storage, tx, {
++      id: "bm_all_ok_vac",
++      target: Global("bm_all_ok_vac"),
++    })
+
+=== src/migration/v2_modular_migration_contract_wbtest.mbt
+@@ -1958,2 @@
+-    clear_computation_internal_cache_in_tx(tx, "Order.min_amt")
+-    clear_computation_internal_cache_in_tx(tx, "kp_summary")
++    for id in ["Order.min_amt", "kp_summary"] {
++      clear_computation_internal_cache_in_tx(storage, tx, {
++        id,
++        target: Global(id),
++      })
++    }
+
+=== src/now_ms_default_insert_paths_test.mbt
+@@ -6,5 @@
+-// when the transaction starts. Every row of one dispatch, one write call and
+-// one business or storage transaction receives the same value. An explicitly
+-// supplied value, explicit `Null` included, is kept as given. The value is
+-// resolved before `RecordStateMachine` `initial_state_rules` are evaluated and
+-// before `CheckConstraint`s are checked.
++// when the transaction starts. Every row of one dispatch and of one write call
++// receives the same value; two dispatches inside one business transaction each
++// receive their own. An explicitly supplied value, explicit `Null` included, is
++// kept as given. The value is resolved before `RecordStateMachine`
++// `initial_state_rules` are evaluated and before `CheckConstraint`s are checked.
+@@ -176,2 @@
+-// Write APIs: action handler, `Controller`, business transaction, storage
+-// transaction and transactional audit context.
++// Write APIs: action handler and the test-support writer.
+@@ -210,11 @@
+-          ),
+-        ),
+-        @core.Interaction::public(
+-          name="NmdAudited",
+-          action=@core.Action::new(
+-            "nmdAudited",
+-            kind=@core.ActionKind::Custom("nmdAudited"),
+-          ),
+-          persistence=@core.EventPersistence::TransactionalAudit(
+-            capture_result_ids=false,
+-            retention_ttl_ms=None,
+@@ -268,21 @@
+-  ctrl.register_action("NmdAudited", async fn(wctx, _ictx) {
+-    let _ = wctx.create_fact("NmdPeer", Map([("label", nmd_text("a-peer"))]))
+-  })
+-  ctrl.register_transactional_audit_callback(
+-    async fn(actx) {
+-      if actx.interaction_name == "NmdAudited" {
+-        clock.advance(100L)
+-        let _ = actx.create_fact("NmdItem", nmd_fields("a-default", "default"))
+-        let _ = actx.create_fact(
+-          "NmdItem",
+-          nmd_fields("a-explicit", "explicit"),
+-        )
+-        let _ = actx.create_fact("NmdItem", nmd_fields("a-null", "null"))
+-        let _ = actx.create_facts_batch("NmdItem", [
+-          nmd_fields("a-batch-1", "default"),
+-          nmd_fields("a-batch-2", "default"),
+-        ])
+-      }
+-    },
+-    name="nmd_audit",
+-  )
+@@ -365,47 @@
+-}
+-
+-///|
+-async fn nmd_business_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+-  let clock = @runtime.ManualClock::new(initial_ms=7_000L)
+-  let ctrl = nmd_write_api_controller(drv, clock)
+-  let _ = ctrl.run_in_business_transaction(
+-    @runtime.BusinessTransactionOptions::new(name="nmd_btx"),
+-    async fn(scope) {
+-      // The clock moves on inside the transaction; every row of the
+-      // transaction receives the reading taken when it started.
+-      clock.advance(100L)
+-      let item = scope.create_fact(
+-        "NmdItem",
+-        nmd_fields("b-default", "default"),
+-      )
+-      let _ = scope.create_fact("NmdItem", nmd_fields("b-explicit", "explicit"))
+-      let _ = scope.create_fact("NmdItem", nmd_fields("b-null", "null"))
+-      clock.advance(100L)
+-      let _ = scope.create_facts_batch("NmdItem", [
+-        nmd_fields("b-batch-1", "default"),
+-        nmd_fields("b-batch-2", "default"),
+-        nmd_fields("b-batch-explicit", "explicit"),
+-      ])
+-      clock.advance(100L)
+-      for mode in ["default", "explicit", "null"] {
+-        let peer = scope.create_fact(
+-          "NmdPeer",
+-          Map([("label", nmd_text("b-peer-" + mode))]),
+-        )
+-        let _ = scope.create_relation(
+-          "NmdLink",
+-          item.id().unwrap(),
+-          peer.id().unwrap(),
+-          properties=nmd_fields("b-link-" + mode, mode),
+-        )
+-      }
+-    },
+-  )
+-  assert_eq(
+-    nmd_rows(ctrl, "NmdItem", prefix="b-"),
+-    "b-batch-1=7000;b-batch-2=7000;b-batch-explicit=42;b-default=7000;b-explicit=42;b-null=NULL",
+-  )
+-  assert_eq(
+-    nmd_rows(ctrl, "NmdLink", prefix="b-", relation=true),
+-    "b-link-default=7000;b-link-explicit=42;b-link-null=NULL",
+-  )
+@@ -414,63 @@
+-///|
+-async test "NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)" {
+-  nmd_on_sqlite(async fn(drv) { nmd_business_tx_run(drv) })
+-}
+-
+-///|
+-async test "NowMs default on insert paths: business transaction create_fact, batch and relation (pg)" {
+-  nmd_on_pg("nmd_btx", async fn(drv) { nmd_business_tx_run(drv) })
+-}
+-
+-///|
+-async fn nmd_storage_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+-  let clock = @runtime.ManualClock::new(initial_ms=8_000L)
+-  let ctrl = nmd_write_api_controller(drv, clock)
+-  ctrl.run_in_storage_transaction(async fn(scope) {
+-    clock.advance(100L)
+-    let _ = scope.create_fact("NmdItem", nmd_fields("s-default", "default"))
+-    let _ = scope.create_fact("NmdItem", nmd_fields("s-explicit", "explicit"))
+-    let _ = scope.create_fact("NmdItem", nmd_fields("s-null", "null"))
+-    clock.advance(100L)
+-    let _ = scope.create_facts_batch("NmdItem", [
+-      nmd_fields("s-batch-1", "default"),
+-      nmd_fields("s-batch-2", "default"),
+-      nmd_fields("s-batch-null", "null"),
+-    ])
+-  })
+-  assert_eq(
+-    nmd_rows(ctrl, "NmdItem", prefix="s-"),
+-    "s-batch-1=8000;s-batch-2=8000;s-batch-null=NULL;s-default=8000;s-explicit=42;s-null=NULL",
+-  )
+-}
+-
+-///|
+-async test "NowMs default on insert paths: storage transaction create_fact and batch (sqlite)" {
+-  nmd_on_sqlite(async fn(drv) { nmd_storage_tx_run(drv) })
+-}
+-
+-///|
+-async test "NowMs default on insert paths: storage transaction create_fact and batch (pg)" {
+-  nmd_on_pg("nmd_stx", async fn(drv) { nmd_storage_tx_run(drv) })
+-}
+-
+-///|
+-async fn nmd_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+-  let clock = @runtime.ManualClock::new(initial_ms=9_000L)
+-  let ctrl = nmd_write_api_controller(drv, clock)
+-  let _ = nmd_dispatch(ctrl, "NmdAudited", Map([]))
+-  assert_eq(
+-    nmd_rows(ctrl, "NmdItem", prefix="a-"),
+-    "a-batch-1=9000;a-batch-2=9000;a-default=9000;a-explicit=42;a-null=NULL",
+-  )
+-}
+-
+-///|
+-async test "NowMs default on insert paths: transactional audit create_fact and batch (sqlite)" {
+-  nmd_on_sqlite(async fn(drv) { nmd_audit_run(drv) })
+-}
+-
+-///|
+-async test "NowMs default on insert paths: transactional audit create_fact and batch (pg)" {
+-  nmd_on_pg("nmd_audit", async fn(drv) { nmd_audit_run(drv) })
+-}
+-
+@@ -650,0 @@
++  let write_sources = @core.Interaction::public(
++    name="NmdWriteSources",
++    action=@core.Action::new("nmdWriteSources", kind=@core.ActionKind::Create),
++  )
++  let move_source = @core.Interaction::public(
++    name="NmdMoveSource",
++    action=@core.Action::new("nmdMoveSource", kind=@core.ActionKind::Update),
++  )
+@@ -652,10 @@
+-    @core.SchemaModule::new("nmd_keyed_mod", entities=[source, projected], computation_bindings=[
+-      @core.ComputationBinding::new(
+-        id=Some("nmd_projection"),
+-        target=@core.BindingTarget::Entity("NmdProjected"),
+-        spec=@core.ComputationSpec::KeyedProjection(
+-          @core.KeyedProjectionSpec::single_source(
+-            record_name="NmdSource",
+-            key_properties=["code"],
+-            callback_name="nmd_project_rows",
+-            attribute_query=["code", "label", "mode"],
++    @core.SchemaModule::new(
++      "nmd_keyed_mod",
++      entities=[source, projected],
++      interactions=[write_sources, move_source],
++      computation_bindings=[
++        @core.ComputationBinding::new(
++          id=Some("nmd_projection"),
++          target=@core.BindingTarget::Entity("NmdProjected"),
++          spec=@core.ComputationSpec::KeyedProjection(
++            @core.KeyedProjectionSpec::single_source(
++              record_name="NmdSource",
++              key_properties=["code"],
++              callback_name="nmd_project_rows",
++              attribute_query=["code", "label", "mode"],
++            ),
+@@ -664,2 @@
+-      ),
+-    ]),
++      ],
++    ),
+@@ -689,0 @@
++  // The clock moves on while the handlers run.
++  ctrl.register_action("NmdWriteSources", async fn(wctx, _ictx) {
++    for mode in ["default", "explicit", "null"] {
++      clock.advance(100L)
++      let _ = wctx.create_fact(
++        "NmdSource",
++        nmd_source_fields("b-" + mode, "pb-" + mode, mode),
++      )
++    }
++    clock.advance(100L)
++    let _ = wctx.create_facts_batch("NmdSource", [
++      nmd_source_fields("b-batch-1", "pb-batch-1", "default"),
++      nmd_source_fields("b-batch-2", "pb-batch-2", "default"),
++    ])
++    clock.advance(100L)
++  })
++  // Moving a source to a new key projects a row under that key.
++  ctrl.register_action("NmdMoveSource", async fn(wctx, _ictx) {
++    clock.advance(100L)
++    let _ = wctx.update_fact(
++      "NmdSource",
++      @storage.MatchExp::Eq("code", nmd_text("b-batch-2")),
++      Map([("code", nmd_text("b-moved")), ("label", nmd_text("pb-moved"))]),
++    )
++  })
+@@ -752,4 @@
+-// Rows inserted by computations that a business transaction's or a storage
+-// transaction's own writes trigger, and rows the transactional audit callback
+-// inserts when a business transaction commits: one value per transaction, the
+-// reading taken when the transaction started.
++// Rows of the dispatches inside a business transaction, those computations
++// insert included: one value per dispatch, the reading taken when the dispatch
++// started.
+@@ -765,7 @@
+-      for mode in ["default", "explicit", "null"] {
+-        clock.advance(100L)
+-        let _ = scope.create_fact(
+-          "NmdSource",
+-          nmd_source_fields("b-" + mode, "pb-" + mode, mode),
+-        )
+-      }
+@@ -773,10 @@
+-      let _ = scope.create_facts_batch("NmdSource", [
+-        nmd_source_fields("b-batch-1", "pb-batch-1", "default"),
+-        nmd_source_fields("b-batch-2", "pb-batch-2", "default"),
+-      ])
+-      clock.advance(100L)
+-      // Moving a source to a new key projects a row under that key.
+-      let _ = scope.update_fact(
+-        "NmdSource",
+-        @storage.MatchExp::Eq("code", nmd_text("b-batch-2")),
+-        Map([("code", nmd_text("b-moved")), ("label", nmd_text("pb-moved"))]),
++      let written = scope.dispatch(
++        "NmdWriteSources",
++        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
+@@ -783,0 @@
++      assert_true(written.error is None)
++      clock.set(18_700L)
++      let moved = scope.dispatch(
++        "NmdMoveSource",
++        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
++      )
++      assert_true(moved.error is None)
++      clock.advance(100L)
+@@ -788,19 @@
+-    "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL",
+-  )
+-  clock.set(19_000L)
+-  ctrl.run_in_storage_transaction(async fn(scope) {
+-    for mode in ["default", "explicit", "null"] {
+-      clock.advance(100L)
+-      let _ = scope.create_fact(
+-        "NmdSource",
+-        nmd_source_fields("s-" + mode, "ps-" + mode, mode),
+-      )
+-    }
+-    clock.advance(100L)
+-    let _ = scope.create_facts_batch("NmdSource", [
+-      nmd_source_fields("s-batch-1", "ps-batch-1", "default"),
+-    ])
+-  })
+-  assert_eq(
+-    nmd_rows(ctrl, "NmdProjected", prefix="ps-"),
+-    "ps-batch-1=19000;ps-default=19000;ps-explicit=42;ps-null=NULL",
++    "pb-batch-1=18100;pb-default=18100;pb-explicit=42;pb-moved=18700;pb-null=NULL",
+@@ -811 @@
+-async test "NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)" {
++async test "NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)" {
+@@ -816 @@
+-async test "NowMs default on insert paths: computation rows inside business and storage transactions (pg)" {
++async test "NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)" {
+@@ -821 @@
+-async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
++async fn nmd_tx_dispatch_run(drv : &@driver.DatabaseDriver) -> Unit {
+@@ -825 @@
+-    @runtime.BusinessTransactionOptions::new(name="nmd_btx_audit"),
++    @runtime.BusinessTransactionOptions::new(name="nmd_btx_dispatch"),
+@@ -827,7 @@
+-      clock.advance(100L)
+-      let res = scope.dispatch(
+-        "NmdAudited",
+-        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
+-      )
+-      assert_true(res.error is None)
+-      clock.advance(100L)
++      clock.advance(200L)
+@@ -844,4 @@
+-    nmd_rows(ctrl, "NmdItem", prefix="a-"),
+-    "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL",
+-  )
+-  assert_eq(
+@@ -850,0 @@
++  assert_eq(
++    nmd_rows(ctrl, "NmdLink", prefix="h-", relation=true),
++    "h-link-default=20200;h-link-explicit=42;h-link-null=NULL",
++  )
+@@ -854,2 @@
+-async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)" {
+-  nmd_on_sqlite(async fn(drv) { nmd_tx_audit_run(drv) })
++async test "NowMs default on insert paths: dispatch rows of a business transaction (sqlite)" {
++  nmd_on_sqlite(async fn(drv) { nmd_tx_dispatch_run(drv) })
+@@ -859,2 @@
+-async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)" {
+-  nmd_on_pg("nmd_txa", async fn(drv) { nmd_tx_audit_run(drv) })
++async test "NowMs default on insert paths: dispatch rows of a business transaction (pg)" {
++  nmd_on_pg("nmd_txd", async fn(drv) { nmd_tx_dispatch_run(drv) })
+@@ -864,3 @@
+-// Commit-time phase 1 wave of a business transaction: the rows computations
+-// insert while propagating the events a `RuntimeHook` returns from
+-// `after_propagation_before_finalize` get the transaction-start reading.
++// Phase 1 wave of a dispatch inside a business transaction: the rows
++// computations insert while propagating the events a `RuntimeHook` returns from
++// `after_propagation_before_finalize` get the dispatch's reading.
+@@ -966,0 @@
++          ),
++        ),
++        @core.Interaction::public(
++          name="NmdWritePlain",
++          action=@core.Action::new(
++            "nmdWritePlain",
++            kind=@core.ActionKind::Create,
+@@ -1004,0 @@
++  ctrl.register_action("NmdWritePlain", async fn(wctx, _ictx) {
++    clock.advance(100L)
++    let _ = wctx.create_fact("NmdPlain", Map([("label", nmd_text("plain"))]))
++    clock.advance(100L)
++  })
+@@ -1010 @@
+-      let _ = scope.create_fact("NmdPlain", Map([("label", nmd_text("plain"))]))
++      let res = scope.dispatch(
++        "NmdWritePlain",
++        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
++      )
++      assert_true(res.error is None)
++      // The rows of that wave are reported with the dispatch's own
++      assert_true(res.mutations.iter().any(ev => ev.record_name == "NmdFolded"))
+@@ -1014 @@
+-  assert_eq(nmd_rows(ctrl, "NmdFolded"), "ph-default=22000")
++  assert_eq(nmd_rows(ctrl, "NmdFolded"), "ph-default=22100")
+@@ -1018 @@
+-async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)" {
++async test "NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)" {
+@@ -1023 @@
+-async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
++async test "NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)" {
+
+=== src/perceus_stress_test.mbt
+@@ -803,3 @@
+-  let audit_row = @axiom.Entity::new("MwStressAudit", properties=[
+-    @axiom.Property::string("summary"),
+-  ])
+@@ -869 @@
+-      entities=[job, audit_row],
++      entities=[job],
+@@ -923,0 @@
++  // Each commit audited: the interaction, its deltas, the jobs it leaves.
++  let audited : Array[String] = []
+@@ -926,11 @@
+-      let _ = actx.create_fact(
+-        "MwStressAudit",
+-        Map([
+-          (
+-            "summary",
+-            @axiom.SqlValue::Text(
+-              actx.interaction_name + ":" + actx.deltas.length().to_string(),
+-            ),
+-          ),
+-        ]),
+-      )
++      let jobs = actx.count("MwStressJob")
++      audited.push("\{actx.interaction_name}:\{actx.deltas.length()}:\{jobs}")
+@@ -981 @@
+-  assert_eq(managed.count("MwStressAudit"), 1L)
++  assert_eq(audited, ["MwStressSubmit:1:1"])
+
+=== src/pg_full_stack_transactions_e2e_test.mbt
+@@ -100,0 @@
++  let observe_ref = @core.Interaction::new(
++    name="observe_ref",
++    action=@core.Action::new("observe_ref", kind=@core.ActionKind::Create),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new(
++          "external_ref",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
++  )
+@@ -111 @@
+-    interactions=[place_order],
++    interactions=[place_order, observe_ref],
+@@ -179,0 @@
++  ctrl.register_action("observe_ref", async fn(write_ctx, ictx) {
++    let _ = write_ctx.create_fact(
++      "IdemObserver",
++      Map([("external_ref", ictx.payload.get("external_ref").unwrap())]),
++    )
++  })
++
+@@ -387,8 @@
+-      let _ = bt.create_fact(
+-        "IdemObserver",
+-        Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
+-      )
+-      let _ = bt.create_fact(
+-        "IdemObserver",
+-        Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
+-      )
++      for _ in 0..<2 {
++        let r_obs = bt.dispatch(
++          "observe_ref",
++          @runtime.InteractionContext::new(
++            payload=Map([("external_ref", @driver.SqlValue::Text("ext-bt-1"))]),
++          ),
++        )
++        assert_eq(r_obs.error, None)
++      }
+@@ -441 @@
+-  assert_eq(bt_res.dispatch_results.length(), 1)
++  // The two of the observer and the good one.
++  assert_eq(bt_res.dispatch_results.length(), 3)
+@@ -443 @@
+-    @runtime.is_post_commit_phase_complete(bt_res.dispatch_results[0]),
++    @runtime.is_post_commit_phase_complete(bt_res.dispatch_results[2]),
+
+=== src/pg_retention_and_atomic_test.mbt
+@@ -731 @@
+-  let schema = @core.Schema::new(entities=[item], dictionaries=[item_count])
++  let cas_global_seq = @core.Interaction::new(
++    name="CasGlobalSeq",
++    action=@core.Action::new("cas_global_seq", kind=@core.ActionKind::Update),
++    visibility=@core.InteractionVisibility::Public,
++  )
++  let bump_item_version = @core.Interaction::new(
++    name="BumpItemVersion",
++    action=@core.Action::new("bump_item_version", kind=@core.ActionKind::Update),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new(
++          "item_id",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
++  let schema = @core.Schema::new(entities=[item], dictionaries=[item_count], interactions=[
++    cas_global_seq, bump_item_version,
++  ])
+@@ -733,0 @@
++  // Results of the atomic writes performed by the interaction handlers.
++  let cas_results : Array[Bool] = []
++  let increment_results : Array[@driver.SqlValue] = []
++  ctrl.register_action("CasGlobalSeq", async fn(wctx, _ictx) {
++    cas_results.push(
++      wctx.atomic_compare_and_set(
++        @storage.AtomicTarget::GlobalKey("global_seq"),
++        @driver.SqlValue::Int(3L),
++        @driver.SqlValue::Int(10L),
++      ),
++    )
++  })
++  ctrl.register_action("BumpItemVersion", async fn(wctx, ictx) {
++    increment_results.push(
++      wctx.atomic_increment(
++        @storage.AtomicTarget::RecordField(
++          entity="Item",
++          record_id=ictx.payload.get("item_id").unwrap().as_text().unwrap(),
++          property="version",
++        ),
++        @driver.SqlValue::Int(4L),
++      ),
++    )
++  })
+@@ -772,8 @@
+-  // Controller::atomic_compare_and_set & Controller::atomic_increment share the exact same table & rows
+-  assert_eq(
+-    ctrl.atomic_compare_and_set(
+-      @storage.AtomicTarget::GlobalKey("global_seq"),
+-      @driver.SqlValue::Int(3L),
+-      @driver.SqlValue::Int(10L),
+-    ),
+-    true,
++  // ActionWriteContext::atomic_compare_and_set & ActionWriteContext::atomic_increment share the exact same table & rows
++  let cas_res = ctrl.dispatch(
++    "CasGlobalSeq",
++    @runtime.InteractionContext::new(payload=Map([])),
+@@ -780,0 @@
++  assert_true(cas_res.error is None)
++  assert_eq(cas_results, [true])
+@@ -785,8 @@
+-  assert_eq(
+-    ctrl.atomic_increment(
+-      @storage.AtomicTarget::RecordField(
+-        entity="Item",
+-        record_id=rec.id().unwrap(),
+-        property="version",
+-      ),
+-      @driver.SqlValue::Int(4L),
++  let bump_res = ctrl.dispatch(
++    "BumpItemVersion",
++    @runtime.InteractionContext::new(
++      payload=Map([("item_id", @driver.SqlValue::Text(rec.id().unwrap()))]),
+@@ -794 @@
+-    @driver.SqlValue::Int(5L),
+@@ -795,0 @@
++  assert_true(bump_res.error is None)
++  assert_eq(increment_results, [@driver.SqlValue::Int(5L)])
+
+=== src/runtime/async_hook_test.mbt
+@@ -60 @@
+-async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths" {
++async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths" {
+@@ -76 @@
+-  let schema = @core.Schema::new(entities=[log_entity])
++  let write_log = @core.Interaction::new(
++    name="WriteLog",
++    action=@core.Action::new("writeLog", kind=@core.ActionKind::Create),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new(
++          "msg",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
++  )
++  let drop_log = @core.Interaction::new(
++    name="DropLog",
++    action=@core.Action::new("dropLog", kind=@core.ActionKind::Delete),
++    payload=Some(
++      @core.Payload::new([
++        @core.PayloadItem::new(
++          "log_id",
++          @core.PayloadItemType::Scalar(@core.ScalarType::String),
++          required=true,
++        ),
++      ]),
++    ),
++  )
++  let schema = @core.Schema::new(entities=[log_entity], interactions=[
++    write_log, drop_log,
++  ])
+@@ -79,0 @@
++  let last_written : Ref[String] = Ref("")
++  controller.register_action("WriteLog", async fn(wctx, ictx) {
++    let rec = wctx.create_fact(
++      "AuditLog",
++      Map([
++        ("msg", ictx.payload.get("msg").unwrap()),
++        ("ts", @driver.SqlValue::Int(1000L)),
++      ]),
++    )
++    last_written.val = rec.id().unwrap()
++  })
++  controller.register_action("DropLog", async fn(wctx, ictx) {
++    let _ = wctx.delete_fact(
++      "AuditLog",
++      @storage.MatchExp::Eq("id", ictx.payload.get("log_id").unwrap()),
++    )
++  })
+@@ -94,8 @@
+-  // 2. StorageTransactionScope::create_fact with 0 computation handles
+-  let r2_id : String = controller.run_in_storage_transaction(async fn(stx) {
+-    let f2 : Map[String, @driver.SqlValue] = Map([])
+-    f2.set("msg", @driver.SqlValue::Text("b"))
+-    f2.set("ts", @driver.SqlValue::Int(1000L))
+-    let rec = stx.create_fact("AuditLog", f2)
+-    rec.id().unwrap()
+-  })
++  // 2. A dispatch of its own with 0 computation handles
++  let _ = controller.dispatch(
++    "WriteLog",
++    @runtime.InteractionContext::new(
++      payload=Map([("msg", @driver.SqlValue::Text("b"))]),
++    ),
++  )
++  let r2_id = last_written.val
+@@ -103 @@
+-  // 3. BusinessTransactionScope::create_fact + delete_fact
++  // 3. Dispatches inside a business transaction: create + delete
+@@ -107,7 @@
+-      let f3 : Map[String, @driver.SqlValue] = Map([])
+-      f3.set("msg", @driver.SqlValue::Text("c"))
+-      f3.set("ts", @driver.SqlValue::Int(1000L))
+-      let r3 = bt.create_fact("AuditLog", f3)
+-      let _ = bt.delete_fact(
+-        "AuditLog",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r3.id().unwrap())),
++      let _ = bt.dispatch(
++        "WriteLog",
++        @runtime.InteractionContext::new(
++          payload=Map([("msg", @driver.SqlValue::Text("c"))]),
++        ),
+@@ -114,0 @@
++      let _ = bt.dispatch(
++        "DropLog",
++        @runtime.InteractionContext::new(
++          payload=Map([("log_id", @driver.SqlValue::Text(last_written.val))]),
++        ),
++      )
+@@ -117,0 @@
++  let r3_id = last_written.val
+@@ -127,0 @@
++  let mut saw_r3_create = false
++  let mut saw_r3_del = false
+@@ -143,0 @@
++    if item.0 == "AuditLog" &&
++      item.1 == @core.MutationEventKind::Create &&
++      item.2 == r3_id {
++      saw_r3_create = true
++    }
++    if item.0 == "AuditLog" &&
++      item.1 == @core.MutationEventKind::Delete &&
++      item.2 == r3_id {
++      saw_r3_del = true
++    }
+@@ -147,0 @@
++  assert_true(saw_r3_create)
++  assert_true(saw_r3_del)
+
+=== src/runtime/external_process_coownership_guard_test.mbt
+@@ -4 @@
+-/// `BusinessTransactionScope`, `Public` interactions, and `Protected` interactions
++/// `Public` interactions (on their own and in a business transaction), and `Protected` interactions
+@@ -598 @@
+-  // 5. Negative: BusinessTransactionScope bare writes MUST fail
++  // 5. Negative: a Public interaction in a business transaction MUST fail (even with guard predicate)
+@@ -603,5 @@
+-        let _ = bt.update_fact(
+-          "GuardJob",
+-          @storage.MatchExp::And(
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job-1")),
+-            @storage.MatchExp::Eq("version", @driver.SqlValue::Int(0L)),
++        let _ = bt.dispatch(
++          "PubUpdateWithFence",
++          @runtime.InteractionContext::new(
++            payload=Map([("id", @driver.SqlValue::Text("job-1"))]),
+@@ -609 @@
+-          Map([("result_url", @driver.SqlValue::Text("https://bt-upd"))]),
+@@ -618 @@
+-    bt_upd_res, "result_url", "BusinessTransactionScope::update_fact",
++    bt_upd_res, "result_url", "Public interaction update_fact with guard, in a business transaction",
+
+=== src/runtime/pg_business_tx_and_post_commit_test.mbt
+@@ -394 @@
+-  // 1. Atomic multi-step BT: storage write + sequential dispatches, Stage P deferred until outer COMMIT
++  // 1. Atomic multi-step BT: sequential dispatches, Stage P deferred until outer COMMIT
+@@ -400,5 @@
+-      let seed_data : Map[String, @driver.SqlValue] = Map([])
+-      seed_data.set("code", @driver.SqlValue::Text("seed_0"))
+-      seed_data.set("status", @driver.SqlValue::Text("seed"))
+-      let _ = bt.create_fact("WorkItem", seed_data)
+-
+@@ -470 @@
+-    Some(@driver.SqlValue::Int(3L)),
++    Some(@driver.SqlValue::Int(2L)),
+@@ -532 @@
+-    Some(@driver.SqlValue::Int(3L)),
++    Some(@driver.SqlValue::Int(2L)),
+@@ -623,5 @@
+-      let pre : Map[String, @driver.SqlValue] = Map([])
+-      pre.set("code", @driver.SqlValue::Text("cont_pre_fact"))
+-      pre.set("status", @driver.SqlValue::Text("seed"))
+-      let _ = bt.create_fact("WorkItem", pre)
+-
+@@ -692,7 @@
+-  assert_true(
+-    ctrl.find_one(
+-      "WorkItem",
+-      @storage.MatchExp::Eq("code", @driver.SqlValue::Text("cont_pre_fact")),
+-    )
+-    is Some(_),
+-  )
+@@ -723 @@
+-  // 3 from test #1 + 3 from Continue BT = 6
++  // 2 from test #1 + 2 from Continue BT = 4
+@@ -726 @@
+-    Some(@driver.SqlValue::Int(6L)),
++    Some(@driver.SqlValue::Int(4L)),
+@@ -853 @@
+-    Some(@driver.SqlValue::Int(9L)),
++    Some(@driver.SqlValue::Int(7L)),
+@@ -903,36 @@
+-  //    DispatchInNonBtTransaction, NestedStorageTransaction, TransactionsUnsupported, SavepointUnsupported
+-  let (non_bt_dispatch_err, nested_storage_bt_err) = ctrl.run_in_storage_transaction(fn(
+-      tx_scope,
+-    ) {
+-      let e1 : String = try {
+-        let _ = tx_scope.dispatch(
+-          "add_item",
+-          @runtime.InteractionContext::new(),
+-        )
+-        "NO_ERROR"
+-      } catch {
+-        @runtime.RuntimeError::BusinessTransactionBoundary(
+-          code=@runtime.BusinessTransactionBoundaryCode::DispatchInNonBtTransaction,
+-          ..
+-        ) => "DISPATCH_IN_NON_BT"
+-        other => rt_err_str(other)
+-      }
+-      let e2 : String = try {
+-        let _ = tx_scope.run_in_business_transaction(
+-          @runtime.BusinessTransactionOptions::new(name="nested_under_storage"),
+-          fn(_bt) { 1 },
+-        )
+-        "NO_ERROR"
+-      } catch {
+-        @runtime.RuntimeError::BusinessTransactionBoundary(
+-          code=@runtime.BusinessTransactionBoundaryCode::NestedStorageTransaction,
+-          ..
+-        ) => "NESTED_STORAGE_TX"
+-        other => rt_err_str(other)
+-      }
+-      (e1, e2)
+-    },
+-  )
+-  assert_eq(non_bt_dispatch_err, "DISPATCH_IN_NON_BT")
+-  assert_eq(nested_storage_bt_err, "NESTED_STORAGE_TX")
+-
++  //    TransactionsUnsupported, SavepointUnsupported
+@@ -1701 @@
+-async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL" {
++async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQL" {
+
+=== src/runtime/pg_transaction_protocol_test.mbt
+@@ -567,0 @@
++        // Neither writes before both have read, however long the other takes on a
++        // busy machine. If it does not come at all, that is the failure reported.
+@@ -569 @@
+-        while barrier_arrived.val < 2 && spins < 200 {
++        while barrier_arrived.val < 2 {
++          if spins >= 30_000 {
++            raise @runtime.RuntimeError::ActionFailed(
++              interaction="leave_on_call",
++              message="the other dispatch did not come to read, so there is no race to judge",
++            )
++          }
+@@ -637,0 @@
++          @runtime.RuntimeError::ActionFailed(message~, ..) =>
++            unexpected_err = Some(doc_name + ": " + message)
+
+=== src/runtime/runtime_test.mbt
+@@ -758 @@
+-    "__axiom_mock_async:" + seq + ":" + computation_id,
++    Application(name="mock_async:" + seq),
+@@ -759,0 @@
++  )
++}
++
++///|
++/// The key `MockLifecycleHook` marks the scheduling `seq` of `post_metric` under.
++fn mock_async_key(seq : String) -> String {
++  @storage.internal_state_key(
++    "global:post_metric",
++    Application(name="mock_async:" + seq),
+@@ -760,0 @@
++}
++
++///|
++fn mock_async_keys_sql() -> String {
++  "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '" +
++  mock_async_key("%") +
++  "'"
+@@ -1374,0 @@
++  // A handle on a declared target goes by the id the schema declares.
+@@ -1376 @@
+-    "post_stage", "post_badge", "published_total", "published_score",
++    "Post.stage", "Post.badge", "published_total", "published_score",
+@@ -1651,4 @@
+-  let tasks_after_plan = driver.query(
+-    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
+-    [],
+-  )
++  let tasks_after_plan = driver.query(mock_async_keys_sql(), [])
+@@ -1657 @@
+-    controller.get_global_value("__axiom_mock_async:1:global:post_metric"),
++    controller.get_global_value(mock_async_key("1")),
+@@ -1674,9 @@
+-  assert_eq(
+-    driver
+-    .query(
+-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
+-      [],
+-    )
+-    .length(),
+-    2,
+-  )
++  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
+@@ -1724,9 @@
+-  assert_eq(
+-    driver
+-    .query(
+-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
+-      [],
+-    )
+-    .length(),
+-    2,
+-  )
++  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
+
+=== src/runtime/setup_hook_and_hard_delete_test.mbt
+@@ -331,2 @@
+-  let sched = ctrl2.initialize_scheduler_only()
+-  assert_eq(sched.source_map.node_count(), 1)
++  ignore(ctrl2.initialize_scheduler_only())
++  assert_eq(ctrl2.build_source_map().node_count(), 1)
+
+=== src/runtime/v21_row_lock_and_lock_records_test.mbt
+@@ -47,0 @@
++  // Takes no lock itself: what keeps its updates from being lost are the locks
++  // the business transaction around it has.
++  let bump = @core.Interaction::new(
++    name="BumpUnlocked",
++    action=@core.Action::new(
++      "bump_unlocked",
++      kind=@core.ActionKind::Custom("bump_unlocked"),
++    ),
++    visibility=@core.InteractionVisibility::Public,
++  )
+@@ -53 @@
+-      interactions=[lock_action],
++      interactions=[lock_action, bump],
+@@ -153,39 @@
+-  let _ = ctrl.run_in_business_transaction(
+-    @runtime.BusinessTransactionOptions::default(),
+-    async fn(bt) {
+-      let _ = bt.create_fact(
+-        "ZParent",
+-        Map([
+-          ("id", @driver.SqlValue::Text("p1")),
+-          ("name", @driver.SqlValue::Text("parent1")),
+-          ("counter", @driver.SqlValue::Int(0L)),
+-        ]),
+-      )
+-      let _ = bt.create_fact(
+-        "ZParent",
+-        Map([
+-          ("id", @driver.SqlValue::Text("p2")),
+-          ("name", @driver.SqlValue::Text("parent2")),
+-          ("counter", @driver.SqlValue::Int(0L)),
+-        ]),
+-      )
+-      let _ = bt.create_fact(
+-        "AChild",
+-        Map([
+-          ("id", @driver.SqlValue::Text("c1")),
+-          ("status", @driver.SqlValue::Text("active")),
+-          ("counter", @driver.SqlValue::Int(0L)),
+-          ("parent", @driver.SqlValue::Text("p1")),
+-        ]),
+-      )
+-      let _ = bt.create_fact(
+-        "AChild",
+-        Map([
+-          ("id", @driver.SqlValue::Text("c2")),
+-          ("status", @driver.SqlValue::Text("active")),
+-          ("counter", @driver.SqlValue::Int(0L)),
+-          ("parent", @driver.SqlValue::Text("p2")),
+-        ]),
+-      )
+-      ()
+-    },
++  let tw = ctrl.test_writer(@test_support.TestCap::mint())
++  let _ = tw.create_fact(
++    "ZParent",
++    Map([
++      ("id", @driver.SqlValue::Text("p1")),
++      ("name", @driver.SqlValue::Text("parent1")),
++      ("counter", @driver.SqlValue::Int(0L)),
++    ]),
+@@ -192,0 @@
++  let _ = tw.create_fact(
++    "ZParent",
++    Map([
++      ("id", @driver.SqlValue::Text("p2")),
++      ("name", @driver.SqlValue::Text("parent2")),
++      ("counter", @driver.SqlValue::Int(0L)),
++    ]),
++  )
++  let _ = tw.create_fact(
++    "AChild",
++    Map([
++      ("id", @driver.SqlValue::Text("c1")),
++      ("status", @driver.SqlValue::Text("active")),
++      ("counter", @driver.SqlValue::Int(0L)),
++      ("parent", @driver.SqlValue::Text("p1")),
++    ]),
++  )
++  let _ = tw.create_fact(
++    "AChild",
++    Map([
++      ("id", @driver.SqlValue::Text("c2")),
++      ("status", @driver.SqlValue::Text("active")),
++      ("counter", @driver.SqlValue::Int(0L)),
++      ("parent", @driver.SqlValue::Text("p2")),
++    ]),
++  )
+@@ -342,6 @@
+-    ctrl.setup()
+-
+-    let _ = ctrl.run_in_business_transaction(
+-      @runtime.BusinessTransactionOptions::default(),
+-      async fn(bt) {
+-        let _ = bt.create_fact(
++    ctrl.register_action("BumpUnlocked", async fn(wctx, _ctx) {
++      for pid in ["p1", "p2"] {
++        let p = wctx
++          .find_one(
++            "ZParent",
++            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
++          )
++          .unwrap()
++        let cur = p.get("counter").unwrap().as_int().unwrap()
++        let _ = wctx.update_fact(
+@@ -349,5 @@
+-          Map([
+-            ("id", @driver.SqlValue::Text("p1")),
+-            ("name", @driver.SqlValue::Text("parent1")),
+-            ("counter", @driver.SqlValue::Int(0L)),
+-          ]),
++          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
++          Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+@@ -355,18 @@
+-        let _ = bt.create_fact(
+-          "ZParent",
+-          Map([
+-            ("id", @driver.SqlValue::Text("p2")),
+-            ("name", @driver.SqlValue::Text("parent2")),
+-            ("counter", @driver.SqlValue::Int(0L)),
+-          ]),
+-        )
+-        let _ = bt.create_fact(
+-          "AChild",
+-          Map([
+-            ("id", @driver.SqlValue::Text("c1")),
+-            ("status", @driver.SqlValue::Text("active")),
+-            ("counter", @driver.SqlValue::Int(0L)),
+-            ("parent", @driver.SqlValue::Text("p1")),
+-          ]),
+-        )
+-        let _ = bt.create_fact(
++      }
++      for cid in ["c1", "c2"] {
++        let c = wctx
++          .find_one(
++            "AChild",
++            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
++          )
++          .unwrap()
++        let cur = c.get("counter").unwrap().as_int().unwrap()
++        let _ = wctx.update_fact(
+@@ -374,6 @@
+-          Map([
+-            ("id", @driver.SqlValue::Text("c2")),
+-            ("status", @driver.SqlValue::Text("active")),
+-            ("counter", @driver.SqlValue::Int(0L)),
+-            ("parent", @driver.SqlValue::Text("p2")),
+-          ]),
++          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
++          Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+@@ -381,2 @@
+-        ()
+-      },
++      }
++    })
++
++    ctrl.setup()
++
++    let tw = ctrl.test_writer(@test_support.TestCap::mint())
++    let _ = tw.create_fact(
++      "ZParent",
++      Map([
++        ("id", @driver.SqlValue::Text("p1")),
++        ("name", @driver.SqlValue::Text("parent1")),
++        ("counter", @driver.SqlValue::Int(0L)),
++      ]),
+@@ -383,0 @@
++    let _ = tw.create_fact(
++      "ZParent",
++      Map([
++        ("id", @driver.SqlValue::Text("p2")),
++        ("name", @driver.SqlValue::Text("parent2")),
++        ("counter", @driver.SqlValue::Int(0L)),
++      ]),
++    )
++    let _ = tw.create_fact(
++      "AChild",
++      Map([
++        ("id", @driver.SqlValue::Text("c1")),
++        ("status", @driver.SqlValue::Text("active")),
++        ("counter", @driver.SqlValue::Int(0L)),
++        ("parent", @driver.SqlValue::Text("p1")),
++      ]),
++    )
++    let _ = tw.create_fact(
++      "AChild",
++      Map([
++        ("id", @driver.SqlValue::Text("c2")),
++        ("status", @driver.SqlValue::Text("active")),
++        ("counter", @driver.SqlValue::Int(0L)),
++        ("parent", @driver.SqlValue::Text("p2")),
++      ]),
++    )
+@@ -455,28 @@
+-            for pid in ["p1", "p2"] {
+-              let p = bt
+-                .find_one(
+-                  "ZParent",
+-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+-                )
+-                .unwrap()
+-              let cur = p.get("counter").unwrap().as_int().unwrap()
+-              let _ = bt.update_fact(
+-                "ZParent",
+-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+-              )
+-            }
+-            for cid in ["c1", "c2"] {
+-              let c = bt
+-                .find_one(
+-                  "AChild",
+-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+-                )
+-                .unwrap()
+-              let cur = c.get("counter").unwrap().as_int().unwrap()
+-              let _ = bt.update_fact(
+-                "AChild",
+-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+-              )
+-            }
++            let _ = bt.dispatch(
++              "BumpUnlocked",
++              @runtime.InteractionContext::new(),
++            )
+@@ -496,28 @@
+-            for pid in ["p1", "p2"] {
+-              let p = bt
+-                .find_one(
+-                  "ZParent",
+-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+-                )
+-                .unwrap()
+-              let cur = p.get("counter").unwrap().as_int().unwrap()
+-              let _ = bt.update_fact(
+-                "ZParent",
+-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+-              )
+-            }
+-            for cid in ["c1", "c2"] {
+-              let c = bt
+-                .find_one(
+-                  "AChild",
+-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+-                )
+-                .unwrap()
+-              let cur = c.get("counter").unwrap().as_int().unwrap()
+-              let _ = bt.update_fact(
+-                "AChild",
+-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
+-                Map([("counter", @driver.SqlValue::Int(cur + 1L))]),
+-              )
+-            }
++            let _ = bt.dispatch(
++              "BumpUnlocked",
++              @runtime.InteractionContext::new(),
++            )
+
+=== src/runtime/v21_transactional_audit_test.mbt
+@@ -6,2 @@
+-// - `TransactionalAuditContext` implementing `RecordReader` (generic + trait object), `create_fact`/`create_facts_batch`
+-//   in the same transaction with zero recursion, and explicit `NestedDispatch` rejection
++// - `TransactionalAuditContext` implementing `RecordReader` (generic + trait object) and explicit `NestedDispatch` rejection
+@@ -33,7 @@
+-  ])
+-  let audit_log = @core.Entity::new("AuditBatchLog", properties=[
+-    @core.Property::string("interaction_name"),
+-    @core.Property::string("event_id"),
+-    @core.Property::string("user_id", nullable=true),
+-    @core.Property::int("delta_count"),
+-    @core.Property::string("summary"),
+@@ -145 @@
+-      entities=[account, tag, audit_log],
++      entities=[account, tag],
+@@ -365,33 @@
+-
+-      // Write independent audit table rows inside the SAME transaction (no recursion!)
+-      let _ = actx.create_fact(
+-        "AuditBatchLog",
+-        Map([
+-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
+-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
+-          (
+-            "user_id",
+-            match actx.user_id {
+-              Some(u) => @driver.SqlValue::Text(u)
+-              None => @driver.SqlValue::Null
+-            },
+-          ),
+-          (
+-            "delta_count",
+-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
+-          ),
+-          ("summary", @driver.SqlValue::Text("primary")),
+-        ]),
+-      )
+-      let _ = actx.create_facts_batch("AuditBatchLog", [
+-        Map([
+-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
+-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
+-          ("user_id", @driver.SqlValue::Null),
+-          (
+-            "delta_count",
+-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
+-          ),
+-          ("summary", @driver.SqlValue::Text("batch-1")),
+-        ]),
+-      ])
+@@ -529,3 @@
+-  // Verify audit table rows were committed atomically (primary + batch-1 = 2)
+-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
+-
+@@ -536 @@
+-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
+@@ -538 @@
+-  // Negative control: audit callback raising error rolls back BOTH business writes AND audit rows,
++  // Negative control: audit callback raising error rolls back the business writes,
+@@ -564 @@
+-  // Both business mutation (balance 777) and audit log inserts were rolled back!
++  // The business mutation (balance 777) was rolled back!
+@@ -572 @@
+-  assert_eq(ctrl.count("AuditBatchLog"), 2L)
+@@ -594 @@
+-  ctrl.register_action("AutoUpdate", async fn(wctx, _ictx) {
++  ctrl.register_action("AutoUpdate", async fn(wctx, ictx) {
+@@ -598 @@
+-      Map([("balance", @driver.SqlValue::Int(15L))]),
++      Map([
++        (
++          "balance",
++          ictx.payload.get("balance").unwrap_or(@driver.SqlValue::Int(15L)),
++        ),
++      ]),
+@@ -670,0 @@
++  // What the callback reads through its context, before the outer COMMIT.
++  let bt_row_read : Ref[@storage.Record?] = Ref(None)
+@@ -674 @@
+-    async fn(actx) {
++    actx => {
+@@ -677,0 @@
++      bt_row_read.val = actx.find_one(
++        "AuditAccount",
++        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
++      )
+@@ -686,13 @@
+-      let _ = actx.create_fact(
+-        "AuditBatchLog",
+-        Map([
+-          ("interaction_name", @driver.SqlValue::Text(actx.interaction_name)),
+-          ("event_id", @driver.SqlValue::Text(actx.event_id)),
+-          ("user_id", @driver.SqlValue::Text(actx.user_id.unwrap_or(""))),
+-          (
+-            "delta_count",
+-            @driver.SqlValue::Int(actx.deltas.length().to_int64()),
+-          ),
+-          ("summary", @driver.SqlValue::Text("bt-audit")),
+-        ]),
+-      )
+@@ -746 @@
+-  // Case C: Multi-step BT with direct write + AuditedStepA + rolled-back SAVEPOINT + Continue soft-failure + AuditedStepB
++  // Case C: Multi-step BT with AutoUpdate + AuditedStepA + rolled-back SAVEPOINT + Continue soft-failure + AuditedStepB
+@@ -753,5 @@
+-      // Direct write updates bt_x balance 15 -> 20
+-      let _ = bt.update_fact(
+-        "AuditAccount",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_x")),
+-        Map([("balance", @driver.SqlValue::Int(20L))]),
++      // AutoUpdate, not audited itself, updates bt_x balance 15 -> 20
++      let r0 = bt.dispatch(
++        "AutoUpdate",
++        @runtime.InteractionContext::new(
++          payload=Map([("balance", @driver.SqlValue::Int(20L))]),
++        ),
+@@ -758,0 @@
++      assert_true(r0.error is None)
+@@ -807,0 @@
++  // The callback reads inside the transaction: it sees what AuditedStepB wrote,
++  // which another connection cannot see before COMMIT (it reads the name v1).
++  let row_read = bt_row_read.val.unwrap()
++  assert_eq(row_read.get("name"), Some(@driver.SqlValue::Text("v4")))
++  assert_eq(row_read.get("balance"), Some(@driver.SqlValue::Int(40L)))
+@@ -814 @@
+-  // First-frame old_record captured BEFORE direct write (v1, 15L) with secret redacted!
++  // First-frame old_record captured BEFORE AutoUpdate (v1, 15L) with secret redacted!
+@@ -824 @@
+-  assert_eq(ctrl.count("AuditBatchLog"), 1L)
+@@ -845 @@
+-  // bt_x remains (v4, 40L), bt_temp was NOT created, AuditBatchLog count remains 1L
++  // bt_x remains (v4, 40L), bt_temp was NOT created
+@@ -860 @@
+-  assert_eq(ctrl.count("AuditBatchLog"), 1L)
+
+=== src/runtime/v2_properties_and_routing_test.mbt
+@@ -874,0 @@
++    @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
+@@ -897 @@
+-          "state", "note",
++          "state", "note", @core.hard_deletion_property_name,
+@@ -928 @@
+-      "state", "note",
++      "state", "note", @core.hard_deletion_property_name,
+@@ -1359 @@
+-  assert_eq(handles[0].id(), "direct_lookup_override")
++  // It goes by the id the schema declares.
++  assert_eq(handles[0].id(), "properties:Item.[cat_code,cat_label]")
+@@ -1481,0 @@
++  let write_note = @core.Interaction::public(
++    name="write_note",
++    action=@core.Action::new("write_note", kind=@core.ActionKind::Create),
++  )
++  let tamper_notes = @core.Interaction::public(
++    name="tamper_notes",
++    action=@core.Action::new("tamper_notes", kind=@core.ActionKind::Update),
++  )
+@@ -1485 @@
+-    interactions=[list_notes],
++    interactions=[list_notes, write_note, tamper_notes],
+@@ -1551,0 @@
++  let written_id : Ref[String] = Ref("")
++  ctrl.register_action("write_note", async fn(wctx, _ictx) {
++    let created = wctx.create_fact(
++      "Note",
++      Map([("body", @driver.SqlValue::Text("hello"))]),
++    )
++    written_id.val = created.id().unwrap()
++  })
++  ctrl.register_action("tamper_notes", async fn(wctx, _ictx) {
++    let _ = wctx.update_fact(
++      "Note",
++      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(written_id.val)),
++      Map([("summary", @driver.SqlValue::Text("illegal"))]),
++    )
++  })
+@@ -1554,2 @@
+-  // Inside BusinessTransactionScope: create_fact triggers Properties Phase A RecordPatch,
+-  // and `scope.dispatch("list_notes", ...)` reuses the outer transaction to see the uncommitted row!
++  // Inside BusinessTransactionScope: a dispatch that creates a Note triggers Properties Phase A
++  // RecordPatch, and `scope.dispatch("list_notes", ...)` reuses the outer transaction to see the
++  // uncommitted row!
+@@ -1557 @@
+-    @runtime.BusinessTransactionOptions::new(name="create_and_read_note"),
++    @runtime.BusinessTransactionOptions::new(
++      name="create_and_read_note",
++      on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
++    ),
+@@ -1559,3 @@
+-      let created = scope.create_fact(
+-        "Note",
+-        Map([("body", @driver.SqlValue::Text("hello"))]),
++      let created = scope.dispatch(
++        "write_note",
++        @runtime.InteractionContext::new(),
+@@ -1563 @@
+-      // Direct write to derived Properties column inside BT must be rejected
++      assert_true(created.error is None)
++      // A handler writing a derived Properties column inside BT must be rejected
++      let tampered = scope.dispatch(
++        "tamper_notes",
++        @runtime.InteractionContext::new(),
++      )
+@@ -1565,11 @@
+-      try {
+-        let _ = scope.update_fact(
+-          "Note",
+-          @storage.MatchExp::Eq(
+-            "id",
+-            @driver.SqlValue::Text(created.id().unwrap()),
+-          ),
+-          Map([("summary", @driver.SqlValue::Text("illegal"))]),
+-        )
+-      } catch {
+-        @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
++      match tampered.error {
++        Some(@runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)) => {
+@@ -1598 @@
+-      created.id().unwrap()
++      read_res.data[0].id().unwrap()
+@@ -1602 @@
+-  // Top-level Get runs zero-write ReadOnlyQuery (0 _InteractionEvent_ rows!)
++  // Top-level Get runs zero-write ReadOnlyQuery: the only _InteractionEvent_ row is write_note's
+@@ -1607 @@
+-  assert_eq(ev_rows.length(), 0)
++  assert_eq(ev_rows.map(fn(r) { r.get("interaction_name") }), [
++    Some(@driver.SqlValue::Text("write_note")),
++  ])
+
+=== src/runtime/v2_runtime_contracts_test.mbt
+@@ -485,8 @@
+-      @runtime.TimerScheduleRequest::new(
+-        trigger_key="job_timeout:" + ev.record_id,
+-        record_name="Job",
+-        record_id=ev.record_id,
+-        due_at_ms=ctx.now_ms + 30000L,
+-        generation_fence=fence,
+-        payload_json=Some("{\"kind\":\"timeout\"}"),
+-      ),
++      host_id=None,
++      due_at_ms=ctx.now_ms + 30000L,
++      name=Some("job_timeout:" + ev.record_id),
++      generation_fence=fence,
++      payload_json=Some("{\"kind\":\"timeout\"}"),
+@@ -1819,3 @@
+-      trigger_key="job_timeout:" + job_id_box.val,
+-      record_name="Job",
+-      record_id=job_id_box.val,
++      computation_id="global:latest_job_fence",
++      trigger_key=@storage.ComputationTimer::{
++        computation_id: "global:latest_job_fence",
++        name: Some("job_timeout:" + job_id_box.val),
++        host_id: None,
++      }.key(),
++      record_name="latest_job_fence",
++      record_id="__global__",
+@@ -1850,17 @@
+-  let (erased_total, pseudo_total) : (Int32, Int32) = @driver.with_transaction(
+-    driver,
+-    async fn(tx) {
+-      let c1 = ctrl.notify_pii_erasure_hooks_in_tx(
+-        tx,
+-        "User",
+-        "u_42",
+-        @runtime.PiiErasureMode::Erase,
+-      )
+-      let c2 = ctrl.notify_pii_erasure_hooks_in_tx(
+-        tx,
+-        "User",
+-        "u_99",
+-        @runtime.PiiErasureMode::Pseudonymize("anon_99"),
+-      )
+-      (c1, c2)
+-    },
++  let erased = ctrl.erase_subject(
++    "User",
++    "u_42",
++    @runtime.PiiErasureMode::Erase,
+@@ -1868,2 @@
+-  assert_eq(erased_total, 5)
+-  assert_eq(pseudo_total, 5)
++  let pseudonymized = ctrl.erase_subject(
++    "User",
++    "u_99",
++    @runtime.PiiErasureMode::Pseudonymize("anon_99"),
++  )
++  assert_eq(erased.hook_rows_erased, 5)
++  assert_eq(pseudonymized.hook_rows_erased, 5)
+
+=== src/runtime/v2_update_policy_pushdown_test.mbt
+@@ -397 @@
+-  //    ActionWriteContext::update_fact, and BusinessTransactionScope::update_fact (0 pre-SELECTs!)
++  //    ActionWriteContext::update_fact, on its own and in a business transaction (0 pre-SELECTs!)
+@@ -451 @@
+-  // 1c. BusinessTransactionScope::update_fact -> 0 SELECTs!
++  // 1c. ActionWriteContext::update_fact in a business transaction -> 0 SELECTs!
+@@ -456,4 @@
+-      let _ = scope.update_fact(
+-        "DocItem",
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("d1")),
+-        Map([("note", @driver.SqlValue::Text("n3"))]),
++      let _ = scope.dispatch(
++        "update_doc_note",
++        @runtime.InteractionContext::new(
++          payload=Map([
++            ("doc_id", @driver.SqlValue::Text("d1")),
++            ("note", @driver.SqlValue::Text("n3")),
++          ]),
++        ),
+
+=== src/v21_batch_create_and_facade_test.mbt
+@@ -3,3 @@
+-/// for single-transaction `create_facts_batch` across `Controller`, `ActionWriteContext`,
+-/// and `BusinessTransactionScope` (with IVM convergence, `OutboxSpec`,
+-/// `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback truncation,
++/// for single-transaction `create_facts_batch` of `ActionWriteContext`, dispatched alone
++/// and inside a business transaction, and of the test writer (with IVM convergence,
++/// `OutboxSpec`, `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback,
+@@ -103,0 @@
++  let batch_row_inter = @axiom.Interaction::new(
++    name="ImportTaskRow",
++    action=@axiom.Action::new("ImportTaskRow"),
++    visibility=@axiom.InteractionVisibility::Public,
++  )
+@@ -108 @@
+-      interactions=[batch_inter],
++      interactions=[batch_inter, batch_row_inter],
+@@ -140,0 @@
++  ctrl.register_action("ImportTaskRow", async fn(ctx, ictx) {
++    let _ = ctx.create_facts_batch("BatchTask", [ictx.payload])
++  })
+@@ -158 @@
+-  // 2. Controller::create_facts_batch triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
++  // 2. create_facts_batch of the test writer triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
+@@ -220 @@
+-  // 4. BusinessTransactionScope::create_facts_batch + SAVEPOINT rollback truncation
++  // 4. The same batch write dispatched inside a business transaction + SAVEPOINT rollback
+@@ -224,8 @@
+-      let _ = bt.create_facts_batch("BatchTask", [
+-        Map([
+-          ("bucket_code", @axiom.SqlValue::Text("b2")),
+-          ("amount", @axiom.SqlValue::Int(30L)),
+-          ("state", @axiom.SqlValue::Text("queued")),
+-          ("due_at", @axiom.SqlValue::Int(1_009_000L)),
+-        ]),
+-      ])
++      let _ = bt.dispatch(
++        "ImportTaskRow",
++        @axiom.InteractionContext::new(
++          payload=Map([
++            ("bucket_code", @axiom.SqlValue::Text("b2")),
++            ("amount", @axiom.SqlValue::Int(30L)),
++            ("state", @axiom.SqlValue::Text("queued")),
++            ("due_at", @axiom.SqlValue::Int(1_009_000L)),
++          ]),
++        ),
++      )
+@@ -236,8 @@
+-          let _ = sp_bt.create_facts_batch("BatchTask", [
+-            Map([
+-              ("bucket_code", @axiom.SqlValue::Text("b2")),
+-              ("amount", @axiom.SqlValue::Int(999L)),
+-              ("state", @axiom.SqlValue::Text("queued")),
+-              ("due_at", @axiom.SqlValue::Int(1_001_000L)),
+-            ]),
+-          ])
++          let _ = sp_bt.dispatch(
++            "ImportTaskRow",
++            @axiom.InteractionContext::new(
++              payload=Map([
++                ("bucket_code", @axiom.SqlValue::Text("b2")),
++                ("amount", @axiom.SqlValue::Int(999L)),
++                ("state", @axiom.SqlValue::Text("queued")),
++                ("due_at", @axiom.SqlValue::Int(1_001_000L)),
++              ]),
++            ),
++          )
+@@ -347,0 @@
++  // Batch import: one interaction whose handler writes the rows staged in
++  // `staged_rows` into the entity named by the payload with a single
++  // `ActionWriteContext::create_facts_batch`; single-row create: one
++  // interaction whose handler writes its payload as one `PerfRow`.
++  let import_rows = @axiom.Interaction::new(
++    name="ImportPerfRows",
++    action=@axiom.Action::new("ImportPerfRows"),
++    visibility=@axiom.InteractionVisibility::Public,
++  )
++  let create_row = @axiom.Interaction::new(
++    name="CreatePerfRow",
++    action=@axiom.Action::new("CreatePerfRow"),
++    visibility=@axiom.InteractionVisibility::Public,
++  )
+@@ -349,9 @@
+-    @axiom.SchemaModule::new("perf_batch_mod", entities=[bucket, row_ent], computation_bindings=[
+-      @axiom.ComputationBinding::new(
+-        target=@axiom.BindingTarget::Property(
+-          record="PerfBucket",
+-          property="cnt",
+-        ),
+-        join_key=Some(jk),
+-        spec=@axiom.ComputationSpec::Count(
+-          @axiom.CountSpec::new(record_name="PerfRow"),
++    @axiom.SchemaModule::new(
++      "perf_batch_mod",
++      entities=[bucket, row_ent],
++      interactions=[import_rows, create_row],
++      computation_bindings=[
++        @axiom.ComputationBinding::new(
++          target=@axiom.BindingTarget::Property(
++            record="PerfBucket",
++            property="cnt",
++          ),
++          join_key=Some(jk),
++          spec=@axiom.ComputationSpec::Count(
++            @axiom.CountSpec::new(record_name="PerfRow"),
++          ),
+@@ -359,5 @@
+-      ),
+-      @axiom.ComputationBinding::new(
+-        target=@axiom.BindingTarget::Property(
+-          record="PerfBucket",
+-          property="total",
++        @axiom.ComputationBinding::new(
++          target=@axiom.BindingTarget::Property(
++            record="PerfBucket",
++            property="total",
++          ),
++          join_key=Some(jk),
++          spec=@axiom.ComputationSpec::Summation(
++            @axiom.SummationSpec::new(
++              record_name="PerfRow",
++              value_field="amount",
++            ),
++          ),
+@@ -365,6 @@
+-        join_key=Some(jk),
+-        spec=@axiom.ComputationSpec::Summation(
+-          @axiom.SummationSpec::new(record_name="PerfRow", value_field="amount"),
+-        ),
+-      ),
+-    ]),
++      ],
++    ),
+@@ -373,0 @@
++  let staged_rows : Ref[Array[Map[String, @axiom.SqlValue]]] = Ref([])
++  let imported : Ref[Array[@axiom.Record]] = Ref([])
++  ctrl.register_action("ImportPerfRows", async fn(wctx, ictx) {
++    let entity_name = match ictx.payload.get("entity") {
++      Some(@axiom.SqlValue::Text(name)) => name
++      _ => abort("ImportPerfRows expects a text `entity` payload item")
++    }
++    imported.val = wctx.create_facts_batch(entity_name, staged_rows.val)
++  })
++  ctrl.register_action("CreatePerfRow", async fn(wctx, ictx) {
++    let _ = wctx.create_fact("PerfRow", ictx.payload)
++  })
+@@ -374,0 @@
++  let import_into = async fn(
++    entity_name : String,
++    rows : Array[Map[String, @axiom.SqlValue]],
++  ) -> Array[@axiom.Record] {
++    staged_rows.val = rows
++    imported.val = []
++    let _ = ctrl.dispatch(
++      "ImportPerfRows",
++      @axiom.InteractionContext::new(
++        payload=Map([("entity", @axiom.SqlValue::Text(entity_name))]),
++      ),
++    )
++    imported.val
++  }
+@@ -386 @@
+-  let _ = ctrl.create_facts_batch("PerfBucket", bucket_rows)
++  let _ = import_into("PerfBucket", bucket_rows)
+@@ -400 @@
+-  let _ = ctrl.create_facts_batch("PerfRow", [])
++  let _ = import_into("PerfRow", [])
+@@ -403 @@
+-  let inserted = ctrl.create_facts_batch("PerfRow", batch_input)
++  let inserted = import_into("PerfRow", batch_input)
+@@ -436 @@
+-  // Compare against 260 separate single-row create_fact calls
++  // Compare against 260 separate single-row create_fact interactions
+@@ -439,7 @@
+-    let _ = ctrl.create_fact(
+-      "PerfRow",
+-      Map([
+-        ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
+-        ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
+-        ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
+-      ]),
++    let _ = ctrl.dispatch(
++      "CreatePerfRow",
++      @axiom.InteractionContext::new(
++        payload=Map([
++          ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
++          ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
++          ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
++        ]),
++      ),
+
+=== src/v21_managed_worker_and_audit_facade_test.mbt
+@@ -25,4 @@
+-  let audit_entry = @axiom.Entity::new("FacadeAuditEntry", properties=[
+-    @axiom.Property::string("interaction_name"),
+-    @axiom.Property::int("delta_count"),
+-  ])
+@@ -95 @@
+-      entities=[job, audit_entry],
++      entities=[job],
+@@ -171,7 @@
+-      let _ = actx.create_fact(
+-        "FacadeAuditEntry",
+-        Map([
+-          ("interaction_name", @axiom.SqlValue::Text(actx.interaction_name)),
+-          ("delta_count", @axiom.SqlValue::Int(actx.deltas.length().to_int64())),
+-        ]),
+-      )
+@@ -201 @@
+-  assert_eq(managed.count("FacadeAuditEntry"), 1L)
+
+=== src/v21_record_reader_and_policy_test.mbt
+@@ -243,0 @@
++  )
++  let open_account = @axiom.Interaction::new(
++    name="open_account",
++    action=@axiom.Action::new("open_account", kind=@axiom.ActionKind::Create),
++    visibility=@axiom.InteractionVisibility::Public,
+@@ -258 @@
+-      interactions=[probe_interaction],
++      interactions=[probe_interaction, open_account],
+@@ -325,0 @@
++  ctrl.register_action("open_account", async fn(wctx, _ictx) {
++    let _ = wctx.create_fact(
++      "LedgerAccount",
++      Map([
++        ("id", @axiom.SqlValue::Text("acc_4")),
++        ("name", @axiom.SqlValue::Text("Dave")),
++        ("balance", @axiom.SqlValue::Int(400L)),
++      ]),
++    )
++  })
++
+@@ -512,8 @@
+-      let _ = bt.create_fact(
+-        "LedgerAccount",
+-        Map([
+-          ("id", @axiom.SqlValue::Text("acc_4")),
+-          ("name", @axiom.SqlValue::Text("Dave")),
+-          ("balance", @axiom.SqlValue::Int(400L)),
+-        ]),
+-      )
++      let _ = bt.dispatch("open_account", @axiom.InteractionContext::new())
+@@ -745,0 @@
++  let log_transfer_inter = @axiom.Interaction::new(
++    name="log_transfer",
++    action=@axiom.Action::new("log_transfer"),
++    visibility=@axiom.InteractionVisibility::Public,
++    payload=Some(
++      @axiom.Payload::new([
++        @axiom.PayloadItem::new(
++          "wallet_id",
++          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
++        ),
++        @axiom.PayloadItem::new(
++          "amount",
++          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int),
++        ),
++      ]),
++    ),
++  )
++
+@@ -775,0 @@
++        log_transfer_inter,
+@@ -952,0 @@
++  ctrl.register_action("log_transfer", async fn(wctx, ictx) {
++    let _ = wctx.create_fact(
++      "TransferLog",
++      Map([
++        ("wallet_id", ictx.payload.get("wallet_id").unwrap()),
++        ("amount", ictx.payload.get("amount").unwrap()),
++      ]),
++    )
++  })
++
+@@ -1443,6 @@
+-        let _ = bt.create_fact(
+-          "TransferLog",
+-          Map([
+-            ("wallet_id", @axiom.SqlValue::Text("outer_before")),
+-            ("amount", @axiom.SqlValue::Int(10L)),
+-          ]),
++        let _ = bt.dispatch(
++          "log_transfer",
++          @axiom.InteractionContext::new(
++            payload=Map([
++              ("wallet_id", @axiom.SqlValue::Text("outer_before")),
++              ("amount", @axiom.SqlValue::Int(10L)),
++            ]),
++          ),
+@@ -1487,6 @@
+-      let _ = bt.create_fact(
+-        "TransferLog",
+-        Map([
+-          ("wallet_id", @axiom.SqlValue::Text("outer_kept")),
+-          ("amount", @axiom.SqlValue::Int(15L)),
+-        ]),
++      let r_log = bt.dispatch(
++        "log_transfer",
++        @axiom.InteractionContext::new(
++          payload=Map([
++            ("wallet_id", @axiom.SqlValue::Text("outer_kept")),
++            ("amount", @axiom.SqlValue::Int(15L)),
++          ]),
++        ),
+@@ -1493,0 @@
++      assert_true(r_log.error is None)
+
+=== src/v21_related_record_lock_test.mbt
+@@ -379,0 @@
++  )
++
++  // Takes no lock and has no condition: sets both counters to what the caller,
++  // that has the rows locked, read there.
++  let set_counters = @axiom.Interaction::new(
++    name="SetCounters",
++    action=@axiom.Action::new("set_counters", kind=@axiom.ActionKind::Update),
++    visibility=@axiom.InteractionVisibility::Public,
+@@ -395 @@
+-        bump_via_record_locks, dual_related_policy,
++        bump_via_record_locks, set_counters, dual_related_policy,
+@@ -890,0 @@
++    ctrl_plain.register_action("SetCounters", async fn(wctx, ictx) {
++      let _ = wctx.update_fact(
++        "ZParent",
++        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
++        Map([("counter", ictx.payload.get("parent_counter").unwrap())]),
++      )
++      let _ = wctx.update_fact(
++        "AChild",
++        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
++        Map([("counter", ictx.payload.get("child_counter").unwrap())]),
++      )
++    })
+@@ -925,20 @@
+-          let _ = bt.update_fact(
+-            "ZParent",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
+-            Map([
+-              (
+-                "counter",
+-                @driver.SqlValue::Int(
+-                  p.get("counter").unwrap().as_int().unwrap() + 1L,
+-                ),
+-              ),
+-            ]),
+-          )
+-          let _ = bt.update_fact(
+-            "AChild",
+-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+-            Map([
+-              (
+-                "counter",
+-                @driver.SqlValue::Int(
+-                  c.get("counter").unwrap().as_int().unwrap() + 1L,
++          let _ = bt.dispatch(
++            "SetCounters",
++            @axiom.InteractionContext::new(
++              payload=Map([
++                (
++                  "parent_counter",
++                  @driver.SqlValue::Int(
++                    p.get("counter").unwrap().as_int().unwrap() + 1L,
++                  ),
+@@ -946,2 @@
+-              ),
+-            ]),
++                (
++                  "child_counter",
++                  @driver.SqlValue::Int(
++                    c.get("counter").unwrap().as_int().unwrap() + 1L,
++                  ),
++                ),
++              ]),
++            ),
+
+=== src/v2_patch_and_rsm_contracts_test.mbt
+@@ -1434 @@
+-            ctx.set_internal_state(
++            ctx.set_owned_global_value(
+

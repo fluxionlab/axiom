@@ -63,5 +63,5 @@ ROWS.update({
         '属主的来源：`handle` 取自调度器的 `handles`（`:1679`），该字段私有，只由带 `@kernel.Cap` 的 `Scheduler::new` 与 `Scheduler::new_with_schema` 写入（`src/runtime/pkg.generated.mbti:745`、`:746`）；非测试的构造点只有 `Controller::ensure_scheduler`，传入 `resolve_schema_handles` 的结果（`src/runtime/controller.mbt:1846`–`:1851`），`f15` 清单 A1 节。'
         '每个 handle 的 id 与目标钉在绑定上（`src/runtime/protocol.mbt:1998`、`:2014`），`of_handle` 读钉住的两个值并复制目标（`src/runtime/write_authorization.mbt:39`），`with_owner_scope` 再存一份副本（`src/runtime/protocol.mbt:267`）。'
         '所以应用自报的目标与 id 都进不到属主里，写不出 schema 没有声明的属主。本函数自身带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:742`）。' + _RULE +
-        '这个上下文放行的写就是 P1 输出里各 GUARDED 声明的写，写集由属主的绑定决定，按 P-1 口径 (a) 成立；P2 的八种请求都有拒绝与接受的探针。不带前提。'),
+        '这个上下文放行的写是 P1 输出里 GUARDED 声明的写，写集由属主的绑定决定，按 P-1 口径 (a) 成立；P2 的八种请求都有拒绝与接受的探针。不带前提。'),
 })
