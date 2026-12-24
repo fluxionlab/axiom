@@ -2,6 +2,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/manifest",
   "fluxionlab/axiom/internal/committed",
   "fluxionlab/axiom/internal/kept_events",
   "fluxionlab/axiom/internal/kernel",

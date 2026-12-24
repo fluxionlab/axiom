@@ -656,7 +656,7 @@ test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingT
   assert_true(saw_storage_attr_computed)
 
   // 5. Full JSON round-trip & legacy v1 JSON backward-compatibility
-  let rt = MigrationManifest::from_json_string(
+  let rt = migration_manifest_from_json_string(
     manifest.to_canonical_json_string(),
   )
   assert_eq(rt, manifest)
@@ -678,7 +678,7 @@ test "Open Schema resolved_bindings() covers all 18 ComputationSpec & 5 BindingT
     }
     _ => fail("expected Json object")
   }
-  let parsed_legacy = MigrationManifest::from_json(stripped_json)
+  let parsed_legacy = migration_manifest_from_json(stripped_json)
   assert_eq(parsed_legacy.policy_bindings, [])
   assert_eq(parsed_legacy.outboxes, [])
   assert_eq(parsed_legacy.scheduled_triggers, [])
@@ -914,7 +914,7 @@ test "v2 PolicyBinding, CheckConstraint, ManagedIndexSpec, Decimal, Outbox, Sche
   assert_eq(m_base.model_hash, m_rev.model_hash)
   assert_eq(m_base.to_canonical_json_string(), m_rev.to_canonical_json_string())
   assert_eq(
-    MigrationManifest::from_json_string(m_base.to_canonical_json_string()),
+    migration_manifest_from_json_string(m_base.to_canonical_json_string()),
     m_base,
   )
 

@@ -1168,3 +1168,28 @@ pub fn ComputationSpec::async_config(self : ComputationSpec) -> AsyncConfig? {
     _ => None
   }
 }
+
+///|
+/// The name of the kind of computation this declares.
+pub fn ComputationSpec::kind_key(self : ComputationSpec) -> String {
+  match self {
+    Count(_) => "Count"
+    Summation(_) => "Summation"
+    WeightedSummation(_) => "WeightedSummation"
+    Average(_) => "Average"
+    Every(_) => "Every"
+    Any(_) => "Any"
+    Transform(_) => "Transform"
+    StateMachine(_) => "StateMachine"
+    RealTime(_) => "RealTime"
+    ScopedSequence(_) => "ScopedSequence"
+    RealDictionary(_) => "RealDictionary"
+    Custom(_) => "Custom"
+    Min(_) => "Min"
+    Max(_) => "Max"
+    LatestBy(_) => "LatestBy"
+    Lookup(_) => "Lookup"
+    KeyedProjection(_) => "KeyedProjection"
+    RecordStateMachine(_) => "RecordStateMachine"
+  }
+}

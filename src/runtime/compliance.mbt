@@ -502,6 +502,16 @@ fn sanitize_runtime_error_with_keys(
         message=s(message),
       )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
+    RuntimeError::ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message~,
+    ) =>
+      RuntimeError::ManifestMismatch(
+        declared_model_hash~,
+        database_model_hash~,
+        message~,
+      )
     RuntimeError::UnfinishedMigration(
       migration_id~,
       target_model_hash~,

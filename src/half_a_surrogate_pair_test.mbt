@@ -728,7 +728,7 @@ async test "no error that leaves the kernel has half a surrogate pair" {
         "manifest",
         fn() raise {
           let json = "{\"generator_version\":\"\{half}\"}"
-          ignore(@migration.MigrationManifest::from_json_string(json))
+          ignore(@migration.migration_manifest_from_json_string(json))
         },
       ),
     ])

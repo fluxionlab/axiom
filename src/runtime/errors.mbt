@@ -112,6 +112,13 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// The database is of another model than the controller's: by its manifest, whose hash is
+  /// `database_model_hash`. Nothing of the database was changed.
+  ManifestMismatch(
+    declared_model_hash~ : String,
+    database_model_hash~ : String,
+    message~ : String,
+  )
   /// The database is between two versions: a migration that has not finished has
   /// changed what the version before it reads or writes. `setup` does not start on
   /// it. `changed` says what it has changed.

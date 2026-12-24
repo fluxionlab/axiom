@@ -28,6 +28,8 @@ pub async fn lock_run(&@driver.TransactionConn, id? : String) -> LockedRun? rais
 
 pub async fn lock_run_before_manifest(&@driver.TransactionConn) -> LockedRun? raise @driver.DriverError
 
+pub async fn manifest_hash(&@driver.DatabaseDriver) -> String? raise @driver.DriverError
+
 pub let manifest_table_name : String
 
 pub async fn model_hash_there(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> String? raise @driver.DriverError

@@ -52,6 +52,14 @@ pub(open) trait SetupAcceptanceHook {
     &@driver.DatabaseDriver,
     SetupMode,
   ) -> Unit raise RuntimeError
+  /// Whether this hook compares the manifest of the database with the schema. If none does,
+  /// `setup` itself refuses a database whose manifest is of another model.
+  fn reads_manifest(Self) -> Bool = _
+}
+
+///|
+impl SetupAcceptanceHook with fn reads_manifest(_self) {
+  false
 }
 
 ///|

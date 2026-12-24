@@ -1518,6 +1518,13 @@ async fn MigrationSetupHook::look_at(
 }
 
 ///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn reads_manifest(
+  _self,
+) {
+  true
+}
+
+///|
 /// Looks again: another task can have installed its model since `before_setup`.
 pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_install(
   self,

@@ -70,7 +70,7 @@ fn JoinedJson::to_json(self : JoinedJson, levels : Int32) -> Json {
 
 ///|
 /// `None` if `shape` is none of so many terms.
-fn[T] join_in_shape(
+pub fn[T] join_in_shape(
   terms : ArrayView[T],
   shape : String,
   join : (T, T) -> T,
@@ -98,7 +98,7 @@ fn[T] join_in_shape(
 
 ///|
 /// The tag, the terms and the shape of what is written flat.
-fn flat_parts(value : Json) -> (String, Array[Json], String)? {
+pub fn flat_parts(value : Json) -> (String, Array[Json], String)? {
   match value {
     {
       "tag": String("And" | "Or" as tag),
@@ -138,7 +138,7 @@ fn json_with_parts(value : Json, change : (Json) -> Json) -> Json {
 
 ///|
 /// A manifest as it is written now, of one that may be from before.
-fn flat_where_deep(value : Json) -> Json {
+pub fn flat_where_deep(value : Json) -> Json {
   match value {
     { "tag": String("And" | "Or" as tag), "left": _, "right": _, .. } => {
       let joined = JoinedJson::new(tag)
@@ -156,7 +156,7 @@ fn flat_where_deep(value : Json) -> Json {
 
 ///|
 /// What is signed for `value`.
-fn as_signed(value : Json) -> Json {
+pub fn as_signed(value : Json) -> Json {
   if flat_parts(value) is Some((tag, terms, shape)) &&
     join_in_shape(terms.map(as_signed), shape, (left, right) => {
       "tag": tag,
@@ -173,7 +173,7 @@ fn as_signed(value : Json) -> Json {
 /// Whether more than `MAX_READ_JSON_DEPTH` arrays and objects are in one another,
 /// what is joined being on one level however it is written. Nothing else here may
 /// go through a manifest that was read before this has.
-fn is_nested_too_deep(value : Json) -> Bool {
+pub fn is_nested_too_deep(value : Json) -> Bool {
   // With each, whether it is JSON of the application.
   let mut level = [(value, false)]
   for depth = 0; !level.is_empty(); depth = depth + 1 {

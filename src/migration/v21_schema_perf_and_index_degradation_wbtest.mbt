@@ -165,8 +165,8 @@ test "MigrationManifest omits default skip_if_unsupported and round-trips non-de
   assert_true(m_default.model_hash != m_skip.model_hash)
 
   // Round-trip both default and non-default manifests through JSON codecs
-  let rt_default = MigrationManifest::from_json(m_default.to_json())
-  let rt_skip = MigrationManifest::from_json(m_skip.to_json())
+  let rt_default = migration_manifest_from_json(m_default.to_json())
+  let rt_skip = migration_manifest_from_json(m_skip.to_json())
   assert_eq(rt_default, m_default)
   assert_eq(rt_skip, m_skip)
   assert_false(rt_default.storage.managed_indexes[0].skip_if_unsupported)

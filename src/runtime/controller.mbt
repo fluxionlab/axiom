@@ -2101,6 +2101,16 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(computation~, message~)
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
+    RuntimeError::ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message~,
+    ) =>
+      RuntimeError::ManifestMismatch(
+        declared_model_hash~,
+        database_model_hash~,
+        message~,
+      )
     RuntimeError::UnfinishedMigration(
       migration_id~,
       target_model_hash~,
@@ -2358,6 +2368,9 @@ pub async fn Controller::setup_on(
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
   self.require_keepers()
+  if !self.setup_hooks.any(hook => hook.reads_manifest()) {
+    self.refuse_another_model(driver)
+  }
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
@@ -2405,6 +2418,28 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// Raises `ManifestMismatch` where the manifest of the database is not that of this controller's
+/// schema. A database without one has never been installed by the migration engine, and says
+/// nothing.
+async fn Controller::refuse_another_model(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let there = @unfinished_run.manifest_hash(driver) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  guard there is Some(database_model_hash) else { return }
+  let declared_model_hash = @manifest.build_migration_manifest(self.schema).model_hash
+  if declared_model_hash != database_model_hash {
+    raise ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message="Cannot set up: the manifest of the database is of the model \{database_model_hash}, and the controller's schema is the model \{declared_model_hash}. Nothing was changed. Migrate the database with MigrationEngine, or register MigrationEngine::as_setup_hook on the controller, which also knows the function versions and the models that are compatible",
+    )
   }
 }
 

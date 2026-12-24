@@ -57,6 +57,27 @@ pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {
 }
 
 ///|
+/// The table that holds the tasks of the asynchronous computation of this target: the one
+/// `config` names, otherwise one named after the target, in which the columns of `Properties`
+/// are in their canonical order.
+pub fn BindingTarget::async_task_table_name(
+  self : BindingTarget,
+  config : AsyncConfig,
+) -> String {
+  if config.task_record_name != "" {
+    return config.task_record_name
+  }
+  match self {
+    Property(record~, property~) => "_AsyncTask_\{record}_\{property}"
+    Properties(record~, properties~) =>
+      "_AsyncTask_\{record}_\{canonical_target_properties(properties).join("_")}"
+    Global(name) => "_AsyncTask_\{name}"
+    Entity(name) => "_AsyncTask_entity_\{name}"
+    Relation(name) => "_AsyncTask_relation_\{name}"
+  }
+}
+
+///|
 /// `name` as one part of a canonical key made of several parts. The key
 /// separates its parts with `.` and `,`, so inside a part these are written
 /// `\.` and `\,`, and the escape character itself `\\`. The empty name is
