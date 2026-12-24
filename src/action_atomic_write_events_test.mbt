@@ -468,6 +468,74 @@ async test "an atomic write of an action to a dictionary entry has the event of 
 }
 
 ///|
+/// A dictionary entry holds a value of any type. A number keeps what it has
+/// when another kind of number is added; what is no number the database can add
+/// to stays as it is.
+async test "an atomic write of an action adds to the number a dictionary entry holds, or is refused" {
+  let actual = rcl_on_both("aae_numbers", async fn(driver) {
+    let ctrl = aae_controller(driver)
+    let base = @storage.AtomicTarget::GlobalKey("base")
+    let held : Array[@driver.SqlValue?] = [
+      None,
+      Some(Null),
+      Some(Int(4L)),
+      Some(Float(4.5)),
+      Some(aae_money("4.50")),
+      Some(rcl_text("4")),
+      Some(Bool(true)),
+      Some(Bytes(b"4")),
+    ]
+    let lines = []
+    for value in held {
+      for delta in ([Int(4L), Float(0.25)] : Array[@driver.SqlValue]) {
+        ignore(
+          driver.execute(
+            "DELETE FROM \"_RealDictionary_\" WHERE \"key\" = 'base'",
+            [],
+          ),
+        )
+        if value is Some(value) {
+          ignore(
+            aae_act(ctrl, async fn(w) {
+              assert_true(w.atomic_compare_and_set(base, Null, value))
+            }),
+          )
+        }
+        let told = Ref("")
+        let result = aae_act(ctrl, async fn(w) {
+          told.val = aae_value(Some(w.atomic_increment(base, delta))) catch {
+            @runtime.RuntimeError::Storage(
+              @storage.StorageError::InvalidRecord(message),
+            ) => "refused \{message.contains("holds")}"
+            err => @debug.to_string(err)
+          }
+        })
+        let shown = (r : @storage.Record?) => {
+          r.bind(r => r.get("value")).map_or("none", v => @debug.to_string(v))
+        }
+        let changes = aae_events(result).filter(ev => ev.record_id == "base")
+        let changes = changes.map(ev => {
+          "\{shown(ev.old_record)} -> \{shown(ev.record)}"
+        })
+        let now = ctrl.get_global_value("base")
+        lines.push("\{told.val} [\{changes.join(", ")}] \{now == value}")
+      }
+    }
+    lines.join("\n")
+  })
+  let refused = "refused true [] true"
+  assert_eq(
+    actual,
+    [
+      "4 [none -> Int(4)] false", "0.25 [none -> Float(0.25)] false", "4 [Null -> Int(4)] false",
+      "0.25 [Null -> Float(0.25)] false", "8 [Int(4) -> Int(8)] false", "4.25 [Int(4) -> Float(4.25)] false",
+      "8.5 [Float(4.5) -> Float(8.5)] false", "4.75 [Float(4.5) -> Float(4.75)] false",
+      refused, refused, refused, refused, refused, refused, refused, refused,
+    ].join("\n"),
+  )
+}
+
+///|
 async test "an atomic write of an action that does not set has no event" {
   let none = @storage.AtomicTarget::RecordField(
     entity="Acct",

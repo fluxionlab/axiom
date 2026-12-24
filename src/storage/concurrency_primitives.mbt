@@ -1602,6 +1602,7 @@ fn ERStorage::encode_delta_assignment_sql(
 }
 
 ///|
+/// The sum is not shown: less the delta it is what the column held, which may be secret.
 fn validate_returned_decimal_precisions(
   mapping : EntityMapping,
   delta_keys : Array[String],
@@ -1616,9 +1617,7 @@ fn validate_returned_decimal_precisions(
               Some(@driver.SqlValue::Decimal(d)) =>
                 if !d.fits_precision(precision, scale) {
                   raise StorageError::InvalidRecord(
-                    "atomic_delta_in_tx result '" +
-                    d.to_string() +
-                    "' overflows Decimal(" +
+                    "atomic_delta_in_tx result overflows Decimal(" +
                     precision.to_string() +
                     ", " +
                     scale.to_string() +

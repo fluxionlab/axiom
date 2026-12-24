@@ -1014,6 +1014,9 @@ fn ActionWriteContext::atomic_policy(
 /// and gives the sum; a null, and a key that is not there, count as zero. The database adds, so
 /// increments of transactions that run at the same time are all counted.
 ///
+/// A key holds a value of any type. An integer added to a float gives a float, as in a float
+/// column; a key that holds neither, a decimal included, is refused and keeps what it holds.
+///
 /// It is a write as `update_fact` is one. A target that a declaration owns is refused, as is a
 /// name `update_fact` does not take; the change has its own events, and the computations that read
 /// the target follow it. The row must be there.

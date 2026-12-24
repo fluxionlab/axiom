@@ -894,9 +894,7 @@ fn coerce_sql_value_for_column(
           }
           if !scaled.fits_precision(precision, scale) {
             raise AsyncError::InvalidConfiguration(
-              "decimal value '" +
-              scaled.to_string() +
-              "' exceeds DECIMAL(" +
+              "decimal value exceeds DECIMAL(" +
               precision.to_string() +
               "," +
               scale.to_string() +

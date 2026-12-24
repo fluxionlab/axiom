@@ -281,6 +281,7 @@ async fn isk_put_raw(
 
 ///|
 /// Every way to read or write the dictionary by key, by name.
+/// Text comes after the increments, which add to numbers only.
 let isk_accesses : Array[
   (
     String,
@@ -301,12 +302,6 @@ let isk_accesses : Array[
     "write in a transaction",
     async fn(s, tx, key) {
       s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Int(1L))
-    },
-  ),
-  (
-    "write text in a transaction",
-    async fn(s, tx, key) {
-      s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Text("x"))
     },
   ),
   (
@@ -331,6 +326,12 @@ let isk_accesses : Array[
         Float(1.5),
         [],
       )
+    },
+  ),
+  (
+    "write text in a transaction",
+    async fn(s, tx, key) {
+      s.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, Text("x"))
     },
   ),
   (
@@ -869,5 +870,46 @@ async test "after the first look a clearing refuses for the older rows that may 
       ("__axiom_avg__:avg:b:h", "older", true),
       ("__axiom_tf_idx__:avg", "older", true),
     ])
+  })
+}
+
+///|
+/// Each access of a key the database would store as another.
+async fn isk_refused_by_all(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  key : String,
+) -> Unit raise Error {
+  for access in isk_accesses {
+    assert_eq(
+      (key, access.0, isk_outcome(storage, driver, access.1, key)),
+      (key, access.0, "invalid"),
+    )
+  }
+}
+
+///|
+async test "a key with a NUL is refused by every access on PostgreSQL, and is a key on SQLite" {
+  isk_on_both("isk_nul_key", async fn(driver) {
+    let storage = isk_storage(driver)
+    let key = "plain\u{0}x"
+    if driver.dialect() is Postgres {
+      isk_refused_by_all(storage, driver, key)
+    } else {
+      storage.set_global_value(@kernel.Cap::mint(), driver, key, Int(7L))
+      assert_eq(storage.get_global_value(driver, key), Some(Int(7L)))
+      assert_eq(storage.get_global_value(driver, "plain"), None)
+    }
+  })
+}
+
+///|
+/// Half a surrogate pair is no text of either database.
+async test "a key with half a surrogate pair is refused by every access" {
+  isk_on_both("isk_half_key", async fn(driver) {
+    let half = StringBuilder()
+    half.write_string("plain")
+    half.write_char((0xD800).unsafe_to_char())
+    isk_refused_by_all(isk_storage(driver), driver, half.to_string())
   })
 }
