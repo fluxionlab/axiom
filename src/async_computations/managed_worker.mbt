@@ -106,6 +106,7 @@ pub(all) struct ManagedWorkerTickReport {
   triggers_skipped_due_to_lock : Bool
   trigger_outcomes : Array[DrainTriggerOutcome]
   outbox_errors : Array[String]
+  trigger_errors : Array[String]
 }
 
 ///|
@@ -119,6 +120,7 @@ pub fn ManagedWorkerTickReport::empty() -> ManagedWorkerTickReport {
     triggers_skipped_due_to_lock: false,
     trigger_outcomes: [],
     outbox_errors: [],
+    trigger_errors: [],
   }
 }
 
@@ -349,10 +351,84 @@ fn ManagedWorker::require_own_engines(
 }
 
 ///|
+/// Whether `err` is a statement that was not run because another transaction kept the connection.
+/// It says nothing about the entry a worker is at, so it is not counted against it.
+fn is_connection_busy(err : Error) -> Bool {
+  match err {
+    AsyncError::Driver(err) => is_connection_busy(err)
+    AsyncError::Storage(err) => is_connection_busy(err)
+    AsyncError::Runtime(err) => is_connection_busy(err)
+    @runtime.RuntimeError::Driver(err) => is_connection_busy(err)
+    @runtime.RuntimeError::Storage(err) => is_connection_busy(err)
+    @storage.StorageError::Driver(err) => is_connection_busy(err)
+    @driver.DriverError::ConnectionBusy(_) => true
+    _ => false
+  }
+}
+
+///|
+/// Counts a failed attempt against `entry`. `false`: that could not be written, because the
+/// connection was busy; `entry` stays leased, and is claimed again once the lease has expired.
+async fn ManagedWorker::count_failure(
+  self : ManagedWorker,
+  entry : OutboxEntry,
+  message : String,
+  now_ms : Int64,
+  errors : Array[String],
+) -> Bool raise AsyncError {
+  let _ = self.outbox.fail_outbox(
+    self.controller.driver(@kernel.Cap::mint()),
+    entry.id,
+    self.config.worker_id,
+    message,
+    now_ms=Some(now_ms),
+  ) catch {
+    err if is_connection_busy(err) => {
+      errors.push(async_error_message(err))
+      return false
+    }
+    err => raise err
+  }
+  true
+}
+
+///|
+async fn ManagedWorker::drain_triggers(
+  self : ManagedWorker,
+  now_ms : Int64,
+  options : @runtime.DispatchOptions,
+) -> ManagedWorkerTickReport raise AsyncError {
+  let engine = self.triggers.unwrap_or_else(() => {
+    ScheduledTriggerEngine::new(self.controller.schema)
+  })
+  let trigger_outcomes = engine.drain_due_triggers(
+    self.controller,
+    now_ms=Some(now_ms),
+    limit=self.config.trigger_batch_limit,
+    lease_owner=self.config.worker_id,
+    lease_timeout_ms=self.config.trigger_lease_timeout_ms,
+    options~,
+    max_chain_depth=self.config.max_chain_depth,
+  ) catch {
+    err if is_connection_busy(err) =>
+      return {
+        ..ManagedWorkerTickReport::empty(),
+        trigger_errors: [async_error_message(err)],
+      }
+    err => raise err
+  }
+  { ..ManagedWorkerTickReport::empty(), trigger_outcomes, }
+}
+
+///|
 /// Reclaims expired leases and polls one batch across all registered topics using
 /// a single parameterized `WHERE ... "topic" IN (...)` SQL statement per step,
 /// dispatching raw outbox handlers and `ExternalProcess` handlers (with automatic
 /// `settle_external_process` and `ack_outbox`/`fail_outbox`).
+///
+/// A statement given up because another transaction kept the connection (`ConnectionBusy`) is
+/// reported in `outbox_errors` and is no failed attempt: the entry stays leased, and is claimed
+/// again once its lease has expired. Its handler may then run a second time.
 pub async fn ManagedWorker::poll_outbox_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -374,19 +450,30 @@ pub async fn ManagedWorker::poll_outbox_once(
   let outbox_eng = self.outbox
   let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
-  let reclaimed = outbox_eng.reclaim_expired_leases(
-    driver,
-    topics=Some(topics),
-    now_ms=Some(effective_now),
-  )
-  let claimed = outbox_eng.claim_outbox_batch(
-    driver,
-    self.config.worker_id,
-    topics=Some(topics),
-    limit=self.config.outbox_batch_limit,
-    lease_timeout_ms=self.config.outbox_lease_timeout_ms,
-    now_ms=Some(effective_now),
-  )
+  let mut reclaimed = 0L
+  let claimed = try {
+    reclaimed = outbox_eng.reclaim_expired_leases(
+      driver,
+      topics=Some(topics),
+      now_ms=Some(effective_now),
+    )
+    outbox_eng.claim_outbox_batch(
+      driver,
+      self.config.worker_id,
+      topics=Some(topics),
+      limit=self.config.outbox_batch_limit,
+      lease_timeout_ms=self.config.outbox_lease_timeout_ms,
+      now_ms=Some(effective_now),
+    )
+  } catch {
+    err if is_connection_busy(err) =>
+      return {
+        ..ManagedWorkerTickReport::empty(),
+        reclaimed_outbox_leases: reclaimed,
+        outbox_errors: [async_error_message(err)],
+      }
+    err => raise err
+  }
 
   let mut acked = 0
   let mut failed = 0
@@ -449,14 +536,10 @@ pub async fn ManagedWorker::poll_outbox_once(
         err => {
           let msg = err.to_string()
           outbox_errors.push(msg)
-          let _ = outbox_eng.fail_outbox(
-            driver,
-            entry.id,
-            self.config.worker_id,
-            msg,
-            now_ms=Some(effective_now),
-          )
-          failed += 1
+          if !is_connection_busy(err) &&
+            self.count_failure(entry, msg, effective_now, outbox_errors) {
+            failed += 1
+          }
         }
       }
     } else {
@@ -485,14 +568,10 @@ pub async fn ManagedWorker::poll_outbox_once(
             err => {
               let msg = err.to_string()
               outbox_errors.push(msg)
-              let _ = outbox_eng.fail_outbox(
-                driver,
-                entry.id,
-                self.config.worker_id,
-                msg,
-                now_ms=Some(effective_now),
-              )
-              failed += 1
+              if !is_connection_busy(err) &&
+                self.count_failure(entry, msg, effective_now, outbox_errors) {
+                failed += 1
+              }
             }
           }
         None => {
@@ -500,14 +579,9 @@ pub async fn ManagedWorker::poll_outbox_once(
             entry.topic +
             "'"
           outbox_errors.push(msg)
-          let _ = outbox_eng.fail_outbox(
-            driver,
-            entry.id,
-            self.config.worker_id,
-            msg,
-            now_ms=Some(effective_now),
-          )
-          failed += 1
+          if self.count_failure(entry, msg, effective_now, outbox_errors) {
+            failed += 1
+          }
         }
       }
     }
@@ -522,6 +596,7 @@ pub async fn ManagedWorker::poll_outbox_once(
     triggers_skipped_due_to_lock: false,
     trigger_outcomes: [],
     outbox_errors,
+    trigger_errors: [],
   }
 }
 
@@ -533,7 +608,8 @@ pub async fn ManagedWorker::poll_outbox_once(
 ///   advisory lock (falling back to namespace-keyed in-process mutual exclusion for
 ///   custom drivers without advisory-lock support).
 /// If another worker holds the lock, returns immediately with
-/// `triggers_skipped_due_to_lock = true`. Always releases the lock on both normal
+/// `triggers_skipped_due_to_lock = true`. If another transaction kept the connection
+/// (`ConnectionBusy`), nothing is claimed and `trigger_errors` says so. Always releases the lock on both normal
 /// completion and error/cancellation paths.
 pub async fn ManagedWorker::poll_triggers_once(
   self : ManagedWorker,
@@ -571,34 +647,9 @@ pub async fn ManagedWorker::poll_triggers_once(
     }
     fallback_trigger_mutex_by_ns.set(ns, true)
     errdefer fallback_trigger_mutex_by_ns.remove(ns)
-    let outcomes = match self.triggers {
-      Some(eng) =>
-        eng.drain_due_triggers(
-          self.controller,
-          now_ms=Some(effective_now),
-          limit=self.config.trigger_batch_limit,
-          lease_owner=self.config.worker_id,
-          lease_timeout_ms=self.config.trigger_lease_timeout_ms,
-          options~,
-          max_chain_depth=self.config.max_chain_depth,
-        )
-      None =>
-        drain_due_triggers(
-          self.controller,
-          now_ms=Some(effective_now),
-          limit=self.config.trigger_batch_limit,
-          lease_owner=self.config.worker_id,
-          lease_timeout_ms=self.config.trigger_lease_timeout_ms,
-          options~,
-          max_chain_depth=self.config.max_chain_depth,
-        )
-    }
+    let report = self.drain_triggers(effective_now, options)
     fallback_trigger_mutex_by_ns.remove(ns)
-    return {
-      ..ManagedWorkerTickReport::empty(),
-      triggers_skipped_due_to_lock: false,
-      trigger_outcomes: outcomes,
-    }
+    return report
   }
 
   match lock_handle {
@@ -615,36 +666,11 @@ pub async fn ManagedWorker::poll_triggers_once(
       }) catch {
         _ => ()
       })
-      let outcomes = match self.triggers {
-        Some(eng) =>
-          eng.drain_due_triggers(
-            self.controller,
-            now_ms=Some(effective_now),
-            limit=self.config.trigger_batch_limit,
-            lease_owner=self.config.worker_id,
-            lease_timeout_ms=self.config.trigger_lease_timeout_ms,
-            options~,
-            max_chain_depth=self.config.max_chain_depth,
-          )
-        None =>
-          drain_due_triggers(
-            self.controller,
-            now_ms=Some(effective_now),
-            limit=self.config.trigger_batch_limit,
-            lease_owner=self.config.worker_id,
-            lease_timeout_ms=self.config.trigger_lease_timeout_ms,
-            options~,
-            max_chain_depth=self.config.max_chain_depth,
-          )
-      }
+      let report = self.drain_triggers(effective_now, options)
       handle.release() catch {
         err => raise AsyncError::Driver(err)
       }
-      {
-        ..ManagedWorkerTickReport::empty(),
-        triggers_skipped_due_to_lock: false,
-        trigger_outcomes: outcomes,
-      }
+      report
     }
   }
 }
@@ -668,5 +694,6 @@ pub async fn ManagedWorker::tick_once(
     triggers_skipped_due_to_lock: trig_rep.triggers_skipped_due_to_lock,
     trigger_outcomes: trig_rep.trigger_outcomes,
     outbox_errors: outbox_rep.outbox_errors,
+    trigger_errors: trig_rep.trigger_errors,
   }
 }
