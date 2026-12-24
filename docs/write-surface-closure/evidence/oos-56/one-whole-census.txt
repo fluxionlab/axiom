@@ -64,11 +64,11 @@ migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_cat
     读好几条，可能是前后两个时刻，与 PostgreSQL 相同；迁移时再核对
 migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1597]
     持有迁移锁；会变的行数与要删的行在迁移的事务里再核对
-migration/fault_injector.mbt : query [q498,q501,q568,q571]
+migration/fault_injector.mbt : query [q503,q506,q573,q576]
     故障注入的包装，照样转交
-migration/fault_injector.mbt : execute [e516,e520,e583,e586]
+migration/fault_injector.mbt : execute [e521,e525,e588,e591]
     故障注入的包装，照样转交
-migration/fault_injector.mbt : begin_transaction [b596]
+migration/fault_injector.mbt : begin_transaction [b601]
     故障注入的包装，照样转交
 migration/foreign_keys_off.mbt : foreign_keys_are_on [q17]
     已改：只在占着的连接上用
@@ -90,9 +90,9 @@ migration/lock.mbt : MigrationLockGuard::heartbeat [e451]
     一条带着持有者条件的写入；等满时迁移以 ConnectionBusy 停下、释放锁，可以重跑（逐条放弃的测试里有它）
 migration/lock.mbt : MigrationLockGuard::delete_lease [e585]
     已改：一条带着持有者条件的删除，等满时再试一次；由 release 防着取消调用，删不成也放开进程内的锁，租约留到到期
-migration/manifest.mbt : ensure_migration_manifest_table [e4345]
+migration/manifest.mbt : ensure_migration_manifest_table [e4338]
     连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
-migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4575,q4592]
+migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4567,q4584]
     先看表在不在、再读：表不会被删
 migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 593,with_transaction 783]
     持有迁移锁；每个事务都先锁住运行记录并核对；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
