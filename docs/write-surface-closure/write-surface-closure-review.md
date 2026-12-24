@@ -441,6 +441,7 @@
 | OOS-152 | 大整数 | out-of-scope | 整数列乘以写成小数的整数，越界时报的错不同 | 检查约束里整数列乘以写成 `4.0` 或 `Decimal` 4 的数，结果越出 64 位时，PostgreSQL 报 `Driver(QueryFailed 22003)`，不是 `CheckConstraintViolation`（检查者实测）。写入前在内存里先算的一遍按浮点数或十进制算，不算越界，放过；建表语句里 `4.0` 写成 `4`，PostgreSQL 按 `bigint` 算（读码，`src/storage/managed_constraints.mbt`；`Decimal` 的一种没有查原因）。那一行没有写进去。原来就有。 | note | |
 | OOS-153 | 合入后 | out-of-scope | 两个外部过程的条件同时成立，后办的一个悄悄没有办 | 同一宿主、同一状态触发的两个外部过程，条件同时成立而编译看不出（条件经关系、写在声明自己写的列上等，见 OOS-130）：先办的一个改了状态，后一个的处理函数不调用，它的结果列为空；两条发件箱都是 acked，last_error 为空，不报错，只在那一轮的 external_process_outcomes 里有一条 AlreadySettled（SQLite，native，两个条件都写在计算出来的列上）。原来就有。 | note | 未修，随机制收回关闭：ExternalProcessSpec 的触发声明（state_property、trigger_state、trigger_match）由写入模型的 process 取代，那里同一个状态机上两个过程占用的状态有重叠，启动就拒绝。留用的是表、领取、租约、栅栏与结算；已写进升级说明第 7.1 节 |
 | OOS-156 | c56 | out-of-scope | 迁移给合并实体的 common_properties 加带默认值的属性，旧行不回填 | 迁移给合并实体的 `common_properties` 加一个带默认值的属性，已有的行不回填，也不报错，读出 `Null`；声明为 `nullable=false` 的也一样。新建的行有默认值，普通实体回填正确。`main` 上原来就这样。 | note | 没有修。随合并实体收回关闭。绕开的办法是把属性写在每个输入上，见升级说明第 11 节与 src/migration/default_on_each_input_wbtest.mbt |
+| OOS-157 | c56 | out-of-scope | 合并关系的输入改了名，原有的连接经它读不到，也不报错 | 合并关系的表里，每一行记着它是哪个输入的，记的是那条关系的名字。输入改了名（没有写 `name` 的，端点改名就是改名），迁移与 `setup()` 都不改行里的名字，也不拒绝，经这个输入去读是 0 条。以前就这样。 | note | 没有修，由迁移那边修。绕开的办法是把旧名字写在 `name` 上，见升级说明第 7.6 节；现状由 src/migration/relation_end_renamed_wbtest.mbt 记下 |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 
