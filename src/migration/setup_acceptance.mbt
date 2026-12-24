@@ -1115,6 +1115,18 @@ async fn ensure_v2_port_system_tables(
 }
 
 ///|
+fn[T] refuse_install_over(
+  stored : MigrationManifest,
+  declared : MigrationManifest,
+) -> T raise MigrationError {
+  let _ = resolve_manifest_mode(stored, declared.model_hash, [])
+  // A model declared to be compatible with the one that is there is no reason to replace that.
+  raise MigrationError::InvalidSetupOptions(
+    message="install=true cannot overwrite an existing manifest with a different modelHash",
+  )
+}
+
+///|
 async fn MigrationEngine::run_install(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -1124,6 +1136,7 @@ async fn MigrationEngine::run_install(
     @runtime.SetupMode::Install,
     ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   ) catch {
+    err if is_connection_busy(err) => raise MigrationError::Runtime(err)
     err =>
       raise MigrationError::InstallFailed(
         phase="controller_setup",
@@ -1137,11 +1150,20 @@ async fn MigrationEngine::run_install(
     controller.storage(@kernel.Cap::mint()).schema_dialect,
     controller.driver(@kernel.Cap::mint()),
   )
-  save_migration_manifest(
+  @driver.with_connection_held(
+    @kernel.Cap::mint(),
     controller.driver(@kernel.Cap::mint()),
-    declared,
-    controller.now_ms(),
-  )
+    async fn(held) {
+      // Another task can have installed its model while this one was being installed.
+      if load_migration_manifest(held) is Some(stored) &&
+        stored.model_hash != declared.model_hash {
+        refuse_install_over(stored, declared)
+      }
+      save_migration_manifest(held, declared, controller.now_ms())
+    },
+  ) catch {
+    err => raise normalize_migration_error(err, "controller_setup")
+  }
   {
     mode: None,
     installed: true,
@@ -1179,11 +1201,7 @@ pub async fn MigrationEngine::setup(
             database_model_hash: stored.model_hash,
           }
         } else {
-          let _ = resolve_manifest_mode(stored, declared.model_hash, [])
-          // unreachable: hashes differ and accept list is empty
-          raise MigrationError::InvalidSetupOptions(
-            message="install=true cannot overwrite an existing manifest with a different modelHash",
-          )
+          refuse_install_over(stored, declared)
         }
       None => return self.run_install(controller, declared)
     }

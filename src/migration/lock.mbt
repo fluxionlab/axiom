@@ -355,23 +355,7 @@ async fn acquire_migration_lock(
             ".",
         )
       }
-      // Defensive owner verification
-      let current_holder = query_sqlite_lock_holder(driver, lock_key)
-      if current_holder != Some(resolved_owner_id) {
-        let holder_suffix = match current_holder {
-          Some(h) => " (holder='" + h + "')"
-          None => ""
-        }
-        raise MigrationError::MigrationLockBusy(
-          lock_key~,
-          holder_id=current_holder,
-          message="SQLite migration lease (key=" +
-            lock_key.to_string() +
-            ") ownership check failed" +
-            holder_suffix +
-            ".",
-        )
-      }
+      // The one row this statement writes is ours: that it wrote it is all there is to know.
       {
         dialect,
         lock_key,
@@ -479,13 +463,22 @@ async fn MigrationLockGuard::release(
         d.quote_identifier("owner_id") +
         " = " +
         d.placeholder(2)
-      try {
+      // A lease that is left keeps the next migration out until it expires, so as long as that is
+      // how long to go on when the connection is busy.
+      let give_up = @driver.current_time_ms() + self.lease_ttl_ms
+      for ;; {
         let _ = driver.execute(sql, [
           @driver.SqlValue::Int(self.lock_key),
           @driver.SqlValue::Text(self.owner_id),
-        ])
-      } catch {
-        _ => ()
+        ]) catch {
+          @driver.DriverError::ConnectionBusy(_) if @driver.current_time_ms() <
+            give_up => {
+            @async.pause()
+            continue
+          }
+          _ => break
+        }
+        break
       }
       self.advisory_handle.release() catch {
         _ => ()

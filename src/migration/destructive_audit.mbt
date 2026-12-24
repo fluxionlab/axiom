@@ -476,118 +476,96 @@ async fn simulate_cascade_deletion_scope_inner(
   }
 
   let audit = MigrationDeletionAudit::new(MigrationAuditMode::Simulate)
-  let mut rolled_back_cleanly = false
-  let pre_sim_catalog = introspect_database_catalog(driver)
-  let needs_sqlite_fk_toggle = driver.dialect() == @driver.Dialect::Sqlite &&
-    collect_evolution_tables_for_dialect(
-      driver.dialect(),
-      previous_manifest,
-      schema_plan,
-      pre_sim_catalog,
-      effective_dropped,
-    ).length() >
-    0
-  if needs_sqlite_fk_toggle {
-    let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
-      err => raise MigrationError::Driver(err)
-    }
-  }
-  errdefer (if needs_sqlite_fk_toggle {
-    @async.protect_from_cancel(async fn() {
-      try {
-        let _ = driver.execute("PRAGMA foreign_keys = ON", [])
-      } catch {
-        _ => ()
+  // The connection is kept from the first look at the catalog until the foreign keys are on again.
+  let trial : Result[Unit, Error] = @driver.with_connection_held(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(held) {
+      let run = async fn() -> Result[Unit, Error] {
+        @driver.with_transaction(
+          @kernel.Cap::mint(),
+          held,
+          isolation=@driver.IsolationLevel::Serializable,
+          async fn(tx) -> Result[Unit, Error] {
+            // The transaction's clock reading for the rows the rebuild inserts.
+            let tx_now_ms = controller.now_ms()
+            let pre_catalog = introspect_database_catalog_in_tx(tx)
+            apply_pre_recompute_ddl_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              schema_plan,
+              pre_catalog,
+            )
+            apply_table_evolutions_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              previous_manifest,
+              schema_plan,
+              pre_catalog,
+              effective_dropped,
+            )
+            apply_pre_recompute_constraint_cleanup_in_tx(
+              tx,
+              schema_plan,
+              dropped_tables=effective_dropped,
+            )
+            let initial_events : Array[@storage.RecordMutationEvent] = []
+            backfill_new_fact_property_defaults_in_tx(
+              controller,
+              tx,
+              schema_plan.fact_property_backfills,
+              handlers,
+              initial_events,
+            )
+            let filtered_events = recompute_filtered_memberships_in_tx(
+              controller, tx, previous_manifest, next_manifest,
+            )
+            for fe in filtered_events {
+              initial_events.push(fe)
+            }
+            let _ = run_migration_recomputations_in_tx(
+              controller,
+              tx,
+              tx_now_ms,
+              previous_manifest,
+              next_manifest,
+              sim_diff,
+              rebuild_plan,
+              handlers,
+              initial_events,
+              audit=Some(audit),
+            )
+            raise SimulationRollbackSentinel::Rollback
+          },
+        ) catch {
+          SimulationRollbackSentinel::Rollback => Ok(())
+          err => Err(err)
+        }
       }
-    }) catch {
-      _ => ()
-    }
-  })
-  try {
-    let _ : Unit = @driver.with_transaction(
-      @kernel.Cap::mint(),
-      driver,
-      isolation=@driver.IsolationLevel::Serializable,
-      async fn(tx) -> Unit {
-        // The transaction's clock reading for the rows the rebuild inserts.
-        let tx_now_ms = controller.now_ms()
-        let pre_catalog = introspect_database_catalog_in_tx(tx)
-        apply_pre_recompute_ddl_in_tx(
-          controller.storage(@kernel.Cap::mint()),
-          tx,
-          schema_plan,
-          pre_catalog,
-        )
-        apply_table_evolutions_in_tx(
-          controller.storage(@kernel.Cap::mint()),
-          tx,
+      if held.dialect() == @driver.Dialect::Sqlite &&
+        !collect_evolution_tables_for_dialect(
+          held.dialect(),
           previous_manifest,
           schema_plan,
-          pre_catalog,
+          introspect_database_catalog(held),
           effective_dropped,
-        )
-        apply_pre_recompute_constraint_cleanup_in_tx(
-          tx,
-          schema_plan,
-          dropped_tables=effective_dropped,
-        )
-        let initial_events : Array[@storage.RecordMutationEvent] = []
-        backfill_new_fact_property_defaults_in_tx(
-          controller,
-          tx,
-          schema_plan.fact_property_backfills,
-          handlers,
-          initial_events,
-        )
-        let filtered_events = recompute_filtered_memberships_in_tx(
-          controller, tx, previous_manifest, next_manifest,
-        )
-        for fe in filtered_events {
-          initial_events.push(fe)
-        }
-        let _ = run_migration_recomputations_in_tx(
-          controller,
-          tx,
-          tx_now_ms,
-          previous_manifest,
-          next_manifest,
-          sim_diff,
-          rebuild_plan,
-          handlers,
-          initial_events,
-          audit=Some(audit),
-        )
-        raise SimulationRollbackSentinel::Rollback
-      },
-    )
-  } catch {
-    SimulationRollbackSentinel::Rollback => rolled_back_cleanly = true
-    other => {
-      if needs_sqlite_fk_toggle {
-        try {
-          let _ = driver.execute("PRAGMA foreign_keys = ON", [])
-        } catch {
-          _ => ()
-        }
-      }
-      if propagate_faults {
-        match normalize_migration_error(other, "simulation") {
-          MigrationError::FaultInjected(phase~, call_index~, message~) =>
-            raise MigrationError::FaultInjected(phase~, call_index~, message~)
-          _ => return None
-        }
+        ).is_empty() {
+        with_foreign_keys_off(held, run)
       } else {
-        return None
+        run()
       }
-    }
+    },
+  ) catch {
+    err => raise normalize_migration_error(err, "simulation")
   }
-  if needs_sqlite_fk_toggle {
-    let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch {
-      err => raise MigrationError::Driver(err)
+  if trial is Err(err) {
+    match normalize_migration_error(err, "simulation") {
+      MigrationError::FaultInjected(..) as fault if propagate_faults =>
+        raise fault
+      // Not that the trial cannot be run, only that it was not: the scope is not to be guessed.
+      busy if is_connection_busy(busy) => raise busy
+      _ => return None
     }
-  }
-  if !rolled_back_cleanly {
-    return None
   }
 
   let comp_by_id : Map[String, ComputationManifest] = Map([])

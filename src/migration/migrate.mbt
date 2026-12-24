@@ -75,6 +75,22 @@ fn check_fault_opt(
 }
 
 ///|
+/// Whether `err` is `ConnectionBusy`, through the layers it has come: a statement was not run, and
+/// nothing is wrong with it.
+fn is_connection_busy(err : Error) -> Bool {
+  match err {
+    @driver.DriverError::ConnectionBusy(_) => true
+    @storage.StorageError::Driver(err) => is_connection_busy(err)
+    @runtime.RuntimeError::Driver(err) => is_connection_busy(err)
+    @runtime.RuntimeError::Storage(err) => is_connection_busy(err)
+    MigrationError::Driver(err) => is_connection_busy(err)
+    MigrationError::Storage(err) => is_connection_busy(err)
+    MigrationError::Runtime(err) => is_connection_busy(err)
+    _ => false
+  }
+}
+
+///|
 fn normalize_migration_error(
   err : Error,
   phase_label : String,
@@ -249,37 +265,12 @@ fn normalize_migration_error(
       MigrationError::ManifestCorrupted(message~)
     MigrationError::Runtime(e) => MigrationError::Runtime(e)
     MigrationError::Storage(e) => MigrationError::Storage(e)
-    @driver.DriverError::UniqueViolation(constraint~, message~) =>
-      MigrationError::Driver(
-        @driver.DriverError::UniqueViolation(constraint~, message~),
-      )
-    @driver.DriverError::CheckViolation(constraint~, message~) =>
-      MigrationError::Driver(
-        @driver.DriverError::CheckViolation(constraint~, message~),
-      )
-    @driver.DriverError::ForeignKeyViolation(message~) =>
-      MigrationError::Driver(@driver.DriverError::ForeignKeyViolation(message~))
-    @driver.DriverError::NotNullViolation(column~, message~) =>
-      MigrationError::Driver(
-        @driver.DriverError::NotNullViolation(column~, message~),
-      )
-    @driver.DriverError::QueryFailed(sqlstate~, message~) as derr =>
-      match extract_fault_injected_driver_error(derr) {
-        Some((ci, msg)) =>
-          MigrationError::FaultInjected(
-            phase=phase_label,
-            call_index=ci,
-            message=msg,
-          )
-        None =>
-          MigrationError::Driver(
-            @driver.DriverError::QueryFailed(sqlstate~, message~),
-          )
-      }
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      MigrationError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
+    @driver.DriverError::_ as err =>
+      normalize_migration_error(MigrationError::Driver(err), phase_label)
+    @storage.StorageError::_ as err =>
+      normalize_migration_error(MigrationError::Storage(err), phase_label)
+    @runtime.RuntimeError::_ as err =>
+      normalize_migration_error(MigrationError::Runtime(err), phase_label)
     other =>
       MigrationError::Driver(
         @driver.DriverError::QueryFailed(
