@@ -1801,7 +1801,36 @@ async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
         "Text \{v}",
       ),
     )
+    columns.push(
+      (
+        @core.Property::json("json_\{i}", nullable=true),
+        bid_json(v),
+        "Text \{v}",
+      ),
+    )
+    columns.push(
+      (
+        @core.Property::custom(
+          "custom_\{i}",
+          @core.CustomPropertyTypeDesc::new(
+            "bid_counter",
+            sqlite_type="INTEGER",
+            postgres_type="BIGINT",
+          ),
+          nullable=true,
+        ),
+        bid_json(v),
+        "Int \{v}",
+      ),
+    )
   }
+  columns.push(
+    (
+      @core.Property::json("json_inside", nullable=true),
+      { "n": bid_json(9007199254740993L) },
+      "Text {\"n\":9007199254740993}",
+    ),
+  )
   columns.push(
     (
       @core.Property::decimal("d", precision=18, scale=2, nullable=true),
@@ -1809,32 +1838,44 @@ async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
       "Decimal \{bid_default_decimal}",
     ),
   )
+  // A migration fills columns of these kinds with one statement, a row with any other in turn.
+  let hosts = [
+    ("Host", columns),
+    (
+      "Together",
+      columns.filter(c => {
+        !c.0.name.has_prefix("text_") && !c.0.name.has_prefix("custom_")
+      }),
+    ),
+  ]
   let schema = (version : String) => {
     @core.Schema::compile([
       @core.SchemaModule::new(
         "bid",
         entities=[
           @core.Entity::new("From", properties=columns.map(c => c.0)),
-          @core.Entity::new(
-            "Host",
-            properties=[
-              @core.Property::string("from", nullable=true),
-              ..columns.map(c => c.0),
-            ],
-          ),
+          ..hosts.map(host => {
+            @core.Entity::new(
+              host.0,
+              properties=[
+                @core.Property::string("from", nullable=true),
+                ..host.1.map(c => c.0),
+              ],
+            )
+          }),
         ],
-        computation_bindings=[
+        computation_bindings=hosts.map(host => {
           @core.ComputationBinding::new(
             target=Properties(
-              record="Host",
-              properties=ReadOnlyArray::from_array(columns.map(c => c.0.name)),
+              record=host.0,
+              properties=ReadOnlyArray::from_array(host.1.map(c => c.0.name)),
             ),
             version=Some(version),
             spec=Lookup(
               @core.LookupSpec::new(
                 pointer_property="from",
                 target_entity="From",
-                projections=columns.map(c => {
+                projections=host.1.map(c => {
                   @core.LookupProjectionField::new(
                     host_property=c.0.name,
                     target_property=c.0.name,
@@ -1843,18 +1884,22 @@ async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
                 }),
               ),
             ),
-          ),
-        ],
+          )
+        }),
       ),
     ])
   }
   let wrong : Array[String] = []
   let look = async fn(when : String, ctrl : @runtime.Controller) raise Error {
-    let row = ctrl.find_one("Host", All).unwrap()
-    for column in columns {
-      let said = bid_text(row.get(column.0.name))
-      if said != column.2 {
-        wrong.push("\{when}: \{column.0.name}, \{said} for \{column.2}")
+    for host in hosts {
+      let row = ctrl.find_one(host.0, All).unwrap()
+      for column in host.1 {
+        let said = bid_text(row.get(column.0.name))
+        if said != column.2 {
+          wrong.push(
+            "\{when}: \{host.0}.\{column.0.name}, \{said} for \{column.2}",
+          )
+        }
       }
     }
   }
@@ -1865,7 +1910,9 @@ async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
     options=@migration.SetupMigrationOptions::install(),
   )
   let writer = before.test_writer(@test_support.TestCap::mint())
-  let _ = writer.create_fact("Host", { "id": Text("h") })
+  for host in hosts {
+    let _ = writer.create_fact(host.0, { "id": Text("h") })
+  }
   look("written", before)
   let after = @axiom.new_managed_controller(schema("2"), db).controller
   let diff = engine.generate_migration_diff(after)

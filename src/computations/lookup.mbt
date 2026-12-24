@@ -133,6 +133,8 @@ fn lookup_convert_json_default(
         }
         Some(@storage.ColumnLogicalKind::Text) =>
           @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
+        Some(@storage.ColumnLogicalKind::Json) =>
+          @driver.SqlValue::Text(@text.json_text(j))
         Some(_) => @driver.SqlValue::Float(sanitize_double(n))
       }
     _ => @driver.SqlValue::Text(@text.json_text(j))
