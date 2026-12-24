@@ -71,7 +71,7 @@ fix-commit: 2d518884
 | 核对半个代理项的位置 | 这里 |
 |---|---|
 | `storage/schema_codec.mbt`（解码的四个函数）、`migration/manifest.mbt`、`external_process.mbt`（回答） | 同一处 |
-| `storage/atomic.mbt` 的比较与设置，列与字典 | 新值核对：列在 `encode_value_for_column`，字典在 `refuse_deep_global`。期望值只拿来比较，太深的不可能等于库里的，返回 `false` |
+| `storage/atomic.mbt` 的比较与设置，列与字典 | 列的期望值与新值都在 `encode_value_for_column` 拒绝；字典的新值在 `refuse_deep_global` 拒绝，太深的期望值不可能等于收下的值，返回 `false`（257、600、100000 层，两个目标都试过） |
 | `runtime/controller.mbt` 的载荷项 | 声明为 `Json` 的在 `validate_payload`；其余的是文本，存成 JSON 里的一个字符串，不增加层数，只在按路径取值时读，见上 |
 | 遥测的载荷 | 同一份载荷，文本不增加层数 |
 | 驱动的参数、环境变量的名字、内部状态的键、存到库外的大文本 | 不适用：不当作 JSON 走 |
