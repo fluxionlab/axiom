@@ -181,3 +181,14 @@ async test "PostgreSQL: an address with half a surrogate pair opens no database"
   }
   assert_eq(told, "refused true")
 }
+
+///|
+/// Looking such a name up ended a native process; on js there was no such variable.
+test "no environment variable has a name with half a surrogate pair" {
+  for half in halves() {
+    assert_true(@driver.get_env(half) is None)
+    assert_true(@driver.get_env("PATH" + half) is None)
+  }
+  assert_true(@driver.get_env("PATH") is Some(_))
+  assert_true(@driver.get_env("AXIOM_UNSET_😀") is None)
+}

@@ -99,3 +99,57 @@ async test "an error a migration ends with has no half of a surrogate pair" {
     })
   }
 }
+
+///|
+/// Looking for a half went down by a call for each level, and so ended the
+/// process where there was none: JSON is written at any depth.
+async test "a state that a migration builds again may be nested as deep as JSON is written" {
+  let deep = "[".repeat(100000) + "]".repeat(100000)
+  let state = "{\"status\":\"pending\",\"version\":0,\"note\":" + deep + "}"
+  iskm_on_both("migration_deep_state", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let earlier = make_controller_with_builtins(
+      driver,
+      c02_build_rsm_and_sm_v1_schema(),
+    )
+    ignore(engine.setup(earlier, options=SetupMigrationOptions::install()))
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("code", Text("J1")),
+      ("status", Text("legacy")),
+      ("version", Int(99L)),
+      ("note", Text("stale")),
+      ("attempt_fence", Int(4L)),
+    ])
+    ignore(
+      earlier
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("TkJob", fields),
+    )
+    let later = make_controller_with_builtins(
+      driver,
+      c02_build_rsm_and_sm_v2_schema(include_ticket_sm=false),
+    )
+    let context = "properties:TkJob:note,status,version"
+    let diff = engine.generate_migration_diff(later)
+    let approved = approve_migration_diff(
+      diff,
+      c02_takeover_decisions(
+        diff,
+        default_strategy=TakeoverStrategy::TakeoverWithBackfill.as_str(),
+        event_handler_ctxs=Map([(context, true)]),
+      ),
+    )
+    let builds : EventRebuildHandlerFn = fn(_ctx) {
+      Some(@driver.SqlValue::Text(state))
+    }
+    let options = MigrationOptions::new(
+      approved_diff=Some(approved),
+      handlers=MigrationHandlers::new(event_rebuild=Map([(context, builds)])),
+    )
+    ignore(engine.migrate(later, options~))
+    let row = later.find_records("TkJob")[0]
+    assert_eq(row.get("status"), Some(Text("pending")))
+    // Without the text, which is long.
+    assert_true(row.get("note") is Some(Text(note)) && note == deep)
+  })
+}

@@ -448,6 +448,10 @@ fn sanitize_pg_suite_tag(tag : String) -> String {
 ///|
 /// Reads a process environment variable, returning `None` if unset or empty.
 pub fn get_env(name : String) -> String? {
+  // No variable has such a name, which `@utf8.encode` ends a native process on.
+  if @text.has_half_pair(name) {
+    return None
+  }
   let raw = pg_getenv(name)
   if raw.length() > 0 {
     Some(raw)

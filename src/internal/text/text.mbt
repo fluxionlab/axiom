@@ -151,47 +151,108 @@ fn has_half_pair_outside_strings(text : String) -> Bool {
 /// Whether a key or a string of `value`, at any depth, has half a surrogate pair.
 /// To ask where the text of a value is not given to a driver, which would refuse
 /// it: where it goes elsewhere, or back to the caller.
+///
+/// Like all that goes through a value here it keeps what is left to look at in an
+/// array: a call for each level would end the process where JSON is deep, which
+/// the core library reads and writes at any depth.
 pub fn json_has_half_pair(value : Json) -> Bool {
+  let rest : Array[Json] = []
+  if has_half_pair_or_is_left(value, rest) {
+    return true
+  }
+  while rest.pop() is Some(next) {
+    match next {
+      Array(items) =>
+        for item in items {
+          if has_half_pair_or_is_left(item, rest) {
+            return true
+          }
+        }
+      Object(map) =>
+        for key, item in map {
+          if has_half_pair(key) || has_half_pair_or_is_left(item, rest) {
+            return true
+          }
+        }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// Whether `value` is a string with half a surrogate pair. An array or an object
+/// is put in `rest`, to be looked into later.
+fn has_half_pair_or_is_left(value : Json, rest : Array[Json]) -> Bool {
   match value {
     String(text) => has_half_pair(text)
-    Array(items) => items.iter().any(json_has_half_pair)
-    Object(map) =>
-      map
-      .iter()
-      .any(entry => has_half_pair(entry.0) || json_has_half_pair(entry.1))
+    Array(_) | Object(_) => {
+      rest.push(value)
+      false
+    }
     _ => false
   }
 }
 
 ///|
+/// An array or an object that is being written, with what is left of it.
+priv enum OpenJson {
+  Items(Iter[Json], mut first~ : Bool)
+  Fields(Iter[(String, Json)], mut first~ : Bool)
+}
+
+///|
 fn write_json_with_half_pairs(out : StringBuilder, value : Json) -> Unit {
-  match value {
-    String(text) => write_string_with_half_pairs(out, text)
-    Array(items) => {
-      out.write_char('[')
-      for i, item in items {
-        if i > 0 {
-          out.write_char(',')
-        }
-        write_json_with_half_pairs(out, item)
+  let open : Array[OpenJson] = []
+  for next = Some(value) {
+    match next {
+      Some(String(text)) => write_string_with_half_pairs(out, text)
+      Some(Array(items)) => {
+        out.write_char('[')
+        open.push(Items(items.iter(), first=true))
       }
-      out.write_char(']')
-    }
-    Object(map) => {
-      out.write_char('{')
-      let mut first = true
-      for key, item in map {
-        if !first {
-          out.write_char(',')
-        }
-        first = false
-        write_string_with_half_pairs(out, key)
-        out.write_char(':')
-        write_json_with_half_pairs(out, item)
+      Some(Object(map)) => {
+        out.write_char('{')
+        open.push(Fields(map.iter(), first=true))
       }
-      out.write_char('}')
+      Some(other) => out.write_string(other.stringify())
+      None => ()
     }
-    other => out.write_string(other.stringify())
+    match open {
+      [] => break
+      [.., Items(items, first~) as top] =>
+        match items.next() {
+          Some(item) => {
+            if !first {
+              out.write_char(',')
+            }
+            top.first = false
+            continue Some(item)
+          }
+          None => {
+            out.write_char(']')
+            ignore(open.pop())
+            continue None
+          }
+        }
+      [.., Fields(fields, first~) as top] =>
+        match fields.next() {
+          Some((key, item)) => {
+            if !first {
+              out.write_char(',')
+            }
+            top.first = false
+            write_string_with_half_pairs(out, key)
+            out.write_char(':')
+            continue Some(item)
+          }
+          None => {
+            out.write_char('}')
+            ignore(open.pop())
+            continue None
+          }
+        }
+    }
   }
 }
 
@@ -217,15 +278,20 @@ fn write_string_with_half_pairs(out : StringBuilder, text : String) -> Unit {
 }
 
 ///|
+/// An array or an object, and the one its content is to be written to.
+priv enum CopiedJson {
+  Items(Array[Json], to~ : Array[Json])
+  Fields(Map[String, Json], to~ : Map[String, Json])
+}
+
+///|
 /// `value` with `without_half_pairs` for each key and string, at any depth: for
 /// what an error carries.
 pub fn json_without_half_pairs(value : Json) -> Json {
-  match value {
-    String(text) => Json::string(without_half_pairs(text))
-    Array(items) => Json::array(items.map(json_without_half_pairs))
-    Object(map) => Json::object(fields_without_half_pairs(map))
-    other => other
-  }
+  let rest : Array[CopiedJson] = []
+  let whole = copy_or_leave(value, rest)
+  copy_the_rest(rest)
+  whole
 }
 
 ///|
@@ -233,9 +299,43 @@ pub fn json_without_half_pairs(value : Json) -> Json {
 pub fn fields_without_half_pairs(
   fields : Map[String, Json],
 ) -> Map[String, Json] {
-  let out : Map[String, Json] = Map([])
-  for key, item in fields {
-    out.set(without_half_pairs(key), json_without_half_pairs(item))
+  let whole : Map[String, Json] = Map([])
+  copy_the_rest([Fields(fields, to=whole)])
+  whole
+}
+
+///|
+/// `value` without half a surrogate pair. An array or an object is still empty:
+/// it is put in `rest`, to be filled later.
+fn copy_or_leave(value : Json, rest : Array[CopiedJson]) -> Json {
+  match value {
+    String(text) => Json::string(without_half_pairs(text))
+    Array(items) => {
+      let to = []
+      rest.push(Items(items, to~))
+      Json::array(to)
+    }
+    Object(fields) => {
+      let to = Map([])
+      rest.push(Fields(fields, to~))
+      Json::object(to)
+    }
+    other => other
   }
-  out
+}
+
+///|
+fn copy_the_rest(rest : Array[CopiedJson]) -> Unit {
+  while rest.pop() is Some(next) {
+    match next {
+      Items(items, to~) =>
+        for item in items {
+          to.push(copy_or_leave(item, rest))
+        }
+      Fields(fields, to~) =>
+        for key, item in fields {
+          to.set(without_half_pairs(key), copy_or_leave(item, rest))
+        }
+    }
+  }
 }

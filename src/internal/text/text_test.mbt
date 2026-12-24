@@ -133,3 +133,53 @@ test "has_half_pair finds a half wherever it is, and no whole pair" {
     }
   }
 }
+
+///|
+/// `last` within `depth` arrays and objects, by turns.
+fn nested(depth : Int32, last : Json) -> Json {
+  let mut value = last
+  for i in 0..<depth {
+    value = if i % 2 == 0 {
+      Json::array([value])
+    } else {
+      Json::object(Map([("k", value)]))
+    }
+  }
+  value
+}
+
+///|
+/// `nested`, written as JSON, for a `last` that is written as `last`.
+fn nested_text(depth : Int32, last : String) -> String {
+  let half = depth / 2
+  "{\"k\":[".repeat(half) + last + "]}".repeat(half)
+}
+
+///|
+/// The core library reads and writes JSON however deep it is. What looks at each
+/// value went down by a call for each level, which ended the process: on js from
+/// 3400 levels, on native from 80000.
+test "JSON is looked at, written and told however deep it is" {
+  let depth = 200000
+  let low = text_of([0xDE00])
+  // Not compared with `assert_eq`, which would print them.
+  let whole = @text.parse_json(nested_text(depth, "\"a\""))
+  assert_false(@text.json_has_half_pair(whole))
+  assert_true(@text.json_text(whole) == nested_text(depth, "\"a\""))
+  assert_true(
+    @text.json_text(@text.json_without_half_pairs(whole)) ==
+    nested_text(depth, "\"a\""),
+  )
+  let broken = nested(depth, Json::string(low))
+  assert_true(@text.json_has_half_pair(broken))
+  assert_true(@text.json_text(broken) == nested_text(depth, "\"" + low + "\""))
+  assert_true(
+    @text.json_text(@text.json_without_half_pairs(broken)) ==
+    nested_text(depth, "\"\u{FFFD}\""),
+  )
+  let fields = @text.fields_without_half_pairs(Map([(low, broken)]))
+  assert_true(
+    @text.json_text(Json::object(fields)) ==
+    "{\"\u{FFFD}\":" + nested_text(depth, "\"\u{FFFD}\"") + "}",
+  )
+}
