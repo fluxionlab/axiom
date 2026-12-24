@@ -833,7 +833,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 受影响的 | 不受影响的 |
 |---|---|
 | 来源、依赖或条件用到这种视图的计算、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`OutboxSpec`、`RecordMutationSideEffect`；隔着别的视图、合并的输入、关系的端点或路径用到的也算 | 只读这种视图的：`Get`、策略、锁、代码里的查询 |
-| 把 `Exists`、层级直接写在自己条件里的计算、外部过程、发件箱 | 直接写在 `ScheduledTriggerSpec` 自己的条件里；`ScopedSequenceInitializer` |
+| 把 `Exists`、层级直接写在自己条件里的计算、外部过程、发件箱 | 直接写在 `ScheduledTriggerSpec` 自己的条件里（相关记录每变一次，会重查全部宿主，宿主行多的不要这样用）；`ScopedSequenceInitializer` |
 
 - `Exists`、`NotExists` 的改法：把答案算成这一行的一列，再按这一列筛选。例如用户有没有有效的授权，给 `User` 加一列 `grant_level`，由 `Max` 从 `Grant` 按键相等算出，视图的条件写 `grant_level` 不是 null。两边有关系的，用经关系的 `Count`。授权建立、改走、改回、删除，这一列与视图都跟着变，写法见 `src/answer_of_other_rows_test.mbt`。
 - 层级**没有**等价的计算：一行的答案要用上一行的同一列，计算会依赖自己，报 `CyclicDependency`。把根的 id 或路径存成一列，由移动行的交互连同它的后代一起写。
@@ -845,7 +845,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 意思不同的：改一个名字。
 - 已有的库：把关系从一个输入搬到合并实体上，关系的名字不变，迁移后原有的连接都在，试过。把两条关系并成一条、或给关系改名，没有试，先在一份副本上迁移，核对连接的条数。
 
-还有两处经引用的路径，编译通过，但路径那一头改了并不会重新判断，要自己避开：
+还有两处经引用的路径（OOS-123，没有修），编译通过，但路径那一头改了并不会重新判断，要自己避开：
 
 - `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列。写 `owner.active` 的，**一次都不会发**。改法：以过滤实体为 `source_record`，把条件写在视图里。
 - `ExternalProcessSpec` 的 `trigger_match` 只在宿主自己写入时判断，`owner` 后来改了不会启动过程。
@@ -890,7 +890,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
 - 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
-- **PostgreSQL 上，文字列建成 `text COLLATE "C"`**。查询一直按字节次序比较与排序，索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错，相等的查询也一直用得上。新建的表与新加的列已经改好，**已有的列迁移不会动**。旧列与新列、新列与旧 id 比较时，PostgreSQL 按 `"C"` 比，旧列那一侧的索引连相等的查询也用不上；下一次加列或加关系就会这样。所以**升级时就把全部表改完**，不要等：停掉写入，执行下面这条查询，再执行它交回的语句；索引、外键与检查约束由 PostgreSQL 自己重建，期间表被锁住，大表要算好时间。框架自己的表（`_Outbox_`、`_AsyncTask_…` 这类名字）不在内。
+- **PostgreSQL 上，文字列建成 `text COLLATE "C"`**。查询一直按字节次序比较与排序，索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错，相等的查询也一直用得上。新建的表与新加的列已经改好，**已有的列迁移不会动，`setup` 与迁移也不会报出来**：核对时只比类型，不比排序规则。旧列与新列、新列与旧 id 比较时，PostgreSQL 按 `"C"` 比，旧列那一侧的索引连相等的查询也用不上；下一次加列或加关系就会这样。所以**升级时就把全部表改完**，不要等：停掉写入，执行下面这条查询，再执行它交回的语句；索引、外键与检查约束由 PostgreSQL 自己重建，期间表被锁住，大表要算好时间。框架自己的表（`_Outbox_`、`_AsyncTask_…` 这类名字）不在内。
 
   ```sql
   SELECT format('ALTER TABLE %I %s;', table_name,
@@ -973,6 +973,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
+- 发件箱与外部过程的条件里写引用路径（`owner.active`），那一行改了不会重新判断，也不报错（OOS-123，第 7.5 节）。
+- 关系的一端声明为过滤实体时，那一端离开视图之后，读这条关系仍交回它的连接（OOS-105）。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。

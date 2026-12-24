@@ -21,7 +21,7 @@ fix-commit: 959a6b0e964fb05cf0b772b8bf16cb2229fa5e2f
 - 层：core（声明的检查）。
 - 根因：条件由谁执行因位置而异，编译期没有一处知道。计算要不要在内存里求值，随条件的内容、来源的种类、按什么找到它的行而定，而内存里的求值器对要查库的几种条件一律答「不成立」。
 - 最近的现有测试：`src/core/condition_compile_test.mbt` 的 `a condition that no row can be asked does not compile, as a view or a policy`。应负责的 lane：compile。
-- 逃逸证明：@@ESCAPE-109@@
+- 逃逸证明：`bash scripts/escape-proof.sh src/core 7c54ace975467484f9965fb524c2738222b195c8 'a condition that no row can be asked does not compile, as a view or a policy'` → `ESCAPE-PROOF: green`。那个测试只问了视图与策略。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，缺「条件写在哪里」这一维。
 - 修复：`validate_condition_places` 列出全部这些位置，用视图与策略同一处判断 `RecordPaths::match_problem`，另给一个参数说明条件怎样执行（`ConditionUse`）：由数据库；由数据库为加锁而查；由聚合，先由数据库、之后逐行；在内存里；由索引。聚合用哪一种，由 `RecordPaths::links_of` 按连接存在哪里定。
@@ -48,6 +48,11 @@ fix-commit: 959a6b0e964fb05cf0b772b8bf16cb2229fa5e2f
 
   以前能执行而现在拒绝的写在升级说明第 7.4 节。依赖层级视图的计算会过时，是另一条，登记为 OOS-110。
 - 既有测试：没有改。第一版误拒了走进 JSON 列的路径，由不连 PostgreSQL 的 7 条旧测试发现；第二版没有分聚合按什么找到它的行，既误拒又漏放，没有旧测试发现，是逐格比较查出来的。
-- red-first 证明：@@RED-109@@
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+
+  | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
+  |---|---|
+  | `src/core 7c54ace975467484f9965fb524c2738222b195c8 'a condition that cannot be asked where it is declared does not compile'` | 逐个位置列出放过了哪些条件 |
+  | `src/core 7c54ace975467484f9965fb524c2738222b195c8 'what a condition of an aggregation may ask depends on where its links are'` | 聚合的条件 |
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

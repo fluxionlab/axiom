@@ -19,7 +19,7 @@ fix-commit: 414ee04fcea7fb82faee8dc1716e4880deea6498
 - 层：core（声明的检查）；runtime（登记的副作用）。
 - 根因：事件是写哪一行就发哪一行的。只有条件的答案由这一行自己、或由计划里追踪得到的引用路径决定时，进出视图才有事件。编译期没有核对这个前提。
 - 最近的现有测试：`src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` 的 `hierarchy_match_manifest_roundtrip…`。它有以层级视图为来源的 `Count`，但每次都是迁移从头算的，没有移动祖先再看。应负责的 lane：compile。
-- 逃逸证明：@@ESCAPE-110@@
+- 逃逸证明：待补：`src/migration` 的 `hierarchy_match_manifest_roundtrip*` 要连 PostgreSQL，还在排队。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，缺「改的是别的行」这一维。
 - 修复：靠事件更新的东西，凡是依赖要看别的行才能判的条件的，`Schema::compile` 拒绝。只有一处判断（`src/core/untold_changes.mbt`）：顺着视图的基、合并的输入、关系的两端与路径上的每一段往里找，不逐种计算列举。报错写明是哪个视图、哪一段条件，以及改法。经 `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，登记时报 `RuntimeError::Unsupported`。
@@ -34,9 +34,14 @@ fix-commit: 414ee04fcea7fb82faee8dc1716e4880deea6498
   | `ScopedSequenceInitializer` | 放行：只在起始时读一次 |
   | 只读视图的：`Get`、策略、锁、`Controller::find_records` | 放行：每次都现查 |
   | 经引用的路径（`owner.active`），一步、两步、多对多 | 不在内：`Count`、`Max`、`Custom`、视图与依赖视图的 `Transform`、发件箱都跟着变；`RealDictionary`、`KeyedProjection`、计时器试了一步。由上面的测试看住 |
-  | 经引用的路径写在 `ExternalProcessSpec` 的 `trigger_match`、`OutboxSpec` 的 `match_exp` 里 | 不跟着变，没有改：前者只在写宿主时判断；后者对事件求值，事件里没有别的记录的列，一次都不发 |
+  | 经引用的路径写在 `ExternalProcessSpec` 的 `trigger_match`、`OutboxSpec` 的 `match_exp` 里 | 不跟着变，没有改：前者只在写宿主时判断；后者对事件求值，事件里没有别的记录的列，一次都不发。另记为 OOS-123，编译仍放过 |
 
 - 既有测试：改了两处，要测的事都留着。`src/kernel_map_changed_by_the_application_test.mbt` 不再用计算看 `Exists` 视图的成员变化，改看事件与读取；`hierarchy_match_manifest_roundtrip…` 改为核对层级视图的成员，重算由以普通视图为来源的计数覆盖。`src/core/condition_places_test.mbt` 的期望随报错改了。
-- red-first 证明：@@RED-110@@
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+
+  | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
+  |---|---|
+  | `src/core 7c54ace975467484f9965fb524c2738222b195c8 'nothing that follows events*'` | 两个测试都失败，列出放过了哪些声明 |
+  | `src 7c54ace975467484f9965fb524c2738222b195c8 'a side effect that is registered is refused*'` | 登记不报错 |
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

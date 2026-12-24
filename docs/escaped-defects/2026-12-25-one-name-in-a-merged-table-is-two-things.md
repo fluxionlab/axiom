@@ -23,7 +23,7 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
 - 层：core（声明的检查）。
 - 根因：名字按记录登记，列与路径按表解析。没有一处核对同一张表里一个名字只指一样东西。
 - 最近的现有测试：`src/computations/agg_differential_oracle_test.mbt` 的 `unbound relation aggregations (JoinTable/InlineFK/FilteredRelation/MergedRelation) on SQLite`，里面的名字都不相同。`src/declared_column_owner_test.mbt` 把「两个输入各有一条 `peer`」写成可以；`src/foreign_key_column_owner_test.mbt` 只看写，不看读。应负责的 lane：compile。
-- 逃逸证明：@@ESCAPE-35@@
+- 逃逸证明：`bash scripts/escape-proof.sh src/computations 7c54ace975467484f9965fb524c2738222b195c8 'unbound relation aggregations*on SQLite'` → `ESCAPE-PROOF: green`。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，看了写进哪一列，没有看按这个名字读出什么。
 - 修复：`validate_names_of_tables`：同一张表里，关系的端点名不能再是另一条关系的端点或一个属性，报 `ConflictingDeclaration`，写明两个声明与改法。没有例外。合并关系与它的一个输入同名也拒绝：同一个输入有两条关系并进去时，`Card.owner` 会把另一条的连接也算上（在 SQLite 上写过）。每个输入只有一条关系并进去、三处都叫 `owner` 的写法，以前在 SQLite 上读得都对，现在也拒绝，改法是给输入的端点另取名字，或只在合并实体上声明一条。
@@ -37,12 +37,17 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
   | 过滤关系、合并关系与别的关系 | covered：与普通关系同一条规则；合并关系与自己的输入同名也拒绝 |
   | 两个输入各有同名的属性 | 放行：各写各的行，路径读的也是这一行自己的列 |
 
-- 没有修的（原来 OOS-35 的第 3 点）：计算接手一个输入上的属性时，迁移按整张表数已有的值，别的输入有值就拒绝。失败关闭，不写任何东西。只读过代码。
+- 没有修的（原来 OOS-35 的第 3 点，另记为 OOS-137）：计算接手一个输入上的属性时，迁移按整张表数已有的值，别的输入有值就拒绝。失败关闭，不写任何东西。只读过代码。
 - 既有测试：改了四处。
   - `src/declared_column_owner_test.mbt`、`src/foreign_key_column_owner_test.mbt` 的期望改为拒绝。后者 1148 格里 952 格是「一张表」，与原来可以的 282 格、两个属主的 670 格之和相同。
   - `src/foreign_key_column_owner_test.mbt` 的第二个测试删去：它写的是「连接与别的声明的属性在同一列时，写一个不改另一个」，这种形状已经不能声明。
   - `src/foreign_key_host_rows_test.mbt` 看的是「删连接不动别的输入的行」。原来的例子里，两行的同一列属于两个声明，已经不能声明，改成了两列，对「共用一列」不再说明什么。仍能走到的共用一列，是关系声明在合并实体上、两个输入的行各连各的：为它加了一个测试，64 种情形，两库。
   - `src/get_data_policy_test.mbt` 里「一列是一个输入的外键、又是另一个输入的机密列」已经不能声明，机密列换了名字；机密列不能用来筛选、排序的断言照旧。
-- red-first 证明：@@RED-35@@
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+
+  | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
+  |---|---|
+  | `src/core 7c54ace975467484f9965fb524c2738222b195c8 'a name of one table is that of one relation or one property'` | 两条关系同名的声明编译通过 |
+  | `src 7c54ace975467484f9965fb524c2738222b195c8 'a relation of a merged entity is one of each input (SQLite)'` | 出路以前走不通：输入的条件与计算不认得合并实体的关系，报 `UnknownReference` |
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

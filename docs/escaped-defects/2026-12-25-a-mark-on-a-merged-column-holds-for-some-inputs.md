@@ -23,7 +23,7 @@ fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
 - 层：core（计划里每个记录有哪些机密、个人信息、外存列），读这份计划的 storage、runtime、async_computations。
 - 根因：第 4 遍只看记录自己声明的属性，合并者与输入各有各的一份。读的一侧各自去补：有的按物理表名找计划，有的把合并者与输入的并起来，有的只看自己。有视图作输入时，表的物理名是 `__<合并者>_base`，没有记录用这个名字，找不到计划就当作没有这种列。
 - 最近的现有测试：`src/core/v21_secret_pii_and_compile_test.mbt` 的 `core: FieldSensitivity::SecretPii helpers, validation, and Pass 4 propagation across views and payloads`；`src/runtime/v2_compliance_secret_pii_test.mbt` 的 `@sensitivity(Secret) full-channel zero-leak audit…`。应负责的 lane：compile、facade-e2e。
-- 逃逸证明：@@ESCAPE-103@@
+- 逃逸证明：`bash scripts/escape-proof.sh src/core 7c54ace975467484f9965fb524c2738222b195c8 'core: FieldSensitivity*'` → `ESCAPE-PROOF: green`。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，出口也测得全，缺的是「标在哪里」与「输入是不是视图」这两维。
 - 修复：
@@ -40,6 +40,11 @@ fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
   | 编解码报错里的抹去（`collect_codec_secret_columns`） | 按记录名读同一份计划，只读过代码 |
 
 - 既有测试：改了 `src/core/compiler_passes_test.mbt` 的断言。宿主实体的 `@storageMode` 列与同表的另一个记录是同一列，两边现在都有，上限取小的。
-- red-first 证明：@@RED-103@@
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+
+  | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
+  |---|---|
+  | `src 7c54ace975467484f9965fb524c2738222b195c8 'a mark on a column of merged entities holds for every input (SQLite)'` | 机密列、个人信息与大对象的标记对一部分输入不生效 |
+  | `src 7c54ace975467484f9965fb524c2738222b195c8 'a mark on a column of merged relations holds for every input (SQLite)'` | 合并关系也一样 |
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。
