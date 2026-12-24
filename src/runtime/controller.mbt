@@ -3414,22 +3414,31 @@ async fn Controller::serialize_interaction_payload_json(
 }
 
 ///|
-/// Delivers a `TelemetryEvent` to the configured `TelemetrySink`, isolating any sink error
-/// so telemetry failures can never roll back committed transactions or fail read dispatches.
+/// Delivers a `TelemetryEvent` to the configured `TelemetrySink`. An error of the sink rolls back
+/// no committed transaction and fails no read: it is given back, for the report of what comes
+/// after the commit.
 /// It has U+FFFD for half a surrogate pair in the id of the user: a sink writes it out.
 async fn Controller::emit_telemetry_best_effort(
   self : Controller,
   event : TelemetryEvent,
-) -> Unit noraise {
-  match self.telemetry_sink {
-    Some(sink) =>
-      sink.emit({
-        ..event,
-        user_id: event.user_id.map(@text.without_half_pairs),
-      }) catch {
-        _ => ()
-      }
-    None => ()
+  secret_values : @secret_values.SecretValues,
+) -> Array[PostCommitPhaseFailure] noraise {
+  guard self.telemetry_sink is Some(sink) else { return [] }
+  try
+    sink.emit({ ..event, user_id: event.user_id.map(@text.without_half_pairs), })
+  catch {
+    err =>
+      [
+        {
+          name: "telemetry",
+          record_name: None,
+          record_id: None,
+          mutation_kind: None,
+          message: post_commit_error_text(err, secret_values),
+        },
+      ]
+  } noraise {
+    _ => []
   }
 }
 
@@ -4529,28 +4538,35 @@ async fn Controller::dispatch_claimed(
           secret_keys,
           secret_values,
         )
+        let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
         if emit_telemetry && self.telemetry_sink is Some(_) {
           let payload_json = self.interaction_telemetry_payload_json(
             interaction,
             plan_opt,
             ctx.payload,
           )
-          self.emit_telemetry_best_effort({
-            interaction_name,
-            is_event_source: false,
-            event_id: ro_res.event_id,
-            user_id: ctx.user_id,
-            payload_json,
-            read_only: true,
-            result_count: ro_res.data.length(),
-            mutation_count: 0,
-            occurred_at_ms: now_ms,
-          })
+          telemetry_failures = self.emit_telemetry_best_effort(
+            {
+              interaction_name,
+              is_event_source: false,
+              event_id: ro_res.event_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: true,
+              result_count: ro_res.data.length(),
+              mutation_count: 0,
+              occurred_at_ms: now_ms,
+            },
+            secret_values,
+          )
         }
         if !self.take_claim(claim, interaction_name, options, takes_effect=true) {
           return None
         }
-        return Some(ro_res)
+        return Some({
+          ..ro_res,
+          post_commit_phase: PostCommitPhase::of_uncommitted(telemetry_failures),
+        })
       }
       _ => ()
     }
@@ -4631,7 +4647,7 @@ async fn Controller::dispatch_claimed(
         })
       }
 
-      let blob_failures = self.delete_blobs_of_committed(
+      let earlier_failures = self.delete_blobs_of_committed(
         attempt_out.blobs_to_delete,
         secret_values~,
       )
@@ -4650,17 +4666,22 @@ async fn Controller::dispatch_claimed(
               ctx.payload,
             )
         }
-        self.emit_telemetry_best_effort({
-          interaction_name,
-          is_event_source: false,
-          event_id,
-          user_id: ctx.user_id,
-          payload_json,
-          read_only: false,
-          result_count: data.length(),
-          mutation_count: events.length(),
-          occurred_at_ms: now_ms,
-        })
+        earlier_failures.append(
+          self.emit_telemetry_best_effort(
+            {
+              interaction_name,
+              is_event_source: false,
+              event_id,
+              user_id: ctx.user_id,
+              payload_json,
+              read_only: false,
+              result_count: data.length(),
+              mutation_count: events.length(),
+              occurred_at_ms: now_ms,
+            },
+            secret_values,
+          ),
+        )
       }
 
       let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
@@ -4669,7 +4690,7 @@ async fn Controller::dispatch_claimed(
         event_id,
         events,
         after_dispatch_context,
-        earlier_failures=blob_failures,
+        earlier_failures~,
         secret_keys~,
         secret_values~,
         post_commit_depth~,
@@ -4882,21 +4903,25 @@ async fn Controller::dispatch_event_source_claimed(
       if !self.take_claim(claim, event_source_name, options, takes_effect=false) {
         return None
       }
+      let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
       if emit_telemetry && self.telemetry_sink is Some(_) {
-        self.emit_telemetry_best_effort({
-          interaction_name: event_source_name,
-          is_event_source: true,
-          event_id: "",
-          user_id: ctx.user_id,
-          payload_json: self.event_source_telemetry_payload_json(
-            es,
-            ctx.payload,
-          ),
-          read_only: false,
-          result_count: 0,
-          mutation_count: 0,
-          occurred_at_ms: now_ms,
-        })
+        telemetry_failures = self.emit_telemetry_best_effort(
+          {
+            interaction_name: event_source_name,
+            is_event_source: true,
+            event_id: "",
+            user_id: ctx.user_id,
+            payload_json: self.event_source_telemetry_payload_json(
+              es,
+              ctx.payload,
+            ),
+            read_only: false,
+            result_count: 0,
+            mutation_count: 0,
+            occurred_at_ms: now_ms,
+          },
+          secret_values,
+        )
       }
       if !self.take_claim(claim, event_source_name, options, takes_effect=true) {
         return None
@@ -4911,7 +4936,7 @@ async fn Controller::dispatch_event_source_claimed(
         outcome: None,
         attempts: 1,
         isolation: effective_options.isolation,
-        post_commit_phase: PostCommitPhase::not_run(),
+        post_commit_phase: PostCommitPhase::of_uncommitted(telemetry_failures),
         side_effect_results: [],
         after_dispatch_context: Map([]),
         scheduled_trigger_deferred_to_ms: None,
@@ -5083,21 +5108,25 @@ async fn Controller::dispatch_event_source_claimed(
         ctx, secret_keys, payload_secrets,
       )
 
+      let mut telemetry_failures : Array[PostCommitPhaseFailure] = []
       if emit_telemetry && self.telemetry_sink is Some(_) {
-        self.emit_telemetry_best_effort({
-          interaction_name: event_source_name,
-          is_event_source: true,
-          event_id,
-          user_id: ctx.user_id,
-          payload_json: self.event_source_telemetry_payload_json(
-            es,
-            ctx.payload,
-          ),
-          read_only: false,
-          result_count: 0,
-          mutation_count: events.length(),
-          occurred_at_ms: now_ms,
-        })
+        telemetry_failures = self.emit_telemetry_best_effort(
+          {
+            interaction_name: event_source_name,
+            is_event_source: true,
+            event_id,
+            user_id: ctx.user_id,
+            payload_json: self.event_source_telemetry_payload_json(
+              es,
+              ctx.payload,
+            ),
+            read_only: false,
+            result_count: 0,
+            mutation_count: events.length(),
+            occurred_at_ms: now_ms,
+          },
+          secret_values,
+        )
       }
 
       let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
@@ -5106,6 +5135,7 @@ async fn Controller::dispatch_event_source_claimed(
         event_id,
         events,
         after_dispatch_context,
+        earlier_failures=telemetry_failures,
         secret_keys~,
         secret_values~,
         post_commit_depth~,

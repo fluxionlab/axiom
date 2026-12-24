@@ -21,6 +21,8 @@ pub(all) struct TelemetryEvent {
 /// Pluggable sink trait receiving `TelemetryEvent`s emitted by `EventPersistence::TelemetryStream`
 /// interactions and event sources.
 /// Errors raised by `emit` are isolated by `Controller` and never roll back committed transactions.
+/// They are told in `DispatchResult.post_commit_phase.failures`, under the name `telemetry`; one of
+/// a read in a business transaction is not, as its result has nothing of a read.
 pub(open) trait TelemetrySink {
   async fn emit(Self, TelemetryEvent) -> Unit
 }

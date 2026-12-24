@@ -1,6 +1,7 @@
 ///|
 /// Completion status of Stage P (`post_commit` handlers, `RecordMutationSideEffect`s and
-/// `RuntimeHook::after_commit`).
+/// `RuntimeHook::after_commit`). It is `Failed` too when the telemetry of a dispatch was not taken,
+/// also of one that writes nothing and has no Stage P.
 #derive(Eq, Debug)
 pub(all) enum PostCommitPhaseStatus {
   Complete
@@ -36,6 +37,14 @@ pub fn PostCommitPhase::complete() -> PostCommitPhase {
 ///|
 pub fn PostCommitPhase::not_run() -> PostCommitPhase {
   { status: PostCommitPhaseStatus::NotRun, failures: [], }
+}
+
+///|
+/// Of a dispatch that has written nothing: nothing runs after it but its telemetry.
+fn PostCommitPhase::of_uncommitted(
+  failures : Array[PostCommitPhaseFailure],
+) -> PostCommitPhase {
+  { status: if failures.is_empty() { NotRun } else { Failed }, failures, }
 }
 
 ///|
