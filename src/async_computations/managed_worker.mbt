@@ -480,7 +480,13 @@ async fn ManagedWorker::drain_triggers(
 ///
 /// A statement given up because another transaction kept the connection (`ConnectionBusy`) is
 /// reported in `outbox_errors` and is no failed attempt: the entry stays leased, and is claimed
-/// again once its lease has expired. Its handler may then run a second time.
+/// again once its lease has expired.
+///
+/// An entry of an external process whose attempt is over (settled, replaced by a later one, its
+/// host gone or no longer waiting for it) is acknowledged, and its handler is not called. The
+/// handler may be called a second time only where it was called and the attempt is not over yet: it
+/// was cut off, what it answered was not settled, or it answered `Started`. Where it cannot be read
+/// whether the attempt is over, the handler is not called, and the entry stays leased.
 pub async fn ManagedWorker::poll_outbox_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -534,6 +540,25 @@ pub async fn ManagedWorker::poll_outbox_once(
   let outbox_errors : Array[String] = []
 
   for entry in claimed {
+    let over = external_process_entry_over(self.controller, entry, options) catch {
+      err => {
+        outbox_errors.push(
+          entry_stays_leased(
+            entry,
+            "it was not run, as it could not be read whether it is settled: " +
+            connection_busy(err).unwrap_or(async_error_message(err)),
+          ),
+        )
+        continue
+      }
+    }
+    if over is Some(outcome) {
+      ep_outcomes.push(outcome)
+      if self.acknowledge(entry, effective_now, outbox_errors) {
+        acked += 1
+      }
+      continue
+    }
     if self.ep_topics.contains(entry.topic) {
       try {
         let cmd = ExternalProcessCommand::from_outbox_entry(entry)
