@@ -1,6 +1,6 @@
 ///|
 /// Those of `uris` that a row of `table` has in one of its `columns`, unless its status is one of
-/// `finished`.
+/// `finished`. A dead letter is not finished: it may be sent again as long as it is there.
 async fn external_blobs_in_unfinished(
   tx : &@driver.TransactionConn,
   table : String,
@@ -54,7 +54,7 @@ async fn external_blobs_in_outbox(
     tx,
     outbox_table_name,
     ["payload_json", "old_record_json"],
-    [OutboxStatus::Acked, DeadLetter].map(OutboxStatus::to_db_string),
+    [OutboxStatus::Acked.to_db_string()],
     uris,
   )
 }
@@ -68,7 +68,7 @@ async fn external_blobs_in_triggers(
     tx,
     scheduled_trigger_table_name,
     ["payload_json", "dispatch_progress_json"],
-    [ScheduledTriggerStatus::Fired, Cancelled, StaleFenceSkipped, DeadLetter].map(
+    [ScheduledTriggerStatus::Fired, Cancelled, StaleFenceSkipped].map(
       ScheduledTriggerStatus::to_db_string,
     ),
     uris,

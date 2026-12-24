@@ -2111,6 +2111,14 @@ async fn Controller::erase_subject_in_tx(
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
 
+  self.storage.note_external_blobs_erased_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    [..@storage.external_blobs_let_go(fact_events), ..also_let_go],
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+
   // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
   let idem_tokens : Array[String] = [subject_id]
   // The rows are JSON, which may write an id in another way.

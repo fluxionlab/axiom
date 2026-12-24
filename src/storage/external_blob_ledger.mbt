@@ -79,8 +79,8 @@ async fn setup_external_blob_table(
       "CREATE TABLE IF NOT EXISTS \"\{external_blob_table_name}\" (" +
       "\"uri\" TEXT PRIMARY KEY, \"state\" TEXT NOT NULL, \"content\" \{bytes}, " +
       "\"sha256\" TEXT NOT NULL, \"byte_length\" \{integer} NOT NULL, " +
-      // Whether it is to be found out if a row refers to it: a row has let go of it, or none was
-      // seen to have it yet
+      // Whether it is to be found out if a row refers to it: 1 where a row has let go of it, or none
+      // was seen to have it yet, and 2 where an erasure has had a row let go of it
       "\"let_go\" \{integer} NOT NULL DEFAULT 1, " +
       // Whether the payload of an event has ever referred to it
       "\"in_event\" \{integer} NOT NULL DEFAULT 0, " +
@@ -100,7 +100,7 @@ async fn setup_external_blob_table(
 
 ///|
 /// Of the rows of `_ExternalBlob_`, those with something left to do.
-let blob_to_do : String = "(\"state\" <> 'stored' OR \"let_go\" = 1)"
+let blob_to_do : String = "(\"state\" <> 'stored' OR \"let_go\" > 0)"
 
 ///|
 /// The URIs in `text` that the framework has made for contents outside the database, each once.
@@ -221,8 +221,29 @@ async fn[T] ERStorage::noting_blobs(
   }
   self.set_on_blobs(tx, in_payloads, "\"in_event\" = 1")
   self.set_on_blobs(tx, external_blobs_referred_to(events), "\"let_go\" = 0")
-  self.set_on_blobs(tx, external_blobs_let_go(events), "\"let_go\" = 1")
+  self.set_on_blobs(
+    tx,
+    external_blobs_let_go(events),
+    "\"let_go\" = CASE WHEN \"let_go\" = 2 THEN 2 ELSE 1 END",
+  )
   written
+}
+
+///|
+/// Notes that an erasure has had rows let go of `uris` in this transaction. They are deleted unless
+/// another row refers to them: what a queue still refers to is not asked, or an entry that nobody
+/// ever does would keep what was to be erased.
+pub async fn ERStorage::note_external_blobs_erased_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  uris : Array[String],
+) -> Unit raise StorageError {
+  if self.blob_store is Some(_) {
+    self.set_on_blobs(
+      tx, uris, "\"let_go\" = CASE WHEN \"let_go\" = 1 THEN 2 ELSE \"let_go\" END",
+    )
+  }
 }
 
 ///|
@@ -369,22 +390,36 @@ pub async fn ERStorage::refer_to_external_blob_in_tx(
 }
 
 ///|
-/// The content `uri` stands for, where it has not been given to the external store yet.
-async fn ERStorage::waiting_external_blob(
+/// What `_ExternalBlob_` has of a content.
+priv enum NotedBlob {
+  /// It has not been given to the external store yet.
+  Waiting(Bytes)
+  /// It is being deleted.
+  Deleting
+  /// It is in the external store, or was never noted.
+  Elsewhere
+}
+
+///|
+async fn ERStorage::noted_external_blob(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
   uri : String,
-) -> Bytes? raise StorageError {
+) -> NotedBlob raise StorageError {
   let rows = driver.query(
-    "SELECT \"content\" FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{self.dialect.placeholder(1)}",
+    "SELECT \"state\", \"content\" FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{self.dialect.placeholder(1)}",
     [Text(uri)],
   ) catch {
     err => raise StorageError::Driver(err)
   }
-  if rows is [row] && row.get("content") is Some(Bytes(content)) {
-    Some(content)
+  guard rows is [row] else { return Elsewhere }
+  if row.get("state") == Some(Text(blob_deleting)) {
+    return Deleting
+  }
+  if row.get("content") is Some(Bytes(content)) {
+    Waiting(content)
   } else {
-    None
+    Elsewhere
   }
 }
 
@@ -623,7 +658,7 @@ priv struct BlobTry {
 /// Takes up to `batch_size` rows with something to do, for a try of its own each. A content that
 /// rows have let go of is looked for in all of them first: one that is still referred to stays, and
 /// a later row that lets go of it brings it back here. `queued` gives those that something still to
-/// be done refers to; they are looked at again later.
+/// be done refers to; they are looked at again later. It is not asked of what was erased.
 ///
 /// The rows are locked while the references are looked for, as they are by who writes a new one.
 async fn ERStorage::take_blobs_in_tx(
@@ -655,20 +690,26 @@ async fn ERStorage::take_blobs_in_tx(
     err => raise StorageError::Driver(err)
   }
   let let_go : Array[String] = []
+  let erased : Array[String] = []
   let in_events : Array[String] = []
   for row in rows {
-    if row.get("let_go") == Some(Int(1L)) &&
+    if row.get("let_go") is Some(Int(1L | 2L as how)) &&
       row.get("state") != Some(Text(blob_deleting)) &&
       row.get("uri") is Some(Text(uri)) {
       let_go.push(uri)
+      if how == 2L {
+        erased.push(uri)
+      }
       if row.get("in_event") == Some(Int(1L)) {
         in_events.push(uri)
       }
     }
   }
   let referred_to = self.blobs_referred_to_in_tx(tx, let_go, in_events)
-  let not_in_rows = let_go.filter(uri => !referred_to.contains(uri))
-  let queued = if not_in_rows.is_empty() { [] } else { queued(tx, not_in_rows) }
+  let asked = let_go.filter(uri => {
+    !referred_to.contains(uri) && !erased.contains(uri)
+  })
+  let queued = if asked.is_empty() { [] } else { queued(tx, asked) }
   let taken : Array[BlobTry] = []
   for row in rows {
     guard row.get("uri") is Some(Text(uri)) &&
@@ -745,7 +786,7 @@ async fn ERStorage::upload_blob(
   taken : BlobTry,
 ) -> Bool raise StorageError {
   let at = i => self.dialect.placeholder(i)
-  guard self.waiting_external_blob(driver, taken.uri) is Some(content) else {
+  guard self.noted_external_blob(driver, taken.uri) is Waiting(content) else {
     return false
   }
   store.put(taken.uri, content)
@@ -863,7 +904,7 @@ pub async fn ERStorage::count_blobs_let_go(
   for some in chunk_strings(uris, 200) {
     let params : Array[@driver.SqlValue] = []
     let rows = driver.query(
-      "SELECT \"uri\" FROM \"\{external_blob_table_name}\" WHERE \"let_go\" = 1 AND \"uri\" IN (\{self.placeholders(some, params)})",
+      "SELECT \"uri\" FROM \"\{external_blob_table_name}\" WHERE \"let_go\" > 0 AND \"uri\" IN (\{self.placeholders(some, params)})",
       params,
     ) catch {
       err => raise StorageError::Driver(err)

@@ -343,6 +343,7 @@ pub async fn ERStorage::maintain_external_blobs(Self, @kernel.Cap, &@driver.Data
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::may_refer_to_external_blobs(Self, @kernel.Cap, String) -> Bool
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+pub async fn ERStorage::note_external_blobs_erased_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[String]) -> Unit raise StorageError
 pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
 pub async fn ERStorage::read_external_blob(Self, &@driver.DatabaseDriver, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::refer_to_external_blob_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, ExternalBlobDescriptor) -> Unit raise StorageError

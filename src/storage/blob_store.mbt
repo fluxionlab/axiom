@@ -554,7 +554,8 @@ pub async fn ERStorage::read_external_blob(
 }
 
 ///|
-/// The bytes that are kept for `uri`, whatever they are.
+/// The bytes that are kept for `uri`, whatever they are. What is being deleted is no longer there,
+/// even if the external store still has it.
 async fn ERStorage::kept_external_blob(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -563,29 +564,28 @@ async fn ERStorage::kept_external_blob(
   guard self.blob_store is Some(store) else {
     raise ExternalBlobReadError::NotFound(uri~)
   }
-  let given : Result[Bytes?, StorageError] = Ok(store.get(uri)) catch {
-    err => Err(err)
-  }
-  if given is Ok(Some(bytes)) {
-    return bytes
-  }
-  let waiting = self.waiting_external_blob(driver, uri) catch {
+  let mut busy : StorageError? = None
+  let noted = self.noted_external_blob(driver, uri) catch {
+    // SQLite in a transaction. A row that is there refers to it, so it is not being deleted.
+    Driver(ConnectionBusy(_)) as err => {
+      busy = Some(err)
+      Elsewhere
+    }
     err => raise ExternalBlobReadError::Store(err)
   }
-  if waiting is Some(bytes) {
-    return bytes
+  match noted {
+    Waiting(bytes) => return bytes
+    Deleting => raise ExternalBlobReadError::NotFound(uri~)
+    Elsewhere => ()
   }
-  if given is Err(err) {
-    raise ExternalBlobReadError::Store(err)
-  }
-  // It may have gone from the database to the store in between.
   let given = store.get(uri) catch {
     err => raise ExternalBlobReadError::Store(err)
   }
-  guard given is Some(bytes) else {
-    raise ExternalBlobReadError::NotFound(uri~)
+  match (given, busy) {
+    (Some(bytes), _) => bytes
+    (None, Some(err)) => raise ExternalBlobReadError::Store(err)
+    (None, None) => raise ExternalBlobReadError::NotFound(uri~)
   }
-  bytes
 }
 
 ///|

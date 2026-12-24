@@ -3,8 +3,8 @@
 // refers to: none is left behind, and none is gone that a row still refers to.
 
 ///|
-/// An external store that can be away, and that does what `on_put` and `on_delete` say in the middle
-/// of its work.
+/// An external store that can be away. It does what `on_put` says when it has half of a content, what
+/// `on_delete` says before it deletes one, and what `on_deleted` says after that.
 priv struct LobStore {
   kept : Map[String, Bytes]
   mut away : Bool
@@ -12,6 +12,7 @@ priv struct LobStore {
   mut now : Int64
   mut on_put : async () -> Unit
   mut on_delete : async () -> Unit
+  mut on_deleted : async () -> Unit
 }
 
 ///|
@@ -23,6 +24,7 @@ fn LobStore::new() -> LobStore {
     now: 1000L,
     on_put: nothing,
     on_delete: nothing,
+    on_deleted: nothing,
   }
 }
 
@@ -36,6 +38,7 @@ fn LobStore::ask(self : LobStore) -> Unit raise @storage.StorageError {
 ///|
 impl @storage.ExternalBlobStore for LobStore with fn put(self, uri, content) {
   self.ask()
+  self.kept[uri] = content[:content.length() / 2].to_owned()
   let then = self.on_put
   then() catch {
     err => raise @storage.StorageError::InvalidRecord(@debug.to_string(err))
@@ -58,6 +61,10 @@ impl @storage.ExternalBlobStore for LobStore with fn delete(self, uri) {
   }
   let there = self.kept.contains(uri)
   self.kept.remove(uri)
+  let then = self.on_deleted
+  then() catch {
+    err => raise @storage.StorageError::InvalidRecord(@debug.to_string(err))
+  }
   there
 }
 
@@ -113,7 +120,10 @@ fn lob_schema() -> @core.Schema raise Error {
             ),
           ],
         ),
-        @core.Entity::new("Part", properties=[lob_away("text")]),
+        @core.Entity::new("Part", properties=[
+          lob_away("text"),
+          @core.Property::int("due_at", nullable=true),
+        ]),
         @core.Entity::new("Tag", properties=[@core.Property::string("name")]),
         @core.Entity::new("Cat", properties=[lob_away("text")]),
         @core.Entity::new("Dog", properties=[lob_away("text")]),
@@ -196,6 +206,21 @@ fn lob_schema() -> @core.Schema raise Error {
           Create,
           Delete,
         ]),
+        @core.OutboxSpec::new(
+          name="parts",
+          topic="parts",
+          source_record="Part",
+          max_retries=0,
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="remind",
+          host_entity="Part",
+          due_at_property="due_at",
+          target_interaction=Some("Send"),
+          payload_fields=["text"],
+        ),
       ],
       computation_bindings=[
         @core.ComputationBinding::new(
