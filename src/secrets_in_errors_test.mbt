@@ -630,3 +630,78 @@ async test "secrets in errors: a failure is noted where the row cannot be read" 
   })
   assert_eq(actual, "Pending, 1 failed, tells nothing")
 }
+
+///|
+/// The two databases and the two targets write a number each in its way, and an error has it in any
+/// of them.
+async test "a secret number is not told, as whoever writes it" {
+  css_on_both("sie_numbers", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "sin",
+        entities=[
+          @core.Entity::new("Vault", properties=[
+            @core.Property::float("amount", sensitivity=Secret),
+          ]),
+        ],
+        interactions=[
+          @core.Interaction::new(
+            name="Tell",
+            visibility=Public,
+            action=@core.Action::new("Tell"),
+          ),
+        ],
+      ),
+    ])
+    let managed = @axiom.new_managed_controller(schema, db)
+    let ctrl = managed.controller
+    let as_text = Ref("")
+    ctrl.register_action("Tell", async fn(ctx, _given) {
+      guard ctx.find_one("Vault", All) is Some(vault) &&
+        vault.get("amount") is Some(Float(amount) as value) else {
+        fail("no float")
+      }
+      let json = Json::number(amount).stringify()
+      fail("<\{as_text.val}|\{amount}|\{@debug.to_string(value)}|\{json}>")
+    })
+    managed.setup()
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let left = []
+    for
+      amount in [
+        1.0e20,
+        1.0e-7,
+        1.5e300,
+        1234567.0e10,
+        0.1 + 0.2,
+        123456789.125,
+        1152921504606846976.0,
+        1.0e15,
+        1.0e16,
+        5.0e-324,
+        -2.5e-9,
+      ] {
+      ignore(writer.delete_fact("Vault", All))
+      ignore(writer.create_fact("Vault", Map([("amount", Float(amount))])))
+      as_text.val = match
+        db.query("SELECT CAST(\"amount\" AS TEXT) AS t FROM \"Vault\"", [])[0].values.get(
+          0,
+        ) {
+        Some(Text(text)) => text
+        other => fail("\{@debug.to_string(other)}")
+      }
+      let told = try {
+        ignore(ctrl.dispatch("Tell", @runtime.InteractionContext::new()))
+        "none"
+      } catch {
+        ActionFailed(message~, ..) => message
+        err => @debug.to_string(err)
+      }
+      let told = told.replace_all(old="-[REDACTED]", new="[REDACTED]")
+      if !told.contains("<[REDACTED]|[REDACTED]|Float([REDACTED])|[REDACTED]>") {
+        left.push(told)
+      }
+    }
+    assert_eq(left.join("\n"), "")
+  })
+}

@@ -38,7 +38,13 @@ const LONGEST_CONTENT_IN_EVERY_FORM : Int32 = 65536
 struct SecretValues {
   given : Array[Given]
   /// The forms of what is given, made when they are first asked for.
-  mut forms : Map[String, Stands]?
+  mut forms : Forms?
+}
+
+///|
+priv struct Forms {
+  texts : Map[String, Stands]
+  numbers : Numbers
 }
 
 ///|
@@ -108,54 +114,48 @@ pub fn SecretValues::is_empty(self : SecretValues) -> Bool {
 }
 
 ///|
-fn note(forms : Map[String, Stands], text : String, stands : Stands) -> Unit {
+fn Forms::note(self : Forms, text : String, stands : Stands) -> Unit {
   if text.is_empty() {
     return
   }
-  let stands = match (forms.get(text), stands) {
+  let stands = match (self.texts.get(text), stands) {
     (Some(Anywhere), _) | (_, Anywhere) => Anywhere
     (Some(AsNumber), _) | (_, AsNumber) => AsNumber
     (_, AsList) => AsList
     _ => AsWord
   }
-  forms.set(text, stands)
+  self.texts.set(text, stands)
 }
 
 ///|
 /// `text`, also as JSON and `Debug` write it, and as an error has it once the halves of surrogate
 /// pairs are replaced in it.
-fn note_text(
-  forms : Map[String, Stands],
-  text : String,
-  stands : Stands,
-) -> Unit {
+fn note_text(forms : Forms, text : String, stands : Stands) -> Unit {
   let quoted = @text.json_text(Json::string(text))
   let escaped = quoted.unsafe_substring(start=1, end=quoted.length() - 1)
   for form in [text, escaped] {
-    note(forms, form, stands)
-    note(forms, @text.without_half_pairs(form), stands)
+    forms.note(form, stands)
+    forms.note(@text.without_half_pairs(form), stands)
   }
 }
 
 ///|
 /// A number without its sign.
-fn note_number(forms : Map[String, Stands], text : String) -> Unit {
+fn note_number(forms : Forms, text : String) -> Unit {
   let text = if text.has_prefix("-") {
     text.unsafe_substring(start=1, end=text.length())
   } else {
     text
   }
   let digits = text.iter().filter(c => c is ('0'..<='9')).count()
-  note(forms, text, if digits < 4 { AsWord } else { AsNumber })
+  forms.note(text, stands_of(digits.to_int64()))
+  forms.numbers.note(text)
 }
 
 ///|
 /// A decimal number as it is written, and as `Debug` writes it, which is without its point. Both also
 /// without the zeros at its end.
-fn note_decimal(
-  forms : Map[String, Stands],
-  number : @core.DecimalValue,
-) -> Unit {
+fn note_decimal(forms : Forms, number : @core.DecimalValue) -> Unit {
   for number in [number, number.normalize()] {
     note_number(forms, number.to_string())
     note_number(forms, number.unscaled.to_string())
@@ -163,7 +163,7 @@ fn note_decimal(
 }
 
 ///|
-fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
+fn note_json(forms : Forms, value : Json) -> Unit {
   let left = [value]
   while left.pop() is Some(value) {
     match value {
@@ -190,6 +190,7 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
       }
       Number(number, repr~) => {
         note_number(forms, @text.number_text(number, repr))
+        forms.numbers.note_double(number)
         if repr is Some(text) {
           note_number(forms, text)
         }
@@ -205,7 +206,7 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
 }
 
 ///|
-fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
+fn note_value(forms : Forms, value : @driver.SqlValue) -> Unit {
   match value {
     Null | Bool(_) => ()
     Text(text) => {
@@ -220,7 +221,10 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
     }
     Int(number) => note_number(forms, number.to_string())
     Decimal(number) => note_decimal(forms, number)
-    Float(number) => note_number(forms, @text.number_text(number, None))
+    Float(number) => {
+      note_number(forms, @text.number_text(number, None))
+      forms.numbers.note_double(number)
+    }
     Bytes(bytes) => {
       if bytes.is_empty() {
         return
@@ -230,11 +234,10 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
         hex.write_string(byte.to_hex())
       }
       let hex = hex.to_string()
-      note(forms, hex.to_lower(), Anywhere)
-      note(forms, hex.to_upper(), Anywhere)
-      note(forms, bytes.to_string(), Anywhere)
-      note(
-        forms,
+      forms.note(hex.to_lower(), Anywhere)
+      forms.note(hex.to_upper(), Anywhere)
+      forms.note(bytes.to_string(), Anywhere)
+      forms.note(
         bytes.iter().map(byte => "0x" + byte.to_hex().to_lower()).join(","),
         AsList,
       )
@@ -245,7 +248,7 @@ fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
 }
 
 ///|
-fn note_content(forms : Map[String, Stands], content : Bytes) -> Unit {
+fn note_content(forms : Forms, content : Bytes) -> Unit {
   let whole = content.length() <= LONGEST_CONTENT_IN_EVERY_FORM
   if whole {
     note_value(forms, Bytes(content))
@@ -259,11 +262,14 @@ fn note_content(forms : Map[String, Stands], content : Bytes) -> Unit {
 }
 
 ///|
-fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
+fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
-  let forms : Map[String, Stands] = Map([])
+  let forms : Forms = {
+    texts: Map([]),
+    numbers: { exact: Map([]), near: [], },
+  }
   for given in self.given {
     match given {
       Value(value) => note_value(forms, value)
@@ -274,7 +280,7 @@ fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
   }
   let contents = self.given.filter_map(given => {
     match given {
-      Elsewhere(names, content) if names.any(name => forms.contains(name)) =>
+      Elsewhere(names, content) if names.any(name => forms.texts.contains(name)) =>
         Some(content)
       _ => None
     }
@@ -344,7 +350,9 @@ pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
     return text
   }
   let found : Array[(Int32, Int32)] = []
-  for secret, stands in self.forms() {
+  let forms = self.forms()
+  forms.numbers.find(text, found)
+  for secret, stands in forms.texts {
     let first = secret.code_unit_at(0)
     for start in 0..<=(text.length() - secret.length()) {
       if text.code_unit_at(start) != first {
@@ -403,5 +411,7 @@ pub fn SecretValues::is_number(
   } else {
     text
   }
-  self.forms().get(text) is Some(AsNumber | Anywhere)
+  let forms = self.forms()
+  forms.texts.get(text) is Some(AsNumber | Anywhere) ||
+  forms.numbers.get(text) is Some(AsNumber)
 }

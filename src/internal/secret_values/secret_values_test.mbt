@@ -173,3 +173,113 @@ test "JSON is looked through however deep it is, and a text as far as it is read
     Json::string(@text.UNSEARCHED_JSON),
   )
 }
+
+///|
+test "a number is a secret however it is written" {
+  let whole = (secret : @driver.SqlValue, text : String) => {
+    let told = sv_of([secret]).redact("is \{text}, Float(\{text})")
+    if told == "is [REDACTED], Float([REDACTED])" {
+      None
+    } else {
+      Some(told)
+    }
+  }
+  let decimal = text => {
+    @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+  }
+  let cases : Array[(@driver.SqlValue, Array[String])] = [
+    (
+      Float(1.0e20),
+      [
+        "1e+20", "1e20", "1E+20", "1E20", "1.0e+20", "1.0e20", "1e+020", "100000000000000000000",
+        "100000000000000000000.0", "10e19",
+      ],
+    ),
+    (
+      Float(1.0e-7),
+      ["1e-07", "1e-7", "1E-07", "1.0e-07", "0.0000001", ".0000001", "1.00e-7"],
+    ),
+    (Float(12345.0), ["12345", "12345.0", "1.2345e4", "1.2345e+04", "012345"]),
+    // A database may write fewer digits than tell the number from the ones next to it.
+    (
+      Float(0.1 + 0.2),
+      [
+        "0.30000000000000004", "0.3", "3.0000000000000004e-01", "0.300000000000000",
+      ],
+    ),
+    (
+      Float(1152921504606846976.0),
+      [
+        "1152921504606846976", "1152921504606847000", "1.152921504606847e+18", "1.15292150460685e+18",
+      ],
+    ),
+    (Float(5.0e-324), ["5e-324", "4.94065645841247e-324"]),
+    (Int(918273645), ["918273645.0", "9.18273645e8", "9.18273645E+08"]),
+    (
+      Int(1234567890123456789L),
+      ["1234567890123456789", "1.2345678901234568e+18"],
+    ),
+    (decimal("1250.750"), ["1250.75", "1250.7500", "1.25075e3", "1.25075E+03"]),
+    (decimal("100000000000000000000"), ["1e+20", "1e20"]),
+    (
+      Text("{\"n\":1e20,\"m\":[2.5e-9]}"),
+      ["1e+20", "100000000000000000000", "2.5E-09", "0.0000000025"],
+    ),
+  ]
+  let left = []
+  for one in cases {
+    for text in one.1 {
+      if whole(one.0, text) is Some(told) {
+        left.push("\{text}: \{told}")
+      }
+    }
+  }
+  assert_eq(left.join("\n"), "")
+}
+
+///|
+test "a number that is not the secret stays, also next to it" {
+  let secrets = sv_of([
+    Float(1.0e20),
+    Float(100000.0),
+    Float(0.25),
+    Int(1234567890123456789L),
+    Int(5),
+  ])
+  for
+    text in [
+      "1e+21", "1e+2", "1.1e+20", "1e+200", "11e+20", "1e-20", "0.2500001", "1234567890123456788",
+      "a1e5b", "1e5b", "HTTP_500", "50", "5e1", "1e999999999999999999",
+    ] {
+    assert_eq(secrets.redact(text), text)
+  }
+}
+
+///|
+test "a number in JSON is a secret however it is written" {
+  let secrets = sv_of([
+    Float(1.0e20),
+    Float(1.0e-7),
+    Decimal(@core.DecimalValue::from_string("300000000000000000000000")),
+  ])
+  let told = secrets.redact_fields(
+    {
+      "a": Json::number(1.0e20),
+      "b": Json::number(1.0e20, repr="100000000000000000000"),
+      "c": Json::number(1.0e-7, repr="1E-07"),
+      "d": Json::number(3.0e23),
+      "e": Json::number(1.0e21),
+    },
+    Map([]),
+  )
+  assert_eq(
+    told,
+    Map([
+      ("a", "[REDACTED]"),
+      ("b", "[REDACTED]"),
+      ("c", "[REDACTED]"),
+      ("d", "[REDACTED]"),
+      ("e", Json::number(1.0e21)),
+    ]),
+  )
+}
