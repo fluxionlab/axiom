@@ -12,6 +12,8 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
 
 登记表里的编号是 OOS-35 与 OOS-104（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。它同时关闭 OOS-147：两条同名的关系编译不过之后，载荷里的机密不必再猜是哪一条。视图的、合并实体的、嵌套的十二个名字两两配对，见 `src/secrets_under_every_name_of_a_table_test.mbt` 的 `no two relations of a table with one property compile`。
 
+载荷里还剩一个名字有两个意思：`link` 是连接自己的列，关系的端点也可以叫 `link`。按端点算，写在 `link` 下面的连接的机密列会存进事件行；两边都算，又会丢掉正常的列。所以端点不许叫 `link`，编译时拒绝。十二个名字 × 两端 × 普通、过滤、合并关系，见同一个文件的 `no end of a relation is called link`；实体的普通属性叫 `link` 不受影响，见 `a column called link is what it is of the entity`。端点改名之后库里要改什么，见 `src/migration/relation_end_renamed_wbtest.mbt` 与升级说明第 7.5 节。
+
 ## Escaped defect
 
 - 症状。合并实体的几个输入、一个实体与它的视图，行在同一张表里。一个输入上关系的端点名，与另一个输入的属性或另一条关系的端点同名时：
