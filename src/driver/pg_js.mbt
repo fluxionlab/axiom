@@ -1025,14 +1025,24 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
+  // The session is of the lock alone, and ends here in any case; the lock ends with it.
   errdefer js_pg_dedicated_destroy_fire_and_forget(slot.client)
-  if !slot.broken && !js_pg_client_is_broken(slot.client) {
-    let _ = run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
+  let lost = try
+    run_pg_raw_js(slot, "SELECT pg_advisory_unlock($1::bigint)", [
       SqlValue::Int(self.key),
     ])
+  catch {
+    err if slot.broken || js_pg_client_is_broken(slot.client) => Some(err)
+    // Refused by a database that is there: it sees the session end.
+    _ => None
+  } noraise {
+    _ => None
   }
   js_pg_dedicated_destroy_async(slot.client).wait() catch {
     _ => ()
+  }
+  if lost is Some(err) {
+    raise err
   }
 }
 

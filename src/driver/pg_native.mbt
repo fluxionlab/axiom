@@ -882,14 +882,16 @@ impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
     None => return
   }
   self.driver.active_advisory_locks.remove(self.lock_id)
-  errdefer destroy_pg_slot(slot, true)
-  if !slot.broken && c_pg_is_ok(slot.handle) == 1 {
-    let res = run_pg_raw_native(slot, "SELECT pg_advisory_unlock($1::bigint)", [
-      SqlValue::Int(self.key),
-    ])
-    c_pg_res_clear(res)
+  // The session is of the lock alone, and ends here in any case; the lock ends with it.
+  defer destroy_pg_slot(slot, true)
+  let res = run_pg_raw_native(slot, "SELECT pg_advisory_unlock($1::bigint)", [
+    SqlValue::Int(self.key),
+  ]) catch {
+    // Refused by a database that is there: it sees the session end.
+    _ if !slot.broken => return
+    err => raise err
   }
-  destroy_pg_slot(slot, true)
+  c_pg_res_clear(res)
 }
 
 ///|
