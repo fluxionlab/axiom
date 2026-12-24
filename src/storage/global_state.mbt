@@ -327,11 +327,43 @@ fn build_ensure_global_placeholder_sql(
 }
 
 ///|
+/// Stores `val` under `key` unless there is a row, and says whether it did.
+async fn insert_global_row(
+  tx : &@driver.TransactionConn,
+  key : String,
+  val : @driver.SqlValue,
+) -> Bool raise StorageError {
+  let d = tx.dialect()
+  let columns = [
+    "key", "value_type", "value_int", "value_float", "value_text", "value_bytes",
+  ]
+  let inserted = tx.query(
+    "INSERT INTO " +
+    d.quote_identifier(real_dictionary_table_name) +
+    " (" +
+    columns.map(c => d.quote_identifier(c)).join(", ") +
+    ") VALUES (" +
+    columns.mapi((i, _) => d.placeholder(i + 1)).join(", ") +
+    ") ON CONFLICT (" +
+    d.quote_identifier("key") +
+    ") DO NOTHING RETURNING " +
+    d.quote_identifier("key"),
+    encode_global_params(key, val),
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  !inserted.is_empty()
+}
+
+///|
 /// Acquires an exclusive row lock (`FOR UPDATE` on PostgreSQL) on a `_RealDictionary_`
 /// key inside an active transaction. When the key does not yet exist on PostgreSQL,
 /// idempotently inserts a `'null'` placeholder row (`ON CONFLICT ("key") DO NOTHING`)
 /// before locking with `SELECT ... FOR UPDATE` so concurrent transactions serialize
 /// cleanly even on initial creation.
+///
+/// It is for the state computations keep: the placeholder would take the place of the default a
+/// dictionary declares.
 pub async fn ERStorage::lock_global_key_in_tx(
   self : ERStorage,
   _cap : @kernel.Cap,
@@ -369,37 +401,86 @@ pub async fn ERStorage::lock_global_key_in_tx(
 }
 
 ///|
-/// Reads a global state value from `_RealDictionary_` inside an active transaction.
+/// What the dictionary `key` has while nothing is stored under it: the default it declares. `None`
+/// for a dictionary that a computation gives its value, and for the state computations keep.
+fn ERStorage::default_of_global(
+  self : ERStorage,
+  key : String,
+) -> @driver.SqlValue? {
+  self.dictionary_defaults.get(key)
+}
+
+///|
+/// The default the dictionary declares, as a value of its type is stored, and what kind of value
+/// that is. `None` without a default.
+pub fn dictionary_default(
+  dictionary : @core.RealDictionary,
+) -> (@driver.SqlValue?, ColumnLogicalKind) {
+  let (_, _, kind) = sql_types_and_kind(Scalar(dictionary.scalar_type))
+  let value = match dictionary.default_value {
+    // There is no column that would take the text of a string for JSON, or a list.
+    Some(Literal(literal)) if kind == Json || dictionary.collection =>
+      Some(@driver.SqlValue::Text(@text.json_text(literal.to_json())))
+    default_value => default_sql_value(default_value, kind)
+  }
+  (value, kind)
+}
+
+///|
+/// The defaults that `ERStorage::default_of_global` gives.
+fn dictionary_defaults(schema : @core.Schema) -> Map[String, @driver.SqlValue] {
+  let defaults : Map[String, @driver.SqlValue] = Map([])
+  for dictionary in schema.dictionaries {
+    if dictionary_default(dictionary).0 is Some(value) {
+      defaults[dictionary.name] = value
+    }
+  }
+  for binding in schema.resolved_bindings() {
+    if binding.target is Global(name) {
+      defaults.remove(name)
+    }
+  }
+  defaults
+}
+
+///|
+/// Reads a global state value from `_RealDictionary_` inside an active transaction: what is stored
+/// under `key`, a null included, or else the default of the dictionary.
 pub async fn ERStorage::get_global_value_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  self
-  .select_global_row(
+  let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     tx.dialect(),
     key,
   )
-  .map(decode_global_row)
+  match row {
+    Some(row) => Some(decode_global_row(row))
+    None => self.default_of_global(key)
+  }
 }
 
 ///|
-/// Reads a global state value from `_RealDictionary_` directly on `driver`.
+/// Reads a global state value from `_RealDictionary_` directly on `driver`, as
+/// `get_global_value_in_tx` does.
 pub async fn ERStorage::get_global_value(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  self
-  .select_global_row(
+  let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError {
       driver.query(sql, params)
     },
     driver.dialect(),
     key,
   )
-  .map(decode_global_row)
+  match row {
+    Some(row) => Some(decode_global_row(row))
+    None => self.default_of_global(key)
+  }
 }
 
 ///|
@@ -423,7 +504,7 @@ pub async fn ERStorage::change_global_value_in_tx(
 
 ///|
 /// The event of the dictionary entry `key` going from `old_value`, `None` where
-/// it was not there, to `value`; `None` when that is no change. The one place that
+/// it had no value, to `value`; `None` when that is no change. The one place that
 /// says what a change of a global value is, so every writer of one propagates alike.
 fn global_change_event(
   key : String,

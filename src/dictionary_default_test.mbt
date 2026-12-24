@@ -39,6 +39,10 @@ fn ddf_controller(
         @core.Interaction::public(
           name="Go",
           action=@core.Action::new("Go"),
+          persistence=@core.EventPersistence::TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
           conditions=Some(
             @core.Conditions::single(
               @core.Condition::new("may", handler_name=Some("may")),

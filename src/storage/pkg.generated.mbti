@@ -29,6 +29,8 @@ pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, 
 
 pub fn decode_internal_state_key(String) -> (String, InternalStateSlot)?
 
+pub fn dictionary_default(@core.RealDictionary) -> (@driver.SqlValue?, ColumnLogicalKind)
+
 pub fn dispatch_idempotency_key_hash(String) -> String
 
 pub let dispatch_idempotency_table_name : String

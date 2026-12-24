@@ -392,25 +392,88 @@ fn validate_sequence_host(
 }
 
 ///|
-/// A dictionary has its default until it is written. One that is computed is never without a value,
-/// save that an extremum of no rows gives the default.
+/// A dictionary has its default until something writes it. One that is computed is never without a
+/// value, save that an extremum of no rows gives the default.
 fn validate_dictionary_defaults(schema : Schema) -> Unit raise SchemaError {
   for d in schema.dictionaries {
-    if d.default_value is Some(value) {
-      let unread = schema.computation_bindings
-        .iter()
-        .any(b => {
-          b.target == Global(d.name) &&
-          !(b.spec is (Min(_) | Max(_) | LatestBy(_)))
-        })
-      if unread || !(value is Literal(_)) {
-        raise SchemaError::ConflictingDeclaration(
-          kind="RealDictionary",
-          name=d.name,
-          detail="nothing reads this default_value: of the computations of a dictionary, only a Min, Max or LatestBy takes a literal default for when it has no rows",
-        )
+    guard d.default_value is Some(default_value) else { continue }
+    let is_unread = schema.computation_bindings
+      .iter()
+      .any(b => {
+        b.target == Global(d.name) &&
+        !(b.spec is (Min(_) | Max(_) | LatestBy(_)))
+      })
+    let problem = if is_unread {
+      Some(
+        "nothing reads it: of the computations of a dictionary, only a Min, Max or LatestBy gives it, when it has no rows",
+      )
+    } else {
+      match default_value {
+        NowMs => Some("the time is another one at every read")
+        Literal(literal) => dictionary_default_problem(d, literal.to_json())
       }
     }
+    if problem is Some(problem) {
+      raise SchemaError::ConflictingDeclaration(
+        kind="RealDictionary",
+        name=d.name,
+        detail="the default_value cannot be: \{problem}",
+      )
+    }
+  }
+}
+
+///|
+/// Why `json` is no value of the dictionary. That a number is an integer of 64 bits, and the one
+/// that was written, is seen to by `validate_declared_numbers`.
+fn dictionary_default_problem(d : RealDictionary, json : Json) -> String? {
+  if json is Null {
+    return Some("null is no value; leave the default out")
+  }
+  if d.collection {
+    guard json is Array(items) else {
+      return Some("the dictionary is a collection, and this is no array")
+    }
+    for item in items {
+      if scalar_problem(d.scalar_type, item) is Some(problem) {
+        return Some(problem)
+      }
+    }
+    None
+  } else {
+    scalar_problem(d.scalar_type, json)
+  }
+}
+
+///|
+fn scalar_problem(scalar_type : ScalarType, json : Json) -> String? {
+  let is_one = match (scalar_type, json) {
+    (Json, _) => true
+    // A text column takes a number too, as it is written.
+    (String | Id, String(_) | Number(_, repr=_)) => true
+    (Int | Timestamp | Float, Number(_, repr=_)) => true
+    (Boolean, True | False) => true
+    (Decimal(precision~, scale~), String(_) | Number(_, repr=_)) => {
+      let written = match json {
+        String(text) => text
+        Number(n, repr~) => @text.number_text(n, repr)
+        _ => ""
+      }
+      let value = DecimalValue::from_string(written) catch {
+        _ => return Some("\{written} is no decimal; write its digits")
+      }
+      if !value.fits_precision(precision, scale) {
+        return Some("\{written} does not fit \{scalar_type.as_str()}")
+      }
+      true
+    }
+    // JSON has no bytes.
+    _ => false
+  }
+  if is_one {
+    None
+  } else {
+    Some("\{@text.json_text(json)} is no value of type \{scalar_type.as_str()}")
   }
 }
 

@@ -201,10 +201,10 @@ pub(all) struct EntityToTableMap {
 }
 
 ///|
-fn sql_types_and_kind_for_property(
-  prop : @core.Property,
+fn sql_types_and_kind(
+  kind : @core.PropertyKind,
 ) -> (String, String, ColumnLogicalKind) {
-  match prop.kind {
+  match kind {
     @core.PropertyKind::Scalar(@core.ScalarType::String) =>
       ("TEXT", "TEXT", ColumnLogicalKind::Text)
     @core.PropertyKind::Scalar(@core.ScalarType::Id) =>
@@ -236,11 +236,11 @@ fn sql_types_and_kind_for_property(
 }
 
 ///|
-fn default_sql_value_for_property(
-  prop : @core.Property,
+fn default_sql_value(
+  default_value : @core.DefaultValueSpec?,
   logical_kind : ColumnLogicalKind,
 ) -> @driver.SqlValue? {
-  match prop.default_value {
+  match default_value {
     Some(@core.DefaultValueSpec::Literal(literal)) => {
       let j = literal.to_json()
       match j {
@@ -301,9 +301,7 @@ fn build_property_column(
   prop : @core.Property,
   is_derived~ : Bool = false,
 ) -> ColumnMapping {
-  let (sqlite_type, postgres_type, logical_kind) = sql_types_and_kind_for_property(
-    prop,
-  )
+  let (sqlite_type, postgres_type, logical_kind) = sql_types_and_kind(prop.kind)
   {
     property_name: prop.name,
     column_name: readable_physical_identifier("", prop.name),
@@ -314,7 +312,7 @@ fn build_property_column(
     is_primary_key: false,
     is_foreign_key: false,
     references_table: None,
-    default_value: default_sql_value_for_property(prop, logical_kind),
+    default_value: default_sql_value(prop.default_value, logical_kind),
   }
 }
 
@@ -1641,8 +1639,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               continue
             }
             push_unique_string(writable_properties, prop.name)
-            let (_, _, lk) = sql_types_and_kind_for_property(prop)
-            match default_sql_value_for_property(prop, lk) {
+            let (_, _, lk) = sql_types_and_kind(prop.kind)
+            match default_sql_value(prop.default_value, lk) {
               Some(dv) => default_values.set(prop.name, dv)
               None =>
                 if !prop.nullable &&
@@ -1662,8 +1660,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
         if !default_values.contains(pname) {
           match group_common_props.get(pname) {
             Some(cp) => {
-              let (_, _, lk) = sql_types_and_kind_for_property(cp)
-              match default_sql_value_for_property(cp, lk) {
+              let (_, _, lk) = sql_types_and_kind(cp.kind)
+              match default_sql_value(cp.default_value, lk) {
                 Some(dv) => default_values.set(pname, dv)
                 None => ()
               }
@@ -2259,8 +2257,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
               continue
             }
             push_unique_string(writable_properties, prop.name)
-            let (_, _, lk) = sql_types_and_kind_for_property(prop)
-            match default_sql_value_for_property(prop, lk) {
+            let (_, _, lk) = sql_types_and_kind(prop.kind)
+            match default_sql_value(prop.default_value, lk) {
               Some(dv) => default_values.set(prop.name, dv)
               None =>
                 if !prop.nullable &&
@@ -2278,8 +2276,8 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
         if !default_values.contains(pname) {
           match group_common_props.get(pname) {
             Some(cp) => {
-              let (_, _, lk) = sql_types_and_kind_for_property(cp)
-              match default_sql_value_for_property(cp, lk) {
+              let (_, _, lk) = sql_types_and_kind(cp.kind)
+              match default_sql_value(cp.default_value, lk) {
                 Some(dv) => default_values.set(pname, dv)
                 None => ()
               }

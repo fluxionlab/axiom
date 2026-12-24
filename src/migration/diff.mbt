@@ -3966,6 +3966,25 @@ fn build_affected_rebuild_plan_from_seeds(
     }
   }
 
+  // A dictionary gives its default as long as nothing is stored: with another default it may give
+  // another value. Whether something is stored is not known here.
+  for d in next_manifest.dictionaries {
+    if !d.computed {
+      let before = previous_manifest.dictionaries
+        .iter()
+        .find_first(p => p.name == d.name && !p.computed)
+      let is_same = match before {
+        Some(before) =>
+          before.default_value_json == d.default_value_json &&
+          (d.default_value_json is None || before.scalar_type == d.scalar_type)
+        None => d.default_value_json is None
+      }
+      if !is_same {
+        let _ = dirty.add_channel("dict:" + d.name)
+      }
+    }
+  }
+
   let output_rebuild : Map[String, Bool] = Map([])
   let state_rebuild : Map[String, Bool] = Map([])
   let is_seed_map : Map[String, Bool] = Map([])
