@@ -353,6 +353,10 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
+- 目标是几列的自定义计算与异步计算，建行之后没有随依赖重算（第 5.7 节）。
+- 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
+- 已应用的异步任务又应用了一次（第 6 节）。
+- 补丁把放不下的数存成了别的数（第 5.7 节）。
 
 用到的，看有关的计算是哪一种：
 
@@ -500,6 +504,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 目标是一列或几列的计算必须给 `host_id`；全局值的计算必须给 `None`，用 `name` 区分。全局值的计时器因此没有「宿主行已删就跳过」，要自己取消，或在重算时处理已不存在的行。
 - 实现 `RuntimeHook::on_schedule_timer` 的钩子收到的 `TimerScheduleRequest` 多了 `computation_id`，`TimerScheduleRequest::new` 必须给它。存之前可以用 `ctx.require_own_timer(request)` 核对。
 - 异步计算的 `async_return` 里设的计时器现在会触发，以前丢掉。
+- **没有人存计时器时报错**，以前请求悄悄丢掉。声明了 `next_recompute_name` 的 `RealTime` 必须有人存计时器，否则 `setup` 报 `RuntimeError::KeeperMissing(computation~, work=Timers)`，库没有改动。改法是建一个 `ScheduledTriggerEngine` 并 `attach`；`new_managed_controller` 在 schema 声明了触发器、外部过程或 `RealTime` 时已经挂上。自定义计算与 `async_return` 里的 `schedule_timer`，取消也算，在运行时报同一个错误，整个事务回滚；异步任务留着，挂上引擎之后还能应用。迁移同样要求。
+- 自己在 `on_schedule_timer` 里存计时器的钩子，要实现 `RuntimeHook::keeps_timers` 并返回 `true`。不用计时器、自己定时调 `recompute_time_dependent` 的应用，也登记一个这样回答的钩子，表明到期由自己负责。
 - **同一个计算里同时设几个计时器**：控制器上只有经 `attach` 挂上的引擎时，照常排队。应用自己用 `register_hook` 登记的钩子，它的 `on_schedule_timer` 一旦让出（等待数据库或别的任务；js 上调用 `Promise::from_async` 也算），设计时器的那个计算的上下文就拒绝其它一切操作，读与已在排队的也算，直到钩子结束。改法是一个接一个地做；钩子里用它收到的那个上下文。从不让出的钩子没有影响。同一条语句可能在 PostgreSQL 上让出、在 SQLite 上不让出。
 
 ### 5.5 上下文只在回调期间有效
@@ -513,6 +519,14 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `ctx.table_map()`、`ERStorage.table_map`、`Controller.storage.table_map` | `EntityToTableMap::from_schema(schema)`；计算里 `schema` 是 `ctx.schema()`，钩子里是 `storage.schema`。它要走遍整个 schema，反复用的留着 |
 | `Scheduler.source_map` | `Controller::build_source_map()`，每次调用都新算一份，改它不影响内核 |
 
+### 5.7 该算的都算，算出的数存不下就报错
+
+- **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
+- 目标有两列以上时不能用 `use_last_value`，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
+- **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
+- **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
+- `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
+
 ## 6. 引擎、钩子与后台进程
 
 - **`AsyncComputationEngine` 一律用 `attach`**，它不再实现 `AsyncTaskLifecycleHook`，不能交给 `register_async_hook`。`attach` 现在 `raise AsyncError`：任务表与 schema 里别的表、记录、视图、字典或框架表同名时拒绝。遇到这种情形，给任务表换名（`task_record_name`）并迁移，以前可能算错的派生值照第 1.6 节处理。
@@ -520,6 +534,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；自己的工厂交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
+- 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
+- **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
@@ -580,7 +597,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
@@ -619,14 +636,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
-- 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 两个声明得出同一个物理表名或索引名时，不一定报错，例如只差大小写的两个实体，或超过 63 字节的长名（OOS-24）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移要改一列的类型、可空性，或改表的 `CheckConstraint` 时，会重建整张表，新表只有 schema 里声明的列。**手工加在这张表上的列连同数据一起消失**，差异里不列，也不要求批准。PostgreSQL 上这些列还在。迁移之前核对有没有声明之外的列，要留的先声明进 schema，或搬到别的表（OOS-62）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
-- 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
+- 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。
