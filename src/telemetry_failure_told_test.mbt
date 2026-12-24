@@ -196,14 +196,21 @@ async test "telemetry: what a sink fails with is told, and changes nothing else"
       ("a business transaction, Other", "Complete "),
       ("a business transaction, Put", "Failed " + later),
     ])
-    let asked = sink.asked.copy()
+    // Neither the same key again nor what a savepoint has undone has telemetry. The last three are
+    // of the business transaction.
+    let asked = ["Put", "Look", "Ping", "Once", "Put", "Look", "Other", "Put"]
+    assert_eq(sink.asked, asked)
     let done = after.copy()
     let notes = managed.controller.count("Note")
     sink.asked.clear()
     after.clear()
     sink.failing.append(["Put", "Look", "Ping", "Once"])
     let down = "telemetry: " + (TftDown::Down : Error).to_string()
-    assert_eq(tft_told(managed, "k2"), [
+    let told = tft_told(managed, "k2")
+    assert_eq(sink.asked, asked)
+    assert_eq(after, done)
+    assert_eq(managed.controller.count("Note"), notes * 2L)
+    assert_eq(told, [
       ("a write", "Failed \{down}; \{later}"),
       ("a read", "Failed " + down),
       ("a source", "Failed " + down),
@@ -213,9 +220,6 @@ async test "telemetry: what a sink fails with is told, and changes nothing else"
       ("a business transaction, Other", "Complete "),
       ("a business transaction, Put", "Failed \{down}; \{later}"),
     ])
-    assert_eq(sink.asked, asked)
-    assert_eq(after, done)
-    assert_eq(managed.controller.count("Note"), notes * 2L)
   })
 }
 
