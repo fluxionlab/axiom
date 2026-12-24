@@ -1511,6 +1511,23 @@ fn is_physical_storage_record(rec : StorageRecordManifest) -> Bool {
 }
 
 ///|
+/// The tables of `next` whose rows say which input they are of, and did not in
+/// `previous`, or the other way round.
+fn tables_of_other_rows(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Array[StorageTableManifest] {
+  next.storage.tables.filter(table => {
+    previous.storage.tables
+    .iter()
+    .any(t => {
+      t.table_name == table.table_name &&
+      t.has_discriminator != table.has_discriminator
+    })
+  })
+}
+
+///|
 /// Detects storage-level blocking changes between `previous_manifest` and `next_manifest`:
 /// removed records, removed attributes, physical table/layout moves (`InlineForeignKey <-> JoinTable`),
 /// fact attribute physical path moves, and column type / logical kind / collection flag changes
@@ -1568,26 +1585,20 @@ fn get_storage_blocking_changes(
 
   // 1b. A table whose rows say which input they are of, or no longer do. The rows there are
   // would be of no input, or all of them of the record itself.
-  for old_table in previous_manifest.storage.tables {
-    if next_manifest.storage.tables
-      .iter()
-      .find_first(t => t.table_name == old_table.table_name)
-      is Some(new_table) &&
-      old_table.has_discriminator != new_table.has_discriminator {
-      let how = if new_table.has_discriminator {
-        "is made of others in the new schema, and was not"
-      } else {
-        "was made of others, and is not in the new schema"
-      }
-      blocking.push({
-        kind: BlockingChangeKind::PhysicalPathMove,
-        logical_path: old_table.table_name,
-        computation_id: None,
-        old_physical_path: Some(old_table.table_name),
-        new_physical_path: Some(new_table.table_name),
-        reason: "what the table '\{old_table.table_name}' has the rows of \{how}. Give it another name",
-      })
+  for table in tables_of_other_rows(previous_manifest, next_manifest) {
+    let how = if table.has_discriminator {
+      "is made of others in the new schema, and was not"
+    } else {
+      "was made of others, and is not in the new schema"
     }
+    blocking.push({
+      kind: BlockingChangeKind::PhysicalPathMove,
+      logical_path: table.table_name,
+      computation_id: None,
+      old_physical_path: Some(table.table_name),
+      new_physical_path: Some(table.table_name),
+      reason: "what the table '\{table.table_name}' has the rows of \{how}. Give it another name",
+    })
   }
 
   // 2. Existing physical records: table/layout moves, removed attributes, attribute moves/retypes
@@ -2131,7 +2142,7 @@ fn plan_migration_schema(
   })
 
   let relation_index_changes = plan_relation_index_changes(
-    next_storage, previous_manifest, catalog,
+    next_storage, previous_manifest, next_manifest, catalog,
   )
 
   // 3. Safe lossless column promotions & storage blocking changes

@@ -312,6 +312,7 @@ fn stricter_index_refused(
 fn plan_relation_index_changes(
   storage : @storage.ERStorage,
   previous : MigrationManifest,
+  next : MigrationManifest,
   catalog : DatabaseCatalog,
 ) -> Array[RelationIndexChange] raise MigrationError {
   let columns : Map[String, Array[String]] = Map([])
@@ -326,8 +327,14 @@ fn plan_relation_index_changes(
       columns.get(table) is Some(of_table) && of_table.contains(column)
     },
   )
-  if !difference.stricter.is_empty() {
-    raise stricter_index_refused(difference.stricter)
+  // The rule of a table whose rows are to be of another kind was that of the version before.
+  // Such a table is refused as what it is.
+  let of_other_rows = tables_of_other_rows(previous, next).map(t => t.table_name)
+  let stricter = difference.stricter.filter(pair => {
+    !of_other_rows.contains(pair.0.table_name)
+  })
+  if !stricter.is_empty() {
+    raise stricter_index_refused(stricter)
   }
   difference.changes.filter(change => columns.contains(change.index.table_name))
 }
