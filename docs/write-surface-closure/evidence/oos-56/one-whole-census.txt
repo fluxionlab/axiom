@@ -92,7 +92,7 @@ migration/lock.mbt : MigrationLockGuard::delete_lease [e585]
     已改：一条带着持有者条件的删除，等满时再试一次；由 release 防着取消调用，删不成也放开进程内的锁，租约留到到期
 migration/manifest.mbt : ensure_migration_manifest_table [e4345]
     连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
-migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4571,q4588]
+migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4575,q4592]
     先看表在不在、再读：表不会被删
 migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 593,with_transaction 783]
     持有迁移锁；每个事务都先锁住运行记录并核对；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
@@ -202,9 +202,9 @@ storage/rich_queries.mbt : ERStorage::find_page [with_transaction 1650,q1667]
     读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
 migration/diff.mbt : query_live_record_ids [q3800]
     生成差异与核对批准时读要接管的行的 id，一条查询；迁移时在事务里再核对
-internal/unfinished_run/unfinished_run.mbt : has_unfinished [q283,q287]
+internal/unfinished_run/unfinished_run.mbt : has_unfinished [q297,q301]
     只用来决定要不要开那个事务；表不会被删
-internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 314]
+internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 328]
     一个事务：锁住运行记录，重读记录、日志与清单再决定；之后调用方再读一次清单
 migration/setup_acceptance.mbt : accept_database [introspect_database_catalog 1266,q1290,introspect_database_catalog 1320]
     接上已有的库时，清单、运行记录与目录依次读；旧版接上的记号在一个事务里写，之后再读一次清单，变了就从头判断；要装时由 setup 占着连接再问一次

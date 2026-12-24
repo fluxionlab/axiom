@@ -856,7 +856,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 旧版本没有做完的迁移，用旧版本做完再升级。新版本认不出它建的表，会拒绝。
 - **迁移停在半路时，旧版应用什么时候接得上**（`2026-12-24-a-database-between-two-versions-is-taken-for-the-earlier-one.md`）。看的是迁移已经提交的东西里，有没有旧版会读会写的被改过。两种库相同。
   - 没有改过的：旧版应用可以重新启动、接上、读写，迁移也可以放弃。只加了表、列、索引，或只填过新加的列、新的计算与新的全局值，都算没有改过。旧版接上过之后，再跑这次迁移时从头填起，因为旧版可能又写了行。
-  - 下面两种没有动旧版读到的值，也算改过，会拒绝：旧版已经声明、但原来没有值的全局值，被新的计算写了值；计算换了 `version`，它留的状态重写之后与原来完全相同（不比值：状态先整份清掉，再分批写回，中间旧版读不到）。
+  - 旧版已经声明、但原来没有值的全局值，被新的计算写了值，也是改过：旧版读得到它。
+  - 有一种，旧版读到的其实都没有变，也会拒绝：计算换了 `version`，它留的状态重写之后与原来完全相同。框架不逐条比：状态可以一行一条，要比就得在重写前后把整份各读一遍。
   - PostgreSQL 上，整个在一个事务里做的迁移进行期间，旧版应用的 `setup` 会一直等到那个事务结束，然后按结果回答：做成了报清单不符，退回了就接上。
   - 不管从哪里接上都一样查：`MigrationEngine::setup`、挂了迁移钩子的 `Controller::setup`、没有挂的，以及 `ManagedRuntime::setup`。后两种报新增的 `RuntimeError::UnfinishedMigration`；挂了钩子的，照旧报 `RuntimeError::Unsupported`，种类在 `last_error` 里。以前只有 `MigrationEngine::setup` 查。挂了钩子的，现在也同样核对关系的索引。
   - **分批的迁移，从开始到做完，旧版应用要停着**（OOS-140，已知限度）。迁移进行当中或停下之后，旧版应用重新 `setup` 过的，会被发现：进行中的迁移在下一个事务就报 `MigrationRunConflict`，再跑时从头算。不分批的迁移也一样，在它的事务开始时查。一直开着、没有重新 `setup` 的发现不了：它在批与批之间或停下之后改了已经算过的行，新列留着按旧值算的，而迁移报成功。整个在一个事务里做的迁移（没有给 `batch_size` 的，与下面列出的那些）不受影响。
@@ -864,7 +865,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 迁移停得太久、租约到期后被别人接管的（PostgreSQL 上是持锁的会话断了），它的下一个事务报 `MigrationLockBusy` 或 `MigrationRunConflict`，什么都不改。以前会接着写。迁移期间库换成了别的模型、运行记录没有了或已经由别人做完的，也报 `MigrationRunConflict`，写明是哪一种。
   - 旧版应用 `setup` 时迁移恰好做完的，`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup` 报清单不符；以前报 `Exact`。没有挂迁移钩子的 `Controller::setup` 从来不看清单，仍然接得上，不要对正在迁移的库这样用。
   - **有没做完的迁移时，除了迁移自己，谁也不能写清单**：`create_migration_baseline`、安装（`install=true`）与公开的 `save_migration_manifest` 都报 `MigrationError::UnfinishedMigration`，什么都不改。先把迁移做完，或放弃它。以前补基线会成功：表与列在迁移一开始就建好了，看上去已经是新版本，其实值还没有填完；新版应用接上、写过之后，再跑那次迁移或放弃它，会把整列清空，也报成功。
-  - 清单已经被别的办法换掉的（旧版框架补的基线、直接用 SQL 写的）：那次迁移不再接着做，报 `MigrationRunConflict`；放弃它只删运行记录与日志，填过的值都留着，因为分不清哪些是应用后来写的。
+  - 清单已经被别的办法换掉的（旧版框架补的基线、直接用 SQL 写的）：那次迁移不再接着做，报 `MigrationRunConflict`；在放弃它之前，哪个版本的 `setup` 都接不上，因为新加的列可能只填了一部分。放弃只删运行记录与日志，填过的值都留着，因为分不清哪些是应用后来写的；没填的，给那些计算新的 `version` 再迁移一次补上。那次迁移已经改过旧版读写的东西的，放弃也拒绝，只能恢复迁移之前的备份。
   - 改过的：`setup` 与 `discard_unfinished_migration_run` 都报 `MigrationError::UnfinishedMigration`，`changed` 里逐样写明改了什么：哪个已有的计算重写过值，清掉了哪个计算留的状态或计时，删掉了哪些没有生效的异步任务，或清单已经换了。以前 `setup` 报 `Exact` 而读到错值。启动时调 `setup` 的代码要准备收到它。出路是再跑一次迁移把它做完，或恢复迁移之前的备份。
   - 只有分批的迁移会停在「改过」的地方。不分批的整个在一个事务里，停下就是什么都没改。
   - 分批的迁移停下之后，用当时的批准或重新生成的差异都能接着做。重新生成的差异，不再问这次迁移自己写下的状态归谁。
