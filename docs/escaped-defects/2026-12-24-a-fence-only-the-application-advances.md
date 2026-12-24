@@ -37,6 +37,7 @@ fix-commit: 28bb3a51
 - 修复引出的缺陷（检查时发现，合入之前改正，`748f8a29`）：误拒。触发器在视图或合并实体上、围栏由基表或输入上的外部过程推进的，编译报「动作写的列」，而它一直能用，动作经视图写这一列也确实被拒。原因：`is_derived_field` 只从声明所在的名字往下展开，不认同一列的其他名字。
   1. 改法：一列有没有属主，按它落到的具体记录判断（`add_owned_by_other_names`），`is_derived_field` 与 `accepts_manual_value` 对每个名字答案相同。合并实体要每个输入都有属主；只有一个输入有的仍拒绝，因为动作还能写另一个输入的这一列，错误写明是哪个。
   2. 覆盖：`src/core/declarations_without_effect_refused_test.mbt` 的 `a fence is the same column by every name of the record`；`src/declaration_wrongly_refused_test.mbt` 在两库上真的触发，并核对动作经三个名字都写不了。
+  3. 迁移清单仍只按声明写明的名字记一列有没有属主（`derived_fields`），哈希与以前相同，已有的库不用迁移；`src/migration/view_columns_recorded_wbtest.mbt` 钉住。
 - red-first 证明：同 `2026-12-24-declarations-nothing-carries-out-compile.md`，其中 1 块。
 - 改写的现有测试：围栏由动作手写的，都改为由声明拥有；断言的结果照旧。
   - 测试要它变的，由第二台状态机的 `version_property` 推进，每次派发加一：`src/computations/v2_record_state_machine_contract_test.mbt`、`v2_record_state_machine_fuzz_test.mbt`、`v2_pg_concurrency_stress_test.mbt` [4/5]。合入 main 时，`src/timer_target_runs_once_test.mbt` 与 `src/timer_lock_order_test.mbt` 同样改写：动作写一条 `Move`，状态机在同一个事务里推进围栏；「先重新排上、再取消」那一例由改到期时刻来重新排上。

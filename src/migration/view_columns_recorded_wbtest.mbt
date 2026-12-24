@@ -65,5 +65,8 @@ test "view columns recorded: a manifest is the one it was" {
   computed.sort()
   assert_eq(computed, ["Doc.n", "Memo.n"])
   // As it is made without the rule about names.
-  assert_eq(manifest.model_hash, "e29ce1bc373cf728ebc2427664ea4f9dc268c6da0fa39c46222039ce595362b5")
+  assert_eq(
+    manifest.model_hash,
+    "e29ce1bc373cf728ebc2427664ea4f9dc268c6da0fa39c46222039ce595362b5",
+  )
 }

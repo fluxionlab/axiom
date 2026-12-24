@@ -328,8 +328,8 @@ fn concrete_records(schema : Schema, record_name : String) -> Array[String] {
 ///|
 /// Adds to `owned`, which has the columns by the records the declarations name and by those these
 /// are views of or merge, the same columns by every other name: a column of a view or of a merged
-/// record is owned when it is on each of the records its rows are of. It is in `manual` when it is
-/// on one of them.
+/// record is owned when it is on each of the records its rows are of, and in `manual` when it is
+/// there on each.
 fn add_owned_by_other_names(
   schema : Schema,
   owned : Map[String, Bool],
@@ -351,7 +351,7 @@ fn add_owned_by_other_names(
         }) {
         let key = derived_field_cache_key(name, column)
         owned[key] = true
-        if records.any(record => {
+        if records.all(record => {
             manual.contains(derived_field_cache_key(record, column))
           }) {
           manual[key] = true

@@ -1526,13 +1526,25 @@ fn build_sorted_property_manifests(
 }
 
 ///|
+/// The columns that have an owner, by the names the declarations give, as `record.column`. A
+/// manifest records these, and not that the same column has other names too
+/// (`Schema::is_derived_field`): databases have manifests that were made so.
+fn columns_owned_by_name(schema : @core.Schema) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  for pair in schema.derived_fields() {
+    out.set(pair.0 + "." + pair.1, true)
+  }
+  out
+}
+
+///|
 fn build_sorted_record_property_manifests(
-  schema : @core.Schema,
+  owned : Map[String, Bool],
   record_name : String,
   props : ArrayView[@core.Property],
 ) -> Array[PropertyManifest] {
   let out = props.map(fn(p) {
-    let is_comp = schema.is_derived_field(record_name, p.name) || p.is_derived()
+    let is_comp = owned.contains(record_name + "." + p.name) || p.is_derived()
     build_property_manifest(p, computed_override=Some(is_comp))
   })
   out.sort_by(fn(a, b) { a.name.compare(b.name) })
@@ -2374,24 +2386,20 @@ fn build_storage_manifest(
   table_map : @storage.EntityToTableMap,
 ) -> StorageManifest {
   // Build lookup of computed property flags per logical record (both inline & external bindings)
-  let computed_prop_keys : Map[String, Bool] = Map([])
+  let computed_prop_keys = columns_owned_by_name(schema)
   for e in schema.entities {
     for p in e.declared_properties() {
-      if schema.is_derived_field(e.name, p.name) || p.is_derived() {
+      if p.is_derived() {
         computed_prop_keys.set(e.name + "." + p.name, true)
       }
     }
   }
   for r in schema.relations {
     for p in r.declared_properties() {
-      if schema.is_derived_field(r.name, p.name) || p.is_derived() {
+      if p.is_derived() {
         computed_prop_keys.set(r.name + "." + p.name, true)
       }
     }
-  }
-  for pair in schema.derived_fields() {
-    let (rec, prop) = pair
-    computed_prop_keys.set(rec + "." + prop, true)
   }
 
   let tables : Array[StorageTableManifest] = []
@@ -3179,6 +3187,7 @@ pub fn build_migration_manifest(
   function_versions~ : Map[String, String] = Map([]),
 ) -> MigrationManifest {
   let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let owned = columns_owned_by_name(schema)
 
   let entities : Array[EntityManifest] = []
   for e in schema.entities {
@@ -3219,7 +3228,7 @@ pub fn build_migration_manifest(
     entities.push({
       name: e.name,
       properties: build_sorted_record_property_manifests(
-        schema,
+        owned,
         e.name,
         e.declared_properties(),
       ),
@@ -3285,7 +3294,7 @@ pub fn build_migration_manifest(
       is_derived: schema.is_derived_relation(r.name),
       layout_json,
       properties: build_sorted_record_property_manifests(
-        schema,
+        owned,
         r.name,
         r.declared_properties(),
       ),
