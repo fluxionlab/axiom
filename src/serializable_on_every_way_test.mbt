@@ -644,6 +644,10 @@ async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
       ],
       interactions=[
         @core.Interaction::public(name="add", action=@core.Action::new("add")),
+        @core.Interaction::public(
+          name="remove",
+          action=@core.Action::new("remove"),
+        ),
       ],
       computation_bindings=[
         @core.ComputationBinding::new(
