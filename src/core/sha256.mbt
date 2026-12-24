@@ -182,7 +182,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
       } else {
         buf.write_string(n.to_string())
       }
-    String(s) => buf.write_string(Json::string(s).stringify())
+    String(s) => buf.write_string(@text.json_text(Json::string(s)))
     Array(items) => {
       buf.write_char('[')
       for i = 0; i < items.length(); i = i + 1 {
@@ -203,7 +203,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
           buf.write_char(',')
         }
         let k = keys[i]
-        buf.write_string(Json::string(k).stringify())
+        buf.write_string(@text.json_text(Json::string(k)))
         buf.write_char(':')
         match map.get(k) {
           Some(v) => write_canonical_json(buf, v)
@@ -218,6 +218,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
 ///|
 /// Serializes a `Json` value into canonical compact JSON with lexicographically sorted
 /// object keys and deterministic numeric formatting across `native`, `js`, and `wasm-gc` targets.
+/// Half a surrogate pair is written as it is; a database refuses such text.
 pub fn canonical_json_stringify(value : Json) -> String {
   let buf = StringBuilder()
   write_canonical_json(buf, value)

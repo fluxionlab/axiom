@@ -64,7 +64,7 @@ fn json_to_sql_value(val : Json) -> @driver.SqlValue {
         @driver.SqlValue::Float(n)
       }
     }
-    _ => @driver.SqlValue::Text(val.stringify())
+    _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
 
@@ -94,7 +94,7 @@ fn extract_json_path_from_text(
   segments : Array[String],
   start : Int32,
 ) -> Json? {
-  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   lookup_json_path(parsed, segments, start)
 }
 

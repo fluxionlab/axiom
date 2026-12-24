@@ -142,7 +142,7 @@ fn lookup_convert_json_default(
         }
         _ => @driver.SqlValue::Float(sanitize_double(n))
       }
-    _ => @driver.SqlValue::Text(j.stringify())
+    _ => @driver.SqlValue::Text(@text.json_text(j))
   }
 }
 
@@ -196,7 +196,7 @@ fn lookup_convert_json_default_best_effort(
       }
     _ =>
       match logical_kind {
-        Some(_) => Some(@driver.SqlValue::Text(j.stringify()))
+        Some(_) => Some(@driver.SqlValue::Text(@text.json_text(j)))
         None => None
       }
   }

@@ -166,6 +166,7 @@ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
 /// is given up with `ConnectionBusy`, and has not been run. A callback that is given a transaction
 /// has to run its statements on that: one run on the driver would wait for its own transaction.
 pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  refuse_unheld_address(Sqlite, path)
   let h = c_sqlite_open(@utf8.encode(path))
   if c_sqlite_is_open(h) == 0 {
     let msg = @utf8.decode_lossy(c_sqlite_last_err_msg(h)[:])
@@ -241,6 +242,7 @@ fn SqliteDriver::run_query(
   params : Array[SqlValue],
 ) -> Array[SqlRow] raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
   if c_sqlite_stmt_is_valid(stmt) == 0 {
     c_sqlite_stmt_finalize(stmt)
@@ -288,6 +290,7 @@ fn SqliteDriver::run_execute(
   params : Array[SqlValue],
 ) -> ExecResult raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
   if c_sqlite_stmt_is_valid(stmt) == 0 {
     c_sqlite_stmt_finalize(stmt)
@@ -354,10 +357,7 @@ impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {
 impl TransactionConn for SqliteTxConn with fn savepoint(self, name) {
   self.ensure_active()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = self.driver.run_execute(
     "SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
@@ -369,10 +369,7 @@ impl TransactionConn for SqliteTxConn with fn savepoint(self, name) {
 impl TransactionConn for SqliteTxConn with fn release_savepoint(self, name) {
   self.ensure_active()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = self.driver.run_execute(
     "RELEASE SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),
@@ -384,10 +381,7 @@ impl TransactionConn for SqliteTxConn with fn release_savepoint(self, name) {
 impl TransactionConn for SqliteTxConn with fn rollback_to_savepoint(self, name) {
   self.ensure_active()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = self.driver.run_execute(
     "ROLLBACK TO SAVEPOINT " + Dialect::Sqlite.quote_identifier(name),

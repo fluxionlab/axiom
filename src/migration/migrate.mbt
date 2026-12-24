@@ -382,6 +382,17 @@ pub async fn MigrationEngine::migrate(
   controller : @runtime.Controller,
   options~ : MigrationOptions = MigrationOptions::default(),
 ) -> MigrationPlan raise MigrationError {
+  self.run_migrate(controller, options) catch {
+    err => raise whole_migration_error(err)
+  }
+}
+
+///|
+async fn MigrationEngine::run_migrate(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options : MigrationOptions,
+) -> MigrationPlan raise MigrationError {
   // The application can keep the diff it approved and the maps of its handlers.
   // What it hands over here is what is validated, executed and recorded.
   let options = {

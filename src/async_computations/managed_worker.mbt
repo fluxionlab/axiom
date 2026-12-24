@@ -192,7 +192,7 @@ pub fn ManagedWorker::register_outbox_handler(
   if self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' is already bound to an ExternalProcess handler",
     )
   }
@@ -226,7 +226,9 @@ pub fn ManagedWorker::register_external_process_handler(
     Some(s) => s
     None =>
       raise AsyncError::InvalidConfiguration(
-        "ManagedWorker unknown ExternalProcessSpec '" + process_name + "'",
+        "ManagedWorker unknown ExternalProcessSpec '" +
+        @text.without_half_pairs(process_name) +
+        "'",
       )
   }
   if self.outbox_handlers.contains(spec.outbox_topic) {
@@ -259,7 +261,7 @@ pub fn ManagedWorker::ignore_topic(
   if self.outbox_handlers.contains(topic) || self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker cannot ignore topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' because a handler is already registered for it",
     )
   }
@@ -548,16 +550,25 @@ pub async fn ManagedWorker::poll_outbox_once(
           }
         }
       } catch {
-        err =>
+        err => {
+          // `to_string` tells only the name of an error of the framework, as its
+          // text may repeat a value. Of a refused text (22021) it is told that it
+          // was; not in the words of the error, which a handler may have raised.
+          let msg = match err {
+            AsyncError::Driver(QueryFailed(sqlstate=Some("22021"), ..)) =>
+              "a text has half a surrogate pair or a NUL, which the database cannot hold (22021)"
+            _ => @text.without_half_pairs(err.to_string())
+          }
           if self.count_failure(
               entry,
-              err.to_string(),
+              msg,
               connection_busy(err),
               effective_now,
               outbox_errors,
             ) {
             failed += 1
           }
+        }
       }
     } else {
       match self.outbox_handlers.get(entry.topic) {
@@ -585,7 +596,7 @@ pub async fn ManagedWorker::poll_outbox_once(
             err =>
               if self.count_failure(
                   entry,
-                  err.to_string(),
+                  @text.without_half_pairs(err.to_string()),
                   connection_busy(err),
                   effective_now,
                   outbox_errors,

@@ -1062,6 +1062,16 @@ pub async fn MigrationEngine::create_migration_baseline(
   self : MigrationEngine,
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
+  self.run_create_baseline(controller) catch {
+    err => raise whole_migration_error(err)
+  }
+}
+
+///|
+async fn MigrationEngine::run_create_baseline(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+) -> MigrationManifest raise MigrationError {
   require_distinct_async_task_tables(controller.schema)
   let declared = self.build_manifest(controller.schema)
   let catalog_violations = find_catalog_superset_violations(
@@ -1188,6 +1198,17 @@ pub async fn MigrationEngine::setup(
   self : MigrationEngine,
   controller : @runtime.Controller,
   options~ : SetupMigrationOptions = SetupMigrationOptions::default(),
+) -> SetupOutcome raise MigrationError {
+  self.run_setup(controller, options) catch {
+    err => raise whole_migration_error(err)
+  }
+}
+
+///|
+async fn MigrationEngine::run_setup(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options : SetupMigrationOptions,
 ) -> SetupOutcome raise MigrationError {
   let acceptance = resolve_setup_acceptance(options)
   require_distinct_async_task_tables(controller.schema)
@@ -1373,7 +1394,7 @@ pub fn MigrationEngine::as_setup_hook(
 pub fn MigrationSetupHook::last_error(
   self : MigrationSetupHook,
 ) -> MigrationError? {
-  self.last_error
+  self.last_error.map(whole_migration_error)
 }
 
 ///|

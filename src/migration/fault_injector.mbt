@@ -142,7 +142,9 @@ pub fn MigrationFaultInjector::at_phase_name(
     Some(pt) => MigrationFaultInjector::at_point(pt, max_triggers~)
     None =>
       raise MigrationError::InvalidSetupOptions(
-        message="Unknown migration fault phase name: '" + phase_name + "'",
+        message="Unknown migration fault phase name: '" +
+          @text.without_half_pairs(phase_name) +
+          "'",
       )
   }
 }

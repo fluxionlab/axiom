@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/text"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn fields_without_half_pairs(Map[String, @json.Json]) -> Map[String, @json.Json]
+
+pub fn has_half_pair(String) -> Bool
+
+pub fn is_half_pair_at(String, Int32) -> Bool
+
+pub fn json_has_half_pair(@json.Json) -> Bool
+
+pub fn json_text(@json.Json) -> String
+
+pub fn json_without_half_pairs(@json.Json) -> @json.Json
+
+pub fn parse_json(String) -> @json.Json raise @json.ParseError
+
+pub fn without_half_pairs(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

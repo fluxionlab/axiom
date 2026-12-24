@@ -9,6 +9,8 @@ pub let redacted_secret_placeholder : String = "[REDACTED]"
 /// - Empty strings in `secret_values` are ignored safely;
 /// - Overlapping or nested secret occurrences are merged into a single `[REDACTED]`
 ///   token so partial tails never survive;
+/// - A secret with half a surrogate pair is found, too, in the form an error has it
+///   in once `sanitize_storage_error` or the like has gone over its text;
 /// - Replacement text (`[REDACTED]`) is never re-scanned, preventing placeholder
 ///   corruption when another secret is a substring of `[REDACTED]`.
 pub fn sanitize_secret_text(
@@ -21,10 +23,12 @@ pub fn sanitize_secret_text(
   }
   let uniq : Array[String] = []
   let seen : Map[String, Bool] = Map([])
-  for raw in secret_values {
-    if raw.length() > 0 && !seen.contains(raw) {
-      seen.set(raw, true)
-      uniq.push(raw)
+  for given in secret_values {
+    for raw in [given, @text.without_half_pairs(given)] {
+      if raw.length() > 0 && !seen.contains(raw) {
+        seen.set(raw, true)
+        uniq.push(raw)
+      }
     }
   }
   if uniq.length() == 0 {
@@ -96,91 +100,81 @@ pub fn sanitize_secret_text(
 }
 
 ///|
-/// Sanitizes all human-readable message fields in a `@driver.DriverError`,
-/// scrubbing any plaintext `@sensitivity(Secret)` values.
+/// The text of an error as it leaves the framework: without the values in
+/// `secret_values`, and with U+FFFD for each half of a surrogate pair. An error
+/// quotes ids and names as they were given; it is then written to a log or to
+/// the database, neither of which holds such a half, and encoding one ends a
+/// native process.
+fn sanitize_error_text(text : String, secret_values : Array[String]) -> String {
+  @text.without_half_pairs(sanitize_secret_text(text, secret_values))
+}
+
+///|
+/// Applies `sanitize_error_text` to all human-readable message fields in a
+/// `@driver.DriverError`.
 pub fn sanitize_driver_error(
   err : @driver.DriverError,
   secret_values : Array[String],
 ) -> @driver.DriverError {
-  if secret_values.length() == 0 {
-    return err
-  }
+  let s = fn(text : String) { sanitize_error_text(text, secret_values) }
+  let whole = @text.without_half_pairs
   match err {
-    @driver.DriverError::ConnectionFailed(s) =>
-      @driver.DriverError::ConnectionFailed(
-        sanitize_secret_text(s, secret_values),
-      )
+    @driver.DriverError::ConnectionFailed(m) =>
+      @driver.DriverError::ConnectionFailed(s(m))
     @driver.DriverError::QueryFailed(sqlstate~, message~) =>
       @driver.DriverError::QueryFailed(
-        sqlstate~,
-        message=sanitize_secret_text(message, secret_values),
+        sqlstate=sqlstate.map(whole),
+        message=s(message),
       )
     @driver.DriverError::UniqueViolation(constraint~, message~) =>
       @driver.DriverError::UniqueViolation(
-        constraint~,
-        message=sanitize_secret_text(message, secret_values),
+        constraint=constraint.map(whole),
+        message=s(message),
       )
     @driver.DriverError::CheckViolation(constraint~, message~) =>
       @driver.DriverError::CheckViolation(
-        constraint~,
-        message=sanitize_secret_text(message, secret_values),
+        constraint=constraint.map(whole),
+        message=s(message),
       )
     @driver.DriverError::ForeignKeyViolation(message~) =>
-      @driver.DriverError::ForeignKeyViolation(
-        message=sanitize_secret_text(message, secret_values),
-      )
+      @driver.DriverError::ForeignKeyViolation(message=s(message))
     @driver.DriverError::NotNullViolation(column~, message~) =>
       @driver.DriverError::NotNullViolation(
-        column~,
-        message=sanitize_secret_text(message, secret_values),
+        column=column.map(whole),
+        message=s(message),
       )
     @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
       @driver.DriverError::RetryableConflict(
-        sqlstate~,
-        message=sanitize_secret_text(message, secret_values),
+        sqlstate=sqlstate.map(whole),
+        message=s(message),
       )
-    @driver.DriverError::TransactionCapability(s) =>
-      @driver.DriverError::TransactionCapability(
-        sanitize_secret_text(s, secret_values),
-      )
-    @driver.DriverError::ConnectionBusy(s) =>
-      @driver.DriverError::ConnectionBusy(
-        sanitize_secret_text(s, secret_values),
-      )
+    @driver.DriverError::ConnectionBusy(m) =>
+      @driver.DriverError::ConnectionBusy(s(m))
+    @driver.DriverError::TransactionCapability(m) =>
+      @driver.DriverError::TransactionCapability(s(m))
     @driver.DriverError::Closed => @driver.DriverError::Closed
-    @driver.DriverError::Unsupported(s) =>
-      @driver.DriverError::Unsupported(sanitize_secret_text(s, secret_values))
+    @driver.DriverError::Unsupported(m) =>
+      @driver.DriverError::Unsupported(s(m))
   }
 }
 
 ///|
-/// Sanitizes all human-readable message fields in a `StorageError` (including nested
-/// `DriverError` messages), scrubbing any plaintext `@sensitivity(Secret)` values.
+/// Applies `sanitize_error_text` to all human-readable message fields in a
+/// `StorageError` (including nested `DriverError` messages).
 pub fn sanitize_storage_error(
   err : StorageError,
   secret_values : Array[String],
 ) -> StorageError {
-  if secret_values.length() == 0 {
-    return err
-  }
+  let s = fn(text : String) { sanitize_error_text(text, secret_values) }
+  let whole = @text.without_half_pairs
   match err {
-    StorageError::UnknownEntity(e) =>
-      StorageError::UnknownEntity(sanitize_secret_text(e, secret_values))
+    StorageError::UnknownEntity(e) => StorageError::UnknownEntity(s(e))
     StorageError::UnknownProperty(entity~, property~) =>
-      StorageError::UnknownProperty(
-        entity=sanitize_secret_text(entity, secret_values),
-        property=sanitize_secret_text(property, secret_values),
-      )
+      StorageError::UnknownProperty(entity=s(entity), property=s(property))
     StorageError::UnknownRelation(owner~, relation~) =>
-      StorageError::UnknownRelation(
-        owner=sanitize_secret_text(owner, secret_values),
-        relation=sanitize_secret_text(relation, secret_values),
-      )
+      StorageError::UnknownRelation(owner=s(owner), relation=s(relation))
     StorageError::RecordNotFound(entity~, id~) =>
-      StorageError::RecordNotFound(
-        entity~,
-        id=sanitize_secret_text(id, secret_values),
-      )
+      StorageError::RecordNotFound(entity=whole(entity), id=s(id))
     StorageError::UniqueConstraintViolation(
       entity~,
       constraint~,
@@ -188,10 +182,10 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::UniqueConstraintViolation(
-        entity~,
-        constraint~,
-        violation_code~,
-        message=sanitize_secret_text(message, secret_values),
+        entity=whole(entity),
+        constraint=whole(constraint),
+        violation_code=violation_code.map(whole),
+        message=s(message),
       )
     StorageError::NonNullConstraintViolation(
       entity~,
@@ -201,11 +195,11 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::NonNullConstraintViolation(
-        entity~,
-        constraint~,
-        property~,
-        violation_code~,
-        message=sanitize_secret_text(message, secret_values),
+        entity=whole(entity),
+        constraint=whole(constraint),
+        property=whole(property),
+        violation_code=violation_code.map(whole),
+        message=s(message),
       )
     StorageError::CheckConstraintViolation(
       entity~,
@@ -214,24 +208,18 @@ pub fn sanitize_storage_error(
       message~,
     ) =>
       StorageError::CheckConstraintViolation(
-        entity~,
-        constraint~,
-        violation_code~,
-        message=sanitize_secret_text(message, secret_values),
+        entity=whole(entity),
+        constraint=whole(constraint),
+        violation_code=violation_code.map(whole),
+        message=s(message),
       )
     StorageError::Driver(d) =>
       StorageError::Driver(sanitize_driver_error(d, secret_values))
     StorageError::OlderInternalState(key~, message~) =>
-      StorageError::OlderInternalState(
-        key=sanitize_secret_text(key, secret_values),
-        message~,
-      )
-    StorageError::InvalidRecord(s) =>
-      StorageError::InvalidRecord(sanitize_secret_text(s, secret_values))
-    StorageError::InvalidQuery(s) =>
-      StorageError::InvalidQuery(sanitize_secret_text(s, secret_values))
-    StorageError::Unsupported(s) =>
-      StorageError::Unsupported(sanitize_secret_text(s, secret_values))
+      StorageError::OlderInternalState(key=s(key), message=whole(message))
+    StorageError::InvalidRecord(m) => StorageError::InvalidRecord(s(m))
+    StorageError::InvalidQuery(m) => StorageError::InvalidQuery(s(m))
+    StorageError::Unsupported(m) => StorageError::Unsupported(s(m))
   }
 }
 

@@ -253,7 +253,7 @@ fn idempotency_json_contains_secret(
       if !secret_keys.is_empty() {
         let trimmed = s.trim()
         if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-          let nested_opt : Json? = Some(@json.parse(s)) catch { _ => None }
+          let nested_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
           match nested_opt {
             Some(Object(_) as nested) | Some(Array(_) as nested) =>
               if idempotency_json_contains_secret(
@@ -339,15 +339,17 @@ fn sanitize_idempotency_text_value(
   if !secret_keys.is_empty() {
     let trimmed = s.trim()
     if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-      let parsed_opt : Json? = Some(@json.parse(s)) catch { _ => None }
+      let parsed_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
       match parsed_opt {
         Some(Object(_) as parsed) | Some(Array(_) as parsed) =>
           if idempotency_json_contains_secret(
               parsed, secret_keys, secret_values, depth,
             ) {
-            return redact_idempotency_nested_json(
-              parsed, secret_keys, secret_values, depth,
-            ).stringify()
+            return @text.json_text(
+              redact_idempotency_nested_json(
+                parsed, secret_keys, secret_values, depth,
+              ),
+            )
           } else {
             return s
           }
@@ -892,7 +894,7 @@ fn encode_idempotency_result_json(
     encode_idempotency_mutation_event(ev, secret_keys, secret_values)
   })
   obj.set("mutations", Json::array(encoded_mutations))
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -905,7 +907,7 @@ fn decode_idempotency_result(
   match result_json {
     None => ("", [])
     Some(raw) => {
-      let parsed = @json.parse(raw) catch { _ => return ("", []) }
+      let parsed = @text.parse_json(raw) catch { _ => return ("", []) }
       match parsed {
         Object(map) => {
           let ev_id = match map.get("event_id") {
@@ -933,7 +935,7 @@ fn decode_idempotency_result(
 
 ///|
 fn encode_idempotency_after_context(after_ctx : Map[String, Json]) -> String {
-  Json::object(after_ctx).stringify()
+  @text.json_text(Json::object(after_ctx))
 }
 
 ///|
@@ -944,7 +946,7 @@ fn decode_idempotency_after_context(
   match context_json {
     None => out
     Some(raw) => {
-      let parsed = @json.parse(raw) catch { _ => return out }
+      let parsed = @text.parse_json(raw) catch { _ => return out }
       match parsed {
         Object(map) => {
           map.each(fn(k, v) { out.set(k, v) })

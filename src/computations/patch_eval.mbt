@@ -69,7 +69,7 @@ fn patch_decimal_from_json(
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
         message="cannot convert JSON value '" +
-          j.stringify() +
+          @text.json_text(@text.json_without_half_pairs(j)) +
           "' to exact Decimal",
       )
   }
@@ -100,7 +100,7 @@ fn patch_decimal_to_float(
   handle_id : String,
   d : @core.DecimalValue,
 ) -> Double raise @runtime.RuntimeError {
-  let parsed = @json.parse(d.to_string()) catch {
+  let parsed = @text.parse_json(d.to_string()) catch {
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
@@ -615,7 +615,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Int column",
           )
       }
@@ -626,7 +626,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Float column",
           )
       }
@@ -638,14 +638,14 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Bool column",
           )
       }
     Some(@storage.ColumnLogicalKind::Json) =>
       match j {
         String(s) => @driver.SqlValue::Text(s)
-        _ => @driver.SqlValue::Text(j.stringify())
+        _ => @driver.SqlValue::Text(@text.json_text(j))
       }
     _ => json_to_sql_value(j)
   }
