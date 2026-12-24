@@ -175,7 +175,7 @@ fn prt_machine(
 
 ///|
 fn prt_missing(path : String, operation : String, why : String) -> String {
-  "'\{path}' is not in the event of '\{operation}', where it would be read: \{why}, and is not stored with it"
+  "'\{path}' is not in the event of '\{operation}', where it would be read: \{why}, and is not stored with it. Use an item that is not secret and does not have the name of a secret, or a column that an action writes"
 }
 
 ///|

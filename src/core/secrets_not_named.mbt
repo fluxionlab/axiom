@@ -1,28 +1,23 @@
 ///|
 /// Why a declaration may not name `path` of a row of `record` as what it stores or sends, if it may
-/// not: `path` leads to a secret column, one of a view or an input of a view included, or into a
-/// JSON value by the name of a secret, which is taken out of it.
+/// not: `path` leads to a secret column, one of a view or an input of a view included. What a field
+/// inside a JSON column is called does not matter.
 fn secret_named_by_field(
   record : String,
   path : String,
-  secret_names : Map[String, Bool],
   idx : SchemaIndex,
 ) -> String? {
-  let steps = [..path.split(".").map(step => step.to_owned())]
+  let column = split_dotted_segments(path)[0]
   let (columns, _, _) = collect_pass4_annotations_for_record(
     record,
     idx.relation_map.contains(record),
     idx,
   )
-  if columns.contains(steps[0]) {
-    return Some("'\{record}.\{steps[0]}' is secret")
+  if columns.contains(column) {
+    Some("'\{record}.\{column}' is secret")
+  } else {
+    None
   }
-  for step in steps[1:] {
-    if secret_names.contains(step) {
-      return Some("'\{step}' is the name of a secret")
-    }
-  }
-  None
 }
 
 ///|
@@ -74,8 +69,7 @@ fn validate_secrets_not_named(
   }
   for outbox in schema.outboxes {
     for field in outbox.payload_fields {
-      if secret_named_by_field(outbox.source_record, field, secret_names, idx)
-        is Some(why) {
+      if secret_named_by_field(outbox.source_record, field, idx) is Some(why) {
         raise SchemaError::InvalidOutbox(
           outbox=outbox.name,
           detail="payload field '\{field}' cannot be sent: \{why}",
@@ -85,8 +79,7 @@ fn validate_secrets_not_named(
   }
   for trigger in schema.scheduled_triggers {
     let refuse = fn(what : String, field : String) -> Unit raise SchemaError {
-      if secret_named_by_field(trigger.host_entity, field, secret_names, idx)
-        is Some(why) {
+      if secret_named_by_field(trigger.host_entity, field, idx) is Some(why) {
         raise SchemaError::InvalidScheduledTrigger(
           trigger=trigger.name,
           detail="\{what} '\{field}' cannot be stored with the trigger: \{why}",
@@ -103,8 +96,7 @@ fn validate_secrets_not_named(
   }
   for process in schema.external_processes {
     let refuse = fn(what : String, field : String) -> Unit raise SchemaError {
-      if secret_named_by_field(process.host_entity, field, secret_names, idx)
-        is Some(why) {
+      if secret_named_by_field(process.host_entity, field, idx) is Some(why) {
         raise SchemaError::InvalidExternalProcess(
           process=process.name,
           detail="\{what} '\{field}' cannot be sent: \{why}",

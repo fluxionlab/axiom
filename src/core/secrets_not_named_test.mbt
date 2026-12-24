@@ -163,14 +163,14 @@ test "a field that is sent or stored with a timer cannot be a secret one" {
       "payload field 'token' cannot be sent: 'OpenVault.token' is secret",
     ),
     (
-      "outbox, the name of a secret inside another column",
-      snn_outbox("Vault", "free.token"),
-      "payload field 'free.token' cannot be sent: 'token' is the name of a secret",
-    ),
-    (
       "outbox of the events",
       snn_outbox(event, "payload_json.code"),
-      "payload field 'payload_json.code' cannot be sent: 'code' is the name of a secret",
+      "'payload_json.code' is not in the event of 'Make', where it would be read: 'code' is secret, or has the name of a secret, and is not stored with it. Use an item that is not secret and does not have the name of a secret, or a column that an action writes",
+    ),
+    (
+      "outbox of the events, inside an entity",
+      snn_outbox(event, "payload_json.vault.token"),
+      "'payload_json.vault.token' is not in the event of 'Make', where it would be read: 'vault.token' is secret, and is not stored with it. Use an item that is not secret and does not have the name of a secret, or a column that an action writes",
     ),
     (
       "trigger",
@@ -246,6 +246,18 @@ test "what is not secret can still be sent and be a key" {
   snn_check([
     ("outbox", snn_outbox("Vault", "label"), compiles),
     ("outbox, inside a column", snn_outbox("Vault", "free.region"), compiles),
+    (
+      "outbox, a field called as a secret, inside a column",
+      snn_outbox("Vault", "free.token"),
+      compiles,
+    ),
+    (
+      "outbox of the events",
+      snn_outbox(@core.interaction_event_entity_name, "payload_json.data.token"),
+      compiles,
+    ),
+    ("trigger, the same", snn_trigger(field="free.token"), compiles),
+    ("external process, the same", snn_process("fence", "free.token"), compiles),
     ("outbox of a view", snn_outbox("OpenVault", "label"), compiles),
     ("trigger", snn_trigger(fence="fence"), compiles),
     ("external process", snn_process("fence", "label"), compiles),

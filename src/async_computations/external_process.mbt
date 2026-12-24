@@ -995,13 +995,11 @@ fn build_external_process_command_payload_json(
   record_id : String,
   attempt_fence : Int64,
   host_fields : Map[String, @driver.SqlValue],
-  interaction_name : String?,
 ) -> String {
   let input_json = build_redacted_record_json(
     schema,
     table_map,
     proc.host_entity,
-    interaction_name,
     host_fields,
     proc.input_projection,
     @secret_values.SecretValues::new(),
@@ -1389,7 +1387,6 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
       cmd.record_id,
       cmd.attempt_fence,
       final_fields,
-      cmd.interaction_name,
     )
     let synthetic_ev : @storage.RecordMutationEvent = {
       kind: @core.MutationEventKind::Update,

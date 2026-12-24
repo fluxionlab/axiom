@@ -358,8 +358,72 @@ fn row_reads_of(binding : ComputationBinding) -> Array[RowRead] {
 }
 
 ///|
-/// Refuses the computations that declare to read in the row of an event what is not stored there.
-/// They would read nothing, and what they derive would be wrong with nobody told.
+/// Why `read` finds nothing in the rows of the events it is read of, if it does not: the secrets
+/// are not stored there.
+fn payload_read_refused(
+  read : RowRead,
+  schema : Schema,
+  idx : SchemaIndex,
+  secret_columns : Map[String, Bool],
+  secret_names : Map[String, Bool],
+) -> String? {
+  let steps = match
+    split_dotted_segments(strip_event_record_prefix(read.path)) {
+    ["payload" | "payload_json", .. steps] if !steps.is_empty() => steps
+    _ => return None
+  }
+  let records : Array[String] = [read.record]
+  collect_concrete_entity_roots(read.record, idx.entity_map, Map([]), records)
+  let is_read = (record : String, operation : String) => {
+    records.contains(record) &&
+    interaction_filter_matches(read.operations, operation)
+  }
+  let told = (why : String, operation : String) => {
+    "'\{read.path}' is not in the event of '\{operation}', where it would be read: \{why}, and is not stored with it. Use an item that is not secret and does not have the name of a secret, or a column that an action writes"
+  }
+  let mut declared = false
+  let mut undeclared : String? = None
+  for interaction in schema.interactions {
+    guard is_read(interaction.event_entity_name, interaction.name) else {
+      continue
+    }
+    let why = PayloadSecrets::of_interaction(interaction, secret_columns, idx).hides(
+      steps,
+      whole=read.whole,
+    )
+    if interaction.payload is Some(payload) &&
+      payload.items.iter().any(item => item.name == steps[0]) {
+      declared = true
+      if why is Some(why) {
+        return Some(told(why, interaction.name))
+      }
+    } else if why is Some(why) {
+      undeclared = Some(told(why, interaction.name))
+    }
+  }
+  for source in schema.event_sources {
+    if is_read(source.entity_name, source.name) &&
+      PayloadSecrets::of_event_source(source, secret_names, idx).hides(
+        steps,
+        whole=read.whole,
+      )
+      is Some(why) {
+      return Some(told(why, source.name))
+    }
+  }
+  // An interaction that does not declare the item is not expected to be sent it, unless there is no
+  // other that is.
+  if declared {
+    None
+  } else {
+    undeclared
+  }
+}
+
+///|
+/// Refuses the computations, the outboxes and the timers that declare to read in the row of an
+/// event what is not stored there. They would read nothing, and what they derive or send would be
+/// wrong with nobody told.
 fn validate_payload_reads(
   schema : Schema,
   idx : SchemaIndex,
@@ -369,66 +433,62 @@ fn validate_payload_reads(
   if secret_names.is_empty() {
     return
   }
+  let refused = (read : RowRead) => {
+    payload_read_refused(read, schema, idx, secret_columns, secret_names)
+  }
   for binding in schema.computation_bindings {
     for read in row_reads_of(binding) {
-      let steps = match
-        split_dotted_segments(strip_event_record_prefix(read.path)) {
-        ["payload" | "payload_json", .. steps] if !steps.is_empty() => steps
-        _ => continue
-      }
-      let records : Array[String] = [read.record]
-      collect_concrete_entity_roots(
-        read.record,
-        idx.entity_map,
-        Map([]),
-        records,
-      )
-      let is_read = (record : String, operation : String) => {
-        records.contains(record) &&
-        interaction_filter_matches(read.operations, operation)
-      }
-      let mut declared = false
-      let mut undeclared : (String, String)? = None
-      let refuse = fn(
-        why : String,
-        operation : String,
-      ) -> Unit raise SchemaError {
+      if refused(read) is Some(detail) {
         raise SchemaError::InvalidComputation(
           owner=binding_owner_label(binding),
-          detail="'\{read.path}' is not in the event of '\{operation}', where it would be read: \{why}, and is not stored with it",
+          detail~,
         )
       }
-      for interaction in schema.interactions {
-        guard is_read(interaction.event_entity_name, interaction.name) else {
-          continue
-        }
-        let why = PayloadSecrets::of_interaction(
-          interaction, secret_columns, idx,
-        ).hides(steps, whole=read.whole)
-        if interaction.payload is Some(payload) &&
-          payload.items.iter().any(item => item.name == steps[0]) {
-          declared = true
-          if why is Some(why) {
-            refuse(why, interaction.name)
-          }
-        } else if why is Some(why) {
-          undeclared = Some((why, interaction.name))
-        }
+    }
+  }
+  let port_reads = (
+    record : String,
+    names : ArrayView[String],
+    match_exp : BoolExp?,
+    fields : ArrayView[String],
+  ) => {
+    let operations = if names.is_empty() {
+      extract_constrained_interaction_names(match_exp)
+    } else {
+      Some([..names])
+    }
+    let paths = match match_exp {
+      Some(exp) => [..exp.referenced_keys(), ..fields]
+      None => [..fields]
+    }
+    paths.map(path => RowRead::{ record, path, operations, whole: false, })
+  }
+  for outbox in schema.outboxes {
+    for
+      read in port_reads(
+        outbox.source_record,
+        outbox.interaction_names,
+        outbox.match_exp,
+        outbox.payload_fields,
+      ) {
+      if refused(read) is Some(detail) {
+        raise SchemaError::InvalidOutbox(outbox=outbox.name, detail~)
       }
-      for source in schema.event_sources {
-        if is_read(source.entity_name, source.name) &&
-          PayloadSecrets::of_event_source(source, secret_names, idx).hides(
-            steps,
-            whole=read.whole,
-          )
-          is Some(why) {
-          refuse(why, source.name)
-        }
-      }
-      // An interaction that does not declare the item is not expected to be sent it, unless there
-      // is no other that is.
-      if !declared && undeclared is Some((why, operation)) {
-        refuse(why, operation)
+    }
+  }
+  for trigger in schema.scheduled_triggers {
+    for
+      read in port_reads(
+        trigger.host_entity,
+        [],
+        trigger.match_exp,
+        trigger.payload_fields,
+      ) {
+      if refused(read) is Some(detail) {
+        raise SchemaError::InvalidScheduledTrigger(
+          trigger=trigger.name,
+          detail~,
+        )
       }
     }
   }

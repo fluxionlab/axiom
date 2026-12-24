@@ -618,76 +618,14 @@ fn eval_bool_exp_on_fields(
 }
 
 ///|
-fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let plan = schema.plan()
-  for rp in plan.record_plans {
-    for col in rp.redacted_secret_columns {
-      out.set(col, true)
-    }
-  }
-  for ip in plan.interaction_plans {
-    for item in ip.redacted_payload_items {
-      out.set(item, true)
-    }
-  }
-  for inter in schema.interactions {
-    match inter.payload {
-      Some(ps) =>
-        for item in ps.items {
-          if item.sensitivity.is_secret() {
-            out.set(item.name, true)
-          }
-        }
-      None => ()
-    }
-  }
-  out
-}
-
-///|
 fn collect_record_secret_columns(
   schema : @core.Schema,
   record_name : String,
-  interaction_name : String?,
 ) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let plan = schema.plan()
-  match plan.find_record_plan(record_name) {
-    Some(rp) =>
-      for col in rp.redacted_secret_columns {
-        out.set(col, true)
-      }
-    None => ()
+  match schema.plan().find_record_plan(record_name) {
+    Some(rp) => Map(rp.redacted_secret_columns.map(col => (col, true)))
+    None => Map([])
   }
-  if record_name == @core.interaction_event_entity_name {
-    match interaction_name {
-      Some(iname) => {
-        match plan.find_interaction_plan(iname) {
-          Some(ip) =>
-            for item in ip.redacted_payload_items {
-              out.set(item, true)
-            }
-          None => ()
-        }
-        match schema.find_interaction(iname) {
-          Some(inter) =>
-            match inter.payload {
-              Some(ps) =>
-                for item in ps.items {
-                  if item.sensitivity.is_secret() {
-                    out.set(item.name, true)
-                  }
-                }
-              None => ()
-            }
-          None => ()
-        }
-      }
-      None => ()
-    }
-  }
-  out
 }
 
 ///|
@@ -736,13 +674,12 @@ fn serialize_redacted_field_value(
   record_name : String,
   field_name : String,
   sv : @driver.SqlValue,
-  nested_secret_keys : Map[String, Bool],
   secret_values : @secret_values.SecretValues,
 ) -> Json {
   match sv {
     @driver.SqlValue::Text(raw) =>
       if is_json_column_for_record(table_map, record_name, field_name) {
-        let clean = secret_values.redact_json_text(raw, nested_secret_keys)
+        let clean = secret_values.redact_json_text(raw, Map([]))
         let cleaned = @text.parse_json(clean) catch {
           _ => return Json::string(clean)
         }
@@ -760,20 +697,18 @@ fn serialize_redacted_field_value(
 }
 
 ///|
+/// What is sent or stored of a row: all of it, or `payload_fields`. The secret columns of the record
+/// are left out, and their values are taken out of the other columns. What an application has put
+/// in JSON is otherwise sent as it is, whatever its fields are called: a handler works with it.
 fn build_redacted_record_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,
   record_name : String,
-  interaction_name : String?,
   fields : Map[String, @driver.SqlValue],
   payload_fields : ArrayView[String],
   extra_secret_values : @secret_values.SecretValues,
 ) -> Json {
-  let rec_secrets = collect_record_secret_columns(
-    schema, record_name, interaction_name,
-  )
-  let nested_secrets = collect_all_schema_secret_keys(schema)
-  rec_secrets.each(fn(k, _v) { nested_secrets.set(k, true) })
+  let rec_secrets = collect_record_secret_columns(schema, record_name)
   let secret_values = extra_secret_values.copy()
   collect_secret_plaintext_values(fields, rec_secrets, secret_values)
 
@@ -788,7 +723,7 @@ fn build_redacted_record_json(
           obj.set(
             k,
             serialize_redacted_field_value(
-              table_map, record_name, k, sv, nested_secrets, secret_values,
+              table_map, record_name, k, sv, secret_values,
             ),
           )
         None => ()
@@ -810,7 +745,7 @@ fn build_redacted_record_json(
             obj.set(
               key,
               serialize_redacted_field_value(
-                table_map, record_name, key, sv, nested_secrets, secret_values,
+                table_map, record_name, key, sv, secret_values,
               ),
             )
           None => ()
@@ -819,22 +754,11 @@ fn build_redacted_record_json(
         if rec_secrets.contains(segs[0]) {
           continue
         }
-        let mut path_has_secret = false
-        for i = 1; i < segs.length(); i = i + 1 {
-          if nested_secrets.contains(segs[i]) {
-            path_has_secret = true
-            break
-          }
-        }
-        if path_has_secret {
-          continue
-        }
         match fields.get(segs[0]) {
           Some(@driver.SqlValue::Text(raw)) => {
             let parsed = @text.parse_json(raw) catch { _ => continue }
             match lookup_json_dotted_path(parsed, segs, 1) {
-              Some(v) =>
-                obj.set(pf, secret_values.redact_json(v, nested_secrets))
+              Some(v) => obj.set(pf, secret_values.redact_json(v, Map([])))
               None => ()
             }
           }
@@ -2108,11 +2032,7 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
       }
 
       // Collect secret plaintext values across both `record` and `old_record`
-      let rec_secrets = collect_record_secret_columns(
-        schema,
-        ev.record_name,
-        matched_iname,
-      )
+      let rec_secrets = collect_record_secret_columns(schema, ev.record_name)
       let extra_secret_values = @secret_values.SecretValues::new()
       match ev.record {
         Some(r) =>
@@ -2154,7 +2074,6 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         schema,
         table_map,
         ev.record_name,
-        matched_iname,
         primary_fields,
         spec.payload_fields,
         extra_secret_values,
@@ -2168,7 +2087,6 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
               schema,
               table_map,
               ev.record_name,
-              matched_iname,
               old.fields,
               spec.payload_fields,
               extra_secret_values,
@@ -2196,7 +2114,6 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
                       schema,
                       table_map,
                       ev.record_name,
-                      matched_iname,
                       r.fields,
                       spec.payload_fields,
                       extra_secret_values,

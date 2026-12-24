@@ -129,7 +129,7 @@ async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
           host_entity="Card",
           due_at_property="due_at",
           fence_property=None,
-          payload_fields=["doc", "text"],
+          payload_fields=["doc", "doc.pin", "text"],
           target_interaction=Some("Put"),
         ),
       ],
@@ -142,7 +142,7 @@ async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
           state_property=Some("status"),
           trigger_state=Some("queued"),
           co_owned_properties=["status"],
-          input_projection=["doc", "text"],
+          input_projection=["doc", "doc.pin", "text"],
         ),
       ],
     ),
@@ -372,5 +372,73 @@ async test "what is worked with is stored as it was sent, whatever its fields ar
   })
   assert_eq(
     actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.idempotency_key; 1 key",
+  )
+}
+
+///|
+/// The secret column itself is not sent, and its value is taken out where another column has it.
+async test "what is sent of a row is its JSON as it is, without the secrets of the row" {
+  let actual = rcl_on_both("sst_sent", async fn(db) {
+    let managed = sst_app(db)
+    managed.controller.register_action("Put", async fn(writer, _ctx) {
+      let id = rcl_text("c")
+      let doc = "{\"pin\":\"front door\",\"note\":\"a \{sst_secret}\"}"
+      let _ = writer.create_fact(
+        "Card",
+        Map([
+          ("id", id),
+          ("pin", rcl_text(sst_secret)),
+          ("doc", rcl_text(doc)),
+          ("due_at", Int(9_000_000_000_000L)),
+        ]),
+      )
+      let _ = writer.update_fact(
+        "Card",
+        And(Eq("id", id), Eq("fence", Int(0L))),
+        Map([("status", rcl_text("queued"))]),
+      )
+    })
+    let _ = managed.dispatch_internal(
+      "Put",
+      @runtime.InteractionContext::new(payload=Map([("key", rcl_text("k"))])),
+    )
+    let sent = [
+      ..db.query(
+        "SELECT \"payload_json\" AS p, \"topic\" AS t FROM \"_Outbox_\" WHERE \"topic\" <> 'events'",
+        [],
+      ),
+      ..db.query(
+        "SELECT \"payload_json\" AS p, 'timer' AS t FROM \"_ScheduledTrigger_\"",
+        [],
+      ),
+    ].map(row => {
+      guard (row.get("p"), row.get("t")) is (Some(Text(p)), Some(Text(t))) else {
+        return "?"
+      }
+      let json = @json.parse(p) catch { _ => return "no JSON" }
+      let of = match json {
+        { "input": input, .. } => input
+        other => other
+      }
+      guard of is Object(fields) else { return "no object" }
+      let doc = fields.get("doc").map(one => one.stringify()).unwrap_or("-")
+      let inside = fields
+        .get("doc.pin")
+        .map(one => one.stringify())
+        .unwrap_or("-")
+      "\{t}: \{doc} \{inside} \{fields.contains("pin")}"
+    })
+    sent.sort()
+    let found = sst_found(db, sst_secret).join(" ")
+    "\{sent.join("\n")}\nin '\{found}'"
+  })
+  assert_eq(
+    actual,
+    [
+      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "timer: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} \"front door\" false",
+      "render: {\"pin\":\"front door\",\"note\":\"a [REDACTED]\"} \"front door\" false",
+      "in ''",
+    ].join("\n"),
   )
 }
