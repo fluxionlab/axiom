@@ -1029,6 +1029,21 @@ fn validate_all_computation_bindings(
               ref_name="\{lk.target_entity}.\{proj.target_property}",
             )
           }
+          // A reference to an external content is copied as it is, and only a column declared for
+          // it may have one.
+          if find_declared_property_on_record(
+              lk.target_entity,
+              proj.target_property,
+              idx,
+            )
+            is Some({ storage_mode: ExternalBlobRef(_), .. }) &&
+            !(find_declared_property_on_record(host, proj.host_property, idx)
+            is Some({ storage_mode: ExternalBlobRef(_), .. })) {
+            raise SchemaError::InvalidComputation(
+              owner~,
+              detail="Lookup copies '\{lk.target_entity}.\{proj.target_property}', which is declared ExternalBlobRef, into '\{host}.\{proj.host_property}', which is not",
+            )
+          }
         }
         match b.target {
           Property(property~, ..) =>

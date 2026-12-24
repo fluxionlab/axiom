@@ -114,6 +114,8 @@ pub(all) struct ManagedWorkerTickReport {
   outbox_errors : Array[String]
   trigger_errors : Array[String]
   external_blobs : @storage.ExternalBlobReport
+  /// The errors of the round on them itself, not of the external store
+  external_blob_errors : Array[String]
 }
 
 ///|
@@ -130,6 +132,7 @@ pub fn ManagedWorkerTickReport::empty() -> ManagedWorkerTickReport {
     outbox_errors: [],
     trigger_errors: [],
     external_blobs: @storage.ExternalBlobReport::empty(),
+    external_blob_errors: [],
   }
 }
 
@@ -675,6 +678,7 @@ pub async fn ManagedWorker::poll_outbox_once(
     outbox_errors,
     trigger_errors: [],
     external_blobs: @storage.ExternalBlobReport::empty(),
+    external_blob_errors: [],
   }
 }
 
@@ -761,7 +765,8 @@ pub async fn ManagedWorker::poll_triggers_once(
 
 ///|
 /// Executes one combined worker tick: drains multi-topic `_Outbox_` entries and
-/// mutex-gated due `_ScheduledTrigger_` entries, returning a merged report.
+/// mutex-gated due `_ScheduledTrigger_` entries, and does what is left to do on the contents kept
+/// outside the database (`Controller::maintain_external_blobs`), returning a merged report.
 pub async fn ManagedWorker::tick_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -777,6 +782,13 @@ pub async fn ManagedWorker::tick_once(
         trigger_errors: [async_error_message(err)],
       }
   }
+  let external_blob_errors : Array[String] = []
+  let external_blobs = self.controller.maintain_external_blobs(now_ms~) catch {
+    err => {
+      external_blob_errors.push(async_error_message(AsyncError::Runtime(err)))
+      @storage.ExternalBlobReport::empty()
+    }
+  }
   {
     reclaimed_outbox_leases: outbox_rep.reclaimed_outbox_leases,
     outbox_claimed: outbox_rep.outbox_claimed,
@@ -788,6 +800,7 @@ pub async fn ManagedWorker::tick_once(
     trigger_outcomes: trig_rep.trigger_outcomes,
     outbox_errors: outbox_rep.outbox_errors,
     trigger_errors: trig_rep.trigger_errors,
-    external_blobs: @storage.ExternalBlobReport::empty(),
+    external_blobs,
+    external_blob_errors,
   }
 }

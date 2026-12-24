@@ -6,7 +6,7 @@
 pub let framework_table_names : ReadOnlyArray[String] = [
   "_axiom_id_seq", interaction_event_entity_name, "_RealDictionary_", "_DispatchIdempotency_",
   "_Outbox_", "_ScheduledTrigger_", "_MigrationLock_", "_MigrationManifest_", "_MigrationOpLog_",
-  "_MigrationRunState_",
+  "_MigrationRunState_", "_ExternalBlob_", "_ExternalBlobPlace_",
 ]
 
 ///|

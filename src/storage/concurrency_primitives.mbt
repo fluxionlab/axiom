@@ -95,17 +95,19 @@ pub async fn ERStorage::compare_and_set_record_in_tx(
   expected_fence~ : (String, @driver.SqlValue)? = None,
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::PlanDriven,
 ) -> CasUpdateOutcome raise StorageError {
-  self.compare_and_set_record_in_tx_inner(
-    tx,
-    entity_name,
-    record_id,
-    patch,
-    events,
-    expected_state~,
-    expected_version~,
-    expected_fence~,
-    old_record_policy~,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.compare_and_set_record_in_tx_inner(
+      tx,
+      entity_name,
+      record_id,
+      patch,
+      events,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+      old_record_policy~,
+    )
+  }) catch {
     err => raise self.sanitize_write_error(entity_name, patch, err)
   }
 }
@@ -192,6 +194,7 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
   }
 
   let patch = self.offload_external_blob_fields(
+    tx,
     entity_name,
     base_entity_name,
     mapping.columns,
@@ -513,16 +516,18 @@ pub async fn ERStorage::compare_and_set_relation_in_tx(
   expected_version~ : (String, @driver.SqlValue)? = None,
   expected_fence~ : (String, @driver.SqlValue)? = None,
 ) -> CasUpdateOutcome raise StorageError {
-  self.compare_and_set_relation_in_tx_inner(
-    tx,
-    relation_name,
-    link_id,
-    patch,
-    events,
-    expected_state~,
-    expected_version~,
-    expected_fence~,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.compare_and_set_relation_in_tx_inner(
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      events,
+      expected_state~,
+      expected_version~,
+      expected_fence~,
+    )
+  }) catch {
     err => raise self.sanitize_write_error(relation_name, patch, err)
   }
 }
@@ -585,6 +590,7 @@ async fn ERStorage::compare_and_set_relation_in_tx_inner(
     None => ()
   }
   let patch = self.offload_external_blob_fields(
+    tx,
     relation_name,
     base_rel_name,
     rel.columns,
@@ -818,9 +824,11 @@ pub async fn ERStorage::upsert_by_key_in_tx(
   events : Array[RecordMutationEvent],
   insert_only_fields~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> UpsertOutcome raise StorageError {
-  self.upsert_by_key_in_tx_inner(
-    tx, entity_name, key_properties, fields, insert_only_fields, events,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.upsert_by_key_in_tx_inner(
+      tx, entity_name, key_properties, fields, insert_only_fields, events,
+    )
+  }) catch {
     err =>
       raise self.sanitize_write_error(
         entity_name,
@@ -916,6 +924,7 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
   }
 
   let caller_fields = self.offload_external_blob_fields(
+    tx,
     entity_name,
     phys_entity_name,
     mapping.columns,
@@ -927,6 +936,7 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
     overlay_fields(
       caller_fields,
       self.offload_external_blob_fields(
+        tx,
         entity_name,
         phys_entity_name,
         mapping.columns,
@@ -1198,9 +1208,11 @@ pub async fn ERStorage::ensure_record_by_key_in_tx(
   fields : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> (Record, Bool) raise StorageError {
-  self.ensure_record_by_key_in_tx_inner(
-    tx, entity_name, key_properties, fields, events,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.ensure_record_by_key_in_tx_inner(
+      tx, entity_name, key_properties, fields, events,
+    )
+  }) catch {
     err => raise self.sanitize_write_error(entity_name, fields, err)
   }
 }
@@ -1272,6 +1284,7 @@ async fn ERStorage::ensure_record_by_key_in_tx_inner(
   }
 
   let fields = self.offload_external_blob_fields(
+    tx,
     entity_name,
     phys_entity_name,
     mapping.columns,

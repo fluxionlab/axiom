@@ -30,6 +30,15 @@ pub(open) trait AsyncTaskLifecycleHook {
   /// schedule would queue two tasks. The runtime raises `KeeperMissing` or
   /// `DuplicateComputation` instead of calling any.
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+  /// As for `RuntimeHook::external_blobs_in_use`.
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[
+    String,
+  ] raise RuntimeError = _
+}
+
+///|
+impl AsyncTaskLifecycleHook with fn external_blobs_in_use(_self, _tx, _uris) {
+  []
 }
 
 ///|

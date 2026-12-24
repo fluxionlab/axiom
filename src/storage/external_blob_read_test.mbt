@@ -116,6 +116,9 @@ async fn verify_external_blob_read_entry(
   for pair in [("body", @storage.utf8_encode_string(body)), ("raw", raw)] {
     let (field, original) = pair
     let desc = external_blob_read_descriptor(stored, field)
+    // Before the store has it, and after
+    assert_eq(storage.read_external_blob(driver, desc), original)
+    finish_blobs(storage, driver)
     let read = storage.read_external_blob(driver, desc)
     assert_eq(read, original)
     assert_eq(read, @storage.ExternalBlobStore::get(store, desc.uri).unwrap())

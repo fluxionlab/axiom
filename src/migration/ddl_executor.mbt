@@ -1825,6 +1825,7 @@ async fn ensure_entity_identity_indexes_in_tx(
 /// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
 /// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared.
 async fn assert_and_drop_empty_fact_tables_in_tx(
+  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
 ) -> Array[String] raise MigrationError {
@@ -1882,6 +1883,13 @@ async fn assert_and_drop_empty_fact_tables_in_tx(
         let drop_sql = "DROP TABLE IF EXISTS " + d.quote_identifier(table_name)
         let _ = tx.execute(drop_sql, []) catch {
           err => raise MigrationError::Driver(err)
+        }
+        storage.forget_external_blob_places_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          table_name,
+        ) catch {
+          err => raise MigrationError::Storage(err)
         }
         dropped.push(table_name)
       }

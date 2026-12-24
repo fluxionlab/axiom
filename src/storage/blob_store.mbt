@@ -5,7 +5,7 @@ pub let external_blob_ref_marker_key : String = "__axiom_blob_ref__"
 
 ///|
 /// The beginning of the URIs under which the framework keeps contents in the external store.
-pub let external_blob_uri_prefix : String = "axiom-blob://sha256/"
+pub let external_blob_uri_prefix : String = "axiom-blob://"
 
 ///|
 /// Reference descriptor persisted in place of an offloaded `@storageMode(ExternalBlobRef)`
@@ -500,56 +500,51 @@ pub(all) suberror ExternalBlobReadError {
 }
 
 ///|
-/// Reads the payload that `descriptor` refers to from the `ExternalBlobStore`
-/// bound to this storage engine, returning exactly the bytes the store's `get`
-/// returns for `descriptor.uri`.
+/// Reads the payload that `descriptor` refers to, exactly the bytes that are kept for
+/// `descriptor.uri`: from the `ExternalBlobStore` bound to this storage engine, or from the
+/// database, which has them until the store has taken them.
 ///
 /// This is a read-only entry: it never binds a store (unlike the internal
 /// store provisioning used when offloading), never hands the store out, and
 /// does not verify `descriptor.sha256` or `descriptor.byte_length` against the
 /// returned bytes. Raises `ExternalBlobReadError::NotFound` when no store is
-/// bound or the store holds nothing at the URI, and
-/// `ExternalBlobReadError::Store` when the store itself fails.
+/// bound or nothing is kept for the URI, and `ExternalBlobReadError::Store`
+/// when the store fails and the database does not have it either.
+///
+/// It reads the database outside any transaction, so what a transaction that is
+/// still open has written is not found.
 pub async fn ERStorage::read_external_blob(
   self : ERStorage,
-  _driver : &@driver.DatabaseDriver,
+  driver : &@driver.DatabaseDriver,
   descriptor : ExternalBlobDescriptor,
 ) -> Bytes raise ExternalBlobReadError {
-  match self.blob_store {
-    None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
-    Some(store) => {
-      let found = store.get(descriptor.uri) catch {
-        err => raise ExternalBlobReadError::Store(err)
-      }
-      match found {
-        Some(bytes) => bytes
-        None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
-      }
-    }
+  let uri = descriptor.uri
+  guard self.blob_store is Some(store) else {
+    raise ExternalBlobReadError::NotFound(uri~)
   }
-}
-
-///|
-/// Gives `content` to the external store, and what stands for it in the database.
-pub async fn ERStorage::keep_external_blob_in_tx(
-  self : ERStorage,
-  _cap : @kernel.Cap,
-  tx : &@driver.TransactionConn,
-  content : Bytes,
-) -> ExternalBlobDescriptor raise StorageError {
-  ignore(tx)
-  self.keep_external_blob(content)
-}
-
-///|
-async fn ERStorage::keep_external_blob(
-  self : ERStorage,
-  content : Bytes,
-) -> ExternalBlobDescriptor raise StorageError {
-  let sha256 = sha256_bytes_hex(content)
-  let uri = external_blob_uri_prefix + sha256
-  self.ensure_blob_store(@kernel.Cap::mint()).put(uri, content)
-  { uri, sha256, byte_length: content.length(), }
+  let given : Result[Bytes?, StorageError] = Ok(store.get(uri)) catch {
+    err => Err(err)
+  }
+  if given is Ok(Some(bytes)) {
+    return bytes
+  }
+  let waiting = self.waiting_external_blob(driver, uri) catch {
+    err => raise ExternalBlobReadError::Store(err)
+  }
+  if waiting is Some(bytes) {
+    return bytes
+  }
+  if given is Err(err) {
+    raise ExternalBlobReadError::Store(err)
+  }
+  // It may have gone from the database to the store in between.
+  let given = store.get(uri) catch {
+    err => raise ExternalBlobReadError::Store(err)
+  }
+  guard given is Some(bytes) else {
+    raise ExternalBlobReadError::NotFound(uri~)
+  }
+  bytes
 }
 
 ///|
@@ -559,6 +554,7 @@ async fn ERStorage::keep_external_blob(
 /// descriptors) untouched.
 async fn ERStorage::offload_external_blob_fields(
   self : ERStorage,
+  tx : &@driver.TransactionConn,
   record_name : String,
   physical_name : String,
   columns : Array[ColumnMapping],
@@ -570,9 +566,10 @@ async fn ERStorage::offload_external_blob_fields(
   let thresholds = self.collect_external_blob_thresholds(
     record_name, physical_name,
   )
-  if thresholds.length() == 0 {
+  if self.blob_store is None {
     return fields
   }
+  let of_events = self.is_event_table(physical_name)
   let col_kind_by_prop : Map[String, ColumnLogicalKind] = Map([])
   for c in columns {
     col_kind_by_prop.set(c.property_name, c.logical_kind)
@@ -583,7 +580,12 @@ async fn ERStorage::offload_external_blob_fields(
   for entry in entries {
     let (k, v) = entry
     match thresholds.get(k) {
-      None => out.set(k, v)
+      None => {
+        if !(of_events && k == event_payload_property) {
+          self.refuse_blob_uri("\{record_name}.\{k}", v)
+        }
+        out.set(k, v)
+      }
       Some(max_inline_bytes) => {
         let is_bytes_col = match col_kind_by_prop.get(k) {
           Some(ColumnLogicalKind::Bytes) => true
@@ -591,7 +593,12 @@ async fn ERStorage::offload_external_blob_fields(
         }
         match v {
           @driver.SqlValue::Text(s) =>
-            if ExternalBlobDescriptor::parse(s) is Some(_) {
+            if ExternalBlobDescriptor::parse(s) is Some(descriptor) {
+              self.refer_to_external_blob_in_tx(
+                @kernel.Cap::mint(),
+                tx,
+                descriptor,
+              )
               out.set(k, v)
             } else {
               // The text would go to the store, past the driver that refuses it.
@@ -602,7 +609,11 @@ async fn ERStorage::offload_external_blob_fields(
               }
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
-                let desc = self.keep_external_blob(raw)
+                let desc = self.keep_external_blob_in_tx(
+                  @kernel.Cap::mint(),
+                  tx,
+                  raw,
+                )
                 let desc_str = desc.to_json_string()
                 if is_bytes_col {
                   out.set(
@@ -618,13 +629,22 @@ async fn ERStorage::offload_external_blob_fields(
             }
           @driver.SqlValue::Bytes(b) => {
             let already_desc = match utf8_decode_bytes(b) {
-              Some(s) => ExternalBlobDescriptor::parse(s) is Some(_)
-              None => false
+              Some(s) => ExternalBlobDescriptor::parse(s)
+              None => None
             }
-            if already_desc {
+            if already_desc is Some(descriptor) {
+              self.refer_to_external_blob_in_tx(
+                @kernel.Cap::mint(),
+                tx,
+                descriptor,
+              )
               out.set(k, v)
             } else if b.length() > max_inline_bytes {
-              let desc = self.keep_external_blob(b)
+              let desc = self.keep_external_blob_in_tx(
+                @kernel.Cap::mint(),
+                tx,
+                b,
+              )
               let desc_str = desc.to_json_string()
               if is_bytes_col {
                 out.set(
@@ -641,6 +661,18 @@ async fn ERStorage::offload_external_blob_fields(
           _ => out.set(k, v)
         }
       }
+    }
+  }
+  // Before a row refers to a content, where to look for it is known.
+  for column in columns {
+    if out.get(column.property_name) is Some(value) &&
+      !blob_uris_of_value(value).is_empty() {
+      self.note_blob_place_in_tx(
+        tx,
+        physical_name,
+        column,
+        in_event=of_events && column.property_name == event_payload_property,
+      )
     }
   }
   out

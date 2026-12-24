@@ -86,7 +86,8 @@ priv struct DeferredPostCommitItem {
   attempts : Int32
   isolation : @driver.IsolationLevel
   secret_keys : Map[String, Bool]
-  blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
+  /// As for `Controller::tell_committed`.
+  also_let_go : Array[String]
 }
 
 ///|
@@ -603,7 +604,7 @@ pub async fn BusinessTransactionScope::dispatch(
     let mut final_after_ctx : Map[String, Json] = Map([])
     let mut final_deferred_to_ms : Int64? = None
     let mut final_payload_json : String? = None
-    let mut final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
+    let mut final_also_let_go : Array[String] = []
 
     for ;; {
       attempts_done = attempts_done + 1
@@ -649,7 +650,7 @@ pub async fn BusinessTransactionScope::dispatch(
         final_after_ctx = attempt_out.after_dispatch_context
         final_deferred_to_ms = attempt_out.deferred_to_ms
         final_payload_json = attempt_out.persisted_payload_json
-        final_blobs_to_delete = attempt_out.blobs_to_delete
+        final_also_let_go = attempt_out.also_let_go
         break
       } catch {
         err => {
@@ -736,7 +737,7 @@ pub async fn BusinessTransactionScope::dispatch(
         attempts: attempts_done,
         isolation: self.isolation,
         secret_keys,
-        blobs_to_delete: final_blobs_to_delete,
+        also_let_go: final_also_let_go,
       })
     }
     {
@@ -1269,31 +1270,19 @@ pub async fn[T] Controller::run_in_business_transaction(
       None => ([], [], @secret_values.SecretValues::new())
     }
 
-    let asked : Map[String, Bool] = Map([])
-    let blob_failures : Array[Array[PostCommitPhaseFailure]] = []
-    for item in deferred_items {
-      blob_failures.push(
-        self.delete_blobs_of_committed(
-          item.blobs_to_delete,
-          asked~,
-          secret_values=known_secret_values,
-        ),
-      )
-    }
-
     for tel_ev in deferred_telemetry {
       self.emit_telemetry_best_effort(tel_ev)
     }
 
     let finalized_results : Array[DispatchResult] = []
-    for i, item in deferred_items {
+    for item in deferred_items {
       let (phase, se_results) = self.run_post_commit_phase(
         item.interaction_name,
         item.ctx,
         item.event_id,
         item.events,
         item.after_dispatch_context,
-        earlier_failures=blob_failures[i],
+        also_let_go=item.also_let_go,
         secret_keys=item.secret_keys,
         secret_values=known_secret_values,
       )

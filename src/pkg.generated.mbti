@@ -568,6 +568,8 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @storage {type ExternalBlobFailure}
+
 pub using @storage {type ExternalBlobReadError}
 
 pub using @storage {type ExternalBlobReport}

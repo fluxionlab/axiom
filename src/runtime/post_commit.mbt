@@ -825,8 +825,8 @@ async fn Controller::run_record_mutation_side_effects(
 ///|
 /// Executes Stage P (`post_commit` handlers -> `RecordMutationSideEffect`s -> `RuntimeHook::after_commit`)
 /// outside the committed database transaction and returns the structured phase summary. Whatever
-/// fails in it, the hooks included, is a failure of the phase and not of the dispatch, and so are
-/// the `earlier_failures` of what ran between the commit and this.
+/// fails in it, the hooks included, is a failure of the phase and not of the dispatch.
+/// `also_let_go` is as for `tell_committed`.
 async fn Controller::run_post_commit_phase(
   self : Controller,
   interaction_name : String,
@@ -834,13 +834,13 @@ async fn Controller::run_post_commit_phase(
   event_id : String,
   events : @kept_events.KeptEvents,
   after_dispatch_context : Map[String, Json],
-  earlier_failures~ : Array[PostCommitPhaseFailure] = [],
+  also_let_go~ : Array[String] = [],
   secret_keys~ : Map[String, Bool] = Map([]),
   secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
   post_commit_depth~ : Int32 = 0,
 ) -> (PostCommitPhase, Array[SideEffectResultEntry]) noraise {
   let results : Array[SideEffectResultEntry] = []
-  let failures = earlier_failures.copy()
+  let failures : Array[PostCommitPhaseFailure] = []
   self.run_post_commit_handlers(
     interaction_name,
     ctx,
@@ -860,7 +860,9 @@ async fn Controller::run_post_commit_phase(
     secret_keys~,
     secret_values~,
   )
-  failures.append(self.tell_committed(event_id, events, secret_values~))
+  failures.append(
+    self.tell_committed(event_id, events, also_let_go~, secret_values~),
+  )
   (PostCommitPhase::of(failures), results)
 }
 

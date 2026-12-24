@@ -1,4 +1,51 @@
 ///|
+/// The contents kept outside the database, one row for each. The row is written in the transaction
+/// that writes the content into a record, and has the content until it has been given to the
+/// external store. It goes when the content has been deleted there.
+let external_blob_table_name : String = "_ExternalBlob_"
+
+///|
+/// The columns in which a row has ever referred to an external content, by table and column. They
+/// are what is searched before a content is deleted, whatever the model of the process that does
+/// it: it may be an older or a newer one than that of the process which wrote the row.
+let external_blob_place_table_name : String = "_ExternalBlobPlace_"
+
+///|
+/// The content is in the row, and is still to be given to the external store.
+let blob_waiting : String = "waiting"
+
+///|
+/// The external store has the content.
+let blob_stored : String = "stored"
+
+///|
+/// The content is being deleted from the external store: nothing may refer to it any more.
+let blob_deleting : String = "deleting"
+
+///|
+/// How long one try at the external store has the content for itself. Another one follows then, as
+/// the process of the first may have ended.
+let blob_try_ms : Int64 = 300_000L
+
+///|
+/// The longest wait before what failed, or what a queue still refers to, is looked at again.
+let longest_blob_wait_ms : Int64 = 3_600_000L
+
+///|
+/// The number of random digits, of 16, at the end of a URI.
+let blob_uri_digits : Int32 = 32
+
+///|
+/// What the external store has refused.
+#derive(Eq, Debug)
+pub(all) struct ExternalBlobFailure {
+  uri : String
+  /// Whether it was to be deleted there, and not to be given to it
+  deleting : Bool
+  message : String
+}
+
+///|
 /// What one round of work on the contents kept outside the database has done, and what it left.
 #derive(Eq, Debug)
 pub(all) struct ExternalBlobReport {
@@ -9,11 +56,819 @@ pub(all) struct ExternalBlobReport {
   /// Contents that are still to be given to the store or to be deleted from it: a later round tries
   /// them again.
   left : Int64
-  /// One text for each of them that failed in this round.
-  errors : Array[String]
+  /// Those of them that failed in this round.
+  errors : Array[ExternalBlobFailure]
 }
 
 ///|
 pub fn ExternalBlobReport::empty() -> ExternalBlobReport {
   { uploaded: 0, deleted: 0, left: 0L, errors: [], }
+}
+
+///|
+/// Creates `_ExternalBlob_` and `_ExternalBlobPlace_` if they are absent.
+async fn setup_external_blob_table(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise StorageError {
+  let (bytes, integer) = match driver.dialect() {
+    Sqlite => ("BLOB", "INTEGER")
+    Postgres => ("BYTEA", "BIGINT")
+  }
+  for
+    sql in [
+      "CREATE TABLE IF NOT EXISTS \"\{external_blob_table_name}\" (" +
+      "\"uri\" TEXT PRIMARY KEY, \"state\" TEXT NOT NULL, \"content\" \{bytes}, " +
+      "\"sha256\" TEXT NOT NULL, \"byte_length\" \{integer} NOT NULL, " +
+      // Whether it is to be found out if a row refers to it: a row has let go of it, or none was
+      // seen to have it yet
+      "\"let_go\" \{integer} NOT NULL DEFAULT 1, " +
+      // Whether the payload of an event has ever referred to it
+      "\"in_event\" \{integer} NOT NULL DEFAULT 0, " +
+      "\"tries\" \{integer} NOT NULL DEFAULT 0, \"due_ms\" \{integer} NOT NULL DEFAULT 0)",
+      "CREATE INDEX IF NOT EXISTS \"idx_ExternalBlob_due\" ON \"\{external_blob_table_name}\" " +
+      "(\"due_ms\") WHERE \{blob_to_do}",
+      "CREATE TABLE IF NOT EXISTS \"\{external_blob_place_table_name}\" (" +
+      "\"table_name\" TEXT NOT NULL, \"column_name\" TEXT NOT NULL, " +
+      "\"in_event\" \{integer} NOT NULL, \"in_bytes\" \{integer} NOT NULL, " +
+      "PRIMARY KEY (\"table_name\", \"column_name\"))",
+    ] {
+    ignore(driver.execute(sql, [])) catch {
+      err => raise StorageError::Driver(err)
+    }
+  }
+}
+
+///|
+/// Of the rows of `_ExternalBlob_`, those with something left to do.
+let blob_to_do : String = "(\"state\" <> 'stored' OR \"let_go\" = 1)"
+
+///|
+/// The URIs in `text` that the framework has made for contents outside the database, each once.
+pub fn external_blob_uris_in(text : String) -> Array[String] {
+  let found : Array[String] = []
+  let mut rest = text[:]
+  while rest.find(external_blob_uri_prefix) is Some(at) {
+    rest = rest[at + external_blob_uri_prefix.length():]
+    let digits = StringBuilder()
+    for c in rest {
+      guard c is ('0'..<='9' | 'a'..<='f') else { break }
+      digits.write_char(c)
+    }
+    let digits = digits.to_string()
+    let uri = external_blob_uri_prefix + digits
+    if digits.length() == blob_uri_digits && !found.contains(uri) {
+      found.push(uri)
+    }
+  }
+  found
+}
+
+///|
+fn blob_uris_of_value(value : @driver.SqlValue) -> Array[String] {
+  match value {
+    Text(text) => external_blob_uris_in(text)
+    Bytes(bytes) =>
+      external_blob_uris_in(utf8_decode_bytes(bytes).unwrap_or(""))
+    _ => []
+  }
+}
+
+///|
+/// The URIs of the external contents that `record` refers to.
+fn blob_uris_of(record : Record?) -> Array[String] {
+  let found : Array[String] = []
+  if record is Some(record) {
+    for _, value in record.fields {
+      for uri in blob_uris_of_value(value) {
+        if !found.contains(uri) {
+          found.push(uri)
+        }
+      }
+    }
+  }
+  found
+}
+
+///|
+/// The URIs that `events` have taken out of a row (`old`), or put into one.
+fn blob_uris_moved(
+  events : ArrayView[RecordMutationEvent],
+  old~ : Bool,
+) -> Array[String] {
+  let moved : Array[String] = []
+  for event in events {
+    let (of, without) = if old {
+      (event.old_record, event.record)
+    } else {
+      (event.record, event.old_record)
+    }
+    let uris = blob_uris_of(of)
+    if uris.is_empty() {
+      continue
+    }
+    let without = blob_uris_of(without)
+    for uri in uris {
+      if !without.contains(uri) && !moved.contains(uri) {
+        moved.push(uri)
+      }
+    }
+  }
+  moved
+}
+
+///|
+/// The URIs of the external contents that rows have let go of by `events`: deleted with the row, or
+/// replaced in it. Other rows may still refer to them.
+pub fn external_blobs_let_go(
+  events : ArrayView[RecordMutationEvent],
+) -> Array[String] {
+  blob_uris_moved(events, old=true)
+}
+
+///|
+/// The URIs of the external contents that rows have come to refer to by `events`.
+pub fn external_blobs_referred_to(
+  events : ArrayView[RecordMutationEvent],
+) -> Array[String] {
+  blob_uris_moved(events, old=false)
+}
+
+///|
+/// Runs `write`, and notes in `_ExternalBlob_` which contents rows have come to refer to, and which
+/// they have let go of, by its events.
+///
+/// A content is taken for let go of until a row is seen to have it, so that one that was kept for a
+/// write that then changed nothing does not stay.
+async fn[T] ERStorage::noting_blobs(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  events : Array[RecordMutationEvent],
+  write : async () -> T raise StorageError,
+) -> T raise StorageError {
+  if self.blob_store is None {
+    return write()
+  }
+  let before = events.length()
+  let written = write()
+  let events = events[before:]
+  let in_payloads : Array[String] = []
+  for event in events {
+    if self.is_event_table(event.record_name) &&
+      event.record is Some(record) &&
+      record.get(event_payload_property) is Some(payload) {
+      in_payloads.append(blob_uris_of_value(payload))
+    }
+  }
+  self.set_on_blobs(tx, in_payloads, "\"in_event\" = 1")
+  self.set_on_blobs(tx, external_blobs_referred_to(events), "\"let_go\" = 0")
+  self.set_on_blobs(tx, external_blobs_let_go(events), "\"let_go\" = 1")
+  written
+}
+
+///|
+async fn ERStorage::set_on_blobs(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  uris : Array[String],
+  change : String,
+) -> Unit raise StorageError {
+  for some in chunk_strings(uris, 200) {
+    let params : Array[@driver.SqlValue] = []
+    let uris = self.placeholders(some, params)
+    ignore(
+      tx.execute(
+        "UPDATE \"\{external_blob_table_name}\" SET \{change} WHERE \"uri\" IN (\{uris})",
+        params,
+      ),
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+  }
+}
+
+///|
+/// The property of an event that has the payload.
+let event_payload_property : String = "payload_json"
+
+///|
+/// Whether the rows of `record_name` are events, whose payload may refer to external contents.
+fn ERStorage::is_event_table(self : ERStorage, record_name : String) -> Bool {
+  record_name == @core.interaction_event_entity_name ||
+  self.schema.interactions
+  .iter()
+  .any(interaction => interaction.event_entity_name == record_name) ||
+  self.schema.event_sources
+  .iter()
+  .any(source => source.entity_name == record_name)
+}
+
+///|
+/// Refuses a `value` that refers to an external content in a `field` that is not declared
+/// `ExternalBlobRef`: nobody looks for references there before a content is deleted.
+fn ERStorage::refuse_blob_uri(
+  self : ERStorage,
+  field : String,
+  value : @driver.SqlValue,
+) -> Unit raise StorageError {
+  if self.blob_store is Some(_) && blob_uris_of_value(value) is [uri, ..] {
+    raise StorageError::InvalidRecord(
+      "'\{field}' is not declared ExternalBlobRef and cannot refer to the external content '\{uri}', which would be deleted all the same",
+    )
+  }
+}
+
+///|
+/// Adds `texts` to `params`, and gives their places in the statement.
+fn ERStorage::placeholders(
+  self : ERStorage,
+  texts : ArrayView[String],
+  params : Array[@driver.SqlValue],
+) -> String {
+  texts
+  .map(text => {
+    params.push(Text(text))
+    self.dialect.placeholder(params.length())
+  })
+  .join(", ")
+}
+
+///|
+/// Keeps `content` outside the database, and gives what stands for it in a row. It is given to the
+/// external store after the transaction has committed; until then it is in `_ExternalBlob_`, so that
+/// nothing is left in the store by a transaction that is taken back.
+///
+/// The URI is random: it tells nothing of the content or of the row, and two writes of the same
+/// content have one each.
+pub async fn ERStorage::keep_external_blob_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  content : Bytes,
+) -> ExternalBlobDescriptor raise StorageError {
+  let random = match self.dialect {
+    Sqlite => "lower(hex(randomblob(16)))"
+    Postgres => "replace(gen_random_uuid()::text, '-', '')"
+  }
+  let sha256 = sha256_bytes_hex(content)
+  let byte_length = content.length()
+  let params : Array[@driver.SqlValue] = [
+    Text(external_blob_uri_prefix),
+    Text(blob_waiting),
+    Bytes(content),
+    Text(sha256),
+    Int(byte_length.to_int64()),
+  ]
+  let at = i => self.dialect.placeholder(i)
+  let rows = tx.query(
+    "INSERT INTO \"\{external_blob_table_name}\" (\"uri\", \"state\", \"content\", \"sha256\", \"byte_length\") " +
+    "VALUES (\{at(1)} || \{random}, \{at(2)}, \{at(3)}, \{at(4)}, \{at(5)}) RETURNING \"uri\"",
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  guard rows is [row] && row.get("uri") is Some(Text(uri)) else {
+    raise StorageError::InvalidRecord("no row of \{external_blob_table_name}")
+  }
+  { uri, sha256, byte_length, }
+}
+
+///|
+/// Lets another row refer to what `descriptor` stands for. The row of `_ExternalBlob_` is locked
+/// until the transaction ends, so that the content is not deleted before the new reference can be
+/// seen; what is gone, or was never kept here, is refused.
+pub async fn ERStorage::refer_to_external_blob_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  descriptor : ExternalBlobDescriptor,
+) -> Unit raise StorageError {
+  let rows = tx.query(
+    "UPDATE \"\{external_blob_table_name}\" SET \"uri\" = \"uri\" WHERE \"uri\" = \{self.dialect.placeholder(1)} " +
+    "RETURNING \"state\", \"sha256\", \"byte_length\"",
+    [Text(descriptor.uri)],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if rows is [row] &&
+    row.get("sha256") == Some(Text(descriptor.sha256)) &&
+    row.get("byte_length") == Some(Int(descriptor.byte_length.to_int64())) {
+    if row.get("state") != Some(Text(blob_deleting)) {
+      return
+    }
+    // The row it was read from has just let go of it: a new attempt reads what is there now.
+    raise StorageError::Driver(
+      RetryableConflict(
+        sqlstate=None,
+        message="the external content '\{descriptor.uri}' is being deleted",
+      ),
+    )
+  }
+  raise StorageError::InvalidRecord(
+    "there is no external content '\{descriptor.uri}' to refer to: write the content itself",
+  )
+}
+
+///|
+/// The content `uri` stands for, where it has not been given to the external store yet.
+async fn ERStorage::waiting_external_blob(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  uri : String,
+) -> Bytes? raise StorageError {
+  let rows = driver.query(
+    "SELECT \"content\" FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{self.dialect.placeholder(1)}",
+    [Text(uri)],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if rows is [row] && row.get("content") is Some(Bytes(content)) {
+    Some(content)
+  } else {
+    None
+  }
+}
+
+///|
+/// A column in which a row has referred to an external content (`_ExternalBlobPlace_`).
+priv struct BlobPlace {
+  table : String
+  column : String
+  /// In the payload of an event a reference is a part of the text.
+  in_event : Bool
+  in_bytes : Bool
+}
+
+///|
+/// The table that has the rows of `physical_name`, an entity or a relation of the table map.
+fn ERStorage::table_of(self : ERStorage, physical_name : String) -> String? {
+  if self.table_map.get_entity(physical_name) is Some(mapping) {
+    return Some(mapping.table_name)
+  }
+  if self.table_map.get_relation(physical_name) is Some(relation) &&
+    relation_as_entity_mapping(relation) is Some(mapping) {
+    return Some(mapping.table_name)
+  }
+  None
+}
+
+///|
+/// Notes that rows of `physical_name` refer to external contents in `column`, before one does.
+async fn ERStorage::note_blob_place_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  physical_name : String,
+  column : ColumnMapping,
+  in_event~ : Bool,
+) -> Unit raise StorageError {
+  // To go on without it would be to delete what it refers to.
+  guard self.table_of(physical_name) is Some(table) else {
+    raise StorageError::UnknownEntity(physical_name)
+  }
+  let flag = (on : Bool) => @driver.SqlValue::Int(if on { 1L } else { 0L })
+  let at = i => self.dialect.placeholder(i)
+  ignore(
+    tx.execute(
+      "INSERT INTO \"\{external_blob_place_table_name}\" (\"table_name\", \"column_name\", \"in_event\", \"in_bytes\") " +
+      "VALUES (\{at(1)}, \{at(2)}, \{at(3)}, \{at(4)}) ON CONFLICT DO NOTHING",
+      [
+        Text(table),
+        Text(column.column_name),
+        flag(in_event),
+        flag(column.logical_kind is Bytes),
+      ],
+    ),
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+}
+
+///|
+/// The columns noted by `note_blob_place_in_tx`: of `table` alone, or of all tables.
+async fn ERStorage::blob_places_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  table? : String,
+) -> Array[BlobPlace] raise StorageError {
+  let (of, params) : (String, Array[@driver.SqlValue]) = match table {
+    Some(table) =>
+      (" WHERE \"table_name\" = \{self.dialect.placeholder(1)}", [Text(table)])
+    None => ("", [])
+  }
+  let rows = tx.query(
+    "SELECT * FROM \"\{external_blob_place_table_name}\"\{of} ORDER BY \"table_name\", \"column_name\"",
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  rows.map(row => {
+    guard row.get("table_name") is Some(Text(table)) &&
+      row.get("column_name") is Some(Text(column)) else {
+      raise StorageError::InvalidRecord(
+        "a row of \{external_blob_place_table_name} names no column",
+      )
+    }
+    {
+      table,
+      column,
+      in_event: row.get("in_event") == Some(Int(1L)),
+      in_bytes: row.get("in_bytes") == Some(Int(1L)),
+    }
+  })
+}
+
+///|
+/// Forgets the columns of `table`, which is dropped in the same transaction.
+pub async fn ERStorage::forget_external_blob_places_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  table : String,
+) -> Unit raise StorageError {
+  ignore(
+    tx.execute(
+      "DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{self.dialect.placeholder(1)}",
+      [Text(table)],
+    ),
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+}
+
+///|
+/// Whether a row of `table` refers to an external content in `column`.
+pub async fn ERStorage::column_refers_to_external_blobs_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  table : String,
+  column : String,
+) -> Bool raise StorageError {
+  for place in self.blob_places_in_tx(tx, table~) {
+    if place.column == column {
+      let rows = tx.query(
+        "SELECT 1 AS \"one\" FROM \{self.dialect.quote_identifier(table)} WHERE \{self.blob_uri_at(place)} > 0 LIMIT 1",
+        [],
+      ) catch {
+        err => raise StorageError::Driver(err)
+      }
+      return !rows.is_empty()
+    }
+  }
+  false
+}
+
+///|
+/// Where the first reference begins in the column of `place`, in SQL: 0 is nowhere.
+fn ERStorage::blob_uri_at(self : ERStorage, place : BlobPlace) -> String {
+  let column = self.dialect.quote_identifier(place.column)
+  let prefix = "'\{external_blob_uri_prefix}'"
+  match (place.in_bytes, self.dialect) {
+    (true, Postgres) => "position(\{prefix}::bytea IN \{column})"
+    (true, Sqlite) => "instr(\{column}, CAST(\{prefix} AS BLOB))"
+    (false, Postgres) => "position(\{prefix} IN \{column}::text)"
+    (false, Sqlite) => "instr(CAST(\{column} AS TEXT), \{prefix})"
+  }
+}
+
+///|
+/// Whether a row of `entity_name` may refer to an external content.
+pub fn ERStorage::may_refer_to_external_blobs(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  entity_name : String,
+) -> Bool {
+  guard self.blob_store is Some(_) else { return false }
+  let table_of = name => {
+    let (mapping, _) = self.resolve_entity_target(name)
+    mapping.table_name
+  }
+  try {
+    let table = table_of(entity_name)
+    self.is_event_table(entity_name) ||
+    self.schema.plan().record_plans
+    .iter()
+    .any(plan => {
+      !plan.is_relation &&
+      !plan.external_blob_columns.is_empty() &&
+      table_of(plan.record_name) == table
+    })
+  } catch {
+    _ => true
+  }
+}
+
+///|
+/// Those of `uris` that a row refers to. `in_events` are those that the payload of an event may
+/// refer to.
+async fn ERStorage::blobs_referred_to_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  uris : Array[String],
+  in_events : Array[String],
+) -> Array[String] raise StorageError {
+  let found : Array[String] = []
+  let length = external_blob_uri_prefix.length() + blob_uri_digits
+  for place in self.blob_places_in_tx(tx) {
+    let asked = if place.in_event { in_events } else { uris }
+    if asked.is_empty() {
+      continue
+    }
+    let column = self.dialect.quote_identifier(place.column)
+    let params : Array[@driver.SqlValue] = []
+    let (shown, condition) = if place.in_event {
+      // There may be several in one payload.
+      let any = asked.map(uri => {
+        params.push(Text("%\{uri}%"))
+        "\{column} LIKE \{self.dialect.placeholder(params.length())}"
+      })
+      (column, any.join(" OR "))
+    } else {
+      // What stands for a content has one
+      let from = self.blob_uri_at(place)
+      let uri = match (place.in_bytes, self.dialect) {
+        (true, Postgres) =>
+          "encode(substring(\{column} FROM \{from} FOR \{length}), 'escape')"
+        (true, Sqlite) => "CAST(substr(\{column}, \{from}, \{length}) AS TEXT)"
+        (false, Postgres) => "substr(\{column}::text, \{from}, \{length})"
+        (false, Sqlite) => "substr(CAST(\{column} AS TEXT), \{from}, \{length})"
+      }
+      (uri, "\{uri} IN (\{self.placeholders(asked, params)})")
+    }
+    let rows = tx.query(
+      "SELECT DISTINCT \{shown} AS \"held\" FROM \{self.dialect.quote_identifier(place.table)} WHERE \{condition}",
+      params,
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+    for row in rows {
+      for uri in blob_uris_of_value(row.get("held").unwrap_or(Null)) {
+        if asked.contains(uri) && !found.contains(uri) {
+          found.push(uri)
+        }
+      }
+    }
+  }
+  found
+}
+
+///|
+/// What one try has to do. `tries` is what makes the try that has the row for itself known.
+priv struct BlobTry {
+  uri : String
+  tries : Int64
+  delete : Bool
+}
+
+///|
+/// Takes up to `batch_size` rows with something to do, for a try of its own each. A content that
+/// rows have let go of is looked for in all of them first: one that is still referred to stays, and
+/// a later row that lets go of it brings it back here. `queued` gives those that something still to
+/// be done refers to; they are looked at again later.
+///
+/// The rows are locked while the references are looked for, as they are by who writes a new one.
+async fn ERStorage::take_blobs_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  now_ms : Int64,
+  batch_size : Int32,
+  only : ArrayView[String]?,
+  queued : async (&@driver.TransactionConn, Array[String]) -> Array[String],
+) -> Array[BlobTry] {
+  let params : Array[@driver.SqlValue] = [Int(now_ms)]
+  let due = "\{blob_to_do} AND \"due_ms\" <= \{self.dialect.placeholder(1)}"
+  let of = match only {
+    Some(uris) => " AND \"uri\" IN (\{self.placeholders(uris, params)})"
+    None => ""
+  }
+  params.push(Int(batch_size.to_int64()))
+  let limit = self.dialect.placeholder(params.length())
+  let lock = if self.dialect == Postgres {
+    " FOR UPDATE SKIP LOCKED"
+  } else {
+    ""
+  }
+  let rows = tx.query(
+    "SELECT \"uri\", \"state\", \"let_go\", \"in_event\", \"tries\" FROM \"\{external_blob_table_name}\" " +
+    "WHERE \{due}\{of} ORDER BY \"due_ms\", \"uri\" LIMIT \{limit}\{lock}",
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  let let_go : Array[String] = []
+  let in_events : Array[String] = []
+  for row in rows {
+    if row.get("let_go") == Some(Int(1L)) &&
+      row.get("state") != Some(Text(blob_deleting)) &&
+      row.get("uri") is Some(Text(uri)) {
+      let_go.push(uri)
+      if row.get("in_event") == Some(Int(1L)) {
+        in_events.push(uri)
+      }
+    }
+  }
+  let referred_to = self.blobs_referred_to_in_tx(tx, let_go, in_events)
+  let not_in_rows = let_go.filter(uri => !referred_to.contains(uri))
+  let queued = if not_in_rows.is_empty() { [] } else { queued(tx, not_in_rows) }
+  let taken : Array[BlobTry] = []
+  for row in rows {
+    guard row.get("uri") is Some(Text(uri)) &&
+      row.get("tries") is Some(Int(tries)) else {
+      continue
+    }
+    let tries = tries + 1L
+    let waiting = row.get("state") == Some(Text(blob_waiting))
+    let deleting = row.get("state") == Some(Text(blob_deleting))
+    let (state, let_go, due_ms, taken_for) : (String?, Bool, Int64, Bool?) = if deleting ||
+      (
+        let_go.contains(uri) &&
+        !referred_to.contains(uri) &&
+        !queued.contains(uri)
+      ) {
+      (Some(blob_deleting), true, now_ms + blob_try_ms, Some(true))
+    } else if waiting {
+      (None, queued.contains(uri), now_ms + blob_try_ms, Some(false))
+    } else if queued.contains(uri) {
+      (None, true, now_ms + blob_wait_ms(tries), None)
+    } else {
+      (None, false, 0L, None)
+    }
+    let params : Array[@driver.SqlValue] = [
+      Int(if let_go { 1L } else { 0L }),
+      Int(due_ms),
+      Int(if taken_for is None && !let_go { 0L } else { tries }),
+    ]
+    let at = i => self.dialect.placeholder(i)
+    let state = match state {
+      Some(state) => {
+        params.push(Text(state))
+        // What is being deleted is not to be kept here either
+        ", \"content\" = NULL, \"state\" = \{at(4)}"
+      }
+      None => ""
+    }
+    params.push(Text(uri))
+    ignore(
+      tx.execute(
+        "UPDATE \"\{external_blob_table_name}\" SET \"let_go\" = \{at(1)}, \"due_ms\" = \{at(2)}, " +
+        "\"tries\" = \{at(3)}\{state} WHERE \"uri\" = \{at(params.length())}",
+        params,
+      ),
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+    if taken_for is Some(delete) {
+      taken.push({ uri, tries, delete, })
+    }
+  }
+  taken
+}
+
+///|
+/// How long to wait before the next try after `tries` of them.
+fn blob_wait_ms(tries : Int64) -> Int64 {
+  let mut wait = 1_000L
+  for _ in 1L..<tries {
+    wait = wait * 2L
+    if wait >= longest_blob_wait_ms {
+      return longest_blob_wait_ms
+    }
+  }
+  wait
+}
+
+///|
+/// Gives the content to the external store. Gives `false` where the row was no longer there for it.
+async fn ERStorage::upload_blob(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  store : &ExternalBlobStore,
+  taken : BlobTry,
+) -> Bool raise StorageError {
+  let at = i => self.dialect.placeholder(i)
+  guard self.waiting_external_blob(driver, taken.uri) is Some(content) else {
+    return false
+  }
+  store.put(taken.uri, content)
+  let done = driver.execute(
+    "UPDATE \"\{external_blob_table_name}\" SET \"state\" = \{at(1)}, \"content\" = NULL, \"tries\" = 0, " +
+    "\"due_ms\" = 0 WHERE \"uri\" = \{at(2)} AND \"state\" = \{at(3)}",
+    [Text(blob_stored), Text(taken.uri), Text(blob_waiting)],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if done.rows_affected > 0L {
+    return true
+  }
+  // This try took so long that others have followed it. Where one of them has deleted the content,
+  // it may have done so before the content came.
+  let rows = driver.query(
+    "SELECT \"state\" FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{at(1)}",
+    [Text(taken.uri)],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if !(rows is [row] && row.get("state") == Some(Text(blob_stored))) {
+    ignore(store.delete(taken.uri))
+  }
+  false
+}
+
+///|
+/// Does what is left to do on the contents kept outside the database (`external_blob_table_name`),
+/// for up to `batch_size` of them, or for those of `only`. The external store is called outside any
+/// transaction. What it refuses is in `errors`, and is tried again after a while.
+pub async fn ERStorage::maintain_external_blobs(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  now_ms : Int64,
+  batch_size : Int32,
+  queued : async (&@driver.TransactionConn, Array[String]) -> Array[String],
+  only~ : ArrayView[String]? = None,
+) -> ExternalBlobReport {
+  guard self.blob_store is Some(store) else {
+    return ExternalBlobReport::empty()
+  }
+  let taken = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    isolation=ReadCommitted,
+    async fn(tx) { self.take_blobs_in_tx(tx, now_ms, batch_size, only, queued) },
+  ) catch {
+    err => raise lift_driver_or_storage_error(err)
+  }
+  let at = i => self.dialect.placeholder(i)
+  let mut uploaded = 0
+  let mut deleted = 0
+  let errors : Array[ExternalBlobFailure] = []
+  for one in taken {
+    try {
+      if one.delete {
+        ignore(store.delete(one.uri))
+        ignore(
+          driver.execute(
+            "DELETE FROM \"\{external_blob_table_name}\" WHERE \"uri\" = \{at(1)} AND \"state\" = \{at(2)}",
+            [Text(one.uri), Text(blob_deleting)],
+          ),
+        ) catch {
+          err => raise StorageError::Driver(err)
+        }
+        deleted = deleted + 1
+      } else if self.upload_blob(driver, store, one) {
+        uploaded = uploaded + 1
+      }
+    } catch {
+      err => {
+        let error : Error = err
+        errors.push({
+          uri: one.uri,
+          deleting: one.delete,
+          message: @text.without_half_pairs(error.to_string()),
+        })
+        // Only to try again sooner than after `blob_try_ms`
+        ignore(
+          driver.execute(
+            "UPDATE \"\{external_blob_table_name}\" SET \"due_ms\" = \{at(1)} WHERE \"uri\" = \{at(2)} AND \"tries\" = \{at(3)}",
+            [
+              Int(now_ms + blob_wait_ms(one.tries)),
+              Text(one.uri),
+              Int(one.tries),
+            ],
+          ),
+        ) catch {
+          _ => ()
+        }
+      }
+    }
+  }
+  let left = driver.query(
+    "SELECT COUNT(*) AS \"n\" FROM \"\{external_blob_table_name}\" WHERE \{blob_to_do}",
+    [],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  let left = if left is [row] && row.get("n") is Some(Int(n)) { n } else { 0L }
+  { uploaded, deleted, left, errors, }
+}
+
+///|
+/// How many of `uris` the external store or the database still has although rows have let go of them.
+pub async fn ERStorage::count_blobs_let_go(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  uris : Array[String],
+) -> Int32 raise StorageError {
+  let mut count = 0
+  for some in chunk_strings(uris, 200) {
+    let params : Array[@driver.SqlValue] = []
+    let rows = driver.query(
+      "SELECT \"uri\" FROM \"\{external_blob_table_name}\" WHERE \"let_go\" = 1 AND \"uri\" IN (\{self.placeholders(some, params)})",
+      params,
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+    count = count + rows.length()
+  }
+  count
 }

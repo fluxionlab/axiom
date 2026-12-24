@@ -231,6 +231,7 @@ async fn ERStorage::upsert_global_row(
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
   let older = self.admit_key(query, d, key)
+  self.refuse_blob_uri_in_global(key, val)
   let params = encode_global_params(key, val)
   if older is Some(older_key) {
     params.push(@driver.SqlValue::Text(older_key))
@@ -243,6 +244,19 @@ async fn ERStorage::upsert_global_row(
   }
   if older is Some(older_key) && result.rows_affected == 0L {
     raise older_format_error(older_key)
+  }
+}
+
+///|
+/// As `ERStorage::refuse_blob_uri`, for an entry of the dictionary. The state a computation keeps for
+/// itself may have copies of rows: what it writes from them into a row is looked at there.
+fn ERStorage::refuse_blob_uri_in_global(
+  self : ERStorage,
+  key : String,
+  value : @driver.SqlValue,
+) -> Unit raise StorageError {
+  if !key.has_prefix("__axiom_") {
+    self.refuse_blob_uri(key, value)
   }
 }
 

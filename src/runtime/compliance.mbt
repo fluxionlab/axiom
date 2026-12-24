@@ -33,6 +33,10 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  /// How many of the contents outside the database that the erased rows referred to, and no other
+  /// row does, are still to be deleted: the external store has refused it, or something in a queue
+  /// refers to them. `Controller::maintain_external_blobs` goes on until they are deleted.
+  external_blobs_left : Int32
   /// The errors of the hooks that were told of the erasure. What the report counts has committed.
   post_commit_failures : Array[PostCommitPhaseFailure]
 }
@@ -1219,7 +1223,8 @@ fn auto_erase_mode_to_pii_erasure_mode(
 ///   and `run_before_commit=false` so all erasure mutations merge into the dispatch's single
 ///   `before_commit` hook invocation.
 /// `fact_events` is an empty array the caller gives: whether the erasure ends well or not, it
-/// then holds the mutations the erasure made.
+/// then holds the mutations the erasure made. Beside the report it gives the contents outside the
+/// database that rows have let go of whose deletion is not in there.
 async fn Controller::erase_subject_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
@@ -1234,7 +1239,7 @@ async fn Controller::erase_subject_in_tx(
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
   left_running~ : Ref[Bool] = Ref(false),
-) -> (SubjectErasureReport, Array[@storage.ExternalBlobDescriptor]) raise RuntimeError {
+) -> (SubjectErasureReport, Array[String]) raise RuntimeError {
   if subject_kind.trim().length() == 0 {
     raise RuntimeError::InvalidPayload(
       interaction="erase_subject",
@@ -1843,6 +1848,8 @@ async fn Controller::erase_subject_in_tx(
   // - mutation events: propagated like any fact mutation, except the deletion of
   //   a `_InteractionEvent_` row that matched no `@pii` column.
   let mut interaction_events_erased = 0
+  // Of the rows whose deletion is not in `fact_events`
+  let also_let_go : Array[String] = []
   for ename in erasure_entities {
     let base_ent = self.storage
       .table_map(@kernel.Cap::mint())
@@ -1993,6 +2000,8 @@ async fn Controller::erase_subject_in_tx(
       }
     }
 
+    also_let_go.append(@storage.external_blobs_let_go(internal_events))
+
     // Overwrites.
     match (ent_map_opt, pseudonym_token) {
       (Some(em), Some(token)) =>
@@ -2053,45 +2062,6 @@ async fn Controller::erase_subject_in_tx(
         affected_columns: affected_cols,
       })
     }
-  }
-
-  // Guard idempotent `Pseudonymize` runs with `max_inline_bytes == 0`: if a
-  // post-update record still references the exact same content-addressed URI
-  // (re-offloaded pseudonym token), do not schedule that live URI for deletion.
-  let final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = match
-    mode {
-    PiiErasureMode::Erase => blobs_to_delete
-    PiiErasureMode::Pseudonymize(_) =>
-      if blobs_to_delete.length() == 0 {
-        blobs_to_delete
-      } else {
-        let live_uris : Map[String, Bool] = Map([])
-        for ev in fact_events {
-          if ev.kind == @core.MutationEventKind::Update {
-            match ev.record {
-              Some(rec) =>
-                rec.fields.each(fn(_k, v) {
-                  match extract_external_blob_descriptor(v) {
-                    Some(d) => live_uris.set(d.uri, true)
-                    None => ()
-                  }
-                })
-              None => ()
-            }
-          }
-        }
-        if live_uris.is_empty() {
-          blobs_to_delete
-        } else {
-          let filtered : Array[@storage.ExternalBlobDescriptor] = []
-          for desc in blobs_to_delete {
-            if !live_uris.contains(desc.uri) {
-              filtered.push(desc)
-            }
-          }
-          filtered
-        }
-      }
   }
 
   // Phase C: Immediately propagate all Phase B mutations (fact rows and interaction
@@ -2177,7 +2147,7 @@ async fn Controller::erase_subject_in_tx(
     subject_id~,
     mode~,
     before_snapshots~,
-    external_blobs=final_blobs_to_delete.copy(),
+    external_blobs=blobs_to_delete,
   )
   let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
     @kernel.Cap::mint(),
@@ -2200,9 +2170,10 @@ async fn Controller::erase_subject_in_tx(
     interaction_events_erased,
     idempotency_rows_erased,
     hook_rows_erased,
+    external_blobs_left: 0,
     post_commit_failures: [],
   }
-  (rep, final_blobs_to_delete)
+  (rep, also_let_go)
 }
 
 ///|
@@ -2237,7 +2208,7 @@ pub async fn Controller::erase_subject(
     options~,
     async fn(tx, _attempt_iso, _attempt_num, records) {
       let events = records.events
-      let (rep, blobs) = self.erase_subject_in_tx(
+      let (rep, also_let_go) = self.erase_subject_in_tx(
         tx,
         sched,
         now_ms,
@@ -2249,13 +2220,24 @@ pub async fn Controller::erase_subject(
         skip_idempotency_key=None,
         run_before_commit=true,
       )
-      (rep, @kept_events.KeptEvents::new(events), blobs)
+      let let_go = [..@storage.external_blobs_let_go(events), ..also_let_go]
+      (rep, @kept_events.KeptEvents::new(events), let_go)
     },
   )
   .then(async fn(done) noraise {
-    let ((report, events, blobs), _, _) = done
-    let failures = self.delete_blobs_of_committed(blobs)
-    failures.append(self.tell_committed("erase_subject", events))
-    { ..report, post_commit_failures: failures, }
+    let ((report, events, let_go), _, _) = done
+    let failures = self.tell_committed(
+      "erase_subject",
+      events,
+      also_let_go=let_go,
+    )
+    let left = self.storage.count_blobs_let_go(
+      @kernel.Cap::mint(),
+      self.driver,
+      let_go,
+    ) catch {
+      _ => let_go.length()
+    }
+    { ..report, external_blobs_left: left, post_commit_failures: failures, }
   })
 }

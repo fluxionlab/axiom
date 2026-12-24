@@ -23,7 +23,7 @@ pub struct ERStorage {
 /// Creates a new `ERStorage` instance compiled from `schema` for `dialect`,
 /// optionally injecting a per-instance `PropertyTypeRegistry` and `ExternalBlobStore`.
 /// When `blob_store` is omitted and `schema` declares `@storageMode(ExternalBlobRef)`,
-/// automatically binds the built-in content-addressed `InMemoryBlobStore`.
+/// automatically binds the built-in `InMemoryBlobStore`.
 pub fn ERStorage::new(
   schema : @core.Schema,
   dialect : @driver.Dialect,
@@ -633,6 +633,7 @@ pub async fn ERStorage::setup(
   }
   setup_real_dictionary_table(driver)
   setup_dispatch_idempotency_table(driver)
+  setup_external_blob_table(driver)
   match self.dialect {
     @driver.Dialect::Postgres => {
       let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
@@ -677,13 +678,15 @@ pub async fn ERStorage::create_in_tx(
   data : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  self.create_in_tx_with_ledger(
-    tx,
-    entity_name,
-    data,
-    events,
-    MembershipLedger::new(),
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.create_in_tx_with_ledger(
+      tx,
+      entity_name,
+      data,
+      events,
+      MembershipLedger::new(),
+    )
+  }) catch {
     err => raise self.sanitize_write_error(entity_name, data, err)
   }
 }
@@ -753,6 +756,7 @@ async fn ERStorage::create_in_tx_with_ledger(
   }
 
   let data = self.offload_external_blob_fields(
+    tx,
     entity_name,
     phys_entity_name,
     mapping.columns,
@@ -1014,13 +1018,15 @@ pub async fn ERStorage::create_batch_in_tx(
   rows : Array[Map[String, @driver.SqlValue]],
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  self.create_batch_in_tx_with_ledger(
-    tx,
-    entity_name,
-    rows,
-    events,
-    MembershipLedger::new(),
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.create_batch_in_tx_with_ledger(
+      tx,
+      entity_name,
+      rows,
+      events,
+      MembershipLedger::new(),
+    )
+  }) catch {
     err => {
       let all_secrets = @secret_values.SecretValues::new()
       for row in rows {
@@ -1134,6 +1140,7 @@ async fn ERStorage::create_batch_in_tx_with_ledger(
     }
 
     let data = self.offload_external_blob_fields(
+      tx,
       entity_name,
       phys_entity_name,
       mapping.columns,
@@ -2737,8 +2744,12 @@ fn ERStorage::resolve_update_execution_plan(
   let touches_inline_fk = self.patch_touches_inline_fk(
     base_entity_name, patch_keys,
   )
+  // The old value of a column kept outside says which content the row lets go of.
+  let external = self.collect_external_blob_thresholds(
+    entity_name, base_entity_name,
+  )
   let touches_live_old = {
-    let mut hit = false
+    let mut hit = patch_keys.iter().any(k => external.contains(k))
     for k in patch_keys {
       if effective_live_old.contains(k) {
         hit = true
@@ -2807,15 +2818,17 @@ pub async fn ERStorage::update_in_tx(
   events : Array[RecordMutationEvent],
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::FullSnapshot,
 ) -> Array[Record] raise StorageError {
-  self.update_in_tx_with_ledger(
-    tx,
-    entity_name,
-    match_exp,
-    patch,
-    events,
-    MembershipLedger::new(),
-    old_record_policy~,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.update_in_tx_with_ledger(
+      tx,
+      entity_name,
+      match_exp,
+      patch,
+      events,
+      MembershipLedger::new(),
+      old_record_policy~,
+    )
+  }) catch {
     err => raise self.sanitize_write_error(entity_name, patch, err)
   }
 }
@@ -2879,6 +2892,7 @@ async fn ERStorage::update_in_tx_with_ledger(
   }
 
   let patch = self.offload_external_blob_fields(
+    tx,
     entity_name,
     base_entity_name,
     mapping.columns,
@@ -3255,13 +3269,15 @@ pub async fn ERStorage::delete_in_tx(
   match_exp : MatchExp,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  self.delete_in_tx_with_ledger(
-    tx,
-    entity_name,
-    match_exp,
-    events,
-    MembershipLedger::new(),
-  )
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.delete_in_tx_with_ledger(
+      tx,
+      entity_name,
+      match_exp,
+      events,
+      MembershipLedger::new(),
+    )
+  })
 }
 
 ///|
@@ -4163,15 +4179,17 @@ pub async fn ERStorage::create_relation_in_tx(
   events : Array[RecordMutationEvent],
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> Record raise StorageError {
-  self.create_relation_in_tx_with_ledger(
-    tx,
-    relation_name,
-    source_id,
-    target_id,
-    events,
-    MembershipLedger::new(),
-    properties~,
-  ) catch {
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.create_relation_in_tx_with_ledger(
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      events,
+      MembershipLedger::new(),
+      properties~,
+    )
+  }) catch {
     err => raise self.sanitize_write_error(relation_name, properties, err)
   }
 }
@@ -4323,6 +4341,7 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
         }
       }
       let properties = self.offload_external_blob_fields(
+        tx,
         relation_name,
         phys_rel_name,
         rel.columns,
@@ -4511,14 +4530,16 @@ pub async fn ERStorage::delete_relation_in_tx(
   target_id : String,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  self.delete_relation_in_tx_with_ledger(
-    tx,
-    relation_name,
-    source_id,
-    target_id,
-    events,
-    MembershipLedger::new(),
-  )
+  self.noting_blobs(tx, events, async fn() raise StorageError {
+    self.delete_relation_in_tx_with_ledger(
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      events,
+      MembershipLedger::new(),
+    )
+  })
 }
 
 ///|

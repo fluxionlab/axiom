@@ -184,6 +184,7 @@ pub using @storage {
   type EntityToTableMap,
   type EquiJoinLookupSpec,
   type ExternalBlobDescriptor,
+  type ExternalBlobFailure,
   type ExternalBlobReadError,
   type FieldRefOp,
   type HavingExp,

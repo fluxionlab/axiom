@@ -873,6 +873,7 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  external_blobs_left : Int32
   post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
@@ -956,6 +957,7 @@ pub(open) trait AsyncTaskLifecycleHook {
   async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[String] raise RuntimeError = _
 }
 
 pub(open) trait Clock {
@@ -1008,6 +1010,7 @@ pub(open) trait RuntimeHook {
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[String] raise RuntimeError = _
 }
 
 pub(open) trait SetupAcceptanceHook {

@@ -910,7 +910,7 @@ async fn verify_controller_blob_offloading(
   assert_true(!ev_small_json.contains(secret_val))
 
   // 2b. Oversized payload (> 64 bytes) offloads in BOTH _InteractionEvent_.payload_json AND CanvasDoc.snapshot,
-  //     and content-addressed InMemoryBlobStore deduplicates identical bytes to 1 blob entry!
+  //     each with a content of its own.
   let big_snap = make_rt_random_key(0xB501U, 180)
   let r_big = ctrl.dispatch(
     "upload_canvas_snapshot",
@@ -922,12 +922,9 @@ async fn verify_controller_blob_offloading(
       ]),
     ),
   )
-  // Both payload_json and CanvasDoc.snapshot stored the same 180-byte content -> deduplicated to 1 URI;
-  // secret_blob was stripped BEFORE blob offload -> NEVER stored in ExternalBlobStore!
-  assert_eq(store.len(), 1)
-  let secret_uri = @storage.external_blob_uri_prefix +
-    @core.sha256_hex(secret_val)
-  assert_eq(store.contains(secret_uri), false)
+  // secret_blob was stripped BEFORE blob offload -> NEVER stored in ExternalBlobStore, or there
+  // would be three.
+  assert_eq(store.len(), 2)
 
   // Verify _InteractionEvent_.payload_json contains ExternalBlobDescriptor JSON for raw_snapshot
   let ev_big = ctrl
@@ -972,7 +969,8 @@ async fn verify_controller_blob_offloading(
     _ => fail("expected snapshot text")
   }
   let col_desc = @storage.ExternalBlobDescriptor::parse(doc_snap_text).unwrap()
-  assert_eq(col_desc, payload_desc)
+  assert_eq(col_desc.sha256, payload_desc.sha256)
+  assert_true(col_desc.uri != payload_desc.uri)
 }
 
 ///|

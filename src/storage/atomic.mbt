@@ -540,6 +540,7 @@ async fn ERStorage::compare_and_set_global_row(
     )
   }
   refuse_half_pairs([expected, next, eff_default])
+  self.refuse_blob_uri_in_global(key, next)
   let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     d,

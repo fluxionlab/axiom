@@ -456,7 +456,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **错误与失败记录里的半个字符写成 `U+FFFD`**：抛出的错误，以及发件箱、定时触发器与迁移记下的失败原因。这些是说明，不是值，所以照样记下。外部过程以 `Failed` 报告的内容也按说明处理。动作与回调自己抛出的错误，框架认得的几种（`RuntimeError`、`StorageError`、`DriverError`）每个文本字段都这样换；迁移的处理器抛出的 `MigrationError` 也是。
 - **外部过程的 `Completed` 回答里有半个字符的，整个拒绝**，不论在值里还是键名里，也不论声明的补丁用不用得到它：`settle_external_process` 报 `QueryFailed(sqlstate="22021")`。由后台进程的处理器交回的，算这次处理失败：`attempts` 加一，记下原因，重试用完后进死信。以前进程在记下失败之前就退出，这一条会一直重领。
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
-- **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。有两种情形：这一项带半个字符；或它声明了 `ExternalBlobRef`、超过阈值，而大对象存储写入失败。读 `payload_json` 的代码要认得这个标记。以前遇到第二种情形，载荷里大文本整段在内，与机密列同名而自己没有声明成机密的项也在内；现在前者换成标记，后者与平时一样去掉。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
+- **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。就是这一项带半个字符的时候。声明了 `ExternalBlobRef`、超过阈值的项，遥测里只有摘要与长度（第 9 节）。读 `payload_json` 的代码要认得这两种标记。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
 
 ### 3.1 动作里的原子写
@@ -662,7 +662,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ### 6.2 提交之后的错误
 
-**已经提交的，就报成已经提交；提交之后的错误另外写出来，后面的步骤照常做。** 提交之后的错误有两种：`after_commit` 报错，一个钩子报错，后面的钩子照样收到通知；擦除之后从外部存储删大对象失败，其余的对象照样去删。
+**已经提交的，就报成已经提交；提交之后的错误另外写出来，后面的步骤照常做。** 提交之后的错误有两种：`after_commit` 报错，一个钩子报错，后面的钩子照样收到通知；擦除之后从外部存储删大对象失败，其余的对象照样去删，没有删掉的由后台接着办（第 9 节）。
 
 | 操作 | 提交之后出错，以前 | 现在 |
 |---|---|---|
@@ -683,13 +683,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。要都办的，各用各的状态属性，或串成先后。
 - 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明；记录认不得的，写出它的键。这个过程的超时计时器也停在那里，`attempts` 不增加，每一轮的 `FailedRetry` 里写出同一个键。把那一行改对，两边都会接着做。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
 
-**没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
+**没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。这只是告诉你此刻还没有删掉：待删的名单在库里，`Controller::maintain_external_blobs` 会办到删掉为止（第 9 节），应用不用自己去删。
 
-**提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`，没有删掉的大对象也没有报出。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
+**提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`；没有删掉的大对象不报出，但仍由后台删掉。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
 
 要改的代码：
 
-- **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，要查 `external_blob_delete`：不查，就不知道内容还在。计时器的目标是派发的，它没有删掉的大对象在 `DrainTriggerOutcome` 的 `post_commit_failures` 里，也要查。
+- **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，擦除的那一刻内容是否已经不在，看 `SubjectErasureReport.external_blobs_left`：是 0 就都删掉了。
 - 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed` 与 `RetentionIncomplete`；逐个字段构造或匹配 `DrainTriggerOutcome`、`SettleOutcome::Applied`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
 - `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
 - 靠 `ManagedWorker` 的 `poll_outbox_once`、`poll_triggers_once`、`tick_once` 抛错得知库出了问题的，也要看报告里的 `outbox_errors` 与 `trigger_errors`。`outbox_errors` 里有没办成的，也有不必再办而没有确认的；要区分的，看 `outbox_unacknowledged`。后一种的文字写明是处理函数已经办完，还是早已了结、这一轮没有调用处理函数。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上它。释放计时器的锁时连接已经断开的，`trigger_errors` 里写明；锁随连接结束，下一轮照常触发，不用处理。**自己实现或包装 `AdvisoryLockHandle` 的，`release` 失败时必须结束那条连接，不能还回池子**：还回去，锁就一直被占着，之后各轮只报 `triggers_skipped_due_to_lock`，计时器不再触发。
@@ -918,8 +918,28 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 | 原来 | 现在 |
 |---|---|
 | `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
-| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
+| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(driver, descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
+| `ExternalBlobStore::put(self, data) -> ExternalBlobDescriptor` | `put(self, uri, data) -> Unit`：地址由框架起，照给的地址存，以后按它读、按它删 |
+
+**长内容先随事务存进库，提交之后才交给外部存储。** 以前在事务里就交出去，回滚之后内容留在存储里，没有人找得到。现在内容与引用它的行一起提交、一起撤回；提交之后立刻上传，传完库里的那一份就清掉。上传不成的留在库里，之后再传，这期间照样读得到。**写入因此不再依赖外部存储**：存储停着，写入照常成功。
+
+**不再有行引用的内容，会从外部存储删掉。** 删行、级联、保留期、换成别的值、擦除、计算重写，都一样。待删的名单与那次写入在同一个事务里落库；删之前先查还有没有别的行引用它，有就不删。以前只有擦除会删，名单只在内存里，存储一时不通就永远留下；内容相同的两行共用一个地址，擦除一个人会删掉另一个人还在用的内容。
+
+要做的：
+
+- **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
+- **做后台那一步的控制器，要挂上应用用到的全部引擎**（发件箱、计时器、外部过程、异步计算）。没有办完的条目里若有引用，内容会留着；没有挂上的引擎，框架问不到它。自己另有队列、把引用存在里面的，实现 `RuntimeHook::external_blobs_in_use`，说出哪些还要用。
+- **自己实现 `ExternalBlobStore` 的，改 `put` 的签名。** `put` 与 `delete` 都可能对同一个地址再来一次：同一个地址再 `put` 时内容相同；`delete` 不在的地址不算错，返回 `false`。它们在事务之外调用。
+- **地址变了**：以前是内容的摘要，现在是随机的，看不出内容，也不再去重。摘要仍在描述符的 `sha256` 里。拿地址比较内容是否相同的，改比 `sha256`。
+- **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；`Lookup` 把这种列抄进普通列的，编译不过，两边都声明才行。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
+- **写入的事务里读不到自己刚写的长内容**：`read_external_blob` 在事务之外读库。在 SQLite 上，事务开着时调用它报 `ConnectionBusy`。
+- **不再声明一列为 `ExternalBlobRef`**，要先用旧的 schema 把这一列里的引用换掉：把 `max_inline_bytes` 调大，重新写入原文。还有引用时，`migrate` 报 `InvalidApprovedDiff`，写明是哪一列。改这个声明算 schema 的改动，要迁移；只改 `max_inline_bytes` 不算。
+- **遥测里不再有引用**：超过阈值的项写成 `{"__axiom_payload_large__":true,"sha256":…,"byte_length":…}`。以前为它存下的内容没有任何行引用，谁也找不到。
+- 逐个字段构造 `SubjectErasureReport`、`ManagedWorkerTickReport` 与 `PropertyManifest` 的，分别加上 `external_blobs_left`、`external_blobs` 与 `external_blob_errors`、`external_blob`。
+- **旧版本存下的内容，框架不会替你删。** 旧地址（`axiom-blob://sha256/…`）没有登记，照样读得到，但删行、擦除都不会带走它，也不能再抄进别的列。能重建的库就重建；不能的，用新版本把原文重新写一遍，再自己清空旧的存储。
+
+【代价：待填】
 
 ## 10. 新增、可以不管的
 

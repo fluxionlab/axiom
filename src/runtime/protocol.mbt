@@ -2417,6 +2417,10 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   computation on the target is computed. Of all hooks of a controller, those given to
 ///   `register_async_hook` included, exactly one does: with none the computation fails with
 ///   `KeeperMissing`, with several with `DuplicateComputation`.
+/// - `external_blobs_in_use`: which of the given URIs of contents kept outside the database something
+///   that the hook has still to do refers to, such as an entry of its queue. They are not deleted
+///   yet, although no row refers to them any more, and it is asked again later. A hook that hands on
+///   to another one hands this on too.
 /// - `on_registered`: tells the hook the schema of the controller it now runs for,
 ///   as part of `Controller::register_hook`. The other methods do not say which
 ///   controller they run for, and not every controller is set up by its process.
@@ -2452,6 +2456,9 @@ pub(open) trait RuntimeHook {
   fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+  async fn external_blobs_in_use(Self, &@driver.TransactionConn, Array[String]) -> Array[
+    String,
+  ] raise RuntimeError = _
 }
 
 ///|
@@ -2498,6 +2505,9 @@ priv struct RegisteredHook {
   keeps_tasks_of : (ComputationTarget) -> Bool
   on_rollback : (Int64) -> Unit
   requires_full_old_record : (String) -> Bool
+  external_blobs_in_use : async (&@driver.TransactionConn, Array[String]) -> Array[
+    String,
+  ] raise RuntimeError
   /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
   /// itself: one of the application that hands on to an engine would say it too.
   of_kernel : Bool
@@ -2527,6 +2537,7 @@ fn RegisteredHook::new(
     keeps_tasks_of: target => hook.keeps_tasks_of(target),
     on_rollback: tx_id => hook.on_rollback(tx_id),
     requires_full_old_record: name => hook.requires_full_old_record(name),
+    external_blobs_in_use: (tx, uris) => hook.external_blobs_in_use(tx, uris),
     of_kernel,
   }
 }
@@ -2577,6 +2588,11 @@ impl RuntimeHook with fn on_registered(_self, _schema) {
 
 ///|
 impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+  []
+}
+
+///|
+impl RuntimeHook with fn external_blobs_in_use(_self, _tx, _uris) {
   []
 }
 

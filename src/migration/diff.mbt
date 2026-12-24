@@ -2689,6 +2689,9 @@ fn diff_property_lists(
           if old_p.sensitivity_json != p.sensitivity_json {
             diffs.push("sensitivity")
           }
+          if old_p.external_blob != p.external_blob {
+            diffs.push("storage mode")
+          }
           changes_out.push(
             MigrationChange::Property(
               id=dc,
