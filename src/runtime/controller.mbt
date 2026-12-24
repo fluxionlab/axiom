@@ -1295,11 +1295,11 @@ pub fn Controller::blob_store(
 /// Reads the payload that `descriptor` (an `@storageMode(ExternalBlobRef)`
 /// reference stored in a record) refers to from the `ExternalBlobStore` held by
 /// this controller's storage engine. Forwards to `ERStorage::read_external_blob`:
-/// read-only, never binds or hands out the store, and does not verify the
-/// descriptor's `sha256` or `byte_length`. Raises
+/// read-only, never binds or hands out the store. Raises
 /// `@storage.ExternalBlobReadError::NotFound` when no store is bound or nothing
-/// is stored at the URI, and `@storage.ExternalBlobReadError::Store` when the
-/// store itself fails.
+/// is stored at the URI, `@storage.ExternalBlobReadError::Store` when the store
+/// itself fails, and `@storage.ExternalBlobReadError::ContentMismatch` when what
+/// it holds has not the digest and the length the descriptor tells.
 pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -3204,8 +3204,9 @@ async fn Controller::payload_item_json(
   if raw.length() <= max_inline_bytes {
     return json
   }
-  let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
-  let desc = store.put(raw) catch { err => raise RuntimeError::Storage(err) }
+  let desc = self.storage.put_external_blob(@kernel.Cap::mint(), raw) catch {
+    err => raise RuntimeError::Storage(err)
+  }
   desc.to_json()
 }
 

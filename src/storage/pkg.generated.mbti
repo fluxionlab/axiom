@@ -95,6 +95,7 @@ pub fn utf8_encode_string(String) -> Bytes
 pub(all) suberror ExternalBlobReadError {
   NotFound(uri~ : String)
   Store(StorageError)
+  ContentMismatch(descriptor~ : ExternalBlobDescriptor, actual_sha256~ : String, actual_byte_length~ : Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -321,6 +322,7 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.Transacti
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+pub async fn ERStorage::put_external_blob(Self, @kernel.Cap, Bytes) -> ExternalBlobDescriptor raise StorageError
 pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
