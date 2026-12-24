@@ -64,6 +64,28 @@ test "json_text writes what has no half as Json::stringify does" {
 }
 
 ///|
+/// Next to a half all is as `Json::stringify` writes it without one, where
+/// something follows an array or an object that is closed, and where one is empty.
+test "json_text writes what is next to a half as Json::stringify does" {
+  let value = fn(text : String) -> Json {
+    {
+      "a": text,
+      "b": [1, [], text, { "x": null, "y": [true, [text], 2] }, {}, "z"],
+      "c": {},
+      "d": { "e": { "f": text }, "g": [] },
+      "h": -1.5,
+    }
+  }
+  let low = text_of([0xDE00])
+  let expected = value("@").stringify()
+  assert_true(
+    @text.json_text(value(low)) == expected.replace_all(old="@", new=low),
+  )
+  let whole = @text.json_without_half_pairs(value(low))
+  assert_eq(whole.stringify(), value("\u{FFFD}").stringify())
+}
+
+///|
 /// `@json.parse` ended the process where the second half stands without the
 /// first outside of a string.
 test "parse_json reads any text, or refuses it as malformed" {
