@@ -754,9 +754,6 @@ async fn SqliteRebuildPlan::run_in_tx(
     err => raise MigrationError::Driver(err)
   }
   let put_back = !rows.is_empty() && rows[0].get_at(0) is Some(Int(0L))
-  if put_back {
-    run("PRAGMA legacy_alter_table = ON")
-  }
   {
     errdefer (if put_back {
       @async.protect_from_cancel(async fn() {
@@ -769,6 +766,9 @@ async fn SqliteRebuildPlan::run_in_tx(
         _ => ()
       }
     })
+    if put_back {
+      run("PRAGMA legacy_alter_table = ON")
+    }
     run("ALTER TABLE " + table + " RENAME TO " + shadow)
     // Tried once more if it fails.
     if put_back {

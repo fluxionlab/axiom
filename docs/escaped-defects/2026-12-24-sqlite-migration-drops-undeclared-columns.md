@@ -31,6 +31,7 @@ fix-commit: c6fa5f8a
   - SQLite，两种换算 × 十种用到换算列的东西，三种改动 × 三种带不走的定义：报 `rebuild-table`，写出每一样的名字，库的定义与数据不变。
   - SQLite：重建之前就有的、指向不存在的行的外键，不妨碍重建。
   - SQLite，600 张随机写成的表：带单个引号、括号与约束字样的注释，四种写名字的方式，列级与表级外键，生成列，三种改动，检查约束新加、换掉、去掉或不变。生成器自己知道哪些用到了换算的列，所以该拒绝的必须拒绝，其余重建之后的定义要与预期逐字相同。
+- `PRAGMA legacy_alter_table` 是应用也在用的那条连接上的设置，不随事务回滚。打开与关上它的两句，任何一句失败，都再关一次；以前这两句自己失败时会留在打开的状态。测试让迁移的每一条语句各失败一次（执行之前与之后），每次都核对这个设置与外键，再把迁移做完。
 - 同一原因的又一处（独立检查在 `564a50ba` 上查出）：重建之后读检查约束的，是另一段更早的手写扫描，只认单引号与双引号，把注释里的一个引号当成文字的开头，于是报约束不见了，而数值已经换算，重跑与放弃都出不来；去掉这样一张表的检查时，则报成功而约束还在。迁移包里所有读 SQL 文字的地方（列类型、检查约束、索引的列与条件、谓词比较、部分索引的改写）现在都用 `src/migration/sql_tokens.mbt` 这一个，旧扫描已删。
 - 类别普查（修复后；B）：SQLite 里依附于一张表的东西，取自 `sqlite_master` 的种类与建表语句的组成。「用到」指写出换算列的名字，或经 `*`、`NATURAL`、不列列名的 `INSERT` 用到。
 
@@ -55,5 +56,6 @@ fix-commit: c6fa5f8a
 - red-first 证明，都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js：
   - 第一版（在提交 `4d6d85e1` 的工作区里跑，以后的测试用到新的接口，在修复前编译不过）：`bash scripts/escape-proof.sh [--target js] src/migration 0e28eaad '*nobody declares*'` 与 `'*undeclared*'`。
   - 现在的做法（在提交 `c6fa5f8a` 的工作区里跑，对第一版所在的 `285d803d`）：`'a table SQLite makes anew*'`、`'what would mean something else*'`、`'a definition that cannot be kept*'`、`'rows that referred to nothing*'`。
+  - 引号、外键、临时对象与改名设置（对 `564a50ba`）：脚本把整个包的测试都换过去，别的测试文件用到新的参数，在修复前编译不过，所以这几条不用脚本：取 `564a50ba` 的整份代码，只换上这一个测试文件，再跑：`'a converted column that refers*'`、`'temporary triggers and views*'`、`'tables written at random*'`、`'whichever statement of a migration fails*'`，native 与 js 都是断言失败；修复后都通过。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。

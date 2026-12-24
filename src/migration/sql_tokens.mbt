@@ -223,3 +223,10 @@ let sql_column_constraint_words : Array[String] = [
   "CONSTRAINT", "DEFAULT", "NULL", "NOT", "PRIMARY", "UNIQUE", "CHECK", "REFERENCES",
   "DEFERRABLE", "COLLATE", "GENERATED", "AS", "AUTO_INCREMENT", "AUTOINCREMENT",
 ]
+
+///|
+/// Whether the statement that makes an index makes a unique one.
+fn sql_index_is_unique(definition : String, dialect : @driver.Dialect) -> Bool {
+  sql_tokens(definition.to_array(), dialect~) is Some([_, second, ..]) &&
+  second.is_keyword(["UNIQUE"])
+}

@@ -63,7 +63,7 @@ async fn changed_since_made(
           false
         }
         made == name &&
-        (sql_find_keyword(tokens, ["UNIQUE"]) is Some(_)) == index.is_unique &&
+        sql_index_is_unique(sql, Postgres) == index.is_unique &&
         parse_index_method(sql, Postgres) ==
         parse_index_method(index.definition, Postgres) &&
         ({

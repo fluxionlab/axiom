@@ -658,6 +658,72 @@ async test "temporary triggers and views stop SQLite from making a table anew, a
 }
 
 ///|
+async test "whichever statement of a migration fails, SQLite renames as it did before, and the migration can be done" {
+  let decimal = (name : String) => {
+    @core.Property::decimal(name, precision=12, scale=2, nullable=true)
+  }
+  let wrong : Array[String] = []
+  let failed : Array[String] = []
+  // Before the statement is run, and after.
+  for after in [false, true] {
+    for call in 1..<1000 {
+      let driver = upk_made_over(upk_plain, ["PRAGMA legacy_alter_table = OFF"])
+      let faulty = FaultInjectingDriver::wrap(driver, fail_after_execute=after)
+      let ctrl = upk_controller(faulty, decimal)
+      let engine = MigrationEngine::new()
+      let diff = engine.generate_migration_diff(ctrl)
+      let options = MigrationOptions::new(
+        approved_diff=Some(
+          approve_migration_diff(diff, exec_test_build_decisions(diff)),
+        ),
+      )
+      faulty.arm(call)
+      let _ = Some(engine.migrate(ctrl, options~)) catch { _ => None }
+      let sql = faulty.triggered_sql()
+      faulty.disarm()
+      if sql is Some(sql) {
+        failed.push(sql)
+        let left = (
+          upk_first(driver, "PRAGMA legacy_alter_table"),
+          upk_first(driver, "PRAGMA foreign_keys"),
+        )
+        if left != ("0", "1") {
+          wrong.push("\{sql}: left \{@debug.to_string(left)}")
+        }
+        // Once the new version is recorded there is nothing left to rebuild.
+        if load_unfinished_migration_run(driver) is Some(_) &&
+          load_migration_manifest(driver) is Some(manifest) &&
+          manifest.model_hash == diff.from_model_hash {
+          let _ = engine.migrate(ctrl, options~) catch {
+            err => {
+              wrong.push("\{sql}: again \{@debug.to_string(err)}")
+              continue
+            }
+          }
+          let n = upk_first(driver, "SELECT \"n\" FROM \"Item\"")
+          if n != "700" {
+            wrong.push("\{sql}: n is \{n}")
+          }
+        }
+      }
+      driver.close()
+      if sql is None {
+        break
+      }
+    }
+  }
+  assert_eq(wrong, [])
+  // It makes two tables anew, "Item" and that of the relation.
+  assert_eq(
+    failed
+    .iter()
+    .filter(sql => sql == "PRAGMA legacy_alter_table = OFF")
+    .count(),
+    4,
+  )
+}
+
+///|
 /// A column or a constraint of a table made at random.
 priv struct UpkPart {
   /// Between the comma and the part.

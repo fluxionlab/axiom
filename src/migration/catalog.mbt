@@ -348,9 +348,7 @@ async fn introspect_catalog_with_query(
               name,
               table_name,
               definition,
-              is_unique: ascii_to_upper(definition.trim().to_owned()).has_prefix(
-                "CREATE UNIQUE INDEX",
-              ),
+              is_unique: sql_index_is_unique(definition, dialect),
             })
           }
           continue
@@ -483,9 +481,7 @@ async fn introspect_catalog_with_query(
           Some(@driver.SqlValue::Text(s)) => s
           _ => continue
         }
-        let is_unique = ascii_to_upper(def.trim().to_owned()).has_prefix(
-          "CREATE UNIQUE INDEX",
-        )
+        let is_unique = sql_index_is_unique(def, dialect)
         match tables.get(tname) {
           Some(tbl) =>
             tbl.indexes.set(iname, {
