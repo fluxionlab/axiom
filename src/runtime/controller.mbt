@@ -3664,16 +3664,11 @@ async fn[T] Controller::with_attempt_events(
 
 ///|
 /// Whether `err`, with which it ended to look whether a dispatch is admitted, says that it is not. A
-/// condition handler may say so with any error. What the database could not do, or wants done once
-/// more, says nothing of it.
+/// condition handler says so with either of these. Any other is a failure to find out: it is told as
+/// it is, so that the attempt is made again where it can be, and after a failed statement PostgreSQL
+/// answers nothing more in the transaction.
 fn refuses_admission(err : RuntimeError) -> Bool {
-  match err {
-    Driver(_)
-    | Storage(Driver(_))
-    | RetryableWriteConflict(..)
-    | RequireSerializableRetry(..) => false
-    _ => true
-  }
+  err is (AdmissionDenied(..) | ActionRejected(..))
 }
 
 ///|

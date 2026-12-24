@@ -588,9 +588,9 @@ async test "idempotency key: no two kinds of dispatch have a key in common" {
 }
 
 ///|
-/// `close` closes an order. Its conditions refuse one that is not open, in the words `how` asks
-/// for, by a condition handler or by a policy. `busy` is not refused: the database asks for another
-/// attempt the second time it is looked at. The action rejects `never`.
+/// `close` closes an order. Its conditions refuse one that is not open, by a condition handler or by
+/// a policy, or fail to find out, with the error the order is named after. `busy` is not refused: the
+/// database asks for another attempt the second time it is looked at. The action rejects `never`.
 async fn ikw_refusing(
   db : &@driver.DatabaseDriver,
 ) -> @runtime.Controller raise Error {
@@ -666,6 +666,10 @@ async fn ikw_refusing(
         )
       Text("invalid") =>
         raise @runtime.RuntimeError::Storage(InvalidQuery("closed"))
+      Text("driver") =>
+        raise @runtime.RuntimeError::Driver(
+          QueryFailed(sqlstate=None, message="closed"),
+        )
       Text("failed") => fail("closed")
       _ => false
     }
@@ -700,73 +704,100 @@ async fn ikw_refusing(
 }
 
 ///|
-/// A caller that is told no does not send again, whatever word it was told it by; but the dispatch
-/// was made. Whoever has not made it is told no more than before.
-async test "idempotency key: a dispatch that is done is told so, in whatever words it is refused" {
-  let refusals = [
-    ("false", "AdmissionDenied"),
-    ("denied", "AdmissionDenied"),
-    ("rejected", "ActionRejected"),
-    ("rejected for now", "ActionRejected"),
-    ("conflict", "ConcurrencyConflict"),
-    ("invalid", "InvalidQuery"),
-    ("failed", "AdmissionDenied"),
-  ]
-  css_on_both("ikw_words", async fn(db) {
-    let ctrl = ikw_refusing(db)
-    let writer = ctrl.test_writer(@test_support.TestCap::mint())
-    let said = async fn(
-      name : String,
-      who : String?,
-      order : String,
-    ) -> String {
-      try {
-        let res = ctrl.dispatch(
-          name,
-          @runtime.InteractionContext::new(
-            user_id=who,
-            payload=Map([("key", css_text(order)), ("order", css_text(order))]),
-          ),
-        )
-        if res.outcome is Some(Replayed) {
-          "replayed"
-        } else {
-          "applied"
-        }
-      } catch {
-        @runtime.RuntimeError::Idempotency(code~, ..) =>
-          Debug::to_repr(code).to_string()
-        err => @debug.to_string(err)
-      }
+/// Has `ann` and then somebody without a name close `order`, and each of them ask for it once more.
+/// Gives what the second time tells them, and what it tells `bob`, who has not closed it.
+async fn ikw_closed_twice(
+  ctrl : @runtime.Controller,
+  name : String,
+  order : String,
+) -> Array[String] {
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let send = async fn(who : String?) -> String {
+    let ctx = @runtime.InteractionContext::new(
+      user_id=who,
+      payload=Map([("key", css_text(order)), ("order", css_text(order))]),
+    )
+    try {
+      let res = ctrl.dispatch(name, ctx)
+      Debug::to_repr(res.outcome).to_string()
+    } catch {
+      Idempotency(code~, ..) => Debug::to_repr(code).to_string()
+      AdmissionDenied(..) => "AdmissionDenied"
+      ActionRejected(code~, ..) => "ActionRejected \{code}"
+      ConcurrencyConflict(..) => "ConcurrencyConflict"
+      Storage(InvalidQuery(_)) => "Storage"
+      Driver(QueryFailed(..)) => "Driver"
+      err => @debug.to_string(err)
     }
-    for name in ["close", "close_by_policy"] {
-      for refusal in refusals {
-        let (order, word) = refusal
-        let what = (name, order)
-        let _ = writer.delete_fact("Order", Eq("id", css_text(order)))
-        let _ = writer.create_fact(
-          "Order",
-          Map([("id", css_text(order)), ("status", css_text("open"))]),
-        )
-        assert_eq((what, said(name, Some("ann"), order)), (what, "applied"))
-        assert_eq((what, said(name, Some("ann"), order)), (what, "AlreadyDone"))
-        for who in [Some("bob"), None] {
-          let told = said(name, who, order)
-          if !told.contains(word) {
-            fail("\{name}, \{order}: \{told}")
-          }
-        }
-      }
-    }
+  }
+  let told : Array[String] = []
+  for who in [Some("ann"), None] {
+    let _ = writer.delete_fact("Order", Eq("id", css_text(order)))
     let _ = writer.create_fact(
       "Order",
-      Map([("id", css_text("never")), ("status", css_text("open"))]),
+      Map([("id", css_text(order)), ("status", css_text("open"))]),
     )
-    for _ in 0..<2 {
-      assert_true(said("close", Some("ann"), "never").contains("NEVER"))
+    let first = send(who)
+    if order != "never" {
+      assert_eq((order, first), (order, "Some(Applied)"))
     }
-    // It is admitted, the database only asks for another attempt.
-    assert_eq(said("close", Some("ann"), "busy"), "applied")
-    assert_eq(said("close", Some("ann"), "busy"), "replayed")
+    told.push(send(who))
+  }
+  told.push(send(Some("bob")))
+  told
+}
+
+///|
+/// A caller that is told no does not send again, whatever word it was told it by; but the dispatch
+/// was made. Whoever has not made it, or may be anybody, is told no more than before.
+async test "idempotency key: a dispatch that is done is told so, in whatever words it is refused" {
+  css_on_both("ikw_words", async fn(db) {
+    let ctrl = ikw_refusing(db)
+    for name in ["close", "close_by_policy"] {
+      for
+        refusal in [
+          ("false", "AdmissionDenied"),
+          ("denied", "AdmissionDenied"),
+          ("rejected", "ActionRejected CLOSED"),
+          ("rejected for now", "ActionRejected CLOSED"),
+          ("failed", "AdmissionDenied"),
+        ] {
+        let (order, word) = refusal
+        assert_eq(
+          (name, order, ikw_closed_twice(ctrl, name, order)),
+          (name, order, ["AlreadyDone", word, word]),
+        )
+      }
+    }
+    // The action itself rejects it: it was never done.
+    let word = "ActionRejected NEVER"
+    assert_eq(ikw_closed_twice(ctrl, "close", "never"), [word, word, word])
+  })
+}
+
+///|
+/// It is not known then whether the dispatch would be admitted. The caller, or the kernel, is to try
+/// again.
+async test "idempotency key: a failure to find out whether a dispatch is admitted is told as it is" {
+  css_on_both("ikw_failures", async fn(db) {
+    let ctrl = ikw_refusing(db)
+    for name in ["close", "close_by_policy"] {
+      for
+        failure in [
+          ("driver", "Driver"),
+          ("invalid", "Storage"),
+          ("conflict", "ConcurrencyConflict"),
+        ] {
+        let (order, word) = failure
+        assert_eq(
+          (name, order, ikw_closed_twice(ctrl, name, order)),
+          (name, order, [word, word, word]),
+        )
+      }
+    }
+    // The kernel tries again by itself, and it is admitted.
+    assert_eq(ikw_closed_twice(ctrl, "close", "busy"), [
+      "Some(Replayed)", "Some(Replayed)", "Some(Applied)",
+    ])
   })
 }
