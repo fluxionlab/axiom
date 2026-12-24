@@ -1,0 +1,185 @@
+# outsiders.sh 3292a25a; one line per attack or control. OK: as expected
+## 34-native
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+## 41-native
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 4/4 as expected
+## 42-native
+## package x: exit 0
+   setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+   Acct rows after setup: 0
+   setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+   Acct rows after setup: 0
+   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+   Acct rows: 0, Shadow rows: 0
+   Acct rows: 0, Shadow rows: 1
+   Total tests: 4, passed: 4, failed: 0.
+## package y: exit 0
+   Acct -> rejected: Unsupported(asynchronous computation 'mine' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Shadow -> resolved 1
+   Total tests: 2, passed: 2, failed: 0.
+## 43-native
+A7 (declared on note only) Acct rows before: 1
+A7 (declared on note only) second setup raised: ComputationFailed(
+A7 (declared on note only) Acct rows after: 1
+C7 (declares _isDeleted_) Acct rows before: 1
+C7 (declares _isDeleted_) second setup ok
+C7 (declares _isDeleted_) Acct rows after: 0
+Total tests: 1, passed: 1, failed: 0.
+## 50-native
+=== E1 handle returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E1c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E2 async compute returns SyncMutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E2c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E3 async_return returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E3c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E4 batch method returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E4c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E5 state callback returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E5c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E6 take the record without the capability (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E7 mint the capability to take the record (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== E8 push into the record through the field (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1 write only through dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2 read through the handle in a hook (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== R rows written by an outside handle, run; exit 0
+    Total tests: 1, passed: 1, failed: 0.
+compile cases 15 failures 0
+## 51-native
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
+Total tests: 1, passed: 1, failed: 0.
+## map-native
+=== map 1, by the context of a computation: moon check exit=1
+=== map 2, by the storage a hook is given: moon check exit=1
+=== map 3, by the accessor of the storage: moon check exit=1
+=== map 4, by a pattern on the storage: moon check exit=1
+=== map 5, by the hook of a cleanup: moon check exit=1
+=== map 6, with a capability of its own: moon check exit=255
+=== graph 1, by the scheduler: moon check exit=1
+=== hook 1, registered as one of the kernel: moon check exit=1
+=== hook 2, the same with a capability of its own: moon check exit=255
+=== instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0
+## ts-native
+=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
+=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
+=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+# summary: 4/4 as expected
+## 34-js
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+## 41-js
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 4/4 as expected
+## 42-js
+## package x: exit 0
+   setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+   Acct rows after setup: 0
+   setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+   Acct rows after setup: 0
+   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+   Acct rows: 0, Shadow rows: 0
+   Acct rows: 0, Shadow rows: 1
+   Total tests: 4, passed: 4, failed: 0.
+## package y: exit 0
+   Acct -> rejected: Unsupported(asynchronous computation 'mine' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Shadow -> resolved 1
+   Total tests: 2, passed: 2, failed: 0.
+## 43-js
+A7 (declared on note only) Acct rows before: 1
+A7 (declared on note only) second setup raised: ComputationFailed(
+A7 (declared on note only) Acct rows after: 1
+C7 (declares _isDeleted_) Acct rows before: 1
+C7 (declares _isDeleted_) second setup ok
+C7 (declares _isDeleted_) Acct rows after: 0
+Total tests: 1, passed: 1, failed: 0.
+## 50-js
+=== E1 handle returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E1c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E2 async compute returns SyncMutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E2c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E3 async_return returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E3c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E4 batch method returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E4c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E5 state callback returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E5c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E6 take the record without the capability (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== E7 mint the capability to take the record (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== E8 push into the record through the field (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1 write only through dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2 read through the handle in a hook (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== R rows written by an outside handle, run; exit 0
+    Total tests: 1, passed: 1, failed: 0.
+compile cases 15 failures 0
+## 51-js
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
+Total tests: 1, passed: 1, failed: 0.
+## map-js
+=== map 1, by the context of a computation: moon check exit=1
+=== map 2, by the storage a hook is given: moon check exit=1
+=== map 3, by the accessor of the storage: moon check exit=1
+=== map 4, by a pattern on the storage: moon check exit=1
+=== map 5, by the hook of a cleanup: moon check exit=1
+=== map 6, with a capability of its own: moon check exit=255
+=== graph 1, by the scheduler: moon check exit=1
+=== hook 1, registered as one of the kernel: moon check exit=1
+=== hook 2, the same with a capability of its own: moon check exit=255
+=== instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0
+## ts-js
+=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
+=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
+=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+# summary: 4/4 as expected
