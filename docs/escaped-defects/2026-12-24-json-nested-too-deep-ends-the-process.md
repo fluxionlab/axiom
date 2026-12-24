@@ -82,7 +82,7 @@ fix-commit: b68cc060
 
 反过来，只有这里核对的：处理器交回的、任务的参数与结果、计时器的载荷、命令的 `input`、重跑的上下文、要存的清单。半个代理项在这些地方由驱动拒绝或替换，太深的到不了驱动就会退出。
 
-**测试**：`src/json_too_deep_test.mbt`：上表的每个入口，257、600 与 100000 层被拒绝、什么都没有写，256 层收下并原样读回；没有声明的载荷与事件源，521 与 100000 层被拒绝，520 层收下，再来一次认得出；后台进程的处理器一直这样回答，直到死信；`src/internal/text/text_test.mbt` 的四条；`src/migration/half_a_surrogate_pair_wbtest.mbt` 重建的状态。上一条修复里「嵌套多深都行」的三条，按新的上限改了。
+**测试**：`src/json_too_deep_test.mbt`：上表的每个入口，257、600 与 100000 层被拒绝、什么都没有写，256 层收下并原样读回；没有声明的载荷与事件源，521 与 100000 层被拒绝，520 层收下，再来一次认得出；后台进程的处理器一直这样回答，直到死信（2026-12-25 起，说出原因的文字在每一轮的报告 `outbox_errors` 里，条目的 `last_error` 只存是哪一种错误，见 `2026-12-24-a-stored-failure-keeps-the-text-of-the-error.md`）；`src/internal/text/text_test.mbt` 的四条；`src/migration/half_a_surrogate_pair_wbtest.mbt` 重建的状态。上一条修复里「嵌套多深都行」的三条，按新的上限改了。
 
 **red-first 证明**
 

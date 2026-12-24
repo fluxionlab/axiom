@@ -148,7 +148,7 @@ fn srp_payloads() -> Array[(String, String, String)] {
 priv struct SrpApp {
   ctrl : @runtime.Controller
   sink : @runtime.InMemoryTelemetrySink
-  /// Which of `action`, `audit` and `handler` fails, with the text of the payload the action has.
+  /// Which of `action`, `audit` and `handler` fails, and what it says.
   mut failing : String
   mut said : String
   /// The payloads that were handed on, by who was given it.
@@ -183,10 +183,7 @@ async fn SrpApp::new(db : &@driver.DatabaseDriver) -> SrpApp {
     }
   }
   for name in ["Send", "Tell"] {
-    ctrl.register_action(name, (_writer, ctx) => {
-      app.said = srp_text(ctx)
-      fail_in("action")
-    })
+    ctrl.register_action(name, (_writer, _ctx) => fail_in("action"))
     ctrl.register_post_commit(name, ctx => {
       app.handed.push(
         ("handler after the commit", srp_text(ctx.interaction_ctx)),
@@ -310,11 +307,14 @@ async test "an error is without the secrets in a record of the payload" {
       for way in app.ways("Send") {
         let (name, dispatch) = way
         // An event source has no action of its own, and none of the callbacks of the audit.
-        if name == "event source" {
-          continue
+        let places = if name == "event source" {
+          ["handler"]
+        } else {
+          ["action", "audit", "handler"]
         }
-        for place in ["action", "audit", "handler"] {
+        for place in places {
           app.failing = place
+          app.said = srp_text(ctx)
           let told = try dispatch(ctx) catch {
             err => (true, srp_told(@debug.to_string(err)))
           } noraise {
