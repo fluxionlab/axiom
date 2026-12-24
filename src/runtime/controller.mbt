@@ -1773,13 +1773,14 @@ async fn[T] Controller::with_hooked_transaction(
   self : Controller,
   f : async (&@driver.TransactionConn) -> T,
   isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+  driver~ : &@driver.DatabaseDriver = self.driver,
 ) -> T {
   let mut tx_id_opt : Int64? = None
   errdefer (match tx_id_opt {
     Some(tid) => self.notify_rollback(tid)
     None => ()
   })
-  @driver.with_transaction(@kernel.Cap::mint(), self.driver, isolation~, async fn(
+  @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
     tx,
   ) {
     tx_id_opt = Some(tx.tx_id())
@@ -2314,74 +2315,110 @@ pub async fn Controller::setup_with_mode(
   mode : SetupMode,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
+  self.setup_on(
+    @kernel.Cap::mint(),
+    self.driver,
+    mode,
+    ignore_unsupported_index_methods~,
+  )
+}
+
+///|
+/// `setup_with_mode` by statements on `driver`, which is that of this controller or its connection
+/// held by the caller.
+pub async fn Controller::setup_on(
+  self : Controller,
+  cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  mode : SetupMode,
+  ignore_unsupported_index_methods~ : Bool = false,
+) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
-  let mut skip_init = false
-  if self.setup_hooks.length() == 0 {
+  if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
-      skip_init = true
+      let _ = self.ensure_scheduler()
+    } else {
+      self.install_on(driver, ignore_unsupported_index_methods~)
     }
-  } else {
-    for shook in self.setup_hooks {
-      match shook.before_setup(self.schema, self.storage, self.driver, mode) {
-        SetupAction::Handled => return
-        SetupAction::SkipInit => skip_init = true
-        SetupAction::Proceed => ()
+    return
+  }
+  // Asked before the connection is taken: a database that is only attached to is not written, and
+  // to take the connection is to begin a transaction that could write.
+  match
+    ask_setup_hooks(self.setup_hooks, hook => {
+      hook.before_setup(self.schema, self.storage, driver, mode)
+    }) {
+    Handled => return
+    SkipInit => {
+      let _ = self.ensure_scheduler()
+      for hook in self.setup_hooks {
+        hook.after_setup(self.schema, self.storage, driver, mode)
       }
+      return
     }
+    Proceed => ()
   }
-  if skip_init {
-    let _ = self.ensure_scheduler()
-  } else {
-    self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
-      err => raise RuntimeError::Storage(err)
+  @driver.with_connection_held(cap, driver, async fn(held) {
+    let action = if held.dialect() is Sqlite {
+      ask_setup_hooks(self.setup_hooks, hook => {
+        hook.before_install(self.schema, self.storage, held, mode)
+      })
+    } else {
+      Proceed
     }
-    for hook in self.hooks {
-      hook.on_setup(self.storage, self.driver)
+    match action {
+      Handled => return
+      SkipInit => {
+        let _ = self.ensure_scheduler()
+      }
+      Proceed => self.install_on(held, ignore_unsupported_index_methods~)
     }
-    for ahook in self.async_hooks {
-      ahook.on_setup(self.storage, self.driver)
+    for hook in self.setup_hooks {
+      hook.after_setup(self.schema, self.storage, held, mode)
     }
-    let sched = self.ensure_scheduler()
-    let now_ms = self.clock.now_ms()
-    self.with_hooked_transaction(async fn(tx) {
-      sched.initialize_all_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        self.hooks,
-        self.async_hooks,
-      )
-    }) catch {
-      err => raise lift_runtime_error("setup", err)
-    }
-  }
-  for shook in self.setup_hooks {
-    shook.after_setup(self.schema, self.storage, self.driver, mode)
+  }) catch {
+    RuntimeError::_ as err => raise err
+    err => raise lift_runtime_error("setup", err)
   }
 }
 
 ///|
-/// Initializes physical storage tables, creates the transactional `_RealDictionary_`
-/// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
-/// `ComputationSourceMap`, and computes initial values for all registered computations.
-pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
-  self.refuse_within("set up the database")
-  if self.setup_hooks.length() > 0 {
-    self.setup_with_mode(SetupMode::Default)
-    return
+/// What the hooks make of a setup: the first that handles it ends the asking, and one that skips
+/// the initialization is enough to skip it.
+async fn ask_setup_hooks(
+  hooks : Array[&SetupAcceptanceHook],
+  ask : async (&SetupAcceptanceHook) -> SetupAction raise RuntimeError,
+) -> SetupAction raise RuntimeError {
+  let mut action = SetupAction::Proceed
+  for hook in hooks {
+    match ask(hook) {
+      Handled => return Handled
+      SkipInit => action = SkipInit
+      Proceed => ()
+    }
   }
-  self.storage.setup(self.driver) catch {
+  action
+}
+
+///|
+/// Makes the tables and computes the initial values.
+async fn Controller::install_on(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+  ignore_unsupported_index_methods~ : Bool,
+) -> Unit raise RuntimeError {
+  self.storage.setup(driver, ignore_unsupported_index_methods~) catch {
     err => raise RuntimeError::Storage(err)
   }
   for hook in self.hooks {
-    hook.on_setup(self.storage, self.driver)
+    hook.on_setup(self.storage, driver)
   }
   for ahook in self.async_hooks {
-    ahook.on_setup(self.storage, self.driver)
+    ahook.on_setup(self.storage, driver)
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  self.with_hooked_transaction(async fn(tx) {
+  self.with_hooked_transaction(driver~, async fn(tx) {
     sched.initialize_all_with_async_hooks(
       self.storage,
       tx,
@@ -2392,6 +2429,14 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   }) catch {
     err => raise lift_runtime_error("setup", err)
   }
+}
+
+///|
+/// Initializes physical storage tables, creates the transactional `_RealDictionary_`
+/// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
+/// `ComputationSourceMap`, and computes initial values for all registered computations.
+pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+  self.setup_with_mode(SetupMode::Default)
 }
 
 ///|

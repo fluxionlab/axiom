@@ -127,14 +127,17 @@ pub async fn load_migration_lock_lease(
 }
 
 ///|
-/// Best-effort lookup of the current `owner_id` stored in `_MigrationLock_` for `lock_key`.
+/// Who has the lease, and the same with the time it expires for a message. Best effort: it goes
+/// with an error that is raised anyway.
 async fn query_sqlite_lock_holder(
   driver : &@driver.DatabaseDriver,
   lock_key : Int64,
-) -> String? noraise {
+) -> (String?, String) noraise {
   let d = @driver.Dialect::Sqlite
   let sql = "SELECT " +
     d.quote_identifier("owner_id") +
+    ", " +
+    d.quote_identifier("expires_at") +
     " FROM " +
     d.quote_identifier(migration_lock_table_name) +
     " WHERE " +
@@ -142,15 +145,16 @@ async fn query_sqlite_lock_holder(
     " = " +
     d.placeholder(1)
   let rows = driver.query(sql, [@driver.SqlValue::Int(lock_key)]) catch {
-    _ => return None
+    _ => return (None, "")
   }
-  if rows.length() == 0 {
-    None
-  } else {
-    match rows[0].get("owner_id") {
-      Some(@driver.SqlValue::Text(s)) => Some(s)
-      _ => None
-    }
+  match rows {
+    [row, ..] =>
+      match (row.get("owner_id"), row.get("expires_at")) {
+        (Some(Text(owner)), Some(Int(expires_at))) =>
+          (Some(owner), " (holder='\{owner}', lease expires at \{expires_at})")
+        _ => (None, "")
+      }
+    [] => (None, "")
   }
 }
 
@@ -247,11 +251,9 @@ async fn acquire_migration_lock(
       let advisory_handle = match handle_opt {
         Some(h) => h
         None => {
-          let holder_id = query_sqlite_lock_holder(driver, lock_key)
-          let holder_suffix = match holder_id {
-            Some(h) => " (holder='" + h + "')"
-            None => ""
-          }
+          let (holder_id, holder_suffix) = query_sqlite_lock_holder(
+            driver, lock_key,
+          )
           raise MigrationError::MigrationLockBusy(
             lock_key~,
             holder_id~,
@@ -340,11 +342,9 @@ async fn acquire_migration_lock(
         err => raise MigrationError::Driver(err)
       }
       if res.rows_affected == 0L {
-        let holder_id = query_sqlite_lock_holder(driver, lock_key)
-        let holder_suffix = match holder_id {
-          Some(h) => " (holder='" + h + "')"
-          None => ""
-        }
+        let (holder_id, holder_suffix) = query_sqlite_lock_holder(
+          driver, lock_key,
+        )
         raise MigrationError::MigrationLockBusy(
           lock_key~,
           holder_id~,
@@ -421,7 +421,7 @@ async fn MigrationLockGuard::heartbeat(
         err => raise MigrationError::Driver(err)
       }
       if res.rows_affected == 0L {
-        let holder_id = query_sqlite_lock_holder(driver, self.lock_key)
+        let (holder_id, _) = query_sqlite_lock_holder(driver, self.lock_key)
         raise MigrationError::MigrationLockBusy(
           lock_key=self.lock_key,
           holder_id~,
@@ -435,9 +435,11 @@ async fn MigrationLockGuard::heartbeat(
 }
 
 ///|
-/// Idempotently releases the held migration lock. On SQLite, deletes the `_MigrationLock_`
-/// row fenced by `(lock_key, owner_id)` BEFORE releasing the Layer 1 driver lock so a stale
-/// holder can never delete a lease taken over by another owner and no in-process race opens.
+/// Idempotently releases the held migration lock, also when the task is being cancelled. On
+/// SQLite, deletes the `_MigrationLock_` row fenced by `(lock_key, owner_id)` BEFORE releasing the
+/// Layer 1 driver lock so a stale holder can never delete a lease taken over by another owner and
+/// no in-process race opens. When the row cannot be deleted, Layer 1 is released all the same; the
+/// lease then keeps the next migration out until it expires, and `MigrationLockBusy` says when.
 async fn MigrationLockGuard::release(
   self : MigrationLockGuard,
   driver : &@driver.DatabaseDriver,
@@ -446,43 +448,41 @@ async fn MigrationLockGuard::release(
     return
   }
   self.released = true
-  match self.dialect {
-    @driver.Dialect::Postgres =>
-      self.advisory_handle.release() catch {
-        _ => ()
-      }
-    @driver.Dialect::Sqlite => {
-      let d = @driver.Dialect::Sqlite
-      let sql = "DELETE FROM " +
-        d.quote_identifier(migration_lock_table_name) +
-        " WHERE " +
-        d.quote_identifier("lock_key") +
-        " = " +
-        d.placeholder(1) +
-        " AND " +
-        d.quote_identifier("owner_id") +
-        " = " +
-        d.placeholder(2)
-      // A lease that is left keeps the next migration out until it expires, so as long as that is
-      // how long to go on when the connection is busy.
-      let give_up = @driver.current_time_ms() + self.lease_ttl_ms
-      for ;; {
-        let _ = driver.execute(sql, [
-          @driver.SqlValue::Int(self.lock_key),
-          @driver.SqlValue::Text(self.owner_id),
-        ]) catch {
-          @driver.DriverError::ConnectionBusy(_) if @driver.current_time_ms() <
-            give_up => {
-            @async.pause()
-            continue
-          }
-          _ => break
-        }
-        break
-      }
-      self.advisory_handle.release() catch {
-        _ => ()
-      }
+  @async.protect_from_cancel(async fn() {
+    if self.dialect == @driver.Dialect::Sqlite {
+      self.delete_lease(driver)
     }
+    self.advisory_handle.release()
+  }) catch {
+    _ => ()
+  }
+}
+
+///|
+/// Waits for a busy connection twice, and no longer however long the lease is.
+async fn MigrationLockGuard::delete_lease(
+  self : MigrationLockGuard,
+  driver : &@driver.DatabaseDriver,
+) -> Unit noraise {
+  let d = self.dialect
+  let sql = "DELETE FROM " +
+    d.quote_identifier(migration_lock_table_name) +
+    " WHERE " +
+    d.quote_identifier("lock_key") +
+    " = " +
+    d.placeholder(1) +
+    " AND " +
+    d.quote_identifier("owner_id") +
+    " = " +
+    d.placeholder(2)
+  for _ in 0..<2 {
+    let _ = driver.execute(sql, [
+      @driver.SqlValue::Int(self.lock_key),
+      @driver.SqlValue::Text(self.owner_id),
+    ]) catch {
+      @driver.DriverError::ConnectionBusy(_) => continue
+      _ => return
+    }
+    return
   }
 }

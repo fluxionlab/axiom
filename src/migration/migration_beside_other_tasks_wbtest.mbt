@@ -510,32 +510,266 @@ async fn mbo_install(
 }
 
 ///|
-async test "of two models installed at the same time one is told that the other is there" {
+/// Two models with a table of the same name: the second has a check on it, the first has more
+/// tables, so that its statements go on for longer.
+fn mbo_other_schema(second : Bool) -> @core.Schema raise {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "mbo",
+      entities=[
+        @core.Entity::new(
+          "Memo",
+          properties=[@core.Property::string("name"), @core.Property::int("n")],
+          check_constraints=if second {
+            [
+              @core.CheckConstraint::new(
+                "n_small",
+                Compare(
+                  op=Lte,
+                  lhs=@core.ScalarExpr::col("n"),
+                  rhs=@core.ScalarExpr::int(100),
+                ),
+              ),
+            ]
+          } else {
+            []
+          },
+        ),
+        ..Array::makei(if second { 0 } else { 4 }, i => {
+          @core.Entity::new("E\{i}", properties=[@core.Property::string("x")])
+        }),
+      ],
+    ),
+  ])
+}
+
+///|
+/// All that the database has been given to make: tables, constraints and indexes.
+async fn mbo_made(db : &@driver.DatabaseDriver) -> Array[String] {
+  db
+  .query("SELECT name, sql FROM sqlite_master ORDER BY name", [])
+  .map(row => @debug.to_string((row.get_at(0), row.get_at(1))))
+}
+
+///|
+async test "of two models installed at the same time one is there whole and the other not at all" {
+  let pairs : Array[(String, (Bool) -> @core.Schema raise)] = [
+    ("a column", after => mbo_schema("decimal", after)),
+    ("a check", mbo_other_schema),
+  ]
+  for pair in pairs {
+    for by_controller in [false, true] {
+      // Which of them begins, and whether they find the connection taken.
+      for order in [[false, true], [true, false]] {
+        for beside in [false, true] {
+          let what = "\{pair.0}, \{by_controller}, \{order[0]}, \{beside}"
+          let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          let installed : Array[Bool] = []
+          let refused : Array[String] = []
+          @async.with_task_group(group => {
+            let first = if beside {
+              Some(db.begin_transaction(ReadCommitted))
+            } else {
+              None
+            }
+            for after in order {
+              group.spawn_bg(() => {
+                let ctrl = make_controller_with_builtins(db, (pair.1)(after))
+                try {
+                  mbo_install(ctrl, by_controller)
+                  installed.push(after)
+                } catch {
+                  MigrationError::ManifestMismatch(database_model_hash~, ..) =>
+                    refused.push(database_model_hash)
+                  err => refused.push("other: " + @debug.to_string(err))
+                }
+              })
+            }
+            @async.sleep(5)
+            if first is Some(first) {
+              db.commit(first)
+            }
+          })
+          let stored = load_migration_manifest(db).unwrap().model_hash
+          assert_eq(refused, [stored], msg=what)
+          assert_eq(installed.length(), 1, msg=what)
+          let alone : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          let ctrl = make_controller_with_builtins(
+            alone,
+            (pair.1)(installed[0]),
+          )
+          mbo_install(ctrl, by_controller)
+          assert_eq(
+            stored,
+            load_migration_manifest(alone).unwrap().model_hash,
+            msg=what,
+          )
+          assert_eq(mbo_made(db), mbo_made(alone), msg=what)
+          alone.close()
+          db.close()
+        }
+      }
+    }
+  }
+}
+
+///|
+/// Hands on to `inner`, and calls `before` when the lease of a migration is about to be deleted.
+priv struct MboLeaseDriver {
+  inner : &@driver.DatabaseDriver
+  mut before : async () -> Unit
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn execute(
+  self,
+  sql,
+  params,
+) {
+  if sql.has_prefix("DELETE FROM \"_MigrationLock_\"") {
+    (self.before)() catch {
+      _ => ()
+    }
+  }
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.inner.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for MboLeaseDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+///|
+/// Migrates with another transaction in the way of the lease being deleted. It ends after the
+/// migration has been cancelled, or not before the migration has come back.
+async fn mbo_lease_beside(
+  cancelled : Bool,
+) -> (MboLeaseDriver, @runtime.Controller) {
+  let db = MboLeaseDriver::{
+    inner: @driver.SqliteDriver::open_memory(),
+    before: () => (),
+  }
+  let _ = mbo_installed(db, "plain")
+  let after = mbo_controller(db, "plain", true)
+  let options = mbo_options(mbo_diff(after), None)
+  let other : Ref[&@driver.TransactionConn?] = Ref(None)
+  db.before = () => {
+    if other.val is None {
+      other.val = Some(db.inner.begin_transaction(ReadCommitted))
+    }
+  }
+  @async.with_task_group(group => {
+    let migration = group.spawn(
+      () => ignore(MigrationEngine::new().migrate(after, options~)),
+      allow_failure=true,
+    )
+    while other.val is None {
+      @async.sleep(1)
+    }
+    if cancelled {
+      migration.cancel()
+      @async.sleep(5)
+    } else {
+      migration.wait()
+    }
+    db.inner.commit(other.val.unwrap())
+  })
+  db.before = () => ()
+  (db, after)
+}
+
+///|
+/// Migrates `db` back to the model it had.
+async fn mbo_migrate_back(db : &@driver.DatabaseDriver) -> Unit {
+  let back = mbo_controller(db, "plain", false)
+  let options = mbo_options(mbo_diff(back), None)
+  ignore(MigrationEngine::new().migrate(back, options~))
+}
+
+///|
+async test "a migration cancelled while it gives its lock back has given it back" {
+  let (db, after) = mbo_lease_beside(true)
+  assert_eq(
+    load_migration_manifest(db).unwrap().model_hash,
+    MigrationEngine::new().build_manifest(after.schema).model_hash,
+  )
+  assert_true(
+    db.inner.query("SELECT * FROM \"_MigrationLock_\"", []).is_empty(),
+  )
+  mbo_migrate_back(db)
+  db.inner.close()
+}
+
+///|
+async test "a lease that cannot be deleted is left to expire, and the next migration is told when" {
+  let start = @async.now()
+  let (db, _) = mbo_lease_beside(false)
+  // Two waits for the connection, however long the lease is.
+  assert_true(@async.now() - start < 15_000L)
+  let expires_at = load_migration_lock_lease(db).unwrap().expires_at
+  try {
+    mbo_migrate_back(db)
+    fail("the lease was there")
+  } catch {
+    MigrationError::MigrationLockBusy(message~, ..) =>
+      assert_true(message.contains("expires at \{expires_at}"), msg=message)
+    err => raise err
+  }
+  // Only the lease is in the way, not what the driver keeps itself.
+  let _ = db.inner.execute("DELETE FROM \"_MigrationLock_\"", [])
+  mbo_migrate_back(db)
+  db.inner.close()
+}
+
+///|
+async test "attaching to a database does not take the connection to write" {
   for by_controller in [false, true] {
     let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let installed : Array[String] = []
-    let refused : Array[String] = []
-    @async.with_task_group(group => {
-      let first = db.begin_transaction(ReadCommitted)
-      for after in [false, true] {
-        group.spawn_bg(() => {
-          let ctrl = mbo_controller(db, "plain", after)
-          let hash = MigrationEngine::new().build_manifest(ctrl.schema).model_hash
-          try {
-            mbo_install(ctrl, by_controller)
-            installed.push(hash)
-          } catch {
-            MigrationError::ManifestMismatch(database_model_hash~, ..) =>
-              refused.push(database_model_hash)
-            err => refused.push("other: " + @debug.to_string(err))
-          }
-        })
-      }
-      @async.sleep(5)
-      db.commit(first)
-    })
-    let stored = load_migration_manifest(db).unwrap().model_hash
-    assert_eq((installed, refused), ([stored], [stored]))
+    let _ = mbo_installed(db, "plain")
+    // A transaction that could write is refused now, as it is while another process writes.
+    let _ = db.execute("PRAGMA query_only = ON", [])
+    mbo_install(mbo_controller(db, "plain", false), by_controller)
     db.close()
   }
 }

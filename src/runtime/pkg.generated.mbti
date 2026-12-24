@@ -463,6 +463,7 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::setup_on(Self, @kernel.Cap, &@driver.DatabaseDriver, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
 pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
@@ -934,6 +935,7 @@ pub(open) trait RuntimeHook {
 
 pub(open) trait SetupAcceptanceHook {
   async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+  async fn before_install(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError = _
   async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
 }
 
