@@ -1682,6 +1682,20 @@ pub fn Controller::reading_in(
 }
 
 ///|
+/// Refuses `what` to a controller made by `reading_in`, for what does not always come to open a
+/// transaction, or runs what is meant for a time after the commit.
+fn Controller::refuse_within(
+  self : Controller,
+  what : String,
+) -> Unit raise RuntimeError {
+  if self.within is Some(_) {
+    raise RuntimeError::Driver(
+      @driver.DriverError::TransactionCapability(refusal_within(what)),
+    )
+  }
+}
+
+///|
 /// What the reads of this controller go through.
 fn Controller::reader(self : Controller) -> ReadExecutor {
   match self.within {
@@ -1934,6 +1948,7 @@ pub async fn Controller::notify_after_commit(
   operation_id : String,
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
+  self.refuse_within("tell the hooks of a commit")
   for hook in self.hooks {
     hook.after_commit(operation_id, events)
   }
@@ -2299,6 +2314,7 @@ pub async fn Controller::setup_with_mode(
   mode : SetupMode,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
+  self.refuse_within("set up the database")
   let mut skip_init = false
   if self.setup_hooks.length() == 0 {
     if mode == SetupMode::Attach {
@@ -2349,6 +2365,7 @@ pub async fn Controller::setup_with_mode(
 /// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
 /// `ComputationSourceMap`, and computes initial values for all registered computations.
 pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+  self.refuse_within("set up the database")
   if self.setup_hooks.length() > 0 {
     self.setup_with_mode(SetupMode::Default)
     return

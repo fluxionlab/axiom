@@ -20,9 +20,13 @@ fn[T] ReadsWithin::refuse(
   _self : ReadsWithin,
   what : String,
 ) -> T raise @driver.DriverError {
-  raise @driver.DriverError::TransactionCapability(
-    "this controller only reads, inside the transaction its callback runs in: it cannot \{what}",
-  )
+  raise @driver.DriverError::TransactionCapability(refusal_within(what))
+}
+
+///|
+/// Only a handler of a migration is given such a controller.
+fn refusal_within(what : String) -> String {
+  "the controller of a migration handler only reads, inside the transaction of the migration: it cannot \{what}. Give back from the handler what the migration is to write; dispatch, erase and maintain once the migration has finished"
 }
 
 ///|

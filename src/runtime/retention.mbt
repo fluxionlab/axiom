@@ -421,6 +421,7 @@ pub async fn Controller::maintain_entity_retention(
   entity_names~ : Array[String]? = None,
   batch_size~ : Int32? = None,
 ) -> RetentionReport raise RuntimeError {
+  self.refuse_within("remove expired rows")
   let effective_now = match now_ms {
     Some(t) => t
     None => self.clock.now_ms()

@@ -3,6 +3,12 @@
 // read on the driver, which on PostgreSQL is another connection.
 
 ///|
+let hrt_numbers : @core.ScopedSequenceSpec = @core.ScopedSequenceSpec::new(
+  name="numbers",
+  scope=[ScalarScope(name="note", scalar_type=String, path="note")],
+)
+
+///|
 fn hrt_schema(
   version : String,
   checked~ : Bool,
@@ -34,15 +40,47 @@ fn hrt_schema(
           },
         ),
         @core.Entity::new("Q", properties=[@core.Property::string("host")]),
-        @core.Entity::new("Log", properties=[@core.Property::string("note")]),
+        @core.Entity::new("Log", properties=[
+          @core.Property::string("note"),
+          @core.Property::int("no", nullable=true),
+        ]),
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("state", nullable=true),
+          @core.Property::int(
+            "fence",
+            default_value=Some(
+              @core.DefaultValueSpec::literal(Json::number(0.0)),
+            ),
+          ),
+        ]),
+      ],
+      event_sources=[@core.EventSource::new("Came", "Log")],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="job",
+          host_entity="Job",
+          attempt_fence_property="fence",
+          outbox_topic="jobs",
+          state_property=Some("state"),
+          trigger_state=Some("queued"),
+        ),
       ],
       interactions=[
         @core.Interaction::public(
           name="Put",
           action=@core.Action::new("Put", kind=Create),
         ),
+        @core.Interaction::internal(
+          name="PutWithin",
+          action=@core.Action::new("PutWithin", kind=Create),
+        ),
       ],
       computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("Log.no"),
+          target=Property(record="Log", property="no"),
+          spec=ScopedSequence(hrt_numbers),
+        ),
         @core.ComputationBinding::new(
           id=Some("Case.stage"),
           target=Property(record="Case", property="stage"),
@@ -77,10 +115,33 @@ fn hrt_controller(
   schema : @core.Schema,
 ) -> @runtime.Controller raise {
   let ctrl = make_controller_with_builtins(db, schema)
-  ctrl.register_action("Put", async fn(w, _ctx) {
-    let _ = w.create_fact("Log", Map([("note", Text("put"))]))
+  for name in ["Put", "PutWithin"] {
+    ctrl.register_action(name, async fn(w, _ctx) {
+      let _ = w.create_fact("Log", Map([("note", Text("put"))]))
+    })
+  }
+  ctrl.register_post_commit("Put", _ctx => {
+    abort("what follows a commit runs before it")
   })
   ctrl
+}
+
+///|
+/// Whether `err` is the refusal of the driver, whichever layer it came through.
+fn hrt_refused(err : Error) -> Bool {
+  match err {
+    @driver.DriverError::TransactionCapability(_) => true
+    @storage.StorageError::Driver(err) => hrt_refused(err)
+    @runtime.RuntimeError::Driver(err) => hrt_refused(err)
+    @runtime.RuntimeError::Storage(err) => hrt_refused(err)
+    @async_computations.AsyncError::Driver(err) => hrt_refused(err)
+    @async_computations.AsyncError::Storage(err) => hrt_refused(err)
+    @async_computations.AsyncError::Runtime(err) => hrt_refused(err)
+    MigrationError::Driver(err) => hrt_refused(err)
+    MigrationError::Storage(err) => hrt_refused(err)
+    MigrationError::Runtime(err) => hrt_refused(err)
+    _ => false
+  }
 }
 
 ///|
@@ -88,9 +149,7 @@ fn hrt_controller(
 /// refusal does not wait.
 async fn hrt_outcome(f : async () -> String) -> String {
   @async.with_timeout_opt(2_000, f).unwrap_or("no answer") catch {
-    @runtime.RuntimeError::Driver(TransactionCapability(_))
-    | @runtime.RuntimeError::Storage(Driver(TransactionCapability(_))) =>
-      "refused"
+    err if hrt_refused(err) => "refused"
     err => "other: \{@debug.to_string(err)}"
   }
 }
@@ -191,46 +250,100 @@ async test "a handler reads what its migration has written, also in a table the 
 }
 
 ///|
-async test "what would open a transaction of its own in a handler is refused at once" {
+/// Whatever an application can call that writes or opens a transaction of its own: the methods of
+/// a controller, and the functions of the other packages that are given one.
+fn hrt_ways(ctrl : @runtime.Controller) -> Array[(String, async () -> Unit)] {
+  let ctx = @runtime.InteractionContext::new()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let engine = MigrationEngine::new()
+  [
+    ("dispatch", () => ignore(ctrl.dispatch("Put", ctx))),
+    (
+      "dispatch_internal",
+      () => ignore(ctrl.dispatch_internal("PutWithin", ctx)),
+    ),
+    (
+      "dispatch_event_source",
+      () => ignore(ctrl.dispatch_event_source("Came", ctx)),
+    ),
+    (
+      "run_in_business_transaction",
+      () => {
+        let _ = ctrl.run_in_business_transaction(
+          @runtime.BusinessTransactionOptions::new(),
+          bt => ignore(bt.dispatch("Put", ctx)),
+        )
+      },
+    ),
+    ("erase_subject", () => ignore(ctrl.erase_subject("Log", "none", Erase))),
+    (
+      "maintain_entity_retention",
+      () => ignore(ctrl.maintain_entity_retention()),
+    ),
+    ("recompute_time_dependent", () => ignore(ctrl.recompute_time_dependent())),
+    ("setup", () => ctrl.setup()),
+    ("setup_with_mode Install", () => ctrl.setup_with_mode(Install)),
+    ("setup_with_mode Attach", () => ctrl.setup_with_mode(Attach)),
+    ("rerun_post_commit", () => ignore(ctrl.rerun_post_commit("Put", ctx))),
+    (
+      "rerun_create_mutation_side_effects",
+      () => ignore(ctrl.rerun_create_mutation_side_effects("Case", "none")),
+    ),
+    ("notify_after_commit", () => ctrl.notify_after_commit("none", [])),
+    (
+      "write",
+      () => {
+        let _ = writer.create_fact("Log", Map([("note", Text("written"))]))
+      },
+    ),
+    (
+      "reserve_sequence_range",
+      () => {
+        let _ = @computations.reserve_sequence_range(
+          ctrl, hrt_numbers, "put", 1,
+        )
+      },
+    ),
+    (
+      "settle_external_process",
+      () => {
+        let _ = @async_computations.settle_external_process(
+          ctrl,
+          "job",
+          "none",
+          1L,
+          Started,
+        )
+      },
+    ),
+    (
+      "drain_due_triggers",
+      () => ignore(@async_computations.drain_due_triggers(ctrl)),
+    ),
+    (
+      "MigrationEngine::create_migration_baseline",
+      () => ignore(engine.create_migration_baseline(ctrl)),
+    ),
+    ("MigrationEngine::migrate", () => ignore(engine.migrate(ctrl))),
+  ]
+}
+
+///|
+async test "what would write or open a transaction of its own in a handler is refused at once" {
   hrt_each(async fn(db, batch_size, on) {
-    let said : Array[(String, String)] = []
+    let said : Array[String] = []
     let after = hrt_migrate(db, batch_size, check_goes=false, ctrl => {
-      let ways : Array[(String, async () -> Unit)] = [
-        (
-          "dispatch",
-          () => ignore(ctrl.dispatch("Put", @runtime.InteractionContext::new())),
-        ),
-        ("erase", () => ignore(ctrl.erase_subject("Log", "none", Erase))),
-        ("setup", () => ctrl.setup()),
-        (
-          "write",
-          () => {
-            let _ = ctrl
-              .test_writer(@test_support.TestCap::mint())
-              .create_fact("Log", Map([("note", Text("written"))]))
-          },
-        ),
-      ]
       if said.is_empty() {
-        for way in ways {
+        for way in hrt_ways(ctrl) {
           let outcome = hrt_outcome(() => {
             (way.1)()
             "ran"
           })
-          said.push((way.0, outcome))
+          said.push("\{way.0}: \{outcome}")
         }
       }
     })
-    assert_eq(
-      said,
-      [
-        ("dispatch", "refused"),
-        ("erase", "refused"),
-        ("setup", "refused"),
-        ("write", "refused"),
-      ],
-      msg=on,
-    )
+    assert_eq(said, hrt_ways(after).map(way => "\{way.0}: refused"), msg=on)
     // The migration went on, and nothing was written beside it.
     assert_eq(hrt_stages(after), "over over over", msg=on)
     assert_eq(after.count("Log"), 0L, msg=on)
