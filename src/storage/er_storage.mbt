@@ -628,6 +628,7 @@ pub async fn ERStorage::setup(
   driver : &@driver.DatabaseDriver,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise StorageError {
+  let _ = self.physical_names()
   let ordered_names = self.entity_creation_order()
   let entity_mappings : Array[EntityMapping] = []
   for ename in ordered_names {

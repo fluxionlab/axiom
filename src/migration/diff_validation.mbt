@@ -778,7 +778,18 @@ fn validate_approved_diff_pure(
     live_destructive_ids,
     live_destructive_scopes~,
     use_simulated_scopes~,
-  )
+  ).filter(requirement => {
+    // Rows that stay need no approval of their deletion.
+    !(requirement is DestructiveScope(data_context~, ..) &&
+    approved_diff.decisions
+    .iter()
+    .any(decision => {
+      decision is ComputationTakeover(data_context=kept, old_data_strategy~, ..) &&
+      kept == data_context &&
+      TakeoverStrategy::parse(old_data_strategy)
+      is Some(TakeoverPreserveExisting)
+    }))
+  })
   let req_map : Map[String, MigrationDecisionRequirement] = Map([])
   for req in effective_reqs {
     req_map.set(requirement_key(req), req)
@@ -838,13 +849,6 @@ fn validate_approved_diff_pure(
                 " (expected 'takeover-with-backfill', 'takeover-preserve-existing', or 'discard-and-rebuild')",
             )
         }
-        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
-          !is_property_takeover_target(target_type) {
-          raise MigrationError::InvalidApprovedDiff(
-            message="Computation takeover strategy 'takeover-preserve-existing' is only supported for property/properties targets: " +
-              data_context,
-          )
-        }
         if expected_existing_count < 0 {
           raise MigrationError::InvalidApprovedDiff(
             message="Invalid negative expected_existing_count for computation takeover " +
@@ -867,6 +871,29 @@ fn validate_approved_diff_pure(
               message="Computation takeover references unknown computation: " +
                 computation_id,
             )
+        }
+        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+          keeps_account_of_rows(comp) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="Computation takeover strategy 'takeover-preserve-existing' is not for " +
+              data_context +
+              ": the Transform makes its rows from the data, and would not know those there are for its own",
+          )
+        }
+        if strategy == TakeoverStrategy::TakeoverPreserveExisting &&
+          comp.computation_type == "KeyedProjection" &&
+          !approved_diff.decisions
+          .iter()
+          .any(kept => {
+            kept
+            is UnclaimedComputationState(computation_id=id, decision=Keep, ..) &&
+            id == computation_id
+          }) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="Computation takeover strategy 'takeover-preserve-existing' is not for " +
+              data_context +
+              " without the state of the projection: which sources each of its rows is from is kept there and nowhere else. Decide to keep the state under its id; where there is none, the rows cannot stay",
+          )
         }
         if takeover_target_type_for_comp(comp) != target_type {
           raise MigrationError::InvalidApprovedDiff(
@@ -945,7 +972,8 @@ fn validate_approved_diff_pure(
               computation_id,
           )
         }
-        if !is_property_takeover_target(target_type) {
+        if !is_property_takeover_target(target_type) &&
+          strategy != TakeoverStrategy::TakeoverPreserveExisting {
           let ds_key = "destructive-scope:" +
             data_context +
             ":" +
@@ -962,6 +990,36 @@ fn validate_approved_diff_pure(
           }
         }
       }
+      MigrationDecision::UnclaimedComputationState(
+        computation_id~,
+        data_context~,
+        decision~,
+        ..
+      ) =>
+        if !(req_map.get(k)
+          is Some(
+            MigrationDecisionRequirement::UnclaimedComputationState(
+              data_context=required,
+              ..
+            ),
+          ) &&
+          required == data_context) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="The decision on the state under the id of '" +
+              computation_id +
+              "' matches no required review item",
+          )
+        } else if decision is Keep &&
+          find_computation_manifest(next_manifest, computation_id) is Some(comp) &&
+          keeps_account_of_rows(comp) {
+          raise MigrationError::InvalidApprovedDiff(
+            message="The state under the id of '" +
+              computation_id +
+              "' cannot be kept for " +
+              data_context +
+              ": a Transform of data goes by it as the account of the rows it made, and the migration makes them anew. Discard it, or, if the rows and the state are its own, record the schema with create_migration_baseline",
+          )
+        }
       MigrationDecision::ScopedSequenceSeed(
         id~,
         data_context~,
@@ -1515,6 +1573,7 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
         )
       Computation(..)
       | ComputationTakeover(..)
+      | UnclaimedComputationState(..)
       | EventRebuildHandler(..)
       | AsyncCompletionHandler(..)
       | EmptyFactRecordRemoval(..)
@@ -1540,6 +1599,7 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
         )
       Computation(..)
       | ComputationTakeover(..)
+      | UnclaimedComputationState(..)
       | EventRebuildHandler(..)
       | AsyncCompletionHandler(..)
       | EmptyFactRecordRemoval(..)
@@ -1605,6 +1665,14 @@ async fn MigrationEngine::run_validate_diff(
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
+  require_new_tables_are_not_taken(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    previous_manifest,
+    next_manifest,
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,
@@ -1617,6 +1685,14 @@ async fn MigrationEngine::run_validate_diff(
     schema_plan,
     ScopedSequenceSeedMode::Max,
   )
+  let resumed = if approved_diff is Some(d) &&
+    load_unfinished_migration_run(driver) is Some(run) &&
+    run.target_model_hash == next_manifest.model_hash &&
+    run.approved_diff_hash == d.diff_hash {
+    Some((run, d))
+  } else {
+    None
+  }
   let expected_diff = enrich_diff_with_live_db(
     controller,
     previous_manifest,
@@ -1625,6 +1701,7 @@ async fn MigrationEngine::run_validate_diff(
     base_diff,
     GenerateMigrationDiffOptions::new(include_destructive_scope=false),
     handlers~,
+    resumed=resumed.map(pair => pair.1),
   )
 
   // Fast-path structural header & duplicate-decision checks before running rolled-back
@@ -1679,26 +1756,20 @@ async fn MigrationEngine::run_validate_diff(
   let (already_promoted_tables, resuming_checkpointed_run) : (
     Map[String, Bool],
     Bool,
-  ) = match approved_diff {
-    Some(d) =>
-      match load_unfinished_migration_run(driver) {
-        Some(existing_run) if existing_run.target_model_hash ==
-          next_manifest.model_hash &&
-          existing_run.approved_diff_hash == d.diff_hash =>
-          (
-            collect_already_promoted_tables(
-              driver,
-              controller.storage(@kernel.Cap::mint()),
-              previous_manifest,
-              schema_plan,
-              catalog,
-              collect_approved_dropped_tables(d),
-              existing_run.id,
-            ),
-            existing_run.checkpoint_json is Some(_),
-          )
-        _ => (Map([]), false)
-      }
+  ) = match resumed {
+    Some((run, d)) =>
+      (
+        collect_already_promoted_tables(
+          driver,
+          controller.storage(@kernel.Cap::mint()),
+          previous_manifest,
+          schema_plan,
+          catalog,
+          collect_approved_dropped_tables(d),
+          run.id,
+        ),
+        run.checkpoint_json is Some(_),
+      )
     None => (Map([]), false)
   }
 

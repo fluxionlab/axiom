@@ -718,7 +718,7 @@ fn assert_dialect_capabilities_for_schema_plan(
 ///|
 /// Raises when an asynchronous task table the migration engine would create or
 /// clear for `schema` may be another declared table of `schema`'s database.
-/// Names are compared by `@async_computations.table_name_key`. The task tables
+/// Names are compared by `@core.table_name_key`. The task tables
 /// are those `schema` declares and, with `previous`, those the previous
 /// `_MigrationManifest_` records, whose unapplied tasks a migration to `schema`
 /// clears when `schema` no longer uses them. Each of them must be distinct from
@@ -740,7 +740,7 @@ fn require_distinct_async_task_tables(
   let table_map = @storage.EntityToTableMap::from_schema(schema)
   // (description, target key, task table name)
   let task_tables : Array[(String, String, String)] = []
-  // `table_name_key` of each task table `schema` declares -> the target
+  // `@core.table_name_key` of each task table `schema` declares -> the target
   // declaring it. `collect_schema_async_task_targets` lists a target once.
   let declared_by_key : Map[String, String] = Map([])
   for pair in collect_schema_async_task_targets(schema) {
@@ -770,7 +770,7 @@ fn require_distinct_async_task_tables(
       _ => ()
     }
     task_tables.push((subject, target_key, task_table))
-    let key = @async_computations.table_name_key(task_table)
+    let key = @core.table_name_key(task_table)
     match declared_by_key.get(key) {
       Some(other_target) =>
         raise MigrationError::Runtime(
@@ -812,7 +812,7 @@ fn require_distinct_async_task_tables(
         )
       None => ()
     }
-    match declared_by_key.get(@async_computations.table_name_key(task_table)) {
+    match declared_by_key.get(@core.table_name_key(task_table)) {
       Some(other_target) if other_target != target_key =>
         raise MigrationError::Runtime(
           @runtime.RuntimeError::Unsupported(
@@ -1263,6 +1263,133 @@ async fn apply_pre_recompute_ddl_with_exec(
 }
 
 ///|
+/// The statements that make the table of a new entity.
+priv struct NewEntityTable {
+  mapping : @storage.EntityMapping
+  create : String
+  /// Each with a tag that tells it from the others.
+  indexes : Array[(String, String)]
+  /// All of them, the references that wait included.
+  statements : Array[String]
+  op_key : String
+}
+
+///|
+/// The tables of the new entities, each after those it refers to, and the foreign
+/// keys (table, column, table referred to) that have to wait until all are there.
+/// It is the same however far a run has got: which tables count as there is taken
+/// from `previous`.
+fn compile_new_entity_tables(
+  storage : @storage.ERStorage,
+  previous : MigrationManifest,
+  catalog : DatabaseCatalog,
+  ignore_unsupported_index_methods~ : Bool,
+) -> (Array[NewEntityTable], Array[(String, String, String)]) raise MigrationError {
+  let available : Map[String, Bool] = Map([])
+  for t in previous.storage.tables {
+    available.set(t.table_name, true)
+  }
+  let recorded = available.copy()
+  let seen : Map[String, Bool] = Map([])
+  let tables : Array[NewEntityTable] = []
+  let deferred_fks : Array[(String, String, String)] = []
+  let entities = storage.table_map(@kernel.Cap::mint()).entities
+  for name in storage.entity_creation_order() {
+    guard entities.get(name) is Some(mapping) &&
+      !seen.contains(mapping.table_name) &&
+      !(recorded.contains(mapping.table_name) &&
+      catalog.tables.contains(mapping.table_name)) else {
+      continue
+    }
+    seen.set(mapping.table_name, true)
+    let deferred_before = deferred_fks.length()
+    let create = compile_migration_create_entity_table_sql(
+      storage, mapping, available, deferred_fks,
+    )
+    let references = deferred_fks[deferred_before:].map(fk => {
+      compile_migration_deferred_fk_sql(storage.dialect, fk.0, fk.1, fk.2)
+    })
+    available.set(mapping.table_name, true)
+    let indexes = compile_migration_new_entity_pre_indexes_with_keys(
+      storage,
+      mapping,
+      ignore_unsupported_index_methods~,
+    )
+    let statements = [create, ..references, ..indexes.map(index => index.1)]
+    tables.push({
+      mapping,
+      create,
+      indexes,
+      statements,
+      op_key: create_table_op_key(mapping.table_name, statements),
+    })
+  }
+  (tables, deferred_fks)
+}
+
+///|
+/// The statements that add a column to a table that is there.
+priv struct AddedColumn {
+  add : String
+  /// The indexes that have the column, each with the key of its operation.
+  indexes : Array[(String, String)]
+  op_key : String
+}
+
+///|
+fn compile_added_column(
+  storage : @storage.ERStorage,
+  table : String,
+  column : String,
+  column_type : String,
+) -> AddedColumn {
+  let quote = name => storage.dialect.quote_identifier(name)
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let refers = match find_column_mapping_on_table(table_map, table, column) {
+    Some({ references_table: Some(other), .. }) =>
+      " REFERENCES \{quote(other)}(\{quote("id")})"
+    _ => ""
+  }
+  let add = "ALTER TABLE \{quote(table)} ADD COLUMN \{quote(column)} \{column_type}\{refers}"
+  let indexes : Array[(String, String)] = []
+  if find_entity_mapping_by_table(table_map, table) is Some(entity) {
+    for index in entity.fk_indexes {
+      let (name, on) = index
+      if on == column {
+        let name = ddl_bounded_index_name(storage.schema_dialect, "idx", name)
+        indexes.push(
+          (
+            "pre-ddl:col-fk-index:\{table}:\{name}",
+            "CREATE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{quote(on)})",
+          ),
+        )
+      }
+    }
+    for index in entity.unique_indexes {
+      let (name, on) = index
+      if on.contains(column) {
+        let name = ddl_bounded_index_name(storage.schema_dialect, "uq", name)
+        indexes.push(
+          (
+            "pre-ddl:col-uq-index:\{table}:\{name}",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{on.map(quote).join(", ")})",
+          ),
+        )
+      }
+    }
+  }
+  {
+    add,
+    indexes,
+    op_key: add_column_op_key(
+      table,
+      column,
+      [add, ..indexes.map(index => index.1)],
+    ),
+  }
+}
+
+///|
 /// Applies idempotent pre-recompute additive DDL outside the main transaction, guarding every
 /// single DDL statement with BOTH `_MigrationOpLog_` and live catalog existence checks.
 /// Deterministic across arbitrary mid-DDL crashes (including crashes after `CREATE TABLE` before its
@@ -1292,50 +1419,33 @@ async fn apply_pre_recompute_ddl_with_op_log(
     if is_migration_op_complete(driver, migration_id, op_key) {
       return
     }
-    if !already_present {
-      let _ = driver.execute(sql, []) catch {
-        err => raise MigrationError::Driver(err)
+    // Together, so that a run that was interrupted knows what it made.
+    @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+      if !already_present {
+        let _ = tx.execute(sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
       }
+      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
+    }) catch {
+      err => raise normalize_migration_error(err, "pending")
     }
-    mark_migration_op_complete(driver, migration_id, op_key, now_ms)
-  }
-
-  // Deterministic creation-order availability seeded from previous_manifest so deferred FK
-  // discovery is identical across partial-DDL crash and resume.
-  let creation_avail : Map[String, Bool] = Map([])
-  for t in previous_manifest.storage.tables {
-    creation_avail.set(t.table_name, true)
   }
 
   // 1. New entity tables in foreign-key topological order + deferred FKs + entity pre-indexes
-  let deferred_fks : Array[(String, String, String)] = []
-  let target_entity_mappings : Array[@storage.EntityMapping] = []
-  let seen_entity_tables : Map[String, Bool] = Map([])
-  for ename in storage.entity_creation_order() {
-    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
-      Some(m) => {
-        if seen_entity_tables.contains(m.table_name) {
-          continue
-        }
-        let is_new_table = !prev_tables.contains(m.table_name) ||
-          !pre_catalog.tables.contains(m.table_name)
-        if is_new_table {
-          seen_entity_tables.set(m.table_name, true)
-          let sql = compile_migration_create_entity_table_sql(
-            storage, m, creation_avail, deferred_fks,
-          )
-          let tbl_exists = pre_catalog.tables.contains(m.table_name)
-          run_logged_ddl(
-            "pre-ddl:create-table:" + m.table_name,
-            tbl_exists,
-            sql,
-          )
-          creation_avail.set(m.table_name, true)
-          target_entity_mappings.push(m)
-        }
-      }
-      None => ()
-    }
+  let (new_entity_tables, deferred_fks) = compile_new_entity_tables(
+    storage,
+    previous_manifest,
+    pre_catalog,
+    ignore_unsupported_index_methods~,
+  )
+  for table in new_entity_tables {
+    let name = table.mapping.table_name
+    run_logged_ddl(
+      table.op_key,
+      pre_catalog.tables.contains(name),
+      table.create,
+    )
   }
   for fk in deferred_fks {
     let (table_name, col_name, ref_table) = fk
@@ -1351,16 +1461,11 @@ async fn apply_pre_recompute_ddl_with_op_log(
       fk_sql,
     )
   }
-  for m in target_entity_mappings {
-    for
-      pair in compile_migration_new_entity_pre_indexes_with_keys(
-        storage,
-        m,
-        ignore_unsupported_index_methods~,
-      ) {
+  for table in new_entity_tables {
+    for pair in table.indexes {
       let (idx_tag, idx_sql) = pair
       run_logged_ddl(
-        "pre-ddl:entity-index:" + m.table_name + ":" + idx_tag,
+        "pre-ddl:entity-index:" + table.mapping.table_name + ":" + idx_tag,
         false,
         idx_sql,
       )
@@ -1389,7 +1494,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
               let tbl_exists = pre_catalog.tables.contains(table_name)
               if ddls.length() > 0 {
                 run_logged_ddl(
-                  "pre-ddl:create-join-table:" + table_name,
+                  create_table_op_key(table_name, ddls),
                   tbl_exists,
                   ddls[0],
                 )
@@ -1472,93 +1577,18 @@ async fn apply_pre_recompute_ddl_with_op_log(
     storage.schema_dialect.validate_identifier_length("column", column_name) catch {
       err => raise MigrationError::Storage(err)
     }
-    let col_type = match storage.dialect {
-      @driver.Dialect::Sqlite => sqlite_type
-      @driver.Dialect::Postgres => postgres_type
-    }
-    let col_opt = find_column_mapping_on_table(
-      storage.table_map(@kernel.Cap::mint()),
+    let added = compile_added_column(
+      storage,
       table_name,
       column_name,
+      match storage.dialect {
+        Sqlite => sqlite_type
+        Postgres => postgres_type
+      },
     )
-    let ref_clause = match col_opt {
-      Some(cm) =>
-        match cm.references_table {
-          Some(ref_table) =>
-            " REFERENCES " +
-            storage.dialect.quote_identifier(ref_table) +
-            "(" +
-            storage.dialect.quote_identifier("id") +
-            ")"
-          None => ""
-        }
-      None => ""
-    }
-    let add_sql = "ALTER TABLE " +
-      storage.dialect.quote_identifier(table_name) +
-      " ADD COLUMN " +
-      storage.dialect.quote_identifier(column_name) +
-      " " +
-      col_type +
-      ref_clause
-    run_logged_ddl(
-      "pre-ddl:add-column:" + table_name + "." + column_name,
-      col_exists,
-      add_sql,
-    )
-
-    match
-      find_entity_mapping_by_table(
-        storage.table_map(@kernel.Cap::mint()),
-        table_name,
-      ) {
-      Some(em) => {
-        let qtable = storage.dialect.quote_identifier(table_name)
-        for pair in em.fk_indexes {
-          let (idx_name, fk_col) = pair
-          if fk_col == column_name {
-            let safe_name = ddl_bounded_index_name(
-              storage.schema_dialect,
-              "idx",
-              idx_name,
-            )
-            run_logged_ddl(
-              "pre-ddl:col-fk-index:" + table_name + ":" + safe_name,
-              false,
-              "CREATE INDEX IF NOT EXISTS " +
-              storage.dialect.quote_identifier(safe_name) +
-              " ON " +
-              qtable +
-              " (" +
-              storage.dialect.quote_identifier(fk_col) +
-              ")",
-            )
-          }
-        }
-        for pair in em.unique_indexes {
-          let (idx_name, cols) = pair
-          if cols.contains(column_name) {
-            let safe_name = ddl_bounded_index_name(
-              storage.schema_dialect,
-              "uq",
-              idx_name,
-            )
-            let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
-            run_logged_ddl(
-              "pre-ddl:col-uq-index:" + table_name + ":" + safe_name,
-              false,
-              "CREATE UNIQUE INDEX IF NOT EXISTS " +
-              storage.dialect.quote_identifier(safe_name) +
-              " ON " +
-              qtable +
-              " (" +
-              qcols.join(", ") +
-              ")",
-            )
-          }
-        }
-      }
-      None => ()
+    run_logged_ddl(added.op_key, col_exists, added.add)
+    for index in added.indexes {
+      run_logged_ddl(index.0, false, index.1)
     }
   }
 

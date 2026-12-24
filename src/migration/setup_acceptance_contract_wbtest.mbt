@@ -1014,28 +1014,43 @@ async test "setup acceptance, declared read compatibility, accept_model_hashes v
 
   // 1b. Direct SQL predicate canonicalizer precedence & PG deparse invariants
   assert_true(
-    normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3") !=
-    normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)"),
+    normalize_sql_predicate("(a = 1 AND b = 2) OR c = 3", dialect=Postgres) !=
+    normalize_sql_predicate("a = 1 AND (b = 2 OR c = 3)", dialect=Postgres),
   )
   assert_true(
-    normalize_sql_predicate("NOT (a = 1 AND b = 2)") !=
-    normalize_sql_predicate("(NOT a = 1) AND b = 2"),
+    normalize_sql_predicate("NOT (a = 1 AND b = 2)", dialect=Postgres) !=
+    normalize_sql_predicate("(NOT a = 1) AND b = 2", dialect=Postgres),
   )
   assert_eq(
-    normalize_sql_predicate("((\"a\" = 1 AND \"b\" = 2) OR \"c\" = 3)"),
-    normalize_sql_predicate("(((a = 1) AND (b = 2)) OR (c = 3))"),
+    normalize_sql_predicate(
+      "((\"a\" = 1 AND \"b\" = 2) OR \"c\" = 3)",
+      dialect=Postgres,
+    ),
+    normalize_sql_predicate(
+      "(((a = 1) AND (b = 2)) OR (c = 3))",
+      dialect=Postgres,
+    ),
   )
   assert_eq(
-    normalize_sql_predicate("\"s\" IN ('a', 'b')"),
-    normalize_sql_predicate("(s = ANY (ARRAY['a'::text, 'b'::text]))"),
+    normalize_sql_predicate("\"s\" IN ('a', 'b')", dialect=Postgres),
+    normalize_sql_predicate(
+      "(s = ANY (ARRAY['a'::text, 'b'::text]))",
+      dialect=Postgres,
+    ),
   )
   assert_eq(
-    normalize_sql_predicate("\"s\" NOT IN ('x', 'y')"),
-    normalize_sql_predicate("(s <> ALL (ARRAY['x'::text, 'y'::text]))"),
+    normalize_sql_predicate("\"s\" NOT IN ('x', 'y')", dialect=Postgres),
+    normalize_sql_predicate(
+      "(s <> ALL (ARRAY['x'::text, 'y'::text]))",
+      dialect=Postgres,
+    ),
   )
   assert_eq(
-    normalize_sql_predicate("\"s\" LIKE '%foo%' ESCAPE '\\'"),
-    normalize_sql_predicate("(s ~~ like_escape('%foo%'::text, '\\'::text))"),
+    normalize_sql_predicate("\"s\" LIKE '%foo%' ESCAPE '\\'", dialect=Postgres),
+    normalize_sql_predicate(
+      "(s ~~ like_escape('%foo%'::text, '\\'::text))",
+      dialect=Postgres,
+    ),
   )
 
   // 2. Logical model superset violations (physical-path-move & computed-physical-path-move)
