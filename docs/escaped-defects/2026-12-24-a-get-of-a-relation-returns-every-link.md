@@ -74,12 +74,11 @@ fix-commit: 925d00222c3b861f843fb129f64442c016b95456
 
   | 命令（`--target` 各跑一次） | 修复前失败 |
   |---|---|
-  | `bash scripts/escape-proof.sh --target <native\|js> src 0e28eaad 'a* Get *(SQLite)'` | 3 / 3 |
+  | `bash scripts/escape-proof.sh --target <native\|js> src 0e28eaad 'a* Get *(SQLite)'`，`'a* Get *(PostgreSQL)'` 相同 | 各 3 / 3 |
   | `bash scripts/escape-proof.sh --target <native\|js> src 0e28eaad 'an order a Get query changes after*'` | 本条的 1 个，另 1 个是同名前缀的旧测试 |
   | `bash scripts/escape-proof.sh --target <native\|js> src/core 0e28eaad 'a *'` | 本文件的 5 个，另 13 个是同名前缀的旧测试 |
-  | `bash scripts/escape-proof.sh --target <native\|js> src/storage 0e28eaad 'a view of a hierarchy *(SQLite)'` | 1 / 1 |
-
-  `a Get of a relation orders by the distance to a vector that is not secret` 不在其中：SQLite 没有向量距离，它只在 PostgreSQL 上跑。
-- 既有测试：没有改动。
+  | `bash scripts/escape-proof.sh --target <native\|js> src/storage 0e28eaad 'a view of a hierarchy *(SQLite)'`，`'…(PostgreSQL)'` 相同 | 各 1 / 1 |
+  | `bash scripts/escape-proof.sh --target <native\|js> src 0e28eaad 'a Get of a relation orders by the distance*'`，SQLite 没有向量距离，只在 PostgreSQL 上 | 1 / 1 |
+- 既有测试：没有改动。读 `Get`、策略、连接、视图、层级条件的 89 个旧文件在修复后的代码上跑过，两库、native 与 js 都通过。
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。
