@@ -1,0 +1,117 @@
+# whole-check.sh 3292a25a on 77e09261 + cbe999ba + dcbd63f9 merged (one hunk of test-changes.md joined), before the first commit of the step
+
+== 1 population.md is what the generator gives
+exit 0
+population.md: identical to WORKTREE
+violations 0
+same
+
+== 2 the source is M4 but for comments, the interface files to the byte
+interface files the same
+files that differ in code: 0
+
+== 3 derivation and P1 on M4
+exit 0
+entries 266 reached 367 guarded-stops 22 unguarded write declarations 0 excluded 13
+entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24
+tables <scratch>/wc/p1/p1-3292a25/chain/tables
+
+== 4 members without a row
+rows 557 unclassified []
+public declarations that reach a sink 110 without a row of that name 3
+   src/facade.mbt:366 using @computations pub
+   src/facade.mbt:429 using @async_computations pub
+   src/facade.mbt:476 using @migration pub
+handout-derived.tsv 152 without a row of that name 0
+rebind-seeds.tsv 3 without a row of that name 0
+rows that are not members 51 derived all the same [('HX-057', '`Controller::register_post_commit`'), ('HX-087', '`new_managed_controller`')]
+using in src names that reach a sink 5 public callers [('ManagedRuntime::drain_due_triggers', 'has a row'), ('ManagedRuntime::settle_external_process', 'has a row')] private callers []
+exit 0
+
+== 5 appendix F on M4
+rows 49 reach differs 0
+methods with a capability and no row: {'ERStorage::blob_store': 'not in the edges', 'ERStorage::change_global_value_in_tx': ['set_global_value_in_tx'], 'ERStorage::clear_internal_state_in_tx': ['clear_internal_state_in_tx'], 'ERStorage::ensure_blob_store': 'not in the edges', 'ERStorage::table_map': 'not in the edges'}
+rows with no method with a capability: []
+exit 0
+
+== 6 closing rows
+exit 0
+0
+
+== 7 the four things of D-19, and whether they agree
+== F cited outside the kinds 7
+    HX-066 ['ensure_entity_row_by_key_in_tx']
+    HX-067 ['ensure_entity_row_by_key_in_tx']
+    HX-068 ['ensure_entity_row_by_key_in_tx']
+    HX-069 ['ensure_entity_row_by_key_in_tx']
+    HX-070 ['ensure_entity_row_by_key_in_tx']
+    HX-076 ['ensure_entity_row_by_key_in_tx']
+    AD-009 ['ensure_entity_row_by_key_in_tx']
+== F of a named declaration not cited 9
+    HX-123 ['SW-013', 'SW-015', 'SW-027', 'SW-036', 'SW-039', 'ensure_entity_row_by_key_in_tx', 'insert_entity_row_in_tx', 'insert_relation_link_in_tx', 'upsert_entity_row_by_key_in_tx']
+    SC-004 ['ensure_entity_row_by_key_in_tx']
+    OV-002 ['SW-036', 'SW-039']
+    OV-004 ['SW-027']
+    OV-013 ['SW-027']
+    OV-014 ['SW-027']
+    HX-140 ['ensure_entity_row_by_key_in_tx']
+    HX-141 ['ensure_entity_row_by_key_in_tx']
+    HX-145 ['ensure_entity_row_by_key_in_tx']
+== KINDS 5
+    HX-122 named and not by the declarations: [] the declarations ask and not named: ['GlobalValue']
+    HX-123 named and not by the declarations: [] the declarations ask and not named: ['EntityRows', 'GroupHost', 'RecordColumns', 'RelationLinks']
+    OV-002 named and not by the declarations: [] the declarations ask and not named: ['GlobalValue']
+    OV-004 named and not by the declarations: [] the declarations ask and not named: ['GlobalValue']
+    OV-013 named and not by the declarations: [] the declarations ask and not named: ['GlobalValue']
+== MISSING F 2
+    SC-011 SC-012
+== MISSING P1 1
+    OV-005
+== MISSING P1,P2,F 10
+    TR-016 TR-158 HX-052 OV-018 HX-185 HX-186 HX-187 HX-189 HX-190 HX-205
+== MISSING P1,属主,P2,F 84
+    TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-023 TR-024 TR-039 TR-092 TR-094 TR-095 TR-097 TR-144 HX-001 HX-059 HX-080 HX-081 HX-088 HX-089 HX-090 HX-091 HX-092 HX-094 HX-095 HX-096 HX-097 HX-114 HX-115 AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 SN-007 HX-131 HX-154 HX-155 HX-172 HX-196 HX-197 HX-246 HX-247 HX-248 HX-249 HX-250 HX-251 HX-252 HX-253 HX-254 HX-255 HX-256 HX-257 HX-258 HX-259 HX-260 HX-261 HX-262 HX-263 HX-264 HX-265 HX-266 HX-267 HX-268 HX-269 HX-270 HX-271 HX-272 HX-273 HX-274 HX-275 HX-276 HX-277 HX-278 HX-279 HX-280 HX-281 HX-282 HX-283 HX-284 HX-285
+== MISSING 属主 4
+    OV-006 OV-007 OV-012 OV-013
+== MISSING 属主,F 11
+    TR-015 TR-025 TR-027 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-040 TR-042
+== MISSING 属主,P2,F 7
+    TR-017 TR-022 TR-026 TR-028 TR-029 TR-037 TR-041
+== P2 without the kinds by name 29
+    TR-015 TR-025 TR-027 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-040 TR-042 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 SC-002 SC-006 SC-007 SC-008 SC-009 SC-013 SC-014 SC-015 SC-016 SC-017 OV-005 AD-009
+exit 0
+not reported: 0
+
+== 8 rows that write through the storage and do not cite appendix F
+TR-006 ManagedRuntime::drain_due_triggers ['ERStorage::compare_and_set_record_in_tx', 'ERStorage::create_in_tx', 'ERStorage::delete_in_tx', 'ERStorage::delete_relation_in_tx', 'ERStorage::update_in_tx', 'ERStorage::update_relation_by_id_in_tx'] | SW cited: []
+TR-022 ManagedWorker::poll_outbox_once ['ERStorage::compare_and_set_record_in_tx'] | SW cited: []
+TR-023 ManagedWorker::poll_triggers_once ['ERStorage::compare_and_set_record_in_tx', 'ERStorage::create_in_tx', 'ERStorage::delete_in_tx', 'ERStorage::delete_relation_in_tx', 'ERStorage::update_in_tx', 'ERStorage::update_relation_by_id_in_tx'] | SW cited: []
+TR-024 ManagedWorker::tick_once ['ERStorage::compare_and_set_record_in_tx', 'ERStorage::create_in_tx', 'ERStorage::delete_in_tx', 'ERStorage::delete_relation_in_tx', 'ERStorage::update_in_tx', 'ERStorage::update_relation_by_id_in_tx'] | SW cited: []
+TR-039 drain_due_triggers ['ERStorage::compare_and_set_record_in_tx', 'ERStorage::create_in_tx', 'ERStorage::delete_in_tx', 'ERStorage::delete_relation_in_tx', 'ERStorage::update_in_tx', 'ERStorage::update_relation_by_id_in_tx'] | SW cited: []
+TR-144 PostCommitContext::erase_subject ['ERStorage::delete_in_tx', 'ERStorage::delete_relation_in_tx', 'ERStorage::update_in_tx', 'ERStorage::update_relation_by_id_in_tx'] | SW cited: []
+exit 0
+
+== 9 what a basis cites exists
+rows 557 reports 0
+exit 0
+
+== 10 rows to be adjudicated again on M4
+exit 0
+# 重裁 12: TR-014 TR-018 TR-019 TR-038 TR-086 TR-087 TR-163 SC-032 SC-033 SC-034 SC-035 AD-008
+# 沿用 309: TR-001 TR-004 TR-005 TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-013 TR-015 TR-016 TR-017 TR-020 TR-021 TR-022 TR-023 TR-024 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-036 TR-037 TR-039 TR-040 TR-041 TR-042 TR-043 TR-044 TR-045 TR-046 TR-047
+# 重裁 3: HX-129 HX-140 HX-145
+# 沿用 130: HX-127 HX-128 HX-130 HX-131 HX-132 HX-133 HX-134 HX-135 HX-136 HX-137 HX-138 HX-139 HX-141 HX-143 HX-144 HX-147 HX-148 HX-149 HX-150 HX-151 HX-152 HX-153 HX-154 HX-155 HX-157 HX-158 HX-159 HX-160 HX-161 HX-162 HX-163 HX-164 HX-165 HX-166 HX-167 HX-168 HX-200 HX-203 HX-170 HX-171 HX-172
+# 读不出 8: HX-142 HX-146 HX-156 HX-169 HX-177 HX-183 HX-210 HX-211
+
+== 11 sentences on what the application cannot call
+== 8. Rows that name a condition of (viii) and whose class is not 本项关闭, on this branch
+TR-111 交互之内的写（属第 2、3 项） (viii)
+SN-001 范围外并已登记 (viii)-8
+SN-002 范围外并已登记 (viii)-8
+SN-003 范围外并已登记 (viii)-8
+SN-004 范围外并已登记 (viii)-8
+SN-005 范围外并已登记 (viii)-8
+SN-006 范围外并已登记 (viii)-8
+
+a step that did not exit 0: 0
+end 0 294 s
