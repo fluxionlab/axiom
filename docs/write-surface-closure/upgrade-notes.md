@@ -2,7 +2,7 @@
 
 写给使用 axiom 的应用开发者。升到含本次改动的版本，公开接口与行为有下面这些变化，各节按紧要程度排列。
 
-一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变。
+一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变，变的是 `Get` 交互读到什么（第 7.2 节）。
 
 带 `@kernel.Cap` 参数的函数，应用调用不到：这个类型在 axiom 的内部包里，模块之外造不出它的值。
 
@@ -379,6 +379,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
+- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
+- SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -654,7 +656,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - **靠改 `mutations` 或 `after_dispatch_context` 影响后面步骤的，不再起作用。** 要不要做某个副作用，由它自己的处理函数决定；要传给提交后处理函数的内容，由 `after_dispatch` 返回。
 - **`after_commit` 处处都不带机密列。** 保留期清理、任务清理与异步结果交付这几处以前带。需要机密值的，在动作或 `before_commit` 里取。
-- **推迟计时器只有一个办法：动作里的 `defer_scheduled_trigger`。** 保留键 `scheduled_trigger_defer_due_at_key` 与 `extract_deferred_trigger_due_at_ms` 已删去，结果里改看 `DispatchResult.scheduled_trigger_deferred_to_ms : Int64?`。这个字段只说明动作要了什么，改它不改计时器。逐个字段构造 `DispatchResult` 的测试要加上它。
+- **推迟计时器只有一个办法：动作里的 `defer_scheduled_trigger`。** 保留键 `scheduled_trigger_defer_due_at_key`、`extract_deferred_trigger_due_at_ms` 与 `@runtime.deferred_trigger_due_at_ms` 已删去，结果里改看 `DispatchResult.scheduled_trigger_deferred_to_ms : Int64?`。这个字段只说明动作要了什么，改它不改计时器。逐个字段构造 `DispatchResult` 的测试要加上它。
 - `Controller::redact_mutation_events` 与 `Controller::notify_after_commit` 应用不能再调用。凡是交给应用的提交后事件都已去掉机密列，通知钩子由内核做。
 - 传给 `claim_outbox_batch` 的 `topics`、两个清理方法的 `statuses`、`DispatchOptions` 里的 `query` 与 `retry_backoff_ms`，以及读方法的条件、查询树、排序、聚合与 `hydrate_lookups` 的查法，都在调用开始时取副本，排队等前一个操作之前就取好；调用没有返回时改它们，这一次不受影响。以前动作里的读要等前一个操作结束才取，条件处理函数改了 `query`，`Get` 返回的行和列就跟着变。
 
@@ -670,7 +672,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `maintain_entity_retention` | 停在这一批，后面的不清理 | 清理完，错误在 `RetentionReport.post_commit_failures`。清理本身中途失败、而前面的批次已经提交的，抛出 `RuntimeError::RetentionIncomplete(report~, error~)`：`report` 是已经删掉的，不会撤回；抛出别的错误，就是一行也没有删 |
 | `erase_subject` | 抛出 | 照常报告，错误在 `SubjectErasureReport.post_commit_failures` |
 | `handle_async_return`、`settle_external_process` | 抛出钩子自己的错误。`ManagedWorker` 因此把条目记为失败，之后再调用一次外部处理函数 | 照常返回 `Applied`，错误在它新增的 `post_commit_failures` 里；`ManagedWorker` 确认条目，报告的 `external_process_outcomes` 里看得到 |
-| `recompute_time_dependent` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
+| 后台工人（`ManagedWorker`）：外部过程已经结算，或 `register_outbox_handler` 的处理函数已经做完，而条目确认不了 | 记为一次失败的尝试 | 不算失败，`outbox_errors` 里写明；条目留在租约里，租约到期后再领一次。外部过程那时会再调用一次它的处理函数，结算仍只有一次 |
+| 后台工人：条目的失败记不下来；计时器的锁释放不了；`tick_once` 里计时器那一半出错 | 抛出，这一轮已经做完的整份报告丢失 | 照常返回报告，错误在 `outbox_errors` 或 `trigger_errors` 里 |
+| `recompute_time_dependent`，以及 axiom 自己测试用的 `TestWriter` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
 
@@ -679,6 +683,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，要查 `external_blob_delete`：不查，就不知道内容还在。
 - 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed` 与 `RetentionIncomplete`；逐个字段构造或匹配 `DrainTriggerOutcome`、`SettleOutcome::Applied`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
 - `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
+- 靠 `ManagedWorker` 的 `poll_outbox_once`、`poll_triggers_once`、`tick_once` 抛错得知库出了问题的，也要看报告里的 `outbox_errors` 与 `trigger_errors`。
 - 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
 
 ### 6.3 错误里的机密，与存下的错误
@@ -745,6 +750,57 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 还有一处编译得过、行为可能不同：`AsyncComputationDef.watched_properties` 是按键排序的 `SortedMap`，遍历它的次序是键的次序，不再是写入的次序。键的次序不是字母序：短的在前，一样长才逐个比较字符，例如 `b` 在 `aa` 之前。
 
 **为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
+
+### 7.2 `Get` 交互：读到什么，什么会被拒绝
+
+到 `0e28eaad` 为止的版本，`data` 是关系或关系的视图时，策略与调用方的查询都不生效，**交回全部连接**。现在与实体同一套规则，只交回策略允许的；原来依赖全部连接的页面会变少行、变少列。升级之后核对每一个读关系的 `Get`。
+
+没有写策略的 `Get` 也有三处变化：
+
+- 调用方给的条件、列、排序、行数现在生效，以前写了也没有用。
+- 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键时，别的输入的行不再当作连接交回。
+- 没有给排序时，连接按 id 的字节次序排，与实体相同。以前在 PostgreSQL 上按库的排序规则。
+
+**关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。例外：策略限了列时，`Tree` 的 `relations` 因为不在放行的列里而去掉，不报错。
+
+**调用方不能按机密列筛选、排序**，实体与关系相同，隔着关系、写在 `Exists` 或子树里也相同。报 `AdmissionDenied`，`condition` 是 `FieldSensitivity::Secret`。要用机密列来限定行的，写进声明的 `DataPolicy.match_exp`。
+
+**限制谁看得到哪一行，必须写在 `match_exp` 里。** 策略的 `limit`、`offset`、`orderBy` 不是权限，这一点没有变：行数取策略与调用方里较小的，但调用方给的 `offset`、`orderBy` 盖过策略的，换着给就能读遍 `match_exp` 放行的每一行。策略也只管 `data` 的行：调用方用 `Tree` 经关系走到的行不受它约束，绕一圈回到同一种记录也一样（OOS-102）。
+
+**`attribute_query` 只管交回哪些列，不防推断。** 没有放行的普通列，调用方仍能用来筛选、排序（OOS-88）。不想被推断的列标 `Secret`。
+
+**没有一次读能执行的策略，`Schema::compile` 拒绝**，报 `InvalidInteraction`，写明是哪个交互、`DataPolicy` 的哪一项。以前这些都编译通过，读的时候悄悄不生效或报错：
+
+| 哪一项 | 现在合法的写法 | 常见的错 |
+|---|---|---|
+| `modifier` | 一个对象，只有 `limit`、`offset`（不小于 0 的整数）与 `orderBy` 或 `order_by`（二者取一）。每个排序写 `[列, 方向]`，或 `{property, direction, nulls}`，方向是 `asc` 或 `desc` | `"limit": "1"`；方向写错；多出别的键；按对多关系那一头的列排序 |
+| `attribute_query` | 空的、`"*"`、`<自己或自己的基>.*` 都是不限列，与以前相同；否则逐个写列名 | `Doc` 的策略写 `Person.*`，以前等于不限列；写了没有的列 |
+| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 与视图的条件相同，见第 7.3 节的表 |
+
+### 7.3 视图的条件：存储执行不了的，编译不过
+
+过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。路径的第一段就不认得时，与以前一样报 `UnknownReference`；过滤关系的条件里 `source_id`、`target_id` 也还是这样，改写 `source.id`、`target.id`（策略里两种都可以）。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
+
+| 条件 | 拒绝的写法 |
+|---|---|
+| 任何条件 | 路径中途没有这条关系；最后一段不是列；以外键存储的关系（没有自己的属性、也不是多对多）上写它自己的 `id` |
+| `FieldRef` | 任一边是自定义类型的列；任一边经过对多的关系 |
+| `Gt`、`Gte`、`Lt`、`Lte` | 与 null 比较 |
+| `In`、`NotIn` | 用在自定义类型的列上 |
+| 与十进制列比较 | 值不是十进制数，或超出这一列的精度与小数位 |
+| `Exists`、`NotExists` | `join_pairs` 的任一边是自定义类型的列，或经过对多的关系 |
+| `HierarchyMatch` | `parent_key` 不是列、是自定义类型的列、是指向别的记录的关系，或者是一条关系的视图 |
+
+有两种写法以前能执行，现在也拒绝，因为结果本来不对：
+
+- 过滤关系的 `FieldRef` 比较自定义类型的列。以前比的是存储的原样，不经这个类型的编解码器；过滤实体一直不支持。改法：把要比较的值另存成一个普通的列。
+- 过滤实体的 `parent_key` 写关系的视图，或写指向别的记录的关系。前者走的是全部上级，不看视图的条件；后者拿别的记录的 id 当上级。改法：写指向自己的那条基关系。
+
+这三处的条件，编译仍然看不到的只有一种：自定义类型的列与一个值比较，而登记的编解码器没有给出这个运算。它在写入或读取时报 `InvalidQuery`。
+
+**SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
+
+**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
 ## 8. 迁移
 
@@ -814,7 +870,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
+- 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
+- 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
+- 读方法的参数类型多了取副本的方法 `detached`：`MatchExp`、`AttributeQuery`、`Modifier`、`OrderBy`、`AggregateRequest`、`EquiJoinLookupSpec` 与 `DispatchOptions`。内核在调用开始时用它，应用不必自己调用。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
 

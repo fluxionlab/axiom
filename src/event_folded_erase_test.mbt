@@ -849,7 +849,9 @@ async fn efe_engine_run(
     )
     assert_true(
       engine.handle_async_return(h.ctrl, "efe_doc_folder", task_id)
-      is @async_computations.AsyncReturnOutcome::Applied(..),
+      is @async_computations.AsyncReturnOutcome::Applied(
+        post_commit_failures=[],
+      ),
     )
     let _ = h.ctrl.dispatch("CreateFactDoc", efe_ictx(uid, tid))
   }
