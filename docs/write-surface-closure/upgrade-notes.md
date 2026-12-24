@@ -860,7 +860,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - **分批的迁移，从开始到做完，旧版应用要停着**（OOS-140，已知限度）。迁移进行当中或停下之后，旧版应用重新 `setup` 过的，会被发现：进行中的迁移在下一个事务就报 `MigrationRunConflict`，再跑时从头算。不分批的迁移也一样，在它的事务开始时查。一直开着、没有重新 `setup` 的发现不了：它在批与批之间或停下之后改了已经算过的行，新列留着按旧值算的，而迁移报成功。整个在一个事务里做的迁移（没有给 `batch_size` 的，与下面列出的那些）不受影响。
   - **正在进行的迁移不能放弃**：`discard_unfinished_migration_run` 先拿迁移锁，拿不到就报 `MigrationError::MigrationLockBusy`。SQLite 上写明谁持有、租约什么时候到期；PostgreSQL 上写明是哪个服务器进程，那边没有期限，会话断开就释放。以前照样放弃并返回 `true`，迁移接着跑，也报成功，新加的列有空的。进程被杀之后，SQLite 上要等租约到期（默认从最后一次续期起 30 秒）才能放弃。
   - 迁移停得太久、租约到期后被别人接管的（PostgreSQL 上是持锁的会话断了），它的下一个事务报 `MigrationLockBusy` 或 `MigrationRunConflict`，什么都不改。以前会接着写。迁移期间库换成了别的模型、运行记录没有了或已经由别人做完的，也报 `MigrationRunConflict`，写明是哪一种。
-  - 旧版应用 `setup` 时迁移恰好做完的，报 `ManifestMismatch`；以前报 `Exact`。
+  - 旧版应用 `setup` 时迁移恰好做完的，`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup` 报清单不符；以前报 `Exact`。没有挂迁移钩子的 `Controller::setup` 从来不看清单，仍然接得上，不要对正在迁移的库这样用。
   - 改过的：`setup` 与 `discard_unfinished_migration_run` 都报 `MigrationError::UnfinishedMigration`，`changed` 里逐样写明改了什么：哪个已有的计算重写过值，清掉了哪个计算留的状态或计时，删掉了哪些没有生效的异步任务，或清单已经换了。以前 `setup` 报 `Exact` 而读到错值。启动时调 `setup` 的代码要准备收到它。出路是再跑一次迁移把它做完，或恢复迁移之前的备份。
   - 只有分批的迁移会停在「改过」的地方。不分批的整个在一个事务里，停下就是什么都没改。
   - 分批的迁移停下之后，用当时的批准或重新生成的差异都能接着做。重新生成的差异，不再问这次迁移自己写下的状态归谁。
