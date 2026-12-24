@@ -652,13 +652,40 @@ fn extract_computation_consumption(
   } else {
     None
   }
-  // Event-based and allocation computations consume no data channels.
-  if comp.is_event_based || comp.computation_type == "ScopedSequence" {
-    return { data_channels: [], host_record, }
-  }
-
   let data_channels : Array[String] = []
   let add = fn(ch : String) -> Unit { dep_graph_push_unique(data_channels, ch) }
+  // What the scope and the condition of a sequence read is there before it gives
+  // numbers. A change of it gives none anew (`is_computation_dirtied`).
+  if comp.computation_type == "ScopedSequence" {
+    let paths : Array[String] = []
+    if comp.spec_json is { "args": { "allocation": allocation, .. }, .. } {
+      if allocation is { "scope": Array(items), .. } {
+        for item in items {
+          if item is { "path": String(path), .. } {
+            paths.push(path)
+          }
+        }
+      }
+      if allocation is { "match_exp": condition, .. } {
+        extract_bool_exp_atom_keys(condition, paths)
+      }
+    }
+    for path in paths {
+      dep_graph_resolve_path(
+        manifest,
+        view_parents,
+        relation_by_name,
+        comp.target_record,
+        path,
+        add,
+      )
+    }
+    return { data_channels, host_record, }
+  }
+  // Event-based computations consume no data channels.
+  if comp.is_event_based {
+    return { data_channels: [], host_record, }
+  }
 
   let spec_obj = match comp.spec_json {
     Json::Object(o) => o
@@ -1489,13 +1516,17 @@ fn MigrationDependencyGraph::consumption_of(
 ///|
 /// Returns true when data-based computation `comp` is dirtied by any channel in `closure`
 /// (or by lifecycle mutation of its host record when `target_kind == "property"`).
-/// Event-based and `ScopedSequence` computations are never dirtied by data channels.
+/// Event-based computations are never dirtied by data channels. A `ScopedSequence` is by the
+/// rows of its host only: those the migration writes may bring numbers, or need them.
 fn MigrationDependencyGraph::is_computation_dirtied(
   self : MigrationDependencyGraph,
   comp : ComputationManifest,
   closure : ChannelClosure,
 ) -> Bool {
-  if comp.is_event_based || comp.computation_type == "ScopedSequence" {
+  if comp.computation_type == "ScopedSequence" {
+    return closure.channels.contains("lifecycle:" + comp.target_record)
+  }
+  if comp.is_event_based {
     return false
   }
   let cons = self.consumption_of(comp.id)

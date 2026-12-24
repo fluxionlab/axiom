@@ -248,13 +248,23 @@ test "numbers no Double holds, and those that are none" {
 }
 
 ///|
-test "a number keeps its value however deep it is nested, and next to half a surrogate pair" {
+test "a number keeps its value as deep as JSON is read, and next to half a surrogate pair" {
   let half = (0xDC00).unsafe_to_char().to_string()
-  let depth = 200000
+  // With the object in the innermost of them.
+  let depth = @text.MAX_READ_JSON_DEPTH - 1
   let inner = "{\"n\":1152921504606846976,\"m\":9007199254740992.50}"
   let deep = "[".repeat(depth) + inner + "]".repeat(depth)
   assert_true(
     @text.json_text(@text.parse_json(deep)) == deep.replace(old=".50", new=".5"),
+  )
+  // What is written may be deeper.
+  let mut deeper = @text.parse_json(inner)
+  for _ in 0..<200000 {
+    deeper = [deeper]
+  }
+  assert_true(
+    @text.json_text(deeper) ==
+    "[".repeat(200000) + inner.replace(old=".50", new=".5") + "]".repeat(200000),
   )
   // A number made of a `Double` has no text with it.
   let made = Json::number(1152921504606846976.0)

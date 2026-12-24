@@ -1355,7 +1355,7 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
 
 ### 7. Record IDs: Automatic `rec_<n>` vs. Application-Supplied IDs
 
-A create without an `id` gets `rec_<n>` from one global sequence shared by all entities and internal rows (PostgreSQL `_axiom_id_seq`, SQLite in-process counter). These IDs are enumerable, and their text order is byte-wise (`rec_10 < rec_9`), not creation order.
+A create without an `id` gets `rec_<n>` from one global sequence shared by all entities and internal rows (`_axiom_id_seq`: a sequence on PostgreSQL, a table of one row on SQLite; an ID that was given out is not given again, whatever became of its record). These IDs are enumerable, and their text order is byte-wise (`rec_10 < rec_9`), not creation order.
 
 For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `ActionWriteContext::create_fact` / `create_facts_batch` and `KeyedProjection` / `Transform` output rows all store the record under that ID.
 
