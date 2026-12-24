@@ -112,25 +112,66 @@ test "a mark of whose a column is, on a view alone, is refused and told where to
     subject_kind="User",
     subject_key_path="who",
   )
+  let mail_told = "marked Pii of 'User' by 'who'"
+  let other_told = "marked Pii of 'User' by 'id'"
+  let secret_told = "marked SecretPii of 'User' by 'who'"
+  let on_one = (view : String, mark : String, base : String) => {
+    Some(
+      "'mail' is \{mark} on the view '\{view}', while on 'One' it is \{base}. ",
+    )
+  }
+  let on_any = (any : String, one : String, two : String) => {
+    Some(
+      "'mail' is \{mail_told} on the view 'Both', while on 'Any' it is \{any}, on its input 'One' it is \{one}, on its input 'Two' it is \{two}. ",
+    )
+  }
+  // How the refusal begins
   let cases : Array[(Map[String, @core.FieldSensitivity], String?)] = [
-    (Map([("Seen", mail)]), Some("One")),
-    (Map([("Seen", secret)]), Some("One")),
-    (Map([("Deep", mail)]), Some("One")),
-    (Map([("Both", mail)]), Some("Any")),
-    // Marked on the base, but as another's
-    (Map([("One", other), ("Seen", mail)]), Some("One")),
-    // The rows of the other input are not marked
-    (Map([("One", mail), ("Both", mail)]), Some("Any")),
+    (Map([("Seen", mail)]), on_one("Seen", mail_told, "not marked")),
+    (Map([("Seen", secret)]), on_one("Seen", secret_told, "not marked")),
+    (Map([("Deep", mail)]), on_one("Deep", mail_told, "not marked")),
+    (Map([("Both", mail)]), on_any("not marked", "not marked", "not marked")),
+    // Marked on the base, but as another's, or otherwise
+    (
+      Map([("One", other), ("Seen", mail)]),
+      on_one("Seen", mail_told, other_told),
+    ),
+    (
+      Map([("One", secret), ("Seen", mail)]),
+      on_one("Seen", mail_told, secret_told),
+    ),
+    (
+      Map([("One", mail), ("Seen", secret)]),
+      on_one("Seen", secret_told, mail_told),
+    ),
+    (
+      Map([("One", Secret), ("Seen", mail)]),
+      on_one("Seen", mail_told, "marked Secret"),
+    ),
+    (
+      Map([("Any", secret), ("Both", mail)]),
+      on_any(secret_told, "not marked", "not marked"),
+    ),
+    // Marked on the inputs, or on one
+    (
+      Map([("One", mail), ("Two", mail), ("Both", mail)]),
+      on_any("not marked", mail_told, mail_told),
+    ),
+    (
+      Map([("One", mail), ("Both", mail)]),
+      on_any("not marked", mail_told, "not marked"),
+    ),
     // The mark of the base, and the same again
     (Map([("One", mail)]), None),
     (Map([("One", mail), ("Seen", mail), ("Deep", mail)]), None),
     (Map([("Any", mail), ("Both", mail)]), None),
     (Map([("One", mail), ("Seen", Public)]), None),
+    (Map([("One", mail), ("Two", mail), ("Both", Public)]), None),
     (Map([("Seen", Secret)]), None),
   ]
   for relations in [false, true] {
     for one in cases {
-      let (marks, base) = one
+      let (marks, wanted) = one
       let told = try {
         let _ = pov_schema(marks, relations~)
         None
@@ -139,10 +180,9 @@ test "a mark of whose a column is, on a view alone, is refused and told where to
           Some(detail)
         _ => Some("another error")
       }
-      let wanted = base.map(base => "Mark 'mail' of '\{base}' instead")
       let as_wanted = match (told, wanted) {
         (None, None) => true
-        (Some(told), Some(wanted)) => told.has_suffix(wanted)
+        (Some(told), Some(wanted)) => told.has_prefix(wanted)
         _ => false
       }
       assert_eq(

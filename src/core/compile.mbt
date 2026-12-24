@@ -3650,19 +3650,78 @@ fn enforce_theorem_3_fail_closed_policies(
 }
 
 ///|
-/// The record that `name` is a view of, through any views in between, and its
-/// properties. `look` gives the base of a view, and the properties of a record.
-fn what_view_is_of(
-  name : String,
-  look : (String) -> (String?, Array[Property])?,
-) -> (String, Array[Property]) {
+/// What the check of the marks of a view asks of a record: what it is a view of,
+/// its properties, and what it merges.
+priv struct MarkedRecord {
+  base : String?
+  properties : Array[Property]
+  inputs : ReadOnlyArray[String]
+}
+
+///|
+/// The record that `name` is a view of, through any views in between.
+fn what_view_is_of(name : String, look : (String) -> MarkedRecord?) -> String {
   let seen : Map[String, Bool] = Map([])
   let mut at = name
-  while look(at) is Some((Some(base), _)) && !seen.contains(at) {
+  while look(at) is Some({ base: Some(base), .. }) && !seen.contains(at) {
     seen[at] = true
     at = base
   }
-  (at, look(at).map_or([], found => found.1))
+  at
+}
+
+///|
+/// How the property `name` of `record` is marked, for a message.
+fn told_mark(record : MarkedRecord?, name : String) -> String {
+  let own = record.bind(record => {
+    record.properties.iter().find_first(own => own.name == name)
+  })
+  match own {
+    None | Some({ sensitivity: Public, .. }) => "not marked"
+    Some({ sensitivity: Secret, .. }) => "marked Secret"
+    Some({ sensitivity: Pii(subject_kind~, subject_key_path~), .. }) =>
+      "marked Pii of '\{subject_kind}' by '\{subject_key_path}'"
+    Some({ sensitivity: SecretPii(subject_kind~, subject_key_path~), .. }) =>
+      "marked SecretPii of '\{subject_kind}' by '\{subject_key_path}'"
+  }
+}
+
+///|
+/// Refuses a mark of whose a column is on the view `view`, unless what it is a
+/// view of has the same one: the rows are erased as those of the latter.
+fn validate_pii_of_view(
+  view : String,
+  look : (String) -> MarkedRecord?,
+) -> Unit raise SchemaError {
+  guard look(view) is Some({ base: Some(_), properties, .. } as marked) else {
+    return
+  }
+  let base = what_view_is_of(view, look)
+  let record = look(base)
+  for p in properties {
+    if !p.sensitivity.is_pii() ||
+      (
+        record is Some({ properties, .. }) &&
+        properties
+        .iter()
+        .any(own => own.name == p.name && own.sensitivity == p.sensitivity)
+      ) {
+      continue
+    }
+    let there = ["'\{base}' it is \{told_mark(record, p.name)}"]
+    if record is Some({ inputs, .. }) {
+      for input in inputs {
+        there.push(
+          "its input '\{input}' it is \{told_mark(look(input), p.name)}",
+        )
+      }
+    }
+    raise ConflictingDeclaration(
+      kind="FieldSensitivity",
+      name="\{view}.\{p.name}",
+      detail="'\{p.name}' is \{told_mark(Some(marked), p.name)} on the view '\{view}', while on \{there.join(", on ")}. The rows of a view are erased as those of what it is a view of, by the marks there, so the two have to be the same: mark '\{p.name}' of '\{base}' as it is to be erased, and that of '\{view}' the same or not at all",
+    )
+  }
 }
 
 ///|
@@ -3711,53 +3770,33 @@ fn validate_pii_annotations(
       }
     }
   }
-  let check_view_prop = fn(
-    view : String,
-    p : Property,
-    base : String,
-    marked : Array[Property],
-  ) -> Unit raise SchemaError {
-    guard p.sensitivity.is_pii() &&
-      !marked
-      .iter()
-      .any(own => own.name == p.name && own.sensitivity == p.sensitivity) else {
-      return
-    }
-    raise ConflictingDeclaration(
-      kind="FieldSensitivity",
-      name="\{view}.\{p.name}",
-      detail="'\{view}' is a view of '\{base}', and its rows are erased as rows of '\{base}', where '\{p.name}' is not marked so. Mark '\{p.name}' of '\{base}' instead",
-    )
-  }
   for e in schema.entities {
-    let (base, marked) = what_view_is_of(e.name, name => {
+    for p in e.declared_properties() {
+      check_record_prop(e.name, p)
+    }
+    validate_pii_of_view(e.name, name => {
       idx.entity_map
       .get(name)
       .map(of => {
-        (of.filtered.map(view => view.base_entity), of.declared_properties())
+        base: of.filtered.map(view => view.base_entity),
+        properties: of.declared_properties(),
+        inputs: of.merged.map_or([], merged => merged.input_entities),
       })
     })
-    for p in e.declared_properties() {
-      check_record_prop(e.name, p)
-      if e.filtered is Some(_) {
-        check_view_prop(e.name, p, base, marked)
-      }
-    }
   }
   for r in schema.relations {
-    let (base, marked) = what_view_is_of(r.name, name => {
+    for p in r.declared_properties() {
+      check_record_prop(r.name, p)
+    }
+    validate_pii_of_view(r.name, name => {
       idx.relation_map
       .get(name)
       .map(of => {
-        (of.filtered.map(view => view.base_relation), of.declared_properties())
+        base: of.filtered.map(view => view.base_relation),
+        properties: of.declared_properties(),
+        inputs: of.merged.map_or([], merged => merged.input_relations),
       })
     })
-    for p in r.declared_properties() {
-      check_record_prop(r.name, p)
-      if r.filtered is Some(_) {
-        check_view_prop(r.name, p, base, marked)
-      }
-    }
   }
   for it in schema.interactions {
     match it.auto_erase_subject {
