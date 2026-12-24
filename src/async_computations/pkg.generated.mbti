@@ -267,6 +267,7 @@ pub(all) struct ManagedWorkerTickReport {
   outbox_claimed : Int32
   outbox_acked : Int32
   outbox_failed : Int32
+  outbox_unacknowledged : Array[Int64]
   external_process_outcomes : Array[SettleOutcome]
   triggers_skipped_due_to_lock : Bool
   trigger_outcomes : Array[DrainTriggerOutcome]

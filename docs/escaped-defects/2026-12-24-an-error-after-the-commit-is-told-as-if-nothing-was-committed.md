@@ -49,7 +49,7 @@ fix-commit: 4568dacf
   | 保留期清理的每一批 | 通知，下一批 | `RetentionReport.post_commit_failures`；下一批失败时是 `RetentionIncomplete`，带着报告 | covered |
   | 任务清理的每张表 | 通知 | `AsyncCleanupTableReport.post_commit_failures` | covered |
   | 异步交付、外部过程 | 通知 | `Applied` 的 `post_commit_failures`；后台工人照常确认条目 | covered |
-  | 后台工人处理的一个条目 | 确认条目 | `outbox_errors`；条目留在租约里 | covered |
+  | 后台工人处理的一个条目 | 确认条目 | `outbox_errors` 与 `outbox_unacknowledged`；条目留在租约里 | covered |
   | 后台工人的一轮 | 记下一个条目的失败、下一个条目、释放计时器的锁、计时器那一半 | `outbox_errors`、`trigger_errors`；报告照常返回 | covered |
   | `recompute_time_dependent`、`TestWriter` | 通知 | `RuntimeError::AfterCommitFailed`，返回值里没有地方放 | covered：`src/runtime/after_commit_test.mbt` |
   | 作废未应用的任务、预留序号、领取计时器、标记触发完毕、`setup` 的钩子 | 没有 | | 不适用 |
@@ -57,7 +57,7 @@ fix-commit: 4568dacf
   | 迁移、存储层自己开的事务 | 没有走 `Committed` | 迁移由许多事务组成，进度在它自己的日志里 | 不在本条 |
 
 - 守住它的是编译器：`src/internal/committed` 的 `Committed[T]` 不能直接取值，只能经 `then` 交给一个 `noraise` 的步骤，所以写在 `then` 里的步骤抛不出错误，要用提交的结果就得写在里面。它管不到的是 `then` 返回之后再写的代码；`recompute_time_dependent` 与 `TestWriter` 就是在那里有意抛出 `AfterCommitFailed`。后台工人的步骤不在一个事务里，不经 `Committed`：确认条目与记下失败的两个函数声明为 `noraise`，释放锁与 `tick_once` 靠测试。
-- 没有做的：删除失败的对象不会重试，内核只报出地址；重试另行处理。
-- red-first 证明（修复后；命令与结果）：与 `2026-12-24-what-the-application-changes-in-what-it-was-given-decides-what-the-kernel-does.md` 同一次运行；属于本条的是 `given: a timer that has fired…`、`given: an async result that has been applied…`、`given: a retention run and an erasure…`、`given: a worker is done with an external process…`，在 `be7895e3` 上失败，修复之后通过。6 至 11 另在 `src/after_the_commit_test.mbt`，`68fbc560` 是第一次修复之后、这一次之前的代码：`bash scripts/escape-proof.sh --target native|js src 68fbc560 'after the commit: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `68fbc560` 上 native 与 js 都是 6 条全部失败，修复之后全部通过
+- 没有做的：提交之后任务被取消的，之后的步骤停下，调用方得不到结果；删除失败的对象不会重试，内核只报出地址；重试另行处理。
+- red-first 证明（修复后；命令与结果）：与 `2026-12-24-what-the-application-changes-in-what-it-was-given-decides-what-the-kernel-does.md` 同一次运行；属于本条的是 `given: a timer that has fired…`、`given: an async result that has been applied…`、`given: a retention run and an erasure…`、`given: a worker is done with an external process…`，在 `be7895e3` 上失败，修复之后通过。6 至 11 另在 `src/after_the_commit_test.mbt`，`68fbc560` 是第一次修复之后、这一次之前的代码：`bash scripts/escape-proof.sh --target native|js src 68fbc560 'after the commit: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，6 条全部失败；修复之后两种库、native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

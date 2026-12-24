@@ -3821,7 +3821,7 @@ fn external_process_settled_dict_key(
 fn is_external_process_fence_terminally_settled(
   stored : @driver.SqlValue?,
   attempt_fence : Int64,
-) -> Bool {
+) -> Bool raise @runtime.RuntimeError {
   match parse_external_process_settled_marker(stored, attempt_fence) {
     ExternalProcessSettledMarker::Terminal(_) => true
     _ => false

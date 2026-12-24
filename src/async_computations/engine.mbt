@@ -1723,6 +1723,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
   on_tasks_deleted~ : (async (AsyncCleanupHookContext) -> Unit)? = None,
 ) -> Array[AsyncCleanupTableReport] raise AsyncError {
+  let options = options.detached()
   if statuses.length() == 0 {
     raise AsyncError::InvalidCleanupStatus([])
   }

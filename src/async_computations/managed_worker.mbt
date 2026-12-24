@@ -96,12 +96,17 @@ pub fn ManagedWorkerConfig::resolved_trigger_lock_key(
 ///|
 /// Summary returned by `ManagedWorker::poll_outbox_once`, `poll_triggers_once`,
 /// and `tick_once`.
+///
+/// `outbox_errors` tells in words of every entry that was not acknowledged. Those of them that are
+/// done all the same are in `outbox_unacknowledged`, by the `id` of the entry: the handler, or the
+/// settlement, has been carried out, and only the acknowledgement was not written down.
 #derive(Eq, Debug)
 pub(all) struct ManagedWorkerTickReport {
   reclaimed_outbox_leases : Int64
   outbox_claimed : Int32
   outbox_acked : Int32
   outbox_failed : Int32
+  outbox_unacknowledged : Array[Int64]
   external_process_outcomes : Array[SettleOutcome]
   triggers_skipped_due_to_lock : Bool
   trigger_outcomes : Array[DrainTriggerOutcome]
@@ -116,6 +121,7 @@ pub fn ManagedWorkerTickReport::empty() -> ManagedWorkerTickReport {
     outbox_claimed: 0,
     outbox_acked: 0,
     outbox_failed: 0,
+    outbox_unacknowledged: [],
     external_process_outcomes: [],
     triggers_skipped_due_to_lock: false,
     trigger_outcomes: [],
@@ -480,7 +486,13 @@ async fn ManagedWorker::drain_triggers(
 ///
 /// A statement given up because another transaction kept the connection (`ConnectionBusy`) is
 /// reported in `outbox_errors` and is no failed attempt: the entry stays leased, and is claimed
-/// again once its lease has expired. Its handler may then run a second time.
+/// again once its lease has expired.
+///
+/// An entry of an external process whose attempt is over (settled, replaced by a later one, its
+/// host gone or no longer waiting for it) is acknowledged, and its handler is not called. The
+/// handler may be called a second time only where it was called and the attempt is not over yet: it
+/// was cut off, what it answered was not settled, or it answered `Started`. Where it cannot be read
+/// whether the attempt is over, the handler is not called, and the entry stays leased.
 pub async fn ManagedWorker::poll_outbox_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -532,8 +544,30 @@ pub async fn ManagedWorker::poll_outbox_once(
   let mut failed = 0
   let ep_outcomes : Array[SettleOutcome] = []
   let outbox_errors : Array[String] = []
+  let unacknowledged : Array[Int64] = []
 
   for entry in claimed {
+    let over = external_process_entry_over(self.controller, entry, options) catch {
+      err => {
+        outbox_errors.push(
+          entry_stays_leased(
+            entry,
+            "it was not run, as it could not be read whether it is settled: " +
+            connection_busy(err).unwrap_or(async_error_message(err)),
+          ),
+        )
+        continue
+      }
+    }
+    if over is Some(outcome) {
+      ep_outcomes.push(outcome)
+      if self.acknowledge(entry, effective_now, outbox_errors) {
+        acked += 1
+      } else {
+        unacknowledged.push(entry.id)
+      }
+      continue
+    }
     if self.ep_topics.contains(entry.topic) {
       try {
         let cmd = ExternalProcessCommand::from_outbox_entry(entry)
@@ -562,6 +596,8 @@ pub async fn ManagedWorker::poll_outbox_once(
         ep_outcomes.push(settle_res)
         if self.acknowledge(entry, effective_now, outbox_errors) {
           acked += 1
+        } else {
+          unacknowledged.push(entry.id)
         }
       } catch {
         err => {
@@ -585,6 +621,8 @@ pub async fn ManagedWorker::poll_outbox_once(
             handler(entry)
             if self.acknowledge(entry, effective_now, outbox_errors) {
               acked += 1
+            } else {
+              unacknowledged.push(entry.id)
             }
           } catch {
             err =>
@@ -621,6 +659,7 @@ pub async fn ManagedWorker::poll_outbox_once(
     outbox_claimed: claimed.length(),
     outbox_acked: acked,
     outbox_failed: failed,
+    outbox_unacknowledged: unacknowledged,
     external_process_outcomes: ep_outcomes,
     triggers_skipped_due_to_lock: false,
     trigger_outcomes: [],
@@ -733,6 +772,7 @@ pub async fn ManagedWorker::tick_once(
     outbox_claimed: outbox_rep.outbox_claimed,
     outbox_acked: outbox_rep.outbox_acked,
     outbox_failed: outbox_rep.outbox_failed,
+    outbox_unacknowledged: outbox_rep.outbox_unacknowledged,
     external_process_outcomes: outbox_rep.external_process_outcomes,
     triggers_skipped_due_to_lock: trig_rep.triggers_skipped_due_to_lock,
     trigger_outcomes: trig_rep.trigger_outcomes,

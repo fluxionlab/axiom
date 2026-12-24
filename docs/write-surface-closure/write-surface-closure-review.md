@@ -409,6 +409,7 @@
 | OOS-107 | 机密出口 | out-of-scope | SQLite 迁移收下错误类别的值 | 迁移的默认值生成器或重算的处理器给整数列一段文字，SQLite 上迁移报成功，列里是那段文字；PostgreSQL 上迁移失败，错误里引了那段文字。不改变谁能写什么。 | note | 落地之后已修复：77b2d319。写之前查值的类别，错误只写列名与要的类别。见 docs/escaped-defects/2026-12-25-sqlite-migration-keeps-a-value-of-another-kind.md |
 | OOS-118 | 机密出口 | out-of-scope | 应用自己起的错误代码没有存下来 | 发件箱与计时器的 last_error 只存 SQLSTATE、schema 声明的代码与内核自己的代码。应用自己起的（reject 的 code）可以是任何文字，不存，只写 code_not_stored，因此事后查不出是哪一个。由写入模型的外部过程那一步关闭：代码在声明里列出。 | note | |
 | OOS-119 | 机密出口 | out-of-scope | SQLite 上普通写入收下错误类别的值 | 应用的写入给整数列、布尔列一段文字，SQLite 照存，读回来也是文字；JSON 列收下 `{` 这样的坏 JSON，收下布尔值则存成 1。PostgreSQL 由数据库拒绝。SQLite 实测（native）。迁移那一处是 OOS-107，已修；普通写入在这里只登记，由另一项修。 | note | |
+| OOS-122 | 载荷只读 | out-of-scope | 外部过程已经了结，处理函数又被调用 | 条目没有确认成的，租约到期后再领一次，处理函数又被调用；第二次起报错的，共调用 7 次后进死信，宿主行早已办成。原来就有，不改变谁能写什么。 | note | 已修复：fe714f41。见 docs/escaped-defects/2026-12-25-an-external-process-that-is-over-is-run-again.md |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 
