@@ -162,8 +162,10 @@ async fn hsp_told(run : async () -> Unit raise Error) -> String {
 }
 
 ///|
-async test "a write with half a surrogate pair is refused, wherever the half is" {
-  let id = hsp_half("a")
+/// Reads and writes that have `id` where a value goes.
+fn hsp_writes(
+  id : String,
+) -> Array[(String, async (@runtime.ActionWriteContext) -> Unit raise Error)] {
   let of_id = @storage.MatchExp::Eq("id", rcl_text(id))
   let of_name = @storage.MatchExp::Eq("name", rcl_text(id))
   let n = @storage.AtomicTarget::RecordField(
@@ -174,9 +176,7 @@ async test "a write with half a surrogate pair is refused, wherever the half is"
   let item = fn(id : String, name : String) {
     Map([("id", rcl_text(id)), ("name", rcl_text(name))])
   }
-  let writes : Array[
-    (String, async (@runtime.ActionWriteContext) -> Unit raise Error),
-  ] = [
+  [
     ("id", async fn(w) { ignore(w.create_fact("Item", item(id, "b"))) }),
     ("column", async fn(w) { ignore(w.create_fact("Item", item("b", id))) }),
     (
@@ -209,6 +209,14 @@ async test "a write with half a surrogate pair is refused, wherever the half is"
     ),
     ("key", async fn(w) { ignore(w.atomic_increment(GlobalKey(id), Int(1L))) }),
   ]
+}
+
+///|
+async test "a write with half a surrogate pair is refused, wherever the half is" {
+  let item = fn(id : String, name : String) {
+    Map([("id", rcl_text(id)), ("name", rcl_text(name))])
+  }
+  let writes = hsj_broken().map(hsp_writes).flatten()
   hsp_on_both("hsp_writes", async fn(on, rt, db, _blobs) {
     let before = hsp_state(rt, db)
     for write in writes {
@@ -234,18 +242,21 @@ async test "a write with half a surrogate pair is refused, wherever the half is"
 
 ///|
 async test "a request with half a surrogate pair is refused, and leaves nothing" {
-  let half = rcl_text(hsp_half("a"))
-  let none = Map([])
-  let requests = [
-    ("payload", @runtime.InteractionContext::new(payload=Map([("note", half)]))),
-    (
-      "user",
-      @runtime.InteractionContext::new(
-        user_id=Some(hsp_half("u")),
-        payload=none,
-      ),
-    ),
-  ]
+  let requests : Array[(String, @runtime.InteractionContext)] = []
+  for text in hsj_broken() {
+    let of = fn(name : String, value : String) {
+      Map([(name, rcl_text(value))])
+    }
+    requests.push(
+      ("payload", @runtime.InteractionContext::new(payload=of("note", text))),
+    )
+    requests.push(
+      ("item", @runtime.InteractionContext::new(payload=of(text, "a"))),
+    )
+    requests.push(
+      ("user", @runtime.InteractionContext::new(user_id=Some(text))),
+    )
+  }
   hsp_on_both("hsp_requests", async fn(on, rt, db, _blobs) {
     let before = hsp_state(rt, db)
     for request in requests {
