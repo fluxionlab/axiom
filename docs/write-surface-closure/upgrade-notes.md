@@ -639,7 +639,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
-- SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-85）。
+- SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
