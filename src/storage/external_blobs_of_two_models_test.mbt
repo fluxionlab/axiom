@@ -97,3 +97,51 @@ async test "external contents: a process of an older model leaves what only a ne
     assert_eq(two_models_run(pg), wanted)
   })
 }
+
+///|
+/// A queue is noted by every setup of a process. That writes a row the first time, and again only if
+/// the version of the process knows other statuses that end an entry.
+async test "a queue is noted once, and again when its statuses are others" {
+  let run = async fn(driver : &@driver.DatabaseDriver) -> String {
+    let told : Array[String] = []
+    for finished in [["done"], ["done"], ["done", "it's off"]] {
+      let mut written = 0L
+      for
+        sql in @storage.external_blob_queue_statements(
+          driver.dialect(),
+          "Bob's queue",
+          ["args", "result"],
+          finished~,
+        ) {
+        if sql.has_prefix("INSERT") {
+          written += driver.execute(sql, []).rows_affected
+        } else {
+          ignore(driver.execute(sql, []))
+        }
+      }
+      let rows = driver.query(
+        "SELECT * FROM \"_ExternalBlobPlace_\" ORDER BY \"column_name\"",
+        [],
+      )
+      let noted = rows.map(row => {
+        ["table_name", "column_name", "finished"]
+        .map(name => {
+          row.get(name).bind(@driver.SqlValue::as_text).unwrap_or("?")
+        })
+        .join("/")
+      })
+      told.push("\{written} written: \{noted.join(" ")}")
+    }
+    told.join("\n")
+  }
+  let wanted =
+    #|2 written: Bob's queue/args/done Bob's queue/result/done
+    #|0 written: Bob's queue/args/done Bob's queue/result/done
+    #|2 written: Bob's queue/args/done,it's off Bob's queue/result/done,it's off
+  let sqlite = @driver.SqliteDriver::open_memory()
+  assert_eq(run(sqlite), wanted)
+  @driver.DatabaseDriver::close(sqlite)
+  @driver.with_isolated_pg_db("queue_noted_once", async fn(pg) {
+    assert_eq(run(pg), wanted)
+  })
+}

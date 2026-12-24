@@ -182,6 +182,16 @@ async test "external contents: which columns of the framework's tables may refer
       },
     )
   }
+  // These are made by a migration, and have no queue.
+  let of_migration = [
+    "_MigrationLock_", "_MigrationManifest_", "_MigrationOpLog_", "_MigrationRunState_",
+  ]
+  for table in @core.framework_table_names {
+    if !of_migration.contains(table) &&
+      !told.iter().any(line => line.has_prefix("\{table}: ")) {
+      told.push("\{table}: not made here")
+    }
+  }
   driver.close()
   inspect(
     told.join("\n"),

@@ -131,8 +131,12 @@ pub fn external_blob_queue_statements(
   })
   [
     create_blob_place_table_sql(dialect),
+    // Nothing is written, and no row locked, where it is noted already.
     "INSERT INTO \"\{external_blob_place_table_name}\" " +
-    "(\"table_name\", \"column_name\", \"in_event\", \"in_bytes\", \"finished\") VALUES \{rows.join(", ")} " +
+    "(\"table_name\", \"column_name\", \"in_event\", \"in_bytes\", \"finished\") " +
+    "SELECT * FROM (VALUES \{rows.join(", ")}) AS \"new\" WHERE NOT EXISTS (" +
+    "SELECT 1 FROM \"\{external_blob_place_table_name}\" AS \"old\" WHERE \"old\".\"table_name\" = \"new\".\"column1\" " +
+    "AND \"old\".\"column_name\" = \"new\".\"column2\" AND \"old\".\"finished\" = \"new\".\"column5\") " +
     "ON CONFLICT (\"table_name\", \"column_name\") DO UPDATE SET \"finished\" = excluded.\"finished\"",
   ]
 }
