@@ -56,6 +56,6 @@ fix-commit: 2a885ddd
   1. 根因：找一组值的时候，把声明写的列当成可以取任意值，不管它与别的列、与过程的先后有什么关系。
   2. 改法：`Schema::is_derived_field` 说由声明写的列（计算、外部过程的五种结果与次数列、触发器的补丁，经视图与合并实体的也算），与 `CheckConstraint` 说到的列一样，当作看不透，放行；状态那一列除外。
   3. 覆盖：core 测试文件的 `processes of one state with conditions on what declarations write are accepted`，里面有仍要拒绝的对照；`src/two_processes_of_one_state_test.mbt` 的 `one waits for the results of the others and ends it`（两种先后）与 `computed columns keep them apart`（四种），两库，该调用的处理函数都被调用。
-  4. red-first：只有测试、还没有修的 `27e3265c` 上，`moon test --target <native|js> src/core/processes_over_together_test.mbt` → 这一条失败，其余 4 条通过，两端；18 种放行的写法全被拒绝。没有用 `escape-proof.sh`：它要连 PostgreSQL 清理，而 `src/core` 的测试不用库
+  4. red-first：在 `7f9fe5db` 的检出里跑 `bash scripts/escape-proof.sh --target <native|js> src/core c669d926 'processes of one state with conditions*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端
 - 最小 schema 复现（下游报告时必填）：不适用（合入时查出）。
 - 依赖缺陷（仅 C2）：不适用。
