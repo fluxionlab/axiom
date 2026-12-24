@@ -259,6 +259,108 @@ async test "a worker that fires a trigger and a transaction that arms it again d
 }
 
 ///|
+/// As above, for a timer on a link of a relation: the row of the link comes before the trigger.
+async test "a worker that fires a timer on a link and a transaction that sets it again do not deadlock" {
+  let _ : Unit = @driver.with_isolated_pg_db("tlo_link", max_connections=8, async fn(
+    pg,
+  ) {
+    let db : &@driver.DatabaseDriver = pg
+    let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
+    let driver : TroDriver = { inner: db, meanwhile, }
+    let link = Ref("")
+    let written = Ref(false)
+    let ticks = Ref(0)
+    let write = async fn(
+      ctx : @runtime.ComputationContext,
+      text : String,
+    ) raise @runtime.RuntimeError {
+      let _ = ctx.update_owned_relation_by_id(
+        "CtTie",
+        link.val,
+        Map([("p", css_text(text))]),
+        [],
+      )
+    }
+    let (ctrl, engine) = ct_controller(
+      driver,
+      ct_schema(@core.BindingTarget::Relation("CtTie")),
+      target => {
+        target,
+        other_ticks: Ref(0),
+        on_command: async fn(
+          ctx,
+          mode,
+          _host,
+        ) -> Unit raise @runtime.RuntimeError {
+          if mode == "later" {
+            write(ctx, "later")
+            written.val = true
+            tlo_wait_until_blocked(db) catch {
+              err =>
+                raise @runtime.RuntimeError::Unsupported(
+                  Debug::to_repr(err).to_string(),
+                )
+            }
+          } else {
+            let row = ctx.create_owned_relation("CtTie", "a", "b", [])
+            link.val = row.id().unwrap_or("")
+          }
+          ctx.schedule_timer(
+            host_id=Some(link.val),
+            due_at_ms=if mode == "later" { 900_000L } else { 500L },
+          )
+        },
+        on_timer: async fn(
+          ctx,
+          _timer,
+          _current,
+        ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+          ticks.val += 1
+          write(ctx, "ticked")
+          @runtime.ComputationOutput::Mutations
+        },
+      },
+    )
+    let tw = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact("CtA", Map([("id", css_text("a"))]))
+    let _ = tw.create_fact("CtB", Map([("id", css_text("b"))]))
+    ct_command(ctrl, "now", "")
+    @async.with_task_group(async fn(group) {
+      meanwhile.at_begin = Some(async fn() raise Error {
+        let rows = db.query("SELECT \"status\" FROM \"_ScheduledTrigger_\"", [])
+        if rows[0].get("status") != Some(css_text("leased")) {
+          return false
+        }
+        meanwhile.at_begin = None
+        group.spawn_bg(async fn() { ct_command(ctrl, "later", "") })
+        while !written.val {
+          @async.sleep(1)
+        }
+        true
+      })
+      let outcomes = engine.drain_due_triggers(
+        ctrl,
+        now_ms=Some(1_000L),
+        options=tlo_once,
+      )
+      assert_true(written.val)
+      assert_eq(outcomes.length(), 0)
+    })
+    assert_eq(meanwhile.conflicts, [])
+    assert_eq(ticks.val, 0)
+    let triggers = engine.list_triggers(db)
+    assert_eq(triggers.length(), 1)
+    assert_eq(
+      (triggers[0].status, triggers[0].attempts, triggers[0].due_at_ms),
+      (Pending, 0, 900_000L),
+    )
+    assert_eq(ctrl.find_relations("CtTie").map(row => row.get("p")), [
+      Some(css_text("later")),
+    ])
+  })
+}
+
+///|
 /// Everybody at once, with leases that run out all the time. What is to be written for one fence of
 /// one row is written at most once, and nobody fails.
 async test "workers, writers, cancellations and cleanups run side by side without a deadlock" {
