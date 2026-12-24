@@ -336,30 +336,30 @@ test "a condition that cannot be asked where it is declared does not compile" {
     ("exists", exists),
     ("above", @core.BoolExp::hierarchy_match(parent_key="title", root_id=text)),
   ]
-  let of_a_computation = "list decimal custom many path relation parent join in-text json+ref null+exists"
-  // One that is asked of a row that changes, and of the database at first
-  let of_an_aggregation = of_a_computation + " exists above"
+  let of_what_is_read = "list decimal custom many path relation parent join in-text json+ref null+exists"
+  // The events of a row do not tell that other rows change
+  let of_a_computation = of_what_is_read + " exists above"
   let of_a_row = "many path relation parent join in-text json+ref null+exists exists above"
-  let of_a_process = "list null decimal custom many path relation parent join json json-far json-ref in-text json+ref null+exists"
+  let of_a_check = "list null decimal custom many path relation parent join json json-far json-ref in-text json+ref null+exists"
   let of_a_lock = "list null decimal custom many path relation parent join json json-far json-ref in-text json+ref null+exists text"
   let of_an_index = "fits null decimal many path relation parent join json json-far json-ref in-text json+ref null+exists ref exists above"
   let places = [
-    ("Count", of_an_aggregation),
-    ("Summation", of_an_aggregation),
-    ("WeightedSummation", of_an_aggregation),
-    ("Average", of_an_aggregation),
-    ("Min", of_an_aggregation),
-    ("Max", of_an_aggregation),
-    ("LatestBy", of_an_aggregation),
+    ("Count", of_a_computation),
+    ("Summation", of_a_computation),
+    ("WeightedSummation", of_a_computation),
+    ("Average", of_a_computation),
+    ("Min", of_a_computation),
+    ("Max", of_a_computation),
+    ("LatestBy", of_a_computation),
     ("Any", of_a_row),
     ("Every", of_a_row),
     ("KeyedProjection", of_a_computation),
     ("RecordDep", of_a_computation),
     ("ScopedSequence", of_a_computation),
-    ("ScopedSequenceInitializer", of_a_computation),
-    ("ScheduledTrigger", of_a_process),
-    ("trigger_match", of_a_process),
-    ("settle_host_match", of_a_process + " exists above"),
+    ("ScopedSequenceInitializer", of_what_is_read),
+    ("ScheduledTrigger", of_a_check),
+    ("trigger_match", of_a_check + " exists above"),
+    ("settle_host_match", of_a_check + " exists above"),
     ("IndexSpec", of_an_index),
     ("UniqueConstraint", of_an_index),
     ("MatchLock", of_a_lock),

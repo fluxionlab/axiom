@@ -132,6 +132,7 @@ fn validate_condition_places(
 ) -> Unit raise SchemaError {
   let paths = RecordPaths::new(idx.entity_map, idx.relation_map)
   for binding in schema.computation_bindings {
+    paths.validate_sources_tell(binding)
     paths.validate_computation_conditions(binding)
   }
   for entity in schema.entities {
@@ -148,12 +149,45 @@ fn validate_condition_places(
       relation.constraints,
     )
   }
+  for outbox in schema.outboxes {
+    paths.validate_tells(outbox.source_record, outbox.match_exp, detail => {
+      InvalidOutbox(outbox=outbox.name, detail~)
+    })
+  }
+  for effect in schema.side_effects {
+    paths.validate_tells(effect.record_name, None, detail => {
+      ConflictingDeclaration(
+        kind="RecordMutationSideEffect",
+        name=effect.name,
+        detail~,
+      )
+    })
+  }
   for timer in schema.scheduled_triggers {
+    // Its hosts are all asked again when a record that its condition names
+    // changes, but not when one changes that only a view names
+    if paths.decided_by_others(timer.host_entity) is Some(cause) {
+      raise InvalidScheduledTrigger(
+        trigger=timer.name,
+        detail=untold_changes("'\{timer.host_entity}'", cause),
+      )
+    }
+    if timer.match_exp is Some(exp) &&
+      paths.views_decided_by_others(timer.host_entity, exp, Map([]))
+      is Some(cause) {
+      raise InvalidScheduledTrigger(
+        trigger=timer.name,
+        detail=untold_changes("the condition on '\{timer.host_entity}'", cause),
+      )
+    }
     paths.validate_condition(timer.host_entity, timer.match_exp, Read, detail => {
       InvalidScheduledTrigger(trigger=timer.name, detail~)
     })
   }
   for process in schema.external_processes {
+    paths.validate_tells(process.host_entity, process.trigger_match, detail => {
+      InvalidExternalProcess(process=process.name, detail~)
+    })
     for exp in [process.trigger_match, process.settle_host_match] {
       paths.validate_condition(process.host_entity, exp, Read, detail => {
         InvalidExternalProcess(process=process.name, detail~)
@@ -208,7 +242,7 @@ fn RecordPaths::validate_computation_conditions(
         record_name,
         match_exp,
         match self.links_of(host, property_name, None) {
-          Row => Aggregated
+          Row => Read
           Host => InMemory(joined=true)
           Apart => InMemory(joined=false)
         },
@@ -218,7 +252,7 @@ fn RecordPaths::validate_computation_conditions(
         spec.record_name,
         spec.match_exp,
         match self.links_of(host, spec.property_name, None) {
-          Row | Host => Aggregated
+          Row | Host => Read
           Apart => InMemory(joined=false)
         },
       )
@@ -229,7 +263,7 @@ fn RecordPaths::validate_computation_conditions(
         record_name,
         match_exp,
         match self.links_of(host, property_name, join_key) {
-          Row => Aggregated
+          Row => Read
           Host | Apart => InMemory(joined=false)
         },
       )

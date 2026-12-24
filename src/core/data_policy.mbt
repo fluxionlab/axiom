@@ -404,8 +404,6 @@ priv enum ConditionUse {
   Read
   /// Like `Read`, of the records to lock, which are not looked for by a pattern.
   Locked
-  /// Like `Read`, by an aggregation, which asks a row that changes by itself.
-  Aggregated
   /// Of rows that are read already. A path may go on into a column of JSON. The
   /// database is asked only for what a relation leads to, and a column is
   /// compared with one of another record only if `joined`.
@@ -556,7 +554,7 @@ fn RecordPaths::comparable_problem(
 ) -> String? {
   match self.asked_column(record_name, path, true, used) {
     Err(problem) => Some(problem)
-    Ok(Custom(kind)) if used is (Read | Locked | Aggregated) =>
+    Ok(Custom(kind)) if used is (Read | Locked) =>
       Some("'\{path}' of type '\{kind.name}' cannot be compared with a column")
     Ok(_) if used is InMemory(joined=false) &&
       !self.is_of_the_row(record_name, path) =>
@@ -638,7 +636,7 @@ fn RecordPaths::match_problem(
       }
     HierarchyMatch(..) | Exists(..) | NotExists(..) if !(used is (Read | Locked)) =>
       Some(
-        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not, or not always, asked of the database",
+        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not asked of the database",
       )
     HierarchyMatch(parent_key~, ..) =>
       self.hierarchy_problem(record_name, parent_key)

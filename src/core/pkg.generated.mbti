@@ -1271,6 +1271,7 @@ pub fn Schema::plan(Self) -> CompiledSchemaPlan
 pub fn Schema::relation_names(Self) -> Array[String]
 pub fn Schema::resolved_bindings(Self) -> ReadOnlyArray[ComputationBinding]
 pub fn Schema::scheduled_triggers(Self) -> ReadOnlyArray[ScheduledTriggerSpec]
+pub fn Schema::untold_changes_of(Self, String) -> String?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SchemaModule {

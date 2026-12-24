@@ -623,11 +623,16 @@ pub fn Controller::register_side_effect_handler(
 
 ///|
 /// Registers an additional `RecordMutationSideEffect` descriptor and its handler directly on the controller.
+/// Like `Schema::compile`, raises `Unsupported` if other rows decide which rows are of its record,
+/// because nothing would tell it of those that they let in or out.
 pub fn Controller::register_record_mutation_side_effect(
   self : Controller,
   spec : @core.RecordMutationSideEffect,
   handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  if self.schema.untold_changes_of(spec.record_name) is Some(detail) {
+    raise Unsupported("the side effect '\{spec.name}': \{detail}")
+  }
   self.extra_side_effects.push(spec)
   self.side_effect_handlers.set(spec.handler_name, handler)
 }
