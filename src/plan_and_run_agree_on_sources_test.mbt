@@ -101,6 +101,8 @@ priv struct SvpWays {
   properties : Bool
   /// Paths that lead over a relation, from its own rows or from those of its ends.
   relations : Bool
+  /// Columns of the event rows are computed too.
+  events : Bool
 }
 
 ///|
@@ -212,6 +214,74 @@ fn svp_deps(
 }
 
 ///|
+/// Computes a column of the event rows of `Ev`.
+fn svp_of_event_row(
+  r : SvpRandom,
+  ways : SvpWays,
+  desc : StringBuilder,
+) -> @core.ComputationSpec {
+  let same_user = Some(
+    @core.JoinKeySpec::KeyEquiJoin(pairs=[
+      @core.KeyEquiJoinPair::new(
+        host_property="user_id",
+        source_property="user_id",
+      ),
+    ]),
+  )
+  match r.n(5) {
+    0 => {
+      let target = r.pick(["Item", "Ev2"])
+      desc.write_string("lookup \{target}")
+      Lookup(
+        @core.LookupSpec::new(
+          pointer_property="user_id",
+          target_entity=target,
+          target_key=if target == "Item" { "code" } else { "user_id" },
+          projections=[
+            @core.LookupProjectionField::new(
+              host_property="out",
+              target_property=if target == "Item" {
+                "qty"
+              } else {
+                "created_at"
+              },
+            ),
+          ],
+        ),
+      )
+    }
+    1 => {
+      let m = if r.p(70) { Some(svp_cond(r, 2)) } else { None }
+      let record = r.pick(["Ev", "Ev2"])
+      desc.write_string("max \{record} \{@debug.to_string(m)}")
+      Max(
+        @core.MaxSpec::new(
+          record_name=record,
+          value_field="created_at",
+          match_exp=m,
+          join_key=same_user,
+        ),
+      )
+    }
+    2 => {
+      desc.write_string("count hosts")
+      Count(
+        @core.CountSpec::new(record_name="Host", property_name=Some("hosts")),
+      )
+    }
+    _ => {
+      desc.write_string("custom")
+      Custom(
+        @core.CustomComputationSpec::new(
+          name="cbev",
+          data_deps=svp_deps(r, 0, ways, Some("Ev"), desc),
+        ),
+      )
+    }
+  }
+}
+
+///|
 fn svp_sum(deps : @computations.ResolvedDataDeps) -> Int64 {
   let mut n = 0L
   for k in deps.keys() {
@@ -277,7 +347,17 @@ async fn svp_run(
         @core.Property::string("k"),
         @core.Property::int("n", nullable=true),
       ]),
-      @core.Entity::new("Ev", properties=evcols()),
+      @core.Entity::new(
+        "Ev",
+        properties=[
+          ..evcols(),
+          ..if ways.events {
+            [@core.Property::int("out", nullable=true)]
+          } else {
+            []
+          },
+        ],
+      ),
       @core.Entity::new("Ev2", properties=evcols()),
       @core.Entity::filtered("F", base_entity=fbase, match_exp=fcond),
       @core.Entity::filtered("FF", base_entity="F", match_exp=ffcond),
@@ -443,6 +523,15 @@ async fn svp_run(
         true,
       )
     }
+    if ways.events {
+      desc.write_string("\n    ev ")
+      add(
+        "ev",
+        Property(record="Ev", property="out"),
+        svp_of_event_row(r, ways, desc),
+        true,
+      )
+    }
     let dkind = r.n(3)
     let (drec, _) = svp_rec(r)
     if dkind == 1 {
@@ -540,7 +629,7 @@ async fn svp_run(
       cbs.register_dictionary_compute("cb\{i}", (_c, d) => Int(svp_sum(d)))
       cbs.register_realtime_value("cb\{i}", (_c, _n, d) => Int(svp_sum(d)))
     }
-    for k in ["cbp0", "cbout"] {
+    for k in ["cbp0", "cbout", "cbev"] {
       cbs.register_custom_handlers(
         k,
         @computations.CustomComputationHandlers::new(
@@ -736,6 +825,11 @@ async fn svp_run(
           )
         }
       }
+      if ways.events {
+        for row in ctrl.find_records("Ev") {
+          vals.push("ev=\{@debug.to_string(row.get("out"))}")
+        }
+      }
       vals.push("D=\{ctrl.find_records("D").length()}")
       if ways.relations {
         for row in ctrl.find_records("K") {
@@ -779,24 +873,29 @@ async fn svp_compare(first : Int32, last : Int32, ways : SvpWays) -> Unit {
       )
     }
   }
-  // Most of what is drawn has to be a schema that runs.
-  assert_true(ran * 10 >= (last - first + 1) * 8)
   if wrong.length() > 0 {
     fail("\{wrong.length()} of \{last - first + 1} differ\n" + wrong[0])
   }
+  // Most of what is drawn has to be a schema that runs.
+  assert_true(ran * 10 >= (last - first + 1) * 8)
 }
 
 ///|
 async test "what a computation is not run for does not show, by record and by dictionary" {
-  svp_compare(1, 150, { properties: false, relations: false, })
+  svp_compare(1, 150, { properties: false, relations: false, events: false, })
 }
 
 ///|
 async test "what a computation is not run for does not show, by property too" {
-  svp_compare(1001, 1250, { properties: true, relations: false, })
+  svp_compare(1001, 1250, { properties: true, relations: false, events: false, })
 }
 
 ///|
 async test "what a computation is not run for does not show, over relations" {
-  svp_compare(2001, 2150, { properties: true, relations: true, })
+  svp_compare(2001, 2150, { properties: true, relations: true, events: false, })
+}
+
+///|
+async test "what a computation is not run for does not show, in the event rows" {
+  svp_compare(3001, 3200, { properties: true, relations: false, events: true, })
 }

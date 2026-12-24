@@ -1682,7 +1682,8 @@ pub(open) trait ComputationHandle {
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
   /// Of which interactions a new row of this event entity has the computation run: `None` for
-  /// all of them. A handle that is woken by more than its declaration says is refused
+  /// all of them. That a new row has its own column computed does not count. A handle that is
+  /// woken by more than its declaration says is refused
   /// (`RuntimeError::UndeclaredComputationSource`). By default, the names of
   /// `event_interaction_names` for the default event entity, and all for another.
   fn interactions_heard(Self, String) -> ReadOnlyArray[String]? = _

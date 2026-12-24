@@ -111,7 +111,7 @@ fix-commit: 223dcc1f
 
 SQLite 上绿的两个是对照：它的写事务本来就一个接一个。
 
-「来源只推一次」的测试是 `src/handle_beyond_its_declaration_test.mbt`、`src/plan_and_run_agree_on_sources_test.mbt` 与 `src/core/computation_sources_test.mbt`。第三个用到新的接口，旧代码上编译不过。前两个放进 `06b5dd84` 的检出（第一个去掉对新错误类型的匹配，`setup` 成功就照常往下走），native 与 SQLite，9 个里 6 个失败：
+「来源只推一次」的测试是 `src/handle_beyond_its_declaration_test.mbt`、`src/plan_and_run_agree_on_sources_test.mbt` 与 `src/core/computation_sources_test.mbt`。第三个用到新的接口，旧代码上编译不过。前两个放进 `06b5dd84` 的检出（第一个去掉对新错误类型的匹配，`setup` 成功就照常往下走），native 与 SQLite，10 个里 6 个失败：
 
 | 测试 | 旧代码上的结果 |
 |---|---|
@@ -121,5 +121,6 @@ SQLite 上绿的两个是对照：它的写事务本来就一个接一个。
 | `a computation on the columns of event rows is run for all of them` | red，0、0、0，应为 1、2、3 |
 | `what a computation is not run for does not show, by property too` | red，250 个随机 schema 里 68 个，声明了与没有声明 `requires_serializable` 的算出不同的值 |
 | `what a computation is not run for does not show, over relations` | red，150 个里 51 个被当成有环，剩下的不够比 |
+| `what a computation is not run for does not show, in the event rows` | green：它是对照，给事件行自己算一列的 `Lookup`、`Max`、`Count` 与 `Custom` 不被误拒，也不漏算 |
 
 随机比较的办法：同一个 schema 建两份，一份给全局计算声明 `requires_serializable`，一份不声明，派发相同的一串交互，每个值都应相同；从上一次的值接着算的不抽，它另有固定的用例。

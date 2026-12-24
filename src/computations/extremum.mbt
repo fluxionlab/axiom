@@ -943,6 +943,9 @@ fn ExtremumCore::interactions_heard(
     @core.extract_constrained_interaction_names(self.match_exp).map(names => {
       ReadOnlyArray::from_array(names)
     })
+  } else if self.target_scope.host_columns() is Some((host, _)) &&
+    host == event_entity {
+    Some([])
   } else {
     None
   }
