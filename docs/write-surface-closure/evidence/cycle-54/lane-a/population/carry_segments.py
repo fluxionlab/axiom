@@ -24,7 +24,7 @@
 # usage (repository root):
 #   python3 -B carry_segments.py <pop-rev> <bases.tsv> <target> <work dir> [row,row,...]
 # Without a list: the rows locked before step (8) on <pop-rev>, with a disposition that is not a closing one and no premise left to land;
-# a row <bases.tsv> does not have is compared from its last marker. Rows of step (8) are left out: they are given by a list.
+# a row is compared from its last marker, one without a marker from the commit <bases.tsv> gives it. Rows of step (8) are left out: they are given by a list.
 # With a list of rows: those rows, whatever their disposition (the calibration rows, whose tree is that of their marker).
 import importlib.util, os, re, sys
 E = 'docs/write-surface-closure/evidence'
@@ -189,7 +189,7 @@ for rid, r in rows.items():
     if only is None and (r['cls'] == '未归类' or disp not in ('不关闭', '保留', '不适用') or step != '不再裁定' or STEP8.search(r['basis'])):
         continue
     marks = MARK.findall(r['basis'])
-    base = last.get(rid, marks[-1] if marks else OLD) if only is None else marks[-1]
+    base = marks[-1] if marks else last.get(rid, OLD)
     segs = segments(rid, r['basis'])
     why = judge(rid, r, base, segs, rows)
     n['重裁' if why else '沿用'].append(rid)

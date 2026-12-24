@@ -98,8 +98,6 @@ OWNER = min(OWNER)
 assert OWNER.startswith('属主是上下文的私有字段')
 FOUR = ('计算族保留行的依据（D-19），说的是经借出的上下文做的写：到达的写声明是上下文的写方法 TR-145 至 TR-162，P1 都列为 GUARDED（`' + P1 + '`）；其中 TR-147、TR-158 带能力，应用的代码不能直接调，把上下文转给自己造的内建 handle 才到得了。'
         '属主就是参数里的上下文的属主，' + OWNER[len('属主'):] + 'P2 覆盖规则许可的七种请求（' + '、'.join(f'`{k}`' for k in KINDS) + '），每一种都有拒绝与接受的探针（`' + P2 + '`）。' + min(NINE))
-ASIDE = '应用的代码不能直接调，'
-assert FOUR.count(ASIDE) == 1
 groups = collections.OrderedDict((g, []) for g in ('lend', 'plan', 'map', 'rerun', 'hook'))
 
 
@@ -129,7 +127,7 @@ def basis(w):
             t = ('能力交给 `ComputationContext::lend`（HX-205）：' + sites(w, 'lend') + f'，在 `ComputationCallbacks::{get}`（{fn("ComputationCallbacks::" + get, "computations")}）给回调包的一层里。上下文是参数里的，只借给按名字登记的那个回调；{CLOSED}。回调经它做的写归 {row}。')
             if both:
                 t += '能力另交给 `ComputationContext::table_map`（HX-208），' + MAP(w)
-        return 'lend', reach, t + (FOUR.replace(ASIDE, '被包的是内建 handle 时由它自己调；' + ASIDE) if d['ty'] == 'PinnedHandle' else FOUR) + (THROUGH if both else NOTHING) + BACK(k)
+        return 'lend', reach, t + FOUR + (THROUGH if both else NOTHING) + BACK(k)
     assert to == {'table_map'}, (w, to)
     via = 'ERStorage::table_map`（HX-207）' if d['pkg'] in ('src/runtime', 'src/migration') else 'ComputationContext::table_map`（HX-208）'
     t = f'能力交给 `{via}，' + MAP(w)

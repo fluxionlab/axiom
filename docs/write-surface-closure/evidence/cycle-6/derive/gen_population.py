@@ -606,6 +606,9 @@ print(f'\n## 附录 F. 写集表（契约 1 C 类，M-02 第 7 步返工）\n')
 print(f'人口 3.6 的 {len(sw_rows)} 个存储写方法与 S2 的 {len(writeset.S2)} 个助手各一行，共 {len(ws_keys)} 行。派生方法与对象种类 K1–K13 见第 1 节 (xiii)。'
       '「到达的写声明」一栏由生成脚本从 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 算出：DML 种子（(vi)-3）与 (xiii)-1 的四个非 DML 标记中，本方法经 storage 包内调用可达的那些；S2 助手取它所调用的存储方法的可达集。'
       '其余各栏写自源码。本表是派生，不是归类。\n')
+print('在 `M4`（`3292a25a`）上核对过（账本 N-291；`evidence/cycle-55/review-c55b/appendix_f.py`）：「到达的写声明」一栏 49 行与本表相同。'
+      '`M4` 上带能力参数、本表没有的写方法有两个：`ERStorage::change_global_value_in_tx` 的写集同 SW-034；'
+      '`ERStorage::clear_internal_state_in_tx` 只删 `_RealDictionary_` 里的行，限于一个属主的内部状态的命名空间。\n')
 print('| 方法 | 行 | 位置 | 到达的写声明（派生） | 点名的记录 | 除点名记录之外还写的对象 | 由谁决定 | 出处 |')
 print('|---|---|---|---|---|---|---|---|')
 for k_, i_, l_ in ws_keys:
