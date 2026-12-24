@@ -307,11 +307,26 @@ pub fn Conditions::not_(inner : Conditions) -> Conditions {
 }
 
 ///|
-/// Declarative read policy attached to `Data` on a read interaction.
+/// Declarative read policy attached to `Data` on a read interaction. It applies
+/// alike to an entity, a relation and a view of either. `Schema::compile`
+/// refuses a policy that no read can apply.
+///
+/// Which rows a caller may see is for `match_exp` alone to say. The policy is
+/// one of the rows of `Data`: what a caller reaches from them by the relations
+/// of a `Tree` query is not kept to it, even where that is the same record.
 #derive(Eq, Debug)
 pub(all) struct DataPolicy {
+  /// The rows that are returned. On a relation a path is one of its own
+  /// columns, `source_id`, `target_id`, or `source.…` and `target.…` for the
+  /// records at its ends.
   match_exp : BoolExp?
+  /// The columns that are returned; none, `*` and `<record>.*` stand for all.
+  /// It does not keep a caller from filtering or ordering by the others, and so
+  /// from inferring them. A column that is not to be inferred is `Secret`.
   attribute_query : ReadOnlyArray[String]
+  /// The order and how many rows; see `DataPolicy::read_modifier`. None of it
+  /// is a permission: a caller can ask for another `orderBy` or `offset`, and
+  /// so read in turn all rows that `match_exp` lets through.
   modifier : JsonLiteral?
 }
 

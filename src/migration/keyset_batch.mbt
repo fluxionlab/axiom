@@ -559,7 +559,7 @@ async fn run_batched_short_tx_phase2(
           tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
         )
         clear_leavings_of_earlier_targets_in_tx(
-          controller, tx, previous_manifest, next_manifest, catalog_in_tx,
+          controller, tx, previous_manifest, next_manifest, approved_diff, catalog_in_tx,
         )
         ensure_entity_identity_indexes_in_tx(
           controller.storage(@kernel.Cap::mint()),

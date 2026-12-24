@@ -976,6 +976,106 @@ fn empty_relation_link_mapping(relation_name : String) -> EntityMapping {
 }
 
 ///|
+/// Compares two columns of one row. `resolve` finds what a path is, on an
+/// entity or on a relation and its ends.
+fn ERStorage::compile_field_ref(
+  self : ERStorage,
+  left_field : String,
+  op : FieldRefOp,
+  right_field : String,
+  next_alias : Int32,
+  resolve : (String, Int32) -> ResolvedScalarPath raise StorageError,
+) -> (String, Int32) raise StorageError {
+  let (l_sql, l_ent, l_col, na1) = match resolve(left_field, next_alias) {
+    ResolvedScalarPath::DirectOrToOne(
+      sql_expr~,
+      entity_name~,
+      col~,
+      next_alias=na,
+    ) => (sql_expr, entity_name, col, na)
+    ResolvedScalarPath::ToManyChain(..) =>
+      raise StorageError::InvalidQuery(
+        "FieldRef does not support to-many relation path '" + left_field + "'",
+      )
+  }
+  let (r_sql, r_ent, r_col, na2) = match resolve(right_field, na1) {
+    ResolvedScalarPath::DirectOrToOne(
+      sql_expr~,
+      entity_name~,
+      col~,
+      next_alias=na,
+    ) => (sql_expr, entity_name, col, na)
+    ResolvedScalarPath::ToManyChain(..) =>
+      raise StorageError::InvalidQuery(
+        "FieldRef does not support to-many relation path '" + right_field + "'",
+      )
+  }
+  match l_col.logical_kind {
+    ColumnLogicalKind::Custom(type_name) =>
+      raise StorageError::InvalidQuery(
+        "FieldRef is not supported on custom property type '" +
+        type_name +
+        "' (" +
+        l_ent +
+        "." +
+        l_col.property_name +
+        ")",
+      )
+    _ => ()
+  }
+  match r_col.logical_kind {
+    ColumnLogicalKind::Custom(type_name) =>
+      raise StorageError::InvalidQuery(
+        "FieldRef is not supported on custom property type '" +
+        type_name +
+        "' (" +
+        r_ent +
+        "." +
+        r_col.property_name +
+        ")",
+      )
+    _ => ()
+  }
+  let (op_str, is_range_op) = match op {
+    FieldRefOp::Eq => ("=", false)
+    FieldRefOp::Ne => ("<>", false)
+    FieldRefOp::Gt => (">", true)
+    FieldRefOp::Gte => (">=", true)
+    FieldRefOp::Lt => ("<", true)
+    FieldRefOp::Lte => ("<=", true)
+  }
+  let (lhs_cmp, rhs_cmp) = match
+    (self.dialect, l_col.logical_kind, r_col.logical_kind) {
+    (
+      @driver.Dialect::Sqlite,
+      ColumnLogicalKind::Decimal(scale=ls, ..),
+      ColumnLogicalKind::Decimal(scale=rs, ..),
+    ) if ls != rs =>
+      if ls < rs {
+        let f = int64_pow10_checked(rs - ls).to_string()
+        ("(" + l_sql + " * " + f + ")", r_sql)
+      } else {
+        let f = int64_pow10_checked(ls - rs).to_string()
+        (l_sql, "(" + r_sql + " * " + f + ")")
+      }
+    _ => {
+      let l = if is_range_op {
+        self.collated_order_expr(l_sql, l_col)
+      } else {
+        l_sql
+      }
+      let r = if is_range_op {
+        self.collated_order_expr(r_sql, r_col)
+      } else {
+        r_sql
+      }
+      (l, r)
+    }
+  }
+  ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
+}
+
+///|
 fn ERStorage::compile_match_exp_with_alias(
   self : ERStorage,
   mapping : EntityMapping,
@@ -1710,103 +1810,10 @@ fn ERStorage::compile_match_exp_with_alias(
           )
         }
       }
-    MatchExp::FieldRef(left_field, op, right_field) => {
-      let (l_sql, l_ent, l_col, na1) = match
-        self.resolve_scalar_path(
-          mapping, left_field, alias_name, params, next_alias,
-        ) {
-        ResolvedScalarPath::DirectOrToOne(
-          sql_expr~,
-          entity_name~,
-          col~,
-          next_alias=na,
-        ) => (sql_expr, entity_name, col, na)
-        ResolvedScalarPath::ToManyChain(..) =>
-          raise StorageError::InvalidQuery(
-            "FieldRef does not support to-many relation path '" +
-            left_field +
-            "'",
-          )
-      }
-      let (r_sql, r_ent, r_col, na2) = match
-        self.resolve_scalar_path(mapping, right_field, alias_name, params, na1) {
-        ResolvedScalarPath::DirectOrToOne(
-          sql_expr~,
-          entity_name~,
-          col~,
-          next_alias=na,
-        ) => (sql_expr, entity_name, col, na)
-        ResolvedScalarPath::ToManyChain(..) =>
-          raise StorageError::InvalidQuery(
-            "FieldRef does not support to-many relation path '" +
-            right_field +
-            "'",
-          )
-      }
-      match l_col.logical_kind {
-        ColumnLogicalKind::Custom(type_name) =>
-          raise StorageError::InvalidQuery(
-            "FieldRef is not supported on custom property type '" +
-            type_name +
-            "' (" +
-            l_ent +
-            "." +
-            l_col.property_name +
-            ")",
-          )
-        _ => ()
-      }
-      match r_col.logical_kind {
-        ColumnLogicalKind::Custom(type_name) =>
-          raise StorageError::InvalidQuery(
-            "FieldRef is not supported on custom property type '" +
-            type_name +
-            "' (" +
-            r_ent +
-            "." +
-            r_col.property_name +
-            ")",
-          )
-        _ => ()
-      }
-      let (op_str, is_range_op) = match op {
-        FieldRefOp::Eq => ("=", false)
-        FieldRefOp::Ne => ("<>", false)
-        FieldRefOp::Gt => (">", true)
-        FieldRefOp::Gte => (">=", true)
-        FieldRefOp::Lt => ("<", true)
-        FieldRefOp::Lte => ("<=", true)
-      }
-      let (lhs_cmp, rhs_cmp) = match
-        (self.dialect, l_col.logical_kind, r_col.logical_kind) {
-        (
-          @driver.Dialect::Sqlite,
-          ColumnLogicalKind::Decimal(scale=ls, ..),
-          ColumnLogicalKind::Decimal(scale=rs, ..),
-        ) if ls != rs =>
-          if ls < rs {
-            let f = int64_pow10_checked(rs - ls).to_string()
-            ("(" + l_sql + " * " + f + ")", r_sql)
-          } else {
-            let f = int64_pow10_checked(ls - rs).to_string()
-            (l_sql, "(" + r_sql + " * " + f + ")")
-          }
-        _ => {
-          let l = if is_range_op {
-            self.collated_order_expr(l_sql, l_col)
-          } else {
-            l_sql
-          }
-          let r = if is_range_op {
-            self.collated_order_expr(r_sql, r_col)
-          } else {
-            r_sql
-          }
-          (l, r)
-        }
-      }
-      ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
-    }
+    MatchExp::FieldRef(left_field, op, right_field) =>
+      self.compile_field_ref(left_field, op, right_field, next_alias, (path, na) => {
+        self.resolve_scalar_path(mapping, path, alias_name, params, na)
+      })
     MatchExp::CustomOp(field, op_name, val) =>
       match
         self.resolve_scalar_path(mapping, field, alias_name, params, next_alias) {
@@ -2878,13 +2885,28 @@ fn ERStorage::compile_order_by_sql(
   params : Array[@driver.SqlValue],
   next_alias : Int32,
 ) -> (String, Int32) raise StorageError {
+  self.compile_order_by(order_by, alias_name, params, next_alias, (path, na) => {
+    self.resolve_scalar_path(mapping, path, alias_name, params, na)
+  })
+}
+
+///|
+/// Orders rows, and those that are equal by the id of the row of `alias_name`.
+/// `resolve` finds what a path is, on an entity or on a relation and its ends.
+fn ERStorage::compile_order_by(
+  self : ERStorage,
+  order_by : Array[OrderBy],
+  alias_name : String,
+  params : Array[@driver.SqlValue],
+  next_alias : Int32,
+  resolve : (String, Int32) -> ResolvedScalarPath raise StorageError,
+) -> (String, Int32) raise StorageError {
   let clauses : Array[String] = []
   let mut cur_a = next_alias
   for ob in order_by {
     match ob.expr {
       OrderByExpr::Property(prop) => {
-        let (expr_sql, col, na) = match
-          self.resolve_scalar_path(mapping, prop, alias_name, params, cur_a) {
+        let (expr_sql, col, na) = match resolve(prop, cur_a) {
           ResolvedScalarPath::DirectOrToOne(sql_expr~, col~, next_alias=n, ..) =>
             (sql_expr, col, n)
           ResolvedScalarPath::ToManyChain(..) =>
@@ -2901,8 +2923,7 @@ fn ERStorage::compile_order_by_sql(
       }
       OrderByExpr::Distance(property~, vector~, metric~) => {
         let vec_lit = format_pg_vector_literal(vector)
-        let (expr_sql, na) = match
-          self.resolve_scalar_path(mapping, property, alias_name, params, cur_a) {
+        let (expr_sql, na) = match resolve(property, cur_a) {
           ResolvedScalarPath::DirectOrToOne(sql_expr~, next_alias=n, ..) =>
             (sql_expr, n)
           ResolvedScalarPath::ToManyChain(..) =>

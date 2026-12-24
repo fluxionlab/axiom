@@ -42,6 +42,8 @@ pub let external_blob_uri_prefix : String
 
 pub let external_process_settlement_prefix : String
 
+pub fn inline_link_key(String, String) -> String
+
 pub fn internal_state_key(String, InternalStateSlot) -> String
 
 pub fn internal_state_key_sql(String, String) -> String
@@ -310,8 +312,8 @@ pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_e
 pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> PageResult raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
-pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?, match_exp? : MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?, match_exp? : MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Array[Record] raise StorageError
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, String?, String?, Int64) -> Bool raise StorageError
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
@@ -321,6 +323,7 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.Transacti
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
 pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
@@ -700,6 +703,12 @@ pub(all) struct PageResult {
   next_cursor : String?
   has_more : Bool
 }
+
+pub struct PhysicalNames {
+  // private fields
+}
+pub fn PhysicalNames::claim(Self, String, String) -> Unit raise StorageError
+pub fn PhysicalNames::claim_statement(Self, String, String) -> Unit raise StorageError
 
 pub struct PropertyTypeCodec {
   type_name : String
