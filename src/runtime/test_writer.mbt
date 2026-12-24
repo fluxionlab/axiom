@@ -33,32 +33,29 @@ pub async fn TestWriter::create_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+  let committed = self.with_hooked_transaction(async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let rec = insert_entity_row_in_tx(
+      self.storage,
       tx,
-    ) {
-      let events : Array[@storage.RecordMutationEvent] = []
-      let rec = insert_entity_row_in_tx(
-        self.storage,
-        tx,
-        entity_name,
-        data,
-        events,
-        now_ms,
-      )
-      sched.propagate_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        events,
-        self.hooks,
-        self.async_hooks,
-        full_old_record_entities=Some(dyn_full),
-      )
-      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (rec, events)
-    },
-  ) catch {
+      entity_name,
+      data,
+      events,
+      now_ms,
+    )
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+      full_old_record_entities=Some(dyn_full),
+    )
+    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+    (rec, events)
+  }) catch {
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
@@ -72,15 +69,7 @@ pub async fn TestWriter::create_fact(
       )
     }
   }
-  let ev_id = match rec.id() {
-    Some(id) => id
-    None => ""
-  }
-  raise_after_commit(
-    ev_id,
-    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
-  )
-  rec
+  self.value_of_committed(committed, rec => rec.id().unwrap_or(""))
 }
 
 ///|
@@ -100,26 +89,25 @@ pub async fn TestWriter::create_facts_batch(
   if rows.length() == 0 {
     // Still validate entity target via storage without opening unnecessary hooks
     let empty_events : Array[@storage.RecordMutationEvent] = []
-    return self.with_hooked_transaction(async fn(tx) {
-      insert_entity_rows_in_tx(
-        self.storage,
-        tx,
-        entity_name,
-        [],
-        empty_events,
-        self.clock.now_ms(),
-      )
-    }) catch {
-      err => raise lift_runtime_error("create_facts_batch", err)
-    }
+    return self
+      .with_hooked_transaction(async fn(tx) {
+        insert_entity_rows_in_tx(
+          self.storage,
+          tx,
+          entity_name,
+          [],
+          empty_events,
+          self.clock.now_ms(),
+        )
+      })
+      .then(rows => rows) catch {
+        err => raise lift_runtime_error("create_facts_batch", err)
+      }
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let (recs, events) : (
-    Array[@storage.Record],
-    Array[@storage.RecordMutationEvent],
-  ) = self.with_hooked_transaction(async fn(tx) {
+  let committed = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let recs = insert_entity_rows_in_tx(
       self.storage,
@@ -163,21 +151,11 @@ pub async fn TestWriter::create_facts_batch(
       )
     }
   }
-  let ev_id = if recs.length() > 0 {
-    match recs[0].id() {
-      Some(id) => id
-      None => ""
-    }
-  } else {
-    ""
-  }
-  if events.length() > 0 {
-    raise_after_commit(
-      ev_id,
-      self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
-    )
-  }
-  recs
+  self.value_of_committed(
+    committed,
+    recs => recs.get(0).bind(rec => rec.id()).unwrap_or(""),
+    also_of_nothing=false,
+  )
 }
 
 ///|
@@ -200,10 +178,7 @@ pub async fn TestWriter::update_fact(
     Some(dyn_full),
     entity_name,
   )
-  let (updated, events) : (
-    Array[@storage.Record],
-    Array[@storage.RecordMutationEvent],
-  ) = self.with_hooked_transaction(async fn(tx) {
+  let committed = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let updated = self.storage.update_in_tx(
       @kernel.Cap::mint(),
@@ -242,11 +217,7 @@ pub async fn TestWriter::update_fact(
       )
     }
   }
-  raise_after_commit(
-    "update_fact",
-    self.tell_committed("update_fact", @kept_events.KeptEvents::new(events)),
-  )
-  updated
+  self.value_of_committed(committed, _rows => "update_fact")
 }
 
 ///|
@@ -262,10 +233,7 @@ pub async fn TestWriter::delete_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let (deleted, events) : (
-    Array[@storage.Record],
-    Array[@storage.RecordMutationEvent],
-  ) = self.with_hooked_transaction(async fn(tx) {
+  let committed = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let deleted = self.storage.delete_in_tx(
       @kernel.Cap::mint(),
@@ -291,11 +259,7 @@ pub async fn TestWriter::delete_fact(
   }) catch {
     err => raise lift_runtime_error("delete_fact", err)
   }
-  raise_after_commit(
-    "delete_fact",
-    self.tell_committed("delete_fact", @kept_events.KeptEvents::new(events)),
-  )
-  deleted
+  self.value_of_committed(committed, _rows => "delete_fact")
 }
 
 ///|
@@ -311,33 +275,30 @@ pub async fn TestWriter::create_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+  let committed = self.with_hooked_transaction(async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let rec = insert_relation_link_in_tx(
+      self.storage,
       tx,
-    ) {
-      let events : Array[@storage.RecordMutationEvent] = []
-      let rec = insert_relation_link_in_tx(
-        self.storage,
-        tx,
-        relation_name,
-        source_id,
-        target_id,
-        properties,
-        events,
-        now_ms,
-      )
-      sched.propagate_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        events,
-        self.hooks,
-        self.async_hooks,
-      )
-      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (rec, events)
-    },
-  ) catch {
+      relation_name,
+      source_id,
+      target_id,
+      properties,
+      events,
+      now_ms,
+    )
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+    )
+    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+    (rec, events)
+  }) catch {
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
@@ -351,15 +312,7 @@ pub async fn TestWriter::create_relation(
       )
     }
   }
-  let ev_id = match rec.id() {
-    Some(id) => id
-    None => ""
-  }
-  raise_after_commit(
-    ev_id,
-    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
-  )
-  rec
+  self.value_of_committed(committed, rec => rec.id().unwrap_or(""))
 }
 
 ///|
@@ -375,33 +328,30 @@ pub async fn TestWriter::update_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+  let committed = self.with_hooked_transaction(async fn(tx) {
+    let events : Array[@storage.RecordMutationEvent] = []
+    let rec = self.storage.update_relation_by_id_in_tx(
+      @kernel.Cap::mint(),
       tx,
-    ) {
-      let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.update_relation_by_id_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        relation_name,
-        link_id,
-        properties,
-        events,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      sched.propagate_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        events,
-        self.hooks,
-        self.async_hooks,
-      )
-      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
-      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (rec, events)
-    },
-  ) catch {
+      relation_name,
+      link_id,
+      properties,
+      events,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      events,
+      self.hooks,
+      self.async_hooks,
+    )
+    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+    (rec, events)
+  }) catch {
     err => {
       let secret_values = collect_secret_values_from_fields(
         self.schema.plan(),
@@ -415,15 +365,7 @@ pub async fn TestWriter::update_relation(
       )
     }
   }
-  let ev_id = match rec.id() {
-    Some(id) => id
-    None => ""
-  }
-  raise_after_commit(
-    ev_id,
-    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
-  )
-  rec
+  self.value_of_committed(committed, rec => rec.id().unwrap_or(""))
 }
 
 ///|
@@ -438,10 +380,7 @@ pub async fn TestWriter::delete_relation(
   self.derived_guard.check_relation_delete(relation_name)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let (deleted, events) : (
-    Array[@storage.Record],
-    Array[@storage.RecordMutationEvent],
-  ) = self.with_hooked_transaction(async fn(tx) {
+  let committed = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let deleted = self.storage.delete_relation_in_tx(
       @kernel.Cap::mint(),
@@ -467,9 +406,5 @@ pub async fn TestWriter::delete_relation(
   }) catch {
     err => raise lift_runtime_error("delete_relation", err)
   }
-  raise_after_commit(
-    "delete_relation",
-    self.tell_committed("delete_relation", @kept_events.KeptEvents::new(events)),
-  )
-  deleted
+  self.value_of_committed(committed, _rows => "delete_relation")
 }

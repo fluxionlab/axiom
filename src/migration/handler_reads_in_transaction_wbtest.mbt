@@ -290,14 +290,6 @@ fn hrt_ways(ctrl : @runtime.Controller) -> Array[(String, async () -> Unit)] {
       () => ignore(ctrl.rerun_create_mutation_side_effects("Case", "none")),
     ),
     (
-      "notify_after_commit",
-      () => {
-        ignore(
-          ctrl.notify_after_commit("none", @kept_events.KeptEvents::new([])),
-        )
-      },
-    ),
-    (
       "write",
       () => {
         let _ = writer.create_fact("Log", Map([("note", Text("written"))]))

@@ -1628,7 +1628,7 @@ async fn settle_external_process_impl(
   let outcome_kind = outcome.to_kind_string()
   let is_terminal = outcome.is_terminal()
 
-  let ((settle_outcome, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
@@ -1977,18 +1977,18 @@ async fn settle_external_process_impl(
     err => raise AsyncError::Runtime(err)
   }
 
-  if settle_outcome is Applied(post_commit_failures~, ..) &&
-    !committed_events.is_empty() {
-    post_commit_failures.append(
-      controller.notify_after_commit(
-        "settle_external_process:" + proc.name + ":" + record_id,
-        @kept_events.KeptEvents::new(committed_events),
-      ) catch {
-        err => raise AsyncError::Runtime(err)
-      },
-    )
-  }
-  settle_outcome
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if outcome is Applied(post_commit_failures~, ..) && !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "settle_external_process:" + proc.name + ":" + record_id,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
+    }
+    outcome
+  })
 }
 
 ///|

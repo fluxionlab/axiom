@@ -451,6 +451,7 @@ pub async fn ManagedWorker::poll_outbox_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  let options = options.detached()
   self.require_own_engines()
   if self.config.worker_id.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
@@ -645,6 +646,7 @@ pub async fn ManagedWorker::poll_triggers_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  let options = options.detached()
   self.require_own_engines()
   if self.config.worker_id.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
@@ -712,6 +714,7 @@ pub async fn ManagedWorker::tick_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  let options = options.detached()
   let outbox_rep = self.poll_outbox_once(now_ms~, options~)
   let trig_rep = self.poll_triggers_once(now_ms~, options~)
   {

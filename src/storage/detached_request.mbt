@@ -1,5 +1,6 @@
-// What a read is asked for, copied when the read begins. The caller may go on changing the arrays
-// it asked with while the statements of the read run: all of them answer the same question.
+// What a read is asked for, copied when the read is called. The caller may go on changing the arrays
+// it asked with while the read waits for its turn and while its statements run: it answers what it
+// was asked.
 
 ///|
 /// A condition that shares no array with `self`, at any depth.
@@ -48,7 +49,7 @@ pub fn MatchExp::detached(self : MatchExp) -> MatchExp {
 }
 
 ///|
-fn OrderBy::detached(self : OrderBy) -> OrderBy {
+pub fn OrderBy::detached(self : OrderBy) -> OrderBy {
   match self.expr {
     Property(_) => self
     Distance(property~, vector~, metric~) =>
@@ -57,13 +58,13 @@ fn OrderBy::detached(self : OrderBy) -> OrderBy {
 }
 
 ///|
-fn Modifier::detached(self : Modifier) -> Modifier {
+pub fn Modifier::detached(self : Modifier) -> Modifier {
   { ..self, order_by: self.order_by.map(OrderBy::detached), }
 }
 
 ///|
 /// A query tree that shares no array with `self`, at any depth.
-fn AttributeQuery::detached(self : AttributeQuery) -> AttributeQuery {
+pub fn AttributeQuery::detached(self : AttributeQuery) -> AttributeQuery {
   match self {
     All => All
     Fields(fields) => Fields(fields.copy())
@@ -89,7 +90,7 @@ fn AttributeQuery::detached(self : AttributeQuery) -> AttributeQuery {
 }
 
 ///|
-fn EquiJoinLookupSpec::detached(
+pub fn EquiJoinLookupSpec::detached(
   self : EquiJoinLookupSpec,
 ) -> EquiJoinLookupSpec {
   {
@@ -97,6 +98,17 @@ fn EquiJoinLookupSpec::detached(
     join_pairs: self.join_pairs.copy(),
     fields: self.fields.copy(),
     filter: self.filter.detached(),
+    order_by: self.order_by.map(OrderBy::detached),
+  }
+}
+
+///|
+pub fn AggregateRequest::detached(self : AggregateRequest) -> AggregateRequest {
+  {
+    ..self,
+    match_exp: self.match_exp.detached(),
+    group_by: self.group_by.copy(),
+    metrics: self.metrics.copy(),
     order_by: self.order_by.map(OrderBy::detached),
   }
 }

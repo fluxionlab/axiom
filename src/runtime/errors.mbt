@@ -161,6 +161,9 @@ pub(all) suberror RuntimeError {
     operation~ : String,
     failures~ : Array[PostCommitPhaseFailure],
   )
+  /// A retention run stopped at `error`. What `report` counts has committed before, and is not
+  /// undone; its `post_commit_failures` are those of the hooks that were told of it.
+  RetentionIncomplete(report~ : RetentionReport, error~ : RuntimeError)
 }
 
 ///|

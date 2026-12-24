@@ -425,6 +425,9 @@ fn sanitize_runtime_error_with_keys(
     @text.without_half_pairs(@storage.sanitize_secret_text(text, secret_values))
   }
   let whole = @text.without_half_pairs
+  let told = (failures : Array[PostCommitPhaseFailure]) => {
+    failures.map(failure => { ..failure, message: s(failure.message), })
+  }
   match err {
     RuntimeError::UnknownInteraction(x) =>
       RuntimeError::UnknownInteraction(s(x))
@@ -580,10 +583,17 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(
         operation=whole(operation),
-        failures=failures.map(failure => {
-          ..failure,
-          message: s(failure.message),
-        }),
+        failures=told(failures),
+      )
+    RuntimeError::RetentionIncomplete(report~, error~) =>
+      RuntimeError::RetentionIncomplete(
+        report={
+          ..report,
+          post_commit_failures: told(report.post_commit_failures),
+        },
+        error=sanitize_runtime_error_with_keys(
+          error, secret_keys, secret_values,
+        ),
       )
   }
 }
@@ -1248,32 +1258,6 @@ fn auto_erase_mode_to_pii_erasure_mode(
     @core.AutoEraseMode::Erase => PiiErasureMode::Erase
     @core.AutoEraseMode::Pseudonymize(token) =>
       PiiErasureMode::Pseudonymize(token)
-  }
-}
-
-///|
-/// Reclaims deduplicated external blob descriptors from the bound `ExternalBlobStore`.
-/// MUST ONLY be called strictly AFTER the owning database transaction has committed.
-async fn Controller::reclaim_committed_external_blobs(
-  self : Controller,
-  blobs : Array[@storage.ExternalBlobDescriptor],
-) -> Unit raise RuntimeError {
-  if blobs.length() == 0 {
-    return
-  }
-  match self.storage.blob_store(@kernel.Cap::mint()) {
-    Some(store) => {
-      let seen_uris : Map[String, Bool] = Map([])
-      for desc in blobs {
-        if !seen_uris.contains(desc.uri) {
-          seen_uris.set(desc.uri, true)
-          let _ = store.delete(desc.uri) catch {
-            err => raise RuntimeError::Storage(err)
-          }
-        }
-      }
-    }
-    None => ()
   }
 }
 
@@ -2299,15 +2283,7 @@ pub async fn Controller::erase_subject(
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let ((report, committed_events, committed_blobs_to_delete), _attempts, _iso) : (
-    (
-      SubjectErasureReport,
-      @kept_events.KeptEvents,
-      Array[@storage.ExternalBlobDescriptor],
-    ),
-    Int32,
-    @driver.IsolationLevel,
-  ) = run_with_transaction_retry(
+  run_with_transaction_retry(
     self.driver,
     "erase_subject",
     options,
@@ -2328,14 +2304,10 @@ pub async fn Controller::erase_subject(
       (rep, @kept_events.KeptEvents::new(events), blobs)
     },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
-  )
-
-  // Strictly post-commit: reclaim all referenced `ExternalBlobRef` objects from the
-  // bound `ExternalBlobStore` only AFTER the database transaction has committed.
-  self.reclaim_committed_external_blobs(committed_blobs_to_delete)
-
-  {
-    ..report,
-    post_commit_failures: self.tell_committed("erase_subject", committed_events),
-  }
+  ).then(async fn(done) noraise {
+    let ((report, events, blobs), _, _) = done
+    let failures = self.delete_blobs_of_committed(blobs)
+    failures.append(self.tell_committed("erase_subject", events))
+    { ..report, post_commit_failures: failures, }
+  })
 }

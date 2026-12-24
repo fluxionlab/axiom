@@ -19,7 +19,6 @@ import {
 import {
   "moonbitlang/core/async",
   "fluxionlab/axiom/computations",
-  "fluxionlab/axiom/internal/kept_events",
   "fluxionlab/axiom/internal/test_support",
   "moonbitlang/core/json",
 } for "wbtest"
