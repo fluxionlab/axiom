@@ -1,5 +1,6 @@
 ///|
-/// PostgreSQL sequence name used for concurrent-safe automatic record ID allocation (`rec_<n>`).
+/// What automatic record ids (`rec_<n>`) are counted with: a sequence on PostgreSQL, a table with
+/// one row on SQLite.
 pub let postgres_id_sequence_name : String = "_axiom_id_seq"
 
 ///|
@@ -12,8 +13,13 @@ pub struct ERStorage {
   property_types : PropertyTypeRegistry
   ignore_unsupported_index_methods : Bool
   priv mut blob_store : &ExternalBlobStore?
+  /// No id below it is given out any more, whatever the database counts: what
+  /// this storage has given out or seen may have been rolled back there.
   priv mut next_id : Int64
   priv mut id_synced : Bool
+  /// Whether the table automatic ids are counted in on SQLite was made, or was
+  /// there, outside of a transaction.
+  priv mut id_table_there : Bool
   /// Whether the database was seen to hold no state under the older key format
   /// (`refuse_older_state`).
   priv mut no_older_state : Bool
@@ -54,6 +60,7 @@ pub fn ERStorage::new(
     blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
+    id_table_there: false,
     no_older_state: false,
   }
 }
@@ -258,6 +265,66 @@ async fn ERStorage::advance_pg_sequence_if_needed(
 }
 
 ///|
+/// Counts `count` more automatic ids on SQLite, all of them after `above`, and gives the number of
+/// the last one. The count is in the database, as the one of PostgreSQL is, and not worked out from
+/// the records there are: an id stays given when its record is deleted and the application starts
+/// again. Nothing where no number is left.
+async fn ERStorage::count_ids_on_sqlite(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  above : Int64,
+  count : Int64,
+) -> Int64? raise StorageError {
+  let run = async fn(
+    sql : String,
+    params : Array[@driver.SqlValue],
+  ) -> Array[@driver.SqlRow] raise StorageError {
+    run_query(sql, params) catch {
+      err => raise lift_driver_or_storage_error(err)
+    }
+  }
+  guard above <= 9223372036854775807L - count else { return None }
+  let table = self.dialect.quote_identifier(postgres_id_sequence_name)
+  if !self.id_table_there {
+    ignore(
+      run(
+        "CREATE TABLE IF NOT EXISTS \{table} (\"one\" INTEGER PRIMARY KEY CHECK (\"one\" = 1), \"last\" INTEGER NOT NULL)",
+        [],
+      ),
+    )
+  }
+  let rows = run(
+    "INSERT INTO \{table} (\"one\", \"last\") VALUES (1, ?) " +
+    "ON CONFLICT (\"one\") DO UPDATE SET \"last\" = MAX(\"last\", ?) + ? " +
+    "WHERE MAX(\"last\", ?) <= 9223372036854775807 - ? RETURNING \"last\"",
+    [Int(above + count), Int(above), Int(count), Int(above), Int(count)],
+  )
+  match rows {
+    [row, ..] if row.get_at(0) is Some(Int(last)) => Some(last)
+    _ => None
+  }
+}
+
+///|
+/// The first of `count` numbers in a row that SQLite has given to no record.
+async fn ERStorage::reserve_auto_id_nums(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  count : Int64,
+) -> Int64 raise StorageError {
+  let run_query = async fn(sql, params) { tx.query(sql, params) }
+  if !self.id_synced {
+    self.sync_next_id_with_query(run_query)
+  }
+  guard self.count_ids_on_sqlite(run_query, self.next_id - 1L, count)
+    is Some(last) else {
+    raise StorageError::InvalidRecord("no automatic id is left")
+  }
+  self.next_id = last + 1L
+  last - count + 1L
+}
+
+///|
 async fn ERStorage::allocate_id_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -287,22 +354,14 @@ async fn ERStorage::allocate_id_in_tx(
           )
       }
     }
-    @driver.Dialect::Sqlite => {
-      if !self.id_synced {
-        self.sync_next_id_with_query(async fn(sql, params) {
-          tx.query(sql, params)
-        })
-      }
-      let id = self.next_id
-      self.next_id = id + 1L
-      "rec_" + id.to_string()
-    }
+    @driver.Dialect::Sqlite =>
+      "rec_" + self.reserve_auto_id_nums(tx, 1L).to_string()
   }
 }
 
 ///|
 /// Allocates `count` unique automatic record IDs inside `tx` in a single database round-trip
-/// on PostgreSQL (`generate_series`) or zero extra round-trips after sync on SQLite.
+/// on PostgreSQL (`generate_series`), and with a single statement on SQLite.
 async fn ERStorage::allocate_ids_batch_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -346,18 +405,8 @@ async fn ERStorage::allocate_ids_batch_in_tx(
       out
     }
     @driver.Dialect::Sqlite => {
-      if !self.id_synced {
-        self.sync_next_id_with_query(async fn(sql, params) {
-          tx.query(sql, params)
-        })
-      }
-      let out : Array[String] = []
-      for _i = 0; _i < count; _i = _i + 1 {
-        let id = self.next_id
-        self.next_id = id + 1L
-        out.push("rec_" + id.to_string())
-      }
-      out
+      let first = self.reserve_auto_id_nums(tx, count.to_int64())
+      Array::makei(count, i => "rec_" + (first + i.to_int64()).to_string())
     }
   }
 }
@@ -373,11 +422,10 @@ async fn ERStorage::observe_explicit_id_in_tx(
       if n >= self.next_id {
         self.next_id = n + 1L
       }
-      if self.dialect == @driver.Dialect::Postgres && n >= 1L {
-        self.advance_pg_sequence_if_needed(
-          async fn(sql, params) { tx.query(sql, params) },
-          n,
-        )
+      let run_query = async fn(sql, params) { tx.query(sql, params) }
+      match self.dialect {
+        Postgres => self.advance_pg_sequence_if_needed(run_query, n)
+        Sqlite => ignore(self.count_ids_on_sqlite(run_query, n, 0L))
       }
     }
     None => ()
@@ -626,10 +674,12 @@ pub async fn ERStorage::setup(
       }
       self.id_synced = true
     }
-    @driver.Dialect::Sqlite =>
-      self.sync_next_id_with_query(async fn(sql, params) {
-        driver.query(sql, params)
-      })
+    @driver.Dialect::Sqlite => {
+      let run_query = async fn(sql, params) { driver.query(sql, params) }
+      self.sync_next_id_with_query(run_query)
+      ignore(self.count_ids_on_sqlite(run_query, self.next_id - 1L, 0L))
+      self.id_table_there = true
+    }
   }
 }
 
