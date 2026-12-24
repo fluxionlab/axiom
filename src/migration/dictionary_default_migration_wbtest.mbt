@@ -71,46 +71,66 @@ fn ddm_controller(
 }
 
 ///|
+priv enum DdmWrite {
+  Nothing
+  Set
+  AddZero
+}
+
+///|
 async test "a migration that changes the default of a dictionary computes what reads it again" {
   let int = (n : Json) => Some((@core.ScalarType::Int, Some(n)))
   let unset : (@core.ScalarType, Json?)? = Some((Int, None))
-  // Before and after, whether the default was written as the value before, and then what `limit`,
+  // Before and after, how the value the default gives was written in between, and then what `limit`,
   // `mirror` and `twice` give and how many computations the migration ran.
   let cases : Array[
     (
       String,
       (@core.ScalarType, Json?)?,
       (@core.ScalarType, Json?)?,
-      Bool,
+      DdmWrite,
       String,
     ),
   ] = [
-    ("another default", int(5), int(8), false, "Int 8, Int 8, Int 16, 2 runs"),
-    ("a first default", unset, int(8), false, "Int 8, Int 8, Int 16, 2 runs"),
+    ("another default", int(5), int(8), Nothing, "Int 8, Int 8, Int 16, 2 runs"),
+    ("a first default", unset, int(8), Nothing, "Int 8, Int 8, Int 16, 2 runs"),
     (
       "no default any more",
       int(5),
       unset,
-      false,
+      Nothing,
       "none, Int -1, Int -2, 2 runs",
     ),
     (
       "another type",
       int(5),
       Some((String, Some(5))),
-      false,
+      Nothing,
       "Text 5, Text 5, Text 5, 2 runs",
     ),
-    ("a new dictionary", None, int(8), false, "Int 8, Int 8, Int 16, 2 runs"),
+    ("a new dictionary", None, int(8), Nothing, "Int 8, Int 8, Int 16, 2 runs"),
     // What was written stays, though it is what the default was.
     (
-      "another default, the old one written",
+      "another default, the old one set",
       int(5),
       int(8),
-      true,
+      Set,
       "Int 5, Int 5, Int 10, 2 runs",
     ),
-    ("the same default", int(5), int(5), false, "Int 5, Int 5, Int 10, 0 runs"),
+    (
+      "another default, zero added to the old one",
+      int(5),
+      int(8),
+      AddZero,
+      "Int 5, Int 5, Int 10, 2 runs",
+    ),
+    (
+      "the same default",
+      int(5),
+      int(5),
+      Nothing,
+      "Int 5, Int 5, Int 10, 0 runs",
+    ),
   ]
   let show = (value : @driver.SqlValue?) => {
     match value {
@@ -129,9 +149,25 @@ async test "a migration that changes the default of a dictionary computes what r
         before,
         options=SetupMigrationOptions::install(),
       )
-      if one.3 {
-        let cap = @kernel.Cap::mint()
-        before.storage(cap).set_global_value(cap, db, "limit", Int(5L))
+      let cap = @kernel.Cap::mint()
+      let storage = before.storage(cap)
+      match one.3 {
+        Nothing => ()
+        Set =>
+          assert_true(
+            storage.atomic_compare_and_set_global(
+              cap,
+              db,
+              "limit",
+              Int(5L),
+              Int(5L),
+            ),
+          )
+        AddZero =>
+          assert_eq(
+            storage.atomic_increment_global(cap, db, "limit", Int(0L)),
+            Int(5L),
+          )
       }
       runs.val = 0
       let after = ddm_controller(db, one.2, runs)

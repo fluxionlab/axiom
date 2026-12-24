@@ -30,7 +30,7 @@ fix-commit: 4337db1b
 - 逃逸证明：@@GREEN@@
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：字典的测试都没有声明缺省值；声明了的只有绑着极值算子的。没有「声明了缺省值 × 没有写过」这一维。
-- 要补的覆盖：`src/dictionary_default_test.mbt`（各处读取；八种写；每种类型的值）、`src/migration/dictionary_default_migration_wbtest.mbt`（七种改法）、`src/core/declarations_without_effect_refused_test.mbt`（每种类型合与不合），前两个两种库。
+- 要补的覆盖：`src/dictionary_default_test.mbt`（各处读取；八种写；每种类型的值）、`src/migration/dictionary_default_migration_wbtest.mbt`（八种改法，其中两种先把旧的缺省值写进去）、`src/core/declarations_without_effect_refused_test.mbt`（每种类型合与不合），前两个两种库。
 - 类别普查：取全局值的地方是 `src/*/pkg.generated.mbti` 里的 `get_global_value` 与两种原子写。
 
   | 地方 | 状态 |

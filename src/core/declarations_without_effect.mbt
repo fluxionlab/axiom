@@ -425,7 +425,7 @@ fn validate_dictionary_defaults(schema : Schema) -> Unit raise SchemaError {
 
 ///|
 /// Why `json` is no value of the dictionary. That a number is an integer of 64 bits, and the one
-/// that was written, is seen to by `validate_declared_numbers`.
+/// that was written, is seen to by `validate_declared_numbers`, save in a list.
 fn dictionary_default_problem(d : RealDictionary, json : Json) -> String? {
   if json is Null {
     return Some("null is no value; leave the default out")
@@ -441,7 +441,16 @@ fn dictionary_default_problem(d : RealDictionary, json : Json) -> String? {
           "\{@text.json_text(item)} is no value of type \{d.scalar_type.as_str()}",
         )
       }
-      if scalar_problem(d.scalar_type, item) is Some(problem) {
+      let problem = match scalar_problem(d.scalar_type, item) {
+        None =>
+          number_problem(
+            Some(Scalar(d.scalar_type)),
+            JsonLiteral::new(item),
+            true,
+          )
+        problem => problem
+      }
+      if problem is Some(problem) {
         return Some(problem)
       }
     }

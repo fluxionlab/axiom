@@ -1422,7 +1422,7 @@ test "the default of a dictionary is one something reads, and a value of its typ
   let max = @core.ComputationSpec::Max(
     @core.MaxSpec::new(record_name="B", value_field="n"),
   )
-  let named = ["the_dict", "default_value"]
+  let named = ["the_dict", "default"]
   cases.compiles("nothing computes it", dwe_default(Int, zero, None))
   cases.compiles("a maximum of no rows", dwe_default(Int, zero, Some(max)))
   cases.refused("a count", dwe_default(Int, zero, Some(dwe_count())), named)
@@ -1449,6 +1449,8 @@ test "the default of a dictionary is one something reads, and a value of its typ
     (String, {}),
     (Id, true),
     (Int, "7"),
+    (Int, 1.5),
+    (Timestamp, 1.5),
     (Int, true),
     (Int, []),
     (Timestamp, "2026-01-01"),
