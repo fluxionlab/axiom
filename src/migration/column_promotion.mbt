@@ -273,26 +273,6 @@ pub fn classify_column_evolution(
 }
 
 ///|
-fn is_computation_owned_property(
-  manifest : MigrationManifest,
-  record_name : String,
-  prop_name : String,
-) -> Bool {
-  for c in manifest.computations {
-    if c.target_record != record_name {
-      continue
-    }
-    if c.target_kind == "property" && c.target_property == Some(prop_name) {
-      return true
-    }
-    if c.target_kind == "properties" && c.target_properties.contains(prop_name) {
-      return true
-    }
-  }
-  false
-}
-
-///|
 /// Collects all lossless column promotions / nullability evolutions between `previous_manifest`
 /// and `next_manifest` on existing physical records, sorted deterministically by `(table_name, column_name)`.
 fn collect_column_promotions(
@@ -342,43 +322,21 @@ fn collect_column_promotions(
                 new_rec.record_name,
                 new_attr.name,
               )
-              // Derived columns owned by a ComputationBinding are physically nullable in
-              // EntityToTableMap when `attr.nullable` is true (excluding insert-materialized
-              // RecordStateMachine `state_property`/`version_property` declared `nullable=false`,
-              // and excluding ExternalProcessSpec-only fields so N-1 additive ExternalProcess
-              // stays unchanged).
-              let old_prop : PropertyManifest? = match old_prop_raw {
-                Some(p) =>
-                  Some({
-                    ..p,
-                    nullable: p.nullable ||
-                    (
-                      old_attr.nullable &&
-                      is_computation_owned_property(
-                        previous_manifest,
-                        new_rec.record_name,
-                        new_attr.name,
-                      )
-                    ),
-                  })
-                None => None
+              // The table of a new database lets a column that a declaration writes be null
+              // (`attr.nullable`), whatever the property says, except where its owner gives it
+              // a value with the row. Rows are made without a value for it, as nobody else may
+              // write it, so an existing table has to let it be null too.
+              let as_stored = fn(
+                prop : PropertyManifest?,
+                attr : StorageAttributeManifest,
+              ) -> PropertyManifest? {
+                prop.map(p => {
+                  ..p,
+                  nullable: p.nullable || (p.computed && attr.nullable),
+                })
               }
-              let new_prop : PropertyManifest? = match new_prop_raw {
-                Some(p) =>
-                  Some({
-                    ..p,
-                    nullable: p.nullable ||
-                    (
-                      new_attr.nullable &&
-                      is_computation_owned_property(
-                        next_manifest,
-                        new_rec.record_name,
-                        new_attr.name,
-                      )
-                    ),
-                  })
-                None => None
-              }
+              let old_prop = as_stored(old_prop_raw, old_attr)
+              let new_prop = as_stored(new_prop_raw, new_attr)
               let evo = classify_column_evolution(
                 old_attr,
                 new_attr,

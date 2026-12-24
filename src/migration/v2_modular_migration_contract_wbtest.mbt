@@ -1547,10 +1547,10 @@ async fn run_c01_07_08_rolling_compat_suite(
   // Base v1 schema
   let order_v1 = @core.Entity::new("Order", properties=[
     @core.Property::string("code", nullable=false),
-    @core.Property::string("status", nullable=false),
+    @core.Property::string("status", nullable=true),
     @core.Property::decimal("total", precision=18, scale=6, nullable=false),
     @core.Property::int("due_at", nullable=true),
-    @core.Property::int("attempt_fence", nullable=false),
+    @core.Property::int("attempt_fence", nullable=true),
   ])
   let create_order = @core.Interaction::new(
     name="CreateOrder",
@@ -1590,7 +1590,9 @@ async fn run_c01_07_08_rolling_compat_suite(
     )
 
   // Additive N-1 compatible evolution (nullable col, non-unique explicit + Pass 5 inferred index,
-  // OutboxSpec, ScheduledTriggerSpec, ExternalProcessSpec, PolicyBinding, brand-new table)
+  // OutboxSpec, ScheduledTriggerSpec, ExternalProcessSpec, PolicyBinding, brand-new table).
+  // The process takes columns that may be null; one that may not is no longer what the old
+  // replica takes it for (`column_given_to_a_declaration_test.mbt`).
   let order_v2_compat = @core.Entity::new(
     "Order",
     properties=[
@@ -1709,9 +1711,9 @@ async fn run_c01_07_08_rolling_compat_suite(
     @core.SchemaModule::new("orders_drop", entities=[
       @core.Entity::new("Order", properties=[
         @core.Property::string("code", nullable=false),
-        @core.Property::string("status", nullable=false),
+        @core.Property::string("status", nullable=true),
         @core.Property::decimal("total", precision=18, scale=6, nullable=false),
-        @core.Property::int("attempt_fence", nullable=false),
+        @core.Property::int("attempt_fence", nullable=true),
       ]),
     ]),
   ])
@@ -1725,10 +1727,10 @@ async fn run_c01_07_08_rolling_compat_suite(
     @core.SchemaModule::new("orders_narrow", entities=[
       @core.Entity::new("Order", properties=[
         @core.Property::string("code", nullable=false),
-        @core.Property::string("status", nullable=false),
+        @core.Property::string("status", nullable=true),
         @core.Property::decimal("total", precision=10, scale=2, nullable=false),
         @core.Property::int("due_at", nullable=true),
-        @core.Property::int("attempt_fence", nullable=false),
+        @core.Property::int("attempt_fence", nullable=true),
         @core.Property::string("notes", nullable=true),
       ]),
       open_orders_view,
