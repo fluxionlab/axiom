@@ -11,10 +11,10 @@
 fn daw_controller(
   driver : &@driver.DatabaseDriver,
   target : @core.BindingTarget?,
-  version? : String = "1",
-  rows? : (String) -> Array[@computations.TransformRowOutput] = _ => [],
-  doomed? : (String) -> Bool raise @runtime.RuntimeError = _ => false,
-  by_events? : Bool = false,
+  version~ : String = "1",
+  rows~ : (String) -> Array[@computations.TransformRowOutput] = _ => [],
+  doomed~ : (String) -> Bool raise @runtime.RuntimeError = _ => false,
+  by_events~ : Bool = false,
 ) -> @runtime.Controller raise Error {
   let text = fn(name : String) { @core.Property::string(name, nullable=true) }
   let relation = fn(
@@ -57,7 +57,10 @@ fn daw_controller(
         @core.Entity::filtered(
           "Seen",
           base_entity="Part",
-          match_exp=@core.BoolExp::atom("name", Eq(@core.JsonLiteral::new("part of a"))),
+          match_exp=@core.BoolExp::atom(
+            "name",
+            Eq(@core.JsonLiteral::new("part of a")),
+          ),
         ),
         @core.Entity::merged("Any", input_entities=["Bit", "Tag"], common_properties=[
           text("name"),
@@ -130,8 +133,14 @@ async fn daw_fill(
       Map([("id", @driver.SqlValue::Text(id)), ("name", Text(name))]),
     )
   }
-  let _ = writer.create_fact("Src", Map([("id", Text("s1")), ("v", Float(1.0))]))
-  let _ = writer.create_fact("Src", Map([("id", Text("s2")), ("v", Float(2.0))]))
+  let _ = writer.create_fact(
+    "Src",
+    Map([("id", Text("s1")), ("v", Float(1.0))]),
+  )
+  let _ = writer.create_fact(
+    "Src",
+    Map([("id", Text("s2")), ("v", Float(2.0))]),
+  )
   if by_hand {
     add("Out", "a", "a")
     add("Out", "b", "b")
@@ -163,7 +172,7 @@ async fn daw_run(
   before : @runtime.Controller,
   after : @runtime.Controller,
   by_hand : Bool,
-  handlers? : MigrationHandlers = MigrationHandlers::empty(),
+  handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> (Array[String], Array[String], String) raise Error {
   let engine = MigrationEngine::new()
   let _ = engine.setup(before, options=SetupMigrationOptions::install())
@@ -178,9 +187,7 @@ async fn daw_run(
           approve_migration_diff(diff, exec_test_build_decisions(diff)),
         ),
         handlers=MigrationHandlers::new(
-          event_rebuild=Map([
-            ("default_event_handler", _ => None),
-          ]),
+          event_rebuild=Map([("default_event_handler", _ => None)]),
         ),
       ),
     )
@@ -249,17 +256,15 @@ async test "the deletions asked for are all the rows that go" {
           )
         }
       }
-      let (asked, gone, outcome) = daw_run(
-        before,
-        after,
-        what != "made anew",
-      )
+      let (asked, gone, outcome) = daw_run(before, after, what != "made anew")
       let label = "\{what}, \{@debug.to_string(driver.dialect())}"
       if gone.length() < 4 {
         wrong.push("\{label}: only \{gone.join(" ")} went, \{outcome}")
       }
       if asked != gone || outcome != "ok" {
-        wrong.push("\{label}: asked \{asked.join(" ")}, gone \{gone.join(" ")}, \{outcome}")
+        wrong.push(
+          "\{label}: asked \{asked.join(" ")}, gone \{gone.join(" ")}, \{outcome}",
+        )
       }
     })
   }
@@ -313,10 +318,12 @@ async test "a rebuild that cannot be done is refused before the migration begins
       daw_controller(
         driver,
         Some(target),
-        doomed=_ => raise ComputationFailed(
-          computation="own",
-          message="the rebuild fails",
-        ),
+        doomed=_ => {
+          raise ComputationFailed(
+            computation="own",
+            message="the rebuild fails",
+          )
+        },
         version="2",
       ),
       true,

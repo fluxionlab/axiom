@@ -698,9 +698,7 @@ async fn get_destructive_deletion_scope(
                 live_ids.length().to_string() +
                 "; which ones is not known, as it could not be tried (" +
                 why +
-                "). Give generate_migration_diff the handler, registered under '" +
-                c.data_context +
-                "', to have them listed. Approved like this no row may go: migrate refuses before it begins and lists those that would",
+                "). With that among the handlers given to generate_migration_diff they are listed. Approved like this no row may go: migrate refuses before it begins and lists those that would",
               })
             }
           }

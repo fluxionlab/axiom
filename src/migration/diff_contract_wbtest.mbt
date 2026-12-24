@@ -2209,8 +2209,44 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
       )
   }
   assert_true(rejected_inline_all_rows)
+  // With the row approved it is told that `link_tx` links from an item that is not there:
+  // it gives the id of an owner. The migration would have stopped there after it had begun.
+  try {
+    let _ = engine.validate_approved_diff(
+      c_d3_rel_v2,
+      Some(
+        approve_migration_diff(
+          diff_d3_rel,
+          build_default_decisions(diff_d3_rel),
+        ),
+      ),
+    )
+    fail("a rebuild that cannot be done was accepted")
+  } catch {
+    MigrationError::Runtime(Storage(RecordNotFound(entity~, id~))) =>
+      assert_eq((entity, id), ("D3Item", own1_id))
+    err => raise err
+  }
+  let d3_links = @computations.ComputationCallbacks::new()
+  d3_links.register_any_predicate("d3_should_del", _rec => false)
+  d3_links.register_transform_data("link_tx", (_ctx, owner) => {
+    [
+      @computations.TransformRowOutput::relation(
+        source_id=it1_id,
+        target_id=owner.id().unwrap_or(""),
+      ),
+    ]
+  })
+  let c_d3_rel_links = @runtime.Controller::new(
+    @core.Schema::new(entities=[d3_item, d3_owner], relations=[d3_inline_rel_v2]),
+    driver,
+  )
+  @computations.register_builtin_computations_on_controller(
+    c_d3_rel_links,
+    callbacks=Some(d3_links),
+  )
   let _ = engine.validate_approved_diff(
-    c_d3_rel_v2,
+    c_d3_rel_links,
     Some(
       approve_migration_diff(diff_d3_rel, build_default_decisions(diff_d3_rel)),
     ),

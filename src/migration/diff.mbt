@@ -4486,6 +4486,34 @@ async fn enrich_diff_with_live_db(
   }
 
   if options.include_destructive_scope {
+    // Where the states of a graph go that are no more is not decided yet, nor whether what
+    // follows the graph is kept or made again. For the rows that other computations delete it
+    // need only be possible: such states go to none, and without a handler the values are kept.
+    let kept : Map[String, Bool] = Map([])
+    let mut mapped = ""
+    for requirement in required_decisions {
+      if requirement
+        is StateGraphMapping(data_context~, removed_state_names~, ..) {
+        provisional_decisions.push(
+          StateGraphMapping(
+            data_context~,
+            mapping=Map::from_iter(
+              removed_state_names.iter().map(name => (name, None)),
+            ),
+            reason="provisional simulation",
+          ),
+        )
+        kept[data_context] = !handlers.event_rebuild.contains(data_context)
+        mapped = ". These go when the states that '\{data_context}' has no more are mapped to none; by another mapping others may, which migrate then lists"
+      }
+    }
+    let rebuild_plan = rebuild_plan.map(item => {
+      match comp_by_id.get(item.computation_id) {
+        Some(c) if kept.get(c.data_context) == Some(true) &&
+          !c.decides_existence() => { ..item, rebuild_output: false, }
+        _ => item
+      }
+    })
     let scope_res = get_cascade_aware_deletion_scope(
       controller,
       previous_manifest,
@@ -4501,6 +4529,7 @@ async fn enrich_diff_with_live_db(
       if takeover_scope_keys.contains(key) {
         continue
       }
+      let entry = { ..entry, reason: entry.reason + mapped, }
       destructive_scopes.push(entry)
       required_decisions.push(
         MigrationDecisionRequirement::DestructiveScope(
