@@ -75,18 +75,18 @@ fn check_fault_opt(
 }
 
 ///|
-/// Whether `err` is `ConnectionBusy`, through the layers it has come: a statement was not run, and
+/// The `ConnectionBusy` that `err` is, through the layers it has come: a statement was not run, and
 /// nothing is wrong with it.
-fn is_connection_busy(err : Error) -> Bool {
+fn connection_busy(err : Error) -> @driver.DriverError? {
   match err {
-    @driver.DriverError::ConnectionBusy(_) => true
-    @storage.StorageError::Driver(err) => is_connection_busy(err)
-    @runtime.RuntimeError::Driver(err) => is_connection_busy(err)
-    @runtime.RuntimeError::Storage(err) => is_connection_busy(err)
-    MigrationError::Driver(err) => is_connection_busy(err)
-    MigrationError::Storage(err) => is_connection_busy(err)
-    MigrationError::Runtime(err) => is_connection_busy(err)
-    _ => false
+    @driver.DriverError::ConnectionBusy(_) as busy => Some(busy)
+    @storage.StorageError::Driver(err) => connection_busy(err)
+    @runtime.RuntimeError::Driver(err) => connection_busy(err)
+    @runtime.RuntimeError::Storage(err) => connection_busy(err)
+    MigrationError::Driver(err) => connection_busy(err)
+    MigrationError::Storage(err) => connection_busy(err)
+    MigrationError::Runtime(err) => connection_busy(err)
+    _ => None
   }
 }
 

@@ -347,7 +347,7 @@ impl @driver.DatabaseDriver for MboDriver with fn try_acquire_advisory_lock(
 
 ///|
 priv enum MboStep {
-  Setup
+  Setup(by_controller~ : Bool)
   Diff
   Migrate(kind~ : String, batch_size~ : Int32?)
 }
@@ -365,16 +365,11 @@ async fn mbo_given_up(step : MboStep, beside : Int32) -> (Int32, Array[String]) 
   }
   let db : &@driver.DatabaseDriver = counted
   let run : async () -> String = match step {
-    Setup => {
-      let before = mbo_controller(db, "deletes", false)
+    Setup(by_controller~) =>
       () => {
-        let outcome = MigrationEngine::new().setup(
-          before,
-          options=SetupMigrationOptions::install(),
-        )
-        outcome.model_hash
+        mbo_install(mbo_controller(db, "deletes", false), by_controller)
+        load_migration_manifest(db).unwrap().model_hash
       }
-    }
     Diff => {
       let _ = mbo_installed(db, "deletes")
       let after = mbo_controller(db, "deletes", true)
@@ -428,7 +423,8 @@ async fn mbo_given_up(step : MboStep, beside : Int32) -> (Int32, Array[String]) 
 ///|
 async test "whichever statement of a migration is given up, it is told so and can be run again" {
   let steps : Array[(String, MboStep)] = [
-    ("setup", Setup),
+    ("setup", Setup(by_controller=false)),
+    ("setup by the controller", Setup(by_controller=true)),
     ("diff", Diff),
     ("migrate", Migrate(kind="plain", batch_size=None)),
     ("migrate in batches", Migrate(kind="plain", batch_size=Some(1))),
@@ -484,30 +480,57 @@ async test "a table that is rebuilt while the catalog is read is in it with its 
 }
 
 ///|
-async test "of two models installed at the same time one is told that the other is there" {
-  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let answers : Array[String] = []
-  @async.with_task_group(group => {
-    let first = db.begin_transaction(ReadCommitted)
-    for after in [false, true] {
-      group.spawn_bg(() => {
-        let answer = try {
-          let _ = MigrationEngine::new().setup(
-            mbo_controller(db, "plain", after),
-            options=SetupMigrationOptions::install(),
-          )
-          "installed"
-        } catch {
-          MigrationError::ManifestMismatch(..) => "mismatch"
-          err => "other: " + @debug.to_string(err)
+/// Installs the model of `ctrl`: by the engine, or by the controller with the engine's hook.
+async fn mbo_install(
+  ctrl : @runtime.Controller,
+  by_controller : Bool,
+) -> Unit raise MigrationError {
+  let engine = MigrationEngine::new()
+  let options = SetupMigrationOptions::install()
+  if by_controller {
+    let hook = engine.as_setup_hook(options~)
+    ctrl.register_setup_hook(hook)
+    ctrl.setup() catch {
+      err =>
+        match (err, hook.last_error()) {
+          // What the hook has refused reaches the caller of the controller as a text.
+          (Unsupported(_), Some(ManifestMismatch(..) as refused)) =>
+            raise refused
+          _ => raise MigrationError::Runtime(err)
         }
-        answers.push(answer)
-      })
     }
-    @async.sleep(5)
-    db.commit(first)
-  })
-  answers.sort()
-  assert_eq(answers, ["mismatch", "installed"])
-  db.close()
+  } else {
+    let _ = engine.setup(ctrl, options~)
+  }
+}
+
+///|
+async test "of two models installed at the same time one is told that the other is there" {
+  for by_controller in [false, true] {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let installed : Array[String] = []
+    let refused : Array[String] = []
+    @async.with_task_group(group => {
+      let first = db.begin_transaction(ReadCommitted)
+      for after in [false, true] {
+        group.spawn_bg(() => {
+          let ctrl = mbo_controller(db, "plain", after)
+          let hash = MigrationEngine::new().build_manifest(ctrl.schema).model_hash
+          try {
+            mbo_install(ctrl, by_controller)
+            installed.push(hash)
+          } catch {
+            MigrationError::ManifestMismatch(database_model_hash~, ..) =>
+              refused.push(database_model_hash)
+            err => refused.push("other: " + @debug.to_string(err))
+          }
+        })
+      }
+      @async.sleep(5)
+      db.commit(first)
+    })
+    let stored = load_migration_manifest(db).unwrap().model_hash
+    assert_eq((installed, refused), ([stored], [stored]))
+    db.close()
+  }
 }

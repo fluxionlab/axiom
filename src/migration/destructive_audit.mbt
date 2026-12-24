@@ -563,7 +563,7 @@ async fn simulate_cascade_deletion_scope_inner(
       MigrationError::FaultInjected(..) as fault if propagate_faults =>
         raise fault
       // Not that the trial cannot be run, only that it was not: the scope is not to be guessed.
-      busy if is_connection_busy(busy) => raise busy
+      busy if connection_busy(busy) is Some(_) => raise busy
       _ => return None
     }
   }

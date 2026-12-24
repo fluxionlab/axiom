@@ -1127,6 +1127,25 @@ fn[T] refuse_install_over(
 }
 
 ///|
+/// Writes down that `declared` is what the database has now, unless another task has installed its
+/// model while this one was being installed.
+async fn save_installed_manifest(
+  driver : &@driver.DatabaseDriver,
+  declared : MigrationManifest,
+  now_ms : Int64,
+) -> Unit raise MigrationError {
+  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
+    if load_migration_manifest(held) is Some(stored) &&
+      stored.model_hash != declared.model_hash {
+      refuse_install_over(stored, declared)
+    }
+    save_migration_manifest(held, declared, now_ms)
+  }) catch {
+    err => raise normalize_migration_error(err, "controller_setup")
+  }
+}
+
+///|
 async fn MigrationEngine::run_install(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -1136,7 +1155,7 @@ async fn MigrationEngine::run_install(
     @runtime.SetupMode::Install,
     ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   ) catch {
-    err if is_connection_busy(err) => raise MigrationError::Runtime(err)
+    err if connection_busy(err) is Some(_) => raise MigrationError::Runtime(err)
     err =>
       raise MigrationError::InstallFailed(
         phase="controller_setup",
@@ -1150,20 +1169,11 @@ async fn MigrationEngine::run_install(
     controller.storage(@kernel.Cap::mint()).schema_dialect,
     controller.driver(@kernel.Cap::mint()),
   )
-  @driver.with_connection_held(
-    @kernel.Cap::mint(),
+  save_installed_manifest(
     controller.driver(@kernel.Cap::mint()),
-    async fn(held) {
-      // Another task can have installed its model while this one was being installed.
-      if load_migration_manifest(held) is Some(stored) &&
-        stored.model_hash != declared.model_hash {
-        refuse_install_over(stored, declared)
-      }
-      save_migration_manifest(held, declared, controller.now_ms())
-    },
-  ) catch {
-    err => raise normalize_migration_error(err, "controller_setup")
-  }
+    declared,
+    controller.now_ms(),
+  )
   {
     mode: None,
     installed: true,
@@ -1349,6 +1359,20 @@ pub fn MigrationSetupHook::last_mode(
 }
 
 ///|
+/// `err` as the controller raises it. The kind of all that is wrong with the model or the database
+/// is in `last_error`; that a statement was not run is no such thing.
+fn MigrationSetupHook::refused(
+  self : MigrationSetupHook,
+  err : MigrationError,
+) -> @runtime.RuntimeError {
+  self.last_error = Some(err)
+  match connection_busy(err) {
+    Some(busy) => @runtime.RuntimeError::Driver(busy)
+    None => @runtime.RuntimeError::Unsupported(err.message())
+  }
+}
+
+///|
 pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
   self,
   schema,
@@ -1364,20 +1388,14 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
     @runtime.SetupMode::Default => self.options
   }
   let acceptance = resolve_setup_acceptance(effective_opts) catch {
-    err => {
-      self.last_error = Some(err)
-      raise @runtime.RuntimeError::Unsupported(err.message())
-    }
+    err => raise self.refused(err)
   }
   let declared = build_migration_manifest(
     schema,
     function_versions=self.function_versions,
   )
   let stored_opt = load_migration_manifest(driver) catch {
-    err => {
-      self.last_error = Some(err)
-      raise @runtime.RuntimeError::Unsupported(err.message())
-    }
+    err => raise self.refused(err)
   }
   if effective_opts.install {
     match stored_opt {
@@ -1394,8 +1412,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
             incompatibility_reasons=[],
             message="install=true cannot overwrite an existing manifest with a different modelHash",
           )
-          self.last_error = Some(err)
-          raise @runtime.RuntimeError::Unsupported(err.message())
+          raise self.refused(err)
         }
       None => return @runtime.SetupAction::Proceed
     }
@@ -1403,24 +1420,19 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
   match stored_opt {
     None => {
       let catalog = introspect_database_catalog(driver) catch {
-        err => {
-          self.last_error = Some(err)
-          raise @runtime.RuntimeError::Unsupported(err.message())
-        }
+        err => raise self.refused(err)
       }
       if has_existing_database_state(catalog) {
         let err = MigrationError::MigrationBaseline(
           message="Database already contains tables/data without a _MigrationManifest_ baseline.",
         )
-        self.last_error = Some(err)
-        raise @runtime.RuntimeError::Unsupported(err.message())
+        raise self.refused(err)
       }
       if acceptance.accept_model_hashes.length() > 0 {
         let err = MigrationError::MigrationBaseline(
           message="Cannot attach with accept_model_hashes on an empty database without an existing _MigrationManifest_.",
         )
-        self.last_error = Some(err)
-        raise @runtime.RuntimeError::Unsupported(err.message())
+        raise self.refused(err)
       }
       @runtime.SetupAction::Proceed
     }
@@ -1430,10 +1442,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
         declared.model_hash,
         acceptance.accept_model_hashes,
       ) catch {
-        err => {
-          self.last_error = Some(err)
-          raise @runtime.RuntimeError::Unsupported(err.message())
-        }
+        err => raise self.refused(err)
       }
       match mmode {
         SetupManifestMode::Exact => {
@@ -1449,10 +1458,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
               declared,
               ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
             ) catch {
-              err => {
-                self.last_error = Some(err)
-                raise @runtime.RuntimeError::Unsupported(err.message())
-              }
+              err => raise self.refused(err)
             }
             for v in v2 {
               v1.push(v)
@@ -1460,16 +1466,10 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
             v1
           } else {
             let catalog = introspect_database_catalog(driver) catch {
-              err => {
-                self.last_error = Some(err)
-                raise @runtime.RuntimeError::Unsupported(err.message())
-              }
+              err => raise self.refused(err)
             }
             find_constraint_reconciliation_violations(storage, catalog) catch {
-              err => {
-                self.last_error = Some(err)
-                raise @runtime.RuntimeError::Unsupported(err.message())
-              }
+              err => raise self.refused(err)
             }
           }
           if violations.length() > 0 {
@@ -1485,8 +1485,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
                 mmode,
               ),
             )
-            self.last_error = Some(err)
-            raise @runtime.RuntimeError::Unsupported(err.message())
+            raise self.refused(err)
           }
           self.last_mode = Some(mmode)
           @runtime.SetupAction::SkipInit
@@ -1506,20 +1505,14 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup
 ) {
   if self.last_mode is None {
     ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
-      err => {
-        self.last_error = Some(err)
-        raise @runtime.RuntimeError::Unsupported(err.message())
-      }
+      err => raise self.refused(err)
     }
     let declared = build_migration_manifest(
       schema,
       function_versions=self.function_versions,
     )
-    save_migration_manifest(driver, declared, @driver.current_time_ms()) catch {
-      err => {
-        self.last_error = Some(err)
-        raise @runtime.RuntimeError::Unsupported(err.message())
-      }
+    save_installed_manifest(driver, declared, @driver.current_time_ms()) catch {
+      err => raise self.refused(err)
     }
   }
 }
