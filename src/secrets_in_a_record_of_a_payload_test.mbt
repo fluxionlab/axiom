@@ -274,7 +274,11 @@ async fn SrpApp::new(
       )
     }
   }
-  for name in ["Send", "Tell", "Heard"] {
+  let names = ["Send", "Tell"]
+  if schema.event_sources.iter().any(source => source.name == "Heard") {
+    names.push("Heard")
+  }
+  for name in names {
     if name != "Heard" {
       ctrl.register_action(name, (_writer, _ctx) => fail_in("action"))
     }
