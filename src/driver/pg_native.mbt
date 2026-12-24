@@ -329,6 +329,7 @@ pub struct PostgresDriver {
 priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
+  isolation : IsolationLevel
 }
 
 ///|
@@ -426,6 +427,7 @@ async fn run_pg_raw_native(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
+  refuse_too_many_pg_params(params)
   refuse_unheld_text(Postgres, sql, params)
   let encoded = encode_pg_params_native(params)
   if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {
@@ -696,6 +698,11 @@ impl TransactionConn for PostgresTxConn with fn tx_id(self) {
 }
 
 ///|
+impl TransactionConn for PostgresTxConn with fn isolation(self) {
+  self.isolation
+}
+
+///|
 impl TransactionConn for PostgresTxConn with fn dialect(_self) {
   Dialect::Postgres
 }
@@ -807,7 +814,7 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   slot.failure = None
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
-  PostgresTxConn::{ driver: self, tx_id: tid, }
+  PostgresTxConn::{ driver: self, tx_id: tid, isolation, }
 }
 
 ///|

@@ -72,3 +72,5 @@ fix-commit: 3b5e706
 - 既有测试：`v2_runtime_contracts_test.mbt` 中 `WritePlain` 的派发隔离级断言由 `ReadCommitted` 改为 `Serializable`（SQLite 两处、PostgreSQL 两处）。按交互计划的断言（`ReadCommitted`）保留。修复后完整 `bash scripts/ci.sh` 中没有其它既有测试受影响。
   - 受影响的人口另行核对：在 `dispatch_static_isolation` 中临时打印每次被提高的派发，跑完整 native 套件（SQLite 与 PostgreSQL）。被提高的交互只出现在 7 个测试文件中；除 `v2_runtime_contracts_test.mbt` 与本条的新测试外，其余文件没有断言隔离级、`attempts` 或重试次数。
   - 被提高的集合只取决于绑定与处理器注册，与时序无关。PostgreSQL 并发测试没有派发被提高的交互。
+
+**后来的变化**：`2026-12-24-a-computation-that-needs-serializable-is-run-at-less.md` 把 `max_binding_isolation` 换成了 `serializable_computation_ids`，测试文件随之改名为 `src/core/serializable_computations_test.mbt`；调用者用 `DispatchOptions` 要了更低的级别而碰到要 `Serializable` 的计算时，现在重跑，不再照要的跑。

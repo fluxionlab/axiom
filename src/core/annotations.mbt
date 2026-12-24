@@ -148,7 +148,7 @@ pub(all) enum ScalarCompareOp {
 ///|
 /// Pure immutable algebraic/boolean expression AST for `CheckConstraint` and field patches.
 /// Strictly acyclic, zero closures, zero `Ref`, compatible with `wasm-gc`.
-#derive(Eq, Debug)
+#derive(Debug)
 pub(all) enum ScalarExpr {
   Column(String)
   IntLit(Int64)
@@ -168,6 +168,40 @@ pub(all) enum ScalarExpr {
   IsNull(ScalarExpr)
   IsNotNull(ScalarExpr)
   If(cond~ : ScalarExpr, then_expr~ : ScalarExpr, else_expr~ : ScalarExpr)
+}
+
+///|
+/// Lists of any length are compared, so not by going into both sides.
+pub impl Eq for ScalarExpr with fn equal(self, other) {
+  @joined.same(self, other, (left, right) => {
+    match (left, right) {
+      (NullLit, NullLit) => Some([])
+      (Column(a), Column(b)) if a == b => Some([])
+      (IntLit(a), IntLit(b)) if a == b => Some([])
+      (FloatLit(a), FloatLit(b)) if a == b => Some([])
+      (DecimalLit(a), DecimalLit(b)) if a == b => Some([])
+      (StringLit(a), StringLit(b)) if a == b => Some([])
+      (BoolLit(a), BoolLit(b)) if a == b => Some([])
+      (Neg(a), Neg(b)) => Some([(a, b)])
+      (Abs(a), Abs(b)) => Some([(a, b)])
+      (Not(a), Not(b)) => Some([(a, b)])
+      (IsNull(a), IsNull(b)) => Some([(a, b)])
+      (IsNotNull(a), IsNotNull(b)) => Some([(a, b)])
+      (And(a, b), And(c, d)) => Some([(b, d), (a, c)])
+      (Or(a, b), Or(c, d)) => Some([(b, d), (a, c)])
+      (Binary(op=a, lhs=b, rhs=c), Binary(op=d, lhs=e, rhs=f)) if a == d =>
+        Some([(c, f), (b, e)])
+      (Compare(op=a, lhs=b, rhs=c), Compare(op=d, lhs=e, rhs=f)) if a == d =>
+        Some([(c, f), (b, e)])
+      (Coalesce(a), Coalesce(b)) if a.length() == b.length() =>
+        Some([ for i, item in a => (item, b[i]) ])
+      (
+        If(cond=a, then_expr=b, else_expr=c),
+        If(cond=d, then_expr=e, else_expr=f),
+      ) => Some([(c, f), (b, e), (a, d)])
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -275,6 +309,51 @@ pub fn ScalarExpr::if_(
 }
 
 ///|
+/// The two sides of what is joined as `self` is, by `And` or by `Or`.
+fn ScalarExpr::sides(
+  self : ScalarExpr,
+) -> (ScalarExpr) -> (ScalarExpr, ScalarExpr)? {
+  match self {
+    And(_, _) =>
+      exp => if exp is And(left, right) { Some((left, right)) } else { None }
+    Or(_, _) =>
+      exp => if exp is Or(left, right) { Some((left, right)) } else { None }
+    _ => _ => None
+  }
+}
+
+///|
+/// The expressions that `self` joins by its `And` or its `Or`, from the first to the
+/// last, however long they are: a walk goes over them instead of into both sides.
+/// Of any other it is `self` alone.
+pub fn ScalarExpr::terms(self : ScalarExpr) -> Array[ScalarExpr] {
+  @joined.terms(self, self.sides())
+}
+
+///|
+/// What `term` makes of each of `terms`, put together by `join` in the shape
+/// `self` has.
+pub fn[T] ScalarExpr::fold_terms(
+  self : ScalarExpr,
+  term : (ScalarExpr) -> T raise?,
+  join : (T, T) -> T raise?,
+) -> T raise? {
+  @joined.fold(self, self.sides(), term, join)
+}
+
+///|
+/// `self`, with `terms` put together by halves if they are more than a database
+/// goes into. It means the same.
+pub fn ScalarExpr::leveled(self : ScalarExpr) -> ScalarExpr {
+  let join = if self is And(_, _) {
+    (left, right) => ScalarExpr::And(left, right)
+  } else {
+    (left, right) => ScalarExpr::Or(left, right)
+  }
+  @joined.leveled(self, self.sides(), join)
+}
+
+///|
 /// Collects all unique column names referenced inside this `ScalarExpr` in encounter order.
 pub fn ScalarExpr::referenced_columns(self : ScalarExpr) -> Array[String] {
   let out : Array[String] = []
@@ -293,13 +372,14 @@ pub fn ScalarExpr::referenced_columns(self : ScalarExpr) -> Array[String] {
       | BoolLit(_)
       | NullLit => ()
       Neg(e) | Abs(e) | Not(e) | IsNull(e) | IsNotNull(e) => visit(e)
-      Binary(lhs~, rhs~, ..)
-      | Compare(lhs~, rhs~, ..)
-      | And(lhs, rhs)
-      | Or(lhs, rhs) => {
+      Binary(lhs~, rhs~, ..) | Compare(lhs~, rhs~, ..) => {
         visit(lhs)
         visit(rhs)
       }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          visit(term)
+        }
       Coalesce(items) =>
         for item in items {
           visit(item)

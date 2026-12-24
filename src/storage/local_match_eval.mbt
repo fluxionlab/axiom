@@ -75,8 +75,8 @@ pub fn is_local_only_match_exp(mapping : EntityMapping, exp : MatchExp) -> Bool 
     MatchExp::FieldRef(l, _, r) =>
       is_direct_builtin_column(mapping, l) &&
       is_direct_builtin_column(mapping, r)
-    MatchExp::And(l, r) | MatchExp::Or(l, r) =>
-      is_local_only_match_exp(mapping, l) && is_local_only_match_exp(mapping, r)
+    MatchExp::And(_, _) | MatchExp::Or(_, _) =>
+      exp.terms().all(term => is_local_only_match_exp(mapping, term))
     MatchExp::Not(inner) => is_local_only_match_exp(mapping, inner)
     MatchExp::RelationMatch(_, _)
     | MatchExp::RelationLinkMatch(_, _, _)
@@ -123,10 +123,10 @@ fn collect_local_match_columns(
         append_unique_str(out, r)
       }
     }
-    MatchExp::And(l, r) | MatchExp::Or(l, r) => {
-      collect_local_match_columns(mapping, l, out)
-      collect_local_match_columns(mapping, r, out)
-    }
+    MatchExp::And(_, _) | MatchExp::Or(_, _) =>
+      for term in exp.terms() {
+        collect_local_match_columns(mapping, term, out)
+      }
     MatchExp::Not(inner) => collect_local_match_columns(mapping, inner, out)
     MatchExp::RelationMatch(_, _)
     | MatchExp::RelationLinkMatch(_, _, _)
@@ -162,12 +162,14 @@ fn collect_scalar_expr_columns(
         collect_scalar_expr_columns(item, out)
       }
     @core.ScalarExpr::Binary(lhs~, rhs~, ..)
-    | @core.ScalarExpr::Compare(lhs~, rhs~, ..)
-    | @core.ScalarExpr::And(lhs, rhs)
-    | @core.ScalarExpr::Or(lhs, rhs) => {
+    | @core.ScalarExpr::Compare(lhs~, rhs~, ..) => {
       collect_scalar_expr_columns(lhs, out)
       collect_scalar_expr_columns(rhs, out)
     }
+    @core.ScalarExpr::And(_, _) | @core.ScalarExpr::Or(_, _) =>
+      for term in expr.terms() {
+        collect_scalar_expr_columns(term, out)
+      }
     @core.ScalarExpr::If(cond~, then_expr~, else_expr~) => {
       collect_scalar_expr_columns(cond, out)
       collect_scalar_expr_columns(then_expr, out)
@@ -431,16 +433,16 @@ fn ERStorage::eval_local_match_exp(
 ) -> TriBool raise StorageError {
   match exp {
     MatchExp::All => TriBool::True
-    MatchExp::And(l, r) =>
-      tri_and(
-        self.eval_local_match_exp(mapping, l, fields),
-        self.eval_local_match_exp(mapping, r, fields),
-      )
-    MatchExp::Or(l, r) =>
-      tri_or(
-        self.eval_local_match_exp(mapping, l, fields),
-        self.eval_local_match_exp(mapping, r, fields),
-      )
+    MatchExp::And(_, _) =>
+      exp.fold_terms(term => self.eval_local_match_exp(mapping, term, fields), (
+        l,
+        r,
+      ) => tri_and(l, r))
+    MatchExp::Or(_, _) =>
+      exp.fold_terms(term => self.eval_local_match_exp(mapping, term, fields), (
+        l,
+        r,
+      ) => tri_or(l, r))
     MatchExp::Not(inner) =>
       tri_not(self.eval_local_match_exp(mapping, inner, fields))
     MatchExp::IsNull(f) => {

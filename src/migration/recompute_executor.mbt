@@ -3977,7 +3977,8 @@ async fn number_rows_of_sequence_in_tx(
         row.get(property) is (None | Some(Null))
       })
       if !giving {
-        handle.take_in_rows(ctx, with_number) catch {
+        // Its own copies: the last of `rows` tells where the next batch begins.
+        handle.take_in_rows(ctx, with_number.map(row => row.clone())) catch {
           err => raise MigrationError::Runtime(err)
         }
       } else {

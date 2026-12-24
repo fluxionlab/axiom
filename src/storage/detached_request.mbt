@@ -5,28 +5,38 @@
 ///|
 /// A condition that shares no array with `self`, at any depth.
 pub fn MatchExp::detached(self : MatchExp) -> MatchExp {
+  // One that is deeper is not compiled, whatever is in its arrays by then.
+  if match_exp_is_deeper(self, MAX_COMPILED_LEVELS) {
+    self
+  } else {
+    self.copied()
+  }
+}
+
+///|
+fn MatchExp::copied(self : MatchExp) -> MatchExp {
   match self {
     In(key, values) => In(key, values.copy())
     NotIn(key, values) => NotIn(key, values.copy())
     RelationMatch(relation, of_target) =>
-      RelationMatch(relation, of_target.detached())
+      RelationMatch(relation, of_target.copied())
     RelationLinkMatch(relation, of_link, of_target) =>
-      RelationLinkMatch(relation, of_link.detached(), of_target.detached())
+      RelationLinkMatch(relation, of_link.copied(), of_target.copied())
     Exists(target_entity~, join_pairs~, filter~) =>
       Exists(
         target_entity~,
         join_pairs=join_pairs.copy(),
-        filter=filter.detached(),
+        filter=filter.copied(),
       )
     NotExists(target_entity~, join_pairs~, filter~) =>
       NotExists(
         target_entity~,
         join_pairs=join_pairs.copy(),
-        filter=filter.detached(),
+        filter=filter.copied(),
       )
-    And(left, right) => And(left.detached(), right.detached())
-    Or(left, right) => Or(left.detached(), right.detached())
-    Not(inner) => Not(inner.detached())
+    And(_, _) => self.fold_terms(MatchExp::copied, (l, r) => And(l, r))
+    Or(_, _) => self.fold_terms(MatchExp::copied, (l, r) => Or(l, r))
+    Not(inner) => Not(inner.copied())
     All
     | Eq(_, _)
     | Ne(_, _)

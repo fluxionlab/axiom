@@ -278,12 +278,59 @@ pub fn Condition::record_guard(
 
 ///|
 /// Composable boolean tree of admission guard `Condition`s.
-#derive(Eq, Debug)
+#derive(Debug)
 pub(all) enum Conditions {
   Single(Condition)
   And(Conditions, Conditions)
   Or(Conditions, Conditions)
   Not(Conditions)
+}
+
+///|
+/// Lists of any length are compared, so not by going into both sides.
+pub impl Eq for Conditions with fn equal(self, other) {
+  @joined.same(self, other, (left, right) => {
+    match (left, right) {
+      (Single(a), Single(b)) if a == b => Some([])
+      (And(a, b), And(c, d)) => Some([(b, d), (a, c)])
+      (Or(a, b), Or(c, d)) => Some([(b, d), (a, c)])
+      (Not(a), Not(b)) => Some([(a, b)])
+      _ => None
+    }
+  })
+}
+
+///|
+/// The two sides of what is joined as `self` is, by `And` or by `Or`.
+fn Conditions::sides(
+  self : Conditions,
+) -> (Conditions) -> (Conditions, Conditions)? {
+  match self {
+    And(_, _) =>
+      exp => if exp is And(left, right) { Some((left, right)) } else { None }
+    Or(_, _) =>
+      exp => if exp is Or(left, right) { Some((left, right)) } else { None }
+    _ => _ => None
+  }
+}
+
+///|
+/// The conditions that `self` joins by its `And` or its `Or`, from the first to the
+/// last, however long they are: a walk goes over them instead of into both sides.
+/// Of any other it is `self` alone.
+pub fn Conditions::terms(self : Conditions) -> Array[Conditions] {
+  @joined.terms(self, self.sides())
+}
+
+///|
+/// What `term` makes of each of `terms`, put together by `join` in the shape
+/// `self` has.
+pub fn[T] Conditions::fold_terms(
+  self : Conditions,
+  term : (Conditions) -> T raise?,
+  join : (T, T) -> T raise?,
+) -> T raise? {
+  @joined.fold(self, self.sides(), term, join)
 }
 
 ///|

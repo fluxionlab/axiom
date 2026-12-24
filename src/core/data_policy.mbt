@@ -485,11 +485,14 @@ fn RecordPaths::match_problem(
         Err(problem) => Some(problem)
         Ok(kind) => operator_problem(atom.key, kind, atom.op)
       }
-    And(left, right) | Or(left, right) =>
-      match self.match_problem(record_name, left) {
-        None => self.match_problem(record_name, right)
-        problem => problem
+    And(_, _) | Or(_, _) => {
+      for term in exp.terms() {
+        if self.match_problem(record_name, term) is Some(problem) {
+          return Some(problem)
+        }
       }
+      None
+    }
     Not(inner) => self.match_problem(record_name, inner)
     FieldRef(lhs~, rhs~, ..) =>
       match self.comparable_problem(record_name, lhs) {

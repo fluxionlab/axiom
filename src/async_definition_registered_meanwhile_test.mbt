@@ -71,6 +71,11 @@ impl @driver.TransactionConn for ArmTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for ArmTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for ArmTx with fn dialect(self) {
   self.inner.dialect()
 }

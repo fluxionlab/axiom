@@ -4,6 +4,11 @@
 pub(all) enum IdempotencyErrorCode {
   InFlight
   Conflict
+  /// The key was used by the same caller with another payload. Nothing was done.
+  PayloadMismatch
+  /// The same dispatch was made before and has taken effect. The caller would not be admitted
+  /// now, so its result is not given again.
+  AlreadyDone
 }
 
 ///|
@@ -154,8 +159,9 @@ pub(all) suberror RuntimeError {
     message~ : String,
   )
   /// An interaction was dispatched in a business transaction whose isolation (`actual`) is
-  /// lower than the one `Controller::dispatch` runs it at (`required`). Nothing was run and
-  /// nothing written. Open the transaction at `required`, or dispatch outside it.
+  /// lower than the one `Controller::dispatch` runs it at (`required`), or it came to a
+  /// computation that needs `required`. Nothing is left written. Open the transaction at
+  /// `required`, or dispatch outside it.
   InsufficientIsolation(
     interaction~ : String,
     required~ : @driver.IsolationLevel,

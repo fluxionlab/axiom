@@ -138,6 +138,11 @@ impl @driver.TransactionConn for ReadGateTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for ReadGateTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for ReadGateTx with fn dialect(self) {
   self.inner.dialect()
 }

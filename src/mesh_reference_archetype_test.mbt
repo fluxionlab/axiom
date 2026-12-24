@@ -4279,7 +4279,7 @@ async fn run_mesh_loops_3_and_4(
     "AppendCanvasOp",
     @axiom.InteractionContext::new(
       payload=Map([
-        ("id", @axiom.SqlValue::Text("op_idem_dup_ignored")),
+        ("id", @axiom.SqlValue::Text("op_idem_1")),
         ("workspace_id", @axiom.SqlValue::Text("ws_lro")),
         ("doc_id", @axiom.SqlValue::Text("doc_canvas_a")),
         ("op_hash", @axiom.SqlValue::Text("hash_idem_1")),

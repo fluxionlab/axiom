@@ -1041,6 +1041,11 @@ impl @driver.TransactionConn for WaInterleaved with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for WaInterleaved with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for WaInterleaved with fn dialect(self) {
   self.inner.dialect()
 }
@@ -1279,6 +1284,11 @@ async fn WaOvertaken::step(self : WaOvertaken) -> Unit noraise {
 ///|
 impl @driver.TransactionConn for WaOvertaken with fn tx_id(self) {
   self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn isolation(self) {
+  self.inner.isolation()
 }
 
 ///|

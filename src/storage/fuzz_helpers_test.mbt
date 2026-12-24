@@ -261,6 +261,11 @@ impl @driver.TransactionConn for FuzzSqlSpyTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for FuzzSqlSpyTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for FuzzSqlSpyTx with fn query(self, sql, params) {
   let rows = self.inner.query(sql, params)
   self.log.record(sql, rows.length())

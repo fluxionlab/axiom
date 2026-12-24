@@ -82,6 +82,11 @@ impl @driver.TransactionConn for WatchedTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for WatchedTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for WatchedTx with fn dialect(self) {
   self.inner.dialect()
 }
