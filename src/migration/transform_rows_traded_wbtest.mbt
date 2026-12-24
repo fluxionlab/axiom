@@ -316,6 +316,12 @@ async test "a row with another natural key is another row, and one with the same
         let of_a = "SELECT \"id\" FROM \"Out\" WHERE \"name\" = 'a'"
         let a = upk_first(driver, of_a)
         let ctrl = trt_keyed_controller(driver, "2", second)
+        if !stays {
+          // Its deletion has to be approved.
+          let outcome = crp_migrate(engine, ctrl, batch_size?, deletions=[])
+          assert_eq((i, outcome == "ok"), (i, false))
+          assert_eq((i, upk_first(driver, of_a)), (i, a))
+        }
         assert_eq((i, crp_migrate(engine, ctrl, batch_size?)), (i, "ok"))
         let wanted : Array[String] = []
         for _, names in second {

@@ -1064,8 +1064,9 @@ async fn finish_migration_run(
 ///|
 /// Explicitly discards an unfinished (`status <> 'succeeded'`) migration run and its
 /// `_MigrationOpLog_` rows so an operator can intentionally switch to a different target model
-/// after verifying database consistency. The tables the run made stay, and so does
-/// the record that it made them, so that the next migration may use them. Refuses
+/// after verifying database consistency. The tables and columns the run made stay,
+/// and so does the record of how it made them, so that the next migration may use
+/// those it would make in the same way. Refuses
 /// to delete succeeded runs.
 pub async fn discard_unfinished_migration_run(
   driver : &@driver.DatabaseDriver,
@@ -1107,7 +1108,7 @@ pub async fn discard_unfinished_migration_run(
         _ => ()
       }
       if catalog.tables.contains(migration_op_log_table_name) {
-        keep_tables_made_by_discarded_run_in_tx(tx, migration_id)
+        keep_made_by_discarded_run_in_tx(tx, migration_id)
         let del_ops = "DELETE FROM " +
           d.quote_identifier(migration_op_log_table_name) +
           " WHERE " +

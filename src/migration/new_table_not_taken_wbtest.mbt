@@ -323,6 +323,139 @@ async test "a table or a column a discarded migration made is used only by the d
 }
 
 ///|
+/// A relation of many `source` to one `target`, or of one.
+fn ntt_relation(
+  name : String,
+  source : String,
+  target : String,
+  cardinality~ : @core.Cardinality = ManyToOne,
+) -> @core.Relation {
+  @core.Relation::new(
+    name=Some(name),
+    source~,
+    source_property=name.to_lower(),
+    target~,
+    target_property="of_" + name.to_lower(),
+    cardinality~,
+  )
+}
+
+///|
+async test "what a discarded migration made with other references or indexes is not used" {
+  let named = (name : String) => @core.Entity::new(name, properties=[])
+  // Two entities that refer to each other: one of the references has to wait
+  // until both tables are there.
+  let circle = (first : String, second : String) => {
+    (
+      [named("Note"), named("Page"), named("Leaf")],
+      [
+        ntt_relation("On", "Note", first),
+        ntt_relation("Cover", "Page", second),
+        ntt_relation("Of", "Leaf", "Note"),
+      ],
+    )
+  }
+  // A new column of a table that stays.
+  let column = (target : String, cardinality : @core.Cardinality) => {
+    ([], [ntt_relation("On", "Item", target, cardinality~)])
+  }
+  // what the discarded migration made, and what the next one would
+  let cases = [
+    ("the circle again", circle("Page", "Note"), circle("Page", "Note"), true),
+    (
+      "one refers to another",
+      circle("Page", "Note"),
+      circle("Leaf", "Note"),
+      false,
+    ),
+    ("the other does", circle("Page", "Note"), circle("Page", "Leaf"), false),
+    ("the column again", column("Old", OneToOne), column("Old", OneToOne), true),
+    (
+      "a column for more than one",
+      column("Old", OneToOne),
+      column("Old", ManyToOne),
+      false,
+    ),
+    (
+      "a column for one only",
+      column("Old", ManyToOne),
+      column("Old", OneToOne),
+      false,
+    ),
+    (
+      "a column that refers to another",
+      column("Old", ManyToOne),
+      column("Older", ManyToOne),
+      false,
+    ),
+  ]
+  for item in cases {
+    let (what, made, wanted, fits) = item
+    iskm_on_both("new_other_references", async fn(driver) {
+      let version = (parts : (Array[@core.Entity], Array[@core.Relation])) => {
+        oon_controller(
+          driver,
+          entities=[named("Old"), named("Older"), ..parts.0],
+          relations=parts.1,
+        )
+      }
+      oon_install(version(([], [])))
+      ntt_discarded(driver, version(made))
+      let outcome = oon_outcome(async fn() raise Error {
+        upk_migrate(version(wanted))
+      })
+      assert_eq(
+        (what, outcome == "done", outcome.has_prefix("refused: ")),
+        (what, fits, !fits),
+      )
+    })
+  }
+}
+
+///|
+async test "a new column that is there already takes NULL and has nobody's values" {
+  let q = @core.Property::int("q", nullable=true)
+  // what is done to the column a discarded migration made, and what the error says
+  let cases = [
+    (["UPDATE \"Item\" SET \"q\" = 1"], "left values in it"),
+    (
+      [
+        "ALTER TABLE \"Item\" DROP COLUMN \"q\"", "ALTER TABLE \"Item\" ADD COLUMN \"q\" BIGINT NOT NULL DEFAULT 0",
+      ],
+      "takes no NULL",
+    ),
+  ]
+  for item in cases {
+    let (by_hand, said) = item
+    iskm_on_both("new_column_with_values", async fn(driver) {
+      let with_q = (properties : Array[@core.Property]) => {
+        @runtime.Controller::new(
+          @core.Schema::compile([
+            @core.SchemaModule::new("ntt", entities=[
+              @core.Entity::new("Item", properties~),
+            ]),
+          ]),
+          driver,
+        )
+      }
+      oon_install(with_q([]))
+      let _ = driver.execute("INSERT INTO \"Item\" (\"id\") VALUES ('i1')", [])
+      ntt_discarded(driver, with_q([q]))
+      for sql in by_hand {
+        let _ = driver.execute(sql, [])
+      }
+      let outcome = oon_outcome(async fn() raise Error {
+        upk_migrate(with_q([q]))
+      })
+      assert_eq(
+        (said, outcome.has_prefix("refused: "), outcome.contains(said)),
+        (said, true, true),
+      )
+    })
+  }
+}
+
+///|
 async test "making a table anew does not drop somebody else's table" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let driver : &@driver.DatabaseDriver = sqlite

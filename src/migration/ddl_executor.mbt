@@ -1300,9 +1300,13 @@ fn compile_new_entity_tables(
       continue
     }
     seen.set(mapping.table_name, true)
+    let deferred_before = deferred_fks.length()
     let create = compile_migration_create_entity_table_sql(
       storage, mapping, available, deferred_fks,
     )
+    let references = deferred_fks[deferred_before:].map(fk => {
+      compile_migration_deferred_fk_sql(storage.dialect, fk.0, fk.1, fk.2)
+    })
     available.set(mapping.table_name, true)
     let indexes = compile_migration_new_entity_pre_indexes_with_keys(
       storage,
@@ -1315,11 +1319,73 @@ fn compile_new_entity_tables(
       indexes,
       op_key: create_table_op_key(
         mapping.table_name,
-        [create, ..indexes.map(index => index.1)],
+        [create, ..references, ..indexes.map(index => index.1)],
       ),
     })
   }
   (tables, deferred_fks)
+}
+
+///|
+/// The statements that add a column to a table that is there.
+priv struct AddedColumn {
+  add : String
+  /// The indexes that have the column, each with the key of its operation.
+  indexes : Array[(String, String)]
+  op_key : String
+}
+
+///|
+fn compile_added_column(
+  storage : @storage.ERStorage,
+  table : String,
+  column : String,
+  column_type : String,
+) -> AddedColumn {
+  let quote = name => storage.dialect.quote_identifier(name)
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let refers = match find_column_mapping_on_table(table_map, table, column) {
+    Some({ references_table: Some(other), .. }) =>
+      " REFERENCES \{quote(other)}(\{quote("id")})"
+    _ => ""
+  }
+  let add = "ALTER TABLE \{quote(table)} ADD COLUMN \{quote(column)} \{column_type}\{refers}"
+  let indexes : Array[(String, String)] = []
+  if find_entity_mapping_by_table(table_map, table) is Some(entity) {
+    for index in entity.fk_indexes {
+      let (name, on) = index
+      if on == column {
+        let name = ddl_bounded_index_name(storage.schema_dialect, "idx", name)
+        indexes.push(
+          (
+            "pre-ddl:col-fk-index:\{table}:\{name}",
+            "CREATE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{quote(on)})",
+          ),
+        )
+      }
+    }
+    for index in entity.unique_indexes {
+      let (name, on) = index
+      if on.contains(column) {
+        let name = ddl_bounded_index_name(storage.schema_dialect, "uq", name)
+        indexes.push(
+          (
+            "pre-ddl:col-uq-index:\{table}:\{name}",
+            "CREATE UNIQUE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{on.map(quote).join(", ")})",
+          ),
+        )
+      }
+    }
+  }
+  {
+    add,
+    indexes,
+    op_key: add_column_op_key(
+      table,
+      column,
+      [add, ..indexes.map(index => index.1)],
+    ),
+  }
 }
 
 ///|
@@ -1510,93 +1576,18 @@ async fn apply_pre_recompute_ddl_with_op_log(
     storage.schema_dialect.validate_identifier_length("column", column_name) catch {
       err => raise MigrationError::Storage(err)
     }
-    let col_type = match storage.dialect {
-      @driver.Dialect::Sqlite => sqlite_type
-      @driver.Dialect::Postgres => postgres_type
-    }
-    let col_opt = find_column_mapping_on_table(
-      storage.table_map(@kernel.Cap::mint()),
+    let added = compile_added_column(
+      storage,
       table_name,
       column_name,
+      match storage.dialect {
+        Sqlite => sqlite_type
+        Postgres => postgres_type
+      },
     )
-    let ref_clause = match col_opt {
-      Some(cm) =>
-        match cm.references_table {
-          Some(ref_table) =>
-            " REFERENCES " +
-            storage.dialect.quote_identifier(ref_table) +
-            "(" +
-            storage.dialect.quote_identifier("id") +
-            ")"
-          None => ""
-        }
-      None => ""
-    }
-    let add_sql = "ALTER TABLE " +
-      storage.dialect.quote_identifier(table_name) +
-      " ADD COLUMN " +
-      storage.dialect.quote_identifier(column_name) +
-      " " +
-      col_type +
-      ref_clause
-    run_logged_ddl(
-      "pre-ddl:add-column:" + table_name + "." + column_name,
-      col_exists,
-      add_sql,
-    )
-
-    match
-      find_entity_mapping_by_table(
-        storage.table_map(@kernel.Cap::mint()),
-        table_name,
-      ) {
-      Some(em) => {
-        let qtable = storage.dialect.quote_identifier(table_name)
-        for pair in em.fk_indexes {
-          let (idx_name, fk_col) = pair
-          if fk_col == column_name {
-            let safe_name = ddl_bounded_index_name(
-              storage.schema_dialect,
-              "idx",
-              idx_name,
-            )
-            run_logged_ddl(
-              "pre-ddl:col-fk-index:" + table_name + ":" + safe_name,
-              false,
-              "CREATE INDEX IF NOT EXISTS " +
-              storage.dialect.quote_identifier(safe_name) +
-              " ON " +
-              qtable +
-              " (" +
-              storage.dialect.quote_identifier(fk_col) +
-              ")",
-            )
-          }
-        }
-        for pair in em.unique_indexes {
-          let (idx_name, cols) = pair
-          if cols.contains(column_name) {
-            let safe_name = ddl_bounded_index_name(
-              storage.schema_dialect,
-              "uq",
-              idx_name,
-            )
-            let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
-            run_logged_ddl(
-              "pre-ddl:col-uq-index:" + table_name + ":" + safe_name,
-              false,
-              "CREATE UNIQUE INDEX IF NOT EXISTS " +
-              storage.dialect.quote_identifier(safe_name) +
-              " ON " +
-              qtable +
-              " (" +
-              qcols.join(", ") +
-              ")",
-            )
-          }
-        }
-      }
-      None => ()
+    run_logged_ddl(added.op_key, col_exists, added.add)
+    for index in added.indexes {
+      run_logged_ddl(index.0, false, index.1)
     }
   }
 

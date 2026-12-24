@@ -75,31 +75,62 @@ fn require_distinct_physical_names(
 let create_table_op_prefix : String = "pre-ddl:create-table:"
 
 ///|
-/// The key of the operation that makes `table` by the first of `statements`, in
-/// the log of a run. The others make its indexes. Tables made by the same
-/// statements are the same: their columns, constraints and references are.
-fn create_table_op_key(table : String, statements : Array[String]) -> String {
-  create_table_op_prefix + table + ":" + @core.sha256_hex(statements.join("\n"))
+let add_column_op_prefix : String = "pre-ddl:add-column:"
+
+///|
+/// What a run made, without how.
+fn made_table(table : String) -> String {
+  create_table_op_prefix + table
 }
 
 ///|
-/// The table a key made by `create_table_op_key` is of.
-fn table_of_op_key(op_key : String) -> String? {
-  guard op_key.strip_prefix(create_table_op_prefix) is Some(rest) &&
-    rest.length() > 65 else {
+fn made_column(table : String, column : String) -> String {
+  add_column_op_prefix + table + "." + column
+}
+
+///|
+/// The key, in the log of a run, of the operation that makes `table` by the first
+/// of `statements`. The others are what a run commits for the table beside that:
+/// its indexes, and references to tables that are made later. Tables made by the
+/// same statements are the same. (The constraints that wait for the rows are
+/// committed with the manifest, so a run that can be discarded leaves none.)
+fn create_table_op_key(table : String, statements : Array[String]) -> String {
+  made_table(table) + ":" + @core.sha256_hex(statements.join("\n"))
+}
+
+///|
+/// The same for a column added to a table that is there.
+fn add_column_op_key(
+  table : String,
+  column : String,
+  statements : Array[String],
+) -> String {
+  made_column(table, column) + ":" + @core.sha256_hex(statements.join("\n"))
+}
+
+///|
+/// What an operation made, if it made a table or a column.
+fn made_by_operation(op_key : String) -> String? {
+  guard (
+      op_key.has_prefix(create_table_op_prefix) ||
+      op_key.has_prefix(add_column_op_prefix)
+    ) &&
+    op_key.length() > 65 else {
     None
   }
-  Some(rest[:rest.length() - 65].to_owned())
+  Some(op_key[:op_key.length() - 65].to_owned())
 }
 
 ///|
-/// Under this instead of the id of a run, the log keeps which tables were made
-/// by runs that were discarded, until a migration succeeds that has them.
+/// Under this instead of the id of a run, the log keeps which tables and
+/// columns were made by runs that were discarded, until a migration succeeds that
+/// has them.
 let discarded_runs_id : String = "discarded-runs"
 
 ///|
-/// The operations by which the run `migration_id` made tables, by table.
-async fn tables_made_by_run(
+/// The operations by which the run `migration_id` made tables and columns, by what
+/// they made.
+async fn made_by_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
 ) -> Map[String, String] raise MigrationError {
@@ -113,8 +144,8 @@ async fn tables_made_by_run(
   let out : Map[String, String] = Map([])
   for row in rows {
     if row.get_at(0) is Some(Text(op_key)) &&
-      table_of_op_key(op_key) is Some(table) {
-      out[table] = op_key
+      made_by_operation(op_key) is Some(made) {
+      out[made] = op_key
     }
   }
   out
@@ -129,7 +160,7 @@ async fn tables_made_by_run(
 /// A table is the record's own when the previous manifest has it for that record,
 /// or when an unfinished migration made it. One that a discarded migration made
 /// may be used if it was made by the very statements that would make it now, and
-/// is empty.
+/// is empty. The same goes for a column.
 async fn require_new_tables_are_not_taken(
   driver : &@driver.DatabaseDriver,
   storage : @storage.ERStorage,
@@ -143,12 +174,28 @@ async fn require_new_tables_are_not_taken(
   for table in previous.storage.tables {
     recorded[@core.table_name_key(table.table_name)] = table
   }
+  let has_log = catalog.tables.contains(migration_op_log_table_name)
+  // One to another version has to be finished or discarded first, which is refused
+  // by itself.
+  let made_now = if has_log &&
+    load_unfinished_migration_run(driver) is Some(run) {
+    made_by_run(driver, run.id)
+  } else {
+    Map([])
+  }
+  let made_before = if has_log {
+    made_by_run(driver, discarded_runs_id)
+  } else {
+    Map([])
+  }
   let new_tables : Array[StorageTableManifest] = []
   for table in next.storage.tables {
     if recorded.get(@core.table_name_key(table.table_name)) is Some(before) &&
       before.table_name == table.table_name &&
       before.kind == table.kind {
-      require_new_columns_fit(driver, before, table, catalog)
+      require_new_columns_fit(
+        driver, storage, before, table, catalog, made_now, made_before,
+      )
     } else {
       new_tables.push(table)
     }
@@ -157,20 +204,6 @@ async fn require_new_tables_are_not_taken(
     return
   }
   let present = live_object_kinds(driver)
-  let has_log = catalog.tables.contains(migration_op_log_table_name)
-  // One to another version has to be finished or discarded first, which is refused
-  // by itself.
-  let made_now = if has_log &&
-    load_unfinished_migration_run(driver) is Some(run) {
-    tables_made_by_run(driver, run.id)
-  } else {
-    Map([])
-  }
-  let made_before = if has_log {
-    tables_made_by_run(driver, discarded_runs_id)
-  } else {
-    Map([])
-  }
   for table in new_tables {
     let name = table.table_name
     let whose = "the table '\{name}' of the new \{if table.kind == "entity" { "entity" } else { "relation" }} \{table.record_names.map(r => "'\{r}'").join(", ")}"
@@ -181,10 +214,10 @@ async fn require_new_tables_are_not_taken(
       )
     }
     guard present.get(key) is Some((there, kind)) else { continue }
-    if there == name && made_now.contains(name) {
+    if there == name && made_now.contains(made_table(name)) {
       continue
     }
-    guard there == name && made_before.get(name) is Some(made) else {
+    guard there == name && made_before.get(made_table(name)) is Some(made) else {
       raise refuse(
         "\{whose} cannot be made: the database has the \{kind} '\{there}' already, which the previous version of the schema does not have for it and this migration did not make. Rename or drop the \{kind}, or give the new one another name; to take over a table as it is, record it with create_migration_baseline",
       )
@@ -285,24 +318,54 @@ async fn columns_unlike(
 
 ///|
 /// Refuses a new property of a table that stays whose column is in the database
-/// already with another type, or is required there and not in the schema: made by
-/// a migration that was discarded, or by hand.
+/// already and is not what the schema declares: made by a migration that was
+/// discarded, or by hand.
 async fn require_new_columns_fit(
   driver : &@driver.DatabaseDriver,
+  storage : @storage.ERStorage,
   before : StorageTableManifest,
   table : StorageTableManifest,
   catalog : DatabaseCatalog,
+  made_now : Map[String, String],
+  made_before : Map[String, String],
 ) -> Unit raise MigrationError {
   guard catalog.tables.get(table.table_name) is Some(live) else { return }
   let there = table.columns.filter(column => {
     live.columns.contains(column.column_name) &&
-    !before.columns.iter().any(c => c.column_name == column.column_name)
+    !before.columns.iter().any(c => c.column_name == column.column_name) &&
+    !made_now.contains(made_column(table.table_name, column.column_name))
   })
   let unlike = columns_unlike(driver, there, live)
   for column in there {
-    if column.nullable &&
-      live.columns.get(column.column_name) is Some({ not_null: true, .. }) {
-      unlike.push("the column '\{column.column_name}' takes no NULL")
+    let name = column.column_name
+    if column.nullable && live.columns.get(name) is Some({ not_null: true, .. }) {
+      unlike.push("the column '\{name}' takes no NULL")
+    }
+    guard made_before.get(made_column(table.table_name, name)) is Some(made) else {
+      continue
+    }
+    let column_type = match storage.dialect {
+      Sqlite => column.sqlite_type
+      Postgres => column.postgres_type
+    }
+    if compile_added_column(storage, table.table_name, name, column_type).op_key !=
+      made {
+      unlike.push(
+        "a migration that was discarded made the column '\{name}' with another type, reference or index",
+      )
+      continue
+    }
+    let quote = name => storage.dialect.quote_identifier(name)
+    let rows = driver.query(
+      "SELECT 1 FROM \{quote(table.table_name)} WHERE \{quote(name)} IS NOT NULL LIMIT 1",
+      [],
+    ) catch {
+      err => raise MigrationError::Driver(err)
+    }
+    if !rows.is_empty() {
+      unlike.push(
+        "a migration that was discarded made the column '\{name}' and left values in it",
+      )
     }
   }
   if !unlike.is_empty() {
@@ -343,10 +406,10 @@ async fn live_object_kinds(
 }
 
 ///|
-/// Forgets that discarded runs made `tables`.
-async fn forget_discarded_tables_in_tx(
+/// Forgets that discarded runs made what `made` has.
+async fn forget_made_by_discarded_runs_in_tx(
   tx : &@driver.TransactionConn,
-  tables : Map[String, Bool],
+  made : Map[String, Bool],
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let log = d.quote_identifier(migration_op_log_table_name)
@@ -358,8 +421,8 @@ async fn forget_discarded_tables_in_tx(
   }
   for row in rows {
     if row.get_at(0) is Some(Text(op_key)) &&
-      table_of_op_key(op_key) is Some(table) &&
-      tables.contains(table) {
+      made_by_operation(op_key) is Some(what) &&
+      made.contains(what) {
       let _ = tx.execute(
         "DELETE FROM \{log} WHERE \"migration_id\" = \{d.placeholder(1)} AND \"op_key\" = \{d.placeholder(2)}",
         [Text(discarded_runs_id), Text(op_key)],
@@ -371,9 +434,10 @@ async fn forget_discarded_tables_in_tx(
 }
 
 ///|
-/// Keeps, of the log of a run that is discarded, which tables it made, and how. A
-/// table an earlier one had made was dropped since.
-async fn keep_tables_made_by_discarded_run_in_tx(
+/// Keeps, of the log of a run that is discarded, which tables and columns it made,
+/// and how. One of these that an earlier run had made was dropped since, or was
+/// made in the same way.
+async fn keep_made_by_discarded_run_in_tx(
   tx : &@driver.TransactionConn,
   migration_id : String,
 ) -> Unit raise MigrationError {
@@ -385,18 +449,18 @@ async fn keep_tables_made_by_discarded_run_in_tx(
   ) catch {
     err => raise MigrationError::Driver(err)
   }
-  let made : Array[(String, Int64)] = []
-  let tables : Map[String, Bool] = Map([])
+  let operations : Array[(String, Int64)] = []
+  let made : Map[String, Bool] = Map([])
   for row in rows {
     if row.get_at(0) is Some(Text(op_key)) &&
       row.get_at(1) is Some(at) &&
-      table_of_op_key(op_key) is Some(table) {
-      made.push((op_key, sql_value_to_int64(at)))
-      tables[table] = true
+      made_by_operation(op_key) is Some(what) {
+      operations.push((op_key, sql_value_to_int64(at)))
+      made[what] = true
     }
   }
-  forget_discarded_tables_in_tx(tx, tables)
-  for operation in made {
+  forget_made_by_discarded_runs_in_tx(tx, made)
+  for operation in operations {
     mark_migration_op_complete_in_tx(
       tx,
       discarded_runs_id,
@@ -407,14 +471,18 @@ async fn keep_tables_made_by_discarded_run_in_tx(
 }
 
 ///|
-/// Forgets that discarded runs made the tables the manifest `next` now has.
-async fn settle_tables_of_discarded_runs_in_tx(
+/// Forgets that discarded runs made the tables and columns the manifest `next` now
+/// has.
+async fn settle_what_discarded_runs_made_in_tx(
   tx : &@driver.TransactionConn,
   next : MigrationManifest,
 ) -> Unit raise MigrationError {
-  let tables : Map[String, Bool] = Map([])
+  let made : Map[String, Bool] = Map([])
   for table in next.storage.tables {
-    tables[table.table_name] = true
+    made[made_table(table.table_name)] = true
+    for column in table.columns {
+      made[made_column(table.table_name, column.column_name)] = true
+    }
   }
-  forget_discarded_tables_in_tx(tx, tables)
+  forget_made_by_discarded_runs_in_tx(tx, made)
 }
