@@ -1542,13 +1542,16 @@ fn ERStorage::encode_delta_assignment_sql(
             "'",
           )
       }
-      params.push(@driver.SqlValue::Int(delta_i64))
-      let ph = self.dialect.placeholder(params.length())
-      match self.dialect {
-        @driver.Dialect::Postgres =>
-          qcol + " = COALESCE(" + qcol + ", 0) + " + ph + "::bigint"
-        @driver.Dialect::Sqlite => qcol + " = COALESCE(" + qcol + ", 0) + " + ph
-      }
+      qcol +
+      " = " +
+      sum_sql(
+        self.dialect,
+        "COALESCE(" + qcol + ", 0)",
+        Int(delta_i64),
+        params,
+        pg_type="bigint",
+        gives=Int,
+      )
     }
     ColumnLogicalKind::Float => {
       let delta_f = match raw_delta {
@@ -1568,14 +1571,16 @@ fn ERStorage::encode_delta_assignment_sql(
           "' must be finite",
         )
       }
-      params.push(@driver.SqlValue::Float(delta_f))
-      let ph = self.dialect.placeholder(params.length())
-      match self.dialect {
-        @driver.Dialect::Postgres =>
-          qcol + " = COALESCE(" + qcol + ", 0.0) + " + ph + "::double precision"
-        @driver.Dialect::Sqlite =>
-          qcol + " = COALESCE(" + qcol + ", 0.0) + " + ph
-      }
+      qcol +
+      " = " +
+      sum_sql(
+        self.dialect,
+        "COALESCE(" + qcol + ", 0.0)",
+        Float(delta_f),
+        params,
+        pg_type="double precision",
+        gives=Float,
+      )
     }
     ColumnLogicalKind::Decimal(precision~, scale~) => {
       let db_delta = encode_decimal_for_column(
@@ -1749,6 +1754,10 @@ pub async fn ERStorage::atomic_delta_in_tx(
         returning_sql
       validate_compiled_sql(self.dialect, sql, params)
       let rows = tx.query(sql, params) catch {
+        err if is_sum_out_of_range(err) =>
+          raise sum_out_of_range(
+            ordered_delta_keys.join("', '") + "' of '" + entity_name,
+          )
         err =>
           raise classify_managed_write_error(
             self.dialect,
@@ -1864,6 +1873,10 @@ pub async fn ERStorage::atomic_delta_in_tx(
           returning_sql
         validate_compiled_sql(self.dialect, sql, params)
         let rows = tx.query(sql, params) catch {
+          err if is_sum_out_of_range(err) =>
+            raise sum_out_of_range(
+              ordered_delta_keys.join("', '") + "' of '" + entity_name,
+            )
           err =>
             raise classify_managed_write_error(
               self.dialect,
