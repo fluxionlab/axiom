@@ -392,21 +392,22 @@ fn validate_sequence_host(
 }
 
 ///|
-/// Only an extremum reads the default of its dictionary, for when it has no rows.
+/// A dictionary has its default until it is written. One that is computed is never without a value,
+/// save that an extremum of no rows gives the default.
 fn validate_dictionary_defaults(schema : Schema) -> Unit raise SchemaError {
   for d in schema.dictionaries {
     if d.default_value is Some(value) {
-      let read = schema.computation_bindings
+      let unread = schema.computation_bindings
         .iter()
         .any(b => {
           b.target == Global(d.name) &&
-          b.spec is (Min(_) | Max(_) | LatestBy(_))
+          !(b.spec is (Min(_) | Max(_) | LatestBy(_)))
         })
-      if !read || !(value is Literal(_)) {
+      if unread || !(value is Literal(_)) {
         raise SchemaError::ConflictingDeclaration(
           kind="RealDictionary",
           name=d.name,
-          detail="nothing reads this default_value: a dictionary without an entry has no value, and only a Min, Max or LatestBy on it takes a literal default for when it has no rows",
+          detail="nothing reads this default_value: of the computations of a dictionary, only a Min, Max or LatestBy takes a literal default for when it has no rows",
         )
       }
     }
