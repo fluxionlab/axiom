@@ -765,7 +765,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
-- 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。
+- 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。没有挂迁移钩子的 `Controller::setup` 也不核对关系的唯一索引建成了没有；挂了的会核对（第 8 节）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
