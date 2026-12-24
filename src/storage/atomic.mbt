@@ -454,13 +454,19 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         !input.writable_properties.contains(property) {
         raise StorageError::UnknownProperty(entity~, property~)
       }
-      let expected = self.encode_value_for_column(col, expected)
+      let expected = self.encode_value_for_column(
+        col,
+        expected,
+        of=entity,
+        id=record_id,
+      )
       let default_value = match default_value {
-        Some(value) => self.encode_value_for_column(col, value)
+        Some(value) =>
+          self.encode_value_for_column(col, value, of=entity, id=record_id)
         None => Null
       }
       // A `next` the column cannot hold is an error whether or not it is set.
-      let _ = self.encode_value_for_column(col, next)
+      let _ = self.encode_value_for_column(col, next, of=entity, id=record_id)
       let of_row : MatchExp = Eq("id", Text(record_id))
       // A row of the table that is not in the view, or is of another input of
       // a merged entity, is not a row of that name.

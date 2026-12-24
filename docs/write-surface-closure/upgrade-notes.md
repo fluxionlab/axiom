@@ -2,7 +2,7 @@
 
 写给使用 axiom 的应用开发者。升到含本次改动的版本，公开接口与行为有下面这些变化，各节按紧要程度排列。
 
-一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变。
+一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变，变的是 `Get` 交互读到什么（第 7.2 节）。
 
 带 `@kernel.Cap` 参数的函数，应用调用不到：这个类型在 axiom 的内部包里，模块之外造不出它的值。
 
@@ -379,6 +379,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
+- 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.3 节）。
+- SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -456,9 +458,51 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
 - **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。有两种情形：这一项带半个字符；或它声明了 `ExternalBlobRef`、超过阈值，而大对象存储写入失败。读 `payload_json` 的代码要认得这个标记。以前遇到第二种情形，载荷里大文本整段在内，与机密列同名而自己没有声明成机密的项也在内；现在前者换成标记，后者与平时一样去掉。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
-- **JSON 套得太深就拒绝**：数组与对象最多一层套一层 256 层。以前到一两千层（`js`）或几万层（`native`）进程直接退出。JSON 列与字典的值报 `InvalidRecord`；声明为 `Json` 的载荷项报 `InvalidPayload`；外部过程的 `Completed` 报 `Storage(InvalidRecord)`，由后台进程的处理器交回的算这次处理失败，重试用完后进死信；交给 `complete_task_as_worker` 的结果也报 `Storage(InvalidRecord)`；异步任务的参数、计时器的载荷报 `ComputationFailed`；`after_dispatch` 与提交之后的处理器交回的报 `ActionFailed`；`rerun_post_commit` 的上下文报 `PostCommitRerun(InvalidInput)`。解码函数与 `MigrationManifest` 读整个 JSON 时按 512 层算，其中的值写入时再按 256 层。没有声明类型的文本不受限制，但按路径从里面取幂等键、要锁的 `id` 或要擦除的主体时，超过 512 层报 `InvalidPayload`；声明成 `String` 的列里放这样的 JSON 照样存，按路径往里取时当作取不到。**库里已有的、超过 512 层的 JSON 列读不出来**，升级之前先改浅。拒绝的 `params` 与外部过程的 `Failed` 照样收下，256 层以下换成一句说明。
+- **JSON 套得太深就拒绝**：数组与对象最多一层套一层 256 层。以前到一两千层（`js`）或几万层（`native`）进程直接退出。JSON 列与字典的值报 `InvalidRecord`；声明为 `Json` 的载荷项报 `InvalidPayload`；外部过程的 `Completed` 报 `Storage(InvalidRecord)`，由后台进程的处理器交回的算这次处理失败，重试用完后进死信；交给 `complete_task_as_worker` 的结果也报 `Storage(InvalidRecord)`；异步任务的参数、计时器的载荷报 `ComputationFailed`；`after_dispatch` 与提交之后的处理器交回的报 `ActionFailed`；`rerun_post_commit` 的上下文报 `PostCommitRerun(InvalidInput)`。解码函数读整个 JSON 时按 520 层算，其中的值写入时再按 256 层。没有声明类型的文本不受限制，但按路径从里面取幂等键、要锁的 `id` 或要擦除的主体时，超过 520 层报 `InvalidPayload`；声明成 `String` 的列里放这样的 JSON 照样存，按路径往里取时当作取不到。拒绝的 `params` 与外部过程的 `Failed` 照样收下，256 层以下换成一句说明。
+- **库里已有的、超过 256 层的 JSON 列，升级之前先找出来改浅**，不然可能起不来。只要有计算把这一列抄到别处（`Transform`、`KeyedProjection` 的回调把它放进产出的行），`setup()` 要补算这些行时报 `Storage(InvalidRecord)`，应用起不来（挂了迁移引擎、声明又没有变的启动不补算，不受影响）；重建这些行的迁移也停在这里，不分批的库不变，分批的停在那一批，改浅之后可以接着跑；平时改这一行的别的列，引起重算的，同样被拒绝。没有计算抄它的，照旧读得出（到 520 层为止），改别的列也不受影响，发件箱、外部过程的 `input` 与触发器的载荷照样带得出（到 512 层为止）。错误写明是哪个实体的哪一行、由哪一行产出：`the JSON given for 'doc' of a row … of 'Copy' has more than 256 arrays and objects in one another; it is made of the row 'r1' of 'Src'`，要改的是后一行。把那一列改浅，或删掉那一行，就好了。每个 JSON 列查一次，把 `"Src"` 与 `"doc"` 换成自己的表与列：
+
+  ```sql
+  -- SQLite。最后一段找的是 SQLite 自己也读不出的，包括超过 1000 层的
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc", 1 FROM "Src"
+    WHERE json_valid("doc") AND json_type("doc") IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested, json_each(nested.value) AS item
+    WHERE nested.depth < 257 AND item.type IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257
+  UNION
+  SELECT "id" FROM "Src" WHERE "doc" IS NOT NULL AND NOT json_valid("doc");
+  ```
+
+  ```sql
+  -- PostgreSQL
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc"::jsonb, 1 FROM "Src"
+    WHERE jsonb_typeof("doc"::jsonb) IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested CROSS JOIN LATERAL (
+      SELECT value FROM jsonb_array_elements(
+        CASE jsonb_typeof(nested.value) WHEN 'array' THEN nested.value ELSE '[]' END)
+      UNION ALL
+      SELECT value FROM jsonb_each(
+        CASE jsonb_typeof(nested.value) WHEN 'object' THEN nested.value ELSE '{}' END)
+    ) AS item
+    WHERE nested.depth < 257 AND jsonb_typeof(item.value) IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257;
+  ```
+- **声明里的条件一个套一个到五百多层的，清单存不下也读不出**：`setup` 与迁移报 `MigrationError::InstallFailed(phase="manifest")`，说明清单没有坏，是条件套得太深。几百个 `or` 连成的长链也算。现在只能少写几个，例如把同一列的多个相等合成一个「属于」。
 - **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
-- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改；计数器落后于现有的号的，下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，新方法 `applies_creations_first` 有默认实现。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，新方法 `applies_creations_first` 有默认实现。
+- **`setup()` 与迁移给已有的行发号，也守这一条**：给出的号大于这个作用域里已有的全部号。要补号的行与自带号的行混在一起时，先看完自带的，再给空的发。以前两条路都可能给出重复的号，或发完之后计数器落在后面、以后再重复。随之有几处变化：
+  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错。
+  - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
+  - 不符合序列 `match_exp` 的行，自带的号不算在内。
+  - `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
+- **号用尽了报 `RuntimeError::SequenceExhausted(sequence~, scope~)`**，写明哪个序列、哪个作用域；以前是 `ComputationFailed`，`reserve_sequence_range` 也是。一行自带 9223372036854775807，同一个作用域里又有等着发号的行，`setup()` 与迁移就停在这里。
 - **SQLite 上给出过的 `rec_<n>` 不再给第二次**，记录删了、进程重启了都一样，与 PostgreSQL 相同。计数存在新的一张表 `_axiom_id_seq` 里，`setup` 时自动建，按现存的记录起算；升级之前就删掉的编号无从得知。逐个核对库里有哪些表的脚本要认得它。
 
 ### 3.1 动作里的原子写
@@ -677,6 +721,57 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
 
+### 7.2 `Get` 交互：读到什么，什么会被拒绝
+
+到 `0e28eaad` 为止的版本，`data` 是关系或关系的视图时，策略与调用方的查询都不生效，**交回全部连接**。现在与实体同一套规则，只交回策略允许的；原来依赖全部连接的页面会变少行、变少列。升级之后核对每一个读关系的 `Get`。
+
+没有写策略的 `Get` 也有三处变化：
+
+- 调用方给的条件、列、排序、行数现在生效，以前写了也没有用。
+- 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键时，别的输入的行不再当作连接交回。
+- 没有给排序时，连接按 id 的字节次序排，与实体相同。以前在 PostgreSQL 上按库的排序规则。
+
+**关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。例外：策略限了列时，`Tree` 的 `relations` 因为不在放行的列里而去掉，不报错。
+
+**调用方不能按机密列筛选、排序**，实体与关系相同，隔着关系、写在 `Exists` 或子树里也相同。报 `AdmissionDenied`，`condition` 是 `FieldSensitivity::Secret`。要用机密列来限定行的，写进声明的 `DataPolicy.match_exp`。
+
+**限制谁看得到哪一行，必须写在 `match_exp` 里。** 策略的 `limit`、`offset`、`orderBy` 不是权限，这一点没有变：行数取策略与调用方里较小的，但调用方给的 `offset`、`orderBy` 盖过策略的，换着给就能读遍 `match_exp` 放行的每一行。策略也只管 `data` 的行：调用方用 `Tree` 经关系走到的行不受它约束，绕一圈回到同一种记录也一样（OOS-102）。
+
+**`attribute_query` 只管交回哪些列，不防推断。** 没有放行的普通列，调用方仍能用来筛选、排序（OOS-88）。不想被推断的列标 `Secret`。
+
+**没有一次读能执行的策略，`Schema::compile` 拒绝**，报 `InvalidInteraction`，写明是哪个交互、`DataPolicy` 的哪一项。以前这些都编译通过，读的时候悄悄不生效或报错：
+
+| 哪一项 | 现在合法的写法 | 常见的错 |
+|---|---|---|
+| `modifier` | 一个对象，只有 `limit`、`offset`（不小于 0 的整数）与 `orderBy` 或 `order_by`（二者取一）。每个排序写 `[列, 方向]`，或 `{property, direction, nulls}`，方向是 `asc` 或 `desc` | `"limit": "1"`；方向写错；多出别的键；按对多关系那一头的列排序 |
+| `attribute_query` | 空的、`"*"`、`<自己或自己的基>.*` 都是不限列，与以前相同；否则逐个写列名 | `Doc` 的策略写 `Person.*`，以前等于不限列；写了没有的列 |
+| `match_exp` | 列、经关系的路径，上面说的关系的限制同样适用 | 与视图的条件相同，见第 7.3 节的表 |
+
+### 7.3 视图的条件：存储执行不了的，编译不过
+
+过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。路径的第一段就不认得时，与以前一样报 `UnknownReference`；过滤关系的条件里 `source_id`、`target_id` 也还是这样，改写 `source.id`、`target.id`（策略里两种都可以）。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
+
+| 条件 | 拒绝的写法 |
+|---|---|
+| 任何条件 | 路径中途没有这条关系；最后一段不是列；以外键存储的关系（没有自己的属性、也不是多对多）上写它自己的 `id` |
+| `FieldRef` | 任一边是自定义类型的列；任一边经过对多的关系 |
+| `Gt`、`Gte`、`Lt`、`Lte` | 与 null 比较 |
+| `In`、`NotIn` | 用在自定义类型的列上 |
+| 与十进制列比较 | 值不是十进制数，或超出这一列的精度与小数位 |
+| `Exists`、`NotExists` | `join_pairs` 的任一边是自定义类型的列，或经过对多的关系 |
+| `HierarchyMatch` | `parent_key` 不是列、是自定义类型的列、是指向别的记录的关系，或者是一条关系的视图 |
+
+有两种写法以前能执行，现在也拒绝，因为结果本来不对：
+
+- 过滤关系的 `FieldRef` 比较自定义类型的列。以前比的是存储的原样，不经这个类型的编解码器；过滤实体一直不支持。改法：把要比较的值另存成一个普通的列。
+- 过滤实体的 `parent_key` 写关系的视图，或写指向别的记录的关系。前者走的是全部上级，不看视图的条件；后者拿别的记录的 id 当上级。改法：写指向自己的那条基关系。
+
+这三处的条件，编译仍然看不到的只有一种：自定义类型的列与一个值比较，而登记的编解码器没有给出这个运算。它在写入或读取时报 `InvalidQuery`。
+
+**SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
+
+**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
+
 ## 8. 迁移
 
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
@@ -729,11 +824,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
-- 带幂等键的派发存下的结果里，JSON 中与机密列同名的键，第 9 层以下的以前没有抹去，明文留在 `_DispatchIdempotency_.result_json`；现在抹到底。已经存下的不会改，介意的删掉这些行。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 带幂等键的派发存下的结果里，JSON 中与机密列同名的键，第 9 层以下的以前没有抹去，明文留在 `_DispatchIdempotency_.result_json`；现在抹到底。已经存下的不会改，介意的删掉这些行。抹不到底的不存原文，所以声明了机密列的应用，重放的结果可能与第一次不同：文本里的 JSON 超过 520 层的，整段换成 `[too deep to be searched for secrets]`；JSON 里的文本本身又是 JSON，合起来超过 520 层的，更深的部分换成这一句，不论里面有没有机密。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
+- 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
+- 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。

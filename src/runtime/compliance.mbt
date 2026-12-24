@@ -417,6 +417,8 @@ fn redact_json_string_secrets(
   secret_values : Array[String],
 ) -> String {
   let parsed = @text.parse_json(raw) catch {
+    TooDeep if !secret_keys.is_empty() =>
+      return @text.json_text(Json::string(@text.UNSEARCHED_JSON))
     _ => return @storage.sanitize_secret_text(raw, secret_values)
   }
   @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))
@@ -527,6 +529,8 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,

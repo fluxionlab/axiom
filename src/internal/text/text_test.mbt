@@ -271,3 +271,15 @@ test "parse_json reads as deep as the framework writes, and no deeper" {
   }
   fail("read: \{told is Array(_)}")
 }
+
+///|
+test "JSON that is taken can be read once the framework has put its own around it" {
+  assert_true(
+    @text.MAX_JSON_DEPTH + @text.MAX_WRAPPED_JSON_DEPTH <=
+    @text.MAX_READ_JSON_DEPTH,
+  )
+  assert_true(
+    @text.MAX_KEPT_JSON_DEPTH + @text.MAX_WRAPPED_JSON_DEPTH <=
+    @text.MAX_READ_JSON_DEPTH,
+  )
+}

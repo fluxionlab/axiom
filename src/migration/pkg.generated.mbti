@@ -770,6 +770,7 @@ pub(all) struct PropertyManifest {
 pub(all) struct RecomputeExecutionOutcome {
   emitted_events : Array[@storage.RecordMutationEvent]
   invalidated_async_task_count : Int64
+  seeded_sequence_scopes : Int32
 }
 
 #derive(Eq, @debug.Debug)

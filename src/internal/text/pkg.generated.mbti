@@ -8,7 +8,13 @@ import {
 // Values
 pub const MAX_JSON_DEPTH : Int32 = 256
 
-pub const MAX_READ_JSON_DEPTH : Int32 = 512
+pub const MAX_KEPT_JSON_DEPTH : Int32 = 512
+
+pub const MAX_READ_JSON_DEPTH : Int32 = 520
+
+pub const MAX_WRAPPED_JSON_DEPTH : Int32 = 8
+
+pub const UNSEARCHED_JSON : String = "[too deep to be searched for secrets]"
 
 pub fn copied_json(@json.Json) -> @json.Json
 
@@ -26,7 +32,7 @@ pub fn json_of_int(Int64) -> @json.Json
 
 pub fn json_text(@json.Json) -> String
 
-pub fn json_text_is_too_deep(String) -> Bool
+pub fn json_text_is_too_deep(String, limit? : Int32) -> Bool
 
 pub fn json_to_tell(@json.Json) -> @json.Json
 

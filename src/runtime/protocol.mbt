@@ -1728,7 +1728,12 @@ pub(open) trait ComputationHandle {
   /// Whether the events that created rows are applied before the rows created
   /// without a value are given one, and not after. For an event-based computation
   /// that gives values the writers of other rows may have given already.
+  /// `take_in_rows` is then called with the rows no such event tells of.
   fn applies_creations_first(Self) -> Bool = _
+  /// Tells the computation of rows of its target that have a value already.
+  /// `Controller::setup` and a migration do, of all such rows, in parts, before
+  /// the first row without a value is given one.
+  async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1766,6 +1771,11 @@ impl ComputationHandle with fn compute_batch_incremental(
 ///|
 impl ComputationHandle with fn applies_creations_first(_self) {
   false
+}
+
+///|
+impl ComputationHandle with fn take_in_rows(_self, _ctx, _rows) {
+  ()
 }
 
 ///|
@@ -2118,6 +2128,13 @@ impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
 ///|
 impl ComputationHandle for PinnedHandle with fn applies_creations_first(self) {
   self.inner.applies_creations_first()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn take_in_rows(self, ctx, rows) {
+  self.lend(ctx, async fn(lent) raise RuntimeError {
+    self.inner.take_in_rows(lent, rows)
+  })
 }
 
 ///|

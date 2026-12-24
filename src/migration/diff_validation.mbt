@@ -102,7 +102,11 @@ fn build_approved_rebuild_plan(
                 let exempt_scoped_seq = comp.computation_type ==
                   "ScopedSequence" &&
                   has_scoped_seq_approval(id)
-                if !exempt_scoped_seq {
+                if exempt_scoped_seq {
+                  // It gives numbers to the rows that have none, and what reads
+                  // the numbers comes after it.
+                  seed_output.set(id, true)
+                } else {
                   raise MigrationError::UnrebuildableComputation(
                     data_context=comp.data_context,
                     computation_id=comp.id,

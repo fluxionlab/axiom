@@ -1951,6 +1951,21 @@ fn validate_manual_sequence_value(
 }
 
 ///|
+/// The number of a row that is there already, as the counter counts it. `None`:
+/// it is no number. One beyond all numbers of a sequence is the last of them:
+/// the row was not refused when it was written, and is not now.
+fn number_there(value : @driver.SqlValue) -> Int64? {
+  match value {
+    Int(n) => Some(n)
+    Float(f) if f.is_nan() || f.is_inf() => None
+    Float(f) if f >= 9223372036854775808.0 => Some(9223372036854775807L)
+    Float(f) if f < -9223372036854775808.0 => Some(-9223372036854775807L - 1L)
+    Float(f) => Some(f.floor().to_int64())
+    _ => None
+  }
+}
+
+///|
 async fn compute_seed_from_initializer_for_spec(
   handle_id : String,
   spec : @core.ScopedSequenceSpec,
@@ -1996,10 +2011,8 @@ async fn compute_seed_from_initializer_for_spec(
       Some(row_scope) if row_scope == target_scope_json => {
         let num_opt : Int64? = match
           extract_value_from_hydrated_record(row, init.value_path) {
-          Some(@driver.SqlValue::Int(i)) => Some(i)
-          Some(@driver.SqlValue::Float(f)) if !f.is_nan() && !f.is_inf() =>
-            Some(f.floor().to_int64())
-          _ => None
+          Some(value) => number_there(value)
+          None => None
         }
         match num_opt {
           Some(v) =>
@@ -2173,11 +2186,9 @@ async fn allocate_steps_in_tx_for_spec(
   match existing {
     Some(@driver.SqlValue::Int(cur)) =>
       if cur > int64_max - total_delta {
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=handle_id,
-          message="ScopedSequence '" +
-            spec.name +
-            "' range reservation overflows Int64 counter",
+        raise @runtime.RuntimeError::SequenceExhausted(
+          sequence=spec.name,
+          scope=canonical_scope_json,
         )
       }
     _ => {
@@ -2185,11 +2196,9 @@ async fn allocate_steps_in_tx_for_spec(
         handle_id, spec, ctx, canonical_scope_json,
       )
       if seed_before_first > int64_max - total_delta {
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=handle_id,
-          message="ScopedSequence '" +
-            spec.name +
-            "' range reservation overflows Int64 counter from seed",
+        raise @runtime.RuntimeError::SequenceExhausted(
+          sequence=spec.name,
+          scope=canonical_scope_json,
         )
       }
       // Step A: Atomic first-write seed via INSERT ... ON CONFLICT ("key") DO NOTHING.
@@ -2655,6 +2664,89 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn applies_cre
   _self,
 ) {
   true
+}
+
+///|
+/// `rows` with what `paths` names of other rows, those that match the condition
+/// of the sequence only.
+async fn ScopedSequenceHandle::numbered_rows_of(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  rows : Array[@storage.Record],
+) -> Array[@storage.Record] raise @runtime.RuntimeError {
+  let paths = collect_scope_hydrate_paths(self.spec.scope, self.spec.match_exp)
+  let host = self.host_entity
+  let tm = ctx.table_map(@kernel.Cap::mint())
+  let is_relation = tm.is_relation_or_relation_view(host)
+  let mut unasked = self.spec.match_exp
+  let found = if is_relation {
+    hydrate_relation_records_in_tx(ctx, host, rows, paths)
+  } else {
+    let ids = rows.filter_map(row => {
+      row.id().map(id => @driver.SqlValue::Text(id))
+    })
+    let mut match_exp = @storage.MatchExp::In("id", ids)
+    if unasked is Some(condition) &&
+      bool_exp_all_atoms_sql_compilable(tm, host, condition) {
+      match_exp = And(match_exp, @storage.bool_exp_to_match_exp(condition))
+      unasked = None
+    }
+    let query = build_entity_attribute_query(tm, host, paths)
+    ctx.find_records(host, match_exp~, query~)
+  }
+  guard unasked is Some(condition) else { return found }
+  let matching : Array[@storage.Record] = []
+  for row in found {
+    if row.id() is Some(id) &&
+      record_matches_bool_exp_in_tx(ctx, host, row, id, condition) {
+      matching.push(row)
+    }
+  }
+  matching
+}
+
+///|
+/// The counter of each scope goes on from the greatest number in it, whoever
+/// gave it: `allow_manual_value` is asked when a row is written. A row in no
+/// scope moves no counter.
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn take_in_rows(
+  self,
+  ctx,
+  rows,
+) {
+  let greatest : Map[String, Int64] = Map([])
+  let number_of = Map::from_array(
+    rows.filter_map(row => {
+      guard row.id() is Some(id) &&
+        row.get(self.host_property) is Some(value) &&
+        number_there(value) is Some(number) else {
+        return None
+      }
+      Some((id, number))
+    }),
+  )
+  for row in self.numbered_rows_of(ctx, rows) {
+    guard row.id() is Some(id) &&
+      number_of.get(id) is Some(number) &&
+      has_scope(self.spec.scope, row) else {
+      continue
+    }
+    // A scope no counter is kept for.
+    let scope = resolve_canonical_scope_json(
+      self.handle_id,
+      self.spec.scope,
+      row,
+    ) catch {
+      _ => continue
+    }
+    if greatest.get(scope) is Some(other) && other >= number {
+      continue
+    }
+    greatest[scope] = number
+  }
+  for scope, number in greatest {
+    pass_number_in_tx(self.handle_id, self.spec, ctx, scope, number)
+  }
 }
 
 ///|

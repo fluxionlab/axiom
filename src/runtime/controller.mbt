@@ -2119,6 +2119,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence~, scope~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2479,6 +2481,7 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
 fn validate_payload(
   interaction : @core.Interaction,
   ctx : InteractionContext,
+  json_limit~ : Int32 = @text.MAX_JSON_DEPTH,
 ) -> Unit raise RuntimeError {
   match interaction.payload {
     None => ()
@@ -2486,10 +2489,10 @@ fn validate_payload(
       for item in payload_spec.items {
         if item.item_type is Scalar(Json) &&
           ctx.payload.get(item.name) is Some(Text(text)) &&
-          @text.json_text_is_too_deep(text) {
+          @text.json_text_is_too_deep(text, limit=json_limit) {
           raise RuntimeError::InvalidPayload(
             interaction=interaction.name,
-            detail="payload item '\{item.name}' \{@text.too_deep}",
+            detail="payload item '\{item.name}' has more than \{json_limit} arrays and objects in one another",
           )
         }
         if item.required {
@@ -4407,7 +4410,13 @@ async fn Controller::dispatch_claimed(
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
     enforce_internal_visibility_gate(interaction, options.internal_credential)
-    validate_payload(interaction, ctx)
+    // Under a claim the payload is of the columns of a record that is there already.
+    let json_limit = if claim is Some(_) {
+      @text.MAX_READ_JSON_DEPTH
+    } else {
+      @text.MAX_JSON_DEPTH
+    }
+    validate_payload(interaction, ctx, json_limit~)
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
     let emit_telemetry = match plan_opt {
