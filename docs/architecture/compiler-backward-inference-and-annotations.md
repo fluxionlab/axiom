@@ -75,7 +75,7 @@ flowchart TD
     - `MissingHandler`：`ActionKind::Custom` 写交互没有 `register_action` 处理器、没有以其名字注册的 `register_post_commit` / `register_after_dispatch` 钩子、没有上面的非通配订阅者、也没有 `auto_erase_subject`，派发只会写一行交互事件。
     - 范围：只对 `Custom` 检查 `MissingHandler`。`ActionKind::Get` 不在范围内；`Create` / `Update` / `Delete` 没有处理器时同样只写事件行，但目前不检查。
   - `Controller::verify_handler_closure(ignore~)` 在清单非空时抛 `RuntimeError::Unsupported`。两者都只读编译计划与处理器注册表、不执行 SQL，且**不会被隐式调用**：`setup` 与 `dispatch` 的行为不变，应用在注册完全部处理器与钩子之后显式调用（建议放在启动流程和测试里）。`ignore` 用于由通配消费者处理的纯事件交互。不同于 `ManagedWorkerConfig.require_topic_closure` 的默认开启：对 `Controller` 默认开启会让现有应用升级后启动失败，所以这里只提供显式调用。
-  - 只看声明就能断定的，不靠这个显式调用：用 schema 里没有的名字登记处理器，登记时抛 `RuntimeError::UnknownHandlerName`，附相近的已声明名字；条件、副作用、计算回调指名的处理器没有登记，或 `Ephemeral` 交互什么也不会做，`setup` 在写任何东西之前抛 `RuntimeError::HandlersMissing`（没有执行过 `setup` 的控制器在第一次写派发之前检查）。
+  - 只看声明就能断定的，不靠这个显式调用：用 schema 里没有的名字登记处理器，登记时抛 `RuntimeError::UnknownHandlerName`，附相近的已声明名字；条件、副作用、计算回调指名的处理器没有登记，或 `Ephemeral` 交互什么也不会做，`setup` 在写任何东西之前抛 `RuntimeError::HandlersMissing`。没有执行过 `setup` 的程序，由每个会写的入口查它自己会执行的那些（`Controller::require_ready`），在开事务与认领行之前；缺登记是程序的错，不计成某一行的失败。
 
 ### Pass 2：调度器死监听剪枝与多维 $O(1)$ 事件路由（Multi-Dimensional Event Routing）
 - **根治痛点**：旧版 `ComputationSourceMap` 只按 `(record_name, mutation_kind)` 二维建表，且 `StateMachine` 丢弃了触发交互名，导致单次交互唤醒全仓数百个状态机做 $O(M)$ 线性扫描。

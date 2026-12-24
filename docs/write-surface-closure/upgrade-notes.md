@@ -652,14 +652,44 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 已经不再声明的 topic，发件箱里还有没发完的条目时，新版本没有地方登记它的处理器：先用旧版本发完，再升级。
 - 只读执行的 `Get` 没有提交，给它登记 `register_post_commit` 报 `Unsupported`；以前收下，从不运行。用 `register_after_dispatch`。
 
-**`setup` 拒绝缺的处理器**，报 `RuntimeError::HandlersMissing(清单)`，一次列全，写任何东西之前就报。`MigrationEngine::migrate` 在取锁、建表之前查其中计算的两条（`dry_run` 不查），没有执行过 `setup` 的控制器在第一次写派发之前全查。所以**处理器要在 `setup` 之前登记完**。查这些：
+**缺的处理器在写任何东西之前拒绝**，报 `RuntimeError::HandlersMissing(needed_by~, missing~)`：`needed_by` 是要用它们的那个入口，`missing` 一次列全。`setup` 查全部；没有执行过 `setup` 的程序，每个会写的入口自己查（下一节）。所以**处理器要在 `setup` 之前登记完**。查这些：
 
 - 条件、策略、副作用点名的处理器没有登记。
 - 声明的计算没有人算：`Custom` 既没有工厂，也没有回调，也不是异步的。
 - 计算点名的回调没有登记。以前有的在 `setup`、有的到派发才报 `ComputationFailed`。
+- 外部过程与发件箱主题的处理器：只由 `ManagedWorker` 的轮询查。以前缺了报 `InvalidConfiguration`，现在同在这份清单里；`verify_topic_closure()` 仍报 `InvalidConfiguration`。关掉 `require_topic_closure` 时，一个主题上有几个外部过程的，仍要登记全：轮询这个主题会认领它们全部的条目，以前没登记的那个被计成失败，直到进死信。
 - `Ephemeral` 的交互（不是 `Get`）什么也不会留下：没有动作、`after_dispatch` 与提交后处理器，没有条件，不擦除数据，应用也没有登记 `RuntimeHook`。
 
 **没有动作处理器的其他交互照旧接受**：只靠计算、投递或外部过程的，或只为留一行事件记录的，都是正当写法，从声明上与忘了登记分不清。要查这一种，登记完之后调 `Controller::verify_handler_closure()`。它不再报 `UnmatchedHandler`，这一种已经在登记时拒绝。
+
+#### 后台工作者也要登记齐
+
+以前一个后台程序可以只登记自己用到的处理器，不调 `setup`。现在它要登记齐**它自己会执行的那些**，缺了整个调用报错。这时没有认领任何一行，不计重试次数，外部过程的处理器也没有运行；补上登记之后，同一批照常办。
+
+| 程序调用 | 要登记 |
+|---|---|
+| `dispatch`、`dispatch_event_source`、业务事务里的 `dispatch` | 动作（见上）、条件、策略条件、副作用、计算的工厂与回调。副作用在派发的那个进程里运行，所以一样要登记 |
+| `drain_due_triggers`、`poll_triggers_once`，schema 里有触发器写了 `target_interaction` 或 `target_event_source` | 同上，触发器的派发也是派发 |
+| 同样两个，触发器都只写 `on_due_patches`，或只有外部过程的超时、`RealTime` | 计算的工厂与回调 |
+| `poll_outbox_once` | 每个主题与外部过程的处理器，或 `ignore_topic`；有外部过程要办的，再加计算的工厂与回调，因为结算会写数据 |
+| `tick_once` | 上面两项合起来，在两项都没有开始之前查 |
+| `settle_external_process`、`handle_async_return`、`erase_subject`、`maintain_entity_retention`、`recompute_time_dependent` | 计算的工厂与回调 |
+| `migrate`（不含 `dry_run`） | 计算的工厂与回调，在取锁之前查 |
+| 只读：`find_*`、`count`、只读执行的 `Get` | 什么都不用；不要调 `setup`，它查全部 |
+
+- **网页进程不用登记外部过程与发件箱主题的处理器**，它们只登记在轮询的 `ManagedWorker` 上。
+- **异步计算的定义要在每个会写数据的程序里挂上**（`AsyncComputationEngine::attach`），网页进程也要：任务是在写数据的那个事务里排进去的，没有定义就排不进去，报 `KeeperMissing`。定义里不放密钥：`compute` 只给出任务的参数，拿密钥去做事的是取任务的那个程序。上表里要计算的入口都在写之前查这一条，以前要到算到那一列才报，在计时器里被计成失败。
+- 主题的处理器自己又派发，而这个程序缺派发要用的处理器：`poll_outbox_once` 整个报错，本批还没办完的条目原样放回，不计次数。
+- 建议把登记写成一个函数，各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记：
+
+```moonbit nocheck
+fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
+  app.controller.register_condition("may_place", may_place)
+  app.controller.register_side_effect_handler("tell", tell)
+  app.controller.register_action("Place", place)
+  // 其余的动作、条件与副作用
+}
+```
 
 ## 7. schema：原来能编译、现在被拒绝的声明
 

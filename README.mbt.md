@@ -544,6 +544,8 @@ Coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with manag
 
 What the declarations alone settle is not left to that call. A handler registered under a name the schema does not declare raises `RuntimeError::UnknownHandlerName`, which lists the declared names it may have been meant for. `setup`, before it writes anything, raises `RuntimeError::HandlersMissing` when a condition or a side effect names a handler that is not registered, when a computation names a callback that is not there, or when an `Ephemeral` interaction has nothing at all to do; so register every handler before `setup`.
 
+A program that never calls `setup`, such as a worker, is asked the same by each call that writes, for what that call runs itself: firing timers that dispatch takes everything a dispatch runs, settling an external process takes the callbacks of the computations, and reading takes nothing. The call raises before it claims a row, so nothing is counted as a failed attempt. Handlers of outbox topics and external processes are asked for only where a `ManagedWorker` polls them.
+
 ```mbt check
 ///|
 async test "readme: record state machine, fenced external process, outbox, and scheduled triggers" {

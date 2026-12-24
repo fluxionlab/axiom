@@ -27,7 +27,7 @@ fix-commit: 455ecc66
   3. （`beac97d1`）控制器按自己的 schema 建内置计算（`new_controller`），应用不再传登记表，`Controller::new` 带 `Cap`。
   4. 只读执行的交互不收提交后处理器；同名的副作用拒绝；同一算子后登记的工厂生效。
 - 最近的现有测试：`src/runtime/handler_closure_test.mbt` 的 `issue 19 baseline: handler-less Custom dispatch is a silent no-op`：它断言拼错的名字被收下，把缺陷写成了预期。
-- 逃逸证明：在 `2df2fd0f` 的检出里 `bash scripts/escape-proof.sh src/runtime 2df2fd0f 'issue 19 baseline*'` → NEAREST。
+- 逃逸证明：在 `2df2fd0f` 的检出里 `bash scripts/escape-proof.sh src/runtime 2df2fd0f 'issue 19 baseline*'` → `ESCAPE-PROOF: green`，1 个通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：当时只就动作这一种定了可选的检查，没有枚举「登记的种类 × 两个方向」。
 - 要补的覆盖：
@@ -46,12 +46,17 @@ fix-commit: 455ecc66
   | 计算工厂（算子、`Custom` 的名字） | covered | covered |
   | 计算的回调 | 缺了不报错的（字典的增量函数，连同与它一起登记的计划；事件变换的目标行函数）covered；其余不拒绝，一份回调可以给几个 schema 用，拼错时由右边一列报出 | covered |
   | 投递处理器、`ignore_topic` | covered | 原来就拒绝（`require_topic_closure`） |
-  | 外部过程处理器 | 原来就拒绝，现在附相近的名字 | 原来就拒绝 |
+  | 外部过程处理器 | 原来就拒绝，现在附相近的名字 | 原来就拒绝；几个过程共用一个主题而关掉 `require_topic_closure` 时原来不拒绝，covered |
   | 异步计算的定义 | 原来就拒绝 | 原来就拒绝（`KeeperMissing`） |
   | 事务审计回调、`RuntimeHook`、`setup` 与擦除的钩子 | 不按名字，不适用 | 不适用 |
 
 - 查出而不在这里修：`custom_property_types` 在控制器上没有编解码的登记入口；声明 `TelemetryStream` 而控制器没有遥测出口时，事件不发也不报。
 - 后续提交：`beac97d1` 控制器自建登记表；`0df1ec9d` 迁移只查计算的那些（`455ecc66` 上还要求条件与副作用，`src/facade_test.mbt` 的第一个测试在那里失败）；12c40915 没有用到的回调也在建表之前拒绝，原来到建表之后才报（测试先断言没有表，得到 8 张）。
+- 修复引出的缺陷（检查时发现，合入之前改正）：`455ecc66` 只在派发里查，后台工作者走到那里时已经认领了行。不调 `setup`、只登记自己用到的处理器的工作者，原来正常，变成：计时器每次记一次失败，5 次之后进死信；外部过程每次先运行处理器，再在结算时失败，外面的事重复做了 6 次。原因是把「程序缺登记」当成了「这一行失败」。改法（af2e3959）：
+  1. 会写的入口都先调同一个 `Controller::require_ready`，在开事务、认领、运行处理器之前；缺了整个调用报错，写明入口，列全。每个入口只查自己会执行的（`HandledWork`：派发，或只有计算）。
+  2. 认领之后才碰到这一类错误（`HandlersMissing`、`UnknownHandlerName`、`KeeperMissing`）的，把本批没办完的行原样放回，不计次数、不进死信，整个调用报错。
+  3. 先红后绿：`93483296` 上 `src/worker_handlers_test.mbt` 的 `worker handlers: *` 9 个全红。每个入口缺一样、全缺、只缺无关的，两库；第二层在 `src/async_computations/program_ready_wbtest.mbt`。
+  4. 漏掉的原因：改动只看了「派发」这一个入口的结果，没有列出谁会替别人调它、那时手里已经有什么。
 - red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `455ecc66` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
 - 改写的现有测试：约 40 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
 - 最小 schema 复现（下游报告时必填）：`src/handler_names_test.mbt` 的 `hn_schema`。
