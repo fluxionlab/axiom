@@ -249,12 +249,16 @@ fn Controller::missing_handlers(self : Controller) -> Array[MissingHandler] {
 fn Controller::missing_computations(
   self : Controller,
 ) -> Array[MissingHandler] raise RuntimeError {
-  let _ = self.ensure_scheduler() catch {
+  let scheduler = self.ensure_scheduler() catch {
     RuntimeError::HandlersMissing(missing~, ..) => return missing
     RuntimeError::UnknownHandlerName(..) as err => raise err
     _ => return []
   }
-  []
+  let missing = []
+  for handle in scheduler.handles {
+    missing.append(handle.missing_callbacks())
+  }
+  missing
 }
 
 ///|
@@ -324,6 +328,11 @@ pub fn Controller::require_registered(
   } else {
     self.missing_definitions()
   }
+  let asynchronous = [
+    ..self.schema
+    .resolved_bindings()
+    .filter(b => b.spec.async_config() is Some(_)),
+  ].map(b => b.computation_id())
   let missing = [
     ..also_missing,
     ..if work is Dispatch {
@@ -331,10 +340,16 @@ pub fn Controller::require_registered(
     } else {
       []
     },
-    // With its definition such a computation asks for no factory.
+    // With its definition an asynchronous computation asks for no factory and no callback, and a
+    // migration does not run its callback.
     ..self
     .missing_computations()
-    .filter(it => !definitions.iter().any(d => d.declared_by == it.declared_by)),
+    .filter(it => {
+      !definitions.iter().any(d => d.declared_by == it.declared_by) &&
+      !(work is Rebuild &&
+      it.kind is ComputationCallback &&
+      asynchronous.contains(it.declared_by))
+    }),
     ..definitions,
   ]
   if !missing.is_empty() {

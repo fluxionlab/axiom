@@ -1733,6 +1733,9 @@ pub(open) trait ComputationHandle {
   /// `Controller::setup` raises `KeeperMissing` when no hook keeps it. `None` promises nothing:
   /// what the computation leaves when it runs is checked then.
   fn needs_keeper(Self) -> KeptWork? = _
+  /// What the computation is known, before it runs, to compute by and not to have. Whoever writes
+  /// refuses with `HandlersMissing` when there is any.
+  fn missing_callbacks(Self) -> Array[MissingHandler] = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(
     Self,
@@ -1779,6 +1782,11 @@ impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) 
 ///|
 impl ComputationHandle with fn needs_keeper(_self) {
   None
+}
+
+///|
+impl ComputationHandle with fn missing_callbacks(_self) {
+  []
 }
 
 ///|
@@ -2178,6 +2186,11 @@ impl ComputationHandle for PinnedHandle with fn needs_keeper(self) {
 }
 
 ///|
+impl ComputationHandle for PinnedHandle with fn missing_callbacks(self) {
+  self.inner.missing_callbacks()
+}
+
+///|
 impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
   self.inner.plan_incremental(event).settled()
 }
@@ -2420,6 +2433,9 @@ pub fn ComputationRegistry::resolve_schema_handles(
     )
   }
   if !missing.is_empty() {
+    for handle in out {
+      missing.append(handle.missing_callbacks())
+    }
     raise RuntimeError::HandlersMissing(
       needed_by="ComputationRegistry::resolve_schema_handles",
       missing~,

@@ -983,6 +983,7 @@ pub(open) trait ComputationHandle {
   fn event_interaction_names(Self) -> Array[String] = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
   fn needs_keeper(Self) -> KeptWork? = _
+  fn missing_callbacks(Self) -> Array[MissingHandler] = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError

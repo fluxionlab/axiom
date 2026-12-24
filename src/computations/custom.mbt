@@ -86,10 +86,9 @@ fn CustomHandle::require_handlers(
   match self.lookup_handlers() {
     Some(h) => h
     None =>
-      raise not_registered(
-        self.handle_id,
-        self.spec.async_config,
-        "unregistered Custom computation handlers: " + self.spec.name,
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="unregistered Custom computation handlers: " + self.spec.name,
       )
   }
 }
@@ -107,6 +106,18 @@ fn CustomHandle::clamp_last_value(
   } else {
     None
   }
+}
+
+///|
+pub impl @runtime.ComputationHandle for CustomHandle with fn missing_callbacks(
+  self,
+) {
+  callbacks_not_given(
+    self.handle_id,
+    self.target_scope,
+    Custom(self.spec),
+    self.callbacks,
+  )
 }
 
 ///|

@@ -473,17 +473,17 @@ fn KeyedProjectionHandle::require_callback(
       match cbs.get_keyed_projection(self.spec.callback_name) {
         Some(f) => f
         None =>
-          raise not_registered(
-            self.handle_id,
-            self.spec.async_config,
-            "unregistered KeyedProjection callback: " + self.spec.callback_name,
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="unregistered KeyedProjection callback: " +
+              self.spec.callback_name,
           )
       }
     None =>
-      raise not_registered(
-        self.handle_id,
-        self.spec.async_config,
-        "unregistered KeyedProjection callback: " + self.spec.callback_name,
+      raise @runtime.RuntimeError::ComputationFailed(
+        computation=self.handle_id,
+        message="unregistered KeyedProjection callback: " +
+          self.spec.callback_name,
       )
   }
 }
@@ -2783,6 +2783,18 @@ async fn KeyedProjectionHandle::compute_full_relation(
   } else {
     @runtime.ComputationOutput::Skip
   }
+}
+
+///|
+pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn missing_callbacks(
+  self,
+) {
+  callbacks_not_given(
+    self.handle_id,
+    self.target_scope,
+    KeyedProjection(self.spec),
+    self.callbacks,
+  )
 }
 
 ///|

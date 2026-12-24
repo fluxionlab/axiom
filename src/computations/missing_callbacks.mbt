@@ -1,13 +1,31 @@
 ///|
 /// Refuses, before anything is computed, a computation whose declaration names a callback the
-/// application did not register. An asynchronous one computes by its definition, and what it names
-/// need not be there: whoever writes asks for the definition (`Controller::require_registered`).
+/// application did not register. The handle of an asynchronous one is made without: a migration
+/// takes its values from elsewhere. Who writes asks the handle
+/// (`@runtime.ComputationHandle::missing_callbacks`).
 fn require_callbacks(
   id : String,
   target : @runtime.ComputationTarget,
   spec : @core.ComputationSpec,
   callbacks : ComputationCallbacks?,
 ) -> Unit raise @runtime.RuntimeError {
+  if spec.async_config() is Some(_) {
+    return
+  }
+  let missing = callbacks_not_given(id, target, spec, callbacks)
+  if !missing.is_empty() {
+    raise @runtime.RuntimeError::HandlersMissing(needed_by=id, missing~)
+  }
+}
+
+///|
+/// The callbacks the declaration names that are not in `callbacks`.
+fn callbacks_not_given(
+  id : String,
+  target : @runtime.ComputationTarget,
+  spec : @core.ComputationSpec,
+  callbacks : ComputationCallbacks?,
+) -> Array[@runtime.MissingHandler] {
   let given = callbacks.unwrap_or_else(() => ComputationCallbacks::new())
   let missing : Array[@runtime.MissingHandler] = []
   let need = fn(name : String?, registered : Iter[String]) {
@@ -23,9 +41,6 @@ fn require_callbacks(
         ),
       )
     }
-  }
-  if spec.async_config() is Some(_) {
-    return
   }
   match spec {
     Count(it) => need(it.callback_name, given.count_predicates.keys())
@@ -81,9 +96,7 @@ fn require_callbacks(
     }
     Min(_) | Max(_) | LatestBy(_) | Lookup(_) | ScopedSequence(_) => ()
   }
-  if !missing.is_empty() {
-    raise @runtime.RuntimeError::HandlersMissing(needed_by=id, missing~)
-  }
+  missing
 }
 
 ///|
@@ -125,19 +138,5 @@ fn require_optional_callbacks_used(
         similar=@text.similar_names(name, event_columns),
       )
     }
-  }
-}
-
-///|
-/// What to raise where a computation comes to run and what it computes by is not there. An
-/// asynchronous one computes by its definition: it is that which is missing.
-fn not_registered(
-  id : String,
-  async_config : @core.AsyncConfig?,
-  message : String,
-) -> @runtime.RuntimeError {
-  match async_config {
-    Some(_) => KeeperMissing(computation=id, work=AsyncTasks)
-    None => ComputationFailed(computation=id, message~)
   }
 }
