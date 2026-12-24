@@ -1168,6 +1168,11 @@ pub struct Scheduler {
   /// The graph the kernel runs by. It can be changed in place, so it is never handed out.
   priv source_map : ComputationSourceMap
   priv handles : Array[&ComputationHandle]
+  /// Whether the computation of each node has to run at `Serializable`.
+  priv needs_serializable : Array[Bool]
+  /// The computations the plan has the event row of an interaction reach, by the entity of the
+  /// row and the name of the interaction.
+  priv reached_by_event : Map[(String, String), ReadOnlyArray[String]]
   priv mut last_propagation_routed_candidates : Int32
   priv mut last_propagation_routed_ids : Array[String]
 }
@@ -1182,6 +1187,8 @@ pub fn Scheduler::new(
   {
     source_map,
     handles: handles.copy(),
+    needs_serializable: handles.map(_h => false),
+    reached_by_event: Map([]),
     last_propagation_routed_candidates: 0,
     last_propagation_routed_ids: [],
   }
@@ -1195,11 +1202,69 @@ pub fn Scheduler::new_with_schema(
   schema : @core.Schema,
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build_with_schema(handles, schema)
+  let serializable = schema.plan().serializable_computation_ids
+  let reached_by_event : Map[(String, String), ReadOnlyArray[String]] = Map([])
+  if serializable.length() > 0 {
+    for it in schema.interactions {
+      if schema.plan().find_interaction_plan(it.name) is Some(plan) &&
+        plan.persist_interaction_event {
+        reached_by_event[(it.event_entity_name, it.name)] = plan.reachable_computation_ids
+      }
+    }
+  }
   {
     source_map,
     handles: handles.copy(),
+    needs_serializable: handles.map(h => serializable.contains(h.id())),
+    reached_by_event,
     last_propagation_routed_candidates: 0,
     last_propagation_routed_ids: [],
+  }
+}
+
+///|
+fn require_serializable(
+  tx : &@driver.TransactionConn,
+  computation_id : String,
+) -> Unit raise RuntimeError {
+  if tx.isolation() is ReadCommitted {
+    raise RuntimeError::RequireSerializableRetry(
+      reason="computation '\{computation_id}' requires Serializable",
+    )
+  }
+}
+
+///|
+/// Whether the computation of `node_idx` needs more than `tx` runs at. The event row of an
+/// interaction the plan does not have reach it changes nothing for it.
+fn Scheduler::lacks_isolation(
+  self : Scheduler,
+  node_idx : Int32,
+  tx : &@driver.TransactionConn,
+  event : @storage.RecordMutationEvent?,
+) -> Bool {
+  if !self.needs_serializable[node_idx] || !(tx.isolation() is ReadCommitted) {
+    return false
+  }
+  if event is Some({ kind: Create, record: Some(row), record_name, .. }) &&
+    row.get("interaction_name") is Some(Text(name)) &&
+    self.reached_by_event.get((record_name, name)) is Some(reached) {
+    return reached.contains(self.handles[node_idx].id())
+  }
+  true
+}
+
+///|
+/// To be called before the computation of `node_idx` reads anything, on every way to it, with
+/// the event that wakes it, if one does.
+fn Scheduler::require_isolation(
+  self : Scheduler,
+  node_idx : Int32,
+  tx : &@driver.TransactionConn,
+  event~ : @storage.RecordMutationEvent? = None,
+) -> Unit raise RuntimeError {
+  if self.lacks_isolation(node_idx, tx, event) {
+    require_serializable(tx, self.handles[node_idx].id())
   }
 }
 
@@ -1798,6 +1863,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
           err => raise RuntimeError::Storage(err)
         }
         if existing is None {
+          self.require_isolation(node_idx, tx)
           let out = handle.compute_full(handle_ctx, None)
           apply_computation_output(
             handle,
@@ -1827,6 +1893,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
             Some(rid) =>
               match row.get(property) {
                 None | Some(@driver.SqlValue::Null) => {
+                  self.require_isolation(node_idx, tx)
                   let out = handle.compute_full(handle_ctx, Some(rid))
                   apply_computation_output(
                     handle,
@@ -1873,6 +1940,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
                 }
               }
               if all_unset {
+                self.require_isolation(node_idx, tx)
                 let out = handle.compute_full(handle_ctx, Some(rid))
                 apply_computation_output(
                   handle,
@@ -1893,6 +1961,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
         if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
           continue
         }
+        self.require_isolation(node_idx, tx)
         let out = handle.compute_full(handle_ctx, None)
         apply_computation_output(
           handle,
@@ -2052,6 +2121,7 @@ async fn Scheduler::propagate_with_async_hooks(
                 }
               }
               if needs_init {
+                self.require_isolation(t_node_idx, tx)
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
                 errdefer events.append(emitted)
@@ -2109,6 +2179,7 @@ async fn Scheduler::propagate_with_async_hooks(
                 }
               }
               if needs_init {
+                self.require_isolation(t_node_idx, tx)
                 let out = t_handle.compute_full(t_ctx, Some(rid))
                 let emitted : Array[@storage.RecordMutationEvent] = []
                 errdefer events.append(emitted)
@@ -2210,6 +2281,7 @@ async fn Scheduler::propagate_with_async_hooks(
       let resolve_and_drain_auto_created = async fn(
         ev : @storage.RecordMutationEvent,
       ) -> (Array[String?], Map[String, Bool]) raise RuntimeError {
+        self.require_isolation(node_idx, tx, event=Some(ev))
         let auto_start = auto_created_events.length()
         let hosts = resolve_target_hosts(handle, handle_ctx, ev)
         for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
@@ -2252,8 +2324,10 @@ async fn Scheduler::propagate_with_async_hooks(
       }
 
       // Phase B: Process routed events for this computation node.
+      // One that lacks the isolation it needs takes them one by one: they may all be nothing to it.
       if handle.kind() == ComputationKind::DataBased &&
-        pending[node_idx].length() >= 2 {
+        pending[node_idx].length() >= 2 &&
+        !self.lacks_isolation(node_idx, tx, None) {
         let mut all_initial_wave = true
         let batch_events : Array[@storage.RecordMutationEvent] = []
         for item in pending[node_idx] {
@@ -2402,6 +2476,7 @@ async fn Scheduler::propagate_with_async_hooks(
             }
           }
           ComputationKind::EventBased => {
+            self.require_isolation(node_idx, tx, event=Some(ev))
             let hosts = resolve_target_hosts(handle, handle_ctx, ev)
             emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))
             for host_id in hosts {

@@ -1,6 +1,7 @@
 ///|
 fn mbi_schema(
   bindings : Array[@core.ComputationBinding],
+  data~ : @core.Data? = None,
 ) -> @core.Schema raise @core.SchemaError {
   @core.Schema::compile([
     @core.SchemaModule::new(
@@ -16,6 +17,7 @@ fn mbi_schema(
         @core.Interaction::public(
           name="WriteSrc",
           action=@core.Action::new("writeSrc", kind=@core.ActionKind::Create),
+          data~,
         ),
       ],
       computation_bindings=bindings,
@@ -34,7 +36,7 @@ fn mbi_count(requires_serializable : Bool) -> @core.ComputationBinding {
 }
 
 ///|
-test "CompiledSchemaPlan max_binding_isolation is the strictest isolation any binding requires" {
+test "the plan names the computations that need Serializable, and which of them an interaction reaches" {
   let none = mbi_schema([]).plan()
   let plain = mbi_schema([mbi_count(false)]).plan()
   let flagged = mbi_schema([mbi_count(true)]).plan()
@@ -54,27 +56,26 @@ test "CompiledSchemaPlan max_binding_isolation is the strictest isolation any bi
     ),
   ]).plan()
   assert_eq(
-    [
-      @core.CompiledSchemaPlan::empty().max_binding_isolation,
-      none.max_binding_isolation,
-      plain.max_binding_isolation,
-      flagged.max_binding_isolation,
-      data_track.max_binding_isolation,
-    ],
-    [
-      @core.ExecutionIsolation::ReadCommitted,
-      @core.ExecutionIsolation::ReadCommitted,
-      @core.ExecutionIsolation::ReadCommitted,
-      @core.ExecutionIsolation::Serializable,
-      @core.ExecutionIsolation::Serializable,
-    ],
+    [@core.CompiledSchemaPlan::empty(), none, plain, flagged, data_track].map(p => {
+      p.serializable_computation_ids.iter().collect()
+    }),
+    [[], [], [], ["mbi_src_count"], ["mbi_src_copy"]],
   )
   // The per-interaction isolation of an interaction whose writes Pass 6 cannot see
-  // is not changed by the schema-level value.
+  // is not changed by what the rest of the schema needs.
   assert_eq(
     flagged.find_interaction_plan("WriteSrc").map(fn(p) { p.isolation }),
     Some(@core.ExecutionIsolation::ReadCommitted),
   )
-  assert_true(flagged.explain().contains("max_binding_isolation: Serializable"))
-  assert_true(plain.explain().contains("max_binding_isolation: ReadCommitted"))
+  assert_true(
+    flagged.explain().contains("serializable_computations: [mbi_src_count]"),
+  )
+  assert_true(plain.explain().contains("serializable_computations: []"))
+  assert_true(
+    flagged.explain().contains("isolation=ReadCommitted raised_by=[]"),
+  )
+  let seen = mbi_schema([mbi_count(true)], data=Some(@core.Data::new("Src"))).plan()
+  assert_true(
+    seen.explain().contains("isolation=Serializable raised_by=[mbi_src_count]"),
+  )
 }

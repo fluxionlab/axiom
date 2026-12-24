@@ -1032,15 +1032,15 @@ fn binding_requires_serializable(b : ComputationBinding) -> Bool {
 }
 
 ///|
-/// Strictest isolation required by any binding of `schema`, derived from the same
-/// `binding_requires_serializable` predicate that Pass 6 applies to reachable bindings.
-fn max_binding_isolation(schema : Schema) -> ExecutionIsolation {
+/// The ids of the bindings that `binding_requires_serializable`, in the order declared.
+fn serializable_computation_ids(schema : Schema) -> Array[String] {
+  let ids : Array[String] = []
   for b in schema.computation_bindings {
     if binding_requires_serializable(b) {
-      return ExecutionIsolation::Serializable
+      ids.push(b.id)
     }
   }
-  ExecutionIsolation::ReadCommitted
+  ids
 }
 
 ///|
@@ -4179,7 +4179,9 @@ fn run_backward_inference_passes(
       topological_order: ReadOnlyArray::from_array(
         dep_graph.topological_order.map(i => dep_graph.nodes[i].key.shown()),
       ),
-      max_binding_isolation: max_binding_isolation(schema),
+      serializable_computation_ids: ReadOnlyArray::from_array(
+        serializable_computation_ids(schema),
+      ),
     },
     non_wildcard_subscribers,
   )

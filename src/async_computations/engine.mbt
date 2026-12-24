@@ -1100,6 +1100,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
     @kernel.Cap::mint(),
     op_name,
     async fn(tx, isolation, attempt) {
+      controller.require_isolation_of(@kernel.Cap::mint(), tx, owner.id)
       let d = tx.dialect()
       let qtable = d.quote_identifier(entry.task_table_name)
       let qid = d.quote_identifier("id")

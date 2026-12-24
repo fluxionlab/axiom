@@ -546,6 +546,7 @@ pub struct PostgresDriver {
 priv struct PostgresTxConn {
   driver : PostgresDriver
   tx_id : Int64
+  isolation : IsolationLevel
 }
 
 ///|
@@ -843,6 +844,11 @@ impl TransactionConn for PostgresTxConn with fn tx_id(self) {
 }
 
 ///|
+impl TransactionConn for PostgresTxConn with fn isolation(self) {
+  self.isolation
+}
+
+///|
 impl TransactionConn for PostgresTxConn with fn dialect(_self) {
   Dialect::Postgres
 }
@@ -954,7 +960,7 @@ pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
   slot.failure = None
   let tid = next_global_tx_id()
   self.active_txs.set(tid, slot)
-  PostgresTxConn::{ driver: self, tx_id: tid, }
+  PostgresTxConn::{ driver: self, tx_id: tid, isolation, }
 }
 
 ///|

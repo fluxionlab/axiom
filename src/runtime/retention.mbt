@@ -24,41 +24,6 @@ pub(all) enum EntityRetentionHookOutcome {
 }
 
 ///|
-fn is_retryable_retention_error(err : RuntimeError) -> Bool {
-  match err {
-    RuntimeError::Driver(@driver.DriverError::RetryableConflict(..)) => true
-    RuntimeError::Storage(
-      @storage.StorageError::Driver(@driver.DriverError::RetryableConflict(..)),
-    ) => true
-    _ => false
-  }
-}
-
-///|
-async fn[T] Controller::run_retention_batch_tx(
-  self : Controller,
-  op_name : String,
-  f : async (&@driver.TransactionConn) -> T,
-) -> T raise RuntimeError {
-  let max_attempts = 5
-  let mut attempt = 0
-  for ;; {
-    attempt = attempt + 1
-    try {
-      return @driver.with_transaction(@kernel.Cap::mint(), self.driver, f)
-    } catch {
-      err => {
-        let lifted = lift_runtime_error(op_name, err)
-        if attempt < max_attempts && is_retryable_retention_error(lifted) {
-          continue
-        }
-        raise lifted
-      }
-    }
-  }
-}
-
-///|
 fn side_effect_watches_delete(
   se : @core.RecordMutationSideEffect,
   entity_name : String,
@@ -164,7 +129,7 @@ async fn Controller::delete_expired_by_ttl(
       Int32,
       Int32,
       Array[@storage.RecordMutationEvent],
-    ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+    ) = self.in_own_transaction(op_name, async fn(tx) {
       let expired = self.storage.find_in_tx(
         tx,
         entity_name,
@@ -240,7 +205,7 @@ async fn Controller::delete_beyond_cap(
 ) -> Int32 raise RuntimeError {
   let op_name = "maintain_entity_retention:" + entity_name
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
-    return self.run_retention_batch_tx(op_name, async fn(tx) {
+    return self.in_own_transaction(op_name, async fn(tx) {
       self.storage.delete_beyond_cap_window_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -259,7 +224,7 @@ async fn Controller::delete_beyond_cap(
       Int32,
       Int32,
       Array[@storage.RecordMutationEvent],
-    ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+    ) = self.in_own_transaction(op_name, async fn(tx) {
       let excess_ids = self.storage.find_beyond_cap_ids_in_tx(
         tx,
         entity_name,
@@ -338,7 +303,7 @@ async fn Controller::delete_expired_audit_for_interaction(
       Int32,
       Int32,
       Array[@storage.RecordMutationEvent],
-    ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+    ) = self.in_own_transaction(op_name, async fn(tx) {
       let expired = self.storage.find_in_tx(
         tx,
         event_entity_name,

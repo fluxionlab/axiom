@@ -143,6 +143,11 @@ impl TransactionConn for HeldTxConn with fn tx_id(self) {
 }
 
 ///|
+impl TransactionConn for HeldTxConn with fn isolation(self) {
+  self.held.conn.isolation()
+}
+
+///|
 impl TransactionConn for HeldTxConn with fn dialect(self) {
   self.held.conn.dialect()
 }
