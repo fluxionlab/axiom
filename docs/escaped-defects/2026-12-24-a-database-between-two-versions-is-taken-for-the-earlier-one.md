@@ -7,7 +7,7 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: f05ae091
+fix-commit: 7588a5c7
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-93。跟踪去向是该登记表，不另开 issue。
@@ -79,8 +79,9 @@ fix-commit: f05ae091
 
   只读、不据此写库的：`find_unclaimed_state`、`validate_approved_diff` 与 `made_by_run` 在事务外读没有做完的运行，只决定要不要拒绝或问什么；`keyset_batch.mbt` 两处在事务外查日志有没有某一条，别人改过日志的话，紧接着的那一步会发现记录的时间变了。不看运行状态的写：迁移锁自己的租约，安装与补基线写清单（迁移开始之后补基线的，迁移的下一个事务发现清单换了）。
 - 第二次返工的覆盖：
-  - `src/migration/run_ownership_wbtest.mbt`，两库。迁移（分批只加、分批改值、不分批、续跑）、接上、放弃，各与接上、放弃、同一个迁移、另一个迁移、接管之后再做这些，在前者的每个事务之前与之后插进来；SQLite 上每个点都试，共六百多格，PostgreSQL 上隔两个试一个。断言：说成功的，值就是那个版本的；停着的能做完，做完值对。
+  - `src/migration/run_ownership_wbtest.mbt`，两库，8 条。迁移（分批只加、分批改值、不分批、续跑）、接上、放弃，各与接上、放弃、同一个迁移、另一个迁移、接管之后再做这些，在前者的每个事务之前与之后插进来；SQLite 上每个点都试，共六百多格，PostgreSQL 上隔两个试一个。断言：说成功的，值就是那个版本的；停着的能做完，做完值对。
   - 同一个文件：锁被接管、而接管者还什么都没有写时，原来那个进程的下一个事务必须失败，运行记录、日志、清单与行都不变，每个点都试。接管者用另一份进程内的锁表；PostgreSQL 上用断开持锁的会话来触发。
+  - 同一个文件：PostgreSQL 上等着锁的时候别人改了运行记录，两种隔离级别都报 `MigrationRunConflict`，不是数据库自己的串行化错误。
   - `between_two_versions_wbtest.mbt` 新加 6 条，`rows_against_rules_wbtest.mbt` 新加 2 条，两库；随机测试里旧版每次随机选一种方式接上。
 - 已知限度：SQLite 上给要重算的列加检查约束，要分两次迁移（OOS-138）；分批迁移时一直开着、没有重新 `setup` 的旧版应用发现不了，迁移期间要停着（OOS-140）。
 - red-first 证明：
