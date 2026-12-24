@@ -29,7 +29,7 @@ fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
 - 修复：
   - 第 4 遍按表算一次。机密列与外存列取同一张表里全部记录的并集；外存的上限不同时取最小的。个人信息取自己的、组成它的与它所属的，不取兄弟输入的：主体的路径是那个输入自己的。
   - 读的一侧只读计划。`EntityToTableMap::secret_columns`、`external_blob_columns` 按记录名取，合成的表名对到表里的一个记录；原来各处的补法删去。
-- 要补的覆盖：`src/merged_column_marks_test.mbt`，根包黑盒，两库。维度是实体与关系 × 标在三处 × 有没有视图作输入；每例核对外存、四个名字的 `Get`（内容与筛选）、读过一行之后抛出的错误、发件箱、擦除。原来核对的是写失败的错误；后来写失败的错误不再引用值，改为核对读过的值，在没有本条修复的 `06d8015a` 上失败（SQLite，native）：`marked on what merges, with a view true: the error after a read of Two tells the secret`。
+- 要补的覆盖：`src/merged_column_marks_test.mbt`，根包黑盒，两库。维度是实体与关系 × 标在三处 × 有没有视图作输入；每例核对外存、四个名字的 `Get`（内容与筛选）、读过一行之后抛出的错误、发件箱、擦除。写失败的错误也核对：触发器拒绝这一行，并把机密的值写进错误里。读过的值，在没有本条修复的 `06d8015a` 上失败（SQLite，native）：`marked on what merges, with a view true: the error after a read of Two tells the secret`。
 - 类别普查（修复后）：
 
   | 读机密、个人信息、外存列的地方 | 状态 |

@@ -535,3 +535,66 @@ fn copy_json(
   }
   whole
 }
+
+///|
+/// Those of `known` that `name` may have been meant for, the closest first and at most three:
+/// the same but for case, or for few letters put in, left out, replaced or swapped with the next.
+pub fn similar_names(name : String, known : ArrayView[String]) -> Array[String] {
+  let asked = name.to_lower().to_array()
+  let near : Array[(Int32, String)] = []
+  for candidate in known {
+    if candidate == name || near.iter().any(entry => entry.1 == candidate) {
+      continue
+    }
+    let letters = candidate.to_lower().to_array()
+    let longer = if asked.length() > letters.length() {
+      asked.length()
+    } else {
+      letters.length()
+    }
+    let apart = letters_apart(asked, letters)
+    if apart * 3 <= longer {
+      near.push((apart, candidate))
+    }
+  }
+  near.sort_by((a, b) => {
+    let by_distance = a.0.compare(b.0)
+    if by_distance != 0 {
+      by_distance
+    } else {
+      a.1.lexical_compare(b.1)
+    }
+  })
+  near.iter().take(3).map(entry => entry.1).collect()
+}
+
+///|
+/// How many letters are put in, left out, replaced or swapped with the next between two words.
+fn letters_apart(a : Array[Char], b : Array[Char]) -> Int32 {
+  let mut before : Array[Int32] = []
+  let mut last = Array::makei(b.length() + 1, j => j)
+  for i in 1..<=a.length() {
+    let row = [i]
+    for j in 1..<=b.length() {
+      let same = a[i - 1] == b[j - 1]
+      let mut best = last[j - 1] + (if same { 0 } else { 1 })
+      if last[j] + 1 < best {
+        best = last[j] + 1
+      }
+      if row[j - 1] + 1 < best {
+        best = row[j - 1] + 1
+      }
+      if i > 1 &&
+        j > 1 &&
+        a[i - 1] == b[j - 2] &&
+        a[i - 2] == b[j - 1] &&
+        before[j - 2] + 1 < best {
+        best = before[j - 2] + 1
+      }
+      row.push(best)
+    }
+    before = last
+    last = row
+  }
+  last[b.length()]
+}

@@ -48,7 +48,11 @@ async fn running_controller(
   attempts : Ref[Int32],
   hold~ : Hold = Hold::new(),
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(running_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    running_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   for name in ["Conflicts", "Puts"] {
     ctrl.register_action(name, async fn(write, _ctx) {
       let _ = write.create_fact(

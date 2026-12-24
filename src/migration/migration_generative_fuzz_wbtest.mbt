@@ -317,11 +317,8 @@ fn gen_fuzz_make_plan(
                     )
                   GenDefaultKind::DefNamedGen =>
                     props.push(
-                      @core.Property::string(
-                        property_name,
-                        default_value=Some(
-                          @core.DefaultValueSpec::NamedGenerator("gen_extra"),
-                        ),
+                      @core.Property::string(property_name).backfilled_by(
+                        "gen_extra",
                       ),
                     )
                 }
@@ -522,8 +519,7 @@ fn gen_fuzz_build_controller(
   driver : &@driver.DatabaseDriver,
   clock : @runtime.ManualClock,
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   ctrl
 }
 
@@ -1723,7 +1719,7 @@ fn gen_v2_build_schema(
 
   if is_v2 {
     // New fact properties exercising both set-based SQL backfill (Literal Int/Decimal, NowMs)
-    // and Keyset cursor batched callback backfill (NamedGenerator)
+    // and Keyset cursor batched callback backfill (backfill generator)
     acct_props.push(
       @core.Property::int(
         "added_lit",
@@ -1747,12 +1743,7 @@ fn gen_v2_build_schema(
       ),
     )
     acct_props.push(
-      @core.Property::string(
-        "added_gen",
-        default_value=Some(
-          @core.DefaultValueSpec::NamedGenerator("v2_gen_code"),
-        ),
-      ),
+      @core.Property::string("added_gen").backfilled_by("v2_gen_code"),
     )
     // New v2 derived properties bound via external SchemaModule
     acct_props.push(@core.Property::int("order_cnt", nullable=true))
@@ -2187,6 +2178,20 @@ fn gen_v2_build_schema(
   } else {
     []
   }
+  // What advances the fence of the trigger: an application column in v1
+  let processes : Array[@core.ExternalProcessSpec] = if is_v2 &&
+    cfg.add_outbox_and_trigger {
+    [
+      @core.ExternalProcessSpec::new(
+        name="v2_acct_attempts",
+        host_entity="V2Account",
+        attempt_fence_property="trig_fence",
+        outbox_topic="accounts.attempts",
+      ),
+    ]
+  } else {
+    []
+  }
 
   if relocate_modules {
     // Split bindings & policies across DIFFERENT module names to verify module-agnostic AST signatures
@@ -2210,6 +2215,7 @@ fn gen_v2_build_schema(
       "v2_fuzz_relocated_beta",
       computation_bindings=b2,
       scheduled_triggers=triggers,
+      external_processes=processes,
     )
     @core.Schema::compile([mod_core, mod_reloc_1, mod_reloc_2])
   } else {
@@ -2218,6 +2224,7 @@ fn gen_v2_build_schema(
       computation_bindings=bindings,
       outboxes~,
       scheduled_triggers=triggers,
+      external_processes=processes,
     )
     let mod_policies = @core.SchemaModule::new(
       "v2_fuzz_policies_main",
@@ -3051,7 +3058,7 @@ async fn run_v2_modular_generative_fuzz_seed(
         ),
       )
     }
-    // Check default backfills (set-based Literal int/decimal, NowMs, Keyset NamedGenerator)
+    // Check default backfills (set-based Literal int/decimal, NowMs, Keyset backfill generator)
     if !mig_fuzz_sql_eq(rec.get("added_lit"), Some(@driver.SqlValue::Int(42L))) {
       drv_v2.close()
       fail(
@@ -3538,7 +3545,6 @@ async fn run_v2_modular_generative_fuzz_seed(
         ("credit", credit_val),
         ("balance", @driver.SqlValue::Decimal(mig_fuzz_decimal(bal_str))),
         ("active", @driver.SqlValue::Bool(sa.active)),
-        ("trig_fence", @driver.SqlValue::Int(0L)),
         ("added_lit", @driver.SqlValue::Int(42L)),
         ("added_dec", @driver.SqlValue::Decimal(mig_fuzz_decimal("12.50"))),
         ("added_ts", @driver.SqlValue::Int(twin_ctrl.now_ms())),
@@ -3552,7 +3558,8 @@ async fn run_v2_modular_generative_fuzz_seed(
           )
         None => f.set("primary_profile_id", @driver.SqlValue::Null)
       }
-      // Only pass non-computed fact columns on fresh v2 install
+      // Only pass non-computed fact columns on fresh v2 install; `trig_fence` is left
+      // to its default, as a process may own it
       match cfg.takeover {
         GenV2TakeoverKind::TakeoverRsmBackfill
         | GenV2TakeoverKind::TakeoverRsmPreserve => ()

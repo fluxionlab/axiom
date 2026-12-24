@@ -109,6 +109,18 @@ fn CustomHandle::clamp_last_value(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for CustomHandle with fn missing_callbacks(
+  self,
+) {
+  callbacks_not_given(
+    self.handle_id,
+    self.target_scope,
+    Custom(self.spec),
+    self.callbacks,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for CustomHandle with fn id(self) {
   self.handle_id
 }
@@ -157,17 +169,6 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_n
     collect_event_dep_interaction_names(self.spec.event_deps)
   } else {
     []
-  }
-}
-
-///|
-/// A computation that is declared as asynchronous and has no handlers here is one an engine
-/// has the definition of; without that engine nothing computes it.
-pub impl @runtime.ComputationHandle for CustomHandle with fn needs_keeper(self) {
-  if self.spec.async_config is Some(_) && self.lookup_handlers() is None {
-    Some(AsyncTasks)
-  } else {
-    None
   }
 }
 

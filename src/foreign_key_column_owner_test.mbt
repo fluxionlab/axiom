@@ -19,6 +19,16 @@ fn fko_tables(record : String) -> Array[String] {
 }
 
 ///|
+/// `record` is what the view `view` is on, itself or through another view.
+fn fko_on_base_of(record : String, view : String) -> Bool {
+  match view {
+    "V" | "W" => record == "Base"
+    "VV" => record == "Base" || record == "V"
+    _ => false
+  }
+}
+
+///|
 /// The relation `Lk` with `Peer`, whose foreign key is the column `p` of
 /// `relation_on`, and the property `p` of `property_on`.
 ///
@@ -40,7 +50,8 @@ fn fko_schema(
       @core.Property::int("fence", nullable=true),
       @core.Property::timestamp("due", nullable=true),
     ]
-    if record == property_on {
+    // A view names a column of its base, so the base has it too.
+    if record == property_on || fko_on_base_of(record, property_on) {
       out.push(
         if owner == "fence" {
           @core.Property::int("p", nullable=true)
@@ -221,7 +232,10 @@ test "foreign key column owner: a relation and a property that are one column ar
           ] {
           for computed in [false, true] {
             for at_target in [false, true] {
-              let expected = if relation_on == property_on &&
+              let expected = if (
+                  relation_on == property_on ||
+                  fko_on_base_of(relation_on, property_on)
+                ) &&
                 !["M", "MM"].contains(relation_on) {
                 "one record"
               } else {
@@ -260,5 +274,5 @@ test "foreign key column owner: a relation and a property that are one column ar
     }
   }
   assert_eq(wrong, [])
-  assert_eq(counts, Map([("one table", 952), ("one record", 196)]))
+  assert_eq(counts, Map([("one table", 840), ("one record", 308)]))
 }

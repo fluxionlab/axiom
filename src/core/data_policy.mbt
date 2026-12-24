@@ -497,13 +497,12 @@ fn JsonLiteral::fits_decimal(
     let value = match self.to_json() {
       Null => return true
       String(text) => DecimalValue::from_string(text)
-      Number(n, ..) => {
-        let whole = n.to_int64()
-        if whole.to_double() == n {
-          DecimalValue::from_int64(whole)
-        } else {
-          DecimalValue::from_string(n.to_string())
+      Number(n, repr~) => {
+        guard @text.without_exponent(@text.number_text(n, repr))
+          is Some(written) else {
+          return false
         }
+        DecimalValue::from_string(written)
       }
       _ => return false
     }

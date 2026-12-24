@@ -283,3 +283,47 @@ test "JSON that is taken can be read once the framework has put its own around i
     @text.MAX_READ_JSON_DEPTH,
   )
 }
+
+///|
+test "a name is told with the few it may have been meant for" {
+  let known = ["AddItem", "AddItems", "RemoveItem", "Pay", "additem", "Ship"]
+  assert_eq(@text.similar_names("AddItme", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("ADDITEM", known), [
+    "AddItem", "additem", "AddItems",
+  ])
+  assert_eq(@text.similar_names("Pya", known), ["Pay"])
+  assert_eq(@text.similar_names("Pay", known), [])
+  assert_eq(@text.similar_names("Cancel", known), [])
+  assert_eq(@text.similar_names("", known), [])
+  assert_eq(@text.similar_names("x", []), [])
+}
+
+///|
+test "a number is written without its exponent" {
+  for
+    item in [
+      ("1.50", Some("1.50")),
+      ("15e-1", Some("1.5")),
+      ("-1.5E-3", Some("-0.0015")),
+      ("1.5e3", Some("1500")),
+      ("0e5", Some("0")),
+      ("1e1001", None),
+      ("1e-1001", None),
+      ("xe1", None),
+    ] {
+    assert_eq((item.0, @text.without_exponent(item.0)), item)
+  }
+}
+
+///|
+test "a number without its text may be rounded beyond 2^53" {
+  assert_false(@text.may_be_rounded(9007199254740991.0, None))
+  assert_false(@text.may_be_rounded(1.5, None))
+  assert_false(
+    @text.may_be_rounded(9007199254740992.0, Some("9007199254740992")),
+  )
+  assert_true(@text.may_be_rounded(9007199254740992.0, None))
+  assert_true(@text.may_be_rounded(-9007199254740992.0, Some(" ")))
+}

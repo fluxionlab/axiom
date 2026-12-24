@@ -76,7 +76,7 @@ fix-commit: ffe7c8d7
 | `idempotency.mbt`（`02b6a39c`）、`controller.mbt`、`external_process.mbt` 的解析 | 改用同一处 |
 | `scheduled_trigger.mbt` 的触发器载荷：补丁、`target_interaction`、`target_event_source` | covered（`ffe7c8d7`）。事件源按列的种类读；交互的载荷里，`Int64` 与浮点数都不能表示的数是 `Decimal`，声明为 `Float` 的照旧 |
 | `src/migration/set_backfill.mbt`、`run_state.mbt` | 不归本项，只读了码；已交给迁移一项 |
-| 其余由浮点数转整数（`expr_eval.mbt` 的条件与取值、`lookup.mbt`、`table_map.mbt`、`managed_constraints.mbt` 等） | 没有改；检查时已构造出错的例子，登记行 `OOS-75` |
+| 其余由浮点数转整数（`expr_eval.mbt` 的条件与取值、`lookup.mbt`、`table_map.mbt`、`managed_constraints.mbt` 等） | 这一项没有改；`table_map.mbt`、`managed_constraints.mbt` 等处后来修了，见 [`2026-12-25-a-declared-integer-beyond-2-53-becomes-another.md`](2026-12-25-a-declared-integer-beyond-2-53-becomes-another.md)，其余见登记行 `OOS-75` |
 
 **red-first 证明**（修复前 `5a4e483b`，修复后 `4603e093`，native 与 js）
 

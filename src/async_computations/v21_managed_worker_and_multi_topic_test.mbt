@@ -425,11 +425,13 @@ async fn run_multi_topic_sql_interception_suite(
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_multi_topic_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1721000000000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(ctrl)
   let ep_eng = @async_computations.ExternalProcessEngine::new(schema, clock~)
   ep_eng.attach(ctrl)
+  ctrl.register_condition("allow_queue", fn(_cctx) { true })
+  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.setup()
 
   // Seed 4 outbox entries across 4 topics
@@ -521,7 +523,6 @@ async fn run_multi_topic_sql_interception_suite(
   assert_eq(delta_claimed[0].topic, "t.delta")
 
   // 6. End-to-end > 2^53-1 ExternalProcess attempt_fence through _Outbox_ + from_outbox_entry + settle
-  ctrl.register_condition("allow_queue", fn(_cctx) { true })
   ctrl.register_action("QueueMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let expected_fence = ictx.payload.get("fence").unwrap().as_int().unwrap()
@@ -626,13 +627,15 @@ async fn run_managed_worker_closure_and_ep_suite(
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_multi_topic_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1722000000000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(ctrl)
   let ep_eng = @async_computations.ExternalProcessEngine::new(schema, clock~)
   ep_eng.attach(ctrl)
   let trig_eng = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   trig_eng.attach(ctrl)
+  ctrl.register_condition("allow_queue", fn(_cctx) { true })
+  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.setup()
 
   let worker = @async_computations.ManagedWorker::new(
@@ -664,9 +667,16 @@ async fn run_managed_worker_closure_and_ep_suite(
   try {
     let _ = worker.poll_outbox_once()
   } catch {
-    @async_computations.AsyncError::InvalidConfiguration(_) =>
+    @async_computations.AsyncError::Runtime(
+      HandlersMissing(needed_by~, missing~),
+    ) => {
+      assert_eq(needed_by, "ManagedWorker::poll_outbox_once")
+      assert_eq(missing.map(it => it.name), [
+        "t.alpha", "t.beta", "t.gamma", "t.delta", "mw_render",
+      ])
       poll_closure_failed = true
-    _ => fail("expected InvalidConfiguration from poll_outbox_once")
+    }
+    err => raise err
   }
   assert_true(poll_closure_failed)
 
@@ -708,7 +718,6 @@ async fn run_managed_worker_closure_and_ep_suite(
   //    - job_skipped: locked_by_admin flipped to true before settle -> HostConditionUnsatisfied (acked!)
   //    - job_already: already settled manually before worker polls -> AlreadySettled (acked!)
   //    - job_stale: fence re-triggered (1 -> 2) so first outbox entry (fence=1) -> StaleAttemptIgnored (acked!)
-  ctrl.register_condition("allow_cancel", fn(_cctx) { true })
   ctrl.register_action("CancelMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let fence = ictx.payload.get("fence").unwrap().as_int().unwrap()
@@ -726,7 +735,6 @@ async fn run_managed_worker_closure_and_ep_suite(
       Map([("status", @driver.SqlValue::Text(next_status))]),
     )
   })
-  ctrl.register_condition("allow_queue", fn(_cctx) { true })
   ctrl.register_action("QueueMwRenderJob", async fn(wctx, ictx) {
     let rid = ictx.payload.get("job_id").unwrap().as_text().unwrap()
     let _ = wctx.create_fact(
@@ -954,7 +962,7 @@ async test "ManagedWorker poll_triggers_once deterministic mutex and error lock 
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_trigger_mutex_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let trig = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   trig.attach(ctrl)
   ctrl.setup()
@@ -1085,12 +1093,22 @@ async test "ManagedWorker poll_triggers_once PG Advisory Lock dual-pool determin
 
     let schema = build_trigger_mutex_schema()
     let clock = @runtime.ManualClock::new(initial_ms=20000L)
-    let ctrl_a = @runtime.Controller::new(schema, db_a, clock~)
+    let ctrl_a = @runtime.Controller::new(
+      schema,
+      db_a,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let trig_a = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     trig_a.attach(ctrl_a)
     ctrl_a.setup()
 
-    let ctrl_b = @runtime.Controller::new(schema, db_b, clock~)
+    let ctrl_b = @runtime.Controller::new(
+      schema,
+      db_b,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let trig_b = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     trig_b.attach(ctrl_b)
 

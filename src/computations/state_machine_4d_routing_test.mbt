@@ -147,14 +147,10 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
   let traces = @computations.ExecutionTraceBook::new()
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    tracer=Some(traces),
-  )
+  let ctrl = @computations.new_controller(schema, driver, tracer=Some(traces))
 
-  let sm = ctrl.build_source_map(strict=true)
+  let sm = ctrl.build_source_map()
   assert_eq(sm.node_count(), 202)
   // Static 4D O(1) index assertions:
   assert_eq(sm.subscribers_for_interaction("approve_order").length(), 2)
@@ -332,12 +328,8 @@ async test "200+ real StateMachineHandles field-level Update routing + mixed Cre
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
   let traces = @computations.ExecutionTraceBook::new()
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    tracer=Some(traces),
-  )
+  let ctrl = @computations.new_controller(schema, driver, tracer=Some(traces))
   ctrl.setup()
 
   // Create Ticket: mixed_st receives Create lifecycle event -> transitions `new` -> `created`!

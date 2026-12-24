@@ -1339,9 +1339,9 @@ async fn assert_v2_ivm_fresh_db_oracle(
   })
 
   // Now run fresh Controller::setup() from zero
-  let ora_ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ora_ctrl,
+  let ora_ctrl = @computations.new_controller(
+    schema,
+    drv,
     callbacks=Some(callbacks),
   )
   ora_ctrl.setup()
@@ -1640,9 +1640,9 @@ async fn run_v2_ivm_fuzz_seed(
   let callbacks = build_v2_ivm_fuzz_callbacks()
   let tracer = @computations.ExecutionTraceBook::new()
 
-  let ctrl = @runtime.Controller::new(schema, main_drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    main_drv,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )

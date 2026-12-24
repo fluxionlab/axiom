@@ -240,113 +240,84 @@ let registered_builtin_operator_keys : Array[String] = [
 ]
 
 ///|
-/// Registers built-in computation factories (both binding-aware and legacy spec factories)
-/// into `registry` using physical relation mappings compiled from `schema`.
-pub fn register_builtin_computations(
-  registry : @runtime.ComputationRegistry,
-  schema : @core.Schema,
-  tracer~ : ExecutionTraceBook? = None,
-  callbacks~ : ComputationCallbacks? = None,
-) -> Unit {
-  let table_map = Some(@storage.EntityToTableMap::from_schema(schema))
-  let schema_opt = Some(schema)
-  let binding_factory : @runtime.ComputationBindingBuilder = fn(
-    id,
-    target,
-    binding,
-  ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(
-      id,
-      target,
-      binding.spec,
-      table_map,
-      tracer,
-      callbacks,
-      join_key=binding.join_key,
-      schema=schema_opt,
-      auto_create_host=binding.auto_create_host,
-    )
-  }
-  let factory : @runtime.ComputationBuilder = fn(
-    id,
-    target,
-    spec,
-  ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(
-      id,
-      target,
-      spec,
-      table_map,
-      tracer,
-      callbacks,
-      schema=schema_opt,
-    )
-  }
-  for key in registered_builtin_operator_keys {
-    registry.register_binding_factory(key, binding_factory)
-    registry.register_factory(key, factory)
+/// The factory of the built-in computations: they go by the tables and types of the schema it
+/// is given, which is that of the controller they are resolved for.
+fn builtin_computation_factory(
+  tracer : ExecutionTraceBook?,
+  callbacks : ComputationCallbacks?,
+) -> @runtime.SchemaComputationFactory {
+  schema => {
+    if callbacks is Some(callbacks) {
+      require_optional_callbacks_used(schema, callbacks)
+    }
+    let table_map = Some(@storage.EntityToTableMap::from_schema(schema))
+    (id, target, binding) => {
+      require_callbacks(id, target, binding.spec, callbacks)
+      build_handle_with_table_map(
+        id,
+        target,
+        binding.spec,
+        table_map,
+        tracer,
+        callbacks,
+        join_key=binding.join_key,
+        schema=Some(schema),
+        auto_create_host=binding.auto_create_host,
+      )
+    }
   }
 }
 
 ///|
-/// Creates a new `@runtime.ComputationRegistry` pre-populated with built-in
-/// computation factories bound to `schema`.
+/// Registers the built-in computations into `registry`. They are built for the schema of the
+/// controller that is given the registry.
+pub fn register_builtin_computations(
+  registry : @runtime.ComputationRegistry,
+  tracer~ : ExecutionTraceBook? = None,
+  callbacks~ : ComputationCallbacks? = None,
+) -> Unit {
+  registry.register_schema_factory(
+    registered_builtin_operator_keys,
+    builtin_computation_factory(tracer, callbacks),
+  )
+}
+
+///|
+/// Creates a new `@runtime.ComputationRegistry` with the built-in computations.
 pub fn builtin_computation_registry(
-  schema : @core.Schema,
   tracer~ : ExecutionTraceBook? = None,
   callbacks~ : ComputationCallbacks? = None,
 ) -> @runtime.ComputationRegistry {
   let registry = @runtime.ComputationRegistry::new()
-  register_builtin_computations(registry, schema, tracer~, callbacks~)
+  register_builtin_computations(registry, tracer~, callbacks~)
   registry
 }
 
 ///|
-/// Registers built-in computation factories (both binding-aware and legacy spec factories)
-/// directly onto an existing `@runtime.Controller` using `controller.schema`.
-pub fn register_builtin_computations_on_controller(
-  controller : @runtime.Controller,
-  tracer~ : ExecutionTraceBook? = None,
+/// Constructs a `Controller` that computes what `schema` declares: the built-in computations are
+/// built from that very schema, with the application's `callbacks`. A computation the
+/// application builds by itself is registered on the controller
+/// (`Controller::register_custom_computation_factory` and its neighbours).
+pub fn new_controller(
+  schema : @core.Schema,
+  driver : &@driver.DatabaseDriver,
+  clock~ : &@runtime.Clock = @runtime.ManualClock::new(),
   callbacks~ : ComputationCallbacks? = None,
-) -> Unit {
-  let table_map = Some(
-    @storage.EntityToTableMap::from_schema(controller.schema),
+  tracer~ : ExecutionTraceBook? = None,
+  config~ : @runtime.ControllerConfig = @runtime.ControllerConfig::default(),
+  read_replica_driver~ : &@driver.DatabaseDriver? = None,
+  telemetry_sink~ : &@runtime.TelemetrySink? = None,
+  blob_store~ : &@storage.ExternalBlobStore? = None,
+) -> @runtime.Controller {
+  @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry=builtin_computation_registry(tracer~, callbacks~),
+    config~,
+    read_replica_driver~,
+    telemetry_sink~,
+    blob_store~,
   )
-  let schema_opt = Some(controller.schema)
-  let binding_factory : @runtime.ComputationBindingBuilder = fn(
-    id,
-    target,
-    binding,
-  ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(
-      id,
-      target,
-      binding.spec,
-      table_map,
-      tracer,
-      callbacks,
-      join_key=binding.join_key,
-      schema=schema_opt,
-      auto_create_host=binding.auto_create_host,
-    )
-  }
-  let factory : @runtime.ComputationBuilder = fn(
-    id,
-    target,
-    spec,
-  ) raise @runtime.RuntimeError {
-    build_handle_with_table_map(
-      id,
-      target,
-      spec,
-      table_map,
-      tracer,
-      callbacks,
-      schema=schema_opt,
-    )
-  }
-  for key in registered_builtin_operator_keys {
-    controller.register_computation_binding_factory(key, binding_factory)
-    controller.register_computation_factory(key, factory)
-  }
 }

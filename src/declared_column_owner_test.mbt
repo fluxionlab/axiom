@@ -180,11 +180,7 @@ async fn dco_values(
   let schema = dco_schema(bindings) catch {
     err => return dco_schema_error(err)
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let id = tw
@@ -814,14 +810,7 @@ async fn dco_named_column(
     }
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let id_of = async fn(record : String) raise Error {

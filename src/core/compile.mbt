@@ -3690,6 +3690,7 @@ fn told_mark(record : MarkedRecord?, name : String) -> String {
 fn validate_pii_of_view(
   view : String,
   look : (String) -> MarkedRecord?,
+  idx : SchemaIndex,
 ) -> Unit raise SchemaError {
   guard look(view) is Some({ base: Some(_), properties, .. } as marked) else {
     return
@@ -3703,7 +3704,9 @@ fn validate_pii_of_view(
         properties
         .iter()
         .any(own => own.name == p.name && own.sensitivity == p.sensitivity)
-      ) {
+      ) ||
+      // Not a column at all, which `validate_view_columns` tells
+      column_declarations(base, p.name, idx).is_empty() {
       continue
     }
     let there = ["'\{base}' it is \{told_mark(record, p.name)}"]
@@ -3717,7 +3720,7 @@ fn validate_pii_of_view(
     raise ConflictingDeclaration(
       kind="FieldSensitivity",
       name="\{view}.\{p.name}",
-      detail="'\{p.name}' is \{told_mark(Some(marked), p.name)} on the view '\{view}', while on \{there.join(", on ")}. The rows of a view are erased as those of what it is a view of, by the marks there, so the two have to be the same: mark '\{p.name}' of '\{base}' as it is to be erased, and that of '\{view}' the same or not at all",
+      detail="'\{p.name}' is \{told_mark(Some(marked), p.name)} on the view '\{view}', while on \{there.join(", on ")}. The rows of a view are erased as those of what it is a view of, by the marks there, so the two have to be the same: mark '\{p.name}' of '\{base}' as it is to be erased, and have '\{view}' declare it the same or not at all",
     )
   }
 }
@@ -3772,29 +3775,37 @@ fn validate_pii_annotations(
     for p in e.declared_properties() {
       check_record_prop(e.name, p)
     }
-    validate_pii_of_view(e.name, name => {
-      idx.entity_map
-      .get(name)
-      .map(of => {
-        base: of.filtered.map(view => view.base_entity),
-        properties: of.declared_properties(),
-        inputs: of.merged.map_or([], merged => merged.input_entities),
-      })
-    })
+    validate_pii_of_view(
+      e.name,
+      name => {
+        idx.entity_map
+        .get(name)
+        .map(of => {
+          base: of.filtered.map(view => view.base_entity),
+          properties: of.declared_properties(),
+          inputs: of.merged.map_or([], merged => merged.input_entities),
+        })
+      },
+      idx,
+    )
   }
   for r in schema.relations {
     for p in r.declared_properties() {
       check_record_prop(r.name, p)
     }
-    validate_pii_of_view(r.name, name => {
-      idx.relation_map
-      .get(name)
-      .map(of => {
-        base: of.filtered.map(view => view.base_relation),
-        properties: of.declared_properties(),
-        inputs: of.merged.map_or([], merged => merged.input_relations),
-      })
-    })
+    validate_pii_of_view(
+      r.name,
+      name => {
+        idx.relation_map
+        .get(name)
+        .map(of => {
+          base: of.filtered.map(view => view.base_relation),
+          properties: of.declared_properties(),
+          inputs: of.merged.map_or([], merged => merged.input_relations),
+        })
+      },
+      idx,
+    )
   }
   for it in schema.interactions {
     match it.auto_erase_subject {
@@ -4097,6 +4108,8 @@ pub fn Schema::compile(
   // 3. Unified inline + external ComputationBinding validation
   validate_all_computation_bindings(draft, idx, options)
 
+  validate_declared_numbers(draft, idx)
+
   // 4. External PolicyBinding & port spec validation
   validate_policy_bindings(draft, idx)
   validate_outboxes(draft, idx)
@@ -4151,14 +4164,18 @@ pub fn Schema::compile(
   // The columns a computation names to be written are ones it can write
   validate_named_write_columns(cached_draft, idx)
 
+  // 7. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
+  //    and optionally enforce declared subject_kind entities. Before the columns of a view are
+  //    compared with those of its base, which would not say how to have the rows erased.
+  validate_pii_annotations(cached_draft, idx, options)
+
+  // What is declared can be carried out, and something goes by it
+  refuse_declarations_without_effect(cached_draft, idx)
+
   // 7a. Retention is only honoured on fact and event-folded entities
   validate_state_derived_view_retention(cached_draft)
 
-  // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
-  //     and optionally enforce declared subject_kind entities
-  validate_pii_annotations(cached_draft, idx, options)
-
-  // 7c. Nothing that is stored or sent as it is names a secret
+  // 7b. Nothing that is stored or sent as it is names a secret
   let secrets = SchemaSecrets::of(cached_draft, idx)
   validate_secrets_not_named(cached_draft, idx, secrets)
 
@@ -4170,5 +4187,13 @@ pub fn Schema::compile(
     cached_draft, idx, dep_graph, secrets,
   )
 
-  { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }
+  let compiled : Schema = {
+    ..cached_draft,
+    plan: compiled_plan,
+    non_wildcard_interaction_subscribers,
+  }
+
+  // 9. The events that are kept go to entities that can take them
+  refuse_event_entities_that_take_no_event(compiled, idx)
+  compiled
 }

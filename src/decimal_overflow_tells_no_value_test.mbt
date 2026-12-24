@@ -83,11 +83,7 @@ async test "a decimal that does not fit is refused without the value the databas
   ]
   let actual = rcl_on_both("dov", async fn(driver) {
     let schema = dov_schema()
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, driver)
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     let row = Map([("id", rcl_text("p")), ("held", aae_money("9876.54"))])
@@ -115,11 +111,7 @@ async test "a decimal that does not fit is refused without the value the databas
 async test "a sum that does not fit its column is refused without the value" {
   let actual = rcl_on_both("dov_column", async fn(driver) {
     let schema = dov_schema()
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, driver)
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     ignore(tw.create_fact("Owner", Map([("id", rcl_text("o"))])))

@@ -295,7 +295,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       let clock = @runtime.ManualClock::new(initial_ms=20000L)
 
       let s1 = build_c02_pg_v1_schema()
-      let c1 = @runtime.Controller::new(s1, driver, clock~)
+      let c1 = @computations.new_controller(s1, driver, clock~)
       let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
       let cust = c1
@@ -393,7 +393,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         ],
         relations=s1.relations,
       )
-      let c_ov = @runtime.Controller::new(s_overflow, driver, clock~)
+      let c_ov = @computations.new_controller(s_overflow, driver, clock~)
       let diff_ov = engine.generate_migration_diff(c_ov)
       assert_eq(diff_ov.safety.blocking_changes, [])
       let mut got_pg_overflow = false
@@ -425,7 +425,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       // Positive v1 -> v2: Int->Float, Int->Decimal(10,2), Int->Decimal(12,2) w/ NULL,
       // NullableRelaxed(memo), CheckConstraint tightened (-10000 -> -5000.00), join table weight Int->Decimal(10,2)
       let s2 = build_c02_pg_v2_schema()
-      let c2 = @runtime.Controller::new(s2, driver, clock~)
+      let c2 = @computations.new_controller(s2, driver, clock~)
       let diff12 = engine.generate_migration_diff(c2)
       assert_eq(diff12.safety.blocking_changes, [])
       assert_false(diff12.compatibility.compatible)
@@ -549,7 +549,11 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
 
       // Negative control 2: Tightening memo nullable -> NOT NULL when l4.memo IS NULL MUST fail & roll back!
       let s3_bad_null = build_c02_pg_v3_schema(tighten_memo=true)
-      let c3_bad_null = @runtime.Controller::new(s3_bad_null, driver, clock~)
+      let c3_bad_null = @computations.new_controller(
+        s3_bad_null,
+        driver,
+        clock~,
+      )
       let diff_bad_null = engine.generate_migration_diff(c3_bad_null)
       let mut got_nn_err = false
       try {
@@ -595,7 +599,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         tighten_memo=false,
         amount_floor_str="0.0000",
       )
-      let c3_bad_chk = @runtime.Controller::new(s3_bad_chk, driver, clock~)
+      let c3_bad_chk = @computations.new_controller(s3_bad_chk, driver, clock~)
       let diff_bad_chk = engine.generate_migration_diff(c3_bad_chk)
       let mut got_chk_err = false
       try {
@@ -643,7 +647,7 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         tighten_memo=true,
         amount_floor_str="-10000.0000",
       )
-      let c3 = @runtime.Controller::new(s3, driver, clock~)
+      let c3 = @computations.new_controller(s3, driver, clock~)
       let diff23 = engine.generate_migration_diff(c3)
       assert_eq(diff23.safety.blocking_changes, [])
       let mut saw_dec_widen = false
@@ -870,7 +874,7 @@ async fn run_c02_02_sqlite_promotion_suite(
   let engine = MigrationEngine::new()
   let clock = @runtime.ManualClock::new(initial_ms=30000L)
   let s1 = build_c02_sqlite_v1_schema()
-  let c1 = @runtime.Controller::new(s1, driver, clock~)
+  let c1 = @computations.new_controller(s1, driver, clock~)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   // Seed parent + child + self-ref FK rows including boundary 14-digit max for Decimal(18,4), negative, zero, NULL
@@ -975,7 +979,7 @@ async fn run_c02_02_sqlite_promotion_suite(
     ],
     relations=s1.relations,
   )
-  let c_bad_nn = @runtime.Controller::new(s_bad_nn, driver, clock~)
+  let c_bad_nn = @computations.new_controller(s_bad_nn, driver, clock~)
   let diff_bad_nn = engine.generate_migration_diff(c_bad_nn)
   let mut got_sq_nn_err = false
   try {
@@ -1005,7 +1009,7 @@ async fn run_c02_02_sqlite_promotion_suite(
 
   // Negative control 1: SQLite precision > 18 MUST raise DialectCapability before touching DB
   let s_bad_prec = build_c02_sqlite_v2_schema(balance_prec=20, balance_scale=4)
-  let c_bad_prec = @runtime.Controller::new(s_bad_prec, driver, clock~)
+  let c_bad_prec = @computations.new_controller(s_bad_prec, driver, clock~)
   let diff_bad_prec = engine.generate_migration_diff(c_bad_prec)
   let mut got_prec_cap = false
   try {
@@ -1037,7 +1041,7 @@ async fn run_c02_02_sqlite_promotion_suite(
 
   // Negative control 2: Tightening CheckConstraint violated by A-NEG (balance=-15 < 0) MUST roll back!
   let s_bad_chk = build_c02_sqlite_v2_schema(bal_floor_str="0.0000")
-  let c_bad_chk = @runtime.Controller::new(s_bad_chk, driver, clock~)
+  let c_bad_chk = @computations.new_controller(s_bad_chk, driver, clock~)
   let diff_bad_chk = engine.generate_migration_diff(c_bad_chk)
   let mut got_chk_fail = false
   try {
@@ -1075,7 +1079,7 @@ async fn run_c02_02_sqlite_promotion_suite(
 
   // Positive v1 -> v2: exact scaling atomic shadow rebuild with FK children + self-FK + indexes + axiom_nn_* + axiom_chk_*
   let s2 = build_c02_sqlite_v2_schema()
-  let c2 = @runtime.Controller::new(s2, driver, clock~)
+  let c2 = @computations.new_controller(s2, driver, clock~)
   let diff12 = engine.generate_migration_diff(c2)
   assert_eq(diff12.safety.blocking_changes, [])
   let _ = engine.migrate(
@@ -1226,7 +1230,7 @@ async fn run_c02_02_sqlite_promotion_suite(
 
   // Positive v2 -> v3: Remove CheckConstraint `rate_valid` alone on SQLite via atomic shadow rebuild!
   let s3 = build_c02_sqlite_v2_schema(include_rate_check=false)
-  let c3 = @runtime.Controller::new(s3, driver, clock~)
+  let c3 = @computations.new_controller(s3, driver, clock~)
   let diff23 = engine.generate_migration_diff(c3)
   assert_eq(diff23.safety.blocking_changes, [])
   let _ = engine.migrate(
@@ -1291,7 +1295,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
         @core.Property::int("amt", nullable=false),
       ]),
     ])
-    let c1 = @runtime.Controller::new(s1, drv)
+    let c1 = @computations.new_controller(s1, drv)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1301,7 +1305,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
         @core.Property::decimal("amt", precision=tp, scale=ts, nullable=false),
       ]),
     ])
-    let c2 = @runtime.Controller::new(s2, drv)
+    let c2 = @computations.new_controller(s2, drv)
     let diff = engine.generate_migration_diff(c2)
     let mut caught_overflow = false
     try {
@@ -1352,7 +1356,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
     let engine = MigrationEngine::new()
     let clock = @runtime.ManualClock::new(initial_ms=40000L)
     let s1 = build_c02_sqlite_v1_schema()
-    let c1 = @runtime.Controller::new(s1, real_sq, clock~)
+    let c1 = @computations.new_controller(s1, real_sq, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let a = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1377,7 +1381,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
         ]),
       )
     let s2 = build_c02_sqlite_v2_schema()
-    let c2_gen = @runtime.Controller::new(s2, real_sq, clock~)
+    let c2_gen = @computations.new_controller(s2, real_sq, clock~)
     let diff = engine.generate_migration_diff(c2_gen)
     let approved = approve_migration_diff(diff, c02_default_decisions(diff))
 
@@ -1391,7 +1395,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
       fail_after_execute=after_exec,
       hard_kill_after_trigger=true,
     )
-    let c2_crash = @runtime.Controller::new(
+    let c2_crash = @computations.new_controller(
       s2,
       (faulty : &@driver.DatabaseDriver),
       clock~,
@@ -1418,7 +1422,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
     assert_eq(c02_sqlite_pragma_fk_check_count(real_sq), 0)
 
     // Resume on a fresh Controller with the EXACT SAME approved_diff -> MUST converge with ZERO double-scaling!
-    let c2_resume = @runtime.Controller::new(s2, real_sq, clock~)
+    let c2_resume = @computations.new_controller(s2, real_sq, clock~)
     let _ = engine.migrate(
       c2_resume,
       options=MigrationOptions::new(approved_diff=Some(approved)),
@@ -1450,7 +1454,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
     let engine = MigrationEngine::new()
     let clock = @runtime.ManualClock::new(initial_ms=50000L)
     let s1 = build_c02_sqlite_v1_schema()
-    let c1 = @runtime.Controller::new(s1, real_sq, clock~)
+    let c1 = @computations.new_controller(s1, real_sq, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1466,7 +1470,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
         ]),
       )
     let s2 = build_c02_sqlite_v2_schema()
-    let c2 = @runtime.Controller::new(s2, real_sq, clock~)
+    let c2 = @computations.new_controller(s2, real_sq, clock~)
     let diff = engine.generate_migration_diff(c2)
     let approved = approve_migration_diff(diff, c02_default_decisions(diff))
 
@@ -1492,7 +1496,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
     assert_true(crashed)
     assert_eq(c02_sqlite_pragma_foreign_keys(real_sq), 1L)
 
-    let c2_resume = @runtime.Controller::new(s2, real_sq, clock~)
+    let c2_resume = @computations.new_controller(s2, real_sq, clock~)
     let _ = engine.migrate(
       c2_resume,
       options=MigrationOptions::new(approved_diff=Some(approved)),
@@ -1529,7 +1533,7 @@ async fn run_c02_03_lossy_blocking_matrix(
       @core.Property::int("coll_col", nullable=false),
     ]),
   ])
-  let c1 = @runtime.Controller::new(v1, driver)
+  let c1 = @computations.new_controller(v1, driver)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
   let v1_hash = engine.build_manifest(v1).model_hash
   let _ = c1
@@ -1605,7 +1609,7 @@ async fn run_c02_03_lossy_blocking_matrix(
     let bad_schema = @core.Schema::new(entities=[
       @core.Entity::new("LossyTbl", properties=props),
     ])
-    let c_bad = @runtime.Controller::new(bad_schema, driver)
+    let c_bad = @computations.new_controller(bad_schema, driver)
     let diff = engine.generate_migration_diff(c_bad)
     if diff.safety.blocking_changes.length() == 0 {
       fail("expected blocking_changes > 0 for lossy case: " + label)
@@ -1660,12 +1664,12 @@ async test "Lossy narrowing fail-closed blocking & SQLite NonNullConstraint Dial
       non_null_constraints=[@core.NonNullConstraint::new("code_nn", "code")],
     ),
   ])
-  let c_nn_v1 = @runtime.Controller::new(s_nn_v1, sq)
+  let c_nn_v1 = @computations.new_controller(s_nn_v1, sq)
   // Fresh memory DB for the NonNull vs Check boundary test
   sq.close()
 
   let sq2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let c_b1 = @runtime.Controller::new(s_nn_v1, sq2)
+  let c_b1 = @computations.new_controller(s_nn_v1, sq2)
   let _ = engine.setup(c_b1, options=SetupMigrationOptions::install())
   let _ = c_b1
     .test_writer(@test_support.TestCap::mint())
@@ -1691,7 +1695,7 @@ async test "Lossy narrowing fail-closed blocking & SQLite NonNullConstraint Dial
       ],
     ),
   ])
-  let c_add_nn = @runtime.Controller::new(s_add_nn, sq2)
+  let c_add_nn = @computations.new_controller(s_add_nn, sq2)
   let diff_add_nn = engine.generate_migration_diff(c_add_nn)
   let mut got_add_nn_cap = false
   try {
@@ -1727,7 +1731,7 @@ async test "Lossy narrowing fail-closed blocking & SQLite NonNullConstraint Dial
       @core.Property::int("amt", nullable=false),
     ]),
   ])
-  let c_drop_nn = @runtime.Controller::new(s_drop_nn, sq2)
+  let c_drop_nn = @computations.new_controller(s_drop_nn, sq2)
   let diff_drop_nn = engine.generate_migration_diff(c_drop_nn)
   let mut got_drop_nn_cap = false
   try {
@@ -1776,7 +1780,7 @@ async test "Lossy narrowing fail-closed blocking & SQLite NonNullConstraint Dial
       ],
     ),
   ])
-  let c_ok_chk = @runtime.Controller::new(s_ok_chk, sq2)
+  let c_ok_chk = @computations.new_controller(s_ok_chk, sq2)
   let diff_ok = engine.generate_migration_diff(c_ok_chk)
   let _ = engine.migrate(
     c_ok_chk,
@@ -1825,7 +1829,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         constraints=[@core.UniqueConstraint::new("uniq_code", ["code"])],
       ),
     ])
-    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let c1 = @computations.new_controller(s1, sq, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1842,7 +1846,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         @core.Property::decimal("amount", precision=18, scale=4, nullable=false),
       ]),
     ])
-    let c2 = @runtime.Controller::new(s2, sq, clock~)
+    let c2 = @computations.new_controller(s2, sq, clock~)
     let diff = engine.generate_migration_diff(c2)
     assert_eq(diff.safety.blocking_changes, [])
     let approved = approve_migration_diff(diff, c02_default_decisions(diff))
@@ -1882,7 +1886,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
     )
 
     // Resume with the EXACT SAME approved_diff MUST converge cleanly with zero double-scaling!
-    let c2_resume = @runtime.Controller::new(s2, sq, clock~)
+    let c2_resume = @computations.new_controller(s2, sq, clock~)
     let _ = engine.migrate(
       c2_resume,
       options=MigrationOptions::new(approved_diff=Some(approved)),
@@ -1926,7 +1930,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         constraints=[@core.UniqueConstraint::new("uniq_code", ["code"])],
       ),
     ])
-    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let c1 = @computations.new_controller(s1, sq, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1965,7 +1969,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         constraints=[@core.UniqueConstraint::new("uniq_bucket", ["bucket"])],
       ),
     ])
-    let c2 = @runtime.Controller::new(s2, sq, clock~)
+    let c2 = @computations.new_controller(s2, sq, clock~)
     let diff = engine.generate_migration_diff(c2)
     let approved = approve_migration_diff(diff, c02_default_decisions(diff))
     let mut got_uniq_err = false
@@ -2041,7 +2045,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         ),
       ],
     )
-    let c1 = @runtime.Controller::new(s1, sq, clock~)
+    let c1 = @computations.new_controller(s1, sq, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let o1 = c1
       .test_writer(@test_support.TestCap::mint())
@@ -2103,7 +2107,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       ],
       relations=s1.relations,
     )
-    let c2_conf = @runtime.Controller::new(s2_conflict, sq, clock~)
+    let c2_conf = @computations.new_controller(s2_conflict, sq, clock~)
     let diff_conf = engine.generate_migration_diff(c2_conf)
     let appr_conf = approve_migration_diff(
       diff_conf,
@@ -2142,7 +2146,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
     // Reset clean DB for 3b
     sq.close()
     let sq3b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let c1b = @runtime.Controller::new(s1, sq3b, clock~)
+    let c1b = @computations.new_controller(s1, sq3b, clock~)
     let _ = engine.setup(c1b, options=SetupMigrationOptions::install())
     let o1b = c1b
       .test_writer(@test_support.TestCap::mint())
@@ -2187,7 +2191,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         ],
       ),
     ])
-    let c2j = @runtime.Controller::new(s2_join, sq3b, clock~)
+    let c2j = @computations.new_controller(s2_join, sq3b, clock~)
     let diff_j = engine.generate_migration_diff(c2j)
     let appr_j = approve_migration_diff(diff_j, c02_default_decisions(diff_j))
     let mut crashed_j = false
@@ -2212,7 +2216,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
         )
     }
     assert_true(crashed_j)
-    let c2j_res = @runtime.Controller::new(s2_join, sq3b, clock~)
+    let c2j_res = @computations.new_controller(s2_join, sq3b, clock~)
     let _ = engine.migrate(
       c2j_res,
       options=MigrationOptions::new(approved_diff=Some(appr_j)),
@@ -2255,7 +2259,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       ],
     ),
   ])
-  let c1 = @runtime.Controller::new(s1, sq, clock~)
+  let c1 = @computations.new_controller(s1, sq, clock~)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
   // Duplicate code "DUP" with amount = 5 (<= 10) is LEGAL under v1 AND v2!
   // Without scaling-aware WHERE preservation, scaled 50000 > 10 would falsely trigger UniqueViolation!
@@ -2305,7 +2309,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       ],
     ),
   ])
-  let c2 = @runtime.Controller::new(s2, sq, clock~)
+  let c2 = @computations.new_controller(s2, sq, clock~)
   let diff = engine.generate_migration_diff(c2)
   let approved = approve_migration_diff(diff, c02_default_decisions(diff))
 
@@ -2332,7 +2336,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
   }
   assert_true(crashed)
 
-  let c2_res = @runtime.Controller::new(s2, sq, clock~)
+  let c2_res = @computations.new_controller(s2, sq, clock~)
   let _ = engine.migrate(
     c2_res,
     options=MigrationOptions::new(approved_diff=Some(approved)),
@@ -2911,7 +2915,13 @@ fn c02_build_rsm_and_sm_v2_schema(
           @core.Property::string("status", nullable=true),
           @core.Property::int("version", nullable=true),
           @core.Property::string("note", nullable=true),
-          @core.Property::int("attempt_fence", nullable=true),
+          @core.Property::int(
+            "attempt_fence",
+            nullable=true,
+            default_value=Some(
+              @core.DefaultValueSpec::literal(Json::number(0.0)),
+            ),
+          ),
         ]),
         @core.Entity::new("TkJobEvent", properties=[
           @core.Property::string("job_id", nullable=false),
@@ -2949,8 +2959,51 @@ fn c02_build_rsm_and_sm_v2_schema(
         ),
       ],
       computation_bindings=bindings,
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="tk_job_attempts",
+          host_entity="TkJob",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="tk_job_attempts",
+        ),
+      ],
     ),
   ])
+}
+
+///|
+/// The fence of `TkJob` was a column of the application and is one the process
+/// advances now. No computation has it, so nothing asks to take it over: its
+/// values stay as they are.
+fn c02_check_fence_changes_owner(diff : MigrationDiff) -> Unit raise {
+  let told : Array[(String, ChangeType, String)] = []
+  for change in diff.changes {
+    match change {
+      Property(data_context~, change_type~, reason~, ..)
+      | Storage(data_context~, change_type~, reason~, ..) =>
+        if data_context
+          is ("property:TkJob.attempt_fence"
+          | "external-process:tk_job_attempts") {
+          told.push((data_context, change_type, reason))
+        }
+      _ => ()
+    }
+  }
+  assert_eq(told, [
+    (
+      "property:TkJob.attempt_fence",
+      ChangeType::Changed,
+      "property default_value, computed changed",
+    ),
+    (
+      "external-process:tk_job_attempts",
+      ChangeType::Added,
+      "external process 'tk_job_attempts' was added",
+    ),
+  ])
+  for req in diff.required_decisions {
+    assert_false(@debug.to_string(req).contains("attempt_fence"))
+  }
 }
 
 ///|
@@ -3417,6 +3470,7 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
     let c2 = make_controller_with_builtins(driver, s2)
     let diff = engine.generate_migration_diff(c2)
     let rsm_ctx = "properties:TkJob:note,status,version"
+    c02_check_fence_changes_owner(diff)
     assert_eq(diff.summary.computation_takeovers.length(), 1)
     assert_eq(
       diff.summary.computation_takeovers[0].target_type,
@@ -3512,13 +3566,7 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
     let _ = engine.setup(cf, options=SetupMigrationOptions::install())
     let fj1 = cf
       .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "TkJob",
-        Map([
-          ("code", @driver.SqlValue::Text("J1")),
-          ("attempt_fence", @driver.SqlValue::Int(4L)),
-        ]),
-      )
+      .create_fact("TkJob", Map([("code", @driver.SqlValue::Text("J1"))]))
     let _ = cf
       .test_writer(@test_support.TestCap::mint())
       .create_fact(
@@ -3528,7 +3576,8 @@ async fn run_c02_04_takeover_with_backfill_on_driver(
           ("action", @driver.SqlValue::Text("start")),
           ("next_note", @driver.SqlValue::Text("worker-started")),
           ("expected_version", @driver.SqlValue::Int(0L)),
-          ("expected_fence", @driver.SqlValue::Int(4L)),
+          // No attempt was started yet.
+          ("expected_fence", @driver.SqlValue::Int(0L)),
         ]),
       )
     let fj1_running = cf
@@ -4004,6 +4053,7 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
   let c2 = make_controller_with_builtins(driver, s2)
   let diff = engine.generate_migration_diff(c2)
   assert_eq(diff.summary.computation_takeovers.length(), 2)
+  c02_check_fence_changes_owner(diff)
   // ZERO EventRebuildHandler supplied or approved!
   let approved = approve_migration_diff(
     diff,
@@ -4277,14 +4327,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
       .create_fact("TkDest", Map([("label", @driver.SqlValue::Text("L1"))]))
-    let c2 = @runtime.Controller::new(
-      s2,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        s2,
-        callbacks=Some(cbs),
-      ),
-    )
+    let c2 = @computations.new_controller(s2, driver, callbacks=Some(cbs))
     let diff = engine.generate_migration_diff(c2)
     let bad_entity_preserve = approve_migration_diff(
       diff,
@@ -4429,7 +4472,8 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
   // 6C. TakeoverPreserveExisting with illegal StateMachine / RecordStateMachine state,
   //     invalid version_property (NULL & negative), invalid fence_property (NULL & negative)
   // =========================================================================
-  let bad_rsm_cases : Array[(String, Map[String, @driver.SqlValue], Bool)] = [
+  // The last is what the refusal names; `None` for a state outside the graph.
+  let bad_rsm_cases : Array[(String, Map[String, @driver.SqlValue], String?)] = [
     (
       "illegal_rsm_state",
       Map([
@@ -4439,7 +4483,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      true,
+      None,
     ),
     (
       "null_rsm_state",
@@ -4449,7 +4493,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      true,
+      None,
     ),
     (
       "null_version",
@@ -4459,7 +4503,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      false,
+      Some("version_property 'version'"),
     ),
     (
       "negative_version",
@@ -4470,7 +4514,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(1L)),
       ]),
-      false,
+      Some("version_property 'version'"),
     ),
     (
       "null_fence",
@@ -4480,7 +4524,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("version", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("x")),
       ]),
-      false,
+      Some("fence_property 'attempt_fence'"),
     ),
     (
       "negative_fence",
@@ -4491,11 +4535,11 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         ("note", @driver.SqlValue::Text("x")),
         ("attempt_fence", @driver.SqlValue::Int(-2L)),
       ]),
-      false,
+      Some("fence_property 'attempt_fence'"),
     ),
   ]
   for tc in bad_rsm_cases {
-    let (label, row_fields, expect_invalid_state) = tc
+    let (label, row_fields, refused_property) = tc
     reset_driver_tables(driver)
     let s1 = c02_build_rsm_and_sm_v1_schema()
     let s2 = c02_build_rsm_and_sm_v2_schema(include_ticket_sm=false)
@@ -4521,10 +4565,11 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
         options=MigrationOptions::new(approved_diff=Some(approved)),
       )
     } catch {
-      MigrationError::InvalidPersistedState(..) if expect_invalid_state =>
+      MigrationError::InvalidPersistedState(..) if refused_property is None =>
         matched_err = true
-      MigrationError::InvalidApprovedDiff(..) if !expect_invalid_state =>
-        matched_err = true
+      MigrationError::InvalidApprovedDiff(message~) if refused_property
+        is Some(named) &&
+        message.contains(named) => matched_err = true
       other =>
         fail("unexpected error for case '" + label + "': " + other.message())
     }

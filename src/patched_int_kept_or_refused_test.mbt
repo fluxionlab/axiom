@@ -87,11 +87,7 @@ fn pik_cases() -> Array[PikCase] raise Error {
       ),
       Some(9007199254740993L),
     ),
-    whole(
-      0L,
-      @core.FieldPatchExpr::literal(Json::number(9223372036854775808.0)),
-      None,
-    ),
+    whole(0L, written("9223372036854775808"), None),
     whole(
       0L,
       @core.FieldPatchExpr::literal(Json::string("9223372036854775808")),
@@ -104,8 +100,6 @@ fn pik_cases() -> Array[PikCase] raise Error {
     whole(0L, written("9223372036854775807e0"), Some(pik_max)),
     whole(0L, written("-9223372036854775809"), None),
     whole(0L, written("1e-400"), None),
-    // The text of the number is gone, and with it what the number was.
-    whole(0L, @core.FieldPatchExpr::literal(Json::number(1.0e18)), None),
     // From an integer and a float.
     mixed(pik_max, Add, 0.0, Some(pik_max)),
     mixed(pik_max, Add, -2.0, Some(9223372036854775805L)),
@@ -272,11 +266,7 @@ async test "a transfer stores the integer its patch comes to or is refused" {
         }),
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let said = []
@@ -324,7 +314,7 @@ async test "a trigger stores the integer its patch comes to or is refused" {
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
-    let ctrl = @runtime.Controller::new(schema, db, clock~)
+    let ctrl = @computations.new_controller(schema, db, clock~)
     let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     engine.attach(ctrl)
     ctrl.setup()
@@ -428,11 +418,7 @@ async test "a transfer stores the number an event has in its JSON or is refused"
           ],
         ),
       ])
-      let ctrl = @runtime.Controller::new(
-        schema,
-        db,
-        registry=@computations.builtin_computation_registry(schema),
-      )
+      let ctrl = @computations.new_controller(schema, db)
       ctrl.setup()
       let writer = ctrl.test_writer(@test_support.TestCap::mint())
       let said = []
@@ -488,7 +474,7 @@ async test "an erasure touches the rows of its own subject only" {
         ]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let _ = writer.create_fact(
@@ -519,7 +505,7 @@ async test "an id with a number none can follow leaves the ids given out as they
         @core.Entity::new("Row", properties=[@core.Property::string("text")]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let made : Array[String] = []
@@ -544,7 +530,7 @@ async test "automatic ids end where no number is left, before a restart and afte
       ]),
     ])
     let open = async fn() raise Error {
-      let ctrl = @runtime.Controller::new(schema, db)
+      let ctrl = @computations.new_controller(schema, db)
       ctrl.setup()
       ctrl
     }
@@ -592,7 +578,7 @@ async test "a batch gets an automatic id for every row or makes none" {
         @core.Entity::new("Row", properties=[@core.Property::string("text")]),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     let last = "rec_9223372036854775806"

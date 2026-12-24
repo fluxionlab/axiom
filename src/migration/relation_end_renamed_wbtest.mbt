@@ -40,7 +40,7 @@ async fn rer_links(
   db : &@driver.DatabaseDriver,
   schema : @core.Schema,
 ) -> String {
-  @runtime.Controller::new(schema, db)
+  @computations.new_controller(schema, db)
   .storage(@kernel.Cap::mint())
   .find_relations(db, schema.relations[0].name)
   .length()
@@ -111,7 +111,7 @@ async fn rer_run(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         let new_name = new.relations[0].name
         let install = async fn() raise Error {
           let db = empty()
-          let ctrl = @runtime.Controller::new(old, db)
+          let ctrl = @computations.new_controller(old, db)
           let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
           for one in [("Doc", "d1"), ("Person", "p1")] {
             let _ = writer(ctrl).create_fact(one.0, Map([("id", Text(one.1))]))
@@ -122,14 +122,14 @@ async fn rer_run(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         // As it is.
         let db = install()
         let migrated = rer_told(async fn() raise Error {
-          upk_migrate(@runtime.Controller::new(new, db))
+          upk_migrate(@computations.new_controller(new, db))
         })
         let after_migration = rer_links(db, new)
         close(db)
         // Without the engine.
         let db = install()
         let alone = rer_told(async fn() raise Error {
-          @runtime.Controller::new(new, db).setup()
+          @computations.new_controller(new, db).setup()
         })
         let after_setup = rer_links(db, new)
         close(db)
@@ -150,7 +150,7 @@ async fn rer_run(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
         if statement != "" {
           let _ = db.execute(statement, [])
         }
-        let ctrl = @runtime.Controller::new(new, db)
+        let ctrl = @computations.new_controller(new, db)
         if statement != "" {
           // The baseline is still the old one, and nothing is changed by what refuses.
           let refused = rer_told(async fn() raise Error { upk_migrate(ctrl) })
@@ -257,7 +257,7 @@ async fn rer_run_merged(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
       } else {
         @driver.SqliteDriver::open_memory()
       }
-      let old = @runtime.Controller::new(rer_merged("owner", true), db)
+      let old = @computations.new_controller(rer_merged("owner", true), db)
       let _ = MigrationEngine::new().setup(
         old,
         options=SetupMigrationOptions::install(),
@@ -268,7 +268,7 @@ async fn rer_run_merged(pg? : &@driver.DatabaseDriver) -> Unit raise Error {
       }
       let _ = writer.create_relation("Doc_owner_docs_Person", "d1", "p1")
       let schema = rer_merged("mine", named)
-      let next = @runtime.Controller::new(schema, db)
+      let next = @computations.new_controller(schema, db)
       let how = rer_told(async fn() raise Error {
         if by_engine {
           upk_migrate(next)

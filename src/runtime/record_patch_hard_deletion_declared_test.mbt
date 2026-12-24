@@ -124,7 +124,7 @@ async fn run_hard_deletion_patch(
     ),
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let armed = Ref(false)
   ctrl.register_custom_computation_factory("patcher", fn(id, _target, _spec) {
     HardDeletionPatchProbe::{

@@ -245,14 +245,7 @@ async fn itrs_folded_run(
     }
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
 
   // A row matching no `initial_state_rules` entry starts in `initial_state`.
@@ -428,14 +421,7 @@ async fn itrs_projected_run(
     }
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.register_action("CreateNote", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
     ictx.payload.each(fn(k, v) { data.set(k, v) })
@@ -612,11 +598,7 @@ async fn itrs_event_source_run(
   state_nullable : Bool,
 ) -> Unit {
   let schema = itrs_event_source_schema(state_nullable)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let plain = ctrl.dispatch_event_source(
@@ -742,11 +724,7 @@ async fn itrs_event_source_natural_key_run(
   drv : &@driver.DatabaseDriver,
 ) -> Unit {
   let schema = itrs_event_source_schema(false, natural_key=true)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   let open = async fn() -> @runtime.DispatchResult {
     ctrl.dispatch_event_source(

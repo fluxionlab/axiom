@@ -69,35 +69,29 @@ fn json_literal_to_sql_value(
         @storage.ColumnLogicalKind::Json => @driver.SqlValue::Text("false")
         _ => @driver.SqlValue::Bool(false)
       }
-    Number(n, ..) =>
+    Number(n, repr~) =>
       match logical_kind {
-        @storage.ColumnLogicalKind::Int => @driver.SqlValue::Int(n.to_int64())
+        // `Schema::compile` refuses a number that is no `Int64`.
+        @storage.ColumnLogicalKind::Int =>
+          @exact_int.value_from_json_number(n, repr)
         @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
         @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
-          let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
-            _ => return @driver.SqlValue::Float(n)
+          let written = @text.number_text(n, repr)
+          guard @exact_int.decimal_from_written(written) is Some(parsed) else {
+            return @driver.SqlValue::Float(n)
           }
           let rescaled = parsed.normalize().rescale(scale) catch { _ => parsed }
           @driver.SqlValue::Decimal(rescaled)
         }
         @storage.ColumnLogicalKind::Json =>
           @driver.SqlValue::Text(@text.json_text(j))
-        @storage.ColumnLogicalKind::Text => {
-          let iv = n.to_int64()
-          if iv.to_double() == n {
-            @driver.SqlValue::Text(iv.to_string())
-          } else {
-            @driver.SqlValue::Text(n.to_string())
-          }
-        }
-        _ => {
-          let iv = n.to_int64()
-          if iv.to_double() == n {
-            @driver.SqlValue::Int(iv)
-          } else {
-            @driver.SqlValue::Float(n)
-          }
-        }
+        @storage.ColumnLogicalKind::Text =>
+          @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
+        // Its codec is given the integer that is written.
+        @storage.ColumnLogicalKind::Custom(_)
+        | @storage.ColumnLogicalKind::Bool
+        | @storage.ColumnLogicalKind::Bytes =>
+          @exact_int.value_from_json_number(n, repr)
       }
     String(s) =>
       match logical_kind {
@@ -141,11 +135,11 @@ fn resolve_default_backfill_value(
   let logical_kind = find_column_logical_kind(
     table_map, record_name, property_name,
   )
-  match prop.default_value {
-    Some(@core.DefaultValueSpec::Literal(j)) =>
+  match (prop.backfill_generator, prop.default_value) {
+    (None, Some(@core.DefaultValueSpec::Literal(j))) =>
       json_literal_to_sql_value(j.to_json(), logical_kind)
-    Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
-    Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
+    (None, Some(@core.DefaultValueSpec::NowMs)) => @driver.SqlValue::Int(now_ms)
+    (Some(gen_name), _) =>
       match handlers.default_generators.get(gen_name) {
         // The batch goes on from `rec`; the generator gets a copy.
         Some(gen_fn) => {
@@ -171,13 +165,13 @@ fn resolve_default_backfill_value(
               property_name,
           )
       }
-    None =>
+    (None, None) =>
       raise MigrationError::InvalidApprovedDiff(
         message="Cannot backfill " +
           record_name +
           "." +
           property_name +
-          ": property has no declared default_value",
+          ": property declares neither a default_value nor a backfill generator",
       )
   }
 }
@@ -240,7 +234,7 @@ async fn apply_fact_backfill_row_in_tx(
 }
 
 ///|
-/// Backfills declared default values (`Literal`, `NowMs`, `NamedGenerator`) on all existing
+/// Backfills declared default values (`Literal`, `NowMs`) and backfill generators on all existing
 /// rows whose newly added fact property column is currently NULL, preserving any already
 /// populated column values and emitting real storage `RecordMutationEvent`s inside the active migration transaction.
 async fn backfill_new_fact_property_defaults_in_tx(

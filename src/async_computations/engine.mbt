@@ -165,6 +165,7 @@ pub fn AsyncComputationEngine::attach(
       },
     )
   }
+  controller.know_engine_errors(@kernel.Cap::mint(), async_error_cause)
   controller.register_async_hook(ControllerBoundHook::{
     engine: self,
     declared,
@@ -1099,6 +1100,9 @@ pub async fn AsyncComputationEngine::handle_async_return(
 ) -> AsyncReturnOutcome raise AsyncError {
   let declared = controller_tables(controller)
   let entry = self.admitted_entry(computation_id, declared)
+  controller.require_ready(@kernel.Cap::mint(), "handle_async_return", Compute) catch {
+    err => raise AsyncError::Runtime(err)
+  }
   let owner = @runtime.ComputationOwner::{
     id: declared.computation_id(entry),
     target: entry.def.target,

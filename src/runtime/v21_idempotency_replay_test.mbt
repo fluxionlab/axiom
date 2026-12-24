@@ -239,6 +239,7 @@ async fn run_dispatch_idempotency_replay_suite(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=50_000L),
   )
   ctrl.register_hook(hook)
@@ -305,6 +306,10 @@ async fn run_dispatch_idempotency_replay_suite(
       "IdemLedgerEntry",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
     )
+  })
+
+  ctrl.register_side_effect_handler("se_idem_webhook_handler", fn(_sctx, _ev) {
+    None
   })
 
   ctrl.setup()
@@ -619,6 +624,7 @@ async fn run_event_source_and_bt_idempotency_replay_suite(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=60_000L),
   )
   ctrl.register_hook(hook)
@@ -959,6 +965,7 @@ async test "runtime: idempotency result codec wire keys remain intact even when 
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=70_000L),
   )
   ctrl.register_action("create_tricky", async fn(wctx, ctx) {

@@ -125,6 +125,9 @@ test "a mark of whose a column is, on a view alone, is refused and told where to
       "'mail' is \{mail_told} on the view 'Both', while on 'Any' it is \{any}, on its input 'One' it is \{one}, on its input 'Two' it is \{two}. ",
     )
   }
+  let differs = Some(
+    "property 'mail' is declared otherwise than on the base 'One'",
+  )
   // How the refusal begins
   let cases : Array[(Map[String, @core.FieldSensitivity], String?)] = [
     (Map([("Seen", mail)]), on_one("Seen", mail_told, "not marked")),
@@ -165,9 +168,10 @@ test "a mark of whose a column is, on a view alone, is refused and told where to
     (Map([("One", mail)]), None),
     (Map([("One", mail), ("Seen", mail), ("Deep", mail)]), None),
     (Map([("Any", mail), ("Both", mail)]), None),
-    (Map([("One", mail), ("Seen", Public)]), None),
     (Map([("One", mail), ("Two", mail), ("Both", Public)]), None),
-    (Map([("Seen", Secret)]), None),
+    // Other differences are told as such
+    (Map([("One", mail), ("Seen", Public)]), differs),
+    (Map([("Seen", Secret)]), differs),
   ]
   for relations in [false, true] {
     for one in cases {
@@ -176,8 +180,13 @@ test "a mark of whose a column is, on a view alone, is refused and told where to
         let _ = pov_schema(marks, relations~)
         None
       } catch {
-        ConflictingDeclaration(kind="FieldSensitivity", detail~, ..) =>
-          Some(detail)
+        ConflictingDeclaration(
+          kind="FieldSensitivity"
+          | "Entity"
+          | "Relation",
+          detail~,
+          ..
+        ) => Some(detail)
         _ => Some("another error")
       }
       let as_wanted = match (told, wanted) {

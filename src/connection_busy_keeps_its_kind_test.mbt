@@ -72,7 +72,7 @@ async fn cbk_given_up(
   again : async (@runtime.Controller, &@driver.DatabaseDriver) -> Unit,
 ) -> Unit {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(cbk_schema(), db)
+  let ctrl = @computations.new_controller(cbk_schema(), db)
   @axiom.OutboxEngine::new(ctrl.schema).attach(ctrl)
   @axiom.ExternalProcessEngine::new(ctrl.schema).attach(ctrl)
   @axiom.ScheduledTriggerEngine::new(ctrl.schema).attach(ctrl)

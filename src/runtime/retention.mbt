@@ -467,6 +467,7 @@ pub async fn Controller::maintain_entity_retention(
     }
   }
 
+  self.require_ready(@kernel.Cap::mint(), "maintain_entity_retention", Compute)
   let progress : RetentionProgress = { entities: [], removed: 0, failures: [], }
   self.remove_expired_rows(
     filter_set, effective_now, effective_batch_size, progress,

@@ -485,11 +485,15 @@ async fn verify_q04_c2_s1_state_machine_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   controller.setup()
 
   // Verify initial global state = 0
@@ -843,7 +847,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -1010,11 +1014,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
       ),
     ],
   )
-  let amb_ctrl = @runtime.Controller::new(
-    amb_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(amb_schema),
-  )
+  let amb_ctrl = @computations.new_controller(amb_schema, driver)
   amb_ctrl.setup()
 
   let d1 = amb_ctrl
@@ -1154,11 +1154,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
     ),
   )
   let fe_schema = @core.Schema::new(entities=[raw_case, active_case])
-  let fe_ctrl = @runtime.Controller::new(
-    fe_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(fe_schema),
-  )
+  let fe_ctrl = @computations.new_controller(fe_schema, driver)
   fe_ctrl.setup()
   // Create closed case -> wf initializes to "closed"
   let c1 = fe_ctrl
@@ -1269,11 +1265,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
       ),
     ),
   ])
-  let merged_ctrl = @runtime.Controller::new(
-    merged_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(merged_schema),
-  )
+  let merged_ctrl = @computations.new_controller(merged_schema, driver)
   merged_ctrl.setup()
   let wr = merged_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1854,13 +1846,10 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
     }
   })
 
-  let controller = @runtime.Controller::new(
+  let controller = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   controller.setup()
 
@@ -1986,16 +1975,13 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
     ),
   )
   let miss_schema = @core.Schema::new(entities=[miss_ent])
-  let miss_ctrl = @runtime.Controller::new(
-    miss_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(miss_schema),
-  )
+  let miss_ctrl = @computations.new_controller(miss_schema, driver)
   let mut saw_missing_mut = false
   miss_ctrl.setup() catch {
-    @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
-        "compute_mutation",
-      ) => saw_missing_mut = true
+    @runtime.RuntimeError::HandlersMissing(
+      missing=[{ kind: ComputationCallback, name: "unregistered_mut_fn", .. }],
+      ..
+    ) => saw_missing_mut = true
     _ => ()
   }
   assert_true(saw_missing_mut)
@@ -2052,11 +2038,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
       ),
     ),
   ])
-  let amb_ent_ctrl = @runtime.Controller::new(
-    amb_ent_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(amb_ent_schema),
-  )
+  let amb_ent_ctrl = @computations.new_controller(amb_ent_schema, driver)
   amb_ent_ctrl.setup()
   let mut saw_ent_amb = false
   try {
@@ -2262,11 +2244,13 @@ async fn verify_state_machine_reference_sweep(
     @driver.SqlValue::Text("done")
   })
 
-  let reg = @computations.builtin_computation_registry(
+  let reg = @computations.builtin_computation_registry(callbacks=Some(cbs))
+  let ctrl = @runtime.Controller::new(
     schema,
-    callbacks=Some(cbs),
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg,
   )
-  let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
   ctrl.setup()
 
   // Create 3 independent hosts and drive 45 deterministic pseudo-random events
@@ -2326,7 +2310,7 @@ async fn verify_state_machine_reference_sweep(
             )
           let sched = @runtime.Scheduler::new_with_schema(
             @kernel.Cap::mint(),
-            reg.resolve_schema_handles(schema, strict=true),
+            reg.resolve_schema_handles(schema),
             schema,
           )
           sched.propagate(
@@ -2853,9 +2837,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     )
   })
 
-  let ctrl = @runtime.Controller::new(schema, driver)
-  let _ = @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   ctrl.setup()

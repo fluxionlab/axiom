@@ -17,7 +17,7 @@ fn oon_controller(
   } else {
     @core.Property::int("n", nullable=true)
   }
-  @runtime.Controller::new(
+  @computations.new_controller(
     @core.Schema::compile([
       @core.SchemaModule::new(
         "oon",

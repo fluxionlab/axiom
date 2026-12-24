@@ -114,7 +114,7 @@ fn tco_controller(
   later~ : Bool = false,
   fewer~ : Bool = false,
 ) -> @runtime.Controller raise Error {
-  @runtime.Controller::new(tco_schema(later~, fewer~), driver)
+  between_controller(tco_schema(later~, fewer~), driver)
 }
 
 ///|

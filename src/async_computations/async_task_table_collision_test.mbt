@@ -9,11 +9,26 @@
 ///|
 /// Fact entity `Tk` has a `status` column like a task table; `Shadow` carries
 /// the declared asynchronous computation `shadow_async` (whose declared task
-/// table name is `declared_task_table`); `Owner`, `Item` and the many-to-many
-/// relation `OwnerItem` provide a join table.
+/// table name is `declared_task_table`), or none when that is `None`; `Owner`,
+/// `Item` and the many-to-many relation `OwnerItem` provide a join table.
 fn collision_schema(
-  declared_task_table : String,
+  declared_task_table : String?,
 ) -> @core.Schema raise @core.SchemaError {
+  let computation_bindings = declared_task_table
+    .iter()
+    .map(task_record_name => {
+      @core.ComputationBinding::new(
+        id=Some("shadow_async"),
+        target=@core.BindingTarget::Entity("Shadow"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name="shadow_async",
+            async_config=Some(@core.AsyncConfig::new(task_record_name~)),
+          ),
+        ),
+      )
+    })
+    .collect()
   @core.Schema::compile([
     @core.SchemaModule::new(
       "async_task_table_collision",
@@ -36,20 +51,7 @@ fn collision_schema(
           cardinality=@core.Cardinality::ManyToMany,
         ),
       ],
-      computation_bindings=[
-        @core.ComputationBinding::new(
-          id=Some("shadow_async"),
-          target=@core.BindingTarget::Entity("Shadow"),
-          spec=@core.ComputationSpec::Custom(
-            @core.CustomComputationSpec::new(
-              name="shadow_async",
-              async_config=Some(
-                @core.AsyncConfig::new(task_record_name=declared_task_table),
-              ),
-            ),
-          ),
-        ),
-      ],
+      computation_bindings~,
     ),
   ])
 }
@@ -96,10 +98,10 @@ async fn collision_step(f : async () -> Unit raise Error) -> String {
 }
 
 ///|
-/// On `driver`: a controller without the engine sets up the schema and seeds
+/// On `driver`: a controller of the schema without the computation sets up and seeds
 /// three `Tk` rows (`pending`, `done`, `success`). A second controller over the
-/// same database then gets an engine whose definition names `task_table` as its
-/// task table; the engine is attached and the controller set up, then the
+/// same database declares the computation and gets an engine whose definition
+/// names `task_table` as its task table; the engine is attached and the controller set up, then the
 /// engine is asked to invalidate unapplied tasks, to clean up terminal tasks and
 /// to apply task 1's result for that controller. Returns the outcome of each of
 /// the four steps and the `Tk` rows (label, status) afterwards.
@@ -107,8 +109,11 @@ async fn run_task_table_collision(
   driver : &@driver.DatabaseDriver,
   task_table : String,
 ) -> (String, String, String, String, Array[(String, String)]) raise Error {
-  let schema = collision_schema(task_table)
-  let seeding = @runtime.Controller::new(schema, driver)
+  let seeding = @runtime.Controller::new(
+    collision_schema(None),
+    driver,
+    @kernel.Cap::mint(),
+  )
   seeding.setup()
   let writer = seeding.test_writer(@test_support.TestCap::mint())
   for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
@@ -120,7 +125,11 @@ async fn run_task_table_collision(
       ]),
     )
   }
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(
+    collision_schema(Some(task_table)),
+    driver,
+    @kernel.Cap::mint(),
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(task_table))
   let attach_and_setup = collision_step(async fn() raise Error {
@@ -215,9 +224,9 @@ async test "async task table collision control: the default task table name is a
 /// Attaches an engine whose definition names `task_table` to a fresh controller
 /// on an in-memory SQLite database and sets it up; returns the outcome.
 async fn attach_with_task_table(task_table : String) -> String raise Error {
-  let schema = collision_schema(task_table)
+  let schema = collision_schema(Some(task_table))
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(task_table))
   let outcome = collision_step(async fn() raise Error {
@@ -231,7 +240,7 @@ async fn attach_with_task_table(task_table : String) -> String raise Error {
 ///|
 async test "async task table collision: names of a relation's join table, of framework tables, of the id sequence, of a migration's transient table and a case variant of an entity's table are refused" {
   let join_table = match
-    @storage.EntityToTableMap::from_schema(collision_schema(""))
+    @storage.EntityToTableMap::from_schema(collision_schema(Some("")))
     .get_relation("OwnerItem")
     .map(fn(r) { r.layout }) {
     Some(@storage.RelationLayout::JoinTable(table_name~, ..)) => table_name
@@ -259,9 +268,9 @@ async test "async task table collision: names of a relation's join table, of fra
 /// definition on the same target whose task table is `Tk`. Returns whether
 /// setup was refused for that name, and the tables present afterwards.
 async fn register_after_attach_outcome() -> (Bool, Array[String]) raise Error {
-  let schema = collision_schema("")
+  let schema = collision_schema(Some(""))
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(""))
   engine.attach(ctrl)

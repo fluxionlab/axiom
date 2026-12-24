@@ -322,7 +322,6 @@ async fn ras_values(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   let rows = (deps : @computations.ResolvedDataDeps) => {
     let mut n = 0L
@@ -343,8 +342,9 @@ async fn ras_values(
     )
     callbacks.register_dictionary_compute(c.name, (_ctx, deps) => rows(deps))
   }
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   ctrl.setup()
@@ -580,7 +580,6 @@ async fn ras_heard(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let runs = Ref(0)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
@@ -592,8 +591,9 @@ async fn ras_heard(
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   match maker {
@@ -767,8 +767,6 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let managed = @axiom.new_managed_controller(schema, driver)
-  let ctrl = managed.controller
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "own",
@@ -776,10 +774,12 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
       compute_full=Some((_ctx, _host, _deps) => Value(Int(7L))),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let managed = @axiom.new_managed_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
+  let ctrl = managed.controller
   ctrl.register_action("queue", async fn(writer, _ctx) {
     let _ = writer.create_fact("Job", Map([("id", Text("j"))]))
     let _ = writer.update_fact(
@@ -852,7 +852,6 @@ async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "heard",
@@ -860,8 +859,9 @@ async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
       compute_full=Some((_ctx, _host, _deps) => Value(Int(0L))),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   let told : Array[String] = []
@@ -1033,8 +1033,7 @@ async fn ras_async_column(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   let tasks = @axiom.AsyncComputationEngine::new()
   tasks.register(
     @axiom.AsyncComputationDef::new(
@@ -1082,7 +1081,7 @@ async fn ras_asks_for_ever(db : &@driver.DatabaseDriver) -> Unit {
     ]),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let mut runs = 0
   ctrl.register_action("ask", (_writer, _ctx) => {
     runs += 1
@@ -1172,8 +1171,7 @@ async fn ras_keyed(
     ),
   ])
   let driver = RasDriver::over(db)
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   let asked = Ref(0)
   let taken = Ref(0)
   ctrl.register_condition("may", async fn(ctx) {
@@ -1270,4 +1268,137 @@ async test "a dispatch with a key that is run again takes effect once and leaves
       run(pg)
     })
   })
+}
+
+///|
+/// A condition or a policy that finds it needs Serializable has the whole transaction run again at
+/// it, as a computation has: that is told to no caller. Nor is it a failed attempt of a trigger.
+async fn ras_admitted_at_serializable(
+  db : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let admitted = (name, by) => {
+    @core.Interaction::new(
+      name~,
+      visibility=Public,
+      action=@core.Action::new(name),
+      conditions=Some(
+        @core.Conditions::single(
+          @core.Condition::new(
+            by,
+            handler_name=Some(by),
+            violation_code=Some("NO"),
+          ),
+        ),
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_admitted",
+      entities=[
+        @core.Entity::new("Row", properties=[@core.Property::int("n")]),
+        @core.Entity::new("Job", properties=[
+          @core.Property::int("due_at", nullable=true),
+        ]),
+      ],
+      interactions=[admitted("put", "condition"), admitted("put_by", "policy")],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity="Job",
+          due_at_property="due_at",
+          target_interaction=Some("put"),
+        ),
+      ],
+    ),
+  ])
+  let driver = RasDriver::over(db)
+  let managed = @axiom.new_managed_controller(
+    schema,
+    driver,
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+  )
+  let ctrl = managed.controller
+  let asked = Ref(0)
+  let acted = Ref(0)
+  let mut of_an_engine = false
+  let need = (ctx : @runtime.ConditionCheckContext) => {
+    asked.val += 1
+    if ctx.current_isolation() is ReadCommitted {
+      let err = @runtime.RuntimeError::RequireSerializableRetry(reason="so")
+      if of_an_engine {
+        raise @axiom.AsyncError::Runtime(err)
+      }
+      raise err
+    }
+  }
+  ctrl.register_condition("condition", ctx => {
+    need(ctx)
+    true
+  })
+  ctrl.register_policy_condition("policy", ctx => {
+    need(ctx)
+    Allow
+  })
+  for name in ["put", "put_by"] {
+    ctrl.register_action(name, async fn(writer, _ctx) {
+      acted.val += 1
+      let _ = writer.create_fact("Row", Map([("n", Int(1L))]))
+    })
+  }
+  managed.setup()
+  let once = @runtime.DispatchOptions::new(max_retries=0)
+  for engine in [false, true] {
+    of_an_engine = engine
+    let see = async fn(run : async () -> String) {
+      asked.val = 0
+      acted.val = 0
+      let rows = ctrl.count("Row")
+      let mut told = ""
+      let ended = driver.see(async fn() {
+        told = run() catch { err => @debug.to_string(err) }
+      })
+      "\{ended}: \{told}; asked \{asked.val}, acted \{acted.val}, rows \{ctrl.count("Row") - rows}"
+    }
+    let dispatch = async fn(name : String) {
+      let res = ctrl.dispatch(
+        name,
+        @runtime.InteractionContext::new(),
+        options=once,
+      )
+      "attempts \{res.attempts}"
+    }
+    let again = "- S: attempts 2; asked 2, acted 1, rows 1"
+    assert_eq((engine, see(() => dispatch("put"))), (engine, again))
+    assert_eq((engine, see(() => dispatch("put_by"))), (engine, again))
+    let in_business = see(async fn() {
+      try {
+        let _ = ctrl.run_in_business_transaction(
+          @runtime.BusinessTransactionOptions::new(isolation=ReadCommitted),
+          async fn(bt) {
+            let _ = bt.dispatch("put", @runtime.InteractionContext::new())
+          },
+        )
+        "ran"
+      } catch {
+        InsufficientIsolation(required=Serializable, ..) => "refused"
+        err => raise err
+      }
+    })
+    assert_eq(
+      (engine, in_business),
+      (engine, "-: refused; asked 1, acted 0, rows 0"),
+    )
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = writer.create_fact("Job", Map([("due_at", Int(500L))]))
+    asked.val = 0
+    acted.val = 0
+    assert_true(managed.drain_due_triggers() is [Fired(..)])
+    assert_eq((engine, asked.val, acted.val), (engine, 2, 1))
+  }
+}
+
+///|
+async test "a condition that needs Serializable has the dispatch run again at it" {
+  css_on_both("ras_admitted", ras_admitted_at_serializable)
 }

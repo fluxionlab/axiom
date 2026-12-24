@@ -199,7 +199,7 @@ async fn wlt_run(
   let db : &@driver.DatabaseDriver = held
   let schema = wlt_schema()
   let clock = @runtime.ManualClock::new(initial_ms=0L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let timers = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   let processes = @async_computations.ExternalProcessEngine::new(schema, clock~)

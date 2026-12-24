@@ -275,7 +275,7 @@ test "v2 Lookup: factory registration (binding-aware & legacy), Properties & Pro
   }
 
   // 3. builtin_computation_registry resolves both multi-column and single-column Lookup bindings
-  let reg = @computations.builtin_computation_registry(schema)
+  let reg = @computations.builtin_computation_registry()
   let resolved = reg.resolve_schema_handles(schema)
   assert_eq(resolved.length(), 2)
 }
@@ -289,11 +289,7 @@ async fn run_v2_lookup_spy_suite(
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_lookup_spy_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    tracer=Some(tracer),
-  )
+  let ctrl = @computations.new_controller(schema, drv, tracer=Some(tracer))
   ctrl.setup()
 
   let ver_trace = tracer.get_or_create("drive_node_version_lookup")
@@ -859,8 +855,7 @@ async fn run_v2_lookup_spy_suite(
 
   // 14. Host with ALL non-null column defaults still initializes from target on Create!
   let def_schema = build_v2_lookup_non_null_col_defaults_schema()
-  let def_ctrl = @runtime.Controller::new(def_schema, drv)
-  @computations.register_builtin_computations_on_controller(def_ctrl)
+  let def_ctrl = @computations.new_controller(def_schema, drv)
   def_ctrl.setup()
   let prof = def_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1227,8 +1222,7 @@ async fn run_v2_lookup_topology_matrix(
   let spy = CompSqlSpyDriver::new(raw_driver)
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_lookup_topology_matrix_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   // --- 1 & 2: Non-PK target_key migration + duplicate key fallback + composite KeyEquiJoin ---
@@ -1903,8 +1897,7 @@ async fn run_v2_lookup_cascade_suite(
   drv : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let schema = build_v2_lookup_cascade_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let f1 = ctrl
@@ -2582,8 +2575,7 @@ async fn run_v2_lookup_oracle_seed(
   steps : Int32,
 ) -> Unit raise Error {
   let schema = build_v2_lookup_oracle_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let rng = CompFuzzRng::new(seed * 2654435 + 17)
@@ -2860,8 +2852,7 @@ async fn run_v2_lookup_oracle_seed(
       dummy_events,
     )
   }
-  let fresh_ctrl = @runtime.Controller::new(schema, fresh_drv)
-  @computations.register_builtin_computations_on_controller(fresh_ctrl)
+  let fresh_ctrl = @computations.new_controller(schema, fresh_drv)
   fresh_ctrl.setup()
   let (final_node_exp, final_folder_exp) = eval_v2_lookup_oracle(
     folders, versions, nodes,
@@ -2981,8 +2972,7 @@ async test "v2 Lookup: bad-truth injection self-check (stale field bleed, histor
   let spy = CompSqlSpyDriver::new(raw)
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_lookup_spy_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   let v_hist = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -3129,8 +3119,7 @@ async test "v2 Lookup: Controller::dispatch consolidated single RecordPatch even
   assert_true(has_ptr_idx)
 
   let run_case = async fn(drv : &@driver.DatabaseDriver) -> Unit raise Error {
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    let ctrl = @computations.new_controller(schema, drv)
     ctrl.setup()
     ctrl.register_action("switch_node_version", async fn(wctx, ictx) {
       let nid = match ictx.payload.get("node_id") {

@@ -136,6 +136,36 @@ fn mcm_schema(
 }
 
 ///|
+/// Makes the database refuse a row of `One` and `Two` whose `who` is `bad`, and say its `token`.
+async fn mcm_refuse_bad(driver : &@driver.DatabaseDriver) -> Unit {
+  let on_pg = driver.dialect() is Postgres
+  let tables = driver.query(
+    if on_pg {
+      "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'token'"
+    } else {
+      "SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table' AND c.name = 'token'"
+    },
+    [],
+  )
+  guard tables is [row] && row.get_at(0) is Some(Text(table)) else {
+    fail("not one table with a token")
+  }
+  let statements = if on_pg {
+    [
+      "CREATE FUNCTION refuse_bad() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused %', NEW.token; END $$",
+      "CREATE TRIGGER refuse_bad BEFORE INSERT ON \"\{table}\" FOR EACH ROW WHEN (NEW.who = 'bad') EXECUTE FUNCTION refuse_bad()",
+    ]
+  } else {
+    [
+      "CREATE TRIGGER refuse_bad BEFORE INSERT ON \"\{table}\" WHEN NEW.who = 'bad' BEGIN SELECT RAISE(ABORT, 'refused ' || NEW.token); END",
+    ]
+  }
+  for sql in statements {
+    let _ = driver.execute(sql, [])
+  }
+}
+
+///|
 /// What is wrong with how the rows of `One` and `Two` are treated.
 async fn mcm_faults(
   driver : &@driver.DatabaseDriver,
@@ -167,6 +197,26 @@ async fn mcm_faults(
       let _ = writer.create_relation(name, "a", "b", properties=row)
     } else {
       let _ = writer.create_fact(name, row)
+    }
+  }
+  mcm_refuse_bad(driver)
+  for name in ["One", "Two"] {
+    // The error of the database tells what was to be written
+    let row = Map([("who", text("bad")), ("token", text("hushhush"))])
+    let told = try {
+      if relations {
+        let _ = writer.create_relation(name, "b", "a", properties=row)
+      } else {
+        let _ = writer.create_fact(name, row)
+      }
+      "no error"
+    } catch {
+      err => @debug.to_string(err)
+    }
+    if told.contains("hushhush") {
+      faults.push("the error of a write of \{name} tells the secret")
+    } else if !told.contains("refused [REDACTED]") {
+      fail("\{name}: \{told}")
     }
   }
   for name in ["One", "OneSeen", "Two", "Any"] {

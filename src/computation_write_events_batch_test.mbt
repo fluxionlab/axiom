@@ -185,7 +185,7 @@ async fn cwe_batch_run(
 ) -> String raise Error {
   let schema = cwe_entity_schema(false)
   let reported : Array[String] = []
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   registry.register_custom_factory("out_writer", fn(id, target, _spec) {
     let handle : &@runtime.ComputationHandle = CweBatchHandle::{
       handle_id: id,
@@ -196,7 +196,12 @@ async fn cwe_batch_run(
     }
     handle
   })
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)
   let spy = CweSpy::new(reported)
