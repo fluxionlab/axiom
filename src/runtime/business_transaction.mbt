@@ -876,7 +876,7 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   } catch {
     err =>
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(self.name, err),
+        lift_runtime_error(self.name, self.controller.raised_by_handler(err)),
         collect_all_schema_secret_keys(self.controller.schema),
         self.known_secret_values,
       )
@@ -1250,7 +1250,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         None => ()
       }
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(options.name, err),
+        lift_runtime_error(options.name, self.raised_by_handler(err)),
         collect_all_schema_secret_keys(self.schema),
         err_secrets,
       )

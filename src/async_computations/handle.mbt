@@ -1,8 +1,20 @@
 ///|
+/// The error of the driver, of the storage or of the kernel that `err` wraps.
+fn async_error_cause(err : Error) -> Error? {
+  match err {
+    AsyncError::Driver(err) => Some(err)
+    AsyncError::Storage(err) => Some(err)
+    AsyncError::Runtime(err) => Some(err)
+    _ => None
+  }
+}
+
+///|
 fn lift_async_callback_error(
   comp_id : String,
   err : Error,
 ) -> @runtime.RuntimeError {
+  let err = async_error_cause(err).unwrap_or(err)
   @runtime.handler_error(@kernel.Cap::mint(), err, message => {
     ComputationFailed(computation=comp_id, message~)
   })

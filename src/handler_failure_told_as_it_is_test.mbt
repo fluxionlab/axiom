@@ -536,6 +536,26 @@ fn hft_bare_faults() -> Array[HftFault] {
       whole: Storage(InvalidQuery("q")),
       name: "fluxionlab/axiom/storage.ExternalBlobReadError.Store",
     },
+    // From what an engine was asked in the function.
+    {
+      raises: () => raise @axiom.AsyncError::Driver(ConnectionFailed("gone")),
+      whole: Driver(ConnectionFailed("gone")),
+      name: "fluxionlab/axiom/async_computations.AsyncError.Driver",
+    },
+    {
+      raises: () => raise @axiom.AsyncError::Storage(InvalidQuery("q")),
+      whole: Storage(InvalidQuery("q")),
+      name: "fluxionlab/axiom/async_computations.AsyncError.Storage",
+    },
+    {
+      raises: () => {
+        raise @axiom.AsyncError::Runtime(
+          InvalidPayload(interaction="i", detail="d"),
+        )
+      },
+      whole: InvalidPayload(interaction="i", detail="d"),
+      name: "fluxionlab/axiom/async_computations.AsyncError.Runtime",
+    },
   ]
 }
 
@@ -610,32 +630,90 @@ priv suberror HftOwn {
 /// refuses says so. The error names the condition that nothing was found out about.
 async test "handler failure: an error of the application in a condition or a policy is no refusal" {
   css_on_both("hft_own", async fn(db) {
-    let own = (HftOwn::Gone : Error).to_string()
+    let errors : Array[Error] = [
+      HftOwn::Gone,
+      @core.DecimalError::DivisionByZero,
+      @axiom.AsyncError::UnknownComputation("c"),
+      @storage.ExternalBlobReadError::ContentMismatch(
+        descriptor=hft_blob(),
+        actual_sha256="",
+        actual_byte_length=0,
+      ),
+    ]
+    for err in errors {
+      let own = err.to_string()
+      let told = hft_everywhere(
+        db,
+        { raises: () => raise err, whole: Unsupported(""), name: own, },
+        at => at is ("condition" | "policy"),
+      )
+      let failed = (interaction, condition) => {
+        @debug.to_string(
+          @runtime.RuntimeError::ActionFailed(
+            interaction~,
+            message="condition '\{condition}': \{own}",
+          ),
+        )
+      }
+      assert_eq(told, [
+        (
+          "condition, a dispatch",
+          "raised \{failed("Put", "condition")}; notes 0",
+        ),
+        ("condition, a read", "raised \{failed("Look", "condition")}; notes 0"),
+        (
+          "condition, a business transaction",
+          "raised \{failed("Put", "condition")}; notes 0",
+        ),
+        (
+          "condition, a trigger",
+          "1 failed: Runtime(\{failed("Fire", "condition")}); notes 0",
+        ),
+        ("policy, a dispatch", "raised \{failed("PutBy", "policy")}; notes 0"),
+      ])
+    }
+  })
+}
+
+///|
+fn hft_blob() -> @storage.ExternalBlobDescriptor {
+  { uri: "u", sha256: "", byte_length: 1, }
+}
+
+///|
+/// That there is no such content says no, as a record guard does of a row that is not there.
+async test "handler failure: content that a condition or a policy does not find is a refusal" {
+  css_on_both("hft_not_found", async fn(db) {
+    let err : Error = @storage.ExternalBlobReadError::NotFound(uri="u")
     let told = hft_everywhere(
       db,
-      { raises: () => raise HftOwn::Gone, whole: Unsupported(""), name: own, },
+      { raises: () => raise err, whole: Unsupported(""), name: "", },
       at => at is ("condition" | "policy"),
     )
-    let failed = (interaction, condition) => {
+    let denied = (interaction, condition) => {
       @debug.to_string(
-        @runtime.RuntimeError::ActionFailed(
+        @runtime.RuntimeError::AdmissionDenied(
           interaction~,
-          message="condition '\{condition}': \{own}",
+          condition~,
+          reason=err.to_string(),
+          code=Some("NO"),
+          status_hint=None,
+          params=None,
         ),
       )
     }
     assert_eq(told, [
-      ("condition, a dispatch", "raised \{failed("Put", "condition")}; notes 0"),
-      ("condition, a read", "raised \{failed("Look", "condition")}; notes 0"),
+      ("condition, a dispatch", "raised \{denied("Put", "condition")}; notes 0"),
+      ("condition, a read", "raised \{denied("Look", "condition")}; notes 0"),
       (
         "condition, a business transaction",
-        "raised \{failed("Put", "condition")}; notes 0",
+        "raised \{denied("Put", "condition")}; notes 0",
       ),
       (
         "condition, a trigger",
-        "1 failed: Runtime(\{failed("Fire", "condition")}); notes 0",
+        "1 failed: Runtime(\{denied("Fire", "condition")}); notes 0",
       ),
-      ("policy, a dispatch", "raised \{failed("PutBy", "policy")}; notes 0"),
+      ("policy, a dispatch", "raised \{denied("PutBy", "policy")}; notes 0"),
     ])
   })
 }
@@ -672,20 +750,26 @@ async test "handler failure: one of a condition or a policy does not tell a secr
 /// it is no attempt.
 async test "handler failure: a busy connection is no attempt of a trigger" {
   css_on_both("hft_busy", async fn(db) {
-    let told = hft_everywhere(
-      db,
-      {
-        raises: () => raise @driver.DriverError::ConnectionBusy("busy"),
-        whole: Driver(ConnectionBusy("busy")),
-        name: "",
-      },
-      at => at is ("condition" | "action"),
-    )
-    let busy = "0 failed: Runtime(Driver(ConnectionBusy(\"busy\"))); notes 0"
-    assert_eq(told.filter(one => one.0.has_suffix("a trigger")), [
-      ("condition, a trigger", busy),
-      ("action, a trigger", busy),
-    ])
+    let errors : Array[Error] = [
+      @driver.DriverError::ConnectionBusy("busy"),
+      @axiom.AsyncError::Driver(ConnectionBusy("busy")),
+    ]
+    for err in errors {
+      let told = hft_everywhere(
+        db,
+        {
+          raises: () => raise err,
+          whole: Driver(ConnectionBusy("busy")),
+          name: "",
+        },
+        at => at is ("condition" | "action"),
+      )
+      let busy = "0 failed: Runtime(Driver(ConnectionBusy(\"busy\"))); notes 0"
+      assert_eq(told.filter(one => one.0.has_suffix("a trigger")), [
+        ("condition, a trigger", busy),
+        ("action, a trigger", busy),
+      ])
+    }
   })
 }
 

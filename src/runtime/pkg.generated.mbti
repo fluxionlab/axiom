@@ -452,6 +452,7 @@ pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? rai
 pub fn Controller::handler_closure_violations(Self, ignore? : Array[String]) -> Array[HandlerClosureViolation]
 pub async fn Controller::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
+pub fn Controller::know_engine_errors(Self, @kernel.Cap, (Error) -> Error?) -> Unit
 pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, user_id? : String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
