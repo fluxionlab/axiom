@@ -38,6 +38,9 @@ fn srp_schema() -> @core.Schema raise {
     ),
     @core.PayloadItem::new("owner", EntityRef("Owner"), required=false),
     @core.PayloadItem::new("hold", RelationRef("Holds"), required=false),
+    // One has the name of a secret column, the other that of a secret item of another operation.
+    @core.PayloadItem::new("pin", Scalar(String), required=false),
+    @core.PayloadItem::new("token", Scalar(String), required=false),
   ]
   let interaction = (name : String, persistence : @core.EventPersistence) => {
     @core.Interaction::internal(
@@ -56,6 +59,8 @@ fn srp_schema() -> @core.Schema raise {
           @core.Property::int("number", nullable=true, sensitivity=secret),
           @core.Property::json("conf", nullable=true, sensitivity=secret),
           @core.Property::string("title", nullable=true),
+          // Secret in the relation, and not here.
+          @core.Property::string("code", nullable=true),
         ]),
         @core.Entity::new("Owner", properties=[
           @core.Property::string("name", nullable=true),
@@ -71,6 +76,8 @@ fn srp_schema() -> @core.Schema raise {
           cardinality=OneToMany,
           properties=[
             @core.Property::string("phrase", nullable=true, sensitivity=secret),
+            @core.Property::string("code", nullable=true, sensitivity=secret),
+            @core.Property::string("why", nullable=true),
           ],
         ),
       ],
@@ -80,6 +87,19 @@ fn srp_schema() -> @core.Schema raise {
           TransactionalAudit(capture_result_ids=false, retention_ttl_ms=None),
         ),
         interaction("Tell", TelemetryStream),
+        @core.Interaction::internal(
+          name="Login",
+          action=@core.Action::new("Login", kind=Custom("Login")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "token",
+                Scalar(String),
+                sensitivity=secret,
+              ),
+            ]),
+          ),
+        ),
       ],
       event_sources=[
         @core.EventSource::new("Send", @core.interaction_event_entity_name),
@@ -130,6 +150,29 @@ fn srp_payloads() -> Array[(String, String, String)] {
       "along a relation and back",
       "card",
       text({ "id": "d", "title": "OPEN", "owner": owner }),
+    ),
+    (
+      "the relation by itself",
+      "owner",
+      text({
+        "id": "o",
+        "name": "OPEN",
+        "cards": [{ "id": "c", "&": { "phrase": "HOLD-SEC-4" } }],
+      }),
+    ),
+    (
+      "the relation by itself, in a text",
+      "owner",
+      text({
+        "id": "o",
+        "name": "OPEN",
+        "cards": [
+          {
+            "id": "c",
+            "link": quoted({ "code": "HOLD-SEC-4", "target": card }),
+          },
+        ],
+      }),
     ),
     (
       "a relation",
@@ -291,6 +334,86 @@ async test "the secrets in a record of a payload are neither stored nor told" {
     wrong.join("\n")
   })
   assert_eq(actual, "")
+}
+
+///|
+/// Every item is `Text`, as it is in the JSON of the row of an event.
+fn srp_stored_text(payload_json : String) -> String raise {
+  guard @json.parse(payload_json) is Object(fields) else {
+    fail("no object: \{payload_json}")
+  }
+  let payload : Map[String, @driver.SqlValue] = Map([])
+  for name, value in fields {
+    guard value is String(text) else { fail("no text: \{payload_json}") }
+    payload[name] = rcl_text(text)
+  }
+  srp_text(@runtime.InteractionContext::new(payload~))
+}
+
+///|
+/// What only has the name of a secret elsewhere is kept, and those who are handed the payload are
+/// handed what the row of the event has of it.
+async test "what is no secret in a record of a payload is kept, whatever it is called" {
+  let actual = rcl_on_both("srp_kept", async fn(db) {
+    let app = SrpApp::new(db)
+    let sent = @runtime.InteractionContext::new(
+      payload=Map([
+        ("pin", rcl_text("a pin on a map")),
+        ("token", rcl_text("a token of thanks")),
+        (
+          "owner",
+          rcl_text(
+            "{\"cards\":[{\"id\":\"c\",\"code\":\"ordinary\",\"phrase\":\"HOLD-SEC-4\",\"&\":{\"why\":\"a gift\",\"code\":\"HOLD-SEC-4\"}}]}",
+          ),
+        ),
+      ]),
+    )
+    let told = []
+    for way in app.ways("Send") {
+      let (name, dispatch) = way
+      app.handed.clear()
+      let _ = db.execute("DELETE FROM \"_InteractionEvent_\"", [])
+      let _ = dispatch(sent)
+      let stored = db
+        .query("SELECT \"payload_json\" FROM \"_InteractionEvent_\"", [])
+        .map(row => {
+          guard row.get_at(0) is Some(Text(text)) else { fail("no payload") }
+          srp_stored_text(text)
+        })
+      assert_eq(stored.length(), 1)
+      told.push("\{name}: \{stored[0]}")
+      for one in app.handed {
+        told.push(
+          if one.1 == stored[0] {
+            "\{one.0}: the same"
+          } else {
+            "\{one.0}: \{one.1}"
+          },
+        )
+      }
+    }
+    app.handed.clear()
+    let _ = app.ctrl.rerun_post_commit("Send", sent)
+    told.push("again: \{app.handed[0].1}")
+    told.join("\n")
+  })
+  let owner = "owner: Text(\"{\\\"cards\\\":[{\\\"id\\\":\\\"c\\\",\\\"code\\\":\\\"ordinary\\\",\\\"&\\\":{\\\"why\\\":\\\"a gift\\\"}}]}\")"
+  let whole = "pin: Text(\"a pin on a map\"), token: Text(\"a token of thanks\"), \{owner}"
+  // An event source declares no item itself: there what has the name of a secret is left out.
+  assert_eq(
+    actual,
+    (
+      $|interaction: \{whole}
+      $|audit: the same
+      $|handler after the commit: the same
+      $|in a transaction: \{whole}
+      $|audit: the same
+      $|handler after the commit: the same
+      $|event source: \{owner}
+      $|handler after the commit: the same
+      $|again: \{whole}
+    ),
+  )
 }
 
 ///|

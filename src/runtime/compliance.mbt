@@ -322,9 +322,9 @@ fn Controller::redact_mutation_events(
 }
 
 ///|
-/// `ctx` as the handlers after the commit and the callbacks of the audit are given it: without the
-/// secret items of the payload and the metadata, and without the secret columns in the items that are
-/// records.
+/// `ctx` as the handlers after the commit and the callbacks of the audit are given it. The payload is
+/// what the row of the event has of it: without what `secrets` says of this operation. The metadata is
+/// declared nowhere, and is without what has the name of any secret.
 fn Controller::redact_interaction_context_secrets(
   self : Controller,
   ctx : InteractionContext,
@@ -336,7 +336,7 @@ fn Controller::redact_interaction_context_secrets(
   }
   let payload : Map[String, @driver.SqlValue] = Map([])
   for name, value in ctx.payload {
-    if !secret_keys.contains(name) &&
+    if !secrets.items.contains(name) &&
       self.payload_item_kept(name, value, secrets) is Some(kept) {
       payload.set(name, kept)
     }

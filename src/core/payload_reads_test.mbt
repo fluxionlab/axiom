@@ -43,6 +43,8 @@ fn prt_told(
             @core.Property::string("title"),
             @core.Property::string("pin", sensitivity=secret),
             @core.Property::json("doc", nullable=true),
+            // The relation has a secret one of this name.
+            @core.Property::string("token", nullable=true),
           ]),
           @core.Entity::filtered(
             "OpenCard",
@@ -237,6 +239,13 @@ test "a computation cannot read a secret in an event" {
       ),
     ),
     (
+      "a field of the relation between them, by itself",
+      machine("payload.card.board.link.token"),
+      prt_missing(
+        "payload.card.board.link.token", "Put", "'card.board.link.token' is secret",
+      ),
+    ),
+    (
       "a field of an end of a relation",
       machine("payload.hold.target.pin"),
       prt_missing(
@@ -346,6 +355,16 @@ test "a computation can read in an event what is no secret" {
     (
       "an entity in another one",
       machine(Some("Put"), "payload.hold.target.board.why"),
+      "compiles",
+    ),
+    (
+      "a field that is secret in the relation only",
+      machine(Some("Put"), "payload.hold.source.cards.token"),
+      "compiles",
+    ),
+    (
+      "a field of the relation that is no secret",
+      machine(Some("Put"), "payload.hold.source.cards.link.why"),
       "compiles",
     ),
     ("a reference", machine(Some("Put"), "payload.card_id"), "compiles"),

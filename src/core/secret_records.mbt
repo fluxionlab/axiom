@@ -1,7 +1,7 @@
 ///|
 /// A record that stands in JSON, alone or inside another where a relation leads to it, and has a
 /// secret in it or further along its relations. The columns of the relation by which it is reached
-/// stand in it as its own do.
+/// stand in it beside its own, or by themselves under `&` or `link`. What it declares itself is its own.
 #derive(Eq, Debug)
 pub(all) struct SecretRecord {
   /// The columns that are secret.
@@ -88,7 +88,23 @@ fn record_and_its_inputs(
 }
 
 ///|
-/// The secret columns of `self`.
+/// Whether entity `name` has a column or a relation of its own that is called `field`.
+fn entity_declares(name : String, field : String, idx : SchemaIndex) -> Bool {
+  field == "id" ||
+  record_and_its_inputs(name, false, idx)
+  .iter()
+  .any(one => {
+    idx.entity_rel_props.get_or_default(one, Map([])).contains(field) ||
+    (
+      idx.entity_map.get(one) is Some(entity) &&
+      entity.find_property(field) is Some(_)
+    )
+  })
+}
+
+///|
+/// The secret columns of `self`. A column of the relation is not told from one of the entity that has
+/// its name: there it is the entity's.
 fn RecordInJson::secret_columns(
   self : RecordInJson,
   idx : SchemaIndex,
@@ -99,13 +115,21 @@ fn RecordInJson::secret_columns(
   match self {
     Entity(name, by=None) => of(name, false)
     Entity(name, by=Some(relation)) =>
-      sort_dedup_strings([..of(name, false), ..of(relation, true)])
+      sort_dedup_strings(
+        [
+          ..of(name, false),
+          ..of(relation, true)
+          .iter()
+          .filter(column => !entity_declares(name, column, idx)),
+        ],
+      )
     Relation(name) => of(name, true)
   }
 }
 
 ///|
-/// Where the relations of `self` lead, by the property. A relation by itself leads to its ends.
+/// Where the relations of `self` lead, by the property. A relation by itself leads to its ends, and
+/// an entity to the relation by which it is reached.
 fn RecordInJson::related(
   self : RecordInJson,
   idx : SchemaIndex,
@@ -120,7 +144,7 @@ fn RecordInJson::related(
           ]
         None => []
       }
-    Entity(name, ..) => {
+    Entity(name, by~) => {
       let related = []
       for entity in record_and_its_inputs(name, false, idx) {
         for
@@ -137,18 +161,16 @@ fn RecordInJson::related(
           } else {
             relation.source
           }
-          let has_secrets = !RecordInJson::Relation(relation_name)
-            .secret_columns(idx)
-            .is_empty()
           related.push(
-            (
-              property,
-              RecordInJson::Entity(
-                end,
-                by=if has_secrets { Some(relation_name) } else { None },
-              ),
-            ),
+            (property, RecordInJson::Entity(end, by=Some(relation_name))),
           )
+        }
+      }
+      if by is Some(relation) {
+        for field in ["&", "link"] {
+          if !entity_declares(name, field, idx) {
+            related.push((field, RecordInJson::Relation(relation)))
+          }
         }
       }
       related
