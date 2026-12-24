@@ -611,7 +611,15 @@ fn dnt_everywhere(json : Json) -> Array[(String, @core.SchemaModule)] {
   add(
     "default of a dictionary",
     dnt_module(dictionaries=[
-      @core.RealDictionary::new("total", Int, default_value=default),
+      // Read by the `Max` when there is no row; without one it is refused, as nothing reads it.
+      @core.RealDictionary::new(
+        "total",
+        Int,
+        default_value=default,
+        computation=Some(
+          Max(@core.MaxSpec::new(record_name="Row", value_field="n")),
+        ),
+      ),
     ]),
   )
   add(
