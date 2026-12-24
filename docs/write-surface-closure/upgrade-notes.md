@@ -572,6 +572,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 事务先以 `ReadCommitted` 开始，碰到这样的计算就回滚，从头以 `Serializable` 重跑：异步的 `async_return`、触发器的处理函数会多调用一次，`attempts` 为 2。它们本来就要经得起重复。
   - `setup`、`recompute_time_dependent` 与测试写入现在遇到冲突会重试，最多 5 次，用完报 `TransactionRetryExhausted`；以前直接报冲突。
   - 用 `DispatchOptions` 要了 `ReadCommitted`，而派发碰到这样的计算，以 `Serializable` 重跑，不再照要的跑。`max_retries` 为 0 时没有余地重跑，报 `TransactionRetryExhausted`。
+  - 这类计算的依赖写了 `interaction_name` 条件的，别的交互留下事件行时不再运行它；以前 `Custom` 与 `RealDictionary` 会多算一遍，值不变。
   - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
   - 自己实现 `TransactionConn` 的（例如包一层记录语句），要加 `isolation()`，转发给里面那一个。
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
