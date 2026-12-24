@@ -197,7 +197,7 @@ async fn claim_unfinished_run(
 async fn RunOwnership::record_failure(
   self : RunOwnership,
   updated_at : Int64,
-  message : String,
+  failure : @async_computations.StoredFailure,
 ) -> Unit raise MigrationError {
   with_migration_tx(self.driver, ReadCommitted, "failed", async fn(tx) -> Unit {
     let run = self.lock_in_tx(tx)
@@ -207,7 +207,7 @@ async fn RunOwnership::record_failure(
         self.run.id,
         Failed,
         updated_at,
-        error_message=Some(message),
+        failure=Some(failure),
       )
     }
   })

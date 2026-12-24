@@ -4067,9 +4067,16 @@ pub fn Schema::compile(
   //     and optionally enforce declared subject_kind entities
   validate_pii_annotations(cached_draft, idx, options)
 
+  // 7c. Nothing that is stored or sent as it is names a secret
+  let secrets = SchemaSecrets::of(cached_draft, idx)
+  validate_secrets_not_named(cached_draft, idx, secrets)
+
+  // 7d. No computation reads in an event what is not stored with it
+  validate_payload_reads(cached_draft, idx, secrets)
+
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(
-    cached_draft, idx, dep_graph,
+    cached_draft, idx, dep_graph, secrets,
   )
 
   { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }

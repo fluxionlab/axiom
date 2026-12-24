@@ -547,7 +547,10 @@ async fn MigrationEngine::migrate_with_lock(
               err,
               MigrationPhase::ManifestWritten.as_str(),
             )
-            own.record_failure(finish_ts + 1L, norm.message()) catch {
+            own.record_failure(
+              finish_ts + 1L,
+              stored_migration_failure(controller.schema, norm),
+            ) catch {
               _ => ()
             }
             raise norm
@@ -1035,7 +1038,10 @@ async fn MigrationEngine::migrate_with_lock(
         MigrationError::MigrationLockBusy(..) => raise norm
         _ => ()
       }
-      own.record_failure(next_ts(), norm.message()) catch {
+      own.record_failure(
+        next_ts(),
+        stored_migration_failure(controller.schema, norm),
+      ) catch {
         _ => ()
       }
       raise norm

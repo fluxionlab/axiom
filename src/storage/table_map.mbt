@@ -1386,6 +1386,9 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     }
   }
 
+  // The entities whose names share a table are told by the schema; here a table gets its physical name.
+  let entity_tables = schema.entity_tables()
+  let merged_table_names : Map[String, String] = Map([])
   let entity_base_of : Map[String, String] = Map([])
   let absorbed_concrete_entities : Map[String, Bool] = Map([])
 
@@ -1612,6 +1615,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     })
     entity_order.push(phys_name)
     entity_base_of.set(phys_name, phys_name)
+    merged_table_names.set(top_name, phys_name)
     if phys_name != top_name {
       abstract_entities.set(phys_name, true)
     }
@@ -1619,7 +1623,6 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     // Register every concrete root entity as a merged input + STI view (`__type = cname`)
     for cname in grp.concrete_roots {
       absorbed_concrete_entities.set(cname, true)
-      entity_base_of.set(cname, phys_name)
       let writable_properties : Array[String] = ["id"]
       let required_properties : Array[String] = []
       let default_values : Map[String, @driver.SqlValue] = Map([])
@@ -1700,7 +1703,6 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     // Register filtered inputs used directly inside this merge tree
     for fi in grp.filtered_inputs {
       let (fi_name, fi_base, fi_cond) = fi
-      entity_base_of.set(fi_name, phys_name)
       if !views.contains(fi_name) {
         let raw_match = match raw_entities.get(fi_name) {
           Some(fe) =>
@@ -1736,7 +1738,6 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     // Register abstract metadata & views for all MergedEntities in this tree (including top_name)
     for mname in grp.merged_descendants {
       abstract_entities.set(mname, true)
-      entity_base_of.set(mname, phys_name)
       match compiled_merged_ents.get(mname) {
         Some(mg) => {
           merged_entity_members.set(mname, mg.concrete_roots.copy())
@@ -1768,14 +1769,9 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     }
   }
 
-  // Resolve transitive physical base names for all remaining entities (ordinary + FilteredEntity)
   for e in schema.entities {
-    if entity_base_of.contains(e.name) {
-      continue
-    }
-    let (root_name, _) = unwrap_entity_filter_chain(e.name, raw_entities)
-    let phys = entity_base_of.get(root_name).unwrap_or(root_name)
-    entity_base_of.set(e.name, phys)
+    let table = entity_tables.get(e.name).unwrap_or(e.name)
+    entity_base_of.set(e.name, merged_table_names.get(table).unwrap_or(table))
   }
 
   // 1. Ordinary physical entities (excluding filtered, merged, and merged-absorbed concrete inputs)
@@ -1920,50 +1916,27 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
   let rel_base_of : Map[String, String] = Map([])
   let absorbed_concrete_relations : Map[String, Bool] = Map([])
 
-  // Helper to register relation endpoints on physical source/target entities
-  let bind_rel_endpoints = fn(
-    rel_name : String,
-    decl_rel : @core.Relation,
-  ) -> Unit {
-    let phys_src = entity_base_of
-      .get(decl_rel.source)
-      .unwrap_or(decl_rel.source)
-    let phys_tgt = entity_base_of
-      .get(decl_rel.target)
-      .unwrap_or(decl_rel.target)
-    let src_to_many = match decl_rel.cardinality {
-      @core.Cardinality::OneToMany | @core.Cardinality::ManyToMany => true
-      @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne => false
-    }
-    let tgt_to_many = match decl_rel.cardinality {
-      @core.Cardinality::ManyToOne | @core.Cardinality::ManyToMany => true
-      @core.Cardinality::OneToOne | @core.Cardinality::OneToMany => false
-    }
-    match entities.get(phys_src) {
-      Some(src_mapping) =>
-        src_mapping.relation_endpoints.set(decl_rel.source_property, {
-          relation_name: rel_name,
-          direction: RelationDirection::SourceToTarget,
-          property_name: decl_rel.source_property,
-          target_entity: decl_rel.target,
-          is_to_many: src_to_many,
+  // Registers the ends of a relation on the physical entities they are known in
+  let set_rel_endpoints = fn(rel : @core.Relation) -> Unit {
+    for end in rel.ends(entity_tables) {
+      let phys = entity_base_of.get(end.entity).unwrap_or(end.entity)
+      if entities.get(phys) is Some(mapping) {
+        mapping.relation_endpoints.set(end.property, {
+          relation_name: end.relation,
+          direction: if end.from_source {
+            SourceToTarget
+          } else {
+            TargetToSource
+          },
+          property_name: end.property,
+          target_entity: end.leads_to,
+          is_to_many: end.is_to_many,
         })
-      None => ()
-    }
-    if !(phys_src == phys_tgt &&
-      decl_rel.source_property == decl_rel.target_property) {
-      match entities.get(phys_tgt) {
-        Some(tgt_mapping) =>
-          tgt_mapping.relation_endpoints.set(decl_rel.target_property, {
-            relation_name: rel_name,
-            direction: RelationDirection::TargetToSource,
-            property_name: decl_rel.target_property,
-            target_entity: decl_rel.source,
-            is_to_many: tgt_to_many,
-          })
-        None => ()
       }
     }
+  }
+  let bind_rel_endpoints = fn(decl_rel : @core.Relation) -> Unit {
+    set_rel_endpoints(decl_rel)
     register_input_relation_prop_for_entity(
       decl_rel.source,
       decl_rel.source_property,
@@ -2288,7 +2261,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
                 }
             }
           }
-          bind_rel_endpoints(cname, cr)
+          bind_rel_endpoints(cr)
         }
         None => ()
       }
@@ -2354,7 +2327,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       rel_base_of.set(fi_name, phys_rel_name)
       match raw_relations.get(fi_name) {
         Some(fr) => {
-          bind_rel_endpoints(fi_name, fr)
+          bind_rel_endpoints(fr)
           if !views.contains(fi_name) {
             let raw_match = match fr.filtered {
               Some(f) => bool_exp_to_match_exp(f.match_exp)
@@ -2393,7 +2366,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       match (compiled_merged_rels.get(mname), raw_relations.get(mname)) {
         (Some(mg), Some(mr)) => {
           merged_relation_members.set(mname, mg.concrete_roots.copy())
-          bind_rel_endpoints(mname, mr)
+          bind_rel_endpoints(mr)
           if mname != phys_rel_name && !views.contains(mname) {
             views.set(mname, {
               view_name: mname,
@@ -2541,39 +2514,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
       }
     }
 
-    let src_to_many = match rel.cardinality {
-      @core.Cardinality::OneToMany | @core.Cardinality::ManyToMany => true
-      @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne => false
-    }
-    let tgt_to_many = match rel.cardinality {
-      @core.Cardinality::ManyToOne | @core.Cardinality::ManyToMany => true
-      @core.Cardinality::OneToOne | @core.Cardinality::OneToMany => false
-    }
-
-    match entities.get(phys_src) {
-      Some(src_mapping) =>
-        src_mapping.relation_endpoints.set(rel.source_property, {
-          relation_name: rel.name,
-          direction: RelationDirection::SourceToTarget,
-          property_name: rel.source_property,
-          target_entity: rel.target,
-          is_to_many: src_to_many,
-        })
-      None => ()
-    }
-    if !(phys_src == phys_tgt && rel.source_property == rel.target_property) {
-      match entities.get(phys_tgt) {
-        Some(tgt_mapping) =>
-          tgt_mapping.relation_endpoints.set(rel.target_property, {
-            relation_name: rel.name,
-            direction: RelationDirection::TargetToSource,
-            property_name: rel.target_property,
-            target_entity: rel.source,
-            is_to_many: tgt_to_many,
-          })
-        None => ()
-      }
-    }
+    set_rel_endpoints(rel)
 
     let rel_managed_constraints : Array[ManagedConstraintSpec] = []
     match layout {
@@ -3247,40 +3188,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
             Some(br) => br.is_symmetric
             None => r.is_symmetric
           }
-          let phys_src = entity_base_of.get(r.source).unwrap_or(r.source)
-          let phys_tgt = entity_base_of.get(r.target).unwrap_or(r.target)
-          let src_to_many = match r.cardinality {
-            @core.Cardinality::OneToMany | @core.Cardinality::ManyToMany => true
-            @core.Cardinality::OneToOne | @core.Cardinality::ManyToOne => false
-          }
-          let tgt_to_many = match r.cardinality {
-            @core.Cardinality::ManyToOne | @core.Cardinality::ManyToMany => true
-            @core.Cardinality::OneToOne | @core.Cardinality::OneToMany => false
-          }
-          match entities.get(phys_src) {
-            Some(src_mapping) =>
-              src_mapping.relation_endpoints.set(r.source_property, {
-                relation_name: r.name,
-                direction: RelationDirection::SourceToTarget,
-                property_name: r.source_property,
-                target_entity: r.target,
-                is_to_many: src_to_many,
-              })
-            None => ()
-          }
-          if !(phys_src == phys_tgt && r.source_property == r.target_property) {
-            match entities.get(phys_tgt) {
-              Some(tgt_mapping) =>
-                tgt_mapping.relation_endpoints.set(r.target_property, {
-                  relation_name: r.name,
-                  direction: RelationDirection::TargetToSource,
-                  property_name: r.target_property,
-                  target_entity: r.source,
-                  is_to_many: tgt_to_many,
-                })
-              None => ()
-            }
-          }
+          set_rel_endpoints(r)
           views.set(r.name, {
             view_name: r.name,
             kind: ViewKind::FilteredRelation,
