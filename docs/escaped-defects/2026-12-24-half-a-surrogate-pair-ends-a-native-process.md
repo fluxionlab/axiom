@@ -42,7 +42,7 @@ fix-commit: d4534b5796a2994b30a8c35862e1d185db8c9316
 - `src/half_a_surrogate_pair_test.mbt`：动作里的 11 种读写、交互与事件源的请求、大文本、三种失败记录、38 种会引用调用方文本的错误，以及读不懂的外部过程的回答。
 - `src/migration/half_a_surrogate_pair_wbtest.mbt`：迁移失败的记录。
 
-**red-first 证明**（修复前 `4550840f`；命令是 `bash scripts/escape-proof.sh --target <t> <包> 4550840f "<测试名>"`；native 会结束进程，所以逐个跑。修复后是在本分支上用 `moon test -f` 跑的同一批测试）
+**red-first 证明**（修复前 `4550840f`；命令是 `bash scripts/escape-proof.sh --target <t> <包> 4550840f "<测试名>"`；native 会结束进程，所以逐个跑。测试文件用 `d24bc563` 里的：之后合入了只读的声明类型，现在的写法在 `4550840f` 上编译不过，断言没有改。修复后是在本分支上用 `moon test -f` 跑的同一批测试）
 
 | 测试 | native，修复前 | js，修复前 | 修复后，两个目标 |
 |---|---|---|---|
