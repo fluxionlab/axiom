@@ -15,4 +15,4 @@ fix-commit: 1ca1e68e
 - 核对过、没有改的：业务事务范围的读不排队，正忙时当场拒绝；条件、审计、提交后的读直接到存储层，存储层在第一条语句之前已取好副本；`reclaim_expired_leases` 与 `replay_dead_letter` 在等待之前就把清单拼进了语句。
 - 回归测试：`src/given_to_the_application_engines_test.mbt` 中的 `given: a claim is of the topics it was asked for`、`given: a cleanup removes only entries with the statuses that were looked at`、`given: a read answers what it was asked, whatever becomes of the arrays it was asked with`
 - red-first：`bash scripts/escape-proof.sh --target native|js src be7895e3 'given: *'` → `ESCAPE-PROOF: red [test-failure]`；在修复提交上 → `ESCAPE-PROOF: green`
-- 后两处：`src/runtime/reads_ask_what_they_were_called_with_wbtest.mbt` 的三条 `asked: *`；`bash scripts/escape-proof.sh --target native|js src/runtime 68fbc560 'asked: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `68fbc560` 上 native 与 js 都是 3 条全部失败，修复之后全部通过
+- 后两处：`src/runtime/reads_ask_what_they_were_called_with_wbtest.mbt` 的三条 `asked: *`；`bash scripts/escape-proof.sh --target native|js src/runtime 68fbc560 'asked: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败；修复之后两种库、native 与 js 全部通过
