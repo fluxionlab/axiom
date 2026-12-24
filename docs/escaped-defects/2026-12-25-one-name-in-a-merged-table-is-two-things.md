@@ -45,11 +45,12 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
   - `src/foreign_key_column_owner_test.mbt` 的第二个测试删去：它写的是「连接与别的声明的属性在同一列时，写一个不改另一个」，这种形状已经不能声明。
   - `src/foreign_key_host_rows_test.mbt` 看的是「删连接不动别的输入的行」。原来的例子里，两行的同一列属于两个声明，已经不能声明，改成了两列，对「共用一列」不再说明什么。仍能走到的共用一列，是关系声明在合并实体上、两个输入的行各连各的：为它加了一个测试，64 种情形，两库。
   - `src/get_data_policy_test.mbt` 里「一列是一个输入的外键、又是另一个输入的机密列」已经不能声明，机密列换了名字；机密列不能用来筛选、排序的断言照旧。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。端点叫 `link` 的一条，参照是合入的 `d54ba94d`。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|
   | `src/core 7c54ace975467484f9965fb524c2738222b195c8 'a name of one table is that of one relation or one property'` | 两条关系同名的声明编译通过 |
   | `src 7c54ace975467484f9965fb524c2738222b195c8 'a relation of a merged entity is one of each input (SQLite)'` | 出路以前走不通：输入的条件与计算不认得合并实体的关系，报 `UnknownReference` |
+  | `src d54ba94d55df4aa411f6e5a78594b8df0bf8a404 'no end of a relation is called link'` | 端点叫 `link` 的声明编译通过 |
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

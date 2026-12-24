@@ -488,6 +488,13 @@ test "no end of a relation is called link" {
         wrong.push("\{name}, \{end}: \{told}")
       }
     }
+    // The other word for it is no name at all.
+    let other = snt_relation("Linked", (name, "&"), ("Vault", "a"))
+    let _ = snt_schema(relations=[other]) catch {
+      @core.SchemaError::InvalidIdentifier(name="&", ..) => continue
+      err => raise err
+    }
+    wrong.push("\{name}: & compiles")
   }
   assert_eq(wrong, [])
 }
