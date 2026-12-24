@@ -10,22 +10,22 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match compile vali
     @core.Property::int("version", nullable=false),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("review_note", nullable=true),
     @core.Property::int("settled_at", nullable=true),
     @core.Property::boolean(
       "manual_locked",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::int(
       "applied_rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "target_rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
   ])
   let start_evt = @core.Entity::new("CoOwnStartEvt", properties=[
@@ -59,7 +59,7 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match compile vali
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="result_url",
@@ -75,7 +75,7 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match compile vali
       @core.BoolExp::and_(
         @core.BoolExp::atom(
           "manual_locked",
-          @core.MatchOp::Eq(Json::boolean(false)),
+          @core.MatchOp::eq(Json::boolean(false)),
         ),
         @core.BoolExp::field_ref(
           "applied_rev",
@@ -132,11 +132,11 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match negative con
     @core.Property::string("status", nullable=true),
     @core.Property::int(
       "fence_a",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "fence_b",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int("item_count", nullable=true),
     @core.Property::string("parent_id", nullable=true),
@@ -145,7 +145,7 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match negative con
     @core.Property::string("parent_node", nullable=true),
     @core.Property::int(
       "rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
 
@@ -425,7 +425,7 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match negative con
           settle_host_match=Some(
             @core.BoolExp::atom(
               "missing_flag",
-              @core.MatchOp::Eq(Json::boolean(false)),
+              @core.MatchOp::eq(Json::boolean(false)),
             ),
           ),
         ),
@@ -484,7 +484,7 @@ test "ExternalProcessSpec co_owned_properties and settle_host_match negative con
           settle_host_match=Some(
             @core.BoolExp::HierarchyMatch(
               parent_key="parent_node",
-              root_id=Json::string("root"),
+              root_id=@core.JsonLiteral::new(Json::string("root")),
               direction=@core.HierarchyDirection::Descendants,
               include_self=true,
               max_depth=4,
@@ -519,11 +519,11 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
     @core.Property::int("ver", nullable=true),
     @core.Property::int(
       "fence_a",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "fence_b",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::int("item_count", nullable=true),
@@ -540,11 +540,11 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
       @core.Property::int("ver", nullable=true),
       @core.Property::int(
         "fence_a",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::int(
         "fence_b",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::string("result_url", nullable=true),
       @core.Property::int("item_count", nullable=true),
@@ -559,11 +559,11 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
     common_properties=[
       @core.Property::int(
         "fence_a",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::int(
         "fence_b",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::int("item_count", nullable=true),
     ],
@@ -903,7 +903,7 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
           on_completed=[
             @core.FieldPatchSpec::new(
               property="status",
-              expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+              expr=@core.FieldPatchExpr::literal(Json::string("completed")),
             ),
             @core.FieldPatchSpec::new(
               property="result_url",
@@ -945,7 +945,7 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
           on_completed=[
             @core.FieldPatchSpec::new(
               property="status",
-              expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+              expr=@core.FieldPatchExpr::literal(Json::string("completed")),
             ),
             @core.FieldPatchSpec::new(
               property="result_url",
@@ -969,7 +969,7 @@ test "a process sets the state of a record state machine only to a state the mac
     let patch = [
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string(state)),
+        expr=@core.FieldPatchExpr::literal(Json::string(state)),
       ),
     ]
     try {

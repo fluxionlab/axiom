@@ -151,7 +151,7 @@ fn rsm_fuzz_dec(s : String) -> @core.DecimalValue {
 
 ///|
 fn rsm_fuzz_eq(k : String, v : String) -> @core.BoolExp {
-  @core.BoolExp::atom(k, @core.MatchOp::Eq(Json::string(v)))
+  @core.BoolExp::atom(k, @core.MatchOp::eq(Json::string(v)))
 }
 
 ///|
@@ -290,7 +290,7 @@ fn build_v2_rsm_spec(
       patch_fields=[
         @core.FieldPatchSpec::new(
           property="approved_by",
-          expr=@core.FieldPatchExpr::Literal(Json::string("batch_bot")),
+          expr=@core.FieldPatchExpr::literal(Json::string("batch_bot")),
         ),
         @core.FieldPatchSpec::new(
           property="step_count",
@@ -312,7 +312,7 @@ fn build_v2_rsm_spec(
       patch_fields=[
         @core.FieldPatchSpec::new(
           property="note",
-          expr=@core.FieldPatchExpr::Literal(Json::string("rejected_by_rule")),
+          expr=@core.FieldPatchExpr::literal(Json::string("rejected_by_rule")),
         ),
         @core.FieldPatchSpec::new(
           property="approved_by",
@@ -320,7 +320,7 @@ fn build_v2_rsm_spec(
         ),
         @core.FieldPatchSpec::new(
           property="flag_high",
-          expr=@core.FieldPatchExpr::Literal(Json::boolean(false)),
+          expr=@core.FieldPatchExpr::literal(Json::boolean(false)),
         ),
         @core.FieldPatchSpec::new(
           property="step_count",
@@ -364,7 +364,7 @@ fn build_v2_rsm_spec(
       patch_fields=[
         @core.FieldPatchSpec::new(
           property="note",
-          expr=@core.FieldPatchExpr::Literal(Json::string("reopened")),
+          expr=@core.FieldPatchExpr::literal(Json::string("reopened")),
         ),
         @core.FieldPatchSpec::new(
           property="step_count",
@@ -403,7 +403,7 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
         scale=4,
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("50.0000")),
+          @core.DefaultValueSpec::literal(Json::string("50.0000")),
         ),
       ),
       @core.Property::decimal(
@@ -412,13 +412,13 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
         scale=4,
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("0.0000")),
+          @core.DefaultValueSpec::literal(Json::string("0.0000")),
         ),
       ),
       @core.Property::int(
         "step_count",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::string("note", nullable=true),
       @core.Property::string("approved_by", nullable=true),
@@ -426,7 +426,7 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
         "flag_high",
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          @core.DefaultValueSpec::literal(Json::boolean(false)),
         ),
       ),
       @core.Property::int("last_ts", nullable=true),
@@ -482,7 +482,7 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
       id=Some("rsm_strict_order"),
       target=@core.BindingTarget::Properties(
         record="FuzzOrderStrict",
-        properties=strict_spec.all_owned_properties(),
+        properties=ReadOnlyArray::from_array(strict_spec.all_owned_properties()),
       ),
       spec=@core.ComputationSpec::RecordStateMachine(strict_spec),
     ),
@@ -490,7 +490,9 @@ fn build_v2_rsm_fuzz_schema() -> @core.Schema raise Error {
       id=Some("rsm_lenient_order"),
       target=@core.BindingTarget::Properties(
         record="FuzzOrderLenient",
-        properties=lenient_spec.all_owned_properties(),
+        properties=ReadOnlyArray::from_array(
+          lenient_spec.all_owned_properties(),
+        ),
       ),
       spec=@core.ComputationSpec::RecordStateMachine(lenient_spec),
     ),

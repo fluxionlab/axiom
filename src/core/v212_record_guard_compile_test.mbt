@@ -18,7 +18,7 @@ fn v212_rg_base_entities() -> (Array[@core.Entity], Array[@core.Relation]) {
     base_entity="GuardDoc",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let author_rel = @core.Relation::new(

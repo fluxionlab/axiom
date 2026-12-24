@@ -205,7 +205,7 @@ fn gcl_controller(
           match_exp=@core.BoolExp::all([
             @core.BoolExp::atom(
               "name",
-              In([Json::string(if later { "b" } else { "a" })]),
+              @core.MatchOp::in_([Json::string(if later { "b" } else { "a" })]),
             ),
             @core.BoolExp::exists(target_entity="Src", join_pairs=[
               @core.KeyEquiJoinPair::new(

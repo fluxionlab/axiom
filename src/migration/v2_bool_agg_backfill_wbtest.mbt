@@ -192,7 +192,7 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   )
 
   // V2 schema: Computation Takeover promoting the 3 fact columns to KeyEquiJoin Every/Any
-  let ok_exp = @core.BoolExp::atom("ok", @core.MatchOp::Eq(Json::boolean(true)))
+  let ok_exp = @core.BoolExp::atom("ok", @core.MatchOp::eq(Json::boolean(true)))
   let jk = @core.JoinKeySpec::equi_join([
     @core.KeyEquiJoinPair::new(host_property="code", source_property="code"),
   ])

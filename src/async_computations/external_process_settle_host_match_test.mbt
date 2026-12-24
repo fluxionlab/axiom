@@ -38,19 +38,19 @@ async fn run_ep_settle_host_match_case(
     @core.Property::string("status", nullable=false),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
     @core.Property::string("override_note", nullable=true),
     @core.Property::int("settled_at", nullable=true),
     @core.Property::boolean(
       "manual_locked",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::int("applied_rev", nullable=true),
     @core.Property::int(
       "target_rev",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(2.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(2.0))),
     ),
   ])
 
@@ -59,7 +59,7 @@ async fn run_ep_settle_host_match_case(
     @core.Property::string("phase"),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("result_url", nullable=true),
   ])
@@ -88,7 +88,7 @@ async fn run_ep_settle_host_match_case(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="result_url",
@@ -102,7 +102,7 @@ async fn run_ep_settle_host_match_case(
     on_expired=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
     co_owned_properties=["status", "result_url", "override_note"],
@@ -110,7 +110,7 @@ async fn run_ep_settle_host_match_case(
       @core.BoolExp::and_(
         @core.BoolExp::atom(
           "manual_locked",
-          @core.MatchOp::Eq(Json::boolean(false)),
+          @core.MatchOp::eq(Json::boolean(false)),
         ),
         @core.BoolExp::field_ref(
           "applied_rev",
@@ -129,13 +129,13 @@ async fn run_ep_settle_host_match_case(
     trigger_match=Some(
       @core.BoolExp::atom(
         "phase",
-        @core.MatchOp::Eq(Json::string("in_progress")),
+        @core.MatchOp::eq(Json::string("in_progress")),
       ),
     ),
     on_completed=[
       @core.FieldPatchSpec::new(
         property="phase",
-        expr=@core.FieldPatchExpr::Literal(Json::string("worker_done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("worker_done")),
       ),
       @core.FieldPatchSpec::new(
         property="result_url",
@@ -146,7 +146,7 @@ async fn run_ep_settle_host_match_case(
     settle_host_match=Some(
       @core.BoolExp::atom(
         "phase",
-        @core.MatchOp::Eq(Json::string("in_progress")),
+        @core.MatchOp::eq(Json::string("in_progress")),
       ),
     ),
   )

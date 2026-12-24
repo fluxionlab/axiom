@@ -235,7 +235,7 @@ test "derived owner uniqueness: an entity cannot be both event-folded and state-
   let filtered = @core.Entity::filtered(
     "View",
     base_entity="Source",
-    match_exp=@core.BoolExp::atom("msg", @core.MatchOp::Eq(Json::string("x"))),
+    match_exp=@core.BoolExp::atom("msg", @core.MatchOp::eq(Json::string("x"))),
   )
   let err3 = dvr_capture(() => {
     @core.Schema::compile([

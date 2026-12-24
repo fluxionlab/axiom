@@ -51,7 +51,7 @@ fn er_schema(other : Bool) -> @core.Schema raise {
   let zero = (name : String) => {
     @core.Property::int(
       name,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     )
   }
   let pii = @core.FieldSensitivity::Pii(
@@ -67,10 +67,10 @@ fn er_schema(other : Bool) -> @core.Schema raise {
   }
   let queued = @core.BoolExp::atom(
     "status",
-    @core.MatchOp::Eq(Json::string("queued")),
+    @core.MatchOp::eq(Json::string("queued")),
   )
   let olds = (n : Double) => {
-    @core.BoolExp::atom("olds", @core.MatchOp::Eq(Json::number(n)))
+    @core.BoolExp::atom("olds", @core.MatchOp::eq(Json::number(n)))
   }
   let it = (name : String) => {
     @core.Interaction::public(name~, action=@core.Action::new(name))

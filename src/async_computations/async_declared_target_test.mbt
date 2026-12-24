@@ -206,7 +206,7 @@ async test "the engine keeps its own copy of a definition's target" {
       "name_async",
       @runtime.ComputationTarget::Properties(
         record="Acct",
-        properties=application_array,
+        properties=ReadOnlyArray::from_array(application_array),
       ),
       config=@core.AsyncConfig::new(task_record_name="_AsyncTask_name"),
       skip_setup_init=Some(true),

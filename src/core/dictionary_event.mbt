@@ -1,7 +1,6 @@
 ///|
 /// Global key-value state dictionary declaration (`RealDictionary`).
 /// Dictionary values use built-in logical scalar types stored in the framework dictionary table.
-/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct RealDictionary {
   name : String
@@ -85,7 +84,7 @@ pub fn EventSource::new(
 pub(all) struct RecordMutationSideEffect {
   name : String
   record_name : String
-  mutation_types : Array[MutationEventKind]
+  mutation_types : ReadOnlyArray[MutationEventKind]
   handler_name : String
 }
 
@@ -94,7 +93,12 @@ pub fn RecordMutationSideEffect::new(
   name~ : String,
   record_name~ : String,
   handler_name~ : String,
-  mutation_types~ : Array[MutationEventKind] = [MutationEventKind::Any],
+  mutation_types~ : ArrayView[MutationEventKind] = [MutationEventKind::Any],
 ) -> RecordMutationSideEffect {
-  { name, record_name, mutation_types, handler_name, }
+  {
+    name,
+    record_name,
+    mutation_types: ReadOnlyArray::from_array(mutation_types),
+    handler_name,
+  }
 }

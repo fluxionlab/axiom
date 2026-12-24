@@ -23,7 +23,7 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let article = @core.Entity::new("RsmArticle", properties=[
@@ -31,17 +31,17 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "status",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::int(
       "version",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let verified_view = @core.Entity::filtered(
@@ -49,7 +49,7 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="RsmArticle",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("verified")),
+      @core.MatchOp::eq(Json::string("verified")),
     ),
   )
   let verified_count = @core.RealDictionary::new(
@@ -79,7 +79,7 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
         trigger_record="ArticleSignal",
         target_id_path="article_id",
         trigger_match=Some(
-          @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("submit"))),
+          @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("submit"))),
         ),
         patch_fields=[
           @core.FieldPatchSpec::new(
@@ -96,7 +96,7 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("approve")),
+            @core.MatchOp::eq(Json::string("approve")),
           ),
         ),
         patch_fields=[
@@ -114,7 +114,7 @@ fn build_rsm_sgm_v1_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("archive")),
+            @core.MatchOp::eq(Json::string("archive")),
           ),
         ),
       ),
@@ -146,7 +146,7 @@ fn build_rsm_sgm_v2_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let article = @core.Entity::new("RsmArticle", properties=[
@@ -154,17 +154,17 @@ fn build_rsm_sgm_v2_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "status",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::int(
       "version",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let verified_view = @core.Entity::filtered(
@@ -172,7 +172,7 @@ fn build_rsm_sgm_v2_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="RsmArticle",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("verified")),
+      @core.MatchOp::eq(Json::string("verified")),
     ),
   )
   let verified_count = @core.RealDictionary::new(
@@ -202,7 +202,7 @@ fn build_rsm_sgm_v2_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("approve")),
+            @core.MatchOp::eq(Json::string("approve")),
           ),
         ),
         patch_fields=[
@@ -240,7 +240,7 @@ fn build_rsm_sgm_v3_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let article = @core.Entity::new("RsmArticle", properties=[
@@ -248,17 +248,17 @@ fn build_rsm_sgm_v3_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "status",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("draft"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("draft"))),
     ),
     @core.Property::int(
       "version",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string(""))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string(""))),
     ),
   ])
   let published_view = @core.Entity::filtered(
@@ -266,7 +266,7 @@ fn build_rsm_sgm_v3_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="RsmArticle",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("published")),
+      @core.MatchOp::eq(Json::string("published")),
     ),
   )
   let published_count = @core.RealDictionary::new(
@@ -296,7 +296,7 @@ fn build_rsm_sgm_v3_schema() -> @core.Schema raise @core.SchemaError {
         trigger_match=Some(
           @core.BoolExp::atom(
             "kind",
-            @core.MatchOp::Eq(Json::string("publish")),
+            @core.MatchOp::eq(Json::string("publish")),
           ),
         ),
         patch_fields=[
@@ -756,7 +756,7 @@ fn build_rsm_rel_sgm_schema(
         "role_state",
         nullable=false,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("invited")),
+          @core.DefaultValueSpec::literal(Json::string("invited")),
         ),
       ),
     ],
@@ -966,7 +966,7 @@ fn build_hierarchy_roundtrip_schema(
         include_self=true,
         max_depth~,
       ),
-      @core.BoolExp::atom("name", @core.MatchOp::Ne(Json::string("hidden"))),
+      @core.BoolExp::atom("name", @core.MatchOp::ne(Json::string("hidden"))),
     ),
   )
   let subtree_count = @core.RealDictionary::new(
@@ -1170,7 +1170,7 @@ async test "hierarchy_match_manifest_roundtrip covers BoolExp JSON codec, atom k
         desc_exp,
         @core.BoolExp::or_(
           anc_exp,
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("open"))),
         ),
       ),
     ),
@@ -1228,7 +1228,7 @@ fn build_pg_max1_v2_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "tag",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("v2"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("v2"))),
     ),
   ])
   let total = @core.RealDictionary::new(
@@ -1263,13 +1263,13 @@ fn build_pg_max1_v3_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "tag",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("v2"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("v2"))),
     ),
     @core.Property::string(
       "tier",
       nullable=false,
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("standard")),
+        @core.DefaultValueSpec::literal(Json::string("standard")),
       ),
     ),
   ])

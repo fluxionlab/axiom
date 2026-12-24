@@ -6,7 +6,7 @@ pub(all) enum BindingTarget {
   Entity(String)
   Relation(String)
   Property(record~ : String, property~ : String)
-  Properties(record~ : String, properties~ : Array[String])
+  Properties(record~ : String, properties~ : ReadOnlyArray[String])
 }
 
 ///|
@@ -17,7 +17,9 @@ pub(all) enum BindingTarget {
 /// computation's task table, its `ByComputationGlobal` freshness key) is built
 /// from this list and never from the list as it was written. Returns a new
 /// array; `properties` is not changed.
-pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+pub fn canonical_target_properties(
+  properties : ArrayView[String],
+) -> Array[String] {
   let uniq : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   for p in properties {
@@ -152,50 +154,50 @@ pub fn PolicyBinding::new(
 #derive(Eq, Debug)
 pub(all) struct SchemaModule {
   name : String
-  entities : Array[Entity]
-  relations : Array[Relation]
-  dictionaries : Array[RealDictionary]
-  event_sources : Array[EventSource]
-  interactions : Array[Interaction]
-  side_effects : Array[RecordMutationSideEffect]
-  custom_property_types : Array[CustomPropertyTypeDesc]
-  computation_bindings : Array[ComputationBinding]
-  policy_bindings : Array[PolicyBinding]
-  outboxes : Array[OutboxSpec]
-  scheduled_triggers : Array[ScheduledTriggerSpec]
-  external_processes : Array[ExternalProcessSpec]
+  entities : ReadOnlyArray[Entity]
+  relations : ReadOnlyArray[Relation]
+  dictionaries : ReadOnlyArray[RealDictionary]
+  event_sources : ReadOnlyArray[EventSource]
+  interactions : ReadOnlyArray[Interaction]
+  side_effects : ReadOnlyArray[RecordMutationSideEffect]
+  custom_property_types : ReadOnlyArray[CustomPropertyTypeDesc]
+  computation_bindings : ReadOnlyArray[ComputationBinding]
+  policy_bindings : ReadOnlyArray[PolicyBinding]
+  outboxes : ReadOnlyArray[OutboxSpec]
+  scheduled_triggers : ReadOnlyArray[ScheduledTriggerSpec]
+  external_processes : ReadOnlyArray[ExternalProcessSpec]
 }
 
 ///|
 pub fn SchemaModule::new(
   name : String,
-  entities~ : Array[Entity] = [],
-  relations~ : Array[Relation] = [],
-  dictionaries~ : Array[RealDictionary] = [],
-  event_sources~ : Array[EventSource] = [],
-  interactions~ : Array[Interaction] = [],
-  side_effects~ : Array[RecordMutationSideEffect] = [],
-  custom_property_types~ : Array[CustomPropertyTypeDesc] = [],
-  computation_bindings~ : Array[ComputationBinding] = [],
-  policy_bindings~ : Array[PolicyBinding] = [],
-  outboxes~ : Array[OutboxSpec] = [],
-  scheduled_triggers~ : Array[ScheduledTriggerSpec] = [],
-  external_processes~ : Array[ExternalProcessSpec] = [],
+  entities~ : ArrayView[Entity] = [],
+  relations~ : ArrayView[Relation] = [],
+  dictionaries~ : ArrayView[RealDictionary] = [],
+  event_sources~ : ArrayView[EventSource] = [],
+  interactions~ : ArrayView[Interaction] = [],
+  side_effects~ : ArrayView[RecordMutationSideEffect] = [],
+  custom_property_types~ : ArrayView[CustomPropertyTypeDesc] = [],
+  computation_bindings~ : ArrayView[ComputationBinding] = [],
+  policy_bindings~ : ArrayView[PolicyBinding] = [],
+  outboxes~ : ArrayView[OutboxSpec] = [],
+  scheduled_triggers~ : ArrayView[ScheduledTriggerSpec] = [],
+  external_processes~ : ArrayView[ExternalProcessSpec] = [],
 ) -> SchemaModule {
   {
     name,
-    entities,
-    relations,
-    dictionaries,
-    event_sources,
-    interactions,
-    side_effects,
-    custom_property_types,
-    computation_bindings,
-    policy_bindings,
-    outboxes,
-    scheduled_triggers,
-    external_processes,
+    entities: ReadOnlyArray::from_array(entities),
+    relations: ReadOnlyArray::from_array(relations),
+    dictionaries: ReadOnlyArray::from_array(dictionaries),
+    event_sources: ReadOnlyArray::from_array(event_sources),
+    interactions: ReadOnlyArray::from_array(interactions),
+    side_effects: ReadOnlyArray::from_array(side_effects),
+    custom_property_types: ReadOnlyArray::from_array(custom_property_types),
+    computation_bindings: ReadOnlyArray::from_array(computation_bindings),
+    policy_bindings: ReadOnlyArray::from_array(policy_bindings),
+    outboxes: ReadOnlyArray::from_array(outboxes),
+    scheduled_triggers: ReadOnlyArray::from_array(scheduled_triggers),
+    external_processes: ReadOnlyArray::from_array(external_processes),
   }
 }
 

@@ -10,7 +10,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let stage_b = @axiom.Entity::new("StageBJob", properties=[
@@ -18,14 +18,14 @@ async fn run_chained_external_process_in_same_tx_suite(
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let stage_c = @axiom.Entity::new("StageCJob", properties=[
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let scheduled_job = @axiom.Entity::new("ScheduledKickJob", properties=[
@@ -33,7 +33,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     @axiom.Property::timestamp("kick_at_ms", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
 
@@ -63,7 +63,7 @@ async fn run_chained_external_process_in_same_tx_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("StartStageA")),
+            @axiom.MatchOp::eq(Json::string("StartStageA")),
           ),
         ),
       ),
@@ -87,7 +87,7 @@ async fn run_chained_external_process_in_same_tx_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "status",
-            @axiom.MatchOp::Eq(Json::string("done")),
+            @axiom.MatchOp::eq(Json::string("done")),
           ),
         ),
       ),
@@ -111,7 +111,7 @@ async fn run_chained_external_process_in_same_tx_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "attempt_fence",
-            @axiom.MatchOp::Gte(Json::number(1.0)),
+            @axiom.MatchOp::gte(Json::number(1.0)),
           ),
         ),
       ),
@@ -138,7 +138,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -153,7 +153,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -168,7 +168,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -183,7 +183,7 @@ async fn run_chained_external_process_in_same_tx_suite(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
   )
@@ -194,13 +194,13 @@ async fn run_chained_external_process_in_same_tx_suite(
     match_exp=Some(
       @axiom.BoolExp::atom(
         "status",
-        @axiom.MatchOp::Eq(Json::string("pending")),
+        @axiom.MatchOp::eq(Json::string("pending")),
       ),
     ),
     on_due_patches=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("queued")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("queued")),
       ),
     ],
   )
@@ -215,7 +215,7 @@ async fn run_chained_external_process_in_same_tx_suite(
           id=Some("rsm_stage_a"),
           target=@axiom.BindingTarget::Properties(
             record="StageAJob",
-            properties=rsm_a.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm_a.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm_a),
         ),
@@ -223,7 +223,7 @@ async fn run_chained_external_process_in_same_tx_suite(
           id=Some("rsm_stage_b"),
           target=@axiom.BindingTarget::Properties(
             record="StageBJob",
-            properties=rsm_b.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm_b.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm_b),
         ),
@@ -231,7 +231,7 @@ async fn run_chained_external_process_in_same_tx_suite(
           id=Some("rsm_stage_c"),
           target=@axiom.BindingTarget::Properties(
             record="StageCJob",
-            properties=rsm_c.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm_c.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm_c),
         ),
@@ -239,7 +239,9 @@ async fn run_chained_external_process_in_same_tx_suite(
           id=Some("rsm_scheduled_kick"),
           target=@axiom.BindingTarget::Properties(
             record="ScheduledKickJob",
-            properties=rsm_kick.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              rsm_kick.all_owned_properties(),
+            ),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm_kick),
         ),
@@ -413,7 +415,7 @@ async fn run_chained_external_process_depth_guard_suite(
       @axiom.Property::string("status", nullable=true),
       @axiom.Property::int(
         "attempt_fence",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
     ]
     if i < 9 {
@@ -433,7 +435,7 @@ async fn run_chained_external_process_depth_guard_suite(
           trigger_match=Some(
             @axiom.BoolExp::atom(
               "interaction_name",
-              @axiom.MatchOp::Eq(Json::string("StartHop0")),
+              @axiom.MatchOp::eq(Json::string("StartHop0")),
             ),
           ),
         ),
@@ -449,7 +451,7 @@ async fn run_chained_external_process_depth_guard_suite(
           trigger_match=Some(
             @axiom.BoolExp::atom(
               "status",
-              @axiom.MatchOp::Eq(Json::string("done")),
+              @axiom.MatchOp::eq(Json::string("done")),
             ),
           ),
         ),
@@ -466,7 +468,7 @@ async fn run_chained_external_process_depth_guard_suite(
           trigger_match=Some(
             @axiom.BoolExp::atom(
               "attempt_fence",
-              @axiom.MatchOp::Gte(Json::number(1.0)),
+              @axiom.MatchOp::gte(Json::number(1.0)),
             ),
           ),
         ),
@@ -487,7 +489,7 @@ async fn run_chained_external_process_depth_guard_suite(
         id=Some("rsm_hop_" + i.to_string()),
         target=@axiom.BindingTarget::Properties(
           record=name,
-          properties=rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
       ),
@@ -503,7 +505,7 @@ async fn run_chained_external_process_depth_guard_suite(
         on_completed=[
           @axiom.FieldPatchSpec::new(
             property="status",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
           ),
         ],
       ),

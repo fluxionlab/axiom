@@ -46,7 +46,7 @@ fn iskj_schema() -> @core.Schema raise @core.SchemaError {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "target.active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),

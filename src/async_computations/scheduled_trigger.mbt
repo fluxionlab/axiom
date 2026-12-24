@@ -175,7 +175,7 @@ pub struct ScheduledTriggerEngine {
 
 ///|
 /// Creates a standalone `ScheduledTriggerEngine` bound to a compiled `Schema`. It goes by that
-/// very value, not a copy: do not change the arrays in it.
+/// very value, not a copy; nothing in it can be changed.
 pub fn ScheduledTriggerEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),

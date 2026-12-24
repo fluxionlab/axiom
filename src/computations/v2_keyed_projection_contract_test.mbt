@@ -242,7 +242,7 @@ fn build_v2_kp_entity_schema() -> @core.Schema raise Error {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("active")),
+                  @core.MatchOp::eq(Json::string("active")),
                 ),
               ),
             ),
@@ -1691,7 +1691,7 @@ fn build_v2_kp_oracle_schema() -> @core.Schema raise Error {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("active")),
+                  @core.MatchOp::eq(Json::string("active")),
                 ),
               ),
             ),
@@ -2582,7 +2582,7 @@ async fn run_v2_kp_adversarial_edge_cases(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "tier",
-                  @core.MatchOp::Eq(Json::string("gold")),
+                  @core.MatchOp::eq(Json::string("gold")),
                 ),
               ),
             ),
@@ -2593,7 +2593,7 @@ async fn run_v2_kp_adversarial_edge_cases(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "tier",
-                  @core.MatchOp::Eq(Json::string("silver")),
+                  @core.MatchOp::eq(Json::string("silver")),
                 ),
               ),
             ),

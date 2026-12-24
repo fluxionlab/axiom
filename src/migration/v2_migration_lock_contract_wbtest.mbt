@@ -116,7 +116,7 @@ fn build_lock_contract_v2_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("v2"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("v2"))),
     ),
   ])
   let item_count = @core.RealDictionary::new(
@@ -139,12 +139,12 @@ fn build_lock_contract_v3_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string(
       "note",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("v2"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("v2"))),
     ),
     @core.Property::string(
       "tag",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("v3"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("v3"))),
     ),
   ])
   let item_count = @core.RealDictionary::new(

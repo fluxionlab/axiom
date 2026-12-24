@@ -321,7 +321,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -334,7 +334,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     base_entity="User",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("active")),
+      @core.MatchOp::eq(Json::string("active")),
     ),
   )
   let team_v1 = @core.Entity::new("Team", properties=[
@@ -359,7 +359,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "role",
-      @core.MatchOp::Eq(Json::string("admin")),
+      @core.MatchOp::eq(Json::string("admin")),
     ),
   )
   let active_count_v1 = @core.RealDictionary::new(
@@ -396,7 +396,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         match_exp: Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
         attribute_query: [],
@@ -446,7 +446,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -541,7 +541,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         "tier",
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("free")),
+          @core.DefaultValueSpec::literal(Json::string("free")),
         ),
       ),
     ],
@@ -555,7 +555,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("verified")),
+            @core.MatchOp::eq(Json::string("verified")),
           ),
         ),
       ),
@@ -571,7 +571,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     base_entity="User",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("verified")),
+      @core.MatchOp::eq(Json::string("verified")),
     ),
   )
   let admin_membership_v2 = @core.Relation::filtered(
@@ -584,7 +584,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "role",
-      @core.MatchOp::Eq(Json::string("owner")),
+      @core.MatchOp::eq(Json::string("owner")),
     ),
   )
   let every_active_v2 = @core.RealDictionary::new(
@@ -598,7 +598,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
         match_exp: Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
         attribute_query: [],
@@ -1251,7 +1251,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
           record_name: "Child",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("label", @core.MatchOp::Eq(Json::string("C1"))),
+            @core.BoolExp::atom("label", @core.MatchOp::eq(Json::string("C1"))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -1656,7 +1656,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "role",
-      @core.MatchOp::Eq(Json::string("admin")),
+      @core.MatchOp::eq(Json::string("admin")),
     ),
   )
   let p_schema_v1 = @core.Schema::new(entities=[p_user_v1, p_team_v1], relations=[
@@ -1700,7 +1700,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "role",
-      @core.MatchOp::Eq(Json::string("owner")),
+      @core.MatchOp::eq(Json::string("owner")),
     ),
   )
   let c_p_v2 = make_controller_with_builtins(
@@ -1793,7 +1793,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     base_entity="MMergedAB",
     match_exp=@core.BoolExp::atom(
       "label",
-      @core.MatchOp::Ne(Json::string("skip")),
+      @core.MatchOp::ne(Json::string("skip")),
     ),
   )
   let m_derived_rel_a = @core.Relation::new(

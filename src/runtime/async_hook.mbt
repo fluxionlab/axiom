@@ -37,8 +37,6 @@ impl AsyncTaskLifecycleHook with fn keeps_tasks_of(_self, _target) {
 }
 
 ///|
-/// Each hook is asked about a target of its own: the array in it is one the
-/// caller goes on with.
 fn require_one_task_keeper(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   computation_id : String,
@@ -49,7 +47,7 @@ fn require_one_task_keeper(
   }
   let mut kept = false
   for ahook in async_hooks {
-    if ahook.keeps_tasks_of(target.owned_copy()) {
+    if ahook.keeps_tasks_of(target) {
       if kept {
         raise RuntimeError::DuplicateComputation(computation_id)
       }
@@ -59,7 +57,7 @@ fn require_one_task_keeper(
 }
 
 ///|
-/// Each hook is given a payload and a target of its own: the one that keeps the
+/// Each hook is given a payload of its own: the one that keeps the
 /// task stores it as the computation returned it, in the queue of that
 /// computation, whatever another did to its own.
 async fn notify_async_scheduled(
@@ -75,7 +73,7 @@ async fn notify_async_scheduled(
     ahook.on_async_scheduled(
       tx,
       computation_id,
-      target.owned_copy(),
+      target,
       host_id,
       detached_json(payload),
     )
@@ -83,8 +81,6 @@ async fn notify_async_scheduled(
 }
 
 ///|
-/// Each hook is given a target of its own: the caller goes on to write the
-/// output by `target`.
 async fn notify_sync_output_produced(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   tx : &@driver.TransactionConn,
@@ -94,11 +90,6 @@ async fn notify_sync_output_produced(
 ) -> Unit raise RuntimeError {
   require_one_task_keeper(async_hooks, computation_id, target)
   for ahook in async_hooks {
-    ahook.on_sync_output_produced(
-      tx,
-      computation_id,
-      target.owned_copy(),
-      host_id,
-    )
+    ahook.on_sync_output_produced(tx, computation_id, target, host_id)
   }
 }

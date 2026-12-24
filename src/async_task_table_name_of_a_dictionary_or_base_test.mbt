@@ -55,7 +55,10 @@ fn adb_schema(table : String) -> @core.Schema raise Error {
         @core.Entity::filtered(
           "BigDog",
           base_entity="Dog",
-          match_exp=@core.BoolExp::atom("size", Eq(Json::string("big"))),
+          match_exp=@core.BoolExp::atom(
+            "size",
+            @core.MatchOp::eq(Json::string("big")),
+          ),
         ),
         @core.Entity::merged("Pet", input_entities=["Cat", "BigDog"]),
       ],
@@ -70,7 +73,10 @@ fn adb_schema(table : String) -> @core.Schema raise Error {
           target="Tag",
           target_property="new_from",
           cardinality=ManyToMany,
-          match_exp=@core.BoolExp::atom("kind", Eq(Json::string("new"))),
+          match_exp=@core.BoolExp::atom(
+            "kind",
+            @core.MatchOp::eq(Json::string("new")),
+          ),
         ),
         @core.Relation::merged(
           name="AnyTag",

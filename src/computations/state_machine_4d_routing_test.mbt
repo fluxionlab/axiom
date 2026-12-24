@@ -56,7 +56,7 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
             Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string(iname)),
+                @core.MatchOp::eq(Json::string(iname)),
               ),
             ),
           ),
@@ -105,7 +105,7 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
           Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("approve_order")),
+              @core.MatchOp::eq(Json::string("approve_order")),
             ),
           ),
         ),
@@ -125,7 +125,7 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::In([
+                @core.MatchOp::in_([
                   Json::string("approve_order"),
                   Json::string("fast_approve"),
                 ]),

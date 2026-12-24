@@ -321,7 +321,7 @@ async fn verify_m1_controller_and_counts_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
   let vendor = @core.Entity::new("Vendor", properties=[
@@ -329,7 +329,7 @@ async fn verify_m1_controller_and_counts_suite(
     @core.Property::string("vendorCode", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let contact = @core.Entity::merged("Contact", input_entities=[
@@ -340,7 +340,7 @@ async fn verify_m1_controller_and_counts_suite(
     base_entity="Contact",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let total_contacts = @core.RealDictionary::new(
@@ -539,7 +539,7 @@ async fn verify_d1_downstream_freeze_suite(
     base_entity="Task",
     match_exp=@core.BoolExp::atom(
       "isExpired",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let membership = @core.Relation::new(
@@ -552,7 +552,7 @@ async fn verify_d1_downstream_freeze_suite(
     properties=[
       @core.Property::int(
         "rawScore",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::int(
         "effectiveScore",
@@ -580,7 +580,7 @@ async fn verify_d1_downstream_freeze_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "effectiveScore",
-      @core.MatchOp::Gte(Json::number(100.0)),
+      @core.MatchOp::gte(Json::number(100.0)),
     ),
   )
 
@@ -971,7 +971,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     properties=[
       @core.Property::int(
         "rawScore",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::int(
         "effectiveScore",
@@ -1017,7 +1017,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "effectiveScore",
-      @core.MatchOp::Gte(Json::number(50.0)),
+      @core.MatchOp::gte(Json::number(50.0)),
     ),
   )
   // Reverse declaration order: global counts declared BEFORE producer
@@ -1388,7 +1388,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     common_properties=[
       @core.Property::int(
         "weight",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::int(
         "doubledWeight",
@@ -1524,7 +1524,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     @core.Property::string("title", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::int(
       "memberCount",
@@ -1543,7 +1543,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     base_entity="C5Dept",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let person = @core.Entity::new("C5Person", properties=[
@@ -1591,7 +1591,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::int("teamCount"),
   ])
@@ -1600,7 +1600,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     base_entity="C5User",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let user_team = @core.Relation::new(
@@ -1784,7 +1784,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let fi_o = @core.Entity::new("C5FiOrg", properties=[
@@ -1795,7 +1795,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     base_entity="C5FiPerson",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fi_aa = @core.Entity::merged("C5FiActiveActor", input_entities=[
@@ -1931,7 +1931,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::int("teamCount"),
     @core.Property::int("tagCount"),
@@ -1942,7 +1942,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     base_entity="C6User",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let high_tag_active_user = @core.Entity::filtered(
@@ -1950,7 +1950,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     base_entity="C6ActiveUser",
     match_exp=@core.BoolExp::atom(
       "tagCount",
-      @core.MatchOp::Gte(Json::number(2.0)),
+      @core.MatchOp::gte(Json::number(2.0)),
     ),
   )
   let user_team = @core.Relation::new(
@@ -1979,11 +1979,11 @@ async fn verify_c6_view_reentry_regressions_suite(
     properties=[
       @core.Property::boolean(
         "enabled",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
       @core.Property::int(
         "weight",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::int("doubledWeight"),
     ],
@@ -1998,7 +1998,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "enabled",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fr_heavy = @core.Relation::filtered(
@@ -2011,7 +2011,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "doubledWeight",
-      @core.MatchOp::Gte(Json::number(15.0)),
+      @core.MatchOp::gte(Json::number(15.0)),
     ),
   )
   let high_tag_cnt = @core.RealDictionary::new(
@@ -2111,7 +2111,7 @@ async fn verify_c6_view_reentry_regressions_suite(
             trigger_match=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string("c6Publish")),
+                @core.MatchOp::eq(Json::string("c6Publish")),
               ),
             ),
             target_id_path="payload.userId",

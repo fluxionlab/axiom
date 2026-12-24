@@ -349,7 +349,7 @@ async fn run_create_batch_storage_contracts(
       @core.Property::string("code"),
       @core.Property::int(
         "qty",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::string(
         "secretToken",
@@ -377,7 +377,7 @@ async fn run_create_batch_storage_contracts(
   let big_view = @core.Entity::filtered(
     "BigBatchItem",
     base_entity="BatchItem",
-    match_exp=@core.BoolExp::atom("qty", @core.MatchOp::Gte(Json::number(10.0))),
+    match_exp=@core.BoolExp::atom("qty", @core.MatchOp::gte(Json::number(10.0))),
   )
   let natural_item = @core.Entity::new(
     "BatchNatural",

@@ -62,7 +62,7 @@ fn fko_schema(
       base_entity=base,
       match_exp=@core.BoolExp::atom(
         "kind",
-        @core.MatchOp::Eq(Json::string("a")),
+        @core.MatchOp::eq(Json::string("a")),
       ),
       properties=properties(name),
     )
@@ -120,7 +120,7 @@ fn fko_schema(
   let patch = [
     @core.FieldPatchSpec::new(
       property="p",
-      expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+      expr=@core.FieldPatchExpr::literal(Json::string("done")),
     ),
   ]
   let relation = if at_target {

@@ -28,7 +28,7 @@ fn mesh_dec_sql(s : String) -> @axiom.SqlValue {
 
 ///|
 fn mesh_eq(key : String, val : String) -> @axiom.BoolExp {
-  @axiom.BoolExp::atom(key, @axiom.MatchOp::Eq(Json::string(val)))
+  @axiom.BoolExp::atom(key, @axiom.MatchOp::eq(Json::string(val)))
 }
 
 ///|
@@ -556,7 +556,7 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
           @axiom.ScalarType::Decimal(precision=18, scale=4),
         ),
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+          @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
         ),
       ),
       @axiom.Property::new(
@@ -565,12 +565,12 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
           @axiom.ScalarType::Decimal(precision=18, scale=4),
         ),
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+          @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
         ),
       ),
       @axiom.Property::int(
         "updated_at",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @axiom.Property::string("last_settled_job_id", nullable=true),
     ],
@@ -944,7 +944,9 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
         id=Some("mesh_credit_balance_rsm"),
         target=@axiom.BindingTarget::Properties(
           record="CreditBalance",
-          properties=credit_balance_rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(
+            credit_balance_rsm.all_owned_properties(),
+          ),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(credit_balance_rsm),
       ),
@@ -973,7 +975,9 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
         id=Some("mesh_credit_reservation_rsm"),
         target=@axiom.BindingTarget::Properties(
           record="CreditReservation",
-          properties=reservation_rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(
+            reservation_rsm.all_owned_properties(),
+          ),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(reservation_rsm),
       ),
@@ -994,7 +998,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     @axiom.Property::string("status", nullable=true),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::string("output_url", nullable=true),
     @axiom.Property::string("error_reason", nullable=true),
@@ -1009,7 +1013,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       precision=18,
       scale=4,
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     @axiom.Property::decimal(
@@ -1017,7 +1021,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       precision=18,
       scale=4,
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     @axiom.Property::decimal(
@@ -1025,7 +1029,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
       precision=18,
       scale=4,
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
     @axiom.Property::string(
@@ -1088,7 +1092,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="output_url",
@@ -1109,7 +1113,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     on_failed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="error_reason",
@@ -1130,11 +1134,11 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     on_expired=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("expired")),
       ),
       @axiom.FieldPatchSpec::new(
         property="error_reason",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("deadline_timeout")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("deadline_timeout")),
       ),
       @axiom.FieldPatchSpec::new(
         property="refunded_credits",
@@ -1186,7 +1190,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
         id=Some("mesh_media_job_rsm"),
         target=@axiom.BindingTarget::Properties(
           record="MediaJob",
-          properties=media_rsm.all_owned_properties(),
+          properties=ReadOnlyArray::from_array(media_rsm.all_owned_properties()),
         ),
         spec=@axiom.ComputationSpec::RecordStateMachine(media_rsm),
       ),

@@ -104,7 +104,7 @@ fn make_v1_schema() -> @core.Schema raise @core.SchemaError {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -131,7 +131,7 @@ fn make_v2_compatible_schema() -> @core.Schema raise @core.SchemaError {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -162,7 +162,7 @@ fn make_v3_compatible_schema() -> @core.Schema raise @core.SchemaError {
         where_clause=Some(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
         ),
       ),
@@ -607,7 +607,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
           where_clause=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("active")),
+              @core.MatchOp::eq(Json::string("active")),
             ),
           ),
         ),
@@ -668,7 +668,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
           where_clause=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("active")),
+              @core.MatchOp::eq(Json::string("active")),
             ),
           ),
         ),
@@ -724,11 +724,11 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
         @core.BoolExp::and_(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("active")),
+            @core.MatchOp::eq(Json::string("active")),
           ),
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::Ne(Json::string("deleted")),
+            @core.MatchOp::ne(Json::string("deleted")),
           ),
         ),
       ),
@@ -738,11 +738,11 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ["k2"],
       where_clause=Some(
         @core.BoolExp::all([
-          @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(-5.0))),
-          @core.BoolExp::atom("score", @core.MatchOp::Gte(Json::number(0.0))),
-          @core.BoolExp::atom("score", @core.MatchOp::Lt(Json::number(100.0))),
-          @core.BoolExp::atom("score", @core.MatchOp::Lte(Json::number(99.0))),
-          @core.BoolExp::atom("ratio", @core.MatchOp::Gt(Json::number(1.5))),
+          @core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(-5.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::gte(Json::number(0.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::lt(Json::number(100.0))),
+          @core.BoolExp::atom("score", @core.MatchOp::lte(Json::number(99.0))),
+          @core.BoolExp::atom("ratio", @core.MatchOp::gt(Json::number(1.5))),
         ]),
       ),
     ),
@@ -752,7 +752,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::In([Json::string("a"), Json::string("b")]),
+          @core.MatchOp::in_([Json::string("a"), Json::string("b")]),
         ),
       ),
     ),
@@ -763,11 +763,11 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
         @core.BoolExp::and_(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::In([Json::string("only")]),
+            @core.MatchOp::in_([Json::string("only")]),
           ),
           @core.BoolExp::atom(
             "score",
-            @core.MatchOp::In([
+            @core.MatchOp::in_([
               Json::number(1.0),
               Json::number(2.0),
               Json::number(-3.0),
@@ -782,7 +782,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::NotIn([Json::string("x"), Json::string("y")]),
+          @core.MatchOp::not_in([Json::string("x"), Json::string("y")]),
         ),
       ),
     ),
@@ -793,7 +793,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
         @core.BoolExp::and_(
           @core.BoolExp::atom(
             "status",
-            @core.MatchOp::NotIn([Json::string("gone")]),
+            @core.MatchOp::not_in([Json::string("gone")]),
           ),
           @core.BoolExp::atom("note", @core.MatchOp::IsNotNull),
         ),
@@ -805,7 +805,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::and_(
           @core.BoolExp::atom("note", @core.MatchOp::IsNull),
-          @core.BoolExp::atom("enabled", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("enabled", @core.MatchOp::eq(Json::boolean(true))),
         ),
       ),
     ),
@@ -815,10 +815,10 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::or_(
           @core.BoolExp::and_(
-            @core.BoolExp::atom("score", @core.MatchOp::Eq(Json::number(1.0))),
-            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::number(2.0))),
+            @core.BoolExp::atom("score", @core.MatchOp::eq(Json::number(1.0))),
+            @core.BoolExp::atom("tier", @core.MatchOp::eq(Json::number(2.0))),
           ),
-          @core.BoolExp::atom("rank", @core.MatchOp::Eq(Json::number(3.0))),
+          @core.BoolExp::atom("rank", @core.MatchOp::eq(Json::number(3.0))),
         ),
       ),
     ),
@@ -828,8 +828,8 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::not_(
           @core.BoolExp::and_(
-            @core.BoolExp::atom("score", @core.MatchOp::Eq(Json::number(1.0))),
-            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::number(2.0))),
+            @core.BoolExp::atom("score", @core.MatchOp::eq(Json::number(1.0))),
+            @core.BoolExp::atom("tier", @core.MatchOp::eq(Json::number(2.0))),
           ),
         ),
       ),
@@ -840,7 +840,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::In([Json::string("a"), Json::null()]),
+          @core.MatchOp::in_([Json::string("a"), Json::null()]),
         ),
       ),
     ),
@@ -850,7 +850,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       where_clause=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::NotIn([Json::string("x"), Json::null()]),
+          @core.MatchOp::not_in([Json::string("x"), Json::null()]),
         ),
       ),
     ),

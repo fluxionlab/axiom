@@ -598,7 +598,7 @@ fn build_v2_doc_schema(
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
             attribute_query=["id", "title", "author", "rank", "secret_token"],
@@ -669,7 +669,7 @@ fn build_v2_doc_schema(
             match_exp=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string("GetDocs")),
+                @core.MatchOp::eq(Json::string("GetDocs")),
               ),
             ),
           ),
@@ -1645,7 +1645,7 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
     @core.Property::new(
       "attempt_fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let event_entity = @core.Entity::new(@core.interaction_event_entity_name, properties=[
@@ -2452,7 +2452,7 @@ async test "payload_condition_decimal_comparison: Condition.predicate evaluates 
             predicate=Some(
               @core.BoolExp::atom(
                 "payload.amount",
-                @core.MatchOp::Gt(Json::string(high_prec_threshold)),
+                @core.MatchOp::gt(Json::string(high_prec_threshold)),
               ),
             ),
           ),
@@ -2464,11 +2464,11 @@ async test "payload_condition_decimal_comparison: Condition.predicate evaluates 
               @core.BoolExp::and_(
                 @core.BoolExp::atom(
                   "payload.fee",
-                  @core.MatchOp::Gte(Json::number(0.5)),
+                  @core.MatchOp::gte(Json::number(0.5)),
                 ),
                 @core.BoolExp::atom(
                   "payload.fee",
-                  @core.MatchOp::Lte(Json::string("10.5000")),
+                  @core.MatchOp::lte(Json::string("10.5000")),
                 ),
               ),
             ),
@@ -2490,16 +2490,16 @@ async test "payload_condition_decimal_comparison: Condition.predicate evaluates 
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "payload.amount",
-                @core.MatchOp::Eq(Json::string("10.5")),
+                @core.MatchOp::eq(Json::string("10.5")),
               ),
               @core.BoolExp::and_(
                 @core.BoolExp::atom(
                   "payload.amount",
-                  @core.MatchOp::In([Json::number(5.0), Json::string("10.500")]),
+                  @core.MatchOp::in_([Json::number(5.0), Json::string("10.500")]),
                 ),
                 @core.BoolExp::atom(
                   "payload.delta",
-                  @core.MatchOp::Lt(Json::string("0.0000")),
+                  @core.MatchOp::lt(Json::string("0.0000")),
                 ),
               ),
             ),

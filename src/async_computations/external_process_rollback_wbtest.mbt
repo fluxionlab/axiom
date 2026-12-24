@@ -15,16 +15,16 @@ fn build_rollback_chain_schema() -> @core.Schema {
     @core.Property::string(
       "stage",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("queued_a")),
+        @core.DefaultValueSpec::literal(Json::string("queued_a")),
       ),
     ),
     @core.Property::int(
       "fence_a",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "fence_b",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("note", nullable=true),
   ])
@@ -62,13 +62,13 @@ fn build_rollback_chain_schema() -> @core.Schema {
     on_completed=[
       @core.FieldPatchSpec::new(
         property="stage",
-        expr=@core.FieldPatchExpr::Literal(Json::string("queued_b")),
+        expr=@core.FieldPatchExpr::literal(Json::string("queued_b")),
       ),
     ],
     on_expired=[
       @core.FieldPatchSpec::new(
         property="stage",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired_a")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired_a")),
       ),
     ],
   )
@@ -84,13 +84,13 @@ fn build_rollback_chain_schema() -> @core.Schema {
     on_completed=[
       @core.FieldPatchSpec::new(
         property="stage",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
     ],
     on_expired=[
       @core.FieldPatchSpec::new(
         property="stage",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired_b")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired_b")),
       ),
     ],
   )
@@ -439,13 +439,13 @@ async test "drain_due_triggers honors optional max_chain_depth parameter symmetr
     @core.Property::string(
       "stage",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("waiting")),
+        @core.DefaultValueSpec::literal(Json::string("waiting")),
       ),
     ),
     @core.Property::int("due_at"),
     @core.Property::int(
       "fence_ep",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let trig = @core.ScheduledTriggerSpec::new(
@@ -453,12 +453,12 @@ async test "drain_due_triggers honors optional max_chain_depth parameter symmetr
     host_entity="TrigDepthTask",
     due_at_property="due_at",
     match_exp=Some(
-      @core.BoolExp::atom("stage", @core.MatchOp::Eq(Json::string("waiting"))),
+      @core.BoolExp::atom("stage", @core.MatchOp::eq(Json::string("waiting"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="stage",
-        expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+        expr=@core.FieldPatchExpr::literal(Json::string("running")),
       ),
     ],
   )

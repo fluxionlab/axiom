@@ -237,7 +237,13 @@ fn eval_field_ref_tri_runtime(
 }
 
 ///|
-fn rsm_init_sql_eq_json(val : @driver.SqlValue, expected : Json) -> Bool {
+fn rsm_init_sql_eq_json(
+  val : @driver.SqlValue,
+  expected : @core.JsonLiteral,
+) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return false }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Text(s), String(e)) => s == e
     (@driver.SqlValue::Int(i), Number(n, ..)) => i.to_double() == n
@@ -256,7 +262,13 @@ fn rsm_init_sql_eq_json(val : @driver.SqlValue, expected : Json) -> Bool {
 }
 
 ///|
-fn rsm_init_compare_sql_json(val : @driver.SqlValue, expected : Json) -> Int32? {
+fn rsm_init_compare_sql_json(
+  val : @driver.SqlValue,
+  expected : @core.JsonLiteral,
+) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return None }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Int(a), Number(b, ..)) => {
       let bi = b.to_int64()
@@ -299,12 +311,12 @@ fn rsm_init_eval_match_op_tri(
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::False
         Some(_) => RsmInitTriBool::True
       }
-    @core.MatchOp::Eq(Null) =>
+    @core.MatchOp::Eq(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::True
         Some(_) => RsmInitTriBool::False
       }
-    @core.MatchOp::Ne(Null) =>
+    @core.MatchOp::Ne(expected) if expected.is_null() =>
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::False
         Some(_) => RsmInitTriBool::True
@@ -389,17 +401,14 @@ fn rsm_init_eval_match_op_tri(
       if items.length() == 0 {
         return RsmInitTriBool::False
       }
-      let mut has_null = false
-      for item in items {
-        if item is Null {
-          has_null = true
-        }
-      }
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) => {
-          for item in items {
-            if !(item is Null) && rsm_init_sql_eq_json(v, item) {
+          let mut has_null = false
+          for item in items[:] {
+            if item.is_null() {
+              has_null = true
+            } else if rsm_init_sql_eq_json(v, item) {
               return RsmInitTriBool::True
             }
           }

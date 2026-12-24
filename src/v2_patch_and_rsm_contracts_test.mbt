@@ -30,12 +30,12 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         precision=18,
         scale=4,
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("100.0000")),
+          @axiom.DefaultValueSpec::literal(Json::string("100.0000")),
         ),
       ),
       @axiom.Property::int(
         "points",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(10.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(10.0))),
       ),
       @axiom.Property::int("denom_i"),
       @axiom.Property::float("denom_f"),
@@ -43,13 +43,13 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
       @axiom.Property::string("status", nullable=true),
       @axiom.Property::int(
         "attempt_fence",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @axiom.Property::string("ep_note", nullable=true),
       @axiom.Property::timestamp("due_at", nullable=true),
       @axiom.Property::int(
         "due_hits",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @axiom.Property::int("calc_out", nullable=true),
     ],
@@ -142,7 +142,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplyGoodPatch")),
+            @axiom.MatchOp::eq(Json::string("ApplyGoodPatch")),
           ),
         ),
         patch_fields=[
@@ -197,7 +197,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("StartParityEp")),
+            @axiom.MatchOp::eq(Json::string("StartParityEp")),
           ),
         ),
         patch_fields=[
@@ -218,7 +218,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplySyncDivIntZero")),
+            @axiom.MatchOp::eq(Json::string("ApplySyncDivIntZero")),
           ),
         ),
         patch_fields=[
@@ -241,7 +241,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplySyncModIntZero")),
+            @axiom.MatchOp::eq(Json::string("ApplySyncModIntZero")),
           ),
         ),
         patch_fields=[
@@ -265,7 +265,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplySyncDivFloatZero")),
+            @axiom.MatchOp::eq(Json::string("ApplySyncDivFloatZero")),
           ),
         ),
         patch_fields=[
@@ -288,7 +288,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplySyncDivDecZero")),
+            @axiom.MatchOp::eq(Json::string("ApplySyncDivDecZero")),
           ),
         ),
         patch_fields=[
@@ -311,7 +311,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApplySyncModDecZero")),
+            @axiom.MatchOp::eq(Json::string("ApplySyncModDecZero")),
           ),
         ),
         patch_fields=[
@@ -345,8 +345,8 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
             @axiom.ScalarExpr::col("tier"),
             @axiom.ScalarExpr::str("vip"),
           ),
-          then_expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
-          else_expr=@axiom.FieldPatchExpr::Literal(Json::string("done")),
+          then_expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
+          else_expr=@axiom.FieldPatchExpr::literal(Json::string("done")),
         ),
       ),
       @axiom.FieldPatchSpec::new(
@@ -372,7 +372,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
     on_failed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("failed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("failed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="balance",
@@ -411,7 +411,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
           id=Some("parity_rsm"),
           target=@axiom.BindingTarget::Properties(
             record="ParityAccount",
-            properties=rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rsm),
         ),
@@ -693,7 +693,7 @@ async fn run_target_lookup_key_rsm_suite(
       precision=18,
       scale=4,
       default_value=Some(
-        @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+        @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
       ),
     ),
   ])
@@ -708,7 +708,7 @@ async fn run_target_lookup_key_rsm_suite(
         precision=18,
         scale=4,
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("200.0000")),
+          @axiom.DefaultValueSpec::literal(Json::string("200.0000")),
         ),
       ),
       @axiom.Property::decimal(
@@ -716,12 +716,12 @@ async fn run_target_lookup_key_rsm_suite(
         precision=18,
         scale=4,
         default_value=Some(
-          @axiom.DefaultValueSpec::Literal(Json::string("0.0000")),
+          @axiom.DefaultValueSpec::literal(Json::string("0.0000")),
         ),
       ),
       @axiom.Property::int(
         "version",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
     ],
     constraints=[
@@ -755,7 +755,7 @@ async fn run_target_lookup_key_rsm_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ReserveByWorkspace")),
+            @axiom.MatchOp::eq(Json::string("ReserveByWorkspace")),
           ),
         ),
         patch_fields=[
@@ -787,7 +787,9 @@ async fn run_target_lookup_key_rsm_suite(
           id=Some("wallet_rsm_by_ws"),
           target=@axiom.BindingTarget::Properties(
             record="WorkspaceWallet",
-            properties=wallet_rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(
+              wallet_rsm.all_owned_properties(),
+            ),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(wallet_rsm),
         ),
@@ -955,11 +957,11 @@ async fn run_relation_rsm_sql_where_cas_suite(
       @axiom.Property::string("role", nullable=true),
       @axiom.Property::int(
         "version",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @axiom.Property::int(
         "fence",
-        default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(1.0))),
       ),
     ],
     constraints=[
@@ -1003,7 +1005,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("ApproveMembership")),
+            @axiom.MatchOp::eq(Json::string("ApproveMembership")),
           ),
         ),
         patch_fields=[
@@ -1021,13 +1023,13 @@ async fn run_relation_rsm_sql_where_cas_suite(
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("PromoteMembership")),
+            @axiom.MatchOp::eq(Json::string("PromoteMembership")),
           ),
         ),
         patch_fields=[
           @axiom.FieldPatchSpec::new(
             property="role",
-            expr=@axiom.FieldPatchExpr::Literal(Json::string("owner")),
+            expr=@axiom.FieldPatchExpr::literal(Json::string("owner")),
           ),
         ],
       ),
@@ -1044,7 +1046,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
           id=Some("team_membership_rsm"),
           target=@axiom.BindingTarget::Properties(
             record="TeamMembership",
-            properties=rel_rsm.all_owned_properties(),
+            properties=ReadOnlyArray::from_array(rel_rsm.all_owned_properties()),
           ),
           spec=@axiom.ComputationSpec::RecordStateMachine(rel_rsm),
         ),
@@ -1282,11 +1284,11 @@ async fn run_computation_context_encapsulation_negative_suite(
     @axiom.Property::string("mode"),
     @axiom.Property::int(
       "unowned_counter",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(10.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(10.0))),
     ),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::string("derived_tag", nullable=true),
   ])

@@ -133,7 +133,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     base_entity="RtExAcl",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -158,7 +158,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
                 filter=@core.BoolExp::and_(
                   @core.BoolExp::atom(
                     "role",
-                    @core.MatchOp::Eq(Json::string("reader")),
+                    @core.MatchOp::eq(Json::string("reader")),
                   ),
                   @core.BoolExp::exists(
                     target_entity="RtExFolder",

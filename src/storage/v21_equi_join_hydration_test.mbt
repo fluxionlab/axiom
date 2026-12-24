@@ -143,7 +143,7 @@ fn build_equi_join_storage_schema() -> @core.Schema raise {
     base_entity="EjSku",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let region_note = @core.Entity::new("EjRegionNote", properties=[

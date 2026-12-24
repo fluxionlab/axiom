@@ -631,7 +631,8 @@ fn resolve_extremum_target_meta(
                 @core.ScalarType::Bytes => @storage.ColumnLogicalKind::Bytes
               }
               let def_val : @driver.SqlValue = match d.default_value {
-                Some(@core.DefaultValueSpec::Literal(j)) =>
+                Some(@core.DefaultValueSpec::Literal(literal)) => {
+                  let j = literal.to_json()
                   match (j, kind) {
                     (Null, _) => @driver.SqlValue::Null
                     (True, _) => @driver.SqlValue::Bool(true)
@@ -669,6 +670,7 @@ fn resolve_extremum_target_meta(
                       @driver.SqlValue::Float(sanitize_double(n))
                     _ => @driver.SqlValue::Text(j.stringify())
                   }
+                }
                 _ => @driver.SqlValue::Null
               }
               return (def_val, Some(kind))
@@ -773,7 +775,7 @@ fn ExtremumCore::new(
   value_field : String,
   tie_breaker_field : String?,
   match_exp : @core.BoolExp?,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
   table_map : @storage.EntityToTableMap?,
   schema : @core.Schema?,
   trace : ExecutionTrace,
@@ -820,7 +822,7 @@ fn ExtremumCore::new(
     value_field,
     tie_breaker_field,
     match_exp,
-    attribute_query,
+    attribute_query: [..attribute_query],
     binding,
     local_filter_keys,
     local_value_fields,
@@ -1219,7 +1221,7 @@ async fn ExtremumCore::query_extremum_limit1(
 async fn resolve_equi_join_host_key_values(
   ctx : @runtime.ComputationContext,
   host_entity : String,
-  pairs : Array[@core.KeyEquiJoinPair],
+  pairs : ArrayView[@core.KeyEquiJoinPair],
   host_id : String,
   locked_host_rec : @storage.Record?,
 ) -> Array[@driver.SqlValue]? raise @runtime.RuntimeError {
@@ -1255,7 +1257,7 @@ async fn resolve_equi_join_host_key_values(
 ///|
 fn source_matches_equi_join_key_values(
   src_rec : @storage.Record,
-  pairs : Array[@core.KeyEquiJoinPair],
+  pairs : ArrayView[@core.KeyEquiJoinPair],
   host_vals : Array[@driver.SqlValue],
 ) -> Bool {
   for i = 0; i < pairs.length(); i = i + 1 {

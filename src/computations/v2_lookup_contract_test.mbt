@@ -165,12 +165,12 @@ fn build_v2_lookup_non_null_col_defaults_schema() -> @core.Schema raise Error {
     @core.Property::string(
       "cached_name",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("INIT"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("INIT"))),
     ),
     @core.Property::int(
       "cached_tier",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let m = @core.SchemaModule::new(
@@ -1024,7 +1024,7 @@ fn build_v2_lookup_topology_matrix_schema() -> @core.Schema raise Error {
     base_entity="Coupon",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let wallet = @core.Entity::new("Wallet", properties=[

@@ -185,17 +185,17 @@ fn data_pred_to_bool_exp(mode : DataFuzzPredMode) -> @core.BoolExp? {
   match mode {
     DataFuzzPredMode::All => None
     DataFuzzPredMode::KindHot =>
-      Some(@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot"))))
+      Some(@core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot"))))
     DataFuzzPredMode::ActiveTrue =>
       Some(
-        @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+        @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
       )
     DataFuzzPredMode::MetaVip =>
       Some(
-        @core.BoolExp::atom("meta.tag", @core.MatchOp::Eq(Json::string("vip"))),
+        @core.BoolExp::atom("meta.tag", @core.MatchOp::eq(Json::string("vip"))),
       )
     DataFuzzPredMode::ScoreGt20 =>
-      Some(@core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(20.0))))
+      Some(@core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(20.0))))
   }
 }
 
@@ -512,7 +512,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "st_item_cnt",
-                  @core.MatchOp::Gte(
+                  @core.MatchOp::gte(
                     Json::number(cfg.org_rich_threshold.to_double()),
                   ),
                 ),
@@ -536,7 +536,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
             match_exp: Some(
               @core.BoolExp::atom(
                 "st_item_any",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
             not_empty: cfg.org_every_not_empty,
@@ -613,7 +613,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
           property_name: Some("items"),
           value_field: "score",
           match_exp: data_pred_to_bool_exp(cfg.st_sum_pred),
-          attribute_query: st_sum_aq,
+          attribute_query: ReadOnlyArray::from_array(st_sum_aq),
           callback_name: None,
         }),
       ),
@@ -627,7 +627,9 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
           property_name: Some("items"),
           match_exp: data_pred_to_bool_exp(cfg.st_every_pred),
           not_empty: cfg.st_every_not_empty,
-          attribute_query: data_pred_attr_query(cfg.st_every_pred),
+          attribute_query: ReadOnlyArray::from_array(
+            data_pred_attr_query(cfg.st_every_pred),
+          ),
           callback_name: None,
         }),
       ),
@@ -640,7 +642,9 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
           record_name: "CfItem",
           property_name: Some("items"),
           match_exp: data_pred_to_bool_exp(cfg.st_any_pred),
-          attribute_query: data_pred_attr_query(cfg.st_any_pred),
+          attribute_query: ReadOnlyArray::from_array(
+            data_pred_attr_query(cfg.st_any_pred),
+          ),
           callback_name: None,
         }),
       ),
@@ -658,7 +662,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
             weight_field: "weight",
             value_field: "score",
             match_exp: data_pred_to_bool_exp(cfg.st_wsum_pred),
-            attribute_query: st_wsum_aq,
+            attribute_query: ReadOnlyArray::from_array(st_wsum_aq),
             callback_name: None,
           }),
         ),
@@ -676,7 +680,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
             property_name: Some("items"),
             value_field: "score",
             match_exp: data_pred_to_bool_exp(cfg.st_avg_pred),
-            attribute_query: st_avg_aq,
+            attribute_query: ReadOnlyArray::from_array(st_avg_aq),
             callback_name: None,
           }),
         ),
@@ -754,7 +758,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
               not_empty: cfg.htag_every_ne,
@@ -823,7 +827,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "v_active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
               attribute_query: ["v_active"],
@@ -877,7 +881,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "tag_active",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
               not_empty: cfg.htag_every_ne,
@@ -892,12 +896,12 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
   let item = @core.Entity::new("CfItem", properties=item_props)
 
   let active_item_match = match cfg.active_item_mode {
-    0 => @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true)))
-    1 => @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot")))
+    0 => @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true)))
+    1 => @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot")))
     _ =>
       @core.BoolExp::And(
-        @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
-        @core.BoolExp::atom("kind", @core.MatchOp::Ne(Json::string("cold"))),
+        @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
+        @core.BoolExp::atom("kind", @core.MatchOp::ne(Json::string("cold"))),
       )
   }
   let active_item = @core.Entity::filtered(
@@ -910,7 +914,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
     base_entity="CfStore",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -976,9 +980,9 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
   )
   let heavy_tag_match = match cfg.heavy_tag_mode {
     0 =>
-      @core.BoolExp::atom("link_active", @core.MatchOp::Eq(Json::boolean(true)))
+      @core.BoolExp::atom("link_active", @core.MatchOp::eq(Json::boolean(true)))
     _ =>
-      @core.BoolExp::atom("link_weight", @core.MatchOp::Gt(Json::number(1.5)))
+      @core.BoolExp::atom("link_weight", @core.MatchOp::gt(Json::number(1.5)))
   }
   let rel_heavy_item_tag = @core.Relation::filtered(
     name="CfHeavyItemTag",
@@ -1061,7 +1065,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "score",
-                  @core.MatchOp::Gt(Json::number(0.0)),
+                  @core.MatchOp::gt(Json::number(0.0)),
                 ),
               ),
               not_empty: cfg.g_every_ne,
@@ -1083,7 +1087,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "score",
-                  @core.MatchOp::Gte(Json::number(50.0)),
+                  @core.MatchOp::gte(Json::number(50.0)),
                 ),
               ),
               attribute_query: ["score"],
@@ -1180,7 +1184,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
               not_empty: true,
@@ -1202,7 +1206,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
               match_exp: Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
               attribute_query: ["ok"],
@@ -1258,7 +1262,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
                   @core.BoolExp::Not(
                     @core.BoolExp::atom(
                       "store.meta.zone",
-                      @core.MatchOp::Eq(Json::string("us")),
+                      @core.MatchOp::eq(Json::string("us")),
                     ),
                   ),
                 ),
@@ -1281,7 +1285,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
                   @core.BoolExp::Not(
                     @core.BoolExp::atom(
                       "store.org.meta.zone",
-                      @core.MatchOp::Eq(Json::string("us")),
+                      @core.MatchOp::eq(Json::string("us")),
                     ),
                   ),
                 ),
@@ -1304,7 +1308,7 @@ fn build_data_fuzz_schema(cfg : DataFuzzConfig) -> @core.Schema raise Error {
                   @core.BoolExp::Not(
                     @core.BoolExp::atom(
                       "tags.meta.tier",
-                      @core.MatchOp::Eq(Json::string("prime")),
+                      @core.MatchOp::eq(Json::string("prime")),
                     ),
                   ),
                 ),

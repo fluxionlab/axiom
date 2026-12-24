@@ -37,12 +37,12 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::string(
         "customerLevel",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("bronze")),
+          @core.DefaultValueSpec::literal(Json::string("bronze")),
         ),
       ),
       @core.Property::boolean(
         "isActive",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
     ],
     constraints=[@core.UniqueConstraint::new("uniq_cust_email", ["email"])],
@@ -53,7 +53,7 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string("vendorCode", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let employee = @core.Entity::new("Employee", properties=[
@@ -63,7 +63,7 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
     @core.Property::string("department", nullable=true),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
   ])
   let contact = @core.Entity::merged(
@@ -79,7 +79,7 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="Contact",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let gold_customer = @core.Entity::filtered(
@@ -87,7 +87,7 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="Customer",
     match_exp=@core.BoolExp::atom(
       "customerLevel",
-      @core.MatchOp::Eq(Json::string("gold")),
+      @core.MatchOp::eq(Json::string("gold")),
     ),
   )
   // Filtered-input MergedEntity tree (VipCustomer + Partner -> VipDirectory)
@@ -100,7 +100,7 @@ fn build_m1_merged_entity_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="MemberBase",
     match_exp=@core.BoolExp::atom(
       "tier",
-      @core.MatchOp::Eq(Json::string("vip")),
+      @core.MatchOp::eq(Json::string("vip")),
     ),
   )
   let partner = @core.Entity::new("Partner", properties=[
@@ -683,7 +683,7 @@ fn build_m2_merged_relation_schema() -> @core.Schema raise @core.SchemaError {
     properties=[
       @core.Property::int(
         "rating",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(5.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(5.0))),
       ),
     ],
   )
@@ -698,7 +698,7 @@ fn build_m2_merged_relation_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::string(
         "category",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("general")),
+          @core.DefaultValueSpec::literal(Json::string("general")),
         ),
       ),
     ],
@@ -734,7 +734,7 @@ fn build_m2_merged_relation_schema() -> @core.Schema raise @core.SchemaError {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "rating",
-      @core.MatchOp::Gte(Json::number(4.0)),
+      @core.MatchOp::gte(Json::number(4.0)),
     ),
   )
   // Exclusive n:1 MergedRelation (verifies per-__type exclusive unique constraint)
@@ -1182,7 +1182,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
           @core.Property::int(
             "weight",
             default_value=Some(
-              @core.DefaultValueSpec::Literal(Json::number(1.0)),
+              @core.DefaultValueSpec::literal(Json::number(1.0)),
             ),
           ),
         ],
@@ -1273,7 +1273,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
         @core.Property::string("label"),
         @core.Property::int(
           "score",
-          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+          default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
         ),
       ]),
       @core.Entity::new("MwrDefD", properties=[@core.Property::string("label")]),
@@ -1440,15 +1440,15 @@ async fn verify_c5_storage_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::boolean(
       "isVip",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::int(
       "tier",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
     @core.Property::string("nick"),
   ])
@@ -1456,11 +1456,11 @@ async fn verify_c5_storage_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "isActive",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
     ),
     @core.Property::boolean(
       "isVip",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("orgCode", nullable=false),
   ])
@@ -1470,7 +1470,7 @@ async fn verify_c5_storage_regressions_suite(
     base_entity="Person",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let vip_active_person = @core.Entity::filtered(
@@ -1478,20 +1478,20 @@ async fn verify_c5_storage_regressions_suite(
     base_entity="ActivePerson",
     match_exp=@core.BoolExp::atom(
       "isVip",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let super_vip_person = @core.Entity::filtered(
     "SuperVipPerson",
     base_entity="VipActivePerson",
-    match_exp=@core.BoolExp::atom("tier", @core.MatchOp::Gte(Json::number(2.0))),
+    match_exp=@core.BoolExp::atom("tier", @core.MatchOp::gte(Json::number(2.0))),
   )
   let active_actor = @core.Entity::filtered(
     "ActiveActor",
     base_entity="Actor",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let vip_active_actor = @core.Entity::filtered(
@@ -1499,7 +1499,7 @@ async fn verify_c5_storage_regressions_suite(
     base_entity="ActiveActor",
     match_exp=@core.BoolExp::atom(
       "isVip",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let book = @core.Entity::new("Book", properties=[
@@ -1545,11 +1545,11 @@ async fn verify_c5_storage_regressions_suite(
     properties=[
       @core.Property::boolean(
         "active",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
       @core.Property::int(
         "stars",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
     ],
   )
@@ -1581,7 +1581,7 @@ async fn verify_c5_storage_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let star_active_like_rel = @core.Relation::filtered(
@@ -1594,7 +1594,7 @@ async fn verify_c5_storage_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "stars",
-      @core.MatchOp::Gte(Json::number(3.0)),
+      @core.MatchOp::gte(Json::number(3.0)),
     ),
   )
   let top_star_like_rel = @core.Relation::filtered(
@@ -1607,7 +1607,7 @@ async fn verify_c5_storage_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "stars",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
 
@@ -2011,7 +2011,7 @@ async fn verify_c5_storage_regressions_suite(
     @core.Property::string("name", nullable=false),
     @core.Property::boolean(
       "active",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
   ])
   let fi_org = @core.Entity::new("FiOrg", properties=[
@@ -2022,7 +2022,7 @@ async fn verify_c5_storage_regressions_suite(
     base_entity="FiPerson",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fi_active_actor = @core.Entity::merged("FiActiveActor", input_entities=[
@@ -2039,7 +2039,7 @@ async fn verify_c5_storage_regressions_suite(
       @core.Property::boolean(
         "enabled",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::boolean(false)),
+          @core.DefaultValueSpec::literal(Json::boolean(false)),
         ),
       ),
     ],
@@ -2054,7 +2054,7 @@ async fn verify_c5_storage_regressions_suite(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "enabled",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fi_mute = @core.Relation::new(

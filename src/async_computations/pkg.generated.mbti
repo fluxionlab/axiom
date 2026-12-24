@@ -8,6 +8,7 @@ import {
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
+  "moonbitlang/core/immut/sorted_map",
   "moonbitlang/core/json",
 }
 
@@ -78,14 +79,14 @@ pub struct AsyncComputationDef {
   id : String
   target : @runtime.ComputationTarget
   config : @core.AsyncConfig
-  data_dep_sources : Array[String]
-  watched_properties : Map[String, Array[String]]
+  data_dep_sources : ReadOnlyArray[String]
+  watched_properties : @sorted_map.SortedMap[String, ReadOnlyArray[String]]
   skip_setup_init : Bool
   resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?
   compute : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome
   async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult
 }
-pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : ArrayView[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
 
 pub struct AsyncComputationEngine {
   // private fields

@@ -96,7 +96,7 @@ pub(all) enum IndexMethod {
 #derive(Eq, Debug)
 pub(all) struct IndexSpec {
   name : String
-  columns : Array[String]
+  columns : ReadOnlyArray[String]
   unique : Bool
   where_clause : BoolExp?
   index_method : IndexMethod
@@ -106,13 +106,20 @@ pub(all) struct IndexSpec {
 ///|
 pub fn IndexSpec::new(
   name : String,
-  columns : Array[String],
+  columns : ArrayView[String],
   unique~ : Bool = false,
   where_clause~ : BoolExp? = None,
   index_method~ : IndexMethod = IndexMethod::BTree,
   skip_if_unsupported~ : Bool = false,
 ) -> IndexSpec {
-  { name, columns, unique, where_clause, index_method, skip_if_unsupported, }
+  {
+    name,
+    columns: ReadOnlyArray::from_array(columns),
+    unique,
+    where_clause,
+    index_method,
+    skip_if_unsupported,
+  }
 }
 
 ///|
@@ -153,7 +160,7 @@ pub(all) enum ScalarExpr {
   Neg(ScalarExpr)
   Abs(ScalarExpr)
   Binary(op~ : ScalarBinaryOp, lhs~ : ScalarExpr, rhs~ : ScalarExpr)
-  Coalesce(Array[ScalarExpr])
+  Coalesce(ReadOnlyArray[ScalarExpr])
   Compare(op~ : ScalarCompareOp, lhs~ : ScalarExpr, rhs~ : ScalarExpr)
   And(ScalarExpr, ScalarExpr)
   Or(ScalarExpr, ScalarExpr)

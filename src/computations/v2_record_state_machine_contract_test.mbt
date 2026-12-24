@@ -32,7 +32,7 @@ fn rsm_dec_sql(s : String) -> @driver.SqlValue {
 
 ///|
 fn rsm_eq(key : String, val : String) -> @core.BoolExp {
-  @core.BoolExp::atom(key, @core.MatchOp::Eq(Json::string(val)))
+  @core.BoolExp::atom(key, @core.MatchOp::eq(Json::string(val)))
 }
 
 ///|
@@ -155,7 +155,9 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
             id=Some("rsm_factory_job"),
             target=@core.BindingTarget::Properties(
               record="FactoryJob",
-              properties=rsm_multi.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_multi.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_multi),
           ),
@@ -176,7 +178,7 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
       id=Some("direct_rsm_b"),
       target=@core.BindingTarget::Properties(
         record="FactoryJob",
-        properties=rsm_multi.all_owned_properties(),
+        properties=ReadOnlyArray::from_array(rsm_multi.all_owned_properties()),
       ),
       spec=@core.ComputationSpec::RecordStateMachine(rsm_multi),
     )
@@ -184,7 +186,7 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
       "direct_rsm_b",
       @runtime.ComputationTarget::Properties(
         record="FactoryJob",
-        properties=rsm_multi.all_owned_properties(),
+        properties=ReadOnlyArray::from_array(rsm_multi.all_owned_properties()),
       ),
       b0,
       schema=Some(schema),
@@ -336,7 +338,7 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
       @core.Property::int(
         "attempts",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::int("updated_at_ms", nullable=true),
       @core.Property::string("copied_tag", nullable=true),
@@ -346,7 +348,7 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
         "cleared_err",
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("previous_timeout")),
+          @core.DefaultValueSpec::literal(Json::string("previous_timeout")),
         ),
       ),
       @core.Property::string("lit_code", nullable=true),
@@ -391,7 +393,7 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
             // 1. Literal
             @core.FieldPatchSpec::new(
               property="lit_code",
-              expr=@core.FieldPatchExpr::Literal(Json::string("OK_200")),
+              expr=@core.FieldPatchExpr::literal(Json::string("OK_200")),
             ),
             // 2. DecimalLiteral
             @core.FieldPatchSpec::new(
@@ -524,7 +526,7 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
             id=Some("rsm_ledger"),
             target=@core.BindingTarget::Properties(
               record="LedgerJob",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -647,7 +649,9 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
             id=Some("rsm_dom_outcome"),
             target=@core.BindingTarget::Properties(
               record="DomJob",
-              properties=dom_rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                dom_rsm.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(dom_rsm),
           ),
@@ -810,7 +814,7 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
             id=Some("rsm_guard_job"),
             target=@core.BindingTarget::Properties(
               record="GuardJob",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -1040,7 +1044,7 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
             patch_fields=[
               @core.FieldPatchSpec::new(
                 property="reason",
-                expr=@core.FieldPatchExpr::Literal(Json::string("started")),
+                expr=@core.FieldPatchExpr::literal(Json::string("started")),
               ),
             ],
           ),
@@ -1053,7 +1057,7 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
             patch_fields=[
               @core.FieldPatchSpec::new(
                 property="reason",
-                expr=@core.FieldPatchExpr::Literal(Json::string("finished")),
+                expr=@core.FieldPatchExpr::literal(Json::string("finished")),
               ),
             ],
           ),
@@ -1133,7 +1137,9 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
             id=Some("rsm_strict"),
             target=@core.BindingTarget::Properties(
               record="StrictJob",
-              properties=rsm_strict.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_strict.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_strict),
           ),
@@ -1141,7 +1147,9 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
             id=Some("rsm_stale"),
             target=@core.BindingTarget::Properties(
               record="StaleJob",
-              properties=rsm_stale.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_stale.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_stale),
           ),
@@ -1495,7 +1503,7 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
             id=Some("rsm_task_assignment"),
             target=@core.BindingTarget::Properties(
               record="TaskAssignment",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -1698,7 +1706,7 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
         "error_msg",
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("transient_retry")),
+          @core.DefaultValueSpec::literal(Json::string("transient_retry")),
         ),
       ),
       @core.Property::decimal(
@@ -1778,7 +1786,7 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
             id=Some("rsm_media_job"),
             target=@core.BindingTarget::Properties(
               record="MediaJob",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -2096,7 +2104,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
       @core.Property::int(
         "retries",
         nullable=true,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::decimal(
         "balance",
@@ -2104,7 +2112,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
         scale=6,
         nullable=true,
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("100.000000")),
+          @core.DefaultValueSpec::literal(Json::string("100.000000")),
         ),
       ),
       @core.Property::int("version", nullable=true),
@@ -2217,7 +2225,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
             id=Some("rsm_oracle_job"),
             target=@core.BindingTarget::Properties(
               record="OracleJob",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),
@@ -2545,7 +2553,7 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
           trigger_match=Some(
             @core.BoolExp::atom(
               "confirmed",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           target_id_path="invoice_id",
@@ -2586,7 +2594,7 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
             id=Some("rsm_dom_invoice"),
             target=@core.BindingTarget::Properties(
               record="DomInvoice",
-              properties=rsm.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm),
           ),

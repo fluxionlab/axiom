@@ -32,7 +32,7 @@ fn mdp_now() -> @core.DefaultValueSpec {
 
 ///|
 fn mdp_lit() -> @core.DefaultValueSpec {
-  @core.DefaultValueSpec::Literal(Json::number(mdp_literal.to_double()))
+  @core.DefaultValueSpec::literal(Json::number(mdp_literal.to_double()))
 }
 
 ///|

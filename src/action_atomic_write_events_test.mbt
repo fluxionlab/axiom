@@ -9,7 +9,7 @@
 /// number of rows of the view `HotAcct`, `Team.size` the number of accounts of
 /// a team, and `mirror` what `base` is.
 fn aae_schema(serializable : Bool) -> @core.Schema raise Error {
-  let zero = Some(@core.DefaultValueSpec::Literal(Json::number(0.0)))
+  let zero = Some(@core.DefaultValueSpec::literal(Json::number(0.0)))
   let of_all = fn(name : String, spec : @core.ComputationSpec) {
     @core.ComputationBinding::new(
       id=Some(name),
@@ -58,7 +58,10 @@ fn aae_schema(serializable : Bool) -> @core.Schema raise Error {
         @core.Entity::filtered(
           "HotAcct",
           base_entity="Acct",
-          match_exp=@core.BoolExp::atom("hits", Gte(Json::number(10.0))),
+          match_exp=@core.BoolExp::atom(
+            "hits",
+            @core.MatchOp::gte(Json::number(10.0)),
+          ),
         ),
       ],
       relations=[

@@ -35,7 +35,11 @@ fn rwa_controller(
           version=Some(version),
           target=match target {
             [property] => Property(record="Out", property~)
-            _ => Properties(record="Out", properties=target)
+            _ =>
+              Properties(
+                record="Out",
+                properties=ReadOnlyArray::from_array(target),
+              )
           },
           spec=Custom(
             @core.CustomComputationSpec::new(name="w", data_deps=[
@@ -306,7 +310,7 @@ fn rwa_jobs_schema(
             "version",
             nullable=false,
             default_value=Some(
-              @core.DefaultValueSpec::Literal(Json::number(0.0)),
+              @core.DefaultValueSpec::literal(Json::number(0.0)),
             ),
           ),
         ]),
@@ -318,7 +322,10 @@ fn rwa_jobs_schema(
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("m"),
-          target=Properties(record="Job", properties=target),
+          target=Properties(
+            record="Job",
+            properties=ReadOnlyArray::from_array(target),
+          ),
           spec=RecordStateMachine(
             @core.RecordStateMachineSpec::new(
               state_property=column,
@@ -367,7 +374,10 @@ fn rwa_jobs_controller(
       }
       @computations.RecordStateMachineHandle::new(
         id,
-        Properties(record="Job", properties~),
+        Properties(
+          record="Job",
+          properties=ReadOnlyArray::from_array(properties),
+        ),
         spec,
         callbacks=Some(cbs),
       )
@@ -427,7 +437,7 @@ async fn rwa_remap_jobs(
     reported?,
   )
   let ctx = manifest_data_context_for_target(
-    Properties(record="Job", properties=target),
+    Properties(record="Job", properties=ReadOnlyArray::from_array(target)),
   )
   let outcome = rwa_migrate(
     engine,
@@ -632,7 +642,7 @@ fn rwa_unhandled_schema(later : Bool) -> @core.Schema raise @core.SchemaError {
     @core.ComputationSpec::Custom({
       ..@core.CustomComputationSpec::new(name=table),
       async_config: Some(@core.AsyncConfig::new(task_record_name=table)),
-      config: Some(Json::boolean(later)),
+      config: Some(@core.JsonLiteral::new(Json::boolean(later))),
     })
   }
   @core.Schema::compile([
@@ -808,7 +818,12 @@ fn rwa_writers_schema() -> @core.Schema raise @core.SchemaError {
           Every(
             @core.EverySpec::new(
               record_name="Part",
-              match_exp=Some(@core.BoolExp::atom("ok", Eq(Json::boolean(true)))),
+              match_exp=Some(
+                @core.BoolExp::atom(
+                  "ok",
+                  @core.MatchOp::eq(Json::boolean(true)),
+                ),
+              ),
             ),
           ),
         ),

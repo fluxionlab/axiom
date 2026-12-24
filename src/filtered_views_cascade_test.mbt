@@ -8,7 +8,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     base_entity="ApprovedUsers",
     match_exp=@core.BoolExp::atom(
       "level",
-      @core.MatchOp::Gte(@json.Json::number(3.0)),
+      @core.MatchOp::gte(@json.Json::number(3.0)),
     ),
   )
   let approved_users = @core.Entity::filtered(
@@ -16,7 +16,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     base_entity="User",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(@json.Json::string("approved")),
+      @core.MatchOp::eq(@json.Json::string("approved")),
     ),
   )
   let high_budget_users = @core.Entity::filtered(
@@ -24,7 +24,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     base_entity="User",
     match_exp=@core.BoolExp::atom(
       "team.department.tier",
-      @core.MatchOp::Eq(@json.Json::string("enterprise")),
+      @core.MatchOp::eq(@json.Json::string("enterprise")),
     ),
   )
 
@@ -70,7 +70,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(@json.Json::string("upgrade_department")),
+                    @core.MatchOp::eq(@json.Json::string("upgrade_department")),
                   ),
                 ),
               ),
@@ -82,7 +82,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(
+                    @core.MatchOp::eq(
                       @json.Json::string("downgrade_department"),
                     ),
                   ),
@@ -118,7 +118,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(@json.Json::string("approve_user")),
+                    @core.MatchOp::eq(@json.Json::string("approve_user")),
                   ),
                 ),
               ),
@@ -130,7 +130,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(@json.Json::string("revoke_user")),
+                    @core.MatchOp::eq(@json.Json::string("revoke_user")),
                   ),
                 ),
               ),
@@ -187,11 +187,11 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "source.status",
-        @core.MatchOp::Eq(@json.Json::string("approved")),
+        @core.MatchOp::eq(@json.Json::string("approved")),
       ),
       @core.BoolExp::atom(
         "target.active",
-        @core.MatchOp::Eq(@json.Json::boolean(true)),
+        @core.MatchOp::eq(@json.Json::boolean(true)),
       ),
     ),
   )
@@ -231,10 +231,10 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     target_property="leadActiveAssignees",
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::and_(
-      @core.BoolExp::atom("role", @core.MatchOp::Eq(@json.Json::string("lead"))),
+      @core.BoolExp::atom("role", @core.MatchOp::eq(@json.Json::string("lead"))),
       @core.BoolExp::atom(
         "source.level",
-        @core.MatchOp::Gte(@json.Json::number(3.0)),
+        @core.MatchOp::gte(@json.Json::number(3.0)),
       ),
     ),
   )
@@ -248,7 +248,7 @@ fn build_f3_filtered_views_cascade_schema() -> @core.Schema raise @core.SchemaEr
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(@json.Json::boolean(true)),
+      @core.MatchOp::eq(@json.Json::boolean(true)),
     ),
   )
 
@@ -950,7 +950,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="Department",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(@json.Json::string("active")),
+      @core.MatchOp::eq(@json.Json::string("active")),
     ),
   )
   let active_badge = @core.Entity::filtered(
@@ -958,7 +958,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="Badge",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(@json.Json::string("active")),
+      @core.MatchOp::eq(@json.Json::string("active")),
     ),
   )
   let active_project = @core.Entity::filtered(
@@ -966,7 +966,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="Project",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(@json.Json::string("active")),
+      @core.MatchOp::eq(@json.Json::string("active")),
     ),
   )
 
@@ -1019,7 +1019,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
             match_exp=Some(
               @core.BoolExp::atom(
                 "priority",
-                @core.MatchOp::Gte(@json.Json::number(2.0)),
+                @core.MatchOp::gte(@json.Json::number(2.0)),
               ),
             ),
           ),
@@ -1049,7 +1049,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
             trigger_match=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(@json.Json::string(activate_ix)),
+                @core.MatchOp::eq(@json.Json::string(activate_ix)),
               ),
             ),
           ),
@@ -1061,7 +1061,7 @@ fn build_f3_defect_c3_04_schema() -> @core.Schema raise @core.SchemaError {
             trigger_match=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(@json.Json::string(deactivate_ix)),
+                @core.MatchOp::eq(@json.Json::string(deactivate_ix)),
               ),
             ),
           ),

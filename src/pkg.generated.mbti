@@ -664,6 +664,8 @@ pub using @core {type JoinKeySpec}
 
 pub using @storage {type JsonDecodeOptions}
 
+pub using @core {type JsonLiteral}
+
 pub using @core {type KeyEquiJoinPair}
 
 pub type KeyedProjectionFn = async (@runtime.ComputationContext, String, @storage.Record, @computations.ResolvedDataDeps) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError

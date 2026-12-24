@@ -481,7 +481,7 @@ test "FieldPatchExpr all 10 variants with Decimal(p,s) scaling, overflow rejecti
     // 1: Literal (String)
     @core.FieldPatchSpec::new(
       property="status",
-      expr=@core.FieldPatchExpr::Literal(Json::string("settled")),
+      expr=@core.FieldPatchExpr::literal(Json::string("settled")),
     ),
     // 2: DecimalLiteral with rescaling from scale 4 -> DECIMAL(10, 2)
     @core.FieldPatchSpec::new(
@@ -519,7 +519,7 @@ test "FieldPatchExpr all 10 variants with Decimal(p,s) scaling, overflow rejecti
     ),
     @core.FieldPatchSpec::new(
       property="meta",
-      expr=@core.FieldPatchExpr::Literal(
+      expr=@core.FieldPatchExpr::literal(
         @json.parse("{\"ok\":true,\"n\":2}") catch {
           _ => Json::null()
         },
@@ -672,11 +672,11 @@ test "Scientific notation Double and Json::Number to DecimalValue conversion acr
     [
       @core.FieldPatchSpec::new(
         property="fine_amt",
-        expr=@core.FieldPatchExpr::Literal(Json::number(0.0000001)),
+        expr=@core.FieldPatchExpr::literal(Json::number(0.0000001)),
       ),
       @core.FieldPatchSpec::new(
         property="large_amt",
-        expr=@core.FieldPatchExpr::Literal(Json::number(1.0e21)),
+        expr=@core.FieldPatchExpr::literal(Json::number(1.0e21)),
       ),
       @core.FieldPatchSpec::new(
         property="small_amt",
@@ -742,12 +742,12 @@ test "Scientific notation Double and Json::Number to DecimalValue conversion acr
 
   // 4. Outbox BoolExp Decimal comparison with scientific notation Json::Number (same bug class)
   let ob_match = eval_bool_exp_on_fields(
-    @core.BoolExp::atom("fine_amt", @core.MatchOp::Gte(Json::number(0.0000001))),
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::gte(Json::number(0.0000001))),
     host,
   )
   assert_true(ob_match)
   let ob_eq = eval_bool_exp_on_fields(
-    @core.BoolExp::atom("fine_amt", @core.MatchOp::Eq(Json::number(1.0e-6))),
+    @core.BoolExp::atom("fine_amt", @core.MatchOp::eq(Json::number(1.0e-6))),
     host,
   )
   assert_true(ob_eq)

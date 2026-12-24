@@ -20,7 +20,7 @@ async fn run_handler_closure_facade_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
         trigger_match=Some(
           @axiom.BoolExp::atom(
             "interaction_name",
-            @axiom.MatchOp::Eq(Json::string("HcfCloseTicket")),
+            @axiom.MatchOp::eq(Json::string("HcfCloseTicket")),
           ),
         ),
       ),

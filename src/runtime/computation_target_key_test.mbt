@@ -31,7 +31,7 @@ fn ctk_schema(
           id=Some("declared"),
           target=@core.BindingTarget::Properties(
             record="Acct",
-            properties=declared,
+            properties=ReadOnlyArray::from_array(declared),
           ),
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
@@ -56,7 +56,7 @@ fn ctk_handle(id : String, reported : Array[String]) -> OwnerProbeHandle {
     handle_id: id,
     reported: @runtime.ComputationTarget::Properties(
       record="Acct",
-      properties=reported,
+      properties=ReadOnlyArray::from_array(reported),
     ),
     other: None,
     calls: Ref(0),

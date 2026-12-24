@@ -2349,7 +2349,7 @@ fn ERStorage::compile_exists_match_exp(
   self : ERStorage,
   mapping : EntityMapping,
   target_entity : String,
-  join_pairs : Array[@core.KeyEquiJoinPair],
+  join_pairs : ArrayView[@core.KeyEquiJoinPair],
   filter : MatchExp,
   negated : Bool,
   alias_name : String,

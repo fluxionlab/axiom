@@ -308,11 +308,11 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     @core.Property::string("output_url", nullable=true),
     @core.Property::boolean(
       "locked_by_admin",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let ob_alpha = @core.OutboxSpec::new(
@@ -321,7 +321,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     source_record="MwMessage",
     mutation_types=[@core.MutationEventKind::Create],
     match_exp=Some(
-      @core.BoolExp::atom("channel", @core.MatchOp::Eq(Json::string("alpha"))),
+      @core.BoolExp::atom("channel", @core.MatchOp::eq(Json::string("alpha"))),
     ),
   )
   let ob_beta = @core.OutboxSpec::new(
@@ -330,7 +330,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     source_record="MwMessage",
     mutation_types=[@core.MutationEventKind::Create],
     match_exp=Some(
-      @core.BoolExp::atom("channel", @core.MatchOp::Eq(Json::string("beta"))),
+      @core.BoolExp::atom("channel", @core.MatchOp::eq(Json::string("beta"))),
     ),
   )
   let ob_gamma = @core.OutboxSpec::new(
@@ -339,7 +339,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     source_record="MwMessage",
     mutation_types=[@core.MutationEventKind::Create],
     match_exp=Some(
-      @core.BoolExp::atom("channel", @core.MatchOp::Eq(Json::string("gamma"))),
+      @core.BoolExp::atom("channel", @core.MatchOp::eq(Json::string("gamma"))),
     ),
   )
   let ob_delta = @core.OutboxSpec::new(
@@ -348,7 +348,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     source_record="MwMessage",
     mutation_types=[@core.MutationEventKind::Create],
     match_exp=Some(
-      @core.BoolExp::atom("channel", @core.MatchOp::Eq(Json::string("delta"))),
+      @core.BoolExp::atom("channel", @core.MatchOp::eq(Json::string("delta"))),
     ),
   )
   let ep_render = @core.ExternalProcessSpec::new(
@@ -363,7 +363,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
       @core.FieldPatchSpec::new(
         property="output_url",
@@ -373,7 +373,7 @@ fn build_multi_topic_outbox_schema() -> @core.Schema raise Error {
     settle_host_match=Some(
       @core.BoolExp::atom(
         "locked_by_admin",
-        @core.MatchOp::Eq(Json::boolean(false)),
+        @core.MatchOp::eq(Json::boolean(false)),
       ),
     ),
   )
@@ -903,7 +903,7 @@ fn build_trigger_mutex_schema() -> @core.Schema raise Error {
     host_entity="MwTimerTask",
     due_at_property="due_at",
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("pending"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("pending"))),
     ),
     target_interaction=Some("MwFireTimerTask"),
   )

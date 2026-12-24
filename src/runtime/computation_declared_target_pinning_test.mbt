@@ -16,7 +16,7 @@ fn cdt_columns(
   assert_eq(handles.length(), 1)
   match handles[0].target() {
     @runtime.ComputationTarget::Properties(record="Acct", properties~) =>
-      properties
+      [..properties]
     other => fail("unexpected target " + other.source_key())
   }
 }
@@ -83,7 +83,7 @@ fn cdt_state_machine(
     let handle = ctk_handle(id, columns)
     let reported = @runtime.ComputationTarget::Properties(
       record~,
-      properties=columns,
+      properties=ReadOnlyArray::from_array(columns),
     )
     { ..handle, reported, }
   })

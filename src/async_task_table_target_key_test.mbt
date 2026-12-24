@@ -154,7 +154,7 @@ fn ttk_schema(
           id=Some("pp_async"),
           target=@core.BindingTarget::Properties(
             record="Acct",
-            properties=declared,
+            properties=ReadOnlyArray::from_array(declared),
           ),
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(

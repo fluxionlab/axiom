@@ -1,0 +1,91 @@
+# bash admission-list.sh <scratch dir> <native|js>: the tree of 79a9b9ce
+## native
+15c15
+<     @core.MatchOp::in_(values)
+---
+>     @core.MatchOp::In(values)
+17c17
+<     @core.MatchOp::not_in(values)
+---
+>     @core.MatchOp::NotIn(values)
+[fluxionlab/axiom] test admission_list_changed_later_test.mbt:198 ("an admission list changed later lets nobody else through (sqlite)") failed: src/admission_list_changed_later_test.mbt:204:3-204:24@fluxionlab/axiom FAILED: `[
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+[fluxionlab/axiom] test admission_list_changed_later_test.mbt:208 ("an admission list changed later lets nobody else through (postgres)") failed: src/admission_list_changed_later_test.mbt:212:3-212:24@fluxionlab/axiom FAILED: `[
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+## js
+15c15
+<     @core.MatchOp::in_(values)
+---
+>     @core.MatchOp::In(values)
+17c17
+<     @core.MatchOp::not_in(values)
+---
+>     @core.MatchOp::NotIn(values)
+[fluxionlab/axiom] test admission_list_changed_later_test.mbt:198 ("an admission list changed later lets nobody else through (sqlite)") failed: src/admission_list_changed_later_test.mbt:204:3-204:24@fluxionlab/axiom FAILED: `[
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+[fluxionlab/axiom] test admission_list_changed_later_test.mbt:208 ("an admission list changed later lets nobody else through (postgres)") failed: src/admission_list_changed_later_test.mbt:212:3-212:24@fluxionlab/axiom FAILED: `[
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+  "once compiled: inline: guest let through",
+  "once compiled: bound: guest let through",
+  "once compiled: barred: guest let through",
+  "once compiled: read: 3 of admin, 4 of guest",
+  "once set up: inline: guest let through",
+  "once set up: bound: guest let through",
+  "once set up: barred: guest let through",
+  "once set up: read: 3 of admin, 4 of guest",
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]

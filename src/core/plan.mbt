@@ -34,10 +34,10 @@ pub(all) struct InteractionExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   route_to_read_replica : Bool
-  direct_subscriber_ids : Array[String]
-  reachable_computation_ids : Array[String]
-  redacted_payload_items : Array[String]
-  external_blob_payload_items : Array[String]
+  direct_subscriber_ids : ReadOnlyArray[String]
+  reachable_computation_ids : ReadOnlyArray[String]
+  redacted_payload_items : ReadOnlyArray[String]
+  external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
 
@@ -52,7 +52,7 @@ pub(all) struct EventSourceExecutionPlan {
   emit_telemetry : Bool
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
-  reachable_computation_ids : Array[String]
+  reachable_computation_ids : ReadOnlyArray[String]
 }
 
 ///|
@@ -62,7 +62,7 @@ pub(all) struct EventSourceExecutionPlan {
 pub(all) struct RecordMutationWatch {
   record_name : String
   mutation_kind : MutationEventKind
-  watched_fields : Array[String]
+  watched_fields : ReadOnlyArray[String]
 }
 
 ///|
@@ -71,9 +71,9 @@ pub(all) struct RecordMutationWatch {
 pub(all) struct ComputationRoutingPlan {
   binding_id : String
   target : BindingTarget
-  interaction_names : Array[String]
+  interaction_names : ReadOnlyArray[String]
   wildcard_interaction : Bool
-  record_watches : Array[RecordMutationWatch]
+  record_watches : ReadOnlyArray[RecordMutationWatch]
 }
 
 ///|
@@ -99,11 +99,11 @@ pub(all) struct ExternalBlobColumn {
 pub(all) struct RecordAnalysisPlan {
   record_name : String
   is_relation : Bool
-  live_old_columns : Array[String]
+  live_old_columns : ReadOnlyArray[String]
   requires_full_old_record_snapshot : Bool
-  redacted_secret_columns : Array[String]
-  pii_bindings : Array[PiiFieldBinding]
-  external_blob_columns : Array[ExternalBlobColumn]
+  redacted_secret_columns : ReadOnlyArray[String]
+  pii_bindings : ReadOnlyArray[PiiFieldBinding]
+  external_blob_columns : ReadOnlyArray[ExternalBlobColumn]
 }
 
 ///|
@@ -119,15 +119,15 @@ pub(all) struct InferredIndexSpec {
 ///|
 /// Strictly acyclic static compilation output of `Schema::compile`.
 /// Holds zero back-references to `Schema`, `Entity`, or `Relation` (Perceus cycle-free).
-/// The kernel goes by the value in the schema, not a copy: do not change the arrays in it.
+/// The kernel goes by the value in the schema, not a copy. Nothing in it can be changed.
 #derive(Eq, Debug)
 pub(all) struct CompiledSchemaPlan {
-  interaction_plans : Array[InteractionExecutionPlan]
-  event_source_plans : Array[EventSourceExecutionPlan]
-  computation_routes : Array[ComputationRoutingPlan]
-  record_plans : Array[RecordAnalysisPlan]
-  inferred_indexes : Array[InferredIndexSpec]
-  topological_order : Array[String]
+  interaction_plans : ReadOnlyArray[InteractionExecutionPlan]
+  event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
+  computation_routes : ReadOnlyArray[ComputationRoutingPlan]
+  record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  inferred_indexes : ReadOnlyArray[InferredIndexSpec]
+  topological_order : ReadOnlyArray[String]
   /// Strictest transaction isolation required by any `ComputationBinding` of the
   /// schema: `Serializable` when at least one binding requires serializable
   /// execution (`requires_serializable`, or a data-track `Transform`), otherwise
@@ -209,7 +209,7 @@ pub fn CompiledSchemaPlan::subscribers_for_interaction(
   interaction_name : String,
 ) -> Array[String] {
   match self.find_interaction_plan(interaction_name) {
-    Some(p) => p.direct_subscriber_ids
+    Some(p) => [..p.direct_subscriber_ids]
     None => []
   }
 }
@@ -220,7 +220,7 @@ pub fn CompiledSchemaPlan::live_old_columns_for(
   record_name : String,
 ) -> Array[String] {
   match self.find_record_plan(record_name) {
-    Some(r) => r.live_old_columns
+    Some(r) => [..r.live_old_columns]
     None => []
   }
 }

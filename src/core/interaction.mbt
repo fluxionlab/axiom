@@ -76,12 +76,12 @@ pub fn PayloadItem::new(
 /// Declarative payload schema for an `Interaction`.
 #derive(Eq, Debug)
 pub(all) struct Payload {
-  items : Array[PayloadItem]
+  items : ReadOnlyArray[PayloadItem]
 }
 
 ///|
-pub fn Payload::new(items : Array[PayloadItem]) -> Payload {
-  { items, }
+pub fn Payload::new(items : ArrayView[PayloadItem]) -> Payload {
+  { items: ReadOnlyArray::from_array(items), }
 }
 
 ///|
@@ -91,12 +91,12 @@ pub(all) enum AdmissionLockMode {
   RecordLock(
     record_name~ : String,
     id_path~ : String,
-    attribute_query~ : Array[String],
+    attribute_query~ : ReadOnlyArray[String],
   )
   MatchLock(
     record_name~ : String,
     match_exp~ : BoolExp,
-    attribute_query~ : Array[String],
+    attribute_query~ : ReadOnlyArray[String],
   )
   HierarchyLock(
     record_name~ : String,
@@ -105,15 +105,15 @@ pub(all) enum AdmissionLockMode {
     direction~ : HierarchyDirection,
     include_self~ : Bool,
     max_depth~ : Int32,
-    attribute_query~ : Array[String],
+    attribute_query~ : ReadOnlyArray[String],
   )
   RelatedRecordLock(
     child_record_name~ : String,
     child_id_path~ : String,
     foreign_key_field~ : String,
     parent_record_name~ : String,
-    child_attribute_query~ : Array[String],
-    parent_attribute_query~ : Array[String],
+    child_attribute_query~ : ReadOnlyArray[String],
+    parent_attribute_query~ : ReadOnlyArray[String],
   )
 }
 
@@ -126,7 +126,7 @@ pub fn AdmissionLockMode::hierarchy_lock(
   direction~ : HierarchyDirection = HierarchyDirection::Descendants,
   include_self~ : Bool = true,
   max_depth~ : Int32 = 64,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
 ) -> AdmissionLockMode {
   AdmissionLockMode::HierarchyLock(
     record_name~,
@@ -135,7 +135,7 @@ pub fn AdmissionLockMode::hierarchy_lock(
     direction~,
     include_self~,
     max_depth~,
-    attribute_query~,
+    attribute_query=ReadOnlyArray::from_array(attribute_query),
   )
 }
 
@@ -146,16 +146,16 @@ pub fn AdmissionLockMode::related_record_lock(
   child_id_path~ : String,
   foreign_key_field~ : String,
   parent_record_name~ : String,
-  child_attribute_query~ : Array[String] = [],
-  parent_attribute_query~ : Array[String] = [],
+  child_attribute_query~ : ArrayView[String] = [],
+  parent_attribute_query~ : ArrayView[String] = [],
 ) -> AdmissionLockMode {
   AdmissionLockMode::RelatedRecordLock(
     child_record_name~,
     child_id_path~,
     foreign_key_field~,
     parent_record_name~,
-    child_attribute_query~,
-    parent_attribute_query~,
+    child_attribute_query=ReadOnlyArray::from_array(child_attribute_query),
+    parent_attribute_query=ReadOnlyArray::from_array(parent_attribute_query),
   )
 }
 
@@ -163,16 +163,16 @@ pub fn AdmissionLockMode::related_record_lock(
 /// Declarative admission snapshot locking policy executed before condition guards run.
 #derive(Eq, Debug)
 pub(all) struct AdmissionSnapshot {
-  locks : Array[AdmissionLockMode]
+  locks : ReadOnlyArray[AdmissionLockMode]
   seal_before_conditions : Bool
 }
 
 ///|
 pub fn AdmissionSnapshot::new(
-  locks : Array[AdmissionLockMode],
+  locks : ArrayView[AdmissionLockMode],
   seal_before_conditions~ : Bool = true,
 ) -> AdmissionSnapshot {
-  { locks, seal_before_conditions, }
+  { locks: ReadOnlyArray::from_array(locks), seal_before_conditions, }
 }
 
 ///|
@@ -243,7 +243,7 @@ pub fn Condition::record_guard(
   owner_field~ : String? = None,
   forbidden_code~ : String? = None,
   status_hint~ : Int32? = None,
-  extra_locks~ : Array[AdmissionLockMode] = [],
+  extra_locks~ : ArrayView[AdmissionLockMode] = [],
 ) -> Condition {
   let attrs : Array[String] = ["id"]
   match owner_field {
@@ -251,7 +251,11 @@ pub fn Condition::record_guard(
     _ => ()
   }
   let locks : Array[AdmissionLockMode] = [
-    AdmissionLockMode::RecordLock(record_name~, id_path~, attribute_query=attrs),
+    AdmissionLockMode::RecordLock(
+      record_name~,
+      id_path~,
+      attribute_query=ReadOnlyArray::from_array(attrs),
+    ),
   ]
   for lock in extra_locks {
     locks.push(lock)
@@ -307,17 +311,21 @@ pub fn Conditions::not_(inner : Conditions) -> Conditions {
 #derive(Eq, Debug)
 pub(all) struct DataPolicy {
   match_exp : BoolExp?
-  attribute_query : Array[String]
-  modifier : Json?
+  attribute_query : ReadOnlyArray[String]
+  modifier : JsonLiteral?
 }
 
 ///|
 pub fn DataPolicy::new(
   match_exp~ : BoolExp? = None,
-  attribute_query~ : Array[String] = [],
+  attribute_query~ : ArrayView[String] = [],
   modifier~ : Json? = None,
 ) -> DataPolicy {
-  { match_exp, attribute_query, modifier, }
+  {
+    match_exp,
+    attribute_query: ReadOnlyArray::from_array(attribute_query),
+    modifier: modifier.map(JsonLiteral::new),
+  }
 }
 
 ///|
@@ -363,7 +371,6 @@ pub fn AutoEraseSubjectSpec::new(
 
 ///|
 /// Declarative user/system interaction specification.
-/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Interaction {
   name : String

@@ -12,11 +12,11 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     ),
     @core.Property::int(
       "patch_count",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
   ])
   let es_ent = @core.Entity::new("DeferAuditEvent", properties=[
@@ -67,8 +67,8 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a_pure"))),
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("armed"))),
+        @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("a_pure"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("armed"))),
       ),
     ),
     target_interaction=Some("InternalPathAPure"),
@@ -80,8 +80,8 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("a_combo"))),
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("armed"))),
+        @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("a_combo"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("armed"))),
       ),
     ),
     target_interaction=Some("InternalPathACombo"),
@@ -93,7 +93,7 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       ),
       @core.FieldPatchSpec::new(
         property="expired_note",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -104,8 +104,8 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("b_combo"))),
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("armed"))),
+        @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("b_combo"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("armed"))),
       ),
     ),
     target_interaction=Some("InternalPathBCombo"),
@@ -117,7 +117,7 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       ),
       @core.FieldPatchSpec::new(
         property="expired_note",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
@@ -130,9 +130,9 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       @core.BoolExp::and_(
         @core.BoolExp::atom(
           "kind",
-          @core.MatchOp::Eq(Json::string("a2_override")),
+          @core.MatchOp::eq(Json::string("a2_override")),
         ),
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("armed"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("armed"))),
       ),
     ),
     target_interaction=Some("InternalPathA2Override"),

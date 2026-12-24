@@ -1,0 +1,34 @@
+# bash dispatch-time.sh build <scratch dir> 0c3593a7 ed335305 tree, then run <scratch dir> native|js with the same three.
+# 0c3593a7: before this branch, with the atomic writes. ed335305: the branch while a comparison copied the JSON of the declaration.
+# tree: the product code of 98376fc1, where a comparison reads it in place.
+# list, object, read: one dispatch, 12 rounds of 2000. 500-rows: one dispatch that makes 500 rows, 24 rounds; the clock counts whole ms.
+
+# native, ms per dispatch, least / middle
+                        0c3593a7          ed335305          tree
+list/1                  0.026 / 0.0265    0.027 / 0.0275    0.0275 / 0.0275
+object/1                0.026 / 0.026     0.0285 / 0.029    0.0275 / 0.0275
+read/1                  0.0035 / 0.0035   0.0035 / 0.004    0.004 / 0.004
+list/200                0.0275 / 0.0275   0.029 / 0.03      0.0285 / 0.029
+object/200              0.027 / 0.027     0.0295 / 0.03     0.028 / 0.028
+read/200                0.047 / 0.048     0.0485 / 0.0495   0.0475 / 0.0485
+500-rows/names/1        8 / 8             8 / 9             8 / 8
+500-rows/names/200      8 / 9             9 / 9             8 / 9
+500-rows/names/2000     11 / 12           15 / 16           13 / 13
+500-rows/none/200       6 / 6             6 / 7             6 / 6
+500-rows/none/2000      7 / 8             10 / 11           8 / 9
+500-rows/objects/200    4 / 4             20 / 21           4 / 5
+
+# js, ms per dispatch, least / middle
+                        0c3593a7          ed335305          tree
+list/1                  0.042 / 0.0445    0.043 / 0.045     0.0425 / 0.0445
+object/1                0.042 / 0.0425    0.0435 / 0.045    0.042 / 0.0435
+read/1                  0.005 / 0.0055    0.0055 / 0.0055   0.0055 / 0.006
+list/200                0.043 / 0.044     0.0475 / 0.0485   0.043 / 0.044
+object/200              0.0415 / 0.042    0.0455 / 0.0465   0.042 / 0.0425
+read/200                0.055 / 0.0565    0.059 / 0.06      0.0585 / 0.0595
+500-rows/names/1        13 / 15           13 / 15           14 / 15
+500-rows/names/200      13 / 14           15 / 16           14 / 15
+500-rows/names/2000     17 / 19           34 / 35           19 / 19
+500-rows/none/200       10 / 11           10 / 12           9 / 11
+500-rows/none/2000      11 / 12           21 / 23           11 / 12
+500-rows/objects/200    6 / 7             24 / 25           7 / 7

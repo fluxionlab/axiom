@@ -132,7 +132,7 @@ fn itrs_state_machine_binding(
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string(advance_interaction)),
+          @core.MatchOp::eq(Json::string(advance_interaction)),
         ),
       ),
     )
@@ -156,7 +156,7 @@ fn itrs_state_machine_binding(
           (
             @core.BoolExp::atom(
               "priority",
-              @core.MatchOp::Eq(Json::string("urgent")),
+              @core.MatchOp::eq(Json::string("urgent")),
             ),
             "escalated",
           ),

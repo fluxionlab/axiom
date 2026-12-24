@@ -1535,7 +1535,7 @@ async fn tell_async_scheduled(
       hook.on_async_scheduled(
         lent,
         handle.id(),
-        handle.target().owned_copy(),
+        handle.target(),
         host_id,
         detached_json(payload),
       )

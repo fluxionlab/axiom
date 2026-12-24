@@ -164,7 +164,7 @@ test "Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and negati
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("cancel")),
+            @core.MatchOp::eq(Json::string("cancel")),
           ),
         ),
       ),
@@ -176,12 +176,12 @@ test "Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and negati
         trigger_match=Some(
           @core.BoolExp::atom(
             "action",
-            @core.MatchOp::Eq(Json::string("retry")),
+            @core.MatchOp::eq(Json::string("retry")),
           ),
         ),
         host_match=Some(
           @core.BoolExp::and_(
-            @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::string("pro"))),
+            @core.BoolExp::atom("tier", @core.MatchOp::eq(Json::string("pro"))),
             @core.BoolExp::field_ref(
               "retry_count",
               @core.ScalarCompareOp::Lt,
@@ -303,7 +303,7 @@ test "Mealy RecordStateTransferSpec from_states, host_match, Pass 3/5 and negati
             host_match=Some(
               @core.BoolExp::atom(
                 "ghost_col",
-                @core.MatchOp::Eq(Json::number(1.0)),
+                @core.MatchOp::eq(Json::number(1.0)),
               ),
             ),
           ),
@@ -389,7 +389,7 @@ test "RecordStateMachineSpec initial_state_rules compile validation and Theorem 
               (
                 @core.BoolExp::atom(
                   "is_vip",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
                 "vip",
               ),
@@ -429,7 +429,7 @@ test "RecordStateMachineSpec initial_state_rules compile validation and Theorem 
                 (
                   @core.BoolExp::atom(
                     "is_vip",
-                    @core.MatchOp::Eq(Json::boolean(true)),
+                    @core.MatchOp::eq(Json::boolean(true)),
                   ),
                   "undeclared_state",
                 ),
@@ -469,7 +469,7 @@ test "RecordStateMachineSpec initial_state_rules compile validation and Theorem 
                 (
                   @core.BoolExp::atom(
                     "missing_col",
-                    @core.MatchOp::Eq(Json::boolean(true)),
+                    @core.MatchOp::eq(Json::boolean(true)),
                   ),
                   "vip",
                 ),
@@ -557,7 +557,7 @@ test "RecordStateMachineSpec initial_state_rules compile validation and Theorem 
                   host_match=Some(
                     @core.BoolExp::atom(
                       "derived_score",
-                      @core.MatchOp::Gt(Json::number(0.0)),
+                      @core.MatchOp::gt(Json::number(0.0)),
                     ),
                   ),
                 ),

@@ -116,7 +116,7 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
             record_name: "Item",
             property_name: None,
             match_exp: Some(
-              @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(0.0))),
+              @core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(0.0))),
             ),
             attribute_query: ["score"],
             callback_name: None,
@@ -134,7 +134,7 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
             match_exp: Some(
               @core.BoolExp::atom(
                 "score",
-                @core.MatchOp::Gte(Json::number(100.0)),
+                @core.MatchOp::gte(Json::number(100.0)),
               ),
             ),
             attribute_query: ["score"],
@@ -214,7 +214,7 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
           match_exp=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("published")),
+              @core.MatchOp::eq(Json::string("published")),
             ),
           ),
         ),
@@ -231,7 +231,7 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
           match_exp=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Ne(Json::string("published")),
+              @core.MatchOp::ne(Json::string("published")),
             ),
           ),
         ),
@@ -540,7 +540,7 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
           ),
@@ -954,7 +954,7 @@ async test "Property Count on ManyToMany join-table relations: incremental links
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
           ),
@@ -1259,7 +1259,7 @@ async test "Count nested relation filter and custom callback fall back to FullRe
           match_exp=Some(
             @core.BoolExp::atom(
               "author.role",
-              @core.MatchOp::Eq(Json::string("admin")),
+              @core.MatchOp::eq(Json::string("admin")),
             ),
           ),
         ),
@@ -1388,7 +1388,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("SubmitPost")),
+              @core.MatchOp::eq(Json::string("SubmitPost")),
             ),
           ),
         ),
@@ -1401,11 +1401,11 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string("ReviewPost")),
+                @core.MatchOp::eq(Json::string("ReviewPost")),
               ),
               @core.BoolExp::atom(
                 "payload.decision",
-                @core.MatchOp::Eq(Json::string("approve")),
+                @core.MatchOp::eq(Json::string("approve")),
               ),
             ),
           ),
@@ -1419,11 +1419,11 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string("ReviewPost")),
+                @core.MatchOp::eq(Json::string("ReviewPost")),
               ),
               @core.BoolExp::atom(
                 "payload.decision",
-                @core.MatchOp::Eq(Json::string("reject")),
+                @core.MatchOp::eq(Json::string("reject")),
               ),
             ),
           ),
@@ -1436,7 +1436,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ReopenPost")),
+              @core.MatchOp::eq(Json::string("ReopenPost")),
             ),
           ),
         ),
@@ -1448,7 +1448,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ArchivePost")),
+              @core.MatchOp::eq(Json::string("ArchivePost")),
             ),
           ),
         ),
@@ -1461,7 +1461,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("AdvanceStep")),
+              @core.MatchOp::eq(Json::string("AdvanceStep")),
             ),
           ),
         ),
@@ -1473,7 +1473,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("AdvanceStep")),
+              @core.MatchOp::eq(Json::string("AdvanceStep")),
             ),
           ),
         ),
@@ -1493,7 +1493,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
           ),
@@ -1523,7 +1523,7 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
           match_exp=Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("published")),
+              @core.MatchOp::eq(Json::string("published")),
             ),
           ),
         ),
@@ -1952,7 +1952,7 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("EnterMaintenance")),
+              @core.MatchOp::eq(Json::string("EnterMaintenance")),
             ),
           ),
         ),
@@ -1964,7 +1964,7 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ExitMaintenance")),
+              @core.MatchOp::eq(Json::string("ExitMaintenance")),
             ),
           ),
         ),
@@ -2141,7 +2141,7 @@ async test "Same-transaction host+child creation avoids double counting and Stat
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ReplacePost")),
+              @core.MatchOp::eq(Json::string("ReplacePost")),
             ),
           ),
         ),
@@ -2153,7 +2153,7 @@ async test "Same-transaction host+child creation avoids double counting and Stat
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ReplacePost")),
+              @core.MatchOp::eq(Json::string("ReplacePost")),
             ),
           ),
         ),
@@ -2348,7 +2348,7 @@ async test "StateMachine declared before sibling derived Count builds topologica
           trigger_match=Some(
             @core.BoolExp::atom(
               "approval_count",
-              @core.MatchOp::Gte(Json::number(2.0)),
+              @core.MatchOp::gte(Json::number(2.0)),
             ),
           ),
           target_id_path="id",
@@ -2438,7 +2438,7 @@ async test "StateMachine declared before sibling derived Count builds topologica
       match_exp=Some(
         @core.BoolExp::atom(
           "post.status",
-          @core.MatchOp::Eq(Json::string("approved")),
+          @core.MatchOp::eq(Json::string("approved")),
         ),
       ),
     ),
@@ -2497,7 +2497,7 @@ async test "Global Count with ManyToMany nested filter tracks join-table link mu
           match_exp=Some(
             @core.BoolExp::atom(
               "tags.active",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -2603,7 +2603,7 @@ async test "Global Count with OneToMany inverse nested filter tracks child FK bi
           match_exp=Some(
             @core.BoolExp::atom(
               "posts.status",
-              @core.MatchOp::Eq(Json::string("published")),
+              @core.MatchOp::eq(Json::string("published")),
             ),
           ),
         ),
@@ -2725,7 +2725,7 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ActivateEmployee")),
+              @core.MatchOp::eq(Json::string("ActivateEmployee")),
             ),
           ),
         ),
@@ -2746,7 +2746,7 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("active")),
+                @core.MatchOp::eq(Json::string("active")),
               ),
             ),
           ),
@@ -2774,7 +2774,7 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
           match_exp=Some(
             @core.BoolExp::atom(
               "manager.role",
-              @core.MatchOp::Eq(Json::string("senior")),
+              @core.MatchOp::eq(Json::string("senior")),
             ),
           ),
         ),

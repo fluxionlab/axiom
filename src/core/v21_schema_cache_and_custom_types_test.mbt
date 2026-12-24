@@ -130,7 +130,7 @@ test "compiled Schema derived_fields cache matches all derivation sources and re
     on_completed=[
       @core.FieldPatchSpec::new(
         property="ep_out",
-        expr=@core.FieldPatchExpr::Literal(Json::string("ok")),
+        expr=@core.FieldPatchExpr::literal(Json::string("ok")),
       ),
     ],
   )
@@ -141,7 +141,7 @@ test "compiled Schema derived_fields cache matches all derivation sources and re
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="due_flag",
-        expr=@core.FieldPatchExpr::Literal(Json::string("expired")),
+        expr=@core.FieldPatchExpr::literal(Json::string("expired")),
       ),
     ],
   )
