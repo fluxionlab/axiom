@@ -27,7 +27,7 @@ fix-commit: 52809e20
 - 类别依据：现有的 SQLite 测试都没有让别的任务在事务开着时使用驱动，上面那次跑全部测试就是证据。
 - 要补的覆盖（层、推导方法、目标文件）：`src/driver/statements_beside_a_transaction_test.mbt`：别的任务的写、读、开始事务 × 事务回滚；在自己的事务里直接用驱动的五种写法；等待时与刚轮到时被取消；事务的每一种结束（提交、提交失败、回滚、回滚失败、回调抛错、任务被取消、关闭）之后驱动都空着。
 - 修复：`SqliteTurn`。事务从开始到结束占着连接，直接在驱动上执行的一条语句占一次，先到先得。等满 5 秒放弃，报 `DriverError::ConnectionBusy`，语句没有执行。要有上限，是因为驱动分不出调用者是不是正开着的事务自己：任务的身份在 `moonbitlang/core` 的内部包里，不能导入；没有上限，事务的回调里直接用驱动就会一直等自己。
-- 由修复带来、一并处理的（`c7b1da76`）：后台进程的一轮里任何一条语句都可能这样被放弃。`ManagedWorker` 与 `drain_due_triggers` 原来会让这一轮抛错，或把它算成那一条的一次失败；现在写进这一轮的报告，不计次数，租约到期后再认领。`src/async_computations/worker_beside_a_long_transaction_test.mbt` 让一轮里的每一条语句各被放弃一次，条目三种、计时器三种。异步计算的 `handle_async_return` 与清理只把错误交给调用方，任务不变，读码所得，没有改。
+- 由修复带来、一并处理的（`c7b1da76`、`bdcdef9b`）：后台进程的一轮里任何一条语句都可能这样被放弃。`ManagedWorker` 与 `drain_due_triggers` 原来会让这一轮抛错，或把它算成那一条的一次失败；现在写进这一轮的报告，不计次数，租约到期后再认领。`src/async_computations/worker_beside_a_long_transaction_test.mbt` 让一轮里的每一条语句各被放弃一次，条目三种、计时器三种。异步计算的 `handle_async_return` 与清理只把错误交给调用方，任务不变，读码所得，没有改。
 - 类别普查（修复后）：产品代码里直接在驱动上执行的有 83 处、59 个函数（`R/direct-driver-calls.txt`），都经过 `SqliteDriver` 的 `query`、`execute` 与 `begin_transaction`，全部覆盖。
 
   | 位置 | 状态 |

@@ -529,7 +529,11 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
-- SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领，处理器可能因此再执行一次。计时器的结果是 `FailedRetry`，`attempts` 不变，`next_due_at_ms` 是租约到期的时间。直接调用 `drain_due_triggers`、`claim_outbox_batch` 的，认领时遇到它仍会抛出，自己的循环要接住。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上 `trigger_errors`。
+- SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领。其余几点：
+  - 已经做成、却没能记下来的，会再做一次：发件箱与外部过程的处理器，以及计时器派发的交互或事件源。这一点与进程中途退出时相同，它们本来就要经得起重复。
+  - 这一轮不会停下，接着处理下一条，下一条也可能等满 5 秒。
+  - 处理器自己在事务的回调里直接用了 driver 时，每次都报 `ConnectionBusy`，所以它永远不会进死信，只会一轮一轮出现在报告里。报告里反复是同一条，就查它的处理器。
+  - 计时器的结果是 `FailedRetry`，`attempts` 不变，`next_due_at_ms` 是租约到期的时间。直接调用 `drain_due_triggers`、`claim_outbox_batch` 的，认领时遇到它仍会抛出，自己的循环要接住。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上 `trigger_errors`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
