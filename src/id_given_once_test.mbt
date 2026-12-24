@@ -3,10 +3,13 @@
 // under the id would be taken for the new record's.
 
 ///|
-/// The application, as it is after a start on the database behind `driver`.
+/// The application, as it is after a start on the database behind `driver`. The
+/// event of an interaction is a record as well, with the last id of a dispatch:
+/// where it is kept, it hides what became of the ids before it.
 async fn igo_start(
   driver : &@driver.DatabaseDriver,
   setup~ : Bool = true,
+  persistence~ : @core.EventPersistence = Ephemeral,
 ) -> @axiom.ManagedRuntime {
   let named = [@core.Property::string("name", nullable=true)]
   let schema = @core.Schema::compile([
@@ -30,6 +33,7 @@ async fn igo_start(
         @core.Interaction::public(
           name="Act",
           action=@core.Action::new("Act", kind=Custom("Act")),
+          persistence~,
         ),
       ],
     ),
@@ -104,9 +108,16 @@ async test "ids: the id of a deleted record is not given again after a restart" 
         [item, group, link]
       },
     ]
-    for setup in [true, false] {
+    for
+      start in [
+        ((true, Ephemeral) : (Bool, @core.EventPersistence)),
+        (false, Ephemeral),
+        (true, Auto),
+        (false, Auto),
+      ] {
+      let (setup, persistence) = start
       for way in ways {
-        let rt = igo_start(driver, setup~)
+        let rt = igo_start(driver, setup~, persistence~)
         for _ in 0..<2 {
           igo_act(rt, async fn(w) {
             for record in way(w) {
