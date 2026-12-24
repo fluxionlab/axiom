@@ -1114,14 +1114,17 @@ async fn ensure_v2_port_system_tables(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
   if schema_needs_outbox_table(schema) {
-    for sql in @async_computations.compile_outbox_ddl(schema_dialect) {
+    for sql in @async_computations.outbox_setup_statements(schema_dialect) {
       let _ = driver.execute(sql, []) catch {
         err => raise MigrationError::Driver(err)
       }
     }
   }
   if schema_needs_scheduled_trigger_table(schema) {
-    for sql in @async_computations.compile_scheduled_trigger_ddl(schema_dialect) {
+    for
+      sql in @async_computations.scheduled_trigger_setup_statements(
+        schema_dialect,
+      ) {
       let _ = driver.execute(sql, []) catch {
         err => raise MigrationError::Driver(err)
       }

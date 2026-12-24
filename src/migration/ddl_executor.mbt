@@ -902,6 +902,28 @@ fn collect_schema_async_task_targets(
 }
 
 ///|
+/// What makes the table of the tasks on `target`, and notes in the database where they refer to
+/// contents outside it.
+fn migration_async_task_table_statements(
+  storage : @storage.ERStorage,
+  target : @runtime.ComputationTarget,
+  task_table_name : String,
+) -> Array[String] raise MigrationError {
+  [
+    ..compile_migration_async_task_table_ddl(
+      storage.schema_dialect,
+      storage.dialect,
+      target,
+      task_table_name,
+    ),
+    ..@async_computations.async_task_note_statements(
+      storage.dialect,
+      task_table_name,
+    ),
+  ]
+}
+
+///|
 /// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` DDL
 /// for an async computation task table, matching `src/async_computations/ddl.mbt` verbatim.
 fn compile_migration_async_task_table_ddl(
@@ -1235,11 +1257,8 @@ async fn apply_pre_recompute_ddl_with_exec(
   for pair in collect_schema_async_task_targets(storage.schema) {
     let (target, task_table_name) = pair
     for
-      ddl in compile_migration_async_task_table_ddl(
-        storage.schema_dialect,
-        storage.dialect,
-        target,
-        task_table_name,
+      ddl in migration_async_task_table_statements(
+        storage, target, task_table_name,
       ) {
       execute_ddl_stmt(exec, ddl)
     }
@@ -1248,13 +1267,14 @@ async fn apply_pre_recompute_ddl_with_exec(
   // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
   // by directly reusing `@async_computations` DDL compilers.
   if schema_needs_outbox_table(storage.schema) {
-    for ddl in @async_computations.compile_outbox_ddl(storage.schema_dialect) {
+    for
+      ddl in @async_computations.outbox_setup_statements(storage.schema_dialect) {
       execute_ddl_stmt(exec, ddl)
     }
   }
   if schema_needs_scheduled_trigger_table(storage.schema) {
     for
-      ddl in @async_computations.compile_scheduled_trigger_ddl(
+      ddl in @async_computations.scheduled_trigger_setup_statements(
         storage.schema_dialect,
       ) {
       execute_ddl_stmt(exec, ddl)
@@ -1631,11 +1651,8 @@ async fn apply_pre_recompute_ddl_with_op_log(
   // 5. Async computation task tables & indexes
   for pair in collect_schema_async_task_targets(storage.schema) {
     let (target, task_table_name) = pair
-    let ddls = compile_migration_async_task_table_ddl(
-      storage.schema_dialect,
-      storage.dialect,
-      target,
-      task_table_name,
+    let ddls = migration_async_task_table_statements(
+      storage, target, task_table_name,
     )
     for i = 0; i < ddls.length(); i = i + 1 {
       let already = i == 0 && pre_catalog.tables.contains(task_table_name)
@@ -1649,7 +1666,9 @@ async fn apply_pre_recompute_ddl_with_op_log(
 
   // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables
   if schema_needs_outbox_table(storage.schema) {
-    let ddls = @async_computations.compile_outbox_ddl(storage.schema_dialect)
+    let ddls = @async_computations.outbox_setup_statements(
+      storage.schema_dialect,
+    )
     for i = 0; i < ddls.length(); i = i + 1 {
       let already = i == 0 &&
         pre_catalog.tables.contains(@async_computations.outbox_table_name)
@@ -1657,7 +1676,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
   if schema_needs_scheduled_trigger_table(storage.schema) {
-    let ddls = @async_computations.compile_scheduled_trigger_ddl(
+    let ddls = @async_computations.scheduled_trigger_setup_statements(
       storage.schema_dialect,
     )
     for i = 0; i < ddls.length(); i = i + 1 {

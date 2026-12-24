@@ -37,6 +37,8 @@ pub fn encode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32
 
 pub fn encode_record_json(@core.Schema, String, Record, options? : RecordJsonEncodeOptions) -> @json.Json
 
+pub fn external_blob_queue_statements(@driver.Dialect, String, ArrayView[String], finished~ : ArrayView[String]) -> Array[String]
+
 pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String

@@ -37,9 +37,6 @@ async fn Controller::work_on_external_blobs(
       for hook in self.hooks {
         in_use.append((hook.external_blobs_in_use)(tx, uris))
       }
-      for hook in self.async_hooks {
-        in_use.append(hook.external_blobs_in_use(tx, uris))
-      }
       in_use
     },
     only=only.map(uris => uris[:]),

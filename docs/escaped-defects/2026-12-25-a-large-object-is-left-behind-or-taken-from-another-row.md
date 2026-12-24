@@ -29,6 +29,8 @@ fix-commit: ff297a27
 - 要补的覆盖（层、推导方法、目标文件）：
   - `src/large_objects_test.mbt`，两种库：十三种不再引用的写法、七种白写的写法、几行共用、四种表里的副本、两种擦除乘存储通与不通、与删除交错的写入。每一格都用同一个判定：行里引用的与外部存储里有的，最后完全一样。
   - `src/large_objects_kept_or_broken_off_test.mbt`，两种库：发件箱与计时器的每种状态乘删除与擦除；死信重发时读到什么；上传到一半、删除之前、删除之后而没有记下时断开，再由另一个进程接手；存储丢了内容；一边删一边写新引用，二十轮。
+  - `src/large_objects_in_queues_test.mbt`，两种库：五种做后台那一步的进程（引擎全挂、只挂一个、都没挂、schema 不声明队列）乘两种队列；引擎没挂时的擦除，删不掉的怎样报。
+  - `src/async_computations/external_blobs_in_use_test.mbt`：框架每张表的登记清单，队列表逐列写明会不会有引用。加一张框架表或给队列加一列，清单就变，测试失败。加一种条目状态时，`is_finished` 是穷尽匹配，编译器会要求写明它算不算办完。
   - `src/async_computations/external_blobs_in_use_test.mbt`、`src/migration/external_blobs_wbtest.mbt`、`src/storage/external_blobs_of_two_models_test.mbt`：异步任务、迁移、新旧两个版本的进程同时在。
   - `src/storage/external_blob_uris_held_test.mbt`，两种库：一段文字里有几个引用、引用在套着的文字里、不完整的引用，一次查一个与一次查八个。
 - 类别普查（修复后）：内容可能还被谁用着。
@@ -36,13 +38,14 @@ fix-commit: ff297a27
   | 谁 | 状态 |
   |---|---|
   | 声明了 `ExternalBlobRef` 的列（实体、关系、合并实体的表）、事件行的载荷 | covered：删之前在库里查 |
-  | 发件箱、计时器、异步任务里没有办完的条目 | covered：办完为止都留着，死信到被清理为止 |
+  | 发件箱、计时器、外部过程、异步任务里没有办完的条目 | covered：办完为止都留着，死信到被清理为止。与做后台那一步的进程挂没挂引擎、声明没声明无关 |
   | 没有声明的列、字典、JSON 列 | 写不进去：写入时报 `InvalidRecord` |
-  | 应用自己的队列 | 由应用实现 `RuntimeHook::external_blobs_in_use` 说出来，写进升级说明 |
+  | 应用自己的队列 | 由应用说出来：库里的表用 `external_blob_queue_statements` 记下，别的实现 `RuntimeHook::external_blobs_in_use`，写进升级说明 |
   | 旧版本存下的内容 | 没有登记，不会删，写进升级说明 |
 
 - 现在的做法：内容连同要做的事先记进框架的表 `_ExternalBlob_`，与引用它的行同一个事务；提交之后才交给外部存储，传完清掉库里那一份。任何写入使一行不再引用，也在同一个事务里记下；后台锁住那条登记，查过没有行、没有排队的条目要用，标成正在删，提交之后才去删。写一个引用要先锁住同一条登记，所以两边只有一个能成。地址是随机的，不同的写入不共用。
 - 删之前的查找是整表扫描，每段文字只看一遍，不论这一轮要查几个内容。起先对事件的载荷与排队的条目，每个内容各看一遍：事件表有一百万行时，一轮删一百个要 10 秒，SQLite 上别的写入都得等。改在 `1de315cd`。
+- 排队的条目起先由引擎的钩子答：做后台那一步的控制器没有挂上某个引擎，或它的 schema 已经不声明那种队列，就没有人答，条目还要用的内容被删掉。写这个修复时只把它写成升级说明里的一条要求，那是把正确性交给了每个进程的装配。现在队列表与行里的引用用同一个办法：建表的同一组语句把哪几列会有引用、哪些状态算办完记进 `_ExternalBlobPlace_`，存储层照它自己查。引擎的 `setup` 与迁移用的是同一组语句。
 - 擦除另有一条：它放开的内容只看别的行，不看排队的条目，否则一条没人办的死信能让该删的内容一直留着。登记里记下是擦除放开的，另一个进程接手时也一样。正在删的，读取一律答 `NotFound`，不管外部存储还有没有。这一条与死信的处理修在 `4045bd49`。
 - red-first 证明：在 `fd955cda` 上只换上那两个测试文件。`fd955cda` 只改了 `ExternalBlobStore::put` 的签名、加了一个什么也不做的后台方法，内容怎样存、什么时候删与以前相同，这样测试才能编译。SQLite，native 与 js：17 条里 15 条失败，都红在断言上；通过的两条是「副本留着它」与「存储丢了内容」，以前就对。正式的一次连着 SQLite 与 PostgreSQL：`bash scripts/escape-proof.sh --target native|js src fd955cda 'large objects:*'` → 两个目标都是 `Total tests: 18, passed: 2, failed: 16.`、`ESCAPE-PROOF: red [test-failure]`；多出的一条是「计算只能抄进声明过的列」。
 - 最小 schema 复现（下游报告时必填）：不适用。

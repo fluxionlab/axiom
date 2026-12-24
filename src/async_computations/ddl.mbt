@@ -349,6 +349,7 @@ async fn setup_async_task_table(
   let _ = driver.execute(status_idx_sql, []) catch {
     err => raise @runtime.RuntimeError::Driver(err)
   }
+  execute_managed_ddl(driver, async_task_note_statements(d, task_table_name))
 
   match target {
     @runtime.ComputationTarget::Property(..)

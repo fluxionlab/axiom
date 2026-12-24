@@ -104,3 +104,78 @@ async test "external contents and migration: a column is not given up while rows
     content="refused for Doc.body, then done; 1 in the store",
   )
 }
+
+///|
+/// The queues that a migration makes the tables of, for a model that begins to declare them, are
+/// noted where the contents outside the database are looked for before they are deleted. No engine
+/// is set up here.
+async test "external contents and migration: the queues it makes are noted" {
+  let told = mas_on_both("ebm_queues", async fn(driver) {
+    let controller = (queues : Bool) => {
+      let config = @core.AsyncConfig::new(task_record_name="_AsyncTask_seen")
+      @runtime.Controller::new(
+        @core.Schema::compile([
+          @core.SchemaModule::new(
+            "ebm",
+            entities=[
+              @core.Entity::new("Doc", properties=[
+                @core.Property::string("name"),
+              ]),
+            ],
+            dictionaries=if queues {
+              [@core.RealDictionary::new("seen", String)]
+            } else {
+              []
+            },
+            outboxes=if queues {
+              [
+                @core.OutboxSpec::new(
+                  name="docs",
+                  topic="docs",
+                  source_record="Doc",
+                ),
+              ]
+            } else {
+              []
+            },
+            computation_bindings=if queues {
+              [
+                @core.ComputationBinding::new(
+                  id=Some("seen"),
+                  target=Global("seen"),
+                  spec=Custom(
+                    @core.CustomComputationSpec::new(
+                      name="seen",
+                      async_config=Some(config),
+                    ),
+                  ),
+                ),
+              ]
+            } else {
+              []
+            },
+          ),
+        ]),
+        driver,
+      )
+    }
+    ignore(
+      MigrationEngine::new().setup(
+        controller(false),
+        options=SetupMigrationOptions::install(),
+      ),
+    )
+    let end = between_migrate(controller(true))
+    let noted = driver
+      .query(
+        "SELECT DISTINCT \"table_name\" AS \"t\" FROM \"_ExternalBlobPlace_\" ORDER BY \"t\"",
+        [],
+      )
+      .map(row => row.get("t").bind(@driver.SqlValue::as_text).unwrap_or("?"))
+    "\{end}: \{noted.join(", ")}"
+  })
+  inspect(
+    told,
+    content="accepted: _AsyncTask_seen, _Outbox_, _ScheduledTrigger_",
+  )
+}

@@ -2471,9 +2471,10 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   `register_async_hook` included, exactly one does: with none the computation fails with
 ///   `KeeperMissing`, with several with `DuplicateComputation`.
 /// - `external_blobs_in_use`: which of the given URIs of contents kept outside the database something
-///   that the hook has still to do refers to, such as an entry of its queue. They are not deleted
-///   yet, although no row refers to them any more, and it is asked again later. A hook that hands on
-///   to another one hands this on too.
+///   that the hook has still to do refers to. They are not deleted yet, although no row refers to
+///   them any more, and it is asked again later. A queue in a table of the database is better noted
+///   there (`@storage.external_blob_queue_statements`), as those of the framework are: it is then
+///   found by a process without the hook too. A hook that hands on to another one hands this on too.
 /// - `on_registered`: tells the hook the schema of the controller it now runs for,
 ///   as part of `Controller::register_hook`. The other methods do not say which
 ///   controller they run for, and not every controller is set up by its process.

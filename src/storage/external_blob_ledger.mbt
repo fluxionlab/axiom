@@ -7,7 +7,8 @@ let external_blob_table_name : String = "_ExternalBlob_"
 ///|
 /// The columns in which a row has ever referred to an external content, by table and column. They
 /// are what is searched before a content is deleted, whatever the model of the process that does
-/// it: it may be an older or a newer one than that of the process which wrote the row.
+/// it: it may be an older or a newer one than that of the process which wrote the row. The columns of
+/// the queues are there too (`external_blob_queue_statements`).
 let external_blob_place_table_name : String = "_ExternalBlobPlace_"
 
 ///|
@@ -91,15 +92,49 @@ async fn setup_external_blob_table(
       "\"tries\" \{integer} NOT NULL DEFAULT 0, \"due_ms\" \{integer} NOT NULL DEFAULT 0)",
       "CREATE INDEX IF NOT EXISTS \"\{external_blob_due_index_name}\" ON \"\{external_blob_table_name}\" " +
       "(\"due_ms\") WHERE \{blob_to_do}",
-      "CREATE TABLE IF NOT EXISTS \"\{external_blob_place_table_name}\" (" +
-      "\"table_name\" TEXT NOT NULL, \"column_name\" TEXT NOT NULL, " +
-      "\"in_event\" \{integer} NOT NULL, \"in_bytes\" \{integer} NOT NULL, " +
-      "PRIMARY KEY (\"table_name\", \"column_name\"))",
+      create_blob_place_table_sql(driver.dialect()),
     ] {
     ignore(driver.execute(sql, [])) catch {
       err => raise StorageError::Driver(err)
     }
   }
+}
+
+///|
+fn create_blob_place_table_sql(dialect : @driver.Dialect) -> String {
+  let integer = match dialect {
+    Sqlite => "INTEGER"
+    Postgres => "BIGINT"
+  }
+  "CREATE TABLE IF NOT EXISTS \"\{external_blob_place_table_name}\" (" +
+  "\"table_name\" TEXT NOT NULL, \"column_name\" TEXT NOT NULL, " +
+  "\"in_event\" \{integer} NOT NULL, \"in_bytes\" \{integer} NOT NULL, " +
+  // Of a queue alone (`BlobPlace::finished`), with commas between them
+  "\"finished\" TEXT, PRIMARY KEY (\"table_name\", \"column_name\"))"
+}
+
+///|
+/// What notes in the database that the entries of the queue in `table` may refer to external contents
+/// in `columns`, until the "status" of an entry is one of `finished`. A content is not deleted while
+/// an entry refers to it, whatever process does the work, and whether or not it knows the queue. To
+/// be executed with what makes `table`, as often as that is. A queue of the application can be noted
+/// so too.
+pub fn external_blob_queue_statements(
+  dialect : @driver.Dialect,
+  table : String,
+  columns : ArrayView[String],
+  finished~ : ArrayView[String],
+) -> Array[String] {
+  let text = (text : String) => "'\{text.replace_all(old="'", new="''")}'"
+  let rows = columns.map(column => {
+    "(\{text(table)}, \{text(column)}, 0, 0, \{text(finished.join(","))})"
+  })
+  [
+    create_blob_place_table_sql(dialect),
+    "INSERT INTO \"\{external_blob_place_table_name}\" " +
+    "(\"table_name\", \"column_name\", \"in_event\", \"in_bytes\", \"finished\") VALUES \{rows.join(", ")} " +
+    "ON CONFLICT (\"table_name\", \"column_name\") DO UPDATE SET \"finished\" = excluded.\"finished\"",
+  ]
 }
 
 ///|
@@ -470,6 +505,9 @@ priv struct BlobPlace {
   /// In the payload of an event a reference is a part of the text.
   in_event : Bool
   in_bytes : Bool
+  /// The table is that of a queue: an entry refers to nothing any more when its "status" is one of
+  /// these.
+  finished : Array[String]?
 }
 
 ///|
@@ -546,6 +584,11 @@ async fn ERStorage::blob_places_in_tx(
       column,
       in_event: row.get("in_event") == Some(Int(1L)),
       in_bytes: row.get("in_bytes") == Some(Int(1L)),
+      finished: match row.get("finished") {
+        Some(Text(finished)) =>
+          Some(finished.split(",").map(status => status.to_owned()).collect())
+        _ => None
+      },
     }
   })
 }
@@ -643,6 +686,9 @@ async fn ERStorage::blobs_referred_to_in_tx(
   let found : Array[String] = []
   let length = external_blob_uri_prefix.length() + blob_uri_digits
   for place in self.blob_places_in_tx(tx) {
+    if place.finished is Some(_) {
+      continue
+    }
     let asked = if place.in_event { in_events } else { uris }
     if asked.is_empty() {
       continue
@@ -685,6 +731,39 @@ async fn ERStorage::blobs_referred_to_in_tx(
 }
 
 ///|
+/// Those of `uris` that an entry of a queue refers to which is not finished.
+async fn ERStorage::blobs_queued_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  uris : Array[String],
+) -> Array[String] raise StorageError {
+  let found : Array[String] = []
+  for place in self.blob_places_in_tx(tx) {
+    guard place.finished is Some(finished) else { continue }
+    let params : Array[@driver.SqlValue] = []
+    let table = self.dialect.quote_identifier(place.table)
+    let rows = tx.query(
+      external_blob_uris_held_sql(
+        self.dialect,
+        table,
+        self.dialect.quote_identifier(place.column),
+        self.placeholders(uris, params),
+      ) +
+      " AND \{table}.\"status\" NOT IN (\{self.placeholders(finished, params)})",
+      params,
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+    for row in rows {
+      if row.get("held") is Some(Text(uri)) && !found.contains(uri) {
+        found.push(uri)
+      }
+    }
+  }
+  found
+}
+
+///|
 /// What one try has to do. `tries` is what makes the try that has the row for itself known.
 priv struct BlobTry {
   uri : String
@@ -695,8 +774,9 @@ priv struct BlobTry {
 ///|
 /// Takes up to `batch_size` rows with something to do, for a try of its own each. A content that
 /// rows have let go of is looked for in all of them first: one that is still referred to stays, and
-/// a later row that lets go of it brings it back here. `queued` gives those that something still to
-/// be done refers to; they are looked at again later. It is not asked of what was erased.
+/// a later row that lets go of it brings it back here. One that an entry of a queue refers to, or
+/// something of the application (`queued`), is looked at again later; of what was erased that is not
+/// asked.
 ///
 /// The rows are locked while the references are looked for, as they are by who writes a new one.
 async fn ERStorage::take_blobs_in_tx(
@@ -747,7 +827,11 @@ async fn ERStorage::take_blobs_in_tx(
   let asked = let_go.filter(uri => {
     !referred_to.contains(uri) && !erased.contains(uri)
   })
-  let queued = if asked.is_empty() { [] } else { queued(tx, asked) }
+  let queued = if asked.is_empty() {
+    []
+  } else {
+    [..self.blobs_queued_in_tx(tx, asked), ..queued(tx, asked)]
+  }
   let taken : Array[BlobTry] = []
   for row in rows {
     guard row.get("uri") is Some(Text(uri)) &&

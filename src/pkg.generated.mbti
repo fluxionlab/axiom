@@ -83,6 +83,8 @@ pub fn encode_record_json(@core.Schema, String, @storage.Record, options? : @sto
 
 pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
+pub fn external_blob_queue_statements(@driver.Dialect, String, ArrayView[String], finished~ : ArrayView[String]) -> Array[String]
+
 pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
@@ -145,6 +147,8 @@ pub let migration_manifest_table_name : String
 
 pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
 
+pub fn outbox_setup_statements(@storage.SchemaDialect) -> Array[String]
+
 pub let outbox_table_name : String
 
 pub fn parse_external_process_command(@json.Json) -> @async_computations.ExternalProcessCommand raise @async_computations.AsyncError
@@ -184,6 +188,8 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
 
 pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
+
+pub fn scheduled_trigger_setup_statements(@storage.SchemaDialect) -> Array[String]
 
 pub let scheduled_trigger_table_name : String
 
