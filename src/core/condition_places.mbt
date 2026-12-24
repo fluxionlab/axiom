@@ -133,6 +133,7 @@ fn validate_condition_places(
   let paths = RecordPaths::new(idx.entity_map, idx.relation_map)
   for binding in schema.computation_bindings {
     paths.validate_sources_tell(binding)
+    paths.validate_aggregated_fields(binding)
     paths.validate_computation_conditions(binding)
   }
   for entity in schema.entities {
