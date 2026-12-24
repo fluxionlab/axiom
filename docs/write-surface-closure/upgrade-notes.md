@@ -765,7 +765,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 它不再读宿主行，所以宿主行读不到时也记得下这次失败。以前在 PostgreSQL 上记不下来，这一条会一直重投，进不了死信。
 
-**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，在拒绝的 `params` 里作为 JSON 的数时留着，不与正常的 `5` 混淆。
+**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。
 
 ### 6.4 存下与交出的内容
 
@@ -777,8 +777,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 存下的派发结果（`_DispatchIdempotency_.result_json`）与重放交回的 `mutations` | 机密列不存；它们的值与 JSON 里同名的键也去掉，重放与第一次可能不同 | 只去掉机密列。重放交回的与第一次逐字相同 |
 | `after_dispatch` 的上下文：交回调用方的、提交后处理函数收到的、存下的（`context_json`）、重放交回的 | 对象里与机密列或机密载荷项同名的键去掉，文本里的留着；机密的值抹去；几处不一定相同 | 同名的键在任何一层都去掉，文本里是 JSON 的也一样；别的不改。四处是同一份 |
 | 提交后处理函数与副作用处理函数交回的值 | 同上 | 同上：只按键名去 |
-| 事件行（`_InteractionEvent_.payload_json`）与遥测里的载荷，声明为实体或关系的项（`EntityRef`、`RelationRef`） | 整项原样存 | 去掉它的机密列，并沿声明的关系逐层去：`owner.cards[].pin` 也去。列表里的每一个、文本里的 JSON、声明了 `is_ref=true` 却传来整个对象的，都一样 |
-| 提交后处理函数与审计回调收到的 `interaction_ctx.payload` | 只去掉机密的项，实体里的机密列照给 | 与事件行相同 |
+| 事件行（`_InteractionEvent_.payload_json`）与遥测里的载荷，声明为实体或关系的项（`EntityRef`、`RelationRef`） | 整项原样存 | 去掉它的机密列，并沿声明的关系逐层去：`owner.cards[].pin` 也去。关系的机密列写在对端实体里的（`cards[].phrase`）、写在 `&` 或 `link` 下面的（`cards[].&.phrase`），都去；对端实体自己也声明了同名列的，写在实体里的算实体的列，照它的声明。列表里的每一个、文本里的 JSON、声明了 `is_ref=true` 却传来整个对象的，都一样 |
+| 提交后处理函数与审计回调收到的 `interaction_ctx.payload` | 与任何机密同名的项都去掉，这次派发里声明为普通的也去；实体里的机密列照给 | 与事件行相同：这次派发里声明为普通的项照给 |
 | 没有声明结构的 JSON 与文本载荷项、幂等键 | 原样 | 不变，里面与机密列同名的键也留着 |
 | 拒绝的 `params` | 同名的键去掉，文本里的留着；机密的值抹去 | 它说的是错误，两样都做，任何一层都去；机密值作键名的，键名也写成 `[REDACTED]`，因此同名的后面加编号 |
 
@@ -789,11 +789,11 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 反过来，上下文里正常的键碰巧与某个机密列同名的（例如某个实体有机密列叫 `code`），也一起去掉。要留的，换个名字。
 - 上下文里的文本若是超过 520 层的 JSON，找不到底，整段换成 `[too deep to be searched for secrets]`。
 
-**声明为实体或关系的载荷项，读不懂的不收。** 内容以 `{`、`[` 或 `"` 开头却不是合法的 JSON（例如多一个逗号）、超过 520 层，或者是字节的，派发报 `RuntimeError::InvalidPayload`，写明是哪一项，不带原文；交互、业务事务里的派发与 `dispatch_event_source` 都查。以前照收，原文连同机密一起存进事件行。只查自己或沿关系能走到机密列的实体与关系；普通的 id 照收。
+**声明为实体或关系的载荷项，读不懂的不收。** 内容以 `{`、`[` 或 `"` 开头却不是合法的 JSON（例如多一个逗号）、超过 520 层，或者是字节的，派发报 `RuntimeError::InvalidPayload`，写明是哪一项，不带原文；交互、业务事务里的派发与 `dispatch_event_source` 都查。以前照收，原文连同机密一起存进事件行。只查自己或沿关系能走到机密列的实体与关系；普通的 id 照收。**id 本身以这三个字符开头的，现在也被拒绝**，例如 `{3F2504E0-4F89-11D3-9A0C-0305E82C3301}`、`[old] 7`：换成不带括号的写法，或把这一项声明为普通文本（`Scalar(String)`）。
 
 **从事件行读机密的计算不能编译**，见第 7 节。回调自己从 `payload_json` 里取的，编译时看不见，取到的是没有：不要当作空值去算。
 
-载荷的最外层没有变：交互的项声明为机密，或没有写敏感度而与机密列同名的，不存；事件源的项与任何机密同名的，不存。
+存下的载荷，最外层没有变：交互的项声明为机密的，或交互没有声明这一项而它与机密列同名的，不存（声明了而没有写敏感度的算普通项，照存）；事件源的项与任何机密同名的，不存。
 
 **存下与发出的会比以前多。** 多出来的有两种，升级之前各查一遍：
 

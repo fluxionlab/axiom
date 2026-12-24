@@ -23,7 +23,7 @@ fix-commit: 4b369a86
 - 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh --target native|js src 2c04b0d6 'secrets in what is stored: an entity in the payload of an event'` → native 与 js 都是 `ESCAPE-PROOF: green`，1 条通过。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有把「记录可以怎样传来」与「载荷从哪里出去」列成维度。
-- 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_a_record_of_a_payload_test.mbt`，两种库。九种传法（对象、列表、文本的列表、文本的文本、只声明 id、沿关系、沿关系且在文本里、沿关系再绕回来、关系本身）乘三种派发（交互、业务事务、事件源）乘每个出口（事件行、遥测、提交后处理函数、审计回调、`rerun_post_commit`、错误）；七种读不懂的内容；看着不像 id 的 id 照收。`src/core/payload_reads_test.mbt`：沿关系走到的机密列，计算不能读。
+- 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_a_record_of_a_payload_test.mbt`，两种库。十一种传法（对象、列表、文本的列表、文本的文本、只声明 id、沿关系、沿关系且在文本里、沿关系再绕回来、写在 `&` 下面、写在 `link` 下面且在文本里、关系本身）乘三种派发（交互、业务事务、事件源）乘每个出口（事件行、遥测、提交后处理函数、审计回调、`rerun_post_commit`、错误）；七种读不懂的内容；看着不像 id 的 id 照收。`src/core/payload_reads_test.mbt`：沿关系走到的机密列，计算不能读。
 - 类别普查（修复后）：
 
   | 载荷出去的地方 | 状态 |
@@ -36,6 +36,12 @@ fix-commit: 4b369a86
   | 幂等键 | 编译拒绝 |
 
 - 现在的做法：编译时把每个实体、每个关系的机密列与通往机密的关系排成一张平的表（`CompiledSchemaPlan.secret_records`，互相用编号指着，关系可以绕回来）。载荷里的记录只由 `record_text_without` 一个函数沿这张表走，既交出去掉之后的内容，也交出见过的机密值；`collect_secret_values_from_context` 与 `redact_interaction_context_secrets` 都用它。读不懂的在准入时以 `InvalidPayload` 拒绝，不带原文；`rerun_post_commit` 不经准入，读不懂的整项不交出去。
+- 同一处的两个后续，查复查者的探针时改的：
+  - 关系的机密列原先直接并进对端实体的机密列。对端实体有同名的普通列时，那一列从事件行与各个回调里悄悄丢了（`4b369a86` 引入，没有发布过）；写在 `&` 或 `link` 下面的关系列则没有去掉。现在对端实体自己声明的列、`id` 与关系属性都照实体的声明，`&` 与 `link` 指向关系这条记录。
+  - 提交后处理函数与审计回调收到的载荷，最外层的项原先按「与任何机密同名」去掉，另一个交互的机密项叫 `token`，这个交互的普通项 `token` 就收不到。现在与事件行用同一份 `PayloadSecrets`。
+  - 回归测试：`what is no secret in a record of a payload is kept, whatever it is called`，与前面几条里新加的两种传法；`src/core/payload_reads_test.mbt` 两条各加了用例。
+  - red-first：`bash scripts/escape-proof.sh --target native|js src 887d8ceb '*a record of*payload*'` → 【证明8】
+  - red-first：`bash scripts/escape-proof.sh --target native|js src/core 887d8ceb 'a computation can*in an event*'` → 【证明9】
 - 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103。
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。
