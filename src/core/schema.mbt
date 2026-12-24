@@ -1456,6 +1456,7 @@ fn validate_bool_exp_exists_targets(
 }
 
 ///|
+/// With `link_ids`, `exp` may name the two ids of the links of a relation.
 fn validate_record_match_exp(
   owner_kind : String,
   owner_name : String,
@@ -1466,6 +1467,7 @@ fn validate_record_match_exp(
   entity_prop_maps : Map[String, Map[String, Property]],
   entity_rel_props : Map[String, Map[String, String]],
   relation_prop_maps : Map[String, Map[String, Property]],
+  link_ids~ : Bool = false,
 ) -> Unit raise SchemaError {
   validate_bool_exp_keys(owner_kind, owner_name, exp)
   validate_bool_exp_exists_targets(
@@ -1485,6 +1487,10 @@ fn validate_record_match_exp(
     collect_relation_known_fields(
       record_name, relation_map, relation_prop_maps, visited, known,
     )
+    if link_ids {
+      known["source_id"] = true
+      known["target_id"] = true
+    }
   } else {
     return
   }
@@ -4236,6 +4242,17 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
 
   // 6. Interactions
   let interaction_map : Map[String, Interaction] = Map([])
+  let record_paths = RecordPaths::new(entity_map, relation_map)
+  for e in schema.entities {
+    if e.filtered is Some(view) {
+      record_paths.validate_view("FilteredEntity", e.name, view.match_exp)
+    }
+  }
+  for r in schema.relations {
+    if r.filtered is Some(view) {
+      record_paths.validate_view("FilteredRelation", r.name, view.match_exp)
+    }
+  }
   for it in schema.interactions {
     assert_valid_namespaced_identifier("Interaction", it.name)
     if interaction_map.contains(it.name) {
@@ -4320,22 +4337,43 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
           )
         }
         match ds.policy {
-          Some(pol) =>
-            match pol.match_exp {
-              Some(expr) =>
-                validate_record_match_exp(
-                  "InteractionDataPolicy",
-                  it.name,
-                  ds.record_name,
-                  expr,
-                  entity_map,
-                  relation_map,
-                  entity_prop_maps,
-                  entity_rel_props,
-                  relation_prop_maps,
-                )
-              None => ()
+          Some(pol) => {
+            if pol.match_exp is Some(expr) {
+              validate_record_match_exp(
+                "InteractionDataPolicy",
+                it.name,
+                ds.record_name,
+                expr,
+                entity_map,
+                relation_map,
+                entity_prop_maps,
+                entity_rel_props,
+                relation_prop_maps,
+                link_ids=true,
+              )
             }
+            let known : Map[String, Bool] = Map([])
+            let visited : Map[String, Bool] = Map([])
+            if entity_map.contains(ds.record_name) {
+              collect_entity_known_fields(
+                ds.record_name,
+                entity_map,
+                entity_prop_maps,
+                entity_rel_props,
+                visited,
+                known,
+              )
+            } else {
+              collect_relation_known_fields(
+                ds.record_name,
+                relation_map,
+                relation_prop_maps,
+                visited,
+                known,
+              )
+            }
+            record_paths.validate_policy(it.name, ds.record_name, pol, known)
+          }
           None => ()
         }
       }

@@ -42,6 +42,8 @@ pub let external_blob_uri_prefix : String
 
 pub let external_process_settlement_prefix : String
 
+pub fn inline_link_key(String, String) -> String
+
 pub fn internal_state_key(String, InternalStateSlot) -> String
 
 pub fn internal_state_key_sql(String, String) -> String
@@ -310,8 +312,8 @@ pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_e
 pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : AttributeQuery, order_by? : Array[OrderBy], page~ : PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : HnswIterativeScan?) -> PageResult raise StorageError
 pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise StorageError
 pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise StorageError
-pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
-pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : String?, match_exp? : MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Array[Record] raise StorageError
+pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_id? : String?, match_exp? : MatchExp, query? : AttributeQuery, modifier? : Modifier?) -> Array[Record] raise StorageError
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, String?, String?, Int64) -> Bool raise StorageError
 pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError

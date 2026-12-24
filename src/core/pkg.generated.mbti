@@ -390,6 +390,21 @@ pub(all) struct DataPolicy {
   modifier : JsonLiteral?
 }
 pub fn DataPolicy::new(match_exp? : BoolExp?, attribute_query? : ArrayView[String], modifier? : @json.Json?) -> Self
+pub fn DataPolicy::read_modifier(Self) -> Result[DataPolicyModifier, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DataPolicyModifier {
+  order_by : ReadOnlyArray[DataPolicyOrder]
+  limit : Int32?
+  offset : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DataPolicyOrder {
+  path : String
+  descending : Bool
+  nulls_first : Bool?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DecimalValue {

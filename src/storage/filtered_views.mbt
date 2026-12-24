@@ -36,7 +36,7 @@ fn MembershipLedger::set(
 
 ///|
 /// Canonical event `record_id` for a link of an `InlineForeignKey` relation.
-fn inline_link_key(source_id : String, target_id : String) -> String {
+pub fn inline_link_key(source_id : String, target_id : String) -> String {
   source_id + "->" + target_id
 }
 
@@ -193,31 +193,43 @@ fn replace_match_atom_key(exp : MatchExp, new_key : String) -> MatchExp {
 }
 
 ///|
-fn extract_single_atom_key(exp : MatchExp) -> String? {
-  match exp {
-    MatchExp::Eq(k, _)
-    | MatchExp::Ne(k, _)
-    | MatchExp::Gt(k, _)
-    | MatchExp::Gte(k, _)
-    | MatchExp::Lt(k, _)
-    | MatchExp::Lte(k, _)
-    | MatchExp::IsNull(k)
-    | MatchExp::IsNotNull(k)
-    | MatchExp::In(k, _)
-    | MatchExp::NotIn(k, _)
-    | MatchExp::Like(k, _)
-    | MatchExp::NotLike(k, _)
-    | MatchExp::Contains(k, _)
-    | MatchExp::StartsWith(k, _)
-    | MatchExp::EndsWith(k, _)
-    | MatchExp::Between(k, _, _)
-    | MatchExp::CustomOp(k, _, _) => Some(k)
-    _ => None
+/// What a path written on a relation is resolved on: the source for
+/// `source.<path>`, the target for `target.<path>`, else the link itself. A
+/// relation stored as a foreign key has no link row, so there `source_id` and
+/// `target_id` are the ids of its ends, and it has no other column.
+fn relation_path_owner(
+  base_rel : RelationMapping,
+  src_mapping : EntityMapping,
+  tgt_mapping : EntityMapping,
+  link_alias_opt : String?,
+  src_alias : String,
+  tgt_alias : String,
+  path : String,
+) -> (EntityMapping, String, String) raise StorageError {
+  if path.has_prefix("source.") {
+    return (src_mapping, src_alias, path[7:].to_owned())
+  }
+  if path.has_prefix("target.") {
+    return (tgt_mapping, tgt_alias, path[7:].to_owned())
+  }
+  match (link_alias_opt, relation_as_entity_mapping(base_rel)) {
+    (Some(link_alias), Some(link_mapping)) => (link_mapping, link_alias, path)
+    _ =>
+      match path {
+        "source_id" => (src_mapping, src_alias, "id")
+        "target_id" => (tgt_mapping, tgt_alias, "id")
+        _ =>
+          raise StorageError::UnknownProperty(
+            entity=base_rel.relation_name,
+            property=path,
+          )
+      }
   }
 }
 
 ///|
-/// Compiles a `FilteredRelation` predicate `exp` against physical `base_rel`,
+/// Compiles `exp`, the predicate of a `FilteredRelation` or a condition on the
+/// links of a relation, against physical `base_rel`,
 /// binding `source.*` paths to `src_alias`, `target.*` paths to `tgt_alias`,
 /// and direct relation properties to `link_alias_opt` (or `src_alias`/`tgt_alias` id for `InlineForeignKey`).
 fn ERStorage::compile_relation_match_exp_with_aliases(
@@ -232,6 +244,30 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
   params : Array[@driver.SqlValue],
   next_alias : Int32,
 ) -> (String, Int32) raise StorageError {
+  let owner_of = fn(path : String) raise StorageError {
+    relation_path_owner(
+      base_rel, src_mapping, tgt_mapping, link_alias_opt, src_alias, tgt_alias, path,
+    )
+  }
+  let on_end = fn(
+    path : String,
+    rewrite : (String) -> MatchExp,
+  ) raise StorageError {
+    guard path.has_prefix("source.") || path.has_prefix("target.") else {
+      raise StorageError::UnknownRelation(
+        owner=base_rel.relation_name,
+        relation=path,
+      )
+    }
+    let (mapping, alias_name, rest) = owner_of(path)
+    self.compile_match_exp_with_alias(
+      mapping,
+      rewrite(rest),
+      alias_name,
+      params,
+      next_alias,
+    )
+  }
   match exp {
     MatchExp::All => ("1 = 1", next_alias)
     MatchExp::And(l, r) => {
@@ -263,208 +299,81 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
       )
       ("(NOT (" + s + "))", n1)
     }
-    MatchExp::RelationMatch(rel_prop, inner) =>
-      if rel_prop == "source" {
-        self.compile_match_exp_with_alias(
-          src_mapping, inner, src_alias, params, next_alias,
-        )
-      } else if rel_prop == "target" {
-        self.compile_match_exp_with_alias(
-          tgt_mapping, inner, tgt_alias, params, next_alias,
-        )
-      } else if rel_prop.has_prefix("source.") {
-        self.compile_match_exp_with_alias(
-          src_mapping,
-          MatchExp::RelationMatch(rel_prop[7:].to_owned(), inner),
-          src_alias,
-          params,
-          next_alias,
-        )
-      } else if rel_prop.has_prefix("target.") {
-        self.compile_match_exp_with_alias(
-          tgt_mapping,
-          MatchExp::RelationMatch(rel_prop[7:].to_owned(), inner),
-          tgt_alias,
-          params,
-          next_alias,
-        )
-      } else {
-        raise StorageError::UnknownRelation(
-          owner=base_rel.relation_name,
-          relation=rel_prop,
+    MatchExp::RelationMatch("source", inner) =>
+      self.compile_match_exp_with_alias(
+        src_mapping, inner, src_alias, params, next_alias,
+      )
+    MatchExp::RelationMatch("target", inner) =>
+      self.compile_match_exp_with_alias(
+        tgt_mapping, inner, tgt_alias, params, next_alias,
+      )
+    MatchExp::RelationMatch(path, inner) =>
+      on_end(path, rest => MatchExp::RelationMatch(rest, inner))
+    MatchExp::RelationLinkMatch(path, link_m, target_m) =>
+      on_end(path, rest => MatchExp::RelationLinkMatch(rest, link_m, target_m))
+    MatchExp::HierarchyMatch(
+      parent_key~,
+      root_id~,
+      direction~,
+      include_self~,
+      max_depth~,
+    ) => {
+      // Links have no parent of their own; the records at their ends may
+      guard parent_key.has_prefix("source.") || parent_key.has_prefix("target.") else {
+        raise StorageError::InvalidQuery(
+          "HierarchyMatch on relation " +
+          base_rel.relation_name +
+          " needs a parent_key of one of its ends ('source.<property>' or 'target.<property>'), found '" +
+          parent_key +
+          "'",
         )
       }
-    MatchExp::RelationLinkMatch(rel_prop, link_m, target_m) =>
-      if rel_prop.has_prefix("source.") {
-        self.compile_match_exp_with_alias(
-          src_mapping,
-          MatchExp::RelationLinkMatch(rel_prop[7:].to_owned(), link_m, target_m),
-          src_alias,
-          params,
-          next_alias,
+      on_end(parent_key, rest => {
+        MatchExp::HierarchyMatch(
+          parent_key=rest,
+          root_id~,
+          direction~,
+          include_self~,
+          max_depth~,
         )
-      } else if rel_prop.has_prefix("target.") {
-        self.compile_match_exp_with_alias(
-          tgt_mapping,
-          MatchExp::RelationLinkMatch(rel_prop[7:].to_owned(), link_m, target_m),
-          tgt_alias,
-          params,
-          next_alias,
-        )
-      } else {
-        raise StorageError::UnknownRelation(
-          owner=base_rel.relation_name,
-          relation=rel_prop,
-        )
-      }
-    MatchExp::FieldRef(left_k, op, right_k) => {
-      let resolve_rel_field = fn(
-        k : String,
-        na_in : Int32,
-      ) -> (String, Bool, Int32) raise StorageError {
-        if k.has_prefix("source.") {
-          match
-            self.resolve_scalar_path(
-              src_mapping,
-              k[7:].to_owned(),
-              src_alias,
-              params,
-              na_in,
-            ) {
-            ResolvedScalarPath::DirectOrToOne(
-              sql_expr~,
-              col~,
-              next_alias=na,
-              ..
-            ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
-            ResolvedScalarPath::ToManyChain(..) =>
-              raise StorageError::InvalidQuery(
-                "FieldRef does not support to-many relation path '" + k + "'",
-              )
-          }
-        } else if k.has_prefix("target.") {
-          match
-            self.resolve_scalar_path(
-              tgt_mapping,
-              k[7:].to_owned(),
-              tgt_alias,
-              params,
-              na_in,
-            ) {
-            ResolvedScalarPath::DirectOrToOne(
-              sql_expr~,
-              col~,
-              next_alias=na,
-              ..
-            ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
-            ResolvedScalarPath::ToManyChain(..) =>
-              raise StorageError::InvalidQuery(
-                "FieldRef does not support to-many relation path '" + k + "'",
-              )
-          }
-        } else {
-          match (link_alias_opt, relation_as_entity_mapping(base_rel)) {
-            (Some(la), Some(rel_ent)) =>
-              match self.resolve_scalar_path(rel_ent, k, la, params, na_in) {
-                ResolvedScalarPath::DirectOrToOne(
-                  sql_expr~,
-                  col~,
-                  next_alias=na,
-                  ..
-                ) => (sql_expr, col.logical_kind == ColumnLogicalKind::Text, na)
-                ResolvedScalarPath::ToManyChain(..) =>
-                  raise StorageError::InvalidQuery(
-                    "FieldRef does not support to-many relation path '" +
-                    k +
-                    "'",
-                  )
-              }
-            _ =>
-              if k == "source_id" {
-                (self.qualified_col(src_alias, "id"), true, na_in)
-              } else if k == "target_id" {
-                (self.qualified_col(tgt_alias, "id"), true, na_in)
-              } else {
-                raise StorageError::UnknownProperty(
-                  entity=base_rel.relation_name,
-                  property=k,
-                )
-              }
-          }
-        }
-      }
-      let (l_sql, l_is_text, na1) = resolve_rel_field(left_k, next_alias)
-      let (r_sql, r_is_text, na2) = resolve_rel_field(right_k, na1)
-      let (op_str, is_range_op) = match op {
-        FieldRefOp::Eq => ("=", false)
-        FieldRefOp::Ne => ("<>", false)
-        FieldRefOp::Gt => (">", true)
-        FieldRefOp::Gte => (">=", true)
-        FieldRefOp::Lt => ("<", true)
-        FieldRefOp::Lte => ("<=", true)
-      }
-      let lhs_cmp = if is_range_op &&
-        self.dialect == @driver.Dialect::Postgres &&
-        l_is_text {
-        l_sql + " COLLATE \"C\""
-      } else {
-        l_sql
-      }
-      let rhs_cmp = if is_range_op &&
-        self.dialect == @driver.Dialect::Postgres &&
-        r_is_text {
-        r_sql + " COLLATE \"C\""
-      } else {
-        r_sql
-      }
-      ("(" + lhs_cmp + " " + op_str + " " + rhs_cmp + ")", na2)
+      })
     }
+    MatchExp::FieldRef(left, op, right) =>
+      self.compile_field_ref(left, op, right, next_alias, (path, na) => {
+        let (mapping, alias_name, rest) = owner_of(path)
+        self.resolve_scalar_path(mapping, rest, alias_name, params, na)
+      })
     MatchExp::Exists(..) | MatchExp::NotExists(..) =>
       raise StorageError::InvalidQuery(
-        "Exists/NotExists is not supported in FilteredRelation match_exp",
+        "Exists/NotExists is not supported on relation " +
+        base_rel.relation_name,
       )
-    _ =>
-      match extract_single_atom_key(exp) {
-        None => ("1 = 1", next_alias)
-        Some(k) =>
-          if k.has_prefix("source.") {
-            let sub_key = k[7:].to_owned()
-            let rewritten = replace_match_atom_key(exp, sub_key)
-            self.compile_match_exp_with_alias(
-              src_mapping, rewritten, src_alias, params, next_alias,
-            )
-          } else if k.has_prefix("target.") {
-            let sub_key = k[7:].to_owned()
-            let rewritten = replace_match_atom_key(exp, sub_key)
-            self.compile_match_exp_with_alias(
-              tgt_mapping, rewritten, tgt_alias, params, next_alias,
-            )
-          } else {
-            match (link_alias_opt, relation_as_entity_mapping(base_rel)) {
-              (Some(la), Some(rel_ent)) =>
-                self.compile_match_exp_with_alias(
-                  rel_ent, exp, la, params, next_alias,
-                )
-              _ =>
-                if k == "source_id" {
-                  let rewritten = replace_match_atom_key(exp, "id")
-                  self.compile_match_exp_with_alias(
-                    src_mapping, rewritten, src_alias, params, next_alias,
-                  )
-                } else if k == "target_id" {
-                  let rewritten = replace_match_atom_key(exp, "id")
-                  self.compile_match_exp_with_alias(
-                    tgt_mapping, rewritten, tgt_alias, params, next_alias,
-                  )
-                } else {
-                  raise StorageError::UnknownProperty(
-                    entity=base_rel.relation_name,
-                    property=k,
-                  )
-                }
-            }
-          }
-      }
+    MatchExp::Eq(path, _)
+    | MatchExp::Ne(path, _)
+    | MatchExp::Gt(path, _)
+    | MatchExp::Gte(path, _)
+    | MatchExp::Lt(path, _)
+    | MatchExp::Lte(path, _)
+    | MatchExp::IsNull(path)
+    | MatchExp::IsNotNull(path)
+    | MatchExp::In(path, _)
+    | MatchExp::NotIn(path, _)
+    | MatchExp::Like(path, _)
+    | MatchExp::NotLike(path, _)
+    | MatchExp::Contains(path, _)
+    | MatchExp::StartsWith(path, _)
+    | MatchExp::EndsWith(path, _)
+    | MatchExp::Between(path, _, _)
+    | MatchExp::CustomOp(path, _, _) => {
+      let (mapping, alias_name, rest) = owner_of(path)
+      self.compile_match_exp_with_alias(
+        mapping,
+        replace_match_atom_key(exp, rest),
+        alias_name,
+        params,
+        next_alias,
+      )
+    }
   }
 }
 
