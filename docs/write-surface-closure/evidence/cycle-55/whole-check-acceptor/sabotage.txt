@@ -88,3 +88,20 @@ C7 (declares _isDeleted_) Acct rows after: 0
 43 js exit 0
 36 native exit 0
 36 js exit 0
+
+### the comparison used for the acceptance (cmpout.py: each line of review-c55b/outsiders.txt looked up in the output), run on these outputs
+36-native expected 6 missing 6 other lines 11
+   MISSING === ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+   MISSING === ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+--
+43-native expected 7 missing 2 other lines 51
+   MISSING A7 (declared on note only) second setup raised: ComputationFailed(
+   MISSING A7 (declared on note only) Acct rows after: 1
+--
+36-js expected 6 missing 6 other lines 11
+   MISSING === ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+   MISSING === ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+--
+43-js expected 7 missing 2 other lines 51
+   MISSING A7 (declared on note only) second setup raised: ComputationFailed(
+   MISSING A7 (declared on note only) Acct rows after: 1
