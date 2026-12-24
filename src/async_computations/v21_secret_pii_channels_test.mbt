@@ -4,8 +4,6 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
 ) -> Unit {
   let api_secret = "sk-live-secret-98765"
   let tax_secret = "TAX-ID-777-888-999"
-  let extra_overlap_a = "ovlp_head_"
-  let extra_overlap_b = "_tail_ovlp"
   let vault_owner = @core.Entity::new("VaultOwner", properties=[
     @core.Property::string("name"),
   ])
@@ -157,16 +155,16 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     ),
   )
 
-  // 1. Outbox payload strips Secret & SecretPii keys, scrubs echoed substrings in memo,
-  //    AND records OutboxSubjectRef for SecretPii!
+  // 1. The outbox leaves out the Secret & SecretPii columns, sends `memo` as the application wrote
+  //    it, and records OutboxSubjectRef for SecretPii
   let initial_entries = outbox.list_entries(driver)
   assert_eq(initial_entries.length(), 1)
   let payload_str = initial_entries[0].payload.stringify()
-  assert_false(payload_str.contains(api_secret))
-  assert_false(payload_str.contains(tax_secret))
   assert_false(payload_str.contains("api_key"))
   assert_false(payload_str.contains("tax_id"))
-  assert_true(payload_str.contains("[REDACTED]"))
+  assert_true(
+    payload_str.contains("echoed tax=" + tax_secret + " key=" + api_secret),
+  )
   assert_true(
     initial_entries[0].subject_refs.contains({
       subject_kind: "VaultOwner",
@@ -175,21 +173,22 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     }),
   )
 
-  // 2. OutboxEngine::fail_outbox (retry attempt 1): auto-fetches DB Secret & SecretPii
-  //    and scrubs both error_message and error_code even with empty caller secret_values
+  // 2. OutboxEngine::fail_outbox (retry attempt 1): stores which error it was, and neither
+  //    its text nor the code the application gave it
   let leased1 = outbox.claim_outbox_batch(driver, "w1", limit=10)
   assert_eq(leased1.length(), 1)
   let outcome1 = outbox.fail_outbox(
     driver,
     leased1[0].id,
     "w1",
-    "upstream 401 rejected api_key=" +
-    api_secret +
-    " tax_id=" +
-    tax_secret +
-    " extra=ovlp_head__tail_ovlp",
-    error_code=Some("ERR_" + tax_secret),
-    secret_values=[extra_overlap_a, extra_overlap_b],
+    @runtime.RuntimeError::action_rejected(
+      interaction="deliver",
+      code="ERR_" + tax_secret,
+      message="upstream 401 rejected api_key=" +
+        api_secret +
+        " tax_id=" +
+        tax_secret,
+    ),
   )
   assert_true(
     outcome1 is @async_computations.OutboxFailOutcome::ScheduledRetry(..),
@@ -198,12 +197,11 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
   let ob_err1 = entries_after_1[0].last_error.unwrap_or("")
   assert_false(ob_err1.contains(api_secret))
   assert_false(ob_err1.contains(tax_secret))
-  assert_false(ob_err1.contains("ovlp_head"))
-  assert_false(ob_err1.contains("tail_ovlp"))
-  assert_true(ob_err1.contains("[REDACTED]"))
+  assert_true(ob_err1.contains("ActionRejected"))
+  assert_false(ob_err1.contains("upstream"))
 
-  // 3. OutboxEngine::fail_outbox (dead-letter attempt 2): scrubs both persisted last_error
-  //    and returned MovedToDeadLetter.last_error
+  // 3. OutboxEngine::fail_outbox (dead-letter attempt 2): the same for the persisted last_error
+  //    and the returned MovedToDeadLetter.last_error
   clock.set(5000L)
   let leased2 = outbox.claim_outbox_batch(driver, "w2", limit=10)
   assert_eq(leased2.length(), 1)
@@ -211,12 +209,12 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     driver,
     leased2[0].id,
     "w2",
-    "dead-letter echo tax_id=" + tax_secret,
+    Failure::Failure("dead-letter echo tax_id=" + tax_secret),
   )
   match outcome2 {
     @async_computations.OutboxFailOutcome::MovedToDeadLetter(last_error~, ..) => {
       assert_false(last_error.contains(tax_secret))
-      assert_true(last_error.contains("[REDACTED]"))
+      assert_true(last_error.contains("ApplicationError"))
     }
     other =>
       fail(
@@ -226,10 +224,11 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
   let entries_after_2 = outbox.list_entries(driver)
   let ob_err2 = entries_after_2[0].last_error.unwrap_or("")
   assert_false(ob_err2.contains(tax_secret))
-  assert_true(ob_err2.contains("[REDACTED]"))
+  assert_true(ob_err2.contains("ApplicationError"))
 
-  // 4. ScheduledTriggerEngine::drain_due_triggers scrubs DB Secret & SecretPii from
-  //    _ScheduledTrigger_.last_error and DrainTriggerOutcome::FailedRetry.error
+  // 4. ScheduledTriggerEngine::drain_due_triggers stores no text in
+  //    _ScheduledTrigger_.last_error, and tells it without the secrets in
+  //    DrainTriggerOutcome::FailedRetry.error
   let outcomes = triggers.drain_due_triggers(ctrl, lease_owner="t1")
   assert_eq(outcomes.length(), 1)
   match outcomes[0] {
@@ -245,7 +244,8 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
   let st_err = trig_rows[0].last_error.unwrap_or("")
   assert_false(st_err.contains(api_secret))
   assert_false(st_err.contains(tax_secret))
-  assert_true(st_err.contains("[REDACTED]"))
+  assert_true(st_err.contains("ActionFailed"))
+  assert_false(st_err.contains("remote gateway"))
 
   // 5. Controller::erase_subject("VaultOwner", "owner_1", Erase) erases SecretVault AND its _Outbox_ row!
   let erase_report = ctrl.erase_subject(

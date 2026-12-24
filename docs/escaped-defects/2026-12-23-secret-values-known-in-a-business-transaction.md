@@ -57,7 +57,7 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   - `src/runtime/dispatch_event_secrets_test.mbt`：值怎样进到事件里（更新返回的行、删除返回的行、被替换的旧值、第 1 阶段钩子返回的事件、尾段擦除删除的行）× 派发失败在哪一段（处理器至 `before_commit` 12 段，加不失败），去掉不可能的组合；另有事件源的派发。看派发自己的错误与事务后来的错误。
   - `src/runtime/computation_step_secrets_test.mbt`：计算写下的值 × 这一步里之后失败的是什么；第 55 圈验收之后加一格：在失败的那一步里为分组自动建的宿主。
   - `src/runtime/after_dispatch_context_secrets_test.mbt`（第 55 圈验收之后加）：成功的派发与事件源的派发，`after_dispatch` 处理函数交出的内容里带有事件中的机密值；看存下的 `context_json`、返回值与重放。新加的各格去掉它守的规则就失败，而且只有它失败（变体 B5、B6、G8，`docs/write-surface-closure/evidence/cycle-55/lane-b-m06/tests/`）。
-  - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back and keeps none`：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误，分尝试之中与尝试之前两格。
+  - `src/runtime/business_transaction_known_secrets_test.mbt` 加 `a later dispatch gives back what was given`（原名 `a later dispatch gives back and keeps none`：那时按值抹去，后来改为只按声明，见 `2026-12-25-a-value-that-is-also-a-secret-is-taken-out-of-what-is-worked-with.md`）：派发的返回值、重放、存下的 `context_json` 与 `result_json`、只读 `Get`；出口加副作用处理器、`post_commit` 的返回值、缺省 `Abort` 之下派发抛给事务体的错误，分尝试之中与尝试之前两格。
 - 类别普查（修复后）：机密值从哪里进到事务里。「covered」都有测试；只读过代码的写明。
 
   | 来历 | 状态 |
@@ -79,9 +79,9 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   |---|---|
   | 事务体、保存点、派发（`Abort` 抛出，`Continue` 的结果）的错误 | covered |
   | 审计回调、`before_commit`、`after_commit`、`post_commit`、副作用处理器、保留清理的错误 | covered |
-  | `post_commit` 的返回值 | covered |
-  | 派发的 `after_dispatch_context`：返回值、重放、`_DispatchIdempotency_.context_json` | covered |
-  | `_DispatchIdempotency_.result_json` | covered |
+  | `post_commit` 的返回值 | 2026-12-25 起只按键名去，不按值改 |
+  | 派发的 `after_dispatch_context`：返回值、重放、`_DispatchIdempotency_.context_json` | 2026-12-25 起只按键名去，不按值改 |
+  | `_DispatchIdempotency_.result_json` | 2026-12-25 起只去掉机密列（`2026-12-25-a-value-that-is-also-a-secret-is-taken-out-of-what-is-worked-with.md`） |
   | 作用域的读方法报错，事务体当场接住 | 不脱敏：值本来就在事务体手里；离开事务时脱敏 |
 
 - red-first 证明（修复后；命令与结果）：

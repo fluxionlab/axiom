@@ -98,8 +98,9 @@ pub fn ManagedWorkerConfig::resolved_trigger_lock_key(
 /// and `tick_once`.
 ///
 /// `outbox_errors` tells in words of every entry that was not acknowledged. Those of them that are
-/// done all the same are in `outbox_unacknowledged`, by the `id` of the entry: the handler, or the
-/// settlement, has been carried out, and only the acknowledgement was not written down.
+/// done all the same are in `outbox_unacknowledged`, by the `id` of the entry: only the
+/// acknowledgement was not written down. The handler has done its work, or the attempt was over
+/// before this round and the handler was not called; `outbox_errors` says which.
 #derive(Eq, Debug)
 pub(all) struct ManagedWorkerTickReport {
   reclaimed_outbox_leases : Int64
@@ -426,12 +427,12 @@ fn connection_busy(err : Error) -> String? {
 async fn ManagedWorker::count_failure(
   self : ManagedWorker,
   entry : OutboxEntry,
+  err : Error,
   message : String,
-  busy : String?,
   now_ms : Int64,
   errors : Array[String],
 ) -> Bool noraise {
-  let mut left = busy
+  let mut left = connection_busy(err)
   if left is None {
     errors.push(message)
     try
@@ -439,7 +440,7 @@ async fn ManagedWorker::count_failure(
         self.controller.driver(@kernel.Cap::mint()),
         entry.id,
         self.config.worker_id,
-        message,
+        err,
         now_ms=Some(now_ms),
       )
     catch {
@@ -459,12 +460,13 @@ fn entry_stays_leased(entry : OutboxEntry, why : String) -> String {
 }
 
 ///|
-/// Acknowledges `entry`, which its handler is done with. `false`: it is not acknowledged, and
-/// `errors` says why. That is no failed attempt, and it raises nothing: what the handler, or the
-/// settlement, has done is done.
+/// Acknowledges `entry`, for which there is nothing left to do; `because` says why not. `false`: it
+/// is not acknowledged, and `errors` says so. That is no failed attempt, and it raises nothing:
+/// what the handler, or the settlement, has done is done.
 async fn ManagedWorker::acknowledge(
   self : ManagedWorker,
   entry : OutboxEntry,
+  because : String,
   now_ms : Int64,
   errors : Array[String],
 ) -> Bool noraise {
@@ -478,7 +480,7 @@ async fn ManagedWorker::acknowledge(
       errors.push(
         entry_stays_leased(
           entry,
-          "its handler is done, but it was not acknowledged: " +
+          "\{because}, but it was not acknowledged: " +
           connection_busy(err).unwrap_or(async_error_message(err)),
         ),
       )
@@ -635,7 +637,8 @@ async fn ManagedWorker::deliver_outbox(
     }
     if over is Some(outcome) {
       ep_outcomes.push(outcome)
-      if self.acknowledge(entry, effective_now, outbox_errors) {
+      let because = "its handler was not called in this round, as the attempt is over"
+      if self.acknowledge(entry, because, effective_now, outbox_errors) {
         acked += 1
       } else {
         unacknowledged.push(entry.id)
@@ -680,7 +683,9 @@ async fn ManagedWorker::deliver_outbox(
           max_chain_depth=self.config.max_chain_depth,
         )
         ep_outcomes.push(settle_res)
-        if self.acknowledge(entry, effective_now, outbox_errors) {
+        if self.acknowledge(
+            entry, "its handler is done", effective_now, outbox_errors,
+          ) {
           acked += 1
         } else {
           unacknowledged.push(entry.id)
@@ -707,13 +712,7 @@ async fn ManagedWorker::deliver_outbox(
               ) => "JSON in the answer \{@text.too_deep}"
             _ => @text.without_half_pairs(err.to_string())
           }
-          if self.count_failure(
-              entry,
-              msg,
-              connection_busy(err),
-              effective_now,
-              outbox_errors,
-            ) {
+          if self.count_failure(entry, err, msg, effective_now, outbox_errors) {
             failed += 1
           }
         }
@@ -723,7 +722,9 @@ async fn ManagedWorker::deliver_outbox(
         Some(handler) =>
           try {
             handler(entry)
-            if self.acknowledge(entry, effective_now, outbox_errors) {
+            if self.acknowledge(
+                entry, "its handler is done", effective_now, outbox_errors,
+              ) {
               acked += 1
             } else {
               unacknowledged.push(entry.id)
@@ -740,8 +741,8 @@ async fn ManagedWorker::deliver_outbox(
             err =>
               if self.count_failure(
                   entry,
+                  err,
                   @text.without_half_pairs(err.to_string()),
-                  connection_busy(err),
                   effective_now,
                   outbox_errors,
                 ) {
@@ -752,7 +753,13 @@ async fn ManagedWorker::deliver_outbox(
           let msg = "ManagedWorker no handler registered for topic '" +
             entry.topic +
             "'"
-          if self.count_failure(entry, msg, None, effective_now, outbox_errors) {
+          if self.count_failure(
+              entry,
+              AsyncError::InvalidConfiguration(msg),
+              msg,
+              effective_now,
+              outbox_errors,
+            ) {
             failed += 1
           }
         }
@@ -851,7 +858,7 @@ pub async fn ManagedWorker::poll_triggers_once(
       handle.release() catch {
         err =>
           report.trigger_errors.push(
-            "the lock of the triggers was not released: " +
+            "the lock of the triggers may still be held, and no round fires them while it is: " +
             async_error_message(Driver(err)),
           )
       }

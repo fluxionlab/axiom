@@ -2052,7 +2052,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   )
   assert_eq(bt_out.value, 1)
 
-  // OutboxEngine::fail_outbox(secret_values~) scrubs secrets from last_error
+  // OutboxEngine::fail_outbox stores which error it was and not its text
   let ob = rt.outbox.unwrap()
   let claimed = ob.claim_outbox_batch(drv, "facade-worker", limit=1)
   assert_eq(claimed.length(), 1)
@@ -2060,13 +2060,12 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     drv,
     claimed[0].id,
     "facade-worker",
-    "upstream rejected GOV-SECRET-9988 token",
-    secret_values=["GOV-SECRET-9988"],
+    Failure::Failure("upstream rejected GOV-SECRET-9988 token"),
   )
   let failed_entry = ob.find_entry(drv, claimed[0].id).unwrap()
   let last_err = failed_entry.last_error.unwrap()
   assert_false(last_err.contains("GOV-SECRET-9988"))
-  assert_true(last_err.contains(@axiom.redacted_secret_placeholder))
+  assert_true(last_err.contains("ApplicationError"))
 
   // PiiErasureHook::on_erase_subject_with_context receives before_snapshots and external_blobs
   let ctx_spy : FacadeContextAwarePiiHook = {

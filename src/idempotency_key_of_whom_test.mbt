@@ -35,7 +35,11 @@ async fn ikw_app(
         ]),
         @core.Entity::new("Report", properties=[
           @core.Property::string("key"),
-          @core.Property::string("text"),
+          @core.Property::string("text", nullable=true),
+        ]),
+        @core.Entity::new("Card", properties=[
+          @core.Property::string("title", nullable=true),
+          @core.Property::string("pin", nullable=true, sensitivity=Secret),
         ]),
       ],
       interactions=[
@@ -53,6 +57,13 @@ async fn ikw_app(
         @core.Interaction::public(
           name="report",
           action=@core.Action::new("report"),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new("key", Scalar(String)),
+              @core.PayloadItem::new("text", Scalar(String)),
+              @core.PayloadItem::new("card", EntityRef("Card")),
+            ]),
+          ),
           idempotency~,
         ),
         @core.Interaction::new(
@@ -84,6 +95,8 @@ async fn ikw_app(
                 @core.PayloadItemType::Scalar(String),
                 sensitivity=Secret,
               ),
+              @core.PayloadItem::new("card", EntityRef("Card")),
+              @core.PayloadItem::new("doc", Scalar(Json)),
             ]),
           ),
           idempotency~,
@@ -147,6 +160,7 @@ async fn ikw_said(dispatch : async () -> @runtime.DispatchResult) -> String {
     @runtime.RuntimeError::Idempotency(code~, ..) =>
       Debug::to_repr(code).to_string()
     @runtime.RuntimeError::AdmissionDenied(..) => "denied"
+    @runtime.RuntimeError::InvalidPayload(..) => "refused"
     err => err.to_string()
   }
 }
@@ -315,6 +329,128 @@ async test "idempotency key: the key of a report belongs to its source" {
     assert_eq(send("k", "refunded"), "PayloadMismatch")
     assert_eq(send("l", "refunded"), "applied 1")
     assert_eq(ctrl.find_records("Report").length(), 2)
+  })
+}
+
+///|
+/// What became of the two dispatches of `name` with one key, the first with the items of `first` and
+/// the second with those of `second`.
+async fn ikw_two(
+  ctrl : @runtime.Controller,
+  name : String,
+  key : String,
+  first : Array[(String, String)],
+  second : Array[(String, String)],
+) -> String {
+  let told : Array[String] = []
+  for items in [first, second] {
+    let payload : Map[String, @driver.SqlValue] = Map([("key", css_text(key))])
+    for item in items {
+      payload[item.0] = css_text(item.1)
+    }
+    let ctx = @runtime.InteractionContext::new(user_id=Some("ann"), payload~)
+    let word = ikw_said(() => {
+      match name {
+        "hush in a transaction" =>
+          ctrl.run_in_business_transaction(
+            @runtime.BusinessTransactionOptions::new(name="ikw"),
+            async fn(scope) { scope.dispatch("hush", ctx) },
+          ).value
+        "the source" => ctrl.dispatch_event_source("report", ctx)
+        _ => ctrl.dispatch(name, ctx)
+      }
+    })
+    told.push(word.split(" ").collect()[0].to_owned())
+  }
+  told.join(", ")
+}
+
+///|
+/// The payloads differ in what is not declared secret, and then in nothing but what is.
+async fn ikw_declared(
+  ctrl : @runtime.Controller,
+  name : String,
+) -> Array[String] {
+  let card = (title, pin) => {
+    "{\"id\":\"c\",\"title\":\"\{title}\",\"pin\":\"\{pin}\"}"
+  }
+  [
+    ikw_two(ctrl, name, "short", [("text", "o1"), ("pin", "1")], [
+      ("text", "o2"),
+      ("pin", "2"),
+    ]),
+    ikw_two(ctrl, name, "within", [("text", "order 1234"), ("pin", "1234")], [
+      ("text", "order 9876"),
+      ("pin", "9876"),
+    ]),
+    ikw_two(ctrl, name, "in card", [("card", card("a 1234", "1234"))], [
+      ("card", card("a 9876", "9876")),
+    ]),
+    ikw_two(ctrl, name, "called so", [("doc", "{\"pin\":1}")], [
+      ("doc", "{\"pin\":2}"),
+    ]),
+    ikw_two(ctrl, name, "called so in text", [("text", "{\"pin\":1}")], [
+      ("text", "{\"pin\":2}"),
+    ]),
+    ikw_two(ctrl, name, "only pin", [("text", "t"), ("pin", "1234")], [
+      ("text", "t"),
+      ("pin", "9876"),
+    ]),
+    ikw_two(ctrl, name, "only pin of card", [("card", card("a", "1234"))], [
+      ("card", card("a", "9876")),
+    ]),
+  ]
+}
+
+///|
+let ikw_declared_told : Array[String] = [
+  "applied, PayloadMismatch", "applied, PayloadMismatch", "applied, PayloadMismatch",
+  "applied, PayloadMismatch", "applied, PayloadMismatch", "applied, replayed", "applied, replayed",
+]
+
+///|
+/// Two payloads that differ in what is not declared secret are two things to do, also where it is what
+/// a secret is, or is called as one is. The second is refused, and not taken for done.
+async test "idempotency key: what is not declared secret is compared, whatever it holds" {
+  css_on_both("ikw_declared", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_declared(ctrl, "hush"), ikw_declared_told)
+  })
+}
+
+///|
+async test "idempotency key: what is not declared secret is compared in a business transaction" {
+  css_on_both("ikw_declared_bt", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_declared(ctrl, "hush in a transaction"), ikw_declared_told)
+  })
+}
+
+///|
+async test "idempotency key: what is not declared secret is compared for a source" {
+  css_on_both("ikw_declared_es", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_declared(ctrl, "the source"), ikw_declared_told)
+  })
+}
+
+///|
+/// What is in it cannot be told, so it cannot be compared either.
+async test "idempotency key: a record that cannot be read is refused, and is not taken for done" {
+  css_on_both("ikw_unread", async fn(db) {
+    let ctrl = ikw_app(db)
+    let unread = [("card", "{\"id\":\"c\",}")]
+    let read = [("card", "{\"id\":\"c\"}")]
+    for name in ["hush", "hush in a transaction", "the source"] {
+      assert_eq(
+        (
+          name,
+          ikw_two(ctrl, name, name, unread, read),
+          ikw_two(ctrl, name, name, unread, read),
+        ),
+        (name, "refused, applied", "refused, replayed"),
+      )
+    }
   })
 }
 

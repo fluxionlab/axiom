@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/secret_values"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn fields_without(Map[String, @json.Json], Map[String, Bool]) -> Map[String, @json.Json]
+
+pub fn json_without(@json.Json, Map[String, Bool]) -> @json.Json
+
+pub let placeholder : String
+
+pub fn record_text_without(String, ReadOnlyArray[@core.SecretRecord], Int32, SecretValues) -> String raise @text.JsonTextError
+
+// Errors
+
+// Types and methods
+type SecretValues
+pub fn SecretValues::add(Self, @driver.SqlValue) -> Unit
+pub fn SecretValues::add_json(Self, @json.Json) -> Unit
+pub fn SecretValues::append(Self, Self) -> Unit
+pub fn SecretValues::clear(Self) -> Unit
+pub fn SecretValues::copy(Self) -> Self
+pub fn SecretValues::is_empty(Self) -> Bool
+pub fn SecretValues::is_number(Self, Double, String?) -> Bool
+pub fn SecretValues::listed(ArrayView[String]) -> Self
+pub fn SecretValues::new() -> Self
+pub fn SecretValues::redact(Self, String) -> String
+pub fn SecretValues::redact_fields(Self, Map[String, @json.Json], Map[String, Bool]) -> Map[String, @json.Json]
+
+// Type aliases
+
+// Traits

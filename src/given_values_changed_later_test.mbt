@@ -754,29 +754,3 @@ async test "a sequence changed after it was compared with the declared one numbe
   }
   assert_eq(actual.join("\n"), "42\n42")
 }
-
-///|
-async test "a secret taken from the list after a failure was reported is not stored" {
-  let actual = rcl_on_both("gcl_secret", async fn(inner) {
-    let later : RclLater = { change: None, }
-    let driver : RclDriver = { inner, later, }
-    let ctrl = gcl_controller(driver)
-    let engine = @async_computations.OutboxEngine::new(ctrl.schema)
-    engine.attach(ctrl)
-    let id = engine.claim_outbox_batch(driver, "w")[0].id
-    let secrets = ["TOKEN-1"]
-    later.change = Some(() => secrets.clear())
-    let _ = engine.fail_outbox(
-      driver,
-      id,
-      "w",
-      "refused TOKEN-1",
-      error_code=Some("TOKEN-1"),
-      secret_values=secrets,
-    )
-    let changed = if later.change is None { "" } else { "NOT CHANGED " }
-    let kept = engine.find_entry(driver, id).unwrap().last_error.unwrap_or("-")
-    "\{changed}reported \{kept.contains("refused")}, secret \{kept.contains("TOKEN-1")}"
-  })
-  assert_eq(actual, "reported true, secret false")
-}

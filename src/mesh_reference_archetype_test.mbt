@@ -1098,9 +1098,7 @@ fn mesh_media_lro_mod() -> @axiom.SchemaModule {
     state_property=Some("status"),
     trigger_state=Some("running"),
     trigger_interaction_names=["RetryMediaJob"],
-    input_projection=[
-      "workspace_id", "reservation_id", "prompt", "worker_secret",
-    ],
+    input_projection=["workspace_id", "reservation_id", "prompt"],
     timeout_ms=Some(30000L),
     on_completed=[
       @axiom.FieldPatchSpec::new(

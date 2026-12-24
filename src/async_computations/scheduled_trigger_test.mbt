@@ -802,7 +802,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
         expr=@core.FieldPatchExpr::EventPath("note"),
       ),
     ],
-    payload_fields=["account_id", "note", "api_token"],
+    payload_fields=["account_id", "note"],
   )
 
   let outbox_expired = @core.OutboxSpec::new(

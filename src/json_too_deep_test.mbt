@@ -584,9 +584,12 @@ async test "too deep: a handler that answers with it fails, and its entry ends a
         (on, round, entry.status is DeadLetter),
         (on, round, round > retries),
       )
-      assert_true(
-        entry.last_error.unwrap().contains("arrays and objects in one another"),
-      )
+      // The text is for the report; what is stored tells which error it was.
+      let text = "arrays and objects in one another"
+      assert_true(report.outbox_errors.iter().any(it => it.contains(text)))
+      guard entry.last_error is Some(stored) else { fail("no error is kept") }
+      assert_false(stored.contains(text))
+      assert_true(@json.parse(stored) is { "kind": String(_), .. })
     }
   })
 }

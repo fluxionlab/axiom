@@ -10,7 +10,7 @@ status: closed
 fix-commit: 455ecc66
 ```
 
-登记为 OOS-117，与 OOS-46（`2026-12-24-a-registry-computes-by-another-schema.md`）一起收尾。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 5.1、6.3 节。
+登记为 OOS-117，与 OOS-46（`2026-12-24-a-registry-computes-by-another-schema.md`）一起收尾。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 5.1、6.5 节。
 
 ## Escaped defect
 

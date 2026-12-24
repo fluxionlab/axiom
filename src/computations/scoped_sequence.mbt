@@ -2453,7 +2453,7 @@ pub async fn reserve_sequence_range(
   .run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "reserve_sequence_range:" + spec.name,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, _records) {
       let ctx = @runtime.ComputationContext::new(
         @kernel.Cap::mint(),
         storage~,

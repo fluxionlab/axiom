@@ -165,9 +165,9 @@ fn hec_mask(events : Array[@storage.RecordMutationEvent]) -> Unit {
 
 ///|
 /// An action gives a row a new token and writes the text of the token into
-/// `note`, as the row had it before. The framework takes the text of the secret
-/// out of what it stores, by the value of `token` in the events.
-async test "a secret a hook masks in the events it was given is still taken out of what is stored" {
+/// `note`, as the row had it before. What the framework stores is without the
+/// column `token`, and `note` is as the action wrote it.
+async test "what a hook changes in the events it was given changes nothing of what is stored" {
   let hooks : Array[(String, () -> HecHook)] = [
     ("none", () => HecHook::new()),
     ("before_commit", () => HecHook::new(before_commit=hec_mask)),
@@ -242,18 +242,23 @@ async test "a secret a hook masks in the events it was given is still taken out 
           stored.push(
             if kept.contains(note + "TOKEN-") {
               note + "in clear"
-            } else if kept.contains(note + "[REDACTED]") {
-              note + "[REDACTED]"
             } else {
               kept
             },
           )
         }
+        stored.push(
+          if kept.contains("\"token\":") || kept.contains("masked") {
+            "the token"
+          } else {
+            "no token"
+          },
+        )
         stored.join(", ")
       }),
     )
   }
-  let stored = "{\"note\":\"is [REDACTED]\"}, {\"note\":\"was [REDACTED]\"}, {\"note\":\"is [REDACTED]\"}, was [REDACTED], is [REDACTED]"
+  let stored = "{\"note\":\"is TOKEN-1\"}, {\"note\":\"was TOKEN-0\"}, {\"note\":\"is TOKEN-1\"}, was in clear, is in clear, no token"
   assert_eq(
     actual.join("\n"),
     hooks.map(given => given.0 + ": " + stored).join("\n"),

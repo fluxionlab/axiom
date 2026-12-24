@@ -99,6 +99,7 @@ async fn write_computation_columns_in_tx(
   }
   let changed : Map[String, @driver.SqlValue] = Map([])
   for column, value in patch {
+    refuse_value_of_other_kind(storage.table_map(cap), record, column, value)
     if row.get(column) != Some(value) {
       changed[column] = value
     }

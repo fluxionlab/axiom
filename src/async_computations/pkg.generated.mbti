@@ -284,7 +284,7 @@ pub fn OutboxEngine::attach(Self, @runtime.Controller) -> Unit
 pub async fn OutboxEngine::claim_outbox_batch(Self, &@driver.DatabaseDriver, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
 pub async fn OutboxEngine::claim_outbox_batch_in_tx(Self, &@driver.TransactionConn, String, topic? : String?, topics? : Array[String]?, limit? : Int32, lease_timeout_ms? : Int64?, now_ms? : Int64?) -> Array[OutboxEntry] raise AsyncError
 pub async fn OutboxEngine::cleanup_terminal_entries(Self, &@driver.DatabaseDriver, statuses? : Array[OutboxStatus], older_than_ms? : Int64?, topic? : String?, now_ms? : Int64?) -> Int64 raise AsyncError
-pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, String, error_code? : String?, now_ms? : Int64?, secret_values? : Array[String]) -> OutboxFailOutcome raise AsyncError
+pub async fn OutboxEngine::fail_outbox(Self, &@driver.DatabaseDriver, Int64, String, Error, now_ms? : Int64?) -> OutboxFailOutcome raise AsyncError
 pub async fn OutboxEngine::find_entry(Self, &@driver.DatabaseDriver, Int64) -> OutboxEntry? raise AsyncError
 pub async fn OutboxEngine::list_entries(Self, &@driver.DatabaseDriver, topic? : String?, status? : OutboxStatus?) -> Array[OutboxEntry] raise AsyncError
 pub fn OutboxEngine::new(@core.Schema, clock? : &@runtime.Clock) -> Self
@@ -409,6 +409,13 @@ pub(all) enum SettleOutcome {
   HostNotFound(process_name~ : String, host_entity~ : String, record_id~ : String)
   HostConditionUnsatisfied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64)
 }
+
+pub struct StoredFailure {
+  // private fields
+}
+pub fn StoredFailure::named(String) -> Self
+pub fn StoredFailure::of(@core.Schema, Error) -> Self
+pub fn StoredFailure::to_json_text(Self, beside? : Map[String, @json.Json]) -> String
 
 // Type aliases
 

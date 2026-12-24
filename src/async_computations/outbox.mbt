@@ -618,132 +618,13 @@ fn eval_bool_exp_on_fields(
 }
 
 ///|
-fn collect_all_schema_secret_keys(schema : @core.Schema) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let plan = schema.plan()
-  for rp in plan.record_plans {
-    for col in rp.redacted_secret_columns {
-      out.set(col, true)
-    }
-  }
-  for ip in plan.interaction_plans {
-    for item in ip.redacted_payload_items {
-      out.set(item, true)
-    }
-  }
-  for inter in schema.interactions {
-    match inter.payload {
-      Some(ps) =>
-        for item in ps.items {
-          if item.sensitivity.is_secret() {
-            out.set(item.name, true)
-          }
-        }
-      None => ()
-    }
-  }
-  out
-}
-
-///|
 fn collect_record_secret_columns(
   schema : @core.Schema,
   record_name : String,
-  interaction_name : String?,
 ) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let plan = schema.plan()
-  match plan.find_record_plan(record_name) {
-    Some(rp) =>
-      for col in rp.redacted_secret_columns {
-        out.set(col, true)
-      }
-    None => ()
-  }
-  if record_name == @core.interaction_event_entity_name {
-    match interaction_name {
-      Some(iname) => {
-        match plan.find_interaction_plan(iname) {
-          Some(ip) =>
-            for item in ip.redacted_payload_items {
-              out.set(item, true)
-            }
-          None => ()
-        }
-        match schema.find_interaction(iname) {
-          Some(inter) =>
-            match inter.payload {
-              Some(ps) =>
-                for item in ps.items {
-                  if item.sensitivity.is_secret() {
-                    out.set(item.name, true)
-                  }
-                }
-              None => ()
-            }
-          None => ()
-        }
-      }
-      None => ()
-    }
-  }
-  out
-}
-
-///|
-fn collect_secret_plaintext_values(
-  fields : Map[String, @driver.SqlValue],
-  secret_keys : Map[String, Bool],
-  out : Array[String],
-) -> Unit {
-  if secret_keys.is_empty() {
-    return
-  }
-  fields.each(fn(k, v) {
-    if secret_keys.contains(k) {
-      match v {
-        @driver.SqlValue::Text(s) if s.length() > 0 => out.push(s)
-        @driver.SqlValue::Decimal(d) => {
-          let s = d.to_string()
-          if s.length() > 0 {
-            out.push(s)
-          }
-        }
-        _ => ()
-      }
-    }
-  })
-}
-
-///|
-fn redact_json_recursive(
-  val : Json,
-  secret_keys : Map[String, Bool],
-  secret_values : Array[String],
-) -> Json {
-  match val {
-    Object(map) => {
-      let clean : Map[String, Json] = Map([])
-      map.each(fn(k, v) {
-        if !secret_keys.contains(k) {
-          clean.set(k, redact_json_recursive(v, secret_keys, secret_values))
-        }
-      })
-      Json::object(clean)
-    }
-    Array(items) =>
-      Json::array(
-        items.map(fn(item) {
-          redact_json_recursive(item, secret_keys, secret_values)
-        }),
-      )
-    String(s) =>
-      if secret_values.length() > 0 {
-        Json::string(@storage.sanitize_secret_text(s, secret_values))
-      } else {
-        val
-      }
-    other => other
+  match schema.plan().find_record_plan(record_name) {
+    Some(rp) => Map(rp.redacted_secret_columns.map(col => (col, true)))
+    None => Map([])
   }
 }
 
@@ -779,135 +660,66 @@ fn is_json_column_for_record(
 }
 
 ///|
-fn serialize_redacted_field_value(
+/// A column as JSON: what is in a JSON column as it is there, and not as a text.
+fn sent_field_value(
   table_map : @storage.EntityToTableMap,
   record_name : String,
   field_name : String,
-  sv : @driver.SqlValue,
-  nested_secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  value : @driver.SqlValue,
 ) -> Json {
-  match sv {
-    @driver.SqlValue::Text(raw) =>
-      if is_json_column_for_record(table_map, record_name, field_name) {
-        let parsed = @text.parse_json(raw) catch {
-          TooDeep if !nested_secret_keys.is_empty() =>
-            return Json::string(@text.UNSEARCHED_JSON)
-          _ =>
-            return Json::string(
-              if secret_values.length() > 0 {
-                @storage.sanitize_secret_text(raw, secret_values)
-              } else {
-                raw
-              },
-            )
-        }
-        let cleaned = redact_json_recursive(
-          parsed, nested_secret_keys, secret_values,
-        )
-        if record_name == @core.interaction_event_entity_name &&
-          field_name == "payload_json" {
-          Json::string(@core.canonical_json_stringify(cleaned))
-        } else {
-          cleaned
-        }
-      } else if secret_values.length() > 0 {
-        Json::string(@storage.sanitize_secret_text(raw, secret_values))
-      } else {
-        Json::string(raw)
-      }
-    _ => outbox_sql_value_to_json(sv)
+  guard value is Text(raw) &&
+    is_json_column_for_record(table_map, record_name, field_name) else {
+    return outbox_sql_value_to_json(value)
+  }
+  let json = @text.parse_json(raw) catch { _ => return Json::string(raw) }
+  if record_name == @core.interaction_event_entity_name &&
+    field_name == "payload_json" {
+    Json::string(@core.canonical_json_stringify(json))
+  } else {
+    json
   }
 }
 
 ///|
-fn build_redacted_record_json(
+/// What is sent or stored of a row: all of it, or `payload_fields`, without the secret columns of the
+/// record. Its other columns are as they are, whatever is in them or in their JSON is called: a
+/// handler works with them, and what the application has put there is for the application to declare.
+fn sent_record_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,
   record_name : String,
-  interaction_name : String?,
   fields : Map[String, @driver.SqlValue],
   payload_fields : ArrayView[String],
-  extra_secret_values : ArrayView[String],
 ) -> Json {
-  let rec_secrets = collect_record_secret_columns(
-    schema, record_name, interaction_name,
-  )
-  let nested_secrets = collect_all_schema_secret_keys(schema)
-  rec_secrets.each(fn(k, _v) { nested_secrets.set(k, true) })
-  let secret_values = [..extra_secret_values]
-  collect_secret_plaintext_values(fields, rec_secrets, secret_values)
-
-  let obj : Map[String, Json] = Map([])
-  if payload_fields.length() == 0 {
-    let keys : Array[String] = []
-    fields.each(fn(k, _v) { if !rec_secrets.contains(k) { keys.push(k) } })
-    keys.sort_by(fn(a, b) { a.lexical_compare(b) })
-    for k in keys {
-      match fields.get(k) {
-        Some(sv) =>
-          obj.set(
-            k,
-            serialize_redacted_field_value(
-              table_map, record_name, k, sv, nested_secrets, secret_values,
-            ),
-          )
-        None => ()
+  let secrets = collect_record_secret_columns(schema, record_name)
+  let sent : Map[String, Json] = Map([])
+  if payload_fields.is_empty() {
+    let names = [..fields.keys()]
+    names.sort_by((a, b) => a.lexical_compare(b))
+    for name in names {
+      if !secrets.contains(name) && fields.get(name) is Some(value) {
+        sent.set(name, sent_field_value(table_map, record_name, name, value))
       }
     }
-  } else {
-    for pf in payload_fields {
-      let segs = split_dotted_path(pf)
-      if segs.length() == 0 {
-        continue
-      }
-      if segs.length() == 1 {
-        let key = segs[0]
-        if rec_secrets.contains(key) {
-          continue
-        }
-        match fields.get(key) {
-          Some(sv) =>
-            obj.set(
-              key,
-              serialize_redacted_field_value(
-                table_map, record_name, key, sv, nested_secrets, secret_values,
-              ),
-            )
-          None => ()
-        }
-      } else {
-        if rec_secrets.contains(segs[0]) {
-          continue
-        }
-        let mut path_has_secret = false
-        for i = 1; i < segs.length(); i = i + 1 {
-          if nested_secrets.contains(segs[i]) {
-            path_has_secret = true
-            break
-          }
-        }
-        if path_has_secret {
-          continue
-        }
-        match fields.get(segs[0]) {
-          Some(@driver.SqlValue::Text(raw)) => {
-            let parsed = @text.parse_json(raw) catch { _ => continue }
-            match lookup_json_dotted_path(parsed, segs, 1) {
-              Some(v) =>
-                obj.set(
-                  pf,
-                  redact_json_recursive(v, nested_secrets, secret_values),
-                )
-              None => ()
-            }
-          }
-          _ => ()
-        }
+    return Json::object(sent)
+  }
+  for path in payload_fields {
+    let steps = split_dotted_path(path)
+    guard steps.get(0) is Some(column) &&
+      !secrets.contains(column) &&
+      fields.get(column) is Some(value) else {
+      continue
+    }
+    if steps.length() == 1 {
+      sent.set(column, sent_field_value(table_map, record_name, column, value))
+    } else if value is Text(raw) {
+      let json = @text.parse_json(raw) catch { _ => continue }
+      if lookup_json_dotted_path(json, steps, 1) is Some(found) {
+        sent.set(path, found)
       }
     }
   }
-  Json::object(obj)
+  Json::object(sent)
 }
 
 ///|
@@ -1976,26 +1788,6 @@ fn compute_outbox_backoff_ms(
 }
 
 ///|
-fn encode_structured_outbox_error(
-  message : String,
-  error_code : String?,
-  attempts : Int32,
-  failed_at_ms : Int64,
-  lease_owner : String,
-) -> String {
-  let obj : Map[String, Json] = Map([])
-  obj.set("attempt", Json::number(attempts.to_double()))
-  match error_code {
-    Some(code) => obj.set("code", Json::string(code))
-    None => ()
-  }
-  obj.set("failed_at_ms", @text.json_of_int(failed_at_ms))
-  obj.set("lease_owner", Json::string(lease_owner))
-  obj.set("message", Json::string(message))
-  @core.canonical_json_stringify(Json::object(obj))
-}
-
-///|
 /// Compares the schema of the controller with the one this engine was built from.
 pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
   self,
@@ -2191,32 +1983,6 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         }
       }
 
-      // Collect secret plaintext values across both `record` and `old_record`
-      let rec_secrets = collect_record_secret_columns(
-        schema,
-        ev.record_name,
-        matched_iname,
-      )
-      let extra_secret_values : Array[String] = []
-      match ev.record {
-        Some(r) =>
-          collect_secret_plaintext_values(
-            r.fields,
-            rec_secrets,
-            extra_secret_values,
-          )
-        None => ()
-      }
-      match ev.old_record {
-        Some(old) =>
-          collect_secret_plaintext_values(
-            old.fields,
-            rec_secrets,
-            extra_secret_values,
-          )
-        None => ()
-      }
-
       let primary_fields : Map[String, @driver.SqlValue] = match ev.kind {
         @core.MutationEventKind::Delete =>
           match ev.record {
@@ -2234,28 +2000,24 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
           }
       }
 
-      let payload_val = build_redacted_record_json(
+      let payload_val = sent_record_json(
         schema,
         table_map,
         ev.record_name,
-        matched_iname,
         primary_fields,
         spec.payload_fields,
-        extra_secret_values,
       )
       let mut payload_json = @core.canonical_json_stringify(payload_val)
 
       let mut old_record_json : String? = if spec.include_old_record {
         match ev.old_record {
           Some(old) => {
-            let old_val = build_redacted_record_json(
+            let old_val = sent_record_json(
               schema,
               table_map,
               ev.record_name,
-              matched_iname,
               old.fields,
               spec.payload_fields,
-              extra_secret_values,
             )
             Some(@core.canonical_json_stringify(old_val))
           }
@@ -2276,14 +2038,12 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
               if !any_touched {
                 match ev.record {
                   Some(r) => {
-                    let old_val = build_redacted_record_json(
+                    let old_val = sent_record_json(
                       schema,
                       table_map,
                       ev.record_name,
-                      matched_iname,
                       r.fields,
                       spec.payload_fields,
-                      extra_secret_values,
                     )
                     Some(@core.canonical_json_stringify(old_val))
                   }
@@ -3223,153 +2983,15 @@ pub async fn OutboxEngine::ack_outbox(
 }
 
 ///|
-/// Collects plaintext values of all `@sensitivity(Secret)` / `@sensitivity(SecretPii)`
-/// columns for `(record_name, record_id)` directly from the database inside `tx`,
-/// so persisted error fields (`_Outbox_.last_error`, `_ScheduledTrigger_.last_error`)
-/// can scrub secret substrings even when callers did not manually pass `secret_values`.
-async fn collect_target_record_secrets_in_tx(
-  schema : @core.Schema,
-  table_map : @storage.EntityToTableMap,
-  tx : &@driver.TransactionConn,
-  record_name : String,
-  record_id : String,
-  interaction_name : String?,
-  out : Array[String],
-) -> Unit {
-  if record_name.length() == 0 ||
-    record_id.length() == 0 ||
-    record_name == "__global__" ||
-    record_id == "__global__" {
-    return
-  }
-  let secret_cols = collect_record_secret_columns(
-    schema, record_name, interaction_name,
-  )
-  let base_ent = table_map.resolve_base_entity_name(record_name)
-  if base_ent != record_name {
-    collect_record_secret_columns(schema, base_ent, None).each(fn(k, _v) {
-      secret_cols.set(k, true)
-    })
-  }
-  let base_rel = table_map.resolve_base_relation_name(record_name)
-  if base_rel != record_name {
-    collect_record_secret_columns(schema, base_rel, None).each(fn(k, _v) {
-      secret_cols.set(k, true)
-    })
-  }
-  if secret_cols.is_empty() {
-    return
-  }
-  let table_and_cols : (String, Array[@storage.ColumnMapping])? = match
-    table_map.get_entity(base_ent) {
-    Some(em) => {
-      let cols : Array[@storage.ColumnMapping] = []
-      secret_cols.each(fn(prop_name, _v) {
-        match em.column_by_property.get(prop_name) {
-          Some(cm) => cols.push(cm)
-          None => ()
-        }
-      })
-      if cols.length() > 0 {
-        Some((em.table_name, cols))
-      } else {
-        None
-      }
-    }
-    None =>
-      match table_map.get_relation(base_rel) {
-        Some(rm) => {
-          let rel_table_opt : String? = match rm.layout {
-            @storage.RelationLayout::JoinTable(table_name~, ..) =>
-              Some(table_name)
-            @storage.RelationLayout::InlineForeignKey(host_entity~, ..) =>
-              match table_map.get_entity(host_entity) {
-                Some(hem) => Some(hem.table_name)
-                None => None
-              }
-          }
-          let cols : Array[@storage.ColumnMapping] = []
-          secret_cols.each(fn(prop_name, _v) {
-            match rm.column_by_property.get(prop_name) {
-              Some(cm) => cols.push(cm)
-              None => ()
-            }
-          })
-          match rel_table_opt {
-            Some(rel_table) if cols.length() > 0 => Some((rel_table, cols))
-            _ => None
-          }
-        }
-        None => None
-      }
-  }
-  match table_and_cols {
-    None => ()
-    Some((table_name, cols)) => {
-      let d = tx.dialect()
-      let select_parts : Array[String] = []
-      for cm in cols {
-        select_parts.push(d.quote_identifier(cm.column_name))
-      }
-      let sql = "SELECT " +
-        select_parts.join(", ") +
-        " FROM " +
-        d.quote_identifier(table_name) +
-        " WHERE " +
-        d.quote_identifier("id") +
-        " = " +
-        d.placeholder(1)
-      let rows = tx.query(sql, [@driver.SqlValue::Text(record_id)]) catch {
-        _ => return
-      }
-      for row in rows {
-        for cm in cols {
-          match row.get(cm.column_name) {
-            Some(@driver.SqlValue::Text(s)) if s.length() > 0 => out.push(s)
-            Some(@driver.SqlValue::Decimal(dec)) => {
-              let s = dec.to_string()
-              if s.length() > 0 {
-                out.push(s)
-              }
-            }
-            Some(@driver.SqlValue::Int(i)) =>
-              match cm.logical_kind {
-                @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
-                  let dec_opt : @core.DecimalValue? = Some(
-                    @core.DecimalValue::from_unscaled_int64(i, scale),
-                  ) catch {
-                    _ => None
-                  }
-                  match dec_opt {
-                    Some(dec) => {
-                      let s = dec.to_string()
-                      if s.length() > 0 {
-                        out.push(s)
-                      }
-                    }
-                    None => ()
-                  }
-                }
-                _ => ()
-              }
-            _ => ()
-          }
-        }
-      }
-    }
-  }
-}
-
-///|
-/// Marks a leased `_Outbox_` entry as failed:
+/// Marks a leased `_Outbox_` entry as failed by `err`:
 /// - Rejects stale/mismatched `lease_owner` or expired leases with `OutboxFailOutcome::LeaseLost`;
-/// - Increments `attempts` and records structured JSON `last_error` scrubbed of any
-///   plaintext `@sensitivity(Secret)` / `@sensitivity(SecretPii)` values (combining
-///   caller-supplied `secret_values` with the target record's stored secret columns);
+/// - Increments `attempts` and records in `last_error` which error it was, and its code where the
+///   framework, the database or the schema has set that. The text of `err` is not stored, as it may
+///   repeat a value of a secret column: whoever needs it logs it where it happens;
 /// - Schedules exponential backoff (`retry_backoff_ms * 2^(attempts - 1)`) when `attempts <= max_retries`,
 ///   or moves to `DeadLetter` when `attempts > max_retries` (including `max_retries = 0`).
 ///
-/// Which columns are secret is in the engine's schema, so the engine must have
+/// Which codes are declared is in the engine's schema, so the engine must have
 /// been given to a controller, attached to it (`attach`) or registered there as
 /// a hook itself, and every controller it was given to must be of its schema.
 /// Otherwise this raises `AsyncError::InvalidConfiguration` before it reads or
@@ -3381,14 +3003,11 @@ pub async fn OutboxEngine::fail_outbox(
   driver : &@driver.DatabaseDriver,
   entry_id : Int64,
   lease_owner : String,
-  error_message : String,
-  error_code~ : String? = None,
+  err : Error,
   now_ms~ : Int64? = None,
-  secret_values~ : Array[String] = [],
 ) -> OutboxFailOutcome raise AsyncError {
-  let (schema, table_map) = self.schema.require()
-  // The caller can keep the list; what it named is what is scrubbed.
-  let all_secrets = secret_values.copy()
+  let (schema, _) = self.schema.require()
+  let failure = StoredFailure::of(schema, err)
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "fail_outbox requires a non-empty lease_owner",
@@ -3416,12 +3035,6 @@ pub async fn OutboxEngine::fail_outbox(
         d.quote_identifier("lease_owner") +
         ", " +
         d.quote_identifier("lease_expires_at_ms") +
-        ", " +
-        d.quote_identifier("source_record") +
-        ", " +
-        d.quote_identifier("record_id") +
-        ", " +
-        d.quote_identifier("interaction_name") +
         " FROM " +
         qtable +
         " WHERE " +
@@ -3469,37 +3082,9 @@ pub async fn OutboxEngine::fail_outbox(
         Some(@driver.SqlValue::Int(i)) => i
         _ => 1000L
       }
-      let source_record = match row.get("source_record") {
-        Some(@driver.SqlValue::Text(s)) => s
-        _ => ""
-      }
-      let target_record_id = match row.get("record_id") {
-        Some(@driver.SqlValue::Text(s)) => s
-        _ => ""
-      }
-      let interaction_name = match row.get("interaction_name") {
-        Some(@driver.SqlValue::Text(s)) => Some(s)
-        _ => None
-      }
-      collect_target_record_secrets_in_tx(
-        schema, table_map, tx, source_record, target_record_id, interaction_name,
-        all_secrets,
-      )
-      let sanitized_err_msg = @text.without_half_pairs(
-        @storage.sanitize_secret_text(error_message, all_secrets),
-      )
-      let sanitized_err_code = match error_code {
-        Some(c) =>
-          Some(
-            @text.without_half_pairs(
-              @storage.sanitize_secret_text(c, all_secrets),
-            ),
-          )
-        None => None
-      }
       let new_attempts = cur_attempts + 1
-      let structured_err = encode_structured_outbox_error(
-        sanitized_err_msg, sanitized_err_code, new_attempts, effective_now, lease_owner,
+      let structured_err = failure.of_attempt(
+        new_attempts, effective_now, lease_owner,
       )
 
       if new_attempts > max_retries {
