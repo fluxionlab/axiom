@@ -1,6 +1,7 @@
 // The ways out that the refusal of two processes of one state names
 // (`src/core/processes_over_together_test.mbt`): in each of them both handlers are called, and what
-// both answer is written.
+// both answer is written. So they are where neither moves the state; there the interaction a process
+// names does not keep it from starting, which is why naming two is no way out.
 //
 // Every scenario runs on SQLite and on PostgreSQL.
 
@@ -32,6 +33,14 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
     }
   }
   let second_state = if way == "own states" { "other_st" } else { "st" }
+  let still = way == "neither moves it, each names an interaction"
+  let results = fn(column : String, state_column : String, state : String) {
+    let own = [tpo_set(column, "yes")]
+    if !still {
+      own.push(tpo_set(state_column, state))
+    }
+    own
+  }
   @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "tpo",
@@ -51,6 +60,10 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
           name="Queue",
           action=@axiom.Action::new("queue"),
         ),
+        @axiom.Interaction::public(
+          name="Other",
+          action=@axiom.Action::new("other"),
+        ),
       ],
       external_processes=[
         @axiom.ExternalProcessSpec::new(
@@ -61,7 +74,8 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
           state_property=Some("st"),
           trigger_state=Some("queued"),
           trigger_match=of_kind("scan"),
-          on_completed=[tpo_set("scanned", "yes"), tpo_set("st", "scanned")],
+          trigger_interaction_names=if still { ["Queue"] } else { [] },
+          on_completed=results("scanned", "st", "scanned"),
         ),
         @axiom.ExternalProcessSpec::new(
           name="send",
@@ -77,7 +91,8 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
             },
           ),
           trigger_match=of_kind("send"),
-          on_completed=[tpo_set("sent", "yes"), tpo_set(second_state, "sent")],
+          trigger_interaction_names=if still { ["Other"] } else { [] },
+          on_completed=results("sent", second_state, "sent"),
         ),
       ],
     ),
@@ -86,7 +101,10 @@ fn tpo_schema(way : String) -> @axiom.Schema raise {
 
 ///|
 async test "two processes of one state: each way out has both handlers called" {
-  for way in ["conditions", "own states", "one after the other"] {
+  for
+    way in [
+      "conditions", "own states", "one after the other", "neither moves it, each names an interaction",
+    ] {
     css_on_both("tpo", async fn(db) {
       let rt = @axiom.new_managed_controller(tpo_schema(way), db)
       rt.controller.register_action("Queue", async fn(w, _c) {

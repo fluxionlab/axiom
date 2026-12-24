@@ -80,6 +80,9 @@ fn pot_two(
         ),
       ),
     ],
+    interactions=["Go", "Come"].map(name => {
+      @core.Interaction::public(name~, action=@core.Action::new(name))
+    }),
     external_processes=[first, second],
   )
 }
@@ -90,6 +93,7 @@ fn pot_process(
   state_property~ : String? = Some("st"),
   trigger_state~ : String? = Some("queued"),
   trigger_match~ : @core.BoolExp? = None,
+  trigger_interaction_names~ : Array[String] = [],
   on_started~ : Array[@core.FieldPatchSpec] = [],
   on_completed~ : Array[@core.FieldPatchSpec] = [],
   on_failed~ : Array[@core.FieldPatchSpec] = [],
@@ -104,6 +108,7 @@ fn pot_process(
     state_property~,
     trigger_state~,
     trigger_match~,
+    trigger_interaction_names~,
     on_started~,
     on_completed~,
     on_failed~,
@@ -192,6 +197,13 @@ test "a result that moves the state makes another process of that state over" {
       [],
     )
   }
+  // Entering the state starts both, whatever the interaction.
+  refused(
+    "each names an interaction",
+    pot_process(trigger_interaction_names=["Go"], on_completed=[done]),
+    pot_process(trigger_interaction_names=["Come"], on_completed=[done]),
+    [],
+  )
   // Conditions that can hold together, or of which it is not known.
   for
     one in [
