@@ -886,6 +886,8 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **从事件行读没有存下的机密**：计算的触发条件、`target_id_path`、版本与围栏的路径、补丁的 `EventPath`、聚合的条件与取值列，发件箱与计时器的条件与 `payload_fields`，指向机密的载荷项（没有声明而与机密列同名的也算），或声明为实体、关系的载荷项里的机密列，沿关系走到的也算（`payload.card.owner.cards.pin`）；`EventPath` 与取值列取整个带机密列的实体也算。报 `InvalidComputation`、`InvalidOutbox` 或 `InvalidScheduledTrigger`，写出路径、哪个操作、原因与改法。机密的载荷项以前就不存，读到的是空，算出的值悄悄不对。触发器没有限定交互名的，对照每一个可能的交互与事件源：只有一部分操作里是机密的，用 `interaction_name` 限定；真要用机密算的，在动作里算好，写进机密列。
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
+- **把声明了 `ExternalBlobRef` 的列原样抄进没有声明的列**：`Lookup` 的投影，`Min`、`Max`、`LatestBy` 的取值列，状态机、计时器、外部过程的补丁里的 `HostField`、`EventPath` 与 `Scalar`。目标是字典的也一样。报 `InvalidComputation`、`InvalidScheduledTrigger` 或 `InvalidExternalProcess`，写出两边。抄过去的只是引用，以前读到的是一段描述。改法：目标也声明 `ExternalBlobRef`，或不抄内容，只存那一行的 `id`。
+- **与大对象的两张新表重名**：`_ExternalBlob_`、`_ExternalBlobPlace_`，报 `ConflictingDeclaration`；与它的索引 `idx_ExternalBlob_due` 重名的，由 `setup` 与迁移拒绝。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
 - **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.4 节）。
 
@@ -1053,6 +1055,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 |---|---|
 | `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
 | `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(driver, descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
+| `ERStorage::read_external_blob(descriptor)` | 多了第一个参数 `driver`：还没有上传的内容在库里。要先 `setup`，否则报 `Store(err)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
 | `ExternalBlobStore::put(self, data) -> ExternalBlobDescriptor` | `put(self, uri, data) -> Unit`：地址由框架起，照给的地址存，以后按它读、按它删 |
 
@@ -1068,8 +1071,8 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **擦除不等排队的条目。** 擦除放开的内容，只要没有别的行引用就删，条目与死信里还有引用也删。处理函数到时用 `read_external_blob` 读，得到 `ExternalBlobReadError::NotFound`：内容已经删了，重试也不会有，照「已删除」处理并确认条目，不要当作空内容，也不要报错让它重试到底。
 - **自己实现 `ExternalBlobStore` 的，改 `put` 的签名。** `put` 与 `delete` 都可能对同一个地址再来一次：同一个地址再 `put` 时内容相同；`delete` 不在的地址不算错，返回 `false`。它们在事务之外调用。
 - **地址变了**：以前是内容的摘要，现在是随机的，看不出内容，也不再去重。摘要仍在描述符的 `sha256` 里。拿地址比较内容是否相同的，改比 `sha256`。
-- **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；`Lookup` 把这种列抄进普通列的，编译不过，两边都声明才行。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
-- **引用从客户端的载荷进来的，要自己核这个人能不能碰它。** 内核只核它在登记里。拿到别人的引用、把它写进自己的行，就读得到那份内容。
+- **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；声明里看得出要把这种列原样抄进普通列的，编译不过，两边都声明才行（第 7 节）；回调给出的，写入时报 `InvalidRecord`。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
+- **引用从客户端的载荷进来的，要自己核这个人能不能碰它。** 内核只核它在登记里。拿到别人的引用、把它写进自己的行，就读得到那份内容。写入模型会补上这一条。
 - **写入的事务里读不到自己刚写的长内容**：`read_external_blob` 在事务之外读库。在 SQLite 上，事务开着时调用它报 `ConnectionBusy`。
 - **不再声明一列为 `ExternalBlobRef`**，要先用旧的 schema 把这一列里的引用换掉：把 `max_inline_bytes` 调大，重新写入原文。还有引用时，`migrate` 报 `InvalidApprovedDiff`，写明是哪一列。改这个声明算 schema 的改动，要迁移；只改 `max_inline_bytes` 不算。
 - **遥测里不再有引用**：超过阈值的项写成 `{"__axiom_payload_large__":true,"sha256":…,"byte_length":…}`。以前为它存下的内容没有任何行引用，谁也找不到。
@@ -1084,7 +1087,14 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 | 1 MB | 8 | 30 | 【待填】 | 【待填】 | 2／3 |
 | 10 MB | 94 | 264 | 【待填】 | 【待填】 | 17／20 |
 
-后台删内容之前，要在声明了 `ExternalBlobRef` 的列里查还有没有行引用，是整表扫描，一轮一次，不按内容的个数翻倍：表里有一百万个引用时，SQLite 上删 1 个约 0.2 秒，删 100 个约 0.3 秒；PostgreSQL 上【待填】。
+后台删内容之前，要查还有没有行引用它，是整表扫描，一轮一次，每段文字只看一遍，几乎不随这一轮删几个增长。表里有一百万个引用时，删 1 个与删 100 个的一轮各要多少毫秒：
+
+| 引用在哪里 | SQLite native | SQLite js | PostgreSQL native | PostgreSQL js |
+|---|---|---|---|---|
+| 声明了 `ExternalBlobRef` 的列 | 【待填】 | 【待填】 | 【待填】 | 【待填】 |
+| 事件行的载荷 | 【待填】 | 【待填】 | 【待填】 | 【待填】 |
+
+SQLite 上这段时间里别的写入要等。只有动过引用的事务之后才有这一轮，没有要删的就不扫。
 
 读内容时核对长度与 SHA-256，不符的报 `ContentMismatch`。描述符由框架自己算，应用写的存储不再给。旧版本里算法不同而存下的描述，读出来也报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 

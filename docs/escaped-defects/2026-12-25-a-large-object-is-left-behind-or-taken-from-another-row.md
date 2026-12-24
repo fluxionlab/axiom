@@ -23,13 +23,14 @@ fix-commit: ff297a27
 - 层：storage（什么时候交给外部存储，地址怎样起）、runtime（什么时候删）。
 - 根因（机制，而不是看得见的失败）：外部存储不在事务里，而内核在事务中间就交内容，又没有任何地方记着「哪些内容交出去了、谁还要用」。能删的只有擦除那一处，它凭内存里的名单删，不问别的行。地址是内容的摘要，所以不同的行会指着同一份。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/runtime/v21_erase_subject_compliance_test.mbt` 的 `erase_subject ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext`，只查擦除，两个人的内容各不相同，外部存储总在。
-- 逃逸证明：在 `fd955cda` 的工作树里跑它自己的 `erase_subject *xternal*lob*(SQLite)` → native 与 js 都是 2 条，全部通过。
+- 逃逸证明：`bash scripts/escape-proof.sh --target <native|js> src/runtime fd955cda 'erase_subject ExternalBlobRef*(SQLite)'`，在停在 `fd955cda` 的工作树里跑 → `ESCAPE-PROOF: green`，两个目标都是。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有把「内容怎样变成没有行引用」「几行引用同一份」「外部存储什么时候不通、进程在哪一步断开」列成维度。
 - 要补的覆盖（层、推导方法、目标文件）：
   - `src/large_objects_test.mbt`，两种库：十三种不再引用的写法、七种白写的写法、几行共用、四种表里的副本、两种擦除乘存储通与不通、与删除交错的写入。每一格都用同一个判定：行里引用的与外部存储里有的，最后完全一样。
   - `src/large_objects_kept_or_broken_off_test.mbt`，两种库：发件箱与计时器的每种状态乘删除与擦除；死信重发时读到什么；上传到一半、删除之前、删除之后而没有记下时断开，再由另一个进程接手；存储丢了内容；一边删一边写新引用，二十轮。
   - `src/async_computations/external_blobs_in_use_test.mbt`、`src/migration/external_blobs_wbtest.mbt`、`src/storage/external_blobs_of_two_models_test.mbt`：异步任务、迁移、新旧两个版本的进程同时在。
+  - `src/storage/external_blob_uris_held_test.mbt`，两种库：一段文字里有几个引用、引用在套着的文字里、不完整的引用，一次查一个与一次查八个。
 - 类别普查（修复后）：内容可能还被谁用着。
 
   | 谁 | 状态 |
@@ -41,6 +42,7 @@ fix-commit: ff297a27
   | 旧版本存下的内容 | 没有登记，不会删，写进升级说明 |
 
 - 现在的做法：内容连同要做的事先记进框架的表 `_ExternalBlob_`，与引用它的行同一个事务；提交之后才交给外部存储，传完清掉库里那一份。任何写入使一行不再引用，也在同一个事务里记下；后台锁住那条登记，查过没有行、没有排队的条目要用，标成正在删，提交之后才去删。写一个引用要先锁住同一条登记，所以两边只有一个能成。地址是随机的，不同的写入不共用。
+- 删之前的查找是整表扫描，每段文字只看一遍，不论这一轮要查几个内容。起先对事件的载荷与排队的条目，每个内容各看一遍：事件表有一百万行时，一轮删一百个要 10 秒，SQLite 上别的写入都得等。改在 `1de315cd`。
 - 擦除另有一条：它放开的内容只看别的行，不看排队的条目，否则一条没人办的死信能让该删的内容一直留着。登记里记下是擦除放开的，另一个进程接手时也一样。正在删的，读取一律答 `NotFound`，不管外部存储还有没有。这一条与死信的处理修在 `4045bd49`。
 - red-first 证明：在 `fd955cda` 上只换上那两个测试文件。`fd955cda` 只改了 `ExternalBlobStore::put` 的签名、加了一个什么也不做的后台方法，内容怎样存、什么时候删与以前相同，这样测试才能编译。SQLite，native 与 js：17 条里 15 条失败，都红在断言上；通过的两条是「副本留着它」与「存储丢了内容」，以前就对。PostgreSQL：【待填】
 - 最小 schema 复现（下游报告时必填）：不适用。

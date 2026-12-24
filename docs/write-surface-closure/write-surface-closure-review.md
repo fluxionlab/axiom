@@ -2387,6 +2387,6 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
 1. 首个提交恰变 11 行，重新生成逐字节相同，违例 0。
 2. `whole-check.sh` 十一项与 `outsiders.sh` 都等于 `whole-check.md` 第 3 节的预期；第 10 项的重裁由 15 行减到 14 行。
 3. 没有一行改变归类或处置。若 (3) 不成立，说明命令之外还有没被点名的一类，先查是哪一类，再定要不要扩大。
-| OOS-134 | 大对象 | out-of-scope | 大对象的引用被抄进没有声明的列 | `Lookup` 等计算与动作可以把声明了 `ExternalBlobRef` 的列里的引用抄进普通列或 JSON 列，内核认不出那里有引用：读的人看到一段描述，原来那一行删掉之后，副本指着没有的内容。 | note | 已修复：ff297a27。见 docs/escaped-defects/2026-12-25-a-reference-to-a-large-object-is-kept-where-nobody-looks.md |
+| OOS-134 | 大对象 | out-of-scope | 大对象的引用被抄进没有声明的列 | `Lookup` 等计算与动作可以把声明了 `ExternalBlobRef` 的列里的引用抄进普通列或 JSON 列，内核认不出那里有引用：读的人看到一段描述，原来那一行删掉之后，副本指着没有的内容。 | note | 已修复：ff297a27、f7ce6abf。见 docs/escaped-defects/2026-12-25-a-reference-to-a-large-object-is-kept-where-nobody-looks.md |
 | OOS-135 | 大对象 | out-of-scope | 待删的大对象只记在内存里，进程断开就永远留下 | 擦除提交之后才去外部存储删内容，要删的名单只在内存里。外部存储一时不通，或进程在中间断开，内容就永远留下，没有地方找得到。 | note | 已修复：ff297a27。见 docs/escaped-defects/2026-12-25-a-large-object-is-left-behind-or-taken-from-another-row.md |
 | OOS-146 | 机密出口 | out-of-scope | 关系以另一个关系作端点的，载荷里那一端的机密列不去 | 关系的 source 或 target 是另一个关系时，声明为实体或关系的载荷项沿它走到那一端，那一端的机密列照样存进事件行，也交给提交后的回调：编译时沿关系找机密，只认端点是实体的。 | note | |
