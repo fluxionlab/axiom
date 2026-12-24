@@ -464,6 +464,7 @@ pub fn Controller::last_routed_candidate_count(Self) -> Int32
 pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
+pub async fn Controller::maintain_external_blobs(Self, now_ms? : Int64?, batch_size? : Int32) -> @storage.ExternalBlobReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
 pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError

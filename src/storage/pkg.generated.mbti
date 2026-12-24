@@ -326,12 +326,13 @@ pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) 
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::hydrate_equi_joins(Self, &@driver.DatabaseDriver, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
 pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
+pub async fn ERStorage::keep_external_blob_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Bytes) -> ExternalBlobDescriptor raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
 pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
-pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+pub async fn ERStorage::read_external_blob(Self, &@driver.DatabaseDriver, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
@@ -427,6 +428,15 @@ pub fn ExternalBlobDescriptor::new(uri~ : String, sha256~ : String, byte_length~
 pub fn ExternalBlobDescriptor::parse(String) -> Self?
 pub fn ExternalBlobDescriptor::to_json(Self) -> @json.Json
 pub fn ExternalBlobDescriptor::to_json_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalBlobReport {
+  uploaded : Int32
+  deleted : Int32
+  left : Int64
+  errors : Array[String]
+}
+pub fn ExternalBlobReport::empty() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FieldRefOp {
@@ -974,7 +984,7 @@ pub using @core {type VectorMetric as DistanceMetric}
 
 // Traits
 pub(open) trait ExternalBlobStore {
-  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+  async fn put(Self, String, Bytes) -> Unit raise StorageError
   async fn get(Self, String) -> Bytes? raise StorageError
   async fn delete(Self, String) -> Bool raise StorageError
 }

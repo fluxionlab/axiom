@@ -233,6 +233,7 @@ pub using @storage {
   type ViewKind,
   type ViewMapping,
   type WriteWithRelations,
+  type ExternalBlobReport,
   trait ExternalBlobStore,
   bool_exp_to_match_exp,
   check_decimal_dialect_support,

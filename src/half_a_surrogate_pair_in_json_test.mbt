@@ -374,7 +374,7 @@ async test "json: a handler that answers with half a surrogate pair fails, and i
 struct HsjNoBlobs {}
 
 ///|
-impl @storage.ExternalBlobStore for HsjNoBlobs with fn put(_self, _bytes) {
+impl @storage.ExternalBlobStore for HsjNoBlobs with fn put(_self, _uri, _bytes) {
   raise @storage.StorageError::Unsupported("the store is away")
 }
 

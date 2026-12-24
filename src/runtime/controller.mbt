@@ -1252,7 +1252,7 @@ pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  self.storage.read_external_blob(descriptor)
+  self.storage.read_external_blob(self.driver, descriptor)
 }
 
 ///|
@@ -3198,11 +3198,23 @@ async fn Controller::telemetry_payload_json(
     if secrets.items.contains(item) {
       continue
     }
-    let json = self.payload_item_json(
+    let json = payload_item_json(
       name,
       item,
       payload_item_kept(item, value, secrets),
       blob_thresholds.get(item),
+      async fn(content) raise RuntimeError {
+        let sha256 = @storage.sha256_bytes_hex(content)
+        let uri = @storage.external_blob_uri_prefix + sha256
+        self.storage.ensure_blob_store(@kernel.Cap::mint()).put(uri, content) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        @storage.ExternalBlobDescriptor::new(
+          uri~,
+          sha256~,
+          byte_length=content.length(),
+        ).to_json()
+      },
     ) catch {
       _ => omitted_payload_item()
     }
@@ -3297,13 +3309,13 @@ fn payload_blob_thresholds(
 
 ///|
 /// The JSON of one payload item. One that has a threshold and is beyond it goes
-/// to the blob store, and its descriptor stands in its place.
-async fn Controller::payload_item_json(
-  self : Controller,
+/// to `keep`, and what that gives stands in its place.
+async fn payload_item_json(
   interaction_name : String,
   item : String,
   value : @driver.SqlValue,
   max_inline_bytes : Int32?,
+  keep : async (Bytes) -> Json raise RuntimeError,
 ) -> Json raise RuntimeError {
   refuse_item_with_half_pair(interaction_name, item, value)
   guard max_inline_bytes is Some(max_inline_bytes) else {
@@ -3326,9 +3338,7 @@ async fn Controller::payload_item_json(
   if raw.length() <= max_inline_bytes {
     return json
   }
-  let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
-  let desc = store.put(raw) catch { err => raise RuntimeError::Storage(err) }
-  desc.to_json()
+  keep(raw)
 }
 
 ///|
@@ -3340,6 +3350,7 @@ async fn Controller::payload_item_json(
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
 async fn Controller::serialize_interaction_payload_json(
   self : Controller,
+  tx : &@driver.TransactionConn,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
   payload : InteractionFields,
@@ -3349,11 +3360,21 @@ async fn Controller::serialize_interaction_payload_json(
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
     if !secrets.items.contains(item) {
-      let json = self.payload_item_json(
+      let json = payload_item_json(
         interaction.name,
         item,
         payload_item_kept(item, value, secrets),
         thresholds.get(item),
+        async fn(content) raise RuntimeError {
+          let kept = self.storage.keep_external_blob_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            content,
+          ) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          kept.to_json()
+        },
       )
       obj.set(item, json)
     }
@@ -3859,6 +3880,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
     let payload_json = self.serialize_interaction_payload_json(
+      tx,
       interaction,
       plan_opt,
       ctx.payload,

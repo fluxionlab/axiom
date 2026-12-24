@@ -273,6 +273,7 @@ pub(all) struct ManagedWorkerTickReport {
   trigger_outcomes : Array[DrainTriggerOutcome]
   outbox_errors : Array[String]
   trigger_errors : Array[String]
+  external_blobs : @storage.ExternalBlobReport
 }
 pub fn ManagedWorkerTickReport::empty() -> Self
 

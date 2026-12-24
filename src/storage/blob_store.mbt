@@ -4,7 +4,7 @@
 pub let external_blob_ref_marker_key : String = "__axiom_blob_ref__"
 
 ///|
-/// Canonical URI prefix used by the built-in content-addressed `InMemoryBlobStore`.
+/// The beginning of the URIs under which the framework keeps contents in the external store.
 pub let external_blob_uri_prefix : String = "axiom-blob://sha256/"
 
 ///|
@@ -360,16 +360,21 @@ pub fn sha256_bytes_hex(bytes : Bytes) -> String {
 }
 
 ///|
-/// Pluggable external object store trait backing `@storageMode(ExternalBlobRef)` offloading.
+/// Where the content of `@storageMode(ExternalBlobRef)` columns and payload items is kept, outside
+/// the database.
+///
+/// `put` keeps the content under the URI it is given, which the framework has made and gives to
+/// `get` and `delete`. Any of them may come again for the same URI, after an error or after a
+/// process has ended in the middle: a `put` then has the same content, and a `delete` of what is
+/// not there is no error, and gives `false`.
 pub(open) trait ExternalBlobStore {
-  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+  async fn put(Self, String, Bytes) -> Unit raise StorageError
   async fn get(Self, String) -> Bytes? raise StorageError
   async fn delete(Self, String) -> Bool raise StorageError
 }
 
 ///|
-/// Built-in zero-dependency content-addressed in-memory `ExternalBlobStore`.
-/// Assigns deterministic URIs of the form `axiom-blob://sha256/<hex>`.
+/// Built-in `ExternalBlobStore` that keeps the contents in the memory of the process.
 pub struct InMemoryBlobStore {
   priv blobs : Map[String, Bytes]
   priv mut puts : Int32
@@ -399,12 +404,9 @@ pub fn InMemoryBlobStore::put_count(self : InMemoryBlobStore) -> Int32 {
 }
 
 ///|
-pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, data) {
-  let digest = sha256_bytes_hex(data)
-  let uri = external_blob_uri_prefix + digest
+pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, uri, data) {
   self.blobs.set(uri, data)
   self.puts = self.puts + 1
-  { uri, sha256: digest, byte_length: data.length(), }
 }
 
 ///|
@@ -510,6 +512,7 @@ pub(all) suberror ExternalBlobReadError {
 /// `ExternalBlobReadError::Store` when the store itself fails.
 pub async fn ERStorage::read_external_blob(
   self : ERStorage,
+  _driver : &@driver.DatabaseDriver,
   descriptor : ExternalBlobDescriptor,
 ) -> Bytes raise ExternalBlobReadError {
   match self.blob_store {
@@ -524,6 +527,29 @@ pub async fn ERStorage::read_external_blob(
       }
     }
   }
+}
+
+///|
+/// Gives `content` to the external store, and what stands for it in the database.
+pub async fn ERStorage::keep_external_blob_in_tx(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  content : Bytes,
+) -> ExternalBlobDescriptor raise StorageError {
+  ignore(tx)
+  self.keep_external_blob(content)
+}
+
+///|
+async fn ERStorage::keep_external_blob(
+  self : ERStorage,
+  content : Bytes,
+) -> ExternalBlobDescriptor raise StorageError {
+  let sha256 = sha256_bytes_hex(content)
+  let uri = external_blob_uri_prefix + sha256
+  self.ensure_blob_store(@kernel.Cap::mint()).put(uri, content)
+  { uri, sha256, byte_length: content.length(), }
 }
 
 ///|
@@ -576,8 +602,7 @@ async fn ERStorage::offload_external_blob_fields(
               }
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
-                let store = self.ensure_blob_store(@kernel.Cap::mint())
-                let desc = store.put(raw)
+                let desc = self.keep_external_blob(raw)
                 let desc_str = desc.to_json_string()
                 if is_bytes_col {
                   out.set(
@@ -599,8 +624,7 @@ async fn ERStorage::offload_external_blob_fields(
             if already_desc {
               out.set(k, v)
             } else if b.length() > max_inline_bytes {
-              let store = self.ensure_blob_store(@kernel.Cap::mint())
-              let desc = store.put(b)
+              let desc = self.keep_external_blob(b)
               let desc_str = desc.to_json_string()
               if is_bytes_col {
                 out.set(

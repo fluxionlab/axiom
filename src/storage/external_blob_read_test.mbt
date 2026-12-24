@@ -6,8 +6,12 @@ priv struct FailingGetBlobStore {
 }
 
 ///|
-impl @storage.ExternalBlobStore for FailingGetBlobStore with fn put(self, data) {
-  @storage.ExternalBlobStore::put(self.inner, data)
+impl @storage.ExternalBlobStore for FailingGetBlobStore with fn put(
+  self,
+  uri,
+  data,
+) {
+  @storage.ExternalBlobStore::put(self.inner, uri, data)
 }
 
 ///|
@@ -112,7 +116,7 @@ async fn verify_external_blob_read_entry(
   for pair in [("body", @storage.utf8_encode_string(body)), ("raw", raw)] {
     let (field, original) = pair
     let desc = external_blob_read_descriptor(stored, field)
-    let read = storage.read_external_blob(desc)
+    let read = storage.read_external_blob(driver, desc)
     assert_eq(read, original)
     assert_eq(read, @storage.ExternalBlobStore::get(store, desc.uri).unwrap())
     assert_eq(read.length(), desc.byte_length)
@@ -125,7 +129,7 @@ async fn verify_external_blob_read_entry(
     sha256=@core.sha256_hex("never stored"),
     byte_length=12,
   )
-  let absent_uri = try storage.read_external_blob(absent) catch {
+  let absent_uri = try storage.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::NotFound(uri~) => uri
     @storage.ExternalBlobReadError::Store(e) =>
       fail(
@@ -142,7 +146,7 @@ async fn verify_external_blob_read_entry(
   ])
   let unbound = @storage.ERStorage::new(plain_schema, d)
   assert_true(unbound.blob_store(@kernel.Cap::mint()) is None)
-  let unbound_uri = try unbound.read_external_blob(absent) catch {
+  let unbound_uri = try unbound.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::NotFound(uri~) => uri
     @storage.ExternalBlobReadError::Store(e) =>
       fail(
@@ -159,7 +163,7 @@ async fn verify_external_blob_read_entry(
     inner: @storage.InMemoryBlobStore::new(),
   }
   let failing = @storage.ERStorage::with_blob_store(schema, d, failing_store)
-  let carried = try failing.read_external_blob(absent) catch {
+  let carried = try failing.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::Store(e) => e
     @storage.ExternalBlobReadError::NotFound(uri~) =>
       fail("unexpected NotFound \{uri}")

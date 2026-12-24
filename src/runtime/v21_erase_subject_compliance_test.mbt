@@ -64,9 +64,10 @@ priv struct FailingDeleteBlobStore {
 ///|
 impl @storage.ExternalBlobStore for FailingDeleteBlobStore with fn put(
   self,
+  uri,
   data,
 ) {
-  @storage.ExternalBlobStore::put(self.inner, data)
+  @storage.ExternalBlobStore::put(self.inner, uri, data)
 }
 
 ///|

@@ -113,6 +113,7 @@ pub(all) struct ManagedWorkerTickReport {
   trigger_outcomes : Array[DrainTriggerOutcome]
   outbox_errors : Array[String]
   trigger_errors : Array[String]
+  external_blobs : @storage.ExternalBlobReport
 }
 
 ///|
@@ -128,6 +129,7 @@ pub fn ManagedWorkerTickReport::empty() -> ManagedWorkerTickReport {
     trigger_outcomes: [],
     outbox_errors: [],
     trigger_errors: [],
+    external_blobs: @storage.ExternalBlobReport::empty(),
   }
 }
 
@@ -672,6 +674,7 @@ pub async fn ManagedWorker::poll_outbox_once(
     trigger_outcomes: [],
     outbox_errors,
     trigger_errors: [],
+    external_blobs: @storage.ExternalBlobReport::empty(),
   }
 }
 
@@ -785,5 +788,6 @@ pub async fn ManagedWorker::tick_once(
     trigger_outcomes: trig_rep.trigger_outcomes,
     outbox_errors: outbox_rep.outbox_errors,
     trigger_errors: trig_rep.trigger_errors,
+    external_blobs: @storage.ExternalBlobReport::empty(),
   }
 }
