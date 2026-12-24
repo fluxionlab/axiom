@@ -1,7 +1,7 @@
 ///|
 /// Refuses, before anything is computed, a computation whose declaration names a callback the
-/// application did not register. An asynchronous `Custom` computation may have none: its engine
-/// has the definition, and `setup` asks for the engine.
+/// application did not register. An asynchronous one computes by its definition, and what it names
+/// need not be there: whoever writes asks for the definition (`Controller::require_registered`).
 fn require_callbacks(
   id : String,
   target : @runtime.ComputationTarget,
@@ -14,13 +14,18 @@ fn require_callbacks(
     guard name is Some(name) else { return }
     let registered = registered.collect()
     if !registered.contains(name) && !missing.iter().any(it => it.name == name) {
-      missing.push({
-        kind: ComputationCallback,
-        name,
-        declared_by: id,
-        similar: @text.similar_names(name, registered),
-      })
+      missing.push(
+        @runtime.MissingHandler::new(
+          ComputationCallback,
+          name,
+          declared_by=id,
+          similar=@text.similar_names(name, registered),
+        ),
+      )
     }
+  }
+  if spec.async_config() is Some(_) {
+    return
   }
   match spec {
     Count(it) => need(it.callback_name, given.count_predicates.keys())
@@ -48,10 +53,7 @@ fn require_callbacks(
     }
     RealDictionary(it) =>
       need(Some(it.callback_name), given.dictionary_computes.keys())
-    Custom(it) =>
-      if it.async_config is None {
-        need(Some(it.name), given.custom_handlers.keys())
-      }
+    Custom(it) => need(Some(it.name), given.custom_handlers.keys())
     StateMachine(it) => {
       let of_rows = target is (Entity(_) | Relation(_))
       for state in it.states {
@@ -123,5 +125,19 @@ fn require_optional_callbacks_used(
         similar=@text.similar_names(name, event_columns),
       )
     }
+  }
+}
+
+///|
+/// What to raise where a computation comes to run and what it computes by is not there. An
+/// asynchronous one computes by its definition: it is that which is missing.
+fn not_registered(
+  id : String,
+  async_config : @core.AsyncConfig?,
+  message : String,
+) -> @runtime.RuntimeError {
+  match async_config {
+    Some(_) => KeeperMissing(computation=id, work=AsyncTasks)
+    None => ComputationFailed(computation=id, message~)
   }
 }

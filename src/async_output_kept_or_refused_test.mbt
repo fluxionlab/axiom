@@ -161,36 +161,29 @@ async test "a plan to go on asynchronously that no engine keeps fails the dispat
 async test "a declared asynchronous computation that nothing defines is refused by setup" {
   // The built-in registry makes the handle.
   css_on_both("aok_builtin", async fn(db) {
-    let schema = aok_schema(true)
     let callbacks = @computations.ComputationCallbacks::new()
     let ctrl = @computations.new_controller(
-      schema,
+      aok_schema(true),
       db,
       callbacks=Some(callbacks),
     )
-    let refused : @runtime.RuntimeError? = try {
-      ctrl.setup()
-      None
-    } catch {
-      err => Some(err)
+    let refused = fn(said : String) {
+      said.contains("AsyncDefinition") &&
+      said.contains("\"answer\"") &&
+      said.contains("\"Host.answer\"")
     }
-    assert_eq(
-      refused,
-      Some(KeeperMissing(computation="answer", work=AsyncTasks)),
-    )
-    // Handlers that give the value at once need nobody.
+    let said = css_outcome(async fn() raise Error { ctrl.setup() })
+    assert_true(refused(said), msg=said)
+    // Handlers that give the value at once are not its definition: a program that has them would
+    // go another way than one that queues the task.
     callbacks.register_custom_handlers(
       "answer",
       @computations.CustomComputationHandlers::new(
         compute_full=Some((_ctx, _host, _deps) => Value(css_text("made"))),
       ),
     )
-    ctrl.setup()
-    assert_eq(aok_make_host(ctrl), "accepted")
-    assert_eq(
-      ctrl.find_records("Host")[0].get("answer"),
-      Some(css_text("made")),
-    )
+    let said = css_outcome(async fn() raise Error { ctrl.setup() })
+    assert_true(refused(said), msg=said)
   })
 }
 

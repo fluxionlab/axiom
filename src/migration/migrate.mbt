@@ -418,7 +418,7 @@ async fn MigrationEngine::run_migrate(
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
-  controller.require_registered(@kernel.Cap::mint(), "migrate", Compute) catch {
+  controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
     err => raise MigrationError::Runtime(err)
   }
   let driver = controller.driver(@kernel.Cap::mint())

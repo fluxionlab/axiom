@@ -598,7 +598,7 @@ async test "worker handlers: a program without the definition of a task cannot q
           let _ = program.dispatch("Expire", @axiom.InteractionContext::new())
         }
       })
-      assert_true(said.contains("KeeperMissing"), msg=said)
+      assert_true(said.contains("AsyncDefinition"), msg=said)
       hn_names("no engine", said, ["note"])
       assert_eq(wh_state(db), before)
     }

@@ -41,12 +41,14 @@ fn ManagedWorker::missing_deliverers(
       !self.outbox_handlers.contains(topic) &&
       !self.ignored_topics.contains(topic) &&
       !missing.iter().any(it => it.name == topic) {
-      missing.push({
-        kind: OutboxTopic,
-        name: topic,
-        declared_by: outbox.name,
-        similar: @text.similar_names(topic, topics),
-      })
+      missing.push(
+        @runtime.MissingHandler::new(
+          OutboxTopic,
+          topic,
+          declared_by=outbox.name,
+          similar=@text.similar_names(topic, topics),
+        ),
+      )
     }
   }
   let processes = self.ep_handlers.keys().collect()
@@ -67,12 +69,14 @@ fn ManagedWorker::missing_deliverers(
     }
     settles = true
     if !self.ep_handlers.contains(process.name) {
-      missing.push({
-        kind: ExternalProcess,
-        name: process.name,
-        declared_by: process.name,
-        similar: @text.similar_names(process.name, processes),
-      })
+      missing.push(
+        @runtime.MissingHandler::new(
+          ExternalProcess,
+          process.name,
+          declared_by=process.name,
+          similar=@text.similar_names(process.name, processes),
+        ),
+      )
     }
   }
   (missing, settles)

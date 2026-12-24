@@ -302,17 +302,18 @@ fn TransformHandle::require_data_fn(
             settled_transform_rows(f(ctx, record))
           }
         None =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=self.handle_id,
-            message="unregistered Transform DataTrack callback: " +
-              self.spec.callback_name,
+          raise not_registered(
+            self.handle_id,
+            self.spec.async_config,
+            "unregistered Transform DataTrack callback: " +
+            self.spec.callback_name,
           )
       }
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered Transform DataTrack callback: " +
-          self.spec.callback_name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered Transform DataTrack callback: " + self.spec.callback_name,
       )
   }
 }
@@ -326,17 +327,19 @@ fn TransformHandle::require_property_fn(
       match cbs.get_transform_property(self.spec.callback_name) {
         Some(f) => f
         None =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=self.handle_id,
-            message="unregistered Transform DataTrack property callback: " +
-              self.spec.callback_name,
+          raise not_registered(
+            self.handle_id,
+            self.spec.async_config,
+            "unregistered Transform DataTrack property callback: " +
+            self.spec.callback_name,
           )
       }
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered Transform DataTrack property callback: " +
-          self.spec.callback_name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered Transform DataTrack property callback: " +
+        self.spec.callback_name,
       )
   }
 }
@@ -353,17 +356,18 @@ fn TransformHandle::require_event_fn(
             settled_transform_rows(f(ctx, event))
           }
         None =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=self.handle_id,
-            message="unregistered Transform EventTrack callback: " +
-              self.spec.callback_name,
+          raise not_registered(
+            self.handle_id,
+            self.spec.async_config,
+            "unregistered Transform EventTrack callback: " +
+            self.spec.callback_name,
           )
       }
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered Transform EventTrack callback: " +
-          self.spec.callback_name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered Transform EventTrack callback: " + self.spec.callback_name,
       )
   }
 }
@@ -377,17 +381,19 @@ fn TransformHandle::require_event_property_fn(
       match cbs.get_transform_event_property(self.spec.callback_name) {
         Some(f) => f
         None =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=self.handle_id,
-            message="unregistered Transform EventTrack property callback: " +
-              self.spec.callback_name,
+          raise not_registered(
+            self.handle_id,
+            self.spec.async_config,
+            "unregistered Transform EventTrack property callback: " +
+            self.spec.callback_name,
           )
       }
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered Transform EventTrack property callback: " +
-          self.spec.callback_name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered Transform EventTrack property callback: " +
+        self.spec.callback_name,
       )
   }
 }

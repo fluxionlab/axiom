@@ -473,17 +473,17 @@ fn KeyedProjectionHandle::require_callback(
       match cbs.get_keyed_projection(self.spec.callback_name) {
         Some(f) => f
         None =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=self.handle_id,
-            message="unregistered KeyedProjection callback: " +
-              self.spec.callback_name,
+          raise not_registered(
+            self.handle_id,
+            self.spec.async_config,
+            "unregistered KeyedProjection callback: " + self.spec.callback_name,
           )
       }
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered KeyedProjection callback: " +
-          self.spec.callback_name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered KeyedProjection callback: " + self.spec.callback_name,
       )
   }
 }

@@ -27,6 +27,29 @@ pub(all) enum HandlerKind {
   OutboxTopic
   /// `ManagedWorker::register_external_process_handler`, by the name of the process.
   ExternalProcess
+  /// The definition of an asynchronous computation, by its target: `AsyncComputationEngine::register`
+  /// and then `attach`.
+  AsyncDefinition
+}
+
+///|
+/// What the application registers a handler of the kind with.
+fn HandlerKind::registered_with(self : HandlerKind) -> String {
+  match self {
+    Action => "Controller::register_action"
+    Condition => "Controller::register_condition"
+    AfterDispatch => "Controller::register_after_dispatch"
+    PostCommit => "Controller::register_post_commit"
+    SideEffect => "Controller::register_side_effect_handler"
+    WatchedRecord => "Controller::register_record_mutation_side_effect"
+    ComputationFactory => "Controller::register_computation_factory"
+    CustomComputation => "Controller::register_custom_computation_factory"
+    ComputationCallback => "ComputationCallbacks, given to new_controller"
+    OutboxTopic => "ManagedWorker::register_outbox_handler"
+    ExternalProcess => "ManagedWorker::register_external_process_handler"
+    AsyncDefinition =>
+      "AsyncComputationEngine::register, then AsyncComputationEngine::attach"
+  }
 }
 
 ///|
@@ -35,8 +58,12 @@ pub(all) enum HandlerKind {
 pub(all) enum HandledWork {
   /// A dispatch: actions, conditions, computations, and the side effects that follow the commit.
   Dispatch
-  /// Computations alone: a write that no interaction makes.
+  /// Computations alone: a write that no interaction makes. The asynchronous ones queue their
+  /// tasks in the transaction of the write, by their definitions.
   Compute
+  /// The computations a migration runs again. The asynchronous ones queue no task: it asks
+  /// `MigrationHandlers.async_completion` for what they give.
+  Rebuild
 }
 
 ///|
@@ -48,6 +75,18 @@ pub(all) struct MissingHandler {
   declared_by : String
   /// The names registered for `kind` that `name` may have been meant for.
   similar : Array[String]
+  /// What it is registered with.
+  registered_with : String
+}
+
+///|
+pub fn MissingHandler::new(
+  kind : HandlerKind,
+  name : String,
+  declared_by~ : String,
+  similar~ : Array[String],
+) -> MissingHandler {
+  { kind, name, declared_by, similar, registered_with: kind.registered_with(), }
 }
 
 ///|
@@ -159,12 +198,14 @@ fn Controller::missing_handlers(self : Controller) -> Array[MissingHandler] {
     registered : Array[String],
   ) {
     if !missing.iter().any(it => it.kind == kind && it.name == name) {
-      missing.push({
-        kind,
-        name,
-        declared_by,
-        similar: @text.similar_names(name, registered),
-      })
+      missing.push(
+        MissingHandler::new(
+          kind,
+          name,
+          declared_by~,
+          similar=@text.similar_names(name, registered),
+        ),
+      )
     }
   }
   let conditions = [
@@ -217,11 +258,53 @@ fn Controller::missing_computations(
 }
 
 ///|
+/// How an error names the target of a computation.
+fn target_name(target : ComputationTarget) -> String {
+  match target {
+    Global(name) | Entity(name) | Relation(name) => name
+    Property(entity~, property~) => "\{entity}.\{property}"
+    Properties(record~, properties~) =>
+      "\{record}.(\{properties.iter().join(", ")})"
+  }
+}
+
+///|
+/// The definitions of the asynchronous computations of the schema that no engine attached to this
+/// controller has, and whose tasks no hook of the application keeps either.
+///
+/// A computation without one would leave its column as it is and its task unqueued, with nobody
+/// told: which writes it follows may be said by the definition alone. So a program that writes has
+/// them all, whatever it is about to write, and also where it has what would compute the value at
+/// once. The program that does the tasks is another matter.
+fn Controller::missing_definitions(
+  self : Controller,
+) -> Array[MissingHandler] raise RuntimeError {
+  let missing = []
+  for binding in self.schema.resolved_bindings() {
+    if binding.spec.async_config() is Some(_) {
+      let id = binding.computation_id()
+      let target = ComputationTarget::of_binding_target(binding.target)
+      if count_task_keepers(self.hooks, self.async_hooks, id, target) == 0 {
+        missing.push(
+          MissingHandler::new(
+            AsyncDefinition,
+            target_name(target),
+            declared_by=id,
+            similar=[],
+          ),
+        )
+      }
+    }
+  }
+  missing
+}
+
+///|
 /// Raises `HandlersMissing` with all that `work` needs and that is not there, and with
 /// `also_missing`, which the caller has found. What else is wrong with the computations is not
 /// told here.
 ///
-/// A migration asks this before it writes anything: it computes, but dispatches nothing.
+/// A migration asks this before it writes anything (`Rebuild`).
 pub fn Controller::require_registered(
   self : Controller,
   _cap : @kernel.Cap,
@@ -229,6 +312,11 @@ pub fn Controller::require_registered(
   work : HandledWork,
   also_missing~ : Array[MissingHandler] = [],
 ) -> Unit raise RuntimeError {
+  let definitions = if work is Rebuild {
+    []
+  } else {
+    self.missing_definitions()
+  }
   let missing = [
     ..also_missing,
     ..if work is Dispatch {
@@ -236,7 +324,11 @@ pub fn Controller::require_registered(
     } else {
       []
     },
-    ..self.missing_computations(),
+    // With its definition such a computation asks for no factory.
+    ..self
+    .missing_computations()
+    .filter(it => !definitions.iter().any(d => d.declared_by == it.declared_by)),
+    ..definitions,
   ]
   if !missing.is_empty() {
     raise RuntimeError::HandlersMissing(needed_by~, missing~)
@@ -259,7 +351,8 @@ pub fn Controller::require_ready(
 ) -> Unit raise RuntimeError {
   let known = match self.ready_for {
     Some(Dispatch) => true
-    Some(Compute) => work is Compute
+    Some(Compute) => !(work is Dispatch)
+    Some(Rebuild) => work is Rebuild
     None => false
   }
   if known && !self.scheduler_dirty && also_missing.is_empty() {

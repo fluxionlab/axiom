@@ -2021,25 +2021,25 @@ fn ComputationRegistry::missing_factory(
 ) -> MissingHandler {
   match spec {
     Custom(custom) =>
-      {
-        kind: CustomComputation,
-        name: custom.name,
-        declared_by: id,
-        similar: @text.similar_names(
+      MissingHandler::new(
+        CustomComputation,
+        custom.name,
+        declared_by=id,
+        similar=@text.similar_names(
           custom.name,
           [
             ..self.custom_binding_factories.keys(),
             ..self.custom_factories.keys(),
           ],
         ),
-      }
+      )
     _ =>
-      {
-        kind: ComputationFactory,
-        name: computation_spec_kind_key(spec),
-        declared_by: id,
-        similar: [],
-      }
+      MissingHandler::new(
+        ComputationFactory,
+        computation_spec_kind_key(spec),
+        declared_by=id,
+        similar=[],
+      )
   }
 }
 

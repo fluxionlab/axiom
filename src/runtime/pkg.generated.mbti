@@ -598,6 +598,7 @@ pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : 
 pub(all) enum HandledWork {
   Dispatch
   Compute
+  Rebuild
 }
 
 #derive(Eq, @debug.Debug)
@@ -624,6 +625,7 @@ pub(all) enum HandlerKind {
   ComputationCallback
   OutboxTopic
   ExternalProcess
+  AsyncDefinition
 }
 
 #derive(Eq, @debug.Debug)
@@ -690,7 +692,9 @@ pub(all) struct MissingHandler {
   name : String
   declared_by : String
   similar : Array[String]
+  registered_with : String
 }
+pub fn MissingHandler::new(HandlerKind, String, declared_by~ : String, similar~ : Array[String]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NodeId {

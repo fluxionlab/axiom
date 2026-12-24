@@ -85,15 +85,11 @@ fn CustomHandle::require_handlers(
 ) -> CustomComputationHandlers raise @runtime.RuntimeError {
   match self.lookup_handlers() {
     Some(h) => h
-    None if self.spec.async_config is Some(_) =>
-      raise @runtime.RuntimeError::KeeperMissing(
-        computation=self.handle_id,
-        work=AsyncTasks,
-      )
     None =>
-      raise @runtime.RuntimeError::ComputationFailed(
-        computation=self.handle_id,
-        message="unregistered Custom computation handlers: " + self.spec.name,
+      raise not_registered(
+        self.handle_id,
+        self.spec.async_config,
+        "unregistered Custom computation handlers: " + self.spec.name,
       )
   }
 }
@@ -162,17 +158,6 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_n
     collect_event_dep_interaction_names(self.spec.event_deps)
   } else {
     []
-  }
-}
-
-///|
-/// A computation that is declared as asynchronous and has no handlers here is one an engine
-/// has the definition of; without that engine nothing computes it.
-pub impl @runtime.ComputationHandle for CustomHandle with fn needs_keeper(self) {
-  if self.spec.async_config is Some(_) && self.lookup_handlers() is None {
-    Some(AsyncTasks)
-  } else {
-    None
   }
 }
 
