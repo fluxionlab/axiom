@@ -374,6 +374,97 @@ async test "given: the report of a cleanup counts what was removed" {
 }
 
 ///|
+/// A cleanup of two tables. The callback of the first changes how long to wait before a second try,
+/// and the first try of the second has a conflict.
+async test "given: a cleanup waits as long as it was told when it was called" {
+  let actual = rcl_on_both("gte_waits", async fn(db) {
+    let names = ["first", "second"]
+    let config = @core.AsyncConfig::new()
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "gte_waits",
+        entities=[
+          @core.Entity::new(
+            "Doc",
+            properties=[
+              @core.Property::string("title"),
+              ..names.map(name => @core.Property::string(name, nullable=true)),
+            ],
+          ),
+        ],
+        computation_bindings=names.map(name => {
+          @core.ComputationBinding::new(
+            id=Some(name),
+            target=Property(record="Doc", property=name),
+            spec=Custom(
+              @core.CustomComputationSpec::new(name~, async_config=Some(config)),
+            ),
+          )
+        }),
+      ),
+    ])
+    let ctrl = @runtime.Controller::new(
+      schema,
+      db,
+      registry=@runtime.ComputationRegistry::new(),
+    )
+    let engine = @async_computations.AsyncComputationEngine::new()
+    for name in names {
+      engine.register(
+        @async_computations.AsyncComputationDef::new(
+          name,
+          Property(entity="Doc", property=name),
+          config~,
+          data_dep_sources=["Doc.title"],
+          watched_properties=Map([("Doc", ["title"])]),
+          resolve_target_ids=Some((_ctx, event) => [event.record_id]),
+          compute=(_ctx, _host_id) => {
+            Async(args=Json::null(), freshness_key=None)
+          },
+          async_return=(_ctx, _result, _args) => Value(rcl_text("r")),
+        ),
+      )
+    }
+    engine.attach(ctrl)
+    ctrl.setup()
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Doc", Map([("title", rcl_text("a"))]))
+    for name in names {
+      for task in engine.list_tasks(db, name) {
+        let _ = engine.complete_task_as_worker(
+          db,
+          name,
+          task.id,
+          Json::string("r"),
+        )
+        let _ = engine.handle_async_return(ctrl, name, task.id)
+      }
+    }
+    let waits = [0]
+    let mut calls = 0
+    let removed = @async.with_timeout_opt(20000, async fn() {
+      engine
+      .cleanup_async_tasks(
+        ctrl,
+        options=@runtime.DispatchOptions::new(retry_backoff_ms=waits),
+        on_tasks_deleted=Some(_ctx => {
+          calls += 1
+          waits[0] = 3600000
+          if calls == 2 {
+            raise @runtime.RuntimeError::RetryableWriteConflict(reason="again")
+          }
+        }),
+      )
+      .map(report => report.removed.to_string())
+      .join(",")
+    })
+    "removed \{removed.unwrap_or("nothing in time")}, calls \{calls}"
+  })
+  assert_eq(actual, "removed 1,1, calls 3")
+}
+
+///|
 /// Items of two persons, in batches of one row, and the row of the event of a dispatch.
 async test "given: a retention run and an erasure are done to the end where a hook refuses each commit" {
   let actual = rcl_on_both("gte_retention", async fn(db) {
