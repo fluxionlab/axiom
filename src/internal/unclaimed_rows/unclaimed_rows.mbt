@@ -96,6 +96,24 @@ async fn columns_of(
 }
 
 ///|
+/// The tables that the rows of `table` refer to.
+async fn referred_to(
+  dialect : @driver.Dialect,
+  query : Query,
+  table : String,
+) -> Array[String] raise @driver.DriverError {
+  names(
+    query,
+    match dialect {
+      Sqlite =>
+        "SELECT \"table\" FROM pragma_foreign_key_list(\{literal(table)}) ORDER BY id"
+      Postgres =>
+        "SELECT CAST(o.relname AS TEXT) FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_class t ON t.oid = c.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace JOIN pg_catalog.pg_class o ON o.oid = c.confrelid WHERE c.contype = 'f' AND n.nspname = 'public' AND t.relname = \{literal(table)} ORDER BY c.conname"
+    },
+  )
+}
+
+///|
 async fn count(query : Query, sql : String) -> Int64 raise @driver.DriverError {
   match query(sql, []) {
     [row, ..] if row.get("n") is Some(Int(n)) => n
@@ -152,7 +170,8 @@ pub async fn of_no_input(
 ///|
 /// All that nothing of the schema claims, as far as the database shows whose it is: a
 /// table made for links, by its name and columns, and a column for links in a table of the
-/// schema. A property or an entity that is gone leaves nothing that would tell it from
+/// schema. Links between tables that are both not of the schema are those of another model
+/// that is kept beside it. A property or an entity that is gone leaves nothing that would tell it from
 /// what others keep there.
 pub async fn left_behind(
   dialect : @driver.Dialect,
@@ -179,6 +198,11 @@ pub async fn left_behind(
       there.contains(table) &&
       !tables.contains(@core.table_name_key(table)) &&
       columns_of(dialect, query, table).contains("target_id") {
+      let ends = referred_to(dialect, query, table)
+      if !ends.is_empty() &&
+        !ends.iter().any(end => tables.contains(@core.table_name_key(end))) {
+        continue
+      }
       let entries = count(
         query,
         "SELECT COUNT(*) AS \"n\" FROM \{dialect.quote_identifier(table)}",

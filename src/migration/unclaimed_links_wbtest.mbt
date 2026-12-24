@@ -867,3 +867,55 @@ async test "links that come while a migration has stopped go over too, or stop i
     }
   })
 }
+
+///|
+async test "links of another model that is kept in the same database are not asked about" {
+  iskm_on_both("ucl_beside", async fn(driver) {
+    let version = (left : String, right : String) => {
+      let who = @core.Property::string("who", nullable=true)
+      @runtime.Controller::new(
+        @core.Schema::compile([
+          @core.SchemaModule::new(
+            "ucl",
+            entities=[
+              @core.Entity::new(left, properties=[who]),
+              @core.Entity::new(right, properties=[who]),
+            ],
+            relations=[
+              @core.Relation::new(
+                source=left,
+                source_property="to",
+                target=right,
+                target_property="from",
+                cardinality=ManyToMany,
+              ),
+              @core.Relation::new(
+                source=left,
+                source_property="one",
+                target=right,
+                target_property="many",
+                cardinality=ManyToOne,
+              ),
+            ],
+          ),
+        ]),
+        driver,
+      )
+    }
+    let first = version("Doc", "Person")
+    first.setup()
+    let writer = first.test_writer(@test_support.TestCap::mint())
+    let _ = writer.create_fact("Doc", Map([("id", Text("d"))]))
+    let _ = writer.create_fact("Person", Map([("id", Text("p"))]))
+    for name in ["Doc_to_from_Person", "Doc_one_many_Person"] {
+      let _ = writer.create_relation(name, "d", "p")
+    }
+    version("Ship", "Port").setup()
+    first.setup()
+    // One end that is of the schema, and they may be links it had.
+    assert_eq(
+      ucl_refused(() => version("Paper", "Person").setup()),
+      "1 link in the table 'rel_Doc_to_from_Person'",
+    )
+  })
+}
