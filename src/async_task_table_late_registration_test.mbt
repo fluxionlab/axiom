@@ -510,7 +510,8 @@ async fn ltr_driver_only(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
+    // A computation without handlers and without a definition is refused by `setup`.
+    registry=pin_registry(schema, "late_async", Ref("skip")),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.attach(ctrl)

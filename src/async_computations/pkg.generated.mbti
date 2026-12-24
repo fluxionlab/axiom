@@ -77,7 +77,7 @@ pub struct AsyncComputationDef {
   id : String
   target : @runtime.ComputationTarget
   config : @core.AsyncConfig
-  data_dep_sources : ReadOnlyArray[String]
+  data_dep_sources : ReadOnlyArray[String]?
   watched_properties : @sorted_map.SortedMap[String, ReadOnlyArray[String]]
   skip_setup_init : Bool
   resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?
@@ -104,7 +104,7 @@ pub fn AsyncComputationEngine::task_table_name(Self, String) -> String raise Asy
 pub struct AsyncComputationHandle {
   // private fields
 }
-pub fn AsyncComputationHandle::new(AsyncComputationDef) -> Self
+pub fn AsyncComputationHandle::new(AsyncComputationDef, @core.Schema) -> Self raise @runtime.RuntimeError
 pub impl @runtime.ComputationHandle for AsyncComputationHandle
 
 #derive(Eq, @debug.Debug)

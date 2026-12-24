@@ -41,40 +41,6 @@ priv enum WinnerState {
 }
 
 ///|
-fn extremum_parse_int64_exact(raw : String) -> Int64? {
-  if raw.length() == 0 {
-    return None
-  }
-  let mut neg = false
-  let mut idx = 0
-  let chars = raw.to_array()
-  if chars[0] == '-' {
-    neg = true
-    idx = 1
-  } else if chars[0] == '+' {
-    idx = 1
-  }
-  if idx >= chars.length() {
-    return None
-  }
-  // Accumulate negatively so Int64::min_value (-9223372036854775808) parses without overflow.
-  let mut acc : Int64 = 0L
-  for i = idx; i < chars.length(); i = i + 1 {
-    let ch = chars[i]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let d = (ch.to_int() - '0'.to_int()).to_int64()
-    acc = acc * 10L - d
-  }
-  if neg {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
-}
-
-///|
 /// Deterministic Unicode codepoint comparison matching SQLite `BINARY` and
 /// PostgreSQL `COLLATE "C"` UTF-8 byte order.
 fn compare_text_codepoint(a : String, b : String) -> Int32 {
@@ -415,11 +381,15 @@ fn decode_typed_sql_value_json(j : Json) -> @driver.SqlValue? {
         Some(String("int")) =>
           match obj.get("v") {
             Some(String(s)) =>
-              match extremum_parse_int64_exact(s) {
+              match @exact_int.from_text(s) {
                 Some(i) => Some(@driver.SqlValue::Int(i))
                 None => None
               }
-            Some(Number(n, ..)) => Some(@driver.SqlValue::Int(n.to_int64()))
+            Some(Number(n, repr~)) =>
+              match @exact_int.from_json_number(n, repr) {
+                Ok(i) => Some(@driver.SqlValue::Int(i))
+                Err(_) => None
+              }
             _ => None
           }
         Some(String("float")) =>

@@ -19,7 +19,7 @@
 1. **停掉业务写入，等异步任务做完。** 旧版本的应用不再接收请求，只留着处理异步任务的进程，直到第 1.4 节列出的任务表里没有 `pending` 与 `success` 的行。没有这种任务表的跳过。等不完的也可以往下走，第 5 步会把任务带过去。
 2. **停掉全部旧版本进程，备份。**
 3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
-4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。
+4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。有序列的，另看第 1.3 节末尾：作用域里很大的数，那两句查不出来。
 5. **给任务表改名**（第 1.4 节）。必须在下一步之前。
 6. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
 7. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
@@ -30,6 +30,7 @@
 |---|---|
 | `_RealDictionary_` 里计算的状态，全部种类 | 改写键，值不动（1.3） |
 | 已经不再声明的计算留下的状态 | 删掉（1.3） |
+| 序列的计数器，作用域里有超过 2^53 的浮点数或 JSON 数 | 键的写法变了，不改就从起始值重新发号，不报错（1.3 末尾） |
 | `_ScheduledTrigger_` 里计算设的、还没有触发的计时器 | 改写键；不再声明的计算的，删掉（1.3） |
 | 名字会变的任务表 | 等任务做完；做不完的，连表改名带过去（1.4） |
 | 名字不变的任务表 | 不动 |
@@ -279,6 +280,31 @@ let left = rewrite_keys(
 
 以前的迁移与异步回写（`async_return`）弄丢的计时器不会补上，要等宿主行下次更新，或换计算的 `version` 重算。
 
+**序列的计数器：作用域里有很大的数时，键还要再改一次。** 键已经是新格式的库也一样，上面的两句查询查不出来。不改的话，这些作用域**从起始值重新发号，与发过的号重复，不报错**。
+
+受影响的要同时符合三条：
+
+- 是 `ScopedSequence`，作用域有一项的类型是 `Float` 或 `Json`。`Int`、文本等别的类型不受影响。
+- 作用域的值（`Json` 的，是里面任何一个数）绝对值在 2^53 与 2^65 之间。
+- 这个浮点数的最短文本是另一个整数。例如 1152921504606846976，以前写进键里是 `1152921504606847000`，现在是它本身；9007199254740992 与 10^18 不变。
+
+办法：能重建的库就重建。要保留数据的，在启动新版本之前改键，每个受影响的值一句：
+
+```sql
+UPDATE "_RealDictionary_"
+SET "key" = replace("key", '1152921504606847000', '1152921504606846976')
+WHERE substr("key", 1, 20) = '__axiom_state__:seq:'
+  AND "key" LIKE '%1152921504606847000%';
+```
+
+- 找候选：列出 `__axiom_state__:seq:` 开头的键，看作用域里不带引号、16 位以上的整数。`Int` 作用域的值带引号，不要改。
+- 新的数字，是把旧的数字读成双精度浮点数之后，这个浮点数精确的整数值；与旧的相同就不用改。
+- `replace` 会改掉键里所有相同的数字，先看清楚候选的键里没有别的地方碰巧含有它，例如 `Int` 作用域或文本。
+
+这一句在 SQLite 上用旧版本造的库试过：改了的接着发号，不改的从 1 重新发。PostgreSQL 上、新版本已经发过号之后再改的，都没有试过。以后修登记行 `OOS-91` 时，`Json` 作用域的键还会再变一次，到时另给步骤。
+
+`KeyedProjection` 的键列是这样的浮点数时，内部状态的键也变了，但不用改：在 SQLite 上用旧版本造的库试过，升级后加、删、改来源，投影行与一直用旧版本时相同。
+
 ### 1.4 异步计算的任务表
 
 只涉及目标是几列（`Properties`）的异步计算。旧表名用声明里的列序，新表名用按字母排过序的，所以**声明的列不是字母序的，就要改名**。写明了 `task_record_name` 的不用改名。
@@ -353,6 +379,11 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
+- 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
+- 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
+- 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
+- 已应用的异步任务又应用了一次（第 6 节）。
+- 补丁把放不下的数存成了别的数（第 5.7 节）。
 
 用到的，看有关的计算是哪一种：
 
@@ -513,10 +544,14 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=due, name=Some("expiry"), payload
 ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=true)
 ```
 
+- 目标是关系、关系存成外键（没有自己的属性，又不是多对多）时，不能给 `host_id`，设与取消都一样，否则报 `RuntimeError::Unsupported`，**整个派发回滚，以前能成功**：这种关系没有自己的行，以前计时器收下了，到期一律跳过。改成给 `None`，用 `name` 区分是哪一条连接；这样的计时器没有「连接已删就跳过」，要自己取消。PostgreSQL 上，它到期执行时若正好有事务在写同一行又重设它，数据库可能中断其中一方，按派发的重试次数重做，所以不要把 `max_retries` 设成 0。
 - 触发键与记录名由内核填。同一行上的几个计时器用 `name` 区分。收到到期的触发时，用 `ctx.own_timer(trigger_key)` 认出是不是自己的、是哪一个。
 - 目标是一列或几列的计算必须给 `host_id`；全局值的计算必须给 `None`，用 `name` 区分。全局值的计时器因此没有「宿主行已删就跳过」，要自己取消，或在重算时处理已不存在的行。
 - 实现 `RuntimeHook::on_schedule_timer` 的钩子收到的 `TimerScheduleRequest` 多了 `computation_id`，`TimerScheduleRequest::new` 必须给它。存之前可以用 `ctx.require_own_timer(request)` 核对。
 - 异步计算的 `async_return` 里设的计时器现在会触发，以前丢掉。
+- **没有人存计时器时报错**，以前请求悄悄丢掉。声明了 `next_recompute_name` 的 `RealTime` 必须有人存计时器，否则 `setup` 报 `RuntimeError::KeeperMissing(computation~, work=Timers)`，库没有改动。改法是建一个 `ScheduledTriggerEngine` 并 `attach`；`new_managed_controller` 在 schema 声明了触发器、外部过程或 `RealTime` 时已经挂上。自定义计算与 `async_return` 里的 `schedule_timer`，取消也算，在运行时报同一个错误，整个事务回滚；异步任务留着，挂上引擎之后还能应用。迁移同样要求。
+- 用 `SetupMode::Attach` 打开、只读不写的进程也一样要求：axiom 不知道它以后写不写。给它也挂上 `ScheduledTriggerEngine`，不调 `drain_due_triggers` 就不会执行到期的触发器；或登记一个 `keeps_timers` 返回 `true` 的钩子。
+- 自己在 `on_schedule_timer` 里存计时器的钩子，要实现 `RuntimeHook::keeps_timers` 并返回 `true`。不用计时器、自己定时调 `recompute_time_dependent` 的应用，也登记一个这样回答的钩子，表明到期由自己负责。
 - **同一个计算里同时设几个计时器**：控制器上只有经 `attach` 挂上的引擎时，照常排队。应用自己用 `register_hook` 登记的钩子，它的 `on_schedule_timer` 一旦让出（等待数据库或别的任务；js 上调用 `Promise::from_async` 也算），设计时器的那个计算的上下文就拒绝其它一切操作，读与已在排队的也算，直到钩子结束。改法是一个接一个地做；钩子里用它收到的那个上下文。从不让出的钩子没有影响。同一条语句可能在 PostgreSQL 上让出、在 SQLite 上不让出。
 
 ### 5.5 上下文只在回调期间有效
@@ -530,6 +565,35 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `ctx.table_map()`、`ERStorage.table_map`、`Controller.storage.table_map` | `EntityToTableMap::from_schema(schema)`；计算里 `schema` 是 `ctx.schema()`，钩子里是 `storage.schema`。它要走遍整个 schema，反复用的留着 |
 | `Scheduler.source_map` | `Controller::build_source_map()`，每次调用都新算一份，改它不影响内核 |
 
+### 5.7 该算的都算，算出的数存不下就报错
+
+- **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
+- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。**任务会因此变多**：来源每变一次，就给受影响的每个宿主各排一个任务，宿主越多任务越多；升级前先估一下工人跟不跟得上。写了的照写的：写了较少的是有意收窄；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。
+- `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
+- `use_last_value` 只能用在目标是一个值的计算上：全局值，或一列。目标有两列以上，或是 `Entity`、`Relation` 时，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
+- **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
+  - 按这一列会存成的布尔值判断：不是 0 的数（写成文本也一样）与 `"true"`、`"yes"` 这样的文本都算真。读不成布尔的文本报 `StorageError::InvalidRecord`。各条写入的路、两种库、布尔以外的各种列都相同；迁移的重算也相同，以前重算把读不成布尔的值当成假。
+  - 目标是 `Entity` 或 `Relation` 的计算，建行、更新或按键写入时给自己产出的行写真值，也删那一行。
+  - 行已经删掉之后再写它的列，关系与实体一样，什么也不做；`update_owned_property` 以前对关系报 `RecordNotFound`。
+- **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
+  - 补丁里的 JSON 数按写下的文本判断：`9007199254740993.0` 收，`9007199254740992.5` 报错。用浮点数造的 `Json::number(1.0e18)` 没有文本，绝对值超过 2^53-1 时报错；改用 `@json.parse(text, preserve_number_repr=true)`，或写成字符串 `"1000000000000000000"`。
+  - `Int` 与 `Float` 混算、结果写进 `Int` 列时，不能精确算出就报错。
+  - 计时器与外部过程的补丁把过大的 JSON 数写进文本列、`Json` 列、加进 `Decimal` 列时，留下写的那些数字，以前先舍入；状态机写进 `Json` 列的也一样。
+  - 补丁给 `Float` 列的数超出它能存的范围（`1e400`）时报错，几条路相同。
+- **经过 JSON 的整数不再变成别的数。** 以前超过 2^53 的整数进事件的 `payload_json`、触发器与 outbox 的载荷时，写成浮点数的最短文本，可能是另一个整数：1152921504606846976 写成 1152921504606847000。现在写出每一位数字，`EventPath`、`target_interaction`、`target_event_source` 收到的就是行里的那个数。
+  - 外部的消费者按双精度读 JSON 的，仍会舍入，要按大整数读。
+  - **升级之前已经存下的载荷不会改正。** 以前读的时候再舍入一次，2^60 这样的整数碰巧读得回来；现在按写着的数字读，得到的是 1152921504606847000。载荷里有这么大的整数的，升级之前先把到期的触发器与外部过程处理完，或升级之后、处理触发器之前，把宿主的到期时刻改成另一个值，让载荷重新写一遍。（触发器的两种办法与什么都不做，都在 SQLite 上用旧版本建的库试过；外部过程没有试。）
+  - 触发器的载荷里取自 `Json` 列、`Int64` 与浮点数都不能精确表示的数，`target_interaction` 收到的是 `Decimal`；交互把这一项声明为 `Float` 的，照旧是浮点数。
+- **`canonical_json_stringify` 与 `sha256_canonical_json` 对三类数的结果变了**，其余的数一个字节也不变：
+  - 超过 2^53、最短文本是另一个整数的，写成它本身。用浮点数造的也是：`Json::number(1152921504606846976.0)` 以前写成 `1152921504606847000`。
+  - 带着原文、浮点数不能精确表示的小数，写出原文的值：`9007199254740992.5` 以前写成 `9007199254740992`。
+  - 超出浮点数范围的：`1e400` 以前写成 `"[Infinity]"`，`1e-400` 以前写成 `0`。
+  - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住数的每一位，用 `@json.parse(text, preserve_number_repr=true)` 解析。例外是 2^65 以上由浮点数造的：写成浮点数的最短文本，与带着全部数字的原文不同，如 2^70 写成 `1.1805916207174113e+21`，原文 `1180591620717411303424` 照写。
+  - **幂等键不受影响**：键是调用者给的文本，不经过这个函数；升级前后重放同一个键，结果相同，键是超过 2^53 的整数也一样（在 SQLite 上用旧版本建的库试过，动作没有再执行）。
+  - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
+- **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
+- `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
+
 ## 6. 引擎、钩子与后台进程
 
 - **`AsyncComputationEngine` 一律用 `attach`**，它不再实现 `AsyncTaskLifecycleHook`，不能交给 `register_async_hook`。`attach` 现在 `raise AsyncError`：任务表与 schema 里别的表、记录、视图、字典或框架表同名时拒绝。遇到这种情形，给任务表换名（`task_record_name`）并迁移，以前可能算错的派生值照第 1.6 节处理。
@@ -537,6 +601,18 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；用内置登记处时，登记了处理函数的 `Custom` 以及 `Transform` 等内置计算除外：它们当场算出值。迁移的安装同样核对。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
+- 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
+- **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
+- **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：
+  - `cancel_trigger` 返回 `true`：这次到期此后不再写任何东西；有几个目标时，已提交的留下。返回 `false`：已经执行完，或没有这一条。
+  - PostgreSQL 上，取消一条正在执行的触发器、改它的宿主，要等执行者那个事务结束。**所以目标的处理函数里不要从另一条连接取消自己的触发器或改自己的宿主，会永远等下去**；经动作的写上下文改宿主没有问题，要改期用 `defer_scheduled_trigger`。
+  - 没有写的目标（只读的 `Get`、不落库又没有幂等键的事件源），取消之后仍可能调用处理函数，执行者消失时也可能多调用一次。
+  - 目标提交之后、提交后动作（`post_commit`）之前进程消失，动作不会自动补做，与普通派发相同。用 `Controller::rerun_post_commit` 补，现在也认事件源名。
+  - 前一个目标自己换了宿主的 fence 或删了宿主，后一个目标照常执行；换了 fence 的，`on_due_patches` 也照常做，以前跳过。这只在宿主因此不再到期、或不再符合 `match_exp` 时成立。**宿主仍到期、仍符合的，换 fence 就是重新排上**：后一个目标与补丁这一次都不做，下一次从第一个目标做起；每次都这样换，后面的就一直轮不到。要一次做完，就在同一次写里清掉到期时刻，或让宿主离开 `match_exp`。
+  - 上面这种重新排上的，`drain_due_triggers` 报 `Rescheduled`，`next_due_at_ms` 可以是已经过去的时刻；以前没有任何结果。重新排上又在同一个目标里作废的，报 `StaleFenceSkipped`。
+  - 记下一次失败时又出错（例如连接断开）的，`drain_due_triggers` 报错返回，这一批里还没处理的留在 `leased`，租约到期之后由下一次执行接着做；已经提交的不受影响。
+  - 做了一半的触发器，剩下的步骤在新版本的声明里去掉了的，下一次执行时标 `fired`，不再做别的。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领。其余几点：
   - 已经做成、却没能记下来的，会再做一次：发件箱与外部过程的处理器，以及计时器派发的交互或事件源。这一点与进程中途退出时相同，它们本来就要经得起重复。
@@ -556,6 +632,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 名字以 `__axiom_` 开头的字典。
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
+- **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
@@ -633,9 +710,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
+- `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
@@ -673,7 +751,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
-- 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
@@ -683,7 +760,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - SQLite 上，计时器已经触发并提交，提交之后的通知等满 5 秒被放弃时，这一轮的报告写成 `FailedRetry`；库里已记为触发，错的只是报告（OOS-90）。
-- 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
+- 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

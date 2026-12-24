@@ -4,3 +4,7 @@ import {
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/bigint",
 }
+
+import {
+  "moonbitlang/core/json",
+} for "test"

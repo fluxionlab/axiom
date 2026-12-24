@@ -332,6 +332,7 @@ async test "realtime_broadcast_recompute_scans_due_hosts" {
       registry=reg,
       clock=(clock : &@runtime.Clock),
     )
+    ctrl.register_hook(PolledTimers::{ })
     ctrl.setup()
 
     let _ = ctrl
