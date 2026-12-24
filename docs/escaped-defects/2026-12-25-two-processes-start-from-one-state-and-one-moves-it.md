@@ -1,0 +1,44 @@
+# 两个外部过程从同一个状态开始，一个改了状态，另一个永远办不成
+
+```escaped-defect
+issue: #23
+tier: full
+mechanism: compile-validation
+module: core
+lanes: compile, facade-e2e
+status: closed
+fix-commit: 2a885ddd
+```
+
+登记为 OOS-130。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 7.1 节「同一状态触发的几个外部过程」。
+
+## Escaped defect
+
+- 症状：同一宿主上两个 `ExternalProcessSpec`，`state_property` 与 `trigger_state` 都相同，其中一个的结果改这一列。编译通过，两个都排进发件箱；先办的一改状态，另一个的处理函数一次也不调用，结果写不进来，报告只写 `AlreadySettled`。
+- 证据（在 `9bb8202f` 上的探针，SQLite，native）：第一个 `Applied`，第二个的处理函数没有调用，`AlreadySettled(settled_as="done")`。宿主写成视图或合并实体、实际是同一批行的，一样。
+- 层：core（`Schema::compile`）。
+- 根因：一次尝试算不算数，看宿主行是不是还在它开始时的状态（或它自己 `on_started` 改成的状态）。两个过程共用一列状态，一个推进它，就等于宣布另一个了结。运行时这样判断是对的，它分不出是别的过程推进的，还是动作取消的；错在声明，而编译不看两个过程合起来的意思。
+- 为什么现在才显出来：`2026-12-25-an-external-process-that-is-over-is-run-again.md` 让已经了结的尝试不再调用处理函数。在那之前处理函数还都会调用。
+- 修法：`src/core/processes_over_together.mbt`。同时成立才拒绝，报 `InvalidExternalProcess`，写明是哪两个、哪个结果、改成什么、三条出路：
+  1. 两个从同一条具体记录的同一列、同一个状态开始（状态也可以写在 `trigger_match` 里）；
+  2. 一个的某个结果，从字面上看把这一列改成空，或改成另一个的开始状态与它自己 `on_started` 的状态之外的值，写在 `If` 的分支里的也算；
+  3. 两个的开始条件（`trigger_match` 与视图的条件）能同时成立。`src/core/conditions_apart.mbt` 只在能证明不能同时成立时才说「不能」。
+- 管不到：改成什么由处理函数的回答决定的（`OutcomePath` 等），从声明上看不出，照旧通过，运行时仍会作废另一个；动作自己改这一列的，是应用的意思。`trigger_interaction_names` 不同不算分开，因为进入状态就触发，不看是哪个交互。
+- 最近的现有测试：`src/core/external_process_coownership_and_settle_match_test.mbt`，它查状态列能与哪些声明共用，没有问两个过程从同一个状态开始会怎样。
+- 逃逸证明：没有单独跑。现有的测试、示例与 README 里没有同宿主、同列、同状态的两个过程（逐个查过），所以没有测试会因它失败。
+- 逃逸类别与子类：B1 缺维度。
+- 类别依据：每个过程单独都测过，没有「另一个过程也从这个状态开始」这一维。
+- 要补的覆盖：
+  - `src/core/processes_over_together_test.mbt`，native、js、wasm-gc：该拒绝的，每一种结果、每一种宿主的名字、能同时成立或不知道能不能的条件；该放行的，能证明分得开的条件、都不改状态的、由回答决定的。
+  - `src/two_processes_of_one_state_test.mbt`，两种库：报错里写的三条出路各走一遍，处理函数都会被调用；两个都不改状态、各写一个不同的交互名的，从一个交互进入状态，两个都办了，所以名字分不开它们。
+- 类别普查：几个声明共用一列、一个推进它就使另一个失效的。
+
+  | 声明 | 状态 |
+  |---|---|
+  | 两个外部过程共用 `state_property` 与 `trigger_state` | covered |
+  | 两个外部过程共用 `attempt_fence_property` | 不适用：一列有两个属主，编译已经拒绝（`DuplicateDerivedOwner`） |
+  | 触发器或状态机的围栏由外部过程推进 | 不适用：围栏本来就是要由别的声明推进来作废它 |
+
+- red-first 证明：`bash scripts/escape-proof.sh --target <native|js|wasm-gc> src/core 9bb8202f 'a result that moves the state*'` → 三个目标都是 `ESCAPE-PROOF: red [test-failure]`，1 个测试全部失败；修复后通过
+- 最小 schema 复现（下游报告时必填）：不适用（合入时查出）。
+- 依赖缺陷（仅 C2）：不适用。
