@@ -167,17 +167,38 @@ fn ras_rows(record : String, match_exp? : @core.BoolExp) -> @core.DataDepSpec {
 }
 
 ///|
-/// The event rows of `c`, and more that only other rows tell. Once the compiler refuses a
-/// condition of that kind, the cases with `ras_after_d` assert that instead.
-fn ras_cases() -> Array[RasCase] {
-  let custom = (name, data_deps) => {
-    @core.ComputationSpec::Custom(
-      @core.CustomComputationSpec::new(name~, data_deps~),
-    )
-  }
+fn ras_custom(
+  name : String,
+  data_deps : Array[@core.DataDepSpec],
+) -> @core.ComputationSpec {
+  Custom(@core.CustomComputationSpec::new(name~, data_deps~))
+}
+
+///|
+/// The event rows of `c`, and more that only other rows tell: they do not compile, so there is
+/// nothing to run again.
+fn ras_refused() -> Array[RasCase] {
   let of_c = ras_rows("Ev", match_exp=ras_named("c"))
   let after_d = ras_rows("Item", match_exp=ras_after_d("code"))
   let both = @core.BoolExp::and_(ras_named("c"), ras_after_d("user_id"))
+  let case = (name, of_item, data_deps) => RasCase::{
+    name,
+    of_item,
+    spec: ras_custom(name, data_deps),
+    want: "",
+  }
+  [
+    case("other_row", false, [of_c, after_d]),
+    case("other_row_of_item", true, [of_c, after_d]),
+    case("view", false, [of_c, ras_rows("AfterD")]),
+    case("same_row", false, [ras_rows("Ev", match_exp=both)]),
+  ]
+}
+
+///|
+/// The event rows of `c`, and links.
+fn ras_cases() -> Array[RasCase] {
+  let of_c = ras_rows("Ev", match_exp=ras_named("c"))
   let dictionary = (name, record) => {
     @core.ComputationSpec::RealDictionary(
       @core.DictionaryComputationSpec::new(
@@ -199,20 +220,13 @@ fn ras_cases() -> Array[RasCase] {
     want,
   }
   [
-    case("only_c", custom("only_c", [of_c]), "0 1 1 2"),
-    case("other_row", custom("other_row", [of_c, after_d]), "0 1 3 4"),
+    case("only_c", ras_custom("only_c", [of_c]), "0 1 1 2"),
     {
       name: "of_item",
       of_item: true,
-      spec: custom("of_item", [of_c, after_d]),
-      want: "0,0 1,1 3,3 4,4",
+      spec: ras_custom("of_item", [of_c]),
+      want: "0,0 1,1 1,1 2,2",
     },
-    case("view", custom("view", [of_c, ras_rows("AfterD")]), "0 1 3 4"),
-    case(
-      "same_row",
-      custom("same_row", [ras_rows("Ev", match_exp=both)]),
-      "0 0 1 2",
-    ),
     case("links", count("HostItem", None), "2 2 2 2"),
     case("links_asked", count("HostItem", Some("any")), "2 2 2 2"),
     case("tags", count("ItemTag", None), "1 1 1 1"),
@@ -399,6 +413,30 @@ async test "a computation gives the same whether it is declared to need Serializ
     }
   }
   assert_eq(wrong, [])
+}
+
+///|
+async test "a computation of what only other rows tell does not compile, whether it is declared to need Serializable or not" {
+  let compiled : Array[String] = []
+  for c in ras_refused() {
+    for merged in [false, true] {
+      for serializable in [false, true] {
+        let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        try {
+          let _ = ras_values(db, [c], merged, serializable)
+          compiled.push(
+            "\{c.name} merged=\{merged} serializable=\{serializable}",
+          )
+        } catch {
+          @core.SchemaError::InvalidComputation(detail~, ..) =>
+            assert_true(detail.contains("Exists of 'Ev'"))
+          err => raise err
+        }
+        db.close()
+      }
+    }
+  }
+  assert_eq(compiled, [])
 }
 
 ///|

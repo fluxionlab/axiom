@@ -1,11 +1,9 @@
 // A relation stored as a foreign key has a column in the table of the entity at
 // its end, named after that end. A property of the same name, declared on
-// another record of the table, is the same column. `Schema::compile` accepts the
-// two together only when no declaration owns either.
+// another record of the table, would be the same column, so `Schema::compile`
+// refuses the two together, whatever writes them.
 //
-// The first test compiles a relation and a property on every two records of a
-// table. The second makes the writes: whatever is accepted, a link leaves the
-// property as it was. It runs on SQLite and on PostgreSQL.
+// The test compiles a relation and a property on every two records of a table.
 
 ///|
 /// The records with rows of their own whose rows `record` has. `V` and `W` are
@@ -222,9 +220,9 @@ let fko_groups : Array[Array[String]] = [
 ]
 
 ///|
-test "foreign key column owner: a relation and a property that are one column are refused when a declaration owns either" {
+test "foreign key column owner: a relation and a property that are one column are refused" {
   let wrong : Array[String] = []
-  let counts = Map([("accepted", 0), ("two owners", 0), ("one record", 0)])
+  let counts = Map([("one table", 0), ("one record", 0)])
   for group in fko_groups {
     for relation_on in group {
       for property_on in group {
@@ -234,24 +232,14 @@ test "foreign key column owner: a relation and a property that are one column ar
           ] {
           for computed in [false, true] {
             for at_target in [false, true] {
-              let shared = fko_tables(relation_on).filter(table => {
-                fko_tables(property_on).contains(table)
-              })
-              let owned = match owner {
-                "none" => false
-                "rows" => shared.contains(fko_tables(property_on)[0])
-                _ => true
-              }
               let expected = if (
                   relation_on == property_on ||
                   fko_on_base_of(relation_on, property_on)
                 ) &&
                 !["M", "MM"].contains(relation_on) {
                 "one record"
-              } else if !shared.is_empty() && (computed || owned) {
-                "two owners"
               } else {
-                "accepted"
+                "one table"
               }
               counts[expected] = counts[expected] + 1
               let actual = try {
@@ -266,10 +254,12 @@ test "foreign key column owner: a relation and a property that are one column ar
                 )
                 "accepted"
               } catch {
-                DuplicateDerivedOwner(target~, ..) if target.has_suffix(".p") =>
-                  "two owners"
-                ConflictingDeclaration(kind="Relation", name="Lk", ..) =>
-                  "one record"
+                ConflictingDeclaration(kind="Relation", name="Lk", detail~) =>
+                  if detail.contains("in one table") {
+                    "one table"
+                  } else {
+                    "one record"
+                  }
                 err => @debug.to_string(err)
               }
               if actual != expected {
@@ -284,200 +274,5 @@ test "foreign key column owner: a relation and a property that are one column ar
     }
   }
   assert_eq(wrong, [])
-  assert_eq(
-    counts,
-    Map([("accepted", 274), ("two owners", 566), ("one record", 308)]),
-  )
-}
-
-///|
-/// Creates a row of `value_on` and one of `link_on`, writes the property of the
-/// first and then links the second, each by the declaration that owns it or, if
-/// none does, as an application. Returns the property after each of the two and
-/// what the second row is linked to, or why the declarations are refused.
-async fn fko_run(
-  driver : &@driver.DatabaseDriver,
-  relation_on : String,
-  property_on : String,
-  owner : String,
-  computed : Bool,
-  at_target : Bool,
-  value_on : String,
-  link_on : String,
-) -> String raise Error {
-  let schema = fko_schema(
-    relation_on,
-    property_on,
-    owner,
-    computed~,
-    at_target~,
-  ) catch {
-    DuplicateDerivedOwner(target~, ..) => return "two owners(" + target + ")"
-    err => raise err
-  }
-  let get = fn(event : @storage.RecordMutationEvent, name : String) {
-    event.record
-    .bind(r => r.get(name))
-    .bind(@driver.SqlValue::as_text)
-    .unwrap_or("")
-  }
-  let ends = fn(host : String, peer : String) {
-    if at_target {
-      (peer, host)
-    } else {
-      (host, peer)
-    }
-  }
-  let cbs = @computations.ComputationCallbacks::new()
-  cbs.register_custom_handlers(
-    "links",
-    @computations.CustomComputationHandlers::new(
-      compute_full=Some(fn(_ctx, _hid, _deps) {
-        @runtime.ComputationOutput::Skip
-      }),
-      apply_event=Some(async fn(
-        ctx,
-        event,
-        _hid,
-        _current,
-      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
-        if get(event, "does") == "link" {
-          let (source, target) = ends(get(event, "host"), get(event, "peer"))
-          let _ = ctx.create_owned_relation("Lk", source, target, [])
-        }
-        @runtime.ComputationOutput::Skip
-      }),
-    ),
-  )
-  cbs.register_custom_handlers(
-    "value",
-    @computations.CustomComputationHandlers::new(
-      compute_full=Some(fn(_ctx, _hid, _deps) {
-        @runtime.ComputationOutput::Skip
-      }),
-      resolve_target_ids=Some(fn(_ctx, event) { [get(event, "host")] }),
-      apply_event=Some(fn(_ctx, event, _hid, _current) {
-        if get(event, "does") == "value" {
-          @runtime.ComputationOutput::Value(@driver.SqlValue::Text("set"))
-        } else {
-          @runtime.ComputationOutput::Skip
-        }
-      }),
-    ),
-  )
-  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
-  ctrl.setup()
-  let tw = ctrl.test_writer(@test_support.TestCap::mint())
-  let create = async fn(record : String) raise Error {
-    let fields = if record == "Peer" {
-      Map([])
-    } else {
-      Map([("kind", @driver.SqlValue::Text("a"))])
-    }
-    tw.create_fact(record, fields).id().unwrap_or("")
-  }
-  let peer = create("Peer")
-  let host = create(value_on)
-  let linked = if link_on == value_on { host } else { create(link_on) }
-  let step = async fn(does : String, host : String) raise Error {
-    let _ = tw.create_fact(
-      "Step",
-      Map([
-        ("does", @driver.SqlValue::Text(does)),
-        ("host", @driver.SqlValue::Text(host)),
-        ("peer", @driver.SqlValue::Text(peer)),
-      ]),
-    )
-  }
-  let by_id = fn(id : String) {
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
-  }
-  // The column `p` of a row, of which `record` has it as a property or as the
-  // end of the relation.
-  let column = async fn(record : String, id : String) raise Error {
-    match ctrl.find_records(record, match_exp=by_id(id))[0].get("p") {
-      Some(Text(s)) => if s == peer { "the peer" } else { s }
-      _ => "nothing"
-    }
-  }
-  if owner == "computation" {
-    step("value", host)
-  } else {
-    let _ = tw.update_fact(
-      value_on,
-      by_id(host),
-      Map([("p", @driver.SqlValue::Text("set"))]),
-    )
-  }
-  let before = column(value_on, host)
-  if computed {
-    step("link", linked)
-  } else {
-    let (source, target) = ends(linked, peer)
-    let _ = tw.create_relation("Lk", source, target)
-  }
-  "\{before}; linked \{column(link_on, linked)}: \{column(value_on, host)}"
-}
-
-///|
-async test "foreign key column owner: a link leaves the property of another declaration as it was" {
-  let cases : Array[
-    (String, String, String, String, Bool, String, String, String),
-  ] = [
-    // The declarations are of one column.
-    ("view_facts", "V", "Base", "none", true, "Base", "Base", "Base"),
-    ("view_two", "V", "Base", "computation", true, "Base", "Base", "Base"),
-    ("view_plain", "V", "Base", "computation", false, "Base", "Base", "Base"),
-    ("nested", "VV", "Base", "none", true, "Base", "Base", "Base"),
-    ("merged_facts", "M", "In1", "none", true, "In1", "In1", "In1"),
-    ("merged_two", "M", "In1", "computation", true, "In1", "In1", "In1"),
-    ("merged_plain", "M", "In1", "computation", false, "In1", "In1", "In1"),
-    ("nested_merged", "MM", "In2", "none", true, "In2", "In2", "In2"),
-    ("input", "In1", "M", "none", true, "In1", "In1", "In1"),
-    ("same_merged", "M", "M", "computation", false, "In2", "In2", "M"),
-    // The rows of one are not rows of the other.
-    ("inputs_facts", "In2", "In1", "none", true, "In1", "In2", ""),
-    ("inputs_two", "In2", "In1", "computation", true, "In1", "In2", ""),
-    ("inputs_plain", "In2", "In1", "computation", false, "In1", "In2", ""),
-    ("other_level", "M", "In3", "computation", true, "In3", "In1", ""),
-  ]
-  let actual : Array[String] = []
-  let expected : Array[String] = []
-  for c in cases {
-    let (
-      label,
-      relation_on,
-      property_on,
-      owner,
-      computed,
-      value_on,
-      link_on,
-      column,
-    ) = c
-    for at_target in [false, true] {
-      let run = async fn(driver : &@driver.DatabaseDriver) {
-        fko_run(
-          driver, relation_on, property_on, owner, computed, at_target, value_on,
-          link_on,
-        ) catch {
-          err => "failed: " + @debug.to_string(err)
-        }
-      }
-      let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-      actual.push("\{label} \{at_target} sqlite: " + run(sqlite))
-      sqlite.close()
-      actual.push(
-        "\{label} \{at_target} postgres: " +
-        @driver.with_isolated_pg_db("fko_" + label, async fn(pg) { run(pg) }),
-      )
-      let outcome = if column == "" {
-        "set; linked the peer: set"
-      } else {
-        "two owners(property:\{column}.p)"
-      }
-      expected.push("\{label} \{at_target} sqlite: " + outcome)
-      expected.push("\{label} \{at_target} postgres: " + outcome)
-    }
-  }
-  assert_eq(actual.join("\n"), expected.join("\n"))
+  assert_eq(counts, Map([("one table", 840), ("one record", 308)]))
 }

@@ -1,15 +1,4 @@
 ///|
-fn col_type_for_dialect(
-  col : ColumnMapping,
-  dialect : @driver.Dialect,
-) -> String {
-  match dialect {
-    @driver.Dialect::Sqlite => col.sqlite_type
-    @driver.Dialect::Postgres => col.postgres_type
-  }
-}
-
-///|
 /// Normalizes a `SqlValue` according to the logical column kind so that
 /// SQLite `0`/`1` integers and `Bool` values compare and decode consistently.
 fn normalize_value_for_column(
@@ -306,7 +295,7 @@ fn ERStorage::compile_create_table_sql(
       _ => ()
     }
     let qcol = self.dialect.quote_identifier(col.column_name)
-    let typ = col_type_for_dialect(col, self.dialect)
+    let typ = col.column_type(self.dialect)
     let mut def = qcol + " " + typ
     if col.is_primary_key {
       def = def + " PRIMARY KEY"
@@ -434,7 +423,7 @@ fn ERStorage::compile_join_table_sql(
           _ => ()
         }
         let qcol = self.dialect.quote_identifier(col.column_name)
-        let typ = col_type_for_dialect(col, self.dialect)
+        let typ = col.column_type(self.dialect)
         let mut def = qcol + " " + typ
         if col.is_primary_key {
           def = def + " PRIMARY KEY"

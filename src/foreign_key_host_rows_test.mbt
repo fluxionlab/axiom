@@ -1,12 +1,13 @@
-// The inputs of a merged entity share a table, so a property or a relation end
-// `p` of one input and the foreign key `p` of a relation on another are one
-// column of the table, each in rows of its own. Removing links of the relation,
-// or the records at their other end, changes the rows of its own input only.
+// The inputs of a merged entity share a table, and a relation of the merged
+// entity has one foreign key for the rows of all of them. Removing a link, or
+// the record at its other end, changes the row that is linked to it only. What
+// another row has in a column of its own stays too, also if it is the id of the
+// same record.
 //
 // Every case runs on SQLite and on PostgreSQL.
 
 ///|
-/// What has the column `p` in the rows of `In1`.
+/// What the other row has: a column `q` of its own, or the same foreign key.
 priv enum FkhOther {
   /// A property that applications write.
   Fact
@@ -14,6 +15,8 @@ priv enum FkhOther {
   Computed
   /// The relation `Rk` with `Peer`.
   Related
+  /// A link of the same `Lk`, to a peer of its own.
+  Shared
 }
 
 ///|
@@ -41,8 +44,8 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
   let input = fn(name : String) {
     @core.Entity::new(
       name,
-      properties=if name == c.other && !(c.holds is Related) {
-        [kind(), @core.Property::string("p", nullable=true)]
+      properties=if name == c.other && c.holds is (Fact | Computed) {
+        [kind(), @core.Property::string("q", nullable=true)]
       } else {
         [kind()]
       },
@@ -101,12 +104,12 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
     bindings.push(custom("links", @core.BindingTarget::Relation("Lk")))
   }
   match c.holds {
-    Fact => ()
+    Fact | Shared => ()
     Computed =>
       bindings.push(
         custom(
           "value",
-          @core.BindingTarget::Property(record=c.other, property="p"),
+          @core.BindingTarget::Property(record=c.other, property="q"),
         ),
       )
     Related =>
@@ -114,7 +117,7 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
         @core.Relation::new(
           name=Some("Rk"),
           source=c.other,
-          source_property="p",
+          source_property="q",
           target="Peer",
           target_property="others",
           cardinality=@core.Cardinality::ManyToOne,
@@ -153,9 +156,9 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
 
 ///|
 /// Links the row `own` by `Lk` to a peer, gives the row `other` the same value
-/// in its column `p`, does `act`, and returns what is left of the two rows and
-/// of the peers. Two relations of which one is 1:1 cannot have links to one
-/// peer: there `other` has a peer of its own.
+/// in its column `q`, does `act`, and returns what is left of the two rows and
+/// of the peers. If `Lk` is what the other row has, or one of two relations is
+/// 1:1, `other` has a peer of its own.
 async fn fkh_run(
   driver : &@driver.DatabaseDriver,
   c : FkhCase,
@@ -265,7 +268,7 @@ async fn fkh_run(
   } else {
     let _ = tw.create_relation("Lk", source, target)
   }
-  let related = if c.holds is Related && !c.one_to_many {
+  let related = if c.holds is Shared || (c.holds is Related && !c.one_to_many) {
     create("Peer")
   } else {
     peer
@@ -275,13 +278,20 @@ async fn fkh_run(
       let _ = tw.update_fact(
         c.other,
         by_id(other),
-        Map([("p", @driver.SqlValue::Text(peer))]),
+        Map([("q", @driver.SqlValue::Text(peer))]),
       )
     }
     Computed => step("value", other, peer)
     Related => {
       let _ = tw.create_relation("Rk", other, related)
     }
+    Shared =>
+      if c.computed {
+        step("link", other, related)
+      } else {
+        let (source, target) = ends(other, related)
+        let _ = tw.create_relation("Lk", source, target)
+      }
   }
   if act.has_prefix("leave the view") {
     let _ = tw.update_fact(
@@ -300,13 +310,15 @@ async fn fkh_run(
     "delete the own row" => {
       let _ = tw.delete_fact(c.own, by_id(own))
     }
-    "unlink the other row" =>
+    "unlink the own row" | "unlink the other row" => {
+      let row = if act == "unlink the own row" { own } else { other }
       if c.computed {
-        step("unlink", other, peer)
+        step("unlink", row, peer)
       } else {
-        let (source, target) = ends(other, peer)
+        let (source, target) = ends(row, peer)
         let _ = tw.delete_relation("Lk", source, target)
       }
+    }
     _ =>
       if c.computed {
         step("unlink all", "", "")
@@ -320,12 +332,16 @@ async fn fkh_run(
         }
       }
   }
-  let row = async fn(record : String, id : String) raise Error {
+  let row = async fn(
+    record : String,
+    id : String,
+    column : String,
+  ) raise Error {
     let rows = ctrl.find_records(record, match_exp=by_id(id))
     if rows.is_empty() {
       "gone"
     } else {
-      match rows[0].get("p") {
+      match rows[0].get(column) {
         Some(Text(s)) =>
           if s == peer {
             "the peer"
@@ -339,7 +355,8 @@ async fn fkh_run(
     }
   }
   let peers = ctrl.find_records("Peer").length()
-  "own \{row(c.own, own)}, other \{row(c.other, other)}, \{peers} peer"
+  let of_other = if c.holds is Shared { "p" } else { "q" }
+  "own \{row(c.own, own, "p")}, other \{row(c.other, other, of_other)}, \{peers} peer"
 }
 
 ///|
@@ -538,7 +555,7 @@ async test "foreign key host rows: replacing the links of a record leaves the ro
       }
       let peer = create("Peer", Map([]))
       let own = create("In2", Map([]))
-      let other = create("In1", Map([("p", @driver.SqlValue::Text(peer))]))
+      let other = create("In1", Map([("q", @driver.SqlValue::Text(peer))]))
       let ops = if one_to_many {
         [("hosts", @storage.RelationWriteOp::Unlink)]
       } else {
@@ -557,11 +574,54 @@ async test "foreign key host rows: replacing the links of a record leaves the ro
         "In1",
         match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text(other)),
       )
-      rows[0].get("p") == Some(@driver.SqlValue::Text(peer))
+      rows[0].get("q") == Some(@driver.SqlValue::Text(peer))
     }
     let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     assert_true(run(sqlite))
     sqlite.close()
     assert_true(@driver.with_isolated_pg_db("fkh", async fn(pg) { run(pg) }))
   }
+}
+
+///|
+/// The two rows are of two inputs and have one foreign key: a relation of what
+/// both are merged into.
+async test "foreign key host rows: a link of one input leaves the links of the others" {
+  let cases = []
+  for on in [("M", "In1"), ("MM", "In3")] {
+    for one_to_many in [true, false] {
+      for computed in [false, true] {
+        for reliance in [false, true] {
+          let peer_gone = if reliance && one_to_many {
+            "gone"
+          } else {
+            "nothing"
+          }
+          let peers = if reliance && !one_to_many { 1 } else { 2 }
+          let acts = [
+            // It is linked to another peer
+            ("unlink the other row", "own the peer, other its peer, 2 peer"),
+            ("unlink the own row", "own nothing, other its peer, 2 peer"),
+            ("delete the peer", "own \{peer_gone}, other its peer, 1 peer"),
+            ("delete the own row", "own gone, other its peer, \{peers} peer"),
+          ]
+          cases.push(
+            (
+              fkh_case(
+                "on \{on.0}, 1:n \{one_to_many}, computed \{computed}, reliance \{reliance}",
+                Shared,
+                relation_on=on.0,
+                other=on.1,
+                one_to_many~,
+                computed~,
+                reliance~,
+              ),
+              acts,
+            ),
+          )
+        }
+      }
+    }
+  }
+  fkh_check(cases)
 }

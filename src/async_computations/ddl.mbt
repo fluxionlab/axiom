@@ -258,13 +258,14 @@ fn scope_context_column_ddl(
   d : @driver.Dialect,
   target : @runtime.ComputationTarget,
 ) -> String {
+  let text = @storage.text_column_type(d)
   let col = d.quote_identifier(scope_context_column_name(target))
   match target {
     @runtime.ComputationTarget::Property(..)
-    | @runtime.ComputationTarget::Properties(..) => col + " TEXT"
+    | @runtime.ComputationTarget::Properties(..) => col + " \{text}"
     @runtime.ComputationTarget::Global(_)
     | @runtime.ComputationTarget::Entity(_)
-    | @runtime.ComputationTarget::Relation(_) => col + " TEXT NOT NULL"
+    | @runtime.ComputationTarget::Relation(_) => col + " \{text} NOT NULL"
   }
 }
 
@@ -289,19 +290,20 @@ async fn setup_async_task_table(
     @driver.Dialect::Postgres =>
       d.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
   }
+  let text = @storage.text_column_type(d)
   let create_sql = "CREATE TABLE IF NOT EXISTS " +
     qtable +
     " (" +
     id_col_ddl +
     ", " +
     d.quote_identifier("status") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("args") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("result") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("freshness_key") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     scope_context_column_ddl(d, target) +
     ")"
   let _ = driver.execute(create_sql, []) catch {

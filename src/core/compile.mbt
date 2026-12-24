@@ -2824,12 +2824,7 @@ fn add_dotted_field_deps(
         match idx.relation_map.get(rel_name) {
           None => break
           Some(rel) => {
-            let next_rec = if rel.source == cur_rec &&
-              rel.source_property == seg {
-              rel.target
-            } else if rel.target == cur_rec && rel.target_property == seg {
-              rel.source
-            } else {
+            guard idx.other_end(rel, cur_rec, seg) is Some(next_rec) else {
               break
             }
             deps.push(DepRef::RecordField(next_rec, next_seg))
@@ -3653,12 +3648,92 @@ fn enforce_theorem_3_fail_closed_policies(
 }
 
 ///|
+/// What the check of the marks of a view asks of a record: what it is a view of,
+/// its properties, and what it merges.
+priv struct MarkedRecord {
+  base : String?
+  properties : Array[Property]
+  inputs : ReadOnlyArray[String]
+}
+
+///|
+/// The record that `name` is a view of, through any views in between.
+fn what_view_is_of(name : String, look : (String) -> MarkedRecord?) -> String {
+  let seen : Map[String, Bool] = Map([])
+  let mut at = name
+  while look(at) is Some({ base: Some(base), .. }) && !seen.contains(at) {
+    seen[at] = true
+    at = base
+  }
+  at
+}
+
+///|
+/// How the property `name` of `record` is marked, for a message.
+fn told_mark(record : MarkedRecord?, name : String) -> String {
+  let own = record.bind(record => {
+    record.properties.iter().find_first(own => own.name == name)
+  })
+  match own {
+    None | Some({ sensitivity: Public, .. }) => "not marked"
+    Some({ sensitivity: Secret, .. }) => "marked Secret"
+    Some({ sensitivity: Pii(subject_kind~, subject_key_path~), .. }) =>
+      "marked Pii of '\{subject_kind}' by '\{subject_key_path}'"
+    Some({ sensitivity: SecretPii(subject_kind~, subject_key_path~), .. }) =>
+      "marked SecretPii of '\{subject_kind}' by '\{subject_key_path}'"
+  }
+}
+
+///|
+/// Refuses a mark of whose a column is on the view `view`, unless what it is a
+/// view of has the same one: the rows are erased as those of the latter.
+fn validate_pii_of_view(
+  view : String,
+  look : (String) -> MarkedRecord?,
+  idx : SchemaIndex,
+) -> Unit raise SchemaError {
+  guard look(view) is Some({ base: Some(_), properties, .. } as marked) else {
+    return
+  }
+  let base = what_view_is_of(view, look)
+  let record = look(base)
+  for p in properties {
+    if !p.sensitivity.is_pii() ||
+      (
+        record is Some({ properties, .. }) &&
+        properties
+        .iter()
+        .any(own => own.name == p.name && own.sensitivity == p.sensitivity)
+      ) ||
+      // Not a column at all, which `validate_view_columns` tells
+      column_declarations(base, p.name, idx).is_empty() {
+      continue
+    }
+    let there = ["'\{base}' it is \{told_mark(record, p.name)}"]
+    if record is Some({ inputs, .. }) {
+      for input in inputs {
+        there.push(
+          "its input '\{input}' it is \{told_mark(look(input), p.name)}",
+        )
+      }
+    }
+    raise ConflictingDeclaration(
+      kind="FieldSensitivity",
+      name="\{view}.\{p.name}",
+      detail="'\{p.name}' is \{told_mark(Some(marked), p.name)} on the view '\{view}', while on \{there.join(", on ")}. The rows of a view are erased as those of what it is a view of, by the marks there, so the two have to be the same: mark '\{p.name}' of '\{base}' as it is to be erased, and have '\{view}' declare it the same or not at all",
+    )
+  }
+}
+
+///|
 /// Validates compile-time PII & compliance invariants:
 /// 1. Unconditionally rejects `FieldSensitivity::Pii` / `FieldSensitivity::SecretPii`
 ///    on pure `DataBased` derived property columns (while allowing fact columns and
 ///    event-folded / `RecordStateMachine` / `StateMachine` / `ExternalProcess` governed columns);
 /// 2. When `options.enforce_pii_subject_entities` is true, verifies that every declared
-///    `subject_kind` resolves to a declared `Entity` in the schema.
+///    `subject_kind` resolves to a declared `Entity` in the schema;
+/// 3. Rejects the mark on a property of a view, unless what it is a view of has the same: the
+///    rows are erased as those of the latter.
 fn validate_pii_annotations(
   schema : Schema,
   idx : SchemaIndex,
@@ -3700,11 +3775,37 @@ fn validate_pii_annotations(
     for p in e.declared_properties() {
       check_record_prop(e.name, p)
     }
+    validate_pii_of_view(
+      e.name,
+      name => {
+        idx.entity_map
+        .get(name)
+        .map(of => {
+          base: of.filtered.map(view => view.base_entity),
+          properties: of.declared_properties(),
+          inputs: of.merged.map_or([], merged => merged.input_entities),
+        })
+      },
+      idx,
+    )
   }
   for r in schema.relations {
     for p in r.declared_properties() {
       check_record_prop(r.name, p)
     }
+    validate_pii_of_view(
+      r.name,
+      name => {
+        idx.relation_map
+        .get(name)
+        .map(of => {
+          base: of.filtered.map(view => view.base_relation),
+          properties: of.declared_properties(),
+          inputs: of.merged.map_or([], merged => merged.input_relations),
+        })
+      },
+      idx,
+    )
   }
   for it in schema.interactions {
     match it.auto_erase_subject {
@@ -4014,6 +4115,7 @@ pub fn Schema::compile(
   validate_outboxes(draft, idx)
   validate_scheduled_triggers(draft, idx)
   validate_external_processes(draft, idx)
+  validate_condition_places(draft, idx)
 
   // 5. Theorem 1: Global unique derived owner (+ ExternalProcess/RecordStateMachine co-ownership exception)
   enforce_theorem_1_unique_owners(draft)
@@ -4062,17 +4164,18 @@ pub fn Schema::compile(
   // The columns a computation names to be written are ones it can write
   validate_named_write_columns(cached_draft, idx)
 
+  // 7. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
+  //    and optionally enforce declared subject_kind entities. Before the columns of a view are
+  //    compared with those of its base, which would not say how to have the rows erased.
+  validate_pii_annotations(cached_draft, idx, options)
+
   // What is declared can be carried out, and something goes by it
   refuse_declarations_without_effect(cached_draft, idx)
 
   // 7a. Retention is only honoured on fact and event-folded entities
   validate_state_derived_view_retention(cached_draft)
 
-  // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
-  //     and optionally enforce declared subject_kind entities
-  validate_pii_annotations(cached_draft, idx, options)
-
-  // 7c. Nothing that is stored or sent as it is names a secret
+  // 7b. Nothing that is stored or sent as it is names a secret
   let secrets = SchemaSecrets::of(cached_draft, idx)
   validate_secrets_not_named(cached_draft, idx, secrets)
 

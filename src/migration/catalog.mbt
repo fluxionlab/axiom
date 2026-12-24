@@ -6,6 +6,8 @@ pub(all) struct CatalogColumn {
   raw_type : String
   normalized_type : String
   not_null : Bool
+  /// Of a column for text of PostgreSQL that has another than the database.
+  collation : String?
 }
 
 ///|
@@ -378,6 +380,7 @@ async fn introspect_catalog_with_query(
             name: column,
             raw_type,
             normalized_type: canonical_sqlite_column_type(raw_type),
+            collation: None,
             not_null: match row.get("not_null") {
               Some(@driver.SqlValue::Int(n)) => n != 0L
               Some(@driver.SqlValue::Bool(b)) => b
@@ -410,7 +413,7 @@ async fn introspect_catalog_with_query(
         })
       }
       let col_rows = run_query(
-        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -457,6 +460,9 @@ async fn introspect_catalog_with_query(
               raw_type: raw_dt,
               normalized_type,
               not_null,
+              collation: crow
+              .get("collation_name")
+              .bind(@driver.SqlValue::as_text),
             })
           }
           None => ()

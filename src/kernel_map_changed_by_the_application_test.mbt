@@ -396,7 +396,7 @@ fn kmc_joins_of(
 }
 
 ///|
-/// `Granted` are the users whose `code` a grant names; `seen` copies them. No age and no level is
+/// `Granted` are the users whose `code` a grant names. No age and no level is
 /// below 0, no two users have the name `x`, or the city `y`, and no two of `Keeps` have the level 7.
 fn kmc_conditions_schema() -> @core.Schema raise {
   let not_negative = (column : String) => {
@@ -415,7 +415,6 @@ fn kmc_conditions_schema() -> @core.Schema raise {
       entities=[
         @core.Entity::new("Src", properties=[@core.Property::string("text")]),
         @core.Entity::new("Made", properties=[@core.Property::string("text")]),
-        @core.Entity::new("Seen", properties=[@core.Property::string("text")]),
         @core.Entity::new("Grant", properties=[@core.Property::string("who")]),
         @core.Entity::new("Pet", properties=[@core.Property::string("text")]),
         @core.Entity::new(
@@ -501,16 +500,6 @@ fn kmc_conditions_schema() -> @core.Schema raise {
             ]),
           ),
         ),
-        @core.ComputationBinding::new(
-          id=Some("seen"),
-          target=@core.BindingTarget::Entity("Seen"),
-          spec=@core.ComputationSpec::Transform(
-            @core.TransformSpec::new(
-              track=DataTrack(record_name="Granted", attribute_query=["code"]),
-              callback_name="copy",
-            ),
-          ),
-        ),
       ],
     ),
   ])
@@ -540,13 +529,6 @@ async fn kmc_conditions_kept(
       }),
     ),
   )
-  callbacks.register_transform_data("copy", (_ctx, row) => {
-    [
-      @computations.TransformRowOutput::entity(
-        Map([("text", row.get("code").unwrap_or(kmc_text("none")))]),
-      ),
-    ]
-  })
   let ctrl = @computations.new_controller(
     schema,
     driver,
@@ -562,6 +544,14 @@ async fn kmc_conditions_kept(
     turn.val = ctx => change(ctx.schema())
   }
   let told : Array[String] = []
+  let code_of = (row : @storage.Record?) => {
+    match row.bind(row => row.get("code")) {
+      Some(Text(code)) => code
+      _ => "none"
+    }
+  }
+  // Nothing can depend on `Granted`, but its events tell which rows a write lets in
+  let let_in : Array[String] = []
   let go = async fn(
     what : String,
     code : async (@runtime.ActionWriteContext) -> Unit,
@@ -569,7 +559,12 @@ async fn kmc_conditions_kept(
     act.val = code
     told.push(
       try {
-        ignore(ctrl.dispatch("act", @runtime.InteractionContext::new()))
+        let done = ctrl.dispatch("act", @runtime.InteractionContext::new())
+        for event in done.mutations {
+          if event.record_name == "Granted" {
+            let_in.push(code_of(event.record))
+          }
+        }
         "\{what}: made"
       } catch {
         _ => "\{what}: refused"
@@ -616,7 +611,8 @@ async fn kmc_conditions_kept(
       )
     })
   }
-  "\{told.join(", ")}\n\{kmc_rows(driver, ["Seen"])}"
+  let read = ctrl.find_records("Granted").map(row => code_of(Some(row)))
+  "\{told.join(", ")}\nlet in: \{let_in.join(" ")}, read: \{read.join(" ")}"
 }
 
 ///|
@@ -656,7 +652,7 @@ async fn kmc_conditions_on_both(
         })
         seen.push("\{what}\n\{kept}")
         declared.push(
-          "\{what}\nturn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused\nSeen: text=c1",
+          "\{what}\nturn: made, grant: made, c1: made, c2: made, age below 0: refused, an x: made, another x: refused, a y: made, another y: refused, level 7: made, level 7: refused, level 1: made, level 1: made, level -1: refused\nlet in: c1, read: c1",
         )
       })
     }
