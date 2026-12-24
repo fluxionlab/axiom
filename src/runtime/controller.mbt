@@ -796,17 +796,9 @@ pub async fn ActionWriteContext::aggregate(
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
   let request = request.detached()
   self.read(async fn(tx) raise RuntimeError {
-    let rows = self.storage.aggregate_in_tx(tx, entity_name, request) catch {
+    self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
     }
-    note_groups_read(
-      self.storage,
-      entity_name,
-      request,
-      rows,
-      self.touched_secret_values,
-    )
-    rows
   })
 }
 
@@ -839,11 +831,10 @@ pub async fn ActionWriteContext::find_page(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    note_page_read(
+    note_rows_read(
       self.storage,
       entity_name,
-      order_by,
-      page_res,
+      page_res.items,
       self.touched_secret_values,
     )
     page_res

@@ -1050,23 +1050,10 @@ pub async fn BusinessTransactionScope::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  let request = request.detached()
   self.read(async fn() raise RuntimeError {
-    let rows = self.controller.storage.aggregate_in_tx(
-      self.tx,
-      entity_name,
-      request,
-    ) catch {
+    self.controller.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
     }
-    note_groups_read(
-      self.controller.storage,
-      entity_name,
-      request,
-      rows,
-      self.known_secret_values,
-    )
-    rows
   })
 }
 
@@ -1082,7 +1069,6 @@ pub async fn BusinessTransactionScope::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  let order_by = order_by.map(@storage.OrderBy::detached)
   self.read(async fn() raise RuntimeError {
     let page_res = self.controller.storage.find_page_in_tx(
       self.tx,
@@ -1097,11 +1083,10 @@ pub async fn BusinessTransactionScope::find_page(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    note_page_read(
+    note_rows_read(
       self.controller.storage,
       entity_name,
-      order_by,
-      page_res,
+      page_res.items,
       self.known_secret_values,
     )
     page_res

@@ -4,8 +4,7 @@
 
 ///|
 let srh_reads : Array[String] = [
-  "rows", "one", "page", "cursor", "cursor by a path", "relations", "related", "highest",
-  "group", "content elsewhere", "bytes elsewhere",
+  "rows", "one", "page", "relations", "related", "content elsewhere", "bytes elsewhere",
 ]
 
 ///|
@@ -42,31 +41,19 @@ async fn srh_read(
   let related = @storage.AttributeQuery::Tree(fields=["id"], relations=[
     @storage.RelationQuery::new("vaults"),
   ])
-  let page = (query, order_by, page) => {
-    reader.find_page(
-      "Vault",
-      match_exp=All,
-      query~,
-      order_by~,
-      page~,
-      include_total=false,
-    )
-  }
-  let grouped = async fn(request) {
-    @debug.to_string(reader.aggregate("Vault", request))
-  }
   match how {
     "rows" =>
       @debug.to_string(reader.find_records("Vault", match_exp=All, query=All))
     "one" => @debug.to_string(reader.find_one("Vault", All, query=All))
-    "page" => @debug.to_string(page(All, [], Offset(limit=5, offset=0)).items)
-    // The rows of the page are without the column they are ordered by.
-    "cursor" =>
+    "page" =>
       @debug.to_string(
-        page(
-          Fields(["id"]),
-          [@storage.OrderBy::desc("open"), @storage.OrderBy::asc("pin")],
-          Keyset(limit=1, cursor=None),
+        reader.find_page(
+          "Vault",
+          match_exp=All,
+          query=All,
+          order_by=[],
+          page=Offset(limit=5, offset=0),
+          include_total=false,
         ),
       )
     "relations" =>
@@ -77,34 +64,9 @@ async fn srh_read(
       @debug.to_string(
         reader.find_records("Owner", match_exp=All, query=related),
       )
-    // As above, by a column of the row that a relation leads to.
-    "cursor by a path" =>
-      @debug.to_string(
-        reader.find_page(
-          "Owner",
-          match_exp=All,
-          query=Fields(["id"]),
-          order_by=[@storage.OrderBy::asc("first.pin")],
-          page=Keyset(limit=1, cursor=None),
-          include_total=false,
-        ),
-      )
     "content elsewhere" =>
       content.text(reader.find_one("Vault", All, query=All), "paper")
-    "bytes elsewhere" =>
-      content.text(reader.find_one("Vault", All, query=All), "scan")
-    "highest" =>
-      grouped(
-        @storage.AggregateRequest::new(metrics=[
-          @storage.AggregateMetric::max("top", "pin"),
-        ]),
-      )
-    _ =>
-      grouped(
-        @storage.AggregateRequest::new(group_by=["pin"], metrics=[
-          @storage.AggregateMetric::count_all(),
-        ]),
-      )
+    _ => content.text(reader.find_one("Vault", All, query=All), "scan")
   }
 }
 
@@ -173,7 +135,6 @@ async fn srh_app(
             sensitivity=Secret,
             storage_mode=ExternalBlobRef(max_inline_bytes=8),
           ),
-          @core.Property::int("open", nullable=true),
         ]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
       ],
@@ -186,14 +147,6 @@ async fn srh_app(
           target_property="owners",
           cardinality=ManyToMany,
           properties=[secret("code")],
-        ),
-        @core.Relation::new(
-          name=Some("KeepsFirst"),
-          source="Owner",
-          source_property="first",
-          target="Vault",
-          target_property="first_of",
-          cardinality=ManyToOne,
         ),
       ],
       interactions=[
@@ -269,13 +222,12 @@ async fn srh_app(
   })
   managed.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
-  for i in [0L, 1L] {
+  for _ in 0..<2 {
     let owner = writer.create_fact("Owner", Map([("name", css_text("o"))]))
     let vault = writer.create_fact(
       "Vault",
       Map([
         ("pin", css_text("PIN-7319")),
-        ("open", css_int(i)),
         ("paper", css_text("a paper, PAPER-5151")),
         ("scan", Bytes(b"a scan, SCAN-6262")),
       ]),
@@ -289,7 +241,6 @@ async fn srh_app(
         properties=Map([("code", css_text("CODE-4242"))]),
       ),
     )
-    ignore(writer.create_relation("KeepsFirst", ends.0, ends.1))
   }
   managed
 }

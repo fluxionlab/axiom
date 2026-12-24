@@ -5,16 +5,16 @@
 
 ///|
 /// Where a relation of a record, or an end of a link, leads.
-fn record_behind(
-  storage : @storage.ERStorage,
+fn Controller::record_behind(
+  self : Controller,
   record_name : String,
   segment : String,
 ) -> @storage.RelationEndpoint? {
-  let table_map = storage.table_map(@kernel.Cap::mint())
+  let table_map = self.storage.table_map(@kernel.Cap::mint())
   if !table_map.is_relation_or_relation_view(record_name) {
     return table_map.get_relation_endpoint(record_name, segment)
   }
-  guard storage.schema.find_relation(record_name) is Some(relation) else {
+  guard self.schema.find_relation(record_name) is Some(relation) else {
     return None
   }
   let (direction, target_entity) : (@storage.RelationDirection, String) = match
@@ -33,28 +33,6 @@ fn record_behind(
 }
 
 ///|
-/// Whether `path` from `record_name` leads to a secret column.
-fn names_secret(
-  storage : @storage.ERStorage,
-  record_name : String,
-  path : String,
-) -> Bool {
-  let segments = path.split(".").map(segment => segment.to_owned()).to_array()
-  let mut record = record_name
-  for segment in segments[:segments.length() - 1] {
-    guard record_behind(storage, record, segment) is Some(next) else {
-      return false
-    }
-    record = next.target_entity
-  }
-  collect_secret_columns(
-    storage.schema.plan(),
-    storage.table_map(@kernel.Cap::mint()),
-    record,
-  ).contains(segments[segments.length() - 1])
-}
-
-///|
 priv struct SecretCheck {
   controller : Controller
   interaction : String
@@ -67,13 +45,7 @@ fn SecretCheck::path(
   record_name : String,
   path : String,
 ) -> Unit raise RuntimeError {
-  if names_secret(self.controller.storage, record_name, path) {
-    raise RuntimeError::admission_denied(
-      interaction=self.interaction,
-      condition="FieldSensitivity::Secret",
-      reason="a query cannot filter or order by the secret property '\{path}'",
-    )
-  }
+  let _ = self.walk(record_name, path, true)
 }
 
 ///|
@@ -83,15 +55,28 @@ fn SecretCheck::walk(
   self : SecretCheck,
   record_name : String,
   path : String,
-) -> @storage.RelationEndpoint? {
+  ends_in_column : Bool,
+) -> @storage.RelationEndpoint? raise RuntimeError {
+  let segments = path.split(".").map(segment => segment.to_owned()).to_array()
   let mut record = record_name
   let mut endpoint : @storage.RelationEndpoint? = None
-  for segment in path.split(".") {
-    endpoint = record_behind(
-      self.controller.storage,
-      record,
-      segment.to_owned(),
-    )
+  for i, segment in segments {
+    if ends_in_column && i == segments.length() - 1 {
+      let secrets = collect_secret_columns(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map(@kernel.Cap::mint()),
+        record,
+      )
+      if secrets.contains(segment) {
+        raise RuntimeError::admission_denied(
+          interaction=self.interaction,
+          condition="FieldSensitivity::Secret",
+          reason="a query cannot filter or order by the secret property '\{path}'",
+        )
+      }
+      return None
+    }
+    endpoint = self.controller.record_behind(record, segment)
     guard endpoint is Some(next) else { return None }
     record = next.target_entity
   }
@@ -146,11 +131,11 @@ fn SecretCheck::match_exp(
       self.path(record_name, right)
     }
     RelationMatch(path, of_target) =>
-      if self.walk(record_name, path) is Some(endpoint) {
+      if self.walk(record_name, path, false) is Some(endpoint) {
         self.match_exp(endpoint.target_entity, of_target)
       }
     RelationLinkMatch(path, of_link, of_target) =>
-      if self.walk(record_name, path) is Some(endpoint) {
+      if self.walk(record_name, path, false) is Some(endpoint) {
         self.match_exp(endpoint.relation_name, of_link)
         self.match_exp(endpoint.target_entity, of_target)
       }
@@ -193,7 +178,7 @@ fn SecretCheck::attribute_query(
 ) -> Unit raise RuntimeError {
   guard query is Tree(relations~, ..) else { return }
   for relation in relations {
-    guard record_behind(self.controller.storage, record_name, relation.property)
+    guard self.controller.record_behind(record_name, relation.property)
       is Some(endpoint) else {
       continue
     }
@@ -207,8 +192,7 @@ fn SecretCheck::attribute_query(
     while pending.pop() is Some((index, owner)) {
       guard !seen.contains((index, owner)) &&
         relation.sub_nodes.get(index) is Some(node) &&
-        record_behind(self.controller.storage, owner, node.property)
-        is Some(endpoint) else {
+        self.controller.record_behind(owner, node.property) is Some(endpoint) else {
         continue
       }
       seen[(index, owner)] = true

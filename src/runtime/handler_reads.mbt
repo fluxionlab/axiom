@@ -1,5 +1,5 @@
 // What a function of the application may read through the context it is given. The secret values in
-// what it has read are noted, so that they are taken out of an error it raises. The contexts that
+// the rows it has read are noted, so that they are taken out of an error it raises. The contexts that
 // only read hold a `HandlerReads` and nothing else to read by; an action, a business transaction and
 // a computation, which read between their own writes, note by the same functions.
 
@@ -85,6 +85,7 @@ pub async fn HandlerReads::find_relations(
 }
 
 ///|
+/// Of the page its rows are noted, and not its cursor.
 async fn HandlerReads::find_page(
   self : HandlerReads,
   entity_name : String,
@@ -96,7 +97,6 @@ async fn HandlerReads::find_page(
   include_distance_as~ : String?,
   iterative_scan~ : @storage.HnswIterativeScan?,
 ) -> @storage.PageResult raise RuntimeError {
-  let order_by = order_by.map(@storage.OrderBy::detached)
   let read = self.reader.find_page(
     self.storage,
     entity_name,
@@ -108,20 +108,18 @@ async fn HandlerReads::find_page(
     include_distance_as~,
     iterative_scan~,
   )
-  note_page_read(self.storage, entity_name, order_by, read, self.secret_values)
+  note_rows_read(self.storage, entity_name, read.items, self.secret_values)
   read
 }
 
 ///|
+/// What it gives is not noted.
 async fn HandlerReads::aggregate(
   self : HandlerReads,
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  let request = request.detached()
-  let rows = self.reader.aggregate(self.storage, entity_name, request)
-  note_groups_read(self.storage, entity_name, request, rows, self.secret_values)
-  rows
+  self.reader.aggregate(self.storage, entity_name, request)
 }
 
 ///|
@@ -184,61 +182,5 @@ fn note_rows_read(
   let table_map = storage.table_map(@kernel.Cap::mint())
   for row in rows {
     append_record_secret_values(plan, table_map, record_name, row, out)
-  }
-}
-
-///|
-/// The highest, the lowest, the sum and the average of a secret column tell a value of it where they
-/// are of few rows.
-fn note_groups_read(
-  storage : @storage.ERStorage,
-  record_name : String,
-  request : @storage.AggregateRequest,
-  rows : Array[@storage.AggregateRow],
-  out : @secret_values.SecretValues,
-) -> Unit {
-  let secret = collect_secret_columns(
-    storage.schema.plan(),
-    storage.table_map(@kernel.Cap::mint()),
-    record_name,
-  )
-  for row in rows {
-    for column in request.group_by {
-      if secret.contains(column) && row.group_keys.get(column) is Some(value) {
-        out.add(value)
-      }
-    }
-    for metric in request.metrics {
-      match metric.op {
-        Min(column) | Max(column) | Sum(column) | Avg(column) =>
-          if secret.contains(column) &&
-            row.metrics.get(metric.alias_name) is Some(value) {
-            out.add(value)
-          }
-        CountAll | Count(_) | CountDistinct(_) => ()
-      }
-    }
-  }
-}
-
-///|
-/// The cursor has the values of the last row that the page is ordered by, also where the rows of the
-/// page are without them.
-fn note_page_read(
-  storage : @storage.ERStorage,
-  record_name : String,
-  order_by : Array[@storage.OrderBy],
-  page : @storage.PageResult,
-  out : @secret_values.SecretValues,
-) -> Unit {
-  note_rows_read(storage, record_name, page.items, out)
-  guard page.next_cursor is Some(cursor) else { return }
-  let keys = @text.parse_json(cursor) catch { _ => return }
-  guard keys is Array(keys) else { return }
-  for i, by in order_by {
-    if names_secret(storage, record_name, by.property) &&
-      keys.get(i) is Some(Object({ "v": value, .. })) {
-      out.add_json(value)
-    }
   }
 }

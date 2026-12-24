@@ -357,6 +357,39 @@ fn ComputationContext::has_read(
 }
 
 ///|
+/// Notes the groups read through this context. The highest, the lowest, the sum and the average of a
+/// secret column tell a value of it where they are of few rows.
+fn ComputationContext::has_grouped(
+  self : ComputationContext,
+  record_name : String,
+  request : @storage.AggregateRequest,
+  rows : Array[@storage.AggregateRow],
+) -> Unit {
+  let secret = collect_secret_columns(
+    self.storage.schema.plan(),
+    self.storage.table_map(@kernel.Cap::mint()),
+    record_name,
+  )
+  for row in rows {
+    for column in request.group_by {
+      if secret.contains(column) && row.group_keys.get(column) is Some(value) {
+        self.read_secrets.add(value)
+      }
+    }
+    for metric in request.metrics {
+      match metric.op {
+        Min(column) | Max(column) | Sum(column) | Avg(column) =>
+          if secret.contains(column) &&
+            row.metrics.get(metric.alias_name) is Some(value) {
+            self.read_secrets.add(value)
+          }
+        CountAll | Count(_) | CountDistinct(_) => ()
+      }
+    }
+  }
+}
+
+///|
 async fn[T] ComputationContext::read(
   self : ComputationContext,
   statements : async (&@driver.TransactionConn) -> T raise RuntimeError,
@@ -1681,7 +1714,7 @@ pub async fn ComputationContext::aggregate(
       err => raise RuntimeError::Storage(err)
     }
   })
-  note_groups_read(self.storage, entity_name, request, rows, self.read_secrets)
+  self.has_grouped(entity_name, request, rows)
   rows
 }
 
@@ -1722,7 +1755,7 @@ pub async fn ComputationContext::find_page(
       err => raise RuntimeError::Storage(err)
     }
   })
-  note_page_read(self.storage, entity_name, order_by, page, self.read_secrets)
+  ignore(self.has_read(entity_name, page.items))
   page
 }
 
