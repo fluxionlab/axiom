@@ -6,6 +6,8 @@ Under the lock of the variants. The files run as committed, on SQLite and Postgr
 which has to be there already). Then each variant runs on SQLite only and on PostgreSQL only: a test ends
 at its first failure, so a variant that is red on SQLite says nothing of PostgreSQL.
 With `sqlite`, everything runs on SQLite only.
+A block that is red because the database could not be reached says nothing: it is run again, three times at
+most, and never counts as expected. `moon test` may print no more of that than `RuntimeError.Driver`.
 Exits 0 where everything is as expected. Whatever it started has ended by then, and the clone is gone.
 """
 import os, re, shutil, signal, subprocess, sys, time
@@ -25,14 +27,21 @@ BT, KEPT, TABLES = 'src/runtime/business_transaction.mbt', R + 'scope_kept_test.
 
 r = 'running read: '
 SAVEPOINT, BODY, LOCKED = r + 'left behind by a savepoint', r + 'left behind by the body', r + 'every row it says is locked is'
+FREED = r + 'once it has failed or was cancelled, the scope is free'
 def reads(db):
     return [r + 'no dispatch and no savepoint begins beside it, whichever it is', r + 'what a dispatch refused beside it leaves',
-    r + 'once it has failed or was cancelled, the scope is free', SAVEPOINT, BODY] + ([] if db == 'SQLite' else [LOCKED])
+    FREED, SAVEPOINT, BODY] + ([] if db == 'SQLite' else [LOCKED])
 BACKOFF = 'running dispatch: left behind by a cancelled savepoint while it waits for the next attempt'
 SHARED = 'the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema'
 
 SHORT = (READ, '@async.with_timeout(20000, ', '@async.with_timeout(3000, ')
 ARRIVES = '  self.waiting = self.waiting + 1\n'
+HURRY = [SHORT, (KEPT, '@async.with_timeout(60000, ', '@async.with_timeout(3000, ')]
+def late(place):
+    """The reads of a block begin once nobody waits for them any more."""
+    indent = place[:len(place) - len(place.lstrip())]
+    return (READ, place, f'{indent}@async.sleep(4000)\n{place}')
+WAITS = '    @async.sleep(1) catch {\n      err => raise lift_runtime_error("waits", err)\n    }\n  }\n'
 FOUND = '  let found = f()\n  if !self.is_active() {\n'
 LEFT = '        if inner.occupant is Some(_) {\n          self.state.aborted'
 variants = {
@@ -41,6 +50,16 @@ variants = {
     'arrives-unseen': [SHORT, (READ, ARRIVES, '  self.waiting = self.waiting + 0\n')],
     # the read comes to the gate only after the test has given up
     'arrives-late': [SHORT, (READ, ARRIVES, '  @async.sleep(4000) catch {\n    _ => ()\n  }\n' + ARRIVES)],
+    # the read does not come to the gate at all before the test has given up; what the test does next may stop there
+    'begins-late': HURRY + [late('                      read(scope)\n'),
+        (READ, 'group.spawn_bg(async fn() { let _ = bt.count("ReadBox") })',
+            'group.spawn_bg(async fn() {\n                @async.sleep(4000)\n                let _ = bt.count("ReadBox")\n              })'),
+        late('              read(bt)\n              ended.val = "read"\n'),
+        late('                  "found " + sp.count("ReadBox").to_string()\n'),
+        late('                read(bt)\n                "handed out"\n')],
+    # the product waits for the read, and the read for the test: before the commit, before a savepoint
+    'H2': HURRY + [(BT, '    if bt.is_running() {\n      raise', '  while bt.state.reading > 0 {\n' + WAITS + '    if bt.is_running() {\n      raise')],
+    'W1': HURRY + [(BT, '  self.occupy(Savepoint)\n', '  while self.state.reading > 0 {\n' + WAITS + '  self.occupy(Savepoint)\n')],
     # a transaction whose body leaves a read behind is refused
     'H1': [(BT, '    if bt.is_running() {\n      raise', '    if bt.is_running() || bt.state.reading > 0 {\n      raise')],
     # what a read finds is handed out after the body, after the savepoint
@@ -52,6 +71,8 @@ variants = {
     'B1': [(TABLES, '        In(values) => In(values.map(own_json))', '        In(values) => In(values.copy())')],
     'B7': [(TABLES, '    Coalesce(items) => Coalesce(items.map(own_scalar_expr))', '    Coalesce(items) => Coalesce(items.copy())')],
 }
+# the same for the block that only PostgreSQL has
+LATE_LOCKED = [late('          told.val = bt\n')]
 # database, variant, file, the block to run alone (None: the whole file), the tests there are, those that fail, targets
 both = ('native', 'js')
 first = 'SQLite' if lite else 'both'
@@ -59,8 +80,9 @@ plan = [(first, 'none', READ, None, len(reads(first)), [], both), (first, 'none'
     (first, 'none', MAP, None, 4, [], ('native',)), (first, 'none', MAP, None, 5, [], ('js',))]
 for db in ('SQLite',) if lite else ('SQLite', 'PostgreSQL'):
     n = len(reads(db))
-    plan += [(db, v, READ, block, 1, [block], both) for v in ('arrives-unseen', 'arrives-late') for block in reads(db)]
-    plan += [(db, 'H1', READ, BODY, 1, [BODY], both), (db, 'A9', READ, None, n, [BODY], both),
+    plan += [(db, v, READ, block, 1, [block], both) for v in ('arrives-unseen', 'arrives-late', 'begins-late') for block in reads(db)]
+    plan += [(db, 'H1', READ, BODY, 1, [BODY], both), (db, 'H2', READ, None, n, [BODY], both),
+        (db, 'W1', READ, None, n, [b for b in reads(db) if b not in (BODY, FREED)], both), (db, 'A9', READ, None, n, [BODY], both),
         (db, 'R4', READ, None, n, [SAVEPOINT, BODY], both), (db, 'Z16', DISPATCH, None, 5, [BACKOFF], both)]
 # that block opens no database; it walks the graph of the objects, which only js can
 plan += [(first, 'B1', MAP, SHARED, 1, [SHARED], ('js',)), (first, 'B7', MAP, SHARED, 1, [SHARED], ('js',))]
@@ -104,6 +126,19 @@ def run(target, path, block):
         p.wait(); out.seek(0)
         return out.read().decode(errors='replace') if ended else None
 
+def judge(said, count, red):
+    """Whether what `moon test` said is as expected, whether the database was not reached, and what to print."""
+    if said is None: return False, False, f'DOES NOT END in {LIMIT} s'
+    total = re.search(r'^Total tests: (\d+), passed: (\d+), failed: (\d+)\.', said, re.M)
+    if not total: return False, False, 'DOES NOT COMPILE: ' + said[-600:]
+    lines = said.splitlines()
+    # a reason may go on in the lines after it
+    why = [' '.join(x.strip() for x in lines[i:i + 3])[:460] for i, line in enumerate(lines) if re.match(r'\[fluxionlab.* failed: ', line)]
+    failed = sorted(re.search(r'\("(.*?)"\) failed: ', w).group(1) for w in why)
+    lost = 'ConnectionFailed' in said or any(re.search(r'failed: \S*(RuntimeError\.(Driver|Storage)|DriverError)', w) for w in why)
+    ok = not lost and int(total.group(1)) == count and int(total.group(3)) == len(red) and failed == sorted(red)
+    return ok, lost, total.group(0) + ''.join('\n      ' + re.sub(r'^.*?\("', '("', w) for w in why)
+
 if not lite and subprocess.run(['pg_isready', '-q', '-h', '127.0.0.1', '-p', '55439'], env=env).returncode:
     sys.exit('PostgreSQL is not at 127.0.0.1:55439')
 subprocess.run(['git', 'clone', '-q', '--shared', repo, where], check=True)
@@ -117,22 +152,17 @@ try:
     for db, variant, path, block, count, red, targets in plan:
         subprocess.run(['git', 'checkout', '-q', '--', 'src'], check=True)
         only(db)
-        change(variants[variant])
+        change(variants[variant] + (LATE_LOCKED if (db, variant) == ('PostgreSQL', 'begins-late') else []))
         for target in targets:
-            calm(); began = time.time(); said = run(target, path, block)
             head = f'{db} | {variant} | {target} | {os.path.basename(path)}' + (f' | {block}' if block else '')
-            if said is None: ok, what = False, f'DOES NOT END in {LIMIT} s'
-            else:
-                total = re.search(r'^Total tests: (\d+), passed: (\d+), failed: (\d+)\.', said, re.M)
-                failed = sorted(set(re.findall(r'^\[fluxionlab.*?\("(.*)"\) failed', said, re.M)))
-                what = total.group(0) if total else 'DOES NOT COMPILE: ' + said[-600:]
-                unreached = 'ConnectionFailed' in said
-                ok = bool(total) and int(total.group(1)) == count and failed == sorted(red) and int(total.group(3)) == len(red) and not unreached
-                if unreached: what += ' ConnectionFailed: says nothing, run it again'
-                why = [line[:330] for line in said.splitlines() if re.match(r'\[fluxionlab.* failed', line)]
-                what += ''.join('\n      ' + re.sub(r'^.*?\("', '("', line) for line in why)
+            for again in (True, True, False):
+                calm(); began = time.time(); said = run(target, path, block)
+                ok, lost, what = judge(said, count, red)
+                note = f'{head}: {what}  ({time.strftime("%H:%M:%S")}, {time.time() - began:.0f} s)'
+                if not (lost and again): break
+                print('does not count, run again ' + note, flush=True)
             wrong += not ok
-            print(('as expected ' if ok else 'NOT AS EXPECTED ') + f'{head}: {what}  ({time.time() - began:.0f} s)', flush=True)
+            print(('as expected ' if ok else 'NOT AS EXPECTED ') + note, flush=True)
 finally:
     os.chdir('/'); shutil.rmtree(where)
 print('everything as expected' if not wrong else f'{wrong} not as expected')
