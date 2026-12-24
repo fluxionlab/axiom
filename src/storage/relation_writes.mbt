@@ -562,7 +562,6 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
   }
   let patch = self.offload_external_blob_fields(
     relation_name,
-    base_rel_name,
     rel.columns,
     patch,
   )

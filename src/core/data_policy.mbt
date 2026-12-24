@@ -144,39 +144,67 @@ priv struct RecordPaths {
 }
 
 ///|
-/// The record whose table each record is in. `bases` gives what each view is a
-/// view of, `inputs` pairs what is merged with what merges it. A view that is
-/// merged brings in the table of what it is a view of.
-fn record_roots(
-  names : Iter[String],
+/// What each record is a part of: a view, of what it is a view of, and what is
+/// merged, of all that merge it. `bases` gives what each view is a view of,
+/// `inputs` pairs what is merged with what merges it. A view that is merged
+/// brings in the table of what it is a view of, so it is that which is a part.
+fn record_wholes(
   bases : Map[String, String],
   inputs : Array[(String, String)],
-) -> Map[String, String] {
-  let climb = fn(name : String, parents : Map[String, String]) {
-    let seen : Map[String, Bool] = Map([])
-    let mut at = name
-    while parents.get(at) is Some(parent) && !seen.contains(at) {
-      seen[at] = true
-      at = parent
-    }
-    at
+) -> Map[String, Array[String]] {
+  let wholes : Map[String, Array[String]] = Map([])
+  for view, base in bases {
+    wholes[view] = [base]
   }
-  let parents = bases.copy()
   for pair in inputs {
-    parents[climb(pair.0, bases)] = pair.1
+    let seen : Map[String, Bool] = Map([])
+    let mut part = pair.0
+    while bases.get(part) is Some(base) && !seen.contains(part) {
+      seen[part] = true
+      part = base
+    }
+    wholes.get_or_init(part, () => []).push(pair.1)
   }
+  wholes
+}
+
+///|
+/// `name` and all it is a part of. They are in one table.
+fn record_and_wholes(
+  name : String,
+  wholes : Map[String, Array[String]],
+) -> Array[String] {
+  let found = [name]
+  for at = 0; at < found.length(); at = at + 1 {
+    for whole in wholes.get_or_default(found[at], []) {
+      if !found.contains(whole) {
+        found.push(whole)
+      }
+    }
+  }
+  found
+}
+
+///|
+/// The record whose table each record is in: what it is a part of that is a
+/// part of nothing.
+fn record_roots(
+  names : Iter[String],
+  wholes : Map[String, Array[String]],
+) -> Map[String, String] {
   let roots : Map[String, String] = Map([])
   for name in names {
-    roots[name] = climb(name, parents)
+    roots[name] = record_and_wholes(name, wholes)
+      .iter()
+      .find_first(whole => !wholes.contains(whole))
+      .unwrap_or(name)
   }
   roots
 }
 
 ///|
-fn RecordPaths::new(
-  entities : Map[String, Entity],
-  relations : Map[String, Relation],
-) -> RecordPaths {
+/// `record_wholes` of the entities.
+fn entity_wholes(entities : Map[String, Entity]) -> Map[String, Array[String]] {
   let bases : Map[String, String] = Map([])
   let inputs : Array[(String, String)] = []
   for name, entity in entities {
@@ -189,7 +217,14 @@ fn RecordPaths::new(
       }
     }
   }
-  let entity_roots = record_roots(entities.keys(), bases, inputs)
+  record_wholes(bases, inputs)
+}
+
+///|
+/// `record_wholes` of the relations.
+fn relation_wholes(
+  relations : Map[String, Relation],
+) -> Map[String, Array[String]] {
   let bases : Map[String, String] = Map([])
   let inputs : Array[(String, String)] = []
   for name, relation in relations {
@@ -202,7 +237,19 @@ fn RecordPaths::new(
       }
     }
   }
-  let relation_roots = record_roots(relations.keys(), bases, inputs)
+  record_wholes(bases, inputs)
+}
+
+///|
+fn RecordPaths::new(
+  entities : Map[String, Entity],
+  relations : Map[String, Relation],
+) -> RecordPaths {
+  let entity_roots = record_roots(entities.keys(), entity_wholes(entities))
+  let relation_roots = record_roots(
+    relations.keys(),
+    relation_wholes(relations),
+  )
   let columns : Map[String, Map[String, PropertyKind]] = Map([])
   let hops : Map[String, Map[String, (String, Bool)]] = Map([])
   for name, entity in entities {

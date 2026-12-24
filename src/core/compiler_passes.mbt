@@ -1906,49 +1906,65 @@ fn propagate_view_liveness_to_bases(
 /// Pass 4 conservative annotation join across all reachable view layers (`FilteredEntity`,
 /// `MergedEntity`, `FilteredRelation`, `MergedRelation`, arbitrary nesting, cycle-proof BFS).
 /// Guarantees:
-/// - `Secret` is never downgraded to `Public` by `common_properties` or sibling inputs;
-/// - `Pii` bindings are unioned and deduplicated by `(column, subject_kind, subject_key_path)`;
-/// - `ExternalBlobRef` is never downgraded to `Inline`, taking the conservative minimum `max_inline_bytes`.
+/// - `Secret` and `ExternalBlobRef` are of the column, so what one record of a table declares
+///   holds for every record in that table, `table_records`: `Secret` is never downgraded to
+///   `Public`, nor `ExternalBlobRef` to `Inline`, taking the conservative minimum
+///   `max_inline_bytes`;
+/// - `Pii` bindings tell whose a row is, so they are those of the record, of what it is made of
+///   and of `wholes`, what it is a part of, but not those of another input. They are unioned and
+///   deduplicated by `(column, subject_kind, subject_key_path)`.
 fn collect_pass4_annotations_for_record(
   record_name : String,
   is_relation : Bool,
   idx : SchemaIndex,
+  table_records : Array[String],
+  wholes : Array[String],
 ) -> (Array[String], Array[PiiFieldBinding], Array[ExternalBlobColumn]) {
   let secret_set : Map[String, Bool] = Map([])
   let pii_seen : Map[String, Bool] = Map([])
   let pii_bindings : Array[PiiFieldBinding] = []
   let blob_min_bytes : Map[String, Int32] = Map([])
 
-  let record_prop = fn(p : Property) -> Unit {
-    match p.sensitivity {
-      Public => ()
-      Secret => secret_set[p.name] = true
-      Pii(subject_kind~, subject_key_path~) => {
-        let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
-        if !pii_seen.contains(key) {
-          pii_seen[key] = true
-          pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
-        }
+  let record_pii = fn(p : Property) -> Unit {
+    if p.sensitivity
+      is (Pii(subject_kind~, subject_key_path~)
+      | SecretPii(subject_kind~, subject_key_path~)) {
+      let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
+      if !pii_seen.contains(key) {
+        pii_seen[key] = true
+        pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
       }
-      SecretPii(subject_kind~, subject_key_path~) => {
+    }
+  }
+  let declared = fn(name : String) -> Array[Property] {
+    if is_relation {
+      idx.relation_map
+      .get(name)
+      .map_or([], relation => relation.declared_properties())
+    } else {
+      idx.entity_map
+      .get(name)
+      .map_or([], entity => entity.declared_properties())
+    }
+  }
+  for name in table_records {
+    for p in declared(name) {
+      if p.sensitivity.is_secret() {
         secret_set[p.name] = true
-        let key = p.name + "\u0000" + subject_kind + "\u0000" + subject_key_path
-        if !pii_seen.contains(key) {
-          pii_seen[key] = true
-          pii_bindings.push({ column: p.name, subject_kind, subject_key_path, })
+      }
+      if p.storage_mode is ExternalBlobRef(max_inline_bytes~) {
+        let least = blob_min_bytes.get_or_default(p.name, max_inline_bytes)
+        blob_min_bytes[p.name] = if max_inline_bytes < least {
+          max_inline_bytes
+        } else {
+          least
         }
       }
     }
-    match p.storage_mode {
-      Inline => ()
-      ExternalBlobRef(max_inline_bytes~) =>
-        match blob_min_bytes.get(p.name) {
-          Some(prev) =>
-            if max_inline_bytes < prev {
-              blob_min_bytes[p.name] = max_inline_bytes
-            }
-          None => blob_min_bytes[p.name] = max_inline_bytes
-        }
+  }
+  for name in wholes {
+    for p in declared(name) {
+      record_pii(p)
     }
   }
 
@@ -1967,7 +1983,7 @@ fn collect_pass4_annotations_for_record(
         None => ()
         Some(e) => {
           for p in e.declared_properties() {
-            record_prop(p)
+            record_pii(p)
           }
           match e.filtered {
             Some(f) => queue.push(f.base_entity)
@@ -1987,7 +2003,7 @@ fn collect_pass4_annotations_for_record(
         None => ()
         Some(r) => {
           for p in r.declared_properties() {
-            record_prop(p)
+            record_pii(p)
           }
           match r.filtered {
             Some(f) => queue.push(f.base_relation)
@@ -2628,17 +2644,39 @@ fn run_passes_3_4_records(
 
   // Build deterministic RecordAnalysisPlan for every Entity and Relation
   let record_plans : Array[RecordAnalysisPlan] = []
+  let tables_of = fn(roots : Map[String, String]) {
+    let tables : Map[String, Array[String]] = Map([])
+    for name, root in roots {
+      tables.get_or_init(root, () => []).push(name)
+    }
+    tables
+  }
+  let entity_wholes = entity_wholes(idx.entity_map)
+  let entity_roots = record_roots(idx.entity_map.keys(), entity_wholes)
+  let entity_tables = tables_of(entity_roots)
+  let relation_wholes = relation_wholes(idx.relation_map)
+  let relation_roots = record_roots(idx.relation_map.keys(), relation_wholes)
+  let relation_tables = tables_of(relation_roots)
   let build_record_plan = fn(
     record_name : String,
     is_relation : Bool,
   ) -> RecordAnalysisPlan {
+    let (wholes, roots, tables) = if is_relation {
+      (relation_wholes, relation_roots, relation_tables)
+    } else {
+      (entity_wholes, entity_roots, entity_tables)
+    }
     let live_cols : Array[String] = []
     match live_map.get(record_name) {
       Some(m) => m.each(fn(k, _v) { live_cols.push(k) })
       None => ()
     }
     let (secrets, pii_bindings, external_blobs) = collect_pass4_annotations_for_record(
-      record_name, is_relation, idx,
+      record_name,
+      is_relation,
+      idx,
+      tables[roots[record_name]],
+      record_and_wholes(record_name, wholes),
     )
     {
       record_name,

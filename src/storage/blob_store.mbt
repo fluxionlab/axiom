@@ -442,30 +442,16 @@ fn schema_declares_external_blob_ref(schema : @core.Schema) -> Bool {
 fn ERStorage::collect_external_blob_thresholds(
   self : ERStorage,
   record_name : String,
-  physical_name : String,
 ) -> Map[String, Int32] {
-  let thresholds : Map[String, Int32] = Map([])
-  let plan = self.schema.plan()
-  let add_for = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for eb in rp.external_blob_columns {
-          match thresholds.get(eb.column) {
-            Some(prev) =>
-              if eb.max_inline_bytes < prev {
-                thresholds.set(eb.column, eb.max_inline_bytes)
-              }
-            None => thresholds.set(eb.column, eb.max_inline_bytes)
-          }
-        }
-      None => ()
-    }
+  match self.table_map.record_plan(self.schema.plan(), record_name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.external_blob_columns].map(blob => {
+          (blob.column, blob.max_inline_bytes)
+        }),
+      )
+    None => Map([])
   }
-  add_for(record_name)
-  if physical_name != record_name {
-    add_for(physical_name)
-  }
-  thresholds
 }
 
 ///|
@@ -534,16 +520,13 @@ pub async fn ERStorage::read_external_blob(
 async fn ERStorage::offload_external_blob_fields(
   self : ERStorage,
   record_name : String,
-  physical_name : String,
   columns : Array[ColumnMapping],
   fields : Map[String, @driver.SqlValue],
 ) -> Map[String, @driver.SqlValue] raise StorageError {
   if fields.length() == 0 {
     return fields
   }
-  let thresholds = self.collect_external_blob_thresholds(
-    record_name, physical_name,
-  )
+  let thresholds = self.collect_external_blob_thresholds(record_name)
   if thresholds.length() == 0 {
     return fields
   }

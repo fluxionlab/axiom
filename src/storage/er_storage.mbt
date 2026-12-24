@@ -754,7 +754,6 @@ async fn ERStorage::create_in_tx_with_ledger(
 
   let data = self.offload_external_blob_fields(
     entity_name,
-    phys_entity_name,
     mapping.columns,
     data,
   )
@@ -1137,7 +1136,6 @@ async fn ERStorage::create_batch_in_tx_with_ledger(
 
     let data = self.offload_external_blob_fields(
       entity_name,
-      phys_entity_name,
       mapping.columns,
       row_data,
     )
@@ -2879,7 +2877,6 @@ async fn ERStorage::update_in_tx_with_ledger(
 
   let patch = self.offload_external_blob_fields(
     entity_name,
-    base_entity_name,
     mapping.columns,
     patch,
   )
@@ -4323,7 +4320,6 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
       }
       let properties = self.offload_external_blob_fields(
         relation_name,
-        phys_rel_name,
         rel.columns,
         properties,
       )

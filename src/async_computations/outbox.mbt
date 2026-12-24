@@ -3242,17 +3242,7 @@ async fn collect_target_record_secrets_in_tx(
     schema, record_name, interaction_name,
   )
   let base_ent = table_map.resolve_base_entity_name(record_name)
-  if base_ent != record_name {
-    collect_record_secret_columns(schema, base_ent, None).each(fn(k, _v) {
-      secret_cols.set(k, true)
-    })
-  }
   let base_rel = table_map.resolve_base_relation_name(record_name)
-  if base_rel != record_name {
-    collect_record_secret_columns(schema, base_rel, None).each(fn(k, _v) {
-      secret_cols.set(k, true)
-    })
-  }
   if secret_cols.is_empty() {
     return
   }

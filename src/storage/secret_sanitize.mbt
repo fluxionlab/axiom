@@ -246,26 +246,10 @@ fn ERStorage::collect_record_secret_values(
   record_name : String,
   fields : Map[String, @driver.SqlValue],
 ) -> Array[String] {
-  let plan = self.schema.plan()
-  let secret_cols : Map[String, Bool] = Map([])
-  let add_plan = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for col in rp.redacted_secret_columns {
-          secret_cols.set(col, true)
-        }
-      None => ()
-    }
-  }
-  add_plan(record_name)
-  let base_ent = self.table_map.resolve_base_entity_name(record_name)
-  if base_ent != record_name {
-    add_plan(base_ent)
-  }
-  let base_rel = self.table_map.resolve_base_relation_name(record_name)
-  if base_rel != record_name {
-    add_plan(base_rel)
-  }
+  let secret_cols = self.table_map.secret_columns(
+    self.schema.plan(),
+    record_name,
+  )
   let out : Array[String] = []
   if secret_cols.is_empty() {
     return out

@@ -193,7 +193,6 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
 
   let patch = self.offload_external_blob_fields(
     entity_name,
-    base_entity_name,
     mapping.columns,
     patch,
   )
@@ -586,7 +585,6 @@ async fn ERStorage::compare_and_set_relation_in_tx_inner(
   }
   let patch = self.offload_external_blob_fields(
     relation_name,
-    base_rel_name,
     rel.columns,
     patch,
   )
@@ -917,7 +915,6 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
 
   let caller_fields = self.offload_external_blob_fields(
     entity_name,
-    phys_entity_name,
     mapping.columns,
     caller_fields,
   )
@@ -928,7 +925,6 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
       caller_fields,
       self.offload_external_blob_fields(
         entity_name,
-        phys_entity_name,
         mapping.columns,
         insert_only_fields,
       ),
@@ -1273,7 +1269,6 @@ async fn ERStorage::ensure_record_by_key_in_tx_inner(
 
   let fields = self.offload_external_blob_fields(
     entity_name,
-    phys_entity_name,
     mapping.columns,
     fields,
   )

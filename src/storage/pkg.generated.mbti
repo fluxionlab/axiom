@@ -390,10 +390,12 @@ pub fn EntityToTableMap::managed_constraints(Self) -> Array[ManagedConstraintSpe
 pub fn EntityToTableMap::managed_indexes(Self) -> Array[ManagedIndexSpec]
 pub fn EntityToTableMap::merged_entity_member_names(Self, String) -> Array[String]
 pub fn EntityToTableMap::merged_relation_member_names(Self, String) -> Array[String]
+pub fn EntityToTableMap::record_plan(Self, @core.CompiledSchemaPlan, String) -> @core.RecordAnalysisPlan?
 pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_base_relation_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_merged_entity_input(Self, String) -> MergedInputMapping?
 pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedInputMapping?
+pub fn EntityToTableMap::secret_columns(Self, @core.CompiledSchemaPlan, String) -> Map[String, Bool]
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)

@@ -692,24 +692,16 @@ priv struct MatchedPiiRelationLink {
 ///|
 fn collect_external_blob_column_set(
   plan : @core.CompiledSchemaPlan,
+  table_map : @storage.EntityToTableMap,
   record_name : String,
-  base_name : String,
 ) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let add_for = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for eb in rp.external_blob_columns {
-          out.set(eb.column, true)
-        }
-      None => ()
-    }
+  match table_map.record_plan(plan, record_name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.external_blob_columns].map(blob => (blob.column, true)),
+      )
+    None => Map([])
   }
-  add_for(record_name)
-  if base_name != record_name {
-    add_for(base_name)
-  }
-  out
 }
 
 ///|
@@ -1824,7 +1816,11 @@ async fn Controller::erase_subject_in_tx(
     let rel_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_relation(base_rel)
-    let blob_cols = collect_external_blob_column_set(plan, rname, base_rel)
+    let blob_cols = collect_external_blob_column_set(
+      plan,
+      self.storage.table_map(@kernel.Cap::mint()),
+      rname,
+    )
     let links = resolved_rel_links.get(rname).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
@@ -1939,7 +1935,11 @@ async fn Controller::erase_subject_in_tx(
     let ent_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_entity(base_ent)
-    let blob_cols = collect_external_blob_column_set(plan, ename, base_ent)
+    let blob_cols = collect_external_blob_column_set(
+      plan,
+      self.storage.table_map(@kernel.Cap::mint()),
+      ename,
+    )
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
