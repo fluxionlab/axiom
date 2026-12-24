@@ -15,5 +15,5 @@ fi
 for n in 1 2 3; do for r in 79a9b9ce "$3"; do
   (cd "$D/$r" && moon test --release --target "$4" src/zz_time_test.mbt 2>&1) | grep -aE 'TIME|failed:' > "$D/$r.$4.$n"; done; done
 echo "# $4, 12 rounds of 2000 dispatches, ms per dispatch"
-for k in list object read; do for r in 79a9b9ce "$3"; do
+for k in list/1 list/200 object/1 object/200 read/1 read/200; do for r in 79a9b9ce "$3"; do
   cat "$D/$r.$4".? | grep "TIME $k " | awk '{print $(NF-1)}' | sort -n | awk -v h="$k $r" '{l[NR]=$1}END{print h ": least " l[1] ", middle " l[int((NR+1)/2)] ", most " l[NR]}'; done; done

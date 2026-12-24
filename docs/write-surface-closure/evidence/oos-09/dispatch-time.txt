@@ -1,17 +1,36 @@
-# bash dispatch-time.sh build <scratch dir> <rev>, then run … native, run … js. SQLite in memory, release build, the two trees in turns.
-# 810ca2cd: measured on a later commit of the branch, whose product code is the same.
-# The machine was running other tests at the time; the two trees ran in turns.
+# bash dispatch-time.sh build <scratch dir> <rev>, then run ... native, run ... js. SQLite in memory, release build, the two trees in turns.
+# <case>/<n>: n names in the list. 810ca2cd: the product code of the fix, before the atomic writes of 0c3593a7 were merged.
 # native, 12 rounds of 2000 dispatches, ms per dispatch
-list 79a9b9ce: least 0.0275, middle 0.028, most 0.0295
-list 810ca2cd: least 0.0295, middle 0.03, most 0.0335
-object 79a9b9ce: least 0.027, middle 0.0275, most 0.028
-object 810ca2cd: least 0.0295, middle 0.03, most 0.034
-read 79a9b9ce: least 0.047, middle 0.0475, most 0.049
-read 810ca2cd: least 0.048, middle 0.049, most 0.052
+list/1 79a9b9ce: least 0.0265, middle 0.027, most 0.0275
+list/1 810ca2cd: least 0.028, middle 0.028, most 0.0285
+list/200 79a9b9ce: least 0.0275, middle 0.0285, most 0.0285
+list/200 810ca2cd: least 0.0295, middle 0.0305, most 0.031
+object/1 79a9b9ce: least 0.027, middle 0.027, most 0.0275
+object/1 810ca2cd: least 0.029, middle 0.0295, most 0.03
+object/200 79a9b9ce: least 0.0275, middle 0.0275, most 0.028
+object/200 810ca2cd: least 0.0305, middle 0.0305, most 0.031
+read/1 79a9b9ce: least 0.0035, middle 0.0035, most 0.004
+read/1 810ca2cd: least 0.004, middle 0.004, most 0.004
+read/200 79a9b9ce: least 0.0475, middle 0.0475, most 0.0485
+read/200 810ca2cd: least 0.048, middle 0.0485, most 0.049
 # js, 12 rounds of 2000 dispatches, ms per dispatch
-list 79a9b9ce: least 0.0435, middle 0.046, most 0.0725
-list 810ca2cd: least 0.0475, middle 0.05, most 0.0775
-object 79a9b9ce: least 0.0425, middle 0.0435, most 0.0475
-object 810ca2cd: least 0.047, middle 0.048, most 0.0525
-read 79a9b9ce: least 0.0595, middle 0.061, most 0.064
-read 810ca2cd: least 0.063, middle 0.064, most 0.0705
+list/1 79a9b9ce: least 0.0415, middle 0.0435, most 0.0685
+list/1 810ca2cd: least 0.042, middle 0.0445, most 0.0695
+list/200 79a9b9ce: least 0.0425, middle 0.043, most 0.0455
+list/200 810ca2cd: least 0.0465, middle 0.048, most 0.051
+object/1 79a9b9ce: least 0.042, middle 0.0425, most 0.046
+object/1 810ca2cd: least 0.044, middle 0.045, most 0.0485
+object/200 79a9b9ce: least 0.041, middle 0.0415, most 0.0425
+object/200 810ca2cd: least 0.046, middle 0.0465, most 0.047
+read/1 79a9b9ce: least 0.005, middle 0.0055, most 0.008
+read/1 810ca2cd: least 0.0055, middle 0.006, most 0.0085
+read/200 79a9b9ce: least 0.0555, middle 0.056, most 0.0575
+read/200 810ca2cd: least 0.059, middle 0.06, most 0.065
+
+# Where it goes: a third tree, 810ca2cd with JsonLiteral::to_json giving its value without a copy (nocopy: a trial, not the product).
+# native, three runs in turns, middle, ms per dispatch
+list/1: 79a9b9ce 0.027, 810ca2cd 0.028, nocopy 0.0275
+list/200: 79a9b9ce 0.028, 810ca2cd 0.03, nocopy 0.0295
+object/1: 79a9b9ce 0.0265, 810ca2cd 0.029, nocopy 0.0275
+object/200: 79a9b9ce 0.027, 810ca2cd 0.0305, nocopy 0.0285
+read/200: 79a9b9ce 0.047, 810ca2cd 0.0485, nocopy 0.048

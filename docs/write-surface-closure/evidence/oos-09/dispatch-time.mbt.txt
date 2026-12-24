@@ -1,8 +1,8 @@
 ///|
-/// How long a dispatch takes by declarations that are read on the way: a list of 200 names (`list`, and in the policy of `read`),
+/// How long a dispatch takes by declarations that are read on the way: a list of 1 or 200 names, the last of which matches (`list`, and in the policy of `read`),
 /// and an object of 20 arrays, which is copied each time it is read (`object`). Put into src/ by dispatch-time.sh.
-fn dt_schema() -> @core.Schema raise {
-  let names = Array::makei(200, i => Json::string("name \{i}"))
+fn dt_schema(size : Int32) -> @core.Schema raise {
+  let names = Array::makei(size, i => Json::string("name \{200 - size + i}"))
   let fields : Map[String, Json] = Map([])
   for i in 0..<20 {
     fields["field \{i}"] = Json::array([Json::number(i.to_double()), Json::string("value")])
@@ -42,7 +42,8 @@ fn dt_schema() -> @core.Schema raise {
 
 ///|
 async test "dt time" {
-  let schema = dt_schema()
+  for size in [1, 200] {
+  let schema = dt_schema(size)
   let driver = @driver.SqliteDriver::open_memory()
   let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
   for name in ["list", "object"] {
@@ -58,7 +59,8 @@ async test "dt time" {
       for _ in 0..<2000 {
         ctrl.dispatch(name, @runtime.InteractionContext::new(payload~)) |> ignore
       }
-      println("TIME \{name} round \{round}: \{(@env.now() - start).to_double() / 2000.0} ms")
+      println("TIME \{name}/\{size} round \{round}: \{(@env.now() - start).to_double() / 2000.0} ms")
     }
+  }
   }
 }

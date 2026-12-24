@@ -1,4 +1,4 @@
-# python3 reachable.py . (after the fix)
+# python3 reachable.py . (after the fix, with the atomic writes of 0c3593a7 merged)
 core.Schema		core.Schema	private core.Schema
 core.CustomPropertyTypeDesc	args	Option[core.JsonLiteral]	private core.JsonLiteral
 core.DefaultValueSpec	Literal	core.JsonLiteral	private core.JsonLiteral
@@ -58,7 +58,11 @@ extract_constrained_interaction_names		Option[Array[String]]	result Array
 120 types; 0 members that can be changed in place; 21 to review by hand (private, function); 35 results to review
 
 # python3 reachable.py . --covered
-100 functions: 91 with a row in a test, 9 with a reason; 21 members reviewed; without either: none
+100 functions: 91 with a row in a test, 9 with a reason (canonical_json_stringify, sha256_canonical_json, JsonLiteral::to_json, decode_entity_patch_json, decode_interaction_payload_json, ComputationRegistry::resolve_schema_handles, decode_entity_fields_json, decode_interaction_payload_fields_json, encode_record_json); 21 members reviewed; without either: none
+
+# python3 reachable.py . --wide
+52 roots, 183 types; 134 members and results besides: 7 with a row in a test, 127 with a reason; without either: none
+rows: ComputationRegistry::registered_handles DerivedFieldGuard::co_owned_guard_columns ERStorage::entity_creation_order ComputationHandle::data_dep_sources ComputationHandle::event_dep_sources ComputationHandle::event_interaction_names ComputationHandle::watched_fields_for_source
 
 # python3 reachable.py . --plant
 reported planted : Array[String]  ->  core.Entity planted Array[String] container Array

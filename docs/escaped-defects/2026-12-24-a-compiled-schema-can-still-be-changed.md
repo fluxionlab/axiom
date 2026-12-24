@@ -29,6 +29,7 @@ fix-commit: 810ca2cd
   - `src/schema_given_arrays_changed_test.mbt`：改写声明时留着的数组、`Map` 与 JSON，修复前后是同一份测试。
   - `src/schema_handed_out_changed_test.mbt`：第 11 节表里的每一行，加不改的对照与异步定义。互换实体名从来没有影响，用来守住这一点。
   - `src/core/declarations_keep_their_own_test.mbt`：放进与取出逐个断开。每个收数组或 JSON 的构造函数一行：留着容器、造完再清空，结果与没有人改时相同；并逐个容器核对它确实影响结果。每个交出数组的函数一行：清空交出的，再问一次，答案不变。native、js 与 wasm-gc。
+  - `src/derived_answers_changed_test.mbt`：内核由声明算出、又告诉应用的。20 个计算覆盖 18 种，每个的四种依赖查询，控制器的 `derived_guard` 交出的围栏列，存储的建表次序，登记表的计算：清空交出的数组再问一次，答案不变。修复前就是取副本的，没有红的证明；拿掉围栏列与登记表的副本，测试变红。
   - `src/core/json_literal_test.mbt`：`JsonLiteral` 收下与交出都取副本。
 - 类别普查（修复后）：从生成的接口文件出发，由应用与内核共用的值（`Schema`、`SchemaModule`、`AsyncComputationDef`、`ComputationTarget`、`LookupHandle`）沿公开的字段与枚举的载荷走到底。脚本 `E/reachable.py`，输出 `E/reachable.txt`。
   - 判据是允许的清单，不是禁止的清单：叶子只许 `Bool`、`Int32`、`Int64`、`Double`、`String`、`BigInt`；容器只许 `ReadOnlyArray`、不可变的 `SortedMap`（按导入路径与可变的同名类型分开）、`Option` 与元组。此外的一律报出：`Array`、`Map`、`Set`、`Ref`、`FixedArray`、`Bytes`、各种视图、`Json`、`mut` 字段，以及没有想到的类型。
@@ -42,9 +43,12 @@ fix-commit: 810ca2cd
 
   - 143 处是 `Array`、`Map` 与 `Json`；`Set`、`Ref`、`mut` 字段与可变视图，修复前后都没有。
   - 编译计划 `Schema::plan`、`find_*` 交出的值都在走到的类型里。交出数组的函数另列：`--covered` 核对 100 个函数（收容器的构造函数与交出容器的函数）在测试里各有一行，或在脚本的 `REVIEWED` 里写明理由；没有两者都缺的。
+  - `--wide` 再从应用拿得到的其它对象出发（`Controller`、`ERStorage`、各种上下文、引擎、登记表与计算）：134 处，7 处在测试里有行，127 处写了理由（为一次派发或一次调用新做的，或读过是取副本的）；没有两者都缺的。并入原子写（`0c3593a7`）之后重跑，它新增的全局键归属表是 `DerivedFieldGuard` 的私有字段，没有函数交出。
   - 字段不公开的类型，接口看不出，逐个读过，理由也在 `REVIEWED`：`Schema` 的私有字段是缓存，交出时取副本。
   - 不适用：`AsyncComputationDef` 的三个函数字段，函数读什么由应用负责（升级说明第 11 节）。
-- 复制的代价：`E/dispatch-time.txt`。同一段程序在修复前后轮流各跑 12 轮、每轮 2000 次派发，SQLite 内存库、发布版，取中位数：native 每次派发多 1.5 至 2.5 微秒（原来 27.5 至 47.5），js 多 3 至 4.5 微秒（原来 43.5 至 61）。用的是偏重的声明：每次派发读 200 个名字的名单，或整个复制一个装 20 个数组的 JSON 对象。标量的 JSON 读出时不复制；别处多出的是几处属性名列表的复制。没有在 PostgreSQL 上量：那里每次派发另有网络往返。
+- 复制的代价：`E/dispatch-time.txt`。同一段程序在修复前后轮流各跑 12 轮、每轮 2000 次派发，SQLite 内存库、发布版，取中位数。用的是偏重的声明：每次派发查 200 个名字的名单，或整个复制一个装 20 个数组的 JSON 对象。native 每次派发多 1 至 3 微秒（原来 27.5 至 47.5），js 多 4 至 5 微秒（原来 41.5 至 56）；名单只有 1 项时，native 多 1 微秒。
+  - 花在哪里（native，另做一份 `to_json` 不复制的对照）：查名单多出的 2 微秒里，复制 JSON 约占 0.5，另有约 1 随项数走，推断是逐项读 `ReadOnlyArray` 比读 `Array` 慢；JSON 对象多出的，大半是比较之前复制整个对象。余下不到 1 微秒的没有细分。
+  - 没有在 PostgreSQL 上量：那里每次派发另有网络往返。量的是并入原子写（`0c3593a7`）之前的产品代码。
 - red-first 证明（修复后；命令与结果）：`E/proofs.txt`，native 与 js 相同：
   - `bash scripts/escape-proof.sh --target native|js src 79a9b9ce 'arrays kept*'` → `failed: 2`，`ESCAPE-PROOF: red [test-failure]`；修复后 green。
   - 同样，`'a schema handed out*'` → `failed: 2`，`'an asynchronous definition kept*'` → `failed: 1`，都是 `red [test-failure]`。
