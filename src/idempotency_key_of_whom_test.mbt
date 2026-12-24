@@ -37,6 +37,10 @@ async fn ikw_app(
           @core.Property::string("key"),
           @core.Property::string("text"),
         ]),
+        @core.Entity::new("Card", properties=[
+          @core.Property::string("title", nullable=true),
+          @core.Property::string("pin", nullable=true, sensitivity=Secret),
+        ]),
       ],
       interactions=[
         take("take", None),
@@ -84,6 +88,8 @@ async fn ikw_app(
                 @core.PayloadItemType::Scalar(String),
                 sensitivity=Secret,
               ),
+              @core.PayloadItem::new("card", EntityRef("Card")),
+              @core.PayloadItem::new("doc", Scalar(Json)),
             ]),
           ),
           idempotency~,
@@ -315,6 +321,111 @@ async test "idempotency key: the key of a report belongs to its source" {
     assert_eq(send("k", "refunded"), "PayloadMismatch")
     assert_eq(send("l", "refunded"), "applied 1")
     assert_eq(ctrl.find_records("Report").length(), 2)
+  })
+}
+
+///|
+/// Two payloads that differ in what is not declared secret are two things to do, also where it is what
+/// a secret is, or is called as one is. The second is refused, and not taken for done.
+async test "idempotency key: what is not declared secret is compared, whatever it holds" {
+  css_on_both("ikw_declared", async fn(db) {
+    let ctrl = ikw_app(db)
+    let mut round = 0
+    let twice = async fn(
+      name : String,
+      first : Array[(String, String)],
+      second : Array[(String, String)],
+    ) {
+      round += 1
+      let send = async fn(items : Array[(String, String)]) {
+        let payload : Map[String, @driver.SqlValue] = Map([
+          ("key", css_text("k\{round}")),
+        ])
+        for item in items {
+          payload[item.0] = css_text(item.1)
+        }
+        let ctx = @runtime.InteractionContext::new(
+          user_id=Some("ann"),
+          payload~,
+        )
+        ikw_said(() => {
+          match name {
+            "hush in a transaction" =>
+              ctrl.run_in_business_transaction(
+                @runtime.BusinessTransactionOptions::new(name="ikw"),
+                async fn(scope) { scope.dispatch("hush", ctx) },
+              ).value
+            "the source" => ctrl.dispatch_event_source("report", ctx)
+            _ => ctrl.dispatch(name, ctx)
+          }
+        })
+      }
+      let before = send(first)
+      "\{before.split(" ").collect()[0]}, \{send(second).split(" ").collect()[0]}"
+    }
+    let other = "applied, PayloadMismatch"
+    for name in ["hush", "hush in a transaction"] {
+      assert_eq(
+        (
+          name,
+          [
+            twice(name, [("text", "o1"), ("pin", "1")], [
+              ("text", "o2"),
+              ("pin", "2"),
+            ]),
+            twice(name, [("text", "order 1234"), ("pin", "1234")], [
+              ("text", "order 9876"),
+              ("pin", "9876"),
+            ]),
+            twice(
+              name,
+              [("card", "{\"id\":\"c\",\"title\":\"a 1234\",\"pin\":\"1234\"}")],
+              [("card", "{\"id\":\"c\",\"title\":\"a 9876\",\"pin\":\"9876\"}")],
+            ),
+            twice(name, [("doc", "{\"pin\":1}")], [("doc", "{\"pin\":2}")]),
+            twice(name, [("text", "{\"pin\":1}")], [("text", "{\"pin\":2}")]),
+            // Only the secret column is another.
+            twice(
+              name,
+              [("card", "{\"id\":\"c\",\"title\":\"a\",\"pin\":\"1234\"}")],
+              [("card", "{\"id\":\"c\",\"title\":\"a\",\"pin\":\"9876\"}")],
+            ),
+          ],
+        ),
+        (name, [other, other, other, other, other, "applied, replayed"]),
+      )
+    }
+    assert_eq(
+      twice("the source", [("text", "o1"), ("pin", "1")], [
+        ("text", "o2"),
+        ("pin", "2"),
+      ]),
+      other,
+    )
+  })
+}
+
+///|
+/// What is in it cannot be told, so it cannot be compared either.
+async test "idempotency key: a record that cannot be read is refused, and is not taken for done" {
+  css_on_both("ikw_unread", async fn(db) {
+    let ctrl = ikw_app(db)
+    let send = async fn(card : String) {
+      let ctx = @runtime.InteractionContext::new(
+        user_id=Some("ann"),
+        payload=Map([("key", css_text("k")), ("card", css_text(card))]),
+      )
+      try ctrl.dispatch("hush", ctx) catch {
+        InvalidPayload(..) => "refused"
+        err => raise err
+      } noraise {
+        res => Debug::to_repr(res.outcome).to_string()
+      }
+    }
+    assert_eq(send("{\"id\":\"c\",}"), "refused")
+    assert_eq(send("{\"id\":\"c\"}"), "Some(Applied)")
+    assert_eq(send("{\"id\":\"c\",}"), "refused")
+    assert_eq(send("{\"id\":\"c\"}"), "Some(Replayed)")
   })
 }
 

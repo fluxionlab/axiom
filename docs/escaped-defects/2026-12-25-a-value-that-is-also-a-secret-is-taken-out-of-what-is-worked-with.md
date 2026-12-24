@@ -23,6 +23,7 @@ fix-commit: 19c06416
 - 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_what_is_stored_test.mbt`，两种库。
   - `sent as it is: a column that holds the same as a secret one`：机密的整数、小数、JSON，普通的 JSON、文本、整数、小数列里放同样的值；查发件箱、旧行、外部过程的命令、计时器，与计时器触发之后的事件行。
   - `a replay gives back what the first dispatch did`：行的 id、每种列、JSON 与文本里的键名都与机密相同；单独派发、业务事务、事件源三种，比较整份 `mutations`；上下文比较交回的、提交后处理函数收到的、存下的、重放的四处。
+  - `src/idempotency_key_of_whom_test.mbt` 的 `idempotency key: what is not declared secret is compared, whatever it holds` 与 `idempotency key: a record that cannot be read is refused, and is not taken for done`：交互、业务事务、事件源。
 - 类别普查（修复后）：产品代码里每一处用到「见过的机密值」（`SecretValues`）与按键名去的函数。包 `async_computations` 不再引入 `internal/secret_values`；编码要存、要发的内容的函数，参数里没有机密值，编译器保证不会再抹。
 
   | 位置 | 哪一种 | 做法 |
@@ -30,6 +31,7 @@ fix-commit: 19c06416
   | `sent_record_json`：发件箱、旧行、计时器、外部过程的命令 | 办事的 | 只去掉这一行的机密列 |
   | `encode_idempotency_result_json`：`result_json` 与重放 | 办事的 | 事件先按声明去掉机密列（`redact_mutation_events`），编码时一字不改 |
   | `payload_item_kept`：事件行、遥测、提交后处理函数与审计回调收到的载荷 | 办事的 | 只按声明，见 `2026-12-25-the-secrets-of-a-record-in-a-payload-are-told.md` |
+  | `idempotency_payload_digest`：同一个键的两份载荷是不是同一笔 | 办事的 | 只按声明，与事件行同一份。`main` 上按值抹去：机密的值出现在别的项里时，两份不同的载荷算成同一笔，第二笔悄悄不办 |
   | 幂等键（`idempotency_key`） | 办事的 | 照原样存；取自机密的声明不能编译 |
   | `fields_without`：`after_dispatch` 的上下文，每次派发结束时去一次，交回、交给提交后处理函数、存下的是同一份；重放与 `rerun_post_commit` 对给它的那一份再去一次 | 按键名 | 不按值改 |
   | `json_without`：提交后处理函数与副作用处理函数交回的值 | 按键名 | 不按值改。裁定里没有点名这一处，照上下文办 |
@@ -45,5 +47,6 @@ fix-commit: 19c06416
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `19c06416`，这个文件之后没有改过；下一条相同）。
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'a replay gives back what the first dispatch did'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败。
+  - `bash scripts/escape-proof.sh --target native|js src 538c403c 'idempotency key: what is not declared secret*'` → 【证明10】
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
