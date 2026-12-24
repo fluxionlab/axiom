@@ -250,6 +250,7 @@ async test "async target: a handle keeps its target to itself" {
       compute=(_ctx, _host_id) => Skip,
       async_return=(_rctx, _result, _args) => NoOp,
     ),
+    @core.Schema::compile([]),
   )
   let wrong : Array[String] = []
   let look = (after : String) => {

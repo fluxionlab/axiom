@@ -1,0 +1,13 @@
+# microseconds for one call, SQLite in memory, moon test --release; 3 runs of 5 rounds, old 0e28eaad and new c7b1da76 in turn
+js begin+commit new min 1.00 median 1.05 us 15
+js begin+commit old min 0.95 median 1.05 us 15
+js execute new min 1.45 median 1.52 us 15
+js execute old min 1.45 median 1.50 us 15
+js query new min 1.57 median 1.62 us 15
+js query old min 1.52 median 1.60 us 15
+native begin+commit new min 0.45 median 0.50 us 15
+native begin+commit old min 0.45 median 0.50 us 15
+native execute new min 1.00 median 1.02 us 15
+native execute old min 0.97 median 1.00 us 15
+native query new min 0.88 median 0.88 us 15
+native query old min 0.82 median 0.85 us 15

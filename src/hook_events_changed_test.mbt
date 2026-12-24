@@ -36,6 +36,12 @@ impl @runtime.RuntimeHook for HecHook with fn after_commit(_self, _id, _evs) {
 }
 
 ///|
+/// The computations of these tests are polled.
+impl @runtime.RuntimeHook for HecHook with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for HecHook with fn on_async_scheduled(
   _self,
   _ctx,

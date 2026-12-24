@@ -8,6 +8,79 @@ priv enum ReadExecutor {
 }
 
 ///|
+/// The driver of a controller that reads inside a transaction somebody else ends: queries go
+/// through that transaction, and there is nothing else it does.
+priv struct ReadsWithin {
+  tx : &@driver.TransactionConn
+  capabilities : @driver.DriverCapability
+}
+
+///|
+fn[T] ReadsWithin::refuse(
+  _self : ReadsWithin,
+  what : String,
+) -> T raise @driver.DriverError {
+  raise @driver.DriverError::TransactionCapability(refusal_within(what))
+}
+
+///|
+/// Only a handler of a migration is given such a controller.
+fn refusal_within(what : String) -> String {
+  "the controller of a migration handler only reads, inside the transaction of the migration: it cannot \{what}. Give back from the handler what the migration is to write; dispatch, erase and maintain once the migration has finished"
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn dialect(self) {
+  self.tx.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn capabilities(self) {
+  self.capabilities
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn query(self, sql, params) {
+  self.tx.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn execute(self, _sql, _params) {
+  self.refuse("write")
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn begin_transaction(
+  self,
+  _isolation,
+) {
+  self.refuse("open a transaction of its own")
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn commit(self, _tx) {
+  self.refuse("commit")
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn rollback(self, _tx) {
+  self.refuse("roll back")
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn close(self) {
+  self.refuse("close the driver")
+}
+
+///|
+impl @driver.DatabaseDriver for ReadsWithin with fn try_acquire_advisory_lock(
+  self,
+  _key,
+) {
+  self.refuse("take a lock of its own")
+}
+
+///|
 async fn ReadExecutor::find_records(
   self : ReadExecutor,
   storage : @storage.ERStorage,

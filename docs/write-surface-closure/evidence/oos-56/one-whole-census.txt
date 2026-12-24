@@ -1,0 +1,224 @@
+src/ 里在事务之外直接在驱动上执行的：101 个函数，143 处（不含 src/driver 与测试）。q 查询，e 写入，b 开始事务。每个函数下面写明：连着的几条里，后一条是不是靠着前一条，为什么安全或怎样改。
+除「已改」的几处与逐条放弃的测试（migration_beside_other_tasks_wbtest.mbt）走到的语句以外，都是读码所得。
+
+async_computations/ddl.mbt : setup_async_task_table [e361,e382,e403,e427]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+async_computations/engine.mbt : AsyncComputationEngine::list_tasks [q910]
+    只有一条语句或一个事务
+async_computations/engine.mbt : AsyncComputationEngine::find_task [q941]
+    只有一条语句或一个事务
+async_computations/engine.mbt : AsyncComputationEngine::complete_task_as_worker [e979]
+    只有一条语句或一个事务，按租约核对
+async_computations/managed_effects_ddl.mbt : execute_managed_ddl [e320]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+async_computations/outbox.mbt : OutboxEngine::claim_outbox_batch [with_transaction 3131]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::ack_outbox [e3207]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::fail_outbox [with_transaction 3395]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::reclaim_expired_leases [e3675]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::replay_dead_letter [e3761]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::cleanup_terminal_entries [e3833]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::find_entry [q3856]
+    只有一条语句或一个事务
+async_computations/outbox.mbt : OutboxEngine::list_entries [q3911]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : load_leased_trigger_progress [q1810]
+    读出后按租约核对，之后的写入带着同一个租约条件
+async_computations/scheduled_trigger.mbt : confirm_trigger_rescheduled_pending [q3411]
+    只读一次，用来决定报告；写入带着租约条件
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::find_trigger [q4896]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::find_trigger_by_key [q4927]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::list_triggers [q4999]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::reclaim_expired_leases [e5047]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::cancel_trigger [e5096]
+    只有一条语句或一个事务
+async_computations/scheduled_trigger.mbt : ScheduledTriggerEngine::cleanup_terminal_triggers [e5169]
+    只有一条语句或一个事务
+computations/scoped_sequence.mbt : ScopedSequenceHandle::reserve_sequence_range [with_transaction 2347]
+    只有一条语句或一个事务
+migration/catalog.mbt : resolve_pg_regtype [q345]
+    只在 PostgreSQL 上
+migration/catalog.mbt : introspect_database_catalog [q820]
+    已改：SQLite 上一条语句读完
+migration/column_promotion.mbt : execute_sqlite_table_evolution_with_op_log [with_connection_held 1377]
+    已改：占着连接
+migration/column_promotion.mbt : rebuild_sqlite_table_with_op_log [q1410,introspect_database_catalog 1422,with_transaction 1431]
+    已改：在占着的连接上
+migration/column_promotion.mbt : execute_postgres_table_evolution_with_op_log [with_transaction 1679]
+    只在 PostgreSQL 上，一个事务
+migration/ddl_executor.mbt : apply_pre_recompute_ddl_with_op_log [introspect_database_catalog 1281,e1296]
+    持有迁移锁；看表在不在、建、登记。别的任务不建这些表，真有同名的就建表报错；建完没有登记的，重跑时从目录看出来
+migration/destructive_audit.mbt : simulate_cascade_deletion_scope_inner [with_connection_held 480,with_transaction 485,introspect_database_catalog 550]
+    已改：占着连接
+migration/diff.mbt : query_table_row_count [q3559]
+    写进差异给人看的数；迁移时在事务里再核对
+migration/diff.mbt : query_table_non_null_count [q3581]
+    写进差异给人看的数；迁移时在事务里再核对
+migration/diff.mbt : query_table_any_non_null_count [q3743]
+    写进差异给人看的数；迁移时在事务里再核对
+migration/diff.mbt : MigrationEngine::generate_migration_diff [introspect_database_catalog 4051]
+    读好几条，可能是前后两个时刻，与 PostgreSQL 相同；迁移时再核对
+migration/diff_validation.mbt : MigrationEngine::validate_approved_diff [introspect_database_catalog 1609]
+    持有迁移锁；会变的行数与要删的行在迁移的事务里再核对
+migration/fault_injector.mbt : query [q496,q499,q566,q569]
+    故障注入的包装，照样转交
+migration/fault_injector.mbt : execute [e514,e518,e581,e584]
+    故障注入的包装，照样转交
+migration/fault_injector.mbt : begin_transaction [b594]
+    故障注入的包装，照样转交
+migration/foreign_keys_off.mbt : foreign_keys_are_on [q17]
+    已改：只在占着的连接上用
+migration/foreign_keys_off.mbt : turn_foreign_keys_on [e28]
+    已改：只在占着的连接上用
+migration/foreign_keys_off.mbt : with_foreign_keys_off [e57]
+    已改：只在占着的连接上用
+migration/keyset_batch.mbt : with_migration_tx [with_transaction 474]
+    每批一个事务，进度写在同一个事务里；批与批之间本来就允许别的任务写，两种库相同
+migration/lock.mbt : load_migration_lock_lease [introspect_database_catalog 98,q119]
+    只给人看
+migration/lock.mbt : query_sqlite_lock_holder [q147]
+    取锁失败之后读持有者，只用在错误文字里
+migration/lock.mbt : acquire_migration_lock [e278,e334]
+    已改：建表之后一条写入就取得，不再另外核对
+migration/lock.mbt : MigrationLockGuard::heartbeat [e415]
+    一条带着持有者条件的写入；等满时迁移以 ConnectionBusy 停下、释放锁，可以重跑（逐条放弃的测试里有它）
+migration/lock.mbt : MigrationLockGuard::delete_lease [e479]
+    已改：一条带着持有者条件的删除，等满时再试一次；由 release 防着取消调用，删不成也放开进程内的锁，租约留到到期
+migration/manifest.mbt : ensure_migration_manifest_table [e4326]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+migration/manifest.mbt : save_migration_manifest [e4402]
+    一条覆盖写；安装时由 save_installed_manifest 占着连接先核对；create_migration_baseline 本来就不论有没有都覆盖
+migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4489,q4506]
+    先看表在不在、再读：表不会被删
+migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 591,with_transaction 769,with_transaction 840]
+    持有迁移锁；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
+migration/recompute_executor.mbt : validate_takeover_preserve_checks_before_phase1 [q2083]
+    提前报错用的检查；之后写进的坏行由数据库的检查约束拒绝，迁移报错
+migration/run_state.mbt : ensure_migration_control_tables [e299,introspect_database_catalog 302,e310,e314]
+    持有迁移锁，IF NOT EXISTS
+migration/run_state.mbt : load_latest_migration_run [introspect_database_catalog 469,q484]
+    先看表在不在、再读：表不会被删
+migration/run_state.mbt : load_unfinished_migration_run [introspect_database_catalog 500,q519]
+    先看表在不在、再读：表不会被删
+migration/run_state.mbt : list_migration_runs [introspect_database_catalog 536,q551]
+    先看表在不在、再读：表不会被删
+migration/run_state.mbt : is_migration_op_complete [q607]
+    持有迁移锁，只有一个写的
+migration/run_state.mbt : mark_migration_op_complete [e642]
+    持有迁移锁，只有一个写的，一条写入
+migration/run_state.mbt : next_monotonic_run_timestamp [q704]
+    持有迁移锁；读出最大值再插入，中间没有别的写的
+migration/run_state.mbt : begin_or_resume_migration_run [e780,e833]
+    持有迁移锁；读出最大值再插入，中间没有别的写的
+migration/run_state.mbt : update_migration_run_phase [q899,e913]
+    持有迁移锁，只有一个写的；读的是自己这次运行的行
+migration/run_state.mbt : finish_migration_run [e1038,e1070]
+    持有迁移锁，只有一个写的；读的是自己这次运行的行；没有写成的，重跑从记录接着走
+migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_catalog 1090,with_transaction 1096]
+    人工调用，写在一个事务里；与正在跑的迁移相撞时与 PostgreSQL 相同
+migration/setup_acceptance.mbt : find_catalog_superset_violations [introspect_database_catalog 903]
+    只读目录一次
+migration/setup_acceptance.mbt : ensure_v2_port_system_tables [e1103,e1110]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+migration/setup_acceptance.mbt : save_installed_manifest [with_connection_held 1137]
+    已改：占着连接核对并写入
+migration/setup_acceptance.mbt : MigrationEngine::setup [with_connection_held 1204]
+    已改：先不占连接看一次，要装时占着连接再看一次，一直占到写完清单
+migration/setup_acceptance.mbt : MigrationEngine::attach_or_refuse [introspect_database_catalog 1252,introspect_database_catalog 1312]
+    接上已有的库时只读不写；要装时由 setup 占着连接再问一次
+migration/setup_acceptance.mbt : before_setup [introspect_database_catalog 1447,introspect_database_catalog 1493]
+    接上已有的库时只读不写；要装时由 setup 占着连接再问一次
+runtime/controller.mbt : Controller::with_hooked_transaction [with_transaction 1783]
+    只有一条语句或一个事务
+runtime/controller.mbt : Controller::setup_on [with_connection_held 2361]
+    已改：挂了钩子的，占着连接再问一次 before_install，一直占到 after_setup 结束
+runtime/retention.mbt : Controller::run_retention_batch_tx [with_transaction 48]
+    只有一条语句或一个事务
+runtime/transaction_retry.mbt : run_with_transaction_retry [with_transaction 217]
+    只有一条语句或一个事务
+storage/atomic.mbt : ERStorage::atomic_increment [with_transaction 337]
+    只有一条语句或一个事务
+storage/atomic.mbt : ERStorage::atomic_compare_and_set [with_transaction 642]
+    只有一条语句或一个事务
+storage/concurrency_primitives.mbt : ERStorage::compare_and_set_record [with_transaction 472]
+    只有一条语句或一个事务
+storage/concurrency_primitives.mbt : ERStorage::compare_and_set_relation [with_transaction 772]
+    只有一条语句或一个事务
+storage/concurrency_primitives.mbt : ERStorage::upsert_by_key [with_transaction 1495]
+    只有一条语句或一个事务
+storage/concurrency_primitives.mbt : ERStorage::atomic_delta [with_transaction 1957]
+    只有一条语句或一个事务
+storage/equi_join_hydration.mbt : ERStorage::hydrate_equi_joins [q399]
+    读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
+storage/er_storage.mbt : ERStorage::setup [e563,e573,e585,e600,e616,q621,q625,q633]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果；末尾读已有的 id 只让内存里的计数往上走，之后的写入自己也会推高它
+storage/er_storage.mbt : ERStorage::find_relations [q5080]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::find [with_transaction 5104,q5120]
+    读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
+storage/er_storage.mbt : ERStorage::create [with_transaction 5171]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::create_batch [with_transaction 5203]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::update [with_transaction 5239]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::delete [with_transaction 5275]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::create_relation [with_transaction 5310]
+    只有一条语句或一个事务
+storage/er_storage.mbt : ERStorage::delete_relation [with_transaction 5344]
+    只有一条语句或一个事务
+storage/global_state.mbt : setup_real_dictionary_table [e37]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+storage/global_state.mbt : ERStorage::get_global_value [q380]
+    只有一条语句或一个事务
+storage/global_state.mbt : ERStorage::set_global_value [q469,e472]
+    先核对、再写，写的那条自己带着「不比现在的旧」的条件
+storage/idempotency.mbt : setup_dispatch_idempotency_table [e81]
+    连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
+storage/relation_writes.mbt : ERStorage::find_relation_by_id [q397]
+    只有一条语句或一个事务
+storage/relation_writes.mbt : ERStorage::update_relation [with_transaction 702]
+    只有一条语句或一个事务
+storage/relation_writes.mbt : ERStorage::update_relation_by_id [with_transaction 804]
+    只有一条语句或一个事务
+storage/relation_writes.mbt : ERStorage::create_with_relations [with_transaction 1596]
+    只有一条语句或一个事务
+storage/relation_writes.mbt : ERStorage::update_with_relations [with_transaction 1892]
+    只有一条语句或一个事务
+storage/rich_queries.mbt : ERStorage::count [q258]
+    只有一条语句或一个事务
+storage/rich_queries.mbt : ERStorage::aggregate [q919]
+    只有一条语句或一个事务
+storage/rich_queries.mbt : ERStorage::find_page [with_transaction 1650,q1667]
+    读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
+migration/diff.mbt : query_live_record_ids [q3715]
+    生成差异与核对批准时读要接管的行的 id，一条查询；迁移时在事务里再核对
+
+几个函数连着用、中间没有事务的：
+Controller::setup（装表、钩子、初始值、写清单）
+    已改：挂了钩子的与 MigrationEngine::setup，在 SQLite 上从核对清单、建表、初始值到写清单一直占着连接。
+    没有挂钩子的不占：它不看也不写清单，两个不同的模型同时装时分不出来，与依次装相同
+只读的派发（ReadOnlyQuery）与 Controller 的读方法
+    核对条件与读数据是几条语句，不开事务，与 PostgreSQL 相同；不写
+提交之后的回调、重跑提交后的副作用
+    事务已经提交，读到的是当时的样子，与 PostgreSQL 相同
+发件箱与计时器的一轮：认领、执行、确认
+    认领是一个事务，之后每一步都按租约核对；中间本来就允许别的任务
+分批的保留期清理
+    每批一个事务，每批自己重新挑行。擦除是一个事务，外部大对象在提交之后删
+生成差异、批准、迁移
+    迁移时核对清单、行数与要删的行，对不上就停
+迁移：运行记录、逐条建表与登记、重建表、重算、收尾
+    持有迁移锁；重建表占着连接，重算与收尾各在事务里；一步没有做完，重跑从记录接着走
+VACUUM
+    没有用到

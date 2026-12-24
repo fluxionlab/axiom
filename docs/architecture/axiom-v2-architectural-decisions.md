@@ -87,7 +87,7 @@
    - 提供多副本并发安全的租约认领与结算 API（PostgreSQL 基于 `FOR UPDATE SKIP LOCKED`，SQLite 基于原子 CAS 租约时间戳），内置重试计数、指数退避 `available_at`、租约超时回收与死信（`DeadLetter`）状态，彻底解决内存 `postCommit` 崩溃丢失与 `update/delete` 无法重放的架构隐患（同时保留轻量内存 `post_commit` 供纯进程内无状态通知兼容使用）。
 2. **持久化定时触发队列（`_ScheduledTrigger_` / 真 `RealTime`）**：
    - 当实体声明截止期状态转移或 `RealTime` 计算出下一个时间跨越点 `next_recompute_time` 时，通过运行时定时器钩子在同一业务事务内向 `_ScheduledTrigger_` 注册带 `due_at_ms` 与代际号 `generation_fence` 的持久触发行（若实体提前结单或更新截止期则同事务作废/刷新旧触发行）。
-   - 提供幂等并发安全的 `drain_due_triggers(controller, now_ms?, limit?)`（定义于 `src/async_computations` 并由顶层 `@axiom` 门面统一重导出），到期自动在独立可重试事务内校验 `generation_fence` 并精准驱动目标状态转移或局部 `RealTime` 重算及衍生聚合（如超时自动释放冻结配额）。
+   - 提供幂等并发安全的 `drain_due_triggers(controller, now_ms?, limit?)`（定义于 `src/async_computations` 并由顶层 `@axiom` 门面统一重导出），到期自动在独立可重试事务内校验租约与 `generation_fence` 并精准驱动目标状态转移或局部 `RealTime` 重算及衍生聚合（如超时自动释放冻结配额）。触发器派发的每个目标（交互、事件源）在自己的事务里先锁宿主行、再锁触发器行，核对后执行，并在同一事务里记下已完成，所以每次到期每个目标最多提交一次；`cancel_trigger` 返回 `true` 之后不再有写提交。
 3. **声明式外部异步过程端口（`ExternalProcess`）与 `Activity` 退役**：
    - 在宿主实体上声明 `ExternalProcessSpec`（触发状态/事件、独占 `attempt_fence_property`、Outbox 输入投影、可选 `timeout_ms`、以及基于纯表达式补丁 AST 的 `on_started` / `on_completed` / `on_failed` / `on_cancelled` / `on_expired` 终态归约规则）。
    - 运行时在同步计算 `Scheduler::propagate` 收敛之后、`after_dispatch` 与幂等结果封存之前自增宿主 `attempt_fence`（单向传播下游计算且绝不递归重入），并在事务提交前原子刷入 `_Outbox_` 与超时 `_ScheduledTrigger_`；暴露统一回流结算入口 `settle_external_process(controller, process_name, record_id, attempt_fence, outcome) -> SettleOutcome`（由顶层 `@axiom` 重导出）：框架在事务内强制校验 `attempt_fence == current_fence`——过期僵尸 Worker 的迟到写回或重复结算以正常幂等枚举 `SettleOutcome::StaleAttemptIgnored` / `SettleOutcome::AlreadySettled` 零副作用返回（不抛异常打入死信），命中当前代际则原子提交多列状态归约并联动下游账本/配额增量计算。

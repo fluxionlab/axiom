@@ -3,9 +3,11 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/exact_int",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/immut/sorted_map",
 }

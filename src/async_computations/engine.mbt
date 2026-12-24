@@ -52,7 +52,7 @@ pub struct AsyncComputationEngine {
   priv index_by_id : Map[String, Int32]
   priv indices_by_target : Map[String, Array[Int32]]
   priv table_owners : Map[String, String]
-  priv property_entries_by_host : Map[String, Array[Int32]]
+  priv entries_by_host : Map[String, Array[Int32]]
   // What the schema of every controller the engine was attached to declares
   // (`attach` appends, nothing removes). The driver-only methods, which get no
   // schema, check against each of these.
@@ -67,7 +67,7 @@ pub fn AsyncComputationEngine::new() -> AsyncComputationEngine {
     index_by_id: Map([]),
     indices_by_target: Map([]),
     table_owners: Map([]),
-    property_entries_by_host: Map([]),
+    entries_by_host: Map([]),
     bound: [],
   }
 }
@@ -111,13 +111,11 @@ pub fn AsyncComputationEngine::register(
     None => self.indices_by_target.set(target_key, [idx])
   }
   self.table_owners.set(task_table_key, def.id)
-  match def.target {
-    @runtime.ComputationTarget::Property(entity~, ..) =>
-      match self.property_entries_by_host.get(entity) {
-        Some(list) => list.push(idx)
-        None => self.property_entries_by_host.set(entity, [idx])
-      }
-    _ => ()
+  if def.target.host_columns() is Some((record, _)) {
+    match self.entries_by_host.get(record) {
+      Some(list) => list.push(idx)
+      None => self.entries_by_host.set(record, [idx])
+    }
   }
 }
 
@@ -138,7 +136,8 @@ pub fn AsyncComputationEngine::register(
 /// another target (`collision_refusal`): the engine's statements on its task
 /// table would otherwise act on that table. So it does when the name is that of
 /// something else in events, a view or a relation for example: the events of a
-/// cleanup would otherwise be taken for changes of that. Nothing is registered and no DDL has
+/// cleanup would otherwise be taken for changes of that. So it does, last, when a definition leaves
+/// out `data_dep_sources` and its binding does not tell them. Nothing is registered and no DDL has
 /// run when it raises. `attach` itself executes no statement on a task table.
 /// Every statement the engine later executes on a definition's task table,
 /// whichever path reaches it and whenever the definition was registered, is
@@ -156,16 +155,23 @@ pub fn AsyncComputationEngine::attach(
       None => ()
     }
   }
+  let handles : Array[AsyncComputationHandle] = []
+  for entry in self.entries {
+    let id = declared.computation_id(entry)
+    handles.push(
+      AsyncComputationHandle::new({ ..entry.def, id, }, controller.schema) catch {
+        Unsupported(message) => raise AsyncError::InvalidConfiguration(message)
+        err => raise AsyncError::Runtime(err)
+      },
+    )
+  }
   controller.register_async_hook(ControllerBoundHook::{
     engine: self,
     declared,
   })
   self.bound.push(declared)
-  for entry in self.entries {
-    let id = declared.computation_id(entry)
-    controller.register_declared_computation(
-      AsyncComputationHandle::new({ ..entry.def, id, }),
-    )
+  for handle in handles {
+    controller.register_declared_computation(handle)
   }
 }
 
@@ -862,7 +868,7 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_mutation
       continue
     }
     seen.set(pair_key, true)
-    match self.property_entries_by_host.get(ev.record_name) {
+    match self.entries_by_host.get(ev.record_name) {
       Some(entry_indices) => {
         for idx in entry_indices {
           admit_for_hook(self.entries[idx], hook.declared)
@@ -954,8 +960,13 @@ pub async fn AsyncComputationEngine::find_task(
 }
 
 ///|
-/// Simulates an external worker completing a task by blind-writing `result` and `status = 'success'`
-/// by numeric `task_id`. Returns `rows_affected` (`0L` when the task was physically invalidated).
+/// Completes a task that waits for its result: stores `result` and sets the status from `pending`
+/// to `success`. Returns the number of tasks completed: `0L` when the task is not there any more
+/// (invalidated), when it has a result already, which stays as it is, and when it has been applied
+/// or skipped, so that no result is applied twice.
+///
+/// A worker that writes to the task table itself does it by the same statement, with the same
+/// condition on the status.
 pub async fn AsyncComputationEngine::complete_task_as_worker(
   self : AsyncComputationEngine,
   driver : &@driver.DatabaseDriver,
@@ -978,11 +989,16 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
     " WHERE " +
     d.quote_identifier("id") +
     " = " +
-    d.placeholder(3)
+    d.placeholder(3) +
+    " AND " +
+    d.quote_identifier("status") +
+    " = " +
+    d.placeholder(4)
   let res = driver.execute(sql, [
     @driver.SqlValue::Text(@text.json_text(result)),
     @driver.SqlValue::Text(AsyncTaskStatus::Success.to_db_string()),
     @driver.SqlValue::Int(task_id),
+    @driver.SqlValue::Text(AsyncTaskStatus::Pending.to_db_string()),
   ]) catch {
     err => raise AsyncError::Driver(err)
   }
@@ -1046,13 +1062,13 @@ async fn mark_task_status_in_tx(
 /// 2. On drivers supporting `FOR UPDATE` (PostgreSQL), lock all surviving rows in the same
 ///    `freshness_key` partition in `ORDER BY id ASC FOR UPDATE` order (deadlock-free serialization).
 /// 3. Re-read target task under lock; missing -> `MissingTask`; terminal -> `AlreadyHandled`.
-/// 4. For `Property` scope, verify `host_record_id` is linked and the host record still exists;
+/// 4. For a target on rows, verify `host_record_id` is linked and the host record still exists;
 ///    otherwise mark `skipped` and return `Skipped(OrphanedRecord)`.
 /// 5. Check table-global partition freshness (`MAX(id)` across all surviving rows for `freshness_key`,
 ///    including terminal and orphan rows); non-latest -> mark `skipped` and return `Skipped(StaleTask)`.
 /// 6. If status != `Success` (still `Pending`) -> no-op, return `Skipped(TaskNotSuccess)`.
-/// 7. Invoke `async_return`, write result to target scope, propagate downstream via `Scheduler`,
-///    mark task `applied` prior to `before_commit`, invoke `before_commit`, commit, and notify `after_commit`.
+/// 7. Invoke `async_return`, write result to target scope, mark task `applied`, propagate
+///    downstream via `Scheduler`, invoke `before_commit`, commit, and notify `after_commit`.
 ///
 /// Before any of this, the definition is admitted against `controller`'s
 /// schema (`admission_refusal`), whether or not the engine was ever attached:
@@ -1163,9 +1179,9 @@ pub async fn AsyncComputationEngine::handle_async_return(
         )
       }
 
-      // Step 4: Orphaned-record guard for Property scope (prior to freshness check and async_return)
-      match entry.def.target {
-        @runtime.ComputationTarget::Property(entity~, ..) =>
+      // Step 4: Orphaned-record guard for a target on rows (prior to freshness check and async_return)
+      match entry.def.target.host_columns() {
+        Some((entity, _)) =>
           match task.host_record_id {
             None => {
               mark_task_status_in_tx(
@@ -1218,7 +1234,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
               }
             }
           }
-        _ => ()
+        None => ()
       }
 
       // Step 5: Table-global freshness check across ALL surviving rows in the partition
@@ -1290,6 +1306,14 @@ pub async fn AsyncComputationEngine::handle_async_return(
         task.host_record_id,
         apply_res,
       )
+      // Before what follows from the result: that may delete the tasks of the host that are not
+      // applied yet, and this one is.
+      mark_task_status_in_tx(
+        tx,
+        entry.task_table_name,
+        task_id,
+        AsyncTaskStatus::Applied,
+      )
       // Both the writes `async_return` made through its context and those of
       // the result applied above, in write order.
       let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
@@ -1300,12 +1324,6 @@ pub async fn AsyncComputationEngine::handle_async_return(
         from_computation_id=Some(owner.id),
         run_before_commit=false,
         now_ms=Some(comp_ctx.now_ms),
-      )
-      mark_task_status_in_tx(
-        tx,
-        entry.task_table_name,
-        task_id,
-        AsyncTaskStatus::Applied,
       )
       controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
       (AsyncReturnOutcome::Applied, emitted)
@@ -1642,6 +1660,8 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
           ")"
         @driver.DriverError::TransactionCapability(msg) =>
           "DriverError::TransactionCapability: " + msg
+        @driver.DriverError::ConnectionBusy(msg) =>
+          "DriverError::ConnectionBusy: " + msg
         @driver.DriverError::ConnectionFailed(msg) =>
           "DriverError::ConnectionFailed: " + msg
         _ => {

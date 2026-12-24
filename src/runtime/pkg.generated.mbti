@@ -12,27 +12,45 @@ import {
 }
 
 // Values
+pub fn agg_is_self_target_key(ComputationTarget, String) -> Bool
+
 pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
 
 pub let clock_tick_event_record_name : String
+
+pub fn collect_data_dep_sources(ComputationTarget, @storage.EntityToTableMap?, ArrayView[@core.DataDepSpec], ArrayView[String]) -> Array[String]
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
 pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
 
+pub fn declared_data_dep_sources(ComputationTarget, @core.ComputationSpec, @storage.EntityToTableMap?) -> Array[String]?
+
 pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError
 
+pub fn deferred_trigger_due_at_ms(Map[String, @json.Json]) -> Int64?
+
 pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
+
+pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
 pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
 
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
+pub fn is_qualified_property_dep(@storage.EntityToTableMap?, String?, String) -> Bool
+
+pub fn join_segments_from(Array[String], Int32) -> String
+
+pub fn kp_source_watched_paths(@core.KeyedProjectionSourceSpec) -> Array[String]
+
 pub let max_post_commit_dispatch_depth : Int32
 
 pub fn output_write_error(String, RuntimeError) -> RuntimeError
+
+pub fn push_unique_str(Array[String], String) -> Unit
 
 pub async fn[R : RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 
@@ -46,9 +64,21 @@ pub async fn[R : RecordReader] read_relations(R, String, source_id? : String?, t
 
 pub let real_dictionary_table_name : String
 
+pub fn resolve_relation_logical_endpoints(@storage.EntityToTableMap, String) -> (String, String)
+
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
+
+pub fn settle_deletion(@storage.ERStorage, String, Map[String, @driver.SqlValue]) -> Bool raise RuntimeError
+
+pub fn strip_link_field_prefix(String) -> String
+
+pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> Bool
+
+pub fn table_map_relation_has_field(@storage.EntityToTableMap, String, String) -> Bool
+
+pub fn top_level_segment(String) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -65,6 +95,7 @@ pub(all) suberror RuntimeError {
   Driver(@driver.DriverError)
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
+  KeeperMissing(computation~ : String, work~ : KeptWork)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)
@@ -342,6 +373,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
+pub fn ComputationTarget::host_columns(Self) -> (String, ReadOnlyArray[String])?
 pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
 pub fn ComputationTarget::source_key(Self) -> String
@@ -403,7 +435,9 @@ pub fn Controller::decode_interaction_payload_json(Self, String, @json.Json, all
 pub fn Controller::dialect(Self) -> @driver.Dialect
 pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_event_source_under_claim(Self, @kernel.Cap, String, InteractionContext, DispatchClaim, options? : DispatchOptions) -> DispatchResult? raise RuntimeError
 pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_under_claim(Self, @kernel.Cap, String, InteractionContext, DispatchClaim, options? : DispatchOptions) -> DispatchResult? raise RuntimeError
 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
 pub fn Controller::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
@@ -431,6 +465,7 @@ pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.T
 pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
 pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+pub fn Controller::reading_in(Self, @kernel.Cap, &@driver.TransactionConn) -> Self
 pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
@@ -462,6 +497,7 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::setup_on(Self, @kernel.Cap, &@driver.DatabaseDriver, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
 pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
@@ -491,6 +527,11 @@ pub fn DerivedFieldGuard::from_schema(@core.Schema) -> Self
 pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_field(Self, String, String) -> Bool
 pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
+
+pub(all) struct DispatchClaim {
+  take : async (&@driver.TransactionConn, Bool) -> Bool
+  settle : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent], Map[String, @json.Json]) -> Unit
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DispatchOptions {
@@ -594,6 +635,12 @@ pub struct InternalDispatchCredential {
 }
 pub fn InternalDispatchCredential::caller(Self) -> String
 pub fn InternalDispatchCredential::system(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeptWork {
+  Timers
+  AsyncTasks
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockRecordTarget {
@@ -894,6 +941,7 @@ pub(open) trait ComputationHandle {
   fn event_dep_sources(Self) -> Array[String]
   fn event_interaction_names(Self) -> Array[String] = _
   fn watched_fields_for_source(Self, String) -> Array[String] = _
+  fn needs_keeper(Self) -> KeptWork? = _
   fn plan_incremental(Self, @storage.RecordMutationEvent) -> IncrementalPlan
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
@@ -927,12 +975,15 @@ pub(open) trait RuntimeHook {
   async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
   async fn on_async_scheduled(Self, ComputationContext, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+  fn keeps_timers(Self) -> Bool = _
+  fn keeps_tasks_of(Self, ComputationTarget) -> Bool = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
 }
 
 pub(open) trait SetupAcceptanceHook {
   async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+  async fn before_install(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError = _
   async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
 }
 

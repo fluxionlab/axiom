@@ -1359,109 +1359,118 @@ async fn run_sqlite_promotion_prechecks_with_query(
 }
 
 ///|
-/// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`)
-/// using outside-tx `PRAGMA foreign_keys = OFF` + guaranteed `PRAGMA foreign_keys = ON` +
-/// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic `_MigrationOpLog_`
-/// commit.
+/// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`):
+/// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic
+/// `_MigrationOpLog_` commit. From the look at the rows until the foreign keys are on again the
+/// connection is kept, so that no other task writes a row that has not been looked at, or one
+/// that refers to nothing.
 async fn execute_sqlite_table_evolution_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
   schema_plan : MigrationSchemaPlan,
-  pre_catalog : DatabaseCatalog,
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
   migration_id : String,
   now_ms : Int64,
 ) -> Unit raise MigrationError {
+  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
+    rebuild_sqlite_table_with_op_log(
+      storage, held, previous_manifest, schema_plan, table_name, table_ops, migration_id,
+      now_ms,
+    )
+  }) catch {
+    err => raise normalize_migration_error(err, "pre-ddl-promote")
+  }
+}
+
+///|
+async fn rebuild_sqlite_table_with_op_log(
+  storage : @storage.ERStorage,
+  held : &@driver.DatabaseDriver,
+  previous_manifest : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  table_name : String,
+  table_ops : Array[ColumnPromotionOp],
+  migration_id : String,
+  now_ms : Int64,
+) -> Unit {
   let chk_ddls = compile_declared_check_ddls_for_table(storage, table_name)
   let op_key = table_evolution_op_key(table_name, table_ops, chk_ddls)
-  if is_migration_op_complete(driver, migration_id, op_key) {
+  if is_migration_op_complete(held, migration_id, op_key) {
     return
   }
 
-  // 1. Pre-check zero-NULL and exact 64-bit integer overflow bounds BEFORE disabling foreign_keys
+  // 1. Pre-check zero-NULL and exact 64-bit integer overflow bounds
   run_sqlite_promotion_prechecks_with_query(
     storage.dialect,
     table_name,
     table_ops,
     async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
-      driver.query(sql, params) catch {
-        err => raise normalize_migration_error(err, "pre-ddl-promote")
+      held.query(sql, params) catch {
+        err => raise MigrationError::Driver(err)
       }
     },
   )
 
-  // 2. Compile shadow table DDL, exact scaling copy SQL, and post-rename indexes
+  // 2. Compile shadow table DDL, exact scaling copy SQL, and post-rename indexes: those the table
+  // has now, which another task may have added to since the migration began
   let (shadow_name, create_shadow_sql, copy_sql, index_ddls) = compile_sqlite_shadow_rebuild_plan(
-    storage, previous_manifest, schema_plan, pre_catalog, table_name, table_ops,
+    storage,
+    previous_manifest,
+    schema_plan,
+    introspect_database_catalog(held),
+    table_name,
+    table_ops,
   )
   let qtable = storage.dialect.quote_identifier(table_name)
   let qshadow = storage.dialect.quote_identifier(shadow_name)
 
-  // 3. Toggle PRAGMA foreign_keys = OFF strictly OUTSIDE the transaction, with guaranteed ON restore
-  let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-  errdefer (@async.protect_from_cancel(async fn() {
-    try {
-      let _ = driver.execute("PRAGMA foreign_keys = ON", [])
-    } catch {
-      _ => ()
-    }
-  }) catch {
-    _ => ()
-  })
-
-  // 4. Atomic shadow table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
-  let _ : Unit = @driver.with_transaction(
-    @kernel.Cap::mint(),
-    driver,
-    isolation=@driver.IsolationLevel::Serializable,
-    async fn(tx) -> Unit {
-      let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute(create_shadow_sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute(copy_sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute("DROP TABLE " + qtable, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      for idx_sql in index_ddls {
-        let _ = tx.execute(idx_sql, []) catch {
+  // 3. Atomic shadow table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
+  with_foreign_keys_off(held, () => {
+    @driver.with_transaction(
+      @kernel.Cap::mint(),
+      held,
+      isolation=@driver.IsolationLevel::Serializable,
+      async fn(tx) -> Unit {
+        let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
           err => raise MigrationError::Driver(err)
         }
-      }
-      let fk_rows = tx.query("PRAGMA foreign_key_check", []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      if fk_rows.length() > 0 {
-        raise MigrationError::Driver(
-          @driver.DriverError::ForeignKeyViolation(
-            message="SQLite PRAGMA foreign_key_check reported " +
-              fk_rows.length().to_string() +
-              " violation(s) after rebuilding table '" +
-              table_name +
-              "'",
-          ),
-        )
-      }
-      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
-    },
-  ) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-
-  let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
+        let _ = tx.execute(create_shadow_sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        let _ = tx.execute(copy_sql, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        let _ = tx.execute("DROP TABLE " + qtable, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        for idx_sql in index_ddls {
+          let _ = tx.execute(idx_sql, []) catch {
+            err => raise MigrationError::Driver(err)
+          }
+        }
+        let fk_rows = tx.query("PRAGMA foreign_key_check", []) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        if fk_rows.length() > 0 {
+          raise MigrationError::Driver(
+            @driver.DriverError::ForeignKeyViolation(
+              message="SQLite PRAGMA foreign_key_check reported " +
+                fk_rows.length().to_string() +
+                " violation(s) after rebuilding table '" +
+                table_name +
+                "'",
+            ),
+          )
+        }
+        mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
+      },
+    )
+  })
 }
 
 ///|
@@ -1721,8 +1730,8 @@ async fn apply_table_evolutions_with_op_log(
     match storage.dialect {
       @driver.Dialect::Sqlite =>
         execute_sqlite_table_evolution_with_op_log(
-          storage, driver, previous_manifest, schema_plan, pre_catalog, tname, table_ops,
-          migration_id, now_ms,
+          storage, driver, previous_manifest, schema_plan, tname, table_ops, migration_id,
+          now_ms,
         )
       @driver.Dialect::Postgres =>
         execute_postgres_table_evolution_with_op_log(
@@ -1735,8 +1744,8 @@ async fn apply_table_evolutions_with_op_log(
 
 ///|
 /// Applies table evolutions inside an active transaction `tx` (used by rolled-back cascade
-/// deletion simulation in `destructive_audit.mbt`). Caller must handle outside-tx
-/// `PRAGMA foreign_keys = OFF/ON` on SQLite when needed.
+/// deletion simulation in `destructive_audit.mbt`). On SQLite the caller runs `tx` within
+/// `with_foreign_keys_off`.
 async fn apply_table_evolutions_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,

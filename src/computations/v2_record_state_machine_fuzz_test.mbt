@@ -123,6 +123,11 @@ impl @runtime.RuntimeHook for V2RsmFuzzEventSpy with fn on_async_scheduled(
 }
 
 ///|
+impl @runtime.RuntimeHook for V2RsmFuzzEventSpy with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for V2RsmFuzzEventSpy with fn on_schedule_timer(
   _self,
   _tx,
