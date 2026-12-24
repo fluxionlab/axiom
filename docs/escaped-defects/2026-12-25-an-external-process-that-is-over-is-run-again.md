@@ -19,7 +19,7 @@ fix-commit: fe714f41
 - 层：async_computations（`ManagedWorker::poll_outbox_once`）。
 - 根因（机制，而不是看得见的失败）：判断「这次尝试还算不算数」只写在结算里，在处理函数之后；工人先调用处理函数，再去问。结算自己是幂等的，所以宿主行没有错，错的只有外面那一次。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/async_computations/v21_managed_worker_and_multi_topic_test.mbt`，它让四种不再算数的条目各走一遍，查的是结算的结果与条目的确认，没有数处理函数的调用。
-- 逃逸证明（escape-proof 命令与结果）：没有单独跑：上面那个文件修复之前就在，一直通过。
+- 逃逸证明（escape-proof 命令与结果）：在 `1a4a06f2` 的工作树里 `bash scripts/escape-proof.sh --target native|js src/async_computations 1a4a06f2 'ManagedWorker topic closure*'`（用当时的测试）→ native 与 js 都是 `ESCAPE-PROOF: green`，1 条通过：没有数处理函数的调用。
 - 逃逸类别与子类：A5 判定器缺口。
 - 类别依据：场景走到了，没有问处理函数该不该被调用。
 - 要补的覆盖（层、推导方法、目标文件）：`src/settled_process_not_run_again_test.mbt`，两种库：每种了结的方式 × 确认两次不成 × 租约到期，处理函数从第二次起报错；数它为哪几次尝试被调用，查宿主行与条目的终态。读不出是否了结的，两种：事务开不了，记录不是认得的写法。

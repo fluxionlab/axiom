@@ -20,7 +20,7 @@ fix-commit: 15169191
 - 层：runtime（派发之后的上下文、事件行的载荷、幂等记录）、core（计算从事件行读什么的编译检查）。
 - 根因（机制，而不是看得见的失败）：同一件事有三份代码：`redact_json_secrets`、`redact_json_recursive` 不看文本里的 JSON，`sanitize_idempotency_text_value` 看，但到第 8 层为止；事件行的载荷只看项自己是不是机密，不看它声明为哪个实体、那个实体有没有机密列。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/runtime/after_dispatch_context_secrets_test.mbt`，它让上下文带着机密的值，查的是已知的值有没有抹去；没有只凭名字能认出的。
-- 逃逸证明（escape-proof 命令与结果）：没有跑：上面那个文件里没有一条涉及键名，在修复之前就通过。
+- 逃逸证明（escape-proof 命令与结果）：在 `021ad6fd` 的工作树里 `bash scripts/escape-proof.sh --target native|js src/runtime 021ad6fd 'known secret values: the after_dispatch context*'`（用当时的测试）→ native 与 js 都是 `ESCAPE-PROOF: green`，4 条通过：没有一条涉及键名。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试没有把「JSON 是对象还是文本」列成维度，也没有逐列查内核的表。
 - 要补的覆盖（层、推导方法、目标文件）：`src/secrets_in_what_is_stored_test.mbt`，两种库：每种写法派发一次交互、一次事件源，表名从库里取，逐列查；另一条查声明为实体、实体的列表的载荷项；对照查普通文本列、没有声明结构的 JSON 与幂等键里的同名键原样留着，与发件箱、计时器、外部过程的命令逐字的内容。`src/core/payload_reads_test.mbt`：编译拒绝的每一种读法，与照常编译的对照。`src/internal/secret_values/secret_values_test.mbt`：20 万层的 JSON。

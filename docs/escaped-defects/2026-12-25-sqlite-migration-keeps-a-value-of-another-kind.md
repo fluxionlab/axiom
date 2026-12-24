@@ -19,7 +19,7 @@ fix-commit: 77b2d319
 - 层：migration（`resolve_default_backfill_value`、`write_computation_columns_in_tx`）。
 - 根因（机制，而不是看得见的失败）：值的类别没有人查，靠数据库拒绝；SQLite 的列不限制存什么。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/migration/hard_delete_output_wbtest.mbt` 的 `a rebuild refuses a value of _isDeleted_ that is no boolean, as the scheduler does`，只查 `_isDeleted_` 一列。
-- 逃逸证明（escape-proof 命令与结果）：没有跑：上面那条测试不涉及别的列。
+- 逃逸证明（escape-proof 命令与结果）：在 `f80fcf20` 的工作树里 `bash scripts/escape-proof.sh --target native|js src/migration f80fcf20 'a rebuild refuses a value of _isDeleted_ that is no boolean, as the scheduler does'`（用当时的测试）→ native 与 js 都是 `ESCAPE-PROOF: green`，1 条通过：不涉及别的列。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试里的生成器与处理器交回的值都是对的类别。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/migration_and_secrets_wbtest.mbt` 的后两条，两种库：六种列乘两条路，给一段不对的文字；一条给对的。
