@@ -2597,7 +2597,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   let fail_opts = @runtime.DispatchOptions::new(
     isolation=@driver.IsolationLevel::ReadCommitted,
   )
-  let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:fail:" + entry.trigger_key,
     options=fail_opts,
@@ -3014,7 +3014,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  outcome_opt
+  committed.then(done => done.0)
 }
 
 ///|
@@ -3030,7 +3030,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
   post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
   dispatched_mutations~ : Int32 = 0,
 ) -> DrainTriggerOutcome? raise AsyncError {
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:" + entry.trigger_key,
     options~,
@@ -3191,17 +3191,18 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
     err => raise AsyncError::Runtime(err)
   }
 
-  if !committed_events.is_empty() {
-    post_commit_failures.append(
-      controller.notify_after_commit(
-        "drain_due_triggers:" + entry.trigger_key,
-        @kept_events.KeptEvents::new(committed_events),
-      ) catch {
-        err => raise AsyncError::Runtime(err)
-      },
-    )
-  }
-  outcome_opt
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
+    }
+    outcome
+  })
 }
 
 ///|
@@ -3421,6 +3422,9 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
   }
   if result is Some(res) {
     post_commit_failures.append(res.post_commit_phase.failures)
+    if res.entity_retention is Some(retention) {
+      post_commit_failures.append(retention.failures())
+    }
   }
   match (result, ended.val) {
     (None, _) => refused.val
@@ -3540,7 +3544,7 @@ async fn ScheduledTriggerEngine::finish_dispatched_trigger(
   effective_now : Int64,
   options : @runtime.DispatchOptions,
 ) -> Bool raise AsyncError {
-  let (marked, _, _) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:finish:" + entry.trigger_key,
     options~,
@@ -3558,7 +3562,7 @@ async fn ScheduledTriggerEngine::finish_dispatched_trigger(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  marked > 0L
+  committed.then(done => done.0 > 0L)
 }
 
 ///|
@@ -3600,7 +3604,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
   post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:realtime:" + entry.trigger_key,
     options~,
@@ -3789,17 +3793,18 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
     err => raise AsyncError::Runtime(err)
   }
 
-  if !committed_events.is_empty() {
-    post_commit_failures.append(
-      controller.notify_after_commit(
-        "drain_due_triggers:" + entry.trigger_key,
-        @kept_events.KeptEvents::new(committed_events),
-      ) catch {
-        err => raise AsyncError::Runtime(err)
-      },
-    )
-  }
-  outcome_opt
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
+    }
+    outcome
+  })
 }
 
 ///|
@@ -3841,7 +3846,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
   post_commit_failures : Array[@runtime.PostCommitPhaseFailure],
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
-  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:extproc:" + entry.trigger_key,
     options~,
@@ -4203,17 +4208,18 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
     err => raise AsyncError::Runtime(err)
   }
 
-  if !committed_events.is_empty() {
-    post_commit_failures.append(
-      controller.notify_after_commit(
-        "drain_due_triggers:" + entry.trigger_key,
-        @kept_events.KeptEvents::new(committed_events),
-      ) catch {
-        err => raise AsyncError::Runtime(err)
-      },
-    )
-  }
-  outcome_opt
+  committed.then(async fn(done) noraise {
+    let ((outcome, events), _, _) = done
+    if !events.is_empty() {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          "drain_due_triggers:" + entry.trigger_key,
+          @kept_events.KeptEvents::new(events),
+        ),
+      )
+    }
+    outcome
+  })
 }
 
 ///|
@@ -4267,6 +4273,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     return []
   }
 
+  let options = options.detached()
   let effective_now = now_ms.unwrap_or(controller.now_ms())
   let eff_lease_timeout = lease_timeout_ms.unwrap_or(self.lease_timeout_ms)
   let supports_skip_locked = controller.capabilities().supports_for_update_skip_locked
@@ -4277,7 +4284,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     max_retries=options.max_retries,
     retry_backoff_ms=options.retry_backoff_ms,
   )
-  let (claimed, _claim_attempts, _claim_iso) = controller.run_in_retryable_framework_transaction(
+  let committed_claim = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "drain_due_triggers:claim",
     options=claim_options,
@@ -4300,6 +4307,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     err => raise AsyncError::Runtime(err)
   }
 
+  let claimed = committed_claim.then(done => done.0)
   if claimed.length() == 0 {
     return []
   }
@@ -4352,25 +4360,36 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     } catch {
       err => {
         let error = async_error_message(err)
-        // Not an attempt that failed: the timer stays leased until the lease expires.
-        let not_run = DrainTriggerOutcome::FailedRetry(
-          trigger_id=entry.id,
-          trigger_key=entry.trigger_key,
-          attempts=entry.attempts,
-          next_due_at_ms=entry.lease_expires_at_ms.unwrap_or(
-            effective_now + eff_lease_timeout,
-          ),
-          error~,
-          post_commit_failures=[],
-        )
+        // Not an attempt that is counted: the timer stays leased until the lease expires.
+        let not_counted = error => {
+          DrainTriggerOutcome::FailedRetry(
+            trigger_id=entry.id,
+            trigger_key=entry.trigger_key,
+            attempts=entry.attempts,
+            next_due_at_ms=entry.lease_expires_at_ms.unwrap_or(
+              effective_now + eff_lease_timeout,
+            ),
+            error~,
+            post_commit_failures=[],
+          )
+        }
         if connection_busy(err) is Some(_) {
-          Some(not_run)
+          Some(not_counted(error))
         } else {
           self.record_trigger_failure(
             controller, entry, lease_owner, effective_now, err,
           ) catch {
-            err if connection_busy(err) is Some(_) => Some(not_run)
-            err => raise err
+            err if @async.is_being_cancelled() => raise err
+            err if connection_busy(err) is Some(_) => Some(not_counted(error))
+            // The timers before this one may have fired, and raising would not tell that.
+            err =>
+              Some(
+                not_counted(
+                  error +
+                  "; that it failed could not be recorded: " +
+                  async_error_message(err),
+                ),
+              )
           }
         }
       }

@@ -2353,7 +2353,8 @@ pub async fn reserve_sequence_range(
   let _ = validate_sequence_reserve_params(handle_id, spec, count)
   let storage = controller.storage(@kernel.Cap::mint())
   let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
-  let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+  controller
+  .run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "reserve_sequence_range:" + spec.name,
     async fn(tx, _iso, _attempt, _records) {
@@ -2369,7 +2370,7 @@ pub async fn reserve_sequence_range(
       )
     },
   )
-  reserved
+  .then(done => done.0)
 }
 
 ///|

@@ -153,6 +153,7 @@ pub(all) struct AggregateRequest {
   limit : Int32?
   offset : Int32?
 }
+pub fn AggregateRequest::detached(Self) -> Self
 pub fn AggregateRequest::new(match_exp? : MatchExp, group_by? : Array[String], metrics~ : Array[AggregateMetric], having? : HavingExp?, order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -173,6 +174,7 @@ pub(all) enum AttributeQuery {
   Fields(Array[String])
   Tree(fields~ : Array[String], relations~ : Array[RelationQuery])
 }
+pub fn AttributeQuery::detached(Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CasUpdateOutcome {
@@ -326,6 +328,7 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.Transacti
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
 pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
@@ -408,6 +411,7 @@ pub(all) struct EquiJoinLookupSpec {
   many : Bool
   order_by : Array[OrderBy]
 }
+pub fn EquiJoinLookupSpec::detached(Self) -> Self
 pub fn EquiJoinLookupSpec::new(alias_name~ : String, target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], fields? : Array[String], filter? : MatchExp, many? : Bool, order_by? : Array[OrderBy]) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -650,6 +654,7 @@ pub(all) struct Modifier {
   limit : Int32?
   offset : Int32?
 }
+pub fn Modifier::detached(Self) -> Self
 pub fn Modifier::new(order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -685,6 +690,7 @@ pub(all) struct OrderBy {
 pub fn OrderBy::asc(String, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::by_expr(OrderByExpr, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::desc(String, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::detached(Self) -> Self
 pub fn OrderBy::distance(String, Array[Double], metric? : @core.VectorMetric, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -706,6 +712,12 @@ pub(all) struct PageResult {
   next_cursor : String?
   has_more : Bool
 }
+
+pub struct PhysicalNames {
+  // private fields
+}
+pub fn PhysicalNames::claim(Self, String, String) -> Unit raise StorageError
+pub fn PhysicalNames::claim_statement(Self, String, String) -> Unit raise StorageError
 
 pub struct PropertyTypeCodec {
   type_name : String

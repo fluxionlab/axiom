@@ -67,7 +67,8 @@ fn retired_name_v2() -> @core.Schema raise Error {
 
 ///|
 /// Generates, approves and runs the migration to `controller`'s schema; the
-/// outcome as `migration_collision_outcome` names it.
+/// outcome as `migration_collision_outcome` names it, or that the entity's table is
+/// in the database already.
 async fn retired_name_migrate(controller : @runtime.Controller) -> String {
   let engine = MigrationEngine::new()
   try {
@@ -84,6 +85,9 @@ async fn retired_name_migrate(controller : @runtime.Controller) -> String {
     )
     "accepted"
   } catch {
+    MigrationError::Storage(Unsupported(reason)) if reason.contains(
+        "the table 'Tk' of the new entity 'Tk' cannot be made",
+      ) => "rejected: the table is there already"
     err => migration_collision_outcome(err)
   }
 }
@@ -205,7 +209,10 @@ async test "async task table retired name: migrating to an entity named like the
       run_retired_name_e1(driver)
     },
   )
-  let expected = ("rejected", ["failed", "pending", "success"])
+  let expected = (
+    "rejected: the table is there already",
+    ["failed", "pending", "success"],
+  )
   assert_eq((on_sqlite, on_postgres), (expected, expected))
 }
 

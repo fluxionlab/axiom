@@ -154,49 +154,6 @@ pub fn SchemaDialect::validate_identifier_length(
 }
 
 ///|
-fn utf8_char_byte_len(c : Char) -> Int32 {
-  let cp = c.to_int()
-  if cp <= 0x7f {
-    1
-  } else if cp <= 0x7ff {
-    2
-  } else if cp <= 0xffff {
-    3
-  } else {
-    4
-  }
-}
-
-///|
-/// Truncates `s` on UTF-8 character boundaries so its UTF-8 byte length is at most `max_bytes`.
-fn truncate_utf8_prefix(s : String, max_bytes : Int32) -> String {
-  if max_bytes <= 0 {
-    return ""
-  }
-  let buf = StringBuilder()
-  let mut used : Int32 = 0
-  for c in s.to_array() {
-    let clen = utf8_char_byte_len(c)
-    if used + clen > max_bytes {
-      break
-    }
-    buf.write_char(c)
-    used = used + clen
-  }
-  let raw = buf.to_string()
-  let chars = raw.to_array()
-  let mut end = chars.length()
-  while end > 1 && chars[end - 1] == '_' {
-    end = end - 1
-  }
-  if end == chars.length() {
-    raw
-  } else {
-    raw[0:end].to_owned()
-  }
-}
-
-///|
 /// Produces a human-readable physical SQL identifier bounded to `max_bytes` UTF-8 bytes
 /// (PostgreSQL NAMEDATALEN = 63).
 /// - When `<= max_bytes`: returns the exact readable identifier unchanged.
@@ -207,27 +164,7 @@ pub fn readable_physical_identifier(
   semantic_body : String,
   max_bytes~ : Int32 = 63,
 ) -> String {
-  let full = if prefix.length() == 0 {
-    semantic_body
-  } else if semantic_body.length() == 0 {
-    prefix
-  } else if prefix.has_suffix("_") {
-    prefix + semantic_body
-  } else {
-    prefix + "_" + semantic_body
-  }
-  if utf8_byte_length(full) <= max_bytes {
-    return full
-  }
-  let digest = @core.sha256_hex(full)
-  let short_hash = digest[0:12].to_owned()
-  let max_prefix_bytes = max_bytes - 13
-  let truncated = truncate_utf8_prefix(full, max_prefix_bytes)
-  if truncated.length() == 0 {
-    short_hash
-  } else {
-    truncated + "_" + short_hash
-  }
+  @core.readable_physical_identifier(prefix, semantic_body, max_bytes~)
 }
 
 ///|

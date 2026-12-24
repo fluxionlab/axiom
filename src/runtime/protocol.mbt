@@ -772,6 +772,9 @@ pub async fn ComputationContext::find_records(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(@storage.Modifier::detached)
   let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_in_tx(tx, entity_name, match_exp~, query~, modifier~) catch {
       err => raise RuntimeError::Storage(err)
@@ -791,6 +794,9 @@ pub async fn ComputationContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let modifier = modifier.map(@storage.Modifier::detached)
   let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_one_in_tx(
       tx,
@@ -854,6 +860,7 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
   lock_mode~ : @storage.RowLockMode? = Some(@storage.RowLockMode::ForUpdate),
   symmetric_endpoints~ : Bool = false,
 ) -> @storage.Record? raise RuntimeError {
+  let eq_fields = eq_fields.copy()
   let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_first_relation_by_fields_in_tx(
       tx,
@@ -1675,6 +1682,7 @@ pub async fn ComputationContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
+  let match_exp = match_exp.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.count_in_tx(tx, entity_name, match_exp~) catch {
       err => raise RuntimeError::Storage(err)
@@ -1689,6 +1697,7 @@ pub async fn ComputationContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
+  let request = request.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
@@ -1707,6 +1716,9 @@ pub async fn ComputationContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let order_by = order_by.map(@storage.OrderBy::detached)
   let page = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_page_in_tx(
       tx,

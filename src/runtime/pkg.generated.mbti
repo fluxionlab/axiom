@@ -4,6 +4,7 @@ package "fluxionlab/axiom/runtime"
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/committed",
   "fluxionlab/axiom/internal/kept_events",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/test_support",
@@ -101,6 +102,7 @@ pub(all) suberror RuntimeError {
   InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
   PostCommitRerun(code~ : PostCommitRerunErrorCode, record_name~ : String?, record_id~ : String?, business_transaction_name~ : String?, message~ : String)
   AfterCommitFailed(operation~ : String, failures~ : Array[PostCommitPhaseFailure])
+  RetentionIncomplete(report~ : RetentionReport, error~ : RuntimeError)
 }
 pub fn RuntimeError::action_rejected(interaction~ : String, code~ : String, message~ : String, status_hint? : Int32?, retryable? : Bool, params? : Map[String, @json.Json]?) -> Self
 pub fn RuntimeError::admission_denied(interaction~ : String, condition~ : String, reason~ : String, code? : String?, status_hint? : Int32?, params? : Map[String, @json.Json]?) -> Self
@@ -459,7 +461,7 @@ pub fn Controller::last_routed_computation_ids(Self) -> Array[String]
 pub async fn Controller::load_idempotency_in_tx(Self, &@driver.TransactionConn, String, String) -> @storage.DispatchIdempotencyRow? raise RuntimeError
 pub async fn Controller::maintain_entity_retention(Self, now_ms? : Int64?, entity_names? : Array[String]?, batch_size? : Int32?) -> RetentionReport raise RuntimeError
 pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
-pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] raise RuntimeError
+pub async fn Controller::notify_after_commit(Self, String, @kept_events.KeptEvents) -> Array[PostCommitPhaseFailure] noraise
 pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
 pub fn Controller::notify_rollback(Self, Int64) -> Unit
@@ -495,7 +497,7 @@ pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, eve
 pub fn Controller::reset_scheduler(Self) -> Unit
 pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
-pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32, AttemptRecords) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32, AttemptRecords) -> T, options? : DispatchOptions) -> @committed.Committed[(T, Int32, @driver.IsolationLevel)] raise RuntimeError
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
@@ -545,6 +547,7 @@ pub(all) struct DispatchOptions {
   internal_credential : InternalDispatchCredential?
 }
 pub fn DispatchOptions::default() -> Self
+pub fn DispatchOptions::detached(Self) -> Self
 pub fn DispatchOptions::new(isolation? : @driver.IsolationLevel, max_retries? : Int32, retry_backoff_ms? : Array[Int32], query? : GetQueryOptions?, internal_credential? : InternalDispatchCredential?) -> Self
 pub fn DispatchOptions::with_internal_credential(Self, InternalDispatchCredential) -> Self
 
@@ -579,6 +582,7 @@ pub(all) enum EntityRetentionHookOutcome {
   Complete(RetentionReport)
   Failed(error~ : RuntimeError, message~ : String)
 }
+pub fn EntityRetentionHookOutcome::failures(Self) -> Array[PostCommitPhaseFailure]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GetQueryOptions {

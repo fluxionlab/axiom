@@ -14,7 +14,7 @@ priv struct AsyncComputationEntry {
 /// - `computation_ids`: for each target (canonical key) with an asynchronous
 ///   computation binding, the id the schema declares there;
 /// - `async_configs`: for each such target, the `async_config` declared there;
-/// - `task_tables`: for each `table_name_key` of a task table an asynchronous
+/// - `task_tables`: for each `@core.table_name_key` of a task table an asynchronous
 ///   computation binding declares, the targets (canonical keys) declaring it.
 priv struct DeclaredTables {
   others : Map[String, String]
@@ -88,9 +88,9 @@ pub fn AsyncComputationEngine::register(
     raise AsyncError::DuplicateComputation(def.id)
   }
   let task_table_name = resolve_task_table_name(def.target, def.config)
-  // Claimed under `table_name_key`: two definitions whose task table names may
+  // Claimed under `@core.table_name_key`: two definitions whose task table names may
   // be one table in a database never share an engine.
-  let task_table_key = table_name_key(task_table_name)
+  let task_table_key = @core.table_name_key(task_table_name)
   match self.table_owners.get(task_table_key) {
     Some(existing_id) =>
       raise AsyncError::InvalidConfiguration(
@@ -195,7 +195,7 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
           Some(configs) => configs.push(config)
           None => async_configs.set(target_key, [config])
         }
-        let table_key = table_name_key(
+        let table_key = @core.table_name_key(
           resolve_task_table_name(
             @runtime.ComputationTarget::of_binding_target(binding.target),
             config,
@@ -237,7 +237,7 @@ fn DeclaredTables::computation_id(
 ///|
 /// Why `entry`'s task table must not be used in the database `declared`
 /// describes because it may be another declared table there
-/// (`table_name_key`): the table of an entity, a relation's join table, a
+/// (`@core.table_name_key`): the table of an entity, a relation's join table, a
 /// framework table or a migration's transient table (`collision_with_tables`),
 /// or the task table the schema declares for an asynchronous computation on a
 /// target other than `entry`'s; or because its name is that of something else
@@ -262,7 +262,7 @@ fn collision_refusal(
     None => ()
   }
   let target_key = entry.def.target.source_key()
-  match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+  match declared.task_tables.get(@core.table_name_key(entry.task_table_name)) {
     Some(targets) =>
       for other_target in targets {
         if other_target != target_key {
@@ -1016,7 +1016,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> Int64 raise AsyncError {
   let entry = self.admitted_entry(computation_id, controller_tables(controller))
-  let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "invalidateAsyncTasks:" + entry.task_table_name,
     async fn(tx, _iso, _attempt, _records) {
@@ -1026,7 +1026,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  removed
+  committed.then(done => done.0)
 }
 
 ///|
@@ -1092,11 +1092,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
   }
   let use_for_update = controller.capabilities().supports_for_update
   let op_name = "asyncReturn:" + entry.task_table_name
-  let ((outcome, emitted), _attempts, _iso) : (
-    (AsyncReturnOutcome, Array[@storage.RecordMutationEvent]),
-    Int32,
-    @driver.IsolationLevel,
-  ) = controller.run_in_retryable_framework_transaction(
+  let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     op_name,
     async fn(tx, isolation, attempt, records) {
@@ -1338,17 +1334,18 @@ pub async fn AsyncComputationEngine::handle_async_return(
   ) catch {
     err => raise AsyncError::Runtime(err)
   }
-  if outcome is Applied(post_commit_failures~) {
-    post_commit_failures.append(
-      controller.notify_after_commit(
-        op_name + ":" + task_id.to_string(),
-        @kept_events.KeptEvents::new(emitted),
-      ) catch {
-        err => raise AsyncError::Runtime(err)
-      },
-    )
-  }
-  outcome
+  committed.then(async fn(done) noraise {
+    let ((outcome, emitted), _, _) = done
+    if outcome is Applied(post_commit_failures~) {
+      post_commit_failures.append(
+        controller.notify_after_commit(
+          op_name + ":" + task_id.to_string(),
+          @kept_events.KeptEvents::new(emitted),
+        ),
+      )
+    }
+    outcome
+  })
 }
 
 ///|
@@ -1751,11 +1748,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
   for entry in entries {
     let op_name = "cleanup_async_tasks:" + entry.task_table_name
     try {
-      let ((removed, deleted_events), _attempts, _iso) : (
-        (Int64, Array[@storage.RecordMutationEvent]),
-        Int32,
-        @driver.IsolationLevel,
-      ) = controller.run_in_retryable_framework_transaction(
+      let committed = controller.run_in_retryable_framework_transaction(
         @kernel.Cap::mint(),
         op_name,
         async fn(tx, isolation, attempt, records) {
@@ -1774,18 +1767,21 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
         },
         options~,
       )
-      reports.push({
-        computation_id: entry.def.id,
-        task_table_name: entry.task_table_name,
-        removed,
-        post_commit_failures: if deleted_events.is_empty() {
-          []
-        } else {
-          controller.notify_after_commit(
-            op_name,
-            @kept_events.KeptEvents::new(deleted_events),
-          )
-        },
+      committed.then(async fn(done) noraise {
+        let ((removed, deleted_events), _, _) = done
+        reports.push({
+          computation_id: entry.def.id,
+          task_table_name: entry.task_table_name,
+          removed,
+          post_commit_failures: if deleted_events.is_empty() {
+            []
+          } else {
+            controller.notify_after_commit(
+              op_name,
+              @kept_events.KeptEvents::new(deleted_events),
+            )
+          },
+        })
       })
     } catch {
       err =>

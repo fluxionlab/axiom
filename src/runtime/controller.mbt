@@ -702,6 +702,8 @@ pub async fn ActionWriteContext::find_records(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
   self.read(async fn(tx) raise RuntimeError {
     let rows = self.storage.find_in_tx(
       tx,
@@ -735,6 +737,8 @@ pub async fn ActionWriteContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
   self.read(async fn(tx) raise RuntimeError {
     let rec_opt = self.storage.find_one_in_tx(
       tx,
@@ -767,6 +771,7 @@ pub async fn ActionWriteContext::lock_records(
   targets : Array[LockRecordTarget],
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let targets = targets.copy()
   self.read(async fn(tx) raise RuntimeError {
     lock_records_in_tx(
       self.storage,
@@ -825,6 +830,7 @@ pub async fn ActionWriteContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
+  let match_exp = match_exp.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.count_in_tx(tx, entity_name, match_exp~) catch {
       err => raise RuntimeError::Storage(err)
@@ -838,6 +844,7 @@ pub async fn ActionWriteContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
+  let request = request.detached()
   self.read(async fn(tx) raise RuntimeError {
     self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
@@ -857,6 +864,9 @@ pub async fn ActionWriteContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let order_by = order_by.map(@storage.OrderBy::detached)
   self.read(async fn(tx) raise RuntimeError {
     let page_res = self.storage.find_page_in_tx(
       tx,
@@ -893,6 +903,8 @@ pub async fn ActionWriteContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let records = records.map(@storage.Record::clone)
+  let lookups = lookups.map(@storage.EquiJoinLookupSpec::detached)
   self.read(async fn(tx) raise RuntimeError {
     ReadExecutor::Tx(tx).hydrate_lookups(self.storage, records, lookups)
   })
@@ -1729,7 +1741,7 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(
     AttemptRecords,
   ) -> T,
   options~ : DispatchOptions = DispatchOptions::default(),
-) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError {
+) -> @committed.Committed[(T, Int32, @driver.IsolationLevel)] raise RuntimeError {
   run_with_transaction_retry(
     self.driver,
     operation,
@@ -1764,18 +1776,20 @@ async fn[T] Controller::with_hooked_transaction(
   f : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> T,
   isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
   driver~ : &@driver.DatabaseDriver = self.driver,
-) -> T {
+) -> @committed.Committed[T] {
   let mut tx_id_opt : Int64? = None
   errdefer (match tx_id_opt {
     Some(tid) => self.notify_rollback(tid)
     None => ()
   })
-  @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
-    tx,
-  ) {
-    tx_id_opt = Some(tx.tx_id())
-    self.with_attempt_events(operation, async fn(events) { f(tx, events) })
-  })
+  @committed.Committed::new(
+    @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
+      tx,
+    ) {
+      tx_id_opt = Some(tx.tx_id())
+      self.with_attempt_events(operation, async fn(events) { f(tx, events) })
+    }),
+  )
 }
 
 ///|
@@ -1950,44 +1964,41 @@ pub async fn Controller::recompute_time_dependent(
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let events : Array[@storage.RecordMutationEvent] = self.with_hooked_transaction(
-    "recompute_time_dependent",
-    async fn(tx, tx_events) {
-      let tick_fields : Map[String, @driver.SqlValue] = Map([])
-      tick_fields.set("now_ms", @driver.SqlValue::Int(now_ms))
-      let tick_event = @storage.RecordMutationEvent::new(
-        kind=@core.MutationEventKind::Update,
-        record_name=clock_tick_event_record_name,
-        record_id=now_ms.to_string(),
-        record=Some(@storage.Record::new(fields=tick_fields)),
-        old_record=None,
-        changed_keys=["now_ms"],
-      )
-      tx_events.push(tick_event)
-      sched.propagate_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        tx_events,
-        self.hooks,
-        self.async_hooks,
-      )
-      let derived_events : Array[@storage.RecordMutationEvent] = []
-      for i = 1; i < tx_events.length(); i = i + 1 {
-        derived_events.push(tx_events[i])
-      }
-      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
-      derived_events
-    },
-  ) catch {
+  let committed = self.with_hooked_transaction("recompute_time_dependent", async fn(
+    tx,
+    tx_events,
+  ) {
+    let tick_fields : Map[String, @driver.SqlValue] = Map([])
+    tick_fields.set("now_ms", @driver.SqlValue::Int(now_ms))
+    let tick_event = @storage.RecordMutationEvent::new(
+      kind=@core.MutationEventKind::Update,
+      record_name=clock_tick_event_record_name,
+      record_id=now_ms.to_string(),
+      record=Some(@storage.Record::new(fields=tick_fields)),
+      old_record=None,
+      changed_keys=["now_ms"],
+    )
+    tx_events.push(tick_event)
+    sched.propagate_with_async_hooks(
+      self.storage,
+      tx,
+      now_ms,
+      tx_events,
+      self.hooks,
+      self.async_hooks,
+    )
+    let derived_events : Array[@storage.RecordMutationEvent] = []
+    for i = 1; i < tx_events.length(); i = i + 1 {
+      derived_events.push(tx_events[i])
+    }
+    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+    (@kept_events.KeptEvents::new(derived_events), derived_events)
+  }) catch {
     err => raise lift_runtime_error("recompute_time_dependent", err)
   }
-  let events = @kept_events.KeptEvents::new(events)
-  raise_after_commit(
-    "recompute_time_dependent",
-    self.tell_committed("recompute_time_dependent", events),
+  self.told_events(
+    self.value_of_committed(committed, _events => "recompute_time_dependent"),
   )
-  self.told_events(events)
 }
 
 ///|
@@ -2110,6 +2121,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(operation~, failures~)
+    RuntimeError::RetentionIncomplete(report~, error~) =>
+      RuntimeError::RetentionIncomplete(report~, error~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2429,7 +2442,8 @@ async fn Controller::install_on(
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  self.with_hooked_transaction("setup", driver~, async fn(tx, _) {
+  self
+  .with_hooked_transaction("setup", driver~, async fn(tx, _) {
     sched.initialize_all_with_async_hooks(
       self.storage,
       tx,
@@ -2437,7 +2451,8 @@ async fn Controller::install_on(
       self.hooks,
       self.async_hooks,
     )
-  }) catch {
+  })
+  .then(_done => ()) catch {
     err => raise lift_runtime_error("setup", err)
   }
 }
@@ -4351,14 +4366,13 @@ async fn Controller::take_claim(
   takes_effect~ : Bool,
 ) -> Bool raise RuntimeError {
   guard claim is Some(claim) else { return true }
-  let (taken, _, _) = run_with_transaction_retry(
+  run_with_transaction_retry(
     self.driver,
     operation,
     options,
     async fn(tx, _isolation, _attempt_num) { (claim.take)(tx, takes_effect) },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
-  )
-  taken
+  ).then(done => done.0)
 }
 
 ///|
@@ -4439,6 +4453,7 @@ async fn Controller::dispatch_claimed(
   post_commit_depth : Int32,
   claim : DispatchClaim?,
 ) -> DispatchResult? raise RuntimeError {
+  let options = options.detached()
   let secret_keys = collect_interaction_secret_keys(
     self.schema,
     interaction_name,
@@ -4537,11 +4552,7 @@ async fn Controller::dispatch_claimed(
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
-    let (attempt_out, attempts, committed_isolation) : (
-      DispatchAttemptOutput?,
-      Int32,
-      @driver.IsolationLevel,
-    ) = run_with_transaction_retry(
+    run_with_transaction_retry(
       self.driver,
       interaction_name,
       effective_options,
@@ -4569,114 +4580,105 @@ async fn Controller::dispatch_claimed(
         Some(out)
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
-    )
-    guard attempt_out is Some(attempt_out) else { return None }
-    let event_id = attempt_out.event_id
-    let events = @kept_events.KeptEvents::new(attempt_out.events)
-    let data = attempt_out.data
-    let outcome = attempt_out.outcome
-    let after_dispatch_context = attempt_out.after_dispatch_context
-    let persisted_payload_json = attempt_out.persisted_payload_json
+    ).then(async fn(done) noraise {
+      let (attempt_out, attempts, committed_isolation) = done
+      guard attempt_out is Some(attempt_out) else { return None }
+      let event_id = attempt_out.event_id
+      let events = @kept_events.KeptEvents::new(attempt_out.events)
+      let data = attempt_out.data
+      let outcome = attempt_out.outcome
+      let after_dispatch_context = attempt_out.after_dispatch_context
+      let persisted_payload_json = attempt_out.persisted_payload_json
 
-    if outcome == Some(DispatchOutcome::Replayed) {
-      let clean_after_ctx = redact_json_map_secrets(
+      if outcome == Some(DispatchOutcome::Replayed) {
+        let clean_after_ctx = redact_json_map_secrets(
+          after_dispatch_context, secret_keys, secret_values,
+        )
+        return Some({
+          event_id,
+          interaction_name,
+          mutations: self.told_events(events),
+          data: [],
+          read_only: false,
+          entity_retention: None,
+          outcome,
+          attempts,
+          isolation: committed_isolation,
+          post_commit_phase: PostCommitPhase::not_run(),
+          side_effect_results: [],
+          after_dispatch_context: clean_after_ctx,
+          scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
+          error: None,
+        })
+      }
+
+      let blob_failures = self.delete_blobs_of_committed(
+        attempt_out.blobs_to_delete,
+        secret_values~,
+      )
+
+      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+      let redacted_after_ctx = redact_json_map_secrets(
         after_dispatch_context, secret_keys, secret_values,
       )
-      return Some({
+
+      if emit_telemetry && self.telemetry_sink is Some(_) {
+        let payload_json = match persisted_payload_json {
+          Some(s) => s
+          None =>
+            self.interaction_telemetry_payload_json(
+              interaction,
+              plan_opt,
+              ctx.payload,
+            )
+        }
+        self.emit_telemetry_best_effort({
+          interaction_name,
+          is_event_source: false,
+          event_id,
+          user_id: ctx.user_id,
+          payload_json,
+          read_only: false,
+          result_count: data.length(),
+          mutation_count: events.length(),
+          occurred_at_ms: now_ms,
+        })
+      }
+
+      let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+        interaction_name,
+        redacted_ctx,
+        event_id,
+        events,
+        redacted_after_ctx,
+        earlier_failures=blob_failures,
+        secret_keys~,
+        secret_values~,
+        post_commit_depth~,
+      )
+
+      let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
+        run_retention_hook {
+        Some(self.retention_after_dispatch(secret_values))
+      } else {
+        None
+      }
+      Some({
         event_id,
         interaction_name,
         mutations: self.told_events(events),
-        data: [],
+        data,
         read_only: false,
-        entity_retention: None,
+        entity_retention,
         outcome,
         attempts,
         isolation: committed_isolation,
-        post_commit_phase: PostCommitPhase::not_run(),
-        side_effect_results: [],
-        after_dispatch_context: clean_after_ctx,
+        post_commit_phase,
+        side_effect_results,
+        after_dispatch_context: redacted_after_ctx,
         scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
         error: None,
       })
-    }
-
-    // Strictly post-commit: reclaim any ExternalBlobRef objects collected by
-    // same-transaction tail-phase subject erasure only AFTER COMMIT succeeded.
-    self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
-
-    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = redact_json_map_secrets(
-      after_dispatch_context, secret_keys, secret_values,
-    )
-
-    if emit_telemetry && self.telemetry_sink is Some(_) {
-      let payload_json = match persisted_payload_json {
-        Some(s) => s
-        None =>
-          self.interaction_telemetry_payload_json(
-            interaction,
-            plan_opt,
-            ctx.payload,
-          )
-      }
-      self.emit_telemetry_best_effort({
-        interaction_name,
-        is_event_source: false,
-        event_id,
-        user_id: ctx.user_id,
-        payload_json,
-        read_only: false,
-        result_count: data.length(),
-        mutation_count: events.length(),
-        occurred_at_ms: now_ms,
-      })
-    }
-
-    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
-      interaction_name,
-      redacted_ctx,
-      event_id,
-      events,
-      redacted_after_ctx,
-      secret_keys~,
-      secret_values~,
-      post_commit_depth~,
-    )
-
-    let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
-      run_retention_hook {
-      let ret_outcome = try {
-        let report = self.maintain_entity_retention()
-        EntityRetentionHookOutcome::Complete(report)
-      } catch {
-        err => {
-          let sanitized = redact_runtime_error(err, secret_values)
-          let generic : Error = sanitized
-          EntityRetentionHookOutcome::Failed(
-            error=sanitized,
-            message=secret_values.redact(generic.to_string()),
-          )
-        }
-      }
-      Some(ret_outcome)
-    } else {
-      None
-    }
-    Some({
-      event_id,
-      interaction_name,
-      mutations: self.told_events(events),
-      data,
-      read_only: false,
-      entity_retention,
-      outcome,
-      attempts,
-      isolation: committed_isolation,
-      post_commit_phase,
-      side_effect_results,
-      after_dispatch_context: redacted_after_ctx,
-      scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
-      error: None,
     })
   } catch {
     err =>
@@ -4809,6 +4811,7 @@ async fn Controller::dispatch_event_source_claimed(
   post_commit_depth : Int32,
   claim : DispatchClaim?,
 ) -> DispatchResult? raise RuntimeError {
+  let options = options.detached()
   let secret_keys = collect_all_schema_secret_keys(self.schema)
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   try {
@@ -4893,16 +4896,7 @@ async fn Controller::dispatch_event_source_claimed(
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
-    let (attempt_out, attempts, committed_isolation) : (
-      (
-        String,
-        Array[@storage.RecordMutationEvent],
-        DispatchOutcome?,
-        Map[String, Json],
-      )?,
-      Int32,
-      @driver.IsolationLevel,
-    ) = run_with_transaction_retry(
+    run_with_transaction_retry(
       self.driver,
       event_source_name,
       effective_options,
@@ -5128,99 +5122,91 @@ async fn Controller::dispatch_event_source_claimed(
         Some(out)
       },
       on_rollback=fn(tid) { self.notify_rollback(tid) },
-    )
-    guard attempt_out
-      is Some((event_id, events, outcome, after_dispatch_context)) else {
-      return None
-    }
-    let events = @kept_events.KeptEvents::new(events)
+    ).then(async fn(done) noraise {
+      let (attempt_out, attempts, committed_isolation) = done
+      guard attempt_out
+        is Some((event_id, events, outcome, after_dispatch_context)) else {
+        return None
+      }
+      let events = @kept_events.KeptEvents::new(events)
 
-    if outcome == Some(DispatchOutcome::Replayed) {
-      let clean_after_ctx = redact_json_map_secrets(
+      if outcome == Some(DispatchOutcome::Replayed) {
+        let clean_after_ctx = redact_json_map_secrets(
+          after_dispatch_context, secret_keys, secret_values,
+        )
+        return Some({
+          event_id,
+          interaction_name: event_source_name,
+          mutations: self.told_events(events),
+          data: [],
+          read_only: false,
+          entity_retention: None,
+          outcome,
+          attempts,
+          isolation: committed_isolation,
+          post_commit_phase: PostCommitPhase::not_run(),
+          side_effect_results: [],
+          after_dispatch_context: clean_after_ctx,
+          scheduled_trigger_deferred_to_ms: None,
+          error: None,
+        })
+      }
+
+      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+      let redacted_after_ctx = redact_json_map_secrets(
         after_dispatch_context, secret_keys, secret_values,
       )
-      return Some({
+
+      if emit_telemetry && self.telemetry_sink is Some(_) {
+        self.emit_telemetry_best_effort({
+          interaction_name: event_source_name,
+          is_event_source: true,
+          event_id,
+          user_id: ctx.user_id,
+          payload_json: self.event_source_telemetry_payload_json(
+            es,
+            ctx.payload,
+          ),
+          read_only: false,
+          result_count: 0,
+          mutation_count: events.length(),
+          occurred_at_ms: now_ms,
+        })
+      }
+
+      let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+        event_source_name,
+        redacted_ctx,
+        event_id,
+        events,
+        redacted_after_ctx,
+        secret_keys~,
+        secret_values~,
+        post_commit_depth~,
+      )
+
+      let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
+        persist_event {
+        Some(self.retention_after_dispatch(secret_values))
+      } else {
+        None
+      }
+      Some({
         event_id,
         interaction_name: event_source_name,
         mutations: self.told_events(events),
         data: [],
         read_only: false,
-        entity_retention: None,
+        entity_retention,
         outcome,
         attempts,
         isolation: committed_isolation,
-        post_commit_phase: PostCommitPhase::not_run(),
-        side_effect_results: [],
-        after_dispatch_context: clean_after_ctx,
+        post_commit_phase,
+        side_effect_results,
+        after_dispatch_context: redacted_after_ctx,
         scheduled_trigger_deferred_to_ms: None,
         error: None,
       })
-    }
-
-    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = redact_json_map_secrets(
-      after_dispatch_context, secret_keys, secret_values,
-    )
-
-    if emit_telemetry && self.telemetry_sink is Some(_) {
-      self.emit_telemetry_best_effort({
-        interaction_name: event_source_name,
-        is_event_source: true,
-        event_id,
-        user_id: ctx.user_id,
-        payload_json: self.event_source_telemetry_payload_json(es, ctx.payload),
-        read_only: false,
-        result_count: 0,
-        mutation_count: events.length(),
-        occurred_at_ms: now_ms,
-      })
-    }
-
-    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
-      event_source_name,
-      redacted_ctx,
-      event_id,
-      events,
-      redacted_after_ctx,
-      secret_keys~,
-      secret_values~,
-      post_commit_depth~,
-    )
-
-    let entity_retention : EntityRetentionHookOutcome? = if self.config.run_retention_after_dispatch &&
-      persist_event {
-      let ret_outcome = try {
-        let report = self.maintain_entity_retention()
-        EntityRetentionHookOutcome::Complete(report)
-      } catch {
-        err => {
-          let sanitized = redact_runtime_error(err, secret_values)
-          let generic : Error = sanitized
-          EntityRetentionHookOutcome::Failed(
-            error=sanitized,
-            message=secret_values.redact(generic.to_string()),
-          )
-        }
-      }
-      Some(ret_outcome)
-    } else {
-      None
-    }
-    Some({
-      event_id,
-      interaction_name: event_source_name,
-      mutations: self.told_events(events),
-      data: [],
-      read_only: false,
-      entity_retention,
-      outcome,
-      attempts,
-      isolation: committed_isolation,
-      post_commit_phase,
-      side_effect_results,
-      after_dispatch_context: redacted_after_ctx,
-      scheduled_trigger_deferred_to_ms: None,
-      error: None,
     })
   } catch {
     err =>
