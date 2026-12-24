@@ -440,6 +440,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 ## 3. 业务事务与动作：新的拒绝
 
 - **隔离级别要够。** 在业务事务里派发的交互需要更严的级别时，报 `RuntimeError::InsufficientIsolation(interaction~, required~, actual~, business_transaction_name~)`，什么都不执行。照 `required` 打开业务事务。登记了动作处理器的非 `Get` 交互，所需级别取全部计算绑定里最严的一级。逐项匹配 `RuntimeError` 的代码要加这一支。
+  - 计划没有料到、派发途中才碰到要 `Serializable` 的计算的（例如钩子补的变更），也报这个错误，这次派发退回到它的保存点。以前在 `ReadCommitted` 下照算。在 `ReadCommitted` 的业务事务里，回调自己抛出的 `RequireSerializableRetry` 现在也换成它。
 - **保存点里只用回调收到的作用域。** 在 `with_savepoint` 的回调里用外层的变量派发、开保存点或读，报 `Reentrant`。一个作用域上不能同时开两个保存点。
 - **一次一件事。** 派发运行时，同一作用域上的读、另一次派发、开保存点都报 `Reentrant`；有读在运行时，派发与开保存点报 `Reentrant`。要先等前一件做完。读与读可以同时发起，但 native 的 PostgreSQL 驱动仍会拒绝同一连接上真正同时发出的第二条语句。
 - **`Abort` 之下，任何一次没有成功的派发都使事务不能提交**，包括因参数不合法或上面几条而被拒绝的，接住了错误也一样。
@@ -567,6 +568,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ### 5.7 该算的都算，算出的数存不下就报错
 
+- **声明了 `requires_serializable` 的计算与数据轨道的 `Transform`，从哪条路来都在 `Serializable` 下算**：异步任务送达结果、到期触发器、外部过程、擦除、`setup`、按期清理、`recompute_time_dependent`、测试写入，与派发相同。以前只有派发会抬级，PostgreSQL 上别的路同时进行时会漏算。以前可能已经算错的，照第 1.6 节处理。
+  - 事务先以 `ReadCommitted` 开始，碰到这样的计算就回滚，从头以 `Serializable` 重跑：异步的 `async_return`、触发器的处理函数会多调用一次，`attempts` 为 2。它们本来就要经得起重复。
+  - `setup`、`recompute_time_dependent` 与测试写入现在遇到冲突会重试，最多 5 次，用完报 `TransactionRetryExhausted`；以前直接报冲突。
+  - 用 `DispatchOptions` 要了 `ReadCommitted`，而派发碰到这样的计算，以 `Serializable` 重跑，不再照要的跑。`max_retries` 为 0 时没有余地重跑，报 `TransactionRetryExhausted`。
+  - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
+  - 自己实现 `TransactionConn` 的（例如包一层记录语句），要加 `isolation()`，转发给里面那一个。
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
 - **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。**任务会因此变多**：来源每变一次，就给受影响的每个宿主各排一个任务，宿主越多任务越多；升级前先估一下工人跟不跟得上。写了的照写的：写了较少的是有意收窄；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。
 - `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
