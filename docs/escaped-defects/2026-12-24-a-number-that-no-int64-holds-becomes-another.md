@@ -40,7 +40,7 @@ fix-commit: ffe7c8d7
 - 写进文本列、加进 `Decimal` 列的 JSON 数也不再先舍入（计时器一路，`b7a3ae17`）；写进 `Float` 列的照旧取最近的浮点数。
 - 两处补丁求值用同一处判断（`written_number.mbt`）。`AddInt`、`SubInt` 的增量可以超出 `Int64`，和放得下就收，两路相同。`Int` 与 `Float` 混算、结果写进 `Int` 列时，能精确就精确，不能就报错。
 
-**数写进 JSON、从 JSON 读出，各只有一处**（`ffe7c8d7`；合并主线时 `f9addfa9` 并进 `src/internal/text` 的 `json_text` 与 `parse_json`，规则在 `json_number.mbt`，框架里没有别的写法与读法）：
+**文本与 `Json` 之间，数的写与读各只有一处**（`ffe7c8d7`；合并主线时 `f9addfa9` 并进 `src/internal/text` 的 `json_text` 与 `parse_json`，规则在 `json_number.mbt`）。只到 `Json` 为止：`Json` 里的数再变成 `SqlValue`、行的 id 或用来比较的值时，还有几处各自先读成浮点数，没有改，见登记行 `OOS-75`：
 
 - 写：`Int64` 只经 `json_of_int` 变成 JSON 数，超过 2^53 的带上原文；`json_text` 写浮点数时，最短文本是另一个整数的，写它本身。
 - 读：`parse_json` 解析并留住每个数的值，不论嵌套多深，数的写法归一：`1.0`、`1e0` 是 `1`。所以把读到的再存回去，普通的数与以前一个字节也不差。
@@ -59,8 +59,9 @@ fix-commit: ffe7c8d7
 | `schema_codec.mbt` 的 `encode_int64_to_json` | 应用选的写法 | 不改：超出 2^53 时写成字符串，或应用自己选了 `LossyNumber` |
 | `agg_common.mbt`、`transform.mbt`、`outbox.mbt` 的 `attempt`、`idempotency.mbt` 的序号与 `$scale`、`blob_store.mbt` 的 `byte_length`、各处的字节数组 | 框架的计数、序号、长度 | 不改：到不了 2^53 |
 | `extremum.mbt`、`idempotency.mbt` 的整数 | 应用的值 | 不需要改：本来就写成字符串 |
-| `scoped_sequence.mbt` 的 `Float` 作用域收到 `Int` | 只用来比较 | 不改：作用域是浮点数，值本来就按浮点数比较 |
-| `scoped_sequence.mbt` 的 `Json` 作用域，`storage/atomic.mbt` 比较 JSON | 只用来比较 | 没有改，只读了码；过大的数会混同，登记行 `OOS-91` |
+| `scoped_sequence.mbt` 的 `Float` 作用域（收到 `Int` 的也是） | 计数器的键，存在库里 | 取值没有改，仍按浮点数。写法随 `json_text` 变了（`f9addfa9`）：2^53 与 2^65 之间、最短文本是另一个整数的，键与旧版本不同，升级后不改键就从起始值重新发号。不保留旧键；受影响的范围与改键的办法见升级说明第 1.3 节 |
+| `scoped_sequence.mbt` 的 `Json` 作用域 | 计数器的键，存在库里 | 写法的变化与上一行相同。取值没有改：先变成浮点数，过大的数会混同，登记行 `OOS-91` |
+| `storage/atomic.mbt` 比较 JSON | 只用来比较，不存 | 没有改，只读了码；过大的数会混同，登记行 `OOS-91` |
 | `src/migration/` 的 `initial_value`、`step` | 清单 | 没有改：造的是浮点数；超过 2^53 的，写出的文本随上面的规则变，见升级说明 |
 | `src/migration/` 其余 | 框架的版本号、计数 | 没有改，只读了码 |
 
