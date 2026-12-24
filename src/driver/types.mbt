@@ -327,6 +327,15 @@ pub(all) suberror DriverError {
 }
 
 ///|
+/// The error for a name that `is_valid_savepoint_name` does not take.
+fn invalid_savepoint_name(name : String) -> DriverError {
+  DriverError::QueryFailed(
+    sqlstate=None,
+    message="invalid savepoint identifier: " + @text.without_half_pairs(name),
+  )
+}
+
+///|
 fn is_valid_savepoint_name(name : String) -> Bool {
   if name.length() == 0 {
     return false

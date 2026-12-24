@@ -361,3 +361,162 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::Driver(e) => @debug.to_string(e)
   }
 }
+
+///|
+/// `err` with U+FFFD for each half of a surrogate pair in its text, as every
+/// error leaves the framework. A handler of the application may have raised it,
+/// and one of a lower layer it raises as such.
+fn whole_migration_error(err : MigrationError) -> MigrationError {
+  let whole = @text.without_half_pairs
+  match err {
+    MigrationBaseline(message~) => MigrationBaseline(message=whole(message))
+    InstallFailed(phase~, message~) =>
+      InstallFailed(phase=whole(phase), message=whole(message))
+    ManifestMismatch(
+      database_model_hash~,
+      declared_model_hash~,
+      compatible_from~,
+      accept_model_hashes~,
+      incompatibility_reasons~,
+      message~,
+    ) =>
+      ManifestMismatch(
+        database_model_hash=whole(database_model_hash),
+        declared_model_hash=whole(declared_model_hash),
+        compatible_from=compatible_from.map(hashes => hashes.map(whole)),
+        accept_model_hashes=accept_model_hashes.map(whole),
+        incompatibility_reasons=incompatibility_reasons.map(whole),
+        message=whole(message),
+      )
+    UnsupportedGeneratorVersion(expected~, actual~, message~) =>
+      UnsupportedGeneratorVersion(
+        expected=whole(expected),
+        actual=whole(actual),
+        message=whole(message),
+      )
+    InvalidSetupOptions(message~) => InvalidSetupOptions(message=whole(message))
+    SchemaSuperset(
+      declared_model_hash~,
+      accepted_model_hash~,
+      manifest_mode~,
+      violations~,
+      message~,
+    ) =>
+      SchemaSuperset(
+        declared_model_hash=whole(declared_model_hash),
+        accepted_model_hash=whole(accepted_model_hash),
+        manifest_mode~,
+        violations=violations.map(whole_violation),
+        message=whole(message),
+      )
+    InvalidApprovedDiff(message~) => InvalidApprovedDiff(message=whole(message))
+    PhysicalLayoutChange(
+      logical_path~,
+      old_physical_path~,
+      new_physical_path~,
+      reason~,
+    ) =>
+      PhysicalLayoutChange(
+        logical_path=whole(logical_path),
+        old_physical_path=old_physical_path.map(whole),
+        new_physical_path=new_physical_path.map(whole),
+        reason=whole(reason),
+      )
+    UnrebuildableComputation(data_context~, computation_id~, reason~) =>
+      UnrebuildableComputation(
+        data_context=whole(data_context),
+        computation_id=whole(computation_id),
+        reason=whole(reason),
+      )
+    AsyncMigrationComputation(data_context~, computation_id~, reason~) =>
+      AsyncMigrationComputation(
+        data_context=whole(data_context),
+        computation_id=whole(computation_id),
+        reason=whole(reason),
+      )
+    DestructiveComputedOutput(
+      data_context~,
+      record_name~,
+      unexpected_ids~,
+      missing_ids~,
+      reason~,
+    ) =>
+      DestructiveComputedOutput(
+        data_context=whole(data_context),
+        record_name=record_name.map(whole),
+        unexpected_ids=unexpected_ids.map(whole),
+        missing_ids=missing_ids.map(whole),
+        reason=whole(reason),
+      )
+    DialectCapability(dialect~, operation~, reason~) =>
+      DialectCapability(
+        dialect~,
+        operation=whole(operation),
+        reason=whole(reason),
+      )
+    InvalidPersistedState(
+      data_context~,
+      host_id~,
+      persisted_state~,
+      allowed_states~,
+      message~,
+    ) =>
+      InvalidPersistedState(
+        data_context=whole(data_context),
+        host_id=whole(host_id),
+        persisted_state=whole(persisted_state),
+        allowed_states=allowed_states.map(whole),
+        message=whole(message),
+      )
+    FaultInjected(phase~, call_index~, message~) =>
+      FaultInjected(phase=whole(phase), call_index~, message=whole(message))
+    MigrationRunConflict(
+      active_run_id~,
+      active_target_model_hash~,
+      active_phase~,
+      requested_target_model_hash~,
+      message~,
+    ) =>
+      MigrationRunConflict(
+        active_run_id=whole(active_run_id),
+        active_target_model_hash=whole(active_target_model_hash),
+        active_phase=whole(active_phase),
+        requested_target_model_hash=whole(requested_target_model_hash),
+        message=whole(message),
+      )
+    MigrationLockBusy(lock_key~, holder_id~, message~) =>
+      MigrationLockBusy(
+        lock_key~,
+        holder_id=holder_id.map(whole),
+        message=whole(message),
+      )
+    ManifestCorrupted(message~) => ManifestCorrupted(message=whole(message))
+    Runtime(err) => Runtime(@runtime.sanitize_runtime_error(err, []))
+    Storage(err) => Storage(@storage.sanitize_storage_error(err, []))
+    Driver(err) => Driver(@storage.sanitize_driver_error(err, []))
+  }
+}
+
+///|
+fn whole_violation(
+  violation : SchemaSupersetViolation,
+) -> SchemaSupersetViolation {
+  let whole = @text.without_half_pairs
+  {
+    ..violation,
+    table_name: violation.table_name.map(whole),
+    column_name: violation.column_name.map(whole),
+    logical_path: violation.logical_path.map(whole),
+    record_names: violation.record_names.map(whole),
+    declared_type: violation.declared_type.map(whole),
+    expected_type: violation.expected_type.map(whole),
+    actual_type: violation.actual_type.map(whole),
+    change_kind: violation.change_kind.map(whole),
+    declared_physical_path: violation.declared_physical_path.map(whole),
+    database_physical_path: violation.database_physical_path.map(whole),
+    physical_name: violation.physical_name.map(whole),
+    constraint_name: violation.constraint_name.map(whole),
+    record_name: violation.record_name.map(whole),
+    reason: whole(violation.reason),
+  }
+}

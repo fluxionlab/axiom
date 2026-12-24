@@ -2541,7 +2541,9 @@ pub async fn ERStorage::find_in_tx(
         })
       _ => None
     },
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -4954,7 +4956,9 @@ pub async fn ERStorage::find_relations_in_tx(
     match_exp,
     query,
     modifier,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -4978,7 +4982,9 @@ pub async fn ERStorage::find_relations(
     match_exp,
     query,
     modifier,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -5021,7 +5027,9 @@ pub async fn ERStorage::find(
         limit~,
         modifier~,
         include_distance_as~,
-      )
+      ) catch {
+        err => raise sanitize_storage_error(err, [])
+      }
   }
 }
 

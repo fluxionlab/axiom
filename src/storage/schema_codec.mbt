@@ -802,7 +802,10 @@ fn encode_decimal_to_json(
   let s = d.to_string()
   match mode {
     DecimalJsonMode::AlwaysString => Json::string(s)
-    DecimalJsonMode::Number => @json.parse(s) catch { _ => Json::string(s) }
+    DecimalJsonMode::Number =>
+      @text.parse_json(s) catch {
+        _ => Json::string(s)
+      }
   }
 }
 
@@ -836,7 +839,7 @@ fn encode_sql_value_for_property(
         Some(p) if p.collection ||
           p.kind == @core.PropertyKind::JsonObject ||
           p.kind == @core.PropertyKind::Scalar(@core.ScalarType::Json) =>
-          @json.parse(s) catch {
+          @text.parse_json(s) catch {
             _ => Json::string(s)
           }
         _ => Json::string(s)
@@ -1248,7 +1251,7 @@ fn decode_json_for_scalar(
     }
     @core.ScalarType::Json => {
       validate_finite_json(val, field_name)
-      @driver.SqlValue::Text(val.stringify())
+      @driver.SqlValue::Text(@text.json_text(val))
     }
     @core.ScalarType::Bytes =>
       match val {
@@ -1286,7 +1289,7 @@ fn decode_json_for_property_kind_single(
       )
     @core.PropertyKind::JsonObject => {
       validate_finite_json(val, field_name)
-      @driver.SqlValue::Text(val.stringify())
+      @driver.SqlValue::Text(@text.json_text(val))
     }
     @core.PropertyKind::Custom(desc) => {
       let (is_vec, expected_dim) = parse_vector_custom_dimension(desc)
@@ -1297,7 +1300,7 @@ fn decode_json_for_property_kind_single(
               decode_vector_array(arr, expected_dim, field_name),
             )
           String(s) => {
-            let parsed = @json.parse(s) catch {
+            let parsed = @text.parse_json(s) catch {
               _ =>
                 raise StorageError::InvalidRecord(
                   "field '" + field_name + "' expects valid vector literal text",
@@ -1328,7 +1331,7 @@ fn decode_json_for_property_kind_single(
           String(s) => @driver.SqlValue::Text(s)
           Object(_) | Array(_) => {
             validate_finite_json(val, field_name)
-            @driver.SqlValue::Text(val.stringify())
+            @driver.SqlValue::Text(@text.json_text(val))
           }
           _ =>
             raise StorageError::InvalidRecord(
@@ -1355,7 +1358,7 @@ fn canonical_json_for_decoded_element(
       match kind {
         @core.PropertyKind::JsonObject
         | @core.PropertyKind::Scalar(@core.ScalarType::Json) =>
-          @json.parse(s) catch {
+          @text.parse_json(s) catch {
             _ => Json::string(s)
           }
         _ => Json::string(s)
@@ -1406,7 +1409,7 @@ fn decode_json_for_property(
         )
         canonical.push(canonical_json_for_decoded_element(decoded, kind))
       }
-      @driver.SqlValue::Text(Json::array(canonical).stringify())
+      @driver.SqlValue::Text(@text.json_text(Json::array(canonical)))
     }
     _ =>
       raise StorageError::InvalidRecord(
@@ -1750,6 +1753,19 @@ fn decode_entity_fields_json_internal(
 }
 
 ///|
+/// What is decoded goes back to the caller, before any driver would refuse it.
+fn refuse_json_with_half_pair(
+  name : String,
+  raw : Json,
+) -> Unit raise StorageError {
+  if @text.json_has_half_pair(raw) {
+    raise StorageError::InvalidRecord(
+      "the JSON given for '\{name}' has half a surrogate pair, which cannot be stored",
+    )
+  }
+}
+
+///|
 /// Decodes a JSON object into typed `SqlValue` entity fields strictly according to
 /// the compiled `@core.Schema` declaration for `entity_name` (including `FilteredEntity`
 /// and `MergedEntity` property inheritance and inline foreign-key properties).
@@ -1759,7 +1775,12 @@ pub fn decode_entity_fields_json(
   raw : Json,
   options~ : JsonDecodeOptions = JsonDecodeOptions::default(),
 ) -> Map[String, @driver.SqlValue] raise StorageError {
-  decode_entity_fields_json_internal(schema, entity_name, raw, options)
+  (() => {
+    refuse_json_with_half_pair(entity_name, raw)
+    decode_entity_fields_json_internal(schema, entity_name, raw, options)
+  })() catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1822,7 +1843,7 @@ fn decode_payload_item_json(
                 )
                 ids.push(Json::string(id))
               }
-              @driver.SqlValue::Text(Json::array(ids).stringify())
+              @driver.SqlValue::Text(@text.json_text(Json::array(ids)))
             }
             _ =>
               raise StorageError::InvalidRecord(
@@ -1847,7 +1868,9 @@ fn decode_payload_item_json(
             schema, target_entity, val, sub_opts,
           )
           @driver.SqlValue::Text(
-            encode_decoded_fields_lossless_json(target_props, decoded).stringify(),
+            @text.json_text(
+              encode_decoded_fields_lossless_json(target_props, decoded),
+            ),
           )
         } else {
           match val {
@@ -1861,7 +1884,7 @@ fn decode_payload_item_json(
                   encode_decoded_fields_lossless_json(target_props, decoded),
                 )
               }
-              @driver.SqlValue::Text(Json::array(objs).stringify())
+              @driver.SqlValue::Text(@text.json_text(Json::array(objs)))
             }
             _ =>
               raise StorageError::InvalidRecord(
@@ -1889,7 +1912,7 @@ fn decode_payload_item_json(
                 )
                 ids.push(Json::string(id))
               }
-              @driver.SqlValue::Text(Json::array(ids).stringify())
+              @driver.SqlValue::Text(@text.json_text(Json::array(ids)))
             }
             _ =>
               raise StorageError::InvalidRecord(
@@ -1906,7 +1929,9 @@ fn decode_payload_item_json(
             schema, target_rel, val, allow_unknown_fields, true,
           )
           @driver.SqlValue::Text(
-            encode_decoded_fields_lossless_json(rel_props, decoded).stringify(),
+            @text.json_text(
+              encode_decoded_fields_lossless_json(rel_props, decoded),
+            ),
           )
         } else {
           match val {
@@ -1920,7 +1945,7 @@ fn decode_payload_item_json(
                   encode_decoded_fields_lossless_json(rel_props, decoded),
                 )
               }
-              @driver.SqlValue::Text(Json::array(objs).stringify())
+              @driver.SqlValue::Text(@text.json_text(Json::array(objs)))
             }
             _ =>
               raise StorageError::InvalidRecord(
@@ -1983,6 +2008,23 @@ pub fn decode_interaction_payload_fields_json(
   interaction_name : String,
   raw : Json,
   allow_unknown_fields~ : Bool = false,
+) -> Map[String, @driver.SqlValue] raise StorageError {
+  (() => {
+    refuse_json_with_half_pair(interaction_name, raw)
+    decode_interaction_payload_fields_json_internal(
+      schema, interaction_name, raw, allow_unknown_fields,
+    )
+  })() catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+fn decode_interaction_payload_fields_json_internal(
+  schema : @core.Schema,
+  interaction_name : String,
+  raw : Json,
+  allow_unknown_fields : Bool,
 ) -> Map[String, @driver.SqlValue] raise StorageError {
   let interaction = match schema.find_interaction(interaction_name) {
     Some(it) => it

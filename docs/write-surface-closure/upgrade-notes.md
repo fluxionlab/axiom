@@ -418,6 +418,13 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **取消派发**（例如 `@async.with_timeout`）会回滚这次派发。PostgreSQL 的 native 上，若正等着语句的回答，会失去连接，整个事务不能提交。js 上这种等待不能取消，派发可能照常完成并返回结果。
 - `ActionWriteContext::schedule_erase_subject` 现在 `raise RuntimeError`：动作结束之后再登记会报错，以前可能悄悄丢掉。
 - **PostgreSQL 上，文本里有 NUL 的一律拒绝**，不论是列值、条件还是 `id`：报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，什么都没有发出，事务仍然可用。以前 `native` 在 NUL 处截断，不报错，写到或读到的是另一个值。SQLite 能存 NUL，照旧。
+- **要存进数据库、或拿去与库里的值比较的文本，有半个字符就拒绝**，两种库、`native` 与 `js` 都一样。半个字符是不成对的 UTF-16 代理项，多半来自按长度截断、切开了表情符号的字符串。语句或参数里有的，报 `QueryFailed(sqlstate="22021")`，什么都没有发出，事务仍然可用；存到库外的大文本报 `InvalidRecord`；要记进事件的请求内容报 `InvalidPayload`，指出是哪一项；`decode_entity_patch_json` 与 `decode_interaction_payload_json` 解码时就报 `InvalidPayload`，不等到写入；数据库的路径或地址里有的，报 `ConnectionFailed`。以前 `native` 进程直接退出，`js` 悄悄存成 `U+FFFD`；文本要写进 JSON 的，后半个字符紧挨着引号、反斜杠或换行时，`js` 的进程也会退出；文本要当作 JSON 来读的，后半个字符在字符串之外时也是。在 `js` 上靠这种替换的应用，现在会收到错误：截断时不要切开代理对，或者自己先替换（`js` 有 `toWellFormed()`）。完整的表情、中文与 `U+FFFD` 本身不受影响。以前已经换成 `U+FFFD` 的数据找不回原文。
+- **`atomic_compare_and_set` 的期望值、新值或默认值里有半个字符就拒绝**，报 `QueryFailed(sqlstate="22021")`，不论比较的结果是否相等。以前对字典返回 `false`，对 JSON 列可能让进程退出。
+- **读不懂的 JSON 照常报错，不再让进程退出**：翻页的游标、`MigrationManifest::from_json_string`、`MigrationBatchCheckpoint::from_json_string`、`reserve_sequence_range` 的 `scope_key`，在 JSON 的字符串之外有半个字符时，与别的读不懂的文本报同样的错误。
+- **错误与失败记录里的半个字符写成 `U+FFFD`**：抛出的错误，以及发件箱、定时触发器与迁移记下的失败原因。这些是说明，不是值，所以照样记下。外部过程以 `Failed` 报告的内容也按说明处理。动作与回调自己抛出的错误，框架认得的几种（`RuntimeError`、`StorageError`、`DriverError`）每个文本字段都这样换；迁移的处理器抛出的 `MigrationError` 也是。
+- **外部过程的 `Completed` 回答里有半个字符的，整个拒绝**，不论在值里还是键名里，也不论声明的补丁用不用得到它：`settle_external_process` 报 `QueryFailed(sqlstate="22021")`。由后台进程的处理器交回的，算这次处理失败：`attempts` 加一，记下原因，重试用完后进死信。以前进程在记下失败之前就退出，这一条会一直重领。
+- **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
+- **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。有两种情形：这一项带半个字符；或它声明了 `ExternalBlobRef`、超过阈值，而大对象存储写入失败。读 `payload_json` 的代码要认得这个标记。以前遇到第二种情形，载荷里大文本整段在内，与机密列同名而自己没有声明成机密的项也在内；现在前者换成标记，后者与平时一样去掉。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
 
 ### 3.1 动作里的原子写
@@ -556,7 +563,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `let names : Array[String] = entity.properties.map(…)` | `.map` 交回的是 `ReadOnlyArray`；要 `Array` 就写 `[..entity.properties.map(…)]` |
 | 把构造函数当 `(Array[T]) -> X` 的函数值传 | 它的数组参数现在是 `ArrayView[T]`，包一层：`xs => MatchOp::in_(xs)`。直接调用、传入数组照旧 |
 
-还有一处编译得过、行为可能不同：`AsyncComputationDef.watched_properties` 是按键排序的 `SortedMap`，遍历它的次序是键的次序，不再是写入的次序。
+还有一处编译得过、行为可能不同：`AsyncComputationDef.watched_properties` 是按键排序的 `SortedMap`，遍历它的次序是键的次序，不再是写入的次序。键的次序不是字母序：短的在前，一样长才逐个比较字符，例如 `b` 在 `aa` 之前。
 
 **为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
 

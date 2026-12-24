@@ -48,7 +48,7 @@ fn equi_join_tuple_bucket_key(vals : Array[@driver.SqlValue]) -> String {
     }
     parts.push(Json::string(tagged))
   }
-  Json::array(parts).stringify()
+  @text.json_text(Json::array(parts))
 }
 
 ///|
@@ -383,7 +383,9 @@ pub async fn ERStorage::hydrate_equi_joins_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     records,
     lookups,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -399,5 +401,7 @@ pub async fn ERStorage::hydrate_equi_joins(
     async fn(sql, params) { driver.query(sql, params) },
     records,
     lookups,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }

@@ -345,7 +345,7 @@ fn decode_scheduled_trigger_row(
       )
   }
   let payload_raw = req_text("payload_json")
-  let payload = @json.parse(payload_raw) catch {
+  let payload = @text.parse_json(payload_raw) catch {
     err =>
       raise @storage.StorageError::InvalidRecord(
         "corrupt scheduled trigger payload_json: " + err.to_string(),
@@ -945,7 +945,7 @@ fn normalize_json_text_or_empty_obj(raw : String?) -> String {
       if trimmed.length() == 0 {
         "{}"
       } else {
-        let parsed = @json.parse(trimmed) catch {
+        let parsed = @text.parse_json(trimmed) catch {
           _ => return @core.canonical_json_stringify(Json::string(s))
         }
         @core.canonical_json_stringify(parsed)
@@ -2279,7 +2279,7 @@ fn decode_trigger_dispatch_progress(
   let out : TriggerDispatchProgress = { inter_done: false, es_done: false, }
   match val {
     Some(@driver.SqlValue::Text(raw)) => {
-      let parsed = @json.parse(raw) catch { _ => return out }
+      let parsed = @text.parse_json(raw) catch { _ => return out }
       match parsed {
         Object(map) => {
           match map.get("inter_done") {
@@ -2608,8 +2608,8 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
         None,
         all_secrets,
       )
-      let sanitized_err_msg = @storage.sanitize_secret_text(
-        err_msg, all_secrets,
+      let sanitized_err_msg = @text.without_half_pairs(
+        @storage.sanitize_secret_text(err_msg, all_secrets),
       )
       let structured_err = encode_structured_outbox_error(
         sanitized_err_msg,

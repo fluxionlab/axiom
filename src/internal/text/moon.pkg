@@ -1,0 +1,8 @@
+// Pure, and without FFI except on js, where the engine has the check built in.
+import {
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "test"
