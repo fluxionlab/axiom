@@ -874,25 +874,42 @@ async test "after the first look a clearing refuses for the older rows that may 
 }
 
 ///|
-/// Half a surrogate pair is no text of either database, and a NUL is none of
-/// PostgreSQL: a driver would store another key.
-async test "a key the database cannot store is refused by every access, whatever it is the key of" {
-  isk_on_both("isk_unstorable", async fn(driver) {
+/// Each access of a key the database would store as another.
+async fn isk_refused_by_all(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  key : String,
+) -> Unit raise Error {
+  for access in isk_accesses {
+    assert_eq(
+      (key, access.0, isk_outcome(storage, driver, access.1, key)),
+      (key, access.0, "invalid"),
+    )
+  }
+}
+
+///|
+async test "a key with a NUL is refused by every access on PostgreSQL, and is a key on SQLite" {
+  isk_on_both("isk_nul_key", async fn(driver) {
     let storage = isk_storage(driver)
+    let key = "plain\u{0}x"
+    if driver.dialect() is Postgres {
+      isk_refused_by_all(storage, driver, key)
+    } else {
+      storage.set_global_value(@kernel.Cap::mint(), driver, key, Int(7L))
+      assert_eq(storage.get_global_value(driver, key), Some(Int(7L)))
+      assert_eq(storage.get_global_value(driver, "plain"), None)
+    }
+  })
+}
+
+///|
+/// Half a surrogate pair is no text of either database.
+async test "a key with half a surrogate pair is refused by every access" {
+  isk_on_both("isk_half_key", async fn(driver) {
     let half = StringBuilder()
     half.write_string("plain")
     half.write_char((0xD800).unsafe_to_char())
-    let keys = [half.to_string()]
-    if driver.dialect() is Postgres {
-      keys.push("plain\u{0}x")
-    }
-    for key in keys {
-      for access in isk_accesses {
-        assert_eq(
-          (key, access.0, isk_outcome(storage, driver, access.1, key)),
-          (key, access.0, "invalid"),
-        )
-      }
-    }
+    isk_refused_by_all(isk_storage(driver), driver, half.to_string())
   })
 }

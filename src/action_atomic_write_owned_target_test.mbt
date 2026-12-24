@@ -465,6 +465,48 @@ async test "an atomic write of an action to a dictionary entry with a NUL in its
 }
 
 ///|
+/// The refusal is an error the caller of the dispatch can handle and show.
+async test "an atomic write of an action to a dictionary entry with half a surrogate pair in its key fails the dispatch" {
+  let half = StringBuilder()
+  half.write_string("inline_key")
+  half.write_char((0xD800).unsafe_to_char())
+  let key = @storage.AtomicTarget::GlobalKey(half.to_string())
+  for interaction in ["Act", "ProtectedAct"] {
+    let actual = rcl_on_both("aao_half_keys", async fn(driver) {
+      let ctrl = aao_controller(driver)
+      let before = ctrl.get_global_value("inline_key")
+      let lines = []
+      for increment in [true, false] {
+        ctrl.register_action(interaction, async fn(w, _ctx) {
+          if increment {
+            ignore(w.atomic_increment(key, Int(5L)))
+          } else {
+            ignore(w.atomic_compare_and_set(key, Null, Int(7L)))
+          }
+        })
+        let told = try {
+          ignore(ctrl.dispatch(interaction, @runtime.InteractionContext::new()))
+          "committed"
+        } catch {
+          @runtime.RuntimeError::Storage(
+            @storage.StorageError::InvalidRecord(message),
+          ) => message
+          err => @debug.to_string(err)
+        }
+        // Whole characters only, as an error is written out and stored.
+        let whole = told
+          .iter()
+          .all(c => c.to_int() < 0xD800 || c.to_int() > 0xDFFF)
+        lines.push((whole && told.contains("cannot store")).to_string())
+      }
+      lines.push((ctrl.get_global_value("inline_key") == before).to_string())
+      lines.join(" ")
+    })
+    assert_eq((interaction, actual), (interaction, "true true true"))
+  }
+}
+
+///|
 async test "an atomic write of an action to a column or a dictionary entry of no declaration is made" {
   let actual = rcl_on_both("aao_free", async fn(driver) {
     let ctrl = aao_controller(driver)
