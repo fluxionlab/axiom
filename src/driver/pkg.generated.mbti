@@ -33,6 +33,7 @@ pub(all) suberror DriverError {
   NotNullViolation(column~ : String?, message~ : String)
   RetryableConflict(sqlstate~ : String?, message~ : String)
   TransactionCapability(String)
+  ConnectionBusy(String)
   Closed
   Unsupported(String)
 }

@@ -133,6 +133,7 @@ fn driver_error_summary(err : DriverError) -> String {
     DriverError::NotNullViolation(message~, ..) => message
     DriverError::RetryableConflict(message~, ..) => message
     DriverError::TransactionCapability(m) => m
+    DriverError::ConnectionBusy(m) => m
     DriverError::Closed => "driver is closed"
     DriverError::Unsupported(m) => m
   }

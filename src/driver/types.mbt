@@ -322,6 +322,9 @@ pub(all) suberror DriverError {
   NotNullViolation(column~ : String?, message~ : String)
   RetryableConflict(sqlstate~ : String?, message~ : String)
   TransactionCapability(String)
+  /// The statement was not run: another transaction kept the connection for longer than a
+  /// statement waits. Nothing is wrong with the statement, and it can be run again.
+  ConnectionBusy(String)
   Closed
   Unsupported(String)
 }

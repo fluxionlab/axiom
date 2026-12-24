@@ -2280,6 +2280,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       )
     @driver.DriverError::TransactionCapability(s) =>
       RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::ConnectionBusy(s) =>
+      RuntimeError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       RuntimeError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>

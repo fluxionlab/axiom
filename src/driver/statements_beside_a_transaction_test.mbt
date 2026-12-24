@@ -109,7 +109,7 @@ async fn sbt_outcome(f : async () -> Unit) -> (String, Bool) {
     f()
     "ran"
   } catch {
-    @driver.DriverError::TransactionCapability(message) => message
+    @driver.DriverError::ConnectionBusy(message) => message
     @driver.DriverError::Closed => "closed"
     err => "other: \{err}"
   }

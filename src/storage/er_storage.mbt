@@ -464,6 +464,8 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
       )
     @driver.DriverError::TransactionCapability(s) =>
       StorageError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::ConnectionBusy(s) =>
+      StorageError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       StorageError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>

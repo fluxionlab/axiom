@@ -817,6 +817,8 @@ fn lift_catalog_error(err : Error) -> MigrationError {
       )
     @driver.DriverError::TransactionCapability(s) =>
       MigrationError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::ConnectionBusy(s) =>
+      MigrationError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       MigrationError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>

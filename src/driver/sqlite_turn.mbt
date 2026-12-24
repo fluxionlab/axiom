@@ -31,7 +31,7 @@ async fn SqliteTurn::enter(self : SqliteTurn) -> Unit raise DriverError {
     _ => None
   }
   if got is None {
-    raise DriverError::TransactionCapability(
+    raise DriverError::ConnectionBusy(
       "the statement was not run: the connection of this SQLite driver was in use for \{sqlite_turn_wait_ms} ms. Either another transaction takes longer than that, or the statement was run on the driver from inside a transaction, where it has to go through the connection the callback is given",
     )
   }

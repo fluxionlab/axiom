@@ -1639,6 +1639,8 @@ fn format_cleanup_error(err : @runtime.RuntimeError) -> String {
           ")"
         @driver.DriverError::TransactionCapability(msg) =>
           "DriverError::TransactionCapability: " + msg
+        @driver.DriverError::ConnectionBusy(msg) =>
+          "DriverError::ConnectionBusy: " + msg
         @driver.DriverError::ConnectionFailed(msg) =>
           "DriverError::ConnectionFailed: " + msg
         _ => {

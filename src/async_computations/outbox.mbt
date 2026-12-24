@@ -3077,6 +3077,8 @@ fn lift_to_async_error(err : Error) -> AsyncError {
       )
     @driver.DriverError::TransactionCapability(m) =>
       AsyncError::Driver(@driver.DriverError::TransactionCapability(m))
+    @driver.DriverError::ConnectionBusy(m) =>
+      AsyncError::Driver(@driver.DriverError::ConnectionBusy(m))
     @driver.DriverError::Closed =>
       AsyncError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(m) =>

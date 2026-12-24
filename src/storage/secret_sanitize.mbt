@@ -143,6 +143,10 @@ pub fn sanitize_driver_error(
       @driver.DriverError::TransactionCapability(
         sanitize_secret_text(s, secret_values),
       )
+    @driver.DriverError::ConnectionBusy(s) =>
+      @driver.DriverError::ConnectionBusy(
+        sanitize_secret_text(s, secret_values),
+      )
     @driver.DriverError::Closed => @driver.DriverError::Closed
     @driver.DriverError::Unsupported(s) =>
       @driver.DriverError::Unsupported(sanitize_secret_text(s, secret_values))
