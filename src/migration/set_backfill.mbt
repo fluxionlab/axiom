@@ -300,7 +300,7 @@ fn lookup_default_json_to_sql_value_opt(
         }
         @storage.ColumnLogicalKind::Text => Some(@driver.SqlValue::Text(s))
         @storage.ColumnLogicalKind::Json =>
-          Some(@driver.SqlValue::Text(j.stringify()))
+          Some(@driver.SqlValue::Text(@text.json_text(j)))
         _ => None
       }
     Number(n, repr~) =>
@@ -336,13 +336,13 @@ fn lookup_default_json_to_sql_value_opt(
           Some(@driver.SqlValue::Decimal(rescaled))
         }
         @storage.ColumnLogicalKind::Json =>
-          Some(@driver.SqlValue::Text(j.stringify()))
+          Some(@driver.SqlValue::Text(@text.json_text(j)))
         _ => None
       }
     Array(_) | Object(_) =>
       match logical_kind {
         @storage.ColumnLogicalKind::Json | @storage.ColumnLogicalKind::Text =>
-          Some(@driver.SqlValue::Text(j.stringify()))
+          Some(@driver.SqlValue::Text(@text.json_text(j)))
         _ => None
       }
   }

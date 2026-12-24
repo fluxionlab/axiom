@@ -46,9 +46,9 @@ pub fn ExternalBlobDescriptor::to_json_string(
   "{\"" +
   external_blob_ref_marker_key +
   "\":true,\"uri\":" +
-  Json::string(self.uri).stringify() +
+  @text.json_text(Json::string(self.uri)) +
   ",\"sha256\":" +
-  Json::string(self.sha256).stringify() +
+  @text.json_text(Json::string(self.sha256)) +
   ",\"byte_length\":" +
   self.byte_length.to_string() +
   "}"
@@ -120,7 +120,7 @@ pub fn ExternalBlobDescriptor::parse(raw : String) -> ExternalBlobDescriptor? {
   if !raw.contains(external_blob_ref_marker_key) {
     return None
   }
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @text.parse_json(raw) catch { _ => return None }
   ExternalBlobDescriptor::from_json(parsed)
 }
 
@@ -568,6 +568,12 @@ async fn ERStorage::offload_external_blob_fields(
             if ExternalBlobDescriptor::parse(s) is Some(_) {
               out.set(k, v)
             } else {
+              // The text would go to the store, past the driver that refuses it.
+              if @text.has_half_pair(s) {
+                raise StorageError::InvalidRecord(
+                  "field '\{k}' has half a surrogate pair, which cannot be stored",
+                )
+              }
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
                 let store = self.ensure_blob_store(@kernel.Cap::mint())

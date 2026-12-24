@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/text",
 }
 
 #cfg(target="native")

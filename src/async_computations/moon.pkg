@@ -3,21 +3,23 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
   "moonbitlang/core/immut/sorted_map",
-  "moonbitlang/core/json",
 }
 
 import {
   "moonbitlang/core/async",
   "fluxionlab/axiom/internal/test_support",
+  "moonbitlang/core/json",
 } for "test"
 
 import {
   "moonbitlang/core/async",
   "fluxionlab/axiom/internal/test_support",
+  "moonbitlang/core/json",
 } for "wbtest"
 
 supported_targets = "native+js"

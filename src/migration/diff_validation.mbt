@@ -1596,6 +1596,18 @@ pub async fn MigrationEngine::validate_approved_diff(
   approved_diff : MigrationDiff?,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> DryRunPlan raise MigrationError {
+  self.run_validate_diff(controller, approved_diff, handlers) catch {
+    err => raise whole_migration_error(err)
+  }
+}
+
+///|
+async fn MigrationEngine::run_validate_diff(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  approved_diff : MigrationDiff?,
+  handlers : MigrationHandlers,
+) -> DryRunPlan raise MigrationError {
   let approved_diff = approved_diff.map(d => d.handed_over())
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
