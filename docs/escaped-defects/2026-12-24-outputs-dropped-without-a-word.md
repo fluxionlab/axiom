@@ -19,7 +19,7 @@ fix-commit: 975fee55
   2. 全量重算自己交回 `FullRecomputeFallback`：运行时与迁移都不写也不报错，新建的行那一列为空。
   3. 普查时另查出：目标是全局值而交回 `RecordPatch`，迁移不写也不报错；目标是实体或关系而交回 `Value`，运行时不写也不报错。
   4. 异步计算另有一份「一列还是几列」的判断；写不下时报 `Unsupported`，不写明是哪个计算。
-- 证据（数据库行）：修复前跑 `src/migration/output_written_or_refused_wbtest.mbt`，@N57@
+- 证据（数据库行）：修复前跑 `src/migration/output_written_or_refused_wbtest.mbt`，不符的都是 44 处，两种库各 22 处；该写而没写的、该失败而没失败的，行上全是空的（native 与 js 相同）。
 - 层：runtime（规则在这里），migration（第二处实现）。
 - 根因：「哪种结果能写进哪种目标」没有一处说全。`apply_computation_output` 与 `apply_migration_computation_output_in_tx` 各写一遍，各自对写不下的组合用空分支吞掉，吞的还不一样。写一列的规则（谁能写、真值即删行、只写变了的列）也写了三遍：派发、异步与上下文、迁移。
 - 最近的现有测试（路径）：`src/migration/computation_output_window_migration_wbtest.mbt` 的 `… is reported before the returned Value` 与 `… RecordPatch`：比迁移写下的值与事件，目标是一列与一组列，但一组列只交回 `RecordPatch`。应负责的 lane：wbtest。
@@ -39,6 +39,6 @@ fix-commit: 975fee55
 
   内置计算的 `compute_full` 都不交回 `FullRecomputeFallback`（在 `src/computations` 里逐处看过，只有增量路径用它）。增量路径交回它，照旧改做全量重算。`AsyncScheduled` 在运行时交给异步引擎，在迁移里没有处理器时报 `AsyncMigrationComputation`，不变。
 - 持久化的旧数据：迁移留下旧值的列、运行时留空的列，框架认不出来。给计算一个新的 `version` 再迁移一次；交回写不下的结果的计算要先改好，否则迁移会报出是哪个计算。
-- red-first 证明：@RED57@
+- red-first 证明：取 `6a047deb` 的整份代码，只换上这一个测试文件（`escape-proof.sh` 会换上整个包的测试，别的文件用到新的声明，在修复前编译不过），native 与 js 各跑一遍，结果相同：`output_written_or_refused_wbtest.mbt` 的一条断言失败，列出上面的 44 处；`src/async_value_written_or_refused_test.mbt` 的一条断言失败，得到 `Unsupported`，应为写明是哪个计算的 `ComputationFailed`。在 `ed63ffda` 上都通过。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。

@@ -35,6 +35,6 @@ fix-commit: c177b6ee
   | 实体、关系 | 问一次，处理器自己写行；交回值的报 `InvalidApprovedDiff`，covered | 同左，covered |
 
 - 持久化的旧数据：以前照推荐迁移过的，那些列是旧值。给计算一个新的 `version` 再迁移一次，由处理器交回每一行的值（升级说明第 1.6 节）。
-- red-first 证明：@RED68@
+- red-first 证明：取 `6a047deb` 的整份代码，只换上这一个测试文件（`escape-proof.sh` 会换上整个包的测试，别的文件用到新的声明，在修复前编译不过），native 与 js 各跑一遍，结果相同：两条测试都是断言失败，第一条读到 `old+old`，第二条里迁移报了成功。先跑的 SQLite 就失败；PostgreSQL 上的见上面的证据。在 `ed63ffda` 上都通过。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。
