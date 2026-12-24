@@ -71,6 +71,33 @@ async test "nobody but the migration writes a manifest while it has not finished
           )
         },
       ),
+      (
+        "an install, when the table of the manifest is gone",
+        () => {
+          let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
+          let _ = engine.setup(
+            roc_controller(driver, "other"),
+            options=SetupMigrationOptions::install(),
+          )
+        },
+      ),
+      (
+        "an install by a controller, when the table of the manifest is gone",
+        () => {
+          let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
+          let ctrl = roc_controller(driver, "other")
+          let hook = engine.as_setup_hook(
+            options=SetupMigrationOptions::install(),
+          )
+          ctrl.register_setup_hook(hook)
+          ctrl.setup_with_mode(Install) catch {
+            _ => ()
+          }
+          if hook.last_error() is Some(told) {
+            raise told
+          }
+        },
+      ),
     ]
     for one in ways {
       let (way, f) = one
@@ -192,6 +219,125 @@ async test "a run whose manifest somebody else has written is over, and clears n
           }
         }
       }
+    }
+  })
+}
+
+///|
+/// Whatever can be tried on a run that has stopped, each with what it is told.
+async fn mbr_tries(
+  driver : &@driver.DatabaseDriver,
+  half : String,
+) -> Array[(String, String)] raise Error {
+  let engine = MigrationEngine::new()
+  let next = roc_controller(driver, half)
+  let tries = [
+    ("discard", btv_discard(driver)),
+    (
+      "baseline",
+      mbr_outcome(() => {
+        let _ = engine.create_migration_baseline(next)
+      }),
+    ),
+    (
+      "install",
+      mbr_outcome(() => {
+        let _ = engine.setup(next, options=SetupMigrationOptions::install())
+      }),
+    ),
+    ("migrate", btv_migrate(engine, next, batch_size=1)),
+    (
+      "generate a diff",
+      mbr_outcome(() => {
+        let _ = engine.generate_migration_diff(next)
+      }),
+    ),
+    (
+      "validate a diff",
+      mbr_outcome(() => {
+        let _ = engine.validate_approved_diff(next, None)
+      }),
+    ),
+  ]
+  for way in btv_ways {
+    tries.push((@debug.to_string(way), btv_attach_by(way, next)))
+  }
+  tries
+}
+
+///|
+/// The version of the framework that began such a run goes on with it whatever the
+/// manifest is, and keeps what the application has written. The backup is from
+/// before all of that.
+async test "a run of an earlier framework under another manifest is told to be finished by it" {
+  iskm_on_both("mbr_earlier", async fn(driver) {
+    for half in ["adds", "changes"] {
+      mbr_half(driver, half)
+      let _ = driver.execute(
+        "DELETE FROM \"_MigrationOpLog_\" WHERE \"op_key\" LIKE 'run:%' OR \"op_key\" LIKE 'changed:%'",
+        [],
+      )
+      let manifest = MigrationEngine::new().build_manifest(
+        roc_controller(driver, half).schema,
+      )
+      with_migration_tx(driver, ReadCommitted, "test", async fn(tx) {
+        save_migration_manifest_in_tx(tx, manifest, 1L)
+      })
+      let there = roc_all(driver)
+      for one in mbr_tries(driver, half) {
+        let (way, told) = one
+        if way is ("generate a diff" | "validate a diff") {
+          continue
+        }
+        assert_true(
+          told.contains(
+            "Run the migration again first with the version of the framework that began it",
+          ) &&
+          !told.contains("backup"),
+          msg="\{half}, \{way}: \{told}",
+        )
+      }
+      assert_eq((half, roc_all(driver)), (half, there))
+    }
+  })
+}
+
+///|
+async test "a manifest that is gone beside a run that has changed values is told the same by all" {
+  iskm_on_both("mbr_gone", async fn(driver) {
+    for whole_table in [false, true] {
+      mbr_half(driver, "changes")
+      let kept = driver.query("SELECT * FROM \"_MigrationManifest_\"", [])[0]
+      let hash = load_migration_manifest(driver).unwrap().model_hash
+      let _ = driver.execute(
+        if whole_table {
+          "DROP TABLE \"_MigrationManifest_\""
+        } else {
+          "DELETE FROM \"_MigrationManifest_\""
+        },
+        [],
+      )
+      for one in mbr_tries(driver, "changes") {
+        let (way, told) = one
+        assert_true(
+          told.contains(
+            "There are two ways out: restore the backup made before it; or write the row that `_MigrationManifest_` had, which is of the model '\{hash}', back as it was",
+          ),
+          msg="table \{whole_table}, \{way}: \{told}",
+        )
+      }
+      ensure_migration_manifest_table(driver)
+      let columns = [
+        "key", "model_hash", "generator_version", "manifest_json", "updated_at",
+      ]
+      let _ = driver.execute(
+        "INSERT INTO \"_MigrationManifest_\" (\{columns.map(c => "\"\{c}\"").join(", ")}) VALUES (\{columns.mapi((i, _) => driver.dialect().placeholder(i + 1)).join(", ")})",
+        columns.map(c => kept.get(c).unwrap()),
+      )
+      let next = roc_controller(driver, "changes")
+      let finished = btv_migrate(MigrationEngine::new(), next, batch_size=1)
+      assert_eq(finished, "ok")
+      assert_eq(roc_wrong(driver, "changes"), [])
     }
   })
 }

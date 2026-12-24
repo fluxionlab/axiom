@@ -22,7 +22,7 @@ pub let current_manifest_key : String
 
 pub let from_model_op_prefix : String
 
-pub async fn lock_run(&@driver.TransactionConn, id? : String) -> LockedRun? raise @driver.DriverError
+pub async fn lock_run(&@driver.TransactionConn, id? : String, has_manifest_table? : Bool) -> LockedRun? raise @driver.DriverError
 
 pub async fn lock_run_before_manifest(&@driver.TransactionConn) -> LockedRun? raise @driver.DriverError
 
@@ -46,6 +46,7 @@ pub(all) struct ChangedByRun {
   status : String
   changed : Array[String]
   superseded : Bool
+  manifest_gone : String??
 }
 pub fn ChangedByRun::message(Self, String) -> String
 

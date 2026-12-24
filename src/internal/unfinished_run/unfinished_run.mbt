@@ -45,7 +45,13 @@ pub(all) struct ChangedByRun {
   changed : Array[String]
   /// `LockedRun::is_superseded`.
   superseded : Bool
+  /// The database has no manifest: the hash of the model it has to be of for the run
+  /// to go on, or nothing where the run does not say.
+  manifest_gone : String??
 }
+
+///|
+let not_written_down : String = "what an earlier version of the framework, which has begun it, has not written down"
 
 ///|
 /// Whether a run has done something by a version of the framework that does not
@@ -78,25 +84,46 @@ pub fn changed_by(
     key.strip_prefix(changed_op_prefix).map(what => what.to_owned())
   })
   if begun_without_saying(op_keys, has_checkpoint~, phase~) {
-    out.push(
-      "what an earlier version of the framework, which has begun it, has not written down",
-    )
+    out.push(not_written_down)
   }
   out
 }
 
 ///|
-/// `refused` is what cannot be done.
+/// `refused` is what cannot be done. Every way out it names is one that is open:
+/// whoever tries it is not told to do what was refused before.
 pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
-  if self.superseded {
-    let whose = "\{refused}: the database has got another manifest since the migration '\{self.migration_id}' to the model '\{self.target_model_hash}' (phase \{self.phase}, status \{self.status}) began, and not from the migration, which has not finished and does not go on"
+  let run = "the migration '\{self.migration_id}' to the model '\{self.target_model_hash}' (phase \{self.phase}, status \{self.status})"
+  let changed = self.changed.join("; ")
+  // Only that version knows what it has done, and goes on from there whatever the
+  // manifest is.
+  let with_what = if self.changed.contains(not_written_down) {
+    " with the version of the framework that began it"
+  } else {
+    ""
+  }
+  if self.manifest_gone is Some(model) {
+    let of_model = match model {
+      Some(hash) => ", which is of the model '\{hash}',"
+      None => ""
+    }
     return if self.changed.is_empty() {
-      "\{whose}. What it adds may be empty in some rows. Discard it with `discard_unfinished_migration_run`, which leaves what is there as it is; then compute what is missing by a migration that gives the computations another version."
+      "\{refused}: the manifest of the database is gone, and \{run} has not finished. It has changed nothing that was there: discard it with `discard_unfinished_migration_run`, and record what the database has with `create_migration_baseline`."
     } else {
-      "\{whose}. Some of the values are of its model and some are not, as it was changing \{self.changed.join("; ")}: it cannot be discarded. Restore the backup made before it."
+      "\{refused}: the manifest of the database is gone, and \{run} has not finished and has already changed \{changed}. So it can neither go on nor be discarded, and no other manifest can be recorded. There are two ways out: restore the backup made before it; or write the row that `\{manifest_table_name}` had\{of_model} back as it was, from a copy of the database, and run the migration again\{with_what}."
     }
   }
-  "\{refused}: the unfinished migration '\{self.migration_id}' to the model '\{self.target_model_hash}' (phase \{self.phase}, status \{self.status}) has already changed \{self.changed.join("; ")}. The version before it would read or write wrong values. Finish the migration by running it again with the version of the framework that began it, or restore the backup made before it."
+  if self.superseded {
+    let whose = "\{refused}: the database has got another manifest since \{run} began, and not from the migration, which has not finished"
+    return if self.changed.contains(not_written_down) {
+      "\{whose}. An earlier version of the framework has begun it, and has not written down what it changed: it cannot be discarded. Run the migration again first\{with_what}, which finishes it and keeps what the application has written since."
+    } else if self.changed.is_empty() {
+      "\{whose} and does not go on. What it adds may be empty in some rows. Discard it with `discard_unfinished_migration_run`, which leaves what is there as it is; then compute what is missing by a migration that gives the computations another version, and fill what has a default or a generator, which no migration does for a column that is there, with SQL."
+    } else {
+      "\{whose} and does not go on. Some of the values are of its model and some are not, as it was changing \{changed}: it cannot be discarded. Restore the backup made before it."
+    }
+  }
+  "\{refused}: \{run} has not finished and has already changed \{changed}. The version before it would read or write wrong values. Finish the migration by running it again\{with_what}, or restore the backup made before it."
 }
 
 ///|
@@ -127,9 +154,13 @@ fn text_of(row : @driver.SqlRow, column : String) -> String {
 /// To be the first statement of its transaction. One that is `ReadCommitted` then
 /// sees what was committed before it was given the lock; one that is stricter
 /// fails on PostgreSQL if the run was changed while it waited.
+///
+/// `has_manifest_table` says whether the table of the manifest is there, which it is
+/// for whoever has made it.
 pub async fn lock_run(
   tx : &@driver.TransactionConn,
   id? : String,
+  has_manifest_table~ : Bool = true,
 ) -> LockedRun? raise @driver.DriverError {
   let d = tx.dialect()
   let (which, param) : (String, @driver.SqlValue) = match id {
@@ -159,7 +190,11 @@ pub async fn lock_run(
       [Text(id)],
     )
     .filter_map(row => row.get_at(0).bind(@driver.SqlValue::as_text)),
-    model_hash: model_hash_there(d, (sql, params) => tx.query(sql, params)),
+    model_hash: if has_manifest_table {
+      model_hash_there(d, (sql, params) => tx.query(sql, params))
+    } else {
+      None
+    },
   })
 }
 
@@ -189,6 +224,16 @@ fn has_switched(phase : String) -> Bool {
 }
 
 ///|
+/// The model the database had when the run began, if the log says.
+fn LockedRun::from_model(self : LockedRun) -> String? {
+  self.op_keys
+  .iter()
+  .filter_map(key => key.strip_prefix(from_model_op_prefix))
+  .head()
+  .map(hash => hash.to_owned())
+}
+
+///|
 /// Whether somebody else has given the database a manifest since the run began: it
 /// is the one of the run, which has not switched it yet, or a third one. The run
 /// is over then: what it has filled may be what the application has written since,
@@ -198,9 +243,8 @@ pub fn LockedRun::is_superseded(self : LockedRun) -> Bool {
   guard self.model_hash is Some(there) && !has_switched(self.phase) else {
     return false
   }
-  match
-    self.op_keys.iter().find_first(key => key.has_prefix(from_model_op_prefix)) {
-    Some(from) => from != from_model_op_prefix + there
+  match self.from_model() {
+    Some(from) => from != there
     None => there == self.target_model_hash
   }
 }
@@ -230,6 +274,13 @@ pub fn LockedRun::changed(self : LockedRun) -> ChangedByRun {
     status: self.status,
     changed,
     superseded: self.is_superseded(),
+    manifest_gone: if self.model_hash is Some(_) {
+      None
+    } else if has_switched(self.phase) {
+      Some(Some(self.target_model_hash))
+    } else {
+      Some(self.from_model())
+    },
   }
 }
 
@@ -268,32 +319,42 @@ async fn count_there(
 }
 
 ///|
+/// Whether the database has the tables of runs, and that of the manifest, which may
+/// be gone while a run has not finished.
+async fn tables_there(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+) -> (Bool, Bool) raise @driver.DriverError {
+  let runs = count_there(dialect, query, [
+    run_state_table_name, op_log_table_name,
+  ])
+  (runs == 2, count_there(dialect, query, [manifest_table_name]) == 1)
+}
+
+///|
 /// For whoever is to write another manifest, in the transaction that does: the run
 /// that has not succeeded, locked. A database that was never migrated has none.
 pub async fn lock_run_before_manifest(
   tx : &@driver.TransactionConn,
 ) -> LockedRun? raise @driver.DriverError {
-  let names = [run_state_table_name, op_log_table_name, manifest_table_name]
-  let there = count_there(
-    tx.dialect(),
-    (sql, params) => tx.query(sql, params),
-    names,
-  )
-  if there < names.length() {
-    None
+  let (runs, has_manifest_table) = tables_there(tx.dialect(), (sql, params) => {
+    tx.query(sql, params)
+  })
+  if runs {
+    lock_run(tx, has_manifest_table~)
   } else {
-    lock_run(tx)
+    None
   }
 }
 
 ///|
 /// Whether there is a run that has neither finished nor switched the manifest. A
-/// database without the tables of runs, or without a manifest, has none.
+/// database without the tables of runs has none.
 async fn has_unfinished(
   driver : &@driver.DatabaseDriver,
 ) -> Bool raise @driver.DriverError {
   let d = driver.dialect()
-  let names = [run_state_table_name, op_log_table_name, manifest_table_name]
+  let names = [run_state_table_name, op_log_table_name]
   let there = count_there(d, (sql, params) => driver.query(sql, params), names)
   if there < names.length() {
     return false
@@ -330,7 +391,8 @@ pub async fn attach_version_before(
     driver,
     isolation=ReadCommitted,
     async fn(tx) {
-      guard lock_run(tx) is Some(run) && !has_switched(run.phase) else {
+      guard lock_run_before_manifest(tx) is Some(run) &&
+        !has_switched(run.phase) else {
         return None
       }
       if accepted is Some(_) && accepted != run.model_hash {
