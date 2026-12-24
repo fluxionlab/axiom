@@ -218,3 +218,341 @@ async test "a state machine that owns _isDeleted_ deletes the row by its patch" 
     assert_eq(ctrl.get_global_value("hosts"), Some(Int(1L)))
   })
 }
+
+///|
+type AdrOwn = async (@runtime.ComputationContext, String) -> @runtime.ComputationOutput raise @runtime.RuntimeError
+
+///|
+/// Lets a computation of `target` run `own` once, for the row `h` of `Host` or its link to `p`,
+/// and tells what came of it: the outcome, and how many of `Host`, `Made`, `Link` there are, by
+/// their rows and by a count that is kept.
+async fn adr_own(
+  db : &@driver.DatabaseDriver,
+  target : @core.BindingTarget,
+  own : AdrOwn,
+  deletion~ : @core.Property = @core.Property::boolean(
+    @core.hard_deletion_property_name,
+    nullable=true,
+  ),
+) -> (String, Array[(Int32, @driver.SqlValue?)]) raise Error {
+  let columns = [@core.Property::string("text", nullable=true), deletion]
+  let counted = ["Host", "Made", "Link"]
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "adr",
+      entities=[
+        @core.Entity::new("Host", properties=columns),
+        @core.Entity::new("Made", properties=columns, constraints=[
+          @core.UniqueConstraint::new("made_text", ["text"]),
+        ]),
+        @core.Entity::new("Peer", properties=[]),
+        @core.Entity::new("Go", properties=[@core.Property::string("row")]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Link"),
+          source="Host",
+          source_property="peers",
+          target="Peer",
+          target_property="hosts",
+          cardinality=ManyToMany,
+          properties=columns,
+        ),
+      ],
+      dictionaries=counted.map(name => {
+        @core.RealDictionary::new("n" + name, @core.ScalarType::Int)
+      }),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("own"),
+          target~,
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="own", event_deps=[
+              @core.EventDepSpec::new("go", "Go"),
+            ]),
+          ),
+        ),
+        ..counted.map(name => {
+          @core.ComputationBinding::new(
+            id=Some("n" + name),
+            target=Global("n" + name),
+            spec=Count(@core.CountSpec::new(record_name=name)),
+          )
+        }),
+      ],
+    ),
+  ])
+  let row = Ref("h")
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "own",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => Skip),
+      apply_event=Some((ctx, _event, _host, _last) => own(ctx, row.val)),
+      resolve_target_ids=Some((_ctx, _event) => [row.val]),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact("Host", Map([("id", css_text("h"))]))
+  let _ = writer.create_fact("Peer", Map([("id", css_text("p"))]))
+  let on_links = target
+    is (Relation(_)
+    | Property(record="Link", ..)
+    | Properties(record="Link", ..))
+  if on_links && !(target is Relation(_)) {
+    let link = writer.create_relation("Link", "h", "p")
+    row.val = link.id().unwrap()
+  }
+  let outcome = css_outcome(async fn() raise Error {
+    let _ = writer.create_fact("Go", Map([("row", css_text(row.val))]))
+  })
+  let links = ctrl.find_relations("Link").length()
+  (
+    outcome,
+    [
+      (ctrl.find_records("Host").length(), ctrl.get_global_value("nHost")),
+      (ctrl.find_records("Made").length(), ctrl.get_global_value("nMade")),
+      (links, ctrl.get_global_value("nLink")),
+    ],
+  )
+}
+
+///|
+fn adr_counts(
+  host : Int32,
+  made : Int32,
+  link : Int32,
+) -> Array[(Int32, @driver.SqlValue?)] {
+  [host, made, link].map(n => (n, Some(@driver.SqlValue::Int(n.to_int64()))))
+}
+
+///|
+async test "a value deletes the row when the column holds it as true" {
+  let gone = @core.hard_deletion_property_name
+  let decimal = (text : String) => {
+    @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+  }
+  // `None`: refused, for it is no boolean.
+  let values : Array[(@driver.SqlValue, Bool?)] = [
+    (Bool(true), Some(true)),
+    (Int(1L), Some(true)),
+    (Int(2L), Some(true)),
+    (Float(1.0), Some(true)),
+    (decimal("1"), Some(true)),
+    (Text("1"), Some(true)),
+    (Text("true"), Some(true)),
+    (Text(" Yes "), Some(true)),
+    (Bool(false), Some(false)),
+    (Text("false"), Some(false)),
+    (Text("0"), Some(false)),
+    (Null, Some(false)),
+    (Text("perhaps"), None),
+    (Text(""), None),
+  ]
+  for item in values {
+    let (value, deletes) = item
+    let through_context : AdrOwn = (ctx, id) => {
+      ctx.update_owned_property("Host", id, gone, value, [])
+      Mutations
+    }
+    let returned : AdrOwn = (_ctx, _id) => Value(value)
+    for own in [through_context, returned] {
+      css_on_both("adr_value", async fn(db) {
+        let (outcome, left) = adr_own(
+          db,
+          Property(record="Host", property=gone),
+          own,
+        )
+        let kept = if deletes is Some(true) { 0 } else { 1 }
+        assert_eq((value, left), (value, adr_counts(kept, 0, 0)))
+        if deletes is None {
+          assert_true(outcome.contains("takes a boolean"))
+        } else {
+          assert_eq((value, outcome), (value, "accepted"))
+        }
+      })
+    }
+  }
+}
+
+///|
+async test "an integer column for _isDeleted_ deletes the row the same way" {
+  let gone = @core.hard_deletion_property_name
+  let deletion = @core.Property::int(gone, nullable=true)
+  let ways : Array[AdrOwn] = [
+    (_ctx, _id) => Value(Text("1")),
+    (_ctx, _id) => Value(Float(1.0)),
+    (ctx, id) => {
+      let _ = ctx.update_owned_property("Host", id, gone, Int(0L), [])
+      let _ = ctx.atomic_delta_owned("Host", id, Map([(gone, Int(1L))]), [])
+      Mutations
+    },
+  ]
+  for own in ways {
+    css_on_both("adr_int", async fn(db) {
+      assert_eq(
+        adr_own(db, Property(record="Host", property=gone), own, deletion~),
+        ("accepted", adr_counts(0, 0, 0)),
+      )
+    })
+  }
+}
+
+///|
+async test "a computation that makes rows deletes one of them by _isDeleted_" {
+  let gone = @core.hard_deletion_property_name
+  let dead = () => Map([("text", css_text("a")), (gone, Text("1"))])
+  let made : Array[(AdrOwn, Int32)] = [
+    (
+      (ctx, _id) => {
+        let _ = ctx.create_owned_entity("Made", dead(), [])
+        let _ = ctx.create_owned_entity(
+          "Made",
+          Map([("text", css_text("b"))]),
+          [],
+        )
+        Mutations
+      },
+      1,
+    ),
+    (
+      (ctx, _id) => {
+        for text in ["a", "b"] {
+          let _ = ctx.create_owned_entity(
+            "Made",
+            Map([("text", css_text(text))]),
+            [],
+          )
+        }
+        let rows = ctx.update_owned_entity(
+          "Made",
+          Eq("text", css_text("a")),
+          Map([(gone, Bool(true))]),
+          [],
+        )
+        guard rows.length() == 1 else { raise Unsupported("one row") }
+        Mutations
+      },
+      1,
+    ),
+    (
+      (ctx, _id) => {
+        let _ = ctx.upsert_owned_entity_by_key("Made", ["text"], dead(), [])
+        let _ = ctx.create_owned_entity(
+          "Made",
+          Map([("text", css_text("a"))]),
+          [],
+        )
+        let _ = ctx.upsert_owned_entity_by_key("Made", ["text"], dead(), [])
+        Mutations
+      },
+      0,
+    ),
+    (
+      (ctx, _id) => {
+        let _ = ctx.create_owned_entity(
+          "Made",
+          Map([("text", css_text("a")), (gone, Text("0"))]),
+          [],
+        )
+        Mutations
+      },
+      1,
+    ),
+  ]
+  for item in made {
+    css_on_both("adr_made", async fn(db) {
+      assert_eq(
+        adr_own(db, Entity("Made"), item.0),
+        ("accepted", adr_counts(1, item.1, 0)),
+      )
+    })
+  }
+  let linked : Array[(AdrOwn, Int32)] = [
+    (
+      (ctx, id) => {
+        let _ = ctx.create_owned_relation(
+          "Link",
+          id,
+          "p",
+          [],
+          properties=dead(),
+        )
+        Mutations
+      },
+      0,
+    ),
+    (
+      (ctx, id) => {
+        let link = ctx.create_owned_relation("Link", id, "p", [])
+        let _ = ctx.update_owned_relation_by_id(
+          "Link",
+          link.id().unwrap(),
+          Map([(gone, Bool(true))]),
+          [],
+        )
+        Mutations
+      },
+      0,
+    ),
+    (
+      (ctx, id) => {
+        let _ = ctx.create_owned_relation(
+          "Link",
+          id,
+          "p",
+          [],
+          properties=Map([(gone, Bool(false))]),
+        )
+        Mutations
+      },
+      1,
+    ),
+  ]
+  for item in linked {
+    css_on_both("adr_linked", async fn(db) {
+      assert_eq(
+        adr_own(db, Relation("Link"), item.0),
+        ("accepted", adr_counts(1, 0, item.1)),
+      )
+    })
+  }
+}
+
+///|
+async test "a write to a row that has just been deleted does nothing, on an entity and a relation" {
+  let gone = @core.hard_deletion_property_name
+  for record in ["Host", "Link"] {
+    let own : AdrOwn = (ctx, id) => {
+      ctx.update_owned_property(record, id, gone, Bool(true), [])
+      ctx.update_owned_property(record, id, "text", css_text("late"), [])
+      ctx.update_owned_property(record, id, gone, Bool(true), [])
+      let patch : Map[String, @driver.SqlValue] = Map([
+        ("text", css_text("late")),
+      ])
+      let outcome = if record == "Link" {
+        ctx.compare_and_set_relation_owned(record, id, patch, [])
+      } else {
+        ctx.compare_and_set_owned(record, id, patch, [])
+      }
+      guard !(outcome is Applied(_)) else { raise Unsupported("applied") }
+      Mutations
+    }
+    css_on_both("adr_late", async fn(db) {
+      let kept = if record == "Link" { 1 } else { 0 }
+      assert_eq(
+        adr_own(db, Properties(record~, properties=["text", gone]), own),
+        ("accepted", adr_counts(kept, 0, 0)),
+      )
+    })
+  }
+}

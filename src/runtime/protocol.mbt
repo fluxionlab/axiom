@@ -1015,7 +1015,8 @@ pub async fn ComputationContext::create_owned_entity(
     self.authorize_write(
       EntityRows(entity=entity_name, columns=given_columns(fields)),
     )
-    insert_entity_row_in_tx(
+    let deletes = deletes_row(entity_name, fields)
+    let row = insert_entity_row_in_tx(
       self.storage,
       tx,
       entity_name,
@@ -1023,6 +1024,10 @@ pub async fn ComputationContext::create_owned_entity(
       written,
       self.now_ms,
     )
+    if deletes && row.id() is Some(id) {
+      hard_delete_host_in_tx(self.storage, tx, entity_name, id, written)
+    }
+    row
   })
 }
 
@@ -1103,6 +1108,17 @@ pub async fn ComputationContext::update_owned_entity(
         return rows
       }
     }
+    if deletes_row(entity_name, patch) {
+      return self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        match_exp,
+        written,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+    }
     let rows = self.storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -1143,6 +1159,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
         columns=key_properties + given_columns(fields),
       ),
     )
+    let deletes = deletes_row(entity_name, fields)
     // A sequence column that is part of the key is found by, not written.
     let settled = self.take_settled_values(entity_name, fields)
     for column in key_properties {
@@ -1186,6 +1203,12 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
       // A row another transaction created after the comparison.
       Updated(row) | Unchanged(row) =>
         require_settled_values(entity_name, [row], settled)
+    }
+    if deletes {
+      let Inserted(row) | Updated(row) | Unchanged(row) = outcome
+      if row.id() is Some(id) {
+        hard_delete_host_in_tx(self.storage, tx, entity_name, id, written)
+      }
     }
     outcome
   })
@@ -1235,7 +1258,8 @@ pub async fn ComputationContext::create_owned_relation(
     self.authorize_write(
       RelationLinks(relation=relation_name, columns=given_columns(properties)),
     )
-    insert_relation_link_in_tx(
+    let deletes = deletes_row(relation_name, properties)
+    let link = insert_relation_link_in_tx(
       self.storage,
       tx,
       relation_name,
@@ -1245,6 +1269,10 @@ pub async fn ComputationContext::create_owned_relation(
       written,
       self.now_ms,
     )
+    if deletes && link.id() is Some(id) {
+      hard_delete_host_in_tx(self.storage, tx, relation_name, id, written)
+    }
+    link
   })
 }
 
@@ -1278,6 +1306,23 @@ pub async fn ComputationContext::update_owned_relation_by_id(
         if patch.is_empty() {
           return link
         }
+      }
+    }
+    if deletes_row(relation_name, patch) {
+      let link = self.storage.find_relation_by_id_in_tx(
+        tx, relation_name, link_id,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      if link is Some(link) {
+        hard_delete_host_in_tx(
+          self.storage,
+          tx,
+          relation_name,
+          link_id,
+          written,
+        )
+        return link
       }
     }
     self.storage.update_relation_by_id_in_tx(
@@ -1378,13 +1423,21 @@ pub async fn ComputationContext::update_owned_property(
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
-    if deletes_host(patch) {
+    if deletes_row(record_name, patch) {
       hard_delete_host_in_tx(self.storage, tx, record_name, record_id, written)
       return
     }
     if self.storage
       .table_map(@kernel.Cap::mint())
       .is_relation_or_relation_view(record_name) {
+      let link = self.storage.find_relation_by_id_in_tx(
+        tx, record_name, record_id,
+      ) catch {
+        err => raise RuntimeError::Storage(err)
+      }
+      // A link that is gone, with a value before this one perhaps, has nothing to write to;
+      // as for an entity.
+      guard link is Some(_) else { return }
       let _ = self.storage.update_relation_by_id_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -1440,7 +1493,7 @@ pub async fn ComputationContext::atomic_delta_owned(
     }
     if deltas.contains(@core.hard_deletion_property_name) {
       for row in rows {
-        if deletes_host(row.fields) {
+        if deletes_row(entity_name, row.fields) {
           hard_delete_host_in_tx(
             self.storage,
             tx,
@@ -1475,6 +1528,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     self.authorize_write(
       RecordColumns(record=entity_name, columns=given_columns(patch)),
     )
+    let deletes = deletes_row(entity_name, patch)
     let outcome = self.storage.compare_and_set_record_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -1489,7 +1543,7 @@ pub async fn ComputationContext::compare_and_set_owned(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    if outcome is Applied(_) && deletes_host(patch) {
+    if outcome is Applied(_) && deletes {
       hard_delete_host_in_tx(self.storage, tx, entity_name, record_id, written)
     }
     outcome
@@ -1515,6 +1569,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
     self.authorize_write(
       RecordColumns(record=relation_name, columns=given_columns(patch)),
     )
+    let deletes = deletes_row(relation_name, patch)
     let outcome = self.storage.compare_and_set_relation_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -1528,7 +1583,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    if outcome is Applied(_) && deletes_host(patch) {
+    if outcome is Applied(_) && deletes {
       hard_delete_host_in_tx(self.storage, tx, relation_name, link_id, written)
     }
     outcome

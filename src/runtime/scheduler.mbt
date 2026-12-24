@@ -1327,21 +1327,62 @@ async fn resolve_target_hosts(
 }
 
 ///|
-/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: `true`, or
-/// an integer other than 0. The scheduler and a rebuild by the migration both ask here.
-pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+/// The boolean `val` is once a column holds it: a number is true unless it is 0, and a text is
+/// what PostgreSQL reads it as. `None` for a value that is no boolean.
+fn boolean_value(val : @driver.SqlValue) -> Bool? {
   match val {
-    @driver.SqlValue::Bool(true) => true
-    @driver.SqlValue::Int(n) => n != 0L
-    _ => false
+    Null => Some(false)
+    Bool(b) => Some(b)
+    Int(n) => Some(n != 0L)
+    Float(f) => if f.is_nan() { None } else { Some(f != 0.0) }
+    Decimal(d) => Some(!d.is_zero())
+    Text(s) =>
+      match s.trim().to_owned().to_lower() {
+        "1" | "t" | "tr" | "tru" | "true" | "y" | "ye" | "yes" | "on" =>
+          Some(true)
+        "0"
+        | "f"
+        | "fa"
+        | "fal"
+        | "fals"
+        | "false"
+        | "n"
+        | "no"
+        | "of"
+        | "off" => Some(false)
+        _ => None
+      }
+    _ => None
   }
 }
 
 ///|
-/// Whether `patch`, written to a row for a computation, deletes the row.
-fn deletes_host(patch : Map[String, @driver.SqlValue]) -> Bool {
-  patch.get(@core.hard_deletion_property_name) is Some(value) &&
-  is_hard_deletion_truthy(value)
+/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: it does with
+/// every value that is true once the column holds it. The scheduler and a rebuild by the
+/// migration both ask here.
+pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+  boolean_value(val) is Some(true)
+}
+
+///|
+/// Whether `patch`, written to a row for a computation, deletes the row. A value that is no
+/// boolean is refused: SQLite would keep it, and nobody could say what it means.
+fn deletes_row(
+  record_name : String,
+  patch : Map[String, @driver.SqlValue],
+) -> Bool raise RuntimeError {
+  guard patch.get(@core.hard_deletion_property_name) is Some(value) else {
+    return false
+  }
+  guard boolean_value(value) is Some(deletes) else {
+    let got = if value is Text(text) { ", got '\{text}'" } else { "" }
+    raise RuntimeError::Storage(
+      InvalidRecord(
+        "'\{record_name}.\{@core.hard_deletion_property_name}' takes a boolean\{got}",
+      ),
+    )
+  }
+  deletes
 }
 
 ///|
@@ -1448,7 +1489,7 @@ async fn apply_record_patch_in_tx(
     computation,
     RecordColumns(record=record_name, columns=keys),
   )
-  if deletes_host(patch) {
+  if deletes_row(record_name, patch) {
     hard_delete_host_in_tx(
       ctx.storage,
       ctx.tx.conn,
