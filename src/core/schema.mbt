@@ -3907,8 +3907,21 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
         detail="relation cannot declare both computation and filtered/merged specifications",
       )
     }
-    assert_valid_identifier("RelationSourceProperty", r.source_property)
-    assert_valid_identifier("RelationTargetProperty", r.target_property)
+    for
+      end in [
+        ("RelationSourceProperty", "source_property", r.source_property),
+        ("RelationTargetProperty", "target_property", r.target_property),
+      ] {
+      let (kind, end, property) = end
+      assert_valid_identifier(kind, property)
+      if property == "link" {
+        raise SchemaError::InvalidIdentifier(
+          kind~,
+          name=property,
+          detail="the \{end} of the relation '\{r.name}' cannot be 'link': where a record is reached along a relation, 'link' is that relation with its columns. Give this end another name",
+        )
+      }
+    }
     let is_self_same_prop = r.source == r.target &&
       r.source_property == r.target_property
     if r.is_symmetric && !is_self_same_prop {

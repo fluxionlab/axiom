@@ -130,7 +130,7 @@ fn RecordInJson::secret_columns(
 ///|
 /// Where the relations of `self` lead, by the property. A relation by itself leads to its ends, and
 /// an entity to the relation by which it is reached. No two relations of a table have the same
-/// property; where one has it that is called `link`, that is what `link` leads along.
+/// property, and none is called `link`.
 fn RecordInJson::related(
   self : RecordInJson,
   idx : SchemaIndex,
@@ -159,8 +159,7 @@ fn RecordInJson::related(
       ]
       if by is Some(relation) {
         for field in ["&", "link"] {
-          if !entity_declares(name, field, idx) &&
-            !related.iter().any(one => one.0 == field) {
+          if !entity_declares(name, field, idx) {
             related.push((field, RecordInJson::Relation(relation)))
           }
         }

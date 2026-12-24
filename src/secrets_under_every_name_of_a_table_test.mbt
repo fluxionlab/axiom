@@ -9,7 +9,7 @@ let snt_names : Array[String] = [
 ]
 
 ///|
-fn snt_entities() -> Array[@core.Entity] {
+fn snt_entities(of_card : Array[@core.Property]) -> Array[@core.Entity] {
   let open = @core.Property::string("open", nullable=true)
   let entity = (name : String) => @core.Entity::new(name, properties=[open])
   let view = (name : String, base_entity : String) => {
@@ -26,7 +26,7 @@ fn snt_entities() -> Array[@core.Entity] {
     @core.Entity::merged(name, input_entities~, common_properties=[open])
   }
   [
-    entity("Card"),
+    @core.Entity::new("Card", properties=[open, ..of_card]),
     view("OpenCard", "Card"),
     view("OtherCard", "Card"),
     view("FirstCard", "OpenCard"),
@@ -70,6 +70,7 @@ fn snt_relations() -> Array[@core.Relation] {
 ///|
 fn snt_schema(
   relations~ : Array[@core.Relation] = snt_relations(),
+  of_card~ : Array[@core.Property] = [],
   reads? : String,
 ) -> @core.Schema raise {
   let items = [..snt_names, "Vault", "OpenVault"].map(name => {
@@ -87,7 +88,7 @@ fn snt_schema(
   @core.Schema::compile([
     @core.SchemaModule::new(
       "snt",
-      entities=snt_entities(),
+      entities=snt_entities(of_card),
       relations~,
       interactions=[
         interaction(
@@ -363,7 +364,6 @@ fn snt_relation(
   name : String,
   source : (String, String),
   target : (String, String),
-  column~ : String = "key",
 ) -> @core.Relation {
   @core.Relation::new(
     name=Some(name),
@@ -373,7 +373,7 @@ fn snt_relation(
     target_property=target.1,
     cardinality=ManyToOne,
     properties=[
-      @core.Property::string(column, nullable=true, sensitivity=Secret),
+      @core.Property::string("key", nullable=true, sensitivity=Secret),
     ],
   )
 }
@@ -431,27 +431,82 @@ test "no two relations of a table with one property compile" {
 }
 
 ///|
-/// The columns of the relation that leads to a record stand under `link` too. Where a relation of the
-/// table is called so, under whichever name, it is what is there, and the columns are under `&` alone:
-/// `phrase` is a secret of the relation that leads here, and not of what `link` leads to.
-async test "a relation called link hides the secrets behind it under every name of the table" {
-  let told : Array[String] = []
+/// Under `link` stands the relation that leads to a record. No relation is called so, whichever name
+/// it is declared on, at either end, and be it a view of one or a merge.
+test "no end of a relation is called link" {
+  let wrong : Array[String] = []
   for name in snt_names {
+    let base = snt_relation("Base", (name, "kept_in"), ("Vault", "keeps"))
+    let view = (source_property : String, target_property : String) => {
+      @core.Relation::filtered(
+        name="Linked",
+        base_relation="Base",
+        source=name,
+        source_property~,
+        target="Vault",
+        target_property~,
+        cardinality=ManyToOne,
+        match_exp=@core.BoolExp::atom("key", IsNotNull),
+      )
+    }
+    let merge = (source_property : String, target_property : String) => {
+      @core.Relation::new(
+        name=Some("Linked"),
+        source=name,
+        source_property~,
+        target="Vault",
+        target_property~,
+        cardinality=ManyToOne,
+        merged=Some(@core.MergedRelationSpec::new(input_relations=["Base"])),
+      )
+    }
+    for
+      given in [
+        (
+          "source_property",
+          [snt_relation("Linked", (name, "link"), ("Vault", "a"))],
+        ),
+        (
+          "target_property",
+          [snt_relation("Linked", ("Vault", "a"), (name, "link"))],
+        ),
+        ("source_property", [base, view("link", "a")]),
+        ("target_property", [base, view("a", "link")]),
+        ("source_property", [base, merge("link", "a")]),
+        ("target_property", [base, merge("a", "link")]),
+      ] {
+      let (end, relations) = given
+      let told = try snt_schema(relations~) catch {
+        @core.SchemaError::InvalidIdentifier(name="link", detail~, ..) => detail
+        err => @debug.to_string(err)
+      } noraise {
+        _ => "compiles"
+      }
+      if !told.has_prefix(
+          "the \{end} of the relation 'Linked' cannot be 'link'",
+        ) {
+        wrong.push("\{name}, \{end}: \{told}")
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+/// A column that is called `link` is a column like others, stored and sent as it is, whatever is in
+/// it. The columns of the relation are under `&` then.
+async test "a column called link is what it is of the entity" {
+  let told : Array[String] = []
+  for name in ["Card", "OpenCard", "FirstCard"] {
     let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     let app = SrpApp::new(
       db,
-      schema=snt_schema(relations=[
-        snt_relation(
-          "Kept",
-          ("Vault", "keeps"),
-          ("Card", "kept_in"),
-          column="phrase",
-        ),
-        snt_relation("Linked", (name, "link"), ("Vault", "linked")),
-      ]),
+      schema=snt_schema(
+        relations=[snt_relation("Kept", ("Vault", "keeps"), (name, "kept_in"))],
+        of_card=[@core.Property::json("link", nullable=true)],
+      ),
     )
-    let found = snt_found(app.ctrl, "Card", "link")
-    let sent = "{\"pin\":\"<pin>\",\"key\":\"<key>\",\"phrase\":\"<phrase>\"}"
+    let column = "{\"key\":\"<column>\"}"
     let _ = app.ctrl.dispatch_event_source(
       "Send",
       @runtime.InteractionContext::new(
@@ -459,21 +514,34 @@ async test "a relation called link hides the secrets behind it under every name 
           (
             "Vault",
             rcl_text(
-              "{\"keeps\":{\"link\":\{sent},\"&\":{\"phrase\":\"<hidden>\",\"open\":\"<open>\"}}}",
+              "{\"keeps\":{\"link\":\{column},\"&\":{\"key\":\"<hidden>\",\"open\":\"<open>\"}}}",
             ),
           ),
         ]),
       ),
     )
-    told.push("\{name}: \{found} \{snt_told(app.handed[0].1).join(", ")}")
+    let _ = app.ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Card",
+        Map([("open", rcl_text("y")), ("link", rcl_text(column))]),
+      )
+    let read = app.ctrl
+      .find_records(name)
+      .map(row => {
+        if row.get("link") is Some(Text(text)) {
+          snt_told(text).join(", ")
+        } else {
+          "nothing"
+        }
+      })
+    told.push(
+      "\{name}: sent \{snt_told(app.handed[0].1).join(", ")}; read \{read.join(", ")}",
+    )
     db.close()
   }
-  let wanted = snt_names.mapi((i, name) => {
-    if i < 4 {
-      "\{name}: true open, phrase"
-    } else {
-      "\{name}: false key, pin, open"
-    }
-  })
-  assert_eq(told, wanted)
+  assert_eq(told, [
+    "Card: sent open, column; read column", "OpenCard: sent open, column; read column",
+    "FirstCard: sent open, column; read column",
+  ])
 }
