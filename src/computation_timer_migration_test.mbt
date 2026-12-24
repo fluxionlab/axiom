@@ -192,6 +192,13 @@ async fn ctm_migrate(
         DestructiveScope(data_context~, record_name~, ids~, reason~)
       AsyncCompletionHandler(data_context~, reason~) =>
         AsyncCompletionHandler(data_context~, handler_ref="later", reason~)
+      UnclaimedComputationState(computation_id~, data_context~, reason~, ..) =>
+        UnclaimedComputationState(
+          computation_id~,
+          data_context~,
+          decision=Discard,
+          reason~,
+        )
       other => fail(@debug.to_string(other))
     }
   })

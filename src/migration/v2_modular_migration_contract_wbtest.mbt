@@ -1342,7 +1342,7 @@ async fn run_c01_04_ddl_and_catalog_suite(
     let gin_cat = cat_v2.tables.get("Ledger").unwrap().indexes
       .get(gin_phys)
       .unwrap()
-    assert_eq(parse_index_method(gin_cat.definition), "gin")
+    assert_eq(parse_index_method(gin_cat.definition, Postgres), "gin")
   }
 
   // Zero drift on full catalog superset check

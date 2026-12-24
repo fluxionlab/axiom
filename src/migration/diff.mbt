@@ -212,6 +212,25 @@ pub fn TakeoverStrategy::parse(raw : String) -> TakeoverStrategy? {
 }
 
 ///|
+/// What becomes of the state the database has under the id of a computation the
+/// previous version of the schema does not declare.
+#derive(Eq, Debug)
+pub(all) enum UnclaimedStateDecision {
+  /// The computation goes on from it.
+  Keep
+  /// It is deleted, and the computation starts without any.
+  Discard
+}
+
+///|
+pub fn UnclaimedStateDecision::as_str(self : UnclaimedStateDecision) -> String {
+  match self {
+    Keep => "keep"
+    Discard => "discard"
+  }
+}
+
+///|
 /// Target scope for a fact-to-computation takeover.
 #derive(Eq, Debug)
 pub(all) enum TakeoverTargetType {
@@ -444,6 +463,14 @@ pub(all) enum MigrationDecisionRequirement {
     constraint_name~ : String?,
     reason~ : String,
   )
+  /// `entries` pieces of state and timers that wait are in the database under
+  /// the id of a computation the previous version does not declare.
+  UnclaimedComputationState(
+    computation_id~ : String,
+    data_context~ : String,
+    entries~ : Int32,
+    reason~ : String,
+  )
 }
 
 ///|
@@ -521,6 +548,12 @@ pub(all) enum MigrationDecision {
     previous_definition~ : String,
     record_name~ : String?,
     constraint_name~ : String?,
+    reason~ : String,
+  )
+  UnclaimedComputationState(
+    computation_id~ : String,
+    data_context~ : String,
+    decision~ : UnclaimedStateDecision,
     reason~ : String,
   )
 }
@@ -1087,6 +1120,18 @@ fn requirement_to_json(req : MigrationDecisionRequirement) -> Json {
       obj.set("ids", string_array_to_json(sorted_strings(ids)))
       obj.set("reason", Json::string(reason))
     }
+    MigrationDecisionRequirement::UnclaimedComputationState(
+      computation_id~,
+      data_context~,
+      entries~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("unclaimed-computation-state"))
+      obj.set("computation_id", Json::string(computation_id))
+      obj.set("data_context", Json::string(data_context))
+      obj.set("entries", Json::number(entries.to_double()))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationDecisionRequirement::EmptyFactRecordRemoval(
       record_name~,
       table_name~,
@@ -1268,6 +1313,8 @@ fn requirement_key(req : MigrationDecisionRequirement) -> String {
       "scoped-sequence-seed:" + id
     MigrationDecisionRequirement::ScopedSequenceNoSeed(id~, ..) =>
       "scoped-sequence-no-seed:" + id
+    MigrationDecisionRequirement::UnclaimedComputationState(computation_id~, ..) =>
+      "unclaimed-computation-state:" + computation_id
     MigrationDecisionRequirement::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -1300,6 +1347,8 @@ fn decision_key(dec : MigrationDecision) -> String {
       "scoped-sequence-seed:" + id
     MigrationDecision::ScopedSequenceNoSeed(id~, ..) =>
       "scoped-sequence-no-seed:" + id
+    MigrationDecision::UnclaimedComputationState(computation_id~, ..) =>
+      "unclaimed-computation-state:" + computation_id
     MigrationDecision::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -1625,19 +1674,17 @@ fn find_previous_constraint_manifest(
 ///|
 /// Plans additive pre-recompute DDL, live-catalog managed constraint reconciliation
 /// changes, storage blocking changes, and new fact property default backfill items.
-/// First raises when a task table the migration acts on (declared by the new
-/// schema or recorded in `previous_manifest`) is another table of the new
-/// schema (`require_distinct_async_task_tables`).
+/// First raises when two things of the new schema would have one name in the
+/// database, or a task table recorded in `previous_manifest` is another table of
+/// the new schema (`require_distinct_physical_names`). Raises too when a table SQLite
+/// has to make anew has something undeclared that cannot be taken over.
 fn plan_migration_schema(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   next_storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
-  require_distinct_async_task_tables(
-    next_storage.schema,
-    previous=previous_manifest,
-  )
+  require_distinct_physical_names(next_storage, previous=previous_manifest)
   let pre_recompute_ddl : Array[AdditiveDDLOp] = []
   let prev_tables_map : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {
@@ -1895,7 +1942,12 @@ fn plan_migration_schema(
         for iname in idx_names {
           match cat_tbl.indexes.get(iname) {
             Some(idx) =>
-              match classify_managed_index_name(iname, idx.definition) {
+              match
+                classify_managed_index_name(
+                  iname,
+                  idx.definition,
+                  catalog.dialect,
+                ) {
                 Some(kind) => {
                   let key = tname + "\u0000" + iname
                   if !declared_index_keys.contains(key) {
@@ -2069,13 +2121,19 @@ fn plan_migration_schema(
   })
 
   let _ = prev_tables_map
-  {
+  let plan : MigrationSchemaPlan = {
     pre_recompute_ddl,
     column_promotions,
     constraint_changes,
     blocking_changes,
     fact_property_backfills,
   }
+  if next_storage.dialect is Sqlite {
+    require_sqlite_rebuild_keeps_undeclared_parts(
+      next_storage, previous_manifest, plan, catalog,
+    )
+  }
+  plan
 }
 
 ///|
@@ -4077,6 +4135,14 @@ async fn MigrationEngine::run_generate_diff(
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
+  require_new_tables_are_not_taken(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    previous_manifest,
+    next_manifest,
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,
@@ -4109,6 +4175,7 @@ async fn enrich_diff_with_live_db(
   base_diff : MigrationDiff,
   options : GenerateMigrationDiffOptions,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
+  resumed~ : MigrationDiff? = None,
 ) -> MigrationDiff raise MigrationError {
   let driver = controller.driver(@kernel.Cap::mint())
   let changes = base_diff.changes.copy()
@@ -4304,6 +4371,22 @@ async fn enrich_diff_with_live_db(
         ),
       )
     }
+  }
+
+  // State under the ids of computations the previous version does not declare.
+  // An interrupted run has begun to write state of its own there, or has cleared
+  // what there was; the questions are the ones it was approved with.
+  match resumed {
+    Some(diff) =>
+      for requirement in diff.required_decisions {
+        if requirement is UnclaimedComputationState(..) {
+          required_decisions.push(requirement)
+        }
+      }
+    None =>
+      required_decisions.append(
+        find_unclaimed_state(driver, previous_manifest, next_manifest),
+      )
   }
 
   // 4. Provisional rebuild plan -> handler requirements & cascade-aware destructive scope

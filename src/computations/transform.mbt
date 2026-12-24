@@ -403,90 +403,6 @@ fn map_differs_from_record(
 }
 
 ///|
-async fn TransformHandle::align_entity_source(
-  self : TransformHandle,
-  ctx : @runtime.ComputationContext,
-  target_entity : String,
-  source_id : String,
-  outputs : Array[TransformRowOutput],
-  emitted : Array[@storage.RecordMutationEvent],
-) -> Bool raise @runtime.RuntimeError {
-  let desired_rows : Array[Map[String, @driver.SqlValue]] = []
-  for item in outputs {
-    match item {
-      TransformRowOutput::EntityRow(fields) => desired_rows.push(fields)
-      TransformRowOutput::RelationLink(..) =>
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=self.handle_id,
-          message="Transform targeting Entity '" +
-            target_entity +
-            "' received RelationLink output",
-        )
-    }
-  }
-  let old_entries = read_tf_entity_entries(ctx, source_id)
-  let old_by_idx : Map[Int32, String] = Map([])
-  for e in old_entries {
-    old_by_idx.set(e.index, e.id)
-  }
-  let next_entries : Array[TfTrackedEntityEntry] = []
-  for i = 0; i < desired_rows.length(); i = i + 1 {
-    let fields = desired_rows[i]
-    match old_by_idx.get(i) {
-      Some(existing_id) => {
-        old_by_idx.remove(i)
-        let existing_rec = ctx.find_one(
-          target_entity,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
-        )
-        match existing_rec {
-          Some(rec) => {
-            // Identity is preserved on in-place update; strip top-level `id`.
-            let patch : Map[String, @driver.SqlValue] = Map([])
-            fields.each(fn(k, v) { if k != "id" { patch.set(k, v) } })
-            if patch.length() > 0 && map_differs_from_record(patch, rec) {
-              let _ = ctx.update_owned_entity(
-                target_entity,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
-                patch,
-                emitted,
-              )
-            }
-            next_entries.push({ index: i, id: existing_id, })
-          }
-          None => {
-            let created = ctx.create_owned_entity(
-              target_entity, fields, emitted,
-            )
-            next_entries.push({ index: i, id: created.id().unwrap_or(""), })
-          }
-        }
-      }
-      None => {
-        let created = ctx.create_owned_entity(target_entity, fields, emitted)
-        next_entries.push({ index: i, id: created.id().unwrap_or(""), })
-      }
-    }
-  }
-  // Delete all orphan derived rows no longer produced by this source
-  let orphan_ids : Array[String] = []
-  for e in old_entries {
-    if old_by_idx.contains(e.index) {
-      orphan_ids.push(e.id)
-    }
-  }
-  for oid in orphan_ids {
-    let _ = ctx.delete_owned_entity(
-      target_entity,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-      emitted,
-    )
-  }
-  write_tf_entity_entries(ctx, source_id, next_entries)
-  next_entries.length() > 0
-}
-
-///|
 fn relation_endpoints_match(
   s1 : String,
   t1 : String,
@@ -498,33 +414,217 @@ fn relation_endpoints_match(
 }
 
 ///|
-/// 3-phase alignment for `Relation`-targeted `DataTrack` `Transform` supporting
-/// both `JoinTable` and `InlineForeignKey` layouts:
-/// 1. Match retained edges by endpoints (preferring same index),
-/// 2. Delete all removed/orphan edges first via `delete_relation_in_tx(s, t)`,
-/// 3. Update retained join-table edge properties in place or create new edges.
-async fn TransformHandle::align_relation_source(
+/// What the callback makes of one source.
+priv struct TfSourceOutputs {
+  source_id : String
+  outputs : Array[TransformRowOutput]
+}
+
+///|
+/// `fields` without the id: a row that stays keeps the one it has.
+fn fields_beside_id(
+  fields : Map[String, @driver.SqlValue],
+) -> Map[String, @driver.SqlValue] {
+  let patch : Map[String, @driver.SqlValue] = Map([])
+  fields.each(fn(name, value) { if name != "id" { patch.set(name, value) } })
+  patch
+}
+
+///|
+/// The condition for the row with the natural key that `fields` have; `None` if a
+/// part of the key is not among them.
+fn natural_key_match(
+  key : ArrayView[String],
+  fields : Map[String, @driver.SqlValue],
+) -> @storage.MatchExp? {
+  let mut out : @storage.MatchExp? = None
+  for name in key {
+    guard fields.get(name) is Some(value) && !(value is Null) else {
+      return None
+    }
+    let part = @storage.MatchExp::Eq(name, value)
+    out = match out {
+      Some(before) => Some(And(before, part))
+      None => Some(part)
+    }
+  }
+  out
+}
+
+///|
+/// Makes the rows of `sources` what the callback made of them, and says of each
+/// source whether it has any row now.
+///
+/// All sources are aligned together. Which of the rows made earlier are still
+/// there is read before the first write: one source after the other, a row just
+/// made for one would be taken for the earlier row of the next when it has its
+/// id. A row that is still wanted stays: the one the callback names, whichever
+/// source it was of, or else the one the source had at the same place. The
+/// others are deleted before anything is made.
+///
+/// A natural key is what a row of an entity that has one is, and never changes:
+/// there a row stays if one with its key is wanted, and another key is another
+/// row. Whether nobody else wants the old one is known only when `sources` are
+/// `all` there are; for some of them, a row that would get another key is an
+/// error.
+async fn TransformHandle::align_entity_sources(
+  self : TransformHandle,
+  ctx : @runtime.ComputationContext,
+  target_entity : String,
+  sources : Array[TfSourceOutputs],
+  emitted : Array[@storage.RecordMutationEvent],
+  all~ : Bool,
+) -> Array[Bool] raise @runtime.RuntimeError {
+  let desired : Array[Array[Map[String, @driver.SqlValue]]] = sources.map(source => {
+    source.outputs.map(item => {
+      match item {
+        EntityRow(fields) => fields
+        RelationLink(..) =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=self.handle_id,
+            message="Transform targeting Entity '" +
+              target_entity +
+              "' received RelationLink output",
+          )
+      }
+    })
+  })
+  let same_row = fn(id : String) {
+    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
+  }
+  let live : Map[String, @storage.Record] = Map([])
+  let earlier : Array[Map[Int32, String]] = []
+  for source in sources {
+    let by_index : Map[Int32, String] = Map([])
+    for entry in read_tf_entity_entries(ctx, source.source_id) {
+      by_index.set(entry.index, entry.id)
+      if ctx.find_one(target_entity, same_row(entry.id)) is Some(row) {
+        live.set(entry.id, row)
+      }
+    }
+    earlier.push(by_index)
+  }
+  let tm = ctx.table_map(@kernel.Cap::mint())
+  let identity = match
+    tm.get_entity(tm.resolve_base_entity_name(target_entity)) {
+    Some(target) => target.identity
+    None => None
+  }
+  let taken : Map[String, Bool] = Map([])
+  let retained : Array[Array[String?]] = []
+  for rows in desired {
+    let ids : Array[String?] = []
+    for fields in rows {
+      let id = match identity {
+        Some(key) if all =>
+          match natural_key_match(key.properties, fields) {
+            Some(same_key) =>
+              match ctx.find_one(target_entity, same_key) {
+                Some(row) => row.id()
+                None => None
+              }
+            None => None
+          }
+        _ =>
+          if fields.get("id") is Some(Text(id)) && !taken.contains(id) {
+            Some(id)
+          } else {
+            None
+          }
+      }
+      if id is Some(id) && live.contains(id) {
+        taken.set(id, true)
+        ids.push(Some(id))
+      } else {
+        ids.push(None)
+      }
+    }
+    retained.push(ids)
+  }
+  if !(all && identity is Some(_)) {
+    for i, ids in retained {
+      for index, id in ids {
+        // Two sources have one row only where a natural key makes them share it.
+        if id is None &&
+          earlier[i].get(index) is Some(id) &&
+          live.contains(id) &&
+          (identity is Some(_) || !taken.contains(id)) {
+          taken.set(id, true)
+          ids[index] = Some(id)
+        }
+      }
+    }
+  }
+  for id in live.keys().collect() {
+    if !taken.contains(id) {
+      let _ = ctx.delete_owned_entity(target_entity, same_row(id), emitted)
+    }
+  }
+  let kept : Array[Bool] = []
+  for i, source in sources {
+    let entries : Array[TfTrackedEntityEntry] = []
+    for index, fields in desired[i] {
+      let id = match retained[i][index] {
+        Some(id) if live.get(id) is Some(row) => {
+          let patch = fields_beside_id(fields)
+          if patch.length() > 0 && map_differs_from_record(patch, row) {
+            for
+              written in ctx.update_owned_entity(
+                target_entity,
+                same_row(id),
+                patch,
+                emitted,
+              ) {
+              live.set(id, written)
+            }
+          }
+          id
+        }
+        _ =>
+          ctx
+          .create_owned_entity(target_entity, fields, emitted)
+          .id()
+          .unwrap_or("")
+      }
+      entries.push({ index, id, })
+    }
+    write_tf_entity_entries(ctx, source.source_id, entries)
+    kept.push(!entries.is_empty())
+  }
+  kept
+}
+
+///|
+/// Makes the links of `sources` what the callback made of them, for relations in
+/// a table of their own and in a column of an entity, and says of each source
+/// whether it has any link now.
+///
+/// A link that is still wanted stays, whichever source wants it now: matched by
+/// its two ends, first within a source, at the same place, then at any, then
+/// between sources. What no source wants any more is deleted before anything is
+/// made, so that no two links are ever in each other's way.
+async fn TransformHandle::align_relation_sources(
   self : TransformHandle,
   ctx : @runtime.ComputationContext,
   target_relation : String,
-  source_id : String,
-  outputs : Array[TransformRowOutput],
+  sources : Array[TfSourceOutputs],
   emitted : Array[@storage.RecordMutationEvent],
-) -> Bool raise @runtime.RuntimeError {
-  let desired_links : Array[(String, String, Map[String, @driver.SqlValue])] = []
-  for item in outputs {
-    match item {
-      TransformRowOutput::RelationLink(source_id=s, target_id=t, properties=p) =>
-        desired_links.push((s, t, p))
-      TransformRowOutput::EntityRow(_) =>
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=self.handle_id,
-          message="Transform targeting Relation '" +
-            target_relation +
-            "' received EntityRow output",
-        )
-    }
-  }
+) -> Array[Bool] raise @runtime.RuntimeError {
+  let desired : Array[Array[(String, String, Map[String, @driver.SqlValue])]] = sources.map(source => {
+      source.outputs.map(item => {
+        match item {
+          RelationLink(source_id=s, target_id=t, properties=p) => (s, t, p)
+          EntityRow(_) =>
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=self.handle_id,
+              message="Transform targeting Relation '" +
+                target_relation +
+                "' received EntityRow output",
+            )
+        }
+      })
+    },
+  )
   let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let base_rel = tm.resolve_base_relation_name(target_relation)
@@ -532,156 +632,185 @@ async fn TransformHandle::align_relation_source(
     Some(rm) => rm.is_symmetric && rm.source_entity == rm.target_entity
     None => false
   }
-  let old_entries = read_tf_relation_entries(ctx, source_id)
-  let old_matched : Array[Bool] = Array::make(old_entries.length(), false)
-  let retained_for_new : Array[TfTrackedRelationEntry?] = Array::make(
-    desired_links.length(),
-    None,
-  )
-
-  // Phase 1a: exact index + endpoint match
-  for i = 0; i < desired_links.length(); i = i + 1 {
-    let (ns, nt, _np) = desired_links[i]
-    for j = 0; j < old_entries.length(); j = j + 1 {
-      if !old_matched[j] &&
-        old_entries[j].index == i &&
-        relation_endpoints_match(
-          old_entries[j].source_id,
-          old_entries[j].target_id,
-          ns,
-          nt,
-          is_symmetric,
-        ) {
-        old_matched[j] = true
-        retained_for_new[i] = Some(old_entries[j])
-        break
+  let ends = fn(s : String, t : String) -> (String, String) {
+    if is_symmetric && t < s {
+      (t, s)
+    } else {
+      (s, t)
+    }
+  }
+  let retained : Array[Array[TfTrackedRelationEntry?]] = []
+  // Links of an earlier version that their own source does not want any more.
+  let left : Map[(String, String), Array[TfTrackedRelationEntry]] = Map([])
+  for i, source in sources {
+    let links = desired[i]
+    let entries = read_tf_relation_entries(ctx, source.source_id)
+    let taken = Array::make(entries.length(), false)
+    let mine : Array[TfTrackedRelationEntry?] = Array::make(
+      links.length(),
+      None,
+    )
+    for same_place in [true, false] {
+      for index, link in links {
+        if mine[index] is Some(_) {
+          continue
+        }
+        for j, entry in entries {
+          if !taken[j] &&
+            (!same_place || entry.index == index) &&
+            relation_endpoints_match(
+              entry.source_id,
+              entry.target_id,
+              link.0,
+              link.1,
+              is_symmetric,
+            ) {
+            taken[j] = true
+            mine[index] = Some(entry)
+            break
+          }
+        }
+      }
+    }
+    for j, entry in entries {
+      if !taken[j] {
+        let key = ends(entry.source_id, entry.target_id)
+        match left.get(key) {
+          Some(others) => others.push(entry)
+          None => left.set(key, [entry])
+        }
+      }
+    }
+    retained.push(mine)
+  }
+  let wanted : Map[(String, String), Bool] = Map([])
+  for i, links in desired {
+    for index, link in links {
+      let key = ends(link.0, link.1)
+      wanted.set(key, true)
+      if retained[i][index] is None && left.get(key) is Some(others) {
+        retained[i][index] = others.pop()
       }
     }
   }
-  // Phase 1b: any remaining unmatched endpoint match (handles array reordering cleanly)
-  for i = 0; i < desired_links.length(); i = i + 1 {
-    if retained_for_new[i] is Some(_) {
-      continue
-    }
-    let (ns, nt, _np) = desired_links[i]
-    for j = 0; j < old_entries.length(); j = j + 1 {
-      if !old_matched[j] &&
-        relation_endpoints_match(
-          old_entries[j].source_id,
-          old_entries[j].target_id,
-          ns,
-          nt,
-          is_symmetric,
-        ) {
-        old_matched[j] = true
-        retained_for_new[i] = Some(old_entries[j])
-        break
+  for key, others in left {
+    if !wanted.contains(key) {
+      for old in others {
+        let _ = ctx.delete_owned_relation(
+          target_relation,
+          old.source_id,
+          old.target_id,
+          emitted,
+        )
       }
     }
   }
-
-  // Phase 2: delete removed / orphan edges first (prevents FK overwrite collisions on InlineForeignKey)
-  for j = 0; j < old_entries.length(); j = j + 1 {
-    if !old_matched[j] {
-      let old = old_entries[j]
-      let _ = ctx.delete_owned_relation(
-        target_relation,
-        old.source_id,
-        old.target_id,
-        emitted,
-      )
-    }
-  }
-
-  // Phase 3: update retained edges or insert new edges
-  let next_entries : Array[TfTrackedRelationEntry] = []
-  for i = 0; i < desired_links.length(); i = i + 1 {
-    let (ns, nt, nprops) = desired_links[i]
-    match retained_for_new[i] {
-      Some(old) =>
-        if is_inline_fk {
-          let existing = ctx.find_relations(
-            target_relation,
-            source_id=Some(ns),
-            target_id=Some(nt),
-          )
-          if existing.length() == 0 {
-            let _ = ctx.create_owned_relation(
+  let kept : Array[Bool] = []
+  for i, source in sources {
+    let next : Array[TfTrackedRelationEntry] = []
+    for index, link in desired[i] {
+      let (source_id, target_id, properties) = link
+      let live_id : String? = match retained[i][index] {
+        None => None
+        Some(_) if is_inline_fk =>
+          if ctx
+            .find_relations(
               target_relation,
-              ns,
-              nt,
-              emitted,
-              properties=nprops,
+              source_id=Some(source_id),
+              target_id=Some(target_id),
             )
-          }
-          next_entries.push({
-            index: i,
-            link_id: "",
-            source_id: ns,
-            target_id: nt,
-          })
-        } else {
-          let existing_opt = if old.link_id.length() > 0 {
-            ctx.find_relation_by_id(target_relation, old.link_id)
-          } else {
+            .is_empty() {
             None
+          } else {
+            Some("")
           }
-          match existing_opt {
-            Some(existing_link) => {
-              if nprops.length() > 0 &&
-                map_differs_from_record(nprops, existing_link) {
+        Some(old) if old.link_id.length() > 0 =>
+          match ctx.find_relation_by_id(target_relation, old.link_id) {
+            Some(row) => {
+              let patch = fields_beside_id(properties)
+              if patch.length() > 0 && map_differs_from_record(patch, row) {
                 let _ = ctx.update_owned_relation_by_id(
                   target_relation,
                   old.link_id,
-                  nprops,
+                  patch,
                   emitted,
                 )
               }
-              next_entries.push({
-                index: i,
-                link_id: old.link_id,
-                source_id: ns,
-                target_id: nt,
-              })
+              Some(old.link_id)
             }
-            None => {
-              let created = ctx.create_owned_relation(
-                target_relation,
-                ns,
-                nt,
-                emitted,
-                properties=nprops,
-              )
-              next_entries.push({
-                index: i,
-                link_id: created.id().unwrap_or(""),
-                source_id: ns,
-                target_id: nt,
-              })
-            }
+            None => None
+          }
+        Some(_) => None
+      }
+      let link_id = match live_id {
+        Some(id) => id
+        None => {
+          let created = ctx.create_owned_relation(
+            target_relation,
+            source_id,
+            target_id,
+            emitted,
+            properties~,
+          )
+          if is_inline_fk {
+            ""
+          } else {
+            created.id().unwrap_or("")
           }
         }
-      None => {
-        let created = ctx.create_owned_relation(
-          target_relation,
-          ns,
-          nt,
-          emitted,
-          properties=nprops,
-        )
-        let lid = if is_inline_fk { "" } else { created.id().unwrap_or("") }
-        next_entries.push({
-          index: i,
-          link_id: lid,
-          source_id: ns,
-          target_id: nt,
-        })
       }
+      next.push({ index, link_id, source_id, target_id, })
+    }
+    write_tf_relation_entries(ctx, source.source_id, next)
+    kept.push(!next.is_empty())
+  }
+  kept
+}
+
+///|
+/// Makes all rows or links of the target what the callback makes of the sources
+/// there are now.
+async fn TransformHandle::align_all_sources(
+  self : TransformHandle,
+  ctx : @runtime.ComputationContext,
+  record_name : String,
+  attribute_query : ArrayView[String],
+  align : async (Array[TfSourceOutputs], Array[@storage.RecordMutationEvent]) -> Array[
+    Bool,
+  ] raise @runtime.RuntimeError,
+) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+  let data_fn = self.require_data_fn()
+  let sources : Array[TfSourceOutputs] = []
+  let present : Map[String, Bool] = Map([])
+  for record in self.load_data_source_records(ctx, record_name, attribute_query) {
+    let source_id = canonical_link_id(record, "")
+    if source_id.length() > 0 {
+      present.set(source_id, true)
+      sources.push({ source_id, outputs: data_fn(ctx, record), })
     }
   }
-
-  write_tf_relation_entries(ctx, source_id, next_entries)
-  next_entries.length() > 0
+  for source_id in read_tf_source_index(ctx) {
+    if !present.contains(source_id) {
+      sources.push({ source_id, outputs: [], })
+    }
+  }
+  let emitted : Array[@storage.RecordMutationEvent] = []
+  let kept = align(sources, emitted) catch {
+    err => raise @runtime.output_write_error(self.handle_id, err)
+  }
+  let index : Array[String] = []
+  for i, source in sources {
+    if kept[i] {
+      push_unique_str(index, source.source_id)
+    }
+  }
+  write_tf_source_index(ctx, index)
+  self.trace.record_full_recompute()
+  if emitted.is_empty() {
+    Skip
+  } else {
+    Mutations
+  }
 }
 
 ///|
@@ -998,102 +1127,18 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
     }
     @core.TransformTrack::DataTrack(record_name~, attribute_query~) =>
       match self.target_scope {
-        @runtime.ComputationTarget::Entity(target_entity) => {
-          let data_fn = self.require_data_fn()
-          let sources = self.load_data_source_records(
-            ctx, record_name, attribute_query,
-          )
-          let prev_source_ids = read_tf_source_index(ctx)
-          let cur_source_set : Map[String, Bool] = Map([])
-          let source_pairs : Array[(String, @storage.Record)] = []
-          for rec in sources {
-            let sid = canonical_link_id(rec, "")
-            if sid.length() > 0 {
-              cur_source_set.set(sid, true)
-              source_pairs.push((sid, rec))
-            }
-          }
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          for old_sid in prev_source_ids {
-            if !cur_source_set.contains(old_sid) {
-              let _ = self.align_entity_source(
-                ctx,
-                target_entity,
-                old_sid,
-                [],
-                emitted,
-              )
-            }
-          }
-          let next_index : Array[String] = []
-          for pair in source_pairs {
-            let (sid, rec) = pair
-            let outputs = data_fn(ctx, rec)
-            let kept = self.align_entity_source(
-              ctx, target_entity, sid, outputs, emitted,
-            ) catch {
-              err => raise @runtime.output_write_error(self.handle_id, err)
-            }
-            if kept {
-              push_unique_str(next_index, sid)
-            }
-          }
-          write_tf_source_index(ctx, next_index)
-          self.trace.record_full_recompute()
-          if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations
-          } else {
-            @runtime.ComputationOutput::Skip
-          }
-        }
-        @runtime.ComputationTarget::Relation(target_relation) => {
-          let data_fn = self.require_data_fn()
-          let sources = self.load_data_source_records(
-            ctx, record_name, attribute_query,
-          )
-          let prev_source_ids = read_tf_source_index(ctx)
-          let cur_source_set : Map[String, Bool] = Map([])
-          let source_pairs : Array[(String, @storage.Record)] = []
-          for rec in sources {
-            let sid = canonical_link_id(rec, "")
-            if sid.length() > 0 {
-              cur_source_set.set(sid, true)
-              source_pairs.push((sid, rec))
-            }
-          }
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          for old_sid in prev_source_ids {
-            if !cur_source_set.contains(old_sid) {
-              let _ = self.align_relation_source(
-                ctx,
-                target_relation,
-                old_sid,
-                [],
-                emitted,
-              )
-            }
-          }
-          let next_index : Array[String] = []
-          for pair in source_pairs {
-            let (sid, rec) = pair
-            let outputs = data_fn(ctx, rec)
-            let kept = self.align_relation_source(
-              ctx, target_relation, sid, outputs, emitted,
-            ) catch {
-              err => raise @runtime.output_write_error(self.handle_id, err)
-            }
-            if kept {
-              push_unique_str(next_index, sid)
-            }
-          }
-          write_tf_source_index(ctx, next_index)
-          self.trace.record_full_recompute()
-          if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations
-          } else {
-            @runtime.ComputationOutput::Skip
-          }
-        }
+        @runtime.ComputationTarget::Entity(target) =>
+          self.align_all_sources(ctx, record_name, attribute_query, (
+            sources,
+            emitted,
+          ) => {
+            self.align_entity_sources(ctx, target, sources, emitted, all=true)
+          })
+        @runtime.ComputationTarget::Relation(target) =>
+          self.align_all_sources(ctx, record_name, attribute_query, (
+            sources,
+            emitted,
+          ) => self.align_relation_sources(ctx, target, sources, emitted))
         @runtime.ComputationTarget::Property(entity~, ..) => {
           let prop_fn = self.require_property_fn()
           let host_rec = match host_id {
@@ -1169,12 +1214,16 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
             }
           }
           let emitted : Array[@storage.RecordMutationEvent] = []
-          let kept = self.align_entity_source(
-            ctx, target_entity, source_id, outputs, emitted,
+          let kept = self.align_entity_sources(
+            ctx,
+            target_entity,
+            [{ source_id, outputs, }],
+            emitted,
+            all=false,
           ) catch {
             err => raise @runtime.output_write_error(self.handle_id, err)
           }
-          update_tf_source_index_entry(ctx, source_id, kept)
+          update_tf_source_index_entry(ctx, source_id, kept[0])
           self.trace.record_incremental()
           if emitted.length() > 0 {
             @runtime.ComputationOutput::Mutations
@@ -1206,12 +1255,15 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
             }
           }
           let emitted : Array[@storage.RecordMutationEvent] = []
-          let kept = self.align_relation_source(
-            ctx, target_relation, source_id, outputs, emitted,
+          let kept = self.align_relation_sources(
+            ctx,
+            target_relation,
+            [{ source_id, outputs, }],
+            emitted,
           ) catch {
             err => raise @runtime.output_write_error(self.handle_id, err)
           }
-          update_tf_source_index_entry(ctx, source_id, kept)
+          update_tf_source_index_entry(ctx, source_id, kept[0])
           self.trace.record_incremental()
           if emitted.length() > 0 {
             @runtime.ComputationOutput::Mutations

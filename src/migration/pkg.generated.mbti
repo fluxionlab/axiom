@@ -282,6 +282,7 @@ pub(all) struct DatabaseCatalog {
   dialect : @driver.Dialect
   tables : Map[String, CatalogTable]
   table_names : Array[String]
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)
@@ -478,6 +479,7 @@ pub(all) enum MigrationDecision {
   ScopedSequenceSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, value_path~ : String, mode~ : ScopedSequenceSeedMode, reason~ : String)
   ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
+  UnclaimedComputationState(computation_id~ : String, data_context~ : String, decision~ : UnclaimedStateDecision, reason~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -492,6 +494,7 @@ pub(all) enum MigrationDecisionRequirement {
   ScopedSequenceSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, value_path~ : String, mode~ : ScopedSequenceSeedMode, reason~ : String)
   ScopedSequenceNoSeed(id~ : String, data_context~ : String, sequence_name~ : String, host_record~ : String, target_property~ : String, scope_signature~ : String, expected_host_count~ : Int32, reason~ : String)
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
+  UnclaimedComputationState(computation_id~ : String, data_context~ : String, entries~ : Int32, reason~ : String)
 }
 
 pub struct MigrationDeletionAudit {
@@ -988,6 +991,13 @@ pub(all) enum TakeoverTargetType {
   Relation
 }
 pub fn TakeoverTargetType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnclaimedStateDecision {
+  Keep
+  Discard
+}
+pub fn UnclaimedStateDecision::as_str(Self) -> String
 
 // Type aliases
 pub type AsyncCompletionHandlerFn = async (MigrationHandlerContext) -> @driver.SqlValue? raise MigrationError

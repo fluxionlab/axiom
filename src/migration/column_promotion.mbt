@@ -664,533 +664,73 @@ fn rewrite_sqlite_partial_index_where_for_scaling(
   index_def : String,
   scaled_factors : Map[String, Int64],
 ) -> String {
-  if scaled_factors.length() == 0 {
+  let chars = index_def.to_array()
+  guard !scaled_factors.is_empty() &&
+    sql_tokens(chars) is Some(tokens) &&
+    sql_find_keyword(tokens, ["WHERE"]) is Some(condition) else {
     return index_def
   }
-  let upper = ascii_to_upper(index_def)
-  let where_pos = find_word_outside_parens(upper, "WHERE")
-  if where_pos < 0 {
-    return index_def
-  }
-  let prefix = index_def[:where_pos + 5].to_owned()
-  let body = index_def[where_pos + 5:].to_owned()
-  let chars = body.to_array()
-  let n = chars.length()
   let out = StringBuilder()
-  let mut i = 0
-  while i < n {
-    let c = chars[i]
-    // Preserve single-quoted string literals verbatim
-    if c == '\'' {
-      out.write_char(c)
-      i = i + 1
-      while i < n {
-        let ch = chars[i]
-        out.write_char(ch)
-        if ch == '\'' {
-          if i + 1 < n && chars[i + 1] == '\'' {
-            out.write_char('\'')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        i = i + 1
-      }
-      continue
+  let mut at = 0
+  for token in tokens[condition + 1:] {
+    if token.kind is (Word(name) | Quoted(name)) &&
+      scaled_factors.get(name) is Some(factor) {
+      out.write_string(sql_text(chars[at:token.start]))
+      out.write_string(
+        "(\{sql_text(chars[token.start:token.end])} / \{factor})",
+      )
+      at = token.end
     }
-    // Double-quoted identifier
-    if c == '\u{22}' {
-      let start = i
-      i = i + 1
-      let ident_buf = StringBuilder()
-      while i < n {
-        let ch = chars[i]
-        if ch == '\u{22}' {
-          if i + 1 < n && chars[i + 1] == '\u{22}' {
-            ident_buf.write_char('\u{22}')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        ident_buf.write_char(ch)
-        i = i + 1
-      }
-      let ident = ident_buf.to_string()
-      match scaled_factors.get(ident) {
-        Some(factor) => {
-          out.write_char('(')
-          out.write_string(body[start:i].to_owned())
-          out.write_string(" / ")
-          out.write_string(factor.to_string())
-          out.write_char(')')
-        }
-        None => out.write_string(body[start:i].to_owned())
-      }
-      continue
-    }
-    // Bare SQL identifier
-    if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
-      let start = i
-      while i < n && is_ident_char(chars[i]) {
-        i = i + 1
-      }
-      let ident = body[start:i].to_owned()
-      match scaled_factors.get(ident) {
-        Some(factor) => {
-          out.write_char('(')
-          out.write_string(ident)
-          out.write_string(" / ")
-          out.write_string(factor.to_string())
-          out.write_char(')')
-        }
-        None => out.write_string(ident)
-      }
-      continue
-    }
-    out.write_char(c)
-    i = i + 1
   }
-  prefix + out.to_string()
+  out.write_string(sql_text(chars[at:]))
+  out.to_string()
 }
 
 ///|
-/// Unified Phase 1 index preservation helper for SQLite shadow table rebuilds (covers both
-/// entity tables and `ManyToMany` join tables, keeping Phase 1 and Phase 2 index boundaries consistent):
-/// 1. Preserves ALL pre-existing live indexes from `pre_catalog` verbatim (with scaling-aware
-///    `WHERE` preservation for changed/removed partial indexes referencing a scaled column),
-///    so no existing `UniqueConstraint`, `PartialUniqueConstraint`, `EntityIdentity`, or
-///    `ManagedIndexSpec` is dropped prematurely or recreated under a new v2 definition in Phase 1;
-/// 2. Appends only newly-added structural indexes (e.g. Step-3 FK/1:1/join-table indexes not yet
-///    present in `pre_catalog`), leaving all constraint & managed secondary index additions,
-///    modifications, and removals strictly to Phase 2's atomic `SERIALIZABLE` transaction.
+/// The indexes of a table SQLite makes anew, as they are: which of them the new
+/// schema has, and how, is settled after the recomputation. The condition of an
+/// index the framework writes is adapted to the numbers the migration scales.
 fn compile_sqlite_preserved_indexes_for_table(
-  pre_catalog : DatabaseCatalog,
+  live : CatalogTable,
   schema_plan : MigrationSchemaPlan,
-  table_name : String,
   table_ops : Array[ColumnPromotionOp],
-  structural_fallback_ddls : Array[(String, String)],
 ) -> Array[String] {
   let scaled_factors : Map[String, Int64] = Map([])
   for op in table_ops {
-    match op.evolution_kind {
-      ColumnEvolutionKind::IntToDecimal(precision=_, scale~) if scale > 0 =>
-        scaled_factors.set(op.column_name, migration_pow10_i64(scale))
-      ColumnEvolutionKind::DecimalWidening(
-        from_precision=_,
-        from_scale~,
-        to_precision=_,
-        to_scale~,
-      ) if to_scale > from_scale =>
-        scaled_factors.set(
-          op.column_name,
-          migration_pow10_i64(to_scale - from_scale),
+    let factor = migration_scaling_factor(op.evolution_kind)
+    if factor > 1L {
+      scaled_factors.set(op.column_name, factor)
+    }
+  }
+  let changed : Map[String, Bool] = Map([])
+  for change in schema_plan.constraint_changes {
+    if change.table_name == live.name {
+      changed.set(change.physical_name, true)
+    }
+  }
+  let names = live.indexes.keys().collect()
+  names.sort()
+  names.filter_map(name => {
+    live.indexes
+    .get(name)
+    .map(index => {
+      if changed.contains(name) || is_managed_secondary_index_name(name) {
+        rewrite_sqlite_partial_index_where_for_scaling(
+          index.definition,
+          scaled_factors,
         )
-      _ => ()
-    }
-  }
-  let changed_constraint_phys : Map[String, Bool] = Map([])
-  for cc in schema_plan.constraint_changes {
-    if cc.table_name == table_name {
-      changed_constraint_phys.set(cc.physical_name, true)
-    }
-  }
-  let index_ddls : Array[String] = []
-  let preserved_names : Map[String, Bool] = Map([])
-  match pre_catalog.tables.get(table_name) {
-    Some(cat_tbl) => {
-      let names : Array[String] = []
-      cat_tbl.indexes.each(fn(k, _v) { names.push(k) })
-      names.sort()
-      for iname in names {
-        match cat_tbl.indexes.get(iname) {
-          Some(actual_idx) => {
-            preserved_names.set(iname, true)
-            let is_changed_or_removed_partial = changed_constraint_phys.contains(
-                iname,
-              ) ||
-              is_managed_secondary_index_name(iname)
-            let sql = if is_changed_or_removed_partial &&
-              scaled_factors.length() > 0 {
-              rewrite_sqlite_partial_index_where_for_scaling(
-                actual_idx.definition,
-                scaled_factors,
-              )
-            } else {
-              actual_idx.definition
-            }
-            index_ddls.push(sql)
-          }
-          None => ()
-        }
+      } else {
+        index.definition
       }
-    }
-    None => ()
-  }
-  for pair in structural_fallback_ddls {
-    let (idx_name, ddl) = pair
-    if !preserved_names.contains(idx_name) {
-      preserved_names.set(idx_name, true)
-      index_ddls.push(ddl)
-    }
-  }
-  index_ddls
+    })
+  })
 }
 
 ///|
-/// Prefix of the transient table a SQLite column rebuild copies a table into
-/// (`DROP TABLE IF EXISTS` first). The asynchronous package refuses task table
-/// names with this prefix and names it by value; a white-box test checks it.
+/// Prefix of the name a table has while SQLite makes it anew. The asynchronous
+/// package refuses task table names with this prefix and names it by value; a
+/// white-box test checks it.
 let migration_shadow_table_prefix : String = "__axiom_shadow_"
-
-///|
-/// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
-/// index DDL statements for an existing retained entity or join table.
-fn compile_sqlite_shadow_rebuild_plan(
-  storage : @storage.ERStorage,
-  previous_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  pre_catalog : DatabaseCatalog,
-  table_name : String,
-  table_ops : Array[ColumnPromotionOp],
-) -> (String, String, String, Array[String]) raise MigrationError {
-  let shadow_name = migration_shadow_table_prefix + table_name
-  let qtable = storage.dialect.quote_identifier(table_name)
-  let qshadow = storage.dialect.quote_identifier(shadow_name)
-
-  // Map column_name -> ColumnPromotionOp
-  let op_by_col : Map[String, ColumnPromotionOp] = Map([])
-  for op in table_ops {
-    op_by_col.set(op.column_name, op)
-  }
-
-  // Existing columns in previous_manifest (newly added columns stay nullable until Phase 2 backfill)
-  let prev_cols : Map[String, Bool] = Map([])
-  for pt in previous_manifest.storage.tables {
-    if pt.table_name == table_name {
-      for pc in pt.columns {
-        prev_cols.set(pc.column_name, true)
-      }
-    }
-  }
-
-  let build_select_expr = fn(col_name : String) -> String {
-    let qcol = storage.dialect.quote_identifier(col_name)
-    match op_by_col.get(col_name) {
-      None => qcol
-      Some(op) =>
-        match op.evolution_kind {
-          ColumnEvolutionKind::IntToFloat =>
-            "CASE WHEN " +
-            qcol +
-            " IS NULL THEN NULL ELSE CAST(" +
-            qcol +
-            " AS REAL) END"
-          ColumnEvolutionKind::IntToDecimal(precision=_, scale~) =>
-            if scale == 0 {
-              qcol
-            } else {
-              let factor = migration_pow10_i64(scale)
-              "CASE WHEN " +
-              qcol +
-              " IS NULL THEN NULL ELSE (" +
-              qcol +
-              " * " +
-              factor.to_string() +
-              ") END"
-            }
-          ColumnEvolutionKind::DecimalWidening(
-            from_precision=_,
-            from_scale~,
-            to_precision=_,
-            to_scale~,
-          ) => {
-            let delta = to_scale - from_scale
-            if delta == 0 {
-              qcol
-            } else {
-              let factor = migration_pow10_i64(delta)
-              "CASE WHEN " +
-              qcol +
-              " IS NULL THEN NULL ELSE (" +
-              qcol +
-              " * " +
-              factor.to_string() +
-              ") END"
-            }
-          }
-          _ => qcol
-        }
-    }
-  }
-
-  match
-    find_entity_mapping_by_table(
-      storage.table_map(@kernel.Cap::mint()),
-      table_name,
-    ) {
-    Some(em) => {
-      let col_defs : Array[String] = []
-      let copy_cols : Array[String] = []
-      let copy_exprs : Array[String] = []
-      for col in em.columns {
-        let qcol = storage.dialect.quote_identifier(col.column_name)
-        let mut def = qcol + " " + col.sqlite_type
-        if col.is_primary_key {
-          def = def + " PRIMARY KEY"
-        } else if !col.nullable && prev_cols.contains(col.column_name) {
-          def = def + " NOT NULL"
-        }
-        match col.references_table {
-          Some(ref_table) =>
-            def = def +
-              " REFERENCES " +
-              storage.dialect.quote_identifier(ref_table) +
-              "(" +
-              storage.dialect.quote_identifier("id") +
-              ")"
-          None => ()
-        }
-        col_defs.push(def)
-        copy_cols.push(qcol)
-        copy_exprs.push(build_select_expr(col.column_name))
-      }
-      for mc in em.managed_constraints {
-        if mc.object_type == @storage.ManagedConstraintObjectType::Check {
-          let check_clause = @storage.compile_managed_constraint_ddl(
-            storage.schema_dialect,
-            mc,
-            em.column_by_property,
-          ) catch {
-            err => raise MigrationError::Storage(err)
-          }
-          col_defs.push(check_clause)
-        }
-      }
-      let create_sql = "CREATE TABLE " +
-        qshadow +
-        " (" +
-        col_defs.join(", ") +
-        ")"
-      let copy_sql = "INSERT INTO " +
-        qshadow +
-        " (" +
-        copy_cols.join(", ") +
-        ") SELECT " +
-        copy_exprs.join(", ") +
-        " FROM " +
-        qtable
-
-      // Preserve ALL pre-existing live indexes from `pre_catalog` plus any newly-added
-      // Step-3 structural FK / 1:1 unique indexes (unified Phase 1/Phase 2 boundary).
-      let structural_fallbacks : Array[(String, String)] = []
-      for pair in em.unique_indexes {
-        let (idx_name, cols) = pair
-        let safe_name = ddl_bounded_index_name(
-          storage.schema_dialect,
-          "uq",
-          idx_name,
-        )
-        let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
-        structural_fallbacks.push(
-          (
-            safe_name,
-            "CREATE UNIQUE INDEX IF NOT EXISTS " +
-            storage.dialect.quote_identifier(safe_name) +
-            " ON " +
-            qtable +
-            " (" +
-            qcols.join(", ") +
-            ")",
-          ),
-        )
-      }
-      for pair in em.fk_indexes {
-        let (idx_name, col_name) = pair
-        let safe_name = ddl_bounded_index_name(
-          storage.schema_dialect,
-          "idx",
-          idx_name,
-        )
-        structural_fallbacks.push(
-          (
-            safe_name,
-            "CREATE INDEX IF NOT EXISTS " +
-            storage.dialect.quote_identifier(safe_name) +
-            " ON " +
-            qtable +
-            " (" +
-            storage.dialect.quote_identifier(col_name) +
-            ")",
-          ),
-        )
-      }
-      let index_ddls = compile_sqlite_preserved_indexes_for_table(
-        pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
-      )
-      return (shadow_name, create_sql, copy_sql, index_ddls)
-    }
-    None => ()
-  }
-
-  match
-    find_join_relation_mapping_by_table(
-      storage.table_map(@kernel.Cap::mint()),
-      table_name,
-    ) {
-    Some(rm) =>
-      match rm.layout {
-        @storage.RelationLayout::JoinTable(source_column~, target_column~, ..) => {
-          let col_defs : Array[String] = []
-          let copy_cols : Array[String] = []
-          let copy_exprs : Array[String] = []
-          for col in rm.columns {
-            let qcol = storage.dialect.quote_identifier(col.column_name)
-            let mut def = qcol + " " + col.sqlite_type
-            if col.is_primary_key {
-              def = def + " PRIMARY KEY"
-            } else if !col.nullable && prev_cols.contains(col.column_name) {
-              def = def + " NOT NULL"
-            }
-            match col.references_table {
-              Some(ref_table) =>
-                def = def +
-                  " REFERENCES " +
-                  storage.dialect.quote_identifier(ref_table) +
-                  "(" +
-                  storage.dialect.quote_identifier("id") +
-                  ")"
-              None => ()
-            }
-            col_defs.push(def)
-            copy_cols.push(qcol)
-            copy_exprs.push(build_select_expr(col.column_name))
-          }
-          if rm.has_discriminator {
-            col_defs.push(
-              "UNIQUE (" +
-              storage.dialect.quote_identifier(@storage.merged_type_column_name) +
-              ", " +
-              storage.dialect.quote_identifier(source_column) +
-              ", " +
-              storage.dialect.quote_identifier(target_column) +
-              ")",
-            )
-          } else {
-            col_defs.push(
-              "UNIQUE (" +
-              storage.dialect.quote_identifier(source_column) +
-              ", " +
-              storage.dialect.quote_identifier(target_column) +
-              ")",
-            )
-          }
-          for mc in rm.managed_constraints {
-            if mc.object_type == @storage.ManagedConstraintObjectType::Check {
-              let check_clause = @storage.compile_managed_constraint_ddl(
-                storage.schema_dialect,
-                mc,
-                rm.column_by_property,
-              ) catch {
-                err => raise MigrationError::Storage(err)
-              }
-              col_defs.push(check_clause)
-            }
-          }
-          let create_sql = "CREATE TABLE " +
-            qshadow +
-            " (" +
-            col_defs.join(", ") +
-            ")"
-          let copy_sql = "INSERT INTO " +
-            qshadow +
-            " (" +
-            copy_cols.join(", ") +
-            ") SELECT " +
-            copy_exprs.join(", ") +
-            " FROM " +
-            qtable
-
-          let structural_fallbacks : Array[(String, String)] = []
-          let src_unique = rm.cardinality == @core.Cardinality::OneToOne ||
-            rm.cardinality == @core.Cardinality::ManyToOne
-          let tgt_unique = rm.cardinality == @core.Cardinality::OneToOne ||
-            rm.cardinality == @core.Cardinality::OneToMany
-          let src_idx_name = ddl_bounded_index_name(
-            storage.schema_dialect,
-            if src_unique {
-              "uq"
-            } else {
-              "idx"
-            },
-            table_name + "_src_idx",
-          )
-          let tgt_idx_name = ddl_bounded_index_name(
-            storage.schema_dialect,
-            if tgt_unique {
-              "uq"
-            } else {
-              "idx"
-            },
-            table_name + "_tgt_idx",
-          )
-          let src_kind = if src_unique {
-            "CREATE UNIQUE INDEX"
-          } else {
-            "CREATE INDEX"
-          }
-          let tgt_kind = if tgt_unique {
-            "CREATE UNIQUE INDEX"
-          } else {
-            "CREATE INDEX"
-          }
-          structural_fallbacks.push(
-            (
-              src_idx_name,
-              src_kind +
-              " IF NOT EXISTS " +
-              storage.dialect.quote_identifier(src_idx_name) +
-              " ON " +
-              qtable +
-              " (" +
-              storage.dialect.quote_identifier(source_column) +
-              ")",
-            ),
-          )
-          structural_fallbacks.push(
-            (
-              tgt_idx_name,
-              tgt_kind +
-              " IF NOT EXISTS " +
-              storage.dialect.quote_identifier(tgt_idx_name) +
-              " ON " +
-              qtable +
-              " (" +
-              storage.dialect.quote_identifier(target_column) +
-              ")",
-            ),
-          )
-          let index_ddls = compile_sqlite_preserved_indexes_for_table(
-            pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
-          )
-          return (shadow_name, create_sql, copy_sql, index_ddls)
-        }
-        @storage.RelationLayout::InlineForeignKey(..) => ()
-      }
-    None => ()
-  }
-
-  raise MigrationError::Storage(
-    @storage.StorageError::InvalidRecord(
-      "Cannot compile SQLite shadow rebuild for unknown physical table '" +
-      table_name +
-      "'",
-    ),
-  )
-}
 
 ///|
 /// Runs pre-evolution validation checks on SQLite (zero-NULL for `NullableTightened` and exact
@@ -1371,60 +911,17 @@ async fn rebuild_sqlite_table_with_op_log(
     },
   )
 
-  // 2. Compile shadow table DDL, exact scaling copy SQL, and post-rename indexes: those the table
-  // has now, which another task may have added to since the migration began
-  let (shadow_name, create_shadow_sql, copy_sql, index_ddls) = compile_sqlite_shadow_rebuild_plan(
-    storage,
-    previous_manifest,
-    schema_plan,
-    introspect_database_catalog(held),
-    table_name,
-    table_ops,
-  )
-  let qtable = storage.dialect.quote_identifier(table_name)
-  let qshadow = storage.dialect.quote_identifier(shadow_name)
-
-  // 3. Atomic shadow table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
+  // 2. Atomic table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction. What
+  // the table is by now is read in it: another task may have changed it since the migration began.
   with_foreign_keys_off(held, () => {
     @driver.with_transaction(
       @kernel.Cap::mint(),
       held,
       isolation=@driver.IsolationLevel::Serializable,
       async fn(tx) -> Unit {
-        let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(create_shadow_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(copy_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("DROP TABLE " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        for idx_sql in index_ddls {
-          let _ = tx.execute(idx_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
-        let fk_rows = tx.query("PRAGMA foreign_key_check", []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        if fk_rows.length() > 0 {
-          raise MigrationError::Driver(
-            @driver.DriverError::ForeignKeyViolation(
-              message="SQLite PRAGMA foreign_key_check reported " +
-                fk_rows.length().to_string() +
-                " violation(s) after rebuilding table '" +
-                table_name +
-                "'",
-            ),
-          )
-        }
+        rebuild_sqlite_table_in_tx(
+          storage, tx, previous_manifest, schema_plan, table_name,
+        )
         mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
       },
     )
@@ -1751,31 +1248,9 @@ async fn apply_table_evolutions_in_tx(
             }
           },
         )
-        let (shadow_name, create_shadow_sql, copy_sql, index_ddls) = compile_sqlite_shadow_rebuild_plan(
-          storage, previous_manifest, schema_plan, pre_catalog, tname, table_ops,
+        rebuild_sqlite_table_in_tx(
+          storage, tx, previous_manifest, schema_plan, tname,
         )
-        let qtable = storage.dialect.quote_identifier(tname)
-        let qshadow = storage.dialect.quote_identifier(shadow_name)
-        let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(create_shadow_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(copy_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("DROP TABLE " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        for idx_sql in index_ddls {
-          let _ = tx.execute(idx_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
       }
     }
   }

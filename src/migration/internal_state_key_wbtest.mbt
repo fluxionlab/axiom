@@ -96,6 +96,7 @@ async fn iskm_migrate(
         diff,
         seq_seed_mode_override=seq_seed_mode,
         comp_overrides~,
+        unclaimed=Discard,
       ),
     )
     let _ = engine.migrate(
