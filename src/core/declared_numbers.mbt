@@ -6,8 +6,11 @@
 // `Schema::written_numbers` lists every place of a schema that can write one. It takes each
 // declaration apart with all its fields, and none is left out with `..`: a field that is added
 // does not compile until it is said here whether numbers are written in it. (`moon.pkg` makes an
-// error of the field that a pattern leaves out.) What is not `Json` is no concern of this file:
-// an `Int64` and a `DecimalValue` hold what was written, and a `Double` is one to its author.
+// error of the field that a pattern leaves out.) That goes for the types taken apart here. One
+// that a declaration holds and that is passed over whole, `identity: _`, writes no number of
+// `Json` today, and a field added to it is not noticed. What is not `Json` is no concern of this
+// file: an `Int64` and a `DecimalValue` hold what was written, and a `Double` is one to its
+// author.
 
 ///|
 /// Numbers of `Json` that a declaration writes in one place, by what is done with them.
@@ -210,8 +213,6 @@ fn Schema::written_numbers(
   kind_of : (String, String) -> PropertyKind?,
 ) -> Array[WrittenPlace] {
   let places : Array[WrittenPlace] = []
-  // Names and keys
-  // `args` is for the codec alone, which is given the JSON as it is.
   // Computed from the declarations
   let {
     entities,
@@ -223,9 +224,9 @@ fn Schema::written_numbers(
     outboxes,
     scheduled_triggers,
     external_processes,
-    event_sources: _,
-    side_effects: _,
-    custom_property_types: _,
+    event_sources,
+    side_effects,
+    custom_property_types,
     plan: _,
     entity_index_by_name: _,
     relation_index_by_name: _,
@@ -242,6 +243,23 @@ fn Schema::written_numbers(
     event_folded_relation_set: _,
     non_wildcard_interaction_subscribers: _,
   } = self
+  for source in event_sources {
+    // Names and keys
+    let {
+      name: _,
+      entity_name: _,
+      idempotency: _,
+      idempotency_interaction_key: _,
+      persistence: _,
+    } = source
+  }
+  for effect in side_effects {
+    let { name: _, record_name: _, mutation_types: _, handler_name: _, } = effect
+  }
+  for described in custom_property_types {
+    // `args` is for the codec alone, which is given the JSON as it is.
+    let { name: _, sqlite_type: _, postgres_type: _, args: _, } = described
+  }
   for entity in entities {
     places.append(entity.written_numbers())
   }

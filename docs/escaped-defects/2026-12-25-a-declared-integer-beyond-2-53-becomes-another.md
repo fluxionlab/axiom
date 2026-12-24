@@ -41,7 +41,7 @@ fix-commit: e107a3fb
   - 没有原文而绝对值超过 2^53-1，用作 `HierarchyMatch` 的 `root_id`，给 `Int`、`Timestamp`、`Decimal`、文本、id 列与自定义类型的列作默认值、作补丁，或与它们比较；看不出是哪种列的（事件里、JSON 里的路径）也拒绝。`Float` 与 JSON 列不受影响。
   - 不是 64 位整数的数，给 `Int`、`Timestamp` 列作默认值，或让数据库拿它与这样的列比较。以前 PostgreSQL 执行时才报错，SQLite 不报。载荷的条件在内存里算，小数照收。
   - 自定义类型的列的默认值，既不是 64 位整数、浮点数也不能精确表示。
-- **要查的位置由编译器守住（`9eb20cbd`）。** 第一次写的检查是逐处想起来的，漏了 outbox（由检查者查出：没有原文的条件编译得过，内存里的比较又已改成精确的，该发的 `…993` 那一行不发，也不报错），也漏了计算、补丁、字典与 `Lookup` 的缺省值。现在 `Schema::written_numbers` 把每个声明连同全部字段解构开，每个字段要么列出来、要么写明不管；`src/core/moon.pkg` 把「模式里漏写字段」从警告升为错误，所以以后新加的字段或新的变体不归进来就编译不过。不查的只有原样交给回调或编解码器的 JSON（`Custom` 计算的 `config`、自定义类型的 `args`）与读策略的 `modifier`（条数与次序）。
+- **要查的位置由编译器守住（`9eb20cbd`）。** 第一次写的检查是逐处想起来的，漏了 outbox（由检查者查出：没有原文的条件编译得过，内存里的比较又已改成精确的，该发的 `…993` 那一行不发，也不报错），也漏了计算、补丁、字典与 `Lookup` 的缺省值。现在 `Schema::written_numbers` 把每个声明连同全部字段解构开，每个字段要么列出来、要么写明不管；`src/core/moon.pkg` 把「模式里漏写字段」从警告升为错误，所以解构到的类型以后新加字段或变体，不归进来就编译不过。只管解构到的这一层：整个略过的内层类型（如 `identity`、`idempotency`、`record_guard`）现在没有 `Json` 数，以后给它们加，编译器不会提醒。不查的只有原样交给回调或编解码器的 JSON（`Custom` 计算的 `config`、自定义类型的 `args`）与读策略的 `modifier`（条数与次序）。
 - 公开接口没有变。
 
 **普查。** 数由声明进到列或比较的位置：
@@ -61,7 +61,7 @@ fix-commit: e107a3fb
 | `managed_constraints.mbt`：建表语句里的 `IntLit`、`FloatLit`、`DecimalLit`，内存里的比较与加减乘、取负、绝对值 | covered |
 | `rich_queries.mbt` 的键集游标 | 应用拿到的游标以前就对（整数写成字符串），covered；手写成 JSON 数的改用同一处 |
 | `data_policy.mbt` 的 `fits_decimal` | covered |
-| `rsm_init.mbt`、`outbox.mbt` 里按路径取 `Json` 列内的数、`expr_eval.mbt`、`lookup.mbt`、`ddl.mbt` 的 `json_value_as_freshness_key`、`recompute_executor.mbt` 里读重建处理器结果的一处 | 没有改：属于状态机、outbox 声明、派生值与异步计算，随这些机制收回。有原文的大整数在计算的条件里仍按浮点数比，没有原文的已由编译期拒绝；`extremum.mbt` 读字典缺省值的一处也是 |
+| `rsm_init.mbt`、`outbox.mbt` 里按路径取 `Json` 列内的数、`expr_eval.mbt`、`lookup.mbt`、`ddl.mbt` 的 `json_value_as_freshness_key`、`recompute_executor.mbt` 里读重建处理器结果的一处 | 没有改：属于状态机、outbox 声明、派生值与异步计算，随这些机制收回。有原文的大整数，计算在内存里增量更新时仍按浮点数比，迁移重算交给库、已是精确的，两者可能不同（SQLite 上试过：`Count` 的条件 `>= 9007199254740993`，增量得 3，重算得 2，应得 2；经连接的 `Count` 重算也错）。没有原文的已由编译期拒绝；`extremum.mbt` 读字典缺省值的一处也是 |
 | 旧的求和，JSON 里的数比较并写入 | 不在本项：`OOS-116`、`OOS-91` |
 | `Int` 列与 `Float` 列互相比较（`FieldRef`） | 没有改：SQLite 按数本身比，PostgreSQL 先把整数变成浮点数，两库不同 |
 
@@ -90,12 +90,12 @@ fix-commit: e107a3fb
 
 | 测试 | 修复前，SQLite | 修复前，PostgreSQL | 修复后 |
 |---|---|---|---|
-| `a row gets the number that the default of a column writes`（加了自定义类型的列） | red | red | green |
-| `a migration makes an index anew whose condition is another one` | red | red | green |
-| `rows that the condition of an index refuses stop the migration` | red | red | green |
+| `a row gets the number that the default of a column writes`（加了自定义类型的列） | red | 待跑 | green |
+| `a migration makes an index anew whose condition is another one` | red | 待跑 | green |
+| `rows that the condition of an index refuses stop the migration` | red | 待跑 | green |
 | `src/core`：`no place of a schema takes a number that may be another one than was written` | red | 不连库 | green |
 | `src/core`：`a default of a custom type is one that its codec can be given` | red | 不连库 | green |
 
-加进 outbox 之后的 `timers, messages and processes …` 一条，修复前取合入过的主干 `c12b4831`：测试文件里别的测试用到主干后来的接口，在 `6a3a44e2` 上已编译不过。SQLite 上那时 14 条里 13 条 red，余下的是翻页。
+加进 outbox 之后的 `timers, messages and processes …` 一条，修复前取合入过的主干 `c12b4831`：测试文件里别的测试用到主干后来的接口，在 `6a3a44e2` 上已编译不过。SQLite 上那时 14 条里 13 条 red，余下的是翻页；PostgreSQL 上待跑。
 
 `src/core/declared_numbers_test.mbt` 的 6 条（`… src/core 6a3a44e2`，native 与 js）修复前都是 red：那时都编译得过。`src/internal/exact_int`、`src/internal/text` 的表格用到新增的函数，在旧代码上编译不过，不作红证明。
