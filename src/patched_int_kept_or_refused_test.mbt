@@ -41,6 +41,15 @@ fn pik_cases() -> Array[PikCase] raise Error {
     by : Int64,
     gives : Int64?,
   ) => scalar(n, Binary(op~, lhs=Column("n"), rhs=IntLit(by)), gives)
+  let mixed = (n : Int64, op : @core.ScalarBinaryOp, f : Double, gives : Int64?) => {
+    n,
+    f,
+    expr: Scalar(Binary(op~, lhs=Column("n"), rhs=Column("f"))),
+    gives,
+  }
+  let written = (text : String) => {
+    @core.FieldPatchExpr::literal(@json.parse(text, preserve_number_repr=true))
+  }
   let whole = (n : Int64, expr : @core.FieldPatchExpr, gives : Int64?) => {
     n,
     f: 0.0,
@@ -88,6 +97,23 @@ fn pik_cases() -> Array[PikCase] raise Error {
       @core.FieldPatchExpr::literal(Json::string("9223372036854775808")),
       None,
     ),
+    whole(0L, written("9007199254740993.0"), Some(9007199254740993L)),
+    whole(0L, written("9007199254740992.5"), None),
+    whole(0L, written("1234567890123456789.0"), Some(1234567890123456789L)),
+    whole(0L, written("9223372036854775807.0"), Some(pik_max)),
+    whole(0L, written("9223372036854775807e0"), Some(pik_max)),
+    whole(0L, written("-9223372036854775809"), None),
+    whole(0L, written("1e-400"), None),
+    // The text of the number is gone, and with it what the number was.
+    whole(0L, @core.FieldPatchExpr::literal(Json::number(1.0e18)), None),
+    // From an integer and a float.
+    mixed(pik_max, Add, 0.0, Some(pik_max)),
+    mixed(pik_max, Add, -2.0, Some(9223372036854775805L)),
+    mixed(pik_min, Add, -2.0, None),
+    mixed(5L, Add, 9007199254740992.0, Some(9007199254740997L)),
+    mixed(9007199254740993L, Div, 1.0, None),
+    mixed(6L, Div, 4.0, None),
+    mixed(6L, Div, 2.0, Some(3L)),
     // From integers.
     binary(pik_max, Add, 0L, Some(pik_max)),
     binary(pik_max, Add, 1L, None),
@@ -110,6 +136,38 @@ fn pik_cases() -> Array[PikCase] raise Error {
       AddInt(field="n", delta_expr=Scalar(IntLit(1L))),
       Some(-9223372036854775807L),
     ),
+    // What is added may be beyond the range, the sum may not.
+    whole(
+      -5L,
+      AddInt(field="n", delta_expr=written("9223372036854775808")),
+      Some(9223372036854775803L),
+    ),
+    whole(
+      -5L,
+      AddInt(
+        field="n",
+        delta_expr=@core.FieldPatchExpr::literal(
+          Json::string("9223372036854775808"),
+        ),
+      ),
+      Some(9223372036854775803L),
+    ),
+    whole(
+      -5L,
+      SubInt(field="n", delta_expr=written("-9223372036854775808")),
+      Some(9223372036854775803L),
+    ),
+    whole(
+      0L,
+      AddInt(field="n", delta_expr=written("9223372036854775808")),
+      None,
+    ),
+    whole(
+      0L,
+      AddInt(field="n", delta_expr=written("9007199254740993.0")),
+      Some(9007199254740993L),
+    ),
+    whole(0L, AddInt(field="n", delta_expr=written("9007199254740992.5")), None),
   ]
 }
 
@@ -297,6 +355,120 @@ async test "a trigger stores the integer its patch comes to or is refused" {
     }
     assert_eq(said, cases.mapi(pik_expected))
   })
+}
+
+///|
+async test "a transfer stores the number an event has in its JSON or is refused" {
+  let cases : Array[(String, String)] = [
+    ("42", "42"),
+    ("9007199254740993", "9007199254740993"),
+    ("9007199254740993.0", "9007199254740993"),
+    ("9007199254740992.5", "nothing"),
+    ("9223372036854775807.0", "9223372036854775807"),
+    ("-9223372036854775809", "nothing"),
+    ("1e2", "100"),
+  ]
+  for path in ["meta.n", "record.meta.n"] {
+    css_on_both("pik_event", async fn(db) {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "pik",
+          entities=[
+            @core.Entity::new("Host", properties=[
+              @core.Property::string("state"),
+              @core.Property::int("made", nullable=true),
+              @core.Property::decimal(
+                "exact",
+                precision=18,
+                scale=2,
+                nullable=true,
+              ),
+            ]),
+            @core.Entity::new("Go", properties=[
+              @core.Property::string("host"),
+              @core.Property::json("meta"),
+            ]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("machine"),
+              target=Properties(record="Host", properties=[
+                "state", "made", "exact",
+              ]),
+              spec=RecordStateMachine(
+                @core.RecordStateMachineSpec::new(
+                  state_property="state",
+                  owned_properties=["made", "exact"],
+                  states=[
+                    @core.StateNodeSpec::new("open"),
+                    @core.StateNodeSpec::new("done"),
+                  ],
+                  initial_state="open",
+                  transfers=[
+                    @core.RecordStateTransferSpec::new(
+                      current="open",
+                      next="done",
+                      trigger_record="Go",
+                      target_id_path="host",
+                      patch_fields=[
+                        @core.FieldPatchSpec::new(
+                          property="made",
+                          expr=EventPath(path),
+                        ),
+                        @core.FieldPatchSpec::new(
+                          property="exact",
+                          expr=EventPath("meta.d"),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let ctrl = @runtime.Controller::new(
+        schema,
+        db,
+        registry=@computations.builtin_computation_registry(schema),
+      )
+      ctrl.setup()
+      let writer = ctrl.test_writer(@test_support.TestCap::mint())
+      let said = []
+      for i, case in cases {
+        let id = css_text("h\{i}")
+        let _ = writer.create_fact("Host", Map([("id", id)]))
+        let _ = css_outcome(async fn() raise Error {
+          let _ = writer.create_fact(
+            "Go",
+            Map([
+              ("host", id),
+              (
+                "meta",
+                css_text("{\"n\":" + case.0 + ",\"d\":9999999999999999.99}"),
+              ),
+            ]),
+          )
+        })
+        guard ctrl.find_one("Host", Eq("id", id)) is Some(row) else {
+          fail("no host")
+        }
+        let made = match row.get("made") {
+          Some(Int(n)) => n.to_string()
+          _ => "nothing"
+        }
+        if made != "nothing" {
+          guard row.get("exact") is Some(Decimal(exact)) else {
+            fail("no decimal")
+          }
+          assert_eq(exact.to_string(), "9999999999999999.99")
+        }
+        said.push((case.0, made))
+      }
+      assert_eq(said, cases)
+    })
+  }
 }
 
 ///|

@@ -89,12 +89,17 @@ fn lookup_json_path(
 }
 
 ///|
+/// `keep_digits`: every number has its text, which the parser otherwise drops for one with a
+/// point or an exponent.
 fn extract_json_path_from_text(
   raw_json : String,
   segments : Array[String],
   start : Int32,
+  keep_digits~ : Bool = false,
 ) -> Json? {
-  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let parsed = @json.parse(raw_json, preserve_number_repr=keep_digits) catch {
+    _ => return None
+  }
   lookup_json_path(parsed, segments, start)
 }
 
@@ -331,11 +336,14 @@ fn json_to_decimal_opt(val : Json) -> @core.DecimalValue? {
     Number(n, repr~) => {
       let raw = match repr {
         Some(r) if r.length() > 0 => r
-        _ => n.to_string()
+        // The shortest text of a large float is not the integer it is.
+        _ =>
+          match @exact_int.from_double(n) {
+            Some(i) => i.to_string()
+            None => n.to_string()
+          }
       }
-      Some(@core.DecimalValue::from_string(raw)) catch {
-        _ => None
-      }
+      @exact_int.decimal_from_written(raw)
     }
     _ => None
   }

@@ -395,13 +395,11 @@ fn decode_idempotency_sql_value(val : Json) -> @driver.SqlValue? {
                 Some(i) => Some(@driver.SqlValue::Int(i))
                 None => None
               }
-            Some(Number(n, repr=Some(r))) =>
-              match @exact_int.from_text(r) {
-                Some(i) => Some(@driver.SqlValue::Int(i))
-                None => Some(@driver.SqlValue::Int(n.to_int64()))
+            Some(Number(n, repr~)) =>
+              match @exact_int.from_json_number(n, repr) {
+                Ok(i) => Some(@driver.SqlValue::Int(i))
+                Err(_) => None
               }
-            Some(Number(n, repr=None)) =>
-              Some(@driver.SqlValue::Int(n.to_int64()))
             _ => None
           }
         Some(String("float")) =>

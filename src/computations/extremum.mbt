@@ -385,7 +385,11 @@ fn decode_typed_sql_value_json(j : Json) -> @driver.SqlValue? {
                 Some(i) => Some(@driver.SqlValue::Int(i))
                 None => None
               }
-            Some(Number(n, ..)) => Some(@driver.SqlValue::Int(n.to_int64()))
+            Some(Number(n, repr~)) =>
+              match @exact_int.from_json_number(n, repr) {
+                Ok(i) => Some(@driver.SqlValue::Int(i))
+                Err(_) => None
+              }
             _ => None
           }
         Some(String("float")) =>

@@ -55,7 +55,11 @@ fn patch_decimal_from_float(
   f : Double,
 ) -> @core.DecimalValue raise @runtime.RuntimeError {
   let clean = sanitize_double(f)
-  patch_decimal_from_string(handle_id, clean.to_string())
+  // The shortest text of a large float is not the integer it is.
+  match @exact_int.from_double(clean) {
+    Some(n) => patch_decimal_from_int64(handle_id, n)
+    None => patch_decimal_from_string(handle_id, clean.to_string())
+  }
 }
 
 ///|
@@ -231,18 +235,21 @@ fn eval_scalar_compare_ord(op : @core.ScalarCompareOp, cmp : Int32) -> Bool {
 }
 
 ///|
+/// `into_int`: the outcome goes into an `Int` column, so an `Int` and a `Float` are not both
+/// computed with as floats where that would give another integer.
 fn eval_scalar_expr(
   handle_id : String,
   expr : @core.ScalarExpr,
   host : @storage.Record,
   target_decimal_scale~ : Int32? = None,
+  into_int~ : Bool = false,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
   match expr {
     @core.ScalarExpr::Column(name) =>
       match host.get(name) {
         Some(v) => v
         None =>
-          match extract_field_from_record(host, name) {
+          match extract_record_value_for_patch(handle_id, host, name, None) {
             Some(v) => v
             None => @driver.SqlValue::Null
           }
@@ -254,7 +261,14 @@ fn eval_scalar_expr(
     @core.ScalarExpr::BoolLit(b) => @driver.SqlValue::Bool(b)
     @core.ScalarExpr::NullLit => @driver.SqlValue::Null
     @core.ScalarExpr::Neg(inner) =>
-      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
+      match
+        eval_scalar_expr(
+          handle_id,
+          inner,
+          host,
+          target_decimal_scale~,
+          into_int~,
+        ) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) =>
           patch_int(handle_id, "ScalarExpr::Neg", @exact_int.neg(i))
@@ -269,7 +283,14 @@ fn eval_scalar_expr(
           )
       }
     @core.ScalarExpr::Abs(inner) =>
-      match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
+      match
+        eval_scalar_expr(
+          handle_id,
+          inner,
+          host,
+          target_decimal_scale~,
+          into_int~,
+        ) {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Int(i) =>
           patch_int(handle_id, "ScalarExpr::Abs", @exact_int.abs(i))
@@ -285,7 +306,13 @@ fn eval_scalar_expr(
       }
     @core.ScalarExpr::Coalesce(items) => {
       for item in items {
-        let v = eval_scalar_expr(handle_id, item, host, target_decimal_scale~)
+        let v = eval_scalar_expr(
+          handle_id,
+          item,
+          host,
+          target_decimal_scale~,
+          into_int~,
+        )
         match v {
           @driver.SqlValue::Null => ()
           _ => return v
@@ -294,8 +321,37 @@ fn eval_scalar_expr(
       @driver.SqlValue::Null
     }
     @core.ScalarExpr::Binary(op~, lhs~, rhs~) => {
-      let lv = eval_scalar_expr(handle_id, lhs, host, target_decimal_scale~)
-      let rv = eval_scalar_expr(handle_id, rhs, host, target_decimal_scale~)
+      // The operands of a sum or a product are summands and factors of the outcome.
+      let exactly = into_int && op is (Add | Sub | Mul)
+      let lv = eval_scalar_expr(
+        handle_id,
+        lhs,
+        host,
+        target_decimal_scale~,
+        into_int=exactly,
+      )
+      let rv = eval_scalar_expr(
+        handle_id,
+        rhs,
+        host,
+        target_decimal_scale~,
+        into_int=exactly,
+      )
+      if into_int {
+        match @exact_int.mixed(op, lv, rv) {
+          Exactly(n) => return @driver.SqlValue::Int(n)
+          Lost =>
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=handle_id,
+              message="ScalarExpr::Binary of (" +
+                patch_sql_value_desc(lv) +
+                ", " +
+                patch_sql_value_desc(rv) +
+                ") for an Int column: the outcome is not exact",
+            )
+          AsFloats => ()
+        }
+      }
       match (lv, rv) {
         (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) =>
           @driver.SqlValue::Null
@@ -575,9 +631,21 @@ fn eval_scalar_expr(
     @core.ScalarExpr::If(cond~, then_expr~, else_expr~) =>
       match eval_scalar_expr(handle_id, cond, host, target_decimal_scale~) {
         @driver.SqlValue::Bool(true) =>
-          eval_scalar_expr(handle_id, then_expr, host, target_decimal_scale~)
+          eval_scalar_expr(
+            handle_id,
+            then_expr,
+            host,
+            target_decimal_scale~,
+            into_int~,
+          )
         @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
-          eval_scalar_expr(handle_id, else_expr, host, target_decimal_scale~)
+          eval_scalar_expr(
+            handle_id,
+            else_expr,
+            host,
+            target_decimal_scale~,
+            into_int~,
+          )
         other =>
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
@@ -589,17 +657,45 @@ fn eval_scalar_expr(
 }
 
 ///|
+/// What a JSON number that a patch reads is needed for.
+priv enum NumberReading {
+  /// The value of the column the patch writes.
+  ForColumn
+  /// A summand of a decimal.
+  AsDecimal
+  /// A summand of an integer. It is an integer, and may be beyond `Int64` as long as the sum
+  /// is not.
+  AsWhole
+}
+
+///|
 fn patch_json_to_sql_value(
   handle_id : String,
   j : Json,
   target_kind : @storage.ColumnLogicalKind?,
-  decimal_hint~ : Bool = false,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
   if j is Null {
     return @driver.SqlValue::Null
   }
-  if decimal_hint {
-    return @driver.SqlValue::Decimal(patch_decimal_from_json(handle_id, j))
+  match (reading, j) {
+    (AsDecimal, _) =>
+      return @driver.SqlValue::Decimal(patch_decimal_from_json(handle_id, j))
+    (AsWhole, Number(n, repr~)) =>
+      match @exact_int.whole_from_json_number(n, repr) {
+        Ok(whole) =>
+          return @driver.SqlValue::Decimal(
+            patch_decimal_from_string(handle_id, whole.to_string()),
+          )
+        Err(message) =>
+          raise @runtime.RuntimeError::ComputationFailed(
+            computation=handle_id,
+            message="cannot convert JSON number: " + message,
+          )
+      }
+    // Whether it writes an integer is asked where it is added.
+    (AsWhole, String(s)) => return @driver.SqlValue::Text(s)
+    _ => ()
   }
   match target_kind {
     Some(@storage.ColumnLogicalKind::Decimal(precision~, scale~)) => {
@@ -608,27 +704,15 @@ fn patch_json_to_sql_value(
     }
     Some(@storage.ColumnLogicalKind::Int) =>
       match j {
-        Number(n, repr~) => {
-          let written = match repr {
-            Some(r) => @exact_int.from_text(r.trim().to_owned())
-            None => None
-          }
-          let exact = if written is Some(_) {
-            written
-          } else {
-            @exact_int.from_double(n)
-          }
-          match exact {
-            Some(i) => @driver.SqlValue::Int(i)
-            None =>
+        Number(n, repr~) =>
+          match @exact_int.from_json_number(n, repr) {
+            Ok(i) => @driver.SqlValue::Int(i)
+            Err(message) =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=handle_id,
-                message="cannot convert JSON number '" +
-                  repr.unwrap_or(n.to_string()) +
-                  "' to Int column",
+                message="cannot convert JSON number to Int column: " + message,
               )
           }
-        }
         String(s) =>
           match @exact_int.from_text(s.trim().to_owned()) {
             Some(i) => @driver.SqlValue::Int(i)
@@ -674,7 +758,11 @@ fn patch_json_to_sql_value(
         String(s) => @driver.SqlValue::Text(s)
         _ => @driver.SqlValue::Text(j.stringify())
       }
-    _ => json_to_sql_value(j)
+    _ =>
+      match j {
+        Number(n, repr~) => @exact_int.value_from_json_number(n, repr)
+        _ => json_to_sql_value(j)
+      }
   }
 }
 
@@ -684,7 +772,7 @@ fn extract_record_value_for_patch(
   rec : @storage.Record,
   path : String,
   target_kind : @storage.ColumnLogicalKind?,
-  decimal_hint~ : Bool = false,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue? raise @runtime.RuntimeError {
   let normalized = if path.has_prefix("record.") {
     path[7:].to_owned()
@@ -708,10 +796,10 @@ fn extract_record_value_for_patch(
     match rec.get("payload_json") {
       Some(@driver.SqlValue::Text(raw_json)) => {
         let segs = split_dotted(rest)
-        match extract_json_path_from_text(raw_json, segs, 0) {
+        match extract_json_path_from_text(raw_json, segs, 0, keep_digits=true) {
           Some(j) =>
             return Some(
-              patch_json_to_sql_value(handle_id, j, target_kind, decimal_hint~),
+              patch_json_to_sql_value(handle_id, j, target_kind, reading~),
             )
           None => return None
         }
@@ -725,15 +813,11 @@ fn extract_record_value_for_patch(
       let prefixed_col = segs[0] + "." + segs[1]
       match rec.get(prefixed_col) {
         Some(@driver.SqlValue::Text(raw_json)) =>
-          match extract_json_path_from_text(raw_json, segs, 2) {
+          match
+            extract_json_path_from_text(raw_json, segs, 2, keep_digits=true) {
             Some(j) =>
               return Some(
-                patch_json_to_sql_value(
-                  handle_id,
-                  j,
-                  target_kind,
-                  decimal_hint~,
-                ),
+                patch_json_to_sql_value(handle_id, j, target_kind, reading~),
               )
             None => ()
           }
@@ -743,15 +827,11 @@ fn extract_record_value_for_patch(
     if segs.length() >= 2 {
       match rec.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw_json)) =>
-          match extract_json_path_from_text(raw_json, segs, 1) {
+          match
+            extract_json_path_from_text(raw_json, segs, 1, keep_digits=true) {
             Some(j) =>
               return Some(
-                patch_json_to_sql_value(
-                  handle_id,
-                  j,
-                  target_kind,
-                  decimal_hint~,
-                ),
+                patch_json_to_sql_value(handle_id, j, target_kind, reading~),
               )
             None => ()
           }
@@ -768,7 +848,7 @@ fn extract_event_value_for_kind(
   event : @storage.RecordMutationEvent,
   path : String,
   target_kind : @storage.ColumnLogicalKind?,
-  decimal_hint~ : Bool = false,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue? raise @runtime.RuntimeError {
   if path == "record_id" {
     return if event.record_id.length() > 0 {
@@ -790,7 +870,7 @@ fn extract_event_value_for_kind(
             rec,
             rest,
             target_kind,
-            decimal_hint~,
+            reading~,
           ) {
           Some(v) => Some(v)
           None =>
@@ -813,7 +893,7 @@ fn extract_event_value_for_kind(
             rec,
             rest,
             target_kind,
-            decimal_hint~,
+            reading~,
           ) {
           Some(v) => Some(v)
           None =>
@@ -839,7 +919,7 @@ fn extract_event_value_for_kind(
           rec,
           path,
           target_kind,
-          decimal_hint~,
+          reading~,
         ) {
         Some(v) => return Some(v)
         None => ()
@@ -854,7 +934,7 @@ fn extract_event_value_for_kind(
           old_rec,
           path,
           target_kind,
-          decimal_hint~,
+          reading~,
         ) {
         Some(v) => return Some(v)
         None => ()
@@ -876,7 +956,7 @@ fn eval_field_patch_expr(
   now_ms : Int64,
   outcome~ : Json? = None,
   target_kind~ : @storage.ColumnLogicalKind? = None,
-  decimal_hint~ : Bool = false,
+  reading~ : NumberReading = ForColumn,
 ) -> @driver.SqlValue raise @runtime.RuntimeError {
   let target_decimal_scale : Int32? = match target_kind {
     Some(@storage.ColumnLogicalKind::Decimal(scale~, ..)) => Some(scale)
@@ -884,12 +964,7 @@ fn eval_field_patch_expr(
   }
   match expr {
     @core.FieldPatchExpr::Literal(j) =>
-      patch_json_to_sql_value(
-        handle_id,
-        j.to_json(),
-        target_kind,
-        decimal_hint~,
-      )
+      patch_json_to_sql_value(handle_id, j.to_json(), target_kind, reading~)
     @core.FieldPatchExpr::DecimalLiteral(d) => @driver.SqlValue::Decimal(d)
     @core.FieldPatchExpr::Null => @driver.SqlValue::Null
     @core.FieldPatchExpr::NowMs => @driver.SqlValue::Int(now_ms)
@@ -897,7 +972,7 @@ fn eval_field_patch_expr(
       match host.get(field) {
         Some(v) => v
         None =>
-          match extract_field_from_record(host, field) {
+          match extract_record_value_for_patch(handle_id, host, field, None) {
             Some(v) => v
             None => @driver.SqlValue::Null
           }
@@ -911,7 +986,7 @@ fn eval_field_patch_expr(
               ev,
               path,
               target_kind,
-              decimal_hint~,
+              reading~,
             ) {
             Some(v) => v
             None => @driver.SqlValue::Null
@@ -928,7 +1003,7 @@ fn eval_field_patch_expr(
                 handle_id,
                 j_val,
                 target_kind,
-                decimal_hint~,
+                reading~,
               )
             None => return @driver.SqlValue::Null
           }
@@ -950,7 +1025,7 @@ fn eval_field_patch_expr(
                 ev,
                 cp,
                 target_kind,
-                decimal_hint~,
+                reading~,
               ) {
               Some(v) => return v
               None => ()
@@ -1001,32 +1076,23 @@ fn eval_field_patch_expr(
         now_ms,
         outcome~,
         target_kind=Some(@storage.ColumnLogicalKind::Int),
-        decimal_hint=false,
+        reading=AsWhole,
       )
-      match delta_sql {
-        @driver.SqlValue::Null => @driver.SqlValue::Null
-        _ =>
-          match
-            normalize_patch_value_for_column(
-              handle_id,
-              field,
-              delta_sql,
-              Some(@storage.ColumnLogicalKind::Int),
-            ) {
-            @driver.SqlValue::Int(delta) =>
-              patch_int(
-                handle_id,
-                "FieldPatchExpr::AddInt on field '" + field + "'",
-                @exact_int.add(cur, delta),
-              )
-            other =>
-              raise @runtime.RuntimeError::ComputationFailed(
-                computation=handle_id,
-                message="FieldPatchExpr::AddInt delta_expr expects Int, got " +
-                  patch_sql_value_desc(other),
-              )
-          }
+      if delta_sql is Null {
+        return @driver.SqlValue::Null
       }
+      guard @exact_int.whole_from_value(delta_sql) is Some(delta) else {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="FieldPatchExpr::AddInt delta_expr expects Int, got " +
+            patch_sql_value_desc(delta_sql),
+        )
+      }
+      patch_int(
+        handle_id,
+        "FieldPatchExpr::AddInt on field '" + field + "'",
+        @exact_int.from_whole(@bigint.BigInt::from_int64(cur) + delta),
+      )
     }
     @core.FieldPatchExpr::SubInt(field~, delta_expr~) => {
       let cur = match host.get(field) {
@@ -1049,32 +1115,23 @@ fn eval_field_patch_expr(
         now_ms,
         outcome~,
         target_kind=Some(@storage.ColumnLogicalKind::Int),
-        decimal_hint=false,
+        reading=AsWhole,
       )
-      match delta_sql {
-        @driver.SqlValue::Null => @driver.SqlValue::Null
-        _ =>
-          match
-            normalize_patch_value_for_column(
-              handle_id,
-              field,
-              delta_sql,
-              Some(@storage.ColumnLogicalKind::Int),
-            ) {
-            @driver.SqlValue::Int(delta) =>
-              patch_int(
-                handle_id,
-                "FieldPatchExpr::SubInt on field '" + field + "'",
-                @exact_int.sub(cur, delta),
-              )
-            other =>
-              raise @runtime.RuntimeError::ComputationFailed(
-                computation=handle_id,
-                message="FieldPatchExpr::SubInt delta_expr expects Int, got " +
-                  patch_sql_value_desc(other),
-              )
-          }
+      if delta_sql is Null {
+        return @driver.SqlValue::Null
       }
+      guard @exact_int.whole_from_value(delta_sql) is Some(delta) else {
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="FieldPatchExpr::SubInt delta_expr expects Int, got " +
+            patch_sql_value_desc(delta_sql),
+        )
+      }
+      patch_int(
+        handle_id,
+        "FieldPatchExpr::SubInt on field '" + field + "'",
+        @exact_int.from_whole(@bigint.BigInt::from_int64(cur) - delta),
+      )
     }
     @core.FieldPatchExpr::AddDecimal(field~, delta_expr~) => {
       let base = match host.get(field) {
@@ -1097,7 +1154,7 @@ fn eval_field_patch_expr(
         now_ms,
         outcome~,
         target_kind=None,
-        decimal_hint=true,
+        reading=AsDecimal,
       )
       match delta_sql {
         @driver.SqlValue::Null => @driver.SqlValue::Null
@@ -1128,7 +1185,7 @@ fn eval_field_patch_expr(
         now_ms,
         outcome~,
         target_kind=None,
-        decimal_hint=true,
+        reading=AsDecimal,
       )
       match delta_sql {
         @driver.SqlValue::Null => @driver.SqlValue::Null
@@ -1149,7 +1206,7 @@ fn eval_field_patch_expr(
             now_ms,
             outcome~,
             target_kind~,
-            decimal_hint~,
+            reading~,
           )
         @driver.SqlValue::Bool(false) | @driver.SqlValue::Null =>
           eval_field_patch_expr(
@@ -1160,7 +1217,7 @@ fn eval_field_patch_expr(
             now_ms,
             outcome~,
             target_kind~,
-            decimal_hint~,
+            reading~,
           )
         other =>
           raise @runtime.RuntimeError::ComputationFailed(
@@ -1170,7 +1227,13 @@ fn eval_field_patch_expr(
           )
       }
     @core.FieldPatchExpr::Scalar(se) =>
-      eval_scalar_expr(handle_id, se, host, target_decimal_scale~)
+      eval_scalar_expr(
+        handle_id,
+        se,
+        host,
+        target_decimal_scale~,
+        into_int=target_kind is Some(Int),
+      )
   }
 }
 

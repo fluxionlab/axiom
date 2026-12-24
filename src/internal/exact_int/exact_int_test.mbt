@@ -91,3 +91,138 @@ test "arithmetic beyond the range is nothing" {
     }
   }
 }
+
+///|
+test "a JSON number is the integer its text writes or nothing" {
+  let number = (text : String) => {
+    match @json.parse(text, preserve_number_repr=true) {
+      Number(n, repr~) =>
+        match @exact_int.from_json_number(n, repr) {
+          Ok(value) => Some(value)
+          Err(_) => None
+        }
+      _ => fail("no number")
+    }
+  }
+  for
+    item in [
+      ("0", Some(0L)),
+      ("-0.0", Some(0L)),
+      ("0e999999999999999999999", Some(0L)),
+      ("1.0", Some(1L)),
+      ("10e-1", Some(1L)),
+      ("0.1E1", Some(1L)),
+      ("1e18", Some(1000000000000000000L)),
+      ("9007199254740993.0", Some(9007199254740993L)),
+      ("9.007199254740993e15", Some(9007199254740993L)),
+      ("9223372036854775807.0", Some(max)),
+      ("9223372036854775807e0", Some(max)),
+      ("92233720368547758070e-1", Some(max)),
+      ("-9223372036854775808.00", Some(min)),
+      ("9223372036854775808", None),
+      ("-9223372036854775809", None),
+      ("9007199254740992.5", None),
+      ("1.0000000000000000000001", None),
+      ("1e-400", None),
+      ("1e400", None),
+      ("1e999999999", None),
+      ("1e-999999999", None),
+      ("1e99999999999999999999", None),
+      ("1.5", None),
+    ] {
+    let (text, expected) = item
+    assert_eq((text, number(text)), (text, expected))
+  }
+}
+
+///|
+test "a JSON number without its text is an integer as far as no two are the same float" {
+  let number = (n : Double) => {
+    match @exact_int.from_json_number(n, None) {
+      Ok(value) => Some(value)
+      Err(_) => None
+    }
+  }
+  for
+    item in [
+      (9007199254740991.0, Some(9007199254740991L)),
+      (-9007199254740991.0, Some(-9007199254740991L)),
+      (9007199254740992.0, None),
+      (-9223372036854775808.0, None),
+      (1.5, None),
+      (0.0 / 0.0, None),
+    ] {
+    let (given, expected) = item
+    assert_eq(number(given), expected)
+  }
+}
+
+///|
+test "a JSON number read for no column is not another integer" {
+  for
+    item in [
+      ("7.0", "Int(7)"),
+      ("1.5", "Float(1.5)"),
+      ("1e300", "Decimal"),
+      ("9007199254740993.0", "Int(9007199254740993)"),
+      ("9007199254740992.5", "Decimal"),
+      ("1e-400", "Decimal"),
+      ("9223372036854775808", "Decimal"),
+    ] {
+    let (text, expected) = item
+    guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {
+      fail("no number")
+    }
+    let read = @debug.to_string(@exact_int.value_from_json_number(n, repr))
+    assert_true(read.has_prefix(expected))
+  }
+}
+
+///|
+test "a written decimal keeps its digits" {
+  for
+    item in [
+      ("1.50", Some("1.50")),
+      ("15e-1", Some("1.5")),
+      ("-1.5e-3", Some("-0.0015")),
+      ("1.5e3", Some("1500")),
+      ("123456789012345678.25", Some("123456789012345678.25")),
+      ("0e5", Some("0")),
+      ("1e1001", None),
+      ("x", None),
+    ] {
+    let (text, expected) = item
+    assert_eq(
+      (text, @exact_int.decimal_from_written(text).map(d => d.to_string())),
+      (text, expected),
+    )
+  }
+}
+
+///|
+test "an int and a float make the exact integer or are told to be lost" {
+  let mixed = (op : @core.ScalarBinaryOp, n : Int64, f : Double) => {
+    @exact_int.mixed(op, Int(n), Float(f))
+  }
+  let cases : Array[(@core.ScalarBinaryOp, Int64, Double, @exact_int.Mixed)] = [
+    (Add, max, 0.0, Exactly(max)),
+    (Add, max, 1.0, Lost),
+    (Add, min, -1.0, Lost),
+    (Add, max, -9223372036854777856.0, Exactly(-2049L)),
+    (Add, 9007199254740993L, 1.0, Exactly(9007199254740994L)),
+    (Mul, 3L, 2.0, Exactly(6L)),
+    (Sub, min, -9223372036854775808.0, Exactly(0L)),
+    (Add, 1L, 0.5, AsFloats),
+    (Add, 9007199254740993L, 0.5, Lost),
+    (Div, 1L, 2.0, AsFloats),
+    (Div, max, 1.0, Lost),
+  ]
+  for item in cases {
+    let (op, n, f, expected) = item
+    assert_eq(mixed(op, n, f), expected)
+  }
+  assert_eq(
+    @exact_int.mixed(Sub, Float(-9223372036854775808.0), Int(min)),
+    Exactly(0L),
+  )
+}

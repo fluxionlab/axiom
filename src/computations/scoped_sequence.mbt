@@ -452,22 +452,10 @@ fn seq_normalize_hex_opt(raw : String) -> String? {
 }
 
 ///|
-fn seq_json_number_to_exact_int64(n : Double) -> Int64? {
-  if n.is_nan() || n.is_inf() {
-    return None
-  }
-  // 9223372036854775808.0 == 2^63 (exact IEEE-754 double).
-  if n < -9223372036854775808.0 || n >= 9223372036854775808.0 {
-    return None
-  }
-  if n.floor() != n {
-    return None
-  }
-  let iv = n.to_int64()
-  if iv.to_double() == n {
-    Some(iv)
-  } else {
-    None
+fn seq_json_number_to_exact_int64(n : Double, repr : String?) -> Int64? {
+  match @exact_int.from_json_number(n, repr) {
+    Ok(value) => Some(value)
+    Err(_) => None
   }
 }
 
@@ -1164,8 +1152,8 @@ fn encode_scope_item_from_json_value(
                 Json::string("id"),
                 Json::string(s),
               ])
-            Number(n, ..) =>
-              match seq_json_number_to_exact_int64(n) {
+            Number(n, repr~) =>
+              match seq_json_number_to_exact_int64(n, repr) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1190,8 +1178,8 @@ fn encode_scope_item_from_json_value(
           }
         @core.ScalarType::Int | @core.ScalarType::Timestamp =>
           match val {
-            Number(n, ..) =>
-              match seq_json_number_to_exact_int64(n) {
+            Number(n, repr~) =>
+              match seq_json_number_to_exact_int64(n, repr) {
                 Some(iv) =>
                   Json::array([
                     Json::string(name),
@@ -1292,7 +1280,7 @@ fn encode_scope_item_from_json_value(
                 Json::string(parsed.to_string()),
               ])
             }
-            Number(n, ..) =>
+            Number(n, repr~) =>
               if n.is_nan() || n.is_inf() {
                 raise @runtime.RuntimeError::ComputationFailed(
                   computation=handle_id,
@@ -1301,7 +1289,7 @@ fn encode_scope_item_from_json_value(
                     "' must be a finite decimal value",
                 )
               } else {
-                let raw_s = match seq_json_number_to_exact_int64(n) {
+                let raw_s = match seq_json_number_to_exact_int64(n, repr) {
                   Some(iv) => iv.to_string()
                   None => n.to_string()
                 }
@@ -1375,8 +1363,8 @@ fn encode_scope_item_from_json_value(
             name,
             Some(@driver.SqlValue::Text(s)),
           )
-        Number(n, ..) =>
-          match seq_json_number_to_exact_int64(n) {
+        Number(n, repr~) =>
+          match seq_json_number_to_exact_int64(n, repr) {
             Some(iv) => iv.to_string()
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
