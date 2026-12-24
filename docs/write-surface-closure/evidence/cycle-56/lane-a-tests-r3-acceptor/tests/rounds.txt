@@ -1,0 +1,66 @@
+sqlite round 1 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 1 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+sqlite round 2 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 2 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+sqlite round 3 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 3 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+sqlite round 4 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 4 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+sqlite round 5 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 5 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+loops ended True
+pg round 1 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+pg round 1 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 2 native loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+pg round 2 js loops 0 load 1.1 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 3 native loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+pg round 3 js loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 4 native loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+pg round 4 js loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 5 native loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+pg round 5 js loops 0 load 1.5 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+loops ended True
+sqlite round 1 native loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 1 js loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+sqlite round 2 native loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 2 js loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+sqlite round 3 native loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 3 js loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+sqlite round 4 native loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 4 js loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+sqlite round 5 native loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 5 js loops 32 load 4.6 Total tests: 6, passed: 6, failed: 0. 0.3 s ConnectionFailed 0
+loops ended True
+pg round 1 native loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 1 js loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.6 s ConnectionFailed 0
+pg round 2 native loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 2 js loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.7 s ConnectionFailed 0
+pg round 3 native loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 3 js loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.7 s ConnectionFailed 0
+pg round 4 native loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 4 js loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.7 s ConnectionFailed 0
+pg round 5 native loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.4 s ConnectionFailed 0
+pg round 5 js loops 32 load 11.2 Total tests: 6, passed: 6, failed: 0. 0.6 s ConnectionFailed 0
+loops ended True
+sqlite round 1 native loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 1 js loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.9 s ConnectionFailed 0
+sqlite round 2 native loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 2 js loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.9 s ConnectionFailed 0
+sqlite round 3 native loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.2 s ConnectionFailed 0
+sqlite round 3 js loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.7 s ConnectionFailed 0
+sqlite round 4 native loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 4 js loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.9 s ConnectionFailed 0
+sqlite round 5 native loops 64 load 15.8 Total tests: 6, passed: 6, failed: 0. 0.1 s ConnectionFailed 0
+sqlite round 5 js loops 64 load 20.7 Total tests: 6, passed: 6, failed: 0. 0.9 s ConnectionFailed 0
+loops ended True
+pg round 1 native loops 64 load 25.6 Total tests: 6, passed: 6, failed: 0. 0.5 s ConnectionFailed 0
+pg round 1 js loops 64 load 25.6 Total tests: 6, passed: 6, failed: 0. 1.3 s ConnectionFailed 0
+pg round 2 native loops 64 load 25.6 Total tests: 6, passed: 6, failed: 0. 0.5 s ConnectionFailed 0
+pg round 2 js loops 64 load 25.6 Total tests: 6, passed: 6, failed: 0. 1.2 s ConnectionFailed 0
+pg round 3 native loops 64 load 25.6 Total tests: 6, passed: 6, failed: 0. 0.5 s ConnectionFailed 0
+pg round 3 js loops 64 load 29.9 Total tests: 6, passed: 6, failed: 0. 1.3 s ConnectionFailed 0
+pg round 4 native loops 64 load 29.9 Total tests: 6, passed: 6, failed: 0. 0.6 s ConnectionFailed 0
+pg round 4 js loops 64 load 29.9 Total tests: 6, passed: 6, failed: 0. 1.4 s ConnectionFailed 0
+pg round 5 native loops 64 load 29.9 Total tests: 6, passed: 6, failed: 0. 0.7 s ConnectionFailed 0
+pg round 5 js loops 64 load 34.0 Total tests: 6, passed: 6, failed: 0. 1.4 s ConnectionFailed 0
+loops ended True

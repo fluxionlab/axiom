@@ -1,0 +1,13 @@
+at c1e5b0b3 SQLite and PostgreSQL
+NOT AS EXPECTED PostgreSQL | begins-late | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: DOES NOT END in 40 s  (11:36:52, 40 s)
+NOT AS EXPECTED PostgreSQL | begins-late | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: DOES NOT END in 40 s  (11:37:32, 40 s)
+NOT AS EXPECTED SQLite | H2 | native | business_transaction_running_read_test.mbt | running read: left behind by the body: DOES NOT END in 40 s  (11:38:12, 40 s)
+NOT AS EXPECTED SQLite | H2 | js | business_transaction_running_read_test.mbt | running read: left behind by the body: DOES NOT END in 40 s  (11:38:52, 40 s)
+NOT AS EXPECTED SQLite | W1 | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: DOES NOT END in 40 s  (11:39:32, 40 s)
+NOT AS EXPECTED SQLite | W1 | js | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: DOES NOT END in 40 s  (11:40:12, 40 s)
+NOT AS EXPECTED SQLite | W1 | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: DOES NOT END in 40 s  (11:40:52, 40 s)
+NOT AS EXPECTED SQLite | W1 | js | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: DOES NOT END in 40 s  (11:41:32, 40 s)
+NOT AS EXPECTED SQLite | W1 | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: DOES NOT END in 40 s  (11:42:12, 40 s)
+NOT AS EXPECTED SQLite | W1 | js | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: DOES NOT END in 40 s  (11:42:53, 40 s)
+10 not as expected
+exit 1

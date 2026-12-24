@@ -1,0 +1,22 @@
+== 11:27:06 X6-X1-not-noted native block 0 Total tests: 1, passed: 0, failed: 1. 9.1 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:27:15 X6-X1-not-noted native block 1 Total tests: 1, passed: 0, failed: 1. 9.1 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:28:36 X6-X1-not-noted native block 2 Total tests: 1, passed: 1, failed: 0. 81.2 s ConnectionFailed 0
+== 11:28:45 X6-X1-not-noted native block 3 Total tests: 1, passed: 0, failed: 1. 9.1 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:28:55 X6-X1-not-noted native block 4 Total tests: 1, passed: 0, failed: 1. 9.1 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver / Total tests: 1, passed: 0, failed: 1. / 
+== 11:29:04 X6-X1-not-noted native block 5 Total tests: 1, passed: 0, failed: 1. 9.1 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:29:14 X6-X1-not-noted js block 0 Total tests: 1, passed: 0, failed: 1. 9.2 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:389 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:29:24 X6-X1-not-noted js block 1 Total tests: 1, passed: 0, failed: 1. 9.2 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:30:45 X6-X1-not-noted js block 2 Total tests: 1, passed: 1, failed: 0. 81.5 s ConnectionFailed 0
+== 11:30:55 X6-X1-not-noted js block 3 Total tests: 1, passed: 0, failed: 1. 9.2 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:539 ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 
+== 11:31:04 X6-X1-not-noted js block 4 Total tests: 1, passed: 0, failed: 1. 9.2 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:600 ("running read: left behind by the body") failed: src/runtime/business_transaction_running_read_test.mbt:641:7-644:8@fluxionlab/axiom FAILED: `( /   "PostgreSQL", /   "find_records",
+== 11:31:13 X6-X1-not-noted js block 5 Total tests: 1, passed: 0, failed: 1. 9.2 s ConnectionFailed 0
+      [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:652 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.Storage / Total tests: 1, passed: 0, failed: 1. / 

@@ -1,0 +1,20 @@
+"""probe.py <repository> <commit> <directory to make> <sample|judge|before>: rows of verify.py, or rows of my own judged by it"""
+import sys,os
+repo,commit,where,what=sys.argv[1:5]
+path=repo+'/docs/write-surface-closure/evidence/cycle-55/lane-a-tests-r2/tests/verify.py'
+s=open(path).read()
+extra=r'''
+PUT='  let _ = ctrl.dispatch("Put", @runtime.InteractionContext::new())\n  ctrl\n'
+AT=(READ,'  let tx : ReadGateTx = {\n','  if self.gate.fail {\n    raise @driver.DriverError::ConnectionFailed("connect ETIMEDOUT 127.0.0.1:55439")\n  }\n  let tx : ReadGateTx = {\n')
+# the connection is lost for the first dispatch only, whose error nobody looks at
+variants['lost-at-Put']=[AT,(READ,PUT,'  gate.fail = true\n'+PUT[:-8]+'\n  gate.fail = false\n  ctrl\n')]
+# a commit the driver refuses: red for a reason of the product, printed as RuntimeError.Driver
+variants['commit-refused']=[(READ,'  self.inner.commit(tx)\n','  if self.gate.hold == 0 && self.gate.go {\n    self.inner.rollback(tx)\n    raise @driver.DriverError::QueryFailed(sqlstate=None, message="refused")\n  }\n  self.inner.commit(tx)\n')]
+WHAT=%r
+if WHAT=='sample': plan=[('both','none',READ,None,len(reads('both')),[],both)]+[p for p in plan if (p[0]=='PostgreSQL' and p[1] in ('begins-late','H2','W1','A9')) or (p[0]=='SQLite' and p[1] in ('begins-late','H2','W1'))]
+if WHAT=='judge': plan=[('SQLite',v,READ,b,1,[b],('native',)) for v in ('lost-at-Put','commit-refused') for b in reads('SQLite')]
+if WHAT=='before': LIMIT=40; plan=[('PostgreSQL','begins-late',READ,SAVEPOINT,1,[SAVEPOINT],both),('SQLite','H2',READ,BODY,1,[BODY],both)]+[('SQLite','W1',READ,b,1,[b],both) for b in reads('SQLite') if b not in (BODY,FREED)]
+'''%what
+at=s.index('def change(')
+sys.argv=[path,repo,commit,where]
+exec(compile(s[:at]+extra+s[at:],path,'exec'))
