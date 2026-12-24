@@ -4732,388 +4732,287 @@ async fn ERStorage::delete_relation_in_tx_with_ledger(
 }
 
 ///|
+/// The columns a link of `rel` is read with. A relation stored as a foreign key
+/// has no row of its own, so its links are the ids of the two records.
+fn ERStorage::link_mapping(
+  self : ERStorage,
+  rel : RelationMapping,
+) -> EntityMapping raise StorageError {
+  match relation_as_entity_mapping(rel) {
+    Some(mapping) => mapping
+    None => {
+      let id = require_column(self.require_entity(rel.source_entity), "id")
+      let columns = ["source_id", "target_id"].map(name => {
+        ..id,
+        property_name: name,
+        column_name: name,
+      })
+      {
+        ..empty_relation_link_mapping(rel.relation_name),
+        columns,
+        column_by_property: Map::from_array(
+          columns.map(col => (col.property_name, col)),
+        ),
+      }
+    }
+  }
+}
+
+///|
 async fn ERStorage::find_relations_with_query_fn(
   self : ERStorage,
   run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
   relation_name : String,
   source_id : String?,
   target_id : String?,
+  match_exp : MatchExp,
+  query : AttributeQuery,
+  modifier : Modifier?,
 ) -> Array[Record] raise StorageError {
-  let (rel, rel_view_opt) = self.resolve_relation_target(relation_name)
-  match rel.layout {
-    RelationLayout::JoinTable(table_name~, source_column~, target_column~) => {
-      let join_alias = "j0"
-      let select_cols = rel.columns.map(fn(c) {
-        self.qualified_col(join_alias, c.column_name) +
-        " AS " +
-        self.dialect.quote_identifier(c.property_name)
-      })
-      let params : Array[@driver.SqlValue] = []
-      let is_sym_self = rel.is_symmetric &&
-        rel.source_entity == rel.target_entity
-      let where_sql = if is_sym_self {
-        match (source_id, target_id) {
-          (Some(sid), Some(tid)) => {
-            params.push(@driver.SqlValue::Text(sid))
-            let p1 = self.dialect.placeholder(params.length())
-            params.push(@driver.SqlValue::Text(tid))
-            let p2 = self.dialect.placeholder(params.length())
-            params.push(@driver.SqlValue::Text(tid))
-            let p3 = self.dialect.placeholder(params.length())
-            params.push(@driver.SqlValue::Text(sid))
-            let p4 = self.dialect.placeholder(params.length())
-            "((" +
-            self.qualified_col(join_alias, source_column) +
-            " = " +
-            p1 +
-            " AND " +
-            self.qualified_col(join_alias, target_column) +
-            " = " +
-            p2 +
-            ") OR (" +
-            self.qualified_col(join_alias, source_column) +
-            " = " +
-            p3 +
-            " AND " +
-            self.qualified_col(join_alias, target_column) +
-            " = " +
-            p4 +
-            "))"
-          }
-          (Some(sid), None) => {
-            params.push(@driver.SqlValue::Text(sid))
-            let p1 = self.dialect.placeholder(params.length())
-            params.push(@driver.SqlValue::Text(sid))
-            let p2 = self.dialect.placeholder(params.length())
-            "(" +
-            self.qualified_col(join_alias, source_column) +
-            " = " +
-            p1 +
-            " OR " +
-            self.qualified_col(join_alias, target_column) +
-            " = " +
-            p2 +
-            ")"
-          }
-          (None, Some(tid)) => {
-            params.push(@driver.SqlValue::Text(tid))
-            let p1 = self.dialect.placeholder(params.length())
-            params.push(@driver.SqlValue::Text(tid))
-            let p2 = self.dialect.placeholder(params.length())
-            "(" +
-            self.qualified_col(join_alias, target_column) +
-            " = " +
-            p1 +
-            " OR " +
-            self.qualified_col(join_alias, source_column) +
-            " = " +
-            p2 +
-            ")"
-          }
-          (None, None) => "1 = 1"
-        }
+  let (rel, view) = self.resolve_relation_target(relation_name)
+  let link = self.link_mapping(rel)
+  let fields = match query {
+    AttributeQuery::All => ["*"]
+    AttributeQuery::Fields(fields)
+    | AttributeQuery::Tree(fields~, relations=[]) => fields
+    AttributeQuery::Tree(..) =>
+      raise StorageError::InvalidQuery(
+        "AttributeQuery::Tree.relations is not supported on relation " +
+        relation_name,
+      )
+  }
+  let visible = expand_field_list(link, fields, "AttributeQuery")
+  let src = self.require_entity(rel.source_entity)
+  let tgt = self.require_entity(rel.target_entity)
+  // The row of a link: one of the join table, or that of the end which has the
+  // foreign key
+  let (link_table, link_alias, source_sql, target_sql) = match rel.layout {
+    RelationLayout::JoinTable(table_name~, source_column~, target_column~) =>
+      (
+        table_name,
+        "j0",
+        self.qualified_col("j0", source_column),
+        self.qualified_col("j0", target_column),
+      )
+    // Another input of a merged entity may have the column already, under its
+    // own name
+    RelationLayout::InlineForeignKey(fk_property~, ..) =>
+      if rel.cardinality == @core.Cardinality::OneToMany {
+        let key = require_column(tgt, fk_property).column_name
+        (
+          tgt.table_name,
+          "t0",
+          self.qualified_col("t0", key),
+          self.qualified_col("t0", "id"),
+        )
       } else {
-        let conds : Array[String] = []
-        match source_id {
-          Some(sid) => {
-            params.push(@driver.SqlValue::Text(sid))
-            conds.push(
-              self.qualified_col(join_alias, source_column) +
-              " = " +
-              self.dialect.placeholder(params.length()),
-            )
-          }
-          None => ()
-        }
-        match target_id {
-          Some(tid) => {
-            params.push(@driver.SqlValue::Text(tid))
-            conds.push(
-              self.qualified_col(join_alias, target_column) +
-              " = " +
-              self.dialect.placeholder(params.length()),
-            )
-          }
-          None => ()
-        }
-        if conds.length() == 0 {
-          "1 = 1"
-        } else {
-          conds.join(" AND ")
-        }
-      }
-      let (join_clauses, view_clause) = match rel_view_opt {
-        Some(rv) => {
-          let src_m = self.require_entity(rel.source_entity)
-          let tgt_m = self.require_entity(rel.target_entity)
-          let (rv_sql, _) = self.compile_relation_match_exp_with_aliases(
-            rel,
-            src_m,
-            tgt_m,
-            rv.resolved_match_exp,
-            Some(join_alias),
-            "s0",
-            "t0",
-            params,
-            1,
-          )
-          (
-            " INNER JOIN " +
-            self.dialect.quote_identifier(src_m.table_name) +
-            " AS " +
-            self.dialect.quote_identifier("s0") +
-            " ON " +
-            self.qualified_col("s0", "id") +
-            " = " +
-            self.qualified_col(join_alias, source_column) +
-            " INNER JOIN " +
-            self.dialect.quote_identifier(tgt_m.table_name) +
-            " AS " +
-            self.dialect.quote_identifier("t0") +
-            " ON " +
-            self.qualified_col("t0", "id") +
-            " = " +
-            self.qualified_col(join_alias, target_column),
-            " AND (" + rv_sql + ")",
-          )
-        }
-        None => ("", "")
-      }
-      let sql = "SELECT " +
-        select_cols.join(", ") +
-        " FROM " +
-        self.dialect.quote_identifier(table_name) +
-        " AS " +
-        self.dialect.quote_identifier(join_alias) +
-        join_clauses +
-        " WHERE " +
-        where_sql +
-        view_clause +
-        " ORDER BY " +
-        self.qualified_col(join_alias, "id") +
-        " ASC"
-      let rows = self.checked_run_query(run_query, sql, params)
-      let out : Array[Record] = []
-      for row in rows {
-        out.push(
-          Record::new(
-            fields=self.decode_row_to_fields(rel.column_by_property, row),
-          ),
+        let key = require_column(src, fk_property).column_name
+        (
+          src.table_name,
+          "s0",
+          self.qualified_col("s0", "id"),
+          self.qualified_col("s0", key),
         )
       }
-      out
-    }
-    RelationLayout::InlineForeignKey(host_entity~, fk_property~, fk_column~, ..) =>
-      match rel_view_opt {
-        Some(rv) => {
-          let src_m = self.require_entity(rel.source_entity)
-          let tgt_m = self.require_entity(rel.target_entity)
-          let params : Array[@driver.SqlValue] = []
-          let conds : Array[String] = []
-          match source_id {
-            Some(sid) => {
-              params.push(@driver.SqlValue::Text(sid))
-              conds.push(
-                self.qualified_col("s0", "id") +
-                " = " +
-                self.dialect.placeholder(params.length()),
-              )
-            }
-            None => ()
-          }
-          match target_id {
-            Some(tid) => {
-              params.push(@driver.SqlValue::Text(tid))
-              conds.push(
-                self.qualified_col("t0", "id") +
-                " = " +
-                self.dialect.placeholder(params.length()),
-              )
-            }
-            None => ()
-          }
-          let (rv_sql, _) = self.compile_relation_match_exp_with_aliases(
-            rel,
-            src_m,
-            tgt_m,
-            rv.resolved_match_exp,
-            None,
-            "s0",
-            "t0",
-            params,
-            1,
-          )
-          conds.push("(" + rv_sql + ")")
-          let (from_sql, order_col) = if rel.cardinality ==
-            @core.Cardinality::OneToMany {
-            (
-              "FROM " +
-              self.dialect.quote_identifier(tgt_m.table_name) +
-              " AS " +
-              self.dialect.quote_identifier("t0") +
-              " INNER JOIN " +
-              self.dialect.quote_identifier(src_m.table_name) +
-              " AS " +
-              self.dialect.quote_identifier("s0") +
-              " ON " +
-              self.qualified_col("s0", "id") +
-              " = " +
-              self.qualified_col("t0", fk_column),
-              self.qualified_col("t0", "id"),
-            )
-          } else {
-            (
-              "FROM " +
-              self.dialect.quote_identifier(src_m.table_name) +
-              " AS " +
-              self.dialect.quote_identifier("s0") +
-              " INNER JOIN " +
-              self.dialect.quote_identifier(tgt_m.table_name) +
-              " AS " +
-              self.dialect.quote_identifier("t0") +
-              " ON " +
-              self.qualified_col("t0", "id") +
-              " = " +
-              self.qualified_col("s0", fk_column),
-              self.qualified_col("s0", "id"),
-            )
-          }
-          let sql = "SELECT " +
-            self.qualified_col("s0", "id") +
-            " AS \"source_id\", " +
-            self.qualified_col("t0", "id") +
-            " AS \"target_id\" " +
-            from_sql +
-            " WHERE " +
-            conds.join(" AND ") +
-            " ORDER BY " +
-            order_col +
-            " ASC"
-          let rows = self.checked_run_query(run_query, sql, params)
-          let out : Array[Record] = []
-          for row in rows {
-            match (row.get_at(0), row.get_at(1)) {
-              (
-                Some(@driver.SqlValue::Text(sid)),
-                Some(@driver.SqlValue::Text(tid)),
-              ) => out.push(make_inline_link_record(sid, tid))
-              _ => ()
-            }
-          }
-          out
-        }
-        None => {
-          let mut m = MatchExp::IsNotNull(fk_property)
-          match rel.cardinality {
-            @core.Cardinality::OneToMany => {
-              match source_id {
-                Some(sid) =>
-                  m = MatchExp::And(
-                    m,
-                    MatchExp::Eq(fk_property, @driver.SqlValue::Text(sid)),
-                  )
-                None => ()
-              }
-              match target_id {
-                Some(tid) =>
-                  m = MatchExp::And(
-                    m,
-                    MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-                  )
-                None => ()
-              }
-            }
-            _ => {
-              match source_id {
-                Some(sid) =>
-                  m = MatchExp::And(
-                    m,
-                    MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
-                  )
-                None => ()
-              }
-              match target_id {
-                Some(tid) =>
-                  m = MatchExp::And(
-                    m,
-                    MatchExp::Eq(fk_property, @driver.SqlValue::Text(tid)),
-                  )
-                None => ()
-              }
-            }
-          }
-          let host_rows = self.find_with_query_fn(
-            run_query,
-            host_entity,
-            m,
-            AttributeQuery::Fields(["id", fk_property]),
-          )
-          let out : Array[Record] = []
-          for hr in host_rows {
-            let fields : Map[String, @driver.SqlValue] = Map([])
-            match rel.cardinality {
-              @core.Cardinality::OneToMany => {
-                fields.set(
-                  "source_id",
-                  hr.get(fk_property).unwrap_or(@driver.SqlValue::Null),
-                )
-                fields.set(
-                  "target_id",
-                  hr.get("id").unwrap_or(@driver.SqlValue::Null),
-                )
-              }
-              _ => {
-                fields.set(
-                  "source_id",
-                  hr.get("id").unwrap_or(@driver.SqlValue::Null),
-                )
-                fields.set(
-                  "target_id",
-                  hr.get(fk_property).unwrap_or(@driver.SqlValue::Null),
-                )
-              }
-            }
-            out.push(Record::new(fields~))
-          }
-          out
-        }
-      }
   }
+  let is_inline = rel.layout is RelationLayout::InlineForeignKey(..)
+  let link_alias_opt : String? = if is_inline { None } else { Some(link_alias) }
+  let order_by = match modifier {
+    Some(m) => m.order_by
+    None => []
+  }
+  let from = StringBuilder()
+  let table_as = fn(table : String, alias_name : String) {
+    self.dialect.quote_identifier(table) +
+    " AS " +
+    self.dialect.quote_identifier(alias_name)
+  }
+  from.write_string(table_as(link_table, link_alias))
+  if view is Some(_) || !(match_exp is MatchExp::All) || !order_by.is_empty() {
+    for
+      end in [
+        (src.table_name, "s0", source_sql),
+        (tgt.table_name, "t0", target_sql),
+      ] {
+      let (table, end_alias, id_sql) = end
+      if end_alias != link_alias {
+        from.write_string(
+          " INNER JOIN " +
+          table_as(table, end_alias) +
+          " ON " +
+          self.qualified_col(end_alias, "id") +
+          " = " +
+          id_sql,
+        )
+      }
+    }
+  }
+
+  let params : Array[@driver.SqlValue] = []
+  let conds : Array[String] = []
+  let mut next_alias = 1
+  let is_id = fn(id_sql : String, id : String) {
+    params.push(@driver.SqlValue::Text(id))
+    id_sql + " = " + self.dialect.placeholder(params.length())
+  }
+  if rel.is_symmetric && rel.source_entity == rel.target_entity && !is_inline {
+    // Either end of a link of a symmetric relation may be stored as its source
+    match (source_id, target_id) {
+      (Some(sid), Some(tid)) => {
+        let forth = is_id(source_sql, sid) + " AND " + is_id(target_sql, tid)
+        let back = is_id(source_sql, tid) + " AND " + is_id(target_sql, sid)
+        conds.push("((" + forth + ") OR (" + back + "))")
+      }
+      (Some(id), None) | (None, Some(id)) => {
+        let either = is_id(source_sql, id) + " OR " + is_id(target_sql, id)
+        conds.push("(" + either + ")")
+      }
+      (None, None) => ()
+    }
+  } else {
+    if source_id is Some(id) {
+      conds.push(is_id(source_sql, id))
+    }
+    if target_id is Some(id) {
+      conds.push(is_id(target_sql, id))
+    }
+  }
+  if is_inline {
+    let fk_sql = if link_alias == "s0" { target_sql } else { source_sql }
+    conds.push(fk_sql + " IS NOT NULL")
+    if !(match_exp is MatchExp::All) ||
+      !(query is AttributeQuery::All) ||
+      modifier is Some(_) {
+      let host = if link_alias == "s0" { src } else { tgt }
+      let (sql, na) = self.compile_match_exp_with_alias(
+        host,
+        self.match_foreign_key_hosts(rel, MatchExp::All),
+        link_alias,
+        params,
+        next_alias,
+      )
+      conds.push(sql)
+      next_alias = na
+    }
+  }
+  let compile_condition = fn(exp : MatchExp) raise StorageError {
+    let (sql, na) = self.compile_relation_match_exp_with_aliases(
+      rel, src, tgt, exp, link_alias_opt, "s0", "t0", params, next_alias,
+    )
+    conds.push("(" + sql + ")")
+    next_alias = na
+  }
+  if view is Some(view) {
+    compile_condition(view.resolved_match_exp)
+  }
+  if !(match_exp is MatchExp::All) {
+    compile_condition(match_exp)
+  }
+
+  let order_and_limit_sql = match modifier {
+    Some(m) => {
+      let (order_sql, _) = self.compile_order_by(
+        order_by,
+        link_alias,
+        params,
+        next_alias,
+        (path, na) => {
+          let (mapping, alias_name, rest) = relation_path_owner(
+            rel, src, tgt, link_alias_opt, "s0", "t0", path,
+          )
+          self.resolve_scalar_path(mapping, rest, alias_name, params, na)
+        },
+      )
+      order_sql + self.compile_limit_offset_sql(m.limit, m.offset)
+    }
+    None => {
+      let id_sql = if is_inline && view is None {
+        self.collated_id_expr(link_alias)
+      } else {
+        self.qualified_col(link_alias, "id")
+      }
+      " ORDER BY " + id_sql + " ASC"
+    }
+  }
+  let selected = visible.map(name => {
+    let col_sql = match name {
+      "source_id" => source_sql
+      "target_id" => target_sql
+      _ =>
+        self.qualified_col(
+          link_alias,
+          link.column_by_property[name].column_name,
+        )
+    }
+    col_sql + " AS " + self.dialect.quote_identifier(name)
+  })
+  let where_sql = if conds.is_empty() { "1 = 1" } else { conds.join(" AND ") }
+  let sql = "SELECT " +
+    selected.join(", ") +
+    " FROM " +
+    from.to_string() +
+    " WHERE " +
+    where_sql +
+    order_and_limit_sql
+  self
+  .checked_run_query(run_query, sql, params)
+  .map(row => {
+    Record::new(fields=self.decode_row_to_fields(link.column_by_property, row))
+  })
 }
 
 ///|
-/// Queries links of a relation inside an active transaction.
+/// Queries links of a relation, or of a view of one, inside an active
+/// transaction.
+///
+/// `match_exp` and the order of `modifier` name the columns of the relation, and
+/// those of its two records as `source.<path>` and `target.<path>`. Links of a
+/// relation stored as a foreign key have the columns `source_id` and
+/// `target_id` only. What cannot be applied is an error.
 pub async fn ERStorage::find_relations_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   relation_name : String,
   source_id~ : String? = None,
   target_id~ : String? = None,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
 ) -> Array[Record] raise StorageError {
   self.find_relations_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
     relation_name,
     source_id,
     target_id,
+    match_exp,
+    query,
+    modifier,
   ) catch {
     err => raise sanitize_storage_error(err, [])
   }
 }
 
 ///|
-/// Queries links of a relation directly on `driver`.
+/// Queries links of a relation directly on `driver`, as `find_relations_in_tx`
+/// does inside a transaction.
 pub async fn ERStorage::find_relations(
   self : ERStorage,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   source_id~ : String? = None,
   target_id~ : String? = None,
+  match_exp~ : MatchExp = MatchExp::All,
+  query~ : AttributeQuery = AttributeQuery::All,
+  modifier~ : Modifier? = None,
 ) -> Array[Record] raise StorageError {
   self.find_relations_with_query_fn(
     async fn(sql, params) { driver.query(sql, params) },
     relation_name,
     source_id,
     target_id,
+    match_exp,
+    query,
+    modifier,
   ) catch {
     err => raise sanitize_storage_error(err, [])
   }

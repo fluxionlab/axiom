@@ -1154,7 +1154,7 @@ test "rejects computation combined with filtered/merged and unknown nested match
     target="Post",
     target_property="featuredAuthor",
     cardinality=@core.Cardinality::OneToMany,
-    match_exp=@core.BoolExp::atom("id", @core.MatchOp::IsNotNull),
+    match_exp=@core.BoolExp::atom("source.name", @core.MatchOp::IsNotNull),
   )
   let ok_schema = @core.Schema::new(entities=[user, post, valid_filtered], relations=[
     rel, filtered_rel,
