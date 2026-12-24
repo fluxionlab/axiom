@@ -425,6 +425,10 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
 - **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。有两种情形：这一项带半个字符；或它声明了 `ExternalBlobRef`、超过阈值，而大对象存储写入失败。读 `payload_json` 的代码要认得这个标记。以前遇到第二种情形，载荷里大文本整段在内，与机密列同名而自己没有声明成机密的项也在内；现在前者换成标记，后者与平时一样去掉。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
+- **JSON 套得太深就拒绝**：数组与对象最多一层套一层 256 层。以前到一两千层（`js`）或几万层（`native`）进程直接退出。JSON 列与字典的值报 `InvalidRecord`；声明为 `Json` 的载荷项报 `InvalidPayload`；外部过程的 `Completed` 与异步任务的结果报 `Storage(InvalidRecord)`，由后台进程的处理器交回的算这次处理失败；异步任务的参数、计时器的载荷报 `ComputationFailed`；`after_dispatch` 与提交之后的处理器交回的报 `ActionFailed`；`rerun_post_commit` 的上下文报 `PostCommitRerun(InvalidInput)`。解码函数与 `MigrationManifest` 读整个 JSON 时按 512 层算，其中的值写入时再按 256 层。**库里已有的、超过 512 层的 JSON 读不出来**，升级之前先改浅。拒绝的 `params` 与外部过程的 `Failed` 照样收下，256 层以下换成一句说明。
+- **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改；计数器落后于现有的号的，用迁移的 `ScopedSequenceSeed` 起算一次。自己实现 `ComputationHandle` 的不用改，新方法 `applies_creations_first` 有默认实现。
+- **SQLite 上给出过的 `rec_<n>` 不再给第二次**，记录删了、进程重启了都一样，与 PostgreSQL 相同。计数存在新的一张表 `_axiom_id_seq` 里，`setup` 时自动建，按现存的记录起算；升级之前就删掉的编号无从得知。逐个核对库里有哪些表的脚本要认得它。
 
 ### 3.1 动作里的原子写
 
@@ -582,12 +586,15 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 原来 | 现在 |
 |---|---|
 | `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
-| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
+| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
+
+应用自己写的大对象存储，`put` 返回的描述里 `sha256` 要是内容的 SHA-256（十六进制），`byte_length` 要是 UTF-8 的字节数；不符的，存的时候就报 `InvalidRecord`，写入不成。以前不核对，算法不同也能用：这样存下的旧内容，升级后读出来报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 
 ## 10. 新增、可以不管的
 
 - 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
+- 带幂等键的派发存下的结果里，JSON 中与机密列同名的键，第 9 层以下的以前没有抹去，明文留在 `_DispatchIdempotency_.result_json`；现在抹到底。已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。

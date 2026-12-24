@@ -1,0 +1,83 @@
+# JSON nested too deep ends the process
+
+```escaped-defect
+issue: #23
+tier: full
+mechanism: value-codec
+module: core, storage, runtime, async_computations, migration
+lanes: contract, pg, facade-e2e
+status: closed
+fix-commit: 07a101c6
+```
+
+检查半个代理项的修复时登记的 OOS-83。
+
+## Escaped defect
+
+- 症状：`[[[…]]]` 这样一层套一层的 JSON，层数够多时让进程退出，捕获不到：js 是 `RangeError`，native 是段错误。每层只要两个字符，几 KB 就够。
+- 证据（`cb308808`）：外部过程的回答、`decode_entity_patch_json`、异步任务的 `args`、拒绝的 `params` 都能走到。每条路量出的最后一个还能走完的层数：
+
+| 最后一个走得完的层数 | js 调试 | js 发布 | native 调试（8 MiB 栈） | native 发布 |
+|---|---|---|---|---|
+| `decode_*_json`、载荷 | 2868 | 3375 | 45562 | 129675 |
+| 外部过程的回答 | 2025 | 2362 | 45562 | 72900 |
+| 拒绝的 `params` | 1687 | 2700 | 36450 | 83544 |
+| 规范写法 | 2868 | 2362 | 101287 | 72900 |
+| `JsonLiteral` | 2250 | 3375 | 42525 | 101287 |
+| 核心库的 `==` | 1631 | 1631 | 45562 | 72900 |
+| 核心库的 `Debug` | 1181 | 1631 | 39487 | 42525 |
+
+（数组与对象各量一遍，取小的。）
+
+- 层：凡是逐层调用自己来走一个 JSON 值的地方，框架的与核心库的都有。
+- 根因：没有规定最多多少层，而走这些值的代码靠调用栈。
+- 最近的现有测试：上一条修复的「嵌套 10 万层」三条，只走不逐层调用自己的那几处。
+- 逃逸类别与子类：B1 缺维度。
+- 类别依据：测试机制正常，缺的是层数这一维。
+
+## 修复
+
+**规定上限。** 交进来的 JSON，数组与对象最多套 256 层；`parse_json` 最多读 512 层。两个数的理由：框架把收下的值放进自己的对象里再存，读的时候要多几层余地，只有一个数就会收下了却读不回来。512 层最多用掉量出的最小栈（1181 层）的不到一半，256 层不到四分之一；SQLite 自己的 JSON 函数上限是 1000。
+
+**拒绝在哪里。** `parse_json` 是读 JSON 的唯一一处，超过就报错。`json_text` 不报错，这与原来的设想不同：它有 46 处调用在不能报错的地方，而且走到它之前，值已经被逐层复制过，在它那里拒绝挡不住退出。所以值在交进来时核对，用同一个函数、同一个上限，报各处自己的类型化错误：
+
+| 入口 | 错误 |
+|---|---|
+| JSON 列，写入的每条路（一处：`encode_value_for_column`）；JSON 字典的键 | `InvalidRecord` |
+| 声明为 `Json` 的载荷项 | `InvalidPayload` |
+| `decode_*_json` 四个函数（整个 JSON 按 512 层，其中的值写入时再按 256 层） | `InvalidRecord`，或包成 `InvalidPayload` |
+| 外部过程的 `Completed`；`ExternalProcessCommand::from_json` 的 `input` | `Storage(InvalidRecord)`；`InvalidConfiguration` |
+| 异步任务的参数；`complete_task_as_worker` 的结果；计时器的载荷 | `ComputationFailed`；`Storage(InvalidRecord)`；`ComputationFailed` |
+| `after_dispatch` 与提交之后的处理器交回的；`rerun_post_commit` 的上下文 | `ActionFailed`，提交之后的记成这个处理器失败；`PostCommitRerun(InvalidInput)` |
+| `MigrationManifest::from_json`；要存的清单（条件可以任意套） | `ManifestCorrupted`，按 512 层 |
+
+**说明不拒绝。** 拒绝的 `params`、外部过程的 `Failed`：拒绝它们，应用就不知道发生了什么。超过的部分换成一句文字，其余照带。
+
+**不能报错的不再逐层调用自己**：`JsonLiteral` 的复制、`canonical_json_stringify`、`sha256_canonical_json`，以及三个包里各写了一份的 `detached_json`，合成 `@text.copied_json` 一处。
+
+**读不出时走别的分支的地方**逐处看过（54 处）。会把太深的当成别的值的有一处：外部过程的补丁写 JSON 列，读不懂就当作普通字符串存；现在照样交给列，由列拒绝。其余的，或者只读框架自己写的固定形状，或者读的是列与载荷，在写入时已经挡住。按机密键名抹去的那一处另记一条：`2026-12-24-a-secret-deep-in-json-is-kept-in-a-dispatch-result.md`。
+
+**测试**：`src/json_too_deep_test.mbt`：上表的每个入口，257、600 与 100000 层被拒绝、什么都没有写，256 层收下并原样读回；`src/internal/text/text_test.mbt` 的四条；`src/migration/half_a_surrogate_pair_wbtest.mbt` 重建的状态。上一条修复里「嵌套多深都行」的三条，按新的上限改了。
+
+**red-first 证明**
+
+命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "too deep: …"`，native 上逐条跑，修复前 `cb308808`。
+
+| 测试 | 修复前 | 修复后，两个目标 |
+|---|---|---|
+| `too deep: what is written…` | red：`create_fact of 257 levels: taken` | green |
+| `too deep: what is decoded…` | red：`a patch of 600 levels: taken` | green |
+| `too deep: the answer of an external process` | red：`answer of 257 levels: taken` | green |
+| `too deep: why a process failed…` | red：`257 != 256` | green |
+| `too deep: what a handler gives` | red：`a result of 257 levels is taken` | green |
+| `too deep: what a task is given…` | red：`arguments of 257 levels: taken` | green |
+| `too deep: JSON in a schema…` | js red：`RangeError`；native 进程退出（SIGSEGV），没有计数 | green |
+
+除最后一条，修复前都停在第一个断言，也就是刚过上限的被收下了；会让进程退出的层数走不到。那些层数由上面的测量给出。
+
+**没有管到的**
+
+- schema 里声明的 JSON（默认值、参数）不在 `Schema::compile` 里核对：它是应用自己的代码，复制与规范写法多深都不退出；写进列时由列拒绝。应用自己拿两个很深的 `Json` 比较或打印，走的是核心库，框架管不到。
+- `BoolExp`、`MatchExp` 这样的条件同样能一层套一层，走它们的代码也逐层调用自己。它们不是外来的文本，没有改。
+
+**开销**（0.65 MB 的 JSON，毫秒）：读，native 发布 2.3 → 3.2，native 调试 9.0 → 10.2，js 2.5 → 3.9，其中一部分是原有的半个代理项的核对；写一个 JSON 列多 0.4 至 1.0。
