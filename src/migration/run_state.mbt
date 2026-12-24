@@ -1045,13 +1045,12 @@ pub async fn discard_unfinished_migration_run(
         message="Cannot discard completed migration run '\{migration_id}'",
       )
     }
-    // What the run has filled is then of the model the database has, and may be
-    // what the application has written since.
-    if !run.is_superseded() {
-      let changed = run.changed()
-      if !changed.changed.is_empty() {
-        raise changed_by_run_error(changed, "Cannot discard")
-      }
+    let changed = run.changed()
+    if !changed.changed.is_empty() {
+      raise changed_by_run_error(changed, "Cannot discard")
+    }
+    // Of a superseded one it may be what the application has written since.
+    if !changed.superseded {
       start_over_in_tx(tx, migration_id, run.op_keys, changed=false)
     }
     keep_made_by_discarded_run_in_tx(tx, migration_id)

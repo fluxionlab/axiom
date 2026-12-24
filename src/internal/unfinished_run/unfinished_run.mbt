@@ -35,13 +35,16 @@ pub let attached_op_key : String = "run:the-version-before-has-attached"
 pub let changed_op_prefix : String = "changed:"
 
 ///|
-/// A run that has changed what the version before it reads or writes.
+/// A run because of which a version of the application may not start: it has changed
+/// what the version before it reads or writes, or it is superseded.
 pub(all) struct ChangedByRun {
   migration_id : String
   target_model_hash : String
   phase : String
   status : String
   changed : Array[String]
+  /// `LockedRun::is_superseded`.
+  superseded : Bool
 }
 
 ///|
@@ -85,6 +88,14 @@ pub fn changed_by(
 ///|
 /// `refused` is what cannot be done.
 pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
+  if self.superseded {
+    let whose = "\{refused}: the database has got another manifest since the migration '\{self.migration_id}' to the model '\{self.target_model_hash}' (phase \{self.phase}, status \{self.status}) began, and not from the migration, which has not finished and does not go on"
+    return if self.changed.is_empty() {
+      "\{whose}. What it adds may be empty in some rows. Discard it with `discard_unfinished_migration_run`, which leaves what is there as it is; then compute what is missing by a migration that gives the computations another version."
+    } else {
+      "\{whose}. Some of the values are of its model and some are not, as it was changing \{self.changed.join("; ")}: it cannot be discarded. Restore the backup made before it."
+    }
+  }
   "\{refused}: the unfinished migration '\{self.migration_id}' to the model '\{self.target_model_hash}' (phase \{self.phase}, status \{self.status}) has already changed \{self.changed.join("; ")}. The version before it would read or write wrong values. Finish the migration by running it again with the version of the framework that began it, or restore the backup made before it."
 }
 
@@ -180,8 +191,9 @@ fn has_switched(phase : String) -> Bool {
 ///|
 /// Whether somebody else has given the database a manifest since the run began: it
 /// is the one of the run, which has not switched it yet, or a third one. The run
-/// is over then. What it has filled may be what the application has written since,
-/// and is left alone; whoever starts is of that manifest, not the version before.
+/// is over then: what it has filled may be what the application has written since,
+/// and is left alone. It may not have filled all, so nobody starts before it is
+/// discarded; and if it has changed what was there, it is not.
 pub fn LockedRun::is_superseded(self : LockedRun) -> Bool {
   guard self.model_hash is Some(there) && !has_switched(self.phase) else {
     return false
@@ -200,7 +212,8 @@ pub fn LockedRun::is_attached(self : LockedRun) -> Bool {
 }
 
 ///|
-/// What it has changed of what the version before it reads or writes.
+/// What it has changed of what the version before it reads or writes, and whether it
+/// is superseded.
 pub fn LockedRun::changed(self : LockedRun) -> ChangedByRun {
   let changed = changed_by(
     self.op_keys,
@@ -216,6 +229,7 @@ pub fn LockedRun::changed(self : LockedRun) -> ChangedByRun {
     phase: self.phase,
     status: self.status,
     changed,
+    superseded: self.is_superseded(),
   }
 }
 
@@ -319,12 +333,11 @@ pub async fn attach_version_before(
       guard lock_run(tx) is Some(run) && !has_switched(run.phase) else {
         return None
       }
-      if (accepted is Some(_) && accepted != run.model_hash) ||
-        run.is_superseded() {
+      if accepted is Some(_) && accepted != run.model_hash {
         return None
       }
       let found = run.changed()
-      if !found.changed.is_empty() {
+      if found.superseded || !found.changed.is_empty() {
         return Some(found)
       }
       let d = tx.dialect()

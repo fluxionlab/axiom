@@ -45,6 +45,7 @@ pub(all) struct ChangedByRun {
   phase : String
   status : String
   changed : Array[String]
+  superseded : Bool
 }
 pub fn ChangedByRun::message(Self, String) -> String
 

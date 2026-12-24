@@ -2,9 +2,12 @@
 // PostgreSQL.
 
 ///|
-/// `roc_controller` with everything the migration `half` has made in the database
-/// and one row of two filled.
-async fn mbr_half(driver : &@driver.DatabaseDriver) -> Unit raise Error {
+/// The database of the model `before`, with a migration to `half` that has stopped
+/// when one row of two was done.
+async fn mbr_half(
+  driver : &@driver.DatabaseDriver,
+  half : String,
+) -> Unit raise Error {
   if driver.dialect() is Postgres {
     rrk_empty(driver)
   } else {
@@ -12,7 +15,7 @@ async fn mbr_half(driver : &@driver.DatabaseDriver) -> Unit raise Error {
       let _ = driver.execute("DROP TABLE \"\{table}\"", [])
     }
   }
-  roc_install(driver, Some("adds"))
+  roc_install(driver, Some(half))
 }
 
 ///|
@@ -71,7 +74,7 @@ async test "nobody but the migration writes a manifest while it has not finished
     ]
     for one in ways {
       let (way, f) = one
-      mbr_half(driver)
+      mbr_half(driver, "adds")
       let there = roc_all(driver)
       let outcome = mbr_outcome(f)
       assert_true(
@@ -107,18 +110,24 @@ async test "nobody but the migration writes a manifest while it has not finished
 ///|
 /// An earlier version of the framework took a baseline all the same, and there is
 /// SQL. What the application of that manifest has written is not the migration's to
-/// clear.
+/// clear; and what the migration has not come to is not there, so that nobody may
+/// be told that all is well before the run is discarded. That is refused as ever
+/// when it has changed values that were there.
 async test "a run whose manifest somebody else has written is over, and clears nothing" {
   iskm_on_both("mbr_over", async fn(driver) {
-    for model in ["adds", "other"] {
-      for from_before in [true, false] {
-        if model == "other" && !from_before {
-          // Such a run does not say which model it began from.
-          continue
-        }
-        for last in ["migrate", "discard"] {
-          let here = "\{model}, \{last}, it says from where: \{from_before}"
-          mbr_half(driver)
+    for half in ["adds", "changes"] {
+      for model in [half, "other"] {
+        for from_before in [true, false] {
+          if model == "other" && !from_before {
+            // Such a run does not say which model it began from.
+            continue
+          }
+          let here = "\{half}, then \{model}, it says from where: \{from_before}"
+          mbr_half(driver, half)
+          let has_changed = roc_all(driver)
+            .iter()
+            .any(row => row.contains("\"changed:"))
+          assert_eq((here, has_changed), (here, half == "changes"))
           if !from_before {
             let _ = driver.execute(
               "DELETE FROM \"_MigrationOpLog_\" WHERE \"op_key\" LIKE 'run:from-the-model:%'",
@@ -137,25 +146,34 @@ async test "a run whose manifest somebody else has written is over, and clears n
           let there = roc_all(driver)
           let old = btv_attach(roc_controller(driver, "before"))
           assert_eq((here, old), (here, "another model"))
-          assert_eq((here, btv_attach(ctrl)), (here, "Some(Exact)"))
-          assert_eq((here, roc_all(driver)), (here, there))
-          if last == "migrate" {
-            let again = btv_migrate(
-              MigrationEngine::new(),
-              roc_controller(driver, "adds"),
-              batch_size=1,
-            )
-            assert_true(again != "ok", msg=here)
-            if model == "adds" {
-              assert_true(
-                again.has_prefix("MigrationRunConflict") &&
-                again.contains("discard_unfinished_migration_run"),
-                msg="\{here}: \{again}",
-              )
-            }
-            assert_eq((here, roc_all(driver)), (here, there))
+          for way in btv_ways {
+            let new = btv_attach_by(way, roc_controller(driver, model))
+            assert_true(new.contains("another manifest"), msg="\{here}: \{new}")
           }
-          assert_eq((here, btv_discard(driver)), (here, "true"))
+          let again = btv_migrate(
+            MigrationEngine::new(),
+            roc_controller(driver, half),
+            batch_size=1,
+          )
+          assert_true(again != "ok", msg=here)
+          if model == half {
+            assert_true(
+              again.has_prefix("MigrationRunConflict"),
+              msg="\{here}: \{again}",
+            )
+          }
+          assert_eq((here, roc_all(driver)), (here, there))
+          let discarded = btv_discard(driver)
+          if has_changed {
+            assert_true(
+              discarded.has_prefix("UnfinishedMigration") &&
+              discarded.contains("another manifest"),
+              msg="\{here}: \{discarded}",
+            )
+            assert_eq((here, roc_all(driver)), (here, there))
+            continue
+          }
+          assert_eq((here, discarded), (here, "true"))
           let rows = (all : Array[String]) => {
             all.filter(row => {
               row.has_prefix("Aa:") || row.has_prefix("_MigrationManifest_")
@@ -164,6 +182,14 @@ async test "a run whose manifest somebody else has written is over, and clears n
           assert_eq((here, rows(roc_all(driver))), (here, rows(there)))
           assert_true(load_unfinished_migration_run(driver) is None, msg=here)
           assert_eq((here, btv_attach(ctrl)), (here, "Some(Exact)"))
+          if model == half {
+            // What it had made is the model's by now, and in the way of nothing.
+            let next = btv_migrate(
+              MigrationEngine::new(),
+              roc_controller(driver, "other"),
+            )
+            assert_eq((here, next), (here, "ok"))
+          }
         }
       }
     }

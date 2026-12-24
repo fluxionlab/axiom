@@ -4465,10 +4465,14 @@ async fn refuse_manifest_beside_unfinished_run_in_tx(
 fn unfinished_before_manifest(
   run : @unfinished_run.LockedRun,
 ) -> MigrationError {
-  let changed = run.changed().changed
-  let what_then = if run.is_superseded() {
-    "The database has got another manifest since it began, so it cannot go on: discard it with `discard_unfinished_migration_run`, which leaves what is there as it is"
-  } else if changed.is_empty() {
+  let found = run.changed()
+  if found.superseded {
+    return changed_by_run_error(
+      found, "Cannot write down which model the database has",
+    )
+  }
+  let changed = found.changed
+  let what_then = if changed.is_empty() {
     "Run it again to finish it, or discard it with `discard_unfinished_migration_run`, first"
   } else {
     "It has already changed \{changed.join("; ")}, so it cannot be discarded: run it again to finish it first"

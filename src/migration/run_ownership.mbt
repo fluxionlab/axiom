@@ -161,12 +161,10 @@ async fn claim_unfinished_run(
   let own : RunOwnership = { driver, lock, run, model_hash, }
   with_migration_tx(driver, ReadCommitted, "pre-run", async fn(tx) -> Unit {
     let found = own.lock_in_tx(tx)
-    if found.is_superseded() {
-      raise own.conflict(
-        "The database has got another manifest since the migration '\{run.id}' began, and not from the migration, which has not finished: it does not go on. Discard it with `discard_unfinished_migration_run`, which leaves what is there as it is",
-      )
-    }
     let changed = found.changed()
+    if changed.superseded {
+      raise own.conflict(changed.message("Cannot go on"))
+    }
     if found.phase != ManifestWritten.as_str() &&
       found.has_begun_without_saying() {
       raise changed_by_run_error(changed, "Cannot go on")
