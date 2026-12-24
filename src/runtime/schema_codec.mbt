@@ -32,8 +32,8 @@ pub fn decode_interaction_payload_json(
   ) catch {
     err =>
       raise RuntimeError::InvalidPayload(
-        interaction=interaction_name,
-        detail=storage_codec_error_detail(err),
+        interaction=@text.without_half_pairs(interaction_name),
+        detail=@text.without_half_pairs(storage_codec_error_detail(err)),
       )
   }
 }
@@ -51,8 +51,8 @@ pub fn decode_entity_patch_json(
   @storage.decode_entity_fields_json(schema, entity_name, raw, options~) catch {
     err =>
       raise RuntimeError::InvalidPayload(
-        interaction=entity_name,
-        detail=storage_codec_error_detail(err),
+        interaction=@text.without_half_pairs(entity_name),
+        detail=@text.without_half_pairs(storage_codec_error_detail(err)),
       )
   }
 }

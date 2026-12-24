@@ -1,6 +1,7 @@
-// The numbers of JSON the framework writes. A number of JSON is held as a `Double` and, where it was
-// kept, its text; what the `Double` does not hold is only in the text. So every number made of a
-// value of a row is made here, and `canonical_json_stringify` writes what the text says.
+// The numbers of JSON the framework reads and writes. A number of JSON is held as a `Double` and,
+// where it was kept, its text; what the `Double` does not hold is only in the text. `parse_json`
+// keeps the text, `json_text` and `canonical_json_stringify` write it, and an `Int64` becomes a
+// number of JSON by `json_of_int` alone.
 
 ///|
 /// The largest integer below which no two integers are the same `Double`.
@@ -142,53 +143,75 @@ fn whole_double_text(value : Double) -> String? {
 }
 
 ///|
-/// The JSON number `value` is, with its text where the shortest one is that of another integer.
-pub fn json_of_float(value : Double) -> Json {
+/// The text of `value`, where `Json::stringify` would write that of another integer.
+fn text_not_the_shortest(value : Double) -> String? {
   match whole_double_text(value) {
-    Some(whole) if whole != value.to_string() => Json::number(value, repr=whole)
-    _ => Json::number(value)
+    Some(whole) if whole != value.to_string() => Some(whole)
+    _ => None
   }
 }
 
 ///|
-/// Parses JSON so that every number keeps its value: one that is not the `Double` it is read as,
-/// or that is beyond 2^53, has its text with it, written in the one way
-/// `canonical_json_stringify` writes it. So `stringify` writes `1`, `1.0` and `1e0` alike, as it
-/// does after `@json.parse`. Whatever the framework stored is read here, where a number may be
-/// given to a column or stored again.
-pub fn parse_json(text : String) -> Json raise @json.ParseError {
-  with_canonical_numbers(@json.parse(text, preserve_number_repr=true))
+/// Gives every number of `value`, which was parsed with the texts of its numbers, the one text
+/// `number_text` has for it, and none to a number that is the `Double` it was read as, up to
+/// 2^53. `value` is changed in place. What is left to look into is kept in an array, not on the
+/// stack: JSON may be nested deeper than that is.
+fn with_one_text_each(value : Json) -> Json {
+  let rest : Array[Json] = []
+  let whole = number_or_left(value, rest)
+  while rest.pop() is Some(next) {
+    match next {
+      Array(items) =>
+        for i, item in items {
+          if item is (Number(_) | Array(_) | Object(_)) {
+            items[i] = number_or_left(item, rest)
+          }
+        }
+      Object(map) => {
+        let numbers : Array[(String, Json)] = []
+        for key, item in map {
+          match item {
+            Number(_) => numbers.push((key, number_or_left(item, rest)))
+            Array(_) | Object(_) => rest.push(item)
+            _ => ()
+          }
+        }
+        for number in numbers {
+          map[number.0] = number.1
+        }
+      }
+      _ => ()
+    }
+  }
+  whole
 }
 
 ///|
-fn with_canonical_numbers(value : Json) -> Json {
+fn number_or_left(value : Json, rest : Array[Json]) -> Json {
   match value {
     Number(n, repr=Some(text)) => {
       // An exponent no one can compute with: the text is all there is.
       guard split_written_number(text) is Some(_) else { return value }
-      let canonical = canonical_number_text(n, Some(text))
-      if n.abs() <= max_safe_integer.to_double() &&
-        canonical == canonical_double_text(n) {
+      let one = number_text(n, Some(text))
+      if n.abs() <= max_safe_integer.to_double() && one == double_text(n) {
         Json::number(n)
       } else {
-        Json::number(n, repr=canonical)
+        Json::number(n, repr=one)
       }
     }
-    Array(items) => Json::array(items.map(with_canonical_numbers))
-    Object(map) => {
-      let out : Map[String, Json] = Map([])
-      map.each((k, v) => out.set(k, with_canonical_numbers(v)))
-      Json::object(out)
+    Array(_) | Object(_) => {
+      rest.push(value)
+      value
     }
     _ => value
   }
 }
 
 ///|
-/// The canonical text of a JSON number. It is that of the `Double`, except for a number that has
+/// The text of a JSON number in canonical JSON. It is that of the `Double`, except for a number that has
 /// its text with it and is another one: then the text says which, in one way for one number.
-fn canonical_number_text(value : Double, repr : String?) -> String {
-  let of_double = canonical_double_text(value)
+pub fn number_text(value : Double, repr : String?) -> String {
+  let of_double = double_text(value)
   guard repr is Some(text) &&
     number_of_text(text.trim().to_owned()) is Some(written) &&
     number_of_text(of_double) != Some(written) else {
@@ -198,7 +221,7 @@ fn canonical_number_text(value : Double, repr : String?) -> String {
 }
 
 ///|
-fn canonical_double_text(n : Double) -> String {
+fn double_text(n : Double) -> String {
   if n.is_nan() {
     "\"[NaN]\""
   } else if n.is_inf() {

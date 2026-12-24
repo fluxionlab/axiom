@@ -41,6 +41,8 @@ fn detached_json(json : Json) -> Json {
 ///|
 /// What the outcome is when it is handed over to be settled. The application
 /// can keep the fields it gave; from here on it cannot change what is settled.
+/// Why a process failed is told with U+FFFD for half a surrogate pair, as any
+/// error is: refused, the failure would never be settled.
 fn ExternalProcessOutcome::handed_over(
   self : ExternalProcessOutcome,
 ) -> ExternalProcessOutcome {
@@ -51,7 +53,7 @@ fn ExternalProcessOutcome::handed_over(
   }
   match self {
     Completed(fields) => Completed(own(fields))
-    Failed(fields) => Failed(own(fields))
+    Failed(fields) => Failed(@text.fields_without_half_pairs(own(fields)))
     Started | Cancelled | Expired => self
   }
 }
@@ -153,7 +155,7 @@ fn parse_json_int64_field(
             "ExternalProcessCommand field '" +
             field_name +
             "' is not a valid Int64 string: '" +
-            s +
+            @text.without_half_pairs(s) +
             "'",
           )
       }
@@ -216,7 +218,7 @@ pub fn ExternalProcessCommand::to_json(
     obj.set("attempt_fence", Json::string(fence_str))
     obj.set("attempt_fence_str", Json::string(fence_str))
   } else {
-    obj.set("attempt_fence", @core.json_of_int(self.attempt_fence))
+    obj.set("attempt_fence", @text.json_of_int(self.attempt_fence))
   }
   obj.set("input", self.input)
   Json::object(obj)
@@ -264,7 +266,7 @@ pub fn ExternalProcessCommand::from_json(
         None =>
           raise AsyncError::InvalidConfiguration(
             "ExternalProcessCommand field 'attempt_fence_str' is not a valid Int64 string: '" +
-            s +
+            @text.without_half_pairs(s) +
             "'",
           )
       }
@@ -278,7 +280,7 @@ pub fn ExternalProcessCommand::from_json(
             None =>
               raise AsyncError::InvalidConfiguration(
                 "ExternalProcessCommand field 'attempt_fence' is not a valid Int64 string: '" +
-                raw_s +
+                @text.without_half_pairs(raw_s) +
                 "'",
               )
             _ => ()
@@ -991,15 +993,15 @@ fn build_external_process_command_payload_json(
     proc.input_projection,
     [],
   )
-  ExternalProcessCommand::new(
-    process_name=proc.name,
-    host_entity=proc.host_entity,
-    record_id~,
-    attempt_fence~,
-    input=input_json,
+  @text.json_text(
+    ExternalProcessCommand::new(
+      process_name=proc.name,
+      host_entity=proc.host_entity,
+      record_id~,
+      attempt_fence~,
+      input=input_json,
+    ).to_json(),
   )
-  .to_json()
-  .stringify()
 }
 
 ///|
@@ -1014,10 +1016,10 @@ fn build_external_process_timeout_payload_json(
     ("process_name", Json::string(proc.name)),
     ("host_entity", Json::string(proc.host_entity)),
     ("record_id", Json::string(record_id)),
-    ("attempt_fence", @core.json_of_int(attempt_fence)),
-    ("timeout_ms", @core.json_of_int(timeout_ms)),
+    ("attempt_fence", @text.json_of_int(attempt_fence)),
+    ("timeout_ms", @text.json_of_int(timeout_ms)),
   ])
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
@@ -1597,8 +1599,22 @@ async fn settle_external_process_impl(
     Some(p) => p
     None =>
       raise AsyncError::InvalidConfiguration(
-        "unknown ExternalProcessSpec '" + process_name + "'",
+        "unknown ExternalProcessSpec '" +
+        @text.without_half_pairs(process_name) +
+        "'",
       )
+  }
+  // Refused as a whole, also where no declared patch reads it.
+  if outcome is Completed(fields) &&
+    @text.json_has_half_pair(Json::object(fields)) {
+    raise AsyncError::Driver(
+      @driver.DriverError::QueryFailed(
+        sqlstate=Some("22021"),
+        message="the answer of ExternalProcess '" +
+          proc.name +
+          "' has half a surrogate pair, which the database cannot hold",
+      ),
+    )
   }
   let effective_now = match now_ms {
     Some(t) => t
@@ -1778,7 +1794,7 @@ async fn settle_external_process_impl(
         ("process_name", Json::string(proc.name)),
         ("host_entity", Json::string(proc.host_entity)),
         ("record_id", Json::string(record_id)),
-        ("attempt_fence", @core.json_of_int(attempt_fence)),
+        ("attempt_fence", @text.json_of_int(attempt_fence)),
         ("outcome", Json::string(outcome_kind)),
       ])
       let event_json = Json::object(event_obj)

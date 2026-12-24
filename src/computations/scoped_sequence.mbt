@@ -331,7 +331,7 @@ fn extract_ref_id_checked(
     Some(@driver.SqlValue::Text(s)) => {
       let trimmed = s.trim().to_owned()
       if trimmed.has_prefix("{") {
-        let parsed = @json.parse(trimmed) catch {
+        let parsed = @text.parse_json(trimmed) catch {
           _ =>
             if s.length() > 0 {
               return s
@@ -423,7 +423,7 @@ fn seq_parse_finite_double_strict(raw : String) -> Double? {
   } else {
     trimmed
   }
-  let parsed = @json.parse(normalized) catch { _ => return None }
+  let parsed = @text.parse_json(normalized) catch { _ => return None }
   match parsed {
     Number(n, ..) =>
       if n.is_nan() || n.is_inf() {
@@ -634,7 +634,7 @@ fn encode_scope_item_value_json(
             @core.ScalarType::Json =>
               match v {
                 @driver.SqlValue::Text(raw_json) => {
-                  let parsed = @json.parse(raw_json) catch {
+                  let parsed = @text.parse_json(raw_json) catch {
                     _ =>
                       raise @runtime.RuntimeError::ComputationFailed(
                         computation=handle_id,
@@ -748,7 +748,7 @@ fn resolve_canonical_scope_json(
     let ov = lookup_scope_override_path(scope_paths_override, item_name)
     encoded.push(encode_scope_item_json(handle_id, item, rec, ov))
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|
@@ -763,7 +763,7 @@ fn encode_scoped_sequence_key_with_id(
     let raw = scope_values.get(item_name)
     encoded.push(encode_scope_item_value_json(handle_id, item, raw))
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|
@@ -1118,7 +1118,7 @@ fn try_validate_canonical_scope_array(
         )
     }
   }
-  Ok(Json::array(canonical_items).stringify())
+  Ok(@text.json_text(Json::array(canonical_items)))
 }
 
 ///|
@@ -1378,7 +1378,7 @@ fn encode_scope_item_from_json_value(
           extract_ref_id_checked(
             handle_id,
             name,
-            Some(@driver.SqlValue::Text(val.stringify())),
+            Some(@driver.SqlValue::Text(@text.json_text(val))),
           )
         Null =>
           raise @runtime.RuntimeError::ComputationFailed(
@@ -1502,7 +1502,7 @@ fn encode_scope_item_from_raw_text(
           ])
         }
         @core.ScalarType::Json => {
-          let parsed = @json.parse(raw_text) catch {
+          let parsed = @text.parse_json(raw_text) catch {
             _ =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=handle_id,
@@ -1602,7 +1602,7 @@ fn normalize_scope_key_for_spec(
   // Case 1: canonical JSON array
   if trimmed.has_prefix("[") {
     let parsed_arr : Array[Json]? = match
-      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      (@text.parse_json(trimmed) catch { _ => Json::null() }) {
       Array(arr) => Some(arr)
       _ => None
     }
@@ -1666,7 +1666,7 @@ fn normalize_scope_key_for_spec(
   // Case 4: JSON object `{"scope_name": value, ...}`
   if trimmed.has_prefix("{") {
     let parsed_obj : Map[String, Json]? = match
-      (@json.parse(trimmed) catch { _ => Json::null() }) {
+      (@text.parse_json(trimmed) catch { _ => Json::null() }) {
       Object(obj) => Some(obj)
       _ => None
     }
@@ -1677,19 +1677,23 @@ fn normalize_scope_key_for_spec(
           if obj.length() == 1 && obj.contains(single_name) {
             match obj.get(single_name) {
               Some(v) =>
-                return Json::array([
-                  encode_scope_item_from_json_value(handle_id, scope[0], v),
-                ]).stringify()
+                return @text.json_text(
+                  Json::array([
+                    encode_scope_item_from_json_value(handle_id, scope[0], v),
+                  ]),
+                )
               None => ()
             }
           } else {
-            return Json::array([
+            return @text.json_text(
               Json::array([
-                Json::string(single_name),
-                Json::string("json"),
-                canonicalize_json_for_scope(Json::object(obj)),
+                Json::array([
+                  Json::string(single_name),
+                  Json::string("json"),
+                  canonicalize_json_for_scope(Json::object(obj)),
+                ]),
               ]),
-            ]).stringify()
+            )
           }
         }
         // Reject unknown keys to fail fast on typos or mismatched scope definitions.
@@ -1730,7 +1734,7 @@ fn normalize_scope_key_for_spec(
               )
           }
         }
-        return Json::array(encoded).stringify()
+        return @text.json_text(Json::array(encoded))
       }
       None =>
         if scope.length() > 1 {
@@ -1745,9 +1749,11 @@ fn normalize_scope_key_for_spec(
 
   // Case 3: single-dimension raw scalar/ID text
   if scope.length() == 1 {
-    return Json::array([
-      encode_scope_item_from_raw_text(handle_id, scope[0], scope_key),
-    ]).stringify()
+    return @text.json_text(
+      Json::array([
+        encode_scope_item_from_raw_text(handle_id, scope[0], scope_key),
+      ]),
+    )
   }
 
   raise @runtime.RuntimeError::ComputationFailed(

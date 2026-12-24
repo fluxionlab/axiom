@@ -64,7 +64,7 @@ fn json_to_sql_value(val : Json) -> @driver.SqlValue {
         @driver.SqlValue::Float(n)
       }
     }
-    _ => @driver.SqlValue::Text(val.stringify())
+    _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
 
@@ -89,23 +89,12 @@ fn lookup_json_path(
 }
 
 ///|
-/// `keep_digits`: every number has its text, which the parser otherwise drops for one with a
-/// point or an exponent.
 fn extract_json_path_from_text(
   raw_json : String,
   segments : Array[String],
   start : Int32,
-  keep_digits~ : Bool = false,
 ) -> Json? {
-  let parsed = try {
-    if keep_digits {
-      @core.parse_json(raw_json)
-    } else {
-      @json.parse(raw_json)
-    }
-  } catch {
-    _ => return None
-  }
+  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   lookup_json_path(parsed, segments, start)
 }
 

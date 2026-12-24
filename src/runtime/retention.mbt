@@ -447,8 +447,9 @@ pub async fn Controller::maintain_entity_retention(
             self.schema.find_entity(name) is None &&
             name != @core.interaction_event_entity_name
           ) {
-          raise RuntimeError::Storage(
-            @storage.StorageError::UnknownEntity(name),
+          raise sanitize_runtime_error(
+            Storage(@storage.StorageError::UnknownEntity(name)),
+            [],
           )
         }
         set.set(name, true)

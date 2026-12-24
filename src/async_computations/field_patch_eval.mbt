@@ -88,7 +88,7 @@ fn parse_int64_str_checked(raw : String) -> Int64 raise AsyncError {
 
 ///|
 fn parse_double_str_checked(raw : String) -> Double raise AsyncError {
-  let parsed = @json.parse(raw.trim().to_owned()) catch {
+  let parsed = @text.parse_json(raw.trim().to_owned()) catch {
     _ =>
       raise AsyncError::InvalidConfiguration(
         "cannot parse '" + raw + "' as Float",
@@ -518,7 +518,7 @@ fn lookup_dotted_in_fields_or_json(
   if segs.length() > 1 {
     match fields.get(segs[0]) {
       Some(@driver.SqlValue::Text(raw)) => {
-        let parsed = @core.parse_json(raw) catch { _ => Json::null() }
+        let parsed = @text.parse_json(raw) catch { _ => Json::null() }
         match lookup_json_dotted_path(parsed, segs, 1) {
           Some(found) =>
             return json_value_to_sql_value(found, target_col, reading~)
@@ -1065,7 +1065,7 @@ fn coerce_sql_value_for_column(
           match val {
             @driver.SqlValue::Text(s) => {
               let valid = try {
-                let _ = @json.parse(s)
+                let _ = @text.parse_json(s)
                 true
               } catch {
                 _ => false

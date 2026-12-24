@@ -69,4 +69,4 @@ fix-commit: 6c7b327e37f86c98092d6ec23308e459e624876f
 
 其它驱动（实测，native 与 js）：SQLite 的文本参数原样存下 NUL。SQLite 的语句在 NUL 处结束，这是 SQLite 自己的规则；框架拼的 SQL 里外来文本都在引号之内，结果是语法错误。
 
-不成对的代理项作为普通的值，另有问题，见 `2026-12-24-half-a-surrogate-pair-ends-a-native-process.md`。
+不成对的代理项作为普通的值，另有问题，见（`refuse_nul` 在那里改名为 `refuse_unheld_text`）`2026-12-24-half-a-surrogate-pair-ends-a-native-process.md`。

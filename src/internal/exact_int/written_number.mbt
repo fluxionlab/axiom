@@ -78,7 +78,7 @@ fn whole_from_digits(
 /// The integer a number of JSON writes, whatever way it is written: `1`, `1.0`, `10e-1`. `None`
 /// for one that is no integer, however close it comes to one.
 fn whole_from_written(text : String) -> @bigint.BigInt? {
-  guard @core.split_written_number(text) is Some((negative, digits, shift)) else {
+  guard @text.split_written_number(text) is Some((negative, digits, shift)) else {
     return None
   }
   whole_from_digits(negative, digits, shift)
@@ -89,7 +89,7 @@ fn whole_from_written(text : String) -> @bigint.BigInt? {
 /// 1000 places.
 pub fn decimal_from_written(text : String) -> @core.DecimalValue? {
   let fixed = if text.contains("e") || text.contains("E") {
-    guard @core.split_written_number(text) is Some((negative, digits, shift)) &&
+    guard @text.split_written_number(text) is Some((negative, digits, shift)) &&
       shift >= -1000L &&
       shift <= 1000L else {
       return None
@@ -184,10 +184,10 @@ pub fn text_from_json_number(number : Double, repr : String?) -> String {
     (_, Some(text)) => {
       let text = text.trim().to_owned()
       // An exponent no one can compute with: the text is all there is.
-      if @core.split_written_number(text) is None {
+      if @text.split_written_number(text) is None {
         text
       } else {
-        @core.canonical_json_stringify(Json::number(number, repr=text))
+        @text.number_text(number, Some(text))
       }
     }
     _ => number.to_string()

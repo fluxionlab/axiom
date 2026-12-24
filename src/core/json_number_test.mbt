@@ -93,7 +93,7 @@ test "one number has one text, however it is written, and another number another
     let number = "\{negative} \{digits} \{exponent}"
     let mut text : String? = None
     for spelling in spellings(negative, digits, exponent) {
-      let written = @core.canonical_json_stringify(@core.parse_json(spelling))
+      let written = @core.canonical_json_stringify(@text.parse_json(spelling))
       if text is Some(text) {
         assert_eq(written, text)
       }
@@ -101,10 +101,10 @@ test "one number has one text, however it is written, and another number another
       let raw = @json.parse(spelling, preserve_number_repr=true)
       assert_eq(@core.canonical_json_stringify(raw), written)
       // What is stored is read back as the same number.
-      let again = @core.parse_json(written)
+      let again = @text.parse_json(written)
       assert_eq(@core.canonical_json_stringify(again), written)
       assert_eq(
-        @core.canonical_json_stringify(@core.parse_json(again.stringify())),
+        @core.canonical_json_stringify(@text.parse_json(@text.json_text(again))),
         written,
       )
     }
@@ -131,7 +131,6 @@ test "the bytes differ from before only where another number was written" {
     let before = canonical_before(n)
     // Made of a `Double`.
     let now = @core.canonical_json_stringify(Json::number(n))
-    assert_eq(@core.canonical_json_stringify(@core.json_of_float(n)), now)
     if now != before {
       changed += 1
       // An integer beyond 2^53, which `before` is not.
@@ -148,7 +147,7 @@ test "the bytes differ from before only where another number was written" {
     let text = n.to_string()
     guard @json.parse(text) is Number(parsed, ..) else { fail(text) }
     assert_eq(parsed, n)
-    let kept = @core.canonical_json_stringify(@core.parse_json(text))
+    let kept = @core.canonical_json_stringify(@text.parse_json(text))
     if n.abs() <= 9007199254740991.0 || n.abs() >= 36893488147419103232.0 {
       assert_eq(kept, before)
     } else {
@@ -176,7 +175,7 @@ test "a number is stored again in the way @json.parse and stringify store it" {
   for text in texts {
     let object = "{\"a\":[\{text},{\"b\":\{text}}],\"c\":\"\{text}\"}"
     assert_eq(
-      @core.parse_json(object).stringify(),
+      @text.parse_json(object).stringify(),
       @json.parse(object).stringify(),
     )
   }
@@ -193,11 +192,11 @@ test "every integer of a row keeps its digits" {
     integers.push(next_random(state).reinterpret_as_int64() >> (i % 64))
   }
   for n in integers {
-    let json = @core.json_of_int(n)
-    assert_eq(json.stringify(), n.to_string())
+    let json = @text.json_of_int(n)
+    assert_eq(@text.json_text(json), n.to_string())
     assert_eq(@core.canonical_json_stringify(json), n.to_string())
     assert_eq(
-      @core.canonical_json_stringify(@core.parse_json(json.stringify())),
+      @core.canonical_json_stringify(@text.parse_json(@text.json_text(json))),
       n.to_string(),
     )
   }
@@ -205,7 +204,7 @@ test "every integer of a row keeps its digits" {
 
 ///|
 test "numbers no Double holds, and those that are none" {
-  let written = text => @core.canonical_json_stringify(@core.parse_json(text))
+  let written = text => @core.canonical_json_stringify(@text.parse_json(text))
   debug_inspect(
     [
       "9007199254740992.5", "12345678901234567890123", "1e400", "-1E+400", "1e-400",
@@ -227,8 +226,30 @@ test "numbers no Double holds, and those that are none" {
   )
   for n in [0.0 / 0.0, 1.0 / 0.0, -1.0 / 0.0] {
     assert_eq(
-      @core.canonical_json_stringify(@core.json_of_float(n)),
+      @core.canonical_json_stringify(Json::number(n)),
       canonical_before(n),
+    )
+  }
+}
+
+///|
+test "a number keeps its value however deep it is nested, and next to half a surrogate pair" {
+  let half = (0xDC00).unsafe_to_char().to_string()
+  let depth = 200000
+  let inner = "{\"n\":1152921504606846976,\"m\":9007199254740992.50}"
+  let deep = "[".repeat(depth) + inner + "]".repeat(depth)
+  assert_true(
+    @text.json_text(@text.parse_json(deep)) == deep.replace(old=".50", new=".5"),
+  )
+  // A number made of a `Double` has no text with it.
+  let made = Json::number(1152921504606846976.0)
+  for text in ["", half] {
+    let value = Json::object(
+      Map([("a", Json::array([made, Json::string(text)])), ("b", made)]),
+    )
+    assert_eq(
+      @text.json_text(value).replace(old=half, new=""),
+      "{\"a\":[1152921504606846976,\"\"],\"b\":1152921504606846976}",
     )
   }
 }

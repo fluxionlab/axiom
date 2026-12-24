@@ -73,7 +73,7 @@ fn patch_decimal_from_json(
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
         message="cannot convert JSON value '" +
-          j.stringify() +
+          @text.json_text(@text.json_without_half_pairs(j)) +
           "' to exact Decimal",
       )
   }
@@ -121,7 +121,7 @@ fn patch_decimal_to_float(
   handle_id : String,
   d : @core.DecimalValue,
 ) -> Double raise @runtime.RuntimeError {
-  let parsed = @json.parse(d.to_string()) catch {
+  let parsed = @text.parse_json(d.to_string()) catch {
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
@@ -743,7 +743,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Int column",
           )
       }
@@ -757,7 +757,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Float column",
           )
       }
@@ -769,7 +769,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              j.stringify() +
+              @text.json_text(@text.json_without_half_pairs(j)) +
               "' to Bool column",
           )
       }
@@ -777,7 +777,7 @@ fn patch_json_to_sql_value(
       match j {
         String(s) => @driver.SqlValue::Text(s)
         Number(_) => @driver.SqlValue::Text(@core.canonical_json_stringify(j))
-        _ => @driver.SqlValue::Text(j.stringify())
+        _ => @driver.SqlValue::Text(@text.json_text(j))
       }
     _ =>
       match j {
@@ -817,7 +817,7 @@ fn extract_record_value_for_patch(
     match rec.get("payload_json") {
       Some(@driver.SqlValue::Text(raw_json)) => {
         let segs = split_dotted(rest)
-        match extract_json_path_from_text(raw_json, segs, 0, keep_digits=true) {
+        match extract_json_path_from_text(raw_json, segs, 0) {
           Some(j) =>
             return Some(
               patch_json_to_sql_value(handle_id, j, target_kind, reading~),
@@ -834,8 +834,7 @@ fn extract_record_value_for_patch(
       let prefixed_col = segs[0] + "." + segs[1]
       match rec.get(prefixed_col) {
         Some(@driver.SqlValue::Text(raw_json)) =>
-          match
-            extract_json_path_from_text(raw_json, segs, 2, keep_digits=true) {
+          match extract_json_path_from_text(raw_json, segs, 2) {
             Some(j) =>
               return Some(
                 patch_json_to_sql_value(handle_id, j, target_kind, reading~),
@@ -848,8 +847,7 @@ fn extract_record_value_for_patch(
     if segs.length() >= 2 {
       match rec.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw_json)) =>
-          match
-            extract_json_path_from_text(raw_json, segs, 1, keep_digits=true) {
+          match extract_json_path_from_text(raw_json, segs, 1) {
             Some(j) =>
               return Some(
                 patch_json_to_sql_value(handle_id, j, target_kind, reading~),

@@ -164,8 +164,8 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
     Null => buf.write_string("null")
     True => buf.write_string("true")
     False => buf.write_string("false")
-    Number(n, repr~) => buf.write_string(canonical_number_text(n, repr))
-    String(s) => buf.write_string(Json::string(s).stringify())
+    Number(n, repr~) => buf.write_string(@text.number_text(n, repr))
+    String(s) => buf.write_string(@text.json_text(Json::string(s)))
     Array(items) => {
       buf.write_char('[')
       for i = 0; i < items.length(); i = i + 1 {
@@ -186,7 +186,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
           buf.write_char(',')
         }
         let k = keys[i]
-        buf.write_string(Json::string(k).stringify())
+        buf.write_string(@text.json_text(Json::string(k)))
         buf.write_char(':')
         match map.get(k) {
           Some(v) => write_canonical_json(buf, v)
@@ -201,8 +201,9 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
 ///|
 /// Serializes a `Json` value into canonical compact JSON with lexicographically sorted
 /// object keys and deterministic numeric formatting across `native`, `js`, and `wasm-gc` targets.
-/// A number that has its text with it (`parse_json`) keeps its value, also where no
+/// A number that has its text with it keeps its value, also where no
 /// `Double` holds it, and one value is always written in the same way: `1`, `1.0` and `1e0` are `1`.
+/// Half a surrogate pair is written as it is; a database refuses such text.
 pub fn canonical_json_stringify(value : Json) -> String {
   let buf = StringBuilder()
   write_canonical_json(buf, value)

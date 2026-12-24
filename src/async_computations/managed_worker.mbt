@@ -190,7 +190,7 @@ pub fn ManagedWorker::register_outbox_handler(
   if self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' is already bound to an ExternalProcess handler",
     )
   }
@@ -224,7 +224,9 @@ pub fn ManagedWorker::register_external_process_handler(
     Some(s) => s
     None =>
       raise AsyncError::InvalidConfiguration(
-        "ManagedWorker unknown ExternalProcessSpec '" + process_name + "'",
+        "ManagedWorker unknown ExternalProcessSpec '" +
+        @text.without_half_pairs(process_name) +
+        "'",
       )
   }
   if self.outbox_handlers.contains(spec.outbox_topic) {
@@ -257,7 +259,7 @@ pub fn ManagedWorker::ignore_topic(
   if self.outbox_handlers.contains(topic) || self.ep_topics.contains(topic) {
     raise AsyncError::InvalidConfiguration(
       "ManagedWorker cannot ignore topic '" +
-      topic +
+      @text.without_half_pairs(topic) +
       "' because a handler is already registered for it",
     )
   }
@@ -447,7 +449,14 @@ pub async fn ManagedWorker::poll_outbox_once(
         }
       } catch {
         err => {
-          let msg = err.to_string()
+          // `to_string` tells only the name of an error of the framework, as its
+          // text may repeat a value. Of a refused text (22021) it is told that it
+          // was; not in the words of the error, which a handler may have raised.
+          let msg = match err {
+            AsyncError::Driver(QueryFailed(sqlstate=Some("22021"), ..)) =>
+              "a text has half a surrogate pair or a NUL, which the database cannot hold (22021)"
+            _ => @text.without_half_pairs(err.to_string())
+          }
           outbox_errors.push(msg)
           let _ = outbox_eng.fail_outbox(
             driver,
@@ -483,7 +492,7 @@ pub async fn ManagedWorker::poll_outbox_once(
             }
           } catch {
             err => {
-              let msg = err.to_string()
+              let msg = @text.without_half_pairs(err.to_string())
               outbox_errors.push(msg)
               let _ = outbox_eng.fail_outbox(
                 driver,

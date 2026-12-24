@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/bigint",
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/text",
 }
 
 import {

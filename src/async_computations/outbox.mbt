@@ -179,8 +179,8 @@ fn outbox_spec_matches_mutation(
 fn outbox_sql_value_to_json(val : @driver.SqlValue) -> Json {
   match val {
     @driver.SqlValue::Null => Json::null()
-    @driver.SqlValue::Int(i) => @core.json_of_int(i)
-    @driver.SqlValue::Float(f) => @core.json_of_float(f)
+    @driver.SqlValue::Int(i) => @text.json_of_int(i)
+    @driver.SqlValue::Float(f) => Json::number(f)
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)
@@ -251,7 +251,7 @@ fn lookup_field_as_json(
       }
       match fields.get(segs[0]) {
         Some(@driver.SqlValue::Text(raw)) => {
-          let parsed = @core.parse_json(raw) catch { _ => return (None, None) }
+          let parsed = @text.parse_json(raw) catch { _ => return (None, None) }
           (lookup_json_dotted_path(parsed, segs, 1), None)
         }
         _ => (None, None)
@@ -790,7 +790,7 @@ fn serialize_redacted_field_value(
   match sv {
     @driver.SqlValue::Text(raw) =>
       if is_json_column_for_record(table_map, record_name, field_name) {
-        let parsed = @core.parse_json(raw) catch {
+        let parsed = @text.parse_json(raw) catch {
           _ =>
             return Json::string(
               if secret_values.length() > 0 {
@@ -890,7 +890,7 @@ fn build_redacted_record_json(
         }
         match fields.get(segs[0]) {
           Some(@driver.SqlValue::Text(raw)) => {
-            let parsed = @core.parse_json(raw) catch { _ => continue }
+            let parsed = @text.parse_json(raw) catch { _ => continue }
             match lookup_json_dotted_path(parsed, segs, 1) {
               Some(v) =>
                 obj.set(
@@ -1005,7 +1005,7 @@ fn encode_subject_refs_json(refs : Array[OutboxSubjectRef]) -> String {
 
 ///|
 fn decode_subject_refs_json(raw : String) -> Array[OutboxSubjectRef] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   let out : Array[OutboxSubjectRef] = []
   match parsed {
     Array(items) =>
@@ -1565,7 +1565,7 @@ fn pseudonymize_json_tree(
           k == "payload_json" {
           match v {
             String(raw_pj) => {
-              let parsed_pj = @core.parse_json(raw_pj) catch {
+              let parsed_pj = @text.parse_json(raw_pj) catch {
                 _ => {
                   out.set(
                     k,
@@ -1637,7 +1637,7 @@ fn pseudonymize_json_string(
   subject_id : String,
   token : String,
 ) -> String {
-  let parsed = @core.parse_json(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ => return outbox_replace_subject_token(raw, subject_id, token)
   }
   let cleaned = pseudonymize_json_tree(
@@ -1987,7 +1987,7 @@ fn encode_structured_outbox_error(
     Some(code) => obj.set("code", Json::string(code))
     None => ()
   }
-  obj.set("failed_at_ms", @core.json_of_int(failed_at_ms))
+  obj.set("failed_at_ms", @text.json_of_int(failed_at_ms))
   obj.set("lease_owner", Json::string(lease_owner))
   obj.set("message", Json::string(message))
   @core.canonical_json_stringify(Json::object(obj))
@@ -3479,11 +3479,16 @@ pub async fn OutboxEngine::fail_outbox(
         schema, table_map, tx, source_record, target_record_id, interaction_name,
         all_secrets,
       )
-      let sanitized_err_msg = @storage.sanitize_secret_text(
-        error_message, all_secrets,
+      let sanitized_err_msg = @text.without_half_pairs(
+        @storage.sanitize_secret_text(error_message, all_secrets),
       )
       let sanitized_err_code = match error_code {
-        Some(c) => Some(@storage.sanitize_secret_text(c, all_secrets))
+        Some(c) =>
+          Some(
+            @text.without_half_pairs(
+              @storage.sanitize_secret_text(c, all_secrets),
+            ),
+          )
         None => None
       }
       let new_attempts = cur_attempts + 1

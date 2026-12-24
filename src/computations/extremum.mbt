@@ -455,12 +455,14 @@ fn serialize_winner_state_json(state : WinnerState) -> String {
       }
     }
   }
-  Json::object(obj).stringify()
+  @text.json_text(Json::object(obj))
 }
 
 ///|
 fn parse_winner_state_json(raw : String) -> WinnerState {
-  let parsed = @json.parse(raw) catch { _ => return WinnerState::Uninitialized }
+  let parsed = @text.parse_json(raw) catch {
+    _ => return WinnerState::Uninitialized
+  }
   match parsed {
     Object(obj) =>
       match obj.get("s") {
@@ -638,7 +640,7 @@ fn resolve_extremum_target_meta(
                     }
                     (Number(n, ..), _) =>
                       @driver.SqlValue::Float(sanitize_double(n))
-                    _ => @driver.SqlValue::Text(j.stringify())
+                    _ => @driver.SqlValue::Text(@text.json_text(j))
                   }
                 }
                 _ => @driver.SqlValue::Null

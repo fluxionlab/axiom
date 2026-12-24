@@ -4166,6 +4166,12 @@ fn compatibility_from_json(
 pub fn MigrationManifest::from_json(
   j : Json,
 ) -> MigrationManifest raise MigrationError {
+  // Not one the framework wrote: the database would have refused it.
+  if @text.json_has_half_pair(j) {
+    raise MigrationError::ManifestCorrupted(
+      message="MigrationManifest: the JSON has half a surrogate pair",
+    )
+  }
   let m = req_obj(j, "MigrationManifest")
   let gen_ver = req_str(m, "generator_version", "MigrationManifest")
   if gen_ver != migration_manifest_generator_version {
@@ -4281,7 +4287,7 @@ pub fn MigrationManifest::from_json(
 pub fn MigrationManifest::from_json_string(
   raw : String,
 ) -> MigrationManifest raise MigrationError {
-  let parsed : Json = @json.parse(raw) catch {
+  let parsed : Json = @text.parse_json(raw) catch {
     err =>
       raise MigrationError::ManifestCorrupted(
         message="Failed to parse _MigrationManifest_ JSON: " + err.to_string(),

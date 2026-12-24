@@ -26,17 +26,9 @@ pub fn is_valid_identifier(String) -> Bool
 
 pub fn is_valid_namespaced_identifier(String) -> Bool
 
-pub fn json_of_float(Double) -> @json.Json
-
-pub fn json_of_int(Int64) -> @json.Json
-
-pub fn parse_json(String) -> @json.Json raise @json.ParseError
-
 pub fn sha256_canonical_json(@json.Json) -> String
 
 pub fn sha256_hex(String) -> String
-
-pub fn split_written_number(String) -> (Bool, String, Int64)?
 
 // Errors
 #derive(Eq, @debug.Debug)
