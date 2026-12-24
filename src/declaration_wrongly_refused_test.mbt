@@ -183,6 +183,11 @@ async test "wrongly refused: an event entity wants a user, and a dispatch withou
           @axiom.RuntimeError::Storage(
             NonNullConstraintViolation(entity~, property~, ..),
           ) => "\{entity}.\{property} is wanted"
+          // As for any other column that is declared not to be null.
+          @axiom.RuntimeError::Storage(
+            Driver(NotNullViolation(column=Some(column), ..)),
+          ) if !by_constraint && column.has_suffix("user_id") =>
+            "Told.user_id is wanted"
           err => @debug.to_string(err)
         }
         assert_eq(

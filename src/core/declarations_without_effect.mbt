@@ -51,10 +51,10 @@ fn refuse_declarations_without_effect(
   validate_dictionary_defaults(schema)
   for trigger in schema.scheduled_triggers {
     if trigger.fence_property is Some(fence) &&
-      !schema.is_advanced_by_a_declaration(trigger.host_entity, fence) {
+      schema.record_with_a_fact(trigger.host_entity, fence) is Some(record) {
       raise SchemaError::InvalidScheduledTrigger(
         trigger=trigger.name,
-        detail=fence_nobody_advances(trigger.host_entity, fence),
+        detail=fence_nobody_advances(trigger.host_entity, fence, record),
       )
     }
   }
@@ -64,6 +64,9 @@ fn refuse_declarations_without_effect(
       idx,
       interaction.event_entity_name,
       all_columns=true,
+      without_user=schema.scheduled_triggers
+        .iter()
+        .find_first(it => it.target_interaction == Some(interaction.name)),
       detail => {
         SchemaError::InvalidInteraction(interaction=interaction.name, detail~)
       },
@@ -76,6 +79,9 @@ fn refuse_declarations_without_effect(
       source.entity_name,
       // An entity of the application's own gets the columns it has.
       all_columns=source.entity_name == interaction_event_entity_name,
+      without_user=schema.scheduled_triggers
+        .iter()
+        .find_first(it => it.target_event_source == Some(source.name)),
       detail => {
         SchemaError::InvalidEventSource(event_source=source.name, detail~)
       },
@@ -297,25 +303,39 @@ fn validate_state_machine_columns(
     }
   }
   if machine.fence_property is Some(fence) &&
-    !schema.is_advanced_by_a_declaration(record, fence) {
-    raise computation_error(b, fence_nobody_advances(record, fence))
+    schema.record_with_a_fact(record, fence) is Some(where_) {
+    raise computation_error(b, fence_nobody_advances(record, fence, where_))
   }
 }
 
 ///|
-/// Whether a declaration writes the column, and actions cannot.
-fn Schema::is_advanced_by_a_declaration(
+/// Of the records the rows of `record` are of, one whose `column` actions write; `None` when a
+/// declaration writes it on all of them.
+fn Schema::record_with_a_fact(
   self : Schema,
   record : String,
   column : String,
-) -> Bool {
-  self.is_derived_field(record, column) &&
-  !self.accepts_manual_value(record, column)
+) -> String? {
+  concrete_records(self, record)
+  .iter()
+  .find_first(name => {
+    !self.is_derived_field(name, column) ||
+    self.accepts_manual_value(name, column)
+  })
 }
 
 ///|
-fn fence_nobody_advances(record : String, fence : String) -> String {
-  "fence_property '\{fence}' on '\{record}' is a column actions write, and an action that forgets to advance it lets what is out of date through; have a declaration own it, such as the version_property or an 'IncrementInt' patch of a state machine, or the attempt_fence_property of an external process"
+fn fence_nobody_advances(
+  record : String,
+  fence : String,
+  fact_of : String,
+) -> String {
+  let rows = if fact_of == record {
+    ""
+  } else {
+    ", whose rows are also those of '\{fact_of}', where it"
+  }
+  "fence_property '\{fence}' on '\{record}'\{rows} is a column actions write, and an action that forgets to advance it lets what is out of date through; have a declaration own it, such as the version_property or an 'IncrementInt' patch of a state machine, or the attempt_fence_property of an external process"
 }
 
 ///|
@@ -396,11 +416,15 @@ let interaction_event_columns : Array[(String, EventColumn)] = [
 /// columns of an event (`all_columns`) or those it has are of the right type, and nobody else
 /// writes them. Where `all_columns` says that those are all the runtime writes, no other column
 /// needs a value.
+///
+/// `user_id` may have to be there: the constraint then stops a dispatch without a user, as it is
+/// meant to. A trigger that dispatches, `without_user`, never has one.
 fn validate_event_entity(
   schema : Schema,
   idx : SchemaIndex,
   name : String,
   all_columns~ : Bool,
+  without_user~ : ScheduledTriggerSpec?,
   error : (String) -> SchemaError,
 ) -> Unit raise SchemaError {
   // The entity of the framework, unless the application declares it.
@@ -450,9 +474,9 @@ fn validate_event_entity(
           }
           refuse("has a property '\{column}' that is not a single \{wanted}")
         }
-        if column == "user_id" && required(p) {
+        if column == "user_id" && required(p) && without_user is Some(trigger) {
           refuse(
-            "does not let 'user_id' be null; an event without a user has none",
+            "does not let 'user_id' be null, and the scheduled trigger '\{trigger.name}' dispatches without a user; let it be null, or give what the trigger dispatches an event entity of its own",
           )
         }
         if schema.is_derived_field(name, column) {
