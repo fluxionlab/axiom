@@ -1,5 +1,5 @@
 // JSON of more arrays and objects in one another than the framework takes. What
-// goes through it by calling itself ends the process, from 1600 levels on js:
+// goes through it by calling itself ends the process, from 1200 levels on js:
 // nothing told the application before. 256 are taken wherever JSON is handed
 // over, and what was taken can be read back.
 

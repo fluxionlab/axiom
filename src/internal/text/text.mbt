@@ -103,14 +103,14 @@ pub fn without_half_pairs(text : String) -> String {
 /// hands over, `[]` being 1. What goes through a value by calling itself, the
 /// framework in places and the core library to compare or to show one, ends the
 /// process where the stack is used up. The least that was measured to do so is
-/// 1600 levels, on js, with the stack of a main thread to itself (native: 36000
+/// 1200 levels, on js, with the stack of a main thread to itself (native: 36000
 /// of 8 MiB). SQLite's own functions read 1000.
 pub const MAX_JSON_DEPTH : Int32 = 256
 
 ///|
 /// How many `parse_json` reads. More than are taken, since the framework puts
 /// what it is given in objects of its own and has to read that again. With both
-/// the part of the stack that is used at most is a third.
+/// the part of the stack that is used at most is under a half.
 pub const MAX_READ_JSON_DEPTH : Int32 = 512
 
 ///|
