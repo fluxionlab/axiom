@@ -79,9 +79,9 @@ fix-commit: 99ab94f2f448ffe899713a08a9df891326bf3499
   |---|---|
   | 事务体、保存点、派发（`Abort` 抛出，`Continue` 的结果）的错误 | covered |
   | 审计回调、`before_commit`、`after_commit`、`post_commit`、副作用处理器、保留清理的错误 | covered |
-  | `post_commit` 的返回值 | covered |
-  | 派发的 `after_dispatch_context`：返回值、重放、`_DispatchIdempotency_.context_json` | covered |
-  | `_DispatchIdempotency_.result_json` | covered |
+  | `post_commit` 的返回值 | 2026-12-25 起只按键名去，不按值改 |
+  | 派发的 `after_dispatch_context`：返回值、重放、`_DispatchIdempotency_.context_json` | 2026-12-25 起只按键名去，不按值改 |
+  | `_DispatchIdempotency_.result_json` | 2026-12-25 起只去掉机密列（`2026-12-25-a-value-that-is-also-a-secret-is-taken-out-of-what-is-worked-with.md`） |
   | 作用域的读方法报错，事务体当场接住 | 不脱敏：值本来就在事务体手里；离开事务时脱敏 |
 
 - red-first 证明（修复后；命令与结果）：

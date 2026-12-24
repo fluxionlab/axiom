@@ -14,8 +14,8 @@ fix-commit: 15169191
 
 - 症状：机密列叫 `pin`。应用放进 `after_dispatch` 上下文的文本是 `{"pin":"…"}` 时，这段文本原样交回调用方，也原样存进 `_DispatchIdempotency_.context_json`，留到这一行被清理。`result_json` 会清掉，但只看到第 8 层，更深的原样放行。声明为实体或关系的载荷项，连同里面的机密列，原样存进 `_InteractionEvent_.payload_json`，订阅事件行的发件箱条目也带着它。
 - 证据（测试输出，修复之前，SQLite，native）：七种写法（对象、文本、对象里的文本、文本的文本、前面有空白的文本、文本里 12 层数组、十层文本相套）逐一派发，再查每张表的每一列：对象不漏在上下文里，其余六种都漏。载荷项声明为 `EntityRef("Card")`（单个或列表）而 `Card.pin` 是机密列时，`pin` 的值在 `_InteractionEvent_.payload_json` 里；订阅事件行的发件箱条目把它又存一份在 `_Outbox_.payload_json`。
-- 划分（负责裁定的一方定的）：给人看的（上下文、结果、拒绝的参数）按键名去掉；拿去办事的（事件载荷、发件箱、计时器载荷、幂等键）只按声明去掉。按键名会误伤：某个实体有机密列叫 `code`，别的载荷里正常的 `code` 就悄悄没了，由它算出的值也跟着错。
-- 同一条界线的另一面：发件箱、计时器与外部过程的 JSON 列，以前就按键名去，经过这种键的 `payload_fields` 悄悄跳过；处理函数收到的内容少了几项而没有人知道。`89979e99` 撤掉，JSON 照原样存、照原样发；这一行的机密列仍不发，它们的值仍从别的列里抹去。升级说明第 6.4 节写明哪些列会比以前多，与怎样在升级前查。
+- 划分（负责裁定的一方定的）：`after_dispatch` 的上下文与处理函数交回的值按键名去掉，拒绝的参数按键名也按值；拿去办事的（事件载荷、发件箱、计时器载荷、幂等键、`result_json` 与重放）只按声明去掉。第一稿把 `result_json` 算作给人看的，又从办事的内容里按值抹去，都错了：`2026-12-25-a-value-that-is-also-a-secret-is-taken-out-of-what-is-worked-with.md`。按键名会误伤：某个实体有机密列叫 `code`，别的载荷里正常的 `code` 就悄悄没了，由它算出的值也跟着错。
+- 同一条界线的另一面：发件箱、计时器与外部过程的 JSON 列，以前就按键名去，经过这种键的 `payload_fields` 悄悄跳过；处理函数收到的内容少了几项而没有人知道。`89979e99` 撤掉，JSON 照原样存、照原样发；这一行的机密列仍不发。升级说明第 6.4 节写明哪些列会比以前多，与怎样在升级前查。
 - 声明为机密而不存的，计算若从事件行去读，读到的是空，算出错的值而没有人知道。以前机密的载荷项就是这样；现在编译拒绝，发件箱与计时器从事件行取字段的也一样。
 - 层：runtime（派发之后的上下文、事件行的载荷、幂等记录）、core（计算从事件行读什么的编译检查）。
 - 根因（机制，而不是看得见的失败）：同一件事有三份代码：`redact_json_secrets`、`redact_json_recursive` 不看文本里的 JSON，`sanitize_idempotency_text_value` 看，但到第 8 层为止；事件行的载荷只看项自己是不是机密，不看它声明为哪个实体、那个实体有没有机密列。
@@ -28,10 +28,11 @@ fix-commit: 15169191
 
   | 列 | 状态 |
   |---|---|
-  | `_DispatchIdempotency_.result_json`、`context_json` | covered |
-  | `_InteractionEvent_.payload_json`（交互与事件源），以及遥测里的载荷 | covered（遥测与它同一个函数，没有单独的用例）。只按声明去掉，不抹已知的值：事件行是计算的来源，改别的项的值会改变算出的结果 |
+  | `_DispatchIdempotency_.context_json` | covered |
+  | `_DispatchIdempotency_.result_json` | 机密列不存，别的照原样：重放要与第一次相同 |
+  | `_InteractionEvent_.payload_json`（交互与事件源），以及遥测里的载荷 | covered（遥测与它同一个函数，没有单独的用例）。只按声明去掉，不抹已知的值：事件行是计算的来源，改别的项的值会改变算出的结果。实体里再嵌的实体、只声明 id 却传来整个对象的、读不懂的，见 `2026-12-25-the-secrets-of-a-record-in-a-payload-are-told.md` |
   | 超过阈值、转存到外部存储的载荷项 | 转存之前先去掉，没有单独的用例 |
-  | `_Outbox_.payload_json`、`old_record_json`（含外部过程的命令） | 机密列不发，别的列里抹去这一行的机密值：以前就这样。应用自己放进普通文本列或 JSON 列里的，照原样发，登记为 OOS-129 |
+  | `_Outbox_.payload_json`、`old_record_json`（含外部过程的命令） | 机密列不发，别的列照原样发。应用自己放进普通文本列或 JSON 列里的，登记为 OOS-129 |
   | `_ScheduledTrigger_.payload_json` | 同上 |
   | `_Outbox_.last_error`、`_ScheduledTrigger_.last_error`、`_MigrationRunState_.error_message` | 不存文字，只存哪一种错误 |
   | `_DispatchIdempotency_.idempotency_key` | 照原样存。取自机密项或实体的机密列的声明不能编译；应用自己拼进文本的归 OOS-129 |
@@ -39,9 +40,9 @@ fix-commit: 15169191
   | 异步计算的任务表的 `args`、`result` | 照原样存：后台工人要用它们，由应用的计算决定放什么 |
   | 计算的状态（`_ComputationState_` 与实体上的状态列）、全局字典 | 照原样存：算出下一个值要用 |
 
-- 现在的做法：三份合成 `src/internal/secret_values` 的一份（`redact_json`、`redact_fields`、`redact_json_text`、`redact_text`），不限层数，不靠递归；没有要去掉的，文本一字不改。
-- 给人看的几处仍认不出的：不完整的 JSON 文本里的键（`{"pin":` 之后截断），以及换了名字的键；后者只有值是这次派发见过的机密值时才抹去。
-- 照原样发的那一面：`bash scripts/escape-proof.sh --target native|js src 3ffced7e 'sent as it is: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `3ffced7e` 上 native 是 2 条全部失败（同名的键不见，`doc.pin` 不能编译），修复之后 native 与 js 全部通过。
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 021ad6fd 'secrets in what is stored: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `021ad6fd` 上 native 是 4 条全部失败，修复之后 native 与 js 全部通过
+- 现在的做法：三份合成 `src/internal/secret_values` 的一份（按键名的 `fields_without`、`json_without`，按键名也按值的 `redact_fields`，只按值的 `redact`），不靠递归；文本里的 JSON 超过 520 层读不了，整段换成 `[too deep to be searched for secrets]`；没有要去掉的，文本一字不改。
+- 上下文里仍留着的：不完整的 JSON 文本里的键（`{"pin":` 之后截断），以及应用换了名字的（OOS-129）。
+- 照原样发的那一面：`bash scripts/escape-proof.sh --target native|js src 3ffced7e 'sent as it is: what a path*'` → 【证明7】
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 021ad6fd 'secrets in what is stored: *'` → 【证明6】
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

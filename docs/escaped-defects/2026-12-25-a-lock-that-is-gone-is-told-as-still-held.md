@@ -16,4 +16,4 @@ fix-commit: 2534a39a
 - 框架管不到的：应用自己实现或包装 `AdvisoryLockHandle`，释放失败时把连接还回池子，锁就一直占着。接口注释与升级说明第 6.2 节写明必须结束那条连接。
 - 本条关闭写面关闭任务账本的 OOS-125。
 - 回归测试：`src/the_lock_of_the_triggers_test.mbt` 的 `the lock of the triggers: a round that cannot give it back leaves it to the next`、`the lock of the triggers: a round whose session is gone says so, and the next fires`
-- red-first：`bash scripts/escape-proof.sh --target native|js src 4733fff4 'the lock of the triggers: a round that cannot*'` → 还没有跑（等测试库）；同样的测试在旧驱动的代码上逐个文件跑过：第一条在 native 与 js 上都失败，第二条只在 js 上失败
+- red-first：`bash scripts/escape-proof.sh --target native|js src 4733fff4 'the lock of the triggers: a round that cannot*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，全部失败（跑在 `6fb70891` 的测试上，之后这个文件没有改过）；第二条在旧驱动的代码上只在 js 上失败
