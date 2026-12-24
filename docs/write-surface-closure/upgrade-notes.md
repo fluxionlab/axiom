@@ -653,7 +653,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 已经不再声明的 topic，发件箱里还有没发完的条目时，新版本没有地方登记它的处理器：先用旧版本发完，再升级。
 - 只读执行的 `Get` 没有提交，给它登记 `register_post_commit` 报 `Unsupported`；以前收下，从不运行。用 `register_after_dispatch`。
 
-**`setup` 拒绝缺的处理器**，报 `RuntimeError::HandlersMissing(清单)`，一次列全，写任何东西之前就报；没有执行过 `setup` 的控制器，在第一次写派发之前查同一遍。所以**处理器要在 `setup` 之前登记完**。查这些：
+**`setup` 拒绝缺的处理器**，报 `RuntimeError::HandlersMissing(清单)`，一次列全，写任何东西之前就报。`MigrationEngine::migrate` 在取锁、建表之前查其中计算的两条（`dry_run` 不查），没有执行过 `setup` 的控制器在第一次写派发之前全查。所以**处理器要在 `setup` 之前登记完**。查这些：
 
 - 条件、策略、副作用点名的处理器没有登记。
 - 声明的计算没有人算：`Custom` 既没有工厂，也没有回调，也不是异步的。

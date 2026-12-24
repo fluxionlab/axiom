@@ -7,7 +7,7 @@ mechanism: error-classification
 module: runtime, computations, async_computations
 lanes: facade-e2e, contract
 status: closed
-fix-commit: FIXSHA
+fix-commit: 455ecc66
 ```
 
 登记为 OOS-100，与 OOS-46（`2026-12-24-a-registry-computes-by-another-schema.md`）一起收尾。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 5.1、6.1 节。
@@ -23,8 +23,8 @@ fix-commit: FIXSHA
 - 根因：声明只写名字，函数另外登记，两边对不上时没有一处负责比较。登记只是写进一张表，派发时查不到就当作没有。严格的检查有两处现成的（`resolve_schema_handles(strict=true)`、`verify_handler_closure`），都要应用自己打开。
 - 修法：
   1. 登记时与 schema 比较，没有的拒绝（`UnknownHandlerName`），列出相近的已声明名字。
-  2. 缺的在 `setup` 写任何东西之前拒绝，一次列全（`HandlersMissing`）；没有执行过 `setup` 的控制器在第一次写派发之前查同一遍。计算没有工厂或缺回调一律算缺，`strict` 参数随之删除。
-  3. 控制器按自己的 schema 建内置计算（`new_controller`），应用不再传登记表，`Controller::new` 带 `Cap`。
+  2. 缺的在 `setup` 写任何东西之前拒绝，一次列全（`HandlersMissing`）；没有执行过 `setup` 的控制器在第一次写派发之前查同一遍；迁移在取锁之前只查计算的那些，它不派发，用不着条件与副作用。计算没有工厂或缺回调一律算缺，`strict` 参数随之删除。
+  3. （`beac97d1`）控制器按自己的 schema 建内置计算（`new_controller`），应用不再传登记表，`Controller::new` 带 `Cap`。
   4. 只读执行的交互不收提交后处理器；同名的副作用拒绝；同一算子后登记的工厂生效。
 - 最近的现有测试：`src/runtime/handler_closure_test.mbt` 的 `issue 19 baseline: handler-less Custom dispatch is a silent no-op`：它断言拼错的名字被收下，把缺陷写成了预期。
 - 逃逸证明：在 `2df2fd0f` 的检出里 `bash scripts/escape-proof.sh src/runtime 2df2fd0f 'issue 19 baseline*'` → NEAREST。
@@ -32,6 +32,7 @@ fix-commit: FIXSHA
 - 类别依据：当时只就动作这一种定了可选的检查，没有枚举「登记的种类 × 两个方向」。
 - 要补的覆盖：
   - `src/handler_names_test.mbt`：每一种登记的未知名字，错误里有名字与相近的名字；缺的一次列全，而且什么表都没建；没有 `setup` 的控制器；没有工厂、缺回调、多余的增量函数；重名、只读、后登记的生效。另有一条反向的：可能正当没有处理器的交互都照旧接受。
+  - `src/migration/recompute_write_authorization_wbtest.mbt`：没有工厂的计算，迁移拒绝，行与表都不变，两库。
   - `src/internal/text/text_test.mbt`：相近的判断。
 - 类别普查：按名字登记到控制器或工人的东西。
 
@@ -50,7 +51,7 @@ fix-commit: FIXSHA
   | 事务审计回调、`RuntimeHook`、`setup` 与擦除的钩子 | 不按名字，不适用 | 不适用 |
 
 - 查出而不在这里修：`custom_property_types` 在控制器上没有编解码的登记入口；声明 `TelemetryStream` 而控制器没有遥测出口时，事件不发也不报。
-- red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `FIXSHA` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
-- 改写的现有测试：39 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
+- red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `455ecc66` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
+- 改写的现有测试：约 40 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
 - 最小 schema 复现（下游报告时必填）：`src/handler_names_test.mbt` 的 `hn_schema`。
 - 依赖缺陷（仅 C2）：不适用。
