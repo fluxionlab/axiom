@@ -14,7 +14,7 @@ fix-commit: 28bb3a51
 
 ## Escaped defect
 
-- 症状：`Interaction.event_entity_name` 与 `EventSource.entity_name` 可以指向装不下事件的实体，编译通过。缺列、`user_id` 不可空、另有必填列的，派发时失败；类型不合的，PostgreSQL 上失败，SQLite 上存成别的值，不报错；行或列由计算写的，派发与计算两边都写同一行。
+- 症状：`Interaction.event_entity_name` 与 `EventSource.entity_name` 可以指向装不下事件的实体，编译通过。缺列、另有必填列的，派发时失败；类型不合的，PostgreSQL 上失败，SQLite 上存成别的值，不报错；行或列由计算写的，派发与计算两边都写同一行。
 - 证据（测试输出）：`E/before.txt` 的 `Y`、`N`、`Z` 各行。
 - 层：core（`Schema::compile`）。
 - 根因：运行时按固定的四列写事件行（`interaction_name`、`user_id`、`payload_json`、`created_at`），这份约定只在写入的代码里，编译只核对实体存在。
@@ -25,6 +25,9 @@ fix-commit: 28bb3a51
 - 类别依据：用到专用事件实体的测试都照约定写齐四列，没有一处写错过。
 - 要补的覆盖：`src/core/declarations_without_effect_refused_test.mbt` 的两个 `the event entity of …`，native、js、wasm-gc。逐列换类型、去掉、改成不可空，与派发能写进去的类型对照。
 - 类别普查：由内核自己写行、而实体由应用声明的只有这两处。`_InteractionEvent_`、任务表、`_Outbox_`、`_ScheduledTrigger_` 由内核建表，不由应用声明。
+- 修复引出的缺陷（检查时发现，合入之前改正，`748f8a29`）：误拒。自己的事件实体把 `user_id` 声明为非空，每次派发都带用户的，一直能用，修复后编译不过。非空本来就是用来挡没有用户的派发的。
+  1. 改法：放行。只有交互或事件源是触发器的目标时拒绝，那里永远没有用户，错误写明是哪个触发器。
+  2. 覆盖：同一个 core 测试文件的 `an event entity may want a user, unless a trigger makes the event`；`src/declaration_wrongly_refused_test.mbt` 核对没有用户的派发报类型化的非空错误、什么都不写，两库，交互与事件源，非空写在列上或写成约束。
 - red-first 证明：同 `2026-12-24-declarations-nothing-carries-out-compile.md`，其中 2 块。
 - 收窄的现有断言：`src/runtime/v2_runtime_contracts_test.mbt` 一处原来在派发时断言失败的，现在断言编译拒绝。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。

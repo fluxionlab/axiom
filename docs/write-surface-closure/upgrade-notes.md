@@ -524,6 +524,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 结果里有别的声明的列，或不存在的列，报 `RuntimeError::ComputationFailed`，带计算 id。计算自己调上下文的方法越出目标，报 `DerivedFieldWriteForbidden`，异步的 `async_return` 里也是。
 - 只有目标里写明了 `_isDeleted_` 的计算，才能以它为真来删宿主行。
 - **触发器的 `on_due_patches`、外部过程各步的补丁把 `_isDeleted_` 写成真，也删这一行**，与计算写它相同（第 5.7 节）。以前只写这一列，行还在；现在在同一个事务里、守卫通过之后删行，连接、级联、下游计算都照删行处理。只想做标记、行要留下的，用另一个名字的列。触发器同时有 `target_interaction` 的，行删掉之前交互照常派发一次。以前留下的「这一列为真、行还在」的行不会自己消失，要删的由动作删。
+  宿主是视图时也删：补丁同时把行移出了视图的，删的是基表里的那一行。
 - 序列（`ScopedSequence`）给的号，建行之后不能再改，也不能清空。
 - `ScopedSequenceHandle::reserve_sequence_range*` 只接受与 schema 里声明完全相同的序列。
 - `invalidate_unapplied_tasks` 在没有宿主行的目标（全局值、实体、关系）上给出一行的范围时，报 `Unsupported`；以前会删掉整张任务表。
@@ -610,7 +611,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
-- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；用内置登记处时，登记了处理函数的 `Custom` 以及 `Transform` 等内置计算除外：它们当场算出值。迁移的安装同样核对。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步，而控制器上没有挂它的定义，每个会写的入口都在写之前报 `HandlersMissing`，三种计算一样，登记了处理函数的也不例外（第 6.1 节）；迁移不排任务，不查。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，而计算没有声明成异步的，派发时报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`，这时不用挂定义。
 - 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
 - **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
 - **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：
@@ -655,7 +656,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 **缺的处理器在写任何东西之前拒绝**，报 `RuntimeError::HandlersMissing(needed_by~, missing~)`：`needed_by` 是要用它们的那个入口，`missing` 一次列全。`setup` 查全部；没有执行过 `setup` 的程序，每个会写的入口自己查（下一节）。所以**处理器要在 `setup` 之前登记完**。查这些：
 
 - 条件、策略、副作用点名的处理器没有登记。
-- 声明的计算没有人算：`Custom` 既没有工厂，也没有回调，也不是异步的。
+- 声明的计算没有人算：`Custom` 既没有工厂，也没有回调；异步的计算没有挂定义（下一节）。
 - 计算点名的回调没有登记。以前有的在 `setup`、有的到派发才报 `ComputationFailed`。
 - 外部过程与发件箱主题的处理器：只由 `ManagedWorker` 的轮询查。以前缺了报 `InvalidConfiguration`，现在同在这份清单里；`verify_topic_closure()` 仍报 `InvalidConfiguration`。关掉 `require_topic_closure` 时，一个主题上有几个外部过程的，仍要登记全：轮询这个主题会认领它们全部的条目，以前没登记的那个被计成失败，直到进死信。
 - `Ephemeral` 的交互（不是 `Get`）什么也不会留下：没有动作、`after_dispatch` 与提交后处理器，没有条件，不擦除数据，应用也没有登记 `RuntimeHook`。
@@ -678,9 +679,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 只读：`find_*`、`count`、只读执行的 `Get` | 什么都不用；不要调 `setup`，它查全部 |
 
 - **网页进程不用登记外部过程与发件箱主题的处理器**，它们只登记在轮询的 `ManagedWorker` 上。
-- **异步计算的定义要在每个会写数据的程序里挂上**（`AsyncComputationEngine::attach`），网页进程也要：任务是在写数据的那个事务里排进去的，由定义的 `compute` 决定排不排。没有定义时，以前新建宿主报 `ComputationFailed`；定义自己的 `data_dep_sources` 没有写进 schema 的，更新宿主返回成功，任务却没有排进去。现在写之前就报 `KeeperMissing`。定义里不放密钥：`compute` 只给出任务的参数，拿密钥去做事的是取任务的那个程序。上表里要计算的入口都在写之前查这一条。
+- **异步计算的定义，每个会写数据的程序都要挂；取任务去做的程序才需要密钥。** `Custom`、`Transform`、`KeyedProjection` 三种一样，网页进程也要挂：`AsyncComputationEngine::register` 登记定义，再 `attach(controller)`。任务是在写数据的那个事务里由定义排进去的。没有定义时，以前有的新建宿主报 `ComputationFailed`；有的更新宿主返回成功，任务却没有排进去。现在写之前就报 `HandlersMissing`，一次列全缺哪几个定义（`kind=AsyncDefinition`，`name` 是目标，如 `Item.title`），`registered_with` 写明怎样挂。
+  - 挂定义不启动取任务的循环，`AsyncComputationDef::new` 也不要密钥。`compute` 在写数据的程序里运行，只给出任务的参数，不要在里面用密钥；拿密钥去做事的是取任务的那个程序。
+  - 不用挂的只有两种：应用用自己的钩子存这条计算的任务（`keeps_tasks_of` 返回 `true`），或自己给它登记了 handle（`Controller::register_declared_computation`）。
+  - 另外登记了当场给出值的回调，也不能代替定义。异步计算声明里点名的回调则不再要求登记。
+  - 上表里写着「计算的工厂与回调」的入口，除 `migrate` 外都查这一条。`migrate` 不排任务，它向 `MigrationHandlers.async_completion` 要结果。只读的程序不用挂。
 - 主题的处理器自己又派发，而这个程序缺派发要用的处理器：`poll_outbox_once` 整个报错，本批还没办完的条目原样放回，不计次数。
-- 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 或 `KeeperMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
+- 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
 - 建议把登记写成一个函数，各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记：
 
 ```moonbit nocheck
@@ -715,14 +720,14 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 | 关系的 `source` 或 `target` 是另一条关系，或关系的视图 | 存不了链接；外键指向关系的实体建不出行 | `ConflictingDeclaration(kind="Relation")` | 两端都用实体；要连到一条关系上的，把它改成实体，两端各连一条关系 |
 | `RecordStateMachine` 的绑定目标里，没有它写的某一列：状态、`owned_properties`、`version_property` 或补丁里的列 | 转移报错；只缺 `version_property` 的不报错，版本一直是空，版本校验不起作用 | `InvalidComputation`，写明列与它的用处 | `target=Properties(record~, properties=ReadOnlyArray::from_array(spec.all_owned_properties()))` |
 | 状态机写自己的 `fence_property` | 转移报错 | `InvalidComputation` | 围栏由另一个声明推进，见下一行；要每次转移加一的是 `version_property` |
-| 触发器或状态机的 `fence_property` 是动作手写的普通列 | 漏写一处加一，过期的计时照样触发，过期的写照样通过 | 触发器报 `InvalidScheduledTrigger`，状态机报 `InvalidComputation` | 让声明拥有这一列：状态机的 `version_property`，状态机或触发器补丁里的 `FieldPatchExpr::IncrementInt`，或外部过程的 `attempt_fence_property`。删去动作里的加一；这一列从此不能手写，初始值用 `default_value` |
+| 触发器或状态机的 `fence_property` 是动作手写的普通列 | 漏写一处加一，过期的计时照样触发，过期的写照样通过 | 触发器报 `InvalidScheduledTrigger`，状态机报 `InvalidComputation` | 让声明拥有这一列：状态机的 `version_property`，状态机或触发器补丁里的 `FieldPatchExpr::IncrementInt`，或外部过程的 `attempt_fence_property`。声明可以写在同一条记录的另一个名字上：触发器在视图上、外部过程在基表上，算有属主；合并实体上的，要每个输入的这一列都有属主，错误写明缺的是哪个输入。删去动作里的加一；这一列从此不能手写，初始值用 `default_value` |
 | 视图声明了基表没有的列，或与基表声明得不同的列 | 按它筛选报 `UnknownProperty`，在它上面的计算每次都失败；类型不同的按基表的存 | `ConflictingDeclaration(kind="Entity"` 或 `"Relation")` | 把列声明在基表上。只对视图里的行计算的，计算仍可以声明在视图上，列写成与基表相同 |
 | `ScopedSequence` 在过滤实体、过滤关系，或输入里有过滤视图的合并记录上 | `setup` 失败 | `InvalidComputation` | 声明在基表上，编号的条件用 `match_exp` |
 | 只给一个值的算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Min`、`Max`、`LatestBy`）的目标是整个实体或关系 | 照常建库、派发，什么都不写 | `InvalidComputation` | 目标写成一列或一个字典 |
 | `RealTime` 的目标是整个实体或关系；`RealDictionary` 的目标不是它自己 `dictionary_name` 的那个字典；`Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | `InvalidComputation` | 目标写成一列或那个字典；`Custom` 只留一种依赖，或拆成两条 |
 | 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
-| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、可空的字符串、字符串或 JSON、整数或时间戳；事件用自己的实体 |
-| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合、`user_id` 不能为空，或由别的声明写 | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
+| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
+| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source` | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
 | `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
 
 **已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
