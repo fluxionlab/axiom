@@ -66,12 +66,12 @@ fn serialize_string_array_json(items : Array[String]) -> String {
   for item in items {
     arr.push(Json::string(item))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
 fn parse_string_array_json(raw : String) -> Array[String] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[String] = []
@@ -97,12 +97,12 @@ fn serialize_tf_entity_entries(entries : Array[TfTrackedEntityEntry]) -> String 
     ])
     arr.push(Json::object(obj))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
 fn parse_tf_entity_entries(raw : String) -> Array[TfTrackedEntityEntry] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[TfTrackedEntityEntry] = []
@@ -137,12 +137,12 @@ fn serialize_tf_relation_entries(
     ])
     arr.push(Json::object(obj))
   }
-  Json::array(arr).stringify()
+  @text.json_text(Json::array(arr))
 }
 
 ///|
 fn parse_tf_relation_entries(raw : String) -> Array[TfTrackedRelationEntry] {
-  let parsed = @json.parse(raw) catch { _ => return [] }
+  let parsed = @text.parse_json(raw) catch { _ => return [] }
   match parsed {
     Array(items) => {
       let out : Array[TfTrackedRelationEntry] = []

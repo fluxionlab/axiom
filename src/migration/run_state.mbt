@@ -137,7 +137,7 @@ pub fn MigrationBatchCheckpoint::to_json(
 pub fn MigrationBatchCheckpoint::to_json_string(
   self : MigrationBatchCheckpoint,
 ) -> String {
-  self.to_json().stringify()
+  @text.json_text(self.to_json())
 }
 
 ///|
@@ -197,7 +197,7 @@ pub fn MigrationBatchCheckpoint::from_json(
 pub fn MigrationBatchCheckpoint::from_json_string(
   raw : String,
 ) -> MigrationBatchCheckpoint raise MigrationError {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ =>
       raise MigrationError::ManifestCorrupted(
         message="_MigrationRunState_.checkpoint_json contains malformed JSON",
@@ -1028,7 +1028,12 @@ async fn finish_migration_run(
     }
     _ => {
       let err_val = match error_message {
-        Some(m) => @driver.SqlValue::Text(m)
+        // What the database cannot hold is refused, and the run would stay as
+        // it was: the text says what happened, and is no value.
+        Some(m) =>
+          @driver.SqlValue::Text(
+            @text.without_half_pairs(m).replace_all(old="\u{0}", new="\u{FFFD}"),
+          )
         None => @driver.SqlValue::Null
       }
       let sql = "UPDATE " +

@@ -81,7 +81,7 @@ fn json_literal_to_sql_value(
           @driver.SqlValue::Decimal(rescaled)
         }
         @storage.ColumnLogicalKind::Json =>
-          @driver.SqlValue::Text(j.stringify())
+          @driver.SqlValue::Text(@text.json_text(j))
         @storage.ColumnLogicalKind::Text => {
           let iv = n.to_int64()
           if iv.to_double() == n {
@@ -102,7 +102,7 @@ fn json_literal_to_sql_value(
     String(s) =>
       match logical_kind {
         @storage.ColumnLogicalKind::Json =>
-          @driver.SqlValue::Text(j.stringify())
+          @driver.SqlValue::Text(@text.json_text(j))
         @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
           let parsed = @core.DecimalValue::from_string(s) catch {
             _ => return @driver.SqlValue::Text(s)
@@ -112,7 +112,7 @@ fn json_literal_to_sql_value(
         }
         _ => @driver.SqlValue::Text(s)
       }
-    Array(_) | Object(_) => @driver.SqlValue::Text(j.stringify())
+    Array(_) | Object(_) => @driver.SqlValue::Text(@text.json_text(j))
   }
 }
 
@@ -2600,7 +2600,7 @@ fn decode_json_value_for_column_kind(
           }
         }
       }
-    other => @driver.SqlValue::Text(other.stringify())
+    other => @driver.SqlValue::Text(@text.json_text(other))
   }
 }
 
@@ -3295,7 +3295,7 @@ async fn apply_event_rebuild_properties_row_in_tx(
   let patch : Map[String, @driver.SqlValue] = Map([])
   match handler_fn(hctx) {
     Some(@driver.SqlValue::Text(raw)) if raw.trim().has_prefix("{") => {
-      let parsed = @json.parse(raw) catch {
+      let parsed = @text.parse_json(raw) catch {
         _ =>
           raise MigrationError::InvalidApprovedDiff(
             message="EventRebuildHandler for '" +
@@ -4471,7 +4471,7 @@ fn seq_encode_scope_json_for_row(
               @core.ScalarType::Json =>
                 match v {
                   @driver.SqlValue::Text(raw_json) => {
-                    let parsed = @json.parse(raw_json) catch {
+                    let parsed = @text.parse_json(raw_json) catch {
                       _ =>
                         raise MigrationError::InvalidApprovedDiff(
                           message="ScopedSequence '" +
@@ -4559,7 +4559,7 @@ fn seq_encode_scope_json_for_row(
       }
     }
   }
-  Json::array(encoded).stringify()
+  @text.json_text(Json::array(encoded))
 }
 
 ///|

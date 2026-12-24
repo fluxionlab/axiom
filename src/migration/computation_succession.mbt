@@ -364,7 +364,7 @@ async fn read_account_of_rows_in_tx(
   let links : Array[(String, String)] = []
   for entry_row in stored {
     guard entry_row.get("value_text") is Some(Text(raw)) else { continue }
-    let account = @json.parse(raw) catch { _ => return None }
+    let account = @text.parse_json(raw) catch { _ => return None }
     guard account is Array(entries) else { return None }
     for entry in entries {
       match (c.target_kind, entry) {

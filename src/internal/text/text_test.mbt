@@ -1,0 +1,207 @@
+///|
+fn text_of(units : Array[Int32]) -> String {
+  let out = StringBuilder()
+  for unit in units {
+    out.write_char(unit.unsafe_to_char())
+  }
+  out.to_string()
+}
+
+///|
+/// Every text of up to four of: either half, what JSON escapes, and a letter.
+fn texts() -> Array[String] {
+  let units = [0xD83D, 0xDE00, 0x22, 0x5C, 0x0A, 0x01, 0x61]
+  let mut last : Array[Array[Int32]] = [[]]
+  let all : Array[String] = [""]
+  for _ in 0..<4 {
+    let next : Array[Array[Int32]] = []
+    for some in last {
+      for unit in units {
+        next.push([..some, unit])
+      }
+    }
+    for some in next {
+      all.push(text_of(some))
+    }
+    last = next
+  }
+  all
+}
+
+///|
+test "json_text writes any text, and reading it gives the text back" {
+  for text in texts() {
+    let value = Json::object(Map([(text, Json::array([Json::string(text)]))]))
+    let written = @text.json_text(value)
+    assert_eq(@json.parse(written), value)
+    assert_eq(@text.has_half_pair(written), @text.has_half_pair(text))
+    assert_eq(@text.json_has_half_pair(value), @text.has_half_pair(text))
+    let whole = @text.json_without_half_pairs(value)
+    assert_false(@text.json_has_half_pair(whole))
+    if !@text.has_half_pair(text) {
+      assert_eq(written, value.stringify())
+      assert_eq(whole, value)
+    }
+  }
+}
+
+///|
+test "json_text writes what has no half as Json::stringify does" {
+  let value : Json = {
+    "n": [0, -1.5, 1.0e300, null, true, false],
+    "": {},
+    "nested": { "中文 😀": ["\u{1F}\u{7F}/\\\"\t", []] },
+  }
+  assert_eq(@text.json_text(value), value.stringify())
+  let big = Json::number(1, repr="12345678901234567890")
+  assert_eq(
+    @text.json_text(Json::array([big, text_of([0xDE00])])),
+    {
+      let written = "[12345678901234567890,\""
+      written + text_of([0xDE00]) + "\"]"
+    },
+  )
+}
+
+///|
+/// Next to a half all is as `Json::stringify` writes it without one, where
+/// something follows an array or an object that is closed, and where one is empty.
+test "json_text writes what is next to a half as Json::stringify does" {
+  let value = fn(text : String) -> Json {
+    {
+      "a": text,
+      "b": [1, [], text, { "x": null, "y": [true, [text], 2] }, {}, "z"],
+      "c": {},
+      "d": { "e": { "f": text }, "g": [] },
+      "h": -1.5,
+    }
+  }
+  let low = text_of([0xDE00])
+  let expected = value("@").stringify()
+  assert_true(
+    @text.json_text(value(low)) == expected.replace_all(old="@", new=low),
+  )
+  let whole = @text.json_without_half_pairs(value(low))
+  assert_eq(whole.stringify(), value("\u{FFFD}").stringify())
+}
+
+///|
+/// `@json.parse` ended the process where the second half stands without the
+/// first outside of a string.
+test "parse_json reads any text, or refuses it as malformed" {
+  let tokens = [
+    text_of([0xD83D]),
+    text_of([0xDE00]),
+    "\"",
+    "\\",
+    "\n",
+    "[",
+    "{",
+    ",",
+    ":",
+    "1",
+    "t",
+  ]
+  let mut last = [""]
+  for _ in 0..<4 {
+    last = last.map(start => tokens.map(token => start + token)).flatten()
+    for text in last {
+      let read = Some(@text.parse_json(text)) catch { _ => None }
+      if !@text.has_half_pair(text) {
+        let expected = Some(@json.parse(text)) catch { _ => None }
+        assert_eq(read, expected)
+      } else if read is Some(value) {
+        // Only where the half is in a string, which is read as it is.
+        assert_true(@text.json_has_half_pair(value))
+      }
+    }
+  }
+}
+
+///|
+test "parse_json reads a half within a string, and tells where one outside is" {
+  let half = text_of([0xDE00])
+  let within = "{\"a \\\"" + half + "\":[\"" + half + "\\n\"]}"
+  assert_eq(
+    @text.parse_json(within),
+    Json::object(Map([("a \"" + half, Json::array([half + "\n"]))])),
+  )
+  let told = @text.parse_json("[1,\n 2, " + half + "]") catch {
+    err => {
+      assert_true(err.to_string().has_suffix(" at line 2, column 4"))
+      return
+    }
+  }
+  fail("read as \{@debug.to_string(told)}")
+}
+
+///|
+/// The text is looked at in blocks: a pair and a half at each place of them,
+/// and over their ends.
+test "has_half_pair finds a half wherever it is, and no whole pair" {
+  let high = text_of([0xD83D])
+  let low = text_of([0xDE00])
+  for filler in ["a", "中", "😀"] {
+    for before in 0..<140 {
+      for after in [0, 1, 63, 64, 65] {
+        let start = filler.repeat(before)
+        let end = filler.repeat(after)
+        assert_false(@text.has_half_pair(start + end))
+        assert_false(@text.has_half_pair(start + "a😀" + end))
+        assert_true(@text.has_half_pair(start + high + end))
+        assert_true(@text.has_half_pair(start + low + end))
+        assert_true(@text.has_half_pair(start + low + high + end))
+      }
+    }
+  }
+}
+
+///|
+/// `last` within `depth` arrays and objects, by turns.
+fn nested(depth : Int32, last : Json) -> Json {
+  let mut value = last
+  for i in 0..<depth {
+    value = if i % 2 == 0 {
+      Json::array([value])
+    } else {
+      Json::object(Map([("k", value)]))
+    }
+  }
+  value
+}
+
+///|
+/// `nested`, written as JSON, for a `last` that is written as `last`.
+fn nested_text(depth : Int32, last : String) -> String {
+  let half = depth / 2
+  "{\"k\":[".repeat(half) + last + "]}".repeat(half)
+}
+
+///|
+/// The core library reads and writes JSON however deep it is. What looks at each
+/// value went down by a call for each level, which ended the process: on js from
+/// 3400 levels, on native from 80000.
+test "JSON is looked at, written and told however deep it is" {
+  let depth = 200000
+  let low = text_of([0xDE00])
+  // Not compared with `assert_eq`, which would print them.
+  let whole = @text.parse_json(nested_text(depth, "\"a\""))
+  assert_false(@text.json_has_half_pair(whole))
+  assert_true(@text.json_text(whole) == nested_text(depth, "\"a\""))
+  assert_true(
+    @text.json_text(@text.json_without_half_pairs(whole)) ==
+    nested_text(depth, "\"a\""),
+  )
+  let broken = nested(depth, Json::string(low))
+  assert_true(@text.json_has_half_pair(broken))
+  assert_true(@text.json_text(broken) == nested_text(depth, "\"" + low + "\""))
+  assert_true(
+    @text.json_text(@text.json_without_half_pairs(broken)) ==
+    nested_text(depth, "\"\u{FFFD}\""),
+  )
+  let fields = @text.fields_without_half_pairs(Map([(low, broken)]))
+  assert_true(
+    @text.json_text(Json::object(fields)) ==
+    "{\"\u{FFFD}\":" + nested_text(depth, "\"\u{FFFD}\"") + "}",
+  )
+}

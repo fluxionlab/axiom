@@ -274,7 +274,7 @@ fn default_sql_value_for_property(
             }
             _ => Some(@driver.SqlValue::Float(n))
           }
-        _ => Some(@driver.SqlValue::Text(j.stringify()))
+        _ => Some(@driver.SqlValue::Text(@text.json_text(j)))
       }
     }
     _ => None
@@ -665,7 +665,7 @@ fn json_to_sql_value_for_view(val : Json) -> @driver.SqlValue {
         @driver.SqlValue::Float(n)
       }
     }
-    _ => @driver.SqlValue::Text(val.stringify())
+    _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
 

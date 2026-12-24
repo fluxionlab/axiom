@@ -4092,6 +4092,18 @@ pub async fn MigrationEngine::generate_migration_diff(
   options~ : GenerateMigrationDiffOptions = GenerateMigrationDiffOptions::default(),
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> MigrationDiff raise MigrationError {
+  self.run_generate_diff(controller, options, handlers) catch {
+    err => raise whole_migration_error(err)
+  }
+}
+
+///|
+async fn MigrationEngine::run_generate_diff(
+  self : MigrationEngine,
+  controller : @runtime.Controller,
+  options : GenerateMigrationDiffOptions,
+  handlers : MigrationHandlers,
+) -> MigrationDiff raise MigrationError {
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m

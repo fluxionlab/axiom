@@ -15,6 +15,25 @@ pub fn ERStorage::compile_find_sql(
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let _ = iterative_scan
+  self.compile_find_sql_internal(
+    entity_name, match_exp, query, limit, modifier, for_update, lock_mode, include_distance_as,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+fn ERStorage::compile_find_sql_internal(
+  self : ERStorage,
+  entity_name : String,
+  match_exp : MatchExp,
+  query : AttributeQuery,
+  limit : Int32?,
+  modifier : Modifier?,
+  for_update : Bool,
+  lock_mode : RowLockMode?,
+  include_distance_as : String?,
+) -> (String, Array[@driver.SqlValue]) raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let effective_match = match view_match_opt {
     Some(vm) => MatchExp::And(vm, match_exp)
@@ -84,7 +103,7 @@ fn parse_double_from_sql_value(
     @driver.SqlValue::Float(f) => f
     @driver.SqlValue::Int(i) => i.to_double()
     @driver.SqlValue::Decimal(d) => {
-      let parsed = @json.parse(d.to_string()) catch {
+      let parsed = @text.parse_json(d.to_string()) catch {
         _ =>
           raise StorageError::InvalidRecord(
             context + " failed to parse double from decimal " + d.to_string(),
@@ -99,7 +118,7 @@ fn parse_double_from_sql_value(
       }
     }
     @driver.SqlValue::Text(s) => {
-      let parsed = @json.parse(s.trim().to_owned()) catch {
+      let parsed = @text.parse_json(s.trim().to_owned()) catch {
         _ =>
           raise StorageError::InvalidRecord(
             context + " failed to parse double from '" + s + "'",
@@ -243,7 +262,9 @@ pub async fn ERStorage::count_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
     match_exp,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -258,7 +279,9 @@ pub async fn ERStorage::count(
     async fn(sql, params) { driver.query(sql, params) },
     entity_name,
     match_exp,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -904,7 +927,9 @@ pub async fn ERStorage::aggregate_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
     request,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -919,7 +944,9 @@ pub async fn ERStorage::aggregate(
     async fn(sql, params) { driver.query(sql, params) },
     entity_name,
     request,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1071,7 +1098,7 @@ fn decode_keyset_cursor_value(j : Json) -> @driver.SqlValue raise StorageError {
 
 ///|
 fn encode_keyset_cursor(values : Array[@driver.SqlValue]) -> String {
-  Json::array(values.map(encode_keyset_cursor_value)).stringify()
+  @text.json_text(Json::array(values.map(encode_keyset_cursor_value)))
 }
 
 ///|
@@ -1079,7 +1106,7 @@ fn decode_keyset_cursor(
   raw : String,
   expected_len : Int32,
 ) -> Array[@driver.SqlValue] raise StorageError {
-  let parsed = @json.parse(raw) catch {
+  let parsed = @text.parse_json(raw) catch {
     _ => raise StorageError::InvalidQuery("malformed keyset cursor JSON")
   }
   match parsed {
@@ -1624,7 +1651,9 @@ pub async fn ERStorage::find_page_in_tx(
         })
       _ => None
     },
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1672,7 +1701,9 @@ pub async fn ERStorage::find_page(
         page,
         include_total,
         include_distance_as~,
-      )
+      ) catch {
+        err => raise sanitize_storage_error(err, [])
+      }
   }
 }
 
@@ -1800,6 +1831,23 @@ pub async fn ERStorage::find_beyond_cap_ids_in_tx(
   retain_latest : Int32,
   order_by : Array[String],
   limit~ : Int32? = None,
+) -> Array[String] raise StorageError {
+  self.find_beyond_cap_ids_in_tx_internal(
+    tx, entity_name, partition_by, retain_latest, order_by, limit,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+async fn ERStorage::find_beyond_cap_ids_in_tx_internal(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity_name : String,
+  partition_by : Array[String],
+  retain_latest : Int32,
+  order_by : Array[String],
+  limit : Int32?,
 ) -> Array[String] raise StorageError {
   let (mapping, view_match_opt) = self.resolve_entity_target(entity_name)
   let params : Array[@driver.SqlValue] = []

@@ -186,23 +186,6 @@ fn InternalStateSlot::from_parts(
 }
 
 ///|
-/// Whether the code unit at `i` is half of a surrogate pair without the other.
-fn is_unpaired_surrogate(text : String, i : Int32) -> Bool {
-  let is_high = fn(k : Int32) {
-    k >= 0 &&
-    k < text.length() &&
-    text.unsafe_get(k).to_int() >= 0xD800 &&
-    text.unsafe_get(k).to_int() < 0xDC00
-  }
-  let is_low = fn(k : Int32) {
-    k < text.length() &&
-    text.unsafe_get(k).to_int() >= 0xDC00 &&
-    text.unsafe_get(k).to_int() < 0xE000
-  }
-  (is_high(i) && !is_low(i + 1)) || (is_low(i) && !is_high(i - 1))
-}
-
-///|
 /// Text both databases store as it is: a NUL or an unpaired surrogate, which
 /// a driver would truncate at or replace, is written out, and so is `\`.
 /// Reversible, and the identity on text without the three.
@@ -215,7 +198,7 @@ fn escape_key_part(raw : String) -> String {
       "\\0"
     } else if unit == '\\' {
       "\\\\"
-    } else if is_unpaired_surrogate(raw, i) {
+    } else if @text.is_half_pair_at(raw, i) {
       "\\u" + unit.to_string(radix=16)
     } else {
       continue
@@ -471,13 +454,7 @@ fn older_format_error(key : String) -> StorageError {
 /// Whether the database stores `text` unchanged. A host read back under
 /// another id than it was given would not find its state again.
 fn stored_unchanged(d : @driver.Dialect, text : String) -> Bool {
-  for i in 0..<text.length() {
-    if is_unpaired_surrogate(text, i) ||
-      (d is Postgres && text.unsafe_get(i).to_int() == 0) {
-      return false
-    }
-  }
-  true
+  !(@text.has_half_pair(text) || (d is Postgres && text.contains("\u{0}")))
 }
 
 ///|

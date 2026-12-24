@@ -585,7 +585,7 @@ async fn run_pg_raw_js(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
-  refuse_nul(sql, params)
+  refuse_unheld_text(Postgres, sql, params)
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {
       slot.broken = true
@@ -671,7 +671,7 @@ pub async fn PostgresDriver::open(
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
-  refuse_nul_in_url(url)
+  refuse_unheld_address(Postgres, url)
   let pool = js_pg_create_pool(url, max_connections)
   let conn_res = @js_async.run_promise(fn(signal) {
     js_pg_pool_connect(pool, signal)
@@ -869,10 +869,7 @@ impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
 impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = run_pg_raw_js(
     slot,
@@ -885,10 +882,7 @@ impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
 impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = run_pg_raw_js(
     slot,
@@ -904,10 +898,7 @@ impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
 ) {
   let slot = self.require_slot()
   if !is_valid_savepoint_name(name) {
-    raise DriverError::QueryFailed(
-      sqlstate=None,
-      message="invalid savepoint identifier: " + name,
-    )
+    raise invalid_savepoint_name(name)
   }
   let _ = run_pg_raw_js(
     slot,
