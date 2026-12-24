@@ -507,7 +507,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 | `Controller::register_computation(handle)`、`ComputationRegistry::register_handle(handle)` | 在 schema 里声明 `Custom` 计算，用 `ComputationCallbacks::register_custom_handlers` 登记回调，或用 `Controller::register_custom_computation_factory(名字, 工厂)`（要读绑定的用 `register_custom_computation_binding_factory`）登记工厂；名字是 `CustomComputationSpec` 的 `name` |
 | 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
-| `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-100）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
+| `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-117）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
 | 往登记表里登记自定义计算的工厂（`register_custom_factory`、`register_custom_binding_factory`），再交给控制器 | 先建控制器，再调它的 `register_custom_computation_factory`、`register_custom_computation_binding_factory` |
 | `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |
 | 工厂要按 schema 决定怎么算，自己留一份 schema | 控制器上的 `register_computation_schema_factory(算子名, schema => 工厂)`，收到的是控制器的那一份 |
@@ -633,7 +633,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ### 6.1 按名字登记的处理器
 
-以前名字拼错、忘了登记，大多不报错：派发返回成功，什么也没做（OOS-100）。现在：
+以前名字拼错、忘了登记，大多不报错：派发返回成功，什么也没做（OOS-117）。现在：
 
 **登记时拒绝 schema 里没有的名字**，报 `RuntimeError::UnknownHandlerName(kind~, name~, similar~)`，`similar` 是相近的已声明名字。这些登记函数因此都 `raise RuntimeError`，在不能抛错的函数里调用的，要给那个函数加上 `raise`。
 

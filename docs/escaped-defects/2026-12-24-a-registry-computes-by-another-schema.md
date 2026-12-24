@@ -21,7 +21,7 @@ fix-commit: 28bb3a51
 - 层：runtime（登记表怎样拿到 schema）与 computations。
 - 根因：同一件事有两份来源。登记表先于控制器造，要自己带一份 schema，于是两份可以不同。
 - 修法：登记表不带 schema。内置算子登记成「给我 schema，我给你工厂」（`register_schema_factory`），控制器解析计算时把自己的 schema 给它。应用没有地方传第二份，写错变成写不出来，不需要核对。同一张登记表可以给几个 schema 不同的控制器用。
-- 后来又进一步（OOS-100，`2026-12-24-a-handler-under-a-name-nobody-has.md`）：登记表由控制器自己建（`new_controller`），应用不再传，所以漏传也写不出来。
+- 后来又进一步（OOS-117，`2026-12-24-a-handler-under-a-name-nobody-has.md`）：登记表由控制器自己建（`new_controller`），应用不再传，所以漏传也写不出来。
 - 最近的现有测试：`src/computations/computations_test.mbt` 的 `Global Count auto-assembled via registry…`。
 - 逃逸证明：`bash scripts/escape-proof.sh src/computations cb308808 'Global Count auto-assembled via registry*'` → `ESCAPE-PROOF: green`（`E/proofs.txt`）。
 - 逃逸类别与子类：B1 缺维度。

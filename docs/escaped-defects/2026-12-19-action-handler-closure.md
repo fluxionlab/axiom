@@ -23,4 +23,4 @@ fix-commit: 24c022b
   - `src/runtime/handler_closure_test.mbt`（SQLite + PostgreSQL，native / js）：漏注册与多注册被报出、RSM 按名订阅不误报、通配订阅仍报、`Get` 与 `Create` 不在范围内、`ignore`、显式开启不影响 `setup` / `dispatch`；业务记录上的 outbox / external process 点名的无处理器交互被报出、只靠 post-commit / after-dispatch 钩子的交互不报、钩子名不匹配交互或 `EventSource` 时报出、`auto_erase_subject` 豁免。
   - `src/handler_closure_facade_test.mbt`（SQLite + PostgreSQL，native / js）：无处理器、被 RSM 按名订阅的 `Custom` 交互通过检查，派发后状态确实迁移。
   - `README.mbt.md` 第 4 节示例：去掉 RSM 驱动交互的空处理器，改为调用 `verify_handler_closure()`。
-- 后续（OOS-100，`2026-12-24-a-handler-under-a-name-nobody-has.md`）：名字对不上的处理器在登记时就拒绝，`UnmatchedHandler` 随之删除；`MissingHandler` 仍是显式调用。
+- 后续（OOS-117，`2026-12-24-a-handler-under-a-name-nobody-has.md`）：名字对不上的处理器在登记时就拒绝，`UnmatchedHandler` 随之删除；`MissingHandler` 仍是显式调用。
