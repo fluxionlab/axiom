@@ -571,6 +571,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 到 `0e28eaad` 为止的版本，`data` 是关系或关系的视图时，策略与调用方的查询都不生效，**交回全部连接**。现在与实体同一套规则，只交回策略允许的；原来依赖全部连接的页面会变少行、变少列。升级之后核对每一个读关系的 `Get`。
 
+没有写策略的 `Get` 也有两处变化：
+
+- 调用方给的条件、列、排序、行数现在生效，以前写了也没有用。
+- 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键时，别的输入的行不再当作连接交回。
+- 没有给排序时，连接按 id 的字节次序排，与实体相同。以前在 PostgreSQL 上按库的排序规则。
+
 **关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。
 
 **调用方不能按机密列筛选、排序**，实体与关系相同，隔着关系、写在 `Exists` 或子树里也相同。报 `AdmissionDenied`，`condition` 是 `FieldSensitivity::Secret`。要用机密列来限定行的，写进声明的 `DataPolicy.match_exp`。
