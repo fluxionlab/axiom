@@ -1432,7 +1432,6 @@ test "the default of a dictionary is one something reads, and a value of its typ
   let price = @core.ScalarType::Decimal(precision=5, scale=2)
   let fitting : Array[(@core.ScalarType, Json)] = [
     (String, "a"),
-    (String, 7),
     (Id, "rec_1"),
     (Int, 7),
     (Timestamp, 7),
@@ -1446,8 +1445,10 @@ test "the default of a dictionary is one something reads, and a value of its typ
   ]
   let unfitting : Array[(@core.ScalarType, Json)] = [
     (String, true),
+    (String, 7),
     (String, {}),
     (Id, true),
+    (Id, 7),
     (Int, "7"),
     (Int, 1.5),
     (Timestamp, 1.5),
@@ -1469,12 +1470,10 @@ test "the default of a dictionary is one something reads, and a value of its typ
     let label = "\{one.0.as_str()} \{one.1.stringify()}"
     let literal = @core.DefaultValueSpec::literal
     cases.compiles(label, dwe_default(one.0, literal(one.1), None))
-    let list = dwe_default(one.0, literal([one.1]), None, collection=true)
-    if one is (String, Number(_)) {
-      cases.refused("\{label} in a list", list, named)
-    } else {
-      cases.compiles("\{label} in a list", list)
-    }
+    cases.compiles(
+      "\{label} in a list",
+      dwe_default(one.0, literal([one.1]), None, collection=true),
+    )
     cases.refused(
       "\{label} for a list",
       dwe_default(one.0, literal({ "a": one.1 }), None, collection=true),

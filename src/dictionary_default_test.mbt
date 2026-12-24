@@ -246,7 +246,6 @@ async test "the default of a dictionary is a value of its type" {
     ("float", Float, 2, Float(2.0)),
     ("flag", Boolean, false, Bool(false)),
     ("text", String, "a", Text("a")),
-    ("number_as_text", String, big, Text("9007199254740993")),
     ("ref", Id, "rec_1", Text("rec_1")),
     (
       "price",
@@ -295,5 +294,59 @@ async test "the default of a dictionary is a value of its type" {
       }
     }
     assert_eq(wrong, [])
+  })
+}
+
+///|
+async test "a dictionary is set where it holds the decimal that is expected, however it is written" {
+  let decimal = (text : String) => {
+    @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+  }
+  let price = (name : String, default_value : Json?) => {
+    @core.RealDictionary::new(
+      name,
+      Decimal(precision=5, scale=2),
+      default_value=default_value.map(@core.DefaultValueSpec::literal),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("ddf", dictionaries=[
+      price("declared", Some(1.5)),
+      price("written", None),
+      price("given", None),
+      price("whole", Some(2)),
+    ]),
+  ])
+  css_on_both("ddf_decimal", async fn(db) {
+    let cap = @kernel.Cap::mint()
+    let storage = @computations.new_controller(schema, db).storage(cap)
+    storage.setup(db)
+    storage.set_global_value(cap, db, "written", decimal("1.50"))
+    let set = async fn(
+      key : String,
+      expected : @driver.SqlValue,
+      default_value : @driver.SqlValue?,
+    ) {
+      storage.atomic_compare_and_set_global(
+        cap,
+        db,
+        key,
+        expected,
+        decimal("3.00"),
+        default_value~,
+      )
+    }
+    assert_eq(
+      [
+        set("declared", decimal("1.51"), None),
+        set("declared", decimal("1.5"), None),
+        set("written", decimal("1.500"), None),
+        set("given", decimal("1.5"), Some(decimal("1.50"))),
+        set("whole", Int(3L), None),
+        set("whole", Int(2L), None),
+        set("whole", Int(3L), None),
+      ],
+      [false, true, true, true, false, true, true],
+    )
   })
 }

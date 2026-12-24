@@ -2099,7 +2099,6 @@ async fn bid_dictionary_of_none(
       Int(5L),
       "Int \{value}",
     ),
-    (@core.Property::string("text"), String, whole, Text("5"), "Text \{value}"),
     (@core.Property::json("json"), Json, whole, Text("5"), "Text \{value}"),
     (
       @core.Property::decimal("decimal", precision=18, scale=2),
