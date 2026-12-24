@@ -2431,8 +2431,11 @@ fn classify_migration_compatibility(
       Some(old_idx) =>
         if old_idx.columns != idx.columns ||
           old_idx.unique != idx.unique ||
-          old_idx.where_clause_json != idx.where_clause_json ||
-          old_idx.index_method_json != idx.index_method_json {
+          !is_same_json(old_idx.where_clause_json, idx.where_clause_json) ||
+          !is_same_json(
+            Some(old_idx.index_method_json),
+            Some(idx.index_method_json),
+          ) {
           reasons.push(
             "secondary index changed on existing table \"" +
             idx.table_name +
@@ -2693,7 +2696,10 @@ fn diff_property_lists(
           ),
         )
       Some(old_p) =>
-        if old_p != p {
+        if !is_same_json(
+            Some(property_manifest_to_json(old_p)),
+            Some(property_manifest_to_json(p)),
+          ) {
           let diffs : Array[String] = []
           if old_p.kind_tag != p.kind_tag ||
             old_p.scalar_type != p.scalar_type ||
@@ -2704,7 +2710,7 @@ fn diff_property_lists(
             old_p.postgres_type != p.postgres_type {
             diffs.push("dialect field type")
           }
-          if old_p.custom_args != p.custom_args {
+          if !is_same_json(old_p.custom_args, p.custom_args) {
             diffs.push("args")
           }
           if old_p.collection != p.collection {
@@ -2713,7 +2719,7 @@ fn diff_property_lists(
           if old_p.nullable != p.nullable {
             diffs.push("nullable")
           }
-          if old_p.default_value_json != p.default_value_json {
+          if !is_same_json(old_p.default_value_json, p.default_value_json) {
             diffs.push("default_value")
           }
           if old_p.backfill_generator != p.backfill_generator {
@@ -2722,7 +2728,7 @@ fn diff_property_lists(
           if old_p.computed != p.computed {
             diffs.push("computed")
           }
-          if old_p.sensitivity_json != p.sensitivity_json {
+          if !is_same_json(old_p.sensitivity_json, p.sensitivity_json) {
             diffs.push("sensitivity")
           }
           changes_out.push(
@@ -2784,20 +2790,20 @@ fn build_migration_diff_pure(
       }
       Some(old_e) => {
         if old_e.is_derived != e.is_derived ||
-          old_e.identity_json != e.identity_json ||
-          old_e.retention_json != e.retention_json ||
-          old_e.merged_json != e.merged_json {
+          !is_same_json(old_e.identity_json, e.identity_json) ||
+          !is_same_json(old_e.retention_json, e.retention_json) ||
+          !is_same_json(old_e.merged_json, e.merged_json) {
           let parts : Array[String] = []
           if old_e.is_derived != e.is_derived {
             parts.push("derived authority")
           }
-          if old_e.identity_json != e.identity_json {
+          if !is_same_json(old_e.identity_json, e.identity_json) {
             parts.push("application identity")
           }
-          if old_e.retention_json != e.retention_json {
+          if !is_same_json(old_e.retention_json, e.retention_json) {
             parts.push("retention")
           }
-          if old_e.merged_json != e.merged_json {
+          if !is_same_json(old_e.merged_json, e.merged_json) {
             parts.push("merged inputs")
           }
           changes.push(
@@ -2809,7 +2815,8 @@ fn build_migration_diff_pure(
             ),
           )
         }
-        if old_e.filtered_json != e.filtered_json && e.filtered_json is Some(_) {
+        if !is_same_json(old_e.filtered_json, e.filtered_json) &&
+          e.filtered_json is Some(_) {
           changes.push(
             MigrationChange::FilteredPredicate(
               id="filtered-predicate:" + e.name,
@@ -2872,8 +2879,8 @@ fn build_migration_diff_pure(
           old_r.is_symmetric != r.is_symmetric ||
           old_r.is_target_reliance != r.is_target_reliance ||
           old_r.is_derived != r.is_derived ||
-          old_r.layout_json != r.layout_json ||
-          old_r.merged_json != r.merged_json {
+          !is_same_json(old_r.layout_json, r.layout_json) ||
+          !is_same_json(old_r.merged_json, r.merged_json) {
           changes.push(
             MigrationChange::Relation(
               id="relation:" + r.name,
@@ -2883,7 +2890,8 @@ fn build_migration_diff_pure(
             ),
           )
         }
-        if old_r.filtered_json != r.filtered_json && r.filtered_json is Some(_) {
+        if !is_same_json(old_r.filtered_json, r.filtered_json) &&
+          r.filtered_json is Some(_) {
           changes.push(
             MigrationChange::FilteredPredicate(
               id="filtered-predicate:" + r.name,
@@ -2936,7 +2944,10 @@ fn build_migration_diff_pure(
           ),
         )
       Some(old_d) =>
-        if old_d != d {
+        if !is_same_json(
+            Some(dictionary_manifest_to_json(old_d)),
+            Some(dictionary_manifest_to_json(d)),
+          ) {
           changes.push(
             MigrationChange::Dictionary(
               id="global:" + d.name,
@@ -3315,8 +3326,11 @@ fn build_migration_diff_pure(
       Some(old_mi) =>
         if old_mi.columns != mi.columns ||
           old_mi.unique != mi.unique ||
-          old_mi.where_clause_json != mi.where_clause_json ||
-          old_mi.index_method_json != mi.index_method_json {
+          !is_same_json(old_mi.where_clause_json, mi.where_clause_json) ||
+          !is_same_json(
+            Some(old_mi.index_method_json),
+            Some(mi.index_method_json),
+          ) {
           changes.push(
             MigrationChange::Storage(
               id=dc,
@@ -3951,7 +3965,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + e.name)
         }
         Some(prev_e) =>
-          if prev_e.filtered_json != e.filtered_json {
+          if !is_same_json(prev_e.filtered_json, e.filtered_json) {
             let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
@@ -3962,7 +3976,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + e.name)
         }
         Some(prev_e) =>
-          if prev_e.merged_json != e.merged_json {
+          if !is_same_json(prev_e.merged_json, e.merged_json) {
             let _ = dirty.add_channel("lifecycle:" + e.name)
           }
       }
@@ -3979,7 +3993,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + r.name)
         }
         Some(prev_r) =>
-          if prev_r.filtered_json != r.filtered_json {
+          if !is_same_json(prev_r.filtered_json, r.filtered_json) {
             let _ = dirty.add_channel("lifecycle:" + r.name)
           }
       }
@@ -3990,7 +4004,7 @@ fn build_affected_rebuild_plan_from_seeds(
           let _ = dirty.add_channel("lifecycle:" + r.name)
         }
         Some(prev_r) =>
-          if prev_r.merged_json != r.merged_json {
+          if !is_same_json(prev_r.merged_json, r.merged_json) {
             let _ = dirty.add_channel("lifecycle:" + r.name)
           }
       }
@@ -3998,19 +4012,24 @@ fn build_affected_rebuild_plan_from_seeds(
   }
 
   // A dictionary gives its default as long as nothing is stored: with another default it may give
-  // another value. Whether something is stored is not known here.
+  // another value. Whether something is stored is not known here. One that is computed holds its
+  // default where there was no row to compute from, so it is computed again.
+  let of_another_default : Map[String, Bool] = Map([])
   for d in next_manifest.dictionaries {
-    if !d.computed {
-      let before = previous_manifest.dictionaries
-        .iter()
-        .find_first(p => p.name == d.name && !p.computed)
-      let is_same = match before {
-        Some(before) =>
-          before.default_value_json == d.default_value_json &&
-          (d.default_value_json is None || before.scalar_type == d.scalar_type)
-        None => d.default_value_json is None
-      }
-      if !is_same {
+    let before = previous_manifest.dictionaries
+      .iter()
+      .find_first(p => p.name == d.name && p.computed == d.computed)
+    let is_same = match before {
+      Some(before) =>
+        is_same_json(before.default_value_json, d.default_value_json) &&
+        (d.default_value_json is None || before.scalar_type == d.scalar_type)
+      // A computation that is new is a change of its own.
+      None => d.computed || d.default_value_json is None
+    }
+    if !is_same {
+      if d.computed {
+        of_another_default["global:" + d.name] = true
+      } else {
         let _ = dirty.add_channel("dict:" + d.name)
       }
     }
@@ -4042,6 +4061,12 @@ fn build_affected_rebuild_plan_from_seeds(
         ) {
         let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
       }
+    }
+    if of_another_default.contains(c.data_context) &&
+      !output_rebuild.contains(c.id) {
+      output_rebuild.set(c.id, true)
+      state_rebuild.set(c.id, true)
+      let _ = graph.seed_computation_output(c, dirty, include_deleting=true)
     }
   }
 

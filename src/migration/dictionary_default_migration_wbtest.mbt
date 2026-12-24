@@ -300,7 +300,7 @@ async test "a migration sees that a number beyond 2^53 is another one" {
     let (told, after) = ddm_moved(db, schema(992), schema(993), rows)
     told.sort()
     assert_eq(told, [
-      "filtered-predicate:Chosen", "global:price", "property:Row.with_default",
+      "global:price", "filtered-predicate:Chosen", "property:Row.with_default",
     ])
     assert_eq(after.get_global_value("chosen"), Some(Int(2L)))
   })

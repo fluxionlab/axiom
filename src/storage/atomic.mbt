@@ -106,6 +106,14 @@ fn values_equal_for_cas(
   match (a, b) {
     (@driver.SqlValue::Int(i), @driver.SqlValue::Float(f)) => i.to_double() == f
     (@driver.SqlValue::Float(f), @driver.SqlValue::Int(i)) => f == i.to_double()
+    // 1.5 is 1.50.
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
+      x.numeric_eq(y)
+    (@driver.SqlValue::Decimal(x), @driver.SqlValue::Int(i))
+    | (@driver.SqlValue::Int(i), @driver.SqlValue::Decimal(x)) =>
+      x.numeric_eq(@core.DecimalValue::from_int64(i)) catch {
+        _ => false
+      }
     (@driver.SqlValue::Text(sa), @driver.SqlValue::Text(sb)) =>
       if is_json ||
         (looks_like_json_container(sa) && looks_like_json_container(sb)) {
