@@ -65,10 +65,44 @@ else
   fi
 fi
 
+# macOS keeps a state for each TCP connection, for some 90 s after it is closed, and at most 10000 of
+# them; beyond that a new connection times out. The whole suite opens more than fit. So it runs in
+# three parts that each fit, and each part waits until the states of what ran before are gone.
+pf_states() { zprint pfstatepl 2>/dev/null | awk '$1 == "pfstatepl" { print $(NF-2) }'; }
+
+wait_for_pf_states() {
+  local states waited=0
+  while states=$(pf_states) && [[ -n "$states" && "$states" -gt 1500 ]]; do
+    if [[ $waited -ge 300 ]]; then
+      echo "error: $states connection states are in use after $waited s; another program opens connections." >&2
+      exit 1
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+}
+
+OTHER_PKGS=()
+while IFS= read -r d; do
+  case "$d" in
+    src | src/migration) ;;
+    *) OTHER_PKGS+=("./$d") ;;
+  esac
+done < <(find src -name moon.pkg -exec dirname {} \; | sort)
+
+run_suites() {
+  wait_for_pf_states
+  moon test --target "$1" ./src
+  wait_for_pf_states
+  moon test --target "$1" ./src/migration
+  wait_for_pf_states
+  moon test --target "$1" "${OTHER_PKGS[@]}"
+}
+
 echo "==> [5/6] Running MoonBit Native test suites (moon test --target native)..."
-moon test --target native
+run_suites native
 
 echo "==> [6/6] Running MoonBit JS test suites (moon test --target js)..."
-NODE_PATH="$ROOT_DIR/node_modules" moon test --target js
+NODE_PATH="$ROOT_DIR/node_modules" run_suites js
 
 echo "==> All axiom CI gates passed."
