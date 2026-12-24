@@ -2044,7 +2044,6 @@ fn collect_pass4_annotations_for_record(
 fn run_passes_3_4_records(
   schema : Schema,
   idx : SchemaIndex,
-  inline_fk_map : Map[String, (String, String)],
 ) -> Array[RecordAnalysisPlan] {
   let known_fields_cache : Map[String, Map[String, Bool]] = Map([])
   for e in schema.entities {
@@ -2053,11 +2052,18 @@ fn run_passes_3_4_records(
   for r in schema.relations {
     known_fields_cache[r.name] = collect_known_fields_for_record(r.name, idx)
   }
+  let entity_wholes = entity_wholes(idx.entity_map)
+  let entity_roots = record_roots(idx.entity_map.keys(), entity_wholes)
   // The foreign key is in the table of the host, though the relation may be
-  // declared on a view of it
+  // declared on a view of it. Whatever is in this table has it: a row of a
+  // merged entity is written, and told of, as one of its input
+  let inline_fk_map = foreign_key_hosts(schema, idx)
   for _, host in inline_fk_map {
-    if known_fields_cache.get(host.0) is Some(known) {
-      known[host.1] = true
+    for name, root in entity_roots {
+      if entity_roots.get(host.0) == Some(root) &&
+        known_fields_cache.get(name) is Some(known) {
+        known[host.1] = true
+      }
     }
   }
 
@@ -2653,8 +2659,6 @@ fn run_passes_3_4_records(
     }
     tables
   }
-  let entity_wholes = entity_wholes(idx.entity_map)
-  let entity_roots = record_roots(idx.entity_map.keys(), entity_wholes)
   let entity_tables = tables_of(entity_roots)
   let relation_wholes = relation_wholes(idx.relation_map)
   let relation_roots = record_roots(idx.relation_map.keys(), relation_wholes)
@@ -2784,6 +2788,44 @@ fn resolve_physical_base_record(
 }
 
 ///|
+/// The end of `r` whose rows hold its foreign key, and the property of it.
+/// `None`: its links have a table of their own.
+fn foreign_key_end(r : Relation) -> (String, String)? {
+  guard r.properties.is_empty() else { return None }
+  match r.cardinality {
+    ManyToOne | OneToOne => Some((r.source, r.source_property))
+    OneToMany => Some((r.target, r.target_property))
+    ManyToMany => None
+  }
+}
+
+///|
+/// By each relation that has a foreign key, the entity whose rows hold it, and
+/// the column. The entity is no view, and may be merged.
+fn foreign_key_hosts(
+  schema : Schema,
+  idx : SchemaIndex,
+) -> Map[String, (String, String)] {
+  let hosts : Map[String, (String, String)] = Map([])
+  for r in schema.relations {
+    guard r.filtered is None &&
+      r.merged is None &&
+      foreign_key_end(r) is Some((end, property)) else {
+      continue
+    }
+    let seen : Map[String, Bool] = Map([])
+    let mut host = end
+    while idx.entity_map.get(host) is Some({ filtered: Some(view), .. }) &&
+          !seen.contains(host) {
+      seen[host] = true
+      host = view.base_entity
+    }
+    hosts[r.name] = (host, property)
+  }
+  hosts
+}
+
+///|
 fn collect_physical_indexable_columns(
   schema : Schema,
   idx : SchemaIndex,
@@ -2805,33 +2847,28 @@ fn collect_physical_indexable_columns(
   }
   for r in schema.relations {
     if r.filtered is None && r.merged is None {
-      let use_join_table = r.cardinality == Cardinality::ManyToMany ||
-        r.properties.length() > 0
-      if use_join_table {
-        let m : Map[String, Bool] = Map([])
-        m["id"] = true
-        m["source"] = true
-        m["target"] = true
-        for p in r.declared_properties() {
-          m[p.name] = true
-        }
-        cols_map[r.name] = m
-      } else {
-        let (raw_host, fk_prop) = match r.cardinality {
-          ManyToOne | OneToOne => (r.source, r.source_property)
-          OneToMany => (r.target, r.target_property)
-          ManyToMany => (r.source, r.source_property)
-        }
-        match resolve_physical_base_record(raw_host, idx) {
-          Some((phys_host, false)) => {
-            inline_fk_map[r.name] = (phys_host, fk_prop)
-            match cols_map.get(phys_host) {
-              Some(m) => m[fk_prop] = true
-              None => ()
-            }
+      match foreign_key_end(r) {
+        None => {
+          let m : Map[String, Bool] = Map([])
+          m["id"] = true
+          m["source"] = true
+          m["target"] = true
+          for p in r.declared_properties() {
+            m[p.name] = true
           }
-          _ => ()
+          cols_map[r.name] = m
         }
+        Some((raw_host, fk_prop)) =>
+          match resolve_physical_base_record(raw_host, idx) {
+            Some((phys_host, false)) => {
+              inline_fk_map[r.name] = (phys_host, fk_prop)
+              match cols_map.get(phys_host) {
+                Some(m) => m[fk_prop] = true
+                None => ()
+              }
+            }
+            _ => ()
+          }
       }
     }
   }
@@ -4205,7 +4242,7 @@ fn run_backward_inference_passes(
   ) = run_passes_1_2_4_6_interactions_and_events(
     schema, idx, dep_graph, inline_fk_map,
   )
-  let record_plans = run_passes_3_4_records(schema, idx, inline_fk_map)
+  let record_plans = run_passes_3_4_records(schema, idx)
   let inferred_indexes = run_pass_5_inferred_indexes(
     schema, idx, phys_cols_map, inline_fk_map,
   )
