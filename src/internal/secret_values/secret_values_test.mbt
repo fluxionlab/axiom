@@ -408,3 +408,26 @@ test "a long text is looked through for more than a short one before it" {
   assert_eq(secrets.redact("a \{long} b hunter22"), "a [REDACTED] b [REDACTED]")
   assert_eq(secrets.redact("no hunter22"), "no [REDACTED]")
 }
+
+///|
+/// To read a decimal takes the square of its length, so that a text of JSON with more than 1024
+/// digits is not read as one. As it is it is a secret all the same.
+test "digits in JSON that are too many for a decimal are taken out as they are" {
+  let told = (length : Int32) => {
+    let digits = "7".repeat(length)
+    let secrets = sv_of([Text("[\"\{digits}\"]")])
+    (
+      secrets.redact("read \{digits} twice"),
+      secrets.redact("read [\"\{digits}\"] twice"),
+      secrets.redact("read \{digits}.0 twice"),
+    )
+  }
+  let (plain, in_json, as_decimal) = told(1024)
+  assert_eq(plain, "read [REDACTED] twice")
+  assert_eq(in_json, "read [REDACTED] twice")
+  assert_eq(as_decimal, "read [REDACTED] twice")
+  let (plain, in_json, as_decimal) = told(1025)
+  assert_eq(plain, "read [REDACTED] twice")
+  assert_eq(in_json, "read [REDACTED] twice")
+  assert_eq(as_decimal, "read [REDACTED].0 twice")
+}
