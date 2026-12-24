@@ -55,6 +55,8 @@ fix-commit: 2c09de22
 
 **测试**：`src/secrets_read_by_a_handler_test.mbt`，四条，每条都写成在 SQLite 与 PostgreSQL 上跑：上表十七格各用七种读法，后两种是大对象的文字与字节；再各用四种错误（内核的、驱动的、`AsyncError` 包着的、`ExternalBlobReadError::Store`）。每一格都核对过那次读确实读到了机密。第三条是计算与 `on_tasks_deleted`，也核对普通列的内容仍在错误里。第四条的描述符不是读来的，是派发自己写的那一行的，动作与 `after_dispatch` 各一次。`src/internal/secret_values/content_elsewhere_test.mbt` 三条：描述符先后登记都认，上限两侧，超过上限的二进制内容。
 
+修复后两种库都通过：SQLite 上 js 与 native，PostgreSQL 上 native。
+
 **red-first 证明**
 
 把 `2c09de22` 之前的 `src/runtime`（其中已有 OOS-148 的修复）放在 `2c09de22` 的测试下面跑，js 与 native 结果相同，只跑 SQLite。

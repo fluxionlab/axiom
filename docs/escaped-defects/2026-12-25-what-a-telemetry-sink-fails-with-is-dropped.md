@@ -45,7 +45,7 @@ fix-commit: 03e1a7fb
 - 业务事务推迟的每条遥测记住它属于哪一次派发。
 - 没有加公开的类型或字段。
 
-**测试**：`src/telemetry_failure_told_test.mbt`，三条，每条都写成在 SQLite 与 PostgreSQL 上跑。PostgreSQL 那一半没有跑过。
+**测试**：`src/telemetry_failure_told_test.mbt`，三条，每条都写成在 SQLite 与 PostgreSQL 上跑。修复后两种库都通过：SQLite 上 js 与 native，PostgreSQL 上 native。
 
 **red-first 证明**
 
