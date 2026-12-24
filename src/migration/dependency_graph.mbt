@@ -120,6 +120,12 @@ fn dep_graph_map_push_unique(
 /// Extracts all `BoolExp::Atom.key` paths from canonical encoded `BoolExp` JSON
 /// (matching `manifest.mbt::encode_bool_exp`).
 fn extract_bool_exp_atom_keys(json : Json, out : Array[String]) -> Unit {
+  if flat_parts(json) is Some((_, terms, _)) {
+    for term in terms {
+      extract_bool_exp_atom_keys(term, out)
+    }
+    return
+  }
   match json {
     Json::Object(obj) =>
       match obj.get("tag") {

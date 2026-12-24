@@ -40,8 +40,8 @@ fn match_exp_is_pure_discriminator(expr : @storage.MatchExp) -> Bool {
   match expr {
     @storage.MatchExp::Eq(field, _) => field == @storage.merged_type_column_name
     @storage.MatchExp::In(field, _) => field == @storage.merged_type_column_name
-    @storage.MatchExp::Or(a, b) =>
-      match_exp_is_pure_discriminator(a) && match_exp_is_pure_discriminator(b)
+    @storage.MatchExp::Or(_, _) =>
+      expr.terms().all(match_exp_is_pure_discriminator)
     _ => false
   }
 }

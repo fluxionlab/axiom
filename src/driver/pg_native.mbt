@@ -426,6 +426,7 @@ async fn run_pg_raw_native(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
+  refuse_too_many_pg_params(params)
   refuse_unheld_text(Postgres, sql, params)
   let encoded = encode_pg_params_native(params)
   if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {

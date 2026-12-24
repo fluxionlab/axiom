@@ -578,52 +578,57 @@ fn eval_scalar_expr(
           )
       }
     }
-    @core.ScalarExpr::And(l, r) => {
-      let lv = eval_scalar_expr(handle_id, l, host, target_decimal_scale~)
-      let rv = eval_scalar_expr(handle_id, r, host, target_decimal_scale~)
-      match (lv, rv) {
-        (@driver.SqlValue::Bool(false), _)
-        | (_, @driver.SqlValue::Bool(false)) => @driver.SqlValue::Bool(false)
-        (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(true)) =>
-          @driver.SqlValue::Bool(true)
-        (@driver.SqlValue::Null, @driver.SqlValue::Bool(true))
-        | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
-          @driver.SqlValue::Null
-        _ =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=handle_id,
-            message="ScalarExpr::And expects boolean/null operands, got (" +
-              patch_sql_value_desc(lv) +
-              ", " +
-              patch_sql_value_desc(rv) +
-              ")",
-          )
-      }
-    }
-    @core.ScalarExpr::Or(l, r) => {
-      let lv = eval_scalar_expr(handle_id, l, host, target_decimal_scale~)
-      let rv = eval_scalar_expr(handle_id, r, host, target_decimal_scale~)
-      match (lv, rv) {
-        (@driver.SqlValue::Bool(true), _) | (_, @driver.SqlValue::Bool(true)) =>
-          @driver.SqlValue::Bool(true)
-        (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(false)) =>
-          @driver.SqlValue::Bool(false)
-        (@driver.SqlValue::Null, @driver.SqlValue::Bool(false))
-        | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
-        | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
-          @driver.SqlValue::Null
-        _ =>
-          raise @runtime.RuntimeError::ComputationFailed(
-            computation=handle_id,
-            message="ScalarExpr::Or expects boolean/null operands, got (" +
-              patch_sql_value_desc(lv) +
-              ", " +
-              patch_sql_value_desc(rv) +
-              ")",
-          )
-      }
-    }
+    @core.ScalarExpr::And(_, _) =>
+      expr.fold_terms(
+        term => eval_scalar_expr(handle_id, term, host, target_decimal_scale~),
+        (lv, rv) => {
+          match (lv, rv) {
+            (@driver.SqlValue::Bool(false), _)
+            | (_, @driver.SqlValue::Bool(false)) =>
+              @driver.SqlValue::Bool(false)
+            (@driver.SqlValue::Bool(true), @driver.SqlValue::Bool(true)) =>
+              @driver.SqlValue::Bool(true)
+            (@driver.SqlValue::Null, @driver.SqlValue::Bool(true))
+            | (@driver.SqlValue::Bool(true), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
+              @driver.SqlValue::Null
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScalarExpr::And expects boolean/null operands, got (" +
+                  patch_sql_value_desc(lv) +
+                  ", " +
+                  patch_sql_value_desc(rv) +
+                  ")",
+              )
+          }
+        },
+      )
+    @core.ScalarExpr::Or(_, _) =>
+      expr.fold_terms(
+        term => eval_scalar_expr(handle_id, term, host, target_decimal_scale~),
+        (lv, rv) => {
+          match (lv, rv) {
+            (@driver.SqlValue::Bool(true), _)
+            | (_, @driver.SqlValue::Bool(true)) => @driver.SqlValue::Bool(true)
+            (@driver.SqlValue::Bool(false), @driver.SqlValue::Bool(false)) =>
+              @driver.SqlValue::Bool(false)
+            (@driver.SqlValue::Null, @driver.SqlValue::Bool(false))
+            | (@driver.SqlValue::Bool(false), @driver.SqlValue::Null)
+            | (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
+              @driver.SqlValue::Null
+            _ =>
+              raise @runtime.RuntimeError::ComputationFailed(
+                computation=handle_id,
+                message="ScalarExpr::Or expects boolean/null operands, got (" +
+                  patch_sql_value_desc(lv) +
+                  ", " +
+                  patch_sql_value_desc(rv) +
+                  ")",
+              )
+          }
+        },
+      )
     @core.ScalarExpr::Not(inner) =>
       match eval_scalar_expr(handle_id, inner, host, target_decimal_scale~) {
         @driver.SqlValue::Bool(b) => @driver.SqlValue::Bool(!b)

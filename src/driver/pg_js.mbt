@@ -585,6 +585,7 @@ async fn run_pg_raw_js(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
+  refuse_too_many_pg_params(params)
   refuse_unheld_text(Postgres, sql, params)
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {

@@ -2589,10 +2589,10 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
     @core.BoolExp::True => true
     @core.BoolExp::False => false
     @core.BoolExp::Not(inner) => !eval_payload_bool_exp(inner, ctx)
-    @core.BoolExp::And(l, r) =>
-      eval_payload_bool_exp(l, ctx) && eval_payload_bool_exp(r, ctx)
-    @core.BoolExp::Or(l, r) =>
-      eval_payload_bool_exp(l, ctx) || eval_payload_bool_exp(r, ctx)
+    @core.BoolExp::And(_, _) =>
+      exp.terms().all(term => eval_payload_bool_exp(term, ctx))
+    @core.BoolExp::Or(_, _) =>
+      exp.terms().any(term => eval_payload_bool_exp(term, ctx))
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
       let resolve_key = fn(raw_key : String) -> @driver.SqlValue? {
         if raw_key == "user_id" {
@@ -3031,23 +3031,25 @@ async fn Controller::evaluate_conditions(
       }
       (true, default_failure)
     }
-    @core.Conditions::And(left, right) => {
-      let (ok_l, fail_l) = self.evaluate_conditions(
-        interaction_name, left, check_ctx,
-      )
-      if !ok_l {
-        return (false, fail_l)
+    @core.Conditions::And(_, _) | @core.Conditions::Or(_, _) => {
+      // The first that decides it for all, or else the last
+      let decides = conds is Or(_, _)
+      let terms = conds.terms()
+      for i = 0; i < terms.length() - 1; i = i + 1 {
+        let (ok, info) = self.evaluate_conditions(
+          interaction_name,
+          terms[i],
+          check_ctx,
+        )
+        if ok == decides {
+          return (ok, info)
+        }
       }
-      self.evaluate_conditions(interaction_name, right, check_ctx)
-    }
-    @core.Conditions::Or(left, right) => {
-      let (ok_l, fail_l) = self.evaluate_conditions(
-        interaction_name, left, check_ctx,
+      self.evaluate_conditions(
+        interaction_name,
+        terms[terms.length() - 1],
+        check_ctx,
       )
-      if ok_l {
-        return (true, fail_l)
-      }
-      self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Not(inner) => {
       let (ok, info) = self.evaluate_conditions(

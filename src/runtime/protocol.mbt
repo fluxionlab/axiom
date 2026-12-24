@@ -2923,12 +2923,14 @@ fn match_exp_constrains_any_column(
   match expr {
     @storage.MatchExp::Eq(col, _) => guard_cols.contains(col)
     @storage.MatchExp::IsNull(col) => guard_cols.contains(col)
-    @storage.MatchExp::And(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) ||
-      match_exp_constrains_any_column(rhs, guard_cols)
-    @storage.MatchExp::Or(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) &&
-      match_exp_constrains_any_column(rhs, guard_cols)
+    @storage.MatchExp::And(_, _) =>
+      expr
+      .terms()
+      .any(term => match_exp_constrains_any_column(term, guard_cols))
+    @storage.MatchExp::Or(_, _) =>
+      expr
+      .terms()
+      .all(term => match_exp_constrains_any_column(term, guard_cols))
     _ => false
   }
 }
