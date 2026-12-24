@@ -1627,7 +1627,8 @@ fn find_previous_constraint_manifest(
 /// changes, storage blocking changes, and new fact property default backfill items.
 /// First raises when a task table the migration acts on (declared by the new
 /// schema or recorded in `previous_manifest`) is another table of the new
-/// schema (`require_distinct_async_task_tables`).
+/// schema (`require_distinct_async_task_tables`). Raises too when a table SQLite
+/// has to make anew has something undeclared that cannot be taken over.
 fn plan_migration_schema(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
@@ -2056,13 +2057,19 @@ fn plan_migration_schema(
   })
 
   let _ = prev_tables_map
-  {
+  let plan : MigrationSchemaPlan = {
     pre_recompute_ddl,
     column_promotions,
     constraint_changes,
     blocking_changes,
     fact_property_backfills,
   }
+  if next_storage.dialect is Sqlite {
+    require_sqlite_rebuild_keeps_undeclared_parts(
+      next_storage, previous_manifest, plan, catalog,
+    )
+  }
+  plan
 }
 
 ///|

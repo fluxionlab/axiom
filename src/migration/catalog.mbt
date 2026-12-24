@@ -47,6 +47,20 @@ pub(all) struct DatabaseCatalog {
   dialect : @driver.Dialect
   tables : Map[String, CatalogTable]
   table_names : Array[String]
+  /// The triggers and views of a SQLite database, oldest first.
+  sqlite_dependents : Array[CatalogDependent]
+}
+
+///|
+/// A trigger or a view of a SQLite database, with the statement that made it.
+#derive(Eq, Debug)
+pub(all) struct CatalogDependent {
+  /// `trigger` or `view`.
+  kind : String
+  name : String
+  /// The table or view a trigger is on; a view's own name.
+  table_name : String
+  definition : String
 }
 
 ///|
@@ -552,8 +566,31 @@ async fn introspect_catalog_with_query(
 ) -> DatabaseCatalog raise MigrationError {
   let tables : Map[String, CatalogTable] = Map([])
   let table_names : Array[String] = []
+  let sqlite_dependents : Array[CatalogDependent] = []
   match dialect {
     @driver.Dialect::Sqlite => {
+      let dependent_rows = run_query(
+        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('trigger', 'view') ORDER BY rowid",
+        [],
+      ) catch {
+        err => raise lift_catalog_error(err)
+      }
+      for row in dependent_rows {
+        if (
+            row.get("type"),
+            row.get("name"),
+            row.get("tbl_name"),
+            row.get("sql"),
+          )
+          is (
+            Some(Text(kind)),
+            Some(Text(name)),
+            Some(Text(table_name)),
+            Some(Text(definition)),
+          ) {
+          sqlite_dependents.push({ kind, name, table_name, definition, })
+        }
+      }
       let tbl_rows = run_query(
         "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
         [],
@@ -784,7 +821,7 @@ async fn introspect_catalog_with_query(
       }
     }
   }
-  { dialect, tables, table_names, }
+  { dialect, tables, table_names, sqlite_dependents, }
 }
 
 ///|

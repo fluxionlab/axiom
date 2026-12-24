@@ -890,7 +890,8 @@ let migration_shadow_table_prefix : String = "__axiom_shadow_"
 
 ///|
 /// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
-/// index DDL statements for an existing retained entity or join table.
+/// index and trigger DDL statements for an existing retained entity or join table. What the
+/// table has and the schema does not declare is taken over (`undeclared_parts`).
 fn compile_sqlite_shadow_rebuild_plan(
   storage : @storage.ERStorage,
   previous_manifest : MigrationManifest,
@@ -898,10 +899,17 @@ fn compile_sqlite_shadow_rebuild_plan(
   pre_catalog : DatabaseCatalog,
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
-) -> (String, String, String, Array[String]) raise MigrationError {
+) -> SqliteRebuildPlan raise MigrationError {
   let shadow_name = migration_shadow_table_prefix + table_name
   let qtable = storage.dialect.quote_identifier(table_name)
   let qshadow = storage.dialect.quote_identifier(shadow_name)
+
+  guard pre_catalog.tables.get(table_name) is Some(live) else {
+    raise refuse_sqlite_rebuild(table_name, "it is not in the database")
+  }
+  let triggers = pre_catalog.sqlite_dependents
+    .filter(d => d.kind == "trigger" && d.table_name == table_name)
+    .map(d => d.definition)
 
   // Map column_name -> ColumnPromotionOp
   let op_by_col : Map[String, ColumnPromotionOp] = Map([])
@@ -978,6 +986,7 @@ fn compile_sqlite_shadow_rebuild_plan(
       let col_defs : Array[String] = []
       let copy_cols : Array[String] = []
       let copy_exprs : Array[String] = []
+      let undeclared = undeclared_parts(live, em.columns)
       for col in em.columns {
         let qcol = storage.dialect.quote_identifier(col.column_name)
         let mut def = qcol + " " + col.sqlite_type
@@ -1000,6 +1009,14 @@ fn compile_sqlite_shadow_rebuild_plan(
         copy_cols.push(qcol)
         copy_exprs.push(build_select_expr(col.column_name))
       }
+      for column in undeclared.columns {
+        col_defs.push(column.text)
+        if column.name is Some(name) && !column.is_generated_column() {
+          let qcol = storage.dialect.quote_identifier(name)
+          copy_cols.push(qcol)
+          copy_exprs.push(qcol)
+        }
+      }
       for mc in em.managed_constraints {
         if mc.object_type == @storage.ManagedConstraintObjectType::Check {
           let check_clause = @storage.compile_managed_constraint_ddl(
@@ -1012,11 +1029,15 @@ fn compile_sqlite_shadow_rebuild_plan(
           col_defs.push(check_clause)
         }
       }
+      for constraint in undeclared.constraints {
+        col_defs.push(constraint.text)
+      }
       let create_sql = "CREATE TABLE " +
         qshadow +
         " (" +
         col_defs.join(", ") +
-        ")"
+        ") " +
+        undeclared.options
       let copy_sql = "INSERT INTO " +
         qshadow +
         " (" +
@@ -1073,7 +1094,13 @@ fn compile_sqlite_shadow_rebuild_plan(
       let index_ddls = compile_sqlite_preserved_indexes_for_table(
         pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
       )
-      return (shadow_name, create_sql, copy_sql, index_ddls)
+      return {
+        table: table_name,
+        shadow: shadow_name,
+        create: create_sql,
+        copy: copy_sql,
+        afterwards: [..index_ddls, ..triggers],
+      }
     }
     None => ()
   }
@@ -1089,6 +1116,7 @@ fn compile_sqlite_shadow_rebuild_plan(
           let col_defs : Array[String] = []
           let copy_cols : Array[String] = []
           let copy_exprs : Array[String] = []
+          let undeclared = undeclared_parts(live, rm.columns)
           for col in rm.columns {
             let qcol = storage.dialect.quote_identifier(col.column_name)
             let mut def = qcol + " " + col.sqlite_type
@@ -1110,6 +1138,14 @@ fn compile_sqlite_shadow_rebuild_plan(
             col_defs.push(def)
             copy_cols.push(qcol)
             copy_exprs.push(build_select_expr(col.column_name))
+          }
+          for column in undeclared.columns {
+            col_defs.push(column.text)
+            if column.name is Some(name) && !column.is_generated_column() {
+              let qcol = storage.dialect.quote_identifier(name)
+              copy_cols.push(qcol)
+              copy_exprs.push(qcol)
+            }
           }
           if rm.has_discriminator {
             col_defs.push(
@@ -1142,11 +1178,15 @@ fn compile_sqlite_shadow_rebuild_plan(
               col_defs.push(check_clause)
             }
           }
+          for constraint in undeclared.constraints {
+            col_defs.push(constraint.text)
+          }
           let create_sql = "CREATE TABLE " +
             qshadow +
             " (" +
             col_defs.join(", ") +
-            ")"
+            ") " +
+            undeclared.options
           let copy_sql = "INSERT INTO " +
             qshadow +
             " (" +
@@ -1218,7 +1258,13 @@ fn compile_sqlite_shadow_rebuild_plan(
           let index_ddls = compile_sqlite_preserved_indexes_for_table(
             pre_catalog, schema_plan, table_name, table_ops, structural_fallbacks,
           )
-          return (shadow_name, create_sql, copy_sql, index_ddls)
+          return {
+            table: table_name,
+            shadow: shadow_name,
+            create: create_sql,
+            copy: copy_sql,
+            afterwards: [..index_ddls, ..triggers],
+          }
         }
         @storage.RelationLayout::InlineForeignKey(..) => ()
       }
@@ -1393,11 +1439,9 @@ async fn execute_sqlite_table_evolution_with_op_log(
   )
 
   // 2. Compile shadow table DDL, exact scaling copy SQL, and post-rename indexes
-  let (shadow_name, create_shadow_sql, copy_sql, index_ddls) = compile_sqlite_shadow_rebuild_plan(
+  let plan = compile_sqlite_shadow_rebuild_plan(
     storage, previous_manifest, schema_plan, pre_catalog, table_name, table_ops,
   )
-  let qtable = storage.dialect.quote_identifier(table_name)
-  let qshadow = storage.dialect.quote_identifier(shadow_name)
 
   // 3. Toggle PRAGMA foreign_keys = OFF strictly OUTSIDE the transaction, with guaranteed ON restore
   let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
@@ -1419,26 +1463,7 @@ async fn execute_sqlite_table_evolution_with_op_log(
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {
-      let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute(create_shadow_sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute(copy_sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute("DROP TABLE " + qtable, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-      for idx_sql in index_ddls {
-        let _ = tx.execute(idx_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-      }
+      plan.run_in_tx(tx)
       let fk_rows = tx.query("PRAGMA foreign_key_check", []) catch {
         err => raise MigrationError::Driver(err)
       }
@@ -1784,31 +1809,10 @@ async fn apply_table_evolutions_in_tx(
             }
           },
         )
-        let (shadow_name, create_shadow_sql, copy_sql, index_ddls) = compile_sqlite_shadow_rebuild_plan(
+        let plan = compile_sqlite_shadow_rebuild_plan(
           storage, previous_manifest, schema_plan, pre_catalog, tname, table_ops,
         )
-        let qtable = storage.dialect.quote_identifier(tname)
-        let qshadow = storage.dialect.quote_identifier(shadow_name)
-        let _ = tx.execute("DROP TABLE IF EXISTS " + qshadow, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(create_shadow_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute(copy_sql, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("DROP TABLE " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        let _ = tx.execute("ALTER TABLE " + qshadow + " RENAME TO " + qtable, []) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        for idx_sql in index_ddls {
-          let _ = tx.execute(idx_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
+        plan.run_in_tx(tx)
       }
     }
   }
