@@ -9,7 +9,7 @@ fn resolve_idempotency_spec_participation(
   match spec {
     None => None
     Some(idem) =>
-      match extract_context_path_string(ctx, idem.key_path) {
+      match extract_context_path_string(op_name, ctx, idem.key_path) {
         None => None
         Some(key) => {
           let scope_namespace = match idem.scope {

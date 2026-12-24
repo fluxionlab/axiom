@@ -478,3 +478,105 @@ async test "too deep: what a task is given and what comes of it" {
     assert_eq((on, ctrl.get_global_value("g") is Some(Int(1L))), (on, true))
   })
 }
+
+///|
+/// What a path reads out of a text without a declared kind: were it taken for
+/// nothing, an event that comes again would be done again.
+async test "too deep: a text a key is read out of" {
+  let key = "payload.doc.key"
+  let once = @core.IdempotencySpec::new(key)
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "keys",
+      entities=[@core.Entity::new("Job", properties=[])],
+      interactions=[
+        @core.Interaction::public(
+          name="Undeclared",
+          action=@core.Action::new("Undeclared", kind=Custom("Undeclared")),
+          idempotency=Some(once),
+        ),
+      ],
+      event_sources=[
+        @core.EventSource::new(
+          "told",
+          @core.interaction_event_entity_name,
+          idempotency=Some(once),
+        ),
+      ],
+    ),
+  ])
+  wtw_on_both("jtd_key", async fn(db, on) {
+    let rt = @axiom.new_managed_controller(schema, db)
+    rt.setup()
+    rt.controller.register_action("Undeclared", (_w, _ctx) => ())
+    let events = async fn() {
+      rt.controller.count(@core.interaction_event_entity_name)
+    }
+    let told = fn(depth : Int32) {
+      let doc : Json = {
+        "key": "k",
+        "more": jtd_nested(depth - 1, Json::null()),
+      }
+      @runtime.InteractionContext::new(
+        payload=Map([("doc", rcl_text(doc.stringify()))]),
+      )
+    }
+    let ways : Array[(String, async (Int32) -> Unit raise Error)] = [
+      (
+        "interaction",
+        async fn(depth) { ignore(rt.dispatch("Undeclared", told(depth))) },
+      ),
+      (
+        "event source",
+        async fn(depth) {
+          ignore(rt.controller.dispatch_event_source("told", told(depth)))
+        },
+      ),
+    ]
+    for way in ways {
+      let (name, give) = way
+      let before = events()
+      for depth in [513, 100000] {
+        jtd_refused("\{on}: \{name}", depth, () => give(depth))
+      }
+      assert_eq((on, name, events()), (on, name, before))
+      // What is read is known when it comes again.
+      give(512)
+      give(512)
+      assert_eq((on, name, events()), (on, name, before + 1L))
+    }
+  })
+}
+
+///|
+async test "too deep: a handler that answers with it fails, and its entry ends as a dead letter" {
+  wtw_on_both("jtd_worker", async fn(db, on) {
+    let rt = jtd_runtime(db)
+    let worker = rt.new_worker(
+      config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
+    )
+    let mut asked = 0
+    worker.register_external_process_handler("rate", _command => {
+      asked += 1
+      let depth = jtd_refused_depths()[asked % 3]
+      Completed(Map([("answer", jtd_nested(depth, Json::null()))]))
+    })
+    let entries = rt.outbox.unwrap()
+    let retries = entries.list_entries(db)[0].max_retries
+    for round in 1..<=(retries + 1) {
+      let report = worker.poll_outbox_once(
+        now_ms=Some(1000L + round.to_int64() * 86400000L),
+      )
+      assert_eq((on, round, report.outbox_failed), (on, round, 1))
+      let entry = entries.list_entries(db)[0]
+      assert_eq((on, asked, entry.attempts), (on, round, round))
+      assert_eq(
+        (on, round, entry.status is DeadLetter),
+        (on, round, round > retries),
+      )
+      assert_true(
+        entry.last_error.unwrap().contains("arrays and objects in one another"),
+      )
+    }
+  })
+}

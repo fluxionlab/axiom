@@ -2783,6 +2783,7 @@ async fn Controller::evaluate_conditions(
         Some(rg) =>
           match
             extract_payload_strict_text_path(
+              interaction_name,
               check_ctx.interaction_ctx,
               rg.id_path,
             ) {
@@ -3866,7 +3867,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   match interaction.auto_erase_subject {
     Some(auto_spec) => {
       let resolved_sid = match
-        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+        extract_context_path_string(
+          interaction_name,
+          ctx,
+          auto_spec.subject_id_path,
+        ) {
         Some(sid) => sid
         None =>
           raise RuntimeError::InvalidPayload(
