@@ -165,19 +165,13 @@ fn decode_idempotency_bytes_hex(hex : String) -> Bytes? {
 }
 
 ///|
-/// Stands for what is too deep to be looked into: it may have a secret in it.
-/// Text in JSON may be JSON again, so that together they can be deeper than
-/// either may be.
-const UNSEARCHED_JSON : String = "[too deep to be searched for secrets]"
-
-///|
 fn idempotency_json_contains_secret(
   val : Json,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
   depth : Int32,
 ) -> Bool {
-  if depth > @text.MAX_JSON_DEPTH {
+  if depth > @text.MAX_READ_JSON_DEPTH {
     return true
   }
   match val {
@@ -251,8 +245,8 @@ fn redact_idempotency_nested_json(
   secret_values : Array[String],
   depth : Int32,
 ) -> Json {
-  if depth > @text.MAX_JSON_DEPTH {
-    return Json::string(UNSEARCHED_JSON)
+  if depth > @text.MAX_READ_JSON_DEPTH {
+    return Json::string(@text.UNSEARCHED_JSON)
   }
   match val {
     Object(map) => {
@@ -310,7 +304,7 @@ fn sanitize_idempotency_text_value(
     let trimmed = s.trim()
     if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
       let parsed_opt : Json? = Some(@text.parse_json(s)) catch {
-        TooDeep => return UNSEARCHED_JSON
+        TooDeep => return @text.UNSEARCHED_JSON
         NotJson(_) => None
       }
       match parsed_opt {

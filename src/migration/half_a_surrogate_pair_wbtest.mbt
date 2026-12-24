@@ -104,7 +104,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
 /// `note` is a string, so that what is in it is not JSON to be stored: it is
 /// read as part of the state, and is refused beyond what is read.
 async test "a state that a migration builds again is read as deep as JSON is" {
-  let deep = "[".repeat(511) + "]".repeat(511)
+  let deep = "[".repeat(519) + "]".repeat(519)
   let state = Ref("")
   let state_of = fn(depth : Int32) {
     "{\"status\":\"pending\",\"version\":0,\"note\":" +
@@ -152,7 +152,7 @@ async test "a state that a migration builds again is read as deep as JSON is" {
       approved_diff=Some(approved),
       handlers=MigrationHandlers::new(event_rebuild=Map([(context, builds)])),
     )
-    for depth in [512, 100000] {
+    for depth in [520, 100000] {
       state.val = state_of(depth)
       let refused = try {
         ignore(engine.migrate(later, options~))
@@ -163,7 +163,7 @@ async test "a state that a migration builds again is read as deep as JSON is" {
       }
       assert_true(refused)
     }
-    state.val = state_of(511)
+    state.val = state_of(519)
     ignore(engine.migrate(later, options~))
     let row = later.find_records("TkJob")[0]
     assert_eq(row.get("status"), Some(Text("pending")))

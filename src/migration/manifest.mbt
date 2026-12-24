@@ -4162,6 +4162,15 @@ fn compatibility_from_json(
 }
 
 ///|
+/// Nothing is wrong with such a manifest: it is what the schema declares.
+fn manifest_too_deep(what : String) -> MigrationError {
+  InstallFailed(
+    phase="manifest",
+    message="the manifest of the schema \{what}: it \{@text.too_deep_to_read}. A condition of the schema may have as many others in one another; declare fewer",
+  )
+}
+
+///|
 /// Parses a `MigrationManifest` from JSON and validates `generator_version == "1"`.
 pub fn MigrationManifest::from_json(
   j : Json,
@@ -4173,9 +4182,7 @@ pub fn MigrationManifest::from_json(
     )
   }
   if @text.json_is_too_deep(j, limit=@text.MAX_READ_JSON_DEPTH) {
-    raise MigrationError::ManifestCorrupted(
-      message="MigrationManifest: the JSON \{@text.too_deep_to_read}",
-    )
+    raise manifest_too_deep("cannot be read")
   }
   let m = req_obj(j, "MigrationManifest")
   let gen_ver = req_str(m, "generator_version", "MigrationManifest")
@@ -4293,6 +4300,7 @@ pub fn MigrationManifest::from_json_string(
   raw : String,
 ) -> MigrationManifest raise MigrationError {
   let parsed : Json = @text.parse_json(raw) catch {
+    TooDeep => raise manifest_too_deep("cannot be read")
     err =>
       raise MigrationError::ManifestCorrupted(
         message="Failed to parse _MigrationManifest_ JSON: " + err.to_string(),
@@ -4406,9 +4414,7 @@ fn manifest_text_to_save(
 ) -> String raise MigrationError {
   let json = manifest.to_json()
   if @text.json_is_too_deep(json, limit=@text.MAX_READ_JSON_DEPTH) {
-    raise MigrationError::ManifestCorrupted(
-      message="the manifest of the schema \{@text.too_deep_to_read}",
-    )
+    raise manifest_too_deep("cannot be saved")
   }
   canonical_json_stringify(json)
 }

@@ -108,10 +108,22 @@ pub fn without_half_pairs(text : String) -> String {
 pub const MAX_JSON_DEPTH : Int32 = 256
 
 ///|
-/// How many `parse_json` reads. More than are taken, since the framework puts
-/// what it is given in objects of its own and has to read that again. With both
-/// the part of the stack that is used at most is under a half.
-pub const MAX_READ_JSON_DEPTH : Int32 = 512
+/// How many arrays and objects of its own the framework puts around a value at
+/// most, the manifest of a schema with a default of JSON being the deepest.
+pub const MAX_WRAPPED_JSON_DEPTH : Int32 = 8
+
+///|
+/// The deepest value a database may have from before there was a limit that
+/// still goes wherever the framework takes it by itself.
+pub const MAX_KEPT_JSON_DEPTH : Int32 = 512
+
+///|
+/// How many `parse_json` reads, and the limit of all that the framework has
+/// written itself. What was taken or kept is never too deep once the framework
+/// has put it in objects of its own. The part of the stack that is used at most
+/// is under a half.
+pub const MAX_READ_JSON_DEPTH : Int32 = MAX_KEPT_JSON_DEPTH +
+  MAX_WRAPPED_JSON_DEPTH
 
 ///|
 /// What is wrong with JSON beyond `MAX_JSON_DEPTH`, to be told after its name.
@@ -120,6 +132,12 @@ pub let too_deep : String = "has more than \{MAX_JSON_DEPTH} arrays and objects 
 ///|
 /// The same for `MAX_READ_JSON_DEPTH`.
 pub let too_deep_to_read : String = "has more than \{MAX_READ_JSON_DEPTH} arrays and objects in one another"
+
+///|
+/// Stands for what is too deep to be looked into, where a secret may be in it.
+/// Text in JSON may be JSON again, so that together they can be deeper than
+/// either may be.
+pub const UNSEARCHED_JSON : String = "[too deep to be searched for secrets]"
 
 ///|
 /// Whether more than `limit` arrays and objects stand in one another in `value`.
@@ -162,9 +180,12 @@ fn is_nested(value : Json) -> Bool {
 ///|
 /// The same of JSON text, without reading it. Of text that is not JSON it tells
 /// nothing that is of use.
-pub fn json_text_is_too_deep(text : String) -> Bool {
+pub fn json_text_is_too_deep(
+  text : String,
+  limit~ : Int32 = MAX_JSON_DEPTH,
+) -> Bool {
   // Each level takes a character to begin and one to end.
-  if text.length() <= 2 * MAX_JSON_DEPTH {
+  if text.length() <= 2 * limit {
     return false
   }
   let mut depth = 0
@@ -182,7 +203,7 @@ pub fn json_text_is_too_deep(text : String) -> Bool {
       in_string = true
     } else if unit == '[' || unit == '{' {
       depth += 1
-      if depth > MAX_JSON_DEPTH {
+      if depth > limit {
         return true
       }
     } else if unit == ']' || unit == '}' {

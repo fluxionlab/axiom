@@ -312,10 +312,10 @@ async test "too deep: the answer of an external process" {
       )
       ignore(@axiom.parse_external_process_command(command.to_json()))
     }
-    for depth in jtd_refused_depths() {
+    for depth in [600, 100000] {
       jtd_refused("a command", depth, () => command(depth))
     }
-    command(256)
+    command(512)
   })
 }
 
@@ -476,6 +476,20 @@ async test "too deep: what a task is given and what comes of it" {
     let settled = engine.list_tasks(db, "later")[0]
     assert_eq((on, jtd_depth(settled.result.unwrap())), (on, 256))
     assert_eq((on, ctrl.get_global_value("g") is Some(Int(1L))), (on, true))
+    // A task from before there was a limit.
+    let table = engine.task_table_name("later")
+    let holder = n => db.dialect().placeholder(n)
+    ignore(
+      db.execute(
+        "UPDATE \"\{table}\" SET \"args\" = \{holder(1)}, \"result\" = \{holder(2)}",
+        [rcl_text(jtd_text(512)), rcl_text(jtd_text(400))],
+      ),
+    )
+    let kept = engine.list_tasks(db, "later")[0]
+    assert_eq(
+      (on, jtd_depth(kept.args), jtd_depth(kept.result.unwrap())),
+      (on, 512, 400),
+    )
   })
 }
 
@@ -536,13 +550,13 @@ async test "too deep: a text a key is read out of" {
     for way in ways {
       let (name, give) = way
       let before = events()
-      for depth in [513, 100000] {
+      for depth in [521, 100000] {
         jtd_refused("\{on}: \{name}", depth, () => give(depth))
       }
       assert_eq((on, name, events()), (on, name, before))
       // What is read is known when it comes again.
-      give(512)
-      give(512)
+      give(520)
+      give(520)
       assert_eq((on, name, events()), (on, name, before + 1L))
     }
   })
@@ -576,6 +590,220 @@ async test "too deep: a handler that answers with it fails, and its entry ends a
       )
       assert_true(
         entry.last_error.unwrap().contains("arrays and objects in one another"),
+      )
+    }
+  })
+}
+
+///|
+/// A job with a document that goes out by every way the framework has of its own.
+fn jtw_schema() -> @core.Schema raise Error {
+  let zero = @core.DefaultValueSpec::literal(Json::number(0))
+  let act = name => {
+    @core.Interaction::new(
+      name~,
+      visibility=if name == "Once" { Internal } else { Public },
+      action=@core.Action::new(name, kind=Custom(name)),
+      payload=Some(
+        @core.Payload::new([
+          @core.PayloadItem::new("doc", Scalar(Json), required=false),
+        ]),
+      ),
+      idempotency=if name == "Once" {
+        Some(@core.IdempotencySpec::new("metadata.key"))
+      } else {
+        None
+      },
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "jtw",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("status", nullable=true),
+          @core.Property::json("doc", nullable=true),
+          @core.Property::string("pin", nullable=true, sensitivity=Secret),
+          @core.Property::json(
+            "deep",
+            default_value=Some(
+              @core.DefaultValueSpec::literal(jtd_nested(256, Json::null())),
+            ),
+          ),
+          @core.Property::int("fence", default_value=Some(zero)),
+          @core.Property::int("due", nullable=true),
+        ]),
+      ],
+      interactions=[act("Act"), act("Once"), act("Due")],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="told",
+          topic="told",
+          source_record="Job",
+          mutation_types=[Update],
+          match_exp=Some(
+            @core.BoolExp::atom(
+              "status",
+              @core.MatchOp::eq(Json::string("queued")),
+            ),
+          ),
+          include_old_record=true,
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity="Job",
+          due_at_property="due",
+          target_interaction=Some("Due"),
+          payload_fields=["doc"],
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="rate",
+          host_entity="Job",
+          attempt_fence_property="fence",
+          outbox_topic="rate",
+          state_property=Some("status"),
+          trigger_state=Some("queued"),
+          co_owned_properties=["status"],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// The deepest value in `value`, whatever stands around it.
+fn jtw_deepest(value : Json) -> Int32 {
+  let mut deepest = 0
+  let rest = [(value, 0)]
+  while rest.pop() is Some((value, depth)) {
+    deepest = if depth > deepest { depth } else { deepest }
+    match value {
+      Array(items) =>
+        for item in items {
+          rest.push((item, depth + 1))
+        }
+      Object(fields) =>
+        for _, item in fields {
+          rest.push((item, depth + 1))
+        }
+      _ => ()
+    }
+  }
+  deepest
+}
+
+///|
+/// 256 levels are taken; 257 and more a database may have from before there was
+/// a limit. The framework puts them in objects of its own, and reads them again.
+async test "too deep: a value that was taken goes wherever the framework takes it" {
+  wtw_on_both("jtw_goes", async fn(db, on) {
+    for depth in [256, 257, 400, 512] {
+      let what = (on, depth)
+      let id = "j\{depth}"
+      let rt = @axiom.new_managed_controller(
+        jtw_schema(),
+        db,
+        clock=@runtime.ManualClock::new(initial_ms=1000L),
+      )
+      // The manifest has the default of `deep`, and is read back the second time.
+      rt.setup()
+      rt.setup()
+      let row = @storage.MatchExp::Eq("id", rcl_text(id))
+      let text = jtd_text(depth)
+      rt.controller.register_action("Act", async fn(w, _ctx) {
+        let first = if depth > 256 { "[]" } else { text }
+        ignore(
+          w.create_fact(
+            "Job",
+            Map([("id", rcl_text(id)), ("doc", rcl_text(first))]),
+          ),
+        )
+      })
+      ignore(rt.dispatch("Act", @runtime.InteractionContext::new()))
+      assert_eq(
+        (what, jtd_depth(jtd_doc(rt, id, property="deep"))),
+        (what, 256),
+      )
+      let holder = db.dialect().placeholder(1)
+      ignore(
+        db.execute(
+          "UPDATE \"Job\" SET \"doc\" = \{holder} WHERE \"id\" = '\{id}'",
+          [rcl_text(text)],
+        ),
+      )
+      // What is dispatched once is told of again, with the deep value in it.
+      rt.controller.register_action("Once", async fn(w, _ctx) {
+        ignore(
+          w.update_fact(
+            "Job",
+            And(row, Eq("fence", Int(0L))),
+            Map([("status", rcl_text("queued")), ("pin", rcl_text("1234"))]),
+          ),
+        )
+        ignore(w.update_fact("Job", row, Map([("due", Int(1500L))])))
+      })
+      rt.controller.register_after_dispatch("Once", _ctx => {
+        Map([("more", jtd_nested(256, Json::null()))])
+      })
+      let once = async fn() {
+        rt.dispatch_internal(
+          "Once",
+          @runtime.InteractionContext::new(
+            metadata=Map([("key", rcl_text(id))]),
+          ),
+        )
+      }
+      let seen = async fn(outcome) {
+        let res = once()
+        assert_eq((what, res.outcome), (what, Some(outcome)))
+        assert_true(
+          res.mutations
+          .iter()
+          .any(event => {
+            event.record is Some(record) &&
+            record.get("doc") is Some(Text(doc)) &&
+            doc == text
+          }),
+        )
+        assert_eq(
+          (what, jtd_depth(res.after_dispatch_context["more"])),
+          (what, 256),
+        )
+      }
+      seen(@runtime.DispatchOutcome::Applied)
+      seen(@runtime.DispatchOutcome::Replayed)
+      let worker = rt.new_worker(
+        config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
+      )
+      let got : Array[String] = []
+      worker.register_external_process_handler("rate", command => {
+        guard command.input is { "doc": doc, .. } else { fail("no input") }
+        got.push("process \{jtd_depth(doc)}")
+        Completed(Map([]))
+      })
+      worker.register_outbox_handler("told", entry => {
+        // Around the value stand the objects of the framework.
+        let deepest = jtw_deepest(entry.payload)
+        got.push("outbox \{deepest >= depth && deepest <= depth + 8}")
+      })
+      rt.controller.register_action("Due", (_w, ctx) => {
+        guard ctx.payload.get("doc") is Some(Text(doc)) else { fail("no doc") }
+        got.push("trigger \{doc == text}")
+      })
+      for _ in 0..<3 {
+        ignore(worker.poll_outbox_once(now_ms=Some(1200L)))
+      }
+      ignore(worker.poll_triggers_once(now_ms=Some(2000L)))
+      // The job is told of once for each time it was changed.
+      got.sort()
+      got.dedup()
+      assert_eq(
+        (what, got),
+        (what, ["outbox true", "process \{depth}", "trigger true"]),
       )
     }
   })

@@ -289,9 +289,10 @@ pub fn ExternalProcessCommand::from_json(
       )
   }
   let input = match obj.get("input") {
-    Some(v) if @text.json_is_too_deep(v) =>
+    // The framework made it of the columns of a record.
+    Some(v) if @text.json_is_too_deep(v, limit=@text.MAX_READ_JSON_DEPTH) =>
       raise AsyncError::InvalidConfiguration(
-        "ExternalProcessCommand field 'input' \{@text.too_deep}",
+        "ExternalProcessCommand field 'input' \{@text.too_deep_to_read}",
       )
     Some(v) => v
     None =>
