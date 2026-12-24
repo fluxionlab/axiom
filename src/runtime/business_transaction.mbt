@@ -157,9 +157,9 @@ pub struct BusinessTransactionScope {
   /// registered: what `aggregate` returns, what `after_dispatch` handlers, audit callbacks and
   /// `ComputationContext` read, and the existing row an insert meets under its natural key.
   /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch, and from
-  /// the `after_dispatch` context a dispatch returns or keeps for a replay. Only grows while the
-  /// transaction runs: rolling back a savepoint does not take back what the application has seen.
-  priv known_secret_values : Array[String]
+  /// nothing else. Only grows while the transaction runs: rolling back a savepoint does not take
+  /// back what the application has seen.
+  priv known_secret_values : @secret_values.SecretValues
   /// Of the whole transaction, as are the lists above: the scope of a savepoint has the same ones
   priv state : BusinessTransactionState
   /// This scope is that of a savepoint whose callback has ended
@@ -505,7 +505,14 @@ pub async fn BusinessTransactionScope::dispatch(
   // may hold what was known before it, and however it ends, the application may hold what it
   // was given, read, or wrote
   let secret_values = self.known_secret_values
-  secret_values.append(collect_secret_values_from_context(ctx, secret_keys))
+  let payload_secrets = self.controller.interaction_payload_secrets(
+    interaction_name,
+  )
+  secret_values.append(
+    self.controller.collect_secret_values_from_context(
+      ctx, secret_keys, payload_secrets,
+    ),
+  )
   let mut attempts_done = 0
   try {
     if effective_max_retries < 0 {
@@ -522,6 +529,11 @@ pub async fn BusinessTransactionScope::dispatch(
     }
     enforce_internal_visibility_gate(interaction, internal_credential)
     validate_payload(interaction, ctx)
+    self.controller.refuse_unreadable_records(
+      interaction_name,
+      ctx.payload,
+      payload_secrets,
+    )
     let plan_opt = self.controller.schema
       .plan()
       .find_interaction_plan(interaction_name)
@@ -590,7 +602,7 @@ pub async fn BusinessTransactionScope::dispatch(
     }
 
     let idem = self.controller.idempotent_dispatch(
-      interaction, plan_opt, ctx, internal_credential, secret_keys,
+      interaction, plan_opt, ctx, internal_credential,
     )
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
@@ -689,9 +701,8 @@ pub async fn BusinessTransactionScope::dispatch(
     }
 
     let events = @kept_events.KeptEvents::new(final_events)
-    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = redact_json_map_secrets(
-      final_after_ctx, secret_keys, secret_values,
+    let redacted_ctx = self.controller.redact_interaction_context_secrets(
+      ctx, secret_keys, payload_secrets,
     )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
@@ -740,7 +751,7 @@ pub async fn BusinessTransactionScope::dispatch(
         event_id: final_ev_id,
         events,
         data: final_data.map(row => row.clone()),
-        after_dispatch_context: detached_fields(redacted_after_ctx),
+        after_dispatch_context: detached_fields(final_after_ctx),
         deferred_to_ms: final_deferred_to_ms,
         outcome: final_outcome,
         attempts: attempts_done,
@@ -761,7 +772,7 @@ pub async fn BusinessTransactionScope::dispatch(
       isolation: self.isolation,
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
-      after_dispatch_context: redacted_after_ctx,
+      after_dispatch_context: final_after_ctx,
       scheduled_trigger_deferred_to_ms: final_deferred_to_ms,
       error: None,
     }
@@ -1136,104 +1147,106 @@ pub async fn[T] Controller::run_in_business_transaction(
     )
   }
   let mut scope_opt : BusinessTransactionScope? = None
-  let committed = self.with_hooked_transaction(isolation=options.isolation, async fn(
-    tx,
-  ) {
-    let bt : BusinessTransactionScope = {
-      controller: self,
-      tx,
-      name: options.name,
-      isolation: options.isolation,
-      on_dispatch_error: options.on_dispatch_error,
-      max_retries: options.max_retries,
-      retry_backoff_ms: options.retry_backoff_ms,
-      deferred: [],
-      deferred_telemetry: [],
-      audit_entries: [],
-      audit_events: [],
-      known_secret_values: [],
-      state: {
-        active: true,
-        aborted: false,
-        running: 0,
-        reading: 0,
-        savepoint_seq: 0,
-      },
-      closed: false,
-      occupant: None,
-    }
-    scope_opt = Some(bt)
-    let res = {
-      // Also when the body fails: nothing that kept the scope runs in what is left of the
-      // transaction
-      defer {
-        bt.state.active = false
-      }
-      f(bt)
-    }
-    if bt.is_running() {
-      raise RuntimeError::BusinessTransactionBoundary(
-        code=BusinessTransactionBoundaryCode::Aborted,
-        business_transaction_name=Some(bt.name),
-        message="the body of business transaction '" +
-          bt.name +
-          "' returned while a dispatch or a savepoint it started was still running; it cannot commit",
-      )
-    }
-    if bt.state.aborted {
-      raise RuntimeError::BusinessTransactionBoundary(
-        code=BusinessTransactionBoundaryCode::Aborted,
-        business_transaction_name=Some(bt.name),
-        message="business transaction '" +
-          bt.name +
-          "' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit",
-      )
-    }
-    if !bt.audit_entries.is_empty() &&
-      !self.transactional_audit_callbacks.is_empty() {
-      let primary = bt.audit_entries[0]
-      let all_names : Array[String] = []
-      let all_event_ids : Array[String] = []
-      let extra_ignored : Array[String] = []
-      let merged_secret_keys : Map[String, Bool] = Map([])
-      let mut resolved_user_id : String? = primary.user_id
-      for item in bt.deferred {
-        item.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
-      }
-      for ae in bt.audit_entries {
-        all_names.push(ae.interaction_name)
-        if ae.event_id.length() > 0 {
-          all_event_ids.push(ae.event_id)
-        }
-        if !extra_ignored.contains(ae.event_entity_name) {
-          extra_ignored.push(ae.event_entity_name)
-        }
-        if resolved_user_id is None && ae.user_id is Some(_) {
-          resolved_user_id = ae.user_id
-        }
-        ae.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
-      }
-      self.run_transactional_audit_callbacks_in_tx(
+  let committed = self.with_hooked_transaction(
+    options.name,
+    isolation=options.isolation,
+    async fn(tx, _) {
+      let bt : BusinessTransactionScope = {
+        controller: self,
         tx,
-        primary.interaction_name,
-        primary.event_id,
-        resolved_user_id,
-        primary.interaction_ctx,
-        self.clock.now_ms(),
-        bt.isolation,
-        bt.audit_events,
-        merged_secret_keys,
-        bt.known_secret_values,
-        extra_ignored_record_names=extra_ignored,
-        interaction_names=all_names,
-        event_ids=all_event_ids,
-        business_transaction_name=Some(bt.name),
-      )
-    }
-    res
-  }) catch {
+        name: options.name,
+        isolation: options.isolation,
+        on_dispatch_error: options.on_dispatch_error,
+        max_retries: options.max_retries,
+        retry_backoff_ms: options.retry_backoff_ms,
+        deferred: [],
+        deferred_telemetry: [],
+        audit_entries: [],
+        audit_events: [],
+        known_secret_values: @secret_values.SecretValues::new(),
+        state: {
+          active: true,
+          aborted: false,
+          running: 0,
+          reading: 0,
+          savepoint_seq: 0,
+        },
+        closed: false,
+        occupant: None,
+      }
+      scope_opt = Some(bt)
+      let res = {
+        // Also when the body fails: nothing that kept the scope runs in what is left of the
+        // transaction
+        defer {
+          bt.state.active = false
+        }
+        f(bt)
+      }
+      if bt.is_running() {
+        raise RuntimeError::BusinessTransactionBoundary(
+          code=BusinessTransactionBoundaryCode::Aborted,
+          business_transaction_name=Some(bt.name),
+          message="the body of business transaction '" +
+            bt.name +
+            "' returned while a dispatch or a savepoint it started was still running; it cannot commit",
+        )
+      }
+      if bt.state.aborted {
+        raise RuntimeError::BusinessTransactionBoundary(
+          code=BusinessTransactionBoundaryCode::Aborted,
+          business_transaction_name=Some(bt.name),
+          message="business transaction '" +
+            bt.name +
+            "' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit",
+        )
+      }
+      if !bt.audit_entries.is_empty() &&
+        !self.transactional_audit_callbacks.is_empty() {
+        let primary = bt.audit_entries[0]
+        let all_names : Array[String] = []
+        let all_event_ids : Array[String] = []
+        let extra_ignored : Array[String] = []
+        let merged_secret_keys : Map[String, Bool] = Map([])
+        let mut resolved_user_id : String? = primary.user_id
+        for item in bt.deferred {
+          item.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
+        }
+        for ae in bt.audit_entries {
+          all_names.push(ae.interaction_name)
+          if ae.event_id.length() > 0 {
+            all_event_ids.push(ae.event_id)
+          }
+          if !extra_ignored.contains(ae.event_entity_name) {
+            extra_ignored.push(ae.event_entity_name)
+          }
+          if resolved_user_id is None && ae.user_id is Some(_) {
+            resolved_user_id = ae.user_id
+          }
+          ae.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
+        }
+        self.run_transactional_audit_callbacks_in_tx(
+          tx,
+          primary.interaction_name,
+          primary.event_id,
+          resolved_user_id,
+          primary.interaction_ctx,
+          self.clock.now_ms(),
+          bt.isolation,
+          bt.audit_events,
+          merged_secret_keys,
+          bt.known_secret_values,
+          extra_ignored_record_names=extra_ignored,
+          interaction_names=all_names,
+          event_ids=all_event_ids,
+          business_transaction_name=Some(bt.name),
+        )
+      }
+      res
+    },
+  ) catch {
     err => {
-      let err_secrets : Array[String] = []
+      let err_secrets = @secret_values.SecretValues::new()
       match scope_opt {
         Some(bt) => {
           err_secrets.append(bt.known_secret_values)
@@ -1261,7 +1274,7 @@ pub async fn[T] Controller::run_in_business_transaction(
     let (deferred_items, deferred_telemetry, known_secret_values) : (
       Array[DeferredPostCommitItem],
       Array[TelemetryEvent],
-      Array[String],
+      @secret_values.SecretValues,
     ) = match scope_opt {
       Some(bt) => {
         let drained = bt.deferred.copy()
@@ -1274,7 +1287,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         bt.known_secret_values.clear()
         (drained, drained_tel, drained_secrets)
       }
-      None => ([], [], [])
+      None => ([], [], @secret_values.SecretValues::new())
     }
 
     let asked : Map[String, Bool] = Map([])

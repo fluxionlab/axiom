@@ -67,8 +67,7 @@ async fn Controller::remove_batch(
   ) raise RuntimeError,
 ) -> (Int32, Int32) raise RuntimeError {
   self
-  .in_own_transaction(op_name, async fn(tx) {
-    let events : Array[@storage.RecordMutationEvent] = []
+  .in_own_transaction(op_name, async fn(tx, events) {
     let (found, removed) = remove(tx, events)
     (found, removed, @kept_events.KeptEvents::new(events))
   })
@@ -259,7 +258,7 @@ async fn Controller::delete_beyond_cap(
   let op_name = "maintain_entity_retention:" + entity_name
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
     self
-    .in_own_transaction(op_name, async fn(tx) {
+    .in_own_transaction(op_name, async fn(tx, _) {
       self.storage.delete_beyond_cap_window_in_tx(
         @kernel.Cap::mint(),
         tx,

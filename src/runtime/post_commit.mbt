@@ -698,7 +698,7 @@ async fn Controller::run_post_commit_handlers(
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
   post_commit_depth~ : Int32 = 0,
 ) -> Unit noraise {
   let entries = self.post_commit_handlers.get(interaction_name).unwrap_or([])
@@ -724,10 +724,9 @@ async fn Controller::run_post_commit_handlers(
       )
       SideEffectExecutionOutcome::Succeeded(
         value.map(json => {
-          redact_json_secrets(
+          @secret_values.json_without(
             handler_json(interaction_name, "result", json),
             secret_keys,
-            secret_values,
           )
         }),
       )
@@ -760,7 +759,7 @@ async fn Controller::run_record_mutation_side_effects(
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Unit noraise {
   let specs = self.collect_side_effect_specs()
   if specs.length() == 0 || events.is_empty() {
@@ -793,20 +792,14 @@ async fn Controller::run_record_mutation_side_effects(
             )
             SideEffectExecutionOutcome::Succeeded(
               value.map(json => {
-                redact_json_secrets(
+                @secret_values.json_without(
                   handler_json(spec.name, "result", json),
                   secret_keys,
-                  secret_values,
                 )
               }),
             )
           } catch {
-            err =>
-              Failed(
-                @text.without_half_pairs(
-                  @storage.sanitize_secret_text(err.to_string(), secret_values),
-                ),
-              )
+            err => Failed(post_commit_error_text(err, secret_values))
           }
       }
       results.push({
@@ -843,7 +836,7 @@ async fn Controller::run_post_commit_phase(
   after_dispatch_context : Map[String, Json],
   earlier_failures~ : Array[PostCommitPhaseFailure] = [],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
   post_commit_depth~ : Int32 = 0,
 ) -> (PostCommitPhase, Array[SideEffectResultEntry]) noraise {
   let results : Array[SideEffectResultEntry] = []
@@ -918,6 +911,12 @@ pub async fn Controller::rerun_post_commit(
         [],
       )
   }
+  let payload_secrets = if self.schema.find_interaction(interaction_name)
+    is Some(_) {
+    self.interaction_payload_secrets(interaction_name)
+  } else {
+    self.event_source_payload_secrets(interaction_name)
+  }
   for name, value in after_dispatch_context {
     if @text.json_is_too_deep(value) {
       raise sanitize_runtime_error(
@@ -932,18 +931,22 @@ pub async fn Controller::rerun_post_commit(
       )
     }
   }
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   collect_secret_values_from_events(
     self.schema.plan(),
     self.storage.table_map(@kernel.Cap::mint()),
     mutations,
     secret_values,
   )
-  let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+  let redacted_ctx = self.redact_interaction_context_secrets(
+    ctx, secret_keys, payload_secrets,
+  )
   // The caller may change what it gave while a handler runs
   let events = @kept_events.KeptEvents::new(detached_events(mutations))
-  let redacted_after_ctx = redact_json_map_secrets(
-    after_dispatch_context, secret_keys, secret_values,
+  let redacted_after_ctx = @secret_values.fields_without(
+    after_dispatch_context, secret_keys,
   )
   let results : Array[SideEffectResultEntry] = []
   let failures : Array[PostCommitPhaseFailure] = []
@@ -1061,7 +1064,7 @@ pub async fn Controller::rerun_create_mutation_side_effects(
     record=Some(loaded),
   )
   let secret_keys = collect_all_schema_secret_keys(self.schema)
-  let secret_values : Array[String] = []
+  let secret_values = @secret_values.SecretValues::new()
   collect_secret_values_from_events(
     self.schema.plan(),
     self.storage.table_map(@kernel.Cap::mint()),

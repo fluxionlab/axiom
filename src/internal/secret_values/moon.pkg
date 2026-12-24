@@ -1,0 +1,8 @@
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native+js"

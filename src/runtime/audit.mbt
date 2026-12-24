@@ -544,7 +544,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
   isolation : @driver.IsolationLevel,
   raw_events : Array[@storage.RecordMutationEvent],
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
   extra_ignored_record_names~ : Array[String] = [],
   interaction_names~ : Array[String] = [],
   event_ids~ : Array[String] = [],
@@ -557,8 +557,10 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
     raw_events,
     extra_ignored_record_names~,
   )
-  let clean_ctx = redact_interaction_context_secrets(
-    interaction_ctx, secret_keys,
+  let clean_ctx = self.redact_interaction_context_secrets(
+    interaction_ctx,
+    secret_keys,
+    self.interaction_payload_secrets(interaction_name),
   )
   let eff_names = if interaction_names.is_empty() {
     [interaction_name]

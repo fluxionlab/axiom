@@ -1033,7 +1033,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
   let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "invalidateAsyncTasks:" + entry.task_table_name,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, _records) {
       invalidate_unapplied_in_tx(tx, entry, scope)
     },
     options~,
@@ -1109,7 +1109,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
   let committed = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     op_name,
-    async fn(tx, isolation, attempt) {
+    async fn(tx, isolation, attempt, records) {
       controller.require_isolation_of(@kernel.Cap::mint(), tx, owner.id)
       let d = tx.dialect()
       let qtable = d.quote_identifier(entry.task_table_name)
@@ -1229,7 +1229,9 @@ pub async fn AsyncComputationEngine::handle_async_return(
                   err => raise @runtime.RuntimeError::Storage(err)
                 }
               }
-              if host_row is None {
+              if host_row is Some(host) {
+                records.has_read(@kernel.Cap::mint(), entity, host)
+              } else {
                 mark_task_status_in_tx(
                   tx,
                   entry.task_table_name,
@@ -1301,6 +1303,12 @@ pub async fn AsyncComputationEngine::handle_async_return(
         now_ms=controller.now_ms(),
         owner~,
       )
+      // Both the writes `async_return` made through its context and those of
+      // the result it gives, in write order.
+      let emitted = records.events
+      errdefer emitted.append(
+        comp_ctx.take_recorded_events(@kernel.Cap::mint()),
+      )
       let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
         let rctx : AsyncReturnContext = {
           comp_ctx: lent,
@@ -1325,9 +1333,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         task_id,
         AsyncTaskStatus::Applied,
       )
-      // Both the writes `async_return` made through its context and those of
-      // the result applied above, in write order.
-      let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
+      emitted.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))
       controller.propagate_mutations_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -1421,6 +1427,7 @@ async fn cleanup_single_task_table_in_tx(
   tx : &@driver.TransactionConn,
   isolation : @driver.IsolationLevel,
   attempt : Int32,
+  deleted_events : Array[@storage.RecordMutationEvent],
 ) -> (Int64, Array[@storage.RecordMutationEvent]) raise @runtime.RuntimeError {
   let d = tx.dialect()
   let qtable = d.quote_identifier(entry.task_table_name)
@@ -1589,7 +1596,6 @@ async fn cleanup_single_task_table_in_tx(
 
   // Step C: Emit task-row Delete mutation events and invoke delete hooks / downstream
   // computations inside the same retryable transaction (supporting SERIALIZABLE upgrade).
-  let deleted_events : Array[@storage.RecordMutationEvent] = []
   // Counted before the callback has the list
   let removed = deleted_tasks.length().to_int64()
   if removed > 0L {
@@ -1761,7 +1767,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
       let committed = controller.run_in_retryable_framework_transaction(
         @kernel.Cap::mint(),
         op_name,
-        async fn(tx, isolation, attempt) {
+        async fn(tx, isolation, attempt, records) {
           cleanup_single_task_table_in_tx(
             controller,
             entry,
@@ -1772,6 +1778,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
             tx,
             isolation,
             attempt,
+            records.events,
           )
         },
         options~,
