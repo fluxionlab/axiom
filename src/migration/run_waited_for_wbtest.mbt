@@ -1,9 +1,9 @@
 ///|
-/// Until another transaction of this database waits for a lock.
+/// Until another transaction waits for this one to end.
 async fn rwf_someone_waits(tx : &@driver.TransactionConn) -> Unit {
   for left = 2000 {
     let waiting = tx.query(
-      "SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+      "SELECT 1 FROM pg_locks WHERE NOT granted AND transactionid = pg_current_xact_id()::xid",
       [],
     )
     if !waiting.is_empty() {
