@@ -31,10 +31,14 @@ fn normalize_value_for_column(
 ///|
 /// Encodes a logical `SqlValue` into its physical database representation,
 /// invoking any registered custom `PropertyTypeCodec.to_db` for custom columns.
+/// `of` and `id` are the row the value is for, to be told if it cannot be kept;
+/// `id` is empty if it is not known.
 fn ERStorage::encode_value_for_column(
   self : ERStorage,
   col : ColumnMapping,
   val : @driver.SqlValue,
+  of~ : String,
+  id~ : String,
 ) -> @driver.SqlValue raise StorageError {
   match col.logical_kind {
     ColumnLogicalKind::Decimal(precision~, scale~) =>
@@ -52,7 +56,42 @@ fn ERStorage::encode_value_for_column(
           None => val
         }
       }
+    ColumnLogicalKind::Json => {
+      // Read back, it would not be taken for JSON.
+      if val is Text(text) && @text.json_text_is_too_deep(text) {
+        raise StorageError::InvalidRecord(
+          "the JSON given for '\{col.property_name}' of \{row_named(of, id)} \{@text.too_deep}",
+        )
+      }
+      val
+    }
     _ => normalize_value_for_column(col, val)
+  }
+}
+
+///|
+fn row_named(of : String, id : String) -> String {
+  if id == "" {
+    "a row of '\{of}'"
+  } else {
+    "the row '\{id}' of '\{of}'"
+  }
+}
+
+///|
+/// The id of the one row `match_exp` is for, if it says so itself.
+fn id_asked_for(match_exp : MatchExp) -> String {
+  match match_exp {
+    Eq("id", Text(id)) => id
+    And(one, other) => {
+      let id = id_asked_for(one)
+      if id == "" {
+        id_asked_for(other)
+      } else {
+        id
+      }
+    }
+    _ => ""
   }
 }
 

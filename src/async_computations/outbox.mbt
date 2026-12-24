@@ -761,6 +761,8 @@ fn serialize_redacted_field_value(
     @driver.SqlValue::Text(raw) =>
       if is_json_column_for_record(table_map, record_name, field_name) {
         let parsed = @text.parse_json(raw) catch {
+          TooDeep if !nested_secret_keys.is_empty() =>
+            return Json::string(@text.UNSEARCHED_JSON)
           _ =>
             return Json::string(
               if secret_values.length() > 0 {

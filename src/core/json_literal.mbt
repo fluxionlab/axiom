@@ -12,7 +12,7 @@ pub struct JsonLiteral {
 
 ///|
 pub fn JsonLiteral::new(value : Json) -> JsonLiteral {
-  { value: detached_json(value), }
+  { value: @text.copied_json(value), }
 }
 
 ///|
@@ -22,7 +22,7 @@ pub fn JsonLiteral::to_json(self : JsonLiteral) -> Json {
     // A scalar is given here, not by the recursive function, so that this can be inlined into a
     // comparison made for each row.
     Null | True | False | Number(_) | String(_) => self.value
-    Array(_) | Object(_) => detached_json(self.value)
+    Array(_) | Object(_) => @text.copied_json(self.value)
   }
 }
 
@@ -53,19 +53,4 @@ pub fn JsonLiteral::equals_json(self : JsonLiteral, json : Json) -> Bool {
 /// Shown as the JSON it stands for.
 pub impl Debug for JsonLiteral with fn to_repr(self) {
   Debug::to_repr(self.value)
-}
-
-///|
-fn detached_json(value : Json) -> Json {
-  match value {
-    Array(items) => Json::array(items.map(detached_json))
-    Object(fields) => {
-      let copy : Map[String, Json] = Map([])
-      for key, field in fields {
-        copy[key] = detached_json(field)
-      }
-      Json::object(copy)
-    }
-    Null | True | False | Number(_) | String(_) => value
-  }
 }

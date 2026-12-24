@@ -958,11 +958,17 @@ async fn verify_m032_scoped_sequence_range_suite(
       ctrl, mul_overflow_spec, "x", 2,
     )
   })
-  assert_seq_computation_failed_async("reject counter+delta overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(
-      ctrl, add_overflow_spec, "x", 3,
-    )
-  })
+  try
+    @computations.reserve_sequence_range(ctrl, add_overflow_spec, "x", 3)
+  catch {
+    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) => {
+      assert_eq(sequence, add_overflow_spec.name)
+      assert_true(scope.contains("\"x\""))
+    }
+    _ => fail("reject counter+delta overflow: another error")
+  } noraise {
+    _ => fail("reject counter+delta overflow: succeeded")
+  }
 
   // Invalid single-dim and multi-dim scope_key cases
   // Valid raw/JSON scalar cases across all remaining ScalarTypes
@@ -1017,9 +1023,12 @@ async fn verify_m032_scoped_sequence_range_suite(
   // Exact Int64::max_value boundary: allocating max_value succeeds, subsequent +1 fails cleanly
   let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
   assert_eq(max_r.values(), [9223372036854775807L])
-  assert_seq_computation_failed_async("reject overflow past Int64::max_value", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
-  })
+  try @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1) catch {
+    @runtime.RuntimeError::SequenceExhausted(..) => ()
+    _ => fail("another error than the one for a sequence that is used up")
+  } noraise {
+    _ => fail("a number after the last there is")
+  }
   // Invalid scalar / ref / multi-dim cases
   for
     bad_ref in [

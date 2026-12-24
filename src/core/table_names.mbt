@@ -1,6 +1,7 @@
 ///|
-/// The tables of the framework, and the PostgreSQL sequence of the record ids
-/// (sequences share the names of tables there). They are in the database of the
+/// The tables of the framework. `_axiom_id_seq`, which counts the record ids, is
+/// a table on SQLite and a sequence on PostgreSQL, where sequences share the names
+/// of tables. They are in the database of the
 /// application, so no declaration may have one of their names. The packages
 /// that make them name them too; tests there check their names against these.
 pub let framework_table_names : ReadOnlyArray[String] = [
