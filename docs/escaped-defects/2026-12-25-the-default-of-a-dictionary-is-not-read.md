@@ -30,7 +30,7 @@ fix-commit: 4337db1b
 - 逃逸证明：`bash scripts/escape-proof.sh src/storage c8a846bf 'storage.atomic*'` → `ESCAPE-PROOF: green`。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：字典的测试都没有声明缺省值；声明了的只有绑着极值算子的。没有「声明了缺省值 × 没有写过」这一维。
-- 要补的覆盖：`src/dictionary_default_test.mbt`（各处读取；八种写；每种类型的值）、`src/migration/dictionary_default_migration_wbtest.mbt`（八种改法，其中两种先把旧的缺省值写进去）、`src/core/declarations_without_effect_refused_test.mbt`（每种类型合与不合），前两个两种库。
+- 要补的覆盖：`src/dictionary_default_test.mbt`（各处读取；八种写；每种类型的值）、`src/migration/dictionary_default_migration_wbtest.mbt`（九种改法，其中两种先把旧的缺省值写进去）、`src/core/declarations_without_effect_refused_test.mbt`（每种类型合与不合），前两个两种库。
 - 类别普查：取全局值的地方是 `src/*/pkg.generated.mbti` 里的 `get_global_value` 与两种原子写。
 
   | 地方 | 状态 |
@@ -43,13 +43,13 @@ fix-commit: 4337db1b
   | 条件语言里取全局值 | 没有这样的写法 |
   | 列的缺省值与类型不合 | debt：OOS-98 |
 - red-first 证明：修复之前这种声明编译不过，所以先单独放开那条拒绝（`c8a846bf`），再在它上面跑，native：`bash scripts/escape-proof.sh src c8a846bf '*dictionary without a value*'` → `red [test-failure]`，2 个全部失败；`src/migration` 的 `'a migration that changes the default*'` → `red [test-failure]`，1 个失败。类型不合的那条在 `c8a846bf` 上直接跑 `src/core/declarations_without_effect_refused_test.mbt`，失败。
-- 检查后补改（测试 `6ccea3f4`，修复见其后一个提交）：
+- 检查后补改（测试 `6ccea3f4`，修复 `4f2f6888`）：
   1. 缺省从 `9007199254740992` 改成 `…993`，差异里没有，读它的计算不重算。根因：`Json` 的相等只比浮点数，清单逐处拿它比。改成比签名用的文本（`is_same_json`），清单里直接比 `Json` 的都改了：列与字典的缺省值、自定义类型的参数、机密标记、视图与合并的条件、自然键、保留期、关系的布局、二级索引。视图条件的一处同样出过错：条件换成相邻的数，数视图的 `Count` 不重算，红测试里有。待批准的差异本身仍用派生的相等比，由两端的模型哈希守住。
   2. 由极值算子算的字典，改了缺省值不重算（原来就有）。没有行时库里存的就是缺省值，所以把那个计算列进重算。
   3. `Decimal` 的字典，比较设置的预期写 `1.5`、读到 `1.50`，不成立。改为按数值比，整数与 `Decimal` 之间也是。记录的列不经过这里：两边先按列的位数编码。
   4. `String`、`Id` 的缺省值写成数的，编译拒绝；以前与列一样存成文字（列的见 OOS-98）。
   5. `src/storage/atomic_test.mbt` 的 Race B、Race E 各加了声明缺省值的字典：增量先插入缺省值，是新的一条路。
-  6. red-first：@@RED2@@
+  6. red-first：`bash scripts/escape-proof.sh --target native <包> 0d19132d <名字>` → 都是 `ESCAPE-PROOF: red [test-failure]`：`src/migration` 的 `'a migration*default*'`（2 个全部失败）与 `'a migration sees that*'`，`src` 的 `'a dictionary is set where*'`，`src/core` 的 `'the default of a dictionary*'`（各 1 个，失败）。竞争的两条没有红证明：它们补的是覆盖，加上时就是绿的。
 - 持久化格式：不变。缺省值原来就在迁移清单里。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。
 - 依赖缺陷（仅 C2）：不适用。
