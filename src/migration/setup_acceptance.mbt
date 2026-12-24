@@ -909,25 +909,8 @@ async fn find_catalog_superset_violations(
   let violations : Array[SchemaSupersetViolation] = []
   let pg_type_cache : Map[String, String] = Map([])
 
-  // 1. Verify framework-internal tables required by ERStorage, Controller & declared v2 ports
-  let required_internal_tables : Array[String] = [
-    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
-  ]
-  if declared_manifest.outboxes.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(@async_computations.outbox_table_name)
-  }
-  if declared_manifest.scheduled_triggers.length() > 0 ||
-    declared_manifest.external_processes.length() > 0 {
-    required_internal_tables.push(
-      @async_computations.scheduled_trigger_table_name,
-    )
-  }
-  for internal_tbl in required_internal_tables {
-    if !catalog.tables.contains(internal_tbl) {
-      violations.push(SchemaSupersetViolation::missing_table(internal_tbl, []))
-    }
-  }
+  // 1. Verify the tables of the framework
+  violations.append(framework_table_violations(storage, catalog))
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1112,24 +1095,15 @@ async fn MigrationEngine::run_create_baseline(
 }
 
 ///|
-async fn ensure_v2_port_system_tables(
-  schema : @core.Schema,
-  schema_dialect : @storage.SchemaDialect,
+/// Makes the tables of the framework that the model of `storage` needs and no engine has made: those
+/// of its queues.
+async fn ensure_framework_tables(
+  storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  if schema_needs_outbox_table(schema) {
-    for sql in @async_computations.outbox_setup_statements(schema_dialect) {
-      let _ = driver.execute(sql, []) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    }
-  }
-  if schema_needs_scheduled_trigger_table(schema) {
-    for
-      sql in @async_computations.scheduled_trigger_setup_statements(
-        schema_dialect,
-      ) {
-      let _ = driver.execute(sql, []) catch {
+  for table in framework_tables_of(storage) {
+    for sql in table.statements {
+      ignore(driver.execute(sql, [])) catch {
         err => raise MigrationError::Driver(err)
       }
     }
@@ -1189,11 +1163,7 @@ async fn MigrationEngine::run_install(
           "). Fix the underlying error and re-run setup with install=true (do not switch to attach mode).",
       )
   }
-  ensure_v2_port_system_tables(
-    controller.schema,
-    controller.storage(@kernel.Cap::mint()).schema_dialect,
-    driver,
-  )
+  ensure_framework_tables(controller.storage(@kernel.Cap::mint()), driver)
   save_installed_manifest(driver, declared, controller.now_ms())
   {
     mode: None,
@@ -1263,7 +1233,7 @@ async fn MigrationEngine::attach_or_refuse(
     match existing_manifest {
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
-          require_text_collation(
+          require_what_is_not_in_the_manifest(
             controller.storage(@kernel.Cap::mint()),
             driver,
             declared.model_hash,
@@ -1308,7 +1278,7 @@ async fn MigrationEngine::attach_or_refuse(
       )
       match mode {
         SetupManifestMode::Exact => {
-          require_text_collation(
+          require_what_is_not_in_the_manifest(
             controller.storage(@kernel.Cap::mint()),
             driver,
             declared.model_hash,
@@ -1475,7 +1445,11 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
     match stored_opt {
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
-          require_text_collation(storage, driver, declared.model_hash) catch {
+          require_what_is_not_in_the_manifest(
+            storage,
+            driver,
+            declared.model_hash,
+          ) catch {
             err => raise self.refused(err)
           }
           self.last_mode = Some(SetupManifestMode::Exact)
@@ -1523,7 +1497,11 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
       }
       match mmode {
         SetupManifestMode::Exact => {
-          require_text_collation(storage, driver, declared.model_hash) catch {
+          require_what_is_not_in_the_manifest(
+            storage,
+            driver,
+            declared.model_hash,
+          ) catch {
             err => raise self.refused(err)
           }
           self.last_mode = Some(SetupManifestMode::Exact)
@@ -1551,6 +1529,9 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
             let violations = find_constraint_reconciliation_violations(
               storage, catalog,
             ) catch {
+              err => raise self.refused(err)
+            }
+            violations.append(framework_table_violations(storage, catalog)) catch {
               err => raise self.refused(err)
             }
             violations.append(text_collation_violations(storage, catalog))
@@ -1602,7 +1583,7 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup
   _mode,
 ) {
   if self.last_mode is None {
-    ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
+    ensure_framework_tables(storage, driver) catch {
       err => raise self.refused(err)
     }
     let declared = build_migration_manifest(

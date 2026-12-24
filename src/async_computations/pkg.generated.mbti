@@ -15,7 +15,11 @@ import {
 // Values
 pub fn async_task_note_statements(@driver.Dialect, String) -> Array[String]
 
+pub fn async_task_setup_statements(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
+
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
+
+pub fn compile_async_task_ddl(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
 
 pub fn compile_outbox_ddl(@storage.SchemaDialect) -> Array[String]
 

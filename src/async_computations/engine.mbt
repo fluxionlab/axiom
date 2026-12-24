@@ -752,11 +752,15 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
     admit_for_hook(entry, hook.declared)
   }
   for entry in self.entries {
-    setup_async_task_table(
-      storage.schema_dialect,
+    execute_managed_ddl(
       driver,
-      entry.def.target,
-      entry.task_table_name,
+      async_task_setup_statements(
+        storage.schema_dialect,
+        entry.def.target,
+        entry.task_table_name,
+      ) catch {
+        err => raise @runtime.RuntimeError::Storage(err)
+      },
     )
   }
 }

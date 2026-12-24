@@ -312,12 +312,7 @@ async fn ERStorage::count_ids_on_sqlite(
   guard above <= end - count else { return None }
   let table = self.dialect.quote_identifier(postgres_id_sequence_name)
   if !self.id_table_there {
-    ignore(
-      run(
-        "CREATE TABLE IF NOT EXISTS \{table} (\"one\" INTEGER PRIMARY KEY CHECK (\"one\" = 1), \"last\" INTEGER NOT NULL)",
-        [],
-      ),
-    )
+    ignore(run(create_id_sequence_sql(self.dialect), []))
   }
   let rows = run(
     "INSERT INTO \{table} (\"one\", \"last\") VALUES (1, ?) " +
@@ -690,19 +685,15 @@ pub async fn ERStorage::setup(
       None => ()
     }
   }
-  setup_real_dictionary_table(driver)
-  setup_dispatch_idempotency_table(driver)
-  setup_external_blob_table(driver)
-  match self.dialect {
-    @driver.Dialect::Postgres => {
-      let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
-        self.dialect.quote_identifier(postgres_id_sequence_name) +
-        " START WITH 1 INCREMENT BY 1"
-      try {
-        let _ = driver.execute(seq_ddl, [])
-      } catch {
+  for table in framework_tables(self.dialect) {
+    for sql in table.statements {
+      ignore(driver.execute(sql, [])) catch {
         err => raise StorageError::Driver(err)
       }
+    }
+  }
+  match self.dialect {
+    @driver.Dialect::Postgres => {
       let max_existing = self.scan_max_auto_id(async fn(sql, params) {
         driver.query(sql, params)
       })

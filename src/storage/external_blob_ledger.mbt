@@ -75,33 +75,28 @@ pub fn ExternalBlobReport::empty() -> ExternalBlobReport {
 }
 
 ///|
-/// Creates `_ExternalBlob_` and `_ExternalBlobPlace_` if they are absent.
-async fn setup_external_blob_table(
-  driver : &@driver.DatabaseDriver,
-) -> Unit raise StorageError {
-  let (bytes, integer) = match driver.dialect() {
+/// What makes `_ExternalBlob_` and its index if they are absent.
+fn create_external_blob_table_statements(
+  dialect : @driver.Dialect,
+) -> Array[String] {
+  let (bytes, integer) = match dialect {
     Sqlite => ("BLOB", "INTEGER")
     Postgres => ("BYTEA", "BIGINT")
   }
-  for
-    sql in [
-      "CREATE TABLE IF NOT EXISTS \"\{external_blob_table_name}\" (" +
-      "\"uri\" TEXT PRIMARY KEY, \"state\" TEXT NOT NULL, \"content\" \{bytes}, " +
-      "\"sha256\" TEXT NOT NULL, \"byte_length\" \{integer} NOT NULL, " +
-      // Whether it is to be found out if a row refers to it: 1 where a row has let go of it, or none
-      // was seen to have it yet, and 2 where an erasure has had a row let go of it
-      "\"let_go\" \{integer} NOT NULL DEFAULT 1, " +
-      // Whether the payload of an event has ever referred to it
-      "\"in_event\" \{integer} NOT NULL DEFAULT 0, " +
-      "\"tries\" \{integer} NOT NULL DEFAULT 0, \"due_ms\" \{integer} NOT NULL DEFAULT 0)",
-      "CREATE INDEX IF NOT EXISTS \"\{external_blob_due_index_name}\" ON \"\{external_blob_table_name}\" " +
-      "(\"due_ms\") WHERE \{blob_to_do}",
-      create_blob_place_table_sql(driver.dialect()),
-    ] {
-    ignore(driver.execute(sql, [])) catch {
-      err => raise StorageError::Driver(err)
-    }
-  }
+  let text = text_column_type(dialect)
+  [
+    "CREATE TABLE IF NOT EXISTS \"\{external_blob_table_name}\" (" +
+    "\"uri\" \{text} PRIMARY KEY, \"state\" \{text} NOT NULL, \"content\" \{bytes}, " +
+    "\"sha256\" \{text} NOT NULL, \"byte_length\" \{integer} NOT NULL, " +
+    // Whether it is to be found out if a row refers to it: 1 where a row has let go of it, or none
+    // was seen to have it yet, and 2 where an erasure has had a row let go of it
+    "\"let_go\" \{integer} NOT NULL DEFAULT 1, " +
+    // Whether the payload of an event has ever referred to it
+    "\"in_event\" \{integer} NOT NULL DEFAULT 0, " +
+    "\"tries\" \{integer} NOT NULL DEFAULT 0, \"due_ms\" \{integer} NOT NULL DEFAULT 0)",
+    "CREATE INDEX IF NOT EXISTS \"\{external_blob_due_index_name}\" ON \"\{external_blob_table_name}\" " +
+    "(\"due_ms\") WHERE \{blob_to_do}",
+  ]
 }
 
 ///|
@@ -110,11 +105,12 @@ fn create_blob_place_table_sql(dialect : @driver.Dialect) -> String {
     Sqlite => "INTEGER"
     Postgres => "BIGINT"
   }
+  let text = text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS \"\{external_blob_place_table_name}\" (" +
-  "\"table_name\" TEXT NOT NULL, \"column_name\" TEXT NOT NULL, " +
+  "\"table_name\" \{text} NOT NULL, \"column_name\" \{text} NOT NULL, " +
   "\"in_event\" \{integer} NOT NULL, \"in_bytes\" \{integer} NOT NULL, " +
   // Of a queue alone (`BlobPlace::finished`), with commas between them
-  "\"finished\" TEXT, PRIMARY KEY (\"table_name\", \"column_name\"))"
+  "\"finished\" \{text}, PRIMARY KEY (\"table_name\", \"column_name\"))"
 }
 
 ///|
@@ -644,21 +640,12 @@ async fn ERStorage::blob_places_in_tx(
   tx : &@driver.TransactionConn,
   table? : String,
 ) -> Array[BlobPlace] raise StorageError {
-  self.blob_places((sql, params) => tx.query(sql, params), table?)
-}
-
-///|
-async fn ERStorage::blob_places(
-  self : ERStorage,
-  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
-  table? : String,
-) -> Array[BlobPlace] raise StorageError {
   let (of, params) : (String, Array[@driver.SqlValue]) = match table {
     Some(table) =>
       (" WHERE \"table_name\" = \{self.dialect.placeholder(1)}", [Text(table)])
     None => ("", [])
   }
-  let rows = query(
+  let rows = tx.query(
     "SELECT * FROM \"\{external_blob_place_table_name}\"\{of} ORDER BY \"table_name\", \"column_name\"",
     params,
   ) catch {
@@ -835,20 +822,37 @@ let task_columns : ReadOnlyArray[String] = [
 ]
 
 ///|
+/// The columns in which an entry of a queue of the framework may refer to external contents: those of
+/// the table of the outbox, of the scheduled triggers, or else of the tasks of a computation.
+pub fn queue_reference_columns(table : String) -> ReadOnlyArray[String] {
+  let named = (name : String) => {
+    @core.table_name_key(table) == @core.table_name_key(name)
+  }
+  if named("_Outbox_") {
+    ["payload_json", "old_record_json"]
+  } else if named("_ScheduledTrigger_") {
+    ["payload_json"]
+  } else {
+    ["args", "result"]
+  }
+}
+
+///|
 /// Where the entries of the queues in the database may refer to external contents, and what is wrong
 /// with that: a queue that is not noted, as an earlier version has made it, or not as it is.
-async fn ERStorage::blob_queues(
+async fn ERStorage::blob_queues_in_tx(
   self : ERStorage,
-  places : Array[BlobPlace],
-  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  tx : &@driver.TransactionConn,
 ) -> (Array[BlobPlace], Array[String]) raise StorageError {
-  let places = places.filter(place => place.finished is Some(_))
+  let places = self
+    .blob_places_in_tx(tx)
+    .filter(place => place.finished is Some(_))
   let params : Array[@driver.SqlValue] = []
   let columns = self.placeholders(
     [..task_columns, ..places.map(place => place.column)],
     params,
   )
-  let rows = query(
+  let rows = tx.query(
     match self.dialect {
       Sqlite =>
         "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\" FROM \"sqlite_master\" AS \"m\", " +
@@ -903,13 +907,24 @@ async fn ERStorage::blob_queues(
   let names = queue_table_names.map(@core.table_name_key)
   for key, found in there {
     let (table, columns) = found
-    if (
-        names.contains(key) ||
-        task_columns.iter().all(column => columns.contains(column))
-      ) &&
-      !places.iter().any(place => @core.table_name_key(place.table) == key) {
+    guard names.contains(key) ||
+      task_columns.iter().all(column => columns.contains(column)) else {
+      continue
+    }
+    // What has noted it may be a version that had fewer columns.
+    let not_noted = queue_reference_columns(table)
+      .iter()
+      .filter(column => {
+        !places
+        .iter()
+        .any(place => {
+          @core.table_name_key(place.table) == key && place.column == column
+        })
+      })
+      .collect()
+    if !not_noted.is_empty() {
       wrong.push(
-        "the queue in the table '\{table}' is not noted in the database; \{remedy(table)}",
+        "the queue in the table '\{table}' is not noted in the database with \{not_noted.map(c => "'\{c}'").join(" and ")}; \{remedy(table)}",
       )
     }
   }
@@ -918,20 +933,18 @@ async fn ERStorage::blob_queues(
 }
 
 ///|
-/// Those of `uris` that an entry of a queue refers to which is not finished: all of them if that
-/// cannot be told of a queue.
+let blob_queue_savepoint : String = "axiom_blob_queue"
+
+///|
+/// Those of `uris` that an entry of a queue refers to which is not finished, and what is wrong with
+/// the queues: as long as anything is, there may be more. An entry with no status is not finished. A
+/// queue of the application may be a table that cannot be searched, as one whose entries are not text.
 async fn ERStorage::blobs_queued_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   uris : Array[String],
-) -> Array[String] raise StorageError {
-  let (queues, not_known) = self.blob_queues(self.blob_places_in_tx(tx), (
-    sql,
-    params,
-  ) => tx.query(sql, params))
-  if !not_known.is_empty() {
-    return uris
-  }
+) -> (Array[String], Array[String]) raise StorageError {
+  let (queues, wrong) = self.blob_queues_in_tx(tx)
   let found : Array[String] = []
   for place in queues {
     let params : Array[@driver.SqlValue] = []
@@ -940,16 +953,29 @@ async fn ERStorage::blobs_queued_in_tx(
       Some([..] as finished) if !finished.is_empty() => finished
       _ => [""]
     }
-    let rows = tx.query(
-      external_blob_uris_held_sql(
+    let sql = external_blob_uris_held_sql(
         self.dialect,
         table,
         self.dialect.quote_identifier(place.column),
         self.placeholders(uris, params),
       ) +
-      " AND \{table}.\"status\" NOT IN (\{self.placeholders(ended, params)})",
-      params,
-    ) catch {
+      " AND (\{table}.\"status\" IS NULL OR \{table}.\"status\" NOT IN (\{self.placeholders(ended, params)}))"
+    // PostgreSQL ends a transaction in which a statement has failed.
+    let rows = try {
+      tx.savepoint(blob_queue_savepoint)
+      let rows = tx.query(sql, params) catch {
+        QueryFailed(message~, ..) => {
+          tx.rollback_to_savepoint(blob_queue_savepoint)
+          wrong.push(
+            "the queue in the table '\{place.table}' cannot be searched, its column '\{place.column}' and its \"status\" are to be text: \{message}; nothing that rows have let go of is deleted before it can",
+          )
+          []
+        }
+        err => raise err
+      }
+      tx.release_savepoint(blob_queue_savepoint)
+      rows
+    } catch {
       err => raise StorageError::Driver(err)
     }
     for row in rows {
@@ -958,7 +984,7 @@ async fn ERStorage::blobs_queued_in_tx(
       }
     }
   }
-  found
+  (found, wrong)
 }
 
 ///|
@@ -984,7 +1010,7 @@ async fn ERStorage::take_blobs_in_tx(
   batch_size : Int32,
   only : ArrayView[String]?,
   queued : async (&@driver.TransactionConn, Array[String]) -> Array[String],
-) -> Array[BlobTry] {
+) -> (Array[BlobTry], Array[String]?) {
   let params : Array[@driver.SqlValue] = [Int(now_ms)]
   let due = "\{blob_to_do} AND \"due_ms\" <= \{self.dialect.placeholder(1)}"
   let of = match only {
@@ -1025,10 +1051,18 @@ async fn ERStorage::take_blobs_in_tx(
   let asked = let_go.filter(uri => {
     !referred_to.contains(uri) && !erased.contains(uri)
   })
-  let queued = if asked.is_empty() {
-    []
+  let (queued, queues_not_known) : (Array[String], Array[String]?) = if asked.is_empty() {
+    ([], None)
   } else {
-    [..self.blobs_queued_in_tx(tx, asked), ..queued(tx, asked)]
+    let (found, wrong) = self.blobs_queued_in_tx(tx, asked)
+    (
+      if wrong.is_empty() {
+        [..found, ..queued(tx, asked)]
+      } else {
+        asked
+      },
+      Some(wrong),
+    )
   }
   let taken : Array[BlobTry] = []
   for row in rows {
@@ -1081,7 +1115,7 @@ async fn ERStorage::take_blobs_in_tx(
       taken.push({ uri, tries, delete, })
     }
   }
-  taken
+  (taken, queues_not_known)
 }
 
 ///|
@@ -1160,7 +1194,7 @@ pub async fn ERStorage::maintain_external_blobs(
   guard self.blob_store is Some(store) else {
     return ExternalBlobReport::empty()
   }
-  let taken = @driver.with_transaction(
+  let (taken, queues_not_known) = @driver.with_transaction(
     @kernel.Cap::mint(),
     driver,
     isolation=ReadCommitted,
@@ -1219,13 +1253,20 @@ pub async fn ERStorage::maintain_external_blobs(
     err => raise StorageError::Driver(err)
   }
   let left = if left is [row] && row.get("n") is Some(Int(n)) { n } else { 0L }
-  let queues_not_known = if left > 0L && only is None {
-    let query = async fn(sql, params) raise @driver.DriverError {
-      driver.query(sql, params)
-    }
-    self.blob_queues(self.blob_places(query), query).1
-  } else {
+  let queues_not_known = if left == 0L || only is Some(_) {
     []
+  } else if queues_not_known is Some(told) {
+    told
+  } else {
+    // Nothing was looked for in them this time. Whether they can be searched shows only when they are.
+    @driver.with_transaction(
+      @kernel.Cap::mint(),
+      driver,
+      isolation=ReadCommitted,
+      async fn(tx) { self.blobs_queued_in_tx(tx, [external_blob_uri_prefix]).1 },
+    ) catch {
+      err => raise lift_driver_or_storage_error(err)
+    }
   }
   { uploaded, deleted, left, errors, queues_not_known, }
 }

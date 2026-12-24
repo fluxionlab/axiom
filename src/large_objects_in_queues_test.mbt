@@ -261,14 +261,14 @@ async test "in a queue: the queues of an earlier version" {
 }
 
 ///|
-/// What is noted of a queue is not what its table is: it lacks a column, as one of another version
-/// may, or it is gone.
+/// What is noted of a queue is not what its table is: the table lacks a column, as one of another
+/// version may, or it is gone, or it has got a column since it was noted.
 async test "in a queue: a table that is not as it is noted" {
   let told : Array[String] = []
   for
     change in [
       "ALTER TABLE \"_Outbox_\" RENAME COLUMN \"old_record_json\" TO \"before_json\"",
-      "DROP TABLE \"_Outbox_\"",
+      "DROP TABLE \"_Outbox_\"", "DELETE FROM \"_ExternalBlobPlace_\" WHERE \"table_name\" = '_Outbox_' AND \"column_name\" = 'old_record_json'",
     ] {
     told.push(
       rcl_on_both("lob_known_changed_\{told.length()}", async fn(db) {
@@ -287,7 +287,160 @@ async test "in a queue: a table that is not as it is noted" {
     content=(
       #|2 in the store, not known: _Outbox_
       #|1 in the store, not known: 
+      #|2 in the store, not known: _Outbox_
     ),
+  )
+}
+
+///|
+/// A queue of the application, with `columns`, has one entry, `values`, for a letter that has gone:
+/// how many contents the store has, what the report says of the queue, and how many there are when the
+/// table is gone. `values` is given what the letter has in the place of its text.
+async fn lob_own_queue(
+  db : &@driver.DatabaseDriver,
+  columns : String,
+  values : (String) -> String,
+) -> String {
+  let store = LobStore::new()
+  let ctrl = lob_app(lob_schema_without_queues(), db, store)
+  ctrl.setup()
+  for
+    sql in [
+      "CREATE TABLE \"own\" (\{columns})",
+      ..@axiom.external_blob_queue_statements(db.dialect(), "own", ["load"], finished=[
+        "done",
+      ]),
+    ] {
+    ignore(db.execute(sql, []))
+  }
+  lob_write(ctrl, db, t => {
+    ignore(t.create("Part", "a", { "text": Text(lob_long + " of a part") }))
+    ignore(
+      t.create("Letter", "l", { "about": Text("q"), "text": Text(lob_long) }),
+    )
+  })
+  lob_rounds(ctrl, store)
+  let text = lob_text(ctrl, db, "Letter", "l")
+  ignore(
+    db.execute(
+      "INSERT INTO \"own\" (\"status\", \"load\") VALUES (\{values(text)})",
+      [],
+    ),
+  )
+  lob_write(ctrl, db, t => {
+    t.delete("Part", "a")
+    t.delete("Letter", "l")
+    ignore(
+      t.create("Letter", "other", {
+        "about": Text("q"),
+        "text": Text(lob_long + " and more"),
+      }),
+    )
+  })
+  let mut told = ""
+  for _ in 0..<5 {
+    store.now += 10_000_000L
+    let report = ctrl.maintain_external_blobs(now_ms=Some(store.now))
+    guard report.errors.is_empty() else {
+      fail(@debug.to_string(report.errors))
+    }
+    told = report.queues_not_known
+      .map(told => {
+        if told.contains("'own' cannot be searched, its column 'load'") {
+          "cannot be searched"
+        } else {
+          told
+        }
+      })
+      .join(", ")
+  }
+  let before = store.kept.length()
+  ignore(db.execute("DROP TABLE \"own\"", []))
+  lob_rounds(ctrl, store)
+  "\{before} in the store \{told}; without the table \{store.kept.length()}"
+}
+
+///|
+/// An entry has no status: nothing says that it is finished.
+async test "in a queue: an entry without a status" {
+  inspect(
+    rcl_on_both("lob_known_null", async fn(db) {
+      lob_own_queue(db, "\"status\" TEXT, \"load\" TEXT", text => {
+        "NULL, '\{text}'"
+      })
+    }),
+    content="2 in the store ; without the table 1",
+  )
+}
+
+///|
+/// The entries of a queue are not text. Nothing is deleted that it may refer to, which is told, and
+/// the rest of the work is done: a text written since is given to the store.
+async test "in a queue: a table that cannot be searched" {
+  inspect(
+    rcl_on_both("lob_known_bytes", async fn(db) {
+      match db.dialect() {
+        Sqlite =>
+          lob_own_queue(db, "\"status\" TEXT, \"load\" BLOB", text => {
+            "'todo', CAST('\{text}' AS BLOB)"
+          })
+        Postgres =>
+          lob_own_queue(db, "\"status\" TEXT, \"load\" JSONB", text => {
+            "'todo', '\{text}'"
+          })
+      }
+    }),
+    content="3 in the store cannot be searched; without the table 1",
+  )
+}
+
+///|
+/// An entry refers to several contents, some in a JSON text that is a value in another one.
+async test "in a queue: several contents in one entry" {
+  inspect(
+    rcl_on_both("lob_known_several", async fn(db) {
+      let store = LobStore::new()
+      let ctrl = lob_app(lob_schema_without_queues(), db, store)
+      ctrl.setup()
+      for
+        sql in [
+          "CREATE TABLE \"own\" (\"status\" TEXT, \"load\" TEXT)",
+          ..@axiom.external_blob_queue_statements(
+            db.dialect(),
+            "own",
+            ["load"],
+            finished=["done"],
+          ),
+        ] {
+        ignore(db.execute(sql, []))
+      }
+      let texts : Array[String] = []
+      for id in ["a", "b", "c", "d"] {
+        lob_write(ctrl, db, t => {
+          ignore(t.create("Part", id, { "text": Text(lob_long + id) }))
+        })
+        texts.push(lob_text(ctrl, db, "Part", id))
+      }
+      let quoted = (text : String) => Json::string(text).stringify()
+      let load = "{\"a\":\{texts[0]},\"b\":\{quoted(texts[1])},\"c\":\{quoted("[" + quoted(texts[2]) + "]")},\"d\":\{quoted(quoted(quoted(texts[3])))}}"
+      ignore(
+        db.execute(
+          "INSERT INTO \"own\" VALUES ('todo', \{db.dialect().placeholder(1)})",
+          [Text(load)],
+        ),
+      )
+      lob_write(ctrl, db, t => {
+        for id in ["a", "b", "c", "d"] {
+          t.delete("Part", id)
+        }
+      })
+      lob_rounds(ctrl, store)
+      let before = store.kept.length()
+      ignore(db.execute("UPDATE \"own\" SET \"status\" = 'done'", []))
+      lob_rounds(ctrl, store)
+      "\{before}, then \{store.kept.length()}"
+    }),
+    content="4, then 0",
   )
 }
 

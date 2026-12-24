@@ -891,140 +891,146 @@ fn collect_schema_async_task_targets(
 }
 
 ///|
-/// What makes the table of the tasks on `target`, and notes in the database where they refer to
-/// contents outside it.
-fn migration_async_task_table_statements(
+/// The tables of the framework for the model of `storage`, those of the queues included.
+fn framework_tables_of(
   storage : @storage.ERStorage,
-  target : @runtime.ComputationTarget,
-  task_table_name : String,
-) -> Array[String] raise MigrationError {
-  [
-    ..compile_migration_async_task_table_ddl(
-      storage.schema_dialect,
-      storage.dialect,
-      target,
-      task_table_name,
-    ),
-    ..@async_computations.async_task_note_statements(
-      storage.dialect,
-      task_table_name,
-    ),
-  ]
+) -> Array[@storage.FrameworkTable] raise MigrationError {
+  let dialect = storage.schema_dialect
+  let tables = @storage.framework_tables(storage.dialect)
+  for pair in collect_schema_async_task_targets(storage.schema) {
+    let (target, name) = pair
+    let statements = @async_computations.async_task_setup_statements(
+      dialect, target, name,
+    ) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    tables.push(@storage.FrameworkTable::new(name, statements))
+  }
+  if schema_needs_outbox_table(storage.schema) {
+    tables.push(
+      @storage.FrameworkTable::new(
+        @async_computations.outbox_table_name,
+        @async_computations.outbox_setup_statements(dialect),
+      ),
+    )
+  }
+  if schema_needs_scheduled_trigger_table(storage.schema) {
+    tables.push(
+      @storage.FrameworkTable::new(
+        @async_computations.scheduled_trigger_table_name,
+        @async_computations.scheduled_trigger_setup_statements(dialect),
+      ),
+    )
+  }
+  tables
 }
 
 ///|
-/// Compiles idempotent `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` DDL
-/// for an async computation task table, matching `src/async_computations/ddl.mbt` verbatim.
-fn compile_migration_async_task_table_ddl(
-  schema_dialect : @storage.SchemaDialect,
+/// The columns that `statement`, which makes a table of the framework, gives it, each with what adds
+/// it to a table that is there. A column that needs a value in every row cannot be added.
+fn columns_made_by(
   dialect : @driver.Dialect,
-  target : @runtime.ComputationTarget,
-  task_table_name : String,
-) -> Array[String] raise MigrationError {
-  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
-    err => raise MigrationError::Storage(err)
+  statement : String,
+) -> Array[(String, String?)] {
+  let chars = statement.to_array()
+  guard sql_tokens(chars, dialect~) is Some(tokens) &&
+    tokens.search_by(t => t.kind is Symbol('(')) is Some(open) &&
+    sql_group_end(tokens, open) is Some(end) else {
+    return []
   }
-  let qtable = dialect.quote_identifier(task_table_name)
-  let id_col_ddl = match dialect {
-    @driver.Dialect::Sqlite =>
-      dialect.quote_identifier("id") + " INTEGER PRIMARY KEY AUTOINCREMENT"
-    @driver.Dialect::Postgres =>
-      dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
-  }
-  let text = @storage.text_column_type(dialect)
-  let scope_col_ddl = match target {
-    @runtime.ComputationTarget::Property(..)
-    | @runtime.ComputationTarget::Properties(..) =>
-      dialect.quote_identifier("host_record_id") + " \{text}"
-    @runtime.ComputationTarget::Global(_) =>
-      dialect.quote_identifier("global_key") + " \{text} NOT NULL"
-    @runtime.ComputationTarget::Entity(_) =>
-      dialect.quote_identifier("entity_name") + " \{text} NOT NULL"
-    @runtime.ComputationTarget::Relation(_) =>
-      dialect.quote_identifier("relation_name") + " \{text} NOT NULL"
-  }
-  let create_sql = "CREATE TABLE IF NOT EXISTS " +
-    qtable +
-    " (" +
-    id_col_ddl +
-    ", " +
-    dialect.quote_identifier("status") +
-    " \{text} NOT NULL, " +
-    dialect.quote_identifier("args") +
-    " \{text} NOT NULL, " +
-    dialect.quote_identifier("result") +
-    " \{text}, " +
-    dialect.quote_identifier("freshness_key") +
-    " \{text} NOT NULL, " +
-    scope_col_ddl +
-    ")"
-  let ddls : Array[String] = [create_sql]
+  sql_table_parts(tokens[open + 1:end]).filter_map(part => {
+    guard part.column is Some(column) else { return None }
+    let has = (word : String) => {
+      part.tokens.iter().any(token => token.is_keyword([word]))
+    }
+    let added = if has("PRIMARY") || (has("NULL") && !has("DEFAULT")) {
+      None
+    } else {
+      let last = part.tokens[part.tokens.length() - 1]
+      Some(sql_text(chars[part.tokens[0].start:last.end]))
+    }
+    Some((column, added))
+  })
+}
 
-  let freshness_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_atf",
-    "idx_" + task_table_name + "_freshness_id",
-  )
-  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(freshness_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("freshness_key") +
-    ", " +
-    dialect.quote_identifier("id") +
-    " DESC)",
-  )
-
-  let status_idx = @async_computations.bounded_async_index_name(
-    schema_dialect,
-    "idx_ats",
-    "idx_" + task_table_name + "_status_fk",
-  )
-  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
-    err => raise MigrationError::Storage(err)
-  }
-  ddls.push(
-    "CREATE INDEX IF NOT EXISTS " +
-    dialect.quote_identifier(status_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    dialect.quote_identifier("status") +
-    ", " +
-    dialect.quote_identifier("freshness_key") +
-    ")",
-  )
-
-  match target {
-    @runtime.ComputationTarget::Property(..) => {
-      let host_idx = @async_computations.bounded_async_index_name(
-        schema_dialect,
-        "idx_ath",
-        "idx_" + task_table_name + "_host_status",
-      )
-      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
-        err => raise MigrationError::Storage(err)
+///|
+/// What is to be done so that `catalog` has the tables of the framework for the model of `storage` as
+/// they are now: each statement with what it is known by in the log of a run, and whether what it
+/// makes is there already. An earlier version may have made a table that has got columns since.
+fn framework_table_steps(
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+) -> Array[(String, Bool, String)] raise MigrationError {
+  let steps : Array[(String, Bool, String)] = []
+  for table in framework_tables_of(storage) {
+    let there = catalog.tables.get(table.name)
+    if there is Some(there) {
+      for column in columns_made_by(storage.dialect, table.statements[0]) {
+        if column is (name, Some(definition)) && !there.columns.contains(name) {
+          steps.push(
+            (
+              "pre-ddl:framework-column:\{table.name}:\{name}",
+              false,
+              "ALTER TABLE \{storage.dialect.quote_identifier(table.name)} ADD COLUMN \{definition}",
+            ),
+          )
+        }
       }
-      ddls.push(
-        "CREATE INDEX IF NOT EXISTS " +
-        dialect.quote_identifier(host_idx) +
-        " ON " +
-        qtable +
-        " (" +
-        dialect.quote_identifier("host_record_id") +
-        ", " +
-        dialect.quote_identifier("status") +
-        ")",
+    }
+    for i, sql in table.statements {
+      steps.push(
+        (
+          "pre-ddl:framework:\{table.name}:\{i}",
+          i == 0 && there is Some(_),
+          sql,
+        ),
       )
     }
-    _ => ()
   }
-  ddls
+  steps
+}
+
+///|
+/// What of the tables of the framework that the model of `storage` cannot do without `catalog` has
+/// not, and the statements that make it. A manifest does not tell of these tables.
+fn framework_table_violations(
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+) -> Array[SchemaSupersetViolation] raise MigrationError {
+  let violations : Array[SchemaSupersetViolation] = []
+  for table in framework_tables_of(storage) {
+    let { name, statements, } = table
+    // Whether a computation sets a timer is not declared.
+    if !storage.needs_framework_table(table) ||
+      (
+        name == @async_computations.scheduled_trigger_table_name &&
+        storage.schema.scheduled_triggers.is_empty() &&
+        storage.schema.external_processes.is_empty()
+      ) {
+      continue
+    }
+    guard catalog.tables.get(name) is Some(there) else {
+      let missing = SchemaSupersetViolation::missing_table(name, [])
+      violations.push({
+        ..missing,
+        reason: "\{missing.reason}, which is made by: \{statements.iter().join("; ")}",
+      })
+      continue
+    }
+    for column in columns_made_by(storage.dialect, statements[0]) {
+      let (column, definition) = column
+      if !there.columns.contains(column) {
+        let missing = SchemaSupersetViolation::missing_column(name, column)
+        let made = match definition {
+          Some(definition) =>
+            ", which is made by: ALTER TABLE \{storage.dialect.quote_identifier(name)} ADD COLUMN \{definition}"
+          None => " (framework-internal table)"
+        }
+        violations.push({ ..missing, reason: missing.reason + made, })
+      }
+    }
+  }
+  violations
 }
 
 ///|
@@ -1222,55 +1228,10 @@ async fn apply_pre_recompute_ddl_with_exec(
     }
   }
 
-  // 4. Ensure framework system tables & PG auto-ID sequence exist idempotently
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let text = @storage.text_column_type(storage.dialect)
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " \{text} PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " \{text} NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " \{text})"
-  execute_ddl_stmt(exec, dict_sql)
-
-  if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
-    execute_ddl_stmt(exec, seq_sql)
-  }
-
-  // 5. Ensure all declared async computation task tables & indexes exist idempotently
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    for
-      ddl in migration_async_task_table_statements(
-        storage, target, task_table_name,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-
-  // 6. Ensure declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables exist idempotently
-  // by directly reusing `@async_computations` DDL compilers.
-  if schema_needs_outbox_table(storage.schema) {
-    for
-      ddl in @async_computations.outbox_setup_statements(storage.schema_dialect) {
-      execute_ddl_stmt(exec, ddl)
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    for
-      ddl in @async_computations.scheduled_trigger_setup_statements(
-        storage.schema_dialect,
-      ) {
-      execute_ddl_stmt(exec, ddl)
-    }
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (_, _, sql) = step
+    execute_ddl_stmt(exec, sql)
   }
 }
 
@@ -1625,79 +1586,10 @@ async fn apply_pre_recompute_ddl_with_op_log(
     migration_id, now_ms,
   )
 
-  // 4. Framework system tables & PG auto-ID sequence
-  let qdict = storage.dialect.quote_identifier(
-    @storage.real_dictionary_table_name,
-  )
-  let text = @storage.text_column_type(storage.dialect)
-  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
-    qdict +
-    " (" +
-    storage.dialect.quote_identifier("key") +
-    " \{text} PRIMARY KEY, " +
-    storage.dialect.quote_identifier("value_type") +
-    " \{text} NOT NULL, " +
-    storage.dialect.quote_identifier("value_text") +
-    " \{text})"
-  run_logged_ddl(
-    "pre-ddl:sys-table:" + @storage.real_dictionary_table_name,
-    pre_catalog.tables.contains(@storage.real_dictionary_table_name),
-    dict_sql,
-  )
-
-  if storage.dialect == @driver.Dialect::Postgres {
-    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
-      storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-      " START WITH 1 INCREMENT BY 1"
-    run_logged_ddl(
-      "pre-ddl:pg-seq:" + @storage.postgres_id_sequence_name,
-      false,
-      seq_sql,
-    )
-  }
-
-  // 5. Async computation task tables & indexes
-  for pair in collect_schema_async_task_targets(storage.schema) {
-    let (target, task_table_name) = pair
-    let ddls = migration_async_task_table_statements(
-      storage, target, task_table_name,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 && pre_catalog.tables.contains(task_table_name)
-      run_logged_ddl(
-        "pre-ddl:async-task:" + task_table_name + ":" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
-  }
-
-  // 6. Declared v2 `_Outbox_` & `_ScheduledTrigger_` system tables
-  if schema_needs_outbox_table(storage.schema) {
-    let ddls = @async_computations.outbox_setup_statements(
-      storage.schema_dialect,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(@async_computations.outbox_table_name)
-      run_logged_ddl("pre-ddl:outbox:" + i.to_string(), already, ddls[i])
-    }
-  }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
-    let ddls = @async_computations.scheduled_trigger_setup_statements(
-      storage.schema_dialect,
-    )
-    for i = 0; i < ddls.length(); i = i + 1 {
-      let already = i == 0 &&
-        pre_catalog.tables.contains(
-          @async_computations.scheduled_trigger_table_name,
-        )
-      run_logged_ddl(
-        "pre-ddl:scheduled-trigger:" + i.to_string(),
-        already,
-        ddls[i],
-      )
-    }
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (op_key, there, sql) = step
+    run_logged_ddl(op_key, there, sql)
   }
 }
 

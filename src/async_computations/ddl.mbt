@@ -270,115 +270,40 @@ fn scope_context_column_ddl(
 }
 
 ///|
-/// Creates the dedicated SQL task table and indexes for an asynchronous computation
-/// with strictly monotonic numeric primary keys (`INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite,
-/// `BIGSERIAL PRIMARY KEY` on PostgreSQL).
-async fn setup_async_task_table(
+/// What makes the table of the tasks on `target` and its indexes, if they are absent, with strictly
+/// monotonic numeric primary keys (`INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite,
+/// `BIGSERIAL PRIMARY KEY` on PostgreSQL). The first statement makes the table.
+pub fn compile_async_task_ddl(
   schema_dialect : @storage.SchemaDialect,
-  driver : &@driver.DatabaseDriver,
   target : @runtime.ComputationTarget,
   task_table_name : String,
-) -> Unit raise @runtime.RuntimeError {
-  schema_dialect.validate_identifier_length("async task table", task_table_name) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
-  let d = driver.dialect()
+) -> Array[String] raise @storage.StorageError {
+  schema_dialect.validate_identifier_length("async task table", task_table_name)
+  let d = schema_dialect.dialect
   let qtable = d.quote_identifier(task_table_name)
-  let id_col_ddl = match d {
-    @driver.Dialect::Sqlite =>
-      d.quote_identifier("id") + " INTEGER PRIMARY KEY AUTOINCREMENT"
-    @driver.Dialect::Postgres =>
-      d.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
-  }
   let text = @storage.text_column_type(d)
-  let create_sql = "CREATE TABLE IF NOT EXISTS " +
-    qtable +
-    " (" +
-    id_col_ddl +
-    ", " +
-    d.quote_identifier("status") +
-    " \{text} NOT NULL, " +
-    d.quote_identifier("args") +
-    " \{text} NOT NULL, " +
-    d.quote_identifier("result") +
-    " \{text}, " +
-    d.quote_identifier("freshness_key") +
-    " \{text} NOT NULL, " +
-    scope_context_column_ddl(d, target) +
-    ")"
-  let _ = driver.execute(create_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
+  let index = (prefix : String, name : String, columns : String) => {
+    let name = bounded_async_index_name(
+      schema_dialect,
+      prefix,
+      "idx_" + task_table_name + name,
+    )
+    schema_dialect.validate_identifier_length("async task index", name)
+    "CREATE INDEX IF NOT EXISTS \{d.quote_identifier(name)} ON \{qtable} (\{columns})"
   }
-
-  let freshness_idx = bounded_async_index_name(
-    schema_dialect,
-    "idx_atf",
-    "idx_" + task_table_name + "_freshness_id",
-  )
-  schema_dialect.validate_identifier_length("async task index", freshness_idx) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
+  let statements = [
+    "CREATE TABLE IF NOT EXISTS \{qtable} (\{managed_pk_column_ddl(d)}, " +
+    "\"status\" \{text} NOT NULL, \"args\" \{text} NOT NULL, \"result\" \{text}, " +
+    "\"freshness_key\" \{text} NOT NULL, \{scope_context_column_ddl(d, target)})",
+    index("idx_atf", "_freshness_id", "\"freshness_key\", \"id\" DESC"),
+    index("idx_ats", "_status_fk", "\"status\", \"freshness_key\""),
+  ]
+  if target is (Property(..) | Properties(..)) {
+    statements.push(
+      index("idx_ath", "_host_status", "\"host_record_id\", \"status\""),
+    )
   }
-  let freshness_idx_sql = "CREATE INDEX IF NOT EXISTS " +
-    d.quote_identifier(freshness_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    d.quote_identifier("freshness_key") +
-    ", " +
-    d.quote_identifier("id") +
-    " DESC)"
-  let _ = driver.execute(freshness_idx_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
-
-  let status_idx = bounded_async_index_name(
-    schema_dialect,
-    "idx_ats",
-    "idx_" + task_table_name + "_status_fk",
-  )
-  schema_dialect.validate_identifier_length("async task index", status_idx) catch {
-    err => raise @runtime.RuntimeError::Storage(err)
-  }
-  let status_idx_sql = "CREATE INDEX IF NOT EXISTS " +
-    d.quote_identifier(status_idx) +
-    " ON " +
-    qtable +
-    " (" +
-    d.quote_identifier("status") +
-    ", " +
-    d.quote_identifier("freshness_key") +
-    ")"
-  let _ = driver.execute(status_idx_sql, []) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
-  execute_managed_ddl(driver, async_task_note_statements(d, task_table_name))
-
-  match target {
-    @runtime.ComputationTarget::Property(..)
-    | @runtime.ComputationTarget::Properties(..) => {
-      let host_idx = bounded_async_index_name(
-        schema_dialect,
-        "idx_ath",
-        "idx_" + task_table_name + "_host_status",
-      )
-      schema_dialect.validate_identifier_length("async task index", host_idx) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
-      let host_idx_sql = "CREATE INDEX IF NOT EXISTS " +
-        d.quote_identifier(host_idx) +
-        " ON " +
-        qtable +
-        " (" +
-        d.quote_identifier("host_record_id") +
-        ", " +
-        d.quote_identifier("status") +
-        ")"
-      let _ = driver.execute(host_idx_sql, []) catch {
-        err => raise @runtime.RuntimeError::Driver(err)
-      }
-    }
-    _ => ()
-  }
+  statements
 }
 
 ///|

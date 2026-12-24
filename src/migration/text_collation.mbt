@@ -108,17 +108,16 @@ fn text_collation_remedy(violations : Array[SchemaSupersetViolation]) -> String 
 
 ///|
 /// Refuses to attach to a database of the declared model whose text has another
-/// collation; that it is of the model says nothing of how its columns are made.
-async fn require_text_collation(
+/// collation, or that has not the tables of the framework, as an earlier version
+/// has made it; that it is of the model says nothing of either.
+async fn require_what_is_not_in_the_manifest(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   model_hash : String,
 ) -> Unit raise MigrationError {
-  guard driver.dialect() is Postgres else { return }
-  let violations = text_collation_violations(
-    storage,
-    introspect_database_catalog(driver),
-  )
+  let catalog = introspect_database_catalog(driver)
+  let violations = framework_table_violations(storage, catalog)
+  violations.append(text_collation_violations(storage, catalog))
   guard !violations.is_empty() else { return }
   raise SchemaSuperset(
     declared_model_hash=model_hash,

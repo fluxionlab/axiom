@@ -42,7 +42,7 @@ pub fn outbox_setup_statements(
     ..@storage.external_blob_queue_statements(
       schema_dialect.dialect,
       outbox_table_name,
-      ["payload_json", "old_record_json"],
+      @storage.queue_reference_columns(outbox_table_name),
       finished=statuses
         .filter(OutboxStatus::is_finished)
         .map(OutboxStatus::to_db_string),
@@ -68,11 +68,24 @@ pub fn scheduled_trigger_setup_statements(
     ..@storage.external_blob_queue_statements(
       schema_dialect.dialect,
       scheduled_trigger_table_name,
-      ["payload_json"],
+      @storage.queue_reference_columns(scheduled_trigger_table_name),
       finished=statuses
         .filter(ScheduledTriggerStatus::is_finished)
         .map(ScheduledTriggerStatus::to_db_string),
     ),
+  ]
+}
+
+///|
+/// As `outbox_setup_statements`, for the tasks on `target`.
+pub fn async_task_setup_statements(
+  schema_dialect : @storage.SchemaDialect,
+  target : @runtime.ComputationTarget,
+  task_table_name : String,
+) -> Array[String] raise @storage.StorageError {
+  [
+    ..compile_async_task_ddl(schema_dialect, target, task_table_name),
+    ..async_task_note_statements(schema_dialect.dialect, task_table_name),
   ]
 }
 
@@ -87,7 +100,7 @@ pub fn async_task_note_statements(
   @storage.external_blob_queue_statements(
     dialect,
     task_table_name,
-    ["args", "result"],
+    @storage.queue_reference_columns(task_table_name),
     finished=statuses
       .filter(AsyncTaskStatus::is_finished)
       .map(AsyncTaskStatus::to_db_string),
