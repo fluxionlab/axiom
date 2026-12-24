@@ -181,6 +181,7 @@ async test "the failure of a write that the settling of an external process hand
 /// is not made, and never made without what that statement was for.
 async test "the failure of a statement of the report of a failed message: the report is not made" {
   let handled : Array[String] = []
+  let not_made : Map[String, Int32] = Map([])
   for at in 1..<8 {
     fhw_on_both("fhw_report", async fn(on, rt, db, stop) {
       ignore(rt.dispatch("Start", @runtime.InteractionContext::new()))
@@ -218,8 +219,12 @@ async test "the failure of a statement of the report of a failed message: the re
         )
       } else {
         assert_eq((on, at, fhw_state(rt, db)), (on, at, before))
+        not_made[on] = not_made.get(on).unwrap_or(0) + 1
       }
     })
   }
   assert_eq(handled, [])
+  // The entry is read and written: a statement was stopped on both databases.
+  assert_true(not_made.get("SQLite").unwrap_or(0) >= 2)
+  assert_true(not_made.get("PostgreSQL").unwrap_or(0) >= 2)
 }

@@ -32,7 +32,7 @@ fix-commit: 586bf41d
   | `ExternalProcessSpec` 的 `input_projection`、`attempt_fence_property` | covered |
   | 交互与事件源的幂等键（载荷项、载荷项里的路径、`metadata`） | covered |
   | 不写 `payload_fields`，发整行 | 运行时去掉机密列，与以前相同 |
-  | 计算、补丁把机密列写进普通列 | 不在本条：账本 OOS-87 |
+  | 计算、补丁把机密列写进普通列 | 不在本条：编号 OOS-87，待写进账本 |
 
 - red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src/core d8ab848d '*secret*'` → 两个目标都是 `Total tests: 5, passed: 3, failed: 2.`、`ESCAPE-PROOF: red [test-failure]`；通过的三条里，一条是对照 `what is not secret can still be sent and be a key`，两条是原有的。修复之后全部通过。
 - 最小 schema 复现（下游报告时必填）：不适用。

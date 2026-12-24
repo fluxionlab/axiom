@@ -31,7 +31,7 @@ fix-commit: 70ef70ed
   |---|---|
   | `_Outbox_.last_error` | covered |
   | `_ScheduledTrigger_.last_error` | covered |
-  | 异步任务表 | 不存错误：只有工人交回的结果 |
+  | 异步任务表 | 不存错误：表里没有错误列（`AsyncTaskRecord` 的九个字段），状态只有 `pending`、`success`、`applied`、`skipped`，也没有登记失败的函数；工人交回的结果照原样存 |
   | `_DispatchIdempotency_` | 不存错误：失败的派发连记录一起回滚 |
   | 迁移运行表的 `error_message` | 不在本条：等迁移的改动合入之后做 |
 

@@ -36,13 +36,14 @@ fix-commit: 70ef70ed
   | `settle_external_process` | covered |
   | `recompute_time_dependent` | covered |
   | 测试写入（`TestWriter`） | covered |
+  | `cleanup_async_tasks`、`invalidate_unapplied_tasks` | 走同一个函数，没有单独的用例；`on_tasks_deleted` 收到的任务参数与结果照原样，任务里的内容是不是机密，内核不知道，也没有登记 |
   | `setup` 里的初次计算、`drain_due_triggers` | 走同一个函数；`drain_due_triggers` 交回的错误文字由 `v21_secret_pii_channels_test.mbt` 查，`setup` 没有单独的用例 |
   | 提交之后的处理函数与副作用的错误 | 用同一份名单清洗；经上下文读到的行登记 |
   | 迁移的回调与生成器 | 不在本条：等迁移的改动合入之后做 |
   | 条件、策略、动作、`after_dispatch`、审计、业务事务、`Controller::find_*` 里点名机密列（`aggregate`、关系的列、分页游标） | 不在本条：这些入口由新的声明层取代，机密列在那里点不到名（账本 OOS-40、OOS-41 后一半、OOS-44） |
   | `before_commit` 钩子拿着事务连接自己执行 SQL，再把读到的写进错误 | 管不住：内核看不到它读了什么。给它的事件里的机密已登记 |
 
-- 现在的做法：开事务的入口只剩一个函数 `with_attempt_events`，归类与清洗都在它的一处；一次尝试的事件与机密名单在同一个值 `AttemptRecords` 里，由它交给事务体。名单只有一个类型 `SecretValues`（`src/internal/secret_values`），storage、runtime、async_computations 共用。整数与小数只在前后不是数字时替换，短的文字与 JSON 里的值按整词替换。
+- 现在的做法：`src/runtime` 与 `src/async_computations` 里，事务体运行应用回调的入口，抛错都经过一个函数 `with_attempt_events`，归类与清洗都在它的一处。不经过它的事务有这些，都不运行应用的回调：到期排空认领与了结触发器（`DispatchClaim`）、发件箱的认领与失败登记（`claim_outbox_batch`、`fail_outbox`）、storage 与 computations 自己开的事务。不开事务的只读 `Get` 由派发自己清洗，与以前相同。一次尝试的事件与机密名单在同一个值 `AttemptRecords` 里，由它交给事务体。名单只有一个类型 `SecretValues`（`src/internal/secret_values`），storage、runtime、async_computations 共用。整数与小数只在前后不是数字时替换，短的文字与 JSON 里的值按整词替换。
 - red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src d8ab848d 'secrets in errors: *'` → 两个目标都是 `Total tests: 4, passed: 0, failed: 4.`、`ESCAPE-PROOF: red [test-failure]`。其中后两条属于 `2026-12-24-a-stored-failure-keeps-the-text-of-the-error.md`。修复之后全部通过。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。最小 schema 在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。
