@@ -55,3 +55,24 @@ $ escape-proof.sh --target js src/async_computations 326b87a7 'no statement of a
 Total tests: 2, passed: 0, failed: 2.
 ESCAPE-PROOF: red [test-failure]
 
+$ 9a0c4fe1 加上新测试文件 src/migration/migration_beside_other_tasks_wbtest.mbt，native
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:487 ("of two models installed at the same time one is told that the other is there") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:511:3-511:48@fluxionlab/axiom FAILED: `["installed", "installed"] != ["mismatch", "installed"]`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:456 ("a table that is rebuilt while the catalog is read is in it with its columns") failed
+expect test failed at src/migration/migration_beside_other_tasks_wbtest.mbt:482:3-482:60
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:231 ("no value slips in between the look for what does not fit and the rebuild") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:250:3-250:29@fluxionlab/axiom FAILED: `2 != 0`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:198 ("no other task writes while the foreign keys are off to rebuild a table") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:224:3-224:23@fluxionlab/axiom FAILED: `["statement", "dispatch"] != []`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:429 ("whichever statement of a migration is given up, it is told so and can be run again") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:452:3-452:34@fluxionlab/axiom FAILED: `"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIM
+-"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIMARY KEY, \"name\" TEXT)] told as InstallFailed(\n  phase=\"controller_setup\",\n  message=\"Fresh install failed before _MigrationManifest_ was committed (Storage(Driver(ConnectionBusy(\\\"the statement was not run: the connection of this SQLite driver was in use f
+Total tests: 5, passed: 0, failed: 5.
+ESCAPE-PROOF（同一做法，手工在 9a0c4fe1 的工作树里跑）: red [test-failure]
+
+$ 同上，js
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:456 ("a table that is rebuilt while the catalog is read is in it with its columns") failed
+expect test failed at src/migration/migration_beside_other_tasks_wbtest.mbt:482:3-482:60
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:487 ("of two models installed at the same time one is told that the other is there") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:511:3-511:48@fluxionlab/axiom FAILED: `["installed", "installed"] != ["mismatch", "installed"]`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:231 ("no value slips in between the look for what does not fit and the rebuild") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:250:3-250:29@fluxionlab/axiom FAILED: `2 != 0`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:198 ("no other task writes while the foreign keys are off to rebuild a table") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:429 ("whichever statement of a migration is given up, it is told so and can be run again") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:452:3-452:34@fluxionlab/axiom FAILED: `"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIM
+-"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIMARY KEY, \"name\" TEXT)] told as InstallFailed(\n  phase=\"controller_setup\",\n  message=\"Fresh install failed before _MigrationManifest_ was committed (Storage(Driver(ConnectionBusy(\\\"the statement was not run: the connection of this SQLite driver was in use f
+Total tests: 5, passed: 0, failed: 5.
+ESCAPE-PROOF（同上）: red [test-failure]
