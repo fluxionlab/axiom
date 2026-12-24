@@ -466,7 +466,7 @@ fn sanitize_runtime_error_with_keys(
       RuntimeError::ConcurrencyConflict(
         kind~,
         entity=whole(entity),
-        record_id=whole(record_id),
+        record_id=s(record_id),
         detail=s(detail),
       )
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -541,7 +541,7 @@ fn sanitize_runtime_error_with_keys(
       RuntimeError::PostCommitRerun(
         code~,
         record_name=record_name.map(whole),
-        record_id=record_id.map(whole),
+        record_id=record_id.map(s),
         business_transaction_name=business_transaction_name.map(whole),
         message=s(message),
       )

@@ -629,3 +629,33 @@ async test "secrets in errors: a failure is noted where the row cannot be read" 
   })
   assert_eq(actual, "Pending, 1 failed, tells nothing")
 }
+
+///|
+/// An application that raises one of these may have made the id of anything.
+test "secrets in errors: the id of a record is told without them" {
+  let id = "x7319x"
+  let errors : Array[@runtime.RuntimeError] = [
+    Storage(RecordNotFound(entity="Vault", id~)),
+    ConcurrencyConflict(
+      kind=VersionConflict,
+      entity="Vault",
+      record_id=id,
+      detail="",
+    ),
+    PostCommitRerun(
+      code=UnknownRecordName,
+      record_name=Some("Vault"),
+      record_id=Some(id),
+      business_transaction_name=None,
+      message="",
+    ),
+  ]
+  for error in errors {
+    let told = @debug.to_string(
+      @runtime.sanitize_runtime_error(error, ["7319"]),
+    )
+    assert_true(told.contains("Vault"))
+    assert_true(told.contains("x[REDACTED]x"))
+    assert_false(told.contains("7319"))
+  }
+}
