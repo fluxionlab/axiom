@@ -1,0 +1,348 @@
+// Two external processes that start from the same state of one row: a result of the one that moves
+// the state makes the other count as over before its handler is called. `Schema::compile` refuses
+// them where the declarations show it (docs/escaped-defects).
+
+///|
+fn pot_columns() -> Array[@core.Property] {
+  [
+    @core.Property::string("st", nullable=true),
+    @core.Property::string("other_st", nullable=true),
+    @core.Property::string("kind", nullable=true),
+    @core.Property::int("n", nullable=true),
+    @core.Property::boolean("ok", nullable=true),
+    @core.Property::new(
+      "price",
+      Scalar(Decimal(precision=10, scale=2)),
+      nullable=true,
+    ),
+    @core.Property::string("note", nullable=true),
+    @core.Property::int("f1", nullable=true),
+    @core.Property::int("f2", nullable=true),
+  ]
+}
+
+///|
+fn pot_set(value : Json, column~ : String = "st") -> @core.FieldPatchSpec {
+  @core.FieldPatchSpec::new(property=column, expr=Literal(pot_json(value)))
+}
+
+///|
+fn pot_is(column : String, op : @core.MatchOp) -> @core.BoolExp {
+  @core.BoolExp::atom(column, op)
+}
+
+///|
+fn pot_kind(values : Array[String]) -> @core.BoolExp {
+  pot_is(
+    "kind",
+    In(ReadOnlyArray::from_array(values.map(it => pot_json(Json::string(it))))),
+  )
+}
+
+///|
+fn pot_json(value : Json) -> @core.JsonLiteral {
+  @core.JsonLiteral::new(value)
+}
+
+///|
+/// Two processes on the rows of `Job`: `OpenJob` and `ClosedJob` are views of it by `kind`, `ManyJob`
+/// is one by `n`, and `Work` merges it with `Task`.
+fn pot_two(
+  first : @core.ExternalProcessSpec,
+  second : @core.ExternalProcessSpec,
+) -> @core.SchemaModule {
+  let view = fn(name : String, match_exp : @core.BoolExp) {
+    @core.Entity::new(
+      name,
+      properties=pot_columns(),
+      filtered=Some(
+        @core.FilteredEntitySpec::new(base_entity="Job", match_exp~),
+      ),
+    )
+  }
+  let first = { ..first, name: "first", attempt_fence_property: "f1", }
+  let second = { ..second, name: "second", attempt_fence_property: "f2", }
+  @core.SchemaModule::new(
+    "pot",
+    entities=[
+      @core.Entity::new("Job", properties=pot_columns()),
+      @core.Entity::new("Task", properties=pot_columns()),
+      view("OpenJob", pot_kind(["open"])),
+      view("ClosedJob", pot_kind(["closed"])),
+      view("ManyJob", pot_is("n", Gt(pot_json(Json::number(9))))),
+      @core.Entity::new(
+        "Work",
+        merged=Some(
+          @core.MergedEntitySpec::new(
+            input_entities=["Job", "Task"],
+            common_properties=pot_columns(),
+          ),
+        ),
+      ),
+    ],
+    external_processes=[first, second],
+  )
+}
+
+///|
+fn pot_process(
+  host~ : String = "Job",
+  state_property~ : String? = Some("st"),
+  trigger_state~ : String? = Some("queued"),
+  trigger_match~ : @core.BoolExp? = None,
+  on_started~ : Array[@core.FieldPatchSpec] = [],
+  on_completed~ : Array[@core.FieldPatchSpec] = [],
+  on_failed~ : Array[@core.FieldPatchSpec] = [],
+  on_cancelled~ : Array[@core.FieldPatchSpec] = [],
+  on_expired~ : Array[@core.FieldPatchSpec] = [],
+) -> @core.ExternalProcessSpec {
+  @core.ExternalProcessSpec::new(
+    name="-",
+    host_entity=host,
+    attempt_fence_property="f1",
+    outbox_topic="work",
+    state_property~,
+    trigger_state~,
+    trigger_match~,
+    on_started~,
+    on_completed~,
+    on_failed~,
+    on_cancelled~,
+    on_expired~,
+  )
+}
+
+///|
+test "a result that moves the state makes another process of that state over" {
+  let cases = DweCases::new()
+  let done = pot_set(Json::string("done"))
+  let refused = fn(
+    name : String,
+    first : @core.ExternalProcessSpec,
+    second : @core.ExternalProcessSpec,
+    also : Array[String],
+  ) {
+    cases.refused(
+      name,
+      pot_two(first, second),
+      ["InvalidExternalProcess", "first", "second", "queued", ..also],
+    )
+  }
+  let quiet = pot_process()
+  let ending = pot_process(on_completed=[done])
+  refused("both end", ending, ending, ["st", "on_completed", "done"])
+  refused("the first ends", ending, quiet, ["on_completed"])
+  refused("the second ends", quiet, ending, ["on_completed"])
+  for
+    one in [
+      ("on_started", pot_process(on_started=[done])),
+      ("on_failed", pot_process(on_failed=[done])),
+      ("on_cancelled", pot_process(on_cancelled=[done])),
+      ("on_expired", pot_process(on_expired=[done])),
+    ] {
+    refused(one.0, one.1, quiet, [one.0])
+  }
+  refused("to nothing", pot_process(on_failed=[pot_set(Json::null())]), quiet, [
+    "on_failed",
+  ])
+  refused(
+    "in one of two cases",
+    pot_process(on_completed=[
+      @core.FieldPatchSpec::new(
+        property="st",
+        expr=If(
+          cond=IsNull(Column("note")),
+          then_expr=Literal(pot_json(Json::string("queued"))),
+          else_expr=Literal(pot_json(Json::string("done"))),
+        ),
+      ),
+    ]),
+    quiet,
+    ["on_completed", "done"],
+  )
+  // The state is that of the trigger, wherever it is said.
+  refused(
+    "the state in trigger_match",
+    pot_process(
+      state_property=None,
+      trigger_state=None,
+      trigger_match=Some(
+        pot_is("st", @core.MatchOp::eq(Json::string("queued"))),
+      ),
+      on_completed=[done],
+    ),
+    quiet,
+    ["st"],
+  )
+  // Other names of the same row.
+  for
+    hosts in [
+      ("Job", "OpenJob"),
+      ("OpenJob", "Job"),
+      ("OpenJob", "OpenJob"),
+      ("OpenJob", "ManyJob"),
+      ("Work", "Job"),
+      ("Work", "OpenJob"),
+      ("Work", "Work"),
+    ] {
+    refused(
+      "\{hosts.0} and \{hosts.1}",
+      pot_process(host=hosts.0, on_completed=[done]),
+      pot_process(host=hosts.1, on_completed=[done]),
+      [],
+    )
+  }
+  // Conditions that can hold together, or of which it is not known.
+  for
+    one in [
+      ("one condition", pot_kind(["a"]), @core.BoolExp::True),
+      ("a kind of both", pot_kind(["a", "b"]), pot_kind(["b", "c"])),
+      (
+        "two columns",
+        pot_kind(["a"]),
+        pot_is("n", Gt(pot_json(Json::number(1)))),
+      ),
+      (
+        "the bounds meet",
+        pot_is("n", Lte(pot_json(Json::number(5)))),
+        pot_is("n", Gte(pot_json(Json::number(5)))),
+      ),
+      (
+        "neither of two kinds",
+        pot_is("kind", @core.MatchOp::ne(Json::string("a"))),
+        pot_is("kind", @core.MatchOp::ne(Json::string("b"))),
+      ),
+      (
+        "one side of an or",
+        Or(pot_kind(["a"]), pot_kind(["b"])),
+        pot_kind(["b"]),
+      ),
+      ("a part of a text", pot_kind(["ab"]), pot_is("kind", Contains("a"))),
+      // One number on the scale of the column, however it is written.
+      (
+        "two ways to write a decimal",
+        pot_is("price", @core.MatchOp::eq(Json::string("1.0"))),
+        pot_is("price", @core.MatchOp::eq(Json::string("1.00"))),
+      ),
+      (
+        "nothing said of rows without a value",
+        Not(pot_kind(["a"])),
+        Not(pot_kind(["b"])),
+      ),
+    ] {
+    refused(
+      one.0,
+      pot_process(trigger_match=Some(one.1), on_completed=[done]),
+      pot_process(trigger_match=Some(one.2), on_completed=[done]),
+      [],
+    )
+  }
+  cases.done()
+}
+
+///|
+test "processes of one state that leave each other be are accepted" {
+  let cases = DweCases::new()
+  let done = pot_set(Json::string("done"))
+  let ending = pot_process(on_completed=[done], on_failed=[done])
+  let compiles = fn(
+    name : String,
+    first : @core.ExternalProcessSpec,
+    second : @core.ExternalProcessSpec,
+  ) {
+    cases.compiles(name, pot_two(first, second))
+    cases.compiles(name + ", the other first", pot_two(second, first))
+  }
+  let noting = pot_process(on_completed=[
+    pot_set(Json::string("yes"), column="note"),
+  ])
+  compiles("neither moves the state", noting, noting)
+  let staying = pot_process(on_completed=[pot_set(Json::string("queued"))])
+  compiles("the state stays", staying, noting)
+  let running = pot_set(Json::string("running"))
+  compiles(
+    "to what the other starts with",
+    pot_process(on_started=[running]),
+    pot_process(on_started=[running]),
+  )
+  compiles(
+    "one after the other",
+    ending,
+    pot_process(trigger_state=Some("done"), on_completed=[
+      pot_set(Json::string("sent")),
+    ]),
+  )
+  compiles(
+    "a state of its own",
+    ending,
+    pot_process(state_property=Some("other_st"), on_completed=[
+      pot_set(Json::string("done"), column="other_st"),
+    ]),
+  )
+  compiles(
+    "without a state there is none to leave",
+    ending,
+    pot_process(state_property=None, trigger_state=None),
+  )
+  // What is answered decides the state: it may be the same.
+  compiles(
+    "the state is answered",
+    pot_process(on_completed=[
+      @core.FieldPatchSpec::new(property="st", expr=OutcomePath("state")),
+    ]),
+    noting,
+  )
+  for hosts in [("Job", "Task"), ("OpenJob", "ClosedJob"), ("OpenJob", "Task")] {
+    compiles(
+      "\{hosts.0} and \{hosts.1}",
+      pot_process(host=hosts.0, on_completed=[done]),
+      pot_process(host=hosts.1, on_completed=[done]),
+    )
+  }
+  let number = value => pot_json(Json::number(value))
+  for
+    one in [
+      ("two kinds", pot_kind(["a"]), pot_kind(["b"])),
+      (
+        "a kind and another",
+        pot_is("kind", @core.MatchOp::eq(Json::string("a"))),
+        pot_is("kind", @core.MatchOp::ne(Json::string("a"))),
+      ),
+      ("a condition and its opposite", pot_kind(["a"]), Not(pot_kind(["a"]))),
+      ("numbers", pot_is("n", Lt(number(5))), pot_is("n", Gte(number(5)))),
+      (
+        "prices",
+        pot_is("price", Lt(number(9.99))),
+        pot_is("price", Gte(number(9.99))),
+      ),
+      (
+        "a number out of the bounds",
+        pot_is("n", @core.MatchOp::eq(Json::number(3))),
+        Not(pot_is("n", Lte(number(3)))),
+      ),
+      ("a value or none", pot_is("note", IsNull), pot_is("note", IsNotNull)),
+      ("none and a kind", pot_is("kind", IsNull), pot_kind(["a"])),
+      (
+        "yes and no",
+        pot_is("ok", @core.MatchOp::eq(Json::boolean(true))),
+        pot_is("ok", @core.MatchOp::eq(Json::boolean(false))),
+      ),
+      (
+        "every side of an or",
+        And(Or(pot_kind(["a"]), pot_kind(["b"])), pot_is("n", IsNotNull)),
+        pot_kind(["c", "d"]),
+      ),
+      (
+        "texts told apart by the same words",
+        pot_is("note", Contains("x")),
+        And(pot_kind(["a"]), Not(pot_is("note", Contains("x")))),
+      ),
+    ] {
+    compiles(
+      one.0,
+      pot_process(trigger_match=Some(one.1), on_completed=[done]),
+      pot_process(trigger_match=Some(one.2), on_completed=[done]),
+    )
+  }
+  cases.done()
+}
