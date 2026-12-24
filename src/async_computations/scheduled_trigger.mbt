@@ -2260,6 +2260,15 @@ async fn skip_stale_trigger_in_tx(
     effective_now,
     expected_lease_expires_at_ms=entry.lease_expires_at_ms,
   )
+  stale_trigger_outcome(entry, actual_fence, reason)
+}
+
+///|
+fn stale_trigger_outcome(
+  entry : ScheduledTriggerEntry,
+  actual_fence : Int64?,
+  reason : String,
+) -> DrainTriggerOutcome {
   DrainTriggerOutcome::StaleFenceSkipped(
     trigger_id=entry.id,
     trigger_key=entry.trigger_key,
@@ -2271,6 +2280,43 @@ async fn skip_stale_trigger_in_tx(
     actual_fence~,
     reason~,
   )
+}
+
+///|
+/// When the trigger row falls due, where it is `pending`.
+async fn pending_trigger_due_at_ms_in_tx(
+  tx : &@driver.TransactionConn,
+  trigger_id : Int64,
+) -> Int64? raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let rows = tx.query(
+    "SELECT " +
+    d.quote_identifier("due_at_ms") +
+    " FROM " +
+    d.quote_identifier(scheduled_trigger_table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1) +
+    " AND " +
+    d.quote_identifier("status") +
+    " = " +
+    d.placeholder(2),
+    [
+      @driver.SqlValue::Int(trigger_id),
+      @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
+    ],
+  ) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+  match rows {
+    [row, ..] =>
+      match row.get("due_at_ms") {
+        Some(Int(due)) => Some(due)
+        _ => None
+      }
+    [] => None
+  }
 }
 
 ///|
@@ -2418,7 +2464,8 @@ fn TriggerTarget::is_last(
 }
 
 ///|
-/// What came of a target. `LeaseLost`, `Skipped` and `AlreadyDone` dispatched nothing.
+/// What came of a target. `LeaseLost` and `AlreadyDone` dispatched nothing. After `Rescheduled`
+/// and `Skipped` nothing is left to do for this firing; the target may have been dispatched.
 priv enum TargetDispatch {
   Dispatched(Int32)
   Rescheduled(Int64)
@@ -3157,12 +3204,13 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
   target : TriggerTarget,
 ) -> TargetDispatch raise AsyncError {
   let refused : Ref[TargetDispatch] = Ref(LeaseLost)
-  let rescheduled : Ref[Int64?] = Ref(None)
+  // What the target made of the firing, where it leaves nothing of it to go on with.
+  let ended : Ref[TargetDispatch?] = Ref(None)
   let progress : Ref[TriggerDispatchProgress?] = Ref(None)
   let claim : @runtime.DispatchClaim = {
     take: async fn(tx, takes_effect) {
       refused.val = LeaseLost
-      rescheduled.val = None
+      ended.val = None
       progress.val = None
       let before = match
         self.admit_spec_firing_in_tx(
@@ -3207,7 +3255,7 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
         match @runtime.deferred_trigger_due_at_ms(after_dispatch_context) {
           Some(next_due_ms) => {
             reschedule_trigger_in_tx(tx, entry.id, effective_now, next_due_ms)
-            rescheduled.val = Some(next_due_ms)
+            ended.val = Some(Rescheduled(next_due_ms))
             return
           }
           None => ()
@@ -3216,7 +3264,7 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
           Some(due) if due > effective_now &&
             lookup_trigger_status_by_key_in_tx(tx, entry.trigger_key)
             is Some(Pending) => {
-            rescheduled.val = Some(due)
+            ended.val = Some(Rescheduled(due))
             return
           }
           _ => ()
@@ -3235,14 +3283,33 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
         (Some(rec), Some(fp)) => AtFence(read_int64_field_opt(rec.fields, fp))
         (Some(_), None) => AtFence(None)
       }
-      // Writes nothing where the target has armed the trigger again.
-      let _ = save_trigger_dispatch_progress_in_tx(
-        tx,
-        entry,
-        lease_owner,
-        effective_now,
-        { ..after, host: Some(left), },
-      )
+      if save_trigger_dispatch_progress_in_tx(
+          tx,
+          entry,
+          lease_owner,
+          effective_now,
+          { ..after, host: Some(left), },
+        ) {
+        return
+      }
+      // This transaction holds the row, so it is the target that has armed the trigger again, and
+      // may then have taken the host out of it.
+      ended.val = match pending_trigger_due_at_ms_in_tx(tx, entry.id) {
+        Some(due) => Some(Rescheduled(due))
+        None =>
+          Some(
+            Skipped(
+              stale_trigger_outcome(
+                entry,
+                match left {
+                  AtFence(fence) => fence
+                  Deleted => None
+                },
+                "cancelled while a target was dispatched",
+              ),
+            ),
+          )
+      }
     },
   }
   let result = match target {
@@ -3280,9 +3347,9 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
       }
     }
   }
-  match (result, rescheduled.val) {
+  match (result, ended.val) {
     (None, _) => refused.val
-    (Some(_), Some(next_due_ms)) => Rescheduled(next_due_ms)
+    (Some(_), Some(end)) => end
     (Some(res), None) => Dispatched(res.mutations.length())
   }
 }
@@ -3292,6 +3359,12 @@ async fn ScheduledTriggerEngine::dispatch_trigger_target(
 /// `target_event_source`: each target in a transaction of its own, the interaction first, then
 /// `on_due_patches` in another one. A target that has committed is not dispatched again when a
 /// later step fails and is retried, and stays when the trigger is cancelled before that step.
+///
+/// A target that moves the host on to where it is due and matches again arms the trigger again: the
+/// firing ends there, as `Rescheduled`, and the next one begins with the first target.
+///
+/// Whoever returns an outcome from here has left the trigger row in the state the outcome says, in
+/// the transaction that looked at the lease: none stays `leased`.
 ///
 /// The `post_commit` handlers of a target run after its transaction, like those of any dispatch:
 /// they are not run again by the trigger when the process is gone before they have run.
@@ -3314,13 +3387,20 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
     targets.push(EventSource(name))
   }
   let mut total_mutations : Int32 = 0
+  // Whether the trigger is still to be marked: the target dispatched last does it, unless
+  // `on_due_patches` follow.
+  let mut open = true
   for target in targets {
     match
       self.dispatch_trigger_target(
         controller, spec, entry, lease_owner, effective_now, options, target,
       ) {
-      Dispatched(mutations) => total_mutations = total_mutations + mutations
-      AlreadyDone => ()
+      Dispatched(mutations) => {
+        total_mutations = total_mutations + mutations
+        open = !target.is_last(spec)
+      }
+      // Dispatched for a schema that declared another step after it.
+      AlreadyDone => open = true
       LeaseLost => return None
       Skipped(outcome) => return Some(outcome)
       Rescheduled(next_due_at_ms) =>
@@ -3349,6 +3429,12 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       dispatched_mutations=total_mutations,
     )
   }
+  if open &&
+    !self.finish_dispatched_trigger(
+      controller, entry, lease_owner, effective_now, options,
+    ) {
+    return None
+  }
   Some(
     DrainTriggerOutcome::Fired(
       trigger_id=entry.id,
@@ -3364,7 +3450,41 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
 }
 
 ///|
-/// Reads a relation row, first locking it where it has a row of its own.
+/// Marks `fired` a trigger all of whose targets an earlier worker has dispatched, when the step that
+/// was to come after them is no longer declared. Gives `false`, and writes nothing, without the
+/// lease. The host is not asked: nothing is done for it any more.
+async fn ScheduledTriggerEngine::finish_dispatched_trigger(
+  _self : ScheduledTriggerEngine,
+  controller : @runtime.Controller,
+  entry : ScheduledTriggerEntry,
+  lease_owner : String,
+  effective_now : Int64,
+  options : @runtime.DispatchOptions,
+) -> Bool raise AsyncError {
+  let (marked, _, _) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
+    "drain_due_triggers:finish:" + entry.trigger_key,
+    options~,
+    async fn(tx, _iso, _attempt) {
+      mark_trigger_status_in_tx(
+        tx,
+        entry.id,
+        lease_owner,
+        ScheduledTriggerStatus::Fired,
+        effective_now,
+        expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+        fired_at_ms=Some(effective_now),
+      )
+    },
+  ) catch {
+    err => raise AsyncError::Runtime(err)
+  }
+  marked > 0L
+}
+
+///|
+/// Reads a relation row, first locking it. A relation stored as a foreign key has no rows of its own
+/// and gives `None`; no computation can set a timer for a row of one.
 async fn lock_and_find_relation_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,

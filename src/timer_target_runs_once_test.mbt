@@ -185,11 +185,13 @@ priv struct TroApp {
 ///|
 /// One open `Job`, due. Where `keyed`, both targets are idempotent by the id of the row, and what
 /// they record is also written to the outbox. `patched` adds a patch to what the trigger does.
+/// Without `job` the application is another version that comes to the database of an earlier one.
 async fn tro_app(
   db : &@driver.DatabaseDriver,
   targets : TroTargets,
   keyed~ : Bool = false,
   patched~ : Bool = false,
+  job~ : Bool = true,
 ) -> TroApp raise Error {
   let idempotency = if keyed {
     Some(@core.IdempotencySpec::new("record_id"))
@@ -300,18 +302,30 @@ async fn tro_app(
     }
   })
   ctrl.setup()
-  let _ = ctrl
+  let app : TroApp = { db, meanwhile, ctrl, engine, expire, }
+  if job {
+    app.add_job("j1", 500L)
+  }
+  app
+}
+
+///|
+async fn TroApp::add_job(
+  self : TroApp,
+  id : String,
+  due_at : Int64,
+) -> Unit raise Error {
+  let _ = self.ctrl
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "Job",
       Map([
-        ("id", css_text("j1")),
-        ("due_at", css_int(500L)),
+        ("id", css_text(id)),
+        ("due_at", css_int(due_at)),
         ("fence", css_int(1L)),
         ("status", css_text("open")),
       ]),
     )
-  { db, meanwhile, ctrl, engine, expire, }
 }
 
 ///|
@@ -759,4 +773,154 @@ async test "a trigger whose targets write nothing is fired once and not after it
       assert_eq(engine.drain_due_triggers(ctrl).length(), 0)
     })
   }
+}
+
+///|
+/// A worker is gone after some steps of a firing, and the next version of the application no longer
+/// declares the ones that are left. Nothing is left to do, so the firing comes to its end: it takes
+/// no place of a trigger that is due, and nobody takes it again.
+async test "a firing whose remaining steps are no longer declared comes to its end" {
+  let both : TroTargets = { interaction: true, event_source: true, }
+  let interaction : TroTargets = { interaction: true, event_source: false, }
+  let event_source : TroTargets = { interaction: false, event_source: true, }
+  let cases : Array[(TroTargets, Bool, TroTargets)] = [
+    (both, false, interaction),
+    (interaction, true, interaction),
+    (event_source, true, event_source),
+  ]
+  for case in cases {
+    let (declared, patched, left) = case
+    // With `taken`, somebody takes the lease back just before the end.
+    for taken in [false, true] {
+      css_on_both("tro_dropped", async fn(db) {
+        let before = tro_app(db, declared, patched~)
+        let gone = before.between(true, async fn() raise Error {
+          let _ = before.engine.reclaim_expired_leases(
+            db,
+            now_ms=Some(9_000_000L),
+          )
+        })
+        assert_eq(before.engine.drain_due_triggers(before.ctrl).length(), 0)
+        assert_true(gone.val)
+        assert_eq(before.trigger(), ("pending", true))
+        let done = (before.rows("Note"), before.rows("Ring"))
+        let after = tro_app(db, left, job=false)
+        if taken {
+          // The first transaction with the lease finds the target done, the second ends the firing.
+          let begun = Ref(0)
+          after.meanwhile.at_begin = Some(async fn() raise Error {
+            if after.trigger().0 != "leased" {
+              return false
+            }
+            begun.val += 1
+            if begun.val < 2 {
+              return false
+            }
+            let _ = after.engine.reclaim_expired_leases(
+              db,
+              now_ms=Some(9_000_000L),
+            )
+            true
+          })
+          assert_eq(after.engine.drain_due_triggers(after.ctrl).length(), 0)
+          assert_eq(begun.val, 2)
+          assert_eq(after.trigger(), ("pending", true))
+        }
+        assert_true(
+          after.engine.drain_due_triggers(after.ctrl)
+          is [Fired(record_id="j1", mutation_count=0, ..)],
+        )
+        assert_eq(after.trigger(), ("fired", false))
+        assert_eq((after.rows("Note"), after.rows("Ring")), done)
+        assert_eq(after.expire.calls, 0)
+        // Long after any lease has run out, the only place is for the row that is due.
+        after.add_job("j2", 600L)
+        assert_true(
+          after.engine.drain_due_triggers(
+            after.ctrl,
+            now_ms=Some(9_000_000L),
+            limit=1,
+          )
+          is [Fired(record_id="j2", ..)],
+        )
+        assert_true(
+          after.engine.drain_due_triggers(after.ctrl, now_ms=Some(99_000_000L))
+          is [],
+        )
+      })
+    }
+  }
+}
+
+///|
+/// The interaction moves the job on to another fence, where it is due and open as before. That arms
+/// the trigger again: the steps after the interaction are not done for this firing, the next one
+/// begins with the interaction, and the report of the worker says so.
+async test "a firing that a target arms again is reported and begins anew" {
+  for patched in [false, true] {
+    css_on_both("tro_armed_again", async fn(db) {
+      let app = tro_app(
+        db,
+        { interaction: true, event_source: !patched, },
+        patched~,
+      )
+      let job = @storage.MatchExp::Eq("id", css_text("j1"))
+      let fence = Ref(1L)
+      app.expire.also = Some(async fn(writer) raise Error {
+        fence.val += 1L
+        let _ = writer.update_fact(
+          "Job",
+          job,
+          Map([("fence", css_int(fence.val))]),
+        )
+      })
+      for round in 1..<=3 {
+        assert_true(
+          app.engine.drain_due_triggers(app.ctrl)
+          is [Rescheduled(record_id="j1", next_due_at_ms=500L, ..)],
+        )
+        assert_eq(app.trigger(), ("pending", false))
+        assert_eq((app.rows("Note"), app.rows("Ring")), (round, 0))
+      }
+      app.expire.also = None
+      assert_true(
+        app.engine.drain_due_triggers(app.ctrl)
+        is [Fired(generation_fence=4L, ..)],
+      )
+      assert_eq(app.trigger(), ("fired", false))
+      assert_eq(
+        (app.rows("Note"), app.rows("Ring")),
+        (4, if patched { 0 } else { 1 }),
+      )
+      let jobs = db.query("SELECT \"mark\" FROM \"Job\"", [])
+      assert_eq(
+        jobs[0].get("mark"),
+        Some(if patched { css_text("patched") } else { Null }),
+      )
+    })
+  }
+}
+
+///|
+/// As above, but the interaction then closes the job, which takes it out of the trigger it has just
+/// armed again.
+async test "a firing that a target arms again and then cancels is reported as skipped" {
+  css_on_both("tro_armed_and_cancelled", async fn(db) {
+    let app = tro_app(db, { interaction: true, event_source: true, })
+    let job = @storage.MatchExp::Eq("id", css_text("j1"))
+    app.expire.also = Some(async fn(writer) raise Error {
+      let _ = writer.update_fact("Job", job, Map([("fence", css_int(2L))]))
+      let _ = writer.update_fact(
+        "Job",
+        job,
+        Map([("status", css_text("closed"))]),
+      )
+    })
+    assert_true(
+      app.engine.drain_due_triggers(app.ctrl)
+      is [StaleFenceSkipped(record_id="j1", actual_fence=Some(2L), ..)],
+    )
+    assert_eq(app.trigger(), ("cancelled", false))
+    assert_eq((app.rows("Note"), app.rows("Ring")), (1, 0))
+  })
 }
