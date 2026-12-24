@@ -534,3 +534,95 @@ async test "an id with a number none can follow leaves the ids given out as they
     assert_eq(made, ["rec_1", "rec_2"])
   })
 }
+
+///|
+async test "automatic ids end where no number is left, before a restart and after it" {
+  css_on_both("pik_id_end", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new("pik_ids", entities=[
+        @core.Entity::new("Row", properties=[@core.Property::string("text")]),
+      ]),
+    ])
+    let open = async fn() raise Error {
+      let ctrl = @runtime.Controller::new(schema, db)
+      ctrl.setup()
+      ctrl
+    }
+    let make = async fn(ctrl : @runtime.Controller, count : Int32) {
+      let made : Array[String] = []
+      let said = css_outcome(async fn() raise Error {
+        let writer = ctrl.test_writer(@test_support.TestCap::mint())
+        for _ in 0..<count {
+          let row = writer.create_fact("Row", Map([("text", css_text("made"))]))
+          made.push(row.id().unwrap_or("none"))
+        }
+      })
+      if said != "accepted" {
+        assert_true(said.contains("no automatic id is left"))
+        made.push("refused")
+      }
+      made
+    }
+    let ctrl = open()
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Row",
+        Map([
+          ("id", css_text("rec_9223372036854775804")),
+          ("text", css_text("given")),
+        ]),
+      )
+    assert_eq(make(ctrl, 3), [
+      "rec_9223372036854775805", "rec_9223372036854775806", "refused",
+    ])
+    assert_eq(make(ctrl, 1), ["refused"])
+    let again = open()
+    assert_eq(make(again, 1), ["refused"])
+    assert_eq(make(again, 1), ["refused"])
+    assert_eq(ctrl.find_records("Row").length(), 3)
+  })
+}
+
+///|
+async test "a batch gets an automatic id for every row or makes none" {
+  css_on_both("pik_id_batch", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new("pik_ids", entities=[
+        @core.Entity::new("Row", properties=[@core.Property::string("text")]),
+      ]),
+    ])
+    let ctrl = @runtime.Controller::new(schema, db)
+    ctrl.setup()
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let last = "rec_9223372036854775806"
+    let _ = writer.create_fact(
+      "Row",
+      Map([
+        ("id", css_text("rec_9223372036854775804")),
+        ("text", css_text("given")),
+      ]),
+    )
+    let batch = async fn(count : Int32) {
+      css_outcome(async fn() raise Error {
+        let _ = writer.create_facts_batch(
+          "Row",
+          Array::makei(count, _ => Map([("text", css_text("made"))])),
+        )
+      })
+    }
+    assert_true(batch(3).contains("no automatic id is left"))
+    assert_eq(ctrl.find_records("Row").length(), 1)
+    // What PostgreSQL has counted stays counted; SQLite goes on from the rows there are.
+    if db.dialect() is Sqlite {
+      assert_eq(batch(2), "accepted")
+      assert_true(ctrl.find_one("Row", Eq("id", css_text(last))) is Some(_))
+      assert_true(batch(1).contains("no automatic id is left"))
+      let _ = writer.delete_fact("Row", Eq("id", css_text(last)))
+      assert_eq(batch(1), "accepted")
+      assert_true(ctrl.find_one("Row", Eq("id", css_text(last))) is Some(_))
+    } else {
+      assert_true(batch(1).contains("no automatic id is left"))
+    }
+  })
+}
