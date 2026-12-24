@@ -1218,18 +1218,23 @@ async fn run_record_guard_runtime_suite(
     Some("BOOL_REJECTED"),
     Some(418),
   )
-  assert_admission_denied(
-    async fn() {
-      ctrl.dispatch(
-        "bool_hint_rg",
-        @runtime.InteractionContext::new(
-          payload=Map([("outcome", @driver.SqlValue::Text("throw"))]),
-        ),
-      )
-    },
-    "bool_cond",
-    Some("BOOL_REJECTED"),
-    Some(418),
+  // An error of the handler is no refusal: it is not told with the code of the condition.
+  let thrown = try {
+    let _ = ctrl.dispatch(
+      "bool_hint_rg",
+      @runtime.InteractionContext::new(
+        payload=Map([("outcome", @driver.SqlValue::Text("throw"))]),
+      ),
+    )
+    "admitted"
+  } catch {
+    @runtime.RuntimeError::ActionFailed(interaction~, message~) =>
+      "\{interaction}: \{message}"
+    err => Debug::to_repr(err).to_string()
+  }
+  assert_true(
+    thrown.has_prefix("bool_hint_rg: condition 'bool_cond': "),
+    msg=thrown,
   )
 
   // 9. Conditions::Or and Conditions::Not with RecordGuardSpec
