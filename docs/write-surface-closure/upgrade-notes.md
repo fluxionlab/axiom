@@ -617,7 +617,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 目标提交之后、提交后动作（`post_commit`）之前进程消失，动作不会自动补做，与普通派发相同。用 `Controller::rerun_post_commit` 补，现在也认事件源名。
   - 前一个目标自己换了宿主的 fence 或删了宿主，后一个目标照常执行；换了 fence 的，`on_due_patches` 也照常做，以前跳过。这只在宿主因此不再到期、或不再符合 `match_exp` 时成立。**宿主仍到期、仍符合的，换 fence 就是重新排上**：后一个目标与补丁这一次都不做，下一次从第一个目标做起；每次都这样换，后面的就一直轮不到。要一次做完，就在同一次写里清掉到期时刻，或让宿主离开 `match_exp`。
   - 上面这种重新排上的，`drain_due_triggers` 报 `Rescheduled`，`next_due_at_ms` 可以是已经过去的时刻；以前没有任何结果。重新排上又在同一个目标里作废的，报 `StaleFenceSkipped`。
-  - 记下一次失败时又出错（例如连接断开）的，`drain_due_triggers` 报错返回，这一批里还没处理的留在 `leased`，租约到期之后由下一次执行接着做；已经提交的不受影响。
+  - 记下一次失败时又出错（例如连接断开）的，这一条报 `FailedRetry`，`error` 里写明没能记下，`attempts` 不变，`next_due_at_ms` 是租约到期的时间；它留在 `leased`，到期之后由下一次执行接着做。这一批里别的照常处理，已经触发的照实报。以前 `drain_due_triggers` 报错返回，前面已经触发的也就看不到。任务被取消的，仍然抛出。**一直记不下来的，`attempts` 一直不变，这一条不会进死信，每次租约到期都再执行一次**；要按 `error` 报警，不能只等死信。
   - 做了一半的触发器，剩下的步骤在新版本的声明里去掉了的，下一次执行时标 `fired`，不再做别的。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领。其余几点：
@@ -627,6 +627,77 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 计时器的结果是 `FailedRetry`，`attempts` 不变，`next_due_at_ms` 是租约到期的时间。直接调用 `drain_due_triggers`、`claim_outbox_batch` 的，认领时遇到它仍会抛出，自己的循环要接住。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上 `trigger_errors`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
+
+### 6.1 载荷只读，交给应用的值是它自己的
+
+**载荷与 `metadata` 在派发开始时取一份副本，之后谁也改不了。** `InteractionContext` 只能用 `InteractionContext::new` 造，参数照旧是 `Map`；它的两个字段从 `Map[String, SqlValue]` 换成只读的 `InteractionFields`。放行时看的、动作用的、冲突之后重试用的、记进事件行的，因此是同一份。以前条件、动作或调用者手里的 `Map` 改了载荷，这几处就各用各的：按旧值放行、照新值写入，事件行上记的又是另一个。
+
+| 原来 | 现在 |
+|---|---|
+| `ctx.payload.get("x")`、`contains`、`length`、`is_empty`、`keys`、`each`、`for name, value in ctx.payload` | 照旧 |
+| 把 `ctx.payload` 当 `Map` 传，例如 `writer.create_fact("Doc", ctx.payload)` | `ctx.payload.to_map()`，每次给一份新的 |
+| `ctx.payload["x"]`，以及上一行没有列出的 `Map` 方法 | 先 `to_map()` |
+| 条件、策略或钩子里 `ctx.payload.set(…)` | 编译不过。要用算出来的值，在动作里算；要给后面的步骤看，由 `after_dispatch` 返回 |
+| `{ ..ctx, payload }`、`{ user_id, payload, metadata }` | `InteractionContext::new(user_id=…, payload=…, metadata=…)` |
+
+**应用的函数各自拿到什么，改了会怎样。** 「自己的一份」指这个函数独有：改它，别的函数、调用者与内核都看不到。
+
+| 函数 | 拿到的 | 含机密列吗 | 改了会怎样 |
+|---|---|---|---|
+| 条件、策略处理器 | `interaction_ctx` | 载荷照原样 | 改不了 |
+| 动作 | `InteractionContext` | 载荷照原样 | 改不了 |
+| `register_after_dispatch` | 事件：自己的一份；返回的 `Map` 收进 `after_dispatch_context` | 含：在事务之内 | 没有影响。以前下一个处理函数看到改过的 |
+| 事务内的审计回调 | `deltas`、`interaction_names`、`event_ids`：自己的一份 | 不含 | 没有影响。以前下一个回调看到改过的 |
+| `before_commit` | 事件：自己的一份 | 含：在事务之内 | 没有影响 |
+| `after_commit` | 事件：自己的一份 | **不含** | 没有影响。以前几个钩子与提交后的步骤共用一份 |
+| `register_post_commit` | 事件与 `after_dispatch_context`：自己的一份 | 不含 | 没有影响。以前清空事件，副作用就不运行；写保留键，计时器就改期 |
+| 副作用处理器 | 事件：自己的一份 | 不含 | 没有影响 |
+| 擦除钩子 `on_erase_subject_with_context` | `before_snapshots`：自己的一份 | 含：在事务之内 | 没有影响。以前下一个钩子看到改过的 |
+| `cleanup_async_tasks` 的 `on_tasks_deleted` | `deleted_tasks` | 任务的参数与结果照原样 | 没有影响。以前清空它，报告的 `removed` 变成 0 |
+| `dispatch`、`run_in_business_transaction` 的调用者 | `DispatchResult`：自己的一份 | 不含 | 没有影响。以前在业务事务里改它，提交后的步骤看到改过的 |
+
+要改的代码：
+
+- **靠改 `mutations` 或 `after_dispatch_context` 影响后面步骤的，不再起作用。** 要不要做某个副作用，由它自己的处理函数决定；要传给提交后处理函数的内容，由 `after_dispatch` 返回。
+- **`after_commit` 处处都不带机密列。** 保留期清理、任务清理与异步结果交付这几处以前带。需要机密值的，在动作或 `before_commit` 里取。
+- **推迟计时器只有一个办法：动作里的 `defer_scheduled_trigger`。** 保留键 `scheduled_trigger_defer_due_at_key`、`extract_deferred_trigger_due_at_ms` 与 `@runtime.deferred_trigger_due_at_ms` 已删去，结果里改看 `DispatchResult.scheduled_trigger_deferred_to_ms : Int64?`。这个字段只说明动作要了什么，改它不改计时器。逐个字段构造 `DispatchResult` 的测试要加上它。
+- `Controller::redact_mutation_events` 与 `Controller::notify_after_commit` 应用不能再调用。凡是交给应用的提交后事件都已去掉机密列，通知钩子由内核做。
+- 传给 `claim_outbox_batch` 的 `topics`、两个清理方法的 `statuses`、`DispatchOptions` 里的 `query` 与 `retry_backoff_ms`，以及读方法的条件、查询树、排序、聚合与 `hydrate_lookups` 的查法，都在调用开始时取副本，排队等前一个操作之前就取好；调用没有返回时改它们，这一次不受影响。以前动作里的读要等前一个操作结束才取，条件处理函数改了 `query`，`Get` 返回的行和列就跟着变。
+
+### 6.2 提交之后的错误
+
+**已经提交的，就报成已经提交；提交之后的错误另外写出来，后面的步骤照常做。** 提交之后的错误有两种：`after_commit` 报错，一个钩子报错，后面的钩子照样收到通知；擦除之后从外部存储删大对象失败，其余的对象照样去删。
+
+| 操作 | 提交之后出错，以前 | 现在 |
+|---|---|---|
+| `dispatch`、`dispatch_event_source`、业务事务 | 抛出，看上去像没有提交；提交后处理函数与副作用不运行 | 照常返回，错误在 `post_commit_phase.failures` 里，`name` 是 `"after_commit"` 或 `"external_blob_delete"`；提交后的步骤照常运行 |
+| `drain_due_triggers` | 有的写成 `FailedRetry`，有的整条不见 | 照实报 `Fired` 等，错误在每种结果新增的 `post_commit_failures` 里。开了 `run_retention_after_dispatch` 的，派发之后那次清理的错误也在里面；清理本身失败的，`name` 是 `"entity_retention"` |
+| `cleanup_async_tasks` | 这张表算作失败 | 照常报告，错误在 `AsyncCleanupTableReport.post_commit_failures` |
+| `maintain_entity_retention` | 停在这一批，后面的不清理 | 清理完，错误在 `RetentionReport.post_commit_failures`。清理本身中途失败、而前面的批次已经提交的，抛出 `RuntimeError::RetentionIncomplete(report~, error~)`：`report` 是已经删掉的，不会撤回；抛出别的错误，就是一行也没有删 |
+| `erase_subject` | 抛出 | 照常报告，错误在 `SubjectErasureReport.post_commit_failures` |
+| `handle_async_return`、`settle_external_process` | 抛出钩子自己的错误。`ManagedWorker` 因此把条目记为失败，之后再调用外部处理函数 | 照常返回 `Applied`，错误在它新增的 `post_commit_failures` 里；`ManagedWorker` 确认条目，报告的 `external_process_outcomes` 里看得到 |
+| 后台工人（`ManagedWorker`）：外部过程已经结算，或 `register_outbox_handler` 的处理函数已经做完，而条目确认不了 | 记为一次失败的尝试 | 不算失败：`outbox_errors` 里写明，条目的 `id` 在新增的 `outbox_unacknowledged` 里；条目留在租约里，租约到期后再领一次。这一次尝试已经了结的外部过程，那时直接确认，不再调用处理函数；`register_outbox_handler` 的处理函数会再调用一次 |
+| 后台工人：条目的失败记不下来；计时器的锁释放不了；`tick_once` 里计时器那一半出错 | 抛出，这一轮已经做完的整份报告丢失 | 照常返回报告，错误在 `outbox_errors` 或 `trigger_errors` 里 |
+| `recompute_time_dependent`，以及 axiom 自己测试用的 `TestWriter` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
+
+**外部过程的处理函数，已经了结的尝试不再调用。** 了结是指：已经结算（办成、失败、取消、到期），被新的一次尝试取代，宿主行已删，或宿主已离开进行中的状态。以前调用之前不查，条目再领一次就再调用一次：处理函数第二次报错的，共调用 7 次，条目进死信，而宿主行早已是办成的状态。用 `register_outbox_handler` 处理外部过程的主题的，也一样。
+
+- 还会再调用的，只有调用过而尚未了结的：处理函数没有做完就中断，它的回答没有结算成，或它回答的是 `Started`。这时对方可能已经收到过请求。**会花钱或不能重做的，把 `record_id` 与 `attempt_fence` 作为幂等键交给对方。**
+- 第一次领到条目时已经了结的（例如排队时宿主就被取消或删除），处理函数一次也不调用，以前会调用。要在这时做清理的，改在取消或删除它的动作里做。
+- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。要都办的，各用各的状态属性，或串成先后。
+- 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
+
+**没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
+
+**提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`，没有删掉的大对象也没有报出。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
+
+要改的代码：
+
+- **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，要查 `external_blob_delete`：不查，就不知道内容还在。计时器的目标是派发的，它没有删掉的大对象在 `DrainTriggerOutcome` 的 `post_commit_failures` 里，也要查。
+- 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed` 与 `RetentionIncomplete`；逐个字段构造或匹配 `DrainTriggerOutcome`、`SettleOutcome::Applied`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
+- `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
+- 靠 `ManagedWorker` 的 `poll_outbox_once`、`poll_triggers_once`、`tick_once` 抛错得知库出了问题的，也要看报告里的 `outbox_errors` 与 `trigger_errors`。`outbox_errors` 里有没办成的，也有办成了而没有确认的；要区分的，看 `outbox_unacknowledged`。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上它。计时器的锁释放不了时，它可能仍被那条连接占着，之后各轮只报 `triggers_skipped_due_to_lock`，要由应用换掉连接。
+- 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
 
@@ -857,13 +928,14 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
 - 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
 - 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
 - 查询声明用：`Schema::untold_changes_of(名字)` 说明一个记录为什么不能被依赖（第 7.5 节），可以依赖时是 `None`；`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
+- 读方法的参数类型多了取副本的方法 `detached`：`MatchExp`、`AttributeQuery`、`Modifier`、`OrderBy`、`AggregateRequest`、`EquiJoinLookupSpec` 与 `DispatchOptions`。内核在调用开始时用它，应用不必自己调用。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
 
@@ -908,7 +980,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
-- SQLite 上，计时器已经触发并提交，提交之后的通知等满 5 秒被放弃时，这一轮的报告写成 `FailedRetry`；库里已记为触发，错的只是报告（OOS-90）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 

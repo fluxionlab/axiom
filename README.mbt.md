@@ -240,10 +240,10 @@ async test "readme: open schema modules, decimal check constraint, and relationa
   })
   // Seeding interactions: each handler writes its payload as one new record
   ctrl.register_action("CreateWorkspace", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("Workspace", ictx.payload)
+    let _ = wctx.create_fact("Workspace", ictx.payload.to_map())
   })
   ctrl.register_action("CreateAssetVersion", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("AssetVersion", ictx.payload)
+    let _ = wctx.create_fact("AssetVersion", ictx.payload.to_map())
   })
   ctrl.setup()
 
@@ -465,7 +465,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
     blob_store=Some(blob_store),
   )
   replica_ctrl.register_action("CreateCanvasDoc", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("CanvasDoc", ictx.payload)
+    let _ = wctx.create_fact("CanvasDoc", ictx.payload.to_map())
   })
   replica_ctrl.setup()
   let large_payload = "0123456789abcdef0123456789abcdef0123456789abcdef-large-doc"
@@ -658,7 +658,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
   let ctrl = rt.controller
   let outbox = rt.outbox.unwrap()
   ctrl.register_action("createJob", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("RenderJob", ictx.payload)
+    let _ = wctx.create_fact("RenderJob", ictx.payload.to_map())
   })
   // No handler for `submitJob`: the RSM transfer consumes its event by name.
   ctrl.verify_handler_closure()
@@ -808,10 +808,10 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   // Each handler writes its payload as one new record
   let register_studio_actions = fn(ctrl : @axiom.Controller) raise {
     ctrl.register_action("CreateProject", async fn(wctx, ictx) {
-      let _ = wctx.create_fact("Project", ictx.payload)
+      let _ = wctx.create_fact("Project", ictx.payload.to_map())
     })
     ctrl.register_action("AddClip", async fn(wctx, ictx) {
-      let _ = wctx.create_fact("Clip", ictx.payload)
+      let _ = wctx.create_fact("Clip", ictx.payload.to_map())
     })
   }
 
@@ -1180,10 +1180,10 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
   })
   // Seeding interactions: each handler writes its payload as one new record
   rt.controller.register_action("CreateStudioOwner", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("StudioOwner", ictx.payload)
+    let _ = wctx.create_fact("StudioOwner", ictx.payload.to_map())
   })
   rt.controller.register_action("AddTaskBadge", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("TaskBadge", ictx.payload)
+    let _ = wctx.create_fact("TaskBadge", ictx.payload.to_map())
   })
   rt.setup()
 
@@ -1386,7 +1386,7 @@ async test "readme: application-supplied record ids" {
   let ctrl = @axiom.Controller::new(schema, drv)
   // The handler passes the payload, including an optional `id`, as the create data
   ctrl.register_action("CreateInvoice", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("Invoice", ictx.payload)
+    let _ = wctx.create_fact("Invoice", ictx.payload.to_map())
   })
   ctrl.setup()
   let explicit = ctrl
