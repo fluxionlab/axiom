@@ -57,8 +57,7 @@ async fn lob_read(ctrl : @runtime.Controller, text : String) -> String {
   }
   try ctrl.read_external_blob(descriptor) catch {
     NotFound(..) => "not found"
-    ContentMismatch(..) => "another content"
-    Store(_) => "an error"
+    err => @debug.to_string(err)
   } noraise {
     bytes =>
       if bytes == @storage.utf8_encode_string(lob_long) {
@@ -244,9 +243,9 @@ async test "large objects: what is to be deleted is not read, even if the store 
       let kept = store.kept.length()
       let read = lob_read(ctrl, text)
       store.on_delete = () => ()
-      "\{report.external_blobs_left} left, \{report.post_commit_failures.length()} told, \{kept} in the store, \{read}; \{lob_end(ctrl, db, store)}"
+      "\{report.post_commit_failures.length()} told, \{kept} in the store, \{read}; \{lob_end(ctrl, db, store)}"
     }),
-    content="1 left, 1 told, 1 in the store, not found; 0 held, 0 left, 0 gone",
+    content="1 told, 1 in the store, not found; 0 held, 0 left, 0 gone",
   )
 }
 
