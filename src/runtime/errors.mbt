@@ -112,6 +112,18 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// A handler was to be registered under `name`, and the schema declares nothing of the kind
+  /// by that name, so it would never run. `similar` are the declared names it may have been
+  /// meant for.
+  UnknownHandlerName(
+    kind~ : HandlerKind,
+    name~ : String,
+    similar~ : Array[String],
+  )
+  /// The schema leaves these to the application, `needed_by` would run them, and they are not
+  /// registered. Nothing was written and no row was claimed: register them before `setup`, in
+  /// every program that makes that call.
+  HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   /// The sequence has fewer numbers left in the scope than were asked for: the
   /// last one it gave, or a row was given, is too near the greatest `Int64`.
   /// `scope` is the scope as the counter of the sequence is kept under. Trying

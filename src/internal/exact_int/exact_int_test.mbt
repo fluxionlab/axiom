@@ -254,3 +254,95 @@ test "an int and a float make the exact integer or are told to be lost" {
     Exactly(0L),
   )
 }
+
+///|
+test "a number of a declaration keeps the digits no Float holds" {
+  for
+    item in [
+      ("7", "Int(7)"),
+      ("9007199254740993", "Int(9007199254740993)"),
+      ("9007199254740993.0", "Int(9007199254740993)"),
+      ("1.5", "Float(1.5)"),
+      ("0.10", "Float(0.1)"),
+      ("9223372036854775808", "Float("),
+      ("1e300", "Float("),
+      ("9223372036854775809", "Decimal("),
+      ("9007199254740992.5", "Decimal("),
+      ("1234567890123456.78", "Decimal("),
+    ] {
+    let (text, expected) = item
+    guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {
+      fail("no number")
+    }
+    let read = @debug.to_string(@exact_int.literal_from_json_number(n, repr))
+    assert_true(read.has_prefix(expected))
+  }
+  assert_eq(
+    @exact_int.literal_from_json_number(1.0e18, None),
+    Int(1000000000000000000L),
+  )
+}
+
+///|
+test "numbers of different kinds are compared as the numbers they are" {
+  let decimal = (text : String) => {
+    @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+  }
+  // From the smallest; those in one array are the same number.
+  let ordered : Array[Array[@driver.SqlValue]] = [
+    [Float(-1.0 / 0.0)],
+    [Float(-1.0e300)],
+    [Int(min), Float(-9223372036854775808.0)],
+    [Int(-9007199254740993L)],
+    [Int(-9007199254740992L), Float(-9007199254740992.0)],
+    [Float(-0.5), decimal("-0.50")],
+    [Int(0L), Float(0.0), Float(-0.0), decimal("0")],
+    [decimal("0.1"), Float(0.1)],
+    [Int(9007199254740992L), Float(9007199254740992.0)],
+    [decimal("9007199254740992.5")],
+    [Int(9007199254740993L), decimal("9007199254740993")],
+    [Float(1152921504606846976.0), Int(1152921504606846976L)],
+    [Int(1152921504606846977L)],
+    [Int(max)],
+    [Float(9223372036854775808.0), decimal("9223372036854775808")],
+    [Float(1.0 / 0.0)],
+  ]
+  for i, left in ordered {
+    for j, right in ordered {
+      for a in left {
+        for b in right {
+          assert_eq(@exact_int.compare(a, b), Some(i.compare(j)))
+        }
+      }
+    }
+  }
+  for
+    value in (
+      [Int(1L), Float(1.0), decimal("1"), Text("1")] : Array[@driver.SqlValue]) {
+    assert_eq(@exact_int.compare(value, Float(0.0 / 0.0)), None)
+    assert_eq(@exact_int.compare(value, Text("1")), None)
+    assert_eq(@exact_int.compare(Null, value), None)
+  }
+}
+
+///|
+test "a value is compared with JSON as its column holds it" {
+  let number = (text : String) => @json.parse(text, preserve_number_repr=true)
+  let compare = @exact_int.compare_with_json
+  assert_eq(
+    compare(Int(9007199254740992L), number("9007199254740993")),
+    Some(-1),
+  )
+  assert_eq(
+    compare(Int(9007199254740993L), number("9007199254740992.5")),
+    Some(1),
+  )
+  // A float is as near to the number as a float can be.
+  assert_eq(compare(Float(0.1), number("0.1000000000000000000001")), Some(0))
+  let decimal = @core.DecimalValue::from_string("1.50")
+  assert_eq(compare(Decimal(decimal), number("1.5")), Some(0))
+  assert_eq(compare(Decimal(decimal), Json::string("1.5")), Some(0))
+  assert_eq(compare(Decimal(decimal), Json::string("x")), None)
+  assert_eq(compare(Int(1L), Json::string("1")), None)
+  assert_eq(compare(Int(1L), Json::boolean(true)), None)
+}

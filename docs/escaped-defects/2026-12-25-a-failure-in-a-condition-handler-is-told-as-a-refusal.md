@@ -87,7 +87,7 @@ fix-commit: dc4fcc64
 - **应用自己的错误，条件里也是故障**（例如 `fail("…")`）：内核不知道它是什么意思，而它没有说「不准」。报 `ActionFailed`，内容里写明是哪个条件；带幂等键重发时不报 `AlreadyDone`，触发器的目标算一次失败的尝试。照样不放行。说「不准」的只有：返回 `false` 或 `Deny`，抛 `AdmissionDenied` 或 `ActionRejected`。
 - **`ExternalBlobReadError::NotFound` 也是故障**：引用在而内容没了，是库坏了；没有配存储时抛的也是它。
 - **`AsyncError` 按里面的错误交出。** runtime 看不到那个类型，由各引擎在 `attach` 时用 `Controller::know_engine_errors`（带 `Cap`，应用调不到）交给控制器一个函数，它只看错误，不留住控制器。一个引擎都没有挂的控制器认不出来，仍是 `ActionFailed`。
-- **没有登记的条件处理函数报 `Unsupported`**，与 `verify_handler_closure` 报缺少动作处理函数时的错误相同。
+- **没有登记的条件处理函数报 `Unsupported`**（并入按名字登记的检查之后，`setup` 与会写的派发先报 `HandlersMissing`，到不了这里；只读执行的 `Get` 不先查，仍报这一个），与 `verify_handler_closure` 报缺少动作处理函数时的错误相同。
 - 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉；测的是派发、`Get`、业务事务与策略，触发器记下的失败（`last_error`）由独立检查用探针试过，条件、策略与动作里读到的机密都去掉了。`after_dispatch` 与审计回调自己读到的机密当时会带出，登记为 OOS-154，与触发器的测试一起见 [`2026-12-25-a-secret-read-by-a-handler-is-told-in-its-error.md`](2026-12-25-a-secret-read-by-a-handler-is-told-in-its-error.md)。
 - `handler_error` 是公开函数，因为异步计算在另一个包里；它带 `Cap`，应用调不到。
 

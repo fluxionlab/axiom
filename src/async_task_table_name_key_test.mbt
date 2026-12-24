@@ -95,7 +95,7 @@ fn tnk_def(
 ///|
 /// The built-in registry for `schema` with handlers that compute nothing for
 /// the Custom computations `note_async` and `memo_async`.
-fn tnk_registry(schema : @core.Schema) -> @runtime.ComputationRegistry {
+fn tnk_registry() -> @runtime.ComputationRegistry {
   let callbacks = @computations.ComputationCallbacks::new()
   for name in ["note_async", "memo_async"] {
     callbacks.register_custom_handlers(
@@ -107,7 +107,7 @@ fn tnk_registry(schema : @core.Schema) -> @runtime.ComputationRegistry {
       ),
     )
   }
-  @computations.builtin_computation_registry(schema, callbacks=Some(callbacks))
+  @computations.builtin_computation_registry(callbacks=Some(callbacks))
 }
 
 ///|
@@ -162,12 +162,23 @@ async fn tnk_entity_run(
   declared~ : String = task_table,
 ) -> (String, Array[(String, String)], Array[String]) raise Error {
   let schema = tnk_entity_schema(entity, declared)
-  let registry = tnk_registry(schema)
+  let registry = tnk_registry()
   let before_attach = path == "registered before attach"
   // A first controller creates the entity tables and writes the rows.
-  let seed = @runtime.Controller::new(schema, driver, registry~)
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let seed = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(if before_attach { seed } else { ctrl })
   if before_attach {
     seed.setup()
   } else {
@@ -198,6 +209,7 @@ async fn tnk_entity_run(
     ltr_create_own_task_table(driver, name=task_table)
     pin_insert_task(driver, "pending", "h1", table=task_table)
   }
+  kept.ends()
   engine.register(tnk_def("note", task_table))
   let outcome = tnk_outcome(task_table, async fn() raise Error {
     match path {
@@ -412,7 +424,8 @@ async fn tnk_two_computations(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=tnk_registry(schema),
+    @kernel.Cap::mint(),
+    registry=tnk_registry(),
   )
   let engine_a = @async_computations.AsyncComputationEngine::new()
   let engine_b = @async_computations.AsyncComputationEngine::new()
@@ -439,6 +452,7 @@ async fn tnk_two_computations(
     }
     return (log, pin_task_rows(driver, table=note_table))
   }
+  let kept = tasks_kept(ctrl)
   engine_a.attach(ctrl)
   engine_b.attach(ctrl)
   ctrl.setup()
@@ -453,6 +467,7 @@ async fn tnk_two_computations(
   )
   pin_insert_task(driver, "pending", "h1", table=note_table)
   pin_insert_task(driver, "pending", "h1", table=note_table)
+  kept.ends()
   engine_a.register(tnk_def("note", note_table))
   engine_b.register(tnk_def("memo", memo_table))
   let invalidate = tnk_outcome(note_table, async fn() raise Error {

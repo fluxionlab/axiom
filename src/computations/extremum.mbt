@@ -622,22 +622,30 @@ fn resolve_extremum_target_meta(
                       @driver.SqlValue::Decimal(rescaled)
                     }
                     (String(str), _) => @driver.SqlValue::Text(str)
-                    (Number(n, ..), @storage.ColumnLogicalKind::Int) =>
-                      @driver.SqlValue::Int(n.to_int64())
+                    // `Schema::compile` refuses a number that is no `Int64`.
+                    (Number(n, repr~), @storage.ColumnLogicalKind::Int) =>
+                      @exact_int.value_from_json_number(n, repr)
                     (
-                      Number(n, ..),
+                      Number(n, repr~),
                       @storage.ColumnLogicalKind::Decimal(scale~, ..),
                     ) => {
-                      let parsed = @core.DecimalValue::from_string(
-                        n.to_string(),
-                      ) catch {
-                        _ => return (@driver.SqlValue::Float(n), Some(kind))
+                      guard json_to_decimal_opt(j) is Some(parsed) else {
+                        return (
+                          @driver.SqlValue::Text(@text.number_text(n, repr)),
+                          Some(kind),
+                        )
                       }
                       let rescaled = parsed.normalize().rescale(scale) catch {
                           _ => parsed
                         }
                       @driver.SqlValue::Decimal(rescaled)
                     }
+                    (Number(n, repr~), @storage.ColumnLogicalKind::Text) =>
+                      @driver.SqlValue::Text(
+                        @exact_int.text_from_json_number(n, repr),
+                      )
+                    (Number(_), @storage.ColumnLogicalKind::Json) =>
+                      @driver.SqlValue::Text(@text.json_text(j))
                     (Number(n, ..), _) =>
                       @driver.SqlValue::Float(sanitize_double(n))
                     _ => @driver.SqlValue::Text(@text.json_text(j))

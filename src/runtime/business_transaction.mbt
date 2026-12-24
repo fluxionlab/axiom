@@ -610,6 +610,11 @@ pub async fn BusinessTransactionScope::dispatch(
     let idem = self.controller.idempotent_dispatch(
       interaction, plan_opt, ctx, internal_credential,
     )
+    self.controller.require_ready(
+      @kernel.Cap::mint(),
+      "BusinessTransactionScope::dispatch",
+      Dispatch,
+    )
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
     let max_attempts = effective_max_retries + 1

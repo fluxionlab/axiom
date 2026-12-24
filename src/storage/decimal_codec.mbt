@@ -132,25 +132,14 @@ fn decimal_from_json(val : Json) -> @core.DecimalValue raise StorageError {
       @core.DecimalValue::from_string(s) catch {
         err => raise decimal_from_decimal_err(err)
       }
-    Number(n, ..) => {
-      if n.is_nan() || n.is_inf() {
-        raise StorageError::InvalidQuery(
-          "non-finite numeric literal for Decimal column",
-        )
+    Number(n, repr~) =>
+      match @exact_int.decimal_from_written(@text.number_text(n, repr)) {
+        Some(value) => value
+        None =>
+          raise StorageError::InvalidQuery(
+            "'\{@text.number_text(n, repr)}' is no value for a Decimal column",
+          )
       }
-      let fits_int = n >= -9007199254740992.0 &&
-        n <= 9007199254740992.0 &&
-        n.to_int64().to_double() == n
-      if fits_int {
-        @core.DecimalValue::from_int64(n.to_int64(), scale=0) catch {
-          err => raise decimal_from_decimal_err(err)
-        }
-      } else {
-        @core.DecimalValue::from_string(n.to_string()) catch {
-          err => raise decimal_from_decimal_err(err)
-        }
-      }
-    }
     _ =>
       raise StorageError::InvalidQuery(
         "expected string or numeric JSON literal for Decimal column",

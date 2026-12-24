@@ -68,7 +68,7 @@ fn build_row_locking_test_schema() -> @core.Schema raise @core.SchemaError {
 ///|
 async fn run_row_locking_parity_suite(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = build_row_locking_test_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
 
   // Verify topological order puts ZParent before AChild despite alphabetical & declaration order
   let topo = ctrl.storage(@kernel.Cap::mint()).entity_creation_order()
@@ -289,7 +289,7 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
   ) {
     let pg_drv : &@driver.DatabaseDriver = pg
     let schema = build_row_locking_test_schema()
-    let ctrl = @runtime.Controller::new(schema, pg_drv)
+    let ctrl = @runtime.Controller::new(schema, pg_drv, @kernel.Cap::mint())
 
     ctrl.register_action("LockAndBump", async fn(wctx, ctx) {
       let reverse_order = match ctx.payload.get("reverse") {

@@ -506,6 +506,7 @@ async test "what a computation reads, and what is read as its tasks are deleted,
     let ctrl = @runtime.Controller::new(
       schema,
       db,
+      @kernel.Cap::mint(),
       blob_store=Some(@storage.InMemoryBlobStore::new()),
     )
     let computing_fails = Ref(false)

@@ -144,39 +144,99 @@ priv struct RecordPaths {
 }
 
 ///|
-/// The record whose table each record is in. `bases` gives what each view is a
-/// view of, `inputs` pairs what is merged with what merges it. A view that is
-/// merged brings in the table of what it is a view of.
-fn record_roots(
-  names : Iter[String],
+/// What each record is a part of: a view, of what it is a view of, and what is
+/// merged, of all that merge it. `bases` gives what each view is a view of,
+/// `inputs` pairs what is merged with what merges it. A view that is merged
+/// brings in the table of what it is a view of, so it is that which is a part.
+fn record_wholes(
   bases : Map[String, String],
   inputs : Array[(String, String)],
-) -> Map[String, String] {
-  let climb = fn(name : String, parents : Map[String, String]) {
-    let seen : Map[String, Bool] = Map([])
-    let mut at = name
-    while parents.get(at) is Some(parent) && !seen.contains(at) {
-      seen[at] = true
-      at = parent
-    }
-    at
+) -> Map[String, Array[String]] {
+  let wholes : Map[String, Array[String]] = Map([])
+  for view, base in bases {
+    wholes[view] = [base]
   }
-  let parents = bases.copy()
   for pair in inputs {
-    parents[climb(pair.0, bases)] = pair.1
+    let seen : Map[String, Bool] = Map([])
+    let mut part = pair.0
+    while bases.get(part) is Some(base) && !seen.contains(part) {
+      seen[part] = true
+      part = base
+    }
+    wholes.get_or_init(part, () => []).push(pair.1)
   }
+  wholes
+}
+
+///|
+/// `name` and all it is a part of. They are in one table.
+fn record_and_wholes(
+  name : String,
+  wholes : Map[String, Array[String]],
+) -> Array[String] {
+  let found = [name]
+  for at = 0; at < found.length(); at = at + 1 {
+    for whole in wholes.get_or_default(found[at], []) {
+      if !found.contains(whole) {
+        found.push(whole)
+      }
+    }
+  }
+  found
+}
+
+///|
+/// The record whose table each record is in: what it is a part of that is a
+/// part of nothing.
+fn record_roots(
+  names : Iter[String],
+  wholes : Map[String, Array[String]],
+) -> Map[String, String] {
   let roots : Map[String, String] = Map([])
   for name in names {
-    roots[name] = climb(name, parents)
+    roots[name] = record_and_wholes(name, wholes)
+      .iter()
+      .find_first(whole => !wholes.contains(whole))
+      .unwrap_or(name)
   }
   roots
 }
 
 ///|
-fn RecordPaths::new(
-  entities : Map[String, Entity],
-  relations : Map[String, Relation],
-) -> RecordPaths {
+/// The records, all entities or all relations, by the table they are in. It is
+/// told here alone, for `Schema::entity_tables` too.
+priv struct RecordTables {
+  wholes : Map[String, Array[String]]
+  roots : Map[String, String]
+  /// By the root: the records that are in its table.
+  members : Map[String, Array[String]]
+}
+
+///|
+fn RecordTables::new(
+  names : Array[String],
+  wholes : Map[String, Array[String]],
+) -> RecordTables {
+  let roots = record_roots(names.iter(), wholes)
+  let members : Map[String, Array[String]] = Map([])
+  for name, root in roots {
+    members.get_or_init(root, () => []).push(name)
+  }
+  { wholes, roots, members, }
+}
+
+///|
+/// The records that are in the table of `name`, itself among them.
+fn RecordTables::beside(self : RecordTables, name : String) -> Array[String] {
+  match self.roots.get(name) {
+    Some(root) => self.members[root]
+    None => [name]
+  }
+}
+
+///|
+/// `record_wholes` of the entities.
+fn entity_wholes(entities : Map[String, Entity]) -> Map[String, Array[String]] {
   let bases : Map[String, String] = Map([])
   let inputs : Array[(String, String)] = []
   for name, entity in entities {
@@ -189,7 +249,14 @@ fn RecordPaths::new(
       }
     }
   }
-  let entity_roots = record_roots(entities.keys(), bases, inputs)
+  record_wholes(bases, inputs)
+}
+
+///|
+/// `record_wholes` of the relations.
+fn relation_wholes(
+  relations : Map[String, Relation],
+) -> Map[String, Array[String]] {
   let bases : Map[String, String] = Map([])
   let inputs : Array[(String, String)] = []
   for name, relation in relations {
@@ -202,7 +269,19 @@ fn RecordPaths::new(
       }
     }
   }
-  let relation_roots = record_roots(relations.keys(), bases, inputs)
+  record_wholes(bases, inputs)
+}
+
+///|
+fn RecordPaths::new(
+  entities : Map[String, Entity],
+  relations : Map[String, Relation],
+) -> RecordPaths {
+  let entity_roots = record_roots(entities.keys(), entity_wholes(entities))
+  let relation_roots = record_roots(
+    relations.keys(),
+    relation_wholes(relations),
+  )
   let columns : Map[String, Map[String, PropertyKind]] = Map([])
   let hops : Map[String, Map[String, (String, Bool)]] = Map([])
   for name, entity in entities {
@@ -234,14 +313,13 @@ fn RecordPaths::new(
       relation.target,
       relation.target,
     )
-    hops.get_or_init(target_root, () => Map([]))[relation.target_property] = (
-      relation.source,
-      relation.cardinality is (ManyToOne | ManyToMany),
-    )
-    hops.get_or_init(source_root, () => Map([]))[relation.source_property] = (
-      relation.target,
-      relation.cardinality is (OneToMany | ManyToMany),
-    )
+    for end in relation.ends(entity_roots) {
+      let root = entity_roots.get_or_default(end.entity, end.entity)
+      hops.get_or_init(root, () => Map([]))[end.property] = (
+        end.leads_to,
+        end.is_to_many,
+      )
+    }
     if relation_roots[name] == name && paths.is_foreign_key(name) {
       let (host, property) = if relation.cardinality is OneToMany {
         (target_root, relation.target_property)
@@ -351,29 +429,48 @@ fn RecordPaths::column(
 }
 
 ///|
-/// Why the column `path`, of `kind`, cannot be asked `op`, whatever its value
-/// is. Which other operators a custom type has is known only to its codec.
+/// How a condition is asked, which decides what it may ask.
+priv enum ConditionUse {
+  /// By the database, of the records that are read.
+  Read
+  /// Like `Read`, of the records to lock, which are not looked for by a pattern.
+  Locked
+  /// Of rows that are read already. A path may go on into a column of JSON. The
+  /// database is asked only for what a relation leads to, and a column is
+  /// compared with one of another record only if `joined`.
+  InMemory(joined~ : Bool)
+  /// By an index or a unique constraint, of the row alone.
+  Indexed
+}
+
+///|
+/// Why the column `path`, of `kind`, cannot be asked `op` by the database,
+/// whatever its value is. Which other operators a custom type has is known only
+/// to its codec.
 fn operator_problem(
   path : String,
   kind : PropertyKind,
   op : MatchOp,
+  used : ConditionUse,
 ) -> String? {
   let literals = match op {
     Gt(literal) | Gte(literal) | Lt(literal) | Lte(literal) => {
-      if literal.is_null() {
+      if literal.is_null() && !(used is InMemory(..)) {
         return Some("'\{path}' cannot be more or less than null")
       }
       [literal]
     }
     Eq(literal) | Ne(literal) => [literal]
     In(literals) | NotIn(literals) => {
-      if kind is Custom(desc) {
+      if kind is Custom(desc) && !(used is Indexed) {
         return Some(
           "'\{path}' of type '\{desc.name}' cannot be looked for in a list",
         )
       }
       [..literals]
     }
+    Contains(_) | StartsWith(_) | EndsWith(_) if used is Locked =>
+      return Some("'\{path}' of a lock cannot be asked for a part of its text")
     IsNull | IsNotNull | Contains(_) | StartsWith(_) | EndsWith(_) => []
   }
   if kind is Scalar(Decimal(precision~, scale~)) {
@@ -400,13 +497,12 @@ fn JsonLiteral::fits_decimal(
     let value = match self.to_json() {
       Null => return true
       String(text) => DecimalValue::from_string(text)
-      Number(n, ..) => {
-        let whole = n.to_int64()
-        if whole.to_double() == n {
-          DecimalValue::from_int64(whole)
-        } else {
-          DecimalValue::from_string(n.to_string())
+      Number(n, repr~) => {
+        guard @text.without_exponent(@text.number_text(n, repr))
+          is Some(written) else {
+          return false
         }
+        DecimalValue::from_string(written)
       }
       _ => return false
     }
@@ -417,16 +513,84 @@ fn JsonLiteral::fits_decimal(
 }
 
 ///|
-/// Like `column`, for the paths that are compared with another column.
+/// Like `column`, as `used` reads it.
+fn RecordPaths::asked_column(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+  to_one : Bool,
+  used : ConditionUse,
+) -> Result[PropertyKind, String] {
+  match used {
+    Indexed if path.contains(".") =>
+      Err("'\{path}' is not a column of '\{record_name}' itself")
+    InMemory(..) if self.json_column(record_name, path, to_one) is Some(kind) =>
+      Ok(kind)
+    _ => self.column(record_name, path, to_one)
+  }
+}
+
+///|
+/// The kind of the column of JSON that `path` goes on into, if it does.
+fn RecordPaths::json_column(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+  to_one : Bool,
+) -> PropertyKind? {
+  if self.column(record_name, path, to_one) is Ok(_) {
+    return None
+  }
+  let mut rest = path
+  while rest.rev_find(".") is Some(at) {
+    rest = rest[:at].to_owned()
+    if self.column(record_name, rest, to_one) is Ok(kind) {
+      return if kind is (Scalar(Json) | JsonObject) { Some(kind) } else { None }
+    }
+  }
+  None
+}
+
+///|
+/// Whether `path` leads to a column of the row itself or, if the row is a link,
+/// of one of its ends.
+fn RecordPaths::is_of_the_row(
+  self : RecordPaths,
+  record_name : String,
+  path : String,
+) -> Bool {
+  let (entity, path) = match (self.relations.get(record_name), path) {
+    (Some(relation), [.. "source.", .. rest]) =>
+      (relation.source, rest.to_owned())
+    (Some(relation), [.. "target.", .. rest]) =>
+      (relation.target, rest.to_owned())
+    (Some(_), _) => return true
+    (None, _) => (record_name, path)
+  }
+  let root = self.entity_roots.get_or_default(entity, entity)
+  guard path.find(".") is Some(at) && self.hops.get(root) is Some(hops) else {
+    return true
+  }
+  !hops.contains(path[:at].to_owned())
+}
+
+///|
+/// Like `asked_column`, for the paths that are compared with another column.
 fn RecordPaths::comparable_problem(
   self : RecordPaths,
   record_name : String,
   path : String,
+  used : ConditionUse,
 ) -> String? {
-  match self.column(record_name, path, true) {
+  match self.asked_column(record_name, path, true, used) {
     Err(problem) => Some(problem)
-    Ok(Custom(kind)) =>
+    Ok(Custom(kind)) if used is (Read | Locked) =>
       Some("'\{path}' of type '\{kind.name}' cannot be compared with a column")
+    Ok(_) if used is InMemory(joined=false) &&
+      !self.is_of_the_row(record_name, path) =>
+      Some(
+        "'\{path}' of another record cannot be compared with a column here, where the condition is not asked of the database",
+      )
     Ok(_) => None
   }
 }
@@ -472,33 +636,41 @@ fn RecordPaths::hierarchy_problem(
 }
 
 ///|
-/// Why no read of `record_name` can apply `exp`, if none can.
+/// Why no record of `record_name` can be asked `exp`, if none can.
 fn RecordPaths::match_problem(
   self : RecordPaths,
   record_name : String,
   exp : BoolExp,
+  used : ConditionUse,
 ) -> String? {
   match exp {
     True | False => None
     Atom(atom) =>
-      match self.column(record_name, atom.key, false) {
+      match self.asked_column(record_name, atom.key, false, used) {
         Err(problem) => Some(problem)
-        Ok(kind) => operator_problem(atom.key, kind, atom.op)
+        // In memory every column of the row can be asked anything
+        Ok(_) if used is InMemory(..) &&
+          self.is_of_the_row(record_name, atom.key) => None
+        Ok(kind) => operator_problem(atom.key, kind, atom.op, used)
       }
     And(_, _) | Or(_, _) => {
       for term in exp.terms() {
-        if self.match_problem(record_name, term) is Some(problem) {
+        if self.match_problem(record_name, term, used) is Some(problem) {
           return Some(problem)
         }
       }
       None
     }
-    Not(inner) => self.match_problem(record_name, inner)
+    Not(inner) => self.match_problem(record_name, inner, used)
     FieldRef(lhs~, rhs~, ..) =>
-      match self.comparable_problem(record_name, lhs) {
-        None => self.comparable_problem(record_name, rhs)
+      match self.comparable_problem(record_name, lhs, used) {
+        None => self.comparable_problem(record_name, rhs, used)
         problem => problem
       }
+    HierarchyMatch(..) | Exists(..) | NotExists(..) if !(used is (Read | Locked)) =>
+      Some(
+        "HierarchyMatch, Exists and NotExists cannot be asked here, where the condition is not asked of the database",
+      )
     HierarchyMatch(parent_key~, ..) =>
       self.hierarchy_problem(record_name, parent_key)
     Exists(target_entity~, join_pairs~, filter~)
@@ -509,16 +681,16 @@ fn RecordPaths::match_problem(
         )
       }
       for pair in join_pairs {
-        if self.comparable_problem(record_name, pair.host_property)
+        if self.comparable_problem(record_name, pair.host_property, used)
           is Some(problem) {
           return Some(problem)
         }
-        if self.comparable_problem(target_entity, pair.source_property)
+        if self.comparable_problem(target_entity, pair.source_property, used)
           is Some(problem) {
           return Some(problem)
         }
       }
-      self.match_problem(target_entity, filter)
+      self.match_problem(target_entity, filter, used)
     }
   }
 }
@@ -540,7 +712,7 @@ fn RecordPaths::validate_policy(
     )
   }
   if policy.match_exp is Some(exp) &&
-    self.match_problem(record_name, exp) is Some(problem) {
+    self.match_problem(record_name, exp, Read) is Some(problem) {
     refuse("match_exp", problem)
   }
   let link_columns = if self.relations.contains(record_name) {
@@ -611,7 +783,7 @@ fn RecordPaths::validate_view(
   name : String,
   exp : BoolExp,
 ) -> Unit raise SchemaError {
-  if self.match_problem(name, exp) is Some(detail) {
+  if self.match_problem(name, exp, Read) is Some(detail) {
     raise SchemaError::ConflictingDeclaration(kind~, name~, detail~)
   }
 }

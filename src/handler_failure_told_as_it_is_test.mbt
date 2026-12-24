@@ -416,7 +416,7 @@ async fn hft_of_a_task(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(

@@ -29,11 +29,7 @@ async test "a task that has been applied or passed over takes no other result" {
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let engine = @async_computations.AsyncComputationEngine::new()
     // Adds what the task brings to what is there.
     engine.register(

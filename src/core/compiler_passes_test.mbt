@@ -2180,10 +2180,11 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
   if (rp_host.pii_bindings.length() == 1) != use_pii {
     fail("seed=\{seed}: Host @pii mismatch")
   }
-  if (rp_host.external_blob_columns.length() == 1) != use_blob {
+  let expect_merged_blob = use_blob || use_tight_blob_peer
+  // The column is one with that of the peer, which is merged with it
+  if (rp_host.external_blob_columns.length() == 1) != expect_merged_blob {
     fail("seed=\{seed}: Host @storageMode mismatch")
   }
-  let expect_merged_blob = use_blob || use_tight_blob_peer
   let expect_merged_blob_bytes = if use_tight_blob_peer { 2048 } else { 8192 }
   for vname in [merged_host_name, filtered_merged_host_name] {
     let rp_v = plan.find_record_plan(vname).unwrap()

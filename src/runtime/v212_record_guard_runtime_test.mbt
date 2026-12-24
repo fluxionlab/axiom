@@ -516,7 +516,7 @@ async fn run_record_guard_runtime_suite(
     @core.ExecutionMode::ReadOnlyQuery,
   )
 
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
 
   // Register action & condition handlers
   ctrl.register_action("update_rg_doc", async fn(wctx, ictx) {

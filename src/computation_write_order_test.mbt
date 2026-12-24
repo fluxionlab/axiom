@@ -27,14 +27,7 @@ async fn cwe_order_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let spy = CweSpy::new([])
   ctrl.register_hook(spy)
   ctrl.setup()

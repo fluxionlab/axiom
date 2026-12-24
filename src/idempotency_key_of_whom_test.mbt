@@ -105,7 +105,7 @@ async fn ikw_app(
       event_sources=[@core.EventSource::new("report", "Report", idempotency~)],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.register_condition("may", async fn(ctx) {
     ctx.interaction_ctx.user_id != Some("stranger") &&
     ctx.count("Order", match_exp=Eq("status", css_text("open"))) > 0L
@@ -750,10 +750,25 @@ async fn ikw_refusing(
       entities=[
         @core.Entity::new("Order", properties=[@core.Property::string("status")]),
       ],
-      interactions=[interaction("close"), interaction("close_by_policy")],
+      interactions=[
+        interaction("close"),
+        interaction("close_by_policy"),
+        // It only reads, and a condition is asked for it too.
+        @core.Interaction::new(
+          name="look",
+          visibility=Public,
+          action=@core.Action::new("look", kind=Get),
+          data=Some(@core.Data::new("Order")),
+          conditions=Some(
+            @core.Conditions::single(
+              @core.Condition::new("look", handler_name=Some("look")),
+            ),
+          ),
+        ),
+      ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   let mut looks = 0
   let admit = async fn(
     interaction : String,
@@ -819,6 +834,7 @@ async fn ikw_refusing(
     }
   }
   if registered {
+    ctrl.register_condition("look", _ctx => true)
     ctrl.register_condition("close", async fn(ctx) { admit("close", ctx) })
     ctrl.register_policy_condition("close_by_policy", async fn(ctx) {
       if admit("close_by_policy", ctx) {
@@ -845,7 +861,10 @@ async fn ikw_refusing(
       )
     })
   }
-  ctrl.setup()
+  // It would refuse here what lacks a handler.
+  if registered {
+    ctrl.setup()
+  }
   ctrl
 }
 
@@ -955,7 +974,9 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
 }
 
 ///|
-/// Nobody has said no: the application has not been put together. Neither is it told as done.
+/// Nobody has said no: the application has not been put together. Neither is it told as done. What
+/// would write asks for every handler first, and names all that are missing; what only reads does
+/// not ask, and comes to the condition itself.
 async test "idempotency key: a condition whose handler is not registered is no refusal" {
   css_on_both("ikw_unregistered", async fn(db) {
     let ctrl = ikw_refusing(db)
@@ -979,23 +1000,27 @@ async test "idempotency key: a condition whose handler is not registered is no r
     }
     let _ = send(ctrl, "close", "done")
     let bare = ikw_refusing(db, registered=false)
-    for name in ["close", "close_by_policy"] {
+    for name in ["close", "close_by_policy", "look"] {
       for key in ["done", "new"] {
         let told = try {
           let _ = send(bare, name, key)
           "admitted"
         } catch {
           @runtime.RuntimeError::Unsupported(why) => why
+          @runtime.RuntimeError::HandlersMissing(needed_by~, missing~) => {
+            let names = missing.map(it => {
+              "\{@debug.to_string(it.kind)} \{it.name}"
+            })
+            "\{needed_by} lacks \{names.join(", ")}"
+          }
           err => @debug.to_string(err)
         }
-        assert_eq(
-          (name, key, told),
-          (
-            name,
-            key,
-            "condition '\{name}' of interaction '\{name}': no handler is registered as '\{name}'",
-          ),
-        )
+        let wanted = if name == "look" {
+          "condition 'look' of interaction 'look': no handler is registered as 'look'"
+        } else {
+          "dispatch lacks Condition close, Condition close_by_policy, Condition look"
+        }
+        assert_eq((name, key, told), (name, key, wanted))
       }
     }
   })

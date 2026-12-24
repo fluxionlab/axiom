@@ -219,7 +219,6 @@ fn make_controller_with_builtins(
   driver : &@driver.DatabaseDriver,
   schema : @core.Schema,
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(schema, driver)
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_transform_data("identity_tx", fn(_ctx, rec) {
     let fields : Map[String, @driver.SqlValue] = Map([])
@@ -256,11 +255,7 @@ fn make_controller_with_builtins(
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
-  ctrl
+  @computations.new_controller(schema, driver, callbacks=Some(cbs))
 }
 
 ///|
@@ -1435,6 +1430,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     u_count_v1,
   ])
   let c_u_v1 = make_controller_with_builtins(driver, u_schema_v1)
+  tasks_kept(c_u_v1)
   let _ = engine.setup(c_u_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on existing Count, StateMachine, and Async computations
@@ -1873,6 +1869,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     dictionaries=[m_count_dict, m_async_dict],
   )
   let c_m_v1 = make_controller_with_builtins(driver, m_schema)
+  tasks_kept(c_m_v1)
   let _ = engine.setup(c_m_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on MDerivedA and MDerivedRelA
@@ -1959,9 +1956,9 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ])
   let d3_cbs_v1 = @computations.ComputationCallbacks::new()
   d3_cbs_v1.register_any_predicate("d3_should_del", fn(_rec) { false })
-  let c_d3_v1 = @runtime.Controller::new(d3_schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    c_d3_v1,
+  let c_d3_v1 = @computations.new_controller(
+    d3_schema,
+    driver,
     callbacks=Some(d3_cbs_v1),
   )
   let _ = engine.setup(c_d3_v1, options=SetupMigrationOptions::install())
@@ -1989,9 +1986,9 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // and manually forcing rebuild triggers real cascade simulation deleting [it1_id, it2_id]!
   let d3_cbs_v2 = @computations.ComputationCallbacks::new()
   d3_cbs_v2.register_any_predicate("d3_should_del", fn(_rec) { true })
-  let c_d3_v2 = @runtime.Controller::new(d3_schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    c_d3_v2,
+  let c_d3_v2 = @computations.new_controller(
+    d3_schema,
+    driver,
     callbacks=Some(d3_cbs_v2),
   )
   let diff_d3 = engine.generate_migration_diff(c_d3_v2)

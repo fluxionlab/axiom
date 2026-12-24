@@ -386,14 +386,7 @@ async fn cwa_run(
       ),
     )
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let spy : CwaSpy = { events: [], }
   ctrl.register_hook(spy)
   ctrl.setup()
@@ -1257,14 +1250,7 @@ async fn cwa_async_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let src_id : Ref[String] = Ref("")
   let eng = @async_computations.AsyncComputationEngine::new()
   eng.register(
@@ -1473,7 +1459,7 @@ async fn cwa_host_run(
       computation_bindings=[declared],
     ),
   ])
-  let registry = @computations.builtin_computation_registry(schema)
+  let registry = @computations.builtin_computation_registry()
   registry.register_binding_factory("Count", fn(
     id,
     target,
@@ -1486,7 +1472,12 @@ async fn cwa_host_run(
       schema=Some(schema),
     )
   })
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.setup()
   cwa_host_outcome(
     ctrl,
@@ -1619,14 +1610,7 @@ async fn cwa_host_key_run(
       ),
     )
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let peer_id = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1780,14 +1764,7 @@ async fn cwa_output_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   match reported {
     Some(other) =>
       ctrl.register_custom_computation_binding_factory("item_calc", fn(

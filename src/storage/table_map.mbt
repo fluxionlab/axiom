@@ -260,11 +260,13 @@ fn default_sql_value_for_property(
             }
             _ => Some(@driver.SqlValue::Text(s))
           }
-        Number(n, ..) =>
+        Number(n, repr~) =>
           match logical_kind {
-            ColumnLogicalKind::Int => Some(@driver.SqlValue::Int(n.to_int64()))
+            // `Schema::compile` refuses a number that is no `Int64`.
+            ColumnLogicalKind::Int =>
+              Some(@exact_int.value_from_json_number(n, repr))
             ColumnLogicalKind::Decimal(scale~, ..) => {
-              let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+              let parsed = decimal_from_json(j) catch {
                 _ => return Some(@driver.SqlValue::Float(n))
               }
               let rescaled = parsed.normalize().rescale(scale) catch {
@@ -272,7 +274,20 @@ fn default_sql_value_for_property(
                 }
               Some(@driver.SqlValue::Decimal(rescaled))
             }
-            _ => Some(@driver.SqlValue::Float(n))
+            ColumnLogicalKind::Text =>
+              Some(
+                @driver.SqlValue::Text(
+                  @exact_int.text_from_json_number(n, repr),
+                ),
+              )
+            ColumnLogicalKind::Json =>
+              Some(@driver.SqlValue::Text(@text.json_text(j)))
+            // Its codec is given the integer that is written.
+            ColumnLogicalKind::Custom(_) =>
+              Some(@exact_int.value_from_json_number(n, repr))
+            ColumnLogicalKind::Float
+            | ColumnLogicalKind::Bool
+            | ColumnLogicalKind::Bytes => Some(@driver.SqlValue::Float(n))
           }
         _ => Some(@driver.SqlValue::Text(@text.json_text(j)))
       }
@@ -657,14 +672,7 @@ fn json_to_sql_value_for_view(val : Json) -> @driver.SqlValue {
     True => @driver.SqlValue::Bool(true)
     False => @driver.SqlValue::Bool(false)
     String(s) => @driver.SqlValue::Text(s)
-    Number(n, ..) => {
-      let as_int = n.to_int64()
-      if as_int.to_double() == n {
-        @driver.SqlValue::Int(as_int)
-      } else {
-        @driver.SqlValue::Float(n)
-      }
-    }
+    Number(n, repr~) => @exact_int.literal_from_json_number(n, repr)
     _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
@@ -3704,6 +3712,63 @@ pub fn EntityToTableMap::is_synthetic_record(
   match self.relations.get(name) {
     Some(rm) => rm.is_synthetic_base
     None => false
+  }
+}
+
+///|
+/// The plan of the record `name`. The table of what is merged with a view has a
+/// name that no record is declared by, and then it is that of a record in it.
+fn EntityToTableMap::record_plan(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> @core.RecordAnalysisPlan? {
+  if self.is_synthetic_record(name) {
+    for inputs in [self.merged_entity_inputs, self.merged_relation_inputs] {
+      for input, mapping in inputs {
+        if mapping.physical_base_name == name {
+          return plan.find_record_plan(input)
+        }
+      }
+    }
+  }
+  plan.find_record_plan(name)
+}
+
+///|
+/// The secret columns of the record `name`: those that any record in its table
+/// declares secret.
+pub fn EntityToTableMap::secret_columns(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> Map[String, Bool] {
+  match self.record_plan(plan, name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.redacted_secret_columns].map(column => (column, true)),
+      )
+    None => Map([])
+  }
+}
+
+///|
+/// The columns of the record `name` whose large values are kept outside of its
+/// table, and how many bytes stay in it: those that any record in the table
+/// declares so.
+pub fn EntityToTableMap::external_blob_columns(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> Map[String, Int32] {
+  match self.record_plan(plan, name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.external_blob_columns].map(blob => {
+          (blob.column, blob.max_inline_bytes)
+        }),
+      )
+    None => Map([])
   }
 }
 

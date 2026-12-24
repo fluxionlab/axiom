@@ -249,7 +249,12 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_bt_direct_hooks_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let ep = @async_computations.ExternalProcessEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(
@@ -633,7 +638,6 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
   let ledger_task = @core.Entity::new("AtomicLedgerTask", properties=[
     @core.Property::string("status"),
     @core.Property::int("balance"),
-    @core.Property::int("fence"),
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
@@ -644,7 +648,6 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
   // BlindTask has NO `include_old_record` OutboxSpec, so Pass 3 chooses BlindSetUpdate/MinimalColumnProjection.
   let blind_task = @core.Entity::new("AtomicBlindTask", properties=[
     @core.Property::string("status"),
-    @core.Property::int("fence"),
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
@@ -682,12 +685,12 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
           required=true,
         ),
         @core.PayloadItem::new(
-          "expected_fence",
+          "expected_due",
           @core.PayloadItemType::Scalar(@core.ScalarType::Int),
           required=true,
         ),
         @core.PayloadItem::new(
-          "next_fence",
+          "next_due",
           @core.PayloadItemType::Scalar(@core.ScalarType::Int),
           required=true,
         ),
@@ -706,7 +709,6 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     name="st_atomic_ledger_due",
     host_entity="AtomicLedgerTask",
     due_at_property="due_at",
-    fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
@@ -721,7 +723,6 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     name="st_atomic_blind_due",
     host_entity="AtomicBlindTask",
     due_at_property="due_at",
-    fence_property=Some("fence"),
     match_exp=Some(
       @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
@@ -776,7 +777,12 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     false,
   )
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(
     schema,
@@ -800,7 +806,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
       @storage.AtomicTarget::RecordField(
         entity="AtomicLedgerTask",
         record_id=tid,
-        property="fence",
+        property="due_at",
       ),
       @driver.SqlValue::Int(1L),
     )
@@ -810,19 +816,19 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
       Map([("note", @driver.SqlValue::Text("step_1"))]),
     )
-    // Second update_fact in same tx must see post-step_1 state (balance=150, fence=2, note="step_1") as old_record!
+    // Second update_fact in same tx must see post-step_1 state (balance=150, due_at + 1, note="step_1") as old_record!
     let _ = wctx.update_fact(
       "AtomicLedgerTask",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
       Map([("note", @driver.SqlValue::Text("step_2"))]),
     )
-    // On AtomicBlindTask (PlanDriven without include_old_record): atomic_increment(fence) + update_fact(note)
+    // On AtomicBlindTask (PlanDriven without include_old_record): atomic_increment(due_at) + update_fact(note)
     // must re-arm ScheduledTriggerSpec!
     let _ = wctx.atomic_increment(
       @storage.AtomicTarget::RecordField(
         entity="AtomicBlindTask",
         record_id=bid,
-        property="fence",
+        property="due_at",
       ),
       @driver.SqlValue::Int(1L),
     )
@@ -835,13 +841,13 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   ctrl.register_action("AtomicCasAndUpdate", async fn(wctx, ictx) {
     let tid = ictx.payload.get("task_id").unwrap().as_text().unwrap()
-    let expected = ictx.payload.get("expected_fence").unwrap()
-    let next = ictx.payload.get("next_fence").unwrap()
+    let expected = ictx.payload.get("expected_due").unwrap()
+    let next = ictx.payload.get("next_due").unwrap()
     let ok = wctx.atomic_compare_and_set(
       @storage.AtomicTarget::RecordField(
         entity="AtomicLedgerTask",
         record_id=tid,
-        property="fence",
+        property="due_at",
       ),
       expected,
       next,
@@ -857,6 +863,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed initial records for ActionWriteContext test
+  let due = 1700000010000L
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
@@ -865,8 +872,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
         ("id", @driver.SqlValue::Text("awc_t1")),
         ("status", @driver.SqlValue::Text("active")),
         ("balance", @driver.SqlValue::Int(100L)),
-        ("fence", @driver.SqlValue::Int(1L)),
-        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("due_at", @driver.SqlValue::Int(due)),
         ("note", @driver.SqlValue::Text("init")),
       ]),
     )
@@ -877,21 +883,20 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
       Map([
         ("id", @driver.SqlValue::Text("awc_b1")),
         ("status", @driver.SqlValue::Text("active")),
-        ("fence", @driver.SqlValue::Int(1L)),
-        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("due_at", @driver.SqlValue::Int(due)),
         ("note", @driver.SqlValue::Text("init")),
       ]),
     )
 
-  // Verify initial triggers have generation_fence == 1
+  // Verify the triggers are due when the seeds say
   let awc_l_trig0 = sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:awc_t1")
     .unwrap()
-  assert_eq(awc_l_trig0.generation_fence, 1L)
+  assert_eq(awc_l_trig0.due_at_ms, due)
   let awc_b_trig0 = sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_blind_due:awc_b1")
     .unwrap()
-  assert_eq(awc_b_trig0.generation_fence, 1L)
+  assert_eq(awc_b_trig0.due_at_ms, due)
 
   // 1. ActionWriteContext: atomic_increment + 2x update_fact (and BlindTask re-arm)
   let disp_res = ctrl.dispatch(
@@ -912,21 +917,21 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   // One for each write, each with the row as it was before that write and with what that write changed.
   assert_eq(awc_upd_events.length(), 4)
-  let row = fn(balance : Int64, fence : Int64, note : String) {
+  let row = fn(balance : Int64, due_at : Int64, note : String) {
     (
       Some(@driver.SqlValue::Int(balance)),
-      Some(@driver.SqlValue::Int(fence)),
+      Some(@driver.SqlValue::Int(due_at)),
       Some(@driver.SqlValue::Text(note)),
     )
   }
   let of_record = fn(record : @storage.Record) {
-    (record.get("balance"), record.get("fence"), record.get("note"))
+    (record.get("balance"), record.get("due_at"), record.get("note"))
   }
   let steps = [
-    (row(100L, 1L, "init"), row(150L, 1L, "init"), "balance"),
-    (row(150L, 1L, "init"), row(150L, 2L, "init"), "fence"),
-    (row(150L, 2L, "init"), row(150L, 2L, "step_1"), "note"),
-    (row(150L, 2L, "step_1"), row(150L, 2L, "step_2"), "note"),
+    (row(100L, due, "init"), row(150L, due, "init"), "balance"),
+    (row(150L, due, "init"), row(150L, due + 1L, "init"), "due_at"),
+    (row(150L, due + 1L, "init"), row(150L, due + 1L, "step_1"), "note"),
+    (row(150L, due + 1L, "step_1"), row(150L, due + 1L, "step_2"), "note"),
   ]
   for i, step in steps {
     let ev = awc_upd_events[i]
@@ -943,7 +948,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let of_json = fn(json : Json) {
     (
       read_json_int(json, "balance").map(n => @driver.SqlValue::Int(n)),
-      read_json_int(json, "fence").map(n => @driver.SqlValue::Int(n)),
+      read_json_int(json, "due_at").map(n => @driver.SqlValue::Int(n)),
       read_json_str(json, "note").map(t => @driver.SqlValue::Text(t)),
     )
   }
@@ -952,25 +957,25 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     assert_eq(of_json(ob_entries[i].payload), step.1)
   }
 
-  // Check ScheduledTriggerSpec re-armed to generation_fence == 2 on BOTH AtomicLedgerTask AND AtomicBlindTask!
+  // Check ScheduledTriggerSpec re-armed to due_at + 1 on BOTH AtomicLedgerTask AND AtomicBlindTask!
   let awc_l_trig1 = sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:awc_t1")
     .unwrap()
-  assert_eq(awc_l_trig1.generation_fence, 2L)
+  assert_eq(awc_l_trig1.due_at_ms, due + 1L)
   let awc_b_trig1 = sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_blind_due:awc_b1")
     .unwrap()
-  assert_eq(awc_b_trig1.generation_fence, 2L)
+  assert_eq(awc_b_trig1.due_at_ms, due + 1L)
 
   // 2. ActionWriteContext: failed CAS (returns false) must NOT pollute changed_keys or have an event;
-  //    successful CAS (returns true) MUST have its own event and re-arm trigger to fence=5.
+  //    successful CAS (returns true) MUST have its own event and re-arm trigger to due_at + 4.
   let cas_miss_res = ctrl.dispatch(
     "AtomicCasAndUpdate",
     @runtime.InteractionContext::new(
       payload=Map([
         ("task_id", @driver.SqlValue::Text("awc_t1")),
-        ("expected_fence", @driver.SqlValue::Int(999L)),
-        ("next_fence", @driver.SqlValue::Int(1000L)),
+        ("expected_due", @driver.SqlValue::Int(999L)),
+        ("next_due", @driver.SqlValue::Int(1000L)),
       ]),
     ),
   )
@@ -979,12 +984,12 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ev.kind == @core.MutationEventKind::Update
   })
   assert_eq(miss_upds.length(), 1)
-  assert_true(!miss_upds[0].changed_keys.contains("fence"))
+  assert_true(!miss_upds[0].changed_keys.contains("due_at"))
   assert_eq(
     sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:awc_t1")
-    .unwrap().generation_fence,
-    2L,
+    .unwrap().due_at_ms,
+    due + 1L,
   )
 
   let cas_ok_res = ctrl.dispatch(
@@ -992,8 +997,8 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     @runtime.InteractionContext::new(
       payload=Map([
         ("task_id", @driver.SqlValue::Text("awc_t1")),
-        ("expected_fence", @driver.SqlValue::Int(2L)),
-        ("next_fence", @driver.SqlValue::Int(5L)),
+        ("expected_due", @driver.SqlValue::Int(due + 1L)),
+        ("next_due", @driver.SqlValue::Int(due + 4L)),
       ]),
     ),
   )
@@ -1003,24 +1008,24 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   assert_eq(ok_upds.length(), 2)
   assert_eq(
-    ok_upds[0].old_record.unwrap().get("fence"),
-    Some(@driver.SqlValue::Int(2L)),
+    ok_upds[0].old_record.unwrap().get("due_at"),
+    Some(@driver.SqlValue::Int(due + 1L)),
   )
   assert_eq(
-    ok_upds[0].record.unwrap().get("fence"),
-    Some(@driver.SqlValue::Int(5L)),
+    ok_upds[0].record.unwrap().get("due_at"),
+    Some(@driver.SqlValue::Int(due + 4L)),
   )
-  assert_eq(ok_upds[0].changed_keys, ["fence"])
+  assert_eq(ok_upds[0].changed_keys, ["due_at"])
   assert_eq(
-    ok_upds[1].old_record.unwrap().get("fence"),
-    Some(@driver.SqlValue::Int(5L)),
+    ok_upds[1].old_record.unwrap().get("due_at"),
+    Some(@driver.SqlValue::Int(due + 4L)),
   )
   assert_eq(ok_upds[1].changed_keys, ["note"])
   assert_eq(
     sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:awc_t1")
-    .unwrap().generation_fence,
-    5L,
+    .unwrap().due_at_ms,
+    due + 4L,
   )
 }
 
@@ -1166,7 +1171,12 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let ep = @async_computations.ExternalProcessEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(

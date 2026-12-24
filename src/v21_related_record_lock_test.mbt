@@ -443,13 +443,28 @@ fn build_related_lock_test_schema() -> @axiom.Schema raise {
 }
 
 ///|
+/// A controller is complete before its first write: every condition of the schema refuses until
+/// the test registers its own for it.
+fn refuse_by_every_condition(ctrl : @axiom.Controller) -> Unit raise {
+  for
+    name in [
+      "check_projected_snapshot", "check_filtered_scalar_snapshot", "check_mixed_snapshot",
+      "deny_leaking_parent_secret", "check_dual_related_policy", "allow_bump_related",
+      "allow_bump_record",
+    ] {
+    ctrl.register_condition(name, _cctx => false)
+  }
+}
+
+///|
 async fn run_related_lock_functional_parity(
   driver : &@driver.DatabaseDriver,
   expect_for_update : Bool,
 ) -> Unit {
   let schema = build_related_lock_test_schema()
   let (tracing_drv, trace) = RrlTracingDriver::new(driver)
-  let ctrl = @axiom.Controller::new(schema, tracing_drv)
+  let ctrl = @axiom.new_controller(schema, tracing_drv)
+  refuse_by_every_condition(ctrl)
   ctrl.setup()
 
   let p1 = ctrl
@@ -813,7 +828,8 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
     pg,
   ) {
     let schema = build_related_lock_test_schema()
-    let ctrl_plain = @axiom.Controller::new(schema, pg)
+    let ctrl_plain = @axiom.new_controller(schema, pg)
+    refuse_by_every_condition(ctrl_plain)
     ctrl_plain.setup()
     let child_table = ctrl_plain
       .storage(@kernel.Cap::mint())
@@ -864,7 +880,8 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
     // acquires ZParent BEFORE AChild (zero AB-BA deadlock with max_retries=0)
     // =========================================================================
     let (tx2_drv, tx2_trace) = RrlTracingDriver::new(pg)
-    let ctrl_tx2 = @axiom.Controller::new(schema, tx2_drv)
+    let ctrl_tx2 = @axiom.new_controller(schema, tx2_drv)
+    refuse_by_every_condition(ctrl_tx2)
     let mut tx2_seen_parent_counter = -1L
     let mut tx2_seen_child_counter = -1L
     ctrl_tx2.register_condition("allow_bump_related", fn(cctx) {
@@ -1151,7 +1168,8 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
     // Part C: Deterministic FK drift TOCTOU detection & automatic retry convergence
     // =========================================================================
     let (toctou_drv, toctou_trace) = RrlTracingDriver::new(pg)
-    let ctrl_toctou = @axiom.Controller::new(schema, toctou_drv)
+    let ctrl_toctou = @axiom.new_controller(schema, toctou_drv)
+    refuse_by_every_condition(ctrl_toctou)
     let mut cond_runs = 0
     let mut seen_parent_id = ""
     let mut seen_parent_quota = -1L

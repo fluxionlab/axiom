@@ -65,14 +65,7 @@ async fn cwe_old_record_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let _ = tw.create_fact("Item", Map([]))

@@ -8,12 +8,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
   let schema = fn(later : Bool) raise {
     let properties = [@core.Property::string("name")]
     if later {
-      properties.push(
-        @core.Property::string(
-          "code",
-          default_value=Some(@core.DefaultValueSpec::NamedGenerator("code")),
-        ),
-      )
+      properties.push(@core.Property::string("code").backfilled_by("code"))
     }
     @core.Schema::compile([
       @core.SchemaModule::new("m", entities=[
@@ -37,7 +32,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
   ]
   for error in errors {
     iskm_on_both("migration_half_error", async fn(driver) {
-      let earlier = @runtime.Controller::new(schema(false), driver)
+      let earlier = @computations.new_controller(schema(false), driver)
       let engine = MigrationEngine::new()
       ignore(engine.setup(earlier, options=SetupMigrationOptions::install()))
       ignore(
@@ -46,7 +41,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
           [],
         ),
       )
-      let later = @runtime.Controller::new(schema(true), driver)
+      let later = @computations.new_controller(schema(true), driver)
       let diff = engine.generate_migration_diff(later)
       let approved = approve_migration_diff(
         diff,

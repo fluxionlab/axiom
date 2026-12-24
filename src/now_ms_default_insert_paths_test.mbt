@@ -219,7 +219,7 @@ async fn nmd_write_api_controller(
   clock : @runtime.ManualClock,
 ) -> @runtime.Controller {
   let schema = nmd_write_api_schema()
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.register_action("NmdHandlerWrite", async fn(wctx, _ictx) {
     let peer_ids : Array[String] = []
     for i in 0..<3 {
@@ -358,7 +358,7 @@ async fn nmd_event_source_run(drv : &@driver.DatabaseDriver) -> Unit {
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=10_000L)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let open = async fn(label : String, mode : String) {
     let res = ctrl.dispatch_event_source(
@@ -459,14 +459,11 @@ async fn nmd_transform_run(drv : &@driver.DatabaseDriver) -> Unit {
     }
   })
   let clock = @runtime.ManualClock::new(initial_ms=11_000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   ctrl.setup()
   let fold = async fn(label : String, mode : String) {
@@ -559,14 +556,11 @@ async fn nmd_keyed_controller(
     fields.set("code", rec.get("code").unwrap_or(@driver.SqlValue::Null))
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   // The clock moves on while the handlers run.
   ctrl.register_action("NmdWriteSources", async fn(wctx, _ictx) {
@@ -878,14 +872,11 @@ async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
     ]
   })
   let clock = @runtime.ManualClock::new(initial_ms=22_000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   ctrl.register_hook(NmdPhase1Hook::{ fired: Ref(false), })
   ctrl.register_action("NmdWritePlain", async fn(wctx, _ictx) {
@@ -995,14 +986,11 @@ async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
     [@computations.TransformRowOutput::entity(fields)]
   })
   let clock = @runtime.ManualClock::new(initial_ms=23_000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
@@ -1111,12 +1099,7 @@ async fn nmd_host_run(drv : &@driver.DatabaseDriver) -> Unit {
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=13_000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    clock~,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1216,14 +1199,11 @@ async fn nmd_relation_transform_run(drv : &@driver.DatabaseDriver) -> Unit {
     ]
   })
   let clock = @runtime.ManualClock::new(initial_ms=14_000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   ctrl.setup()
   let doc_id = ctrl
@@ -1307,12 +1287,7 @@ async fn nmd_event_row_run(drv : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=15_000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    clock~,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let _ = nmd_dispatch(ctrl, "NmdPing", Map([("label", nmd_text("one"))]))
   clock.advance(100L)
@@ -1428,12 +1403,7 @@ fn nmd_ordering_schema() -> @core.Schema raise @core.SchemaError {
 async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = nmd_ordering_schema()
   let clock = @runtime.ManualClock::new(initial_ms=16_000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    clock~,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   // `initial_state_rules` read the clock value of the row being inserted.
   let _ = ctrl
@@ -1553,7 +1523,7 @@ async fn nmd_merged_run(drv : &@driver.DatabaseDriver) -> Unit {
     @core.SchemaModule::new("nmd_merged_mod", entities=[person, bot, actor]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=17_000L)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1610,7 +1580,7 @@ async fn nmd_merged_relation_run(drv : &@driver.DatabaseDriver) -> Unit {
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=21_000L)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @computations.new_controller(schema, drv, clock~)
   ctrl.setup()
   let ids : Array[String] = []
   for i in 0..<4 {

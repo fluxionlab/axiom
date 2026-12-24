@@ -1,8 +1,7 @@
 // The target the kernel keeps for a computation is the one the schema
 // declares, as it is declared: a handle may name the same set of columns in
 // another order or name one twice, and that list is not what the kernel uses.
-// For a state machine that reports other columns than its binding, the kernel
-// keeps each of them once.
+// A handle that reports other columns is refused, that of a state machine too.
 //
 // Helpers of `computation_target_key_test.mbt`.
 
@@ -44,8 +43,7 @@ test "computation declared target: a handle offered as declared is kept with the
 }
 
 ///|
-/// The columns kept for a state machine on `Acct.note` that also owns `name`
-/// and whose handle reports `columns` of `record`, or `refused`.
+/// The columns kept for a state machine on `Acct.note` and `Acct.name` whose handle reports `columns` of `record`, or `refused`.
 fn cdt_state_machine(
   record : String,
   columns : Array[String],
@@ -64,7 +62,9 @@ fn cdt_state_machine(
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("declared"),
-          target=@core.BindingTarget::Property(record="Acct", property="note"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "note", "name",
+          ]),
           spec=@core.ComputationSpec::RecordStateMachine(
             @core.RecordStateMachineSpec::new(
               state_property="note",
@@ -94,14 +94,15 @@ fn cdt_state_machine(
 }
 
 ///|
-test "computation declared target: a state machine that reports other columns is kept with each of them once" {
+test "computation declared target: a state machine is kept with the declared columns" {
   assert_eq(cdt_state_machine("Acct", ["note", "name", "note"]), [
-    "name", "note",
+    "note", "name",
   ])
 }
 
 ///|
-test "computation declared target: a state machine that reports a column it does not own, or another record, is refused" {
+test "computation declared target: a state machine that reports other columns, or another record, is refused" {
+  assert_eq(cdt_state_machine("Acct", ["note"]), ["refused"])
   assert_eq(cdt_state_machine("Acct", ["note", "free"]), ["refused"])
   assert_eq(cdt_state_machine("Other", ["note", "name"]), ["refused"])
 }

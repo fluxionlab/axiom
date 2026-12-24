@@ -294,17 +294,18 @@ async test "a state mapped otherwise after the mapping was approved is migrated 
   for batch_size in rwa_batch_sizes {
     iskm_on_both("mcl_mapping", async fn(driver) {
       let engine = MigrationEngine::new()
-      let first = @runtime.Controller::new(
+      let first = @computations.new_controller(
         schema(["old", "kept", "other"]),
         driver,
       )
-      @computations.register_builtin_computations_on_controller(first)
       let _ = engine.setup(first, options=SetupMigrationOptions::install())
       let _ = first
         .test_writer(@test_support.TestCap::mint())
         .create_fact("Item", Map([("id", @driver.SqlValue::Text("i"))]))
-      let second = @runtime.Controller::new(schema(["kept", "other"]), driver)
-      @computations.register_builtin_computations_on_controller(second)
+      let second = @computations.new_controller(
+        schema(["kept", "other"]),
+        driver,
+      )
       let diff = engine.generate_migration_diff(second)
       let mapping : Map[String, String?] = Map([("old", Some("kept"))])
       let decisions = sm_test_build_decisions(
@@ -381,10 +382,8 @@ async fn mcl_row_run(
   let controller = fn(version : String) -> @runtime.Controller raise Error {
     let name = @core.Property::string("name")
     let schema = if generated {
-      let tag = @core.Property::string(
+      let tag = @core.Property::string("tag", nullable=true).backfilled_by(
         "tag",
-        nullable=true,
-        default_value=Some(@core.DefaultValueSpec::NamedGenerator("tag")),
       )
       @core.Schema::compile([
         @core.SchemaModule::new("mcl", entities=[
@@ -432,14 +431,11 @@ async fn mcl_row_run(
         apply_event=Some((_ctx, _event, _host, _current) => Skip),
       ),
     )
-    @runtime.Controller::new(
+    @computations.new_controller(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
       clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+      callbacks=Some(cbs),
     )
   }
   let engine = MigrationEngine::new()

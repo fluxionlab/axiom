@@ -181,7 +181,7 @@ async test "what a hook changes in the events it was given changes nothing of wh
       ": " +
       rcl_on_both("hec_mask", async fn(db) {
         let schema = hec_schema()
-        let ctrl = @runtime.Controller::new(schema, db)
+        let ctrl = @computations.new_controller(schema, db)
         let hook = hook()
         ctrl.register_hook(hook)
         ctrl.register_async_hook(hook)
@@ -371,13 +371,17 @@ async test "what a hook does to the events it was given is not seen by the next 
       ": " +
       rcl_on_both("hec_next", async fn(db) {
         let schema = rcl_schema(Patch, false, @core.AsyncConfig::new())
-        let ctrl = @runtime.Controller::new(
+        let callbacks = rcl_callbacks()
+        callbacks.register_custom_handlers(
+          "w",
+          @computations.CustomComputationHandlers::new(
+            compute_full=Some((_ctx, _hid, _deps) => Skip),
+          ),
+        )
+        let ctrl = @computations.new_controller(
           schema,
           db,
-          registry=@computations.builtin_computation_registry(
-            schema,
-            callbacks=Some(rcl_callbacks()),
-          ),
+          callbacks=Some(callbacks),
         )
         ctrl.register_action("AddSrc", async fn(writer, _ctx) {
           let _ = writer.create_fact("Src", Map([("peer", rcl_text("given"))]))
@@ -528,14 +532,11 @@ async test "what a hook does to the events of upkeep is not seen by the next hoo
           }
         })
         let clock = @runtime.ManualClock::new(initial_ms=1000L)
-        let ctrl = @runtime.Controller::new(
+        let ctrl = @computations.new_controller(
           schema,
           db,
           clock=(clock : &@runtime.Clock),
-          registry=@computations.builtin_computation_registry(
-            schema,
-            callbacks=Some(cbs),
-          ),
+          callbacks=Some(cbs),
         )
         let seen : Array[String] = []
         // The names of the records with an event, and whether it was changed.
@@ -597,13 +598,10 @@ async test "arguments of a task a hook changes are stored as the computation gav
   let actual = rcl_on_both("hec_task", async fn(db) {
     let config = @core.AsyncConfig::new()
     let schema = rcl_schema(AsyncDelivered, false, config)
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       db,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(rcl_callbacks()),
-      ),
+      callbacks=Some(rcl_callbacks()),
     )
     let told : Array[String] = []
     ctrl.register_async_hook(

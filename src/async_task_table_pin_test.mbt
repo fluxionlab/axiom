@@ -116,11 +116,10 @@ fn pin_def(case : String) -> @async_computations.AsyncComputationDef {
 }
 
 ///|
-/// The built-in registry for `schema` with handlers for the Custom computation
+/// The built-in registry with handlers for the Custom computation
 /// `name`: what it computes for a new host follows `mode` ("sync": a value,
 /// "async": a scheduled task, otherwise nothing).
 fn pin_registry(
-  schema : @core.Schema,
   name : String,
   mode : Ref[String],
 ) -> @runtime.ComputationRegistry {
@@ -139,7 +138,7 @@ fn pin_registry(
       }),
     ),
   )
-  @computations.builtin_computation_registry(schema, callbacks=Some(callbacks))
+  @computations.builtin_computation_registry(callbacks=Some(callbacks))
 }
 
 ///|
@@ -252,7 +251,8 @@ async fn pin_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=pin_registry(schema, "note_async", mode),
+    @kernel.Cap::mint(),
+    registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   if path == "on_setup" {
@@ -263,6 +263,7 @@ async fn pin_run(
     })
     return (outcome, pin_task_rows(driver))
   }
+  let kept = tasks_kept(ctrl)
   engine.attach(ctrl)
   ctrl.setup()
   ltr_create_own_task_table(driver)
@@ -280,6 +281,7 @@ async fn pin_run(
     "cleanup_async_tasks" => pin_insert_task(driver, "applied", "h1")
     _ => pin_insert_task(driver, "pending", "h1")
   }
+  kept.ends()
   engine.register(pin_def(case))
   let create_second_host = async fn() -> Unit raise Error {
     let _ = writer.create_fact(
@@ -542,7 +544,8 @@ async fn pin_two_definitions(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
-    registry=pin_registry(schema, "note_async", mode),
+    @kernel.Cap::mint(),
+    registry=pin_registry("note_async", mode),
   )
   let one_engine = shape == "one engine"
   let first = @async_computations.AsyncComputationEngine::new()
@@ -740,21 +743,27 @@ async fn pin_driver_only_two_controllers(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
-    registry=pin_registry(schema_a, "note_async", mode),
+    @kernel.Cap::mint(),
+    registry=pin_registry("note_async", mode),
   )
   let schema_b = pin_schema(second)
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
-    registry=pin_registry(schema_b, "note_async", mode),
+    @kernel.Cap::mint(),
+    registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = [tasks_kept(ctrl_a), tasks_kept(ctrl_b)]
   engine.attach(ctrl_a)
   engine.attach(ctrl_b)
   ctrl_a.setup()
   ctrl_b.setup()
   ltr_create_own_task_table(a)
   pin_insert_task(a, "pending", "h1")
+  for it in kept {
+    it.ends()
+  }
   engine.register(pin_def("equal"))
   let outcomes = [
     pin_outcome(async fn() raise Error {

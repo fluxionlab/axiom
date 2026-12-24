@@ -1472,66 +1472,87 @@ pub fn settle_deletion(
 }
 
 ///|
-/// Deletes the row a computation is running for. Deleting the row is the write
-/// of its hard-deletion property, which the caller has authorized.
-async fn hard_delete_host_in_tx(
+/// Deletes the row when `patch`, which a trigger or an external process gave for it and which has
+/// been written, gives `_isDeleted_` a value that deletes. The engines call this after the guarded
+/// write, in the same transaction (`delete_written_row_in_tx`).
+pub async fn delete_row_if_patched_so_in_tx(
+  _cap : @kernel.Cap,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  record_name : String,
+  rid : String,
+  patch : Map[String, @driver.SqlValue],
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Unit raise RuntimeError {
+  if deletes_row(record_name, patch) {
+    delete_written_row_in_tx(storage, tx, record_name, rid, emitted_out)
+  }
+}
+
+///|
+/// Deletes the row `rid`, which this transaction has just written as one of `record_name`. The
+/// write may have taken it out of `record_name`, when that is a view, so the row is the one of the
+/// record the view is of. It is there: that it is not found is an error, and no deletion.
+async fn delete_written_row_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   record_name : String,
   rid : String,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  if storage
-    .table_map(@kernel.Cap::mint())
-    .is_relation_or_relation_view(record_name) {
-    let existing = storage.find_relation_by_id_in_tx(tx, record_name, rid) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    match existing {
-      None => ()
-      Some(rec) =>
-        match
-          (
-            rec.get("source_id").bind(@driver.SqlValue::as_text),
-            rec.get("target_id").bind(@driver.SqlValue::as_text),
-          ) {
-          (Some(src_id), Some(tgt_id)) => {
-            let _ = storage.delete_relation_in_tx(
-              @kernel.Cap::mint(),
-              tx,
-              record_name,
-              src_id,
-              tgt_id,
-              emitted_out,
-            ) catch {
-              err => raise RuntimeError::Storage(err)
-            }
-          }
-          _ => ()
-        }
-    }
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let base = if table_map.is_relation_or_relation_view(record_name) {
+    table_map.resolve_base_relation_name(record_name)
   } else {
-    let existing = storage.find_one_in_tx(
-      tx,
-      record_name,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    match existing {
-      None => ()
-      Some(_) => {
-        let _ = storage.delete_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          record_name,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-          emitted_out,
-        ) catch {
-          err => raise RuntimeError::Storage(err)
-        }
+    table_map.resolve_base_entity_name(record_name)
+  }
+  if !hard_delete_host_in_tx(storage, tx, base, rid, emitted_out) {
+    raise RuntimeError::Storage(
+      InvalidRecord(
+        "row '\{rid}' of '\{record_name}' was written with a value of '\{@core.hard_deletion_property_name}' that deletes it, and is not found in '\{base}'",
+      ),
+    )
+  }
+}
+
+///|
+/// Deletes a row by the value a declaration gave its `_isDeleted_`. Deleting the row is the
+/// write of that column, which the caller has authorized. `false` when `record_name` has no such
+/// row: a computation can come to one that is gone, or that has left the view.
+async fn hard_delete_host_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  record_name : String,
+  rid : String,
+  emitted_out : Array[@storage.RecordMutationEvent],
+) -> Bool raise RuntimeError {
+  let cap = @kernel.Cap::mint()
+  try {
+    if storage.table_map(cap).is_relation_or_relation_view(record_name) {
+      let link = storage.find_relation_by_id_in_tx(tx, record_name, rid)
+      guard link is Some(link) &&
+        link.get("source_id") is Some(Text(source_id)) &&
+        link.get("target_id") is Some(Text(target_id)) else {
+        return false
       }
+      !storage
+      .delete_relation_in_tx(
+        cap, tx, record_name, source_id, target_id, emitted_out,
+      )
+      .is_empty()
+    } else {
+      !storage
+      .delete_in_tx(
+        cap,
+        tx,
+        record_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+        emitted_out,
+      )
+      .is_empty()
     }
+  } catch {
+    err => raise RuntimeError::Storage(err)
   }
 }
 
@@ -1577,7 +1598,7 @@ async fn apply_record_patch_in_tx(
   )
   let patch = patch.copy()
   if settle_deletion(ctx.storage, record_name, patch) {
-    hard_delete_host_in_tx(
+    let _ = hard_delete_host_in_tx(
       ctx.storage,
       ctx.tx.conn,
       record_name,

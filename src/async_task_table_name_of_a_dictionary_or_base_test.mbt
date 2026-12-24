@@ -117,11 +117,7 @@ async test "a task table is not named as the framework names the rows of a merge
     css_on_both("adb_base", async fn(driver) {
       let on = if driver.dialect() is Sqlite { "sqlite" } else { "pg" }
       let schema = adb_schema(name)
-      let ctrl = @runtime.Controller::new(
-        schema,
-        driver,
-        registry=@computations.builtin_computation_registry(schema),
-      )
+      let ctrl = @computations.new_controller(schema, driver)
       let engine = @async_computations.AsyncComputationEngine::new()
       engine.register(arn_def(name))
       let attached = try engine.attach(ctrl) catch {

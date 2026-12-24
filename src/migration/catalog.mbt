@@ -6,6 +6,8 @@ pub(all) struct CatalogColumn {
   raw_type : String
   normalized_type : String
   not_null : Bool
+  /// Of a column for text of PostgreSQL that has another than the database.
+  collation : String?
 }
 
 ///|
@@ -378,6 +380,7 @@ async fn introspect_catalog_with_query(
             name: column,
             raw_type,
             normalized_type: canonical_sqlite_column_type(raw_type),
+            collation: None,
             not_null: match row.get("not_null") {
               Some(@driver.SqlValue::Int(n)) => n != 0L
               Some(@driver.SqlValue::Bool(b)) => b
@@ -410,7 +413,7 @@ async fn introspect_catalog_with_query(
         })
       }
       let col_rows = run_query(
-        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+        "SELECT table_name, column_name, udt_name, data_type, is_nullable, numeric_precision, numeric_scale, collation_name FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -457,6 +460,9 @@ async fn introspect_catalog_with_query(
               raw_type: raw_dt,
               normalized_type,
               not_null,
+              collation: crow
+              .get("collation_name")
+              .bind(@driver.SqlValue::as_text),
             })
           }
           None => ()
@@ -712,36 +718,6 @@ fn is_digit_char(c : Char) -> Bool {
 }
 
 ///|
-fn is_numeric_literal_str(s : String) -> Bool {
-  let chars = s.to_array()
-  let n = chars.length()
-  if n == 0 {
-    return false
-  }
-  let mut i = 0
-  if chars[0] == '-' || chars[0] == '+' {
-    i = 1
-    if i >= n {
-      return false
-    }
-  }
-  let mut digits = 0
-  let mut saw_dot = false
-  while i < n {
-    let c = chars[i]
-    if is_digit_char(c) {
-      digits = digits + 1
-    } else if c == '.' && !saw_dot {
-      saw_dot = true
-    } else {
-      return false
-    }
-    i = i + 1
-  }
-  digits > 0
-}
-
-///|
 fn is_pg_numeric_cast_type(cast_lower : String) -> Bool {
   match cast_lower {
     "integer"
@@ -787,7 +763,7 @@ fn tokenize_sql_predicate(
       None
     }
   }
-  let number = (at : Int32) => {
+  let digits = (at : Int32) => {
     if at < n &&
       tokens[at].kind is Word(word) &&
       is_digit_char(word.to_array()[0]) {
@@ -795,6 +771,27 @@ fn tokenize_sql_predicate(
     } else {
       None
     }
+  }
+  // The number without a sign that starts at `at`, and the last token of it: `1.5e-7` is five.
+  let number = (at : Int32) => {
+    guard digits(at) is Some(whole) else { return None }
+    let mut text = whole
+    let mut last = at
+    if next_symbol(last + 1) is Some('.') &&
+      digits(last + 2) is Some(rest) &&
+      tokens[last + 2].start == tokens[last + 1].end {
+      text = text + "." + rest
+      last = last + 2
+    }
+    if (text.has_suffix("e") || text.has_suffix("E")) &&
+      next_symbol(last + 1) is Some('+' | '-' as sign) &&
+      digits(last + 2) is Some(exponent) &&
+      tokens[last + 2].start == tokens[last + 1].end &&
+      @text.split_written_number("\{text}\{sign}\{exponent}") is Some(_) {
+      text = "\{text}\{sign}\{exponent}"
+      last = last + 2
+    }
+    Some((text, last))
   }
   let mut i = 0
   while i < n {
@@ -804,15 +801,10 @@ fn tokenize_sql_predicate(
       Quoted(name) => out.push(Ident(name))
       Word(_) =>
         match number(i) {
-          Some(whole) =>
-            if next_symbol(i + 1) is Some('.') &&
-              number(i + 2) is Some(rest) &&
-              tokens[i + 2].start == tokens[i + 1].end {
-              out.push(Num(whole + "." + rest))
-              i = i + 2
-            } else {
-              out.push(Num(whole))
-            }
+          Some((text, last)) => {
+            out.push(Num(text))
+            i = last
+          }
           None => if token.kind is Word(name) { out.push(Ident(name)) }
         }
       Symbol('(') => out.push(LParen)
@@ -844,21 +836,14 @@ fn tokenize_sql_predicate(
         // PostgreSQL writes a negative number as `'-5'::integer`.
         if is_pg_numeric_cast_type(cast_name) &&
           out.last() is Some(Str(text)) &&
-          is_numeric_literal_str(text) {
+          @text.split_written_number(text) is Some(_) {
           out[out.length() - 1] = Num(text)
         }
       }
-      Symbol('-') if number(i + 1) is Some(_) &&
+      Symbol('-') if number(i + 1) is Some((text, last)) &&
         tokens[i + 1].start == token.end => {
-        i = i + 1
-        let mut text = "-" + number(i).unwrap()
-        if next_symbol(i + 1) is Some('.') &&
-          number(i + 2) is Some(rest) &&
-          tokens[i + 2].start == tokens[i + 1].end {
-          text = text + "." + rest
-          i = i + 2
-        }
-        out.push(Num(text))
+        out.push(Num("-" + text))
+        i = last
       }
       Symbol(c) => {
         let (operator, length) = match (c, next_symbol(i + 1)) {
@@ -990,22 +975,22 @@ fn PredParser::next_starts_comparison(self : PredParser) -> Bool {
 }
 
 ///|
+/// The same text for every way to write a number: a declaration has `1e-7`, and PostgreSQL
+/// gives back `0.0000001`.
 fn canonical_num_token(raw : String) -> String {
-  if !raw.contains(".") {
+  guard @text.split_written_number(raw) is Some((negative, digits, places)) else {
     return raw
   }
-  let chars = raw.to_array()
-  let mut end = chars.length()
-  while end > 0 && chars[end - 1] == '0' {
-    end = end - 1
-  }
-  if end > 0 && chars[end - 1] == '.' {
-    end = end - 1
-  }
-  if end == 0 {
+  let sign = if negative { "-" } else { "" }
+  let digits = digits.trim_start(chars="0")
+  let significant = digits.trim_end(chars="0")
+  let places = places + (digits.length() - significant.length()).to_int64()
+  if significant.length() == 0 {
     "0"
+  } else if places == 0L {
+    "\{sign}\{significant}"
   } else {
-    raw[0:end].to_owned()
+    "\{sign}\{significant}e\{places}"
   }
 }
 
