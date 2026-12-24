@@ -494,11 +494,10 @@ let _ = ctrl.dispatch("createItem", ctx)
   )
   SELECT DISTINCT id FROM nested WHERE depth = 257;
   ```
-- **声明里的条件一个套一个到五百多层的，清单存不下也读不出**：`setup` 与迁移报 `MigrationError::InstallFailed(phase="manifest")`，说明清单没有坏，是条件套得太深。几百个 `or` 连成的长链也算。现在只能少写几个，例如把同一列的多个相等合成一个「属于」。
 - **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
-- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。收到的行是单独的一份，怎么改都不影响派发结果与写进库里的值。
 - **`setup()` 与迁移给已有的行发号，也守这一条**：给出的号大于这个作用域里已有的全部号。要补号的行与自带号的行混在一起时，先看完自带的，再给空的发。以前两条路都可能给出重复的号，或发完之后计数器落在后面、以后再重复。随之有几处变化：
-  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错。
+  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错，错误里写明是哪一行。
   - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
   - 不符合序列 `match_exp` 的行，自带的号不算在内。
   - 迁移计划里的 `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
@@ -775,6 +774,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
+- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.4 节）。
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
@@ -852,6 +852,26 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 **SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
+
+### 7.4 条件可以多长，可以套多深
+
+**一张名单多长都行。** 用同一个 `And` 或同一个 `Or` 连着的算一层，不论怎样连。以前在 `js` 上一百多项就使进程退出，几百项的声明还会让 `setup` 与迁移报 `InstallFailed(phase="manifest")`；为此拆短的可以改回来。同一列的许多个相等，仍以 `In`（声明里是 `MatchOp::in_`）为好：长的 `Or` 要数据库逐项判断，SQLite 上几千项的一条语句要几秒。
+
+**套着的有上限。** `Not`、`Exists`、关系、`And` 里的 `Or`、`Or` 里的 `And`，各算一层：
+
+| 什么 | 上限 | 超过时 |
+|---|---|---|
+| 声明里的条件 | 32 层 | `SchemaError::NestedTooDeep`，编译不过 |
+| 声明里的算式：检查约束、字段补丁；`If` 的 `else` 里再写 `If`，每个算一层 | 100 层 | 同上 |
+| 调用方随 `Get` 送来的条件 | 32 层 | `InvalidPayload` |
+| `HAVING`；一次查询里关系套关系 | 32 层 | `StorageError::InvalidQuery` |
+| 自己用 `find_records` 这类方法问的条件，连同它经过的各层视图的条件 | 64 层；其中从一个记录走到另一个记录的 16 次 | `StorageError::InvalidQuery` |
+
+**一条语句的参数个数**由数据库定：SQLite 是 32766 个（Node 自带的）或 500000 个（macOS 系统的），PostgreSQL 是 65535 个。超过报 `DriverError::QueryFailed`；PostgreSQL 的 `sqlstate` 是 `54023`，语句不再发出，以前会把个数写错再发。
+
+**清单的写法变了。** 超过 4 层的名单，在 `_MigrationManifest_` 里平铺着存。旧的清单照样读，哈希不变，不用迁移；下一次写清单时换成新的写法。换过之后，**旧版本读不懂有长名单的清单**，要退回旧版本的，先留一份 `_MigrationManifest_`。索引与约束的条件，数据库里已有的不会重建。
+
+逐项匹配错误的代码要加 `SchemaError::NestedTooDeep(owner~, part~, limit~)`。
 
 ## 8. 迁移
 
@@ -959,7 +979,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

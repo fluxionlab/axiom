@@ -38,7 +38,7 @@ fix-commit: 357b384d
 
 **red-first 证明**
 
-命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "idempotency key:*"`，修复前 `8efb21c1`。
+命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "idempotency key:*"`，修复前 `8efb21c1`；并入 `main` 之后在 `e15253be` 上再做一次，在 SQLite 上，除 `of two at once…` 只走到它的第一种情形（修复前就对）以外，结果相同。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|
