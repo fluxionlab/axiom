@@ -10,7 +10,7 @@ status: closed
 fix-commit: 281469f6b5edc687425bc3a8fc0b55588c87a62f
 ```
 
-登记表里的编号是 @@OOS-LINKS@@（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
+登记表里的编号是 OOS-114（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
 
 ## Escaped defect
 

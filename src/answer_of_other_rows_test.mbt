@@ -239,8 +239,9 @@ async test "a side effect that is registered is refused for a view that other ro
       )
       "registered"
     } catch {
-      Unsupported(detail) if detail.contains("asks Exists of 'Grant'") =>
-        "refused"
+      @runtime.RuntimeError::Unsupported(detail) if detail.contains(
+          "asks Exists of 'Grant'",
+        ) => "refused"
       _ => "another error"
     }
   }

@@ -383,6 +383,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.3 节）。
 - 关系的端点声明在视图上，而且是一对一或多对一，对面那一侧的聚合（计数、求和等）：来源离开视图时没有减，回来时又加了一次。只有同时有别的声明要读来源的这一列时才对。
 - 聚合的条件里写了 `Exists`、`HierarchyMatch`，或在内存里求值时写了一边在别的记录上的 `FieldRef`（第 7.4 节）。
+- 依赖了由别的行决定的视图（条件里有 `HierarchyMatch`、`Exists`、`NotExists`）的计算、发件箱与副作用（第 7.5 节）。
+- 合并实体的两个输入有同名的关系端点，或一个输入的关系端点与另一个输入的属性同名：以这条关系为来源的 `Transform` 多产出行，经这个名字筛选的计数是 0（第 7.5 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -630,7 +632,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 `Schema::compile` 与 `Schema::new` 都查。
 
-- **一个存储列有两个属主**：报 `DuplicateDerivedOwner`。合并实体与它的输入、视图与它的基表、同一基表的两个视图，所指的同一列算一列；两个视图的条件互斥也不行。关系存成外键时，外键列属于这条关系，不能再有计算、状态机、外部过程或触发器写它；由计算产出的关系，外键列也不能同时是一个普通属性或另一条关系。改法：声明成两列，或去掉一个声明。
+- **一个存储列有两个属主**：报 `DuplicateDerivedOwner`。合并实体与它的输入、视图与它的基表、同一基表的两个视图，所指的同一列算一列；两个视图的条件互斥也不行。关系存成外键时，外键列属于这条关系，不能再有计算、状态机、外部过程或触发器写它；外键列也不能同时是一个属性或另一条关系，不管由谁写（第 7.5 节）。改法：声明成两列，或去掉一个声明。
 - **计算写不进去的键列**：`KeyedProjection` 的键列、`auto_create_host` 的宿主键列归别的声明所有时，报错。以前编译通过，每次写都失败。
 - **重名**：同名的两个 `ScopedSequence`（旧版本上它们共用一个计数器。改了名的那个，要在第 1.3 节之后把 `internal_state_key(旧名, SequenceCounter(scope_json~))` 的每一行按新名字的键复制一份，否则从起始值重新起号，会与发过的号重复）；两条计算声明换算之后 id 相同，例如一条显式写 `X.name`，另一条在 `X.name` 上而没有写 id；`Properties` 里重复的列。
 - 名字以 `__axiom_` 开头的字典。
@@ -713,7 +715,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
 
-**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
+**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样；依赖这种视图的计算现在编译不过，见第 7.5 节。
 
 ### 7.4 别处的条件：在声明的地方问不了的，也编译不过
 
@@ -722,8 +724,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 位置 | 与第 7.3 节的表不同的地方 | 报错 |
 |---|---|---|
 | `KeyedProjection` 的来源，`RecordDep`，`ScopedSequence` 与 `ScopedSequenceInitializer` | 路径可以走进 JSON 列（`meta.tag`），也可以与 null 比大小（没有一行符合） | `InvalidComputation` |
-| `Count`、`Summation`、`WeightedSummation`、`Average`、`Min`、`Max`、`LatestBy`、`Any`、`Every` | 同上；`Exists`、`NotExists`、`HierarchyMatch` 一律不能用 | `InvalidComputation` |
+| `Count`、`Summation`、`WeightedSummation`、`Average`、`Min`、`Max`、`LatestBy`、`Any`、`Every` | 同上 | `InvalidComputation` |
 | `ScheduledTriggerSpec` 的条件，`ExternalProcessSpec` 的 `trigger_match`、`settle_host_match` | 没有不同；路径不能走进 JSON 列 | `InvalidScheduledTrigger`、`InvalidExternalProcess` |
+| `OutboxSpec`、`RecordMutationSideEffect` | 只查第 7.5 节的，别的不查 | `InvalidOutbox`、`ConflictingDeclaration` |
 | `MatchLock`、`HierarchyLock`，写在交互上或条件里 | 还不能用 `Contains`、`StartsWith`、`EndsWith` | `InvalidInteraction` |
 | `IndexSpec`、`UniqueConstraint` 的 `where_clause` | 只能用这一行自己的列，不能经过关系，也不能走进 JSON 列；自定义类型的列可以用 `In`，也可以与列比较 | `InvalidIndex`、`InvalidConstraint` |
 
@@ -736,7 +739,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
 
-**聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。`HierarchyMatch` 与 `Exists` 可以写在过滤实体的定义里，但祖先移动、`Exists` 的目标行改动时，成员离开视图没有事件，依赖它的计算仍会过时。
+**聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。改法见第 7.5 节：写成过滤实体、再以它为来源，也编译不过。
 
 还有几种写法以前不报错，现在也拒绝，因为问的不是写的那件事：
 
@@ -746,9 +749,37 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `ExternalProcessSpec` 的条件拿十进制列与不是十进制数的值比较：从来不成立。
 - `HierarchyLock`、`HierarchyMatch` 的 `parent_key` 写指向别的记录的关系：拿别的记录的 id 当上级。
 
-状态机的 `trigger_match`、`host_match`、`initial_state_rules` 与 `OutboxSpec` 的条件没有变：在内存里对事件求值，路径不通的当作没有值。
+状态机的 `trigger_match`、`host_match`、`initial_state_rules` 与 `OutboxSpec` 的条件求值的办法没有变：在内存里对事件求值，路径不通的当作没有值。
 
 编译仍然看不到的：`IndexSpec`、`UniqueConstraint` 的 `where_clause` 用 `Contains`、`StartsWith`、`EndsWith`，在 SQLite 上 `setup` 报错；自定义类型的列与一个值比较，而编解码器没有给出这个运算。
+
+### 7.5 两类声明不再能编译：怎样找出来，怎样改
+
+用新版本编译一次 schema 就能找出来，不用连库：每次报一个，写明两个声明或那个视图，改好再编译，直到通过。经 `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，启动时才报。
+
+**一、靠事件更新的东西，不能依赖由别的行决定的条件。** 条件里有 `HierarchyMatch`、`Exists`、`NotExists` 时，别的行一改，这一行就进出视图，而它自己没有事件。计算、发件箱、副作用、外部过程、计时器因此会悄悄留着旧值。报错里有 `depends on other rows`，写明是哪个视图的哪一段条件。
+
+| 受影响的 | 不受影响的 |
+|---|---|
+| 来源、依赖或条件用到这种视图的计算、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`OutboxSpec`、`RecordMutationSideEffect`；隔着别的视图、合并的输入、关系的端点或路径用到的也算 | 只读这种视图的：`Get`、策略、锁、代码里的查询 |
+| 把 `Exists`、层级直接写在自己条件里的计算、外部过程、发件箱 | 直接写在 `ScheduledTriggerSpec` 自己的条件里；`ScopedSequenceInitializer` |
+
+- `Exists`、`NotExists` 的改法：把答案算成这一行的一列，再按这一列筛选。例如用户有没有有效的授权，给 `User` 加一列 `grant_level`，由 `Max` 从 `Grant` 按键相等算出，视图的条件写 `grant_level` 不是 null。两边有关系的，用经关系的 `Count`。授权建立、改走、改回、删除，这一列与视图都跟着变，写法见 `src/answer_of_other_rows_test.mbt`。
+- 层级**没有**等价的计算：一行的答案要用上一行的同一列，计算会依赖自己，报 `CyclicDependency`。把根的 id 或路径存成一列，由移动行的交互连同它的后代一起写。
+- `Controller::register_record_mutation_side_effect` 现在会报错（`RuntimeError::Unsupported`），调用的地方要接住或往上传。
+
+**二、同一张表里，关系的端点名不能再是别的东西。** 合并实体的各个输入，实体与它的视图，行在同一张表里。关系的端点名若又是另一条关系的端点、或一个属性，就编译不过，报 `ConflictingDeclaration`，里面有 `their rows are in one table`。合并关系、过滤关系也一样，包括与自己的输入或基同名。两个输入各有同名的属性仍然可以。
+
+- 意思是同一条关系的（卡片与笔记都有 `owner`）：只声明一次，写在合并实体上。视图与输入都认得它：`Card` 的条件里可以写 `owner.name`，计算的宿主可以是 `Card`，也可以只数一个人的卡片。只属于一个输入的行，建连接时仍用那一行的 id。
+- 意思不同的：改一个名字。
+- 已有的库：把关系从一个输入搬到合并实体上，关系的名字不变，迁移后原有的连接都在，试过。把两条关系并成一条、或给关系改名，没有试，先在一份副本上迁移，核对连接的条数。
+
+还有两处经引用的路径，编译通过，但路径那一头改了并不会重新判断，要自己避开：
+
+- `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列。写 `owner.active` 的，**一次都不会发**。改法：以过滤实体为 `source_record`，把条件写在视图里。
+- `ExternalProcessSpec` 的 `trigger_match` 只在宿主自己写入时判断，`owner` 后来改了不会启动过程。
+
+计算、过滤实体与计时器里的引用路径没有这个问题，那一头改了会跟着变。
 
 ## 8. 迁移
 
@@ -788,6 +819,17 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
 - 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
+- **PostgreSQL 上，文字列建成 `text COLLATE "C"`**。查询一直按字节次序比较与排序，索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错，相等的查询也一直用得上。新建的表与新加的列已经改好；**已有的列迁移不会动**，查询照旧，只是慢。要改的，停掉写入，执行下面这条查询，再执行它交回的语句；索引、外键与检查约束由 PostgreSQL 自己重建，期间表被锁住，大表要算好时间。框架自己的表（`_Outbox_`、`_AsyncTask_…` 这类名字）不在内。
+
+  ```sql
+  SELECT format('ALTER TABLE %I %s;', table_name,
+    string_agg(format('ALTER COLUMN %I TYPE text COLLATE "C"', column_name), ', '))
+  FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
+  WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
+    AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'
+    AND table_name !~ '^_[A-Za-z]+_'
+  GROUP BY table_name;
+  ```
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除
@@ -821,7 +863,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
 - 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
 - 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
-- 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
+- 查询声明用：`Schema::untold_changes_of(名字)` 说明一个记录为什么不能被依赖（第 7.5 节），可以依赖时是 `None`；`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
 

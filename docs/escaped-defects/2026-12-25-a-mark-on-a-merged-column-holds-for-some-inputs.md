@@ -10,7 +10,7 @@ status: closed
 fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
 ```
 
-登记表里的编号是 OOS-103（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
+登记表里的编号是 OOS-103 与 OOS-115（`docs/write-surface-closure/write-surface-closure-review.md`）：同一个根因，同一次修复。没有视图作输入时也会发生的（下面的 1、2）是 OOS-115，其余是 OOS-103。不另开 issue。
 
 ## Escaped defect
 
