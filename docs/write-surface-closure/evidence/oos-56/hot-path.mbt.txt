@@ -1,0 +1,18 @@
+///|
+async test "zz bench" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let _ = db.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER)", [])
+  let _ = db.execute("INSERT INTO t VALUES (1, 0)", [])
+  let time = async fn(name : String, n : Int32, f : async () -> Unit raise Error) {
+    for _ in 0..<(n / 5) { f() }
+    let t = @driver.current_time_ms()
+    for _ in 0..<n { f() }
+    println("B \{name} \{(@driver.current_time_ms() - t).to_double() * 1000 / n.to_double()}")
+  }
+  for _ in 0..<5 {
+  time("query", 40000, async fn() { ignore(db.query("SELECT n FROM t WHERE id = 1", [])) })
+  time("execute", 40000, async fn() { ignore(db.execute("UPDATE t SET n = n + 1 WHERE id = 1", [])) })
+  time("begin+commit", 20000, async fn() { db.commit(db.begin_transaction(ReadCommitted)) })
+  }
+  db.close()
+}

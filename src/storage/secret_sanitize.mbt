@@ -148,6 +148,8 @@ pub fn sanitize_driver_error(
         sqlstate=sqlstate.map(whole),
         message=s(message),
       )
+    @driver.DriverError::ConnectionBusy(m) =>
+      @driver.DriverError::ConnectionBusy(s(m))
     @driver.DriverError::TransactionCapability(m) =>
       @driver.DriverError::TransactionCapability(s(m))
     @driver.DriverError::Closed => @driver.DriverError::Closed

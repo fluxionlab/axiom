@@ -896,6 +896,7 @@ pub async fn Controller::rerun_post_commit(
   mutations~ : Array[@storage.RecordMutationEvent] = [],
   after_dispatch_context~ : Map[String, Json] = Map([]),
 ) -> PostCommitRerunResult raise RuntimeError {
+  self.refuse_within("run again what follows a commit")
   if interaction_name.trim().length() == 0 {
     raise RuntimeError::PostCommitRerun(
       code=PostCommitRerunErrorCode::InvalidInput,
@@ -977,6 +978,7 @@ pub async fn Controller::rerun_create_mutation_side_effects(
   record_id : String,
   mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create,
 ) -> PostCommitRerunResult raise RuntimeError {
+  self.refuse_within("run again what follows a commit")
   if record_name.trim().length() == 0 || record_id.trim().length() == 0 {
     raise sanitize_runtime_error(
       RuntimeError::PostCommitRerun(

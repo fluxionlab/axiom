@@ -136,6 +136,8 @@ pub(all) enum DrainTriggerOutcome {
     actual_fence~ : Int64?,
     reason~ : String,
   )
+  /// `attempts` is as before where the connection was busy (`ConnectionBusy`), which is not an
+  /// attempt that failed; `next_due_at_ms` is then the end of the lease.
   FailedRetry(
     trigger_id~ : Int64,
     trigger_key~ : String,
@@ -4289,14 +4291,29 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           }
       }
     } catch {
-      err =>
-        self.record_trigger_failure(
-          controller,
-          entry,
-          lease_owner,
-          effective_now,
-          async_error_message(err),
+      err => {
+        let error = async_error_message(err)
+        // Not an attempt that failed: the timer stays leased until the lease expires.
+        let not_run = DrainTriggerOutcome::FailedRetry(
+          trigger_id=entry.id,
+          trigger_key=entry.trigger_key,
+          attempts=entry.attempts,
+          next_due_at_ms=entry.lease_expires_at_ms.unwrap_or(
+            effective_now + eff_lease_timeout,
+          ),
+          error~,
         )
+        if connection_busy(err) is Some(_) {
+          Some(not_run)
+        } else {
+          self.record_trigger_failure(
+            controller, entry, lease_owner, effective_now, error,
+          ) catch {
+            err if connection_busy(err) is Some(_) => Some(not_run)
+            err => raise err
+          }
+        }
+      }
     }
     match outcome_opt {
       Some(o) => outcomes.push(o)

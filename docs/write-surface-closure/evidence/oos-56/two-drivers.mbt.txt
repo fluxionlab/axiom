@@ -1,0 +1,34 @@
+///|
+async test "zz two drivers on one file" {
+  let path = "/tmp/two-\{@async.now()}.db"
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open(path)
+  let _ = a.execute("CREATE TABLE t (id INTEGER)", [])
+  let tx = a.begin_transaction(ReadCommitted)
+  let _ = tx.execute("INSERT INTO t VALUES (1)", [])
+  let ticks = Ref(0)
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      for ;; {
+        @async.sleep(10)
+        ticks.val += 1
+      }
+    })
+    @async.sleep(30)
+    for what in ["query", "begin", "execute"] {
+      let before = ticks.val
+      let start = @async.now()
+      let r = try {
+        match what {
+          "query" => "rows \{b.query("SELECT id FROM t", []).length()}"
+          "begin" => { let _ = b.begin_transaction(ReadCommitted); "ok" }
+          _ => { let _ = b.execute("INSERT INTO t VALUES (2)", []); "ok" }
+        }
+      } catch { e => @debug.to_string(e) }
+      println("\{what}: \{r}; took \{(@async.now() - start) / 100L * 100L} ms; another task ran \{ticks.val - before} times")
+    }
+  })
+  a.commit(tx)
+  a.close()
+  b.close()
+}

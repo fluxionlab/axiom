@@ -1,0 +1,14 @@
+# refuse mode, PostgreSQL on, native, 06c02c28: every test that fails
+[fluxionlab/axiom] test migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4846 ("Batched short-tx _MigrationRunState_.checkpoint_json, legacy table auto-upgrade, multi-crash at_recompute_batch kill-resume & RecordStateMachine Properties parity (SQLite + P
+[fluxionlab/axiom] test migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt:908 ("rsm_state_graph_mapping_migration covers single-tx and batched Keyset paths on SQLite and PostgreSQL") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/v2_column_promotion_and_takeover_wbtest.mbt:5273 ("single-property RecordStateMachine EventRebuildHandler legality, None->initial_state, and non-takeover persisted_state parity (SQLite + real PG 18.4)") failed: src/migration/v
+[fluxionlab/axiom] test migration/v2_column_promotion_and_takeover_wbtest.mbt:5288 ("TakeoverWithBackfill (incl. discard-and-rebuild compat & Properties multi-column) on SQLite and real PostgreSQL 18.4") failed: fluxionlab/axiom/migration.MigrationError.Runtim
+[fluxionlab/axiom] test migration/migration_generative_fuzz_wbtest.mbt:3651 ("migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & sma
+Total tests: 144, passed: 139, failed: 5.
+Total tests: 535, passed: 535, failed: 0.
+[fluxionlab/axiom] test driver/driver_test.mbt:165 ("sqlite driver transactions, with_transaction rollback, and nested SAVEPOINT partial rollback") failed: src/driver/driver_test.mbt:254:3-254:30@fluxionlab/axiom FAILED: `false` is not true
+Total tests: 726, passed: 725, failed: 1.
+
+# log mode, PostgreSQL on, src/migration: statements run on the driver while its transaction is open
+ 153 @@OOSN query SELECT "key", "value_type", "value_int", "value_float", "value_text", "value_bytes" FROM "_RealDictionary_" WHERE "key" = ?
+ 130 @@OOSN query SELECT N

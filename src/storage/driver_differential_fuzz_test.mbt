@@ -1001,6 +1001,7 @@ fn df_describe_driver_error(d : @driver.DriverError) -> String {
       "RetryableConflict(" + sqlstate.unwrap_or("") + ":" + message + ")"
     @driver.DriverError::TransactionCapability(m) =>
       "TransactionCapability(" + m + ")"
+    @driver.DriverError::ConnectionBusy(m) => "ConnectionBusy(" + m + ")"
     @driver.DriverError::Closed => "Closed"
     @driver.DriverError::Unsupported(m) => "Unsupported(" + m + ")"
   }
