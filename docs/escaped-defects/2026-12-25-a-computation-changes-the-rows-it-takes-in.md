@@ -33,7 +33,7 @@ fix-commit: d0f3217c
 
 **red-first 证明**
 
-修复前的提交叠上现在的测试文件，逐条跑；下表是 SQLite 上的结果，native 与 js 除注明的以外相同。修复前是 `6c4899cb`。命令是 `bash scripts/escape-proof.sh --target <t> <包> 6c4899cb "<名字>"`，它连 PostgreSQL。
+修复前的提交叠上现在的测试文件，逐条跑；下表是 SQLite 上的结果，native 与 js 除注明的以外相同。修复前是 `6c4899cb`。命令是 `bash scripts/escape-proof.sh --target <t> <包> 6c4899cb "<名字>"`，它连 PostgreSQL；六条都这样在两种目标上重做过，结果相同。每条测试先跑 SQLite 那一半，修复前红的就红在那里，PostgreSQL 那一半没有走到。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|

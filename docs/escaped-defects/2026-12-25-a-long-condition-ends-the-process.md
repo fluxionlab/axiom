@@ -76,7 +76,7 @@ fix-commit: 6c4899cb
 
 **red-first 证明**
 
-修复前的提交叠上现在的测试文件，逐条跑；下表是 SQLite 上的结果，native 与 js 除注明的以外相同。修复前是 `931e425b`。命令是 `bash scripts/escape-proof.sh --target <t> src 931e425b "<名字>"`，它连 PostgreSQL；进程退出的，脚本读不到条数，不给判词，日志里是下面写的错误。
+修复前的提交叠上现在的测试文件，逐条跑；下表是 SQLite 上的结果，native 与 js 除注明的以外相同。修复前是 `931e425b`。命令是 `bash scripts/escape-proof.sh --target <t> src 931e425b "<名字>"`，它连 PostgreSQL；进程退出的，脚本读不到条数，不给判词，日志里是下面写的错误。十条都这样在两种目标上重做过，除表里注明的以外结果相同。每条测试先跑 SQLite 那一半，修复前红的或退出的就在那里，PostgreSQL 那一半没有走到；只有 `what a declaration has of them` 在 js 上过了 SQLite，到 PostgreSQL 那一半才退出。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|

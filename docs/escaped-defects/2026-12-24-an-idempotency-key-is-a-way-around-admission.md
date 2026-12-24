@@ -52,7 +52,7 @@ fix-commit: 357b384d
 
 **red-first 证明**
 
-命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "idempotency key:*"`，修复前 `8efb21c1`；并入 `main` 之后在 `e15253be` 上再做一次，在 SQLite 上，除 `of two at once…` 只走到它的第一种情形（修复前就对）以外，结果相同。
+命令是 `bash scripts/escape-proof.sh --target <t> src <ref> "idempotency key:*"`，修复前 `8efb21c1`；并入 `main` 之后在 `e15253be` 上再做一次，native 与 js、连着 PostgreSQL，结果相同。每条测试先跑 SQLite 那一半，修复前红的就红在那里，PostgreSQL 那一半没有走到；只有 `of two at once…` 的第一种情形修复前就对，走过了两种库。
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|
@@ -69,7 +69,7 @@ fix-commit: 357b384d
 | `a dispatch made twice at once is done once…` | red：没有 `AlreadyDone`，总是重放 | green |
 | `a secret of another dispatch…` | green | green；把已知的机密都用来算摘要时是 red |
 
-后加的五条，除注明的以外修复前是 `4ba2850d`，在 SQLite 上：
+后加的五条，除注明的以外修复前是 `4ba2850d`。结果都来自 SQLite，native 与 js 相同；修复前的这一遍，在 PostgreSQL 上只有 native 的 `no two kinds…`、`in whatever words…`、`what is sent…` 用 `escape-proof.sh` 重做过，结果相同，其余在 PostgreSQL 上没有重做：
 
 | 测试 | 修复前 | 修复后 |
 |---|---|---|
@@ -77,7 +77,7 @@ fix-commit: 357b384d
 | `a dispatch that is done is told so, in whatever words…` | red：以 `ActionRejected` 拒绝的，重试得到 `ActionRejected` | green |
 | `a failure to find out whether a dispatch is admitted…` | red（`6a8efe2d`）：`Storage` 的故障得到 `AlreadyDone`；在 `4ba2850d` 上 green | green |
 | `what is sent as the trigger would send it…` | green | green；触发器也看键时是 red |
-| `settled process: it neither looks for an idempotency key…` | green | green，由构造保证 |
+| `settled process: it neither looks for an idempotency key…` | 没有跑 | green，由构造保证 |
 
 **类别普查**：「以前做过，就不再做」的地方，认不认得出是不是同一件事。
 
