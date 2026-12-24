@@ -309,6 +309,8 @@ async fn q1_run_qualification_on_backend(
   }
   assert_true(refused.last_error() is Some(_))
   assert_true(load_migration_manifest(drv) is None)
+  // The engine wants a table for timers where anything is computed.
+  ensure_framework_tables(legacy_ctrl.storage(@kernel.Cap::mint()), drv)
   let _ = engine.create_migration_baseline(legacy_ctrl)
   let (hooked_ctrl, hook) = hooked(SetupMigrationOptions::attach())
   hooked_ctrl.setup_with_mode(@runtime.SetupMode::Attach)

@@ -900,7 +900,8 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let pred_schema = @core.Schema::new(entities=[pred_entity])
   let pred_ctrl = @runtime.Controller::new(pred_schema, driver)
-  pred_ctrl.setup()
+  // Beside the tables of the model the manifest is of.
+  pred_ctrl.storage(@kernel.Cap::mint()).setup(driver)
   let pred_manifest = engine.build_manifest(pred_schema)
   let pred_viols = find_catalog_superset_violations(
     pred_ctrl.storage(@kernel.Cap::mint()),
