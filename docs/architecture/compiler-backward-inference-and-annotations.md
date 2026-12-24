@@ -84,6 +84,7 @@ flowchart TD
     1. 交互事件通道：`(_Interaction_, Create, interaction_name)` → **严格 $O(1)$ 仅命中显式订阅该 `interaction_name` 的状态机/归约器/转换器**；
     2. 实体/关系变更通道：`(record_name, mutation_kind, touched_field_mask)` → 若一次 `UPDATE` 仅修改了 `last_seen_at`，而某 `Lookup` 或 `Summation` 仅依赖 `size_bytes`，则在调度器入口 $O(1)$ 位掩码/字段集交集判定直接跳过，零无效句柄调用；
     3. 若某交互及其可能触达的实体在全图中静态证明 `downstream_subscribers == 0`，直接标记 `skip_scheduler_wakeup = true`。
+- **一个计算收听什么，只推导一次**：`RecordShapes::sources`（`src/core/computation_sources.mbt`）由绑定推出全部来源（`ComputationSource`：哪种记录的行来去、哪些列、哪几个交互、哪个字典），路由、计算图与运行时的来源键都由它而来。聚合、`Lookup`、状态机、序列的运行时键跟着存法走，由各自给出。建调度器时核对每个计算实际收听的都在绑定的声明里，连交互的名字一起比，多了报 `RuntimeError::UndeclaredComputationSource`：计划看不到的来源，级别、只读与次序都会定错。
 
 ### Pass 3：更新前 `oldRecord` 字段级活跃度推导（Pre-Update `oldRecord` Field Liveness）
 - **根治痛点**：旧版 `UpdateExecutor` 每次 `update` 都无脑先跑一遍 `SELECT *` 构造完整 `oldRecord`，再逐行 `UPDATE`。
