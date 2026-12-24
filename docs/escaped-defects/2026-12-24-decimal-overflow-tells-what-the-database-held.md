@@ -54,5 +54,9 @@ fix-commit: 0a204a4bb475bac1c3be670b4c93a1ba391ab405
 | `src/migration/recompute_executor.mbt` | 迁移时应用的回调交回的值 | 不适用：报给执行迁移的人，不经派发 |
 | `src/storage/rich_queries.mbt` `parse_int64_from_sql_value` | 聚合查询的结果不是整数 | 只读过代码：整数列的聚合不会给出小数，没有找到能触发的写法 |
 | `src/computations/patch_eval.mbt` `patch_decimal_to_float` | 十进制数转浮点数失败 | 只读过代码：能打印的十进制数都能解析，没有找到能触发的写法 |
+| `src/computations/patch_eval.mbt`，`FieldPatch` 的值写进整数列（`Int overflow from Decimal`、`expects Int, got fractional Decimal`、`expects Int, got Text`） | 补丁由宿主行算出 | **没有关**：错误仍带值 |
+| `src/async_computations/field_patch_eval.mbt` `parse_int64_str_checked`，十进制数或文本写进整数列（`Int64 overflow parsing`、`cannot parse … as Int64`） | 补丁由宿主行算出 | **没有关**：错误仍带值，定时触发器执行补丁时还会存进 `_ScheduledTrigger_.last_error` |
+
+最后两行是修复之后的复查查出的，在 `0c3593a7` 之前就有，不是放不下十进制精度的报错，所以上面的 `grep` 没有列出。另行修复，这里没有修。
 
 PostgreSQL 自己报的 `numeric field overflow` 不带值；驱动只取主消息，不取带整行的 `DETAIL`。
