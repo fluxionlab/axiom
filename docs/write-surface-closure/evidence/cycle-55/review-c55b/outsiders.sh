@@ -14,3 +14,10 @@ for t in native js; do
   python3 -B $E/cycle-51/lane-a-acceptor/probes/outsider51a.py "$R" $t "$W/o51-$t" > "$W/51-$t.txt" 2>&1; echo "51 $t exit $?"
   bash $E/cycle-55/lane-b-table-map/tests/outsider.sh "$R" "$W" $t > "$W/map-$t.txt" 2>&1; echo "map $t exit $?"
 done
+# the rest of segment (5): a scheduler and a context of one's own from outside; the four ways through a factory, which only run, are tests of the kernel
+for t in native js; do
+  python3 -B $E/cycle-35/acceptor/outsider-own.py "$R" $t "$W/o35-$t" > "$W/35-$t.txt" 2>&1; echo "35 $t exit $?"
+  python3 -B $E/cycle-36/acceptor/outsider-own.py "$R" $t "$W/o36-$t" > "$W/36-$t.txt" 2>&1; echo "36 $t exit $?"
+  rm -rf "$W/tree"; mkdir -p "$W/tree"; git archive "$R" | tar -x -C "$W/tree"; [ -d node_modules ] && ln -s "$REPO/node_modules" "$W/tree/node_modules"
+  { for f in computation_owner_pinning_test computation_handle_id_pinning_test; do echo "# $f"; (cd "$W/tree" && moon test --target $t src/runtime/$f.mbt 2>&1 | grep -E '^Total|failed:|rror' ); done; } > "$W/pinning-$t.txt"; cat "$W/pinning-$t.txt"
+done

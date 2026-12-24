@@ -6,7 +6,8 @@ population.md: identical to WORKTREE
 violations 0
 same
 
-== 2 the source is M4 but for comments
+== 2 the source is M4 but for comments, the interface files to the byte
+interface files the same
 files that differ in code: 0
 
 == 3 derivation and P1 on M4
@@ -24,6 +25,7 @@ public declarations that reach a sink 110 without a row of that name 3
 handout-derived.tsv 152 without a row of that name 0
 rebind-seeds.tsv 3 without a row of that name 0
 rows that are not members 51 derived all the same [('HX-057', '`Controller::register_post_commit`'), ('HX-087', '`new_managed_controller`')]
+using in src names that reach a sink 5 public callers [('ManagedRuntime::drain_due_triggers', 'has a row'), ('ManagedRuntime::settle_external_process', 'has a row')] private callers []
 exit 0
 
 == 5 appendix F on M4
@@ -112,4 +114,4 @@ SN-005 范围外并已登记 (viii)-8
 SN-006 范围外并已登记 (viii)-8
 
 a step that did not exit 0: 0
-end 0 288 s
+end 0 294 s

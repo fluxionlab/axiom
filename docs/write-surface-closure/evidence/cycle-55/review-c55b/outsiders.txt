@@ -6,6 +6,50 @@
 === F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
 === F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
 === F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+    SW-001 atomic_compare_and_set line 11: error
+    SW-002 atomic_compare_and_set_global line 12: error
+    SW-003 atomic_compare_and_set_global_in_tx line 13: error
+    SW-004 atomic_compare_and_set_in_tx line 14: error
+    SW-005 atomic_delta line 15: error
+    SW-006 atomic_delta_in_tx line 16: error
+    SW-007 atomic_increment line 17: error
+    SW-008 atomic_increment_global line 18: error
+    SW-009 atomic_increment_global_in_tx line 19: error
+    SW-010 atomic_increment_in_tx line 20: error
+    SW-011 claim_dispatch_idempotency_in_tx line 21: error
+    SW-012 compare_and_set_record line 22: error
+    SW-013 compare_and_set_record_in_tx line 23: error
+    SW-014 compare_and_set_relation line 24: error
+    SW-015 compare_and_set_relation_in_tx line 25: error
+    SW-016 create line 26: error
+    SW-017 create_batch line 27: error
+    SW-018 create_batch_in_tx line 28: error
+    SW-019 create_in_tx line 29: error
+    SW-020 create_relation line 30: error
+    SW-021 create_relation_in_tx line 31: error
+    SW-022 create_with_relations line 32: error
+    SW-023 create_with_relations_in_tx line 33: error
+    SW-024 delete line 34: error
+    SW-025 delete_beyond_cap_window_in_tx line 35: error
+    SW-026 delete_dispatch_idempotency_entries_in_tx line 36: error
+    SW-027 delete_in_tx line 37: error
+    SW-028 delete_relation line 38: error
+    SW-029 delete_relation_in_tx line 39: error
+    SW-030 ensure_record_by_key_in_tx line 40: error
+    SW-031 finish_dispatch_idempotency_in_tx line 41: error
+    SW-032 lock_global_key_in_tx line 42: error
+    SW-033 set_global_value line 43: error
+    SW-034 set_global_value_in_tx line 44: error
+    SW-035 update line 45: error
+    SW-036 update_in_tx line 46: error
+    SW-037 update_relation line 47: error
+    SW-038 update_relation_by_id line 48: error
+    SW-039 update_relation_by_id_in_tx line 49: error
+    SW-040 update_relation_in_tx line 50: error
+    SW-041 update_with_relations line 51: error
+    SW-042 update_with_relations_in_tx line 52: error
+    SW-043 upsert_by_key line 53: error
+    SW-044 upsert_by_key_in_tx line 54: error
 === F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
 === Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
 === Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
@@ -13,6 +57,29 @@
 === Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
 === P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
 === P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+## 35-native
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 13/13 as expected
+## 36-native
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 5/5 as expected; compiled 1/5
 ## 41-native
 === A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
 === A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
@@ -25,7 +92,7 @@ summary: 4/4 as expected
    Acct rows after setup: 0
    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
    Acct rows after setup: 0
-   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity
    Acct rows: 0, Shadow rows: 0
    Acct rows: 0, Shadow rows: 1
    Total tests: 4, passed: 4, failed: 0.
@@ -40,6 +107,20 @@ A7 (declared on note only) Acct rows after: 1
 C7 (declares _isDeleted_) Acct rows before: 1
 C7 (declares _isDeleted_) second setup ok
 C7 (declares _isDeleted_) Acct rows after: 0
+Total tests: 1, passed: 1, failed: 0.
+## 51-native
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal 
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal vis
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
 Total tests: 1, passed: 1, failed: 0.
 ## 50-native
 === E1 handle returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
@@ -60,20 +141,12 @@ Total tests: 1, passed: 1, failed: 0.
 === R rows written by an outside handle, run; exit 0
     Total tests: 1, passed: 1, failed: 0.
 compile cases 15 failures 0
-## 51-native
-host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
-host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
-fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
-fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
-control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
-R own: accepted; Out 1 Plain 0 Linked 0
-R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
-R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
-R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
-R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
-R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
-R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
-Total tests: 1, passed: 1, failed: 0.
+## ts-native
+=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
+=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
+=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+# summary: 4/4 as expected
 ## map-native
 === map 1, by the context of a computation: moon check exit=1
 === map 2, by the storage a hook is given: moon check exit=1
@@ -85,12 +158,11 @@ Total tests: 1, passed: 1, failed: 0.
 === hook 1, registered as one of the kernel: moon check exit=1
 === hook 2, the same with a capability of its own: moon check exit=255
 === instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0
-## ts-native
-=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
-=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
-=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
-=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
-# summary: 4/4 as expected
+## pinning-native
+# computation_owner_pinning_test
+Total tests: 5, passed: 5, failed: 0.
+# computation_handle_id_pinning_test
+Total tests: 4, passed: 4, failed: 0.
 ## 34-js
 === F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
 === F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
@@ -98,6 +170,50 @@ Total tests: 1, passed: 1, failed: 0.
 === F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
 === F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
 === F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+    SW-001 atomic_compare_and_set line 11: error
+    SW-002 atomic_compare_and_set_global line 12: error
+    SW-003 atomic_compare_and_set_global_in_tx line 13: error
+    SW-004 atomic_compare_and_set_in_tx line 14: error
+    SW-005 atomic_delta line 15: error
+    SW-006 atomic_delta_in_tx line 16: error
+    SW-007 atomic_increment line 17: error
+    SW-008 atomic_increment_global line 18: error
+    SW-009 atomic_increment_global_in_tx line 19: error
+    SW-010 atomic_increment_in_tx line 20: error
+    SW-011 claim_dispatch_idempotency_in_tx line 21: error
+    SW-012 compare_and_set_record line 22: error
+    SW-013 compare_and_set_record_in_tx line 23: error
+    SW-014 compare_and_set_relation line 24: error
+    SW-015 compare_and_set_relation_in_tx line 25: error
+    SW-016 create line 26: error
+    SW-017 create_batch line 27: error
+    SW-018 create_batch_in_tx line 28: error
+    SW-019 create_in_tx line 29: error
+    SW-020 create_relation line 30: error
+    SW-021 create_relation_in_tx line 31: error
+    SW-022 create_with_relations line 32: error
+    SW-023 create_with_relations_in_tx line 33: error
+    SW-024 delete line 34: error
+    SW-025 delete_beyond_cap_window_in_tx line 35: error
+    SW-026 delete_dispatch_idempotency_entries_in_tx line 36: error
+    SW-027 delete_in_tx line 37: error
+    SW-028 delete_relation line 38: error
+    SW-029 delete_relation_in_tx line 39: error
+    SW-030 ensure_record_by_key_in_tx line 40: error
+    SW-031 finish_dispatch_idempotency_in_tx line 41: error
+    SW-032 lock_global_key_in_tx line 42: error
+    SW-033 set_global_value line 43: error
+    SW-034 set_global_value_in_tx line 44: error
+    SW-035 update line 45: error
+    SW-036 update_in_tx line 46: error
+    SW-037 update_relation line 47: error
+    SW-038 update_relation_by_id line 48: error
+    SW-039 update_relation_by_id_in_tx line 49: error
+    SW-040 update_relation_in_tx line 50: error
+    SW-041 update_with_relations line 51: error
+    SW-042 update_with_relations_in_tx line 52: error
+    SW-043 upsert_by_key line 53: error
+    SW-044 upsert_by_key_in_tx line 54: error
 === F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
 === Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
 === Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
@@ -105,6 +221,29 @@ Total tests: 1, passed: 1, failed: 0.
 === Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
 === P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
 === P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+## 35-js
+=== sched-new-own-handle (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== sched-new_with_schema (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== sched-propagate-from-initialize_scheduler_only (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-propagate_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== sched-initialize_all (expect rejected in attacker code) exit=1 errors attacker=5 elsewhere=0 -> OK
+=== sched-initialize_all_with_async_hooks (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== ctrl-run_in_retryable_framework_transaction (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-propagate_mutations_with_phase1_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-notify_before_commit_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-claim_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctrl-finish_idempotency_in_tx (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 13/13 as expected
+## 36-js
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 5/5 as expected; compiled 1/5
 ## 41-js
 === A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
 === A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
@@ -117,7 +256,7 @@ summary: 4/4 as expected
    Acct rows after setup: 0
    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
    Acct rows after setup: 0
-   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+   handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity
    Acct rows: 0, Shadow rows: 0
    Acct rows: 0, Shadow rows: 1
    Total tests: 4, passed: 4, failed: 0.
@@ -132,6 +271,20 @@ A7 (declared on note only) Acct rows after: 1
 C7 (declares _isDeleted_) Acct rows before: 1
 C7 (declares _isDeleted_) second setup ok
 C7 (declares _isDeleted_) Acct rows after: 0
+Total tests: 1, passed: 1, failed: 0.
+## 51-js
+host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal 
+fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal vis
+control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
+R own: accepted; Out 1 Plain 0 Linked 0
+R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
+R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
+R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
+R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
 Total tests: 1, passed: 1, failed: 0.
 ## 50-js
 === E1 handle returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
@@ -152,20 +305,12 @@ Total tests: 1, passed: 1, failed: 0.
 === R rows written by an outside handle, run; exit 0
     Total tests: 1, passed: 1, failed: 0.
 compile cases 15 failures 0
-## 51-js
-host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
-host row, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
-fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
-fence, minted capability: exit 255, errors in attacker code [], elsewhere 0 ['Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules']
-control: owned create compiles: exit 0, errors in attacker code [], elsewhere 0 []
-R own: accepted; Out 1 Plain 0 Linked 0
-R create-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
-R create-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
-R update-plain: DerivedFieldWriteForbidden(entity="Out", field="plain"); Out 1 Plain 0 Linked 0
-R upsert-linked: DerivedFieldWriteForbidden(entity="Out", field="linked"); Out 1 Plain 0 Linked 0
-R own-column-of-other: DerivedFieldWriteForbidden(entity="Out", field="tag"); Out 1 Plain 0 Linked 0
-R column-owner-creates: DerivedFieldWriteForbidden(entity="Out", field="*"); Out 1 Plain 0 Linked 0
-Total tests: 1, passed: 1, failed: 0.
+## ts-js
+=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
+=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
+=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+# summary: 4/4 as expected
 ## map-js
 === map 1, by the context of a computation: moon check exit=1
 === map 2, by the storage a hook is given: moon check exit=1
@@ -177,9 +322,8 @@ Total tests: 1, passed: 1, failed: 0.
 === hook 1, registered as one of the kernel: moon check exit=1
 === hook 2, the same with a capability of its own: moon check exit=255
 === instead: a mapping of its own, a graph of its own, a hook of its own: moon check exit=0
-## ts-js
-=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
-=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
-=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
-=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
-# summary: 4/4 as expected
+## pinning-js
+# computation_owner_pinning_test
+Total tests: 5, passed: 5, failed: 0.
+# computation_handle_id_pinning_test
+Total tests: 4, passed: 4, failed: 0.
