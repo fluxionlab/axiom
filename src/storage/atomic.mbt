@@ -139,346 +139,280 @@ fn validate_mutable_record_atomic_column(
 }
 
 ///|
-/// The table an atomic write to a row of `entity` goes to, and whether the row
-/// is one of that name. As for an update, the name may be that of an entity, of
-/// a view, or of an input of a merged entity; a row of the table that is not in
-/// the view, or is of another input, is not a row of that name. Where that has
-/// to be asked, the row is locked, so the answer holds until the write.
-async fn ERStorage::resolve_atomic_row(
-  self : ERStorage,
-  tx : &@driver.TransactionConn,
-  entity : String,
-  record_id : String,
-) -> (EntityMapping, Bool) raise StorageError {
-  let (mapping, view) = self.resolve_entity_target(entity)
-  guard view is Some(_) else { return (mapping, true) }
-  let row = self.find_one_in_tx(
-    tx,
-    entity,
-    Eq("id", Text(record_id)),
-    query=Fields(["id"]),
-    for_update=tx.dialect() == Postgres,
-  )
-  (mapping, row is Some(_))
-}
-
-///|
 /// Atomically increments a numeric record field or `_RealDictionary_` global key
-/// inside an active transaction, returning the new persisted value.
+/// inside an active transaction, returning the new persisted value. The database
+/// adds, and `events` gets the events of the change: for a record field those of
+/// `atomic_delta_in_tx`, for a global key that of `change_global_value_in_tx`.
 pub async fn ERStorage::atomic_increment_in_tx(
   self : ERStorage,
-  _cap : @kernel.Cap,
+  cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   delta : @driver.SqlValue,
+  events : Array[RecordMutationEvent],
+  old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::FullSnapshot,
+) -> @driver.SqlValue raise StorageError {
+  match target {
+    RecordField(entity~, record_id~, property~) => {
+      let deltas = Map([(property, delta)])
+      let updated = self.atomic_delta_in_tx(
+        cap,
+        tx,
+        entity,
+        Eq("id", Text(record_id)),
+        deltas,
+        events,
+        old_record_policy~,
+      ) catch {
+        err => raise self.sanitize_write_error(entity, deltas, err)
+      }
+      guard updated is [row, ..] else {
+        raise StorageError::RecordNotFound(entity~, id=record_id)
+      }
+      row.get(property).unwrap_or(Null)
+    }
+    GlobalKey(key) => self.increment_global_row(tx, key, delta, Some(events))
+  }
+}
+
+///|
+/// Adds `delta` to the dictionary entry `key`, which starts at zero, and gives
+/// the sum. Where `events` is given, it gets the event of the change: what the
+/// entry was before is read under the lock the sum is written under.
+async fn ERStorage::increment_global_row(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  key : String,
+  delta : @driver.SqlValue,
+  events : Array[RecordMutationEvent]?,
 ) -> @driver.SqlValue raise StorageError {
   let d = tx.dialect()
-  match target {
-    AtomicTarget::RecordField(entity~, record_id~, property~) => {
-      let (mapping, found) = self.resolve_atomic_row(tx, entity, record_id)
-      let col = validate_mutable_record_atomic_column(mapping, property)
-      guard found else {
-        raise StorageError::RecordNotFound(entity~, id=record_id)
+  if key.length() == 0 {
+    raise StorageError::InvalidRecord(
+      "atomic_increment global key must not be empty",
+    )
+  }
+  let older = self.admit_key(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+    d,
+    key,
+  )
+  let key_params = [@driver.SqlValue::Text(key)]
+  if older is Some(older_key) {
+    key_params.push(@driver.SqlValue::Text(older_key))
+  }
+  let qdict = d.quote_identifier(real_dictionary_table_name)
+  let qk = d.quote_identifier("key")
+  let qvt = d.quote_identifier("value_type")
+  let qvi = d.quote_identifier("value_int")
+  let qvf = d.quote_identifier("value_float")
+  let qvs = d.quote_identifier("value_text")
+  let qvb = d.quote_identifier("value_bytes")
+  let before = async fn(
+    seeded : @driver.ExecResult,
+  ) -> @driver.SqlValue? raise StorageError {
+    if events is None || seeded.rows_affected > 0L {
+      return None
+    }
+    self
+    .select_global_row(
+      async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+      d,
+      key,
+      for_update=d == Postgres,
+    )
+    .map(decode_global_row)
+  }
+  let (old_value, new_value) = match delta {
+    @driver.SqlValue::Int(n) => {
+      let seed_sql = "INSERT INTO " +
+        qdict +
+        " (" +
+        qk +
+        ", " +
+        qvt +
+        ", " +
+        qvi +
+        ") SELECT " +
+        d.placeholder(1) +
+        ", 'int', 0 WHERE " +
+        (if older is Some(_) {
+          no_older_row_sql(d, d.placeholder(2))
+        } else {
+          "1 = 1"
+        }) +
+        " ON CONFLICT (" +
+        qk +
+        ") DO NOTHING"
+      let seeded = tx.execute(seed_sql, key_params) catch {
+        err => raise StorageError::Driver(err)
       }
-      let (delta_param, delta_expr) = match (col.logical_kind, delta) {
-        (ColumnLogicalKind::Int, @driver.SqlValue::Int(n)) => {
-          let ph = d.placeholder(1)
-          let expr = match d {
-            @driver.Dialect::Postgres => ph + "::BIGINT"
-            @driver.Dialect::Sqlite => ph
-          }
-          (@driver.SqlValue::Int(n), expr)
-        }
-        (ColumnLogicalKind::Float, @driver.SqlValue::Float(f)) => {
-          if f.is_nan() || f.is_inf() {
-            raise StorageError::InvalidRecord(
-              "atomic_increment float delta must be finite",
-            )
-          }
-          let ph = d.placeholder(1)
-          let expr = match d {
-            @driver.Dialect::Postgres => ph + "::DOUBLE PRECISION"
-            @driver.Dialect::Sqlite => ph
-          }
-          (@driver.SqlValue::Float(f), expr)
-        }
-        (ColumnLogicalKind::Float, @driver.SqlValue::Int(n)) => {
-          let ph = d.placeholder(1)
-          let expr = match d {
-            @driver.Dialect::Postgres => ph + "::DOUBLE PRECISION"
-            @driver.Dialect::Sqlite => ph
-          }
-          (@driver.SqlValue::Float(n.to_double()), expr)
-        }
-        (ColumnLogicalKind::Decimal(precision~, scale~), _) => {
-          let encoded = encode_decimal_for_column(d, delta, precision, scale)
-          let ph = d.placeholder(1)
-          let expr = match d {
-            @driver.Dialect::Postgres => ph + "::NUMERIC"
-            @driver.Dialect::Sqlite => ph
-          }
-          (encoded, expr)
-        }
-        (ColumnLogicalKind::Int, _) | (ColumnLogicalKind::Float, _) =>
-          raise StorageError::InvalidRecord(
-            "atomic_increment delta type mismatch for " +
-            entity +
-            "." +
-            property,
-          )
-        _ =>
-          raise StorageError::InvalidRecord(
-            "atomic_increment requires numeric property, got " +
-            entity +
-            "." +
-            property,
-          )
+      let old_value = before(seeded)
+      let delta_expr = match d {
+        @driver.Dialect::Postgres => d.placeholder(1) + "::BIGINT"
+        @driver.Dialect::Sqlite => d.placeholder(1)
       }
-      let qtable = d.quote_identifier(mapping.table_name)
-      let qcol = d.quote_identifier(col.column_name)
-      let qid = d.quote_identifier("id")
-      let sql = "UPDATE " +
-        qtable +
+      let upd_sql = "UPDATE " +
+        qdict +
         " SET " +
-        qcol +
+        qvt +
+        " = 'int', " +
+        qvi +
         " = COALESCE(" +
-        qcol +
+        qvi +
         ", 0) + " +
         delta_expr +
-        " WHERE " +
-        qid +
+        ", " +
+        qvf +
+        " = NULL, " +
+        qvs +
+        " = NULL, " +
+        qvb +
+        " = NULL WHERE " +
+        qk +
         " = " +
         d.placeholder(2) +
+        (if older is Some(_) {
+          " AND " + no_older_row_sql(d, d.placeholder(3))
+        } else {
+          ""
+        }) +
         " RETURNING " +
-        qcol +
+        qvi +
         " AS " +
         d.quote_identifier("value")
-      let rows = tx.query(sql, [delta_param, @driver.SqlValue::Text(record_id)]) catch {
-        err =>
-          raise classify_managed_write_error(
-            d,
-            entity,
-            mapping.managed_constraints,
-            err,
-            Map([]),
-          )
+      let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {
+        err => raise StorageError::Driver(err)
       }
       if rows.length() == 0 {
-        raise StorageError::RecordNotFound(entity~, id=record_id)
-      }
-      let raw = rows[0].get_at(0).unwrap_or(@driver.SqlValue::Null)
-      self.decode_value_for_column(col, raw)
-    }
-    AtomicTarget::GlobalKey(key) => {
-      if key.length() == 0 {
+        // Refuses when it was the older format that kept the row out.
+        let _ = self.get_global_value_in_tx(tx, key)
         raise StorageError::InvalidRecord(
-          "atomic_increment global key must not be empty",
+          "atomic_increment failed to update global key '" + key + "'",
         )
       }
-      let older = self.admit_key(
-        async fn(sql, params) raise @driver.DriverError {
-          tx.query(sql, params)
-        },
-        d,
-        key,
-      )
-      let key_params = [@driver.SqlValue::Text(key)]
-      if older is Some(older_key) {
-        key_params.push(@driver.SqlValue::Text(older_key))
-      }
-      let qdict = d.quote_identifier(real_dictionary_table_name)
-      let qk = d.quote_identifier("key")
-      let qvt = d.quote_identifier("value_type")
-      let qvi = d.quote_identifier("value_int")
-      let qvf = d.quote_identifier("value_float")
-      let qvs = d.quote_identifier("value_text")
-      let qvb = d.quote_identifier("value_bytes")
-      match delta {
-        @driver.SqlValue::Int(n) => {
-          let seed_sql = "INSERT INTO " +
-            qdict +
-            " (" +
-            qk +
-            ", " +
-            qvt +
-            ", " +
-            qvi +
-            ") SELECT " +
-            d.placeholder(1) +
-            ", 'int', 0 WHERE " +
-            (if older is Some(_) {
-              no_older_row_sql(d, d.placeholder(2))
-            } else {
-              "1 = 1"
-            }) +
-            " ON CONFLICT (" +
-            qk +
-            ") DO NOTHING"
-          let _ = tx.execute(seed_sql, key_params) catch {
-            err => raise StorageError::Driver(err)
-          }
-          let delta_expr = match d {
-            @driver.Dialect::Postgres => d.placeholder(1) + "::BIGINT"
-            @driver.Dialect::Sqlite => d.placeholder(1)
-          }
-          let upd_sql = "UPDATE " +
-            qdict +
-            " SET " +
-            qvt +
-            " = 'int', " +
-            qvi +
-            " = COALESCE(" +
-            qvi +
-            ", 0) + " +
-            delta_expr +
-            ", " +
-            qvf +
-            " = NULL, " +
-            qvs +
-            " = NULL, " +
-            qvb +
-            " = NULL WHERE " +
-            qk +
-            " = " +
-            d.placeholder(2) +
-            (if older is Some(_) {
-              " AND " + no_older_row_sql(d, d.placeholder(3))
-            } else {
-              ""
-            }) +
-            " RETURNING " +
-            qvi +
-            " AS " +
-            d.quote_identifier("value")
-          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {
-            err => raise StorageError::Driver(err)
-          }
-          if rows.length() == 0 {
-            // Refuses when it was the older format that kept the row out.
-            let _ = self.get_global_value_in_tx(tx, key)
-            raise StorageError::InvalidRecord(
-              "atomic_increment failed to update global key '" + key + "'",
-            )
-          }
-          match rows[0].get_at(0) {
-            Some(@driver.SqlValue::Int(v)) => @driver.SqlValue::Int(v)
-            _ =>
-              raise StorageError::InvalidRecord(
-                "atomic_increment returned non-integer value for global key '" +
-                key +
-                "'",
-              )
-          }
-        }
-        @driver.SqlValue::Float(f) => {
-          if f.is_nan() || f.is_inf() {
-            raise StorageError::InvalidRecord(
-              "atomic_increment float delta must be finite",
-            )
-          }
-          let seed_sql = "INSERT INTO " +
-            qdict +
-            " (" +
-            qk +
-            ", " +
-            qvt +
-            ", " +
-            qvf +
-            ") SELECT " +
-            d.placeholder(1) +
-            ", 'float', 0.0 WHERE " +
-            (if older is Some(_) {
-              no_older_row_sql(d, d.placeholder(2))
-            } else {
-              "1 = 1"
-            }) +
-            " ON CONFLICT (" +
-            qk +
-            ") DO NOTHING"
-          let _ = tx.execute(seed_sql, key_params) catch {
-            err => raise StorageError::Driver(err)
-          }
-          let (coalesce_expr, delta_expr) = match d {
-            @driver.Dialect::Postgres =>
-              (
-                "COALESCE(" +
-                qvf +
-                ", CAST(" +
-                qvi +
-                " AS DOUBLE PRECISION), 0.0::DOUBLE PRECISION)",
-                d.placeholder(1) + "::DOUBLE PRECISION",
-              )
-            @driver.Dialect::Sqlite =>
-              ("COALESCE(" + qvf + ", " + qvi + ", 0.0)", d.placeholder(1))
-          }
-          let upd_sql = "UPDATE " +
-            qdict +
-            " SET " +
-            qvt +
-            " = 'float', " +
-            qvi +
-            " = NULL, " +
-            qvf +
-            " = " +
-            coalesce_expr +
-            " + " +
-            delta_expr +
-            ", " +
-            qvs +
-            " = NULL, " +
-            qvb +
-            " = NULL WHERE " +
-            qk +
-            " = " +
-            d.placeholder(2) +
-            (if older is Some(_) {
-              " AND " + no_older_row_sql(d, d.placeholder(3))
-            } else {
-              ""
-            }) +
-            " RETURNING " +
-            qvf +
-            " AS " +
-            d.quote_identifier("value")
-          let rows = tx.query(
-            upd_sql,
-            [@driver.SqlValue::Float(f), ..key_params],
-          ) catch {
-            err => raise StorageError::Driver(err)
-          }
-          if rows.length() == 0 {
-            // Refuses when it was the older format that kept the row out.
-            let _ = self.get_global_value_in_tx(tx, key)
-            raise StorageError::InvalidRecord(
-              "atomic_increment failed to update global key '" + key + "'",
-            )
-          }
-          match rows[0].get_at(0) {
-            Some(@driver.SqlValue::Float(v)) => @driver.SqlValue::Float(v)
-            Some(@driver.SqlValue::Int(v)) =>
-              @driver.SqlValue::Float(v.to_double())
-            _ =>
-              raise StorageError::InvalidRecord(
-                "atomic_increment returned non-float value for global key '" +
-                key +
-                "'",
-              )
-          }
-        }
+      let sum = match rows[0].get_at(0) {
+        Some(@driver.SqlValue::Int(v)) => @driver.SqlValue::Int(v)
         _ =>
           raise StorageError::InvalidRecord(
-            "atomic_increment requires Int or Float delta for global key '" +
+            "atomic_increment returned non-integer value for global key '" +
             key +
             "'",
           )
       }
+      (old_value, sum)
     }
+    @driver.SqlValue::Float(f) => {
+      if f.is_nan() || f.is_inf() {
+        raise StorageError::InvalidRecord(
+          "atomic_increment float delta must be finite",
+        )
+      }
+      let seed_sql = "INSERT INTO " +
+        qdict +
+        " (" +
+        qk +
+        ", " +
+        qvt +
+        ", " +
+        qvf +
+        ") SELECT " +
+        d.placeholder(1) +
+        ", 'float', 0.0 WHERE " +
+        (if older is Some(_) {
+          no_older_row_sql(d, d.placeholder(2))
+        } else {
+          "1 = 1"
+        }) +
+        " ON CONFLICT (" +
+        qk +
+        ") DO NOTHING"
+      let seeded = tx.execute(seed_sql, key_params) catch {
+        err => raise StorageError::Driver(err)
+      }
+      let old_value = before(seeded)
+      let (coalesce_expr, delta_expr) = match d {
+        @driver.Dialect::Postgres =>
+          (
+            "COALESCE(" +
+            qvf +
+            ", CAST(" +
+            qvi +
+            " AS DOUBLE PRECISION), 0.0::DOUBLE PRECISION)",
+            d.placeholder(1) + "::DOUBLE PRECISION",
+          )
+        @driver.Dialect::Sqlite =>
+          ("COALESCE(" + qvf + ", " + qvi + ", 0.0)", d.placeholder(1))
+      }
+      let upd_sql = "UPDATE " +
+        qdict +
+        " SET " +
+        qvt +
+        " = 'float', " +
+        qvi +
+        " = NULL, " +
+        qvf +
+        " = " +
+        coalesce_expr +
+        " + " +
+        delta_expr +
+        ", " +
+        qvs +
+        " = NULL, " +
+        qvb +
+        " = NULL WHERE " +
+        qk +
+        " = " +
+        d.placeholder(2) +
+        (if older is Some(_) {
+          " AND " + no_older_row_sql(d, d.placeholder(3))
+        } else {
+          ""
+        }) +
+        " RETURNING " +
+        qvf +
+        " AS " +
+        d.quote_identifier("value")
+      let rows = tx.query(upd_sql, [@driver.SqlValue::Float(f), ..key_params]) catch {
+        err => raise StorageError::Driver(err)
+      }
+      if rows.length() == 0 {
+        // Refuses when it was the older format that kept the row out.
+        let _ = self.get_global_value_in_tx(tx, key)
+        raise StorageError::InvalidRecord(
+          "atomic_increment failed to update global key '" + key + "'",
+        )
+      }
+      let sum = match rows[0].get_at(0) {
+        Some(@driver.SqlValue::Float(v)) => @driver.SqlValue::Float(v)
+        Some(@driver.SqlValue::Int(v)) => @driver.SqlValue::Float(v.to_double())
+        _ =>
+          raise StorageError::InvalidRecord(
+            "atomic_increment returned non-float value for global key '" +
+            key +
+            "'",
+          )
+      }
+      (old_value, sum)
+    }
+    _ =>
+      raise StorageError::InvalidRecord(
+        "atomic_increment requires Int or Float delta for global key '" +
+        key +
+        "'",
+      )
   }
+  if events is Some(events) &&
+    global_change_event(key, old_value, new_value) is Some(event) {
+    events.push(event)
+  }
+  new_value
 }
 
 ///|
 /// Atomically increments a numeric record field or `_RealDictionary_` global key
 /// in its own standalone transaction on `driver`, returning the new persisted value.
+/// The events of the change are not told.
 pub async fn ERStorage::atomic_increment(
   self : ERStorage,
   _cap : @kernel.Cap,
@@ -487,7 +421,7 @@ pub async fn ERStorage::atomic_increment(
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
   @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
-    self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta)
+    self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta, [])
   }) catch {
     err => raise lift_driver_or_storage_error(err)
   }
@@ -495,255 +429,292 @@ pub async fn ERStorage::atomic_increment(
 
 ///|
 /// Atomically compares and sets a record field or `_RealDictionary_` global key
-/// inside an active transaction.
-/// - Scalar record fields execute a single conditional `UPDATE ... RETURNING`.
-/// - JSON record fields and `_RealDictionary_` global keys lock the row with
-///   `SELECT ... FOR UPDATE` when `supports_for_update` is true, compare with
-///   canonical JSON / typed equality, and execute conditional `UPDATE` or
-///   atomic first-write `INSERT ... ON CONFLICT ("key") DO NOTHING RETURNING`.
+/// inside an active transaction, and says whether it did. The row is locked
+/// where `supports_for_update` is true and compared, a record field by the
+/// database, JSON and dictionary values by canonical JSON / typed equality; the
+/// lock keeps the answer true until the write. A null counts as `default_value`.
+///
+/// Where it sets, `events` gets the events of the change: for a record field
+/// those of `update_in_tx`, which makes the write, for a global key that of
+/// `change_global_value_in_tx`. Where it does not, there are none.
 pub async fn ERStorage::atomic_compare_and_set_in_tx(
   self : ERStorage,
-  _cap : @kernel.Cap,
+  cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   expected : @driver.SqlValue,
   next : @driver.SqlValue,
+  events : Array[RecordMutationEvent],
   default_value~ : @driver.SqlValue? = None,
   supports_for_update~ : Bool? = None,
+  old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::FullSnapshot,
 ) -> Bool raise StorageError {
-  let d = tx.dialect()
-  let use_for_update = match supports_for_update {
-    Some(b) => b
-    None => d == @driver.Dialect::Postgres
-  }
+  let for_update = supports_for_update.unwrap_or(tx.dialect() == Postgres)
   match target {
-    AtomicTarget::RecordField(entity~, record_id~, property~) => {
-      let (mapping, found) = self.resolve_atomic_row(tx, entity, record_id)
+    RecordField(entity~, record_id~, property~) => {
+      let (mapping, view) = self.resolve_entity_target(entity)
       let col = validate_mutable_record_atomic_column(mapping, property)
-      guard found else { return false }
-      let norm_expected = self.encode_value_for_column(col, expected)
-      let norm_next = self.encode_value_for_column(col, next)
-      let eff_default = match default_value {
-        Some(dv) => self.encode_value_for_column(col, dv)
-        None => @driver.SqlValue::Null
+      if self.table_map.resolve_merged_entity_input(entity) is Some(input) &&
+        !input.writable_properties.contains(property) {
+        raise StorageError::UnknownProperty(entity~, property~)
       }
-      let qtable = d.quote_identifier(mapping.table_name)
-      let qcol = d.quote_identifier(col.column_name)
-      let qid = d.quote_identifier("id")
-      if col.logical_kind == ColumnLogicalKind::Json {
-        let sel_sql = "SELECT " +
-          qcol +
-          " AS " +
-          d.quote_identifier("value") +
-          " FROM " +
-          qtable +
-          " WHERE " +
-          qid +
-          " = " +
-          d.placeholder(1) +
-          (if use_for_update { " FOR UPDATE" } else { "" })
-        let rows = tx.query(sel_sql, [@driver.SqlValue::Text(record_id)]) catch {
-          err => raise StorageError::Driver(err)
-        }
-        if rows.length() == 0 {
-          return false
-        }
-        let raw_cur = self.decode_value_for_column(
-          col,
-          rows[0].get_at(0).unwrap_or(@driver.SqlValue::Null),
+      let expected = self.encode_value_for_column(col, expected)
+      let default_value = match default_value {
+        Some(value) => self.encode_value_for_column(col, value)
+        None => Null
+      }
+      // A `next` the column cannot hold is an error whether or not it is set.
+      let _ = self.encode_value_for_column(col, next)
+      let of_row : MatchExp = Eq("id", Text(record_id))
+      // A row of the table that is not in the view, or is of another input of
+      // a merged entity, is not a row of that name.
+      if view is Some(_) &&
+        self.find_one_in_tx(
+          tx,
+          entity,
+          of_row,
+          query=Fields(["id"]),
+          for_update~,
         )
-        let eff_cur = if raw_cur.is_null() { eff_default } else { raw_cur }
-        if !values_equal_for_cas(eff_cur, norm_expected, is_json=true) {
-          return false
-        }
-        let upd_sql = "UPDATE " +
-          qtable +
-          " SET " +
-          qcol +
-          " = " +
-          d.placeholder(1) +
-          " WHERE " +
-          qid +
-          " = " +
-          d.placeholder(2)
-        let next_fields : Map[String, @driver.SqlValue] = Map([])
-        next_fields.set(property, norm_next)
-        let _ = tx.execute(upd_sql, [
-          norm_next,
-          @driver.SqlValue::Text(record_id),
-        ]) catch {
-          err =>
-            raise classify_managed_write_error(
-              d,
-              entity,
-              mapping.managed_constraints,
-              err,
-              next_fields,
-            )
-        }
-        true
-      } else {
-        let params : Array[@driver.SqlValue] = [
-          norm_next,
-          @driver.SqlValue::Text(record_id),
-        ]
-        let cond_sql = if norm_expected.is_null() {
-          if !eff_default.is_null() {
-            return false
-          }
-          qcol + " IS NULL"
-        } else if !eff_default.is_null() && eff_default == norm_expected {
-          params.push(norm_expected)
-          "(" + qcol + " = " + d.placeholder(3) + " OR " + qcol + " IS NULL)"
-        } else {
-          params.push(norm_expected)
-          qcol + " = " + d.placeholder(3)
-        }
-        let sql = "UPDATE " +
-          qtable +
-          " SET " +
-          qcol +
-          " = " +
-          d.placeholder(1) +
-          " WHERE " +
-          qid +
-          " = " +
-          d.placeholder(2) +
-          " AND " +
-          cond_sql +
-          " RETURNING " +
-          qcol +
-          " AS " +
-          d.quote_identifier("value")
-        let next_fields : Map[String, @driver.SqlValue] = Map([])
-        next_fields.set(property, norm_next)
-        let rows = tx.query(sql, params) catch {
-          err =>
-            raise classify_managed_write_error(
-              d,
-              entity,
-              mapping.managed_constraints,
-              err,
-              next_fields,
-            )
-        }
-        rows.length() > 0
-      }
-    }
-    AtomicTarget::GlobalKey(key) => {
-      if key.length() == 0 {
-        raise StorageError::InvalidRecord(
-          "atomic_compare_and_set global key must not be empty",
-        )
-      }
-      let eff_default = default_value.unwrap_or(@driver.SqlValue::Null)
-      let row = self.select_global_row(
-        async fn(sql, params) raise @driver.DriverError {
-          tx.query(sql, params)
-        },
-        d,
-        key,
-        for_update=use_for_update,
-      )
-      let qdict = d.quote_identifier(real_dictionary_table_name)
-      let qk = d.quote_identifier("key")
-      let qvt = d.quote_identifier("value_type")
-      let qvi = d.quote_identifier("value_int")
-      let qvf = d.quote_identifier("value_float")
-      let qvs = d.quote_identifier("value_text")
-      let qvb = d.quote_identifier("value_bytes")
-      guard row is Some(row) else {
-        if !values_equal_for_cas(eff_default, expected) {
-          return false
-        }
-        let ins_sql = "INSERT INTO " +
-          qdict +
-          " (" +
-          qk +
-          ", " +
-          qvt +
-          ", " +
-          qvi +
-          ", " +
-          qvf +
-          ", " +
-          qvs +
-          ", " +
-          qvb +
-          ") VALUES (" +
-          d.placeholder(1) +
-          ", " +
-          d.placeholder(2) +
-          ", " +
-          d.placeholder(3) +
-          ", " +
-          d.placeholder(4) +
-          ", " +
-          d.placeholder(5) +
-          ", " +
-          d.placeholder(6) +
-          ") ON CONFLICT (" +
-          qk +
-          ") DO NOTHING RETURNING " +
-          qk
-        let inserted = tx.query(ins_sql, encode_global_params(key, next)) catch {
-          err => raise StorageError::Driver(err)
-        }
-        return inserted.length() > 0
-      }
-      let cur = decode_global_row(row)
-      let eff_cur = if cur.is_null() { eff_default } else { cur }
-      if !values_equal_for_cas(eff_cur, expected) {
+        is None {
         return false
       }
-      let encoded = encode_global_params(key, next)
-      let upd_params : Array[@driver.SqlValue] = [
-        encoded[1],
-        encoded[2],
-        encoded[3],
-        encoded[4],
-        encoded[5],
-        encoded[0],
-      ]
-      let upd_sql = "UPDATE " +
-        qdict +
-        " SET " +
-        qvt +
-        " = " +
-        d.placeholder(1) +
-        ", " +
-        qvi +
-        " = " +
-        d.placeholder(2) +
-        ", " +
-        qvf +
-        " = " +
-        d.placeholder(3) +
-        ", " +
-        qvs +
-        " = " +
-        d.placeholder(4) +
-        ", " +
-        qvb +
-        " = " +
-        d.placeholder(5) +
-        " WHERE " +
-        qk +
-        " = " +
-        d.placeholder(6) +
-        " RETURNING " +
-        qk
-      let updated = tx.query(upd_sql, upd_params) catch {
-        err => raise StorageError::Driver(err)
+      guard self.lock_row_that_holds(
+        tx,
+        mapping,
+        col,
+        record_id,
+        expected,
+        default_value,
+        for_update~,
+      ) else {
+        return false
       }
-      updated.length() > 0
+      let patch = Map([(property, next)])
+      let updated = self.update_in_tx(
+        cap,
+        tx,
+        entity,
+        of_row,
+        patch,
+        events,
+        old_record_policy~,
+      )
+      !updated.is_empty()
+    }
+    GlobalKey(key) =>
+      self.compare_and_set_global_row(
+        tx,
+        key,
+        expected,
+        next,
+        default_value.unwrap_or(Null),
+        Some(events),
+        for_update~,
+      )
+  }
+}
+
+///|
+/// Whether the row `record_id` has `expected` in `col`, where a null counts as
+/// `default_value`; both as the column encodes them. The row is locked first.
+async fn ERStorage::lock_row_that_holds(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  mapping : EntityMapping,
+  col : ColumnMapping,
+  record_id : String,
+  expected : @driver.SqlValue,
+  default_value : @driver.SqlValue,
+  for_update~ : Bool,
+) -> Bool raise StorageError {
+  let d = tx.dialect()
+  let column = d.quote_identifier(col.column_name)
+  let params : Array[@driver.SqlValue] = [Text(record_id)]
+  let is_json = col.logical_kind == Json
+  let condition = if is_json {
+    ""
+  } else if expected.is_null() {
+    if !default_value.is_null() {
+      return false
+    }
+    " AND " + column + " IS NULL"
+  } else {
+    params.push(expected)
+    let equal = column + " = " + d.placeholder(2)
+    if default_value == expected {
+      " AND (" + equal + " OR " + column + " IS NULL)"
+    } else {
+      " AND " + equal
     }
   }
+  let rows = tx.query(
+    "SELECT " +
+    column +
+    " AS " +
+    d.quote_identifier("value") +
+    " FROM " +
+    d.quote_identifier(mapping.table_name) +
+    " WHERE " +
+    d.quote_identifier("id") +
+    " = " +
+    d.placeholder(1) +
+    condition +
+    (if for_update { " FOR UPDATE" } else { "" }),
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  guard rows is [row, ..] else { return false }
+  if !is_json {
+    return true
+  }
+  let stored = self.decode_value_for_column(col, row.get_at(0).unwrap_or(Null))
+  values_equal_for_cas(
+    if stored.is_null() {
+      default_value
+    } else {
+      stored
+    },
+    expected,
+    is_json=true,
+  )
+}
+
+///|
+/// Gives the dictionary entry `key` the value `next`, if it has `expected`, and
+/// says whether it did. An entry that is not there or is null counts as
+/// `default_value`. Where `events` is given, it gets the event of the change.
+async fn ERStorage::compare_and_set_global_row(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  key : String,
+  expected : @driver.SqlValue,
+  next : @driver.SqlValue,
+  eff_default : @driver.SqlValue,
+  events : Array[RecordMutationEvent]?,
+  for_update~ : Bool,
+) -> Bool raise StorageError {
+  let d = tx.dialect()
+  let changed = fn(old_value : @driver.SqlValue?) {
+    if events is Some(events) &&
+      global_change_event(key, old_value, next) is Some(event) {
+      events.push(event)
+    }
+  }
+  if key.length() == 0 {
+    raise StorageError::InvalidRecord(
+      "atomic_compare_and_set global key must not be empty",
+    )
+  }
+  let row = self.select_global_row(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+    d,
+    key,
+    for_update~,
+  )
+  let qdict = d.quote_identifier(real_dictionary_table_name)
+  let qk = d.quote_identifier("key")
+  let qvt = d.quote_identifier("value_type")
+  let qvi = d.quote_identifier("value_int")
+  let qvf = d.quote_identifier("value_float")
+  let qvs = d.quote_identifier("value_text")
+  let qvb = d.quote_identifier("value_bytes")
+  guard row is Some(row) else {
+    if !values_equal_for_cas(eff_default, expected) {
+      return false
+    }
+    let ins_sql = "INSERT INTO " +
+      qdict +
+      " (" +
+      qk +
+      ", " +
+      qvt +
+      ", " +
+      qvi +
+      ", " +
+      qvf +
+      ", " +
+      qvs +
+      ", " +
+      qvb +
+      ") VALUES (" +
+      d.placeholder(1) +
+      ", " +
+      d.placeholder(2) +
+      ", " +
+      d.placeholder(3) +
+      ", " +
+      d.placeholder(4) +
+      ", " +
+      d.placeholder(5) +
+      ", " +
+      d.placeholder(6) +
+      ") ON CONFLICT (" +
+      qk +
+      ") DO NOTHING RETURNING " +
+      qk
+    let inserted = tx.query(ins_sql, encode_global_params(key, next)) catch {
+      err => raise StorageError::Driver(err)
+    }
+    guard !inserted.is_empty() else { return false }
+    changed(None)
+    return true
+  }
+  let cur = decode_global_row(row)
+  let eff_cur = if cur.is_null() { eff_default } else { cur }
+  if !values_equal_for_cas(eff_cur, expected) {
+    return false
+  }
+  let encoded = encode_global_params(key, next)
+  let upd_params : Array[@driver.SqlValue] = [
+    encoded[1],
+    encoded[2],
+    encoded[3],
+    encoded[4],
+    encoded[5],
+    encoded[0],
+  ]
+  let upd_sql = "UPDATE " +
+    qdict +
+    " SET " +
+    qvt +
+    " = " +
+    d.placeholder(1) +
+    ", " +
+    qvi +
+    " = " +
+    d.placeholder(2) +
+    ", " +
+    qvf +
+    " = " +
+    d.placeholder(3) +
+    ", " +
+    qvs +
+    " = " +
+    d.placeholder(4) +
+    ", " +
+    qvb +
+    " = " +
+    d.placeholder(5) +
+    " WHERE " +
+    qk +
+    " = " +
+    d.placeholder(6) +
+    " RETURNING " +
+    qk
+  let updated = tx.query(upd_sql, upd_params) catch {
+    err => raise StorageError::Driver(err)
+  }
+  guard !updated.is_empty() else { return false }
+  changed(Some(cur))
+  true
 }
 
 ///|
 /// Atomically compares and sets a record field or `_RealDictionary_` global key
 /// in its own standalone transaction on `driver`, honoring `DriverCapability::supports_for_update`.
+/// The events of the change are not told.
 pub async fn ERStorage::atomic_compare_and_set(
   self : ERStorage,
   _cap : @kernel.Cap,
@@ -761,6 +732,7 @@ pub async fn ERStorage::atomic_compare_and_set(
       target,
       expected,
       next,
+      [],
       default_value~,
       supports_for_update~,
     )
@@ -770,7 +742,8 @@ pub async fn ERStorage::atomic_compare_and_set(
 }
 
 ///|
-/// Convenience wrapper for `atomic_increment_in_tx` targeting a `_RealDictionary_` global key.
+/// Adds `delta` to an entry of `_RealDictionary_` that no computation reads, such as the state a
+/// computation keeps: the change has no event.
 pub async fn ERStorage::atomic_increment_global_in_tx(
   self : ERStorage,
   _cap : @kernel.Cap,
@@ -778,12 +751,7 @@ pub async fn ERStorage::atomic_increment_global_in_tx(
   key : String,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  self.atomic_increment_in_tx(
-    @kernel.Cap::mint(),
-    tx,
-    AtomicTarget::GlobalKey(key),
-    delta,
-  )
+  self.increment_global_row(tx, key, delta, None)
 }
 
 ///|
@@ -804,7 +772,8 @@ pub async fn ERStorage::atomic_increment_global(
 }
 
 ///|
-/// Convenience wrapper for `atomic_compare_and_set_in_tx` targeting a `_RealDictionary_` global key.
+/// Compares and sets an entry of `_RealDictionary_` that no computation reads, such as the state a
+/// computation keeps: the change has no event.
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   self : ERStorage,
   _cap : @kernel.Cap,
@@ -815,14 +784,14 @@ pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   default_value~ : @driver.SqlValue? = None,
   supports_for_update~ : Bool? = None,
 ) -> Bool raise StorageError {
-  self.atomic_compare_and_set_in_tx(
-    @kernel.Cap::mint(),
+  self.compare_and_set_global_row(
     tx,
-    AtomicTarget::GlobalKey(key),
+    key,
     expected,
     next,
-    default_value~,
-    supports_for_update~,
+    default_value.unwrap_or(Null),
+    None,
+    for_update=supports_for_update.unwrap_or(tx.dialect() == Postgres),
   )
 }
 

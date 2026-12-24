@@ -113,7 +113,7 @@ fn aao_schema() -> @core.Schema raise Error {
           counter("fence"),
         ]),
         @core.Entity::new("In1", properties=[int("p"), counter("q")]),
-        @core.Entity::new("In2", properties=[int("p")]),
+        @core.Entity::new("In2", properties=[int("p"), counter("s")]),
         @core.Entity::merged("Both", input_entities=["In1", "In2"], common_properties=[
           int("p"),
         ]),
@@ -464,5 +464,51 @@ async test "an atomic write of an action to a column or a dictionary entry of no
   })
   assert_eq(
     actual, "Int(5) | true | Int(5) | true | Int(5) | true | [Some(Int(7)), Some(Int(7)), Some(Int(7))]",
+  )
+}
+
+///|
+/// The inputs of a merged entity share a table. A row is one of the input it
+/// was made for only, and has the columns of that input; the merged entity and
+/// a view are no names to write by.
+async test "an atomic write of an action names a row as update_fact does" {
+  let actual = rcl_on_both("aao_names", async fn(driver) {
+    let ctrl = aao_controller(driver)
+    let lines = []
+    for
+      name in [
+        ("In1", "q"),
+        ("In2", "s"),
+        ("In2", "q"),
+        ("In2", "p"),
+        ("Both", "q"),
+      ] {
+      let (entity, property) = name
+      let ordinary = aao_try(ctrl, "Act", async fn(w) {
+        let of_row = @storage.MatchExp::Eq("id", rcl_text("r"))
+        let rows = w.update_fact(entity, of_row, Map([(property, Int(0L))]))
+        "wrote \{rows.length()}"
+      })
+      let writes = aao_atomic_writes(
+        ctrl,
+        "Act",
+        RecordField(entity~, record_id="r", property~),
+        Int(5L),
+      )
+      lines.push("\{entity}.\{property}: " + [ordinary, ..writes].join(" | "))
+    }
+    lines.join("\n")
+  })
+  let no_column = "Storage(UnknownProperty(entity=\"In2\", property=\"q\"))"
+  let no_row = "Storage(RecordNotFound(entity=\"In2\", id=\"r\"))"
+  assert_eq(
+    actual,
+    [
+      "In1.q: wrote 1 | Int(5) | true",
+      "In2.s: wrote 0 | \{no_row} | false",
+      "In2.q: \{no_column} | \{no_column} | \{no_column}",
+      "In2.p: refused In2.p | refused In2.p | refused In2.p",
+      "Both.q: refused Both.* | refused Both.* | refused Both.*",
+    ].join("\n"),
   )
 }

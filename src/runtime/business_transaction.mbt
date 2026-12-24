@@ -1359,3 +1359,10 @@ pub async fn[T] Controller::run_in_business_transaction(
 
   { value, dispatch_results, entity_retention, }
 }
+
+///|
+fn[T] truncate_array(arr : Array[T], target_len : Int32) -> Unit {
+  while arr.length() > target_len {
+    let _ = arr.pop()
+  }
+}

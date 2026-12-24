@@ -641,8 +641,7 @@ fn build_atomic_baseline_schema() -> @core.Schema raise @core.SchemaError {
     ),
     @core.Property::string("note"),
   ])
-  // BlindTask has NO `include_old_record` OutboxSpec, so Pass 3 chooses BlindSetUpdate/MinimalColumnProjection
-  // unless atomic_* baseline forces FullSnapshot!
+  // BlindTask has NO `include_old_record` OutboxSpec, so Pass 3 chooses BlindSetUpdate/MinimalColumnProjection.
   let blind_task = @core.Entity::new("AtomicBlindTask", properties=[
     @core.Property::string("status"),
     @core.Property::int("fence"),
@@ -805,7 +804,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
       @driver.SqlValue::Int(1L),
     )
-    // First update_fact only touches unrelated `note`, must still receive pre-tx baseline (balance=100, fence=1)
+    // The atomic writes have events of their own; that of this update is of `note` only.
     let _ = wctx.update_fact(
       "AtomicLedgerTask",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
@@ -818,7 +817,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
       Map([("note", @driver.SqlValue::Text("step_2"))]),
     )
     // On AtomicBlindTask (PlanDriven without include_old_record): atomic_increment(fence) + update_fact(note)
-    // must override BlindSetUpdate/MinimalColumnProjection and re-arm ScheduledTriggerSpec!
+    // must re-arm ScheduledTriggerSpec!
     let _ = wctx.atomic_increment(
       @storage.AtomicTarget::RecordField(
         entity="AtomicBlindTask",
@@ -911,46 +910,47 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ev.record_name == "AtomicLedgerTask" &&
     ev.kind == @core.MutationEventKind::Update
   })
-  assert_eq(awc_upd_events.length(), 2)
-  // Event 0: old_record must be pre-tx baseline (balance=100, fence=1, note="init") and changed_keys includes balance & fence
-  let ev0_old = awc_upd_events[0].old_record.unwrap()
-  assert_eq(ev0_old.get("balance"), Some(@driver.SqlValue::Int(100L)))
-  assert_eq(ev0_old.get("fence"), Some(@driver.SqlValue::Int(1L)))
-  assert_eq(ev0_old.get("note"), Some(@driver.SqlValue::Text("init")))
-  assert_true(awc_upd_events[0].changed_keys.contains("balance"))
-  assert_true(awc_upd_events[0].changed_keys.contains("fence"))
-  assert_true(awc_upd_events[0].changed_keys.contains("note"))
-  // Event 1: baseline already consumed -> old_record must be post-step_1 (balance=150, fence=2, note="step_1")
-  let ev1_old = awc_upd_events[1].old_record.unwrap()
-  assert_eq(ev1_old.get("balance"), Some(@driver.SqlValue::Int(150L)))
-  assert_eq(ev1_old.get("fence"), Some(@driver.SqlValue::Int(2L)))
-  assert_eq(ev1_old.get("note"), Some(@driver.SqlValue::Text("step_1")))
+  // One for each write, each with the row as it was before that write and with what that write changed.
+  assert_eq(awc_upd_events.length(), 4)
+  let row = fn(balance : Int64, fence : Int64, note : String) {
+    (
+      Some(@driver.SqlValue::Int(balance)),
+      Some(@driver.SqlValue::Int(fence)),
+      Some(@driver.SqlValue::Text(note)),
+    )
+  }
+  let of_record = fn(record : @storage.Record) {
+    (record.get("balance"), record.get("fence"), record.get("note"))
+  }
+  let steps = [
+    (row(100L, 1L, "init"), row(150L, 1L, "init"), "balance"),
+    (row(150L, 1L, "init"), row(150L, 2L, "init"), "fence"),
+    (row(150L, 2L, "init"), row(150L, 2L, "step_1"), "note"),
+    (row(150L, 2L, "step_1"), row(150L, 2L, "step_2"), "note"),
+  ]
+  for i, step in steps {
+    let ev = awc_upd_events[i]
+    assert_eq(of_record(ev.old_record.unwrap()), step.0)
+    assert_eq(of_record(ev.record.unwrap()), step.1)
+    assert_eq(ev.changed_keys, [step.2])
+  }
 
   // Check Outbox entries for awc_t1 carry exact old_record snapshots
   let ob_entries = outbox
     .list_entries(driver, topic=Some("atomic.ledger.updated"))
     .filter(fn(e) { e.record_id == "awc_t1" })
-  assert_eq(ob_entries.length(), 2)
-  assert_eq(
-    read_json_int(ob_entries[0].old_record.unwrap(), "balance"),
-    Some(100L),
-  )
-  assert_eq(read_json_int(ob_entries[0].old_record.unwrap(), "fence"), Some(1L))
-  assert_eq(
-    read_json_str(ob_entries[0].old_record.unwrap(), "note"),
-    Some("init"),
-  )
-  assert_eq(read_json_int(ob_entries[0].payload, "balance"), Some(150L))
-  assert_eq(read_json_int(ob_entries[0].payload, "fence"), Some(2L))
-  assert_eq(
-    read_json_int(ob_entries[1].old_record.unwrap(), "balance"),
-    Some(150L),
-  )
-  assert_eq(read_json_int(ob_entries[1].old_record.unwrap(), "fence"), Some(2L))
-  assert_eq(
-    read_json_str(ob_entries[1].old_record.unwrap(), "note"),
-    Some("step_1"),
-  )
+  assert_eq(ob_entries.length(), 4)
+  let of_json = fn(json : Json) {
+    (
+      read_json_int(json, "balance").map(n => @driver.SqlValue::Int(n)),
+      read_json_int(json, "fence").map(n => @driver.SqlValue::Int(n)),
+      read_json_str(json, "note").map(t => @driver.SqlValue::Text(t)),
+    )
+  }
+  for i, step in steps {
+    assert_eq(of_json(ob_entries[i].old_record.unwrap()), step.0)
+    assert_eq(of_json(ob_entries[i].payload), step.1)
+  }
 
   // Check ScheduledTriggerSpec re-armed to generation_fence == 2 on BOTH AtomicLedgerTask AND AtomicBlindTask!
   let awc_l_trig1 = sched_eng
@@ -962,8 +962,8 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     .unwrap()
   assert_eq(awc_b_trig1.generation_fence, 2L)
 
-  // 2. ActionWriteContext: failed CAS (returns false) must NOT pollute changed_keys or record baseline;
-  //    successful CAS (returns true) MUST preserve pre-CAS baseline and re-arm trigger to fence=5.
+  // 2. ActionWriteContext: failed CAS (returns false) must NOT pollute changed_keys or have an event;
+  //    successful CAS (returns true) MUST have its own event and re-arm trigger to fence=5.
   let cas_miss_res = ctrl.dispatch(
     "AtomicCasAndUpdate",
     @runtime.InteractionContext::new(
@@ -1001,7 +1001,7 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ev.record_name == "AtomicLedgerTask" &&
     ev.kind == @core.MutationEventKind::Update
   })
-  assert_eq(ok_upds.length(), 1)
+  assert_eq(ok_upds.length(), 2)
   assert_eq(
     ok_upds[0].old_record.unwrap().get("fence"),
     Some(@driver.SqlValue::Int(2L)),
@@ -1010,7 +1010,12 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ok_upds[0].record.unwrap().get("fence"),
     Some(@driver.SqlValue::Int(5L)),
   )
-  assert_true(ok_upds[0].changed_keys.contains("fence"))
+  assert_eq(ok_upds[0].changed_keys, ["fence"])
+  assert_eq(
+    ok_upds[1].old_record.unwrap().get("fence"),
+    Some(@driver.SqlValue::Int(5L)),
+  )
+  assert_eq(ok_upds[1].changed_keys, ["note"])
   assert_eq(
     sched_eng
     .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:awc_t1")
@@ -1395,7 +1400,7 @@ async test "BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/S
 }
 
 ///|
-async test "Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)" {
+async test "Same-tx atomic_increment/atomic_compare_and_set + update_fact each have their own old_record and changed_keys (SQLite + PostgreSQL)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   let sqlite_drv : &@driver.DatabaseDriver = sqlite
   run_atomic_baseline_suite(sqlite_drv)

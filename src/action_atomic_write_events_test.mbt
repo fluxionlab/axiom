@@ -82,6 +82,9 @@ fn aae_schema(serializable : Bool) -> @core.Schema raise Error {
         @core.Interaction::public(
           name="Act",
           action=@core.Action::new("Act", kind=Custom("Act")),
+          payload=Some(
+            @core.Payload::new([@core.PayloadItem::new("which", Scalar(Int))]),
+          ),
         ),
       ],
       computation_bindings=[
@@ -250,9 +253,42 @@ let aae_a : @storage.MatchExp = @storage.MatchExp::Eq(
 )
 
 ///|
+/// `events` with the rows before the change cut to `columns`, and whether there
+/// was more of them.
+fn aae_cut(
+  events : Array[@storage.RecordMutationEvent],
+  columns : Array[String],
+) -> (Array[@storage.RecordMutationEvent], Bool) {
+  let mut more = false
+  let cut = events.map(ev => {
+    guard ev.old_record is Some(old) && ev.record_name == "Acct" else {
+      return ev
+    }
+    let kept : Map[String, @driver.SqlValue] = Map([])
+    for name in columns {
+      if old.get(name) is Some(value) {
+        kept[name] = value
+      }
+    }
+    more = more || kept.length() < old.fields.length()
+    @storage.RecordMutationEvent::new(
+      kind=ev.kind,
+      record_name=ev.record_name,
+      record_id=ev.record_id,
+      record=ev.record,
+      old_record=Some(@storage.Record::new(fields=kept)),
+      changed_keys=ev.changed_keys,
+    )
+  })
+  (cut, more)
+}
+
+///|
 /// Each change is made in three ways, each in a database of its own. All the
 /// events are compared, those of the view, of the relation and of what is
-/// computed among them.
+/// computed among them. Of the row before, `update_fact` has the columns the
+/// schema has a use for, and so has a compare-and-set; an increment has the
+/// whole row, so there it is those columns that are compared.
 async test "an atomic write of an action has the events update_fact has for the same change, and what is computed follows" {
   let changes : Array[
     (
@@ -324,27 +360,34 @@ async test "an atomic write of an action has the events update_fact has for the 
   for change in changes {
     let (name, property, from, to, delta, state) = change
     let run = async fn(
+      whole_row_before : Bool,
       write : async (@runtime.ActionWriteContext) -> Unit raise Error,
     ) {
       rcl_on_both("aae_shape", async fn(driver) {
         let ctrl = aae_controller(driver)
-        let result = aae_act(ctrl, write)
-        aae_state(ctrl) + "\n" + @debug.to_string(aae_events(result))
+        let mut events = aae_events(aae_act(ctrl, write))
+        if whole_row_before {
+          let used = ["id", property, "hits", "money", "team"]
+          let (cut, more) = aae_cut(events, used)
+          assert_true(more)
+          events = cut
+        }
+        aae_state(ctrl) + "\n" + @debug.to_string(events)
       })
     }
-    let ordinary = run(async fn(w) {
+    let ordinary = run(false, async fn(w) {
       ignore(w.update_fact("Acct", aae_a, Map([(property, to)])))
     })
     assert_eq(
       (name, ordinary.split("\n").to_array()[0].to_owned()),
       (name, state),
     )
-    let compared = run(async fn(w) {
+    let compared = run(false, async fn(w) {
       assert_true(w.atomic_compare_and_set(aae_column(property), from, to))
     })
     assert_eq((name, compared), (name, ordinary))
     if delta is Some(delta) {
-      let added = run(async fn(w) {
+      let added = run(true, async fn(w) {
         assert_eq(w.atomic_increment(aae_column(property), delta), to)
       })
       assert_eq((name, added), (name, ordinary))
@@ -738,39 +781,118 @@ async test "a dispatch whose action makes an atomic write runs at the isolation 
 }
 
 ///|
-/// Several dispatches add to one column and to one dictionary entry that is not
-/// there yet, at the same time. None is lost, and one of them makes the entry.
-async test "atomic writes of dispatches that run at the same time are all counted (PostgreSQL)" {
+/// Runs an action for each of `writes`, all at the same time, each keeping its
+/// transaction open for a while after its write. Gives how often what `shown`
+/// tells of a record has changed, and what it was from `start` on: each event
+/// has to have found what another has left.
+async fn aae_together(
+  ctrl : @runtime.Controller,
+  writes : Array[async (@runtime.ActionWriteContext) -> Unit raise Error],
+  start : String,
+  shown : (String, @storage.Record?) -> String?,
+) -> Array[String] raise Error {
+  let steps : Map[String, String] = Map([])
+  let mut changes = 0
+  ctrl.register_action("Act", async fn(w, context) {
+    guard context.payload.get("which") is Some(Int(which)) else {
+      fail("which write")
+    }
+    writes[which.to_int()](w)
+    @async.sleep(20)
+  })
+  @async.with_task_group(group => {
+    for i in 0..<writes.length() {
+      group.spawn_bg(async fn() {
+        let result = ctrl.dispatch(
+          "Act",
+          @runtime.InteractionContext::new(
+            payload=Map([("which", Int(i.to_int64()))]),
+          ),
+          options=@runtime.DispatchOptions::new(max_retries=50),
+        )
+        for ev in aae_events(result) {
+          if shown(ev.record_name + "." + ev.record_id, ev.old_record)
+            is Some(old) &&
+            shown(ev.record_name + "." + ev.record_id, ev.record) is Some(new) {
+            steps[old] = new
+            changes += 1
+          }
+        }
+      })
+    }
+  })
+  let seen = [start]
+  while steps.get(seen[seen.length() - 1]) is Some(next) &&
+        seen.length() <= changes {
+    seen.push(next)
+  }
+  [changes.to_string(), ..seen]
+}
+
+///|
+/// No change is lost, and the events tell what happened. An event whose row or
+/// entry before the change was read without a lock would name an older one.
+async test "atomic writes of dispatches that run at the same time are all counted, and each event has what it changed (PostgreSQL)" {
   for serializable in [false, true] {
     @driver.with_isolated_pg_db("aae_together", max_connections=8, async fn(
       pg,
     ) {
       let ctrl = aae_controller(pg, serializable~)
-      let kinds : Array[String] = []
-      ctrl.register_action("Act", async fn(w, _ctx) {
+      let add : async (@runtime.ActionWriteContext) -> Unit raise Error = async fn(
+        w,
+      ) {
         ignore(w.atomic_increment(aae_column("hits"), Int(2L)))
-        ignore(w.atomic_increment(GlobalKey("base"), Int(1L)))
-      })
-      @async.with_task_group(group => {
-        for _ in 0..<6 {
-          group.spawn_bg(async fn() {
-            let result = ctrl.dispatch(
-              "Act",
-              @runtime.InteractionContext::new(),
-              options=@runtime.DispatchOptions::new(max_retries=50),
-            )
-            for ev in aae_events(result) {
-              if ev.record_id == "base" {
-                kinds.push(@debug.to_string(ev.kind))
-              }
-            }
-          })
+      }
+      let set = (
+        property : String,
+        from : @driver.SqlValue,
+        to : @driver.SqlValue,
+      ) => {
+        async fn(w : @runtime.ActionWriteContext) -> Unit raise Error {
+          assert_true(w.atomic_compare_and_set(aae_column(property), from, to))
         }
-      })
-      kinds.sort()
+      }
+      let of_row = aae_together(
+        ctrl,
+        [
+          add,
+          set("team", rcl_text("t1"), rcl_text("t2")),
+          add,
+          set("money", aae_money("1.25"), aae_money("7.00")),
+          add,
+        ],
+        "3 t1 1.25",
+        (record, row) => {
+          guard record == "Acct.a" && row is Some(row) else { return None }
+          let show = (name : String) => aae_value(row.get(name))
+          Some("\{show("hits")} \{show("team")} \{show("money")}")
+        },
+      )
+      // Which of them came first is not said.
       assert_eq(
-        kinds.join(" ") + "; " + aae_state(ctrl),
-        "Create Update Update Update Update Update; hits 15,20; total 35(35); hot 2(2); sizes 2(2),0(0); base 6; mirror 6",
+        (of_row[0], of_row.length(), of_row[of_row.length() - 1]),
+        ("5", 7, "9 t2 7.00"),
+      )
+      let add : async (@runtime.ActionWriteContext) -> Unit raise Error = async fn(
+        w,
+      ) {
+        ignore(w.atomic_increment(GlobalKey("base"), Int(1L)))
+      }
+      let of_entry = aae_together(
+        ctrl,
+        [add, add, add, add, add, add],
+        "none",
+        (record, entry) => {
+          guard record == "\{@storage.real_dictionary_table_name}.base" else {
+            return None
+          }
+          Some(entry.map_or("none", entry => aae_value(entry.get("value"))))
+        },
+      )
+      assert_eq(of_entry, ["6", "none", "1", "2", "3", "4", "5", "6"])
+      assert_eq(
+        aae_state(ctrl),
+        "hits 9,20; total 29(29); hot 1(1); sizes 1(1),1(1); base 6; mirror 6",
       )
     })
   }

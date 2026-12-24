@@ -649,6 +649,7 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
                   cas_meta_target,
                   expected_json,
                   next_json,
+                  [],
                   supports_for_update=Some(
                     pg_drv.capabilities().supports_for_update,
                   ),
