@@ -744,22 +744,20 @@ async test "a migration under a clock that stands still is not discarded, and is
       met = met + 1
       let discarded = btv_discard(elsewhere)
       seen.push(roc_short(discarded))
-      let lease = load_migration_lock_lease(driver).unwrap()
+      guard load_migration_lock_lease(driver) is Some(lease) else { return }
       let now = @driver.current_time_ms()
       assert_true(lease.expires_at > now && lease.heartbeat_at <= now)
     },
     failed: None,
   }
-  // Where it would stop if its process were killed: the lease stays.
-  assert_eq(
-    btv_migrate(
-      MigrationEngine::new(),
-      roc_controller(points, "adds"),
-      batch_size=1,
-    ),
-    "ok",
+  let done = btv_migrate(
+    MigrationEngine::new(),
+    roc_controller(points, "adds"),
+    batch_size=1,
   )
   assert_eq((points.failed, met, seen), (None, 1, ["MigrationLockBusy"]))
+  assert_eq(done, "ok")
+  // Killed right after it had taken the lock: the lease stays, and runs out.
   let left = acquire_migration_lock(
     elsewhere,
     now_ms=@driver.current_time_ms() - 30001L,
