@@ -25,7 +25,7 @@ fix-commit: 281469f6b5edc687425bc3a8fc0b55588c87a62f
 - 修复：已知列里补上每个内联外键的宿主与列（`inline_fk_map`），关系声明在视图上时宿主也认得它。
 - 要补的覆盖：`src/count_of_links_from_a_view_test.mbt`，根包黑盒，两库。维度是四种基数 × 视图的基是不是合并的输入；步骤是连上、离开、回来，核对 `Count` 与 `Summation`。
 - 类别普查（修复后）：第 3 遍凡是记一列都先查同一份已知列（`add_live_old_col`），外键补进这一份，经过它的都覆盖到。端点是实体的原来就对；端点是视图、视图的基是合并的输入，由测试覆盖。直接读这种关系仍交回已离开视图的连接，是另一条，登记为 OOS-105。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|

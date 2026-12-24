@@ -30,14 +30,14 @@ fix-commit: 414ee04fcea7fb82faee8dc1716e4880deea6498
   | 依赖的东西 | 状态 |
   |---|---|
   | 各种计算的来源、依赖与条件；发件箱；副作用；外部过程 | covered：拒绝 |
-  | `ScheduledTriggerSpec` 自己的条件里直接写 `Exists`、层级 | 放行：条件提到的记录一改，它的宿主全部重问，试过是对的；经视图间接依赖的拒绝 |
+  | `ScheduledTriggerSpec` 自己的条件里直接写 `Exists`、层级 | 放行：条件提到的记录一改，它的宿主全部重问，试过是对的；经视图间接依赖的拒绝，在 `7c54ace9` 上实跑过：条件写 `Exists`，指向一个自己又带 `Exists` 的视图，或经关系的路径走到这种视图，授权给了没有计时器，授权撤了计时器还留着，碰一下宿主才变 |
   | `ScopedSequenceInitializer` | 放行：只在起始时读一次 |
   | 只读视图的：`Get`、策略、锁、`Controller::find_records` | 放行：每次都现查 |
   | 经引用的路径（`owner.active`），一步、两步、多对多 | 不在内：`Count`、`Max`、`Custom`、视图与依赖视图的 `Transform`、发件箱都跟着变；`RealDictionary`、`KeyedProjection`、计时器试了一步。由上面的测试看住 |
   | 经引用的路径写在 `ExternalProcessSpec` 的 `trigger_match`、`OutboxSpec` 的 `match_exp` 里 | 不跟着变，没有改：前者只在写宿主时判断；后者对事件求值，事件里没有别的记录的列，一次都不发。另记为 OOS-123，编译仍放过 |
 
 - 既有测试：改了两处，要测的事都留着。`src/kernel_map_changed_by_the_application_test.mbt` 不再用计算看 `Exists` 视图的成员变化，改看事件与读取；`hierarchy_match_manifest_roundtrip…` 改为核对层级视图的成员，重算由以普通视图为来源的计数覆盖。`src/core/condition_places_test.mbt` 的期望随报错改了。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|

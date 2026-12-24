@@ -40,7 +40,7 @@ fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
   | 编解码报错里的抹去（`collect_codec_secret_columns`） | 按记录名读同一份计划，只读过代码 |
 
 - 既有测试：改了 `src/core/compiler_passes_test.mbt` 的断言。宿主实体的 `@storageMode` 列与同表的另一个记录是同一列，两边现在都有，上限取小的。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|

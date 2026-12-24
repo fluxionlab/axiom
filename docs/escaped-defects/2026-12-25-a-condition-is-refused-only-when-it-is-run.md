@@ -48,7 +48,7 @@ fix-commit: 959a6b0e964fb05cf0b772b8bf16cb2229fa5e2f
 
   以前能执行而现在拒绝的写在升级说明第 7.4 节。依赖层级视图的计算会过时，是另一条，登记为 OOS-110。
 - 既有测试：没有改。第一版误拒了走进 JSON 列的路径，由不连 PostgreSQL 的 7 条旧测试发现；第二版没有分聚合按什么找到它的行，既误拒又漏放，没有旧测试发现，是逐格比较查出来的。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|

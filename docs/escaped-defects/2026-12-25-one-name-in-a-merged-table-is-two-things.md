@@ -43,7 +43,7 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
   - `src/foreign_key_column_owner_test.mbt` 的第二个测试删去：它写的是「连接与别的声明的属性在同一列时，写一个不改另一个」，这种形状已经不能声明。
   - `src/foreign_key_host_rows_test.mbt` 看的是「删连接不动别的输入的行」。原来的例子里，两行的同一列属于两个声明，已经不能声明，改成了两列，对「共用一列」不再说明什么。仍能走到的共用一列，是关系声明在合并实体上、两个输入的行各连各的：为它加了一个测试，64 种情形，两库。
   - `src/get_data_policy_test.mbt` 里「一列是一个输入的外键、又是另一个输入的机密列」已经不能声明，机密列换了名字；机密列不能用来筛选、排序的断言照旧。
-- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 都是 `ESCAPE-PROOF: red [test-failure]`，js 待补。
+- red-first 证明：修复前的参照是合入的 `7c54ace9`，在 `e9f5ab83`（并入 `6a3a44e2` 之前）的树上取；更新的测试树用到后来的接口，换到这个参照上编不过。native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|
