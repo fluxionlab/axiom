@@ -1703,7 +1703,8 @@ pub(open) trait ComputationHandle {
   fn applies_creations_first(Self) -> Bool = _
   /// Tells the computation of rows of its target that have a value already.
   /// `Controller::setup` and a migration do, of all such rows, in parts, before
-  /// the first row without a value is given one.
+  /// the first row without a value is given one. A dispatch does of a row another
+  /// computation has made the host of.
   async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(
     Self,

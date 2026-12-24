@@ -247,6 +247,22 @@ fn lc_plain_schema() -> @core.Schema raise Error {
 }
 
 ///|
+/// Nothing short is asked before: js needs less of the stack for what it has run
+/// many times.
+async test "long conditions: the first that is asked for is long" {
+  wtw_on_both("lc_first", async fn(db, on) {
+    let rt = @axiom.new_managed_controller(lc_plain_schema(), db)
+    rt.setup()
+    lc_fill(rt)
+    let exp = lc_match(5000, "left", true)
+    assert_eq(
+      (on, lc_numbers(rt.controller.find_records("Item", match_exp=exp))),
+      (on, lc_expected(5000, true)),
+    )
+  })
+}
+
+///|
 async test "long conditions: what is asked for is what each term by itself lets through" {
   wtw_on_both("lc_asked", async fn(db, on) {
     let rt = @axiom.new_managed_controller(lc_plain_schema(), db)
