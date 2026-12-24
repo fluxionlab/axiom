@@ -478,7 +478,7 @@ fn is_valid_isolated_db_name(wt_hash : String, db_name : String) -> Bool {
 
 ///|
 async fn drop_isolated_pg_db(
-  base_url : String,
+  admin : PostgresDriver,
   wt_hash : String,
   db_name : String,
 ) -> Unit raise DriverError {
@@ -488,14 +488,6 @@ async fn drop_isolated_pg_db(
       message="refusing to drop database outside worktree prefix: " + db_name,
     )
   }
-  let admin = PostgresDriver::open(base_url, max_connections=2)
-  errdefer (@async.protect_from_cancel(async fn() {
-    DatabaseDriver::close(admin) catch {
-      _ => ()
-    }
-  }) catch {
-    _ => ()
-  })
   let _ = DatabaseDriver::execute(
     admin,
     "DROP DATABASE IF EXISTS " +
@@ -503,7 +495,6 @@ async fn drop_isolated_pg_db(
     " WITH (FORCE)",
     [],
   )
-  DatabaseDriver::close(admin)
 }
 
 ///|
@@ -533,22 +524,19 @@ pub async fn[T] with_isolated_pg_db(
     )
   }
   let db_url = replace_pg_url_database(base_url, db_name)
-  let admin = PostgresDriver::open(base_url, max_connections=2)
-  {
-    errdefer @async.protect_from_cancel(async fn() -> Unit noraise {
-      DatabaseDriver::close(admin) catch {
-        _ => ()
-      }
-    })
-    let _ = DatabaseDriver::execute(
-      admin,
-      "CREATE DATABASE " + Dialect::Postgres.quote_identifier(db_name),
-      [],
-    )
-    DatabaseDriver::close(admin)
-  }
+  let admin = PostgresDriver::open(base_url, max_connections=1)
   errdefer @async.protect_from_cancel(async fn() -> Unit noraise {
-    drop_isolated_pg_db(base_url, wt_hash, db_name) catch {
+    DatabaseDriver::close(admin) catch {
+      _ => ()
+    }
+  })
+  let _ = DatabaseDriver::execute(
+    admin,
+    "CREATE DATABASE " + Dialect::Postgres.quote_identifier(db_name),
+    [],
+  )
+  errdefer @async.protect_from_cancel(async fn() -> Unit noraise {
+    drop_isolated_pg_db(admin, wt_hash, db_name) catch {
       _ => ()
     }
   })
@@ -562,6 +550,7 @@ pub async fn[T] with_isolated_pg_db(
   DatabaseDriver::close(db) catch {
     _ => ()
   }
-  drop_isolated_pg_db(base_url, wt_hash, db_name)
+  drop_isolated_pg_db(admin, wt_hash, db_name)
+  DatabaseDriver::close(admin)
   result
 }
