@@ -1400,11 +1400,14 @@ fn cwa_count_by(
   host_property : String,
   source_property : String,
   auto_create_host : Bool,
+  reads~ : Array[String] = [],
 ) -> @core.ComputationBinding {
   @core.ComputationBinding::new(
     id=Some("host_total"),
     target=@core.BindingTarget::Property(record="Host", property="total"),
-    spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+    spec=@core.ComputationSpec::Count(
+      @core.CountSpec::new(record_name="Src", attribute_query=reads),
+    ),
     join_key=Some(
       @core.JoinKeySpec::equi_join([
         @core.KeyEquiJoinPair::new(host_property~, source_property~),
@@ -1520,13 +1523,13 @@ async test "computation write authorization: a grouped aggregate creates no host
 
 ///|
 async test "computation write authorization: a grouped aggregate creates no host row by a key its declaration does not name" {
-  cwa_on_both("host_other_key", "refused(Host.alt) Host=[] Src=0", async fn(
+  cwa_on_both("host_other_key", "refused(Host.id) Host=[] Src=0", async fn(
     driver,
   ) {
     cwa_host_run(
       driver,
-      cwa_count_by("k", "hk", true),
-      cwa_count_by("alt", "other", true),
+      cwa_count_by("k", "hk", true, reads=["other"]),
+      cwa_count_by("id", "other", true),
     )
   })
 }

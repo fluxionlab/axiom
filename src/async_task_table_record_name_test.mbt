@@ -56,6 +56,12 @@ fn arn_schema(table : String?) -> @core.Schema raise Error {
         spec=Custom(
           @core.CustomComputationSpec::new(
             name="later",
+            data_deps=[
+              @core.DataDepSpec::new(
+                "read",
+                RecordDep(record_name="Job", attribute_query=[], match_exp=None),
+              ),
+            ],
             async_config=Some(@core.AsyncConfig::new(task_record_name=name)),
           ),
         ),

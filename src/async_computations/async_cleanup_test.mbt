@@ -1183,7 +1183,9 @@ async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, a
         @core.RealDictionary::new(
           "race_glob",
           @core.ScalarType::String,
-          computation=Some(custom_async_spec("race_glob_comp")),
+          computation=Some(
+            custom_async_spec("race_glob_comp", records=["RaceSeed"]),
+          ),
         ),
       ],
     )

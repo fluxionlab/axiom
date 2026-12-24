@@ -61,6 +61,8 @@ fix-commit: a9ba6e11
 
 由 `src/sequence_reserved_at_once_test.mbt` 证明（PostgreSQL）：预留与预留、预留与建行、建行与预留，各在作用域没有计数与已有计数时同时进行，前一个停在提交之前、后一个确实在等；给出的编号连续、不重复。它在旧代码上同样是绿的：这里没有缺陷，是补上证据。
 
+从已有的行算起点时，别的事务写了还没提交的手工编号看不到。这与级别无关：同一个测试文件里，预留（`ReadCommitted`）与建行（`Serializable`）各作第一个用编号的，旁边都有一个没提交的手工编号 200，两者都从已提交的 100 往下给 101。结果与那个手工编号写在它们之后相同；手工编号本来就不推进计数。
+
 **来源只推一次。** `b91e6168` 照计划跳过计算，而计划与运行时各有一份「这个计算收听什么」的推导，两份不一致的地方就变成漏算，不报错。以前不一致只是多算。检查者找到三处：
 
 | 情形 | 计划 | 运行时 | 结果 |
@@ -92,7 +94,8 @@ fix-commit: a9ba6e11
 | `src/computations/computation_generative_fuzz_test.mbt` | 作对照的那一份自己开事务算初值，用的是 `ReadCommitted`，改成 `Serializable` |
 | `src/core/max_binding_isolation_test.mbt` | 随字段改名为 `serializable_computations_test.mbt` |
 | 约 30 个包一层连接的测试 | 各加 `isolation()` 的转发 |
-| 约 30 个文件里用自己的工厂或异步定义的测试 | 绑定里补上它们本来就在收听的来源；断言不变 |
+| 约 35 个文件里用自己的工厂或异步定义的测试 | 绑定里补上它们本来就在收听的来源；断言不变 |
+| `src/computation_write_authorization_test.mbt` 的 `…creates no host row by a key its declaration does not name` | 冒充的句柄原来按宿主的 `alt` 列找宿主，那一列没有声明，现在 `setup` 就拒绝；改成按 `id`，仍然走到写入时的那道拒绝 |
 | `src/event_folded_async_retention_test.mbt`、`src/event_folded_erase_test.mbt`、`src/now_ms_default_insert_paths_test.mbt` | 经异步引擎的那一份收听每一个交互，绑定改成也这样声明；内置的那一份不变 |
 
 **red-first 证明**
@@ -111,7 +114,7 @@ fix-commit: a9ba6e11
 
 SQLite 上绿的两个是对照：它的写事务本来就一个接一个。
 
-「来源只推一次」的测试是 `src/handle_beyond_its_declaration_test.mbt`、`src/plan_and_run_agree_on_sources_test.mbt` 与 `src/core/computation_sources_test.mbt`。第三个用到新的接口，旧代码上编译不过。前两个放进 `06b5dd84` 的检出（第一个去掉对新错误类型的匹配，`setup` 成功就照常往下走），native 与 SQLite，10 个里 6 个失败：
+「来源只推一次」的测试是 `src/handle_beyond_its_declaration_test.mbt`、`src/plan_and_run_agree_on_sources_test.mbt` 与 `src/core/computation_sources_test.mbt`。第三个用到新的接口，旧代码上编译不过。前两个放进 `06b5dd84` 的检出（第一个去掉对新错误类型的匹配，`setup` 成功就照常往下走），native 与 SQLite，10 个里 7 个失败：
 
 | 测试 | 旧代码上的结果 |
 |---|---|
@@ -121,6 +124,6 @@ SQLite 上绿的两个是对照：它的写事务本来就一个接一个。
 | `a computation on the columns of event rows is run for all of them` | red，0、0、0，应为 1、2、3 |
 | `what a computation is not run for does not show, by property too` | red，250 个随机 schema 里 68 个，声明了与没有声明 `requires_serializable` 的算出不同的值 |
 | `what a computation is not run for does not show, over relations` | red，150 个里 51 个被当成有环，剩下的不够比 |
-| `what a computation is not run for does not show, in the event rows` | green：它是对照，给事件行自己算一列的 `Lookup`、`Max`、`Count` 与 `Custom` 不被误拒，也不漏算 |
+| `what a computation is not run for does not show, in the event rows` | red，200 个里 68 个。它还给事件行自己算一列（`Lookup`、`Max`、`Count`、`Custom`），证明这些列不被误拒，也不漏算 |
 
 随机比较的办法：同一个 schema 建两份，一份给全局计算声明 `requires_serializable`，一份不声明，派发相同的一串交互，每个值都应相同；从上一次的值接着算的不抽，它另有固定的用例。

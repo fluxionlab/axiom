@@ -159,6 +159,16 @@ async fn gte_docs(
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="tokens",
+              data_deps=[
+                @core.DataDepSpec::new(
+                  "read",
+                  RecordDep(
+                    record_name="Doc",
+                    attribute_query=["title"],
+                    match_exp=None,
+                  ),
+                ),
+              ],
               async_config=Some(config),
             ),
           ),
@@ -397,7 +407,20 @@ async test "given: a cleanup waits as long as it was told when it was called" {
             id=Some(name),
             target=Property(record="Doc", property=name),
             spec=Custom(
-              @core.CustomComputationSpec::new(name~, async_config=Some(config)),
+              @core.CustomComputationSpec::new(
+                name~,
+                data_deps=[
+                  @core.DataDepSpec::new(
+                    "read",
+                    RecordDep(
+                      record_name="Doc",
+                      attribute_query=["title"],
+                      match_exp=None,
+                    ),
+                  ),
+                ],
+                async_config=Some(config),
+              ),
             ),
           )
         }),

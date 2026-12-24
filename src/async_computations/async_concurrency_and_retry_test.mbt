@@ -130,12 +130,16 @@ fn build_c2_p1_concurrency_schema() -> @core.Schema raise @core.SchemaError {
     @core.RealDictionary::new(
       "conc_total",
       @core.ScalarType::String,
-      computation=Some(custom_async_spec("global_conc_total")),
+      computation=Some(
+        custom_async_spec("global_conc_total", records=["ConcTrigger"]),
+      ),
     ),
     @core.RealDictionary::new(
       "conc_mirror",
       @core.ScalarType::String,
-      computation=Some(custom_async_spec("sync_conc_mirror")),
+      computation=Some(
+        custom_async_spec("sync_conc_mirror", dictionaries=["conc_total"]),
+      ),
     ),
   ]
   @core.Schema::new(entities=[trigger, doc], dictionaries=dict)
