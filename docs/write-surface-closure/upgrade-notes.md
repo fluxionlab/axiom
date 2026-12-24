@@ -802,7 +802,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 它不再读宿主行，所以宿主行读不到时也记得下这次失败。以前在 PostgreSQL 上记不下来，这一条会一直重投，进不了死信。
 
-**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。 错误里记录的 id 也去：`ConcurrencyConflict` 与 `PostCommitRerun` 的 `record_id` 以前原样带出。拿它去找那一行的，id 里不要含机密。
+**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。 错误里运行时给的名字也去，以前原样带出：`ConcurrencyConflict` 与 `PostCommitRerun` 的 `record_id`，业务事务的名字，`TransactionRetryExhausted` 与 `AfterCommitFailed` 的 `operation`（里面有记录的 id）。拿它们去找那一行的，id 里不要含机密。`cleanup_async_tasks` 的 `on_tasks_deleted` 自己读到、又写进错误里的机密，仍不去。
 
 ### 6.4 存下与交出的内容
 
@@ -1081,20 +1081,20 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 **代价**：长内容现在进出库各一次。每次写入（含提交之后交给存储）的毫秒数，九次的中位数，release 构建，外部存储在内存里，网络的时间另算；机器忙的时候会多出一倍：
 
-| 内容 | SQLite native | SQLite js | PostgreSQL native | PostgreSQL js | 作比较：同样的内容写进普通列（SQLite native／js） |
-|---|---|---|---|---|---|
-| 1 KB | 1 | 2 | 【待填】 | 【待填】 | 0／1 |
-| 1 MB | 7 | 36 | 【待填】 | 【待填】 | 2／3 |
-| 10 MB | 73 | 249 | 【待填】 | 【待填】 | 16／13 |
+| 内容 | SQLite native | SQLite js | PostgreSQL native | PostgreSQL js | 作比较：同样的内容写进普通列（SQLite native／js） | 同左（PostgreSQL native／js） |
+|---|---|---|---|---|---|---|
+| 1 KB | 1 | 2 | 5 | 6 | 0／1 | 1／1 |
+| 1 MB | 7 | 36 | 23 | 69 | 2／3 | 5／6 |
+| 10 MB | 73 | 249 | 189 | 770 | 16／13 | 37／47 |
 
 后台删内容之前，要查还有没有行引用它，是整表扫描，一轮一次，每段文字只看一遍，几乎不随这一轮删几个增长。表里有一百万个引用时，删 1 个与删 100 个的一轮各要多少毫秒：
 
 | 引用在哪里 | SQLite native | SQLite js | PostgreSQL native | PostgreSQL js |
 |---|---|---|---|---|
-| 声明了 `ExternalBlobRef` 的列 | 132／197 | 163／261 | 【待填】 | 【待填】 |
-| 事件行的载荷 | 768／917 | 1124／1338 | 【待填】 | 【待填】 |
+| 声明了 `ExternalBlobRef` 的列 | 132／197 | 163／261 | 368／209 | 387／194 |
+| 事件行的载荷 | 768／917 | 1124／1338 | 1206／565 | 1320／491 |
 
-SQLite 上这段时间里别的写入要等。没有要删的就不扫：同样的表旁边，写入一个新的大内容仍是 1 到 4 毫秒。
+PostgreSQL 上删 1 个的那一轮先跑，表还没有进缓存，所以比后跑的删 100 个慢。SQLite 上这段时间里别的写入要等。没有要删的就不扫：同样的表旁边，写入一个新的大内容仍是 1 到 4 毫秒。
 
 读内容时核对长度与 SHA-256，不符的报 `ContentMismatch`。描述符由框架自己算，应用写的存储不再给。旧版本里算法不同而存下的描述，读出来也报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 

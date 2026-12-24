@@ -48,6 +48,6 @@ fix-commit: f7ce6abf
 - red-first 证明，测试文件放进停在 `fd955cda` 的工作树里再跑，`<t>` 是 native 与 js：
   - `bash scripts/escape-proof.sh --target <t> src/core fd955cda 'what is declared ExternalBlobRef is copied*'` → `ESCAPE-PROOF: red [test-failure]`，两个目标都是；十四种抄法全是 `compiles`。
   - `bash scripts/escape-proof.sh --target <t> src/core fd955cda 'a Lookup copies*'` → `ESCAPE-PROOF: red [test-failure]`，两个目标都是。
-  - 写入时的那两条：【待填】
+  - 写入时的那两条在 `src/large_objects_test.mbt`：`bash scripts/escape-proof.sh --target <t> src fd955cda 'large objects:*'` → `ESCAPE-PROOF: red [test-failure]`，两个目标都是；18 条里 16 条失败，这两条都在内。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
