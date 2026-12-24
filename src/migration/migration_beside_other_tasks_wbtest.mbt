@@ -172,7 +172,7 @@ async fn mbo_keys_are_on(db : &@driver.DatabaseDriver) -> Bool {
 }
 
 ///|
-/// Migrates `after`, beginning anew when it was given up, while each of `beside` is run over and
+/// Migrates `after`, again when it did not get the connection, while each of `beside` is run over and
 /// over by a task of its own.
 async fn mbo_migrate_beside(
   after : @runtime.Controller,
@@ -192,7 +192,17 @@ async fn mbo_migrate_beside(
       })
     }
     @async.sleep(5)
-    let _ = MigrationEngine::new().migrate(after, options~)
+    // Beside all the other tests of the package a turn of the connection can take
+    // longer than a statement waits. The migration is then run again as it is.
+    for left = 10 {
+      try {
+        let _ = MigrationEngine::new().migrate(after, options~)
+        break
+      } catch {
+        err => if left == 0 || !mbo_busy(err) { raise err }
+      }
+      continue left - 1
+    }
     over.val = true
   })
 }
