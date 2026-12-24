@@ -375,3 +375,82 @@ test "a view that is merged is asked for the columns of what it is a view of" {
     [true, true, false, false, false],
   )
 }
+
+///|
+/// The records above one are those of the same kind that a column, or the
+/// foreign key of a relation, names. A view of that relation keeps no column.
+test "a view of records by a hierarchy names the column of their parent" {
+  let answer = fn(on_links : Bool, parent_key : String) {
+    let match_exp = @core.BoolExp::hierarchy_match(
+      parent_key~,
+      root_id=Json::string("a"),
+    )
+    let relation = fn(name : String, target : String, base : String?) {
+      let (source_property, target_property) = (name.to_lower(), "of_" + name)
+      match base {
+        None =>
+          @core.Relation::new(
+            name=Some(name),
+            source="Doc",
+            source_property~,
+            target~,
+            target_property~,
+            cardinality=ManyToOne,
+          )
+        Some(base_relation) =>
+          @core.Relation::filtered(
+            name~,
+            base_relation~,
+            source="Doc",
+            source_property~,
+            target~,
+            target_property~,
+            cardinality=ManyToOne,
+            match_exp=if name == "DocView" {
+              match_exp
+            } else {
+              @core.BoolExp::atom("source.title", IsNotNull)
+            },
+          )
+      }
+    }
+    let entities = [
+      @core.Entity::new("Person"),
+      @core.Entity::new("Doc", properties=[
+        @core.Property::string("title"),
+        @core.Property::string("above"),
+        @core.Property::custom("tag", ccp_custom()),
+      ]),
+    ]
+    let relations = [
+      relation("Author", "Person", None),
+      relation("Parent", "Doc", None),
+      relation("Titled", "Doc", Some("Parent")),
+    ]
+    if on_links {
+      relations.push(relation("DocView", "Person", Some("Author")))
+    } else {
+      entities.push(
+        @core.Entity::filtered("DocView", base_entity="Doc", match_exp~),
+      )
+    }
+    try {
+      let _ = @core.Schema::new(entities~, relations~, custom_property_types=[
+        ccp_custom(),
+      ])
+      "compiles"
+    } catch {
+      @core.SchemaError::ConflictingDeclaration(name="DocView", ..) => "refused"
+      _ => "another error"
+    }
+  }
+  for place in [(false, ""), (true, "source.")] {
+    let (on_links, at) = place
+    assert_eq(
+      ["above", "parent", "tag", "author", "titled"].map(key => {
+        answer(on_links, at + key)
+      }),
+      ["compiles", "compiles", "refused", "refused", "refused"],
+    )
+  }
+}

@@ -690,7 +690,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ### 7.3 视图的条件：存储执行不了的，编译不过
 
-过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
+过滤实体与过滤关系的定义，和策略的 `match_exp` 用同一处检查。没有一行能拿来问的条件，`Schema::compile` 现在拒绝，报 `ConflictingDeclaration`，`kind` 是 `FilteredEntity` 或 `FilteredRelation`，写明视图的名字与原因；写在策略里的报 `InvalidInteraction`。路径的第一段就不认得时，与以前一样报 `UnknownReference`；过滤关系的条件里 `source_id`、`target_id` 也还是这样，改写 `source.id`、`target.id`（策略里两种都可以）。以前编译通过，之后读这个视图必定报错，多数情形下它的基记录也一行都写不进：
 
 | 条件 | 拒绝的写法 |
 |---|---|

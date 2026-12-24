@@ -49,7 +49,7 @@ fix-commit: 925d00222c3b861f843fb129f64442c016b95456
 - 要补的覆盖：
   - `src/get_data_policy_test.mbt`，根包黑盒，两库。每个用例用三种方式各读一次：只读、业务事务里、被审计，三次交回的行要相同，审计 id 要与交回的行一致。维度是记录的种类（有列的关系、视图、外键在源、外键在目标、合并关系与它的输入、自对称、与别的输入同列的外键）× 策略与调用方各写哪一项；机密列的一组是列的位置 × 条件的种类。
   - `src/core/data_policy_compile_test.mbt`：能编译的写法，与每一项写错的写法。
-  - `src/core/condition_compile_test.mbt`：同一个条件分别放进过滤实体、过滤关系、策略，三处的答案相同；能执行的与不能执行的各一组。
+  - `src/core/condition_compile_test.mbt`：同一个条件分别放进过滤实体、过滤关系、策略，三处的答案相同；能执行的与不能执行的各一组；层级条件的五种 `parent_key`；视图又是合并的输入。
   - `src/storage/view_decimal_scale_test.mbt`，两库：小数位不同的两列，多对多与外键两种关系的视图，实体的视图作对照。
   - `src/storage/view_hierarchy_test.mbt`，两库：层级条件的实体视图与关系视图，成员与进出的事件。
 - 类别普查（修复后）：
@@ -87,16 +87,19 @@ fix-commit: 925d00222c3b861f843fb129f64442c016b95456
   | `HierarchyMatch` 的 `parent_key` 不是能存上级的列 | 编译期拒绝 |
   | 自定义类型的列与值比较，编解码器没有给出这个运算 | 编译看不到编解码器，执行时报 `InvalidQuery` |
 
-  同样的条件写在声明的别处，用计数、求和、最小值、范围序号、索引、发件箱、定时触发各试了 10 种：
+  声明里别的条件，按 `validate_record_match_exp` 的调用处逐个列。「试过」是在 SQLite 上各写 10 种条件：1 种对照，9 种上表里的错误写法：
 
-  | 位置 | 什么时候报错 |
-  |---|---|
-  | `ScopedSequence`、`ScheduledTriggerSpec` 的 `match_exp` | **编译放过，之后每次写入都报错**，与本条同一类，没有修 |
-  | `Count`、`Summation`、`Min` 的 `match_exp`，`IndexSpec` 的 `where_clause` | 编译放过，`setup` 时报错 |
-  | `OutboxSpec` 的 `match_exp` | 写入不报错，它不经 SQL |
-  | `KeyedProjection` 的来源、`RecordDep`、`ExternalProcessSpec` 的条件 | 也交给存储执行，只读过代码，没有试 |
+  | 位置 | 编译放过之后 | 依据 |
+  |---|---|---|
+  | `ScopedSequence`、`ScheduledTriggerSpec` | **每次写入都报错**（与 null 比大小除外），与本条同一类，没有修 | 试过 |
+  | `Any`、`Every` | `FieldRef` 经过对多的关系、路径最后一段不是列，**写入时报错**；其余在内存里求值，不报错。没有修 | 试过 |
+  | `Count`、`Summation`、`WeightedSummation`、`Average`、`Min`、`Max`、`LatestBy` | `setup` 时报错（与 null 比大小除外，那是合法的恒假） | 试过 |
+  | `IndexSpec` 的 `where_clause` | `setup` 时报错；自定义类型的列用 `In`、与列比较能执行 | 试过 |
+  | `OutboxSpec`、`StateTransferSpec` 与 `RecordStateTransferSpec` 的 `trigger_match`、`host_match`、`initial_state_rules` | 在内存里求值，不报错；路径写错时当作没有值，条件不成立 | 试过 |
+  | `ExternalProcessSpec` 的 `trigger_match` 与 `settle_host_match`、`KeyedProjection` 的来源、`RecordDep`、`ScopedSequenceInitializer` | 条件交给存储执行，会在执行到时报错 | 只读过代码 |
+  | 准入策略的 `MatchLock`、`HierarchyLock` | 条件交给存储执行，派发时报错 | 只读过代码 |
 
-  这些位置不能照搬同一处判断：与 null 比大小在计算里是合法的恒假，索引的条件允许对自定义类型的列用 `In`。
+  这些位置不能照搬同一处判断：与 null 比大小在计算里是合法的恒假，索引的条件允许对自定义类型的列用 `In`。`_InteractionEvent_` 没有声明成实体时，不能作视图的基，也不能作 `Get` 的 `data`。
 
   查出而不在本条修的：
   - `attribute_query` 只管交回哪些列，不防调用方按没有放行的普通列筛选、排序，登记为 OOS-88。经 `Tree` 绕回同一种记录能读到策略藏起的行，登记为 OOS-102。
@@ -104,17 +107,17 @@ fix-commit: 925d00222c3b861f843fb129f64442c016b95456
   - 合并实体的机密列与共用列、端点是视图的关系，登记为 OOS-103 至 OOS-105。
   - 层级条件的视图，祖先移动时，后代离开视图没有事件，只有被移动的那一行有。实体的视图原来就这样；关系的视图现在按条件过滤，也是这样。依赖这些事件的计算会过时。`view_hierarchy_test.mbt` 的最后一步写明不核对这些事件。
   - OOS-35 (1)：`find_relations` 不带新参数时，仍会读出合并实体别的输入的行。本条只让 `Get` 不再读出。
-- red-first 证明，native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。修复前的参照是合入的 `0e46e8d4`，测试树用到它的接口，再早的提交编不过；合入之前，前五行在 `0e28eaad` 上也是红的：
+- red-first 证明，native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`。修复前的参照是合入的 `2c7242aa`，在合入它之后的树上取。测试树用到它的接口，换成更早的提交编不过；上面「逃逸证明」的两条是合入之前取的，道理相同：
 
   | 命令（`bash scripts/escape-proof.sh --target <native\|js>` 之后） | 修复前失败 |
   |---|---|
-  | `src 0e46e8d4 'a* Get *(SQLite)'`，`'a* Get *(PostgreSQL)'` 相同 | 各 3 / 3 |
-  | `src 0e46e8d4 'an order a Get query changes after*'` | 本条的 1 个，另 1 个是同名前缀的旧测试 |
-  | `src 0e46e8d4 'a Get of a relation orders by the distance*'`，SQLite 没有向量距离，只在 PostgreSQL 上 | 1 / 1 |
-  | `src/core 0e46e8d4 'a *'` | 本条的两个文件共 7 个，其余是同名前缀的旧测试 |
-  | `src/storage 0e46e8d4 'a view of a hierarchy *(SQLite)'`，`'…(PostgreSQL)'` 相同 | 各 1 / 1 |
-  | `src/core 0e46e8d4 'a condition that no row can be asked*'`、`'what a condition joins*'`、`'a view of links that are a foreign key*'` | 各 1 / 1 |
-  | `src/storage 0e46e8d4 'a view compares decimals*(SQLite)'` | 1 / 1；PostgreSQL 上修复前后都对 |
+  | `src 2c7242aa 'a* Get *(SQLite)'`，`'a* Get *(PostgreSQL)'` 相同 | 各 3 / 3 |
+  | `src 2c7242aa 'an order a Get query changes after*'` | 本条的 1 个，另 1 个是同名前缀的旧测试 |
+  | `src 2c7242aa 'a Get of a relation orders by the distance*'`，SQLite 没有向量距离，只在 PostgreSQL 上 | 1 / 1 |
+  | `src/core 2c7242aa 'a *'` | 本条的两个文件共 8 个，其余是同名前缀的旧测试 |
+  | `src/storage 2c7242aa 'a view of a hierarchy *(SQLite)'`，`'…(PostgreSQL)'` 相同 | 各 1 / 1 |
+  | `src/core 2c7242aa 'a condition that no row can be asked*'`、`'what a condition joins*'`、`'a view of links that are a foreign key*'` | 各 1 / 1 |
+  | `src/storage 2c7242aa 'a view compares decimals*(SQLite)'` | 1 / 1；PostgreSQL 上修复前后都对 |
 - 既有测试：改了 `src/core/core_test.mbt` 的一处声明。`rejects computation combined with filtered/merged…` 用来说明合法写法的过滤关系，条件是外键关系自己的 `id`；这种视图在 `0e28eaad` 与 `0e46e8d4` 上都一条连接也写不进，改成 `source.name`。不连 PostgreSQL 的旧测试在修复后的代码上，native 与 js 都通过；连 PostgreSQL 的写在 PR 说明里。
 - 最小 schema 复现：在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。
