@@ -127,6 +127,10 @@ pub fn ERStorage::physical_names(
       names.claim(name, "the framework's own '\{name}'")
     }
   }
+  names.claim(
+    external_blob_due_index_name,
+    "the framework's own index '\{external_blob_due_index_name}'",
+  )
   for name, entity in self.table_map.entities {
     let owner = "entity '\{name}'"
     require_distinct_parts(owner, entity.columns, entity.managed_constraints)

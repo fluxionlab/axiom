@@ -11,6 +11,10 @@ let external_blob_table_name : String = "_ExternalBlob_"
 let external_blob_place_table_name : String = "_ExternalBlobPlace_"
 
 ///|
+/// The index of `_ExternalBlob_` that finds what is left to do.
+let external_blob_due_index_name : String = "idx_ExternalBlob_due"
+
+///|
 /// The content is in the row, and is still to be given to the external store.
 let blob_waiting : String = "waiting"
 
@@ -85,7 +89,7 @@ async fn setup_external_blob_table(
       // Whether the payload of an event has ever referred to it
       "\"in_event\" \{integer} NOT NULL DEFAULT 0, " +
       "\"tries\" \{integer} NOT NULL DEFAULT 0, \"due_ms\" \{integer} NOT NULL DEFAULT 0)",
-      "CREATE INDEX IF NOT EXISTS \"idx_ExternalBlob_due\" ON \"\{external_blob_table_name}\" " +
+      "CREATE INDEX IF NOT EXISTS \"\{external_blob_due_index_name}\" ON \"\{external_blob_table_name}\" " +
       "(\"due_ms\") WHERE \{blob_to_do}",
       "CREATE TABLE IF NOT EXISTS \"\{external_blob_place_table_name}\" (" +
       "\"table_name\" TEXT NOT NULL, \"column_name\" TEXT NOT NULL, " +

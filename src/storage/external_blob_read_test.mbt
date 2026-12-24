@@ -206,6 +206,7 @@ async test "ERStorage::read_external_blob tells what the store holds instead of 
   )
   let held = @storage.utf8_encode_string("what the store holds")
   let db = @driver.SqliteDriver::open_memory()
+  storage.setup(db)
   let put = @storage.ExternalBlobDescriptor::new(
     uri="axiom-blob://held",
     sha256=@storage.sha256_bytes_hex(held),

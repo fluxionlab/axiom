@@ -1027,21 +1027,6 @@ fn validate_all_computation_bindings(
               ref_name="\{lk.target_entity}.\{proj.target_property}",
             )
           }
-          // A reference to an external content is copied as it is, and only a column declared for
-          // it may have one.
-          if find_declared_property_on_record(
-              lk.target_entity,
-              proj.target_property,
-              idx,
-            )
-            is Some({ storage_mode: ExternalBlobRef(_), .. }) &&
-            !(find_declared_property_on_record(host, proj.host_property, idx)
-            is Some({ storage_mode: ExternalBlobRef(_), .. })) {
-            raise SchemaError::InvalidComputation(
-              owner~,
-              detail="Lookup copies '\{lk.target_entity}.\{proj.target_property}', which is declared ExternalBlobRef, into '\{host}.\{proj.host_property}', which is not",
-            )
-          }
         }
         match b.target {
           Property(property~, ..) =>
@@ -4088,6 +4073,9 @@ pub fn Schema::compile(
 
   // 7d. No computation reads in an event what is not stored with it
   validate_payload_reads(cached_draft, idx, secrets)
+
+  // 7e. No declaration copies the reference to an external content where it is not looked for
+  validate_external_content_copies(cached_draft, idx)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(

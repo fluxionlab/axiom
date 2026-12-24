@@ -308,8 +308,9 @@ async test "async task table collision: a definition registered after attach is 
     (
       true,
       [
-        "Item", "Owner", "Shadow", "Tk", "_DispatchIdempotency_", "_InteractionEvent_",
-        "_RealDictionary_", "_axiom_id_seq", "rel_OwnerItem",
+        "Item", "Owner", "Shadow", "Tk", "_DispatchIdempotency_", "_ExternalBlobPlace_",
+        "_ExternalBlob_", "_InteractionEvent_", "_RealDictionary_", "_axiom_id_seq",
+        "rel_OwnerItem",
       ],
     ),
   )

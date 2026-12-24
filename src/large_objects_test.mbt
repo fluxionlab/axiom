@@ -1130,3 +1130,72 @@ async test "large objects: what is told to the telemetry is not kept" {
     content="[false]; 0 held, 0 left, 0 gone",
   )
 }
+
+///|
+/// What a callback copies is not known to the compiler.
+async test "large objects: a computation copies a reference only into a field that is declared for it" {
+  let run = async fn(field : String) -> String {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "lob_copied",
+        entities=[
+          @core.Entity::new("Src", properties=[lob_away("text")]),
+          @core.Entity::new("Made", properties=[
+            lob_away("kept"),
+            @core.Property::string("plain", nullable=true),
+          ]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            target=Entity("Made"),
+            spec=Transform(
+              @core.TransformSpec::new(
+                track=DataTrack(record_name="Src", attribute_query=["text"]),
+                callback_name="copy",
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+    let callbacks = rcl_callbacks()
+    callbacks.register_transform_data("copy", (_ctx, row) => {
+      [EntityRow(Map([(field, row.get("text").unwrap_or(Null))]))]
+    })
+    rcl_on_both("lob_copied_\{field}", async fn(db) {
+      let store = LobStore::new()
+      let ctrl = @runtime.Controller::new(
+        schema,
+        db,
+        clock=@runtime.ManualClock::new(initial_ms=1000L),
+        blob_store=Some(store),
+        registry=@computations.builtin_computation_registry(
+          schema,
+          callbacks=Some(callbacks),
+        ),
+      )
+      ctrl.setup()
+      let writer = ctrl.test_writer(@test_support.TestCap::mint())
+      let written = try {
+        ignore(writer.create_fact("Src", { "text": Text(lob_long) }))
+        "written"
+      } catch {
+        err =>
+          if @debug.to_string(err).contains("is not declared ExternalBlobRef") {
+            "refused"
+          } else {
+            "another error: \{@debug.to_string(err)}"
+          }
+      }
+      let rows = ctrl.storage(@kernel.Cap::mint()).count(db, "Made")
+      "\{written}; \{rows} made; \{lob_end(ctrl, db, store)}"
+    })
+  }
+  inspect(
+    [run("kept"), run("plain")].join("\n"),
+    content=(
+      #|written; 1 made; 1 held, 0 left, 0 gone
+      #|refused; 0 made; 0 held, 0 left, 0 gone
+    ),
+  )
+}
