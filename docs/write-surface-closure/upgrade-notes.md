@@ -445,6 +445,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **事务的回调里不要直接用 driver 或外层的 `Controller`**，用回调收到的连接、作用域或上下文。以前这样写碰巧落在同一个事务里，现在会等自己的事务，5 秒后报 `ConnectionBusy`。
 - 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
 - 迁移与 `setup` 也一样排队，见第 8 节。
+- **自己包装 `DatabaseDriver` 的**：框架要占着连接做完一段时，向驱动开一个事务取得连接，随即用 `TransactionConn::execute` 发一条 `ROLLBACK`；段里的 `BEGIN IMMEDIATE`、`COMMIT`、`ROLLBACK` 也是这样作为文字发出，最后以驱动的 `rollback` 结束。所以这一段在 `begin_transaction`、`commit`、`rollback` 上看起来是一个回滚了的事务，里面做的其实已经提交。按这三个方法记账、计数或发通知的，要把这些文字也算进去。会这样做的是：重建表、生成差异时的试算、`setup`。
 
 ## 4. 接住写失败的代码
 
@@ -588,11 +589,15 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 迁移的事务结束之后，留下来的 `controller` 不能再用。
 - **SQLite 上，迁移、`setup` 与别的任务轮流用这条连接**（`2026-12-24-another-task-comes-between-statements-that-are-one-whole.md`）。PostgreSQL 没有变。
   - 迁移的每条语句、每个事务之间，别的任务等着的语句与事务会插进来，包括分批迁移的批与批之间。不想让它们写，就在迁移时停掉它们。
-  - 中间不会插进来的：一个事务之内；重建一张表，从查有没有放不下的值到外键重新打开；生成差异时的试算；`setup` 核对并写下清单。这几段占着连接，表大时超过 5 秒，别的任务会得到 `ConnectionBusy`。
+  - 中间不会插进来的：一个事务之内；重建一张表，从查有没有放不下的值到外键重新打开；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
+  - 安装时，`RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup` 与 `SetupAcceptanceHook` 的 `after_setup` 要用传进来的 driver。用自己手里的那个 driver 或 `Controller`，等的就是这次安装自己，5 秒后报 `ConnectionBusy`，安装失败。传进来的 driver 也不要留着：安装结束之后用它会报错。
+  - `SetupAcceptanceHook` 多了一个方法 `before_install`，有默认实现，可以不写。SQLite 上，占住连接之后、建第一张表之前问一次；要保证「看过之后没有别人动过」的检查，放在这里。PostgreSQL 上不调用。
   - 迁移、生成差异与 `setup` 自己等满 5 秒时报 `ConnectionBusy`，种类保留在 `MigrationError::Driver`、`Storage` 或 `Runtime` 里，不再是 `InstallFailed`、`QueryFailed` 或 `MigrationLockBusy`；挂了迁移钩子的 `Controller::setup` 报 `RuntimeError::Driver(ConnectionBusy(_))`，不再是 `Unsupported`。那条语句没有执行，用同一份批准重跑，从停下的地方接着做；迁移锁已经释放，不用等 30 秒。
+  - 释放迁移锁也要等连接，最多等两次、共约 10 秒，与租约多长无关。仍等不到时，迁移照常返回它的结果，数据库里的租约留着，到期（默认从最后一次续期起 30 秒）之前，下一次迁移报 `MigrationLockBusy`，错误里写明谁持有、什么时候到期。迁移被取消时也会释放完再结束。
+  - `generate_migration_diff` 在连接只读时报 `DriverError::QueryFailed`，在数据库文件被另一个进程或另一个 driver 占着写时报 `DriverError::RetryableConflict`，都在 `MigrationError::Driver` 里；以前不报，交回待删的行不准的差异。要在能写的连接上生成差异。
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
-- 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，它可能已经建了自己的表；以前两个都报装好。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
+- 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除

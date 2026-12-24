@@ -75,5 +75,19 @@ expect test failed at src/migration/migration_beside_other_tasks_wbtest.mbt:478:
 Total tests: 152, passed: 147, failed: 5.
 ESCAPE-PROOF: red [test-failure]
 
+$ escape-proof.sh --target native src/migration 66db4bbd '*'
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:768 ("a migration cancelled while it gives its lock back has given it back") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:774:3-776:4@fluxionlab/axio
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:555 ("of two models installed at the same time one is there whole and the other not at all") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:607:11-607:
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:782 ("a lease that cannot be deleted is left to expire, and the next migration is told when") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:786:3-786:
+Total tests: 159, passed: 156, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 66db4bbd '*'
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:555 ("of two models installed at the same time one is there whole and the other not at all") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:607:11-607:
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:768 ("a migration cancelled while it gives its lock back has given it back") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:774:3-776:4@fluxionlab/axio
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:782 ("a lease that cannot be deleted is left to expire, and the next migration is told when") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:786:3-786:
+Total tests: 159, passed: 156, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
 写入类的故障注入（v2_column_promotion_and_takeover 两个、kill_resume_contract、v2_set_backfill 整倍数那一个），逐次打出打在哪条语句上，9a0c4fe1 与修复后对比：
 写入与提交的每一次都打在同一条语句上，重建表里的 8 次都在；按查询计数的 3 次因为读目录变成一条语句而移到后面的语句，仍然都触发。

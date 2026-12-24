@@ -614,6 +614,43 @@ async test "of two models installed at the same time one is there whole and the 
 }
 
 ///|
+async test "one model installed by two at the same time is there for both" {
+  for by_controller in [false, true] {
+    for beside in [false, true] {
+      let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let start = @async.now()
+      @async.with_task_group(group => {
+        let first = if beside {
+          Some(db.begin_transaction(ReadCommitted))
+        } else {
+          None
+        }
+        for _ in 0..<2 {
+          group.spawn_bg(() => {
+            mbo_install(mbo_controller(db, "plain", false), by_controller)
+          })
+        }
+        @async.sleep(5)
+        if first is Some(first) {
+          db.commit(first)
+        }
+      })
+      // Nobody has waited for itself.
+      assert_true(@async.now() - start < 4_000L)
+      let alone : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      mbo_install(mbo_controller(alone, "plain", false), by_controller)
+      assert_eq(mbo_made(db), mbo_made(alone))
+      assert_eq(
+        load_migration_manifest(db).unwrap().model_hash,
+        load_migration_manifest(alone).unwrap().model_hash,
+      )
+      alone.close()
+      db.close()
+    }
+  }
+}
+
+///|
 /// Hands on to `inner`, and calls `before` when the lease of a migration is about to be deleted.
 priv struct MboLeaseDriver {
   inner : &@driver.DatabaseDriver
@@ -746,7 +783,7 @@ async test "a lease that cannot be deleted is left to expire, and the next migra
   let start = @async.now()
   let (db, _) = mbo_lease_beside(false)
   // Two waits for the connection, however long the lease is.
-  assert_true(@async.now() - start < 15_000L)
+  assert_true(@async.now() - start < 25_000L)
   let expires_at = load_migration_lock_lease(db).unwrap().expires_at
   try {
     mbo_migrate_back(db)

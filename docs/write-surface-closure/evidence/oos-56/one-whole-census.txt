@@ -1,4 +1,4 @@
-src/ 里在事务之外直接在驱动上执行的：98 个函数，140 处（不含 src/driver 与测试）。q 查询，e 写入，b 开始事务。每个函数下面写明：连着的几条里，后一条是不是靠着前一条，为什么安全或怎样改。
+src/ 里在事务之外直接在驱动上执行的：101 个函数，143 处（不含 src/driver 与测试）。q 查询，e 写入，b 开始事务。每个函数下面写明：连着的几条里，后一条是不是靠着前一条，为什么安全或怎样改。
 除「已改」的几处与逐条放弃的测试（migration_beside_other_tasks_wbtest.mbt）走到的语句以外，都是读码所得。
 
 async_computations/ddl.mbt : setup_async_task_table [e361,e382,e403,e427]
@@ -85,14 +85,14 @@ migration/keyset_batch.mbt : with_migration_tx [with_transaction 474]
     每批一个事务，进度写在同一个事务里；批与批之间本来就允许别的任务写，两种库相同
 migration/lock.mbt : load_migration_lock_lease [introspect_database_catalog 98,q119]
     只给人看
-migration/lock.mbt : query_sqlite_lock_holder [q144]
+migration/lock.mbt : query_sqlite_lock_holder [q147]
     取锁失败之后读持有者，只用在错误文字里
-migration/lock.mbt : acquire_migration_lock [e276,e332]
+migration/lock.mbt : acquire_migration_lock [e278,e334]
     已改：建表之后一条写入就取得，不再另外核对
 migration/lock.mbt : MigrationLockGuard::heartbeat [e415]
     一条带着持有者条件的写入；等满时迁移以 ConnectionBusy 停下、释放锁，可以重跑（逐条放弃的测试里有它）
-migration/lock.mbt : MigrationLockGuard::release [e470]
-    已改：等满就再试，最多到租约到期
+migration/lock.mbt : MigrationLockGuard::delete_lease [e479]
+    已改：一条带着持有者条件的删除，等满时再试一次；由 release 防着取消调用，删不成也放开进程内的锁，租约留到到期
 migration/manifest.mbt : ensure_migration_manifest_table [e4326]
     连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
 migration/manifest.mbt : save_migration_manifest [e4402]
@@ -131,12 +131,16 @@ migration/setup_acceptance.mbt : ensure_v2_port_system_tables [e1103,e1110]
     连着建表与索引，每条都是 IF NOT EXISTS，后一条不靠前一条的结果
 migration/setup_acceptance.mbt : save_installed_manifest [with_connection_held 1137]
     已改：占着连接核对并写入
-migration/setup_acceptance.mbt : MigrationEngine::setup [introspect_database_catalog 1223,introspect_database_catalog 1285]
-    决定装不装；写清单时由 save_installed_manifest 再核对。接上已有的库时只读不写
-migration/setup_acceptance.mbt : before_setup [introspect_database_catalog 1422,introspect_database_catalog 1468]
-    决定装不装；写清单时由 save_installed_manifest 再核对。接上已有的库时只读不写
-runtime/controller.mbt : Controller::with_hooked_transaction [with_transaction 1782]
+migration/setup_acceptance.mbt : MigrationEngine::setup [with_connection_held 1204]
+    已改：先不占连接看一次，要装时占着连接再看一次，一直占到写完清单
+migration/setup_acceptance.mbt : MigrationEngine::attach_or_refuse [introspect_database_catalog 1252,introspect_database_catalog 1312]
+    接上已有的库时只读不写；要装时由 setup 占着连接再问一次
+migration/setup_acceptance.mbt : before_setup [introspect_database_catalog 1447,introspect_database_catalog 1493]
+    接上已有的库时只读不写；要装时由 setup 占着连接再问一次
+runtime/controller.mbt : Controller::with_hooked_transaction [with_transaction 1783]
     只有一条语句或一个事务
+runtime/controller.mbt : Controller::setup_on [with_connection_held 2361]
+    已改：挂了钩子的，占着连接再问一次 before_install，一直占到 after_setup 结束
 runtime/retention.mbt : Controller::run_retention_batch_tx [with_transaction 48]
     只有一条语句或一个事务
 runtime/transaction_retry.mbt : run_with_transaction_retry [with_transaction 217]
@@ -197,10 +201,13 @@ storage/rich_queries.mbt : ERStorage::aggregate [q919]
     只有一条语句或一个事务
 storage/rich_queries.mbt : ERStorage::find_page [with_transaction 1650,q1667]
     读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
+migration/diff.mbt : query_live_record_ids [q3715]
+    生成差异与核对批准时读要接管的行的 id，一条查询；迁移时在事务里再核对
 
 几个函数连着用、中间没有事务的：
 Controller::setup（装表、钩子、初始值、写清单）
-    建表都是 IF NOT EXISTS，初始值在一个事务里；写清单已改为占着连接先核对。没有挂迁移钩子的不写清单
+    已改：挂了钩子的与 MigrationEngine::setup，在 SQLite 上从核对清单、建表、初始值到写清单一直占着连接。
+    没有挂钩子的不占：它不看也不写清单，两个不同的模型同时装时分不出来，与依次装相同
 只读的派发（ReadOnlyQuery）与 Controller 的读方法
     核对条件与读数据是几条语句，不开事务，与 PostgreSQL 相同；不写
 提交之后的回调、重跑提交后的副作用
