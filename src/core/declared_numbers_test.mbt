@@ -82,8 +82,12 @@ test "a default that may be another number than the one written does not compile
   }
   let float = d => @core.Property::float("c", default_value=d)
   let json = d => @core.Property::json("c", default_value=d)
-  for column in [float, json] {
-    assert_eq(with_default(column, Json::number(1.0e18)), "compiles")
+  assert_eq(with_default(float, Json::number(1.0e18)), "compiles")
+  // A number in JSON may be an integer, wherever it is.
+  for around in [(n : Json) => n, n => [1, n], n => { "a": { "b": [n] } }] {
+    assert_true(dnt_is_lost(with_default(json, around(dnt_lost))))
+    assert_eq(with_default(json, around(dnt_kept)), "compiles")
+    assert_eq(with_default(json, around(1.5)), "compiles")
   }
   // No integer, or none of 64 bits
   for column in [int, time] {
@@ -102,6 +106,18 @@ test "a default that may be another number than the one written does not compile
     }
   }
   assert_eq(with_default(decimal, 1.5), "compiles")
+  // Whatever its text is, no column holds it: that is all there is to say.
+  for column in [int, time] {
+    for n in [1.0e20, -1.0e20, 9223372036854777856.0] {
+      let answer = with_default(column, Json::number(n))
+      assert_true(answer.contains("is no integer of 64 bits"))
+      assert_false(answer.contains("needs its text"))
+    }
+    // The largest integer of 64 bits is read as this one, which is none.
+    let answer = with_default(column, Json::number(9223372036854775808.0))
+    assert_true(answer.contains("is no integer of 64 bits"))
+    assert_true(answer.contains("needs its text"))
+  }
 }
 
 ///|
@@ -341,6 +357,7 @@ test "a condition of a payload keeps the numbers it writes" {
           @core.Payload::new([
             @core.PayloadItem::new("n", Scalar(Int)),
             @core.PayloadItem::new("f", Scalar(Float)),
+            @core.PayloadItem::new("doc", Scalar(Json)),
           ]),
         ),
         conditions=Some(
@@ -354,7 +371,7 @@ test "a condition of a payload keeps the numbers it writes" {
       ),
     ])
   }
-  for key in ["n", "payload.n"] {
+  for key in ["n", "payload.n", "doc", "doc.n", "payload.doc.n"] {
     assert_true(dnt_is_lost(answer(key, dnt_lost)))
     assert_eq(answer(key, dnt_kept), "compiles")
     assert_eq(answer(key, 1.5), "compiles")
@@ -751,6 +768,11 @@ fn dnt_everywhere(json : Json) -> Array[(String, @core.SchemaModule)] {
     )
   }
   add("timer", dnt_module(interactions=[ring], timers=[timer(exp, [])]))
+  let inside = Some(@core.BoolExp::atom("j.n", @core.MatchOp::eq(json)))
+  add(
+    "timer, by JSON of the row",
+    dnt_module(interactions=[ring], timers=[timer(inside, [])]),
+  )
   let literal = @core.FieldPatchExpr::literal(json)
   let never = @core.ScalarExpr::BoolLit(false)
   let patches : Array[(String, @core.FieldPatchSpec)] = [

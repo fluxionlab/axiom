@@ -76,26 +76,61 @@ fn number_problem(
   literal : JsonLiteral,
   held : Bool,
 ) -> String? {
-  guard literal.is_scalar() && literal.to_json() is Number(n, repr~) else {
-    return None
-  }
   let whole = match kind {
-    // The number is a `Double` there too, or JSON as it is given.
-    Some(Scalar(Float | Boolean | Json | Bytes) | JsonObject) => return None
+    // The number is read as a `Double` there, wherever it is asked for or stored.
+    Some(Scalar(Float)) => return None
+    // No number is one of these.
+    Some(Scalar(Boolean | Bytes)) => return None
     Some(Scalar(Int | Timestamp)) => true
-    // What a custom type is a column of is known to its codec alone.
-    None | Some(Scalar(String | Id | Decimal(..)) | Custom(_)) => false
-  }
-  let written = @text.number_text(n, repr)
-  if @text.may_be_rounded(n, repr) {
-    Some(
-      "\{written} may be another number than the one written: beyond 2^53 a number of `Json` needs its text, `Json::number(n, repr=\"...\")`",
-    )
-  } else if whole && held && !is_int64(written) {
-    Some("\{written} is no integer of 64 bits, as the column holds")
-  } else {
+    // What a custom type is a column of is known to its codec alone, and a number in JSON may be
+    // an integer.
     None
+    | Some(Scalar(String | Id | Decimal(..) | Json) | JsonObject | Custom(_)) =>
+      false
   }
+  let json = literal.to_json()
+  guard json is Number(n, repr~) else { return json_number_problem(json) }
+  let written = @text.number_text(n, repr)
+  let lost = lost_number_problem(n, repr)
+  if whole && held && !is_int64(written) {
+    // Whatever was written is none either, except where the largest ones are read as 2^63.
+    match lost {
+      Some(lost) if n == 9223372036854775808.0 =>
+        Some(
+          "\{written} is no integer of 64 bits, as the column holds, and \{lost}",
+        )
+      _ => Some("\{written} is no integer of 64 bits, as the column holds")
+    }
+  } else {
+    lost
+  }
+}
+
+///|
+/// Why the number may be another one than was written.
+fn lost_number_problem(n : Double, repr : String?) -> String? {
+  guard @text.may_be_rounded(n, repr) else { return None }
+  Some(
+    "\{@text.number_text(n, repr)} may be another number than the one written: beyond 2^53 a number of `Json` needs its text, `Json::number(n, repr=\"...\")`",
+  )
+}
+
+///|
+/// Why a number inside `json`, an array or an object, may be another one than was written.
+fn json_number_problem(json : Json) -> String? {
+  let rest = [json]
+  while rest.pop() is Some(json) {
+    match json {
+      Number(n, repr~) =>
+        if lost_number_problem(n, repr) is Some(problem) {
+          return Some(problem)
+        }
+      Array(items) => rest.append(items)
+      Object(fields) => rest.append(fields.values().collect())
+      Null | True | False | String(_) => ()
+    }
+  }
+  None
 }
 
 ///|
@@ -861,7 +896,10 @@ fn ComputationSpec::written_numbers(
         let { host_property, default_value, target_property: _, } = projection
         if default_value is Some(literal) {
           places.push({
-            numbers: Assigned(kind_of(host, host_property), literal),
+            numbers: match kind_of(host, host_property) {
+              Some(kind) => Default(kind, literal)
+              None => Assigned(None, literal)
+            },
             refuse: detail => {
               refuse("the default of '\{host_property}' is a number: \{detail}")
             },
