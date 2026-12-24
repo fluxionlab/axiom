@@ -1673,10 +1673,29 @@ async fn MigrationEngine::run_validate_diff(
     None => false
   }
 
-  let (scope_entries, scope_exact, use_sim) = if can_simulate {
+  let (scope_entries, scope_exact, use_sim, broken) = if can_simulate {
     let d = approved_diff.unwrap()
     let planned = build_approved_rebuild_plan(
       previous_manifest, next_manifest, d,
+    )
+    let broken = rows_there_against_rules(
+      driver,
+      controller.storage(@kernel.Cap::mint()),
+      catalog,
+      schema_plan,
+      collect_approved_dropped_tables(d),
+      columns_written_by(
+        controller.storage(@kernel.Cap::mint()),
+        next_manifest.computations.filter(c => {
+          planned
+          .iter()
+          .any(item => {
+            item.computation_id == c.id &&
+            (item.rebuild_output || item.rebuild_state)
+          })
+        }),
+        schema_plan.fact_property_backfills,
+      ),
     )
     let scope_res = get_cascade_aware_deletion_scope(
       controller,
@@ -1688,10 +1707,25 @@ async fn MigrationEngine::run_validate_diff(
       handlers~,
       dropped_tables=collect_approved_dropped_tables(d),
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
-    )
-    (scope_res.entries, scope_res.exact, true)
+    ) catch {
+      // Those that the trial has left as they are, are there to be found.
+      RowsAgainstSchema(found~, ..) as err => {
+        let left = broken.filter(rule => {
+          found
+          .iter()
+          .any(f => f.table_name == rule.table_name && f.rule == rule.rule)
+        })
+        raise if left.is_empty() {
+          err
+        } else {
+          rows_against_schema(left, computed=false)
+        }
+      }
+      err => raise err
+    }
+    (scope_res.entries, scope_res.exact, true, broken)
   } else {
-    ([], true, false)
+    ([], true, false, [])
   }
 
   let resuming_checkpointed_run = resumed is Some((run, _)) &&
@@ -1728,27 +1762,10 @@ async fn MigrationEngine::run_validate_diff(
     schema_plan.relation_index_changes,
     table => !scope_entries.is_empty() || written.contains(table),
   )
-  // Where rows go, the migration has been tried, and its rows were asked then.
-  if scope_entries.is_empty() {
-    require_rows_keep_the_rules(
-      driver,
-      controller.storage(@kernel.Cap::mint()),
-      catalog,
-      schema_plan,
-      collect_approved_dropped_tables(approved_diff.unwrap()),
-      columns_written_by(
-        controller.storage(@kernel.Cap::mint()),
-        next_manifest.computations.filter(c => {
-          rebuild_plan
-          .iter()
-          .any(item => {
-            item.computation_id == c.id &&
-            (item.rebuild_output || item.rebuild_state)
-          })
-        }),
-        schema_plan.fact_property_backfills,
-      ),
-    )
+  // Where rows go, the migration has been tried, and those that stay were asked then,
+  // unless these rows are why it could not be.
+  if (scope_entries.is_empty() || !scope_exact) && !broken.is_empty() {
+    raise rows_against_schema(broken, computed=false)
   }
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(

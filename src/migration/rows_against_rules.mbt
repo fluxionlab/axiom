@@ -117,7 +117,9 @@ fn index_condition(ddl : String) -> String? {
 
 ///|
 /// What to ask of the rows for the columns that are converted, or are no longer
-/// to be null.
+/// to be null. That is done before anything is computed or deleted, so no row is
+/// left out, but for a number that is only not kept exactly: a computed one is
+/// computed anew.
 fn conversion_questions(
   dialect : @driver.Dialect,
   catalog : DatabaseCatalog,
@@ -126,8 +128,7 @@ fn conversion_questions(
 ) -> Array[RowQuestion] {
   let out : Array[RowQuestion] = []
   for op in promotions {
-    if !catalog.tables.contains(op.table_name) ||
-      written(op.table_name, op.column_name) {
+    if !catalog.tables.contains(op.table_name) {
       continue
     }
     let table = dialect.quote_identifier(op.table_name)
@@ -145,7 +146,8 @@ fn conversion_questions(
     }
     let limit : Int64? = match (op.evolution_kind, dialect) {
       // Above it a floating-point number does not have every integer.
-      (IntToFloat, _) => Some(9007199254740992L)
+      (IntToFloat, _) if !written(op.table_name, op.column_name) =>
+        Some(9007199254740992L)
       (kind, Sqlite) => sqlite_decimal_overflow_bounds(kind).map(b => b.1)
       (IntToDecimal(precision~, scale~), Postgres) if precision - scale < 19 =>
         Some(migration_pow10_i64(precision - scale) - 1L)
@@ -367,19 +369,17 @@ fn columns_written_by(
 }
 
 ///|
-/// Refuses a migration whose rows the new schema does not allow, before it has
-/// changed anything.
-async fn require_rows_keep_the_rules(
+/// Refuses a migration whose rows cannot be converted, before it has changed
+/// anything, and gives the rows that break a rule as they are. One with a rule over
+/// what the migration writes is not among them.
+async fn rows_there_against_rules(
   driver : &@driver.DatabaseDriver,
   storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
   schema_plan : MigrationSchemaPlan,
   dropped_tables : Map[String, Bool],
   written : (String, String) -> Bool,
-) -> Unit raise MigrationError {
-  let written = (table : String, column : String) => {
-    dropped_tables.contains(table) || written(table, column)
-  }
+) -> Array[RowsAgainstRule] raise MigrationError {
   let query = async fn(
     sql : String,
   ) -> Array[@driver.SqlRow] raise MigrationError {
@@ -388,31 +388,35 @@ async fn require_rows_keep_the_rules(
     }
   }
   // A value that cannot be converted cannot be compared as converted either.
-  refuse_rows_against(
+  let unconvertible = find_rows_against(
     conversion_questions(
       storage.dialect,
       catalog,
-      schema_plan.column_promotions,
+      schema_plan.column_promotions.filter(op => {
+        !dropped_tables.contains(op.table_name)
+      }),
       written,
     ),
     query,
-    computed=false,
   )
-  refuse_rows_against(
-    rule_questions(storage, catalog, schema_plan.column_promotions, written),
+  if !unconvertible.is_empty() {
+    raise rows_against_schema(unconvertible, computed=false)
+  }
+  find_rows_against(
+    rule_questions(storage, catalog, schema_plan.column_promotions, (
+      table,
+      column,
+    ) => dropped_tables.contains(table) || written(table, column)),
     query,
-    computed=false,
   )
 }
 
 ///|
-async fn refuse_rows_against(
+async fn find_rows_against(
   questions : Array[RowQuestion],
   query : async (String) -> Array[@driver.SqlRow] raise MigrationError,
-  computed~ : Bool,
-) -> Unit raise MigrationError {
+) -> Array[RowsAgainstRule] raise MigrationError {
   let found : Array[RowsAgainstRule] = []
-  let texts : Array[String] = []
   for question in questions {
     let rows = query("\{question.statement} LIMIT \{named_rows}")
     if rows.is_empty() {
@@ -426,27 +430,41 @@ async fn refuse_rows_against(
         [] => 0L
       }
     }
-    let ids = rows.map(row => {
-      row.get_at(0).bind(@driver.SqlValue::as_text).unwrap_or("")
-    })
-    let statement = if computed { None } else { Some(question.statement) }
     found.push({
       table_name: question.table_name,
       rule: question.rule,
       columns: question.columns,
       row_count,
-      ids,
-      statement,
+      ids: rows.map(row => {
+        row.get_at(0).bind(@driver.SqlValue::as_text).unwrap_or("")
+      }),
+      statement: Some(question.statement),
     })
-    let more = if row_count > ids.length().to_int64() { ", ..." } else { "" }
-    let found_by = statement.map_or("", s => ". They are found by: \{s}")
-    texts.push(
-      "\{question.rule} (table '\{question.table_name}'), broken by \{row_count} row(s): \{ids.join(", ")}\{more}\{found_by}",
-    )
   }
-  if found.is_empty() {
-    return
+  found
+}
+
+///|
+/// `computed`: the rows are as the migration would leave them, and are not in the
+/// database for a statement to find.
+fn rows_against_schema(
+  found : Array[RowsAgainstRule],
+  computed~ : Bool,
+) -> MigrationError {
+  let found = if computed {
+    found.map(rule => { ..rule, statement: None, })
+  } else {
+    found
   }
+  let texts = found.map(rule => {
+    let more = if rule.row_count > rule.ids.length().to_int64() {
+      ", ..."
+    } else {
+      ""
+    }
+    let found_by = rule.statement.map_or("", s => ". They are found by: \{s}")
+    "\{rule.rule} (table '\{rule.table_name}'), broken by \{rule.row_count} row(s): \{rule.ids.join(", ")}\{more}\{found_by}"
+  })
   let what = if computed {
     "with the values that the migration computes, rows would break rules of the schema"
   } else {
@@ -457,7 +475,7 @@ async fn refuse_rows_against(
   } else {
     "Correct them, with the version of the application that is running, and migrate then"
   }
-  raise MigrationError::RowsAgainstSchema(
+  RowsAgainstSchema(
     found~,
     message="\{what}: \{texts.join("; ")}. Nothing of them has been changed, and the version that is running goes on. \{then}",
   )

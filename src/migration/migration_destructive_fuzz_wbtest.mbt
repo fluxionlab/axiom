@@ -2928,7 +2928,8 @@ async fn run_v2_destructive_variant(
         ]),
       ])
       let uqs : Array[@core.UniqueConstraint] = if mode == 0 {
-        [@core.UniqueConstraint::new("uq_guard_code", ["code"])]
+        // Every row gets the same: known only when they have been written.
+        [@core.UniqueConstraint::new("uq_guard_extra", ["extra"])]
       } else {
         []
       }

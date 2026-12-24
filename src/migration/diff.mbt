@@ -4171,7 +4171,7 @@ async fn MigrationEngine::run_generate_diff(
     schema_plan.relation_index_changes,
     table => written.contains(table),
   )
-  require_rows_keep_the_rules(
+  let broken = rows_there_against_rules(
     driver,
     controller.storage(@kernel.Cap::mint()),
     catalog,
@@ -4183,6 +4183,9 @@ async fn MigrationEngine::run_generate_diff(
       schema_plan.fact_property_backfills,
     ),
   )
+  if !broken.is_empty() {
+    raise rows_against_schema(broken, computed=false)
+  }
   let base_diff = build_migration_diff_pure(
     previous_manifest,
     next_manifest,

@@ -7,11 +7,15 @@
 // Every scenario runs on SQLite and on PostgreSQL.
 
 ///|
+/// With `empties` it makes no row of `Made` any more, and the migration to it takes
+/// away those that are there.
 fn rar_controller(
   driver : &@driver.DatabaseDriver,
   item : @core.Entity,
   links~ : @core.Cardinality = ManyToMany,
   computed? : @core.ComputationSpec,
+  empties~ : Bool = false,
+  version? : String,
   callbacks~ : @computations.ComputationCallbacks = @computations.ComputationCallbacks::new(),
 ) -> @runtime.Controller raise Error {
   let schema = @core.Schema::compile([
@@ -20,6 +24,8 @@ fn rar_controller(
       entities=[
         item,
         @core.Entity::new("Other", properties=[@core.Property::string("t")]),
+        @core.Entity::new("Src", properties=[@core.Property::float("v")]),
+        @core.Entity::new("Made", properties=[@core.Property::string("t")]),
       ],
       relations=[
         @core.Relation::new(
@@ -32,19 +38,33 @@ fn rar_controller(
           properties=[@core.Property::string("note")],
         ),
       ],
-      computation_bindings=match computed {
-        Some(spec) =>
-          [
-            @core.ComputationBinding::new(
-              id=Some("c"),
-              target=Property(record="Item", property="u"),
-              spec~,
-            ),
-          ]
-        None => []
-      },
+      computation_bindings=[
+        crp_bind(
+          "made",
+          Entity("Made"),
+          crp_rows_of_src(),
+          version=if empties { "2" } else { "1" },
+        ),
+        ..computed
+        .map(spec => {
+          @core.ComputationBinding::new(
+            id=Some("c"),
+            target=Property(record="Item", property="u"),
+            spec~,
+            version~,
+          )
+        })
+        .iter(),
+      ],
     ),
   ])
+  callbacks.register_transform_data("rows", (_, _) => {
+    if empties {
+      []
+    } else {
+      [EntityRow(Map([("t", Text("made"))]))]
+    }
+  })
   @runtime.Controller::new(
     schema,
     driver,
@@ -88,9 +108,10 @@ async fn rar_ids(
 
 ///|
 /// What an error says of rows: the ids of those, by the rule, and what the
-/// statement it gives finds.
+/// statement it gives finds. With `there` each has to give one.
 async fn rar_told(
   driver : &@driver.DatabaseDriver,
+  there~ : Bool,
   body : async () -> Unit,
 ) -> Array[(String, Array[String])] {
   try {
@@ -103,6 +124,7 @@ async fn rar_told(
         let ids = rule.ids.copy()
         ids.sort()
         assert_eq(rule.row_count, ids.length().to_int64())
+        assert_eq(rule.statement is Some(_), there)
         if rule.statement is Some(statement) {
           assert_eq(rar_ids(driver, statement), ids)
         }
@@ -218,68 +240,83 @@ async test "rows that break a new rule stop a migration before it begins, by the
       "\"q\" = 7",
     ),
   ]
-  for i, case in cases {
-    let (next, rows, rule, correction) = case
-    iskm_on_both("rar_before", async fn(driver) {
-      // SQLite cannot add this constraint to a table that is there.
-      if driver.dialect() is Sqlite && !next.non_null_constraints.is_empty() {
-        return
-      }
-      let engine = MigrationEngine::new()
-      let _ = engine.setup(
-        rar_controller(driver, rar_item()),
-        options=SetupMigrationOptions::install(),
-      )
-      let _ = driver.execute(
-        "INSERT INTO \"Item\" (\"id\", \"q\", \"u\", \"s\") VALUES ('good', 7, 'good', 'x')",
-        [],
-      )
-      // Approved while all rows were right.
-      let ctrl = () => rar_controller(driver, next)
-      let diff = engine.generate_migration_diff(ctrl())
-      let options = MigrationOptions::new(
-        approved_diff=Some(
-          approve_migration_diff(diff, exec_test_build_decisions(diff)),
-        ),
-      )
-      let bad = rows.mapi((k, row) => {
-        (
-          "bad\{k}",
-          "INSERT INTO \"Item\" (\"id\", \"q\", \"u\", \"s\") VALUES ('bad\{k}', \{row})",
+  // Also when the migration takes rows of another table away: what it does to those
+  // is found by trying it, which is not to hide what is there.
+  for tried in [(0, false), (cases.length(), true)] {
+    for i, case in cases {
+      let (next, rows, rule, correction) = case
+      let (first, empties) = tried
+      let i = first + i
+      iskm_on_both("rar_before", async fn(driver) {
+        // SQLite cannot add this constraint to a table that is there.
+        if driver.dialect() is Sqlite && !next.non_null_constraints.is_empty() {
+          return
+        }
+        let engine = MigrationEngine::new()
+        let earlier = rar_controller(driver, rar_item())
+        let _ = engine.setup(earlier, options=SetupMigrationOptions::install())
+        let _ = earlier
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("Src", Map([("v", Float(1.0))]))
+        let _ = driver.execute(
+          "INSERT INTO \"Item\" (\"id\", \"q\", \"u\", \"s\") VALUES ('good', 7, 'good', 'x')",
+          [],
         )
-      })
-      for pair in bad {
-        let _ = driver.execute(pair.1, [])
-      }
-      let before = rar_dump(driver)
-      let expected = [(rule, bad.map(pair => pair.0))]
-      let told = rar_told(driver, () => {
-        let _ = engine.generate_migration_diff(ctrl())
-      })
-      assert_eq((i, told), (i, expected))
-      for dry_run in [true, false] {
-        let told = rar_told(driver, () => {
-          let _ = engine.migrate(ctrl(), options={ ..options, dry_run, })
+        // Approved while all rows were right.
+        let ctrl = () => rar_controller(driver, next, empties~)
+        let diff = engine.generate_migration_diff(ctrl())
+        let options = MigrationOptions::new(
+          approved_diff=Some(
+            approve_migration_diff(diff, exec_test_build_decisions(diff)),
+          ),
+        )
+        let bad = rows.mapi((k, row) => {
+          (
+            "bad\{k}",
+            "INSERT INTO \"Item\" (\"id\", \"q\", \"u\", \"s\") VALUES ('bad\{k}', \{row})",
+          )
+        })
+        for pair in bad {
+          let _ = driver.execute(pair.1, [])
+        }
+        let before = rar_dump(driver)
+        let expected = [(rule, bad.map(pair => pair.0))]
+        let told = rar_told(driver, there=true, () => {
+          let _ = engine.generate_migration_diff(ctrl())
         })
         assert_eq((i, told), (i, expected))
-      }
-      assert_true(load_latest_migration_run(driver) is None)
-      assert_eq((i, rar_dump(driver)), (i, before))
-      assert_eq(
-        (i, btv_attach(rar_controller(driver, rar_item()))),
-        (i, "Some(Exact)"),
-      )
-      let _ = driver.execute(
-        "UPDATE \"Item\" SET \{correction} WHERE \"id\" <> 'good'",
-        [],
-      )
-      let _ = engine.migrate(ctrl(), options~)
-      assert_eq((i, btv_attach(ctrl())), (i, "Some(Exact)"))
-      assert_eq(
-        rar_ids(driver, "SELECT \"id\" FROM \"Item\"").length(),
-        rows.length() + 1,
-      )
-    })
+        for dry_run in [true, false] {
+          let told = rar_told(driver, there=true, () => {
+            let _ = engine.migrate(ctrl(), options={ ..options, dry_run, })
+          })
+          assert_eq((i, told), (i, expected))
+        }
+        assert_true(load_latest_migration_run(driver) is None)
+        assert_eq((i, rar_dump(driver)), (i, before))
+        assert_eq(
+          (i, btv_attach(rar_controller(driver, rar_item()))),
+          (i, "Some(Exact)"),
+        )
+        let _ = driver.execute(
+          "UPDATE \"Item\" SET \{correction} WHERE \"id\" <> 'good'",
+          [],
+        )
+        let _ = engine.migrate(ctrl(), options~)
+        assert_eq((i, btv_attach(ctrl())), (i, "Some(Exact)"))
+        assert_eq(
+          rar_ids(driver, "SELECT \"id\" FROM \"Item\"").length(),
+          rows.length() + 1,
+        )
+        assert_eq(
+          ctrl().find_records("Made").length(),
+          if empties {
+            0
+          } else {
+            1
+          },
+        )
+      })
+    }
   }
 }
 
@@ -343,7 +380,7 @@ async test "a rule that only computed values break takes the migration back, and
       }
       let before = rar_dump(driver)
       for _ in 0..<2 {
-        let told = rar_told(driver, () => {
+        let told = rar_told(driver, there=false, () => {
           let outcome = engine.generate_migration_diff(next(driver))
           let _ = engine.migrate(
             next(driver),
@@ -458,5 +495,76 @@ async test "links that the new cardinality does not allow stop a migration that 
     assert_eq(ctrl.find_records("Item").map(row => btr_text(row.get("q"))), [
       "decimal 7.00",
     ])
+  })
+}
+
+///|
+/// SQLite holds the rows to a CHECK when it makes the table with it, which is
+/// before anything is computed.
+async test "a check of a column that is computed anew is of the new values, or refused where the table is made anew" {
+  let next = (driver : &@driver.DatabaseDriver, version : String, small : Bool) => {
+    let callbacks = @computations.ComputationCallbacks::new()
+    callbacks.register_custom_handlers(
+      "u",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_, _, _) => Value(Text("of " + version))),
+      ),
+    )
+    rar_controller(
+      driver,
+      rar_item(
+        check_constraints=if small {
+          [
+            @core.CheckConstraint::new(
+              "second",
+              Compare(
+                op=Eq,
+                lhs=@core.ScalarExpr::col("u"),
+                rhs=@core.ScalarExpr::str("of 2"),
+              ),
+            ),
+          ]
+        } else {
+          []
+        },
+      ),
+      computed=Custom(
+        @core.CustomComputationSpec::new(name="u", data_deps=[
+          @core.DataDepSpec::new(
+            "a",
+            RecordDep(
+              record_name="Item",
+              attribute_query=["id", "s"],
+              match_exp=None,
+            ),
+          ),
+        ]),
+      ),
+      version~,
+      callbacks~,
+    )
+  }
+  iskm_on_both("rar_check", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let earlier = next(driver, "1", false)
+    let _ = engine.setup(earlier, options=SetupMigrationOptions::install())
+    let _ = earlier
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Item", Map([("q", Int(7L)), ("s", Text("x"))]))
+    let u = "SELECT \"u\" FROM \"Item\""
+    assert_eq(rar_ids(driver, u), ["of 1"])
+    let at_once = btv_migrate(engine, next(driver, "2", true))
+    if driver.dialect() is Sqlite {
+      assert_true(at_once.contains("CheckViolation"), msg=at_once)
+      assert_eq(rar_ids(driver, u), ["of 1"])
+      assert_eq(btv_attach(next(driver, "1", false)), "Some(Exact)")
+      assert_eq(btv_discard(driver), "true")
+      assert_eq(btv_migrate(engine, next(driver, "2", false)), "ok")
+      assert_eq(btv_migrate(engine, next(driver, "2", true)), "ok")
+    } else {
+      assert_eq(at_once, "ok")
+    }
+    assert_eq(rar_ids(driver, u), ["of 2"])
+    assert_eq(btv_attach(next(driver, "2", true)), "Some(Exact)")
   })
 }

@@ -1608,7 +1608,11 @@ fn gen_v2_pick_config(
     GenV2TakeoverKind::TakeoverRsmBackfill,
     GenV2TakeoverKind::TakeoverRsmPreserve,
   ]
-  let base_promo = if seed >= 1 && seed <= 15 {
+  // Every other one is a migration in batches, stopped between two of them.
+  let in_batches = seed % 2 == 0
+  let base_promo = if in_batches {
+    GenV2PromoKind::PromoNone
+  } else if seed >= 1 && seed <= 15 {
     promos[(seed - 1) % promos.length()]
   } else {
     rng.pick(promos)
@@ -1627,7 +1631,12 @@ fn gen_v2_pick_config(
   let takeover = match bad_truth {
     GenV2BadTruth::KeysetBatchResumeRowOmitted =>
       GenV2TakeoverKind::TakeoverNone
-    _ => base_takeover
+    _ =>
+      if in_batches && gen_v2_one_transaction(promo, base_takeover) {
+        GenV2TakeoverKind::TakeoverNone
+      } else {
+        base_takeover
+      }
   }
   let use_bs17 = seed % 5 == 0 && bad_truth == GenV2BadTruth::NoFault
   let batch_size : Int32 = if use_bs17 {
@@ -1645,7 +1654,7 @@ fn gen_v2_pick_config(
   let atomic_coupled = gen_v2_one_transaction(promo, takeover)
   let inject_batch_fault = match bad_truth {
     GenV2BadTruth::KeysetBatchResumeRowOmitted => true
-    _ => !atomic_coupled && seed % 3 != 0
+    _ => in_batches && !atomic_coupled
   }
   let fault_batch_index : Int32 = if inject_batch_fault {
     1 + rng.next_int(2)

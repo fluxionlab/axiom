@@ -1919,7 +1919,7 @@ async fn settle_schema_in_tx(
   ignore_unsupported_index_methods~ : Bool,
 ) -> Array[String] raise MigrationError {
   let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
-  refuse_rows_against(
+  let broken = find_rows_against(
     rule_questions(storage, introspect_database_catalog_in_tx(tx), [], (_, _) => {
       false
     }),
@@ -1928,8 +1928,10 @@ async fn settle_schema_in_tx(
         err => raise MigrationError::Driver(err)
       }
     },
-    computed=true,
   )
+  if !broken.is_empty() {
+    raise rows_against_schema(broken, computed=true)
+  }
   align_relation_indexes_in_tx(storage, tx, previous)
   reconcile_post_recompute_constraints_in_tx(storage, tx)
   reconcile_post_recompute_managed_indexes_in_tx(
