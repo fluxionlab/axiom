@@ -1,0 +1,15 @@
+///|
+async test "gseed" {
+  for f in ["f", "g", "h", "i"] {
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open("/private/tmp/claude-501/s/189661908435/scratchpad/c55ca-acceptor/db3/" + f + ".db")
+    let rt = gruntime(None, db)
+    let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    println(call(rt, "AddBox", Map([("id", Text("b1")), ("name", Text("x"))])))
+    for x in [("p1", 3L), ("p2", 5L), ("p3", 4L)] {
+      println(call(rt, "AddPart", Map([("id", Text(x.0)), ("v", Int(x.1)), ("box", Text("b1"))])))
+    }
+    println(call(rt, "Step", Map([("id", Text("b1"))])))
+    if f == "f" { gshow(db, "made by main", true) }
+    rt.close()
+  }
+}

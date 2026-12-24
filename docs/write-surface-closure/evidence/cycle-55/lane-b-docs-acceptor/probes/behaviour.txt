@@ -1,0 +1,34 @@
+## value: ok
+## patch_other: ComputationFailed(   computation="cust",   message="output attempted to write unowned property 'plain' on 'Item'", )
+## ctx_other: DerivedFieldWriteForbidden(entity="Item", field="plain")
+## ctx_then_skip: ok
+## deleted: ComputationFailed(   computation="cust",   message="output attempted to write unowned property '_isDeleted_' on 'Item'", )
+## timer: ok
+## timer_nohost: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="Item")
+## state: ok
+  get missing: None
+  cas missing, expected Null: true
+  cas missing, default given: false
+  get: Some(Text("t1"))
+  cas t1 -> t2: true
+  get: Some(Text("t2"))
+  inc: Int(1)
+  get_global framework key: RAISED DerivedFieldWriteForbidden(   entity="_RealDictionary_",   field="__axiom_x", )
+[Text("ctx_then_skip"), Int(77), Null, Null] ; [Text("state"), Int(5), Null, Null] ; [Text("timer"), Int(5), Null, Null] ; [Text("value"), Int(5), Null, Null]
+[Text("__axiom_state__:app:4:cust:1:n"), Int(1)] ; [Text("__axiom_state__:app:4:cust:1:s"), Null] ; [Text("follow"), Int(4)] ; [Text("g"), Int(3)]
+timers table: 0
+add: ok
+  caught Storage(   UniqueConstraintViolation(     entity="Item",     constraint="un",     violation_code=None,     message="UNIQUE constraint failed: Item.name",   ), )
+bad: ok
+[Text("one"), Int(5), Null, Null] ; [Text("three"), Int(5), Null, Null]
+kept: Driver(TransactionCapability("the context of action 'Bad' is closed: the action has ended"))
+look: ok
+[Text("follow"), Int(102)] ; [Text("free"), Int(1)] ; [Text("g"), Int(3)]
+  outer read: BusinessTransactionBoundary(   code=Reentrant,   business_transaction_name=Some("business_transaction"),   message="a savepoint of business transaction 'business_transaction' is open; until it ends, only the scope its callback was given can be used", )
+## savepoint, outer used: committed
+  is_active after: false
+## abort, refused dispatch caught: RAISED BusinessTransactionBoundary(   code=Aborted,   business_transaction_name=Some("business_transaction"),   message="business transaction 'business_transaction' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit", )
+## abort, bad option caught: RAISED BusinessTransactionBoundary(   code=Aborted,   business_transaction_name=Some("business_transaction"),   message="business transaction 'business_transaction' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit", )
+## continue, unique failure: committed
+[Text("in"), Int(5), Null, Null] ; [Text("y"), Int(5), Null, Null]
+Total tests: 3, passed: 3, failed: 0.

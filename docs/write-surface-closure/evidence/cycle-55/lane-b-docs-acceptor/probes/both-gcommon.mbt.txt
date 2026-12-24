@@ -1,0 +1,75 @@
+///|
+/// Every computation is declared inline, without an id. `v`: the version of those that data gives.
+fn gschema(v : String?) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let int = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int)
+  let f = @axiom.PropertyKind::Scalar(@axiom.ScalarType::Float)
+  let b = @axiom.PropertyKind::Scalar(@axiom.ScalarType::Boolean)
+  let ix = (name : String, items : Array[(String, @axiom.PayloadItemType)]) => @axiom.Interaction::public(
+    name~,
+    action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+    payload=Some(@axiom.Payload::new(items.map(i => @axiom.PayloadItem::new(i.0, i.1)))),
+  )
+  let step = (current : String, next : String) => @core.StateTransferSpec::new(
+    current~,
+    next~,
+    trigger_record=@axiom.interaction_event_entity_name,
+    target_id_path="payload.id",
+    trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Step")))),
+  )
+  @axiom.Schema::new(
+    entities=[
+      @axiom.Entity::new("Box", properties=[
+        @axiom.Property::string("name"),
+        @axiom.Property::new("total", f, computation_version=v, computation=Some(Summation(@axiom.SummationSpec::new(record_name="Part", value_field="v", property_name=Some("parts"))))),
+        @axiom.Property::new("mean", f, computation_version=v, computation=Some(Average(@core.AverageSpec::new(record_name="Part", value_field="v", property_name=Some("parts"))))),
+        @axiom.Property::new("small", b, computation_version=v, computation=Some(Every(@core.EverySpec::new(record_name="Part", property_name=Some("parts"), match_exp=Some(@core.BoolExp::atom("v", Lt(Json::number(6.0)))))))),
+        @axiom.Property::new("stage", @axiom.PropertyKind::Scalar(@axiom.ScalarType::String), computation=Some(StateMachine(@core.StateMachineSpec::new(
+          states=["one", "two", "three", "four"].map(s => @core.StateNodeSpec::new(s)),
+          initial_state="one",
+          transfers=[step("one", "two"), step("two", "three"), step("three", "four")],
+        )))),
+      ]),
+      @axiom.Entity::new("Part", properties=[@axiom.Property::int("v")]),
+    ],
+    relations=[
+      @axiom.Relation::new(source="Box", source_property="parts", target="Part", target_property="boxes", cardinality=ManyToMany, name=Some("BoxPart")),
+    ],
+    dictionaries=[
+      @axiom.RealDictionary::new("gmean", @axiom.ScalarType::Float, computation_version=v, computation=Some(Average(@core.AverageSpec::new(record_name="Part", value_field="v")))),
+      @axiom.RealDictionary::new("gmax", @axiom.ScalarType::Int, computation_version=v, computation=Some(Max(@core.MaxSpec::new(record_name="Part", value_field="v")))),
+    ],
+    interactions=[
+      ix("AddBox", [("id", text), ("name", text)]),
+      ix("AddPart", [("id", text), ("v", int), ("box", text)]),
+      ix("SetPart", [("id", text), ("v", int)]),
+      ix("DelPart", [("id", text)]),
+      ix("Step", [("id", text)]),
+    ],
+  )
+}
+
+///|
+fn gruntime(v : String?, db : &@axiom.DatabaseDriver) -> @axiom.ManagedRuntime raise {
+  let rt = @axiom.new_managed_controller(gschema(v), db)
+  let id = (i : @axiom.InteractionContext) => i.payload.get("id").unwrap()
+  rt.controller.register_action("AddBox", async fn(w, i) { let _ = w.create_fact("Box", i.payload) })
+  rt.controller.register_action("AddPart", async fn(w, i) {
+    let _ = w.create_fact("Part", Map([("id", id(i)), ("v", i.payload.get("v").unwrap())]))
+    let _ = w.create_relation("BoxPart", i.payload.get("box").bind(@axiom.SqlValue::as_text).unwrap(), id(i).as_text().unwrap())
+  })
+  rt.controller.register_action("SetPart", async fn(w, i) { let _ = w.update_fact("Part", Eq("id", id(i)), Map([("v", i.payload.get("v").unwrap())])) })
+  rt.controller.register_action("DelPart", async fn(w, i) { let _ = w.delete_fact("Part", Eq("id", id(i))) })
+  rt
+}
+
+///|
+async fn gshow(db : &@axiom.DatabaseDriver, title : String, keys : Bool) -> Unit raise {
+  println("## " + title)
+  let line = async fn(sql : String) raise {
+    for r in db.query(sql, []) { println("  " + @debug.to_string(r.values).replace_all(old="\n", new=" ")) }
+  }
+  line("SELECT \"id\",\"total\",\"mean\",\"small\",\"stage\" FROM \"Box\" ORDER BY \"id\"")
+  line("SELECT \"key\",\"value_int\",\"value_float\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE 'g%'")
+  if keys { line("SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '\\_\\_%' ESCAPE '\\' ORDER BY \"key\"") }
+}

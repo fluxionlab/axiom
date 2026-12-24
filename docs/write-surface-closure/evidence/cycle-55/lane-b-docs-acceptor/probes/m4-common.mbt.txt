@@ -1,0 +1,162 @@
+///|
+let path : String = "/private/tmp/claude-501/s/189661908435/scratchpad/c55ca-acceptor/run10/"
+
+///|
+/// `bump`: the computations of version 2.
+fn schema(bump : Array[String]) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let int = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int)
+  let bind = (id : String, target : @axiom.BindingTarget, spec : @axiom.ComputationSpec) => @axiom.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec~,
+    version=if bump.contains(id) { Some("2") } else { None },
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "m",
+      entities=[
+        @axiom.Entity::new("Src", properties=[
+          @axiom.Property::string("grp"),
+          @axiom.Property::int("v"),
+          @axiom.Property::new(
+            "no",
+            @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int),
+            computation=Some(
+              @axiom.ComputationSpec::ScopedSequence(
+                @axiom.ScopedSequenceSpec::new(name="src_no", scope=[
+                  ScalarScope(
+                    name="grp",
+                    scalar_type=@axiom.ScalarType::String,
+                    path="grp",
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+        @axiom.Entity::new("Proj", properties=[
+          @axiom.Property::string("grp"),
+          @axiom.Property::int("v"),
+        ]),
+        @axiom.Entity::new("TOut", properties=[@axiom.Property::int("v")]),
+      ],
+      dictionaries=[
+        @axiom.RealDictionary::new("total", @axiom.ScalarType::Float),
+        @axiom.RealDictionary::new("top", @axiom.ScalarType::Int),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="AddSrc",
+          action=@axiom.Action::new("AddSrc", kind=@axiom.ActionKind::Custom("AddSrc")),
+          payload=Some(@axiom.Payload::new([
+            @axiom.PayloadItem::new("id", text),
+            @axiom.PayloadItem::new("grp", text),
+            @axiom.PayloadItem::new("v", int),
+          ])),
+        ),
+        @axiom.Interaction::public(
+          name="SetSrc",
+          action=@axiom.Action::new("SetSrc", kind=@axiom.ActionKind::Custom("SetSrc")),
+          payload=Some(@axiom.Payload::new([
+            @axiom.PayloadItem::new("id", text),
+            @axiom.PayloadItem::new("v", int),
+          ])),
+        ),
+        @axiom.Interaction::public(
+          name="DelSrc",
+          action=@axiom.Action::new("DelSrc", kind=@axiom.ActionKind::Custom("DelSrc")),
+          payload=Some(@axiom.Payload::new([@axiom.PayloadItem::new("id", text)])),
+        ),
+      ],
+      computation_bindings=[
+        bind("sum", Global("total"), Summation(
+          @axiom.SummationSpec::new(record_name="Src", value_field="v"),
+        )),
+        bind("max", Global("top"), Max(
+          @core.MaxSpec::new(record_name="Src", value_field="v"),
+        )),
+        bind("kp", Entity("Proj"), KeyedProjection(
+          @axiom.KeyedProjectionSpec::new(
+            sources=[
+              @axiom.KeyedProjectionSourceSpec::new(
+                alias_name="src",
+                record_name="Src",
+                attribute_query=["id", "grp", "v"],
+              ),
+            ],
+            key_properties=["grp"],
+            callback_name="kp",
+          ),
+        )),
+        bind("tf", Entity("TOut"), Transform(
+          @core.TransformSpec::new(
+            track=DataTrack(record_name="Src", attribute_query=["v"]),
+            callback_name="tf",
+          ),
+        )),
+      ],
+    ),
+  ])
+}
+
+///|
+fn runtime(v : Array[String], db : &@axiom.DatabaseDriver) -> @axiom.ManagedRuntime raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_keyed_projection("kp", fn(_, _, rec, _) {
+    [
+      @axiom.TransformRowOutput::entity(
+        Map([("grp", rec.get("grp").unwrap()), ("v", rec.get("v").unwrap())]),
+      ),
+    ]
+  })
+  cb.register_transform_data("tf", fn(_, rec) {
+    [@axiom.TransformRowOutput::entity(Map([("v", rec.get("v").unwrap())]))]
+  })
+  let rt = @axiom.new_managed_controller(schema(v), db, callbacks=Some(cb))
+  rt.controller.register_action("AddSrc", async fn(w, i) {
+    let _ = w.create_fact("Src", i.payload)
+  })
+  rt.controller.register_action("SetSrc", async fn(w, i) {
+    let _ = w.update_fact(
+      "Src",
+      Eq("id", i.payload.get("id").unwrap()),
+      Map([("v", i.payload.get("v").unwrap())]),
+    )
+  })
+  rt.controller.register_action("DelSrc", async fn(w, i) {
+    let _ = w.delete_fact("Src", Eq("id", i.payload.get("id").unwrap()))
+  })
+  rt
+}
+
+///|
+async fn call(
+  rt : @axiom.ManagedRuntime,
+  name : String,
+  p : Map[String, @axiom.SqlValue],
+) -> String {
+  try {
+    let _ = rt.dispatch(name, @axiom.InteractionContext::new(payload=p))
+    "ok"
+  } catch {
+    e => @debug.to_string(e)
+  }
+}
+
+///|
+async fn show(db : &@axiom.DatabaseDriver, title : String) -> Unit raise {
+  println("## " + title)
+  for
+    sql in [
+      "SELECT \"id\",\"grp\",\"v\",\"no\" FROM \"Src\" ORDER BY \"id\"",
+      "SELECT \"id\",\"grp\",\"v\" FROM \"Proj\" ORDER BY \"grp\",\"id\"",
+      "SELECT \"id\",\"v\" FROM \"TOut\" ORDER BY \"id\"",
+      "SELECT \"key\",\"value_type\",\"value_int\",\"value_float\",\"value_text\" FROM \"_RealDictionary_\" ORDER BY \"key\"",
+    ] {
+    for r in db.query(sql, []) {
+      println("  " + @debug.to_string(r.values))
+    }
+    println("  --")
+  }
+}
