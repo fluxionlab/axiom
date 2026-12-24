@@ -573,6 +573,16 @@ async test "work that comes after the approval is not lost" {
       assert_eq(unw_rows(driver), [
         "old_mail mail_old a pending", "old_remind spec:old_remind:a a pending",
       ])
+      // The run has changed nothing that the version before reads: that one gets in
+      // and finishes some of it, as the refusal says.
+      let before = unw_controller(driver, unw_before)
+      before.setup()
+      let _ = @async_computations.drain_due_triggers(before, now_ms=Some(2500L))
+      let diff = engine.generate_migration_diff(next)
+      assert_eq(
+        unw_migrate(next, unw_approve(diff, _ => None), batch_size?),
+        "unfinished: outbox old_mail Job [mail_old] 1",
+      )
       // The run goes on with a diff that decides on it.
       let diff = engine.generate_migration_diff(next)
       assert_eq(

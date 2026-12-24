@@ -109,8 +109,8 @@ fn unfinished_work_error(
 }
 
 ///|
-/// Of a migration that has stopped between its batches the version before may be shut out.
-let way_for_migration : String = "Nothing of it was changed. Generate the diff again and decide on each with `UnfinishedWork`: discard it, or hand it over to a declaration that has taken the place. As long as no migration has begun, the version there is can also finish it first"
+/// The version before is shut out once a migration has changed what it reads, and says so itself.
+let way_for_migration : String = "Nothing of it was changed. Generate the diff again and decide on each with `UnfinishedWork`: discard it, or hand it over to a declaration that has taken the place. The version there is can also finish it first, unless its `setup` refuses because a migration that has begun has changed what it reads"
 
 ///|
 fn declared_by(model : MigrationManifest) -> @unfinished_work.Declared {
@@ -317,7 +317,7 @@ async fn require_unfinished_work_decisions(
       host_record=work.host,
       topics=work.topics,
       entries=work.entries,
-      reason="not finished: \{work.text()}. The next version has no declaration that would take it up: discard it, or hand it over to the declaration that takes its place; as long as no migration has begun, the version there is can also finish it",
+      reason="not finished: \{work.text()}. The next version has no declaration that would take it up: discard it, or hand it over to the declaration that takes its place; the version there is can also finish it first, as long as its `setup` takes the database",
     )
   })
 }
