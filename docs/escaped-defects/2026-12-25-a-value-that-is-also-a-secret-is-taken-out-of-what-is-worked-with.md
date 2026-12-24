@@ -47,6 +47,8 @@ fix-commit: 19c06416
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'sent as it is: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `19c06416`，这个文件之后没有改过；下一条相同）。
   - `bash scripts/escape-proof.sh --target native|js src ca863b55 'a replay gives back what the first dispatch did'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败。
-  - `bash scripts/escape-proof.sh --target native|js src 538c403c 'idempotency key: what is not declared secret*'` → 【证明10】
+  - 摘要的两条，修复前是 `538c403c`：这个包别的测试文件用到了那时没有的接口，`escape-proof.sh` 在那里只会得到编译失败，所以在 `538c403c` 的检出里只换上 `src/idempotency_key_of_whom_test.mbt`，逐条跑 `moon test`。SQLite，native 与 js 都是断言失败：
+    - `what is not declared secret…`：四位的机密也出现在 `text` 里、`doc` 与 `text` 里的 JSON 只差与机密同名的键，这三种得到 `applied, replayed`，应为 `applied, PayloadMismatch`。机密只有一位的那一种，以前也比较（太短的值不抹）。
+    - `a record that cannot be read…`：`"Some(Applied)" != "refused"`。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
