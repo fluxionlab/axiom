@@ -619,12 +619,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - **声明了 `requires_serializable` 的计算与数据轨道的 `Transform`，从哪条路来都在 `Serializable` 下算**：异步任务送达结果、到期触发器、外部过程、擦除、`setup`、按期清理、`recompute_time_dependent`、测试写入，与派发相同。以前只有派发会抬级，PostgreSQL 上别的路同时进行时会漏算。以前可能已经算错的，照第 1.6 节处理。
   - 事务先以 `ReadCommitted` 开始，碰到这样的计算就回滚，从头以 `Serializable` 重跑：异步的 `async_return`、触发器的处理函数会多调用一次，`attempts` 为 2。它们本来就要经得起重复。
+  - 派发重跑时，**动作处理函数与条件回调也会多调用一次**。两种情形：登记了处理函数、又用 `DispatchOptions` 明写 `isolation=ReadCommitted` 的；没有处理函数、计划没有料到会碰到这类计算的（这时只有条件回调）。所以 `max_retries=0` 不保证处理函数至多调用一次。处理函数里不要在事务外做事，要做的放发件箱或外部过程。
   - `setup`、`recompute_time_dependent` 与测试写入现在遇到冲突会重试，最多 5 次，用完报 `TransactionRetryExhausted`；以前直接报冲突。
   - 用 `DispatchOptions` 要了 `ReadCommitted`，而派发碰到这样的计算，以 `Serializable` 重跑，不再照要的跑。
   - 为抬级而重跑的那一次不占 `max_retries`，一次调用最多一次：`max_retries` 为 0 的照样成功。应用的回调已经在 `Serializable` 下还抛 `RequireSerializableRetry` 的，照旧计入次数，用完报 `TransactionRetryExhausted`。
   - 计划看不出会碰到这类计算的派发，也从 `ReadCommitted` 开始，再重跑一次，`attempts` 为 2：依赖写了 `interaction_name` 条件、而派发的是别的交互；依赖写成 `PropertyDep("_InteractionEvent_.…")`；异步定义或自己的工厂收听了绑定没有声明的来源。不想多跑这一次，就在绑定里用 `RecordDep` 把来源写全。
   - 这样的派发放在 `ReadCommitted` 的业务事务里，报 `InsufficientIsolation`，以前照算。把业务事务开成 `Serializable`。
-  - 只要有一个这类计算收听事件行（例如带 `interaction_name` 条件、数事件行的 `Count`），同一个 schema 里留下事件行的每一次派发就都是这样：不是它要的交互也重跑一次，也不能放在 `ReadCommitted` 的业务事务里。只要某几个交互的，用按交互收听的事件轨道（`EventDepSpec::for_interactions`），别的交互不会唤起它。
+  - 只要有一个这类计算收听事件行（例如带 `interaction_name` 条件、数事件行的 `Count`），同一个 schema 里往这个事件实体留下事件行的派发就都会碰到它，不是它要的交互也一样：没有登记处理函数的重跑一次，都不能放在 `ReadCommitted` 的业务事务里。登记了处理函数的一开始就是 `Serializable`，不重跑（除非明写了 `ReadCommitted`）；事件行写到别的事件实体的不受影响。只要某几个交互的，用按交互收听的事件轨道（`EventDepSpec::for_interactions`），别的交互不会唤起它。
   - 已知限度：`Custom`、`RealDictionary`、`RealTime` 与数据轨道的 `Transform` 不看依赖里 `interaction_name` 的条件，别的交互留下事件行时也重算一遍。从头算的，值不变；用 `use_last_value` 从上一次的值接着算的，会多算一次，要在计算里自己判断。声明不声明 `requires_serializable` 都一样，以前也是这样。
   - 已知限度：迁移的重算在自己的 `ReadCommitted` 批次里算，不抬级也不重跑。迁移时还有业务写入的，重算可能漏掉同时写的行；要重算这类计算，迁移期间先停掉业务写入。
   - 自己写计算的值、不经传播的框架扩展，写之前调用 `Controller::require_isolation_of`。应用用不到。
