@@ -18,6 +18,7 @@ fn pot_columns() -> Array[@core.Property] {
     @core.Property::string("note", nullable=true),
     @core.Property::int("f1", nullable=true),
     @core.Property::int("f2", nullable=true),
+    @core.Property::int("f3", nullable=true),
   ]
 }
 
@@ -53,6 +54,9 @@ fn pot_two(
   checks~ : Array[@core.ScalarExpr] = [],
   required~ : Array[String] = [],
   many~ : @core.BoolExp = pot_is("n", Gt(pot_json(Json::number(9)))),
+  third? : @core.ExternalProcessSpec,
+  computed~ : Array[(String, @core.ComputationSpec)] = [],
+  triggers~ : Array[@core.ScheduledTriggerSpec] = [],
 ) -> @core.SchemaModule {
   let view = fn(name : String, match_exp : @core.BoolExp) {
     @core.Entity::new(
@@ -65,6 +69,10 @@ fn pot_two(
   }
   let first = { ..first, name: "first", attempt_fence_property: "f1", }
   let second = { ..second, name: "second", attempt_fence_property: "f2", }
+  let processes = [first, second]
+  if third is Some(third) {
+    processes.push({ ..third, name: "third", attempt_fence_property: "f3", })
+  }
   @core.SchemaModule::new(
     "pot",
     entities=[
@@ -106,7 +114,15 @@ fn pot_two(
     interactions=["Go", "Come"].map(name => {
       @core.Interaction::public(name~, action=@core.Action::new(name))
     }),
-    external_processes=[first, second],
+    external_processes=processes,
+    scheduled_triggers=triggers,
+    computation_bindings=computed.map(it => {
+      @core.ComputationBinding::new(
+        id=Some(it.0),
+        target=Property(record="Job", property=it.0),
+        spec=it.1,
+      )
+    }),
   )
 }
 
@@ -500,6 +516,116 @@ test "processes of one state that a constraint may keep apart are accepted" {
   cases.compiles(
     "a column that is never empty",
     pot_two(none, none, required=["note"]),
+  )
+  cases.done()
+}
+
+///|
+/// A column that a declaration writes has the values the declaration gives it: which of them stand
+/// beside each other in a row is not looked into, so a condition on such a column shows nothing.
+test "processes of one state with conditions on what declarations write are accepted" {
+  let cases = DweCases::new()
+  let done = pot_set(Json::string("done"))
+  let there = (column : String) => pot_is(column, IsNotNull)
+  let writes = (column : String, host : String) => {
+    pot_process(host~, on_completed=[pot_set(Json::string("yes"), column~)])
+  }
+  let ends = (condition : @core.BoolExp, host : String) => {
+    pot_process(host~, trigger_match=Some(condition), on_completed=[done])
+  }
+  let refused = ["InvalidExternalProcess", "first", "second", "queued"]
+  // The one that ends the state waits for the results of the others.
+  for
+    hosts in [
+      ("Job", "Job"),
+      ("OpenJob", "Job"),
+      ("Job", "OpenJob"),
+      ("Work", "Job"),
+      ("Job", "Work"),
+    ] {
+    let name = "\{hosts.0} and \{hosts.1}"
+    let one = writes("note", hosts.0)
+    let last = ends(there("note"), hosts.1)
+    cases.compiles("\{name}: waits for one", pot_two(one, last))
+    cases.compiles("\{name}: waits for one, said first", pot_two(last, one))
+  }
+  let last = ends(And(there("note"), there("kind")), "Job")
+  let (note, kind) = (writes("note", "Job"), writes("kind", "Job"))
+  cases.compiles("waits for two", pot_two(note, kind, third=last))
+  cases.compiles("waits for two, said first", pot_two(last, note, third=kind))
+  cases.compiles(
+    "waits for what is answered",
+    pot_two(
+      pot_process(on_completed=[
+        @core.FieldPatchSpec::new(property="note", expr=OutcomePath("note")),
+      ]),
+      ends(there("note"), "Job"),
+    ),
+  )
+  cases.compiles(
+    "waits for a failure",
+    pot_two(
+      pot_process(on_failed=[pot_set(Json::string("no"), column="note")]),
+      ends(there("note"), "Job"),
+    ),
+  )
+  cases.compiles(
+    "waits for an attempt",
+    pot_two(pot_process(), ends(there("f1"), "Job")),
+  )
+  // The conditions are on what is computed.
+  let custom = (name : String) => {
+    @core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name~, data_deps=[
+        @core.DataDepSpec::new(
+          "tasks",
+          RecordDep(record_name="Task", attribute_query=["n"], match_exp=None),
+        ),
+      ]),
+    )
+  }
+  let some = pot_is("n", @core.MatchOp::gt(Json::number(0)))
+  let no = pot_is("ok", @core.MatchOp::eq(Json::boolean(false)))
+  cases.compiles(
+    "two computed columns",
+    pot_two(ends(some, "Job"), ends(no, "Job"), computed=[
+      ("n", custom("n")),
+      ("ok", custom("ok")),
+    ]),
+  )
+  cases.compiles(
+    "one computed column",
+    pot_two(ends(some, "Job"), ends(no, "Job"), computed=[("n", custom("n"))]),
+  )
+  cases.compiles(
+    "a column of a timer",
+    pot_two(ends(there("note"), "Job"), ends(some, "Job"), triggers=[
+      @core.ScheduledTriggerSpec::new(
+        name="late",
+        host_entity="Job",
+        due_at_property="n",
+        on_due_patches=[pot_set(Json::string("late"), column="note")],
+      ),
+    ]),
+  )
+  // The control: the same conditions on columns that actions write, and no condition.
+  cases.refused(
+    "columns of the actions",
+    pot_two(ends(some, "Job"), ends(no, "Job")),
+    refused,
+  )
+  cases.refused(
+    "another column is computed",
+    pot_two(ends(pot_kind(["a"]), "Job"), ends(no, "Job"), computed=[
+      ("n", custom("n")),
+    ]),
+    refused,
+  )
+  cases.refused("does not wait", pot_two(note, ends(True, "Job")), refused)
+  cases.refused(
+    "does not wait, said first",
+    pot_two(ends(True, "Job"), note),
+    refused,
   )
   cases.done()
 }

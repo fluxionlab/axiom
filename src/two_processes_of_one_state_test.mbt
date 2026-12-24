@@ -177,3 +177,245 @@ async test "two processes of one state: each way out has both handlers called" {
     })
   }
 }
+
+///|
+fn tpo_is(column : String, op : @axiom.MatchOp) -> @axiom.BoolExp {
+  @axiom.BoolExp::atom(column, op)
+}
+
+///|
+/// A process that starts from "queued" and writes `results` when it is done.
+fn tpo_process(
+  name : String,
+  condition : @axiom.BoolExp?,
+  results : Array[@axiom.FieldPatchSpec],
+) -> @axiom.ExternalProcessSpec {
+  @axiom.ExternalProcessSpec::new(
+    name~,
+    host_entity="Job",
+    attempt_fence_property="\{name}s",
+    outbox_topic=name,
+    state_property=Some("st"),
+    trigger_state=Some("queued"),
+    trigger_match=condition,
+    on_completed=results,
+  )
+}
+
+///|
+/// Two jobs: "without" has no line, "with" has a big one. `lines`, `big_lines`, `any_line` and
+/// `phase` are computed of them. Gives which handlers were called, and the jobs after it, once every
+/// process that was started has been applied.
+async fn tpo_jobs(
+  db : &@axiom.DatabaseDriver,
+  processes : Array[@axiom.ExternalProcessSpec],
+) -> String {
+  let state = @axiom.DefaultValueSpec::literal(Json::string("queued"))
+  let of_job = (property : String, spec : @axiom.ComputationSpec) => {
+    @axiom.ComputationBinding::new(
+      target=Property(record="Job", property~),
+      spec~,
+    )
+  }
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "tpo_jobs",
+      entities=[
+        @axiom.Entity::new("Line", properties=[@axiom.Property::boolean("big")]),
+        @axiom.Entity::new(
+          "Job",
+          properties=[
+            @axiom.Property::string("st", default_value=Some(state)),
+            @axiom.Property::int("lines"),
+            @axiom.Property::int("big_lines"),
+            @axiom.Property::boolean("any_line"),
+            @axiom.Property::string("phase"),
+            ..["scan", "send", "publish"].map(name => {
+              @axiom.Property::int("\{name}s", nullable=true)
+            }),
+            ..["scanned", "sent"].map(name => {
+              @axiom.Property::string(name, nullable=true)
+            }),
+          ],
+        ),
+      ],
+      relations=[
+        @axiom.Relation::new(
+          name=Some("Has"),
+          source="Line",
+          source_property="job",
+          target="Job",
+          target_property="its_lines",
+          cardinality=ManyToOne,
+        ),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="Queue",
+          action=@axiom.Action::new("queue"),
+        ),
+      ],
+      computation_bindings=[
+        of_job(
+          "lines",
+          Count(
+            @axiom.CountSpec::new(
+              record_name="Line",
+              property_name=Some("its_lines"),
+            ),
+          ),
+        ),
+        of_job(
+          "big_lines",
+          Count(
+            @axiom.CountSpec::new(
+              record_name="Line",
+              property_name=Some("its_lines"),
+              match_exp=Some(
+                tpo_is("big", @axiom.MatchOp::eq(Json::boolean(true))),
+              ),
+            ),
+          ),
+        ),
+        of_job(
+          "any_line",
+          Any(
+            @axiom.AnySpec::new(
+              record_name="Line",
+              property_name=Some("its_lines"),
+            ),
+          ),
+        ),
+        of_job(
+          "phase",
+          StateMachine(
+            @axiom.StateMachineSpec::new(
+              initial_state="empty",
+              states=[
+                @axiom.StateNodeSpec::new("empty"),
+                @axiom.StateNodeSpec::new("filled"),
+              ],
+              transfers=[
+                @axiom.StateTransferSpec::new(
+                  current="empty",
+                  next="filled",
+                  trigger_record="Line",
+                  target_id_path="job.id",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+      external_processes=processes,
+    ),
+  ])
+  let rt = @axiom.new_managed_controller(schema, db)
+  rt.controller.register_action("Queue", async fn(w, _c) {
+    for id in ["with", "without"] {
+      let _ = w.create_fact("Job", Map([("id", @axiom.SqlValue::Text(id))]))
+    }
+    let _ = w.create_fact(
+      "Line",
+      Map([
+        ("job", @axiom.SqlValue::Text("with")),
+        ("big", @axiom.SqlValue::Bool(true)),
+      ]),
+    )
+  })
+  let worker = rt.new_worker()
+  let calls : Array[String] = []
+  for process in processes {
+    worker.register_external_process_handler(process.name, c => {
+      calls.push("\{process.name} \{c.record_id}")
+      Completed(Map([]))
+    })
+  }
+  rt.setup()
+  let _ = rt.dispatch("Queue", @axiom.InteractionContext::new())
+  for _ in 0..<4 {
+    let report = worker.poll_outbox_once()
+    assert_eq(report.outbox_errors, [])
+    for outcome in report.external_process_outcomes {
+      assert_true(outcome is Applied(..), msg=@debug.to_string(outcome))
+    }
+  }
+  calls.sort()
+  let jobs = rt
+    .find_records("Job")
+    .map(job => {
+      let told = ["id", "st", "scanned", "sent"].map(column => {
+        match job.get(column) {
+          Some(Text(text)) => text
+          _ => "-"
+        }
+      })
+      told.join(" ")
+    })
+  jobs.sort()
+  "\{calls.join(", ")} | \{jobs.join(", ")}"
+}
+
+///|
+/// `publish` ends the state, and starts when the results of the two others are there.
+async test "two processes of one state: one waits for the results of the others and ends it" {
+  let there = (column : String) => tpo_is(column, IsNotNull)
+  let scan = tpo_process("scan", None, [tpo_set("scanned", "yes")])
+  let send = tpo_process("send", None, [tpo_set("sent", "yes")])
+  let publish = tpo_process(
+    "publish",
+    Some(And(there("scanned"), there("sent"))),
+    [tpo_set("st", "done")],
+  )
+  for processes in [[scan, send, publish], [publish, send, scan]] {
+    css_on_both("tpo_wait", async fn(db) {
+      assert_eq(
+        tpo_jobs(db, processes),
+        "publish with, publish without, scan with, scan without, send with, send without | with done yes yes, without done yes yes",
+      )
+    })
+  }
+}
+
+///|
+/// Both end the state. No job meets both conditions, which only the computations know.
+async test "two processes of one state: computed columns keep them apart" {
+  let number = (n : Int32) => Json::number(n.to_double())
+  for
+    way in [
+      (
+        "a count and whether there is any",
+        tpo_is("lines", @axiom.MatchOp::gt(number(0))),
+        tpo_is("any_line", @axiom.MatchOp::eq(Json::boolean(false))),
+      ),
+      (
+        "a count and a count of some",
+        tpo_is("big_lines", @axiom.MatchOp::gt(number(0))),
+        tpo_is("lines", @axiom.MatchOp::eq(number(0))),
+      ),
+      (
+        "a count is never below zero",
+        tpo_is("lines", @axiom.MatchOp::ne(number(0))),
+        tpo_is("lines", @axiom.MatchOp::lte(number(0))),
+      ),
+      (
+        "a state machine has two states",
+        tpo_is("phase", @axiom.MatchOp::ne(Json::string("empty"))),
+        tpo_is("phase", @axiom.MatchOp::ne(Json::string("filled"))),
+      ),
+    ] {
+    let ends = (column : String) => {
+      [tpo_set(column, "yes"), tpo_set("st", "done")]
+    }
+    css_on_both("tpo_computed", async fn(db) {
+      assert_eq(
+        tpo_jobs(db, [
+          tpo_process("scan", Some(way.1), ends("scanned")),
+          tpo_process("send", Some(way.2), ends("sent")),
+        ]),
+        "scan with, send without | with done yes -, without done - yes",
+        msg=way.0,
+      )
+    })
+  }
+}
