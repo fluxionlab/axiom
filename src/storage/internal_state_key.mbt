@@ -491,8 +491,9 @@ fn older_format_key(
   key : String,
 ) -> String? raise StorageError {
   if !stored_unchanged(d, key) {
+    // Without the key: an error is written out, which half a pair cannot be.
     raise StorageError::InvalidRecord(
-      "dictionary key " + key.escape() + " is text the database cannot store",
+      "a dictionary key has a NUL or half a surrogate pair, which the database cannot store",
     )
   }
   if key.has_prefix(internal_state_marker) {

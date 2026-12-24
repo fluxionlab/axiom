@@ -186,6 +186,9 @@ fn decimal_to_scaled_int64(
 /// - On SQLite (`1 <= precision <= 18`): rescales to `10^scale` fixed-point 64-bit `SqlValue::Int`.
 /// - On SQLite (`precision > 18`): raises `StorageError::Unsupported`.
 /// - On PostgreSQL: rescales to `scale` and returns `SqlValue::Decimal` for `NUMERIC(p, s)`.
+///
+/// An error does not show the value: a computation may have made it from a secret, and then
+/// nothing knows it as one.
 pub fn encode_decimal_for_column(
   dialect : @driver.Dialect,
   val : @driver.SqlValue,
@@ -199,9 +202,7 @@ pub fn encode_decimal_for_column(
   let d = decimal_from_sql_value(val)
   if !d.fits_precision(precision, scale) {
     raise StorageError::InvalidRecord(
-      "decimal value '" +
-      d.to_string() +
-      "' does not fit Decimal(" +
+      "decimal value does not fit Decimal(" +
       precision.to_string() +
       ", " +
       scale.to_string() +
