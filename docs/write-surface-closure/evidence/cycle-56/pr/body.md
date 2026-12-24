@@ -60,7 +60,58 @@ Refs #23
 
 <details><summary>50 条的文件名、状态与机制</summary>
 
-{{LEDGER}}
+| 文件 | 状态 | 机制 |
+|---|---|---|
+| `2026-12-20-action-context-atomic-writes-skip-derived-guard.md` | open | admission-policy |
+| `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` | open | incremental-derivation |
+| `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` | closed | admission-policy |
+| `2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md` | closed | incremental-derivation |
+| `2026-12-20-audit-callback-writes-skip-propagation.md` | closed | incremental-derivation |
+| `2026-12-20-business-transaction-dispatch-isolation.md` | closed | transaction-boundary |
+| `2026-12-21-read-external-blob-by-descriptor.md` | closed | capability-gap |
+| `2026-12-22-async-definition-target-not-checked-against-schema.md` | closed | admission-policy |
+| `2026-12-22-async-invalidation-deletes-tasks-of-other-rows.md` | closed | incremental-derivation |
+| `2026-12-22-async-task-table-name-collides-with-another-table.md` | closed | ddl-generation |
+| `2026-12-22-computation-changes-a-settled-sequence-number.md` | closed | admission-policy |
+| `2026-12-22-computation-owner-from-handle-self-report.md` | closed | admission-policy |
+| `2026-12-22-computation-reaches-state-of-another.md` | closed | admission-policy |
+| `2026-12-22-computation-target-key-is-not-injective.md` | closed | admission-policy |
+| `2026-12-22-computation-writes-columns-and-hosts-it-does-not-own.md` | closed | admission-policy |
+| `2026-12-22-global-value-written-through-context-does-not-propagate.md` | closed | incremental-derivation |
+| `2026-12-22-internal-state-keys-of-two-computations-meet.md` | closed | incremental-derivation |
+| `2026-12-22-migration-hands-on-state-of-an-earlier-target.md` | closed | migration-state |
+| `2026-12-22-migration-makes-rows-of-a-replaced-computation-again.md` | closed | migration-state |
+| `2026-12-22-migration-sets-is-deleted-without-deleting.md` | closed | migration-state |
+| `2026-12-22-migration-writes-what-a-computation-does-not-own.md` | closed | admission-policy |
+| `2026-12-22-one-column-has-two-declared-owners.md` | closed | compile-validation |
+| `2026-12-22-propagation-trusts-events-returned-by-computations.md` | closed | incremental-derivation |
+| `2026-12-22-record-patch-hard-deletion-without-declaration.md` | closed | admission-policy |
+| `2026-12-22-refused-output-blames-the-writer-of-the-fact.md` | closed | error-classification |
+| `2026-12-22-reserved-dictionary-name-compiles.md` | closed | compile-validation |
+| `2026-12-22-sequence-name-declared-twice-compiles.md` | closed | compile-validation |
+| `2026-12-23-action-write-context-outlives-the-action.md` | closed | transaction-boundary |
+| `2026-12-23-async-target-array-reaches-the-application.md` | closed | admission-policy |
+| `2026-12-23-binding-id-hides-a-view-in-the-plan.md` | closed | plan-inference |
+| `2026-12-23-business-transaction-scope-outlives-its-body.md` | closed | transaction-boundary |
+| `2026-12-23-cancelled-sequence-reservation-leaves-its-transaction-open.md` | closed | resource-lifecycle |
+| `2026-12-23-cancelled-work-stays-in-a-business-transaction.md` | closed | transaction-boundary |
+| `2026-12-23-cleanup-acts-on-a-definition-it-did-not-admit.md` | closed | concurrency-race |
+| `2026-12-23-computation-context-outlives-its-callback.md` | closed | transaction-boundary |
+| `2026-12-23-engine-writes-by-another-schema.md` | closed | admission-policy |
+| `2026-12-23-foreign-key-hosts-taken-from-other-inputs.md` | closed | sql-pushdown |
+| `2026-12-23-half-of-a-failed-write-is-committed.md` | closed | transaction-boundary |
+| `2026-12-23-migration-gives-an-answer-to-another-computation.md` | closed | migration-state |
+| `2026-12-23-migration-hands-on-timers-of-an-earlier-target.md` | closed | migration-state |
+| `2026-12-23-migration-loses-the-timers-it-is-asked-for.md` | closed | migration-state |
+| `2026-12-23-postgres-commit-answered-by-a-rollback.md` | closed | transaction-boundary |
+| `2026-12-23-savepoint-takes-back-what-another-task-wrote.md` | closed | transaction-boundary |
+| `2026-12-23-secret-values-known-in-a-business-transaction.md` | closed | admission-policy |
+| `2026-12-23-task-table-named-as-a-record.md` | closed | ddl-generation |
+| `2026-12-23-timer-set-in-async-return-is-lost.md` | closed | transaction-boundary |
+| `2026-12-23-two-bindings-go-by-one-computation-id.md` | closed | compile-validation |
+| `2026-12-23-values-handed-over-stay-the-applications.md` | closed | admission-policy |
+| `2026-12-24-the-engine-that-keeps-timers-is-taken-for-a-hook-of-the-application.md` | closed | transaction-boundary |
+| `2026-12-24-the-kernel-hands-out-the-mapping-and-the-graph-it-runs-by.md` | closed | admission-policy |
 
 </details>
 
@@ -68,7 +119,16 @@ Refs #23
 
 做的过程中查出、没有在这里改的，都登记在 `docs/write-surface-closure/write-surface-closure-review.md`，每条有复现或源码位置。`OOS-18`、`OOS-37`、`OOS-47` 已在本任务内关闭；`OOS-11` 改为在本任务内修好；其余另立任务。建议的先后：
 
-{{OOS}}
+1. **落地后第一个做**：OOS-09（编译之后 schema 仍能被改）。
+2. **派发与机密值**：OOS-38（准入之后还能改 payload，先做）、55（条件处理器也能改）、40（读到的机密以明文进幂等记录）、41（`after_commit` 收到没有脱敏的事件，要负责人定）、42（擦除后触发器行留有明文）、44（`aggregate` 交出的机密不登记）、61（读不到机密值时错误文字原样存下）。
+3. **迁移悄悄丢数据**：OOS-57（丢掉计算交回的结果）、68（一组列的异步目标照推荐选 `Changed` 就丢）、70（清掉新声明的计算原有的状态）、62（SQLite 重建表丢掉声明之外的列）、33（对调来源时少一行）、36（级联删除的行不在审批名单）、49（不认声明之外的依赖）、31、25、63、69、71、27（旧控制器在迁移之后继续运行）。
+4. **计算、引擎与计时器**：OOS-46（内置计算登记表不核对 schema）、51 与 66（没有挂引擎或没有定义时悄悄丢掉请求）、52（到期触发器可能执行两次）、22（已应用的任务能再应用一次）、50（外部过程换宿主之后当成已结算）、60（异步结果给 `_isDeleted_` 真值时不删行）、28 与 48（多列目标不随依赖重算，28 要负责人定）、32、58、67。
+5. **声明的核对**：OOS-24（两个声明得出同一个物理名），连同 30、34、35、16。
+6. **事务与存储**：OOS-56（SQLite 上别的任务的语句落进开着的事务）、53（取消时钩子收不到回滚通知）、54 与 65（大对象的载荷留在存储里）、29（宿主 id 含 NUL）。
+7. **先复现再定**：OOS-19（主体擦除的选行，只读过码）、20（后提交回调改写派发结果）。
+8. **改造的其它项**：OOS-08 与 10（动作里的原子写，第 2 项）、06（第 2、8 项）、01（`dispatch_event_source`）、02（迁移处理器）、03 与 23（钩子拿到的连接与返回值）、04（每个事务一行汇总审计）。
+9. **影响小，顺手做**：OOS-39、43、45、59（调用者的参数在调用中途被改）、15（内联外键的连接被删时不发关系级事件）、17（读大对象不核对摘要）、26（没有随附升级工具）、64（整包测试占满本机连接状态表）、07（画像的子包计数，要负责人定）。
+10. **已判定不是本项要关的**：OOS-05、12（应用自带的 driver 与存储实例）、13（只读副本改绑）、14（读方法里的会话设置）、21（人工序号不推进计数器，是既有语义）。
 
 ## 测试与验证
 
