@@ -58,6 +58,7 @@ fix-commit: 902d84f2
 | 条件、策略 | **`AdmissionDenied`** | `Storage(…)` 或 `Driver(…)` |
 | 动作、`after_dispatch`、审计、业务事务的主体 | **`ActionFailed`，只剩名字** | 同上 |
 | 异步计算的 `resolve_target_ids`、`compute`、`async_return` | **`ComputationFailed`，只剩名字** | 同上 |
+| 清理任务时的 `on_tasks_deleted` | `MaintenanceFailed`，里面写着 `ComputationFailed` 与错误的名字 | 仍是 `MaintenanceFailed`，里面写里面的错误 |
 
 应用自己的错误（`fail("…")`，或应用声明的错误）：
 
@@ -73,8 +74,9 @@ fix-commit: 902d84f2
 | 条件、策略 | **`AdmissionDenied`；触发器的目标碰上 `ConnectionBusy` 算一次尝试** | 里面的错误；`ConnectionBusy` 不算尝试 |
 | 动作、`after_dispatch`、审计、业务事务的主体、保存点里 | **`ActionFailed`，只剩名字；`ConnectionBusy` 同样算一次尝试** | 同上 |
 | 异步计算的 `resolve_target_ids`、`compute`、`async_return` | **`ComputationFailed`，只剩名字** | 里面的错误 |
+| 清理任务时的 `on_tasks_deleted` | `MaintenanceFailed`，里面写着 `ComputationFailed` 与错误的名字 | 仍是 `MaintenanceFailed`，里面写里面的错误 |
 
-条件的处理函数没有登记：修复前是 `AdmissionDenied`，带着条件的错误码，办成过的一笔重发时是 `AlreadyDone`；现在是 `Unsupported`，写明是哪个条件、哪个名字。
+条件的处理函数没有登记：修复前是 `AdmissionDenied`，带着条件的错误码，办成过的一笔重发时是 `AlreadyDone`；现在是 `Unsupported`，写明是哪个条件、哪个名字。副作用的处理函数没有登记时，本来就记成失败，写着 `unregistered side-effect handler`，没有改。
 
 提交之后只留文本的几处，驱动与存储的错误写名字、不写内容，是有意的：内容里可能有数据的值。
 
@@ -116,7 +118,7 @@ fix-commit: 902d84f2
 **没有做的**
 
 - `TelemetrySink::emit` 抛出的错误仍然丢掉。它的说明写着与派发隔离，没有写会不会报出。要报出，应与 `after_commit` 的错误一样进 `post_commit_phase.failures`，要改五处派发的收尾，登记为 OOS-148，另做一批。
-- `ContentMismatch`、`DecimalError`、超时，与引擎自己的错误（如 `UnknownComputation`），内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。
+- `ContentMismatch`、`DecimalError`、超时，与引擎自己的错误（如 `UnknownComputation`），内核没有对应的 `RuntimeError`，与应用自己的错误一样报 `ActionFailed`，只剩名字。超时没有单独测。
 - 只读的 `Get` 不开事务，条件里抛 `RequireSerializableRetry` 时没有可以重跑的，原样报给调用方。内核只在碰到计算时抛它，条件里碰不到；只有应用自己抛才会这样。
 - `async_return` 抛出的内核错误，内容现在也报出，里面可能有这一行的机密值。去掉它要靠另一处改动（`handle_async_return` 登记它读到的行），那一处合入之后再加一条测试守住。
 - 提交之后只留名字的几处，包着的错误写成 `RuntimeError.Driver`，看不出里面是哪一种；没有包的反而看得出（`DriverError.ConnectionFailed`）。
