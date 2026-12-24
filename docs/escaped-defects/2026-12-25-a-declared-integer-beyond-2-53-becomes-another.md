@@ -7,7 +7,7 @@ mechanism: value-codec
 module: core, storage, runtime, migration, async_computations
 lanes: facade-e2e, pg, contract
 status: closed
-fix-commit: 6201e89d
+fix-commit: 00e90b49
 ```
 
 登记行 `OOS-75`（`docs/write-surface-closure/write-surface-closure-review.md`）里列默认值、检查约束、条件的部分。不另开 issue。
@@ -37,7 +37,7 @@ fix-commit: 6201e89d
 - 由声明里的数得到列的值，只有 `src/internal/exact_int` 一处：`literal_from_json_number`（整数按原文，浮点数放不下的小数是 `Decimal`）、`compare`（`Int`、`Float`、`Decimal` 之间按数本身比较，不先变成浮点数）、`compare_with_json`。各包的抄本都改用它（`ea76029b`；外部过程的一份在 `ded86954`，第一次漏了，由评审指出）。
 - 检查约束在内存里先算的一遍，越出 64 位就是违反约束，两种库相同；右边不必算时不算（`fdafd370`）。中间一版按十进制接着算，放过之后 PostgreSQL 自己报 22003，由检查者查出。
 - `Float` 列上部分索引的条件按浮点数写出（`fdafd370`）。这是本修复带进来的退步，由检查者查出：语句里写了整数的原文，SQLite 拿整数与浮点数精确比较，该拦的重复没有拦。
-- 计算与状态机的条件、`Lookup` 的缺省值（`9dc0a637`），outbox 里 JSON 内的数（`6201e89d`）。只查没有原文的还不够：作者照报错补上原文，算出来仍是错的。
+- 计算与状态机的条件、`Lookup` 的缺省值（`9dc0a637`；`Json` 列的漏了，建行存浮点数而迁移写原数，`2e60860d`），outbox 里 JSON 内的数（`6201e89d`）。只查没有原文的还不够：作者照报错补上原文，算出来仍是错的。
 - 自定义类型的列，新建的行与迁移都把写下的整数交给编解码器（`7908256b`）。
 - 差异里的二级索引与库里实际的比，缺了的也列；唯一索引的重建与迁移的其余部分在同一个事务里（`e107a3fb`）。
 - `Schema::compile` 拒绝三种数（`src/core/declared_numbers.mbt`）：
@@ -67,8 +67,11 @@ fix-commit: 6201e89d
 | `expr_eval.mbt`、`rsm_init.mbt`：聚合、投影、序列、状态机的条件在内存里的比较，按列与按 JSON 里的数 | covered：`Count` 按列、按 JSON、经连接，逐行更新与迁移重算各比一遍；状态机的初始状态、触发条件、宿主条件 |
 | `outbox.mbt`：按路径取 `Json` 列内的数 | covered |
 | `lookup.mbt`、`set_backfill.mbt`：`Lookup` 的缺省值，建行与迁移 | covered |
-| `extremum.mbt` 读字典缺省值的一处 | 走不到：字典不能同时有缺省值与计算 |
-| `ddl.mbt` 的 `json_value_as_freshness_key`、`expr_eval.mbt` 的 `json_to_id_strings`、`recompute_executor.mbt` 里读重建处理器结果的一处 | 没有改：不是声明里的数，属于异步计算与状态机，随这些机制收回 |
+| `extremum.mbt` 读字典缺省值的一处 | covered（`00e90b49`）：字典自己的 `computation` 不能与缺省值并存，由 `computation_bindings` 绑的可以；整数、时间、文本、JSON、十进制五种都曾算错 |
+| 交互条件取载荷 JSON 里面的（`payload.doc.n`） | 没有改：求值只按整个键取，从来取不到，`eq` 总不成立、`ne` 总成立。`c12b4831` 上相同 |
+| 计时器、外部过程条件取本行 `Json` 列里面的（`j.n`） | 没有改：交给库的条件把 `j` 当关系，写行时报 `UnknownRelation`。`c12b4831` 上相同 |
+| `RealDictionary.default_value`，没有计算的字典 | 没有改：没有一处读它，`get_global_value` 是空。`c12b4831` 上相同 |
+| `ddl.mbt` 的 `json_value_as_freshness_key`、`expr_eval.mbt` 的 `json_to_id_strings`、`recompute_executor.mbt` 里读重建处理器结果的一处、`scoped_sequence.mbt` 按数据里的 JSON 分组的两处（引用里的 `id`、十进制的小数） | 没有改：不是声明里的数，属于异步计算与状态机，随这些机制收回 |
 | 旧的求和，JSON 里的数比较并写入 | 不在本项：`OOS-116`、`OOS-91` |
 | `Int` 列与 `Float` 列互相比较（`FieldRef`） | 没有改：SQLite 按数本身比，PostgreSQL 先把整数变成浮点数，两库不同 |
 
@@ -112,7 +115,8 @@ fix-commit: 6201e89d
 | `a computation counts the rows of the integer that its condition writes` | red | 待跑 | green |
 | `a state machine asks for the integer that its conditions write` | red | 待跑 | green |
 | `a computation with nothing to compute from gives the number that is written` | red | 待跑 | green |
-| `a message is sent for the integer inside JSON that its condition writes` | red（native） | 待跑 | green |
+| `a message is sent for the integer inside JSON that its condition writes` | red | 待跑 | green |
+| `a dictionary with no row to compute from gives the number that its default writes` | red | 待跑 | green |
 | `src/core`：`a default that may be another number …`（加了范围与 JSON 里层）、`a condition of a payload …`（加了整个 JSON 值） | red | 不连库 | green |
 
 加进 outbox 之后的 `timers, messages and processes …` 一条，修复前取合入过的主干 `c12b4831`：测试文件里别的测试用到主干后来的接口，在 `6a3a44e2` 上已编译不过。两种库、native 与 js 都是 red。
