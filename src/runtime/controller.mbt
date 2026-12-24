@@ -2348,6 +2348,22 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
 }
 
 ///|
+/// The runtime's own copy of JSON a handler of `operation` gave under `name`.
+fn handler_json(
+  operation : String,
+  name : String,
+  value : Json,
+) -> Json raise RuntimeError {
+  if @text.json_is_too_deep(value) {
+    raise ActionFailed(
+      interaction=operation,
+      message="what a handler gave as '\{name}' \{@text.too_deep}",
+    )
+  }
+  @text.copied_json(value)
+}
+
+///|
 fn validate_payload(
   interaction : @core.Interaction,
   ctx : InteractionContext,
@@ -2356,6 +2372,14 @@ fn validate_payload(
     None => ()
     Some(payload_spec) =>
       for item in payload_spec.items {
+        if item.item_type is Scalar(Json) &&
+          ctx.payload.get(item.name) is Some(Text(text)) &&
+          @text.json_text_is_too_deep(text) {
+          raise RuntimeError::InvalidPayload(
+            interaction=interaction.name,
+            detail="payload item '\{item.name}' \{@text.too_deep}",
+          )
+        }
         if item.required {
           match ctx.payload.get(item.name) {
             None | Some(@driver.SqlValue::Null) =>
@@ -3416,9 +3440,9 @@ async fn Controller::execute_readonly_get_dispatch(
           let partial = handler(after_ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-          partial.each(fn(k, v) {
-            after_dispatch_context.set(k, detached_json(v))
-          })
+          for k, v in partial {
+            after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+          }
         }
       }
       None => ()
@@ -3994,9 +4018,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         let partial = handler(after_ctx) catch {
           err => raise lift_runtime_error(interaction_name, err)
         }
-        partial.each(fn(k, v) {
-          after_dispatch_context.set(k, detached_json(v))
-        })
+        for k, v in partial {
+          after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+        }
       }
     }
     None => ()
@@ -4778,9 +4802,12 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                 let partial = handler(after_ctx) catch {
                   err => raise lift_runtime_error(event_source_name, err)
                 }
-                partial.each(fn(k, v) {
-                  after_dispatch_context.set(k, detached_json(v))
-                })
+                for k, v in partial {
+                  after_dispatch_context.set(
+                    k,
+                    handler_json(event_source_name, k, v),
+                  )
+                }
               }
             }
             None => ()

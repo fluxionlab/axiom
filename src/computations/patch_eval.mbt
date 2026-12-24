@@ -69,7 +69,7 @@ fn patch_decimal_from_json(
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
         message="cannot convert JSON value '" +
-          @text.json_text(@text.json_without_half_pairs(j)) +
+          @text.json_text(@text.json_to_tell(j)) +
           "' to exact Decimal",
       )
   }
@@ -615,7 +615,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              @text.json_text(@text.json_without_half_pairs(j)) +
+              @text.json_text(@text.json_to_tell(j)) +
               "' to Int column",
           )
       }
@@ -626,7 +626,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              @text.json_text(@text.json_without_half_pairs(j)) +
+              @text.json_text(@text.json_to_tell(j)) +
               "' to Float column",
           )
       }
@@ -638,7 +638,7 @@ fn patch_json_to_sql_value(
           raise @runtime.RuntimeError::ComputationFailed(
             computation=handle_id,
             message="cannot convert JSON value '" +
-              @text.json_text(@text.json_without_half_pairs(j)) +
+              @text.json_text(@text.json_to_tell(j)) +
               "' to Bool column",
           )
       }

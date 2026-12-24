@@ -550,6 +550,12 @@ async fn insert_pending_task_in_tx(
 ) -> Int64 raise @runtime.RuntimeError {
   let d = tx.dialect()
   let qtable = d.quote_identifier(entry.task_table_name)
+  if @text.json_is_too_deep(args) {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation~,
+      message="the arguments of the task \{@text.too_deep}",
+    )
+  }
   let args_text = @text.json_text(args)
   match entry.def.target {
     @runtime.ComputationTarget::Property(..)
@@ -964,6 +970,13 @@ pub async fn AsyncComputationEngine::complete_task_as_worker(
   result : Json,
 ) -> Int64 raise AsyncError {
   let entry = self.bound_entry(computation_id)
+  if @text.json_is_too_deep(result) {
+    raise AsyncError::Storage(
+      InvalidRecord(
+        "the result of a task of '\{computation_id}' \{@text.too_deep}",
+      ),
+    )
+  }
   let d = driver.dialect()
   let sql = "UPDATE " +
     d.quote_identifier(entry.task_table_name) +

@@ -159,7 +159,51 @@ pub fn sha256_hex(input : String) -> String {
 }
 
 ///|
+/// What is left to write, the next at the end.
+priv enum CanonicalPart {
+  Written(String)
+  Value(Json)
+}
+
+///|
+/// Without a call for each level: `value` may be of any depth.
 fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
+  let rest = [Value(value)]
+  while rest.pop() is Some(part) {
+    match part {
+      Written(text) => buf.write_string(text)
+      Value(Array(items)) => {
+        buf.write_char('[')
+        rest.push(Written("]"))
+        for i = items.length() - 1; i >= 0; i = i - 1 {
+          rest.push(Value(items[i]))
+          if i > 0 {
+            rest.push(Written(","))
+          }
+        }
+      }
+      Value(Object(fields)) => {
+        let sorted = fields.to_array()
+        sorted.sort_by((a, b) => a.0.lexical_compare(b.0))
+        buf.write_char('{')
+        rest.push(Written("}"))
+        for i = sorted.length() - 1; i >= 0; i = i - 1 {
+          let (key, field) = sorted[i]
+          rest.push(Value(field))
+          rest.push(Written(":"))
+          rest.push(Written(@text.json_text(Json::string(key))))
+          if i > 0 {
+            rest.push(Written(","))
+          }
+        }
+      }
+      Value(scalar) => write_canonical_scalar(buf, scalar)
+    }
+  }
+}
+
+///|
+fn write_canonical_scalar(buf : StringBuilder, value : Json) -> Unit {
   match value {
     Null => buf.write_string("null")
     True => buf.write_string("true")
@@ -183,35 +227,7 @@ fn write_canonical_json(buf : StringBuilder, value : Json) -> Unit {
         buf.write_string(n.to_string())
       }
     String(s) => buf.write_string(@text.json_text(Json::string(s)))
-    Array(items) => {
-      buf.write_char('[')
-      for i = 0; i < items.length(); i = i + 1 {
-        if i > 0 {
-          buf.write_char(',')
-        }
-        write_canonical_json(buf, items[i])
-      }
-      buf.write_char(']')
-    }
-    Object(map) => {
-      let keys : Array[String] = []
-      map.each(fn(k, _v) { keys.push(k) })
-      keys.sort_by(fn(a, b) { a.lexical_compare(b) })
-      buf.write_char('{')
-      for i = 0; i < keys.length(); i = i + 1 {
-        if i > 0 {
-          buf.write_char(',')
-        }
-        let k = keys[i]
-        buf.write_string(@text.json_text(Json::string(k)))
-        buf.write_char(':')
-        match map.get(k) {
-          Some(v) => write_canonical_json(buf, v)
-          None => buf.write_string("null")
-        }
-      }
-      buf.write_char('}')
-    }
+    Array(_) | Object(_) => ()
   }
 }
 

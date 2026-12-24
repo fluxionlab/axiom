@@ -430,12 +430,17 @@ fn sanitize_opt_json_map_secrets(
 ) -> Map[String, Json]? {
   match params {
     None => None
-    Some(map) =>
+    Some(map) => {
+      let whole : Map[String, Json] = Map([])
+      for key, value in map {
+        whole.set(key, @text.json_within_depth(value))
+      }
       Some(
-        @text.fields_without_half_pairs(
-          redact_json_map_secrets(map, secret_keys, secret_values),
+        @text.fields_to_tell(
+          redact_json_map_secrets(whole, secret_keys, secret_values),
         ),
       )
+    }
   }
 }
 

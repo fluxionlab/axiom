@@ -1537,7 +1537,7 @@ async fn tell_async_scheduled(
         handle.id(),
         handle.target(),
         host_id,
-        detached_json(payload),
+        @text.copied_json(payload),
       )
     })
   }

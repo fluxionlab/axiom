@@ -99,6 +99,101 @@ pub fn without_half_pairs(text : String) -> String {
 }
 
 ///|
+/// How many arrays and objects may stand in one another in JSON the application
+/// hands over, `[]` being 1. What goes through a value by calling itself, the
+/// framework in places and the core library to compare or to show one, ends the
+/// process where the stack is used up. The least that was measured to do so is
+/// 1600 levels, on js, with the stack of a main thread to itself (native: 36000
+/// of 8 MiB). SQLite's own functions read 1000.
+pub const MAX_JSON_DEPTH : Int32 = 256
+
+///|
+/// How many `parse_json` reads. More than are taken, since the framework puts
+/// what it is given in objects of its own and has to read that again. With both
+/// the part of the stack that is used at most is a third.
+pub const MAX_READ_JSON_DEPTH : Int32 = 512
+
+///|
+/// What is wrong with JSON beyond `MAX_JSON_DEPTH`, to be told after its name.
+pub let too_deep : String = "has more than \{MAX_JSON_DEPTH} arrays and objects in one another"
+
+///|
+/// The same for `MAX_READ_JSON_DEPTH`.
+pub let too_deep_to_read : String = "has more than \{MAX_READ_JSON_DEPTH} arrays and objects in one another"
+
+///|
+/// Whether more than `limit` arrays and objects stand in one another in `value`.
+/// It goes through a level after the other, and calls nothing for each: it is
+/// there for the values that must not be gone through otherwise.
+pub fn json_is_too_deep(value : Json, limit~ : Int32 = MAX_JSON_DEPTH) -> Bool {
+  let mut level = [value].filter(is_nested)
+  for depth = 1; !level.is_empty(); depth = depth + 1 {
+    if depth > limit {
+      return true
+    }
+    let next : Array[Json] = []
+    for container in level {
+      match container {
+        Array(items) =>
+          for item in items {
+            if is_nested(item) {
+              next.push(item)
+            }
+          }
+        Object(fields) =>
+          for _, item in fields {
+            if is_nested(item) {
+              next.push(item)
+            }
+          }
+        _ => ()
+      }
+    }
+    level = next
+  }
+  false
+}
+
+///|
+fn is_nested(value : Json) -> Bool {
+  value is (Array(_) | Object(_))
+}
+
+///|
+/// The same of JSON text, without reading it. Of text that is not JSON it tells
+/// nothing that is of use.
+pub fn json_text_is_too_deep(text : String) -> Bool {
+  // Each level takes a character to begin and one to end.
+  if text.length() <= 2 * MAX_JSON_DEPTH {
+    return false
+  }
+  let mut depth = 0
+  let mut in_string = false
+  for i = 0; i < text.length(); {
+    let unit = text.unsafe_get(i)
+    if in_string {
+      if unit == '\\' {
+        continue i + 2
+      }
+      if unit == '"' {
+        in_string = false
+      }
+    } else if unit == '"' {
+      in_string = true
+    } else if unit == '[' || unit == '{' {
+      depth += 1
+      if depth > MAX_JSON_DEPTH {
+        return true
+      }
+    } else if unit == ']' || unit == '}' {
+      depth -= 1
+    }
+    continue i + 1
+  }
+  false
+}
+
+///|
 /// The JSON text of `value`. The framework writes JSON by this alone:
 /// `Json::stringify` ends the process where the second half of a surrogate pair
 /// stands without the first next to a character it escapes. A half is written as
@@ -114,17 +209,40 @@ pub fn json_text(value : Json) -> String {
 }
 
 ///|
+/// Why `parse_json` gives no value.
+pub(all) suberror JsonTextError {
+  NotJson(@json.ParseError)
+  TooDeep
+}
+
+///|
+pub fn JsonTextError::to_string(self : JsonTextError) -> String {
+  match self {
+    NotJson(err) => err.to_string()
+    TooDeep => "the text " + too_deep_to_read
+  }
+}
+
+///|
 /// The value of the JSON text `text`. The framework reads JSON by this alone:
 /// `@json.parse` ends the process where the second half of a surrogate pair
 /// stands without the first outside of a string. No JSON has a half there, so
 /// it is refused as other malformed text is. Within a string a half is read as
-/// it is, as `json_text` writes it.
-pub fn parse_json(text : String) -> Json raise @json.ParseError {
+/// it is, as `json_text` writes it. Text beyond
+/// `MAX_READ_JSON_DEPTH` is refused; `@json.parse` itself reads any depth.
+pub fn parse_json(text : String) -> Json raise JsonTextError {
   if has_half_pair(text) && has_half_pair_outside_strings(text) {
     // As malformed with U+FFFD in its place, and reported where it stands.
-    return @json.parse(without_half_pairs(text))
+    return @json.parse(without_half_pairs(text)) catch {
+      err => raise NotJson(err)
+    }
   }
-  @json.parse(text)
+  let value = @json.parse(text) catch { err => raise NotJson(err) }
+  if text.length() > 2 * MAX_READ_JSON_DEPTH &&
+    json_is_too_deep(value, limit=MAX_READ_JSON_DEPTH) {
+    raise TooDeep
+  }
+  value
 }
 
 ///|
@@ -153,8 +271,8 @@ fn has_half_pair_outside_strings(text : String) -> Bool {
 /// it: where it goes elsewhere, or back to the caller.
 ///
 /// Like all that goes through a value here it keeps what is left to look at in an
-/// array: a call for each level would end the process where JSON is deep, which
-/// the core library reads and writes at any depth.
+/// array: a call for each level would end the process where JSON is deeper than
+/// `MAX_JSON_DEPTH`, and that may not have been looked at yet.
 pub fn json_has_half_pair(value : Json) -> Bool {
   let rest : Array[Json] = []
   if has_half_pair_or_is_left(value, rest) {
@@ -285,57 +403,82 @@ priv enum CopiedJson {
 }
 
 ///|
-/// `value` with `without_half_pairs` for each key and string, at any depth: for
-/// what an error carries.
-pub fn json_without_half_pairs(value : Json) -> Json {
-  let rest : Array[CopiedJson] = []
-  let whole = copy_or_leave(value, rest)
-  copy_the_rest(rest)
-  whole
+/// A copy of `value` that shares no array and no object with it, at any depth.
+pub fn copied_json(value : Json) -> Json {
+  copy_json(value, text => text, None)
 }
 
 ///|
-/// `json_without_half_pairs` for the fields of an object.
-pub fn fields_without_half_pairs(
-  fields : Map[String, Json],
-) -> Map[String, Json] {
-  let whole : Map[String, Json] = Map([])
-  copy_the_rest([Fields(fields, to=whole)])
-  whole
+/// `value` for what an error carries, at any depth: a copy with
+/// `without_half_pairs` for each key and string, and with a text in place of an
+/// array or an object that is beyond `MAX_JSON_DEPTH`. An error is not refused
+/// for what it tells: the application would not learn what happened.
+pub fn json_to_tell(value : Json) -> Json {
+  copy_json(value, without_half_pairs, Some(MAX_JSON_DEPTH))
 }
 
 ///|
-/// `value` without half a surrogate pair. An array or an object is still empty:
-/// it is put in `rest`, to be filled later.
-fn copy_or_leave(value : Json, rest : Array[CopiedJson]) -> Json {
-  match value {
-    String(text) => Json::string(without_half_pairs(text))
-    Array(items) => {
-      let to = []
-      rest.push(Items(items, to~))
-      Json::array(to)
-    }
-    Object(fields) => {
-      let to = Map([])
-      rest.push(Fields(fields, to~))
-      Json::object(to)
-    }
-    other => other
+/// `value` with a text in place of what is beyond `MAX_JSON_DEPTH`, as in
+/// `json_to_tell`, and with its texts as they are.
+pub fn json_within_depth(value : Json) -> Json {
+  copy_json(value, text => text, Some(MAX_JSON_DEPTH))
+}
+
+///|
+/// `json_to_tell` for the fields of an object.
+pub fn fields_to_tell(fields : Map[String, Json]) -> Map[String, Json] {
+  let told : Map[String, Json] = Map([])
+  for key, item in fields {
+    told.set(without_half_pairs(key), json_to_tell(item))
   }
+  told
 }
 
 ///|
-fn copy_the_rest(rest : Array[CopiedJson]) -> Unit {
-  while rest.pop() is Some(next) {
-    match next {
-      Items(items, to~) =>
-        for item in items {
-          to.push(copy_or_leave(item, rest))
-        }
-      Fields(fields, to~) =>
-        for key, item in fields {
-          to.set(without_half_pairs(key), copy_or_leave(item, rest))
-        }
+fn copy_json(
+  value : Json,
+  copy_text : (String) -> String,
+  limit : Int32?,
+) -> Json {
+  // Those of one level at a time, still empty where they are to be written.
+  let mut level : Array[CopiedJson] = []
+  let mut next : Array[CopiedJson] = []
+  let mut depth = 0
+  let copy = fn(value : Json) -> Json {
+    match value {
+      String(text) => Json::string(copy_text(text))
+      Array(_) | Object(_) if limit is Some(limit) && depth >= limit =>
+        Json::string("[beyond \{limit} arrays and objects in one another]")
+      Array(items) => {
+        let to = []
+        next.push(Items(items, to~))
+        Json::array(to)
+      }
+      Object(fields) => {
+        let to = Map([])
+        next.push(Fields(fields, to~))
+        Json::object(to)
+      }
+      other => other
     }
   }
+  let whole = copy(value)
+  while !next.is_empty() {
+    level = next
+    next = []
+    depth += 1
+    for container in level {
+      match container {
+        Items(items, to~) =>
+          for item in items {
+            to.push(copy(item))
+          }
+        Fields(fields, to~) =>
+          for key, item in fields {
+            to.set(copy_text(key), copy(item))
+          }
+      }
+    }
+  }
+  whole
 }

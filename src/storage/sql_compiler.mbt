@@ -52,6 +52,15 @@ fn ERStorage::encode_value_for_column(
           None => val
         }
       }
+    ColumnLogicalKind::Json => {
+      // Read back, it would not be taken for JSON.
+      if val is Text(text) && @text.json_text_is_too_deep(text) {
+        raise StorageError::InvalidRecord(
+          "the JSON given for '\{col.property_name}' \{@text.too_deep}",
+        )
+      }
+      val
+    }
     _ => normalize_value_for_column(col, val)
   }
 }

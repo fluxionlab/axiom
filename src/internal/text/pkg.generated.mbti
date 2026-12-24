@@ -6,7 +6,13 @@ import {
 }
 
 // Values
-pub fn fields_without_half_pairs(Map[String, @json.Json]) -> Map[String, @json.Json]
+pub const MAX_JSON_DEPTH : Int32 = 256
+
+pub const MAX_READ_JSON_DEPTH : Int32 = 512
+
+pub fn copied_json(@json.Json) -> @json.Json
+
+pub fn fields_to_tell(Map[String, @json.Json]) -> Map[String, @json.Json]
 
 pub fn has_half_pair(String) -> Bool
 
@@ -14,15 +20,30 @@ pub fn is_half_pair_at(String, Int32) -> Bool
 
 pub fn json_has_half_pair(@json.Json) -> Bool
 
+pub fn json_is_too_deep(@json.Json, limit? : Int32) -> Bool
+
 pub fn json_text(@json.Json) -> String
 
-pub fn json_without_half_pairs(@json.Json) -> @json.Json
+pub fn json_text_is_too_deep(String) -> Bool
 
-pub fn parse_json(String) -> @json.Json raise @json.ParseError
+pub fn json_to_tell(@json.Json) -> @json.Json
+
+pub fn json_within_depth(@json.Json) -> @json.Json
+
+pub fn parse_json(String) -> @json.Json raise JsonTextError
+
+pub let too_deep : String
+
+pub let too_deep_to_read : String
 
 pub fn without_half_pairs(String) -> String
 
 // Errors
+pub(all) suberror JsonTextError {
+  NotJson(@json.ParseError)
+  TooDeep
+}
+pub fn JsonTextError::to_string(Self) -> String
 
 // Types and methods
 

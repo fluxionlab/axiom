@@ -36,7 +36,7 @@ test "json_text writes any text, and reading it gives the text back" {
     assert_eq(@json.parse(written), value)
     assert_eq(@text.has_half_pair(written), @text.has_half_pair(text))
     assert_eq(@text.json_has_half_pair(value), @text.has_half_pair(text))
-    let whole = @text.json_without_half_pairs(value)
+    let whole = @text.json_to_tell(value)
     assert_false(@text.json_has_half_pair(whole))
     if !@text.has_half_pair(text) {
       assert_eq(written, value.stringify())
@@ -81,7 +81,7 @@ test "json_text writes what is next to a half as Json::stringify does" {
   assert_true(
     @text.json_text(value(low)) == expected.replace_all(old="@", new=low),
   )
-  let whole = @text.json_without_half_pairs(value(low))
+  let whole = @text.json_to_tell(value(low))
   assert_eq(whole.stringify(), value("\u{FFFD}").stringify())
 }
 
@@ -178,30 +178,96 @@ fn nested_text(depth : Int32, last : String) -> String {
 }
 
 ///|
-/// The core library reads and writes JSON however deep it is. What looks at each
-/// value went down by a call for each level, which ended the process: on js from
-/// 3400 levels, on native from 80000.
-test "JSON is looked at, written and told however deep it is" {
+/// The core library writes JSON however deep it is, and so does the framework,
+/// which looks at it, copies it and refuses it without a call for each level:
+/// that ended the process, on js from 3400 levels, on native from 80000.
+test "JSON is looked at, written and copied however deep it is" {
   let depth = 200000
   let low = text_of([0xDE00])
   // Not compared with `assert_eq`, which would print them.
-  let whole = @text.parse_json(nested_text(depth, "\"a\""))
+  let whole = nested(depth, Json::string("a"))
+  assert_true(@text.json_is_too_deep(whole))
   assert_false(@text.json_has_half_pair(whole))
   assert_true(@text.json_text(whole) == nested_text(depth, "\"a\""))
-  assert_true(
-    @text.json_text(@text.json_without_half_pairs(whole)) ==
-    nested_text(depth, "\"a\""),
-  )
+  let copy = @text.copied_json(whole)
+  assert_true(@text.json_text(copy) == nested_text(depth, "\"a\""))
   let broken = nested(depth, Json::string(low))
   assert_true(@text.json_has_half_pair(broken))
   assert_true(@text.json_text(broken) == nested_text(depth, "\"" + low + "\""))
-  assert_true(
-    @text.json_text(@text.json_without_half_pairs(broken)) ==
-    nested_text(depth, "\"\u{FFFD}\""),
+}
+
+///|
+test "an error tells JSON as deep as it is taken" {
+  let low = text_of([0xDE00])
+  let limit = @text.MAX_JSON_DEPTH
+  assert_eq(
+    @text.json_text(@text.json_to_tell(nested(limit, Json::string(low)))),
+    nested_text(limit, "\"\u{FFFD}\""),
   )
-  let fields = @text.fields_without_half_pairs(Map([(low, broken)]))
-  assert_true(
-    @text.json_text(Json::object(fields)) ==
-    "{\"\u{FFFD}\":" + nested_text(depth, "\"\u{FFFD}\"") + "}",
+  for depth in [limit + 2, 200000] {
+    let deep = nested(depth, Json::string(low))
+    let expected = nested_text(
+      limit, "\"[beyond 256 arrays and objects in one another]\"",
+    )
+    assert_eq(@text.json_text(@text.json_to_tell(deep)), expected)
+    assert_eq(@text.json_text(@text.json_within_depth(deep)), expected)
+    assert_eq(
+      @text.json_text(Json::object(@text.fields_to_tell(Map([(low, deep)])))),
+      "{\"\u{FFFD}\":" + expected + "}",
+    )
+  }
+  let kept = nested(limit, Json::string(low))
+  assert_true(@text.json_within_depth(kept) == kept)
+}
+
+///|
+/// Beside what is deep there is much that is not, and `[` in strings.
+test "JSON is too deep by the arrays and objects in one another alone" {
+  let limit = @text.MAX_JSON_DEPTH
+  let wide = Json::array(
+    Array::makei(1000, i => {
+      if i % 2 == 0 {
+        Json::array([])
+      } else {
+        Json::object(Map([("[{\"\\", Json::string("[[{{\\\""))]))
+      }
+    }),
   )
+  assert_false(@text.json_is_too_deep(Json::null(), limit=0))
+  assert_true(@text.json_is_too_deep([], limit=0))
+  for last in [Json::null(), Json::array([]), Json::object(Map([])), wide] {
+    let own = match last {
+      Null => 0
+      Array([]) | Object(_) => 1
+      _ => 2
+    }
+    for depth in [limit - own, limit - own + 1] {
+      // An even number around it, for `nested_text`.
+      let value = Json::array([Json::null(), nested(depth - 1, last)])
+      let too_deep = depth + own > limit
+      assert_eq(@text.json_is_too_deep(value), too_deep)
+      assert_eq(@text.json_text_is_too_deep(value.stringify()), too_deep)
+    }
+  }
+}
+
+///|
+test "parse_json reads as deep as the framework writes, and no deeper" {
+  let limit = @text.MAX_READ_JSON_DEPTH
+  assert_true(
+    @text.parse_json(nested_text(limit, "1")) == nested(limit, Json::number(1)),
+  )
+  for depth in [limit + 2, 200000] {
+    let told = @text.parse_json(nested_text(depth, "1")) catch {
+      TooDeep => continue
+      err => fail(err.to_string())
+    }
+    fail("\{depth} levels are read: \{told is Array(_)}")
+  }
+  // What is not JSON is told as that.
+  let told = @text.parse_json("[".repeat(200000)) catch {
+    NotJson(_) => return
+    err => fail(err.to_string())
+  }
+  fail("read: \{told is Array(_)}")
 }

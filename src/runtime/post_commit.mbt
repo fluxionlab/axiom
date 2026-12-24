@@ -700,7 +700,14 @@ async fn Controller::run_post_commit_handlers(
         try {
           let value = (entry.handler)(pc_ctx)
           let clean_value = match value {
-            Some(j) => Some(redact_json_secrets(j, secret_keys, secret_values))
+            Some(j) =>
+              Some(
+                redact_json_secrets(
+                  handler_json(interaction_name, "result", j),
+                  secret_keys,
+                  secret_values,
+                ),
+              )
             None => None
           }
           results.push({
@@ -795,7 +802,13 @@ async fn Controller::run_record_mutation_side_effects(
             let value = handler(se_ctx, ev)
             let clean_value = match value {
               Some(j) =>
-                Some(redact_json_secrets(j, secret_keys, secret_values))
+                Some(
+                  redact_json_secrets(
+                    handler_json(spec.name, "result", j),
+                    secret_keys,
+                    secret_values,
+                  ),
+                )
               None => None
             }
             results.push({
@@ -919,6 +932,20 @@ pub async fn Controller::rerun_post_commit(
         [],
       )
     Some(_) => ()
+  }
+  for name, value in after_dispatch_context {
+    if @text.json_is_too_deep(value) {
+      raise sanitize_runtime_error(
+        RuntimeError::PostCommitRerun(
+          code=PostCommitRerunErrorCode::InvalidInput,
+          record_name=Some(interaction_name),
+          record_id=None,
+          business_transaction_name=None,
+          message="after_dispatch_context '\{name}' \{@text.too_deep}",
+        ),
+        [],
+      )
+    }
   }
   let secret_keys = collect_interaction_secret_keys(
     self.schema,

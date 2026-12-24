@@ -937,7 +937,10 @@ fn build_scheduled_trigger_payload_json(
 }
 
 ///|
-fn normalize_json_text_or_empty_obj(raw : String?) -> String {
+fn normalize_json_text_or_empty_obj(
+  computation : String,
+  raw : String?,
+) -> String raise @runtime.RuntimeError {
   match raw {
     None => "{}"
     Some(s) => {
@@ -945,6 +948,12 @@ fn normalize_json_text_or_empty_obj(raw : String?) -> String {
       if trimmed.length() == 0 {
         "{}"
       } else {
+        if @text.json_text_is_too_deep(trimmed) {
+          raise ComputationFailed(
+            computation~,
+            message="the payload of the timer \{@text.too_deep}",
+          )
+        }
         let parsed = @text.parse_json(trimmed) catch {
           _ => return @core.canonical_json_stringify(Json::string(s))
         }
@@ -1093,7 +1102,10 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
     )
     return
   }
-  let payload_json = normalize_json_text_or_empty_obj(request.payload_json)
+  let payload_json = normalize_json_text_or_empty_obj(
+    request.computation_id,
+    request.payload_json,
+  )
   upsert_scheduled_trigger_in_tx(
     tx,
     trigger_key=request.trigger_key,

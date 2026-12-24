@@ -353,20 +353,6 @@ fn detached_events(
 }
 
 ///|
-/// A copy of `json` that shares no object and no array with it, at any depth.
-fn detached_json(json : Json) -> Json {
-  match json {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each(fn(key, value) { copied.set(key, detached_json(value)) })
-      Json::object(copied)
-    }
-    Array(items) => Json::array(items.map(detached_json))
-    _ => json
-  }
-}
-
-///|
 /// A condition that shares no array with `match_exp`, at any depth.
 fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
   match match_exp {
@@ -423,7 +409,7 @@ fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
 fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
   match self {
     RecordPatch(patch) => RecordPatch(patch.copy())
-    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+    AsyncScheduled(payload) => AsyncScheduled(@text.copied_json(payload))
     Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
   }
 }
@@ -433,7 +419,7 @@ fn ComputationOutput::settled(self : ComputationOutput) -> ComputationOutput {
 /// `ComputationOutput::settled`.
 fn IncrementalPlan::settled(self : IncrementalPlan) -> IncrementalPlan {
   match self {
-    Async(payload) => Async(detached_json(payload))
+    Async(payload) => Async(@text.copied_json(payload))
     // The source names of an `Incremental` are not read.
     Incremental(_, _) | FullRecompute(_) | Skip(_) => self
   }
