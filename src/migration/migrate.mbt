@@ -735,7 +735,11 @@ async fn MigrationEngine::migrate_with_lock(
       default_migration_keyset_batch_size,
     )
     let atomic_coupled = has_atomic_rollback_coupling(
-      previous_manifest,
+      previous_manifest.with_live_managed_indexes(
+        controller.storage(@kernel.Cap::mint()),
+        pre_catalog,
+        ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+      ),
       next_manifest,
       validated.schema_plan,
       validated.rebuild_plan,

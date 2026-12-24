@@ -4133,6 +4133,11 @@ async fn MigrationEngine::run_generate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
+  let previous_manifest = previous_manifest.with_live_managed_indexes(
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let base_diff = build_migration_diff_pure(
     previous_manifest,
     next_manifest,
@@ -4148,6 +4153,54 @@ async fn MigrationEngine::run_generate_diff(
     options,
     handlers~,
   )
+}
+
+///|
+/// The manifest with the secondary indexes that the database has. An index made by a version that
+/// read its condition as another one, or by hand, is not what the manifest says: it is taken here
+/// as the database defines it, or left out where there is none, so that what is compared with
+/// the manifest finds it changed, or added.
+fn MigrationManifest::with_live_managed_indexes(
+  self : MigrationManifest,
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+  ignore_unsupported_index_methods~ : Bool,
+) -> MigrationManifest raise MigrationError {
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
+  let declared : Map[(String, String), @storage.ManagedIndexSpec] = Map([])
+  for spec in table_map.managed_indexes() {
+    if !@storage.should_skip_managed_index(storage.dialect, spec, ignore) {
+      declared[(spec.table_name, spec.physical_name)] = spec
+    }
+  }
+  let managed_indexes : Array[ManagedIndexManifest] = []
+  for index in self.storage.managed_indexes {
+    guard declared.get((index.table_name, index.physical_name)) is Some(spec) &&
+      catalog.tables.get(index.table_name) is Some(table) else {
+      managed_indexes.push(index)
+      continue
+    }
+    guard table.indexes.get(index.physical_name) is Some(actual) else {
+      continue
+    }
+    if catalog_secondary_index_matches_spec(
+        storage.schema_dialect,
+        spec,
+        resolve_column_map_for_managed_index(table_map, spec),
+        actual,
+      ) {
+      managed_indexes.push(index)
+    } else {
+      managed_indexes.push({
+        ..index,
+        unique: actual.is_unique,
+        where_clause_json: Some(Json::string(actual.definition)),
+      })
+    }
+  }
+  { ..self, storage: { ..self.storage, managed_indexes, }, }
 }
 
 ///|

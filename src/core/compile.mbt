@@ -4007,6 +4007,8 @@ pub fn Schema::compile(
   // 3. Unified inline + external ComputationBinding validation
   validate_all_computation_bindings(draft, idx, options)
 
+  validate_declared_numbers(draft, idx)
+
   // 4. External PolicyBinding & port spec validation
   validate_policy_bindings(draft, idx)
   validate_outboxes(draft, idx)

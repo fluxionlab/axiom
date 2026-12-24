@@ -1683,6 +1683,11 @@ async fn MigrationEngine::run_validate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
+  let previous_manifest = previous_manifest.with_live_managed_indexes(
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let base_diff = build_migration_diff_pure(
     previous_manifest,
     next_manifest,
