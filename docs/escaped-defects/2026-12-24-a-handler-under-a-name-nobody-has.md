@@ -55,8 +55,9 @@ fix-commit: 455ecc66
 - 修复引出的缺陷（检查时发现，合入之前改正）：`455ecc66` 只在派发里查，后台工作者走到那里时已经认领了行。不调 `setup`、只登记自己用到的处理器的工作者，原来正常，变成：计时器每次记一次失败，5 次之后进死信；外部过程每次先运行处理器，再在结算时失败，外面的事重复做了 6 次。原因是把「程序缺登记」当成了「这一行失败」。改法（af2e3959）：
   1. 会写的入口都先调同一个 `Controller::require_ready`，在开事务、认领、运行处理器之前；缺了整个调用报错，写明入口，列全。每个入口只查自己会执行的（`HandledWork`：派发，或只有计算）。
   2. 认领之后才碰到这一类错误（`HandlersMissing`、`UnknownHandlerName`、`KeeperMissing`）的，把本批没办完的行原样放回，不计次数、不进死信，整个调用报错。
-  3. 先红后绿：`93483296` 上 `src/worker_handlers_test.mbt` 的 `worker handlers: *` 9 个全红。每个入口缺一样、全缺、只缺无关的，两库；第二层在 `src/async_computations/program_ready_wbtest.mbt`。
-  4. 漏掉的原因：改动只看了「派发」这一个入口的结果，没有列出谁会替别人调它、那时手里已经有什么。
+  3. 先红后绿：在 `93483296` 的检出里 `bash scripts/escape-proof.sh --target <native|js> src dbbee4b8 'worker handlers: *'` → `ESCAPE-PROOF: red [test-failure]`，9 个全部失败，两端。每个入口缺一样、全缺、只缺无关的，两库；第二层在 `src/async_computations/program_ready_wbtest.mbt`。
+  4. 同类再查出一处（e6ba300c 的测试钉住）：没有挂异步计算定义的程序更新它的宿主，派发返回成功，任务没有排进去。触发它的列可以只写在定义里，schema 看不出，所以会写的入口一律先要求有定义（`KeeperMissing`），不等写到那一行。
+  5. 漏掉的原因：改动只看了「派发」这一个入口的结果，没有列出谁会替别人调它、那时手里已经有什么。
 - red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `455ecc66` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
 - 改写的现有测试：约 40 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
 - 最小 schema 复现（下游报告时必填）：`src/handler_names_test.mbt` 的 `hn_schema`。

@@ -678,8 +678,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 只读：`find_*`、`count`、只读执行的 `Get` | 什么都不用；不要调 `setup`，它查全部 |
 
 - **网页进程不用登记外部过程与发件箱主题的处理器**，它们只登记在轮询的 `ManagedWorker` 上。
-- **异步计算的定义要在每个会写数据的程序里挂上**（`AsyncComputationEngine::attach`），网页进程也要：任务是在写数据的那个事务里排进去的，没有定义就排不进去，报 `KeeperMissing`。定义里不放密钥：`compute` 只给出任务的参数，拿密钥去做事的是取任务的那个程序。上表里要计算的入口都在写之前查这一条，以前要到算到那一列才报，在计时器里被计成失败。
+- **异步计算的定义要在每个会写数据的程序里挂上**（`AsyncComputationEngine::attach`），网页进程也要：任务是在写数据的那个事务里排进去的，由定义的 `compute` 决定排不排。没有定义时，以前新建宿主报 `ComputationFailed`；定义自己的 `data_dep_sources` 没有写进 schema 的，更新宿主返回成功，任务却没有排进去。现在写之前就报 `KeeperMissing`。定义里不放密钥：`compute` 只给出任务的参数，拿密钥去做事的是取任务的那个程序。上表里要计算的入口都在写之前查这一条。
 - 主题的处理器自己又派发，而这个程序缺派发要用的处理器：`poll_outbox_once` 整个报错，本批还没办完的条目原样放回，不计次数。
+- 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 或 `KeeperMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
 - 建议把登记写成一个函数，各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记：
 
 ```moonbit nocheck
