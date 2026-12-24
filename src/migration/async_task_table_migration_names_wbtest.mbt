@@ -38,7 +38,7 @@ async test "async task table collision: the migration engine's table names are r
       ),
     ])
     let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let ctrl = @runtime.Controller::new(schema, driver)
+    let ctrl = @computations.new_controller(schema, driver)
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(
       @async_computations.AsyncComputationDef::new(

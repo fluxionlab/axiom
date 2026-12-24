@@ -298,14 +298,7 @@ async fn cwe_entity_run(
   let reported : Array[String] = []
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers("out_writer", handlers(reported))
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)
   let spy = CweSpy::new(reported, write_out_on_schedule~)
@@ -707,14 +700,7 @@ async test "computation write events: the audit row of an interaction lists the 
       "out_writer",
       cwe_event_handlers(@runtime.ComputationOutput::Skip, cwe_write_one)([]),
     )
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     ctrl.register_action("Fire", async fn(wctx, _ictx) {
       let _ = wctx.create_fact("Trig", Map([("mode", cwe_text("go"))]))
     })
@@ -859,14 +845,7 @@ async fn cwe_item_run(
   let schema = cwe_item_schema(two_columns, None, event_based~)
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers("item_derived", handlers)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let item = tw.create_fact("Item", Map([("base", cwe_int(1L))]))
@@ -1201,14 +1180,7 @@ async fn cwe_state_run(driver : &@driver.DatabaseDriver) -> String raise Error {
     }
     cwe_text("done:" + note)
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let spy = CweSpy::new([])
   ctrl.register_hook(spy)
   ctrl.setup()
@@ -1254,14 +1226,7 @@ async test "computation write events: a target resolver cannot change the event 
         }),
       ),
     )
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     let spy = CweSpy::new([])
     ctrl.register_hook(spy)
     ctrl.setup()
@@ -1334,11 +1299,7 @@ async fn cwe_async_run(
 ) -> String raise Error {
   let config = @core.AsyncConfig::new()
   let schema = cwe_item_schema(false, Some(config))
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let eng = @async_computations.AsyncComputationEngine::new()
   eng.register(
     @async_computations.AsyncComputationDef::new(
@@ -1519,11 +1480,7 @@ async fn cwe_async_entity_run(
   let replacement : Array[Map[String, @driver.SqlValue]] = [
     Map([("code", cwe_text("replaced"))]),
   ]
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let eng = @async_computations.AsyncComputationEngine::new()
   eng.register(
     @async_computations.AsyncComputationDef::new(
@@ -1718,14 +1675,7 @@ async fn cwe_trigger_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let triggers = @async_computations.ScheduledTriggerEngine::new(schema)
   @async_computations.OutboxEngine::new(schema).attach(ctrl)
   triggers.attach(ctrl)

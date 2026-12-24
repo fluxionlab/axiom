@@ -164,7 +164,7 @@ async fn verify_multi_subject_bucketing_isolation(
       peer_msg,
     ]),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   ctrl.setup()
 
   for uid in ["u_alice", "u_bob", "u_carol", "u_dave"] {
@@ -598,7 +598,12 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     !schema.is_data_based_derived_field("GovJob", "st_timeout_reason"),
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   let _ = ctrl
@@ -748,6 +753,7 @@ async fn verify_external_blob_and_context_hook_contract(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     blob_store=Some(blob_store),
   )
   let legacy_hook : LegacyFiveArgPiiHook = { should_fail: true, calls: [], }
@@ -1044,6 +1050,7 @@ async fn verify_external_blob_not_deleted_is_told_beside_the_erasure(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     blob_store=Some(failing_store),
   )
   ctrl.setup()
@@ -1125,7 +1132,7 @@ async fn verify_action_relation_write_secret_sanitization(
       interactions=[inter],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let secret_val = "REL_SUPER_SECRET_TOKEN_XYZ_777"
   ctrl.register_action("link_secret_nodes", async fn(wctx, _ctx) {
     let _ = wctx.create_relation(

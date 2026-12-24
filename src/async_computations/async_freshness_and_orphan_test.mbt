@@ -111,7 +111,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     relations=[derived_rel],
     dictionaries=[global_dict],
   )
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
 
   // 1. Property-scope async computation with dynamic mode & optional custom freshnessKey
@@ -1360,7 +1360,12 @@ async fn run_c1_s5_orphan_parking_and_displacement(
     relations=[membership_rel],
     interactions=[del_interaction, del_fail_interaction],
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   controller.register_action("delete_job", async fn(wctx, ictx) {
     let jid = match ictx.payload.get("job_id") {

@@ -191,11 +191,10 @@ fn er_controller(
   schema : @core.Schema,
   now~ : Int64 = 1000L,
 ) -> @runtime.Controller raise {
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     db,
     clock=@runtime.ManualClock::new(initial_ms=now),
-    registry=@computations.builtin_computation_registry(schema),
   )
   for p in [("make_old", "Old"), ("make_twin", "Twin"), ("make_host", "Host")] {
     ctrl.register_action(p.0, async fn(w, ctx) {

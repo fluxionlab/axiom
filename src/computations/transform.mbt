@@ -895,6 +895,18 @@ async fn TransformHandle::load_single_data_source_record(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for TransformHandle with fn missing_callbacks(
+  self,
+) {
+  callbacks_not_given(
+    self.handle_id,
+    self.target_scope,
+    Transform(self.spec),
+    self.callbacks,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for TransformHandle with fn id(self) {
   self.handle_id
 }

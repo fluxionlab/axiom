@@ -133,8 +133,7 @@ async fn run_full_stack_tx_e2e(
 ) -> Unit {
   let schema = build_full_stack_tx_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
 
   let fail_after : Ref[Bool] = { val: false, }
   let fail_pc : Ref[Bool] = { val: false, }

@@ -68,10 +68,9 @@ async fn iskm_controller(
   schema : @core.Schema,
   install : Bool,
 ) -> @runtime.Controller raise Error {
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(schema),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
   if install {
@@ -635,14 +634,11 @@ fn iskm_means_controller(
       }
     })
   }
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 
@@ -872,14 +868,11 @@ fn iskm_changing_controller(
       ),
     ]
   })
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 

@@ -16,11 +16,7 @@ fn srs_controller(
   ]
   if version == "2" {
     properties.push(
-      @core.Property::string(
-        "made",
-        nullable=true,
-        default_value=Some(NamedGenerator("made")),
-      ),
+      @core.Property::string("made", nullable=true).backfilled_by("made"),
     )
   }
   let schema = @core.Schema::compile([
@@ -52,14 +48,7 @@ fn srs_controller(
       apply_event=Some((_ctx, _event, _host, _current) => Skip),
     ),
   )
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

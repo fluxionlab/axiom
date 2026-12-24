@@ -103,6 +103,7 @@ async test "computation target key: a factory's handle that reports the declared
     let ctrl = @runtime.Controller::new(
       ctk_schema(declared, asynchronous=false),
       driver,
+      @kernel.Cap::mint(),
     )
     ctrl.register_custom_computation_factory("probe", fn(id, _target, _spec) {
       ctk_handle(id, reported)
@@ -131,6 +132,7 @@ async test "computation target key: a handle offered as declared that reports th
     let ctrl = @runtime.Controller::new(
       ctk_schema(declared, asynchronous=true),
       driver,
+      @kernel.Cap::mint(),
     )
     ctrl.register_declared_computation(ctk_handle("offered", reported))
     let outcome = ctk_setup(ctrl)

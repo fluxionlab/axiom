@@ -604,6 +604,11 @@ pub async fn BusinessTransactionScope::dispatch(
     let idem = self.controller.idempotent_dispatch(
       interaction, plan_opt, ctx, internal_credential,
     )
+    self.controller.require_ready(
+      @kernel.Cap::mint(),
+      "BusinessTransactionScope::dispatch",
+      Dispatch,
+    )
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
     let max_attempts = effective_max_retries + 1
@@ -887,7 +892,7 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   } catch {
     err =>
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(self.name, err),
+        lift_runtime_error(self.name, self.controller.raised_by_handler(err)),
         collect_all_schema_secret_keys(self.controller.schema),
         self.known_secret_values,
       )
@@ -1263,7 +1268,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         None => ()
       }
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(options.name, err),
+        lift_runtime_error(options.name, self.raised_by_handler(err)),
         collect_all_schema_secret_keys(self.schema),
         err_secrets,
       )

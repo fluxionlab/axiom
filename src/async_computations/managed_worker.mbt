@@ -185,7 +185,41 @@ pub fn ManagedWorker::new(
 }
 
 ///|
-/// Registers an async handler for a raw `_Outbox_` topic.
+/// `; did you mean ...` with the declared names `name` may have been meant for, or nothing.
+fn meant_instead(name : String, declared : Array[String]) -> String {
+  let similar = @text.similar_names(name, declared)
+  if similar.is_empty() {
+    ""
+  } else {
+    "; did you mean " + similar.map(it => "\"" + it + "\"").join(", ") + "?"
+  }
+}
+
+///|
+/// Refuses a topic nothing the schema declares is ever queued under.
+fn ManagedWorker::require_declared_topic(
+  self : ManagedWorker,
+  topic : String,
+) -> Unit raise AsyncError {
+  let declared = [
+    ..self.controller.schema.outboxes.iter().map(it => it.topic).collect(),
+    ..self.controller.schema.external_processes
+    .iter()
+    .map(it => it.outbox_topic)
+    .collect(),
+  ]
+  if !declared.contains(topic) {
+    raise AsyncError::InvalidConfiguration(
+      "the schema declares no topic \"" +
+      @text.without_half_pairs(topic) +
+      "\"" +
+      meant_instead(topic, declared),
+    )
+  }
+}
+
+///|
+/// Registers an async handler for a raw `_Outbox_` topic the schema declares.
 pub fn ManagedWorker::register_outbox_handler(
   self : ManagedWorker,
   topic : String,
@@ -203,6 +237,7 @@ pub fn ManagedWorker::register_outbox_handler(
       "' is already bound to an ExternalProcess handler",
     )
   }
+  self.require_declared_topic(topic)
   self.ignored_topics.remove(topic)
   self.outbox_handlers.set(topic, handler)
 }
@@ -233,9 +268,16 @@ pub fn ManagedWorker::register_external_process_handler(
     Some(s) => s
     None =>
       raise AsyncError::InvalidConfiguration(
-        "ManagedWorker unknown ExternalProcessSpec '" +
+        "ManagedWorker unknown ExternalProcessSpec \"" +
         @text.without_half_pairs(process_name) +
-        "'",
+        "\"" +
+        meant_instead(
+          process_name,
+          self.controller.schema.external_processes
+          .iter()
+          .map(ep => ep.name)
+          .collect(),
+        ),
       )
   }
   if self.outbox_handlers.contains(spec.outbox_topic) {
@@ -272,6 +314,7 @@ pub fn ManagedWorker::ignore_topic(
       "' because a handler is already registered for it",
     )
   }
+  self.require_declared_topic(topic)
   self.ignored_topics.set(topic, true)
 }
 
@@ -495,6 +538,13 @@ async fn ManagedWorker::drain_triggers(
 /// handler may be called a second time only where it was called and the attempt is not over yet: it
 /// was cut off, what it answered was not settled, or it answered `Started`. Where it cannot be read
 /// whether the attempt is over, the handler is not called, and the entry stays leased.
+///
+/// Raises before anything is claimed what this program lacks to deliver what it polls: a handler of
+/// a topic or a process, and, where it settles a process, what computes
+/// (`RuntimeError::HandlersMissing`, `KeeperMissing`). When a handler raises such an error itself,
+/// because it dispatches in a program that cannot, the entry and those claimed after it are given
+/// back uncounted. The poll raises it when that was its first entry; otherwise it ends there, and
+/// tells it in `outbox_errors` beside what became of the entries before.
 pub async fn ManagedWorker::poll_outbox_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -507,9 +557,21 @@ pub async fn ManagedWorker::poll_outbox_once(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
-  if self.config.require_topic_closure {
-    self.verify_topic_closure()
-  }
+  self.require_ready(
+    "ManagedWorker::poll_outbox_once",
+    delivers=true,
+    fires=false,
+  )
+  self.deliver_outbox(now_ms, options)
+}
+
+///|
+/// `poll_outbox_once` in a program that has been found to have what that takes.
+async fn ManagedWorker::deliver_outbox(
+  self : ManagedWorker,
+  now_ms : Int64?,
+  options : @runtime.DispatchOptions,
+) -> ManagedWorkerTickReport raise AsyncError {
   let topics = self.registered_topics()
   if topics.is_empty() {
     return ManagedWorkerTickReport::empty()
@@ -548,7 +610,19 @@ pub async fn ManagedWorker::poll_outbox_once(
   let outbox_errors : Array[String] = []
   let unacknowledged : Array[Int64] = []
 
-  for entry in claimed {
+  for idx, entry in claimed {
+    let give_back = async fn() noraise {
+      release_leases(
+        driver,
+        outbox_table_name,
+        claimed[idx:]
+        .iter()
+        .map(it => (it.id, it.lease_expires_at_ms))
+        .collect(),
+        self.config.worker_id,
+        effective_now,
+      )
+    }
     let over = external_process_entry_over(self.controller, entry, options) catch {
       err => {
         outbox_errors.push(
@@ -576,6 +650,18 @@ pub async fn ManagedWorker::poll_outbox_once(
         let cmd = ExternalProcessCommand::from_outbox_entry(entry)
         let handler = match self.ep_handlers.get(cmd.process_name) {
           Some(h) => h
+          None if find_external_process_spec(
+              self.controller.schema,
+              cmd.process_name,
+            )
+            is Some(_) =>
+            raise AsyncError::Runtime(
+              HandlersMissing(
+                needed_by="ManagedWorker::poll_outbox_once",
+                missing=self.missing_deliverers().0,
+              ),
+            )
+          // Queued by a version of the schema that declared it.
           None =>
             raise AsyncError::InvalidConfiguration(
               "ManagedWorker no ExternalProcess handler registered for '" +
@@ -605,6 +691,14 @@ pub async fn ManagedWorker::poll_outbox_once(
           unacknowledged.push(entry.id)
         }
       } catch {
+        err if program_incomplete(err) is Some(incomplete) => {
+          give_back()
+          if idx == 0 {
+            raise incomplete
+          }
+          outbox_errors.push(async_error_message(incomplete))
+          break
+        }
         err => {
           // `to_string` tells only the name of an error of the framework, as its
           // text may repeat a value. Of a refused text (22021), and of JSON that is
@@ -636,6 +730,14 @@ pub async fn ManagedWorker::poll_outbox_once(
               unacknowledged.push(entry.id)
             }
           } catch {
+            err if program_incomplete(err) is Some(incomplete) => {
+              give_back()
+              if idx == 0 {
+                raise incomplete
+              }
+              outbox_errors.push(async_error_message(incomplete))
+              break
+            }
             err =>
               if self.count_failure(
                   entry,
@@ -702,6 +804,11 @@ pub async fn ManagedWorker::poll_triggers_once(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
+  self.require_ready(
+    "ManagedWorker::poll_triggers_once",
+    delivers=false,
+    fires=true,
+  )
   let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let lock_key = self.config.resolved_trigger_lock_key()
@@ -768,6 +875,8 @@ pub async fn ManagedWorker::tick_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  self.require_own_engines()
+  self.require_ready("ManagedWorker::tick_once", delivers=true, fires=true)
   let options = options.detached()
   let outbox_rep = self.poll_outbox_once(now_ms~, options~)
   // What became of the entries has been committed: it is told whatever becomes of the triggers.

@@ -18,6 +18,7 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       "fence",
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
   ])
   let es_ent = @core.Entity::new("DeferAuditEvent", properties=[
     @core.Property::string("job_id", nullable=true),
@@ -147,7 +148,13 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       interactions=[
         path_a_pure_inter, path_a_combo_inter, path_b_combo_inter, path_a2_override_inter,
       ],
-      scheduled_triggers=[spec_a_pure, spec_a_combo, spec_b_combo, spec_a2],
+      scheduled_triggers=[
+        spec_a_pure,
+        spec_a_combo,
+        spec_b_combo,
+        spec_a2,
+        renews_fence_of("DeferJob"),
+      ],
     ),
   ])
 
@@ -159,7 +166,12 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     max_retries~,
     retry_backoff_ms=500L,
   )
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(ctrl)
   ctrl.setup()
 
@@ -225,7 +237,6 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
         ("kind", @driver.SqlValue::Text("a_pure")),
         ("status", @driver.SqlValue::Text("armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
 
@@ -350,7 +361,6 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
         ("kind", @driver.SqlValue::Text("a_combo")),
         ("status", @driver.SqlValue::Text("armed")),
         ("due_at_ms", @driver.SqlValue::Int(50000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let mut t_ac = 50000L
@@ -435,7 +445,6 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
         ("kind", @driver.SqlValue::Text("b_combo")),
         ("status", @driver.SqlValue::Text("armed")),
         ("due_at_ms", @driver.SqlValue::Int(100000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let es_count_before_b = ctrl.count("DeferAuditEvent")
@@ -533,7 +542,6 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
         ("kind", @driver.SqlValue::Text("a2_override")),
         ("status", @driver.SqlValue::Text("armed")),
         ("due_at_ms", @driver.SqlValue::Int(200000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let es_before_a2 = ctrl.count("DeferAuditEvent")

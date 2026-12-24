@@ -68,7 +68,12 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
     let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-    let ctrl = @runtime.Controller::new(schema, pg_drv, clock~)
+    let ctrl = @runtime.Controller::new(
+      schema,
+      pg_drv,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     outbox.attach(ctrl)
 
     let claimed_by : Array[String] = []

@@ -34,7 +34,7 @@ pub async fn write_computation_columns_in_tx(
     request=RecordColumns(record~, columns=given_columns(patch)),
   )
   if settle_deletion(storage, record, patch) {
-    hard_delete_host_in_tx(storage, tx, record, id, emitted)
+    let _ = hard_delete_host_in_tx(storage, tx, record, id, emitted)
     return
   }
   let is_relation = table_map.is_relation_or_relation_view(record)

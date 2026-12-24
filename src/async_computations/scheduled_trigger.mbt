@@ -246,6 +246,7 @@ pub fn ScheduledTriggerEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.know_engine_errors(@kernel.Cap::mint(), async_error_cause)
   controller.register_engine_hook(@kernel.Cap::mint(), bound)
 }
 
@@ -3105,7 +3106,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
             err => raise @runtime.RuntimeError::Storage(err)
           }
         match cas_out {
-          @storage.CasUpdateOutcome::Applied(_) => ()
+          @storage.CasUpdateOutcome::Applied(_) =>
+            @runtime.delete_row_if_patched_so_in_tx(
+              @kernel.Cap::mint(),
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              spec.host_entity,
+              entry.record_id,
+              patch,
+              tx_events,
+            )
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
             let actual_i = match actual {
               @driver.SqlValue::Int(i) => Some(i)
@@ -4067,7 +4077,16 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
             err => raise @runtime.RuntimeError::Storage(err)
           }
         match cas_out {
-          @storage.CasUpdateOutcome::Applied(_) => ()
+          @storage.CasUpdateOutcome::Applied(_) =>
+            @runtime.delete_row_if_patched_so_in_tx(
+              @kernel.Cap::mint(),
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              proc.host_entity,
+              entry.record_id,
+              patch,
+              tx_events,
+            )
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
             let actual_i = match actual {
               @driver.SqlValue::Int(i) => Some(i)
@@ -4211,6 +4230,12 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
 ///
 /// Raises `AsyncError::InvalidConfiguration`, before anything is claimed, when
 /// the engine's schema does not say the same as `controller.schema`.
+///
+/// Raises before anything is claimed what this program lacks to fire the timers of the schema: what
+/// computes, and all that a dispatch runs where a trigger dispatches
+/// (`RuntimeError::HandlersMissing`, `KeeperMissing`). Met later, such an error is no failure of a
+/// timer either: that one and those claimed after it are given back uncounted. The call raises it when
+/// there is nothing else to tell, and otherwise ends with it as the `FailedRetry` of that timer.
 pub async fn ScheduledTriggerEngine::drain_due_triggers(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -4244,6 +4269,28 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
       )
     _ => ()
   }
+  if work_of_timers(controller.schema) is Some(work) {
+    controller.require_ready(@kernel.Cap::mint(), "drain_due_triggers", work) catch {
+      err => raise AsyncError::Runtime(err)
+    }
+  }
+  self.fire_due_triggers(
+    controller, now_ms, limit, lease_owner, lease_timeout_ms, options, max_chain_depth,
+  )
+}
+
+///|
+/// `drain_due_triggers` in a program that has been found to have what that takes.
+async fn ScheduledTriggerEngine::fire_due_triggers(
+  self : ScheduledTriggerEngine,
+  controller : @runtime.Controller,
+  now_ms : Int64?,
+  limit : Int32,
+  lease_owner : String,
+  lease_timeout_ms : Int64?,
+  options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
+) -> Array[DrainTriggerOutcome] raise AsyncError {
   if limit == 0 {
     return []
   }
@@ -4289,7 +4336,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
 
   // Phase 2: Execute each claimed trigger independently with fence verification & failure backoff
   let outcomes : Array[DrainTriggerOutcome] = []
-  for entry in claimed {
+  for idx, entry in claimed {
     let post_commit_failures : Array[@runtime.PostCommitPhaseFailure] = []
     let outcome_opt : DrainTriggerOutcome? = try {
       match entry.trigger_kind {
@@ -4333,6 +4380,33 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           }
       }
     } catch {
+      err if program_incomplete(err) is Some(incomplete) => {
+        release_leases(
+          controller.driver(@kernel.Cap::mint()),
+          scheduled_trigger_table_name,
+          claimed[idx:]
+          .iter()
+          .map(it => (it.id, it.lease_expires_at_ms))
+          .collect(),
+          lease_owner,
+          effective_now,
+        )
+        if outcomes.is_empty() && post_commit_failures.is_empty() {
+          raise incomplete
+        }
+        // What the timers before this one have done has been committed, and raising would not tell it.
+        outcomes.push(
+          FailedRetry(
+            trigger_id=entry.id,
+            trigger_key=entry.trigger_key,
+            attempts=entry.attempts,
+            next_due_at_ms=effective_now,
+            error=async_error_message(incomplete),
+            post_commit_failures~,
+          ),
+        )
+        break
+      }
       err => {
         let error = async_error_message(err)
         // Not an attempt that is counted: the timer stays leased until the lease expires.

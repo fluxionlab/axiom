@@ -555,7 +555,7 @@ async test "a new column that is there already takes NULL and has nobody's value
     let (by_hand, said) = item
     iskm_on_both("new_column_with_values", async fn(driver) {
       let with_q = (properties : Array[@core.Property]) => {
-        @runtime.Controller::new(
+        @computations.new_controller(
           @core.Schema::compile([
             @core.SchemaModule::new("ntt", entities=[
               @core.Entity::new("Item", properties~),

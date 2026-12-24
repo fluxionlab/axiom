@@ -260,14 +260,7 @@ async fn css_attack_scenario(
       }
     }),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   if from_hook {
     ctrl.register_hook(CssHook::{ seen, })
   }
@@ -417,11 +410,7 @@ async fn css_delegate_scenario(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let schema = css_schema()
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.register_custom_computation_binding_factory("css_cb", fn(
     _id,
     target,
@@ -519,14 +508,7 @@ async test "a computation of an application keeps state under names it chooses, 
           }),
         ),
       )
-      @runtime.Controller::new(
-        schema,
-        driver,
-        registry=@computations.builtin_computation_registry(
-          schema,
-          callbacks=Some(cbs),
-        ),
-      )
+      @computations.new_controller(schema, driver, callbacks=Some(cbs))
     }
     let first = controller()
     first.setup()
@@ -658,14 +640,7 @@ async test "numbers are reserved by the declaration of the sequence only" {
         }
       }),
     )
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     ctrl.setup()
     let storage = @storage.ERStorage::new(schema, driver.dialect())
     assert_eq(css_invoice(ctrl, "A"), Some(css_int(1L)))
@@ -745,14 +720,7 @@ async test "a handle an application builds for a sequence numbers by the declara
     let schema = css_sequence_schema()
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers("css_cb", css_app((_ctx, _event) => ()))
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     ctrl.register_computation_binding_factory("ScopedSequence", (
       id,
       target,
@@ -866,14 +834,11 @@ async fn css_timer_controller(
     }),
   )
   let clock = @runtime.ManualClock::new(initial_ms=100L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
+    callbacks=Some(cbs),
   )
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)

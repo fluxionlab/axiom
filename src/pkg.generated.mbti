@@ -27,8 +27,6 @@ pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget,
 
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> @migration.MigrationManifest
 
-pub fn builtin_computation_registry(@core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> @runtime.ComputationRegistry
-
 pub fn canonical_json_stringify(@json.Json) -> String
 
 pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise @storage.StorageError
@@ -143,6 +141,8 @@ pub let migration_lock_table_name : String
 
 pub let migration_manifest_table_name : String
 
+pub fn new_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> @runtime.Controller
+
 pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
 
 pub let outbox_table_name : String
@@ -166,10 +166,6 @@ pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> Strin
 pub let real_dictionary_table_name : String
 
 pub let redacted_secret_placeholder : String
-
-pub fn register_builtin_computations(@runtime.ComputationRegistry, @core.Schema, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
-
-pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> Unit
 
 pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> @computations.ReservedSequenceRange raise @runtime.RuntimeError
 
@@ -407,8 +403,6 @@ pub using @core {type ComputationPhase}
 pub using @migration {type ComputationRebuildItem}
 
 pub using @migration {type ComputationRecommendation}
-
-pub using @runtime {type ComputationRegistry}
 
 pub using @core {type ComputationRoutingPlan}
 

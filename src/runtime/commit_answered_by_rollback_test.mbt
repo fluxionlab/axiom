@@ -100,7 +100,7 @@ async fn lost_controller(
   db : &@driver.DatabaseDriver,
   told : Array[String],
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(lost_schema(), db)
+  let ctrl = @runtime.Controller::new(lost_schema(), db, @kernel.Cap::mint())
   for name in ["Put", "PutThenRead"] {
     ctrl.register_action(name, async fn(write, _ctx) {
       let _ = write.create_fact(

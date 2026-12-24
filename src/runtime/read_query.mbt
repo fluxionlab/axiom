@@ -625,44 +625,21 @@ fn merge_get_modifier(
 }
 
 ///|
-/// Collects the Pass 4 `@secret` column set for `record_name` (and its resolved physical
-/// base entity/relation, plus an optional edge `relation_name` when redacting hydrated links).
+/// The secret columns of `record_name`, and of the links of `relation_name` it
+/// was met through. The plan of a record has those of its whole table.
 fn collect_secret_columns(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
   record_name : String,
   relation_name~ : String? = None,
 ) -> Map[String, Bool] {
-  let secret_set : Map[String, Bool] = Map([])
-  let add_plan_secrets = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for col in rp.redacted_secret_columns {
-          secret_set.set(col, true)
-        }
-      None => ()
+  let secrets = table_map.secret_columns(plan, record_name)
+  if relation_name is Some(relation_name) {
+    for column, _ in table_map.secret_columns(plan, relation_name) {
+      secrets[column] = true
     }
   }
-  add_plan_secrets(record_name)
-  let base_ent = table_map.resolve_base_entity_name(record_name)
-  if base_ent != record_name {
-    add_plan_secrets(base_ent)
-  }
-  let base_rel = table_map.resolve_base_relation_name(record_name)
-  if base_rel != record_name {
-    add_plan_secrets(base_rel)
-  }
-  match relation_name {
-    Some(rname) => {
-      add_plan_secrets(rname)
-      let rbase = table_map.resolve_base_relation_name(rname)
-      if rbase != rname {
-        add_plan_secrets(rbase)
-      }
-    }
-    None => ()
-  }
-  secret_set
+  secrets
 }
 
 ///|

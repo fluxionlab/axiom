@@ -1141,9 +1141,11 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
       computation_bindings=[
         @core.ComputationBinding::new(
           id=Some("rsm_fuzz_job_status"),
-          target=@core.BindingTarget::Property(
+          target=@core.BindingTarget::Properties(
             record="FuzzJob",
-            property="status",
+            properties=ReadOnlyArray::from_array(
+              rsm_spec.all_owned_properties(),
+            ),
           ),
           spec=@core.ComputationSpec::RecordStateMachine(rsm_spec),
         ),
@@ -2395,7 +2397,13 @@ async fn run_managed_effects_fuzz_seed(
       _ => raise @runtime.RuntimeError::Unsupported("not rsm " + id)
     }
   })
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let triggers = @async_computations.ScheduledTriggerEngine::new(
     schema,

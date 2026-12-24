@@ -99,6 +99,8 @@ fix-commit: 925d00222c3b861f843fb129f64442c016b95456
   | `ExternalProcessSpec` 的 `trigger_match` 与 `settle_host_match`、`KeyedProjection` 的来源、`RecordDep`、`ScopedSequenceInitializer` | 条件交给存储执行，会在执行到时报错 | 只读过代码 |
   | 准入策略的 `MatchLock`、`HierarchyLock` | 条件交给存储执行，派发时报错 | 只读过代码 |
 
+  这张表是本条修复时的情形，其余位置后来也在编译期检查，见 `2026-12-25-a-condition-is-refused-only-when-it-is-run.md`。
+
   这些位置不能照搬同一处判断：与 null 比大小在计算里是合法的恒假，索引的条件允许对自定义类型的列用 `In`。`_InteractionEvent_` 没有声明成实体时，不能作视图的基，也不能作 `Get` 的 `data`。
 
   查出而不在本条修的：

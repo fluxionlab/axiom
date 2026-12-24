@@ -606,7 +606,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
           secret_values,
         )
         raise sanitize_runtime_error_with_keys(
-          lift_runtime_error(interaction_name, err),
+          lift_runtime_error(interaction_name, self.raised_by_handler(err)),
           secret_keys,
           secret_values,
         )

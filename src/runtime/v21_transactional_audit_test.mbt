@@ -170,7 +170,19 @@ async fn run_tx_audit_single_dispatch_suite(
 ) -> Unit raise Error {
   let schema = build_tx_audit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1720000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
+  ctrl.register_action("EphemeralUpdate", async fn(wctx, _ictx) {
+    let _ = wctx.update_fact(
+      "AuditAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
+      Map([("balance", @driver.SqlValue::Int(353L))]),
+    )
+  })
   ctrl.setup()
 
   // Seed existing accounts C (for Update+Update), D (for Update+Delete), and a Tag
@@ -299,13 +311,6 @@ async fn run_tx_audit_single_dispatch_suite(
       "AuditAccount",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
       Map([("balance", @driver.SqlValue::Int(352L))]),
-    )
-  })
-  ctrl.register_action("EphemeralUpdate", async fn(wctx, _ictx) {
-    let _ = wctx.update_fact(
-      "AuditAccount",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
-      Map([("balance", @driver.SqlValue::Int(353L))]),
     )
   })
   ctrl.register_action("AuditedFailAction", async fn(wctx, _ictx) {
@@ -540,7 +545,13 @@ async fn run_tx_audit_business_tx_suite(
 ) -> Unit raise Error {
   let schema = build_tx_audit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1720000010000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
+  ctrl.register_action("EphemeralUpdate", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
   let _ = ctrl

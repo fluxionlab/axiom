@@ -10,10 +10,10 @@
 priv enum TmiShape {
   /// The entity `In2`.
   Rows
-  /// The relation `Lk`, whose foreign key `p` is on `end`, that is its target if
+  /// The relation `Lk`, whose foreign key is on `end`, that is its target if
   /// `one_to_many`; `In1` has a property `p`.
   LinksByProperty(end~ : String, one_to_many~ : Bool)
-  /// The same; `In1` has the foreign key `p` of the relation `Rk`.
+  /// The same; `In1` has the foreign key of the relation `Rk`.
   LinksByRelation
   /// The relation `Lk`, merged with `Rk` into one table of links.
   MergedLinks
@@ -21,12 +21,14 @@ priv enum TmiShape {
 
 ///|
 /// The next version, with `computed`, has a computation in place of what
-/// applications wrote, and it makes nothing.
-fn tmi_controller(
-  driver : &@driver.DatabaseDriver,
+/// applications wrote, and it makes nothing. The end of `Lk` is called `key`, and
+/// that of `Rk` `other_key`.
+fn tmi_schema(
   shape : TmiShape,
   computed : Bool,
-) -> @runtime.Controller raise Error {
+  key~ : String = "q",
+  other_key~ : String = "r",
+) -> @core.Schema raise @core.SchemaError {
   let text = fn(name : String) { @core.Property::string(name, nullable=true) }
   let relation = fn(
     name : String,
@@ -46,7 +48,7 @@ fn tmi_controller(
   let relations = match shape {
     Rows => []
     LinksByProperty(end~, one_to_many=false) =>
-      [relation("Lk", end, "p", ManyToOne)]
+      [relation("Lk", end, key, ManyToOne)]
     LinksByProperty(end~, one_to_many=true) =>
       [
         @core.Relation::new(
@@ -54,14 +56,14 @@ fn tmi_controller(
           source="Peer",
           source_property="of_Lk",
           target=end,
-          target_property="p",
+          target_property=key,
           cardinality=OneToMany,
         ),
       ]
     LinksByRelation =>
       [
-        relation("Lk", "In2", "p", ManyToOne),
-        relation("Rk", "In1", "p", ManyToOne),
+        relation("Lk", "In2", key, ManyToOne),
+        relation("Rk", "In1", other_key, ManyToOne),
       ]
     MergedLinks =>
       [
@@ -86,7 +88,7 @@ fn tmi_controller(
   let input = fn(name : String) {
     @core.Entity::new(name, properties=[text("name")])
   }
-  let schema = @core.Schema::compile([
+  @core.Schema::compile([
     @core.SchemaModule::new(
       "tmi",
       entities=[
@@ -121,30 +123,42 @@ fn tmi_controller(
       },
     ),
   ])
-  let cbs = @computations.ComputationCallbacks::new()
-  cbs.register_transform_data("rows", (_ctx, _source) => [])
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
 }
 
 ///|
-/// The rows of the inputs, each with what is in its column `p`, and the links of
-/// the merged relation.
+fn tmi_controller(
+  driver : &@driver.DatabaseDriver,
+  shape : TmiShape,
+  computed : Bool,
+) -> @runtime.Controller raise Error {
+  let schema = tmi_schema(shape, computed)
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("rows", (_ctx, _source) => [])
+  @computations.new_controller(schema, driver, callbacks=Some(cbs))
+}
+
+///|
+/// The rows of the inputs, each with whose it is and what is in its columns, those of foreign keys
+/// too, and the links of the merged relation.
 async fn tmi_contents(
+  driver : &@driver.DatabaseDriver,
   ctrl : @runtime.Controller,
   shape : TmiShape,
 ) -> Map[String, String] raise Error {
+  let of = @storage.merged_type_column_name
+  let columns = match shape {
+    Rows | MergedLinks => [of, "name"]
+    LinksByProperty(_) => [of, "name", "p", "fk_q_id"]
+    LinksByRelation => [of, "name", "fk_q_id", "fk_r_id"]
+  }
   let out : Map[String, String] = Map([])
-  for input in ["In1", "In2", "In3"] {
-    for row in ctrl.find_records(input) {
-      out[row.id().unwrap()] = @debug.to_string((input, row.get("p")))
-    }
+  for
+    row in driver.query(
+      "SELECT \"id\", \{columns.map(name => "\"\{name}\"").join(", ")} FROM \"M\"",
+      [],
+    ) {
+    guard row.get("id") is Some(Text(id)) else { fail("a row without an id") }
+    out[id] = @debug.to_string(columns.map(name => row.get(name)))
   }
   if shape is MergedLinks {
     for name in ["Lk", "Rk"] {
@@ -226,7 +240,19 @@ async test "a computation that takes over an input of a merged record is to dele
           c1.find_relations("Lk").map(link => link.id().unwrap())
         }
       }
-      let before = tmi_contents(c1, shape)
+      if shape is (LinksByProperty(_) | LinksByRelation) {
+        // A value is in the column of the key in the row of `In1` too, as where the
+        // column was of both when the names could be the same. It is no link of `Lk`.
+        let _ = driver.execute(
+          "UPDATE \"M\" SET \"fk_q_id\" = '\{peer}' WHERE \"id\" = '\{other}'",
+          [],
+        )
+      }
+      let before = tmi_contents(driver, c1, shape)
+      // What is to be left as it is has something in it
+      if shape is (LinksByProperty(_) | LinksByRelation) {
+        assert_true(before[other].contains(peer))
+      }
       let c2 = tmi_controller(driver, shape, true)
       let asked = try {
         let scopes : Array[Array[String]] = []
@@ -243,7 +269,7 @@ async test "a computation that takes over an input of a merged record is to dele
         err => [[@debug.to_string(err).replace_all(old="\n", new=" ")]]
       }
       let outcome = crp_migrate(engine, c2)
-      let after = tmi_contents(c2, shape)
+      let after = tmi_contents(driver, c2, shape)
       let changed = before
         .keys()
         .filter(id => after.get(id) != before.get(id))
@@ -254,4 +280,28 @@ async test "a computation that takes over an input of a merged record is to dele
     })
   }
   assert_eq(actual, wanted)
+}
+
+///|
+test "a foreign key of one input and a property or a foreign key of another are not of one name" {
+  let shapes : Array[(String, TmiShape)] = [
+    ("key and a property", LinksByProperty(end="In2", one_to_many=false)),
+    ("key on a view", LinksByProperty(end="V2", one_to_many=false)),
+    ("key on two inputs", LinksByProperty(end="N", one_to_many=false)),
+    ("key on the target", LinksByProperty(end="In2", one_to_many=true)),
+    ("key and another key", LinksByRelation),
+  ]
+  for entry in shapes {
+    let (label, shape) = entry
+    let told = try {
+      let _ = tmi_schema(shape, false, key="p", other_key="p")
+      "accepted"
+    } catch {
+      ConflictingDeclaration(kind="Relation", detail~, ..) => detail
+      err => @debug.to_string(err)
+    }
+    if !told.contains("their rows are in one table") {
+      fail("\{label}: \{told}")
+    }
+  }
 }

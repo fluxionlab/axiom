@@ -299,7 +299,9 @@ fn tki_report(failures : Array[String]) -> Unit raise {
 async test "async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness key" {
   let schema = tki_schema()
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let declared = controller_tables(@runtime.Controller::new(schema, driver))
+  let declared = controller_tables(
+    @runtime.Controller::new(schema, driver, @kernel.Cap::mint()),
+  )
   driver.close()
   let bound = schema
     .resolved_bindings()

@@ -11,8 +11,7 @@ fn build_rsm_sgm_controller(
   driver : &@driver.DatabaseDriver,
   clock : @runtime.ManualClock,
 ) -> @runtime.Controller {
-  let registry = @computations.builtin_computation_registry(schema)
-  @runtime.Controller::new(schema, driver, registry~, clock~)
+  @computations.new_controller(schema, driver, clock~)
 }
 
 ///|
@@ -969,19 +968,29 @@ fn build_hierarchy_roundtrip_schema(
       @core.BoolExp::atom("name", @core.MatchOp::ne(Json::string("hidden"))),
     ),
   )
-  let subtree_count = @core.RealDictionary::new(
-    "active_subtree_folder_count",
+  // Nothing can follow the events of the view above, so the count that is made
+  // anew when the condition of its view changes is of the folders right below
+  let child_view = @core.Entity::filtered(
+    "ChildFolder",
+    base_entity="HierarchyFolder",
+    match_exp=@core.BoolExp::atom(
+      "parent_id",
+      @core.MatchOp::eq(Json::string(root_id)),
+    ),
+  )
+  let child_count = @core.RealDictionary::new(
+    "child_folder_count",
     @core.ScalarType::Int,
     computation=Some(
       @core.ComputationSpec::Count(
-        @core.CountSpec::new(record_name="ActiveSubtreeFolder"),
+        @core.CountSpec::new(record_name="ChildFolder"),
       ),
     ),
   )
   let module_ = @core.SchemaModule::new(
     "hierarchy_rt",
-    entities=[folder, subtree_view],
-    dictionaries=[subtree_count],
+    entities=[folder, subtree_view, child_view],
+    dictionaries=[child_count],
   )
   @core.Schema::compile([module_])
 }
@@ -1057,9 +1066,19 @@ async fn run_hierarchy_match_migration_suite(
       ]),
     )
 
+  let subtree = async fn(controller : @runtime.Controller) {
+    controller
+    .find_records("ActiveSubtreeFolder")
+    .map(row => row.id().unwrap_or(""))
+    .iter()
+    .to_array()
+    ..sort()
+    .join(" ")
+  }
+  assert_eq(subtree(c1), "root_a child_a1 grand_a1")
   assert_eq(
-    c1.get_global_value("active_subtree_folder_count"),
-    Some(@driver.SqlValue::Int(3L)),
+    c1.get_global_value("child_folder_count"),
+    Some(@driver.SqlValue::Int(2L)),
   )
 
   // Migrate v1 -> v2: retarget HierarchyMatch root_id to root_b (exercises decode_bool_exp_json on persisted v1 manifest)
@@ -1075,7 +1094,7 @@ async fn run_hierarchy_match_migration_suite(
             id~,
             data_context~,
             decision=ComputationDecisionKind::Changed,
-            reason="recompute subtree count after HierarchyMatch predicate update",
+            reason="recompute the count after the condition of its view changed",
           ),
         )
       _ => ()
@@ -1090,9 +1109,10 @@ async fn run_hierarchy_match_migration_suite(
     c2,
     options=MigrationOptions::new(approved_diff=Some(approved)),
   )
+  assert_eq(subtree(c2), "root_b child_b1")
   assert_eq(
-    c2.get_global_value("active_subtree_folder_count"),
-    Some(@driver.SqlValue::Int(2L)),
+    c2.get_global_value("child_folder_count"),
+    Some(@driver.SqlValue::Int(1L)),
   )
 }
 

@@ -125,7 +125,7 @@ async fn alc_seen(
   if changed == "once compiled" {
     change()
   }
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   for name in ["inline", "bound", "barred"] {
     ctrl.register_action(name, async fn(writer, ctx) {
       let _ = writer.create_fact(

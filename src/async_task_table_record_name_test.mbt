@@ -146,14 +146,7 @@ fn arn_controller(
       compute_full=Some((_ctx, _host_id, _deps) => Skip),
     ),
   )
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

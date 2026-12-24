@@ -125,11 +125,7 @@ async test "text with a NUL is stored or refused, never taken for the text befor
   let run = async fn(
     driver : &@driver.DatabaseDriver,
   ) -> Array[String] raise Error {
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, driver)
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     let row = Map([

@@ -548,9 +548,10 @@ fn destr_build_controller(
   driver : &@driver.DatabaseDriver,
   clock : @runtime.ManualClock,
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
+    clock~,
     callbacks=Some(destr_make_callbacks()),
   )
   ctrl
@@ -1805,8 +1806,7 @@ async fn run_v2_destructive_variant(
     drv : &@driver.DatabaseDriver,
     cbs : @computations.ComputationCallbacks?,
   ) -> @runtime.Controller {
-    let c = @runtime.Controller::new(schema, drv, clock~)
-    @computations.register_builtin_computations_on_controller(c, callbacks=cbs)
+    let c = @computations.new_controller(schema, drv, clock~, callbacks=cbs)
     c
   }
 

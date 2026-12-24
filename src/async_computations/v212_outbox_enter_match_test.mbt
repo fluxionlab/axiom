@@ -67,7 +67,12 @@ async fn run_v212_direct_composite_enter_match_suite(
   assert_false(rp.requires_full_old_record_snapshot)
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(controller)
   controller.setup()
@@ -271,7 +276,12 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
   ])
 
   let clock = @runtime.ManualClock::new(initial_ms=2000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let ep_engine = @async_computations.ExternalProcessEngine::new(schema, clock~)
   outbox.attach(controller)

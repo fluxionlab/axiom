@@ -70,7 +70,7 @@ async fn run_sensitivity_manifest_migration_test(
   assert_eq(round_tripped, m_spii)
 
   // 3. Live baseline + diff detection + online migrate Public -> Secret/Pii -> SecretPii
-  let ctrl1 = @runtime.Controller::new(s_public, driver)
+  let ctrl1 = @computations.new_controller(s_public, driver)
   ctrl1.setup()
   let _ = engine.create_migration_baseline(ctrl1)
   assert_eq(
@@ -78,7 +78,7 @@ async fn run_sensitivity_manifest_migration_test(
     m_public.model_hash,
   )
 
-  let ctrl2 = @runtime.Controller::new(s_secret, driver)
+  let ctrl2 = @computations.new_controller(s_secret, driver)
   let diff_1_2 = engine.generate_migration_diff(ctrl2)
   assert_true(
     diff_1_2.changes.contains(
@@ -101,7 +101,7 @@ async fn run_sensitivity_manifest_migration_test(
     m_secret.model_hash,
   )
 
-  let ctrl3 = @runtime.Controller::new(s_spii, driver)
+  let ctrl3 = @computations.new_controller(s_spii, driver)
   let diff_2_3 = engine.generate_migration_diff(ctrl3)
   assert_true(
     diff_2_3.changes.contains(

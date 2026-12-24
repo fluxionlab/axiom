@@ -257,3 +257,38 @@ fn double_text(n : Double) -> String {
     whole_double_text(n).unwrap_or(n.to_string())
   }
 }
+
+///|
+/// `text`, a number written with or without an exponent, without one. `None` for an exponent that
+/// moves the point more than 1000 places.
+pub fn without_exponent(text : String) -> String? {
+  if !text.contains("e") && !text.contains("E") {
+    return Some(text)
+  }
+  guard split_written_number(text) is Some((negative, digits, shift)) &&
+    shift >= -1000L &&
+    shift <= 1000L else {
+    return None
+  }
+  let sign = if negative { "-" } else { "" }
+  let places = shift.to_int()
+  if places >= 0 {
+    return Some(sign + digits + "0".repeat(places))
+  }
+  let padded = "0".repeat(1 - places) + digits
+  let point = padded.length() + places
+  Some(
+    sign +
+    padded[:point].trim_start(chars="0").to_owned().pad_start(1, '0') +
+    "." +
+    padded[point:].to_owned(),
+  )
+}
+
+///|
+/// Whether `value`, a number of JSON without its text, may be another integer than the one that
+/// was written: a `Double` beyond 2^53 - 1 is read from more integers than one.
+pub fn may_be_rounded(value : Double, repr : String?) -> Bool {
+  repr.map(text => text.trim().length() > 0) != Some(true) &&
+  value.abs() > max_safe_integer.to_double()
+}

@@ -614,6 +614,8 @@ fn approved_changes_match_expected(
       continue
     }
     match ch {
+      // Done, by this run before it was interrupted or by hand
+      TextCollation(..) => ()
       MigrationChange::Constraint(
         change_type=ChangeType::Added,
         table_name~,
@@ -1462,6 +1464,14 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           next_filter_json=next_filter_json.map(@text.copied_json),
           reason~,
         )
+      TextCollation(id~, table_name~, columns~, data_context~, reason~) =>
+        TextCollation(
+          id~,
+          table_name~,
+          columns=columns.copy(),
+          data_context~,
+          reason~,
+        )
       Record(..)
       | Property(..)
       | Relation(..)
@@ -1605,6 +1615,11 @@ async fn MigrationEngine::run_validate_diff(
     next_manifest,
     controller.storage(@kernel.Cap::mint()),
     catalog,
+  )
+  let previous_manifest = previous_manifest.with_live_managed_indexes(
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
   let base_diff = build_migration_diff_pure(
     previous_manifest,

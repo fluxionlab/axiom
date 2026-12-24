@@ -100,7 +100,13 @@ async fn ath_cell(
   ])
   let clock : AthClock = { asked: () => (), }
   let registry = @runtime.ComputationRegistry::new()
-  let ctrl = @runtime.Controller::new(schema, db, clock~, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let column = Ref("note")
   let write = async fn(ctx : @runtime.ComputationContext, host_id : String?) {
     ctx.update_owned_property(

@@ -180,11 +180,7 @@ async fn itrsp_event_row_run(
   state_nullable : Bool,
 ) -> Unit {
   let schema = itrsp_event_row_schema(state_nullable)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   let first = itrsp_dispatch(ctrl, "PingDoc", Map([("title", itrs_text("a"))]))
   assert_eq(
@@ -334,14 +330,7 @@ async fn itrsp_keyed_run(
     }
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.register_action("CreateSlotSource", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
     ictx.payload.each(fn(k, v) { data.set(k, v) })
@@ -538,14 +527,7 @@ async fn itrsp_relation_run(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.register_action("CreateLinkDoc", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
     ictx.payload.each(fn(k, v) { data.set(k, v) })
@@ -707,11 +689,7 @@ async fn itrsp_host_run(
   state_nullable : Bool,
 ) -> Unit {
   let schema = itrsp_host_schema(state_nullable)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.register_action("CreateBucketItem", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
     ictx.payload.each(fn(k, v) { data.set(k, v) })

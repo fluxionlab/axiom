@@ -209,7 +209,7 @@ fn gta_given(
 /// spoils it.
 async fn gta_app(driver : &@driver.DatabaseDriver) -> GtaApp raise Error {
   let clock = @runtime.ManualClock::new(initial_ms=100L)
-  let ctrl = @runtime.Controller::new(gta_schema(), driver, clock~)
+  let ctrl = @computations.new_controller(gta_schema(), driver, clock~)
   let effects : Array[String] = []
   for name in ["first", "second"] {
     ctrl.register_side_effect_handler(name, (_c, event) => {
