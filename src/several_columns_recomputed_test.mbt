@@ -219,6 +219,7 @@ async fn scr_async(
   target : @core.BindingTarget,
   log : Array[String],
   data_deps~ : Array[@core.DataDepSpec] = [],
+  event_deps~ : Array[@core.EventDepSpec] = [],
   sources~ : Array[String] = ["Host", "Src"],
 ) -> (@runtime.Controller, @async_computations.AsyncComputationEngine) raise Error {
   let schema = scr_schema(
@@ -226,6 +227,7 @@ async fn scr_async(
     @core.CustomComputationSpec::new(
       name="made",
       data_deps~,
+      event_deps~,
       async_config=Some(@core.AsyncConfig::new()),
     ),
   )
@@ -293,6 +295,28 @@ async test "an asynchronous computation that names no sources follows those its 
       scr_story(ctrl, log)
     },
   )
+}
+
+///|
+/// A binding that declares events alone does not say which records the tasks follow, so a definition
+/// that does not say it either is refused before anything runs. One that says it is taken.
+async test "an asynchronous computation whose sources nobody names is refused at setup" {
+  for target in scr_targets {
+    css_on_both("scr_async_unnamed", async fn(db) {
+      let event_deps = [@core.EventDepSpec::new("src", "Src")]
+      let refused = try {
+        let _ = scr_async(db, target, [], sources=[], event_deps~)
+        "nothing"
+      } catch {
+        @runtime.RuntimeError::Unsupported(message) => message
+        err => raise err
+      } noraise {
+        text => text
+      }
+      assert_true(refused.contains("names no data_dep_sources"))
+      let _ = scr_async(db, target, [], sources=["Src"], event_deps~)
+    })
+  }
 }
 
 ///|

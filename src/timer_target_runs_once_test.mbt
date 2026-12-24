@@ -9,6 +9,74 @@
 /// Runs at the first `begin_transaction` for which it says it is done.
 priv struct TroMeanwhile {
   mut at_begin : (async () -> Bool raise Error)?
+  conflicts : Array[String]
+}
+
+///|
+/// A transaction that writes down each statement the database ended for the sake of another
+/// transaction, whatever becomes of the error afterwards.
+priv struct TroConn {
+  inner : &@driver.TransactionConn
+  conflicts : Array[String]
+}
+
+///|
+fn TroConn::noted(
+  self : TroConn,
+  error : @driver.DriverError,
+) -> @driver.DriverError {
+  if error is RetryableConflict(message~, ..) {
+    self.conflicts.push(message)
+  }
+  error
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn query(self, sql, params) {
+  self.inner.query(sql, params) catch {
+    err => raise self.noted(err)
+  }
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn execute(self, sql, params) {
+  self.inner.execute(sql, params) catch {
+    err => raise self.noted(err)
+  }
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn savepoint(self, name) {
+  self.inner.savepoint(name) catch {
+    err => raise self.noted(err)
+  }
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn release_savepoint(self, name) {
+  self.inner.release_savepoint(name) catch {
+    err => raise self.noted(err)
+  }
+}
+
+///|
+impl @driver.TransactionConn for TroConn with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name) catch {
+    err => raise self.noted(err)
+  }
 }
 
 ///|
@@ -53,7 +121,11 @@ impl @driver.DatabaseDriver for TroDriver with fn begin_transaction(
       self.meanwhile.at_begin = None
     }
   }
-  self.inner.begin_transaction(isolation)
+  let conn : TroConn = {
+    inner: self.inner.begin_transaction(isolation),
+    conflicts: self.meanwhile.conflicts,
+  }
+  conn
 }
 
 ///|
@@ -212,7 +284,7 @@ async fn tro_app(
       ],
     ),
   ])
-  let meanwhile : TroMeanwhile = { at_begin: None, }
+  let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
@@ -652,7 +724,7 @@ async test "a trigger whose targets write nothing is fired once and not after it
           ],
         ),
       ])
-      let meanwhile : TroMeanwhile = { at_begin: None, }
+      let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
       let driver : TroDriver = { inner: db, meanwhile, }
       let clock = @runtime.ManualClock::new(initial_ms=1000L)
       let ctrl = @runtime.Controller::new(schema, driver, clock~)

@@ -1,7 +1,8 @@
 // The worker that fires a trigger, whoever writes the row the trigger is for, and whoever cancels,
 // takes back or clears away triggers do not wait for each other in a circle: the row comes before
-// its trigger in every transaction that locks both. Nothing here may be tried a second time, so
-// that one deadlock is one failure.
+// its trigger in every transaction that locks both. Nothing here may be tried a second time, and
+// no statement of any transaction may be ended by the database: a worker that is, and then finds
+// that it has lost the trigger, reports nothing.
 //
 // These are scenarios on PostgreSQL only: on SQLite one transaction writes at a time.
 
@@ -121,7 +122,7 @@ async fn tlo_app(
       },
     ),
   ])
-  let meanwhile : TroMeanwhile = { at_begin: None, }
+  let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
@@ -246,6 +247,7 @@ async test "a worker that fires a trigger and a transaction that arms it again d
         assert_true(written.val)
         assert_eq(outcomes.length(), 0)
       })
+      assert_eq(app.meanwhile.conflicts, [])
       let triggers = app.engine.list_triggers(db)
       assert_eq(triggers.length(), 1)
       assert_eq(triggers[0].status, Pending)
@@ -326,6 +328,7 @@ async test "workers, writers, cancellations and cleanups run side by side withou
     for _ in 0..<jobs {
       drain("last", 10_000_000L)
     }
+    assert_eq(app.meanwhile.conflicts, [])
     assert_eq(failures, [])
     let notes = db.query("SELECT \"text\" FROM \"Note\"", [])
     let once = db.query("SELECT DISTINCT \"text\" FROM \"Note\"", [])
