@@ -1,0 +1,175 @@
+///|
+/// Steps 4 to 7 of 1.1 on the database `f`. `pick`: what the migration is told for each computation, by id.
+async fn upgrade(db : &@axiom.DatabaseDriver, s : @axiom.Schema, rename? : Bool = true) -> &@axiom.DatabaseDriver raise {
+  println("left before: " + db.query(left_state, []).length().to_string() + " + " + db.query(left_timers, []).length().to_string())
+  let ids : Map[String, String] = { "legacy-visits": "visits" }
+  let first = rewrite_keys(db, s, ids, Map([]))
+  println("undecided: " + first.length().to_string() + "; the database after it: " + db.query(left_state, []).length().to_string())
+  let depts = db.query("SELECT \"id\" FROM \"Dept\"", []).map(r => show(r.get("id").unwrap()))
+  let decided : Map[String, String?] = Map([])
+  for u in first {
+    let (old, keys) = u
+    if keys.is_empty() {
+      let to = match (old.strip_prefix("__axiom_visits:"), old.strip_prefix("nag:")) {
+        (Some(h), _) => @storage.internal_state_key("visits", Application(name="visits:" + h.to_owned()))
+        (_, Some(h)) => @storage.ComputationTimer::{ computation_id: "visits", name: Some("nag"), host_id: Some(h.to_owned()) }.key()
+        _ => abort("no idea what " + old + " is")
+      }
+      println("  mine: " + old + " -> " + to)
+      decided[old] = Some(to)
+    } else {
+      // "看哪一个宿主行真的存在"
+      let good = keys.filter(k => {
+        let host = match @storage.decode_internal_state_key(k) {
+          Some((_, JoinItem(host_id~, ..))) => Some(host_id)
+          Some((_, RealTime(host_id~, ..))) => host_id
+          Some(_) => abort("another kind " + k)
+          None => @storage.ComputationTimer::from_key(k).unwrap().host_id
+        }
+        match host { None => true; Some(h) => depts.contains(h) }
+      })
+      println("  one of \{keys.length()}, \{good.length()} on a row: " + old)
+      if good.length() != 1 { println("  !! " + good.join("  ")) }
+      decided[old] = Some(good[0])
+    }
+  }
+  println("second: " + @debug.to_string(rewrite_keys(db, s, ids, decided)))
+  println("third: " + @debug.to_string(rewrite_keys(db, s, ids, decided)))
+  println("left after: " + db.query(left_state, []).length().to_string() + " + " + db.query(left_timers, []).length().to_string())
+  if rename {
+    let _ = db.execute("ALTER TABLE \"_AsyncTask_Dept_nb_area\" RENAME TO \"_AsyncTask_Dept_area_nb\"", [])
+  }
+  db
+}
+
+///|
+async fn walk(f : String, c : String, mig : Bool) -> Unit raise {
+  println("\n######## " + f)
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let db = upgrade(open_copy("shop_" + f, "shop_up_" + f), schema(true))
+  let (rt, engine) = shop(schema(true), db, clock)
+  if mig {
+    from_notes_baseline(schema(true), db, rt.controller)
+    println("start: " + @debug.to_string(@migration.MigrationEngine::new().setup(rt.controller).mode))
+  } else { rt.setup() }
+  later(rt, engine, db, clock, c)
+  dump(db, "END upgraded", true)
+  rt.close()
+  let db = db_new("shop_new_" + f)
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let (rt, engine) = shop(schema(true), db, clock)
+  if mig { let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install()) } else { rt.setup() }
+  life(rt, engine, db, clock, c)
+  later(rt, engine, db, clock, c)
+  dump(db, "END new", true)
+  rt.close()
+}
+
+///|
+async test "g plain" { walk("plain", "", true) }
+
+///|
+async test "g colon" { walk("colon", "x:", true) }
+
+///|
+async test "g noengine" { walk("noengine", "", false) }
+
+///|
+/// Wrong values where the older version could have left them.
+async fn spoil(db : &@axiom.DatabaseDriver) -> Unit raise {
+  for sql in [
+      "UPDATE \"Dept\" SET \"sum\"=999, \"sumCb\"=999, \"dec\"=999, \"total\"=999, \"wsum\"=999, \"mean\"=999, \"count\"=999, \"allLow\"=FALSE, \"anyHigh\"=FALSE, \"top\"=999, \"low\"=999, \"stage\"='two', \"seen\"=1",
+      "UPDATE \"_RealDictionary_\" SET \"value_float\"=999 WHERE \"key\" IN ('gmean','gsum')",
+      "UPDATE \"_RealDictionary_\" SET \"value_int\"=999 WHERE \"key\" IN ('gcount','gtop')",
+      "UPDATE \"Card\" SET \"pay\"=999",
+      "UPDATE \"Emp\" SET \"photo\"='wrong'",
+    ] {
+    let _ = db.execute(sql, [])
+  }
+}
+
+///|
+/// 1.6: a new version, told `Changed`; everything that can be computed again.
+async fn again(from : String, mig : Bool, scope? : Bool = false, bad? : Bool = true) -> Unit raise {
+  println("\n######## again " + from + " scope=\{scope} spoilt=\{bad}")
+  let bump = ["clock", "clock:all", "photo", "stage", "cards"]
+  let now = schema(true)
+  let next = schema(true, v=Some("2"), bump~)
+  let db = open_copy("shop_" + from, "shop_again_" + from)
+  if bad { spoil(db) }
+  let _ = upgrade(db, now)
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  // the declaration that is new is not what is looked at here; both kinds of database get a baseline
+  let _ = mig
+  from_notes_baseline(now, db, shop(now, db, clock).0.controller)
+  let (rt, engine) = shop(next, db, clock)
+  let me = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(
+    event_rebuild=Map([("h", async fn(c) raise @migration.MigrationError {
+      let id = c.record.bind(r => r.id()).unwrap_or("none")
+      println("  rebuild asked for " + id)
+      if id == "d1" { Some(@axiom.SqlValue::Text("three")) } else { None }
+    })]),
+    async_completion=Map([("a", async fn(c) raise @migration.MigrationError { Some(@axiom.SqlValue::Text("right for " + c.record.bind(r => r.id()).unwrap_or("none"))) })]),
+  )
+  let diff = me.generate_migration_diff(rt.controller, handlers~)
+  let ds : Array[@migration.MigrationDecision] = []
+  for r in diff.required_decisions {
+    match r {
+      Computation(id~, data_context~, recommended_decision~, reason~) => { println("  asks \{id}, recommends " + recommended_decision.as_str()); ds.push(Computation(id~, data_context~, decision=Changed, reason~)) }
+      DestructiveScope(data_context~, record_name~, ids~, reason~) => { println("  rows to go: \{data_context} \{ids.length()}"); if scope { ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~)) } }
+      EventRebuildHandler(data_context~, reason~) => ds.push(EventRebuildHandler(data_context~, handler_ref="h", reason~))
+      AsyncCompletionHandler(data_context~, reason~) => ds.push(AsyncCompletionHandler(data_context~, handler_ref="a", reason~))
+      other => println("  (not answered) " + @debug.to_string(other).replace_all(old="\n", new=" "))
+    }
+  }
+  try {
+    let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, ds)), handlers~))
+    println("migrated; setup: " + @debug.to_string(me.setup(rt.controller).mode))
+  } catch { e => println("  !! " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+  dump(db, "computed again", true)
+  later(rt, engine, db, clock, "")
+  dump(db, "END computed again", true)
+  rt.close()
+}
+
+///|
+async test "h plain" { again("plain", true) }
+
+///|
+async test "h colon" { again("colon", true, scope=true, bad=false) }
+
+///|
+async test "h noengine" { again("noengine", false) }
+
+///|
+/// What cannot be computed again: the projection, the columns.
+async test "h not" {
+  println("\n######## not again")
+  let db = upgrade(open_copy("shop_plain", "shop_not"), schema(true))
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  from_notes_baseline(schema(true), db, shop(schema(true), db, clock).0.controller)
+  let before = rows(db, "SELECT * FROM \"_RealDictionary_\" ORDER BY 1").join("\n") + rows(db, "SELECT * FROM \"Site\" ORDER BY 1").join("\n")
+  let next = shop(schema(true, bump=["proj:site"]), db, clock).0
+  let me = @migration.MigrationEngine::new()
+  try {
+    let diff = me.generate_migration_diff(next.controller)
+    let ds : Array[@migration.MigrationDecision] = []
+    for r in diff.required_decisions { if r is Computation(id~, data_context~, reason~, ..) { println("  asks " + id); ds.push(Computation(id~, data_context~, decision=Changed, reason~)) } }
+    let _ = me.migrate(next.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, ds))))
+    println("migrated")
+  } catch { e => println("  !! " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+  println("the database unchanged: " + (before == rows(db, "SELECT * FROM \"_RealDictionary_\" ORDER BY 1").join("\n") + rows(db, "SELECT * FROM \"Site\" ORDER BY 1").join("\n")).to_string())
+  // a wrong projection row, and a source row written again through an interaction
+  let _ = db.execute("UPDATE \"Site\" SET \"last\"=999", [])
+  let (rt, engine) = shop(schema(true), db, clock)
+  pay(rt, "e3", 10L)
+  println("e3 of hq:1/2 written: " + rows(db, "SELECT \"site\",\"level\",\"last\" FROM \"Site\" ORDER BY 2").join(" | "))
+  // wrong columns, and the source row written again
+  let _ = db.execute("UPDATE \"Dept\" SET \"nb\"='wrong', \"area\"='wrong'", [])
+  call(rt, "SetDept", [("id", Text("d1")), ("name", Text("other"))])
+  for t in engine.list_tasks(db, "addr") { if t.status == Pending { let _ = engine.complete_task_as_worker(db, "addr", t.id, Json::null()); let _ = engine.handle_async_return(rt.controller, "addr", t.id) } }
+  println("d1 written: " + rows(db, "SELECT \"id\",\"nb\",\"area\" FROM \"Dept\"").join(" | "))
+  rt.close()
+}
+

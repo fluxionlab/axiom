@@ -1,0 +1,72 @@
+///|
+async fn bump(ctx : @runtime.ComputationContext, name : String, n : Int64) -> Int64 raise @runtime.RuntimeError {
+  let old = match ctx.lock_internal_state("__axiom_" + name) { Some(Int(o)) => o; _ => 0L }
+  ctx.set_internal_state("__axiom_" + name, Int(old + n))
+  old + n
+}
+
+///|
+async fn nag(ctx : @runtime.ComputationContext, h : String, due : Int64) -> Unit raise @runtime.RuntimeError {
+  ctx.schedule_timer(@runtime.TimerScheduleRequest::new(trigger_key="nag/" + h, record_name="Reader", record_id=h, due_at_ms=due))
+}
+
+///|
+fn own_nag(_ : @runtime.ComputationContext, key : String) -> String? { key.strip_prefix("nag/").map(s => s.to_owned()) }
+
+///|
+fn done(e : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations(e) }
+
+///|
+async fn put_columns(rc : @async_computations.AsyncReturnContext, rec : String, m : Map[String, @axiom.SqlValue]) -> @async_computations.AsyncReturnApplyResult {
+  let events : Array[@axiom.RecordMutationEvent] = []
+  for k, v in m { rc.comp_ctx.update_owned_property(rec, rc.host_id.unwrap(), k, v, events) }
+  Mutations(events)
+}
+
+///|
+fn attach_own(c : @axiom.Controller, s : @axiom.Schema, cb : @axiom.ComputationCallbacks) -> Unit raise {
+  for p in owns(n => "my-" + n) { c.register_computation(p.1) }
+  let schema = Some(s)
+  let callbacks = Some(cb)
+  c.register_computation(@computations.StateMachineHandle::new("my-level", Property(entity="Reader", property="level"), levels()))
+  c.register_computation(@computations.KeyedProjectionHandle::new("my-shelf", Entity("Shelf"), shelf_spec(), schema~, callbacks~))
+  c.register_computation(@computations.TransformHandle::new("my-journal", Entity("Journal"), journal_spec(), schema~, callbacks~))
+  c.register_computation(@computations.ScopedSequenceHandle::new("my-ticket", Property(entity="Loan", property="ticket"), ticket_spec(), schema~))
+  c.register_computation(@computations.SummationHandle::new("my-fines", Property(entity="Reader", property="fines"), fines_spec(), schema~, callbacks~))
+}
+
+///|
+async test "seed" {
+  let db = db_new("old")
+  let clock = @runtime.ManualClock::new(initial_ms=5000L)
+  let a = app("old", db, clock)
+  let rt = a.rt
+  let _ = @migration.MigrationEngine::new().setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+  rt.setup()
+  life(a, db, clock)
+  dump(db, "under main")
+  rt.close()
+}
+
+///|
+fn stock_own(c : @axiom.Controller, _ : Array[String], own : Own, s : @axiom.Schema, cb : @axiom.ComputationCallbacks) -> Unit raise {
+  c.register_computation(own)
+  c.register_computation(@computations.MaxHandle::new("my-max", Global("best"), small_max(), schema=Some(s), callbacks=Some(cb)))
+  c.register_computation(@computations.CountHandle::new("my-cnt", Global("many"), small_cnt(), schema=Some(s), callbacks=Some(cb)))
+  c.register_computation(@computations.ScopedSequenceHandle::new("my-seq", Property(entity="Item", property="no"), small_seq(), schema=Some(s)))
+}
+
+///|
+async test "seed small" {
+  let db = db_new("small")
+  let a = stock([], db, @runtime.ManualClock::new(initial_ms=5000L), engine_on=false)
+  println("setup by the migration engine alone: " + flat(@debug.to_string(@migration.MigrationEngine::new().setup(a.rt.controller, options=@migration.SetupMigrationOptions::install()).mode)))
+  item(a, "i1", "p", 3L)
+  item(a, "i2", "p", 9L)
+  item(a, "i3", "q", 7L)
+  call(a.rt, "Touch", [("id", Text("i1")), ("name", Text("t"))])
+  call(a.rt, "Step", [("id", Text("i2"))])
+  println("## small under main")
+  items(db)
+  a.rt.close()
+}

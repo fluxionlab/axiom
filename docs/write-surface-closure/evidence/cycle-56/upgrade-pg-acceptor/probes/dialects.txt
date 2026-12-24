@@ -1,0 +1,133 @@
+%% d-caught native
+######## caught, PostgreSQL
+  Put: done
+  rows: a; count: 1
+  caught: Storage(   UniqueConstraintViolation(     entity="Box",     
+  Twice: done
+  rows: a c; count: 2
+  caught: Storage(   Driver(     QueryFailed(       sqlstate=Some("22P
+  BadRead: !! Storage(   Driver(     QueryFailed(       sqlstate=Some("25P02"),       message="current transaction is aborted, commands ignored until end of transaction block",     ),   ), )
+  rows: a c; count: 2
+  a hook catches, no savepoint: !! Driver(   QueryFailed(     sqlstate=Some("25P02"),     message="PostgreSQL answered COMMIT with 'ROLLBACK': a statement of the transaction had failed, and nothing of it was committed",   ), )
+  rows: a c; count: 2
+  a hook catches, a savepoint of its own: done
+  rows: a b c; count: 3
+  caught
+  a transaction catches, with_savepoint: false: !! Driver(   QueryFailed(     sqlstate=Some("25P02"),     message="PostgreSQL answered COMMIT with 'ROLLBACK': a statement of the transaction had failed, and nothing of it was committed",   ), )
+  rows: a c; count: 3
+  caught
+  a transaction catches, with_savepoint: true: committed
+  rows: a b c; count: 4
+######## caught, SQLite
+  Put: done
+  rows: a; count: 1
+  caught: Storage(   UniqueConstraintViolation(     entity="Box",     
+  Twice: done
+  rows: a c; count: 2
+  BadRead: done
+  rows: a c d; count: 3
+  a hook catches, no savepoint: done
+  rows: a b c d; count: 4
+  a hook catches, a savepoint of its own: !! Storage(   UniqueConstraintViolation(     entity="Box",     constraint="box_name",     violation_code=None,     message="UNIQUE constraint failed: Box.name",   ), )
+  rows: a b c d; count: 4
+  a transaction catches, with_savepoint: false: committed
+  rows: a b c d; count: 5
+  a transaction catches, with_savepoint: true: committed
+  rows: a b c d; count: 6
+%% d-reads native
+######## reads, PostgreSQL
+  two reads at once: !! Storage(   Driver(     QueryFailed(       sqlstate=None,       message="another command is already in progress",     ),   ), ) | 1 | committed
+######## reads, SQLite
+  two reads at once: 1 | 1 | committed
+%% d-cancel native
+######## cancel
+  alone: !! TimeoutError
+  rows: a=1
+  the dispatch: TimeoutError
+  in a transaction: !! BusinessTransactionBoundary(   code=Aborted,   business_transaction_name=Some("t"),   message="business transaction 't' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit", )
+  rows: a=1
+  afterwards: done
+%% d-conflict native
+######## conflict
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("40001"),       message="could not serialize acc
+  caught, conflicts every time: false: done
+  runs 2; size 5
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("40001"),       message="could not serialize acc
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("40001"),       message="could not serialize acc
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("40001"),       message="could not serialize acc
+  caught, conflicts every time: true: !! TransactionRetryExhausted(   operation="Clash",   attempts=3,   isolation=Serializable,   last_error="fluxionlab/axiom/runtime.RuntimeError.Storage", )
+  runs 3; size 35
+%% f-conflicts native
+######## conflicts
+  done done
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("55P03"),       message="canceling statement due to lock timeout",     ),   ), )
+  not granted in time: done
+  runs 2
+  caught: Storage(Driver(RetryableConflict(sqlstate=Some("40P01"), message="deadlock detected")))
+  deadlock: done
+  runs 2
+  caught: Storage(   Driver(     RetryableConflict(       sqlstate=Some("55P03"),       message="canceling statement due to lock timeout",     ),   ), )
+  not granted in time, in a transaction: !! Storage(   Driver(     RetryableConflict(       sqlstate=Some("55P03"),       message="canceling statement due to lock timeout",     ),   ), )
+  runs 1
+  caught: Storage(Driver(RetryableConflict(sqlstate=Some("40P01"), message="deadlock detected")))
+  the other side: RetryableConflict(sqlstate=Some("40P01"), message="deadlock detected")
+  deadlock, in a transaction: committed
+  runs 2
+%% d-timers native
+######## timers_false, PostgreSQL
+  x set | y set
+  Put: done
+######## timers_false, SQLite
+  x set | y set
+  Put: done
+######## timers_true, PostgreSQL
+  y !! Driver(TransactionCapability("a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used")) | x set
+  Put: done
+######## timers_true, SQLite
+  x set | y set
+  Put: done
+%% d-column native
+######## column_type, PostgreSQL
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=Float(1) seen=1 mine=kept
+######## column_type, SQLite
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=Float(1) seen=1
+######## column_nullable, PostgreSQL
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=1 seen=1 mine=kept
+######## column_nullable, SQLite
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=1 seen=1
+######## column_check, PostgreSQL
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=1 seen=1 mine=kept
+######## column_check, SQLite
+  asked: 0; the column named: false
+  migrate: done
+  id=rec_2 name=a size=1 seen=1
+%% d-beside native
+######## beside, PostgreSQL
+  Lock: !! ActionRejected(   interaction="Lock",   code="no",   message="no",   status_hint=None,   retryable=false,   params=None, )
+  rows: beside; count: 0
+######## beside, SQLite
+  Lock: !! ActionRejected(   interaction="Lock",   code="no",   message="no",   status_hint=None,   retryable=false,   params=None, )
+  rows: ; count: 0
+%% d-reads js
+######## reads, PostgreSQL
+  two reads at once: 1 | 1 | committed
+######## reads, SQLite
+  two reads at once: 1 | 1 | committed
+%% d-cancel js
+######## cancel
+  alone: done
+  rows: a=7
+  the dispatch: done
+  in a transaction: committed
+  rows: a=7 b=1
+  afterwards: done

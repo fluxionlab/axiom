@@ -1,0 +1,207 @@
+===== up lines 293 292
+  only upgraded: Bill: desk=east id=b1 no=12
+  only upgraded: Bill: desk=east id=b2 no=13
+  only upgraded: Bill: desk=east id=b3 no=14
+  only upgraded: Bill: desk=east id=b4 no=15
+  only upgraded: Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=14 ticket=502
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=15 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","west"]] value_bytes=- value_float=- value_int=10 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=14 value_text=- value_type=int
+  only upgraded: column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_lane_bin_id_seq"'::regclass)
+  only upgraded: column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_zone_bay_id_seq"'::regclass)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_status_not_null NOT NULL status
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_status_not_null NOT NULL status
+  only upgraded: index _AsyncTask_Loan_lane_bin_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_lane_bin_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only upgraded: index _AsyncTask_Reader_zone_bay_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_zone_bay_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_freshness_id CREATE INDEX "idx__AsyncTask_Loan_lane_bin_freshness_id" ON public."_AsyncTask_Loan_bin_lane" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_host_status CREATE INDEX "idx__AsyncTask_Loan_lane_bin_host_status" ON public."_AsyncTask_Loan_bin_lane" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_status_fk CREATE INDEX "idx__AsyncTask_Loan_lane_bin_status_fk" ON public."_AsyncTask_Loan_bin_lane" USING btree (status, freshness_key)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_freshness_id CREATE INDEX "idx__AsyncTask_Reader_zone_bay_freshness_id" ON public."_AsyncTask_Reader_bay_zone" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_host_status CREATE INDEX "idx__AsyncTask_Reader_zone_bay_host_status" ON public."_AsyncTask_Reader_bay_zone" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_status_fk CREATE INDEX "idx__AsyncTask_Reader_zone_bay_status_fk" ON public."_AsyncTask_Reader_bay_zone" USING btree (status, freshness_key)
+  only upgraded: sequence _AsyncTask_Loan_lane_bin_id_seq last=7 owner="_AsyncTask_Loan_bin_lane"
+  only upgraded: sequence _AsyncTask_Reader_zone_bay_id_seq last=5 owner="_AsyncTask_Reader_bay_zone"
+  only new     : Bill: desk=east id=b1 no=10
+  only new     : Bill: desk=east id=b2 no=11
+  only new     : Bill: desk=east id=b3 no=12
+  only new     : Bill: desk=east id=b4 no=13
+  only new     : Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=12 ticket=502
+  only new     : _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=13 value_text=- value_type=int
+  only new     : _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=12 value_text=- value_type=int
+  only new     : column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_bin_lane_id_seq"'::regclass)
+  only new     : column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_bay_zone_id_seq"'::regclass)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_status_not_null NOT NULL status
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_status_not_null NOT NULL status
+  only new     : index _AsyncTask_Loan_bin_lane_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_bin_lane_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only new     : index _AsyncTask_Reader_bay_zone_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_bay_zone_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only new     : index idx__AsyncTask_Loan_bin_lane_freshness_id CREATE INDEX "idx__AsyncTask_Loan_bin_lane_freshness_id" ON public."_AsyncTask_Loan_bin_lane" USING btree (freshness_key, id DESC)
+  only new     : index idx__AsyncTask_Loan_bin_lane_host_status CREATE INDEX "idx__AsyncTask_Loan_bin_lane_host_status" ON public."_AsyncTask_Loan_bin_lane" USING btree (host_record_id, status)
+  only new     : index idx__AsyncTask_Loan_bin_lane_status_fk CREATE INDEX "idx__AsyncTask_Loan_bin_lane_status_fk" ON public."_AsyncTask_Loan_bin_lane" USING btree (status, freshness_key)
+  only new     : index idx__AsyncTask_Reader_bay_zone_freshness_id CREATE INDEX "idx__AsyncTask_Reader_bay_zone_freshness_id" ON public."_AsyncTask_Reader_bay_zone" USING btree (freshness_key, id DESC)
+  only new     : index idx__AsyncTask_Reader_bay_zone_host_status CREATE INDEX "idx__AsyncTask_Reader_bay_zone_host_status" ON public."_AsyncTask_Reader_bay_zone" USING btree (host_record_id, status)
+  only new     : index idx__AsyncTask_Reader_bay_zone_status_fk CREATE INDEX "idx__AsyncTask_Reader_bay_zone_status_fk" ON public."_AsyncTask_Reader_bay_zone" USING btree (status, freshness_key)
+  only new     : sequence _AsyncTask_Loan_bin_lane_id_seq last=7 owner="_AsyncTask_Loan_bin_lane"
+  only new     : sequence _AsyncTask_Reader_bay_zone_id_seq last=5 owner="_AsyncTask_Reader_bay_zone"
+===== full lines 309 304
+  only upgraded: Bill: desk=east id=b1 no=12
+  only upgraded: Bill: desk=east id=b2 no=13
+  only upgraded: Bill: desk=east id=b3 no=14
+  only upgraded: Bill: desk=east id=b4 no=15
+  only upgraded: Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=14 ticket=502
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=15 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","west"]] value_bytes=- value_float=- value_int=10 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=14 value_text=- value_type=int
+  only upgraded: column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_lane_bin_id_seq"'::regclass)
+  only upgraded: column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_zone_bay_id_seq"'::regclass)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_status_not_null NOT NULL status
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_status_not_null NOT NULL status
+  only upgraded: index _AsyncTask_Loan_lane_bin_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_lane_bin_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only upgraded: index _AsyncTask_Reader_zone_bay_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_zone_bay_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_freshness_id CREATE INDEX "idx__AsyncTask_Loan_lane_bin_freshness_id" ON public."_AsyncTask_Loan_bin_lane" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_host_status CREATE INDEX "idx__AsyncTask_Loan_lane_bin_host_status" ON public."_AsyncTask_Loan_bin_lane" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_status_fk CREATE INDEX "idx__AsyncTask_Loan_lane_bin_status_fk" ON public."_AsyncTask_Loan_bin_lane" USING btree (status, freshness_key)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_freshness_id CREATE INDEX "idx__AsyncTask_Reader_zone_bay_freshness_id" ON public."_AsyncTask_Reader_bay_zone" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_host_status CREATE INDEX "idx__AsyncTask_Reader_zone_bay_host_status" ON public."_AsyncTask_Reader_bay_zone" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_status_fk CREATE INDEX "idx__AsyncTask_Reader_zone_bay_status_fk" ON public."_AsyncTask_Reader_bay_zone" USING btree (status, freshness_key)
+  only upgraded: sequence _AsyncTask_Loan_lane_bin_id_seq last=7 owner="_AsyncTask_Loan_bin_lane"
+  only upgraded: sequence _AsyncTask_Reader_zone_bay_id_seq last=5 owner="_AsyncTask_Reader_bay_zone"
+  only new     : Bill: desk=east id=b1 no=10
+  only new     : Bill: desk=east id=b2 no=11
+  only new     : Bill: desk=east id=b3 no=12
+  only new     : Bill: desk=east id=b4 no=13
+  only new     : Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=12 ticket=502
+  only new     : _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=13 value_text=- value_type=int
+  only new     : _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=12 value_text=- value_type=int
+  only new     : column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_bin_lane_id_seq"'::regclass)
+  only new     : column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_bay_zone_id_seq"'::regclass)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_status_not_null NOT NULL status
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_status_not_null NOT NULL status
+  only new     : index _AsyncTask_Loan_bin_lane_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_bin_lane_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only new     : index _AsyncTask_Reader_bay_zone_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_bay_zone_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only new     : index idx__AsyncTask_Loan_bin_lane_host_status CREATE INDEX "idx__AsyncTask_Loan_bin_lane_host_status" ON public."_AsyncTask_Loan_bin_lane" USING btree (host_record_id, status)
+  only new     : index idx__AsyncTask_Reader_bay_zone_host_status CREATE INDEX "idx__AsyncTask_Reader_bay_zone_host_status" ON public."_AsyncTask_Reader_bay_zone" USING btree (host_record_id, status)
+  only new     : sequence _AsyncTask_Loan_bin_lane_id_seq last=7 owner="_AsyncTask_Loan_bin_lane"
+  only new     : sequence _AsyncTask_Reader_bay_zone_id_seq last=5 owner="_AsyncTask_Reader_bay_zone"
+===== plain lines 304 292
+  only upgraded: Bill: desk=east id=b1 no=12
+  only upgraded: Bill: desk=east id=b2 no=13
+  only upgraded: Bill: desk=east id=b3 no=14
+  only upgraded: Bill: desk=east id=b4 no=15
+  only upgraded: Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=14 ticket=502
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=- id=3 result=null status=skipped
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=- id=4 result=null status=skipped
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=- id=5 result=null status=skipped
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l1 id=9 result=null status=skipped
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l2 id=10 result=null status=applied
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l3 id=6 result=null status=applied
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l4 id=7 result=null status=skipped
+  only upgraded: _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l5 id=8 result=null status=skipped
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r1 host_record_id=- id=3 result=null status=skipped
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r1 host_record_id=r1 id=4 result=null status=applied
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r2 host_record_id=- id=2 result=null status=skipped
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r2 host_record_id=- id=5 result=null status=applied
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r2 host_record_id=r2 id=7 result=null status=applied
+  only upgraded: _AsyncTask_Reader_bay_zone: args={} freshness_key=r3 host_record_id=r3 id=6 result=null status=applied
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=15 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","west"]] value_bytes=- value_float=- value_int=10 value_text=- value_type=int
+  only upgraded: _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=14 value_text=- value_type=int
+  only upgraded: column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_lane_bin_id_seq"'::regclass)
+  only upgraded: column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_zone_bay_id_seq"'::regclass)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_lane_bin_status_not_null NOT NULL status
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_args_not_null NOT NULL args
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_freshness_key_not_null NOT NULL freshness_key
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_id_not_null NOT NULL id
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_pkey PRIMARY KEY (id)
+  only upgraded: constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_zone_bay_status_not_null NOT NULL status
+  only upgraded: index _AsyncTask_Loan_lane_bin_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_lane_bin_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only upgraded: index _AsyncTask_Reader_zone_bay_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_zone_bay_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_freshness_id CREATE INDEX "idx__AsyncTask_Loan_lane_bin_freshness_id" ON public."_AsyncTask_Loan_bin_lane" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_host_status CREATE INDEX "idx__AsyncTask_Loan_lane_bin_host_status" ON public."_AsyncTask_Loan_bin_lane" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Loan_lane_bin_status_fk CREATE INDEX "idx__AsyncTask_Loan_lane_bin_status_fk" ON public."_AsyncTask_Loan_bin_lane" USING btree (status, freshness_key)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_freshness_id CREATE INDEX "idx__AsyncTask_Reader_zone_bay_freshness_id" ON public."_AsyncTask_Reader_bay_zone" USING btree (freshness_key, id DESC)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_host_status CREATE INDEX "idx__AsyncTask_Reader_zone_bay_host_status" ON public."_AsyncTask_Reader_bay_zone" USING btree (host_record_id, status)
+  only upgraded: index idx__AsyncTask_Reader_zone_bay_status_fk CREATE INDEX "idx__AsyncTask_Reader_zone_bay_status_fk" ON public."_AsyncTask_Reader_bay_zone" USING btree (status, freshness_key)
+  only upgraded: sequence _AsyncTask_Loan_lane_bin_id_seq last=10 owner="_AsyncTask_Loan_bin_lane"
+  only upgraded: sequence _AsyncTask_Reader_zone_bay_id_seq last=7 owner="_AsyncTask_Reader_bay_zone"
+  only new     : Bill: desk=east id=b1 no=10
+  only new     : Bill: desk=east id=b2 no=11
+  only new     : Bill: desk=east id=b3 no=12
+  only new     : Bill: desk=east id=b4 no=13
+  only new     : Loan: bin=- desk=east fine=9 fk_reader_id=r2 id=l4 lane=- no=12 ticket=502
+  only new     : _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l1 id=6 result=null status=skipped
+  only new     : _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l2 id=7 result=null status=applied
+  only new     : _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l3 id=3 result=null status=applied
+  only new     : _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l4 id=4 result=null status=skipped
+  only new     : _AsyncTask_Loan_bin_lane: args={} freshness_key=Loan.[bin,lane] host_record_id=l5 id=5 result=null status=skipped
+  only new     : _AsyncTask_Reader_bay_zone: args={} freshness_key=r1 host_record_id=r1 id=3 result=null status=applied
+  only new     : _AsyncTask_Reader_bay_zone: args={} freshness_key=r2 host_record_id=- id=2 result=null status=applied
+  only new     : _AsyncTask_Reader_bay_zone: args={} freshness_key=r2 host_record_id=r2 id=5 result=null status=applied
+  only new     : _AsyncTask_Reader_bay_zone: args={} freshness_key=r3 host_record_id=r3 id=4 result=null status=applied
+  only new     : _RealDictionary_: key=__axiom_state__:seq:4:bill:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=13 value_text=- value_type=int
+  only new     : _RealDictionary_: key=__axiom_state__:seq:5:paper:1:[["desk","string","east"]] value_bytes=- value_float=- value_int=12 value_text=- value_type=int
+  only new     : column _AsyncTask_Loan_bin_lane.id bigint null=NO default=nextval('"_AsyncTask_Loan_bin_lane_id_seq"'::regclass)
+  only new     : column _AsyncTask_Reader_bay_zone.id bigint null=NO default=nextval('"_AsyncTask_Reader_bay_zone_id_seq"'::regclass)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Loan_bin_lane" _AsyncTask_Loan_bin_lane_status_not_null NOT NULL status
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_args_not_null NOT NULL args
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_freshness_key_not_null NOT NULL freshness_key
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_id_not_null NOT NULL id
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_pkey PRIMARY KEY (id)
+  only new     : constraint "_AsyncTask_Reader_bay_zone" _AsyncTask_Reader_bay_zone_status_not_null NOT NULL status
+  only new     : index _AsyncTask_Loan_bin_lane_pkey CREATE UNIQUE INDEX "_AsyncTask_Loan_bin_lane_pkey" ON public."_AsyncTask_Loan_bin_lane" USING btree (id)
+  only new     : index _AsyncTask_Reader_bay_zone_pkey CREATE UNIQUE INDEX "_AsyncTask_Reader_bay_zone_pkey" ON public."_AsyncTask_Reader_bay_zone" USING btree (id)
+  only new     : sequence _AsyncTask_Loan_bin_lane_id_seq last=7 owner="_AsyncTask_Loan_bin_lane"
+  only new     : sequence _AsyncTask_Reader_bay_zone_id_seq last=5 owner="_AsyncTask_Reader_bay_zone"
+
+===== the second application
+===== out/g-colon-n.txt 151 151
+===== out/g-noengine-n.txt 152 151
+  only upgraded:   status=skipped freshness_key=d1 n=1
+  only upgraded:   status=skipped freshness_key=d2 n=2
+  only upgraded:   status=skipped freshness_key=e1 n=2
+  only upgraded:   status=skipped freshness_key=e2 n=2
+  only upgraded:   status=skipped freshness_key=e3 n=2
+  only new     :   status=skipped freshness_key=d2 n=1
+  only new     :   status=skipped freshness_key=e1 n=1
+  only new     :   status=skipped freshness_key=e2 n=1
+  only new     :   status=skipped freshness_key=e3 n=1
+===== out/g-plain-n.txt 151 151

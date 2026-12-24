@@ -1,0 +1,253 @@
+///|
+/// What the notes say of PostgreSQL and SQLite apart, from an application's side.
+fn box_schema(nullable? : Bool = false, text? : Bool = false, check? : Bool = false) -> @axiom.Schema raise {
+  let ix = (name : String) => @axiom.Interaction::public(name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)))
+  @axiom.Schema::compile([@axiom.SchemaModule::new("boxes",
+    entities=[@axiom.Entity::new("Box", properties=[@axiom.Property::string("name", nullable~), if text { @axiom.Property::float("size", nullable=true) } else { @axiom.Property::int("size", nullable=true) }, @axiom.Property::int("seen", nullable=true)], constraints=[@axiom.UniqueConstraint::new("box_name", ["name"])], check_constraints=if check { [@axiom.CheckConstraint::new("box_size", @core.ScalarExpr::gte(@core.ScalarExpr::col("size"), @core.ScalarExpr::int(0L)))] } else { [] })],
+    dictionaries=[@axiom.RealDictionary::new("boxes", Int, computation=Some(Count(@core.CountSpec::new(record_name="Box"))))],
+    interactions=["Put", "Other", "Twice", "BadRead", "Clash", "Lock"].map(ix),
+    computation_bindings=[@axiom.ComputationBinding::new(id=Some("own"), target=Property(record="Box", property="seen"), spec=Custom(@core.CustomComputationSpec::new(name="own")))],
+  )])
+}
+
+///|
+priv struct Hook {
+  mut commit : async (&@driver.TransactionConn) -> Unit
+  mut timer : async (&@driver.TransactionConn) -> Unit
+}
+
+///|
+impl @runtime.RuntimeHook for Hook with fn on_setup(_, _, _) { () }
+
+///|
+impl @runtime.RuntimeHook for Hook with fn before_commit(self, tx, _) { (self.commit)(tx) catch { e => raise @runtime.RuntimeError::Driver(TransactionCapability(@debug.to_string(e))) } }
+
+///|
+impl @runtime.RuntimeHook for Hook with fn after_commit(_, _, _) { () }
+
+///|
+impl @runtime.RuntimeHook for Hook with fn on_async_scheduled(_, _, _, _, _, _) { () }
+
+///|
+impl @runtime.RuntimeHook for Hook with fn on_schedule_timer(self, tx, _, _) { (self.timer)(tx) catch { e => raise @runtime.RuntimeError::Driver(TransactionCapability(@debug.to_string(e))) } }
+
+///|
+async fn both(name : String, f : async (&@axiom.DatabaseDriver, String) -> Unit) -> Unit {
+  for on in ["PostgreSQL", "SQLite"] {
+    println("\n######## \{name}, \{on}")
+    let db : &@axiom.DatabaseDriver = if on == "SQLite" { let d : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(":memory:"); d } else { db_new("d_" + name) }
+    f(db, on)
+    db.close()
+  }
+}
+
+///|
+fn boxes(db : &@axiom.DatabaseDriver, hook : Hook, own? : async (@runtime.ComputationContext, String) -> Unit raise @runtime.RuntimeError = async fn(_, _) raise @runtime.RuntimeError { () }) -> @axiom.ManagedRuntime raise {
+  let rt = @axiom.new_managed_controller(box_schema(), db)
+  let run : Own = { reported: "own", target: Property(entity="Box", property="seen"), on: "Box", timers: false, run: async fn(ctx, _, h) raise @runtime.RuntimeError { own(ctx, h); Value(Int(1L)) } }
+  rt.controller.register_custom_computation_factory("own", (_, _, _) => run)
+  rt.controller.register_hook(hook)
+  let put = async fn(w : @runtime.ActionWriteContext, n : String) { let _ = w.create_fact("Box", Map([("name", @axiom.SqlValue::Text(n)), ("size", Int(1L))])) }
+  rt.controller.register_action("Put", async fn(w, _) { put(w, "a") })
+  rt.controller.register_action("Other", async fn(w, _) { put(w, "b") })
+  // a write that fails is caught, another one follows
+  rt.controller.register_action("Twice", async fn(w, _) { put(w, "a") catch { e => println("  caught: " + flat(@debug.to_string(e))[:60].to_owned()) }; put(w, "c") })
+  // a read that fails is caught
+  rt.controller.register_action("BadRead", async fn(w, _) { put(w, "d"); let _ = w.find_records("Box", match_exp=Eq("size", Text("no number"))) catch { e => { println("  caught: " + flat(@debug.to_string(e))[:60].to_owned()); [] } } })
+  rt
+}
+
+///|
+async fn said(what : String, f : async () -> String) -> Unit { println("  \{what}: " + (f() catch { e => "!! " + flat(@debug.to_string(e)) })) }
+
+///|
+async fn go(rt : @axiom.ManagedRuntime, name : String) -> String { let r = rt.dispatch(name, @runtime.InteractionContext::new()); match r.error { None => "done"; Some(e) => "refused " + flat(@debug.to_string(e)) } }
+
+///|
+async fn names(db : &@axiom.DatabaseDriver) -> Unit raise {
+  println("  rows: " + db.query("SELECT \"name\" FROM \"Box\" ORDER BY 1", []).map(r => show(r.values[0])).join(" ") + "; count: " + db.query("SELECT \"value_int\" FROM \"_RealDictionary_\" WHERE \"key\" = 'boxes'", []).map(r => show(r.values[0])).join(""))
+}
+
+///|
+fn quiet() -> Hook { { commit: async fn(_) { () }, timer: async fn(_) { () } } }
+
+///|
+/// Section 4: a caught write, a caught read, and a caught statement of a hook or a transaction.
+async test "d caught" {
+  both("caught", async fn(db, _) {
+    let hook = quiet()
+    let rt = boxes(db, hook)
+    rt.setup()
+    for x in ["Put", "Twice", "BadRead"] { said(x, () => go(rt, x)); names(db) }
+    let wrong = "INSERT INTO \"Box\" (\"id\", \"name\") VALUES ('x', 'a')"
+    hook.commit = async fn(tx) { let _ = tx.execute(wrong, []) catch { _ => { rows_affected: 0L, last_insert_rowid: None } } }
+    said("a hook catches, no savepoint", () => go(rt, "Other")); names(db)
+    hook.commit = async fn(tx) { tx.savepoint("mine"); try { let _ = tx.execute(wrong, []); tx.release_savepoint("mine") } catch { _ => { tx.rollback_to_savepoint("mine"); tx.release_savepoint("mine") } } }
+    said("a hook catches, a savepoint of its own", () => go(rt, "Other")); names(db)
+    let _ = db.execute("DELETE FROM \"Box\" WHERE \"name\" = 'b'", [])
+    hook.commit = async fn(_) { () }
+    let bad = async fn(bt : @runtime.BusinessTransactionScope) { let _ = bt.find_records("Box", match_exp=Eq("size", Text("no number"))) }
+    for safe in [false, true] {
+      said("a transaction catches, with_savepoint: \{safe}", async fn() {
+        let _ = rt.controller.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(name="t"), async fn(bt) {
+          let _ = bt.dispatch("Other", @runtime.InteractionContext::new())
+          (if safe { bt.with_savepoint(async fn(inner) { bad(inner) }) } else { bad(bt) }) catch { _ => println("  caught") }
+        })
+        "committed"
+      })
+      names(db)
+      let _ = db.execute("DELETE FROM \"Box\" WHERE \"name\" = 'b'", [])
+    }
+  })
+}
+
+///|
+/// Section 3: two reads at once in a business transaction.
+async test "d reads" {
+  both("reads", async fn(db, _) {
+    let rt = boxes(db, quiet())
+    rt.setup()
+    let _ = go(rt, "Put")
+    said("two reads at once", async fn() {
+      let told : Array[String] = []
+      let _ = rt.controller.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(name="t"), async fn(bt) {
+        @async.with_task_group(async fn(g) {
+          for _ in 0..<2 { g.spawn_bg(async fn() { told.push((try { bt.find_records("Box").length().to_string() } catch { e => "!! " + flat(@debug.to_string(e)) })) }) }
+        })
+      }) catch { e => { told.push("the transaction !! " + flat(@debug.to_string(e))); return told.join(" | ") } }
+      told.push("committed")
+      told.join(" | ")
+    })
+  })
+}
+
+///|
+/// Section 3: a dispatch that waits for a lock is cancelled. PostgreSQL alone has row locks.
+async test "d cancel" {
+  println("\n######## cancel")
+  let db = db_new("d_cancel")
+  let rt = boxes(db, quiet())
+  rt.controller.register_action("Lock", async fn(w, _) { let _ = w.update_fact("Box", Eq("name", Text("a")), Map([("size", Int(7L))])) })
+  rt.setup()
+  let _ = go(rt, "Put")
+  for within in [false, true] {
+    @async.with_task_group(async fn(g) {
+      let held = Ref(false)
+      g.spawn_bg(async fn() {
+        let tx = db.begin_transaction(ReadCommitted)
+        let _ = tx.query("SELECT * FROM \"Box\" FOR UPDATE", [])
+        held.val = true
+        @async.sleep(700)
+        db.rollback(tx)
+      })
+      while !held.val { @async.sleep(10) }
+      let none = @runtime.InteractionContext::new()
+      if within {
+        said("in a transaction", async fn() {
+          let mut told = ""
+          let _ = rt.controller.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(name="t", on_dispatch_error=Continue), async fn(bt) {
+            let _ = bt.dispatch("Other", none)
+            told = try { @async.with_timeout(100, async fn() { let r = bt.dispatch("Lock", none); if r.error is None { "done" } else { "failed" } }) } catch { e => flat(@debug.to_string(e)) }
+            println("  the dispatch: " + told)
+          })
+          "committed"
+        })
+      } else {
+        said("alone", async fn() { @async.with_timeout(100, async fn() { go(rt, "Lock") }) })
+      }
+    })
+    println("  rows: " + db.query("SELECT \"name\"||'='||\"size\"::text AS s FROM \"Box\" ORDER BY 1", []).map(r => show(r.values[0])).join(" "))
+    let _ = db.execute("UPDATE \"Box\" SET \"size\" = 1", [])
+  }
+  said("afterwards", () => go(rt, "Lock"))
+  db.close()
+}
+
+///|
+/// Section 4: a conflict that is caught is tried again. PostgreSQL alone.
+async test "d conflict" {
+  println("\n######## conflict")
+  let db = db_new("d_conflict")
+  let rt = boxes(db, quiet())
+  let mut runs = 0
+  let mut always = false
+  rt.controller.register_action("Clash", async fn(w, _) {
+    runs += 1
+    let _ = w.find_one("Box", Eq("name", Text("a")))
+    if runs == 1 || always { let _ = db.execute("UPDATE \"Box\" SET \"size\" = \"size\" + 10 WHERE \"name\" = 'a'", []) }
+    let _ = w.update_fact("Box", Eq("name", Text("a")), Map([("size", Int(5L))])) catch { e => { println("  caught: " + flat(@debug.to_string(e))[:110].to_owned()); [] } }
+  })
+  rt.setup()
+  let _ = go(rt, "Put")
+  for a in [false, true] {
+    runs = 0
+    always = a
+    said("caught, conflicts every time: \{a}", async fn() {
+      let r = rt.controller.dispatch("Clash", @runtime.InteractionContext::new(), options=@runtime.DispatchOptions::new(isolation=Serializable, max_retries=2, retry_backoff_ms=[1]))
+      match r.error { None => "done"; Some(e) => "refused " + flat(@debug.to_string(e)) }
+    })
+    println("  runs \{runs}; size " + db.query("SELECT \"size\"::text FROM \"Box\"", []).map(r => show(r.values[0])).join(" "))
+  }
+  db.close()
+}
+
+///|
+/// Section 5.4: a computation sets two timers at once, and a hook of the application's own runs a statement.
+async test "d timers" {
+  for yields in [false, true] {
+    both("timers_\{yields}", async fn(db, _) {
+      let hook = quiet()
+      if yields { hook.timer = async fn(tx) { let _ = tx.query("SELECT 1", []) } }
+      let rt = boxes(db, hook, own=async fn(ctx, h) raise @runtime.RuntimeError {
+        let told : Array[String] = []
+        try @async.with_task_group(async fn(g) {
+          for n in ["x", "y"] { g.spawn_bg(async fn() { told.push((try { ctx.schedule_timer(host_id=Some(h), due_at_ms=9000L, name=Some(n)); n + " set" } catch { e => n + " !! " + flat(@debug.to_string(e)) })) }) }
+        }) catch { e => println("  group !! " + flat(@debug.to_string(e))) }
+        println("  " + told.join(" | "))
+      })
+      rt.setup()
+      said("Put", () => go(rt, "Put"))
+    })
+  }
+}
+
+///|
+/// Section 10: a column added by hand, and a migration that changes a column.
+async test "d column" {
+  for what in ["type", "nullable", "check"] {
+    both("column_" + what, async fn(db, _) {
+      let rt = boxes(db, quiet())
+      let me = @migration.MigrationEngine::new()
+      let _ = me.setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+      let _ = go(rt, "Put")
+      let _ = db.execute("ALTER TABLE \"Box\" ADD COLUMN \"mine\" TEXT", [])
+      let _ = db.execute("UPDATE \"Box\" SET \"mine\" = 'kept'", [])
+      let next = @axiom.new_managed_controller(box_schema(nullable=what == "nullable", text=what == "type", check=what == "check"), db)
+      let run : Own = { reported: "own", target: Property(entity="Box", property="seen"), on: "Box", timers: false, run: async fn(_, _, _) raise @runtime.RuntimeError { Value(Int(1L)) } }
+      next.controller.register_custom_computation_factory("own", (_, _, _) => run)
+      said("migrate", async fn() {
+        let diff = me.generate_migration_diff(next.controller)
+        println("  asked: \{diff.required_decisions.length()}; the column named: " + @debug.to_string(diff).contains("mine").to_string())
+        let _ = me.migrate(next.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, []))))
+        "done"
+      })
+      for r in db.query("SELECT * FROM \"Box\"", []) { println("  " + r.columns.mapi((i, k) => k + "=" + show(r.values[i])).join(" ")) }
+    })
+  }
+}
+
+///|
+/// Section 10: a statement of another task on the driver, while a dispatch is running and then fails.
+async test "d beside" {
+  both("beside", async fn(db, _) {
+    let rt = boxes(db, quiet())
+    rt.controller.register_action("Lock", async fn(w, _) {
+      let _ = w.create_fact("Box", Map([("name", @axiom.SqlValue::Text("inside")), ("size", Int(1L))]))
+      let _ = db.execute("INSERT INTO \"Box\" (\"id\", \"name\") VALUES ('beside', 'beside')", [])
+      w.reject(code="no", message="no")
+    })
+    rt.setup()
+    said("Lock", () => go(rt, "Lock"))
+    names(db)
+  })
+}

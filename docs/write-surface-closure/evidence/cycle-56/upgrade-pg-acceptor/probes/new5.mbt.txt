@@ -1,0 +1,67 @@
+///|
+/// Keys left as they were: the state of computations, or the timers alone.
+async test "f left" {
+  for what in ["state", "timers"] {
+    println("\n######## left as they were: " + what)
+    let db = open_copy("old", "left_" + what)
+    let clock = @runtime.ManualClock::new(initial_ms=5200L)
+    if what == "timers" { step4(db, schema("up"), timers=false) }
+    for sql in [spot_rename, place_rename, place_fresh] { let _ = db.execute(sql, []) }
+    println("  the two queries: \{db.query(left_state, []).length()} + \{db.query(left_timers, []).length()}")
+    let a = app("up", db, clock)
+    said("baseline", async fn() { from_notes_baseline(schema("up"), db, a.rt.controller); "made" })
+    start(a)
+    if what == "state" {
+      said("AddReader", async fn() { let r = a.rt.dispatch("AddReader", @runtime.InteractionContext::new(payload=Map([("id", @axiom.SqlValue::Text("r9")), ("name", Text("n")), ("city", Text("c"))]))); match r.error { None => "done"; Some(e) => "refused " + flat(@debug.to_string(e)) } })
+    } else {
+      for i in 0..<12 {
+        let now = 7000L + 1000000L * i.to_int64()
+        clock.set(now)
+        said("drain \{i}", async fn() { a.rt.drain_due_triggers(now_ms=Some(now)).map(o => flat(@debug.to_string(o))[:230].to_owned()).join(" | ") })
+      }
+      for r in db.query("SELECT \"trigger_key\"||' '||\"status\"||' '||\"attempts\"::text AS s FROM \"_ScheduledTrigger_\" ORDER BY 1", []) { println("  " + show(r.values[0])) }
+    }
+    db.close()
+  }
+}
+
+///|
+/// The other two conflicts of section 4: a lock not granted in time, a deadlock.
+async test "f conflicts" {
+  println("\n######## conflicts")
+  let first = db_new("f_conflicts")
+  first.close()
+  admin("ALTER DATABASE \"" + pre + "f_conflicts\" SET lock_timeout = '1500ms'")
+  let db = db_open("f_conflicts")
+  let rt = boxes(db, quiet())
+  let mut runs = 0
+  let size = async fn(w : @runtime.ActionWriteContext, n : String) { let _ = w.update_fact("Box", Eq("name", Text(n)), Map([("size", Int(5L))])) }
+  rt.controller.register_action("Clash", async fn(w, _) {
+    runs += 1
+    try { size(w, "a"); size(w, "b") } catch { e => println("  caught: " + flat(@debug.to_string(e))) }
+  })
+  rt.setup()
+  println("  " + go(rt, "Put") + " " + go(rt, "Other"))
+  for x in [("not granted in time", false), ("deadlock", false), ("not granted in time", true), ("deadlock", true)] {
+    let (what, within) = x
+    runs = 0
+    @async.with_task_group(async fn(g) {
+      let held = Ref(false)
+      g.spawn_bg(async fn() {
+        let tx = db.begin_transaction(ReadCommitted)
+        let _ = tx.query("SELECT * FROM \"Box\" WHERE \"name\" = 'b' FOR UPDATE", [])
+        held.val = true
+        if what == "deadlock" { @async.sleep(300); try { let _ = tx.query("SELECT * FROM \"Box\" WHERE \"name\" = 'a' FOR UPDATE", []) } catch { e => println("  the other side: " + flat(@debug.to_string(e))) } } else { @async.sleep(2000) }
+        db.rollback(tx)
+      })
+      while !held.val { @async.sleep(10) }
+      said(what + (if within { ", in a transaction" } else { "" }), async fn() {
+        if !within { return go(rt, "Clash") }
+        let _ = rt.controller.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(name="t"), async fn(bt) { let _ = bt.dispatch("Clash", @runtime.InteractionContext::new()) })
+        "committed"
+      })
+    })
+    println("  runs \{runs}")
+  }
+  db.close()
+}

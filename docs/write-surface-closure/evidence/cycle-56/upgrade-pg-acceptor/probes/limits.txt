@@ -1,0 +1,291 @@
+%% s-baseline-kinds
+######## own: declared with the upgrade
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## cnt: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_amount"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_p
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2). Cal
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## max: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_amount"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_p
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39). Cal
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## seq: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_kind"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_phy
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b). Cal
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+%% s-setup-first
+######## max: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## seq: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## own: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+%% s-timers
+######## timers: baseline only
+  baseline made
+  start: Some(Exact)
+  !! AddItem [("id", Text("i4")), ("kind", Text("p")), ("amount", Int(11))]: Driver(   QueryFailed(     sqlstate=Some("42P01"),     message="relation \"_ScheduledTrigger_\" does not exist",   ), )
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 6
+######## timers: baseline and migration
+  baseline made
+  migrated
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _MigrationOpLog_ _MigrationRunState_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## timers: new database
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 2
+######## timers: baseline and the table by hand
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+%% s-baseline-limits
+######## in the baseline: +col
+  !! baseline: SchemaSuperset(   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingColumn,       table_name: Some("Item"),       column_name: Some("note"),       logical_path: Some("Item.note"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: None,       actual_type: None,       change_kind: None,       declared_physical_path: None,       
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694). Cal
+  all: 77
+######## in the baseline: +entity
+  !! baseline: SchemaSuperset(   declared_model_hash="07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingTable,       table_name: Some("Extra"),       column_name: None,       logical_path: None,       record_names: ["Extra"],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: None,       declared_physical_path: None,       database_physical_path
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03). Cal
+  all: 77
+######## in the baseline: +nullable
+  baseline made
+  tables changed: false
+  start: Some(Exact)
+  all: 77
+######## in the baseline: +type
+  !! baseline: SchemaSuperset(   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: IncompatibleColumnType,       table_name: Some("Item"),       column_name: Some("amount"),       logical_path: Some("Item.amount"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: Some("text"),       actual_type: Some("int8"),       change_kind: None,       declare
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03). Cal
+  all: 77
+######## in the baseline: all2
+  baseline made
+  tables changed: false
+  start: Some(Exact)
+  all: 77
+%% s-destructive
+######## cards alone, same rows
+  baseline made
+  data_context: 
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  migrated as listed
+  cards: 6
+######## cards alone, half the rows
+  baseline made
+  data_context: 
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_3", "rec_6", "rec_9"],   reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated as listed
+  cards: 3
+######## cards and stage, handler named otherwise
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   reason="computed record output 'entity:Card' may delete existing records in 'Card' (analytic fallback)", )
+  !! DestructiveComputedOutput(   data_context="entity:Card",   record_name=Some("Card"),   unexpected_ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   missing_ids=[],   reason="Destructive-scope decision approves deletions that will not execute for entity:Card", )
+  cards: 6
+######## cards and stage, handler named by data_context
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  migrated as listed
+  cards: 6
+######## cards and stage, by data_context, half the rows
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_3", "rec_6", "rec_9"],   reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated as listed
+  cards: 3
+######## cards and stage, by data_context, only when migrating
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   reason="computed record output 'entity:Card' may delete existing records in 'Card' (analytic fallback)", )
+  !! DestructiveComputedOutput(   data_context="entity:Card",   record_name=Some("Card"),   unexpected_ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   missing_ids=[],   reason="Destructive-scope decision approves deletions that will not execute for entity:Card", )
+  cards: 6
+%% p-lines
+######## the lines of the notes: max
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## the lines of the notes: seq
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## the lines of the notes: cnt
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## the lines of the notes: own
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## the lines of the notes: +col
+  !! SchemaSuperset(   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingColumn,       table_name: Some("Item"),       column_name: Some("note"),       logical_path: Some("Item.note"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: None,       actual_type: None,       change_kind: None,       declared_physical_path: None,       database_p
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694). Cal
+######## the lines of the notes: +entity
+  baseline made
+  start: Some(Exact)
+######## the lines of the notes: +type
+  !! SchemaSuperset(   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: IncompatibleColumnType,       table_name: Some("Item"),       column_name: Some("amount"),       logical_path: Some("Item.amount"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: Some("text"),       actual_type: Some("int8"),       change_kind: None,       declared_physical
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03). Cal
+######## the lines of the notes: all2
+  baseline made
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+%% q-ids
+######## sequence behind
+  the last id 11; sequence 11 true
+  again: sequence 11 true
+  start: Some(Exact)
+  now 1 2 3 4 5 6 7 8 9 10 11 12 13 14; sequence 14 true
+######## sequence missing
+  the last id 11; sequence 11 true
+  again: sequence 11 true
+  start: Some(Exact)
+  now 1 2 3 4 5 6 7 8 9 10 11 12 13 14; sequence 14 true
+######## sequence ahead
+  the last id 11; sequence 500 true
+  again: sequence 500 true
+  start: Some(Exact)
+  now 1 2 3 4 5 6 7 8 9 10 11 501 502 503; sequence 503 true
+%% e-forgotten
+######## forgotten, migration engine: true
+  undecided: __axiom_streak:r2 -> 0
+  undecided: __axiom_rank:r2 -> 0
+  undecided: __axiom_streak:r1 -> 0
+  undecided: __axiom_rank:r1 -> 0
+  undecided: __axiom_turns -> 0
+  undecided: __axiom_digest -> 0
+  undecided: __axiom_likes -> 0
+  undecided: nag/r1 -> 0
+  undecided: nag/r2 -> 0
+  second: []
+  left: 0 + 0
+  start: Some(Exact)
+  !! Driver(   QueryFailed(     sqlstate=Some("42P01"),     message="relation \"_AsyncTask_Reader_bay_zone\" does not exist",   ), )
+  renamed now
+######## forgotten, migration engine: false
+  undecided: __axiom_streak:r2 -> 0
+  undecided: __axiom_rank:r2 -> 0
+  undecided: __axiom_streak:r1 -> 0
+  undecided: __axiom_rank:r1 -> 0
+  undecided: __axiom_turns -> 0
+  undecided: __axiom_digest -> 0
+  undecided: __axiom_likes -> 0
+  undecided: nag/r1 -> 0
+  undecided: nag/r2 -> 0
+  second: []
+  left: 0 + 0
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  drained at 6600: fired computation_timer:6:streak:1:3:nag:1:r1
+  drained at 8100: fired computation_timer:6:streak:1:3:nag:1:r2 | fired computation_timer:6:streak:1:3:nag:1:r3 | fired computation_timer:6:streak:1:3:nag:1:r1
+  task spot: Applied
+  task spot: Applied
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Skipped(StaleTask)
+  task place: Applied
+  went on
+  renaming now !! QueryFailed(   sqlstate=Some("42P07"),   message="relation \"_AsyncTask_Reader_bay_zone\" already exists", )
+%% e-direct
+######## own: migrated without a baseline
+  asks: Computation(   id="own",   data_context="Item.seen",   recommended_decision=Changed,   reason="new computation requires approved rebuild", )
+  asks: ComputationTakeover(   data_context="Item.seen",   computation_id="own",   target_type=Property,   old_data_strategy="discard-and-rebuild",   expected_existing_count=3,   expected_host_count=Some(3),   destructive_scope_ref=None,   reason="Item.seen changes from fact authority to computation authority and existing output must be discarded before rebuild", )
+  migrated, state-only
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _MigrationOpLog_ _MigrationRunState_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## cnt: migrated without a baseline
+  asks: Computation(   id="cnt",   data_context="global:many",   recommended_decision=Changed,   reason="new computation requires approved rebuild", )
+  migrated, state-only
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _MigrationOpLog_ _MigrationRunState_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## max: migrated without a baseline
+  asks: Computation(   id="max",   data_context="global:best",   recommended_decision=Changed,   reason="new computation requires approved rebuild", )
+  migrated, state-only
+  start: Some(Exact)
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _MigrationOpLog_ _MigrationRunState_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## seq: migrated without a baseline
+  asks: Computation(   id="seq",   data_context="Item.no",   recommended_decision=Unrebuildable,   reason="new scoped sequence allocation computation requires approved initialization decision", )
+  asks: ComputationTakeover(   data_context="Item.no",   computation_id="seq",   target_type=Property,   old_data_strategy="discard-and-rebuild",   expected_existing_count=3,   expected_host_count=Some(3),   destructive_scope_ref=None,   reason="Item.no changes from fact authority to computation authority and existing output must be discarded before rebuild", )
+  !! state-only: UnrebuildableComputation(   data_context="Item.no",   computation_id="seq",   reason="ScopedSequence 'item_no' is an allocation computation and cannot be rebuilt without an approved scoped-sequence-seed or scoped-sequence-no-seed decision", )
+  asks: Computation(   id="seq",   data_context="Item.no",   recommended_decision=Unrebuildable,   reason="new scoped sequence allocation computation requires approved initialization decision", )
+  asks: ComputationTakeover(   data_context="Item.no",   computation_id="seq",   target_type=Property,   old_data_strategy="discard-and-rebuild",   expected_existing_count=3,   expected_host_count=Some(3),   destructive_scope_ref=None,   reason="Item.no changes from fact authority to computation authority and existing output must be discarded before rebuild", )
+  !! changed: UnrebuildableComputation(   data_context="Item.no",   computation_id="seq",   reason="ScopedSequence 'item_no' is an allocation computation and cannot be rebuilt without an approved scoped-sequence-seed or scoped-sequence-no-seed decision", )
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b). Cal
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+%% f-left
+######## left as they were: state
+  the two queries: 20 + 2
+  baseline: made
+  start: Some(Exact)
+  AddReader: !! Storage(   OlderInternalState(     key="__axiom_streak:r2",     message="internal state is stored under an older key format; upgrade the database before running this version on it",   ), )
+######## left as they were: timers
+  undecided: __axiom_streak:r2 -> 0
+  undecided: __axiom_rank:r2 -> 0
+  undecided: __axiom_streak:r1 -> 0
+  undecided: __axiom_rank:r1 -> 0
+  undecided: __axiom_turns -> 0
+  undecided: __axiom_digest -> 0
+  undecided: __axiom_likes -> 0
+  second: []
+  left: 0
+  the two queries: 0 + 2
+  baseline: made
+  start: Some(Exact)
+  drain 0: FailedRetry(   trigger_id=1,   trigger_key="nag/r1",   attempts=1,   next_due_at_ms=8000,   error="{\"attempt\":1,\"failed_at_ms\":7000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInternalState | FailedRetry(   trigger_id=2,   trigger_key="nag/r2",   attempts=1,   next_due_at_ms=8000,   error="{\"attempt\":1,\"failed_at_ms\":7000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInternalState
+  drain 1: FailedRetry(   trigger_id=1,   trigger_key="nag/r1",   attempts=2,   next_due_at_ms=1009000,   error="{\"attempt\":2,\"failed_at_ms\":1007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna | FailedRetry(   trigger_id=2,   trigger_key="nag/r2",   attempts=2,   next_due_at_ms=1009000,   error="{\"attempt\":2,\"failed_at_ms\":1007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna
+  drain 2: FailedRetry(   trigger_id=1,   trigger_key="nag/r1",   attempts=3,   next_due_at_ms=2011000,   error="{\"attempt\":3,\"failed_at_ms\":2007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna | FailedRetry(   trigger_id=2,   trigger_key="nag/r2",   attempts=3,   next_due_at_ms=2011000,   error="{\"attempt\":3,\"failed_at_ms\":2007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna
+  drain 3: FailedRetry(   trigger_id=1,   trigger_key="nag/r1",   attempts=4,   next_due_at_ms=3015000,   error="{\"attempt\":4,\"failed_at_ms\":3007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna | FailedRetry(   trigger_id=2,   trigger_key="nag/r2",   attempts=4,   next_due_at_ms=3015000,   error="{\"attempt\":4,\"failed_at_ms\":3007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna
+  drain 4: FailedRetry(   trigger_id=1,   trigger_key="nag/r1",   attempts=5,   next_due_at_ms=4023000,   error="{\"attempt\":5,\"failed_at_ms\":4007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna | FailedRetry(   trigger_id=2,   trigger_key="nag/r2",   attempts=5,   next_due_at_ms=4023000,   error="{\"attempt\":5,\"failed_at_ms\":4007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInterna
+  drain 5: MovedToDeadLetter(   trigger_id=1,   trigger_key="nag/r1",   attempts=6,   error="{\"attempt\":6,\"failed_at_ms\":5007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInternalState(\\n    key=\\ | MovedToDeadLetter(   trigger_id=2,   trigger_key="nag/r2",   attempts=6,   error="{\"attempt\":6,\"failed_at_ms\":5007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n  OlderInternalState(\\n    key=\\
+  drain 6: 
+  drain 7: 
+  drain 8: 
+  drain 9: 
+  drain 10: 
+  drain 11: 
+  nag/r1 dead_letter 6
+  nag/r2 dead_letter 6
