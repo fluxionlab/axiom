@@ -1361,7 +1361,7 @@ async fn run_idempotency_contract_on_driver(
     @runtime.InteractionContext::new(
       payload=Map([
         ("req_id", @driver.SqlValue::Text("k-1")),
-        ("code", @driver.SqlValue::Text("ORD-1-REPLAY")),
+        ("code", @driver.SqlValue::Text("ORD-1")),
       ]),
     ),
   )
@@ -1469,7 +1469,7 @@ async fn run_idempotency_contract_on_driver(
     @runtime.InteractionContext::new(
       payload=Map([
         ("req_id", @driver.SqlValue::Text("k-int-shared")),
-        ("code", @driver.SqlValue::Text("INT-2")),
+        ("code", @driver.SqlValue::Text("INT-1")),
       ]),
     ),
   )
@@ -1490,7 +1490,7 @@ async fn run_idempotency_contract_on_driver(
   let r_cust_2 = ctrl.dispatch(
     "custom_api",
     @runtime.InteractionContext::new(
-      payload=Map([("code", @driver.SqlValue::Text("CUST-2"))]),
+      payload=Map([("code", @driver.SqlValue::Text("CUST-1"))]),
       metadata=Map([("idem_key", @driver.SqlValue::Text("k-custom"))]),
     ),
   )

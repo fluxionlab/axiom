@@ -470,15 +470,15 @@ fn rsm_init_eval_bool_exp_tri(
     @core.BoolExp::False => RsmInitTriBool::False
     @core.BoolExp::Not(inner) =>
       rsm_init_tri_not(rsm_init_eval_bool_exp_tri(inner, fields))
-    @core.BoolExp::And(l, r) =>
-      rsm_init_tri_and(
-        rsm_init_eval_bool_exp_tri(l, fields),
-        rsm_init_eval_bool_exp_tri(r, fields),
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(
+        term => rsm_init_eval_bool_exp_tri(term, fields),
+        rsm_init_tri_and,
       )
-    @core.BoolExp::Or(l, r) =>
-      rsm_init_tri_or(
-        rsm_init_eval_bool_exp_tri(l, fields),
-        rsm_init_eval_bool_exp_tri(r, fields),
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(
+        term => rsm_init_eval_bool_exp_tri(term, fields),
+        rsm_init_tri_or,
       )
     @core.BoolExp::Atom(atom) =>
       rsm_init_eval_match_op_tri(

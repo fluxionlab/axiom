@@ -458,7 +458,7 @@ pub fn Modifier::new(
 ///|
 /// Parameterized filter expression compiled to SQL `WHERE` clauses with strict Kleene 3-valued `NULL` semantics,
 /// multi-hop dotted paths, column references, correlated `EXISTS`, relation link filters, and custom operators.
-#derive(Eq, Debug)
+#derive(Debug)
 pub(all) enum MatchExp {
   All
   Eq(String, @driver.SqlValue)
@@ -501,6 +501,111 @@ pub(all) enum MatchExp {
   And(MatchExp, MatchExp)
   Or(MatchExp, MatchExp)
   Not(MatchExp)
+}
+
+///|
+/// Lists of any length are compared, so not by going into both sides.
+pub impl Eq for MatchExp with fn equal(self, other) {
+  @joined.same(self, other, (left, right) => {
+    match (left, right) {
+      (All, All) => Some([])
+      (Eq(a, b), Eq(c, d)) if a == c && b == d => Some([])
+      (Ne(a, b), Ne(c, d)) if a == c && b == d => Some([])
+      (Gt(a, b), Gt(c, d)) if a == c && b == d => Some([])
+      (Gte(a, b), Gte(c, d)) if a == c && b == d => Some([])
+      (Lt(a, b), Lt(c, d)) if a == c && b == d => Some([])
+      (Lte(a, b), Lte(c, d)) if a == c && b == d => Some([])
+      (In(a, b), In(c, d)) if a == c && b == d => Some([])
+      (NotIn(a, b), NotIn(c, d)) if a == c && b == d => Some([])
+      (Like(a, b), Like(c, d)) if a == c && b == d => Some([])
+      (NotLike(a, b), NotLike(c, d)) if a == c && b == d => Some([])
+      (Contains(a, b), Contains(c, d)) if a == c && b == d => Some([])
+      (StartsWith(a, b), StartsWith(c, d)) if a == c && b == d => Some([])
+      (EndsWith(a, b), EndsWith(c, d)) if a == c && b == d => Some([])
+      (IsNull(a), IsNull(b)) if a == b => Some([])
+      (IsNotNull(a), IsNotNull(b)) if a == b => Some([])
+      (Between(a, b, c), Between(d, e, f)) if a == d && b == e && c == f =>
+        Some([])
+      (FieldRef(a, b, c), FieldRef(d, e, f)) if a == d && b == e && c == f =>
+        Some([])
+      (CustomOp(a, b, c), CustomOp(d, e, f)) if a == d && b == e && c == f =>
+        Some([])
+      (
+        HierarchyMatch(
+          parent_key=a,
+          root_id=b,
+          direction=c,
+          include_self=d,
+          max_depth=e,
+        ),
+        HierarchyMatch(
+          parent_key=f,
+          root_id=g,
+          direction=h,
+          include_self=i,
+          max_depth=j,
+        ),
+      ) if a == f && b == g && c == h && d == i && e == j => Some([])
+      (RelationMatch(a, b), RelationMatch(c, d)) if a == c => Some([(b, d)])
+      (RelationLinkMatch(a, b, c), RelationLinkMatch(d, e, f)) if a == d =>
+        Some([(c, f), (b, e)])
+      (And(a, b), And(c, d)) => Some([(b, d), (a, c)])
+      (Or(a, b), Or(c, d)) => Some([(b, d), (a, c)])
+      (Not(a), Not(b)) => Some([(a, b)])
+      (
+        Exists(target_entity=a, join_pairs=b, filter=c),
+        Exists(target_entity=d, join_pairs=e, filter=f),
+      ) if a == d && b == e => Some([(c, f)])
+      (
+        NotExists(target_entity=a, join_pairs=b, filter=c),
+        NotExists(target_entity=d, join_pairs=e, filter=f),
+      ) if a == d && b == e => Some([(c, f)])
+      _ => None
+    }
+  })
+}
+
+///|
+/// The two sides of what is joined as `self` is, by `And` or by `Or`.
+fn MatchExp::sides(self : MatchExp) -> (MatchExp) -> (MatchExp, MatchExp)? {
+  match self {
+    And(_, _) =>
+      exp => if exp is And(left, right) { Some((left, right)) } else { None }
+    Or(_, _) =>
+      exp => if exp is Or(left, right) { Some((left, right)) } else { None }
+    _ => _ => None
+  }
+}
+
+///|
+/// The conditions that `self` joins by its `And` or its `Or`, from the first to the
+/// last, however long they are: a walk goes over them instead of into both sides.
+/// Of any other it is `self` alone.
+pub fn MatchExp::terms(self : MatchExp) -> Array[MatchExp] {
+  @joined.terms(self, self.sides())
+}
+
+///|
+/// What `term` makes of each of `terms`, put together by `join` in the shape
+/// `self` has.
+pub fn[T] MatchExp::fold_terms(
+  self : MatchExp,
+  term : (MatchExp) -> T raise?,
+  join : (T, T) -> T raise?,
+) -> T raise? {
+  @joined.fold(self, self.sides(), term, join)
+}
+
+///|
+/// `self`, with `terms` put together by halves if they are more than a database
+/// goes into. It means the same.
+pub fn MatchExp::leveled(self : MatchExp) -> MatchExp {
+  let join = if self is And(_, _) {
+    (left, right) => MatchExp::And(left, right)
+  } else {
+    (left, right) => MatchExp::Or(left, right)
+  }
+  @joined.leveled(self, self.sides(), join)
 }
 
 ///|
@@ -852,7 +957,7 @@ pub fn AggregateMetric::avg(
 
 ///|
 /// Predicate over aggregate output aliases or grouped columns compiled to SQL `HAVING`.
-#derive(Eq, Debug)
+#derive(Debug)
 pub(all) enum HavingExp {
   Eq(String, @driver.SqlValue)
   Ne(String, @driver.SqlValue)
@@ -865,6 +970,62 @@ pub(all) enum HavingExp {
   And(HavingExp, HavingExp)
   Or(HavingExp, HavingExp)
   Not(HavingExp)
+}
+
+///|
+/// Lists of any length are compared, so not by going into both sides.
+pub impl Eq for HavingExp with fn equal(self, other) {
+  @joined.same(self, other, (left, right) => {
+    match (left, right) {
+      (Eq(a, b), Eq(c, d)) if a == c && b == d => Some([])
+      (Ne(a, b), Ne(c, d)) if a == c && b == d => Some([])
+      (Gt(a, b), Gt(c, d)) if a == c && b == d => Some([])
+      (Gte(a, b), Gte(c, d)) if a == c && b == d => Some([])
+      (Lt(a, b), Lt(c, d)) if a == c && b == d => Some([])
+      (Lte(a, b), Lte(c, d)) if a == c && b == d => Some([])
+      (IsNull(a), IsNull(b)) if a == b => Some([])
+      (IsNotNull(a), IsNotNull(b)) if a == b => Some([])
+      (And(a, b), And(c, d)) => Some([(b, d), (a, c)])
+      (Or(a, b), Or(c, d)) => Some([(b, d), (a, c)])
+      (Not(a), Not(b)) => Some([(a, b)])
+      _ => None
+    }
+  })
+}
+
+///|
+/// The two sides of what is joined as `self` is, by `And` or by `Or`.
+fn HavingExp::sides(self : HavingExp) -> (HavingExp) -> (HavingExp, HavingExp)? {
+  match self {
+    And(_, _) =>
+      exp => if exp is And(left, right) { Some((left, right)) } else { None }
+    Or(_, _) =>
+      exp => if exp is Or(left, right) { Some((left, right)) } else { None }
+    _ => _ => None
+  }
+}
+
+///|
+/// What `term` makes of each condition that `self` joins, put together by `join`
+/// in the shape `self` has.
+fn[T] HavingExp::fold_terms(
+  self : HavingExp,
+  term : (HavingExp) -> T raise?,
+  join : (T, T) -> T raise?,
+) -> T raise? {
+  @joined.fold(self, self.sides(), term, join)
+}
+
+///|
+/// `self`, with `terms` put together by halves if they are more than a database
+/// goes into. It means the same.
+fn HavingExp::leveled(self : HavingExp) -> HavingExp {
+  let join = if self is And(_, _) {
+    (left, right) => HavingExp::And(left, right)
+  } else {
+    (left, right) => HavingExp::Or(left, right)
+  }
+  @joined.leveled(self, self.sides(), join)
 }
 
 ///|

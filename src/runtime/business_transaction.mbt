@@ -587,10 +587,8 @@ pub async fn BusinessTransactionScope::dispatch(
       )
     }
 
-    let participation = resolve_idempotency_participation(
-      self.controller.schema,
-      interaction,
-      ctx,
+    let idem = self.controller.idempotent_dispatch(
+      interaction, plan_opt, ctx, internal_credential, secret_keys,
     )
     self.controller.require_ready(
       @kernel.Cap::mint(),
@@ -633,7 +631,7 @@ pub async fn BusinessTransactionScope::dispatch(
           plan_opt,
           ctx,
           query,
-          participation,
+          idem,
           sched,
           now_ms,
           self.isolation,

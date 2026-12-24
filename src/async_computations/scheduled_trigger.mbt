@@ -672,10 +672,10 @@ fn collect_bool_exp_root_keys(
 ) -> Unit {
   match expr {
     @core.BoolExp::True | @core.BoolExp::False => ()
-    @core.BoolExp::And(a, b) | @core.BoolExp::Or(a, b) => {
-      collect_bool_exp_root_keys(a, out)
-      collect_bool_exp_root_keys(b, out)
-    }
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      for term in expr.terms() {
+        collect_bool_exp_root_keys(term, out)
+      }
     @core.BoolExp::Not(inner) => collect_bool_exp_root_keys(inner, out)
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
@@ -750,10 +750,10 @@ fn collect_bool_exp_related_entities(
 ) -> Unit {
   match expr {
     @core.BoolExp::True | @core.BoolExp::False => ()
-    @core.BoolExp::And(a, b) | @core.BoolExp::Or(a, b) => {
-      collect_bool_exp_related_entities(table_map, host_entity, a, out)
-      collect_bool_exp_related_entities(table_map, host_entity, b, out)
-    }
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      for term in expr.terms() {
+        collect_bool_exp_related_entities(table_map, host_entity, term, out)
+      }
     @core.BoolExp::Not(inner) =>
       collect_bool_exp_related_entities(table_map, host_entity, inner, out)
     @core.BoolExp::HierarchyMatch(..) => {

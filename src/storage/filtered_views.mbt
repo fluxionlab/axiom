@@ -268,30 +268,18 @@ fn ERStorage::compile_relation_match_exp_with_aliases(
       next_alias,
     )
   }
+  // Links are what `exp` is about already, and going to their ends is counted there.
+  let hop = self.nesting.enter(All)
+  defer self.nesting.leave(hop)
   match exp {
     MatchExp::All => ("1 = 1", next_alias)
-    MatchExp::And(l, r) => {
-      let (ls, n1) = self.compile_relation_match_exp_with_aliases(
-        base_rel, src_mapping, tgt_mapping, l, link_alias_opt, src_alias, tgt_alias,
-        params, next_alias,
-      )
-      let (rs, n2) = self.compile_relation_match_exp_with_aliases(
-        base_rel, src_mapping, tgt_mapping, r, link_alias_opt, src_alias, tgt_alias,
-        params, n1,
-      )
-      ("(" + ls + " AND " + rs + ")", n2)
-    }
-    MatchExp::Or(l, r) => {
-      let (ls, n1) = self.compile_relation_match_exp_with_aliases(
-        base_rel, src_mapping, tgt_mapping, l, link_alias_opt, src_alias, tgt_alias,
-        params, next_alias,
-      )
-      let (rs, n2) = self.compile_relation_match_exp_with_aliases(
-        base_rel, src_mapping, tgt_mapping, r, link_alias_opt, src_alias, tgt_alias,
-        params, n1,
-      )
-      ("(" + ls + " OR " + rs + ")", n2)
-    }
+    MatchExp::And(_, _) | MatchExp::Or(_, _) =>
+      compile_joined(exp, next_alias, (term, next) => {
+        self.compile_relation_match_exp_with_aliases(
+          base_rel, src_mapping, tgt_mapping, term, link_alias_opt, src_alias, tgt_alias,
+          params, next,
+        )
+      })
     MatchExp::Not(inner) => {
       let (s, n1) = self.compile_relation_match_exp_with_aliases(
         base_rel, src_mapping, tgt_mapping, inner, link_alias_opt, src_alias, tgt_alias,

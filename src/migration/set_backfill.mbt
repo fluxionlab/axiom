@@ -699,31 +699,23 @@ fn compile_local_match_exp_sql(
       }
       Some("(" + lhs + " " + op_sql + " " + rhs + ")")
     }
-    @storage.MatchExp::And(l, r) => {
-      let ls = match
-        compile_local_match_exp_sql(dialect, col_by_prop, alias_name, l, params) {
-        Some(s) => s
-        None => return None
-      }
-      let rs = match
-        compile_local_match_exp_sql(dialect, col_by_prop, alias_name, r, params) {
-        Some(s) => s
-        None => return None
-      }
-      Some("(" + ls + " AND " + rs + ")")
-    }
-    @storage.MatchExp::Or(l, r) => {
-      let ls = match
-        compile_local_match_exp_sql(dialect, col_by_prop, alias_name, l, params) {
-        Some(s) => s
-        None => return None
-      }
-      let rs = match
-        compile_local_match_exp_sql(dialect, col_by_prop, alias_name, r, params) {
-        Some(s) => s
-        None => return None
-      }
-      Some("(" + ls + " OR " + rs + ")")
+    @storage.MatchExp::And(_, _) | @storage.MatchExp::Or(_, _) => {
+      let word = if exp is And(_, _) { " AND " } else { " OR " }
+      exp
+      .leveled()
+      .fold_terms(
+        term => {
+          compile_local_match_exp_sql(
+            dialect, col_by_prop, alias_name, term, params,
+          )
+        },
+        (left, right) => {
+          match (left, right) {
+            (Some(l), Some(r)) => Some("(" + l + word + r + ")")
+            _ => None
+          }
+        },
+      )
     }
     @storage.MatchExp::Not(inner) => {
       let isql = match
@@ -1732,10 +1724,10 @@ fn collect_match_exp_columns(
         out.push(r)
       }
     }
-    @storage.MatchExp::And(l, r) | @storage.MatchExp::Or(l, r) => {
-      collect_match_exp_columns(l, out)
-      collect_match_exp_columns(r, out)
-    }
+    @storage.MatchExp::And(_, _) | @storage.MatchExp::Or(_, _) =>
+      for term in exp.terms() {
+        collect_match_exp_columns(term, out)
+      }
     @storage.MatchExp::Not(inner) => collect_match_exp_columns(inner, out)
     _ => ()
   }

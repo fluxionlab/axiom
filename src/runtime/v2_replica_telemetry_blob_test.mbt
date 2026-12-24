@@ -288,7 +288,7 @@ async fn verify_controller_long_idempotency(
     @runtime.InteractionContext::new(
       payload=Map([
         ("req_key", @driver.SqlValue::Text(key_9kb)),
-        ("code", @driver.SqlValue::Text("ITEM-DUPLICATE")),
+        ("code", @driver.SqlValue::Text("ITEM-1")),
       ]),
     ),
   )

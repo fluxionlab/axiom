@@ -952,10 +952,10 @@ fn validate_bool_exp_hierarchy_depths(
 ) -> Unit raise SchemaError {
   match exp {
     True | False | Atom(_) | FieldRef(..) => ()
-    And(l, r) | Or(l, r) => {
-      validate_bool_exp_hierarchy_depths(owner_kind, owner_name, l)
-      validate_bool_exp_hierarchy_depths(owner_kind, owner_name, r)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in exp.terms() {
+        validate_bool_exp_hierarchy_depths(owner_kind, owner_name, term)
+      }
     Not(inner) =>
       validate_bool_exp_hierarchy_depths(owner_kind, owner_name, inner)
     HierarchyMatch(max_depth~, ..) =>
@@ -1470,16 +1470,13 @@ fn validate_bool_exp_exists_targets(
 ) -> Unit raise SchemaError {
   match exp {
     True | False | Atom(_) | FieldRef(..) | HierarchyMatch(..) => ()
-    And(l, r) | Or(l, r) => {
-      validate_bool_exp_exists_targets(
-        owner_kind, owner_name, l, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-        relation_prop_maps,
-      )
-      validate_bool_exp_exists_targets(
-        owner_kind, owner_name, r, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-        relation_prop_maps,
-      )
-    }
+    And(_, _) | Or(_, _) =>
+      for term in exp.terms() {
+        validate_bool_exp_exists_targets(
+          owner_kind, owner_name, term, entity_map, relation_map, entity_prop_maps,
+          entity_rel_props, relation_prop_maps,
+        )
+      }
     Not(inner) =>
       validate_bool_exp_exists_targets(
         owner_kind, owner_name, inner, entity_map, relation_map, entity_prop_maps,
@@ -3363,10 +3360,12 @@ fn validate_condition_predicate_supported(
 ) -> Unit raise SchemaError {
   match expr {
     True | False | Atom(_) | FieldRef(..) => ()
-    And(l, r) | Or(l, r) => {
-      validate_condition_predicate_supported(interaction_name, cond_name, l)
-      validate_condition_predicate_supported(interaction_name, cond_name, r)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in expr.terms() {
+        validate_condition_predicate_supported(
+          interaction_name, cond_name, term,
+        )
+      }
     Not(inner) =>
       validate_condition_predicate_supported(interaction_name, cond_name, inner)
     Exists(..) =>
@@ -3564,16 +3563,13 @@ fn validate_conditions(
         relation_prop_maps,
       )
     }
-    And(l, r) | Or(l, r) => {
-      validate_conditions(
-        interaction_name, l, interaction_admission_snapshot, entity_map, relation_map,
-        entity_prop_maps, entity_rel_props, relation_prop_maps,
-      )
-      validate_conditions(
-        interaction_name, r, interaction_admission_snapshot, entity_map, relation_map,
-        entity_prop_maps, entity_rel_props, relation_prop_maps,
-      )
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conds.terms() {
+        validate_conditions(
+          interaction_name, term, interaction_admission_snapshot, entity_map, relation_map,
+          entity_prop_maps, entity_rel_props, relation_prop_maps,
+        )
+      }
     Not(inner) =>
       validate_conditions(
         interaction_name, inner, interaction_admission_snapshot, entity_map, relation_map,
