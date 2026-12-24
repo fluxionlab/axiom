@@ -751,6 +751,11 @@ async fn bid_old_index(
     _ => true
   }
   assert_eq(refused, unique)
+  // One that is gone is listed as well.
+  let _ = db.execute("DROP INDEX \{quoted(index.physical_name)}", [])
+  let gone = engine.generate_migration_diff(after).changes
+  assert_eq(gone.length(), 1)
+  assert_true(gone[0] is Storage(change_type=Added, ..))
 }
 
 ///|

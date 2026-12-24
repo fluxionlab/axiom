@@ -105,6 +105,34 @@ test "a default that may be another number than the one written does not compile
 }
 
 ///|
+/// Its codec is given an `Int64` or a `Double`, whatever the column is.
+test "a default of a custom type is one that its codec can be given" {
+  let answer = (text : String) => {
+    dnt_answer([
+      @core.Property::custom(
+        "c",
+        @core.CustomPropertyTypeDesc::new(
+          "amount",
+          sqlite_type="REAL",
+          postgres_type="NUMERIC(40, 20)",
+        ),
+        default_value=Some(
+          @core.DefaultValueSpec::literal(
+            @json.parse(text, preserve_number_repr=true),
+          ),
+        ),
+      ),
+    ])
+  }
+  for text in ["0.1", "1.50", "1e30", "9223372036854775807", "-7"] {
+    assert_eq((text, answer(text)), (text, "compiles"))
+  }
+  for text in ["0.12345678901234567890", "9223372036854775809", "1e400"] {
+    assert_true(answer(text).contains("write it as a string"))
+  }
+}
+
+///|
 /// The columns that an entity gets by being merged have defaults too.
 test "a default of a common column is looked at" {
   let answer = (json : Json) => {
