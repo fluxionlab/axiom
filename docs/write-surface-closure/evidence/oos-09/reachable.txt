@@ -1,4 +1,4 @@
-# python3 reachable.py . (after the fix, with the atomic writes of 0c3593a7 merged)
+# python3 reachable.py . (98376fc1)
 core.Schema		core.Schema	private core.Schema
 core.CustomPropertyTypeDesc	args	Option[core.JsonLiteral]	private core.JsonLiteral
 core.DefaultValueSpec	Literal	core.JsonLiteral	private core.JsonLiteral
@@ -58,7 +58,7 @@ extract_constrained_interaction_names		Option[Array[String]]	result Array
 120 types; 0 members that can be changed in place; 21 to review by hand (private, function); 35 results to review
 
 # python3 reachable.py . --covered
-100 functions: 91 with a row in a test, 9 with a reason (canonical_json_stringify, sha256_canonical_json, JsonLiteral::to_json, decode_entity_patch_json, decode_interaction_payload_json, ComputationRegistry::resolve_schema_handles, decode_entity_fields_json, decode_interaction_payload_fields_json, encode_record_json); 21 members reviewed; without either: none
+101 functions: 91 with a row in a test, 10 with a reason (canonical_json_stringify, sha256_canonical_json, JsonLiteral::equals_json, JsonLiteral::to_json, decode_entity_patch_json, decode_interaction_payload_json, ComputationRegistry::resolve_schema_handles, decode_entity_fields_json, decode_interaction_payload_fields_json, encode_record_json); 21 members reviewed; without either: none
 
 # python3 reachable.py . --wide
 52 roots, 183 types; 134 members and results besides: 7 with a row in a test, 127 with a reason; without either: none

@@ -29,7 +29,9 @@ run "the side effects" "$S" 's.side_effects.clear()'
 run "the plan of an interaction" "$S" 'let p = s.plan.interaction_plans
   p[0] = { ..p[0], persist_interaction_event: false }'
 run "the list of a condition" 'op : @core.MatchOp' 'if op is In(values) { values.push(values[0]) }'
-run "the JSON of a default" 'v : @core.DefaultValueSpec' 'if v is Literal(Array(items)) { items.clear() }'
+# The payload was the JSON itself; since the fix it is a JsonLiteral, whose field an application would have to name.
+J='Array(items)'; [ -f "$W/axiom/src/core/json_literal.mbt" ] && J='{ value: Array(items) }'
+run "the JSON of a default" 'v : @core.DefaultValueSpec' "if v is Literal($J) { items.clear() }"
 run "the columns of a target" 't : @runtime.ComputationTarget' 'if t is Properties(properties~, ..) { properties.push("note") }'
 run "the sources of an asynchronous definition" "$D" 'd.data_dep_sources.clear()'
 run "the watched properties of one" "$D" 'd.watched_properties["Note"] = ["other"]'

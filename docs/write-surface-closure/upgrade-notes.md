@@ -543,6 +543,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `x.properties.copy()`、把声明里的列表当 `Array` 传 | `[..x.properties]`，得到自己的一份 |
 | `Schema::resolved_bindings`、`outboxes`、`scheduled_triggers`、`external_processes` 交回 `Array` | 交回 `ReadOnlyArray` |
 | `ComputationTarget::owned_copy()` | 删去这个调用：目标是只读的值 |
+| 用 `+` 把声明里的列表与数组相接：`entity.properties + more` | `[..entity.properties, ..more]` |
+| 声明里的列表与 `Array` 用 `==` 比较：`index.columns == names` | `[..index.columns] == names`。与数组字面量比较照旧 |
+| `let names : Array[String] = entity.properties.map(…)` | `.map` 交回的是 `ReadOnlyArray`；要 `Array` 就写 `[..entity.properties.map(…)]` |
+| 把构造函数当 `(Array[T]) -> X` 的函数值传 | 它的数组参数现在是 `ArrayView[T]`，包一层：`xs => MatchOp::in_(xs)`。直接调用、传入数组照旧 |
+
+还有一处编译得过、行为可能不同：`AsyncComputationDef.watched_properties` 是按键排序的 `SortedMap`，遍历它的次序是键的次序，不再是写入的次序。
 
 **为什么 `Eq(json)`、`Literal(json)` 这样的写法不能留着。** 枚举的构造不经过任何代码，写 `Eq(json)` 存下的就是应用手里的那个值，而 `Json` 的数组与对象能原地改；要取副本，就必须经过一个函数。MoonBit 的函数名用小写开头，不能与变体 `Eq` 同名，所以是 `eq`；`in` 是保留字，所以是 `in_`。变体还在，名字也没有变，匹配时照旧写 `Eq(literal)`，只是载荷成了 `JsonLiteral`。让两种写法并存做不到：`Eq` 的载荷只要还能是 `Json`，留着它的人就还能改。
 
@@ -581,6 +587,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 函数里读了会变的东西（应用的变量、缓存、开关），它的回答就跟着变。例如条件处理器查一个应用自己的名单，往名单里加一个人，这个人就被放行。要由内核保证的规则，写成声明里的条件（`predicate`），不要写在处理器里。
 - 同一个名字再登记一次，`register_condition`、`register_policy_condition`、`register_action` 与 `ComputationCallbacks` 的登记函数以后一个为准。登记在启动时做完，之后不要再做。
 - `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，随时能加。
+
+**故意绕过类型系统的也不在保证之内。** 应用自己声明 `%identity` 一类的内建，把 `ReadOnlyArray` 强转成可变的 `FixedArray`，就能改到内核用的那一份，编译器不拦。
 
 到 `79a9b9ce` 为止的版本没有这一条（OOS-09），那时改了的后果是：
 

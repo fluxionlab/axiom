@@ -41,7 +41,7 @@ REVIEWED = {
     'decode_entity_patch_json': 'a new map of the JSON given', 'decode_entity_fields_json': 'a new map of the JSON given',
     'decode_interaction_payload_json': 'a new map of the JSON given', 'decode_interaction_payload_fields_json': 'a new map of the JSON given',
     'encode_record_json': 'new JSON of the record given', 'canonical_json_stringify': 'gives text', 'sha256_canonical_json': 'gives text',
-    'JsonLiteral::to_json': 'json_literal_test.mbt',
+    'JsonLiteral::to_json': 'json_literal_test.mbt', 'JsonLiteral::equals_json': 'json_literal_test.mbt: gives a Bool and keeps nothing',
     'async_computations.AsyncComputationDef': 'its functions belong to the application: upgrade notes, section 11',
 }
 
