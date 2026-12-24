@@ -242,13 +242,13 @@ async test "sqlite driver transactions, with_transaction rollback, and nested SA
   assert_eq(final_rows[1].get("id"), Some(@driver.SqlValue::Text("a3")))
   assert_eq(final_rows[2].get("id"), Some(@driver.SqlValue::Text("a6_kept")))
 
-  // 4. Nested begin_transaction rejected cleanly
+  // 4. Nested begin_transaction waits for its own transaction, and is given up
   let tx = db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   let mut saw_nested_err = false
   try {
     let _ = db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   } catch {
-    @driver.DriverError::TransactionCapability(_) => saw_nested_err = true
+    @driver.DriverError::ConnectionBusy(_) => saw_nested_err = true
     _ => ()
   }
   assert_true(saw_nested_err)

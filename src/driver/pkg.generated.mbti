@@ -18,6 +18,8 @@ pub fn test_pg_wt_hash() -> String
 
 pub fn validate_test_pg_url(String) -> Unit raise DriverError
 
+pub async fn[T] with_connection_held(@kernel.Cap, &DatabaseDriver, async (&DatabaseDriver) -> T) -> T
+
 pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (PostgresDriver) -> T) -> T
 
 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
@@ -33,6 +35,7 @@ pub(all) suberror DriverError {
   NotNullViolation(column~ : String?, message~ : String)
   RetryableConflict(sqlstate~ : String?, message~ : String)
   TransactionCapability(String)
+  ConnectionBusy(String)
   Closed
   Unsupported(String)
 }

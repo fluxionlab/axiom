@@ -116,6 +116,8 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::Driver(
         @driver.DriverError::TransactionCapability(s),
       )
+    @driver.DriverError::ConnectionBusy(s) =>
+      @runtime.RuntimeError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       @runtime.RuntimeError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>
