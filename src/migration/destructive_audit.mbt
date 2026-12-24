@@ -504,6 +504,7 @@ async fn simulate_cascade_deletion_scope_inner(
               pre_catalog,
               effective_dropped,
             )
+            drop_relation_indexes_in_tx(tx, schema_plan.relation_index_changes)
             apply_pre_recompute_constraint_cleanup_in_tx(
               tx,
               schema_plan,

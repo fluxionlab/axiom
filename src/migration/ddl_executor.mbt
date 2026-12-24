@@ -10,24 +10,6 @@ fn ddl_col_type_for_dialect(
 }
 
 ///|
-fn ddl_utf8_byte_length(s : String) -> Int32 {
-  let mut total : Int32 = 0
-  for c in s.to_array() {
-    let cp = c.to_int()
-    if cp <= 0x7f {
-      total = total + 1
-    } else if cp <= 0x7ff {
-      total = total + 2
-    } else if cp <= 0xffff {
-      total = total + 3
-    } else {
-      total = total + 4
-    }
-  }
-  total
-}
-
-///|
 fn ddl_hex_nibble(n : Int32) -> Char {
   match n {
     0 => '0'
@@ -78,22 +60,6 @@ fn ddl_fnv1a64_hex(input : String) -> String {
     buf.write_char(ddl_hex_nibble(nib))
   }
   buf.to_string()
-}
-
-///|
-fn ddl_bounded_index_name(
-  schema_dialect : @storage.SchemaDialect,
-  short_prefix : String,
-  raw_name : String,
-) -> String {
-  if !schema_dialect.enforce_max_identifier_length ||
-    ddl_utf8_byte_length(raw_name) <= schema_dialect.max_identifier_length {
-    raw_name
-  } else if short_prefix.length() > 0 && raw_name.has_prefix(short_prefix + "_") {
-    schema_dialect.readable_physical_identifier("", raw_name)
-  } else {
-    schema_dialect.readable_physical_identifier(short_prefix, raw_name)
-  }
 }
 
 ///|
@@ -232,7 +198,6 @@ fn compile_migration_new_entity_pre_indexes_with_keys(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[(String, String)] raise MigrationError {
   let ddls : Array[(String, String)] = []
-  let qtable = storage.dialect.quote_identifier(mapping.table_name)
   // On brand-new tables, create EntityIdentity unique index immediately so ON CONFLICT
   // works if recomputation inserts into the new table during the same migration.
   for mc in mapping.managed_constraints {
@@ -247,46 +212,9 @@ fn compile_migration_new_entity_pre_indexes_with_keys(
       ddls.push(("ident:" + mc.physical_name, idx_ddl))
     }
   }
-  for pair in mapping.unique_indexes {
-    let (idx_name, cols) = pair
-    let safe_name = ddl_bounded_index_name(
-      storage.schema_dialect,
-      "uq",
-      idx_name,
-    )
-    let qcols = cols.map(fn(c) { storage.dialect.quote_identifier(c) })
-    ddls.push(
-      (
-        "uq:" + safe_name,
-        "CREATE UNIQUE INDEX IF NOT EXISTS " +
-        storage.dialect.quote_identifier(safe_name) +
-        " ON " +
-        qtable +
-        " (" +
-        qcols.join(", ") +
-        ")",
-      ),
-    )
-  }
-  for pair in mapping.fk_indexes {
-    let (idx_name, col_name) = pair
-    let safe_name = ddl_bounded_index_name(
-      storage.schema_dialect,
-      "idx",
-      idx_name,
-    )
-    ddls.push(
-      (
-        "fk:" + safe_name,
-        "CREATE INDEX IF NOT EXISTS " +
-        storage.dialect.quote_identifier(safe_name) +
-        " ON " +
-        qtable +
-        " (" +
-        storage.dialect.quote_identifier(col_name) +
-        ")",
-      ),
-    )
+  for index in mapping.structural_indexes(storage.schema_dialect) {
+    let tag = if index.unique { "uq:" } else { "fk:" }
+    ddls.push((tag + index.name, index.ddl(storage.dialect)))
   }
   let eff_ignore = ignore_unsupported_index_methods ||
     storage.ignore_unsupported_index_methods
@@ -317,155 +245,37 @@ fn compile_migration_new_entity_pre_indexes_sql(
 }
 
 ///|
+/// The statements that make the table of a relation and what of its indexes does
+/// not wait for the rows.
 fn compile_migration_join_table_sql(
   storage : @storage.ERStorage,
   rel : @storage.RelationMapping,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Array[String] raise MigrationError {
-  match rel.layout {
-    @storage.RelationLayout::InlineForeignKey(..) => []
-    @storage.RelationLayout::JoinTable(
-      table_name~,
-      source_column~,
-      target_column~,
-    ) => {
-      storage.schema_dialect.validate_identifier_length(
-        "join table", table_name,
-      ) catch {
-        err => raise MigrationError::Storage(err)
-      }
-      let parts : Array[String] = []
-      for col in rel.columns {
-        storage.schema_dialect.validate_identifier_length(
-          "column",
-          col.column_name,
-        ) catch {
-          err => raise MigrationError::Storage(err)
-        }
-        let qcol = storage.dialect.quote_identifier(col.column_name)
-        let typ = ddl_col_type_for_dialect(col, storage.dialect)
-        let mut def = qcol + " " + typ
-        if col.is_primary_key {
-          def = def + " PRIMARY KEY"
-        } else if !col.nullable {
-          def = def + " NOT NULL"
-        }
-        match col.references_table {
-          Some(ref_table) =>
-            def = def +
-              " REFERENCES " +
-              storage.dialect.quote_identifier(ref_table) +
-              "(" +
-              storage.dialect.quote_identifier("id") +
-              ")"
-          None => ()
-        }
-        parts.push(def)
-      }
-      if rel.has_discriminator {
-        parts.push(
-          "UNIQUE (" +
-          storage.dialect.quote_identifier(@storage.merged_type_column_name) +
-          ", " +
-          storage.dialect.quote_identifier(source_column) +
-          ", " +
-          storage.dialect.quote_identifier(target_column) +
-          ")",
-        )
-      } else {
-        parts.push(
-          "UNIQUE (" +
-          storage.dialect.quote_identifier(source_column) +
-          ", " +
-          storage.dialect.quote_identifier(target_column) +
-          ")",
-        )
-      }
-      for mc in rel.managed_constraints {
-        if mc.object_type == @storage.ManagedConstraintObjectType::Check {
-          let check_clause = @storage.compile_managed_constraint_ddl(
-            storage.schema_dialect,
-            mc,
-            rel.column_by_property,
-          ) catch {
-            err => raise MigrationError::Storage(err)
-          }
-          parts.push(check_clause)
-        }
-      }
-      let qtable = storage.dialect.quote_identifier(table_name)
-      let create_sql = "CREATE TABLE IF NOT EXISTS " +
-        qtable +
-        " (" +
-        parts.join(", ") +
-        ")"
-      let src_unique = rel.cardinality == @core.Cardinality::OneToOne ||
-        rel.cardinality == @core.Cardinality::ManyToOne
-      let tgt_unique = rel.cardinality == @core.Cardinality::OneToOne ||
-        rel.cardinality == @core.Cardinality::OneToMany
-      let src_idx_name = ddl_bounded_index_name(
-        storage.schema_dialect,
-        if src_unique {
-          "uq"
-        } else {
-          "idx"
-        },
-        table_name + "_src_idx",
+  let create = storage.join_table_ddl(@kernel.Cap::mint(), rel) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  guard create is Some(create) else { return [] }
+  let out = [
+    create,
+    ..rel
+    .structural_indexes(storage.schema_dialect)
+    .map(index => index.ddl(storage.dialect)),
+  ]
+  let eff_ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
+  for idx in rel.indexes {
+    if !@storage.should_skip_managed_index(storage.dialect, idx, eff_ignore) {
+      out.push(
+        compile_migration_managed_index_ddl(
+          storage.schema_dialect,
+          idx,
+          rel.column_by_property,
+        ),
       )
-      let tgt_idx_name = ddl_bounded_index_name(
-        storage.schema_dialect,
-        if tgt_unique {
-          "uq"
-        } else {
-          "idx"
-        },
-        table_name + "_tgt_idx",
-      )
-      let src_kind = if src_unique {
-        "CREATE UNIQUE INDEX"
-      } else {
-        "CREATE INDEX"
-      }
-      let tgt_kind = if tgt_unique {
-        "CREATE UNIQUE INDEX"
-      } else {
-        "CREATE INDEX"
-      }
-      let ddls : Array[String] = [
-        create_sql,
-        src_kind +
-        " IF NOT EXISTS " +
-        storage.dialect.quote_identifier(src_idx_name) +
-        " ON " +
-        qtable +
-        " (" +
-        storage.dialect.quote_identifier(source_column) +
-        ")",
-        tgt_kind +
-        " IF NOT EXISTS " +
-        storage.dialect.quote_identifier(tgt_idx_name) +
-        " ON " +
-        qtable +
-        " (" +
-        storage.dialect.quote_identifier(target_column) +
-        ")",
-      ]
-      let eff_ignore = ignore_unsupported_index_methods ||
-        storage.ignore_unsupported_index_methods
-      for idx in rel.indexes {
-        if !@storage.should_skip_managed_index(storage.dialect, idx, eff_ignore) {
-          ddls.push(
-            compile_migration_managed_index_ddl(
-              storage.schema_dialect,
-              idx,
-              rel.column_by_property,
-            ),
-          )
-        }
-      }
-      ddls
     }
   }
+  out
 }
 
 ///|
@@ -1124,86 +934,12 @@ async fn apply_pre_recompute_ddl_with_exec(
           @driver.Dialect::Sqlite => sqlite_type
           @driver.Dialect::Postgres => postgres_type
         }
-        let col_opt = find_column_mapping_on_table(
-          storage.table_map(@kernel.Cap::mint()),
-          table_name,
-          column_name,
+        let added = compile_added_column(
+          storage, table_name, column_name, col_type,
         )
-        let ref_clause = match col_opt {
-          Some(cm) =>
-            match cm.references_table {
-              Some(ref_table) =>
-                " REFERENCES " +
-                storage.dialect.quote_identifier(ref_table) +
-                "(" +
-                storage.dialect.quote_identifier("id") +
-                ")"
-              None => ""
-            }
-          None => ""
-        }
-        let add_sql = "ALTER TABLE " +
-          storage.dialect.quote_identifier(table_name) +
-          " ADD COLUMN " +
-          storage.dialect.quote_identifier(column_name) +
-          " " +
-          col_type +
-          ref_clause
-        execute_ddl_stmt(exec, add_sql)
-
-        // Create any FK or structural unique index associated with the newly added column
-        match
-          find_entity_mapping_by_table(
-            storage.table_map(@kernel.Cap::mint()),
-            table_name,
-          ) {
-          Some(em) => {
-            let qtable = storage.dialect.quote_identifier(table_name)
-            for pair in em.fk_indexes {
-              let (idx_name, fk_col) = pair
-              if fk_col == column_name {
-                let safe_name = ddl_bounded_index_name(
-                  storage.schema_dialect,
-                  "idx",
-                  idx_name,
-                )
-                execute_ddl_stmt(
-                  exec,
-                  "CREATE INDEX IF NOT EXISTS " +
-                  storage.dialect.quote_identifier(safe_name) +
-                  " ON " +
-                  qtable +
-                  " (" +
-                  storage.dialect.quote_identifier(fk_col) +
-                  ")",
-                )
-              }
-            }
-            for pair in em.unique_indexes {
-              let (idx_name, cols) = pair
-              if cols.contains(column_name) {
-                let safe_name = ddl_bounded_index_name(
-                  storage.schema_dialect,
-                  "uq",
-                  idx_name,
-                )
-                let qcols = cols.map(fn(c) {
-                  storage.dialect.quote_identifier(c)
-                })
-                execute_ddl_stmt(
-                  exec,
-                  "CREATE UNIQUE INDEX IF NOT EXISTS " +
-                  storage.dialect.quote_identifier(safe_name) +
-                  " ON " +
-                  qtable +
-                  " (" +
-                  qcols.join(", ") +
-                  ")",
-                )
-              }
-            }
-          }
-          None => ()
+        execute_ddl_stmt(exec, added.add)
+        for index in added.indexes {
+          execute_ddl_stmt(exec, index.1)
         }
       }
     }
@@ -1353,27 +1089,11 @@ fn compile_added_column(
   let add = "ALTER TABLE \{quote(table)} ADD COLUMN \{quote(column)} \{column_type}\{refers}"
   let indexes : Array[(String, String)] = []
   if find_entity_mapping_by_table(table_map, table) is Some(entity) {
-    for index in entity.fk_indexes {
-      let (name, on) = index
-      if on == column {
-        let name = ddl_bounded_index_name(storage.schema_dialect, "idx", name)
+    for index in entity.structural_indexes(storage.schema_dialect) {
+      if index.parts.contains(Column(column)) {
+        let tag = if index.unique { "col-uq-index" } else { "col-fk-index" }
         indexes.push(
-          (
-            "pre-ddl:col-fk-index:\{table}:\{name}",
-            "CREATE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{quote(on)})",
-          ),
-        )
-      }
-    }
-    for index in entity.unique_indexes {
-      let (name, on) = index
-      if on.contains(column) {
-        let name = ddl_bounded_index_name(storage.schema_dialect, "uq", name)
-        indexes.push(
-          (
-            "pre-ddl:col-uq-index:\{table}:\{name}",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \{quote(name)} ON \{quote(table)} (\{on.map(quote).join(", ")})",
-          ),
+          ("pre-ddl:\{tag}:\{table}:\{index.name}", index.ddl(storage.dialect)),
         )
       }
     }

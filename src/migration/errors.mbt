@@ -338,6 +338,8 @@ pub(all) suberror MigrationError {
     changed~ : Array[String],
     message~ : String,
   )
+  /// The database has links that a relation as declared does not allow.
+  DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -365,6 +367,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::FaultInjected(message~, ..) => message
     MigrationError::MigrationRunConflict(message~, ..) => message
     MigrationError::UnfinishedMigration(message~, ..) => message
+    MigrationError::DuplicateRelationLinks(message~, ..) => message
     MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
@@ -507,6 +510,20 @@ fn whole_migration_error(err : MigrationError) -> MigrationError {
         target_model_hash=whole(target_model_hash),
         phase=whole(phase),
         changed=changed.map(whole),
+        message=whole(message),
+      )
+    DuplicateRelationLinks(found~, message~) =>
+      DuplicateRelationLinks(
+        found=found.map(d => {
+          relation: whole(d.relation),
+          rule: whole(d.rule),
+          group_count: d.group_count,
+          groups: d.groups.map(g => {
+            common: g.common.map(whole),
+            ids: g.ids.map(whole),
+            count: g.count,
+          }),
+        }),
         message=whole(message),
       )
     MigrationLockBusy(lock_key~, holder_id~, message~) =>

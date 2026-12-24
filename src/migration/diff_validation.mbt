@@ -1803,6 +1803,22 @@ async fn MigrationEngine::run_validate_diff(
   require_account_of_replaced_rows(
     controller, previous_manifest, next_manifest, rebuild_plan,
   )
+  let written = tables_written_by(
+    controller.storage(@kernel.Cap::mint()),
+    next_manifest.computations.filter(c => {
+      c.writes_whole_rows() &&
+      rebuild_plan
+      .iter()
+      .any(item => item.computation_id == c.id && item.rebuild_output)
+    }),
+  )
+  require_relation_indexes_can_be_made(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan.relation_index_changes,
+    table => !scope_entries.is_empty() || written.contains(table),
+  )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(
     verified_diff,
@@ -1817,6 +1833,7 @@ async fn MigrationEngine::run_validate_diff(
     Some(verified_diff.decisions),
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
   {
     diff: verified_diff,

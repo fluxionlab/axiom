@@ -317,6 +317,7 @@ pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) 
 pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub async fn ERStorage::hydrate_equi_joins(Self, &@driver.DatabaseDriver, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
 pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
+pub fn ERStorage::join_table_ddl(Self, @kernel.Cap, RelationMapping) -> String? raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
@@ -354,6 +355,7 @@ pub(all) struct EntityMapping {
   has_discriminator : Bool
   is_synthetic_base : Bool
 }
+pub fn EntityMapping::structural_indexes(Self, SchemaDialect) -> Array[StructuralIndex]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityToTableMap {
@@ -834,6 +836,9 @@ pub(all) struct RelationMapping {
   is_synthetic_base : Bool
   reliance_input_types : Array[String]
 }
+pub fn RelationMapping::is_symmetric_pair(Self) -> Bool
+pub fn RelationMapping::structural_indexes(Self, SchemaDialect) -> Array[StructuralIndex]
+pub fn RelationMapping::structural_indexes_of_any_declaration(Self, SchemaDialect, EntityToTableMap) -> Array[StructuralIndex]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RelationQuery {
@@ -881,6 +886,7 @@ pub(all) struct SchemaDialect {
   supports_filtered_unique_constraints : Bool
   supports_non_null_constraints : Bool
 }
+pub fn SchemaDialect::earlier_join_index_names(Self, String, unique~ : Bool) -> (String, String)
 pub fn SchemaDialect::encode_literal(Self, @json.Json, logical_kind? : ColumnLogicalKind?) -> String raise StorageError
 pub fn SchemaDialect::from_dialect(@driver.Dialect) -> Self
 pub fn SchemaDialect::placeholder(Self, Int32) -> String
@@ -895,6 +901,24 @@ pub(all) enum SortDirection {
   Asc
   Desc
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StructuralIndex {
+  name : String
+  table_name : String
+  unique : Bool
+  parts : Array[StructuralIndexPart]
+}
+pub fn StructuralIndex::ddl(Self, @driver.Dialect) -> String
+pub fn StructuralIndex::is_like(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructuralIndexPart {
+  Column(String)
+  Lesser(String, String)
+  Greater(String, String)
+}
+pub fn StructuralIndexPart::sql(Self, @driver.Dialect) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UpdateOldRecordPolicy {

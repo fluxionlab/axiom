@@ -1418,6 +1418,7 @@ fn abort_unreachable_plan() -> MigrationPlan {
       pre_recompute_ddl: [],
       column_promotions: [],
       constraint_changes: [],
+      relation_index_changes: [],
       blocking_changes: [],
       fact_property_backfills: [],
     },

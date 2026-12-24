@@ -66,6 +66,7 @@ pub(all) suberror MigrationError {
   FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
   MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
+  DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -316,6 +317,13 @@ pub(all) struct DryRunPlan {
   blocking_changes : Array[StorageBlockingChange]
   final_compatibility : MigrationCompatibility
   deletion_scope : Array[DestructiveScopeEntry]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DuplicateLinks {
+  common : Array[String]
+  ids : Array[String]
+  count : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -724,6 +732,7 @@ pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
+  relation_index_changes : Array[RelationIndexChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
 }
@@ -771,6 +780,21 @@ pub(all) struct PropertyManifest {
 pub(all) struct RecomputeExecutionOutcome {
   emitted_events : Array[@storage.RecordMutationEvent]
   invalidated_async_task_count : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationDuplicates {
+  relation : String
+  rule : String
+  group_count : Int32
+  groups : Array[DuplicateLinks]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationIndexChange {
+  change_type : ChangeType
+  record_name : String
+  index : @storage.StructuralIndex
 }
 
 #derive(Eq, @debug.Debug)

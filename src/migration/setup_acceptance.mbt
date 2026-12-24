@@ -406,62 +406,18 @@ fn resolve_column_map_for_managed_index(
 }
 
 ///|
-/// Collects all structural (non-secondary) index keys `(table_name + "\0" + physical_name)`
-/// generated automatically by `ERStorage` for FK columns, 1:1 unique endpoints, join tables,
-/// and managed constraints, so secondary index reconciliation never misclassifies them.
+/// The keys `(table_name + "\0" + physical_name)` of the indexes that are not
+/// secondary: those of relations, under any declaration, and of managed
+/// constraints.
 fn collect_structural_index_keys(
   storage : @storage.ERStorage,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
-  storage.table_map(@kernel.Cap::mint()).entities.each(fn(_k, m) {
-    for pair in m.unique_indexes {
-      let safe_name = ddl_bounded_index_name(
-        storage.schema_dialect,
-        "uq",
-        pair.0,
-      )
-      out.set(m.table_name + "\u0000" + safe_name, true)
+  for relation in declared_relation_indexes(storage) {
+    for index in [..relation.declared, ..relation.possible] {
+      out.set(index.table_name + "\u0000" + index.name, true)
     }
-    for pair in m.fk_indexes {
-      let safe_name = ddl_bounded_index_name(
-        storage.schema_dialect,
-        "idx",
-        pair.0,
-      )
-      out.set(m.table_name + "\u0000" + safe_name, true)
-    }
-  })
-  storage.table_map(@kernel.Cap::mint()).relations.each(fn(_k, r) {
-    match r.layout {
-      @storage.RelationLayout::JoinTable(table_name~, ..) => {
-        let src_unique = r.cardinality == @core.Cardinality::OneToOne ||
-          r.cardinality == @core.Cardinality::ManyToOne
-        let tgt_unique = r.cardinality == @core.Cardinality::OneToOne ||
-          r.cardinality == @core.Cardinality::OneToMany
-        let src_idx = ddl_bounded_index_name(
-          storage.schema_dialect,
-          if src_unique {
-            "uq"
-          } else {
-            "idx"
-          },
-          table_name + "_src_idx",
-        )
-        let tgt_idx = ddl_bounded_index_name(
-          storage.schema_dialect,
-          if tgt_unique {
-            "uq"
-          } else {
-            "idx"
-          },
-          table_name + "_tgt_idx",
-        )
-        out.set(table_name + "\u0000" + src_idx, true)
-        out.set(table_name + "\u0000" + tgt_idx, true)
-      }
-      @storage.RelationLayout::InlineForeignKey(..) => ()
-    }
-  })
+  }
   for mc in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
     if mc.object_type == @storage.ManagedConstraintObjectType::Index {
       out.set(mc.table_name + "\u0000" + mc.physical_name, true)
@@ -1009,6 +965,7 @@ async fn find_catalog_superset_violations(
   for v in idx_violations {
     violations.push(v)
   }
+  violations.append(relation_index_violations(storage, catalog))
   violations
 }
 
@@ -1187,6 +1144,8 @@ async fn MigrationEngine::run_install(
     controller.storage(@kernel.Cap::mint()).schema_dialect,
     driver,
   )
+  // `IF NOT EXISTS` takes whatever has the name for the index.
+  require_relation_rules_kept(controller, driver, declared)
   save_installed_manifest(driver, declared, controller.now_ms())
   {
     mode: None,
@@ -1240,6 +1199,34 @@ async fn MigrationEngine::run_setup(
 }
 
 ///|
+/// Refuses a database with the manifest of `declared` in which a relation is not
+/// held to its cardinality, as migrations of earlier versions have left them.
+async fn require_relation_rules_kept(
+  controller : @runtime.Controller,
+  driver : &@driver.DatabaseDriver,
+  declared : MigrationManifest,
+) -> Unit raise MigrationError {
+  let violations = relation_index_violations(
+    controller.storage(@kernel.Cap::mint()),
+    introspect_database_catalog(driver),
+  )
+  if !violations.is_empty() {
+    raise MigrationError::SchemaSuperset(
+      declared_model_hash=declared.model_hash,
+      accepted_model_hash=declared.model_hash,
+      manifest_mode=SetupManifestMode::Exact,
+      violations~,
+      message=format_superset_error_message(
+        violations,
+        declared.model_hash,
+        declared.model_hash,
+        SetupManifestMode::Exact,
+      ),
+    )
+  }
+}
+
+///|
 /// Attaches to the model `driver` has, or refuses to. `None`: there is none, and `declared` is to
 /// be installed.
 async fn MigrationEngine::attach_or_refuse(
@@ -1257,6 +1244,7 @@ async fn MigrationEngine::attach_or_refuse(
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
           refuse_between_two_versions(driver)
+          require_relation_rules_kept(controller, driver, declared)
           let _ = controller.initialize_scheduler_only() catch {
             err => raise MigrationError::Runtime(err)
           }
@@ -1298,6 +1286,7 @@ async fn MigrationEngine::attach_or_refuse(
       refuse_between_two_versions(driver)
       match mode {
         SetupManifestMode::Exact => {
+          require_relation_rules_kept(controller, driver, declared)
           let _ = controller.initialize_scheduler_only() catch {
             err => raise MigrationError::Runtime(err)
           }
@@ -1341,6 +1330,12 @@ async fn MigrationEngine::attach_or_refuse(
             let constraint_violations = find_constraint_reconciliation_violations(
               controller.storage(@kernel.Cap::mint()),
               catalog,
+            )
+            constraint_violations.append(
+              relation_index_violations(
+                controller.storage(@kernel.Cap::mint()),
+                catalog,
+              ),
             )
             if constraint_violations.length() > 0 {
               raise MigrationError::SchemaSuperset(

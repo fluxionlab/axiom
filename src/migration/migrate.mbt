@@ -260,6 +260,7 @@ fn normalize_migration_error(
         message~,
       )
     MigrationError::UnfinishedMigration(..) as err => err
+    MigrationError::DuplicateRelationLinks(..) as err => err
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
       MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
@@ -520,6 +521,7 @@ async fn MigrationEngine::migrate_with_lock(
           pre_recompute_ddl: [],
           column_promotions: [],
           constraint_changes: [],
+          relation_index_changes: [],
           blocking_changes: [],
           fact_property_backfills: [],
         }
@@ -786,6 +788,11 @@ async fn MigrationEngine::migrate_with_lock(
           let dropped_tbls = assert_and_drop_empty_fact_tables_in_tx(
             tx, approved_diff,
           )
+          align_relation_indexes_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+            previous_manifest,
+          )
           reconcile_post_recompute_constraints_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
@@ -858,6 +865,10 @@ async fn MigrationEngine::migrate_with_lock(
           // The transaction's clock reading for the rows the rebuild inserts.
           let tx_now_ms = controller.now_ms()
           // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
+          drop_relation_indexes_in_tx(
+            tx,
+            validated.schema_plan.relation_index_changes,
+          )
           apply_pre_recompute_constraint_cleanup_in_tx(
             tx,
             validated.schema_plan,
@@ -950,6 +961,11 @@ async fn MigrationEngine::migrate_with_lock(
           )
 
           // 8. Reconcile and verify all post-recompute managed constraints & secondary indexes against live catalog
+          align_relation_indexes_in_tx(
+            controller.storage(@kernel.Cap::mint()),
+            tx,
+            previous_manifest,
+          )
           reconcile_post_recompute_constraints_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,

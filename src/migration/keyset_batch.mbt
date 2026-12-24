@@ -447,6 +447,9 @@ fn has_atomic_rollback_coupling(
       }
     }
   }
+  if !schema_plan.relation_index_changes.is_empty() {
+    return true
+  }
   // Also guard added/changed `unique = true` ManagedIndexSpec on existing retained tables
   let prev_idx_by_key : Map[String, ManagedIndexManifest] = Map([])
   for idx in previous_manifest.storage.managed_indexes {
