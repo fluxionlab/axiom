@@ -58,7 +58,7 @@ fix-commit: ffe7c8d7
 | `agg_common.mbt`、`transform.mbt`、`outbox.mbt` 的 `attempt`、`idempotency.mbt` 的序号与 `$scale`、`blob_store.mbt` 的 `byte_length`、各处的字节数组 | 框架的计数、序号、长度 | 不改：到不了 2^53 |
 | `extremum.mbt`、`idempotency.mbt` 的整数 | 应用的值 | 不需要改：本来就写成字符串 |
 | `scoped_sequence.mbt` 的 `Float` 作用域收到 `Int` | 只用来比较 | 不改：作用域是浮点数，值本来就按浮点数比较 |
-| `scoped_sequence.mbt` 的 `Json` 作用域，`storage/atomic.mbt` 比较 JSON | 只用来比较 | 没有改，只读了码；过大的数会混同，登记行 `OOS-81` |
+| `scoped_sequence.mbt` 的 `Json` 作用域，`storage/atomic.mbt` 比较 JSON | 只用来比较 | 没有改，只读了码；过大的数会混同，登记行 `OOS-91` |
 | `src/migration/` 的 `initial_value`、`step` | 清单 | 没有改：造的是浮点数；超过 2^53 的，写出的文本随上面的规则变，见升级说明 |
 | `src/migration/` 其余 | 框架的版本号、计数 | 没有改，只读了码 |
 
