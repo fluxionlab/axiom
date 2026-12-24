@@ -5,11 +5,26 @@
 
 ///|
 /// `cancel` is admitted only while an order is open, which it itself may change, and never for
-/// `stranger`. `report` is an event source, and `hush` has a secret in its payload.
+/// `stranger`; `take` and `take_locked` only while the order they are for is open. `report` is an
+/// event source and an interaction as well, and `hush` has a secret in its payload.
 async fn ikw_app(
   db : &@driver.DatabaseDriver,
 ) -> @runtime.Controller raise Error {
   let idempotency = Some(@core.IdempotencySpec::new("payload.key"))
+  let take = (name, admission_snapshot) => {
+    @core.Interaction::new(
+      name~,
+      visibility=Public,
+      action=@core.Action::new(name),
+      conditions=Some(
+        @core.Conditions::single(
+          @core.Condition::new("is_open", handler_name=Some("is_open")),
+        ),
+      ),
+      admission_snapshot~,
+      idempotency~,
+    )
+  }
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
       "ikw",
@@ -24,6 +39,22 @@ async fn ikw_app(
         ]),
       ],
       interactions=[
+        take("take", None),
+        take(
+          "take_locked",
+          Some(
+            @core.AdmissionSnapshot::new([
+              RecordLock(record_name="Order", id_path="payload.order", attribute_query=[
+                "status",
+              ]),
+            ]),
+          ),
+        ),
+        @core.Interaction::public(
+          name="report",
+          action=@core.Action::new("report"),
+          idempotency~,
+        ),
         @core.Interaction::new(
           name="cancel",
           visibility=Public,
@@ -66,16 +97,29 @@ async fn ikw_app(
     ctx.interaction_ctx.user_id != Some("stranger") &&
     ctx.count("Order", match_exp=Eq("status", css_text("open"))) > 0L
   })
-  ctrl.register_action("cancel", async fn(writer, ctx) {
-    let _ = writer.update_fact(
+  ctrl.register_condition("is_open", async fn(ctx) {
+    ctx.count(
       "Order",
-      Eq("id", ctx.payload.get("order").unwrap()),
-      Map([
-        ("status", css_text("cancelled")),
-        ("by", css_text(ctx.user_id.unwrap_or("none"))),
-      ]),
-    )
+      match_exp=And(
+        Eq("id", ctx.interaction_ctx.payload.get("order").unwrap()),
+        Eq("status", css_text("open")),
+      ),
+    ) >
+    0L
   })
+  for name in ["cancel", "take", "take_locked"] {
+    ctrl.register_action(name, async fn(writer, ctx) {
+      let _ = writer.update_fact(
+        "Order",
+        Eq("id", ctx.payload.get("order").unwrap()),
+        Map([
+          ("status", css_text("cancelled")),
+          ("by", css_text(ctx.user_id.unwrap_or("none"))),
+        ]),
+      )
+    })
+  }
+  ctrl.register_action("report", fn(_writer, _ctx) {  })
   ctrl.register_action("hush", fn(_writer, _ctx) {  })
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
@@ -112,10 +156,11 @@ async fn ikw_cancel(
   ctrl : @runtime.Controller,
   who : String?,
   order : String,
+  name~ : String = "cancel",
 ) -> String {
   ikw_said(() => {
     ctrl.dispatch(
-      "cancel",
+      name,
       @runtime.InteractionContext::new(
         user_id=who,
         payload=Map([("key", css_text("k")), ("order", css_text(order))]),
@@ -317,6 +362,62 @@ async test "idempotency key: of two at once with one key only the same dispatch 
       )
     })
   }
+}
+
+///|
+/// What admits the dispatch is what it changes, so that whoever is second is not admitted, or was
+/// before the first was done. Neither is told of a conflict, and no two are done.
+async test "idempotency key: a dispatch made twice at once is done once where it ends what admits it" {
+  css_on_both("ikw_last_open", async fn(db) {
+    let ctrl = ikw_app(db)
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    for name in ["take", "take_locked"] {
+      for round in 0..<6 {
+        let order = "\{name} \{round}"
+        let _ = writer.create_fact(
+          "Order",
+          Map([("id", css_text(order)), ("status", css_text("open"))]),
+        )
+        let said : Array[String] = []
+        @async.with_task_group(group => {
+          for _ in 0..<3 {
+            group.spawn_bg(async fn() {
+              said.push(ikw_cancel(ctrl, Some(order), order, name~))
+            })
+          }
+        })
+        said.sort()
+        assert_eq(said[0], "applied 2")
+        for word in said[1:] {
+          if word != "replayed 2" && word != "AlreadyDone" {
+            fail("\{order}: \{said.join(", ")}")
+          }
+        }
+        assert_eq(ikw_cancel(ctrl, Some(order), order, name~), "AlreadyDone")
+      }
+    }
+  })
+}
+
+///|
+/// An interaction and an event source with one name have one namespace.
+async test "idempotency key: a caller without a name cannot take the key of a report" {
+  css_on_both("ikw_nobody", async fn(db) {
+    let ctrl = ikw_app(db)
+    let ctx = text => {
+      @runtime.InteractionContext::new(
+        payload=Map([("key", css_text("k")), ("text", css_text(text))]),
+      )
+    }
+    assert_eq(ikw_said(() => ctrl.dispatch("report", ctx("x"))), "applied 1")
+    for expected in ["applied 1", "replayed 1"] {
+      assert_eq(
+        ikw_said(() => ctrl.dispatch_event_source("report", ctx("paid"))),
+        expected,
+      )
+    }
+    assert_eq(ikw_said(() => ctrl.dispatch("report", ctx("x"))), "replayed 1")
+  })
 }
 
 ///|

@@ -53,21 +53,37 @@ priv struct IdempotentDispatch {
 }
 
 ///|
-/// The key `key` of a dispatch by `user_id` or, where no person is known, by the part of the
-/// system `system`, as `_DispatchIdempotency_` holds it. The key of one caller is never that of
-/// another. What an outside system reports has no caller: its keys belong to the source.
-fn idempotency_key_of_caller(
-  key : String,
-  user_id : String?,
-  system : String?,
-) -> String {
+/// Who dispatches, as far as the keys of one are not those of another.
+priv enum KeyHolder {
+  Person(String)
+  /// The part of the system a credential names.
+  System(String)
+  /// An outside system that reports. Sources that are declared with one namespace have their keys
+  /// in common.
+  Source
+  /// Someone who has given no name. All of them are one.
+  Nobody
+}
+
+///|
+/// The key `key` of `holder`, as `_DispatchIdempotency_` holds it.
+fn idempotency_key_of(key : String, holder : KeyHolder) -> String {
   let fields : Map[String, Json] = Map([("key", Json::string(key))])
-  match (user_id, system) {
-    (Some(user), _) => fields.set("user", Json::string(user))
-    (None, Some(name)) => fields.set("system", Json::string(name))
-    (None, None) => ()
+  match holder {
+    Person(user) => fields.set("user", Json::string(user))
+    System(name) => fields.set("system", Json::string(name))
+    Source => fields.set("source", Json::boolean(true))
+    Nobody => ()
   }
   @core.canonical_json_stringify(Json::object(fields))
+}
+
+///|
+fn KeyHolder::person_or(user_id : String?, other : KeyHolder) -> KeyHolder {
+  match user_id {
+    Some(user) => Person(user)
+    None => other
+  }
 }
 
 ///|
@@ -123,10 +139,15 @@ fn Controller::idempotent_dispatch(
   Some({
     scope_namespace,
     key,
-    stored_key: idempotency_key_of_caller(
+    stored_key: idempotency_key_of(
       key,
-      ctx.user_id,
-      internal_credential.map(InternalDispatchCredential::caller),
+      KeyHolder::person_or(
+        ctx.user_id,
+        match internal_credential {
+          Some(credential) => System(credential.caller())
+          None => Nobody
+        },
+      ),
     ),
     payload_digest: idempotency_payload_digest(
       ctx,
@@ -155,7 +176,10 @@ fn Controller::idempotent_event_source_dispatch(
   Some({
     scope_namespace,
     key,
-    stored_key: idempotency_key_of_caller(key, ctx.user_id, None),
+    stored_key: idempotency_key_of(
+      key,
+      KeyHolder::person_or(ctx.user_id, Source),
+    ),
     payload_digest: idempotency_payload_digest(ctx, secret_keys, secret_keys),
   })
 }
@@ -1187,7 +1211,7 @@ pub async fn Controller::load_idempotency_in_tx(
   self.storage.load_dispatch_idempotency_in_tx(
     tx,
     scope_namespace,
-    idempotency_key_of_caller(idempotency_key, user_id, None),
+    idempotency_key_of(idempotency_key, KeyHolder::person_or(user_id, Nobody)),
     supports_for_update=Some(use_for_update),
   ) catch {
     err => raise RuntimeError::Storage(err)
@@ -1217,7 +1241,7 @@ pub async fn Controller::claim_idempotency_in_tx(
     @kernel.Cap::mint(),
     tx,
     scope_namespace,
-    idempotency_key_of_caller(idempotency_key, user_id, None),
+    idempotency_key_of(idempotency_key, KeyHolder::person_or(user_id, Nobody)),
     ts,
     supports_for_update=Some(use_for_update),
   ) catch {
@@ -1284,7 +1308,7 @@ pub async fn Controller::finish_idempotency_in_tx(
     @kernel.Cap::mint(),
     tx,
     scope_namespace,
-    idempotency_key_of_caller(idempotency_key, user_id, None),
+    idempotency_key_of(idempotency_key, KeyHolder::person_or(user_id, Nobody)),
     clean_result_json,
     clean_context_json,
     ts,

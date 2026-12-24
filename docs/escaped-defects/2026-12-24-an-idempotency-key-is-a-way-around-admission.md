@@ -26,14 +26,15 @@ fix-commit: 357b384d
 
 ## 修复
 
-- **调用者并入键。** 存的键是 `{"key":…,"user":…}`；没有人的，按内部凭证的调用者记成 `"system"`；来源发的两样都没有。写成 JSON，所以哪两个名字与键拼起来都不会相同。它只在 `idempotency_key_of_caller` 一处拼，占位、收尾、同一事务里擦除时要留下的那一行都用它。
+- **调用者并入键。** 存的键是 `{"key":…,"user":…}`；没有人的，按内部凭证的调用者记成 `"system"`；事件源发的带 `"source":true`；什么都没有的，彼此算同一个。写成 JSON，所以哪两个名字与键拼起来都不会相同。来源要有自己的标记：同名的交互与事件源在默认的作用域下就共用命名空间，没有标记时，没有名字的调用者先占住键，真的通知就被弹回。它只在 `idempotency_key_of` 一处拼，占位、收尾、同一事务里擦除时要留下的那一行都用它。
+- **不同的交互或来源共用一个键，仍然可以**：只有声明了同一个命名空间（`CustomScope`，或相同的 `idempotency_interaction_key`）才会，声明的意思就是它们是同一件事的几个入口。所以交互名不进摘要。
 - **载荷的摘要存进结果。** 不同就报 `PayloadMismatch`，不带上次的任何内容。别人看不见没有提交的占位，所以摘要随结果一起存就够，表不用加列。
 - **机密不进摘要**：声明为机密的载荷项、名字与机密列相同的项，以及别的项里带着的机密，去掉的规则与存结果时相同。同行存盐挡不住穷举，内核里也没有可用的密钥。代价是只差机密的两笔算同一笔，写进升级说明。摘要只取决于这次派发自己的上下文，不受业务事务里别的派发带来的机密影响。
 - **准入在前。** 键命中时也先过准入。准入没过，而这一笔以前办成过，报 `AlreadyDone`，不交回结果：第一次执行常常自己改掉了条件所看的状态，只报 `AdmissionDenied` 会让调用者以为没有办成。
 - 交互与事件源原来各有两份重放的代码，现在共用 `replay_or_claim`。
 - 存的键现在是 JSON，擦除按文本找主体时，多找一次 JSON 里的写法（名字里有引号或反斜线的）。
 
-**测试**：`src/idempotency_key_of_whom_test.mbt`，九条，每条都在 SQLite 与 PostgreSQL 上跑：别人的键；拼起来会相同的名字与键；换了载荷；重试时准入不再成立；来源的键；机密不进摘要，native 与 js 的摘要相同；同时两次（同一笔、两个人、两份载荷）；业务事务；擦除。另有五处旧用例改成新规则。
+**测试**：`src/idempotency_key_of_whom_test.mbt`，十一条，每条都在 SQLite 与 PostgreSQL 上跑：别人的键；拼起来会相同的名字与键；换了载荷；重试时准入不再成立；来源的键；机密不进摘要，native 与 js 的摘要相同；同时两次（同一笔、两个人、两份载荷）；条件看的正是动作要改的行时同时发三次（有行锁与没有）；没有名字的调用者与来源；业务事务；擦除。另有五处旧用例改成新规则。
 
 **red-first 证明**
 
@@ -49,6 +50,8 @@ fix-commit: 357b384d
 | `a secret of the payload is not in what is kept of it` | red：没有摘要 | green |
 | `of two at once with one key…` | red：两个人只办成一个 | green |
 | `what a person dispatched is not kept…` | red：擦除之后那一行还在 | green |
+| `a caller without a name cannot take the key of a report` | red：真的通知得到 `"replayed 1"` | green |
+| `a dispatch made twice at once is done once…` | red：没有 `AlreadyDone`，总是重放 | green |
 | `a secret of another dispatch…` | green | green；把已知的机密都用来算摘要时是 red |
 
 **类别普查**：「以前做过，就不再做」的地方，认不认得出是不是同一件事。
@@ -62,4 +65,4 @@ fix-commit: 357b384d
 | `settle_external_process` 重复回答 | 原来就对：按围栏认，第二次得到 `AlreadySettled`，调用者看得出 |
 | `Entity.identity` 相同的建行 | 不属于：声明的意思就是看到已有的那一行 |
 
-**没有做的**：键取自机密的载荷项时，键的原文仍存在表里，与以前相同，另有登记。读代码看到的：带幂等键的 `Get` 重放时 `data` 是空的，与以前相同。
+**没有做的**：摘要里有个人信息（PII）的载荷项，内容少的可以试出来；擦除一个人时，这个人派发的、以及键或结果里提到这个人的行整行删掉，别人派发、只在载荷里提到这个人的，摘要会留下。键取自机密的载荷项时，键的原文仍存在表里，与以前相同，另有登记。读代码看到的：带幂等键的 `Get` 重放时 `data` 是空的，与以前相同。
