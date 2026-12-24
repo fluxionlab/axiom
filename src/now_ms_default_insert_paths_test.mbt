@@ -1055,7 +1055,7 @@ async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   assert_true(
     engine.handle_async_return(ctrl, "nmd_async_fold", task_id)
-    is @async_computations.AsyncReturnOutcome::Applied(..),
+    is @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(nmd_rows(ctrl, "NmdAsyncDoc"), "as-default=23100")
   assert_eq(nmd_rows(ctrl, "NmdAsyncCopy"), "copy-as-default=23100")

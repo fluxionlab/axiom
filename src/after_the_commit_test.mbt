@@ -466,3 +466,298 @@ async test "after the commit: a timer that has fired is told where the next cann
   })
   assert_eq(actual, "Fired,FailedRetry, notes 2, then 1")
 }
+
+///|
+/// What fails of the database of a worker.
+priv struct AtcAway {
+  mut acks : Bool
+  mut next_transaction : Bool
+  mut lock : Bool
+  mut unlock : Bool
+}
+
+///|
+priv struct AtcDriver {
+  inner : &@driver.DatabaseDriver
+  away : AtcAway
+}
+
+///|
+fn atc_check(away : Bool) -> Unit raise @driver.DriverError {
+  if away {
+    raise ConnectionFailed("the database is away")
+  }
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn execute(self, sql, params) {
+  atc_check(self.away.acks && sql.contains("\"acked_at_ms\" ="))
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let away = self.away.next_transaction
+  self.away.next_transaction = false
+  atc_check(away)
+  self.inner.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+impl @driver.DatabaseDriver for AtcDriver with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  atc_check(self.away.lock)
+  match self.inner.try_acquire_advisory_lock(key) {
+    Some(held) => Some(AtcLock::{ held, away: self.away, })
+    None => None
+  }
+}
+
+///|
+priv struct AtcLock {
+  held : &@driver.AdvisoryLockHandle
+  away : AtcAway
+}
+
+///|
+impl @driver.AdvisoryLockHandle for AtcLock with fn lock_key(self) {
+  self.held.lock_key()
+}
+
+///|
+impl @driver.AdvisoryLockHandle for AtcLock with fn is_held(self) {
+  self.held.is_held()
+}
+
+///|
+impl @driver.AdvisoryLockHandle for AtcLock with fn release(self) {
+  self.held.release()
+  atc_check(self.away.unlock)
+}
+
+///|
+priv struct AtcWorker {
+  ctrl : @runtime.Controller
+  worker : @axiom.ManagedWorker
+  away : AtcAway
+  mut note_fails : Bool
+}
+
+///|
+/// A worker with something of each kind to do: a `Job` whose external process is to be run, a
+/// `Note` in the outbox after it, and a due trigger on the `Job` that writes its `mark`.
+async fn atc_worker(db : &@driver.DatabaseDriver) -> AtcWorker raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "atc_worker",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("status", nullable=true),
+          @core.Property::int(
+            "fence",
+            default_value=Some(@core.DefaultValueSpec::literal(Json::number(0))),
+          ),
+          @core.Property::int("due_at", nullable=true),
+          @core.Property::string("mark", nullable=true),
+        ]),
+        @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+      ],
+      interactions=[
+        @core.Interaction::internal(
+          name="Queue",
+          action=@core.Action::new("Queue", kind=Custom("Queue")),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="render",
+          host_entity="Job",
+          attempt_fence_property="fence",
+          outbox_topic="render",
+          state_property=Some("status"),
+          trigger_state=Some("queued"),
+          co_owned_properties=["status"],
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=OutcomePath("status"),
+            ),
+          ],
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="notes",
+          topic="notes",
+          source_record="Note",
+          mutation_types=[Create],
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity="Job",
+          due_at_property="due_at",
+          fence_property=None,
+          on_due_patches=[
+            @core.FieldPatchSpec::new(
+              property="mark",
+              expr=Literal(@core.JsonLiteral::new(Json::string("patched"))),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let away : AtcAway = {
+    acks: false,
+    next_transaction: false,
+    lock: false,
+    unlock: false,
+  }
+  let managed = @axiom.new_managed_controller(
+    schema,
+    AtcDriver::{ inner: db, away, },
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+  )
+  managed.setup()
+  managed.controller.register_action("Queue", async fn(writer, _ctx) {
+    let _ = writer.create_fact(
+      "Job",
+      Map([("id", rcl_text("j")), ("due_at", Int(500L))]),
+    )
+    let _ = writer.update_fact(
+      "Job",
+      And(Eq("id", rcl_text("j")), Eq("fence", Int(0L))),
+      Map([("status", rcl_text("queued"))]),
+    )
+    let _ = writer.create_fact("Note", Map([("text", rcl_text("n"))]))
+  })
+  let _ = managed.dispatch_internal("Queue", @runtime.InteractionContext::new())
+  let app : AtcWorker = {
+    ctrl: managed.controller,
+    worker: managed.new_worker(
+      config=@async_computations.ManagedWorkerConfig::new(worker_id="w"),
+    ),
+    away,
+    note_fails: false,
+  }
+  app.worker.register_external_process_handler("render", _command => {
+    Completed(Map([("status", Json::string("done"))]))
+  })
+  app.worker.register_outbox_handler("notes", _entry => {
+    if app.note_fails {
+      away.next_transaction = true
+      fail("no")
+    }
+  })
+  app
+}
+
+///|
+/// What one round of the worker reports, and the `Job` after it.
+async fn AtcWorker::round(
+  self : AtcWorker,
+  run : async () -> @axiom.ManagedWorkerTickReport raise Error,
+) -> String raise Error {
+  let said = try run() catch {
+    err => "RAISED " + @debug.to_string(err)
+  } noraise {
+    report =>
+      "settled \{report.external_process_outcomes.length()}, acked \{report.outbox_acked}, failed \{report.outbox_failed}, fired \{report.trigger_outcomes.length()}, errors \{report.outbox_errors.length()} \{report.trigger_errors.length()}"
+  }
+  self.away.acks = false
+  self.away.next_transaction = false
+  self.away.lock = false
+  self.away.unlock = false
+  let job = self.ctrl.find_records("Job")[0]
+  let shown = name => {
+    job.get(name).bind(@driver.SqlValue::as_text).unwrap_or("-")
+  }
+  "\{said}; job \{shown("status")} \{shown("mark")}"
+}
+
+///|
+/// Before, each was counted as a failed attempt of the entry.
+async test "after the commit: an entry that is done and cannot be acknowledged has not failed" {
+  let actual = rcl_on_both("atc_acks", async fn(db) {
+    let app = atc_worker(db)
+    app.away.acks = true
+    let first = app.round(() => app.worker.poll_outbox_once())
+    let entries = db
+      .query("SELECT \"attempts\" FROM \"_Outbox_\" WHERE \"attempts\" > 0", [])
+      .length()
+    // Long after the lease has expired
+    let again = app.round(() => {
+      app.worker.poll_outbox_once(now_ms=Some(864000000L))
+    })
+    "\{first}, \{entries} with a failed attempt\n\{again}"
+  })
+  assert_eq(
+    actual,
+    (
+      #|settled 1, acked 0, failed 0, fired 0, errors 2 0; job done -, 0 with a failed attempt
+      #|settled 1, acked 2, failed 0, fired 0, errors 0 0; job done -
+    ),
+  )
+}
+
+///|
+/// Before, the whole report was lost.
+async test "after the commit: a worker reports what it has done, whatever fails after it" {
+  let actual = rcl_on_both("atc_report", async fn(db) {
+    let app = atc_worker(db)
+    // The handler of `Note` fails, and that cannot be written down.
+    app.note_fails = true
+    let unwritten = app.round(() => app.worker.poll_outbox_once())
+    app.away.unlock = true
+    let kept_lock = app.round(() => app.worker.poll_triggers_once())
+    app.note_fails = false
+    app.away.lock = true
+    let no_lock = app.round(() => app.worker.tick_once(now_ms=Some(864000000L)))
+    "\{unwritten}\n\{kept_lock}\n\{no_lock}"
+  })
+  assert_eq(
+    actual,
+    (
+      #|settled 1, acked 1, failed 0, fired 0, errors 2 0; job done -
+      #|settled 0, acked 0, failed 0, fired 1, errors 0 1; job done patched
+      #|settled 0, acked 1, failed 0, fired 0, errors 0 1; job done patched
+    ),
+  )
+}

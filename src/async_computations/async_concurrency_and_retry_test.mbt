@@ -99,7 +99,10 @@ async fn await_other_side(
 ///|
 fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
   match out {
-    @async_computations.AsyncReturnOutcome::Applied(..) => "applied"
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]) =>
+      "applied"
+    @async_computations.AsyncReturnOutcome::Applied(..) =>
+      "applied, and an error after the commit"
     @async_computations.AsyncReturnOutcome::Skipped(r) =>
       "skipped:" + r.to_reason_string()
   }
@@ -351,7 +354,7 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     let mut s1_already = 0
     for out in s1_outcomes {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied(..) =>
+        @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]) =>
           s1_applied = s1_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,
@@ -431,7 +434,7 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     let mut s2_already = 0
     for out in s2_outcomes {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied(..) =>
+        @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]) =>
           s2_applied = s2_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,
@@ -873,8 +876,9 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
       let (tid, out) = pair
       if tid == t4_id {
         match out {
-          @async_computations.AsyncReturnOutcome::Applied(..) =>
-            latest_applied = latest_applied + 1
+          @async_computations.AsyncReturnOutcome::Applied(
+            post_commit_failures=[],
+          ) => latest_applied = latest_applied + 1
           @async_computations.AsyncReturnOutcome::Skipped(
             @async_computations.AsyncReturnSkipReason::AlreadyHandled,
           ) => latest_already = latest_already + 1
@@ -1774,7 +1778,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     let mut upg_already = 0
     for out in same_outs {
       match out {
-        @async_computations.AsyncReturnOutcome::Applied(..) =>
+        @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]) =>
           upg_applied = upg_applied + 1
         @async_computations.AsyncReturnOutcome::Skipped(
           @async_computations.AsyncReturnSkipReason::AlreadyHandled,

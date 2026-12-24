@@ -793,7 +793,9 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
       "property:Order.risk_badge",
       task.id,
     )
-    assert_true(outcome is @axiom.AsyncReturnOutcome::Applied(..))
+    assert_true(
+      outcome is @axiom.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+    )
   }
   let order2_with_badge = ctrl_v1
     .find_one(

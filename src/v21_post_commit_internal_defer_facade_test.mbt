@@ -125,7 +125,7 @@ async fn run_v21_post_commit_internal_defer_facade_e2e(
     @axiom.InteractionContext::new(),
     credential=@axiom.InternalDispatchCredential::system("facade_test"),
   )
-  assert_true(Debug::to_repr(direct_int_res).to_string().contains("9000"))
+  assert_eq(direct_int_res.scheduled_trigger_deferred_to_ms, Some(9000L))
 
   // ScheduledTrigger drain uses Path A deferral -> Rescheduled, then Fires!
   defer_once = true

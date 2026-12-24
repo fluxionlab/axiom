@@ -371,8 +371,9 @@ fn connection_busy(err : Error) -> String? {
 
 ///|
 /// Reports what went wrong with `entry`, and counts a failed attempt against it. `false`: none is
-/// counted, because the connection was busy, for what went wrong or for the count itself; `entry`
-/// stays leased, and is claimed again once the lease has expired.
+/// counted, because the connection was busy, or because the count could not be written down; `entry`
+/// stays leased, and is claimed again once the lease has expired. It raises nothing, so that what
+/// became of the other entries is reported.
 async fn ManagedWorker::count_failure(
   self : ManagedWorker,
   entry : OutboxEntry,
@@ -380,9 +381,9 @@ async fn ManagedWorker::count_failure(
   busy : String?,
   now_ms : Int64,
   errors : Array[String],
-) -> Bool raise AsyncError {
-  let mut busy = busy
-  if busy is None {
+) -> Bool noraise {
+  let mut left = busy
+  if left is None {
     errors.push(message)
     try
       self.outbox.fail_outbox(
@@ -393,20 +394,54 @@ async fn ManagedWorker::count_failure(
         now_ms=Some(now_ms),
       )
     catch {
-      err => {
-        busy = connection_busy(err)
-        if busy is None {
-          raise err
-        }
-      }
+      err =>
+        left = Some(connection_busy(err).unwrap_or(async_error_message(err)))
     } noraise {
       _ => return true
     }
   }
-  errors.push(
-    "outbox entry #\{entry.id} (topic=\{entry.topic}) stays leased: \{busy.unwrap_or("")}",
-  )
+  errors.push(entry_stays_leased(entry, left.unwrap_or("")))
   false
+}
+
+///|
+fn entry_stays_leased(entry : OutboxEntry, why : String) -> String {
+  "outbox entry #\{entry.id} (topic=\{entry.topic}) stays leased: \{why}"
+}
+
+///|
+/// Acknowledges `entry`, which its handler is done with. `false`: it is not acknowledged, and
+/// `errors` says why. That is no failed attempt, and it raises nothing: what the handler, or the
+/// settlement, has done is done.
+async fn ManagedWorker::acknowledge(
+  self : ManagedWorker,
+  entry : OutboxEntry,
+  now_ms : Int64,
+  errors : Array[String],
+) -> Bool noraise {
+  let acked = self.outbox.ack_outbox(
+    self.controller.driver(@kernel.Cap::mint()),
+    entry.id,
+    self.config.worker_id,
+    now_ms=Some(now_ms),
+  ) catch {
+    err => {
+      errors.push(
+        entry_stays_leased(
+          entry,
+          "its handler is done, but it was not acknowledged: " +
+          connection_busy(err).unwrap_or(async_error_message(err)),
+        ),
+      )
+      return false
+    }
+  }
+  if !acked {
+    errors.push(
+      "outbox lease lost before ack for entry #\{entry.id} (topic=\{entry.topic})",
+    )
+  }
+  acked
 }
 
 ///|
@@ -525,30 +560,8 @@ pub async fn ManagedWorker::poll_outbox_once(
           max_chain_depth=self.config.max_chain_depth,
         )
         ep_outcomes.push(settle_res)
-        match settle_res {
-          SettleOutcome::Applied(..)
-          | SettleOutcome::AlreadySettled(..)
-          | SettleOutcome::StaleAttemptIgnored(..)
-          | SettleOutcome::HostConditionUnsatisfied(..)
-          | SettleOutcome::HostNotFound(..) => {
-            let ack_ok = outbox_eng.ack_outbox(
-              driver,
-              entry.id,
-              self.config.worker_id,
-              now_ms=Some(effective_now),
-            )
-            if ack_ok {
-              acked += 1
-            } else {
-              outbox_errors.push(
-                "outbox lease lost before ack for entry #" +
-                entry.id.to_string() +
-                " (topic=" +
-                entry.topic +
-                ")",
-              )
-            }
-          }
+        if self.acknowledge(entry, effective_now, outbox_errors) {
+          acked += 1
         }
       } catch {
         err => {
@@ -576,22 +589,8 @@ pub async fn ManagedWorker::poll_outbox_once(
         Some(handler) =>
           try {
             handler(entry)
-            let ack_ok = outbox_eng.ack_outbox(
-              driver,
-              entry.id,
-              self.config.worker_id,
-              now_ms=Some(effective_now),
-            )
-            if ack_ok {
+            if self.acknowledge(entry, effective_now, outbox_errors) {
               acked += 1
-            } else {
-              outbox_errors.push(
-                "outbox lease lost before ack for entry #" +
-                entry.id.to_string() +
-                " (topic=" +
-                entry.topic +
-                ")",
-              )
             }
           } catch {
             err =>
@@ -640,7 +639,7 @@ pub async fn ManagedWorker::poll_outbox_once(
 /// If another worker holds the lock, returns immediately with
 /// `triggers_skipped_due_to_lock = true`. If another transaction kept the connection
 /// (`ConnectionBusy`), nothing is claimed and `trigger_errors` says so. Always releases the lock on both normal
-/// completion and error/cancellation paths.
+/// completion and error/cancellation paths; where that fails, `trigger_errors` says so beside the outcomes.
 pub async fn ManagedWorker::poll_triggers_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -698,8 +697,13 @@ pub async fn ManagedWorker::poll_triggers_once(
         _ => ()
       })
       let report = self.drain_triggers(effective_now, options)
+      // What has fired has been committed: it is told whatever becomes of the lock.
       handle.release() catch {
-        err => raise AsyncError::Driver(err)
+        err =>
+          report.trigger_errors.push(
+            "the lock of the triggers was not released: " +
+            async_error_message(Driver(err)),
+          )
       }
       report
     }
@@ -716,7 +720,14 @@ pub async fn ManagedWorker::tick_once(
 ) -> ManagedWorkerTickReport raise AsyncError {
   let options = options.detached()
   let outbox_rep = self.poll_outbox_once(now_ms~, options~)
-  let trig_rep = self.poll_triggers_once(now_ms~, options~)
+  // What became of the entries has been committed: it is told whatever becomes of the triggers.
+  let trig_rep = self.poll_triggers_once(now_ms~, options~) catch {
+    err =>
+      {
+        ..ManagedWorkerTickReport::empty(),
+        trigger_errors: [async_error_message(err)],
+      }
+  }
   {
     reclaimed_outbox_leases: outbox_rep.reclaimed_outbox_leases,
     outbox_claimed: outbox_rep.outbox_claimed,

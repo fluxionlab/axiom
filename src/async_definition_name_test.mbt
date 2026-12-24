@@ -186,7 +186,7 @@ async test "definitions are kept apart by their targets, whatever they are calle
     )
     assert_true(
       one.handle_async_return(ctrl, "job_b", id)
-      is @axiom.AsyncReturnOutcome::Applied(..),
+      is @axiom.AsyncReturnOutcome::Applied(post_commit_failures=[]),
     )
     assert_eq(row(), ["a later", "b now", "c now", "-"])
     // What fails is named as the schema does.
