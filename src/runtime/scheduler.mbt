@@ -1824,7 +1824,8 @@ fn any_async_hook_skips_setup(
 
 ///|
 /// Tells the computation of `property` of those of `rows` that have a value, if
-/// it has to know of them before it gives any.
+/// it has to know of them before it gives any. They are its own to change: a row
+/// may be of an event that others are told of.
 async fn Scheduler::take_in_rows_with_value(
   self : Scheduler,
   node_idx : Int32,
@@ -1846,7 +1847,7 @@ async fn Scheduler::take_in_rows_with_value(
   }
   self.require_isolation(node_idx, tx)
   for part in with_value.chunks(rows_taken_in_at_once) {
-    handle.take_in_rows(ctx, part.to_owned())
+    handle.take_in_rows(ctx, part.map(row => row.clone()))
   }
 }
 

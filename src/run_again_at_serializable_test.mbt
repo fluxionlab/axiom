@@ -59,6 +59,13 @@ impl @driver.TransactionConn for RasConn with fn rollback_to_savepoint(
 priv struct RasDriver {
   inner : &@driver.DatabaseDriver
   ended : Array[String]
+  /// run once, after the next rollback
+  mut between : (async () -> Unit)?
+}
+
+///|
+fn RasDriver::over(inner : &@driver.DatabaseDriver) -> RasDriver {
+  { inner, ended: [], between: None, }
 }
 
 ///|
@@ -103,6 +110,12 @@ impl @driver.DatabaseDriver for RasDriver with fn commit(self, tx) {
 impl @driver.DatabaseDriver for RasDriver with fn rollback(self, tx) {
   self.ended.push("-")
   self.inner.rollback(tx)
+  if self.between is Some(run) {
+    self.between = None
+    run() catch {
+      err => raise @driver.DriverError::Unsupported("between: \{err}")
+    }
+  }
 }
 
 ///|
@@ -294,7 +307,7 @@ async fn ras_values(
       }),
     ),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   let rows = (deps : @computations.ResolvedDataDeps) => {
@@ -528,7 +541,7 @@ async fn ras_heard(
       ],
     ),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let ctrl = @runtime.Controller::new(schema, driver)
   let runs = Ref(0)
   let callbacks = @computations.ComputationCallbacks::new()
@@ -715,7 +728,7 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
       ],
     ),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let managed = @axiom.new_managed_controller(schema, driver)
   let ctrl = managed.controller
   let callbacks = @computations.ComputationCallbacks::new()
@@ -800,7 +813,7 @@ async fn ras_told_once(db : &@driver.DatabaseDriver) -> Unit {
       ],
     ),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
@@ -926,7 +939,7 @@ async fn ras_rows_with_a_number(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let start = async fn() {
-    let driver : RasDriver = { inner: db, ended: [], }
+    let driver = RasDriver::over(db)
     let rt = @axiom.new_managed_controller(schema, driver)
     let setup = driver.see(async fn() { rt.setup() })
     (driver, rt.controller.test_writer(@test_support.TestCap::mint()), setup)
@@ -981,7 +994,7 @@ async fn ras_async_column(db : &@driver.DatabaseDriver) -> Unit {
       ],
     ),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let ctrl = @runtime.Controller::new(schema, driver)
   @computations.register_builtin_computations_on_controller(ctrl)
   let tasks = @axiom.AsyncComputationEngine::new()
@@ -1030,7 +1043,7 @@ async fn ras_asks_for_ever(db : &@driver.DatabaseDriver) -> Unit {
       @core.Interaction::public(name="ask", action=@core.Action::new("ask")),
     ]),
   ])
-  let driver : RasDriver = { inner: db, ended: [], }
+  let driver = RasDriver::over(db)
   let ctrl = @runtime.Controller::new(schema, driver)
   let mut runs = 0
   ctrl.register_action("ask", (_writer, _ctx) => {
@@ -1078,5 +1091,145 @@ async test "asking for Serializable again when it is there already is counted as
 async test "asking for Serializable again when it is there already is counted as a retry (PostgreSQL)" {
   @driver.with_isolated_pg_db("rasf", max_connections=4, async fn(pg) {
     ras_asks_for_ever(pg)
+  })
+}
+
+///|
+/// `take` makes a box, once for each key, and not where there is one already if `only_one`. Its
+/// caller asks for `ReadCommitted`, and the count of the boxes needs `Serializable`: it is run
+/// again, and each attempt has to be admitted and to look for its key by itself. `between` comes
+/// with the same key after the first attempt, and is done before the second.
+async fn ras_keyed(
+  db : &@driver.DatabaseDriver,
+  only_one~ : Bool,
+  between~ : String?,
+) -> (String, String, Array[Int32]) {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_keyed",
+      entities=[
+        @core.Entity::new("Box", properties=[@core.Property::string("by")]),
+      ],
+      dictionaries=[@core.RealDictionary::new("boxes", @core.ScalarType::Int)],
+      interactions=[
+        @core.Interaction::new(
+          name="take",
+          visibility=Public,
+          action=@core.Action::new("take"),
+          conditions=Some(
+            @core.Conditions::single(
+              @core.Condition::new("may", handler_name=Some("may")),
+            ),
+          ),
+          idempotency=Some(@core.IdempotencySpec::new("payload.key")),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          target=Global("boxes"),
+          spec=Count(@core.CountSpec::new(record_name="Box")),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let driver = RasDriver::over(db)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(ctrl)
+  let asked = Ref(0)
+  let taken = Ref(0)
+  ctrl.register_condition("may", async fn(ctx) {
+    asked.val += 1
+    !only_one || ctx.count("Box") == 0L
+  })
+  ctrl.register_action("take", async fn(writer, ctx) {
+    taken.val += 1
+    let _ = writer.create_fact(
+      "Box",
+      Map([("by", Text(ctx.user_id.unwrap_or("nobody")))]),
+    )
+  })
+  ctrl.setup()
+  let take = async fn(who : String) {
+    ikw_said(() => {
+      ctrl.dispatch(
+        "take",
+        @runtime.InteractionContext::new(
+          user_id=Some(who),
+          payload=Map([("key", Text("k"))]),
+        ),
+        options=@runtime.DispatchOptions::new(
+          isolation=ReadCommitted,
+          max_retries=0,
+        ),
+      )
+    })
+  }
+  if between is Some(who) {
+    driver.between = Some(async fn() {
+      assert_true(take(who).has_prefix("applied"))
+    })
+  }
+  let said = Ref("")
+  let ended = driver.see(async fn() { said.val = take("ann") })
+  let numbers = [
+    asked.val,
+    taken.val,
+    ctrl.find_records("Box").length(),
+    ctrl.find_records("_InteractionEvent_").length(),
+    db.query("SELECT * FROM \"_DispatchIdempotency_\"", []).length(),
+    scn_int(ctrl.get_global_value("boxes")).to_int(),
+  ]
+  // Made again, it is still the one that is done.
+  let word = said.val.split(" ").to_array()[0].to_owned()
+  if word == "applied" && !only_one {
+    assert_true(take("ann").has_prefix("replayed"))
+    assert_eq(ctrl.find_records("Box").length(), numbers[2])
+  }
+  (word, ended, numbers)
+}
+
+///|
+async fn ras_every_keyed(
+  on : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit,
+) -> Unit {
+  // asked, taken; boxes, events, keys, and the count of the boxes
+  let cases : Array[(Bool, String?, (String, String, Array[Int32]))] = [
+    (false, None, ("applied", "- S", [2, 2, 1, 1, 1, 1])),
+    (true, None, ("applied", "- S", [2, 2, 1, 1, 1, 1])),
+    // The first attempt found no key; the second one does.
+    (false, Some("ann"), ("replayed", "- - S S", [4, 3, 1, 1, 1, 1])),
+    // It is no longer admitted, because of what it has done itself.
+    (true, Some("ann"), ("AlreadyDone", "- - S -", [4, 3, 1, 1, 1, 1])),
+    // The same key of another is another key.
+    (true, Some("bob"), ("denied", "- - S -", [4, 3, 1, 1, 1, 1])),
+    (false, Some("bob"), ("applied", "- - S S", [4, 4, 2, 2, 2, 2])),
+  ]
+  for case in cases {
+    let (only_one, between, expected) = case
+    on(async fn(db) {
+      assert_eq(
+        (only_one, between, ras_keyed(db, only_one~, between~)),
+        (only_one, between, expected),
+      )
+    })
+  }
+}
+
+///|
+async test "a dispatch with a key that is run again takes effect once and leaves one key (SQLite)" {
+  ras_every_keyed(async fn(run) {
+    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    run(db)
+    db.close()
+  })
+}
+
+///|
+async test "a dispatch with a key that is run again takes effect once and leaves one key (PostgreSQL)" {
+  ras_every_keyed(async fn(run) {
+    @driver.with_isolated_pg_db("rask", max_connections=4, async fn(pg) {
+      run(pg)
+    })
   })
 }

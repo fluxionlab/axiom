@@ -125,3 +125,5 @@ SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 | `a sequence is told of the rows that have a number at Serializable` | red | 绑定没写 `id`；写了 `id` 的，看已有编号的那一步也不核对 |
 
 `src/async_computations/async_concurrency_and_retry_test.mbt` 原来断言 `max_retries` 为 0 时抬级报 `TransactionRetryExhausted`，改成断言它成功、只提交一次。回调一直抛 `RequireSerializableRetry` 的，由 `asking for Serializable again when it is there already is counted as a retry` 断言次数：从 `ReadCommitted` 开始的跑 `max_retries + 2` 次，从 `Serializable` 开始的跑 `max_retries + 1` 次，然后报 `TransactionRetryExhausted`。
+
+重跑与幂等键：每次尝试都在自己的事务里重新判断准入、再查键，第一次尝试占的键随它回滚。`a dispatch with a key that is run again takes effect once and leaves one key` 断言只办成一次、键只记一条；并在两次尝试之间让同一个键先办成一次：同一个调用者的得到重放，已不再准入的得到 `AlreadyDone`，别人的键不算，照常办成或被拒。

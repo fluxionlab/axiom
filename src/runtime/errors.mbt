@@ -4,6 +4,11 @@
 pub(all) enum IdempotencyErrorCode {
   InFlight
   Conflict
+  /// The key was used by the same caller with another payload. Nothing was done.
+  PayloadMismatch
+  /// The same dispatch was made before and has taken effect. The caller would not be admitted
+  /// now, so its result is not given again.
+  AlreadyDone
 }
 
 ///|

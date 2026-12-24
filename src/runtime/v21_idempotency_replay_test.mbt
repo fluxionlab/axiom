@@ -550,7 +550,8 @@ async fn run_dispatch_idempotency_replay_suite(
     }
   }
 
-  // 5. Legacy _DispatchIdempotency_ row without "mutations" key must replay cleanly with mutations=[]
+  // 5. A row of an earlier version tells neither who dispatched nor with what payload, and is not
+  // taken for this dispatch
   let legacy_key = "idem-legacy-row-no-mutations"
   let legacy_ns = "interaction:create_idem_ledger_entry"
   let legacy_hash = @storage.dispatch_idempotency_key_hash(legacy_key)
@@ -598,18 +599,14 @@ async fn run_dispatch_idempotency_replay_suite(
     @runtime.InteractionContext::new(
       payload=Map([
         ("idem_key", @driver.SqlValue::Text(legacy_key)),
-        ("code", @driver.SqlValue::Text("SHOULD-NOT-RUN")),
+        ("code", @driver.SqlValue::Text("LEGACY")),
       ]),
     ),
   )
-  assert_eq(legacy_replay.outcome, Some(@runtime.DispatchOutcome::Replayed))
-  assert_eq(legacy_replay.event_id, "ev_legacy_42")
-  assert_eq(legacy_replay.mutations.length(), 0)
-  assert_eq(
-    legacy_replay.after_dispatch_context.get("legacy_flag"),
-    Some(Json::boolean(true)),
-  )
-  assert_eq(create_runs.val, 1)
+  assert_eq(legacy_replay.outcome, Some(@runtime.DispatchOutcome::Applied))
+  assert_true(legacy_replay.event_id != "ev_legacy_42")
+  assert_eq(legacy_replay.after_dispatch_context.get("legacy_flag"), None)
+  assert_eq(create_runs.val, 2)
 }
 
 ///|
@@ -731,7 +728,7 @@ async fn run_event_source_and_bt_idempotency_replay_suite(
   assert_eq(es_rec.get("webhook_secret"), None)
   assert_eq(es_rec.get("tax_id"), None)
 
-  // Legacy EventSource row without "mutations" key
+  // Nor is one that an event source of an earlier version left
   let d = driver.dialect()
   let es_legacy_key = "wh-evt-legacy-1"
   let es_legacy_ns = "event_source:idem_webhook_source"
@@ -781,13 +778,9 @@ async fn run_event_source_and_bt_idempotency_replay_suite(
       payload=Map([("external_id", @driver.SqlValue::Text(es_legacy_key))]),
     ),
   )
-  assert_eq(es_legacy.outcome, Some(@runtime.DispatchOutcome::Replayed))
-  assert_eq(es_legacy.event_id, "ev_es_legacy_9")
-  assert_eq(es_legacy.mutations.length(), 0)
-  assert_eq(
-    es_legacy.after_dispatch_context.get("legacy_es"),
-    Some(Json::boolean(true)),
-  )
+  assert_eq(es_legacy.outcome, Some(@runtime.DispatchOutcome::Applied))
+  assert_true(es_legacy.event_id != "ev_es_legacy_9")
+  assert_eq(es_legacy.after_dispatch_context.get("legacy_es"), None)
 
   // B. BusinessTransactionScope::dispatch idempotent replay (both in-tx and post-commit!)
   let bt_dec = @core.DecimalValue::from_string("555.0250")
@@ -909,7 +902,7 @@ async fn run_event_source_and_bt_idempotency_replay_suite(
 }
 
 ///|
-async test "runtime: Controller::dispatch idempotent replay restores lossless mutations, redacts secrets, and keeps legacy rows compatible (SQLite + PostgreSQL)" {
+async test "runtime: Controller::dispatch idempotent replay restores lossless mutations, redacts secrets, and does not take rows of an earlier version (SQLite + PostgreSQL)" {
   let sqlite = @driver.SqliteDriver::open_memory()
   run_dispatch_idempotency_replay_suite(sqlite)
   @driver.DatabaseDriver::close(sqlite)
