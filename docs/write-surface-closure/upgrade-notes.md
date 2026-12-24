@@ -799,8 +799,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 存下的派发结果（`_DispatchIdempotency_.result_json`）与重放交回的 `mutations` | 机密列不存；它们的值与 JSON 里同名的键也去掉，重放与第一次可能不同 | 只去掉机密列。重放交回的与第一次逐字相同 |
 | `after_dispatch` 的上下文：交回调用方的、提交后处理函数收到的、存下的（`context_json`）、重放交回的 | 对象里与机密列或机密载荷项同名的键去掉，文本里的留着；机密的值抹去；几处不一定相同 | 同名的键在任何一层都去掉，文本里是 JSON 的也一样；别的不改。四处是同一份 |
 | 提交后处理函数与副作用处理函数交回的值 | 同上 | 同上：只按键名去 |
-| 事件行（`_InteractionEvent_.payload_json`）与遥测里的载荷，声明为实体或关系的项（`EntityRef`、`RelationRef`） | 整项原样存 | 去掉它的机密列，并沿声明的关系逐层去：`owner.cards[].pin` 也去。关系的机密列写在对端实体里的（`cards[].phrase`）、写在 `&` 或 `link` 下面的（`cards[].&.phrase`），都去；对端实体自己也声明了同名列的，写在实体里的算实体的列，照它的声明。列表里的每一个、文本里的 JSON、声明了 `is_ref=true` 却传来整个对象的，都一样 |
-| 提交后处理函数与审计回调收到的 `interaction_ctx.payload` | 与任何机密同名的项都去掉，这次派发里声明为普通的也去；实体里的机密列照给 | 与事件行相同：这次派发里声明为普通的项照给 |
+| 事件行（`_InteractionEvent_.payload_json`）与遥测里的载荷，声明为实体或关系的项（`EntityRef`、`RelationRef`） | 整项原样存 | 去掉它的机密列，并沿声明的关系逐层去：`owner.cards[].pin` 也去。关系的机密列写在对端实体里的（`cards[].phrase`）、写在 `&` 或 `link` 下面的（`cards[].&.phrase`），都去；对端实体自己也声明了同名列的，写在实体里的算实体的列，照它的声明。列表里的每一个、文本里的 JSON、声明了 `is_ref=true` 却传来整个对象的，都一样。视图与它的实体、合并实体与它的输入是同一张表的几个名字：关系声明在哪一个上，载荷项用哪一个名字，都去 |
+| 提交后处理函数与审计回调收到的 `interaction_ctx.payload` | 与任何机密同名的项都去掉，这次派发里声明为普通的也去；实体里的机密列照给 | 与事件行相同：这次交互里声明为普通的项照给，没有声明、只与别的交互的机密项同名的也照给；事件源自己不声明载荷，它的项仍按名字去 |
 | 没有声明结构的 JSON 与文本载荷项、幂等键 | 原样 | 不变，里面与机密列同名的键也留着 |
 | 拒绝的 `params` | 同名的键去掉，文本里的留着；机密的值抹去 | 它说的是错误，两样都做，任何一层都去；机密值作键名的，键名也写成 `[REDACTED]`，因此同名的后面加编号 |
 
@@ -1050,7 +1050,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 读方法的参数类型多了取副本的方法 `detached`：`MatchExp`、`AttributeQuery`、`Modifier`、`OrderBy`、`AggregateRequest`、`EquiJoinLookupSpec` 与 `DispatchOptions`。内核在调用开始时用它，应用不必自己调用。
-- 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
+- 其余新增的公开类型与函数（`Schema::entity_tables`、`Relation::ends`、`RelationEnd`、`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
 
 ## 11. 前提与已知限度

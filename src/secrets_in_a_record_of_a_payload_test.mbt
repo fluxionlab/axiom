@@ -208,10 +208,17 @@ fn srp_text(ctx : @runtime.InteractionContext) -> String {
 }
 
 ///|
-async fn SrpApp::new(db : &@driver.DatabaseDriver) -> SrpApp {
+async fn SrpApp::new(
+  db : &@driver.DatabaseDriver,
+  schema? : @core.Schema,
+) -> SrpApp {
+  let schema = match schema {
+    Some(schema) => schema
+    None => srp_schema()
+  }
   let sink = @runtime.InMemoryTelemetrySink::new()
   let ctrl = @axiom.new_managed_controller(
-      srp_schema(),
+      schema,
       db,
       telemetry_sink=Some(sink),
     ).controller

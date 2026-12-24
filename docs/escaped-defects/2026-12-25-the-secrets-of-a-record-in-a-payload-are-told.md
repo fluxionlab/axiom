@@ -42,7 +42,13 @@ fix-commit: 4b369a86
   - 回归测试：`what is no secret in a record of a payload is kept, whatever it is called`，与前面几条里新加的两种传法；`src/core/payload_reads_test.mbt` 两条各加了用例。
   - red-first：`bash scripts/escape-proof.sh --target native|js src 887d8ceb '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条里 3 条失败，读不懂的那一条本来就对（测试取自 `7488fbb5`；下一条相同）。
   - red-first：`bash scripts/escape-proof.sh --target native|js src/core 887d8ceb 'a computation can*in an event*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，2 条全部失败。
-- 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103。
+- 同一处的第三个后续，也由复查查出，修在【修复提交】：
+  - 症状：关系声明在视图上（`OpenCard.vault`），载荷项声明为它的实体（`EntityRef("Card")`），`vault.pin` 的明文照样存进事件行、交给回调、写进错误。基表、同基的另一个视图、合并实体、它的输入与输入的视图，任何两个名字之间都一样；关系自己的机密列、从别的关系走进来的，也一样。计算声明读这样的路径，也没有拒绝。
+  - 根因：存储层把关系登记在表上，同一张表的每个名字都认得；`SchemaSecrets` 另有一份规则，只从视图走向实体、从合并实体走向输入，不反过来。
+  - 现在的做法：哪些实体名是同一张表、一条关系在哪一端叫什么，只由 `Schema::entity_tables` 与 `Relation::ends` 回答，存储层的表映射与 `SchemaSecrets` 都用它们。两个名字各有一条同名的关系时，载荷里是哪一条说不准，两条的机密都去。
+  - 回归测试：`src/secrets_under_every_name_of_a_table_test.mbt`，两种库。十二个名字（实体、视图、视图的视图、合并实体、以视图为输入的、嵌套的）乘声明在每个名字上的关系，再加从对端走进来的，乘三种派发与每个出口；计算的读取乘同样的格子。该去哪些不写在测试里，由存储层回答：它在这个名字下读得到的就要去，读不到的照原样留着。
+  - red-first：【证明10】
+- 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103；关系以另一个关系作端点的，归 OOS-146。
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。
   - `bash scripts/escape-proof.sh --target native|js src/core 2c04b0d6 'a computation cannot read a secret in an event'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败（测试取自 `4b369a86`）。
