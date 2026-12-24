@@ -50,6 +50,8 @@ fn pot_json(value : Json) -> @core.JsonLiteral {
 fn pot_two(
   first : @core.ExternalProcessSpec,
   second : @core.ExternalProcessSpec,
+  checks~ : Array[@core.ScalarExpr] = [],
+  required~ : Array[String] = [],
 ) -> @core.SchemaModule {
   let view = fn(name : String, match_exp : @core.BoolExp) {
     @core.Entity::new(
@@ -65,7 +67,16 @@ fn pot_two(
   @core.SchemaModule::new(
     "pot",
     entities=[
-      @core.Entity::new("Job", properties=pot_columns()),
+      @core.Entity::new(
+        "Job",
+        properties=pot_columns(),
+        check_constraints=checks.mapi((i, expr) => {
+          @core.CheckConstraint::new("check_\{i}", expr)
+        }),
+        non_null_constraints=required.map(column => {
+          @core.NonNullConstraint::new("\{column}_there", column)
+        }),
+      ),
       @core.Entity::new("Task", properties=pot_columns()),
       @core.Entity::new("Owner", properties=[@core.Property::string("kind")]),
       view("OpenJob", pot_kind(["open"])),
@@ -431,5 +442,63 @@ test "processes of one state that leave each other be are accepted" {
       pot_process(trigger_match=Some(one.2), on_completed=[done]),
     )
   }
+  cases.done()
+}
+
+///|
+/// A constraint of the host may leave no row that starts both. What one says of a column is not
+/// looked into, so a condition on that column shows nothing.
+test "processes of one state that a constraint may keep apart are accepted" {
+  let cases = DweCases::new()
+  let on = fn(condition : @core.BoolExp?) {
+    pot_process(trigger_match=condition, on_completed=[
+      pot_set(Json::string("done")),
+    ])
+  }
+  let col = (name : String) => @core.ScalarExpr::col(name)
+  let one_of = fn(column : String, values : Array[String]) {
+    values
+    .iter()
+    .fold(init=@core.ScalarExpr::bool_(false), (all, value) => {
+      @core.ScalarExpr::or_(all, col(column).eq(@core.ScalarExpr::str(value)))
+    })
+  }
+  let not_a = on(Some(pot_is("kind", @core.MatchOp::ne(Json::string("a")))))
+  let not_b = on(Some(pot_is("kind", @core.MatchOp::ne(Json::string("b")))))
+  let kinds = one_of("kind", ["a", "b"])
+  let refused = [
+    "InvalidExternalProcess", "first", "second", "on_completed", "queued",
+  ]
+  cases.compiles("two kinds there are", pot_two(not_a, not_b, checks=[kinds]))
+  cases.compiles(
+    "two kinds there are in the state",
+    pot_two(not_a, not_b, checks=[
+      @core.ScalarExpr::or_(
+        col("st").ne(@core.ScalarExpr::str("queued")),
+        kinds,
+      ),
+    ]),
+  )
+  cases.refused(
+    "the states there are",
+    pot_two(not_a, not_b, checks=[one_of("st", ["queued", "done"])]),
+    refused,
+  )
+  cases.refused(
+    "another column",
+    pot_two(not_a, not_b, checks=[one_of("note", ["x"])]),
+    refused,
+  )
+  cases.refused(
+    "no condition",
+    pot_two(on(None), on(None), checks=[kinds]),
+    refused,
+  )
+  let none = on(Some(pot_is("note", IsNull)))
+  cases.refused("a column may be empty", pot_two(none, none), refused)
+  cases.compiles(
+    "a column that is never empty",
+    pot_two(none, none, required=["note"]),
+  )
   cases.done()
 }
