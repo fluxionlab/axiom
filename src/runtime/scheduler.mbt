@@ -1641,9 +1641,9 @@ async fn apply_computation_output(
 ) -> Unit raise RuntimeError {
   let target = handle.target()
   emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
-  match output {
-    ComputationOutput::Skip => ()
-    ComputationOutput::FullRecomputeFallback(_) => ()
+  match output.for_target(handle.id(), target) {
+    // `for_target` lets no `FullRecomputeFallback` through.
+    ComputationOutput::Skip | ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
       require_one_task_keeper(hooks, async_hooks, handle.id(), target)
       tell_async_scheduled(handle, ctx, host_id, payload, hooks)
@@ -1686,11 +1686,8 @@ async fn apply_computation_output(
             patch,
             emitted_out,
           )
-        _ =>
-          raise RuntimeError::ComputationFailed(
-            computation=handle.id(),
-            message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
-          )
+        // `for_target` lets none of these through with a patch.
+        Global(_) | Entity(_) | Relation(_) => ()
       }
     }
     ComputationOutput::Value(new_val) => {
@@ -1720,32 +1717,8 @@ async fn apply_computation_output(
             emitted_out.push(event)
           }
         }
-        ComputationTarget::Property(entity~, property~) =>
-          apply_record_patch_in_tx(
-            handle.id(),
-            ctx,
-            entity,
-            host_id,
-            Map([(property, new_val)]),
-            emitted_out,
-          )
-        ComputationTarget::Properties(record~, properties~) =>
-          if properties.length() == 1 {
-            apply_record_patch_in_tx(
-              handle.id(),
-              ctx,
-              record,
-              host_id,
-              Map([(properties[0], new_val)]),
-              emitted_out,
-            )
-          } else {
-            raise RuntimeError::ComputationFailed(
-              computation=handle.id(),
-              message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
-            )
-          }
-        ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
+        // `for_target` has made a patch of the value of a column.
+        Property(..) | Properties(..) | Entity(_) | Relation(_) => ()
       }
     }
   }

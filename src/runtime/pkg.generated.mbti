@@ -308,6 +308,7 @@ pub(all) enum ComputationOutput {
   AsyncScheduled(@json.Json)
   FullRecomputeFallback(String)
 }
+pub fn ComputationOutput::for_target(Self, String, ComputationTarget) -> Self raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ComputationOwner {

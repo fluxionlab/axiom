@@ -405,15 +405,25 @@ async test "computation write events: a write followed by Skip is propagated" {
 }
 
 ///|
-async test "computation write events: a write followed by an output the target ignores is propagated" {
-  cwe_on_both("value", cwe_one_row, async fn(driver) {
-    cwe_entity_run(
-      driver,
-      cwe_event_handlers(
-        @runtime.ComputationOutput::Value(cwe_int(1L)),
-        cwe_write_one,
-      ),
+async test "computation write events: a write followed by an output the target has no place for leaves nothing" {
+  cwe_on_both("value", "ComputationFailed, Out 0, Trig 0, _Outbox_ 0", async fn(
+    driver,
+  ) {
+    let handlers = cwe_event_handlers(
+      @runtime.ComputationOutput::Value(cwe_int(1L)),
+      cwe_write_one,
     )
+    let outcome = cwe_entity_run(driver, handlers) catch {
+      @runtime.RuntimeError::ComputationFailed(computation="out_writer", ..) =>
+        "ComputationFailed"
+      err => raise err
+    }
+    let found = [outcome]
+    for table in ["Out", "Trig", "_Outbox_"] {
+      let rows = driver.query("SELECT * FROM \"\{table}\"", [])
+      found.push("\{table} \{rows.length()}")
+    }
+    found.join(", ")
   })
 }
 

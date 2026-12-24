@@ -2666,6 +2666,9 @@ async fn apply_migration_computation_output_in_tx(
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
   emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))
+  let output = output.for_target(owner.id, owner.target) catch {
+    err => raise MigrationError::Runtime(err)
+  }
   match output {
     @runtime.ComputationOutput::Skip =>
       if skip_as_null {
@@ -2695,7 +2698,6 @@ async fn apply_migration_computation_output_in_tx(
             )
         }
       }
-    @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
     @runtime.ComputationOutput::AsyncScheduled(_) =>
       raise MigrationError::AsyncMigrationComputation(
         data_context~,
@@ -2706,7 +2708,9 @@ async fn apply_migration_computation_output_in_tx(
           data_context +
           ") returned AsyncScheduled during migration without an approved async-completion-handler",
       )
-    @runtime.ComputationOutput::Mutations => ()
+    // `for_target` lets no `FullRecomputeFallback` through.
+    @runtime.ComputationOutput::Mutations
+    | @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
     @runtime.ComputationOutput::RecordPatch(patch) =>
       match (owner.target, host_id) {
         (
