@@ -41,7 +41,7 @@ fix-commit: 279cbb5f63e790e7bef48f05960d13fcd1b88280
 
 - 没有修的（原来 OOS-35 的第 3 点，另记为 OOS-137）：计算接手一个输入上的属性时，迁移按整张表数已有的值，别的输入有值就拒绝。失败关闭，不写任何东西。只读过代码。
 - 既有测试：改了四处。
-  - `src/declared_column_owner_test.mbt`、`src/foreign_key_column_owner_test.mbt` 的期望改为拒绝。后者 1148 格里 952 格是「一张表」，与原来可以的 282 格、两个属主的 670 格之和相同。
+  - `src/declared_column_owner_test.mbt`、`src/foreign_key_column_owner_test.mbt` 的期望改为拒绝。后者 1148 格里 840 格是「一张表」，另外 308 格是「一条记录里同名」。在没有本条修复的 `ec52dfdd` 上，这 840 格里 274 格可以声明，566 格报两个属主：这 566 格现在先报本条的错，不再报 `DuplicateDerivedOwner`。
   - `src/foreign_key_column_owner_test.mbt` 的第二个测试删去：它写的是「连接与别的声明的属性在同一列时，写一个不改另一个」，这种形状已经不能声明。
   - `src/foreign_key_host_rows_test.mbt` 看的是「删连接不动别的输入的行」。原来的例子里，两行的同一列属于两个声明，已经不能声明，改成了两列，对「共用一列」不再说明什么。仍能走到的共用一列，是关系声明在合并实体上、两个输入的行各连各的：为它加了一个测试，64 种情形，两库。
   - `src/get_data_policy_test.mbt` 里「一列是一个输入的外键、又是另一个输入的机密列」已经不能声明，机密列换了名字；机密列不能用来筛选、排序的断言照旧。
