@@ -3650,12 +3650,30 @@ fn enforce_theorem_3_fail_closed_policies(
 }
 
 ///|
+/// The record that `name` is a view of, through any views in between, and its
+/// properties. `look` gives the base of a view, and the properties of a record.
+fn what_view_is_of(
+  name : String,
+  look : (String) -> (String?, Array[Property])?,
+) -> (String, Array[Property]) {
+  let seen : Map[String, Bool] = Map([])
+  let mut at = name
+  while look(at) is Some((Some(base), _)) && !seen.contains(at) {
+    seen[at] = true
+    at = base
+  }
+  (at, look(at).map_or([], found => found.1))
+}
+
+///|
 /// Validates compile-time PII & compliance invariants:
 /// 1. Unconditionally rejects `FieldSensitivity::Pii` / `FieldSensitivity::SecretPii`
 ///    on pure `DataBased` derived property columns (while allowing fact columns and
 ///    event-folded / `RecordStateMachine` / `StateMachine` / `ExternalProcess` governed columns);
 /// 2. When `options.enforce_pii_subject_entities` is true, verifies that every declared
-///    `subject_kind` resolves to a declared `Entity` in the schema.
+///    `subject_kind` resolves to a declared `Entity` in the schema;
+/// 3. Rejects the mark on a property of a view, unless what it is a view of has the same: the
+///    rows are erased as those of the latter.
 fn validate_pii_annotations(
   schema : Schema,
   idx : SchemaIndex,
@@ -3693,14 +3711,52 @@ fn validate_pii_annotations(
       }
     }
   }
+  let check_view_prop = fn(
+    view : String,
+    p : Property,
+    base : String,
+    marked : Array[Property],
+  ) -> Unit raise SchemaError {
+    guard p.sensitivity.is_pii() &&
+      !marked
+      .iter()
+      .any(own => own.name == p.name && own.sensitivity == p.sensitivity) else {
+      return
+    }
+    raise ConflictingDeclaration(
+      kind="FieldSensitivity",
+      name="\{view}.\{p.name}",
+      detail="'\{view}' is a view of '\{base}', and its rows are erased as rows of '\{base}', where '\{p.name}' is not marked so. Mark '\{p.name}' of '\{base}' instead",
+    )
+  }
   for e in schema.entities {
+    let (base, marked) = what_view_is_of(e.name, name => {
+      idx.entity_map
+      .get(name)
+      .map(of => {
+        (of.filtered.map(view => view.base_entity), of.declared_properties())
+      })
+    })
     for p in e.declared_properties() {
       check_record_prop(e.name, p)
+      if e.filtered is Some(_) {
+        check_view_prop(e.name, p, base, marked)
+      }
     }
   }
   for r in schema.relations {
+    let (base, marked) = what_view_is_of(r.name, name => {
+      idx.relation_map
+      .get(name)
+      .map(of => {
+        (of.filtered.map(view => view.base_relation), of.declared_properties())
+      })
+    })
     for p in r.declared_properties() {
       check_record_prop(r.name, p)
+      if r.filtered is Some(_) {
+        check_view_prop(r.name, p, base, marked)
+      }
     }
   }
   for it in schema.interactions {
