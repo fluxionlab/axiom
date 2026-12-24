@@ -1,0 +1,122 @@
+changed	async_computations	AsyncComputationEngine::attach	notes	HX-145
+gone	async_computations	@runtime.AsyncTaskLifecycleHook for AsyncComputationEngine	-	-
+changed	computations	ComputationCallbacks::register_state_mutation	notes	HX-013
+changed	computations	StateMutationFn	notes	HX-150
+Cap added	driver	with_transaction	notes	HX-043
+gone	src	with_transaction	notes	HX-043
+gone	src	ManagedRuntime::create_fact	notes	TR-002
+gone	src	ManagedRuntime::create_facts_batch	notes	TR-003
+changed	src	StateMutationFn	notes	HX-150
+gone	src	StorageTransactionScope	notes	-
+changed	runtime	ActionWriteContext::schedule_erase_subject	notes	HX-204
+gone	runtime	BusinessTransactionScope::atomic_compare_and_set	notes	-
+gone	runtime	BusinessTransactionScope::atomic_increment	notes	-
+gone	runtime	BusinessTransactionScope::create_fact	notes	TR-102
+gone	runtime	BusinessTransactionScope::create_facts_batch	notes	TR-103
+gone	runtime	BusinessTransactionScope::create_relation	notes	TR-106
+gone	runtime	BusinessTransactionScope::delete_fact	notes	TR-105
+gone	runtime	BusinessTransactionScope::delete_relation	notes	TR-108
+gone	runtime	BusinessTransactionScope::update_fact	notes	TR-104
+gone	runtime	BusinessTransactionScope::update_relation	notes	TR-107
+Cap added	runtime	ComputationContext::advance_external_process_fence	notes	TR-163,HX-155
+changed	runtime	ComputationContext::atomic_compare_and_set_internal_state	notes	TR-148,HX-189
+changed	runtime	ComputationContext::atomic_increment_internal_state	notes	TR-149,HX-190
+Cap added	runtime	ComputationContext::ensure_group_host_by_key	notes	TR-158,HX-154
+changed	runtime	ComputationContext::lock_internal_state	notes	TR-146,HX-187
+Cap added	runtime	ComputationContext::new	notes	HX-052,HX-185
+changed	runtime	ComputationContext::schedule_timer	notes	TR-145,HX-186
+Cap added	runtime	ComputationContext::set_internal_state	notes	TR-147,HX-188
+Cap added	runtime	ComputationContext::table_map	notes	HX-208
+Cap added	runtime	ComputationRegistry::register_handle	notes	SC-026
+gone	runtime	Controller::atomic_compare_and_set	notes	-
+gone	runtime	Controller::atomic_increment	notes	-
+Cap added	runtime	Controller::blob_store	notes	HX-116
+Cap added	runtime	Controller::claim_idempotency_in_tx	-	TR-140
+gone	runtime	Controller::create_fact	notes	TR-133
+gone	runtime	Controller::create_facts_batch	notes	TR-134
+gone	runtime	Controller::create_relation	notes	TR-137
+gone	runtime	Controller::delete_fact	notes	TR-136
+gone	runtime	Controller::delete_relation	notes	TR-139
+Cap added	runtime	Controller::driver	notes	HX-054
+Cap added	runtime	Controller::finish_idempotency_in_tx	-	TR-141
+Cap added	runtime	Controller::notify_before_commit_in_tx	notes	TR-126
+gone	runtime	Controller::notify_pii_erasure_hooks_in_tx	notes	TR-123
+Cap added	runtime	Controller::notify_pii_erasure_hooks_with_context_in_tx	notes	TR-122
+Cap added	runtime	Controller::propagate_mutations_in_tx	-	TR-124
+Cap added	runtime	Controller::propagate_mutations_with_phase1_in_tx	-	TR-125
+Cap added	runtime	Controller::read_replica_driver	notes	HX-055
+Cap added	runtime	Controller::register_computation	notes	SC-031
+Cap added	runtime	Controller::run_in_retryable_framework_transaction	notes	HX-059
+gone	runtime	Controller::run_in_storage_transaction	notes	HX-060
+gone	runtime	Controller::set_blob_store	notes	HX-125
+gone	runtime	Controller::update_fact	notes	TR-135
+gone	runtime	Controller::update_relation	notes	TR-138
+Cap added	runtime	Scheduler::initialize_all	notes	TR-166
+gone	runtime	Scheduler::initialize_all_with_async_hooks	notes	TR-165,HX-210
+Cap added	runtime	Scheduler::new	notes	SC-037
+Cap added	runtime	Scheduler::new_with_schema	-	SC-038
+Cap added	runtime	Scheduler::propagate	notes	TR-168
+gone	runtime	Scheduler::propagate_with_async_hooks	notes	TR-167,HX-211
+gone	runtime	StorageTransactionScope	notes	-
+gone	runtime	StorageTransactionScope::aggregate	-	-
+gone	runtime	StorageTransactionScope::count	notes	-
+gone	runtime	StorageTransactionScope::create_fact	notes	TR-109
+gone	runtime	StorageTransactionScope::create_facts_batch	notes	TR-110
+gone	runtime	StorageTransactionScope::dispatch	notes	-
+gone	runtime	StorageTransactionScope::find_one	-	-
+gone	runtime	StorageTransactionScope::find_page	-	-
+gone	runtime	StorageTransactionScope::find_records	-	-
+gone	runtime	StorageTransactionScope::hydrate_lookups	-	-
+gone	runtime	StorageTransactionScope::is_active	notes	-
+gone	runtime	StorageTransactionScope::run_in_business_transaction	notes	HX-061
+changed	runtime	TimerScheduleRequest::new	notes	HX-176
+gone	runtime	TransactionalAuditContext::create_fact	notes	TR-098
+gone	runtime	TransactionalAuditContext::create_facts_batch	notes	TR-099
+Cap added	storage	ERStorage::atomic_compare_and_set	notes	SW-001
+Cap added	storage	ERStorage::atomic_compare_and_set_global	-	SW-002
+Cap added	storage	ERStorage::atomic_compare_and_set_global_in_tx	-	SW-003
+Cap added	storage	ERStorage::atomic_compare_and_set_in_tx	-	SW-004
+Cap added	storage	ERStorage::atomic_delta	-	SW-005
+Cap added	storage	ERStorage::atomic_delta_in_tx	-	SW-006
+Cap added	storage	ERStorage::atomic_increment	notes	SW-007
+Cap added	storage	ERStorage::atomic_increment_global	-	SW-008
+Cap added	storage	ERStorage::atomic_increment_global_in_tx	-	SW-009
+Cap added	storage	ERStorage::atomic_increment_in_tx	-	SW-010
+Cap added	storage	ERStorage::blob_store	notes	HX-118
+Cap added	storage	ERStorage::claim_dispatch_idempotency_in_tx	-	SW-011
+Cap added	storage	ERStorage::compare_and_set_record	-	SW-012
+Cap added	storage	ERStorage::compare_and_set_record_in_tx	-	SW-013
+Cap added	storage	ERStorage::compare_and_set_relation	-	SW-014
+Cap added	storage	ERStorage::compare_and_set_relation_in_tx	-	SW-015
+Cap added	storage	ERStorage::create	notes	SW-016
+Cap added	storage	ERStorage::create_batch	-	SW-017
+Cap added	storage	ERStorage::create_batch_in_tx	-	SW-018
+Cap added	storage	ERStorage::create_in_tx	-	SW-019
+Cap added	storage	ERStorage::create_relation	notes	SW-020
+Cap added	storage	ERStorage::create_relation_in_tx	-	SW-021
+Cap added	storage	ERStorage::create_with_relations	-	SW-022
+Cap added	storage	ERStorage::create_with_relations_in_tx	-	SW-023
+Cap added	storage	ERStorage::delete	notes	SW-024
+Cap added	storage	ERStorage::delete_beyond_cap_window_in_tx	notes	SW-025
+Cap added	storage	ERStorage::delete_dispatch_idempotency_entries_in_tx	-	SW-026
+Cap added	storage	ERStorage::delete_in_tx	-	SW-027
+Cap added	storage	ERStorage::delete_relation	notes	SW-028
+Cap added	storage	ERStorage::delete_relation_in_tx	-	SW-029
+Cap added	storage	ERStorage::ensure_blob_store	notes	HX-119
+Cap added	storage	ERStorage::ensure_record_by_key_in_tx	notes	SW-030
+Cap added	storage	ERStorage::finish_dispatch_idempotency_in_tx	-	SW-031
+Cap added	storage	ERStorage::lock_global_key_in_tx	notes	SW-032
+gone	storage	ERStorage::set_blob_store	notes	HX-126
+Cap added	storage	ERStorage::set_global_value	notes	SW-033
+Cap added	storage	ERStorage::set_global_value_in_tx	-	SW-034
+Cap added	storage	ERStorage::update	notes	SW-035
+Cap added	storage	ERStorage::update_in_tx	-	SW-036
+Cap added	storage	ERStorage::update_relation	notes	SW-037
+Cap added	storage	ERStorage::update_relation_by_id	-	SW-038
+Cap added	storage	ERStorage::update_relation_by_id_in_tx	-	SW-039
+Cap added	storage	ERStorage::update_relation_in_tx	-	SW-040
+Cap added	storage	ERStorage::update_with_relations	-	SW-041
+Cap added	storage	ERStorage::update_with_relations_in_tx	-	SW-042
+Cap added	storage	ERStorage::upsert_by_key	notes	SW-043
+Cap added	storage	ERStorage::upsert_by_key_in_tx	-	SW-044
+# {'changed': 10, 'gone': 43, 'Cap added': 68} interface lines that are not pub (fields, variants) are read in git diff

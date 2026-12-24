@@ -1,0 +1,20 @@
+no assertion README.mbt.md 1-39 hunks 2 | <img src="https://raw.githubusercontent.com/fluxionlab/axiom/refs/heads/main/docs/brand/axiom.png" alt="axiom 
+no assertion README.mbt.md 873-1214 hunks 1 | async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration" {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 68-73 hunks 1 | fn async_err_to_string(err : @async_computations.AsyncError) -> String {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 74-82 hunks 1 | fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 844-869 hunks 1 | fn build_c2_p2_retry_schema() -> @core.Schema raise @core.SchemaError {
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 870-1322 hunks 1 | async fn run_c2_p2_retry_contract_on_driver(
+no assertion src/async_computations/async_concurrency_and_retry_test.mbt 1323-1721 hunks 6 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZAB
+no assertion src/async_computations/async_lifecycle_test.mbt 81-112 hunks 1 | async fn compute_prefix_full(
+no assertion src/async_computations/scheduled_trigger_test.mbt 154-158 hunks 1 | fn sub_rt_next_key(rid : String) -> String {
+no assertion src/async_computations/scheduled_trigger_test.mbt 159-163 hunks 1 | fn sub_rt_trigger_key(rid : String) -> String {
+no assertion src/computations/state_machine_contract_test.mbt 6-1372 hunks 1 | async fn verify_q04_c2_s1_state_machine_suite(
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 85-111 hunks 2 | impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1044-1150 hunks 1 | async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap" {
+no assertion src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1151-1666 hunks 2 | async fn verify_m032_realtime_schedule_timer_suite(
+no assertion src/core/external_process_coownership_and_settle_match_test.mbt 506-965 hunks 1 | test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership" {
+no assertion src/migration/v2_bool_agg_backfill_wbtest.mbt 21-335 hunks 1 | async fn run_bool_agg_migration_takeover_and_incremental(
+no assertion src/migration/v2_modular_migration_contract_wbtest.mbt 1928-2006 hunks 1 | async fn run_c01_09_cache_cleanup_suite(
+no assertion src/runtime/pg_transaction_protocol_test.mbt 519-680 hunks 3 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, Tr
+no assertion src/runtime/runtime_test.mbt 745-762 hunks 3 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+19 units, with an assertion gone 0

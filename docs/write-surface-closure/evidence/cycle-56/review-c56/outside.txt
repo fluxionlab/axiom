@@ -1,0 +1,74 @@
+README.mbt.md 16-16 | (head)
+README.mbt.md 27-27 | (head)
+README.mbt.md 1207-1207 | async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration" {
+src/async_computations/async_concurrency_and_retry_test.mbt 69-71 | fn async_err_to_string(err : @async_computations.AsyncError) -> String {
+src/async_computations/async_concurrency_and_retry_test.mbt 74-74 | fn outcome_label(out : @async_computations.AsyncReturnOutcome) -> String {
+src/async_computations/async_concurrency_and_retry_test.mbt 844-844 | fn build_c2_p2_retry_schema() -> @core.Schema raise @core.SchemaError {
+src/async_computations/async_concurrency_and_retry_test.mbt 932-935 | async fn run_c2_p2_retry_contract_on_driver(
+src/async_computations/async_concurrency_and_retry_test.mbt 1412-1415 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_concurrency_and_retry_test.mbt 1429-1433 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_concurrency_and_retry_test.mbt 1436-1439 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_concurrency_and_retry_test.mbt 1441-1441 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_concurrency_and_retry_test.mbt 1548-1548 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_concurrency_and_retry_test.mbt 1562-1562 | async test "handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade
+src/async_computations/async_hygiene_compat_test.mbt 737-737 | async fn run_c3_z3_coexistence_contract(
+src/async_computations/async_hygiene_compat_test.mbt 739-739 | async fn run_c3_z3_coexistence_contract(
+src/async_computations/async_hygiene_compat_test.mbt 741-741 | async fn run_c3_z3_coexistence_contract(
+src/async_computations/async_lifecycle_test.mbt 90-90 | async fn compute_prefix_full(
+src/async_computations/scheduled_trigger_test.mbt 155-156 | fn sub_rt_next_key(rid : String) -> String {
+src/async_computations/scheduled_trigger_test.mbt 161-161 | fn sub_rt_trigger_key(rid : String) -> String {
+src/async_computations/scheduled_trigger_test.mbt 3341-3341 | async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+src/async_computations/scheduled_trigger_test.mbt 3555-3558 | async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+src/async_computations/scheduled_trigger_test.mbt 3626-3629 | async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
+src/async_computations/scheduled_trigger_test.mbt 3895-3898 | async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
+src/computations/scoped_sequence_host_boundary_test.mbt 154-155 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 158-158 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 160-160 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 162-162 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 173-173 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 174-174 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/scoped_sequence_host_boundary_test.mbt 179-179 | async fn r1_assert_clean_seq_dict_keys(
+src/computations/state_machine_contract_test.mbt 1308-1308 | async fn verify_q04_c2_s1_state_machine_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 95-95 | impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 106-106 | impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 444-444 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 446-446 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 506-509 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 513-530 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 629-629 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 765-765 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 825-830 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 832-832 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 834-839 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 841-841 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 845-893 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 944-950 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 953-953 | async fn verify_m032_scoped_sequence_range_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1148-1148 | async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap" {
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1300-1300 | async fn verify_m032_realtime_schedule_timer_suite(
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt 1556-1557 | async fn verify_m032_realtime_schedule_timer_suite(
+src/core/external_process_coownership_and_settle_match_test.mbt 963-963 | test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership" {
+src/facade_test.mbt 1125-1125 | async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
+src/facade_test.mbt 1173-1179 | async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
+src/facade_test.mbt 1181-1181 | async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" {
+src/migration/v2_bool_agg_backfill_wbtest.mbt 126-126 | async fn run_bool_agg_migration_takeover_and_incremental(
+src/migration/v2_modular_migration_contract_wbtest.mbt 1958-1959 | async fn run_c01_09_cache_cleanup_suite(
+src/runtime/pg_transaction_protocol_test.mbt 567-567 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionR
+src/runtime/pg_transaction_protocol_test.mbt 569-569 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionR
+src/runtime/pg_transaction_protocol_test.mbt 637-637 | async test "Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionR
+src/runtime/runtime_test.mbt 758-758 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+src/runtime/runtime_test.mbt 759-759 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+src/runtime/runtime_test.mbt 760-760 | impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
+src/runtime/runtime_test.mbt 1374-1374 | async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+src/runtime/runtime_test.mbt 1376-1376 | async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order" {
+src/runtime/runtime_test.mbt 1651-1654 | async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle" {
+src/runtime/runtime_test.mbt 1657-1657 | async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle" {
+src/runtime/runtime_test.mbt 1674-1682 | async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle" {
+src/runtime/runtime_test.mbt 1724-1732 | async test "plan_incremental 4 branches, ComputationOutput 4 variants, ComputationRegistry, and RuntimeHook lifecycle" {
+src/runtime/setup_hook_and_hard_delete_test.mbt 331-332 | async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly" {
+src/runtime/v2_properties_and_routing_test.mbt 1359-1359 | async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplication, and 
+src/runtime/v2_runtime_contracts_test.mbt 485-492 | impl @runtime.ComputationHandle for V2JobFenceTrackerHandle with fn compute_incremental(
+src/runtime/v2_runtime_contracts_test.mbt 1819-1821 | async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook
+src/runtime/v2_runtime_contracts_test.mbt 1850-1866 | async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook
+src/runtime/v2_runtime_contracts_test.mbt 1868-1869 | async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook
+{'outside': 73, 'second class': 269, 'listed M-06': 51}

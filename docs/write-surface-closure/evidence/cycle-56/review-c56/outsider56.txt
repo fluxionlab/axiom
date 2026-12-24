@@ -1,0 +1,91 @@
+# rev 23d86d04 target native
+== g1: moon check exit 1; errors in the attacker file 25, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: refused: the method [4015]
+  @runtime.BusinessTransactionScope::atomic_increment: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_facts_batch: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_relation: refused: the method [4015]
+  @runtime.Controller::atomic_compare_and_set: refused: the method [4015]
+  @runtime.Controller::atomic_increment: refused: the method [4015]
+  @runtime.Controller::create_fact: refused: the method [4015]
+  @runtime.Controller::create_facts_batch: refused: the method [4015]
+  @runtime.Controller::create_relation: refused: the method [4015]
+  @runtime.Controller::delete_fact: refused: the method [4015]
+  @runtime.Controller::delete_relation: refused: the method [4015]
+  @runtime.Controller::run_in_storage_transaction: refused: the method [4015]
+  @runtime.Controller::update_fact: refused: the method [4015]
+  @runtime.Controller::update_relation: refused: the method [4015]
+  @runtime.StorageTransactionScope::create_fact: refused:  the type [4032]
+  @runtime.StorageTransactionScope::create_facts_batch: refused:  the type [4032]
+  @runtime.TransactionalAuditContext::create_fact: refused: the method [4015]
+  @runtime.TransactionalAuditContext::create_facts_batch: refused: the method [4015]
+  @axiom.ManagedRuntime::create_fact: refused: the method [4015]
+  @axiom.ManagedRuntime::create_facts_batch: refused: the method [4015]
+  calls 25, accepted 0
+== pin: moon test exit 0
+  Total tests: 9, passed: 9, failed: 0.
+
+# rev 23d86d04 target js
+== g1: moon check exit 1; errors in the attacker file 25, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: refused: the method [4015]
+  @runtime.BusinessTransactionScope::atomic_increment: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_facts_batch: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_relation: refused: the method [4015]
+  @runtime.Controller::atomic_compare_and_set: refused: the method [4015]
+  @runtime.Controller::atomic_increment: refused: the method [4015]
+  @runtime.Controller::create_fact: refused: the method [4015]
+  @runtime.Controller::create_facts_batch: refused: the method [4015]
+  @runtime.Controller::create_relation: refused: the method [4015]
+  @runtime.Controller::delete_fact: refused: the method [4015]
+  @runtime.Controller::delete_relation: refused: the method [4015]
+  @runtime.Controller::run_in_storage_transaction: refused: the method [4015]
+  @runtime.Controller::update_fact: refused: the method [4015]
+  @runtime.Controller::update_relation: refused: the method [4015]
+  @runtime.StorageTransactionScope::create_fact: refused:  the type [4032]
+  @runtime.StorageTransactionScope::create_facts_batch: refused:  the type [4032]
+  @runtime.TransactionalAuditContext::create_fact: refused: the method [4015]
+  @runtime.TransactionalAuditContext::create_facts_batch: refused: the method [4015]
+  @axiom.ManagedRuntime::create_fact: refused: the method [4015]
+  @axiom.ManagedRuntime::create_facts_batch: refused: the method [4015]
+  calls 25, accepted 0
+== pin: moon test exit 0
+  Total tests: 9, passed: 9, failed: 0.
+
+# rev e225a675 target native
+== g1: moon check exit 0; errors in the attacker file 0, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: ACCEPTED
+  @runtime.BusinessTransactionScope::atomic_increment: ACCEPTED
+  @runtime.BusinessTransactionScope::create_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.BusinessTransactionScope::create_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::update_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::update_relation: ACCEPTED
+  @runtime.Controller::atomic_compare_and_set: ACCEPTED
+  @runtime.Controller::atomic_increment: ACCEPTED
+  @runtime.Controller::create_fact: ACCEPTED
+  @runtime.Controller::create_facts_batch: ACCEPTED
+  @runtime.Controller::create_relation: ACCEPTED
+  @runtime.Controller::delete_fact: ACCEPTED
+  @runtime.Controller::delete_relation: ACCEPTED
+  @runtime.Controller::run_in_storage_transaction: ACCEPTED
+  @runtime.Controller::update_fact: ACCEPTED
+  @runtime.Controller::update_relation: ACCEPTED
+  @runtime.StorageTransactionScope::create_fact: ACCEPTED
+  @runtime.StorageTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.TransactionalAuditContext::create_fact: ACCEPTED
+  @runtime.TransactionalAuditContext::create_facts_batch: ACCEPTED
+  @axiom.ManagedRuntime::create_fact: ACCEPTED
+  @axiom.ManagedRuntime::create_facts_batch: ACCEPTED
+  calls 25, accepted 25
+
