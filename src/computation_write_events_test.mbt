@@ -934,6 +934,46 @@ async test "computation write events: a property written through the context and
 }
 
 ///|
+async test "computation write events: a value that is there already is not written again and has no event" {
+  let events : Ref[Array[Int32]] = Ref([])
+  cwe_on_both(
+    "prop_there",
+    "Some(Int(10))/Some(Null) sum=Some(Float(10)) -> Some(Int(20))/Some(Null) sum=Some(Float(20))",
+    async fn(driver) {
+      events.val = []
+      let states = cwe_item_run(
+        driver,
+        false,
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some(async fn(
+            ctx,
+            hid,
+            _deps,
+          ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+            let id = hid.unwrap_or("")
+            let value = cwe_read_base(ctx, id) * 10L
+            for _ in 0..<2 {
+              let emitted : Array[@storage.RecordMutationEvent] = []
+              ctx.update_owned_property(
+                "Item",
+                id,
+                "derived",
+                cwe_int(value),
+                emitted,
+              )
+              events.val.push(emitted.length())
+            }
+            @runtime.ComputationOutput::Skip
+          }),
+        ),
+      )
+      assert_eq(events.val, [1, 0, 1, 0])
+      states
+    },
+  )
+}
+
+///|
 async test "computation write events: a property written through the context and then returned as another Value is propagated for both writes" {
   cwe_on_both(
     "prop_other",
