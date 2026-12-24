@@ -1,0 +1,11 @@
+$ git grep -nE "<the eight symbols>" 3292a25a -- "*.mbti"   (the rows the carry command cannot read)
+3292a25a:src/storage/pkg.generated.mbti:43:pub let external_process_settlement_prefix : String
+3292a25a:src/storage/pkg.generated.mbti:276:pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
+$ HX-129: `ERStorage::read_external_blob` in src/storage/blob_store.mbt, 2997531 against 3292a25a
+2997531:       17 lines
+3292a25a:       17 lines
+same
+$ and HX-130
+2997531:        6 lines
+3292a25a:        6 lines
+same

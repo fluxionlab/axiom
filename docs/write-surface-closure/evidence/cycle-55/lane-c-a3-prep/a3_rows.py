@@ -183,10 +183,18 @@ for l in open(f'docs/write-surface-closure/{P2_AT}', encoding='utf-8'):
 assert all(sides[k] == {'refused', 'accepted'} for k in KIND)
 
 
+ONLY_COLUMN = re.compile(r'\bmatch target \{\s*(?:@runtime\.)?ComputationTarget::Property\([^)]*\) =>\s*\([^)]*\)\s*_ =>\s*raise\b')
+
+
+def output_kinds(maker):
+    """the kinds an output of the handle is asked as: a constructor that refuses every target but one column leaves no dictionary entry to write"""
+    return ('RecordColumns',) if any(ONLY_COLUMN.search(decls[k][1]) for k in {maker} | callees(maker)) else ('RecordColumns', 'GlobalValue')
+
+
 def p2(text, lent_on, output):
-    """the kinds of the rule branches `text` cites; besides, for a write the text names without a branch: all of them for a context lent to a callback, those of an output"""
+    """the kinds of the rule branches `text` cites; besides, for a write the text names without a branch: all of them for a context lent to a callback, `output`, those of an output"""
     kinds = [k for k in ORDER if '规则 ' + KIND[k][2] in text]
-    rest = [k for k in ORDER if k not in kinds and (lent_on or output and k in ('RecordColumns', 'GlobalValue'))]
+    rest = [k for k in ORDER if k not in kinds and (lent_on or k in output)]
     names = lambda ks: '、'.join(f'`{k}`' for k in ks)
     assert kinds
     return (f'P2 覆盖本行这些写的请求（{names(kinds)}），每一种都有拒绝与接受的探针（`{P2_AT}`）。' +
@@ -375,7 +383,11 @@ for rid in rows:
             text = text.replace(a, b)
     if by_kernel or kind == 'handle':
         hosts.append((rid, 'A' if kind == 'handle' else '-', 'B' if by_kernel else '-', 'C' if by_kernel and BY_CODE['Timer'][1] in text else '-', ' '.join(sorted({outer(k) for k in by_kernel})) or '-'))
-    LIFE = p2(text + (via_text('') if kind == 'context' else lent(res)), bool(res), kind == 'handle') + LIFE
+    if kind == 'handle':
+        src = b3['c'].mbti_source(new, r['loc'].rsplit(':', 1)[0], 'fn ' + sym) or []
+        mk = [k for i in src if i[0] == 'mbt' for k in by_key[(i[1], i[2])]]
+        assert len(mk) == 1, (rid, mk)
+    LIFE = p2(text + (via_text('') if kind == 'context' else lent(res)), bool(res), output_kinds(mk[0]) if kind == 'handle' else ()) + LIFE
     if kind == 'context':
         g = 'A3 交出上下文'
         f, n = r['loc'].rsplit(':', 1)
@@ -390,9 +402,6 @@ for rid in rows:
             body += '返回事件这一半已随 (5b) 删除。'
     elif kind == 'handle':
         g = 'A3 造 handle'
-        src = b3['c'].mbti_source(new, r['loc'].rsplit(':', 1)[0], 'fn ' + sym) or []
-        mk = [k for i in src if i[0] == 'mbt' for k in by_key[(i[1], i[2])]]
-        assert len(mk) == 1, (rid, mk)
         s, x, o = walk(mk)
         assert not (s or x or o), (rid, 'the constructor reaches a write', s, x, o)
         body = f'本行（{span(mk[0])}）造一个 handle 交回，自己不写；归类按它运行时的写。它的方法经上下文写：' + text + lent(res) + ASK + OUTPUT + FOLLOWS + LIFE + OWNER

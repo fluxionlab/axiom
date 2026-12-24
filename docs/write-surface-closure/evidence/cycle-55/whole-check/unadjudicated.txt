@@ -1,0 +1,11 @@
+rows 557: population.md 416, population-additions.md 141; M4 3292a25
+not counted: done 421, carried 8, closing 109, rule 3, later 0
+counted: open 0, premise 0, locked 0, again 13, unread 3, unknown 0
+unadjudicated-m04-rows: 16
+open: -
+premise: -
+locked: -
+again: AD-008 HX-140 HX-145 SC-032 SC-033 SC-034 SC-035 TR-014 TR-018 TR-019 TR-038 TR-086 TR-087
+unread: HX-156 HX-169 HX-177
+unknown: -
+later: -

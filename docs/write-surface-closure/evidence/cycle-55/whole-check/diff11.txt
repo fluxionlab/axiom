@@ -1,0 +1,17 @@
+TR-163 differs by the words given and by nothing else
+HX-109 differs by the words given and by nothing else
+SC-002 differs by the words given and by nothing else
+SC-007 differs by the words given and by nothing else
+SC-008 differs by the words given and by nothing else
+SC-016 differs by the words given and by nothing else
+population.md: lines outside the rows that differ:
+  - 432 characters    - 第 32 圈（M-03 第 (4) 步 A 批）按设计契约 1 C 类「前提随结论」的句柄行一款与「落进附录 
+  + 540 characters    - 第 32 圈（M-03 第 (4) 步 A 批）按设计契约 1 C 类「前提随结论」的句柄行一款与「落进附录 
+  + 258 characters 在 `M4`（`3292a25a`）上核对过（账本 N-291；`evidence/cycle-55/review-c5
+HX-241 differs by the words given and by nothing else
+HX-242 differs by the words given and by nothing else
+HX-243 differs by the words given and by nothing else
+HX-244 differs by the words given and by nothing else
+HX-245 differs by the words given and by nothing else
+population-additions.md: lines outside the rows that differ:
+11 rows differ

@@ -1,0 +1,57 @@
+# outsiders.sh 3292a25a, in a clean clone of d5b14f65; then the lines of review-c55b/outsiders.txt looked up in the outputs
+ts native exit 0
+34 native exit 0
+41 native exit 0
+42 native exit 0
+43 native exit 0
+50 native exit 0
+51 native exit 0
+map native exit 0
+ts js exit 0
+34 js exit 0
+41 js exit 0
+42 js exit 0
+43 js exit 0
+50 js exit 0
+51 js exit 0
+map js exit 0
+35 native exit 0
+36 native exit 0
+# computation_owner_pinning_test
+Total tests: 5, passed: 5, failed: 0.
+# computation_handle_id_pinning_test
+Total tests: 4, passed: 4, failed: 0.
+35 js exit 0
+36 js exit 0
+# computation_owner_pinning_test
+Total tests: 5, passed: 5, failed: 0.
+# computation_handle_id_pinning_test
+Total tests: 4, passed: 4, failed: 0.
+34-native expected 58 missing 0 other lines 30
+35-native expected 14 missing 0 other lines 18
+36-native expected 6 missing 0 other lines 5
+41-native expected 5 missing 0 other lines 5
+42-native expected 13 missing 0 other lines 5
+43-native expected 7 missing 0 other lines 52
+51-native expected 13 missing 2 other lines 3
+   MISSING host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+   MISSING fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+50-native expected 18 missing 0 other lines 15
+ts-native expected 5 missing 0 other lines 25
+map-native expected 10 missing 0 other lines 33
+pinning-native expected 4 missing 0 other lines 0
+34-js expected 58 missing 0 other lines 30
+35-js expected 14 missing 0 other lines 18
+36-js expected 6 missing 0 other lines 5
+41-js expected 5 missing 0 other lines 5
+42-js expected 13 missing 0 other lines 5
+43-js expected 7 missing 0 other lines 52
+51-js expected 13 missing 2 other lines 3
+   MISSING host row, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+   MISSING fence, no capability: exit 1, errors in attacker code [('4080', 3), ('4014', 3), ('4014', 3), ('4014', 3)], elsewhere 0
+50-js expected 18 missing 0 other lines 15
+ts-js expected 5 missing 0 other lines 25
+map-js expected 10 missing 0 other lines 33
+pinning-js expected 4 missing 0 other lines 0
+expected lines not found: 4
+groups in out not in the list: []

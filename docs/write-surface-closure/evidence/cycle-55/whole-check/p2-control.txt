@@ -1,0 +1,19 @@
+# a3_p2.py on the bases before this step (HX-109 says two kinds) and after it; src/ is that of 3292a25a
+== before
+constructors that take a Property only: ScopedSequenceHandle
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  HX-109: besides says ['RecordColumns', 'GlobalValue'], should ['RecordColumns']
+exit 1
+== after
+constructors that take a Property only: ScopedSequenceHandle
+bases 98; the sentence on P2 missing or not what the basis cites: 0
+exit 0
+== lane-c-a3-r3/control.py
+== as committed: exit 0
+== TR-044: the sentence taken out: exit 1
+== HX-150, in the additions: the sentence taken out: exit 1
+== TR-044: another kind: exit 1
+== TR-065: a kind left out: exit 1
+== TR-065: what the callback can write besides, taken out: exit 1
+== TR-044: the sentence twice: exit 1
+result: the check fails in every changed case and in no other

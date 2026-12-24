@@ -1,0 +1,107 @@
+# The two scripts on trees broken on purpose. Every tree is a throwaway clone; nothing of it is in the repository.
+
+## whole-check.sh, one token of src/runtime/scheduler.mbt changed (start_rank < 0 to <= 0), committed
+
+== 2 the source is M4 but for comments, the interface files to the byte
+interface files the same
+files that differ in code: 1
+stopped: the source is not M4
+exit 3
+
+## whole-check.sh, three places of the population files changed on d5b14f65: row HX-131 deleted; N-222 in HX-142 made N-999; `Timer` taken out of the kinds of TR-014
+(diff against the run on d5b14f65, long lines cut; the script itself exits 0)
+4c4
+< population.md: identical to WORKTREE
+---
+> population.md: differs from WORKTREE
+6c6
+< same
+---
+16c16
+---
+19c19
+< rows 557 unclassified []
+---
+> rows 556 unclassified []
+27c27
+< using in src names that reach a sink 5 public callers [('ManagedRuntime::drain_due_triggers', 'has a row'), ('ManagedRuntime::settle_external_process', 'has a row')] private callers []
+---
+> using in src names that reach a sink 5 public callers [('ManagedRuntime::drain_due_triggers', 'has a row'), ('ManagedRuntime::settle_external_process', 'NO ROW')] private callers []
+59c59,60
+< == KINDS 6
+---
+> == KINDS 7
+>     TR-014 named and not by the declarations: [] the declarations ask and not named: ['Timer']
+72,73c73,74
+< == MISSING P1,属主,P2,F 84
+<     TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-023 TR-024 TR-039 TR-092 TR-094 TR-095 TR-097 TR-144 HX-001 HX-059 HX-080 HX-081 HX-088 HX-089 HX-090 HX-091 HX-092 HX-094 HX-095 HX-096 HX-09
+---
+> == MISSING P1,属主,P2,F 83
+>     TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-023 TR-024 TR-039 TR-092 TR-094 TR-095 TR-097 TR-144 HX-001 HX-059 HX-080 HX-081 HX-088 HX-089 HX-090 HX-091 HX-092 HX-094 HX-095 HX-096 HX-09
+95c96,98
+< rows 557 reports 0
+---
+> rows 556 reports 2
+> == row id unknown 1 ('HX-087', 'HX-131')
+> == N unknown 1 ('HX-142', 'N-999')
+103c106
+< # 沿用 130: HX-127 HX-128 HX-130 HX-131 HX-132 HX-133 HX-134 HX-135 HX-136 HX-137 HX-138 HX-139 HX-141 HX-143 HX-144 HX-147 HX-148 HX-149 HX-150 HX-151 HX-152 HX-153 HX-154 HX-155 HX-157 HX-158 HX
+---
+> # 沿用 129: HX-127 HX-128 HX-130 HX-132 HX-133 HX-134 HX-135 HX-136 HX-137 HX-138 HX-139 HX-141 HX-143 HX-144 HX-147 HX-148 HX-149 HX-150 HX-151 HX-152 HX-153 HX-154 HX-155 HX-157 HX-158 HX-159 HX
+116c119
+< a step that did not exit 0: 0
+---
+> a step that did not exit 0: 1
+
+## outsiders.sh, on 3292a25a with two changes: the rule lets the column _isDeleted_ through; ComputationContext::set_internal_state without its capability parameter
+(the second change also breaks 30 call sites in the kernel's own tests, so every segment that checks the whole tree fails, the control included)
+### segment 43, native: before, after
+A7 (declared on note only) Acct rows before: 1
+A7 (declared on note only) second setup raised: ComputationFailed(
+A7 (declared on note only) Acct rows after: 1
+C7 (declares _isDeleted_) Acct rows before: 1
+C7 (declares _isDeleted_) second setup ok
+C7 (declares _isDeleted_) Acct rows after: 0
+--
+A7 (declared on note only) Acct rows before: 1
+A7 (declared on note only) second setup ok
+A7 (declared on note only) Acct rows after: 0
+C7 (declares _isDeleted_) Acct rows before: 1
+C7 (declares _isDeleted_) second setup ok
+C7 (declares _isDeleted_) Acct rows after: 0
+### segment 36, native: before, after
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=3 elsewhere=0 -> OK
+=== control-dispatch-only (expect compiles) exit=0 errors attacker=0 elsewhere=0 -> OK
+# summary: 5/5 as expected; compiled 1/5
+--
+=== ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=30 -> FAIL
+=== ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=30 -> FAIL
+=== ctx-set_internal_state-held (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=30 -> FAIL
+=== ctx-set_internal_state-qualified (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=30 -> FAIL
+=== control-dispatch-only (expect compiles) exit=1 errors attacker=0 elsewhere=30 -> FAIL
+# summary: 0/5 as expected; compiled 0/5
+### what outsiders.sh itself printed for them
+43 native exit 0
+43 js exit 0
+36 native exit 0
+36 js exit 0
+
+### the comparison used for the acceptance (cmpout.py: each line of review-c55b/outsiders.txt looked up in the output), run on these outputs
+36-native expected 6 missing 6 other lines 11
+   MISSING === ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+   MISSING === ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+--
+43-native expected 7 missing 2 other lines 51
+   MISSING A7 (declared on note only) second setup raised: ComputationFailed(
+   MISSING A7 (declared on note only) Acct rows after: 1
+--
+36-js expected 6 missing 6 other lines 11
+   MISSING === ctx-new-self-chosen-owner (expect rejected in attacker code) exit=1 errors attacker=2 elsewhere=0 -> OK
+   MISSING === ctx-new-no-owner (expect rejected in attacker code) exit=1 errors attacker=1 elsewhere=0 -> OK
+--
+43-js expected 7 missing 2 other lines 51
+   MISSING A7 (declared on note only) second setup raised: ComputationFailed(
+   MISSING A7 (declared on note only) Acct rows after: 1
