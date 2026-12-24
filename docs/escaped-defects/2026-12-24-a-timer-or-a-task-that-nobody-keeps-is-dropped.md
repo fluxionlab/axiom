@@ -7,7 +7,7 @@ mechanism: error-classification
 module: runtime, computations, async_computations
 lanes: facade-e2e, pg, contract
 status: closed
-fix-commit: 4603e093
+fix-commit: 24557146
 ```
 
 登记行 `OOS-51`、`OOS-66`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -30,6 +30,7 @@ fix-commit: 4603e093
 
 - 钩子说明自己存什么：`RuntimeHook::keeps_timers`、`RuntimeHook::keeps_tasks_of(target)`，默认都是否。两个引擎照实回答。
 - 计算说明自己要什么：`ComputationHandle::needs_keeper`。`setup` 最先核对，没有人存就报 `RuntimeError::KeeperMissing(computation~, work~)`，库还没有改动。
+- 内置登记处造的自定义计算，声明成异步而没有登记处理函数的，`setup` 报同一个错误（`24557146`）；第一次修复之后，要到第一次建行才报 `ComputationFailed`。登记了处理函数的不要求有人存：它可以当场算出值，真的交回异步输出时由派发拒绝。
 - 只有运行时才知道的（自定义计算里的 `schedule_timer`，工厂交回的异步输出），派发时报同一个错误，整个事务回滚。取消计时器也一样。
 - 同一个目标有两个都说存任务，报 `DuplicateComputation`：否则结果会应用两次。
 - 迁移为审批做的模拟不存计时器，也不要求有人存；真正执行时要求。
@@ -43,7 +44,7 @@ fix-commit: 4603e093
 | 计划 `Async` | covered |
 | `RuntimeHook` 的其余方法 | 不适用：是通知，没有人接也不丢东西 |
 
-**改了的现有测试**：上面两处改为先拒绝、登记之后照常。自己收计时器或任务的测试钩子补上了声明。
+**改了的现有测试**：上面两处改为先拒绝、登记之后照常。`src/async_task_table_late_registration_test.mbt` 的两个测试给控制器补上了处理函数，原来既没有处理函数也没有定义。自己收计时器或任务的测试钩子补上了声明。
 
 **red-first 证明**（修复前 `5a4e483b`，修复后 `4603e093`，native 与 js）
 
@@ -58,3 +59,10 @@ fix-commit: 4603e093
 | `an asynchronous output that no engine keeps fails the dispatch` | red | green |
 | `a plan to go on asynchronously that no engine keeps fails the dispatch` | red | green |
 | `an asynchronous computation that the engine defines has its task` | green（正对照） | green |
+
+第二次修复（修复前 `818eca55`，修复后 `24557146`，native 与 js），做法相同。
+
+| `src/async_output_kept_or_refused_test.mbt` 的测试 | `818eca55` | `24557146` |
+|---|---|---|
+| `a declared asynchronous computation that nothing defines is refused by setup` | red | green |
+| `a declared asynchronous computation is the engine's with the built-in registry too` | green（正对照） | green |

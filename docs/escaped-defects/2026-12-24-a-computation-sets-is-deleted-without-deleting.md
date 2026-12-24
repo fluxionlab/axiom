@@ -7,7 +7,7 @@ mechanism: incremental-derivation
 module: runtime, async_computations
 lanes: facade-e2e, pg
 status: closed
-fix-commit: 4603e093
+fix-commit: 591f119e
 ```
 
 登记行 `OOS-60`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -18,9 +18,10 @@ fix-commit: 4603e093
 
 - 症状：异步任务的结果给 `_isDeleted_` 真值时，返回 `Applied`，这一列是真，行还在，计数它的计算照样数它。同一个值由 `compute` 当场交回时，行被删。应用在计算里直接调 `update_owned_property` 写这一列，也只改列。
 - 证据：同一个定义，当场交回的库里没有行；经任务交回的 `1 rows, counted 1`（两库、native 与 js）。
+- 第一次修复（`4603e093`）之后仍有：给布尔列写 `Text("1")` 或 `Float(1.0)`，读回是 `true` 而行还在；目标是 `Entity` 或 `Relation` 的计算给自己产出的行写真值，只改列；删行之后再写别的列，实体没有事，关系报 `RecordNotFound`。
 - 基线 `e225a67`：读码相同。`apply_return_result_in_tx` 已经调 `ComputationContext::update_owned_property`，后者只更新列。所以是更早就有的缺陷，不是写面关闭带来的。没有在那个版本上运行。
 - 层：runtime。
-- 根因：「真值就是删行」写在调度器应用输出的一段里，不在计算写自己的列的那几个方法里。绕过调度器的写就没有它。
+- 根因：「真值就是删行」写在调度器应用输出的一段里，不在计算写自己的列的那几个方法里。绕过调度器的写就没有它。判断看的是计算交出的值，不是这一列存下后的值，所以只认布尔与整数。
 - 最近的现有测试：`src/async_computations/async_declared_target_test.mbt`，目标都是普通的列。应负责的 lane：facade-e2e。
 - 逃逸证明：它在修复前是 green。
 - 逃逸类别与子类：B1 缺维度。
@@ -31,7 +32,9 @@ fix-commit: 4603e093
 
 计算写自己的列的方法，凡写 `_isDeleted_` 真值都删行，并交出删除事件；下游照删除重算。行上原来已经是真（以前留下的）时，再写一次真也删。
 
-**类别普查。** 计算写宿主列的全部位置：
+判断按这一列会存成的布尔值：数不是 0 就是真，文本照 PostgreSQL 读布尔的写法（`1`、`true`、`yes`、`on` 等）。读不成布尔的文本，两库都报 `InvalidRecord("… takes a boolean")`；以前 SQLite 照存。目标是实体或关系的计算，建行、更新、按键写入时给了真值，都删那一行。行已经不在时再写它的列，实体与关系都没有事；`update_owned_relation_by_id` 要交回那条连接，仍报 `RecordNotFound`。
+
+**类别普查。** 计算写行的全部位置：
 
 | 位置 | 状态 |
 |---|---|
@@ -39,7 +42,11 @@ fix-commit: 4603e093
 | `update_owned_property`（异步结果、应用的计算） | covered |
 | `atomic_delta_owned` | 同一处判断 |
 | `compare_and_set_owned`、`compare_and_set_relation_owned`（状态机） | covered |
-| 迁移的 `write_computation_columns_in_tx` | 由 2026-12-22 那一条修复 |
+| `create_owned_entity`、`update_owned_entity`、`upsert_owned_entity_by_key`（`Transform`、`KeyedProjection`、异步的 `EntityRecords`、应用的计算） | covered（`591f119e`） |
+| `create_owned_relation`、`update_owned_relation_by_id`（同上，`RelationLinks`） | covered（`591f119e`） |
+| `ensure_group_host_by_key` | 不适用：只写连接用的键列 |
+| 迁移的 `write_computation_columns_in_tx` | 由 2026-12-22 那一条修复；用同一个判断，所以也认 `Text("1")` 一类的值 |
+| 迁移重算 `Transform` 产出的行 | 没有改，只读了码：不归本项，已交给迁移一项 |
 | 触发器的 `on_due_patches`、外部过程的补丁 | 没有改：不是计算的输出，`_isDeleted_` 照普通的列写，与动作更新事实相同（只读了码） |
 
 **持久化的旧数据**：以前留下的「这一列为真、行还在」的行不会自己消失，下一次由计算写真值时删。
@@ -52,3 +59,12 @@ fix-commit: 4603e093
 |---|---|---|
 | `a true value for _isDeleted_ deletes the row whichever way it comes` | red | green |
 | `a state machine that owns _isDeleted_ deletes the row by its patch` | red | green |
+
+第二次修复（修复前 `818eca55`，修复后 `591f119e`，native 与 js），做法相同。
+
+| `src/async_result_deletes_row_test.mbt` 的测试 | `818eca55` | `591f119e` |
+|---|---|---|
+| `a value deletes the row when the column holds it as true` | red | green |
+| `an integer column for _isDeleted_ deletes the row the same way` | red | green |
+| `a computation that makes rows deletes one of them by _isDeleted_` | red | green |
+| `a write to a row that has just been deleted does nothing, on an entity and a relation` | red | green |
