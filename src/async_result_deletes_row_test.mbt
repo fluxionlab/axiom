@@ -349,6 +349,7 @@ async test "a value deletes the row when the column holds it as true" {
     (Float(1.0), Some(true)),
     (decimal("1"), Some(true)),
     (Text("1"), Some(true)),
+    (Text("2"), Some(true)),
     (Text("true"), Some(true)),
     (Text(" Yes "), Some(true)),
     (Bool(false), Some(false)),
@@ -553,6 +554,261 @@ async test "a write to a row that has just been deleted does nothing, on an enti
         adr_own(db, Properties(record~, properties=["text", gone]), own),
         ("accepted", adr_counts(kept, 0, 0)),
       )
+    })
+  }
+}
+
+///|
+/// `Made` and `Link` from the rows of `Src`, which say themselves whether what is made of them
+/// is deleted.
+fn adr_makers_schema(
+  spec : (@core.BindingTarget) -> @core.ComputationSpec,
+) -> @core.Schema raise Error {
+  let deletion = @core.Property::boolean(
+    @core.hard_deletion_property_name,
+    nullable=true,
+  )
+  let counted = ["Made", "Link"]
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "adr",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("text"),
+          @core.Property::boolean("dead"),
+        ]),
+        @core.Entity::new("Made", properties=[
+          @core.Property::string("text"),
+          deletion,
+        ]),
+        @core.Entity::new("Peer", properties=[]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Link"),
+          source="Peer",
+          source_property="tos",
+          target="Peer",
+          target_property="froms",
+          cardinality=ManyToMany,
+          properties=[@core.Property::string("text", nullable=true), deletion],
+        ),
+      ],
+      dictionaries=counted.map(name => {
+        @core.RealDictionary::new("n" + name, @core.ScalarType::Int)
+      }),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=Entity("Made"),
+          spec=spec(Entity("Made")),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("link"),
+          target=Relation("Link"),
+          spec=spec(Relation("Link")),
+        ),
+        ..counted.map(name => {
+          @core.ComputationBinding::new(
+            id=Some("n" + name),
+            target=Global("n" + name),
+            spec=Count(@core.CountSpec::new(record_name=name)),
+          )
+        }),
+      ],
+    ),
+  ])
+}
+
+///|
+/// How many of `Made` and of `Link` there are, by their rows and by a count that is kept.
+async fn adr_makers_left(
+  ctrl : @runtime.Controller,
+) -> (Int32, Int32, @driver.SqlValue?, @driver.SqlValue?) raise Error {
+  (
+    ctrl.find_records("Made").length(),
+    ctrl.find_relations("Link").length(),
+    ctrl.get_global_value("nMade"),
+    ctrl.get_global_value("nLink"),
+  )
+}
+
+///|
+fn adr_both(n : Int32) -> (Int32, Int32, @driver.SqlValue?, @driver.SqlValue?) {
+  let counted = Some(@driver.SqlValue::Int(n.to_int64()))
+  (n, n, counted, counted)
+}
+
+///|
+async test "a row made of another is there as long as it is not given as deleted" {
+  let gone = @core.hard_deletion_property_name
+  let entity_row = (src : @storage.Record) => {
+    @computations.TransformRowOutput::EntityRow(
+      Map([
+        ("text", src.get("text").unwrap_or(Null)),
+        (gone, src.get("dead").unwrap_or(Null)),
+      ]),
+    )
+  }
+  let link_row = (src : @storage.Record) => {
+    @computations.TransformRowOutput::RelationLink(
+      source_id="p",
+      target_id="q",
+      properties=Map([
+        ("text", src.get("text").unwrap_or(Null)),
+        (gone, src.get("dead").unwrap_or(Null)),
+      ]),
+    )
+  }
+  let name = (target : @core.BindingTarget) => {
+    match target {
+      Entity(_) => "entity"
+      _ => "link"
+    }
+  }
+  let transform = (target : @core.BindingTarget) => {
+    @core.ComputationSpec::Transform(
+      @core.TransformSpec::new(
+        track=DataTrack(record_name="Src", attribute_query=["text", "dead"]),
+        callback_name=name(target),
+      ),
+    )
+  }
+  let projection = (target : @core.BindingTarget) => {
+    @core.ComputationSpec::KeyedProjection(
+      @core.KeyedProjectionSpec::single_source(
+        record_name="Src",
+        attribute_query=["text", "dead"],
+        key_properties=match target {
+          Entity(_) => ["text"]
+          _ => ["source", "target"]
+        },
+        callback_name=name(target),
+      ),
+    )
+  }
+  for spec in [transform, projection] {
+    css_on_both("adr_makers", async fn(db) {
+      let schema = adr_makers_schema(spec)
+      let callbacks = @computations.ComputationCallbacks::new()
+      callbacks.register_transform_data("entity", (_ctx, src) => {
+        [entity_row(src)]
+      })
+      callbacks.register_transform_data("link", (_ctx, src) => [link_row(src)])
+      callbacks.register_keyed_projection("entity", (_ctx, _alias, src, _deps) => {
+        [entity_row(src)]
+      })
+      callbacks.register_keyed_projection("link", (_ctx, _alias, src, _deps) => {
+        [link_row(src)]
+      })
+      let ctrl = @runtime.Controller::new(
+        schema,
+        db,
+        registry=@computations.builtin_computation_registry(
+          schema,
+          callbacks=Some(callbacks),
+        ),
+      )
+      ctrl.setup()
+      let writer = ctrl.test_writer(@test_support.TestCap::mint())
+      for id in ["p", "q"] {
+        let _ = writer.create_fact("Peer", Map([("id", css_text(id))]))
+      }
+      let set = async fn(dead : Bool) raise Error {
+        let _ = writer.update_fact("Src", All, Map([("dead", Bool(dead))]))
+      }
+      let _ = writer.create_fact(
+        "Src",
+        Map([
+          ("id", css_text("s")),
+          ("text", css_text("a")),
+          ("dead", Bool(true)),
+        ]),
+      )
+      assert_eq(adr_makers_left(ctrl), adr_both(0))
+      set(false)
+      assert_eq(adr_makers_left(ctrl), adr_both(1))
+      set(true)
+      assert_eq(adr_makers_left(ctrl), adr_both(0))
+      set(false)
+      assert_eq(adr_makers_left(ctrl), adr_both(1))
+      set(true)
+      let _ = writer.delete_fact("Src", All)
+      assert_eq(adr_makers_left(ctrl), adr_both(0))
+    })
+  }
+}
+
+///|
+async test "rows of an asynchronous result that are given as deleted are not there" {
+  let gone = @core.hard_deletion_property_name
+  for at_once in [true, false] {
+    css_on_both("adr_records", async fn(db) {
+      let config = target => {
+        @core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(
+            name=if target is @core.BindingTarget::Entity(_) {
+              "made"
+            } else {
+              "link"
+            },
+            async_config=Some(@core.AsyncConfig::new()),
+          ),
+        )
+      }
+      let schema = adr_makers_schema(config)
+      let ctrl = @runtime.Controller::new(
+        schema,
+        db,
+        registry=@computations.builtin_computation_registry(schema),
+      )
+      let rows = () => {
+        [(true, "a"), (false, "b")].map(row => {
+          Map([("text", css_text(row.1)), (gone, @driver.SqlValue::Bool(row.0))])
+        })
+      }
+      let engine = @async_computations.AsyncComputationEngine::new()
+      engine.register(
+        @async_computations.AsyncComputationDef::new(
+          "made",
+          Entity("Made"),
+          data_dep_sources=["Src"],
+          skip_setup_init=Some(true),
+          compute=(_ctx, _host) => {
+            if at_once {
+              SyncEntityRecords(rows())
+            } else {
+              Async(args=Json::null(), freshness_key=None)
+            }
+          },
+          async_return=(_ctx, _result, _args) => EntityRecords(rows()),
+        ),
+      )
+      engine.register(
+        @async_computations.AsyncComputationDef::new(
+          "link",
+          Relation("Link"),
+          data_dep_sources=[],
+          skip_setup_init=Some(true),
+          compute=(_ctx, _host) => Async(args=Json::null(), freshness_key=None),
+          async_return=(_ctx, _result, _args) => EntityRecords([]),
+        ),
+      )
+      engine.attach(ctrl)
+      ctrl.setup()
+      let writer = ctrl.test_writer(@test_support.TestCap::mint())
+      let _ = writer.create_fact(
+        "Src",
+        Map([("text", css_text("a")), ("dead", Bool(true))]),
+      )
+      if !at_once {
+        let _ = engine.complete_task_as_worker(db, "made", 1L, Json::null())
+        let _ = engine.handle_async_return(ctrl, "made", 1L)
+      }
+      assert_eq(ctrl.find_records("Made").map(row => row.get("text")), [
+        Some(css_text("b")),
+      ])
+      assert_eq(ctrl.get_global_value("nMade"), Some(Int(1L)))
     })
   }
 }

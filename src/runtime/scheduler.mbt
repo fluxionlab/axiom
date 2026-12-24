@@ -1327,8 +1327,9 @@ async fn resolve_target_hosts(
 }
 
 ///|
-/// The boolean `val` is once a column holds it: a number is true unless it is 0, and a text is
-/// what PostgreSQL reads it as. `None` for a value that is no boolean.
+/// The boolean `val` is once a column holds it: a number is true unless it is 0, written as a
+/// text too, and any other text is what PostgreSQL reads it as. `None` for a value that is no
+/// boolean.
 fn boolean_value(val : @driver.SqlValue) -> Bool? {
   match val {
     Null => Some(false)
@@ -1336,22 +1337,18 @@ fn boolean_value(val : @driver.SqlValue) -> Bool? {
     Int(n) => Some(n != 0L)
     Float(f) => if f.is_nan() { None } else { Some(f != 0.0) }
     Decimal(d) => Some(!d.is_zero())
-    Text(s) =>
-      match s.trim().to_owned().to_lower() {
-        "1" | "t" | "tr" | "tru" | "true" | "y" | "ye" | "yes" | "on" =>
-          Some(true)
-        "0"
-        | "f"
-        | "fa"
-        | "fal"
-        | "fals"
-        | "false"
-        | "n"
-        | "no"
-        | "of"
-        | "off" => Some(false)
+    Text(s) => {
+      let text = s.trim().to_owned()
+      if @exact_int.from_text(text) is Some(n) {
+        return Some(n != 0L)
+      }
+      match text.to_lower() {
+        "t" | "tr" | "tru" | "true" | "y" | "ye" | "yes" | "on" => Some(true)
+        "f" | "fa" | "fal" | "fals" | "false" | "n" | "no" | "of" | "off" =>
+          Some(false)
         _ => None
       }
+    }
     _ => None
   }
 }
