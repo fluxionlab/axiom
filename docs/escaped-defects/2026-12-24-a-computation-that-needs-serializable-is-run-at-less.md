@@ -7,7 +7,7 @@ mechanism: plan-inference
 module: core, runtime, async_computations, driver
 lanes: facade-e2e, compile, pg
 status: closed
-fix-commit: 223dcc1f
+fix-commit: a9ba6e11
 ```
 
 登记行 `OOS-78`（`docs/write-surface-closure/write-surface-closure-review.md`）的第一部分。不另开 issue。其余部分（没有声明 `requires_serializable` 的计算在 `ReadCommitted` 下漏算）不在本条。与 `2026-12-20-handler-dispatch-isolation.md` 是相邻的一条：那里补的是登记了处理器的派发。
@@ -26,7 +26,7 @@ fix-commit: 223dcc1f
 
 ## 修复
 
-`e5c0d949`；事件行一项在 `b91e6168`，它带进的漏算在 `223dcc1f` 修好（见「来源只推一次」）。
+`e5c0d949`；事件行一项在 `b91e6168`，它带进的漏算在 `223dcc1f`、`a9ba6e11` 修好（见「来源只推一次」）。
 
 - 核对放在调度器里：要 `Serializable` 的计算，在它读任何东西之前核对事务的级别，不够就报 `RuntimeError::RequireSerializableRetry`，点名是哪个计算。这样新增入口不必各自记得。
   - 只在真要算的时候核对：计算说这个事件与它无关的，不核对。
