@@ -539,7 +539,12 @@ async test "secrets in errors: a stored failure says which error it was, not its
     stored
     .map(it => {
       let kind = match it.2.map(text => @json.parse(text)) {
-        Some(Object(fields)) if fields.get("kind") is Some(String(kind)) => kind
+        Some(Object(fields)) if fields.get("kind") is Some(String(kind)) =>
+          match (fields.get("code"), fields.get("code_not_stored")) {
+            (None, None) => kind
+            (None, Some(True)) => kind + " with a code that is not stored"
+            _ => kind + " with a code"
+          }
         _ => "no kind"
       }
       "\{it.0}, \{it.1} failed: \{kind}, tells \{sie_told(it.2)}"
@@ -550,7 +555,7 @@ async test "secrets in errors: a stored failure says which error it was, not its
     actual,
     (
       #|
-      #|timer, 1 failed: ActionRejected, tells nothing
+      #|timer, 1 failed: ActionRejected with a code that is not stored, tells nothing
       #|message, 1 failed: ApplicationError, tells nothing
       #|message, 1 failed: ApplicationError, tells nothing
     ),

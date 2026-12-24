@@ -687,9 +687,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 |---|---|
 | `kind` | 哪一种错误，例如 `ActionRejected`、`UniqueConstraintViolation`、`QueryFailed`；不是内核的错误一律是 `ApplicationError` |
 | `code` | 只在有的时候才写：SQLSTATE、schema 里声明的 `violation_code`、内核自己的错误代码（例如 `VersionConflict`） |
+| `code_not_stored` | `true`：错误带着代码，但它不是上面那几种，没有存。没有 `code` 也没有这一项的，是错误本来就没有代码 |
 | `attempt`、`failed_at_ms`、`lease_owner` | 第几次、什么时刻、哪个执行者，与以前相同 |
 
-以前的 `message` 没有了；`code` 不再有应用自己起的代码（`w.reject(code=…)`、`fail_outbox` 的 `error_code`），因为它可以是任何文字。已经存下的旧行不改，里面仍可能有明文，要清就自己清。原文只交给当场的调用者：`ManagedWorker` 每一轮的报告（`outbox_errors`、`trigger_errors`）与 `drain_due_triggers` 的结果。**靠查这两列排查故障的，改为在当场把报告写进日志**；这些文字里可能有处理函数自己写进去的机密，写日志之前自己去掉。
+以前的 `message` 没有了；`code` 不再有应用自己起的代码（`w.reject(code=…)`、`fail_outbox` 的 `error_code`），因为它可以是任何文字；这时写 `code_not_stored: true`，看到它就去查当场的日志。**要按代码区分失败的（例如「余额不足」不必再投），在当场的调用方处理**：发件箱的处理函数里接住错误，或看 `drain_due_triggers` 的结果。将来业务码由声明给出，那时再存。已经存下的旧行不改，里面仍可能有明文，要清就自己清。原文只交给当场的调用者：`ManagedWorker` 每一轮的报告（`outbox_errors`、`trigger_errors`）与 `drain_due_triggers` 的结果。**靠查这两列排查故障的，改为在当场把报告写进日志**；这些文字里可能有处理函数自己写进去的机密，写日志之前自己去掉。
 
 `DrainTriggerOutcome` 的 `FailedRetry`、`MovedToDeadLetter` 里，`error` 以前是同一段 JSON，现在是错误的文字，去掉了宿主行的机密值；`OutboxFailOutcome::MovedToDeadLetter` 的 `last_error` 是存下的那段 JSON。
 

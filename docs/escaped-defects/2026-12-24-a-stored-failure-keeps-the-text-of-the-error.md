@@ -35,7 +35,7 @@ fix-commit: 70ef70ed
   | `_DispatchIdempotency_` | 不存错误：失败的派发连记录一起回滚 |
   | 迁移运行表的 `error_message` | 不在本条：等迁移的改动合入之后做 |
 
-- 现在的做法：只存哪一种错误（`kind`）和内核、数据库或 schema 自己定的代码（`code`：SQLSTATE、`violation_code`、内核的错误代码），外加第几次、时刻、执行者（`StoredFailure`）。应用自己起的代码不存，因为它可以是任何文字。`fail_outbox` 收的是错误本身，不再读宿主行。原文只交给当场的调用者：`ManagedWorker` 报告的 `outbox_errors`、`drain_due_triggers` 的结果。
+- 现在的做法：只存哪一种错误（`kind`）和内核、数据库或 schema 自己定的代码（`code`：SQLSTATE、`violation_code`、内核的错误代码），外加第几次、时刻、执行者（`StoredFailure`）。应用自己起的代码不存，因为它可以是任何文字；这一行写 `code_not_stored`，与错误没有代码的分得开。声明里给出业务码之后再存，由写入模型的外部过程那一步关闭。`fail_outbox` 收的是错误本身，不再读宿主行。原文只交给当场的调用者：`ManagedWorker` 报告的 `outbox_errors`、`drain_due_triggers` 的结果。
 - 没有变的：计时器记失败时仍要读宿主行，用来判断该取消还是再试；宿主表读不到时，`drain_due_triggers` 仍抛错，条目留到租约到期。`ManagedWorker` 报告的 `outbox_errors` 是处理函数自己的错误原文，内核不改。
 - red-first 证明（修复后；命令与结果）：与 `2026-12-24-an-error-outside-a-dispatch-tells-the-secrets-it-was-made-from.md` 同一次运行。
 - 最小 schema 复现（下游报告时必填）：不适用。

@@ -6,12 +6,31 @@
 /// there when it happens.
 priv struct StoredFailure {
   kind : String
-  code : String?
+  code : StoredCode
+}
+
+///|
+priv enum StoredCode {
+  /// The error has none.
+  NoCode
+  Code(String)
+  /// The error has one that is not stored, and whoever reads the row is told so.
+  NotStored
+}
+
+///|
+/// Of a code made up where the error was raised.
+fn StoredCode::made_up(code : String?) -> StoredCode {
+  if code is (None | Some("")) {
+    NoCode
+  } else {
+    NotStored
+  }
 }
 
 ///|
 fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
-  let named = kind => StoredFailure::{ kind, code: None, }
+  let named = kind => StoredFailure::{ kind, code: NoCode, }
   match err {
     AsyncError::Runtime(err) => StoredFailure::of(schema, err)
     AsyncError::Storage(err) => StoredFailure::of(schema, err)
@@ -27,7 +46,7 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::ConcurrencyConflict(kind~, ..) =>
       {
         kind: "ConcurrencyConflict",
-        code: Some(
+        code: Code(
           match kind {
             StateCasMismatch => "StateCasMismatch"
             VersionConflict => "VersionConflict"
@@ -38,7 +57,7 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::Idempotency(code~, ..) =>
       {
         kind: "Idempotency",
-        code: Some(
+        code: Code(
           match code {
             InFlight => "InFlight"
             Conflict => "Conflict"
@@ -48,7 +67,7 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::BusinessTransactionBoundary(code~, ..) =>
       {
         kind: "BusinessTransactionBoundary",
-        code: Some(
+        code: Code(
           match code {
             Reentrant => "Reentrant"
             SavepointUnsupported => "SavepointUnsupported"
@@ -60,7 +79,7 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::PostCommitRerun(code~, ..) =>
       {
         kind: "PostCommitRerun",
-        code: Some(
+        code: Code(
           match code {
             InvalidInput => "InvalidInput"
             UnknownRecordName => "UnknownRecordName"
@@ -72,8 +91,10 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
       }
     @runtime.RuntimeError::UnknownInteraction(_) => named("UnknownInteraction")
     @runtime.RuntimeError::InvalidPayload(..) => named("InvalidPayload")
-    @runtime.RuntimeError::AdmissionDenied(..) => named("AdmissionDenied")
-    @runtime.RuntimeError::ActionRejected(..) => named("ActionRejected")
+    @runtime.RuntimeError::AdmissionDenied(code~, ..) =>
+      { kind: "AdmissionDenied", code: StoredCode::made_up(code), }
+    @runtime.RuntimeError::ActionRejected(code~, ..) =>
+      { kind: "ActionRejected", code: StoredCode::made_up(Some(code)), }
     @runtime.RuntimeError::ActionFailed(..) => named("ActionFailed")
     @runtime.RuntimeError::DerivedFieldWriteForbidden(..) =>
       named("DerivedFieldWriteForbidden")
@@ -94,6 +115,8 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::InsufficientIsolation(..) =>
       named("InsufficientIsolation")
     @runtime.RuntimeError::AfterCommitFailed(..) => named("AfterCommitFailed")
+    @runtime.RuntimeError::RetentionIncomplete(..) =>
+      named("RetentionIncomplete")
     @storage.StorageError::UniqueConstraintViolation(violation_code~, ..) =>
       {
         kind: "UniqueConstraintViolation",
@@ -137,33 +160,33 @@ fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
 
 ///|
 /// `code`, if it is one: an error can be raised by a handler, too, with any text for its sqlstate.
-fn sqlstate_of(code : String?) -> String? {
+fn sqlstate_of(code : String?) -> StoredCode {
   guard code is Some(code) &&
     code.length() == 5 &&
     code.iter().all(c => c is ('0'..<='9' | 'A'..<='Z')) else {
-    return None
+    return StoredCode::made_up(code)
   }
-  Some(code)
+  Code(code)
 }
 
 ///|
 /// `code`, if a constraint of `schema` declares it.
-fn declared_violation_code(schema : @core.Schema, code : String?) -> String? {
-  guard code is Some(_) else { return None }
+fn declared_violation_code(schema : @core.Schema, code : String?) -> StoredCode {
+  guard code is Some(declared) else { return NoCode }
   for entity in schema.entities {
     if entity.constraints.iter().any(one => one.violation_code == code) ||
       entity.non_null_constraints.iter().any(one => one.violation_code == code) ||
       entity.check_constraints.iter().any(one => one.violation_code == code) {
-      return code
+      return Code(declared)
     }
   }
   for relation in schema.relations {
     if relation.constraints.iter().any(one => one.violation_code == code) ||
       relation.check_constraints.iter().any(one => one.violation_code == code) {
-      return code
+      return Code(declared)
     }
   }
-  None
+  StoredCode::made_up(code)
 }
 
 ///|
@@ -180,8 +203,10 @@ fn StoredFailure::to_json_text(
     ("failed_at_ms", @text.json_of_int(failed_at_ms)),
     ("lease_owner", Json::string(lease_owner)),
   ])
-  if self.code is Some(code) {
-    told.set("code", Json::string(code))
+  match self.code {
+    NoCode => ()
+    Code(code) => told.set("code", Json::string(code))
+    NotStored => told.set("code_not_stored", Json::boolean(true))
   }
   @core.canonical_json_stringify(Json::object(told))
 }
