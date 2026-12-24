@@ -280,3 +280,66 @@ test "what is not secret can still be sent and be a key" {
     ),
   ])
 }
+
+///|
+/// The inputs of what is merged are in one table, so a column that one record of it declares secret
+/// is secret in each of them.
+test "a field that another record of the table declares secret cannot be sent" {
+  let told = fn(marked : String, source : String, field : String) -> String {
+    let token = fn(name : String) {
+      if name == marked {
+        @core.Property::string("token", nullable=true, sensitivity=Secret)
+      } else {
+        @core.Property::string("token", nullable=true)
+      }
+    }
+    let entity = fn(name : String) {
+      @core.Entity::new(name, properties=[
+        token(name),
+        @core.Property::string("label", nullable=true),
+      ])
+    }
+    try
+      @core.Schema::compile([
+        @core.SchemaModule::new(
+          "snn",
+          entities=[
+            entity("Card"),
+            entity("Note"),
+            @core.Entity::new(
+              "Item",
+              merged=Some(
+                @core.MergedEntitySpec::new(input_entities=["Card", "Note"], common_properties=[
+                  token("Item"),
+                ]),
+              ),
+            ),
+          ],
+          outboxes=[
+            @core.OutboxSpec::new(
+              name="tell",
+              topic="t",
+              source_record=source,
+              payload_fields=[field],
+            ),
+          ],
+        ),
+      ])
+    catch {
+      @core.SchemaError::InvalidOutbox(detail~, ..) => detail
+      _ => "another error"
+    } noraise {
+      _ => "compiles"
+    }
+  }
+  for marked in ["Card", "Note", "Item"] {
+    for source in ["Card", "Note", "Item"] {
+      assert_eq(
+        told(marked, source, "token"),
+        "payload field 'token' cannot be sent: '\{source}.token' is secret",
+      )
+    }
+    assert_eq(told(marked, "Card", "label"), "compiles")
+  }
+  assert_eq(told("", "Card", "token"), "compiles")
+}

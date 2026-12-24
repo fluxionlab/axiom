@@ -36,6 +36,8 @@ fix-commit: cc9e9d40f77345211d6bd73723e5c40e12cbc991
   |---|---|
   | `Get` 的内容与筛选、排序；写失败的错误；发件箱载荷；外存；擦除 | covered：上面的测试 |
   | 审计行与钩子收到的事件的脱敏、`Tree` 子树、`fetch` | 与 `Get` 用同一个函数，只读过代码 |
+  | 载荷里的记录（`EntityRef`、`RelationRef`，沿关系走到的也算）：事件行、动作与提交后回调的错误、幂等摘要 | covered：`src/merged_marks_in_a_payload_test.mbt`，两库，声明的维度与上面相同。`SchemaSecrets` 与编译时「指名机密」的检查用第 4 遍的同一个函数，没有另一份规则。在没有本条修复的 `cee0c5d4` 上，这条测试（SQLite，native）失败：没有标的输入，三处都带原值，只差机密的两笔算成两笔 |
+  | 发件箱、计时器、外部过程的字段与幂等键指名机密列 | covered：`src/core/secrets_not_named_test.mbt` 的 `a field that another record of the table declares secret cannot be sent`，只测发件箱；另外几处用同一个函数，只读过代码 |
   | 定时触发的载荷 | 与发件箱用同一个函数，只读过代码 |
   | 编解码报错里的抹去（`collect_codec_secret_columns`） | 按记录名读同一份计划，只读过代码 |
 
