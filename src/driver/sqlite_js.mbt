@@ -278,6 +278,7 @@ pub struct SqliteDriver {
   priv mut closed : Bool
   priv mut in_tx : Bool
   priv mut tx_seq : Int64
+  priv turn : SqliteTurn
   priv advisory_scope : String
   priv active_advisory_locks : Map[Int64, Int64]
 }
@@ -314,6 +315,7 @@ pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
     closed: false,
     in_tx: false,
     tx_seq: 0L,
+    turn: SqliteTurn::new(),
     advisory_scope: sqlite_advisory_scope_for_path(path),
     active_advisory_locks: Map([]),
   }
@@ -402,6 +404,15 @@ fn SqliteDriver::run_execute(
 }
 
 ///|
+/// Gives the turn of the transaction back, once.
+fn SqliteDriver::end_transaction(self : SqliteDriver) -> Unit {
+  if self.in_tx {
+    self.in_tx = false
+    self.turn.leave()
+  }
+}
+
+///|
 fn SqliteTxConn::ensure_active(self : SqliteTxConn) -> Unit raise DriverError {
   if !self.driver.in_tx || self.driver.tx_seq != self.tx_id {
     raise DriverError::TransactionCapability("transaction is no longer active")
@@ -487,11 +498,17 @@ pub impl DatabaseDriver for SqliteDriver with fn capabilities(_self) {
 
 ///|
 pub impl DatabaseDriver for SqliteDriver with fn query(self, sql, params) {
+  self.ensure_open()
+  self.turn.enter()
+  defer self.turn.leave()
   self.run_query(sql, params)
 }
 
 ///|
 pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {
+  self.ensure_open()
+  self.turn.enter()
+  defer self.turn.leave()
   self.run_execute(sql, params)
 }
 
@@ -502,11 +519,8 @@ pub impl DatabaseDriver for SqliteDriver with fn begin_transaction(
 ) {
   self.ensure_open()
   DriverCapability::sqlite().check_isolation(isolation)
-  if self.in_tx {
-    raise DriverError::TransactionCapability(
-      "nested transaction is already active on SQLite connection; use savepoint",
-    )
-  }
+  self.turn.enter()
+  errdefer self.turn.leave()
   let _ = self.run_execute("BEGIN IMMEDIATE", [])
   let tid = next_global_tx_id()
   self.tx_seq = tid
@@ -523,7 +537,7 @@ pub impl DatabaseDriver for SqliteDriver with fn commit(self, tx) {
     )
   }
   let _ = self.run_execute("COMMIT", [])
-  self.in_tx = false
+  self.end_transaction()
 }
 
 ///|
@@ -534,11 +548,8 @@ pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
       "transaction does not belong to this SQLite driver or is no longer active",
     )
   }
-  errdefer {
-    self.in_tx = false
-  }
+  defer self.end_transaction()
   let _ = self.run_execute("ROLLBACK", [])
-  self.in_tx = false
 }
 
 ///|
@@ -581,8 +592,9 @@ pub impl DatabaseDriver for SqliteDriver with fn try_acquire_advisory_lock(
 ///|
 pub impl DatabaseDriver for SqliteDriver with fn close(self) {
   if !self.closed {
-    self.in_tx = false
     self.closed = true
+    // Whoever waits for the transaction finds the driver closed.
+    self.end_transaction()
     for lock_id, lock_key in self.active_advisory_locks {
       sqlite_advisory_release(self.advisory_scope, lock_key, lock_id)
     }
