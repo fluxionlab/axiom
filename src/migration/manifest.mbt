@@ -960,7 +960,7 @@ fn unfinished_before_manifest(
   run : @unfinished_run.LockedRun,
 ) -> MigrationError {
   let found = run.changed()
-  if found.superseded {
+  if found.superseded || found.manifest_gone is Some(_) {
     return changed_by_run_error(
       found, "Cannot write down which model the database has",
     )

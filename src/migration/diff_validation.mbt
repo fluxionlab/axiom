@@ -1588,10 +1588,7 @@ async fn MigrationEngine::run_validate_diff(
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
-    None =>
-      raise MigrationError::MigrationBaseline(
-        message="Cannot validate migration diff: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
-      )
+    None => refuse_without_manifest(driver, "Cannot validate migration diff")
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)

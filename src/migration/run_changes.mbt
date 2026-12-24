@@ -486,3 +486,36 @@ async fn refuse_between_two_versions(
     raise changed_by_run_error(run, "Cannot attach")
   }
 }
+
+///|
+/// The run that has not finished, on a database whose manifest is gone.
+async fn unfinished_run_without_manifest(
+  driver : &@driver.DatabaseDriver,
+) -> @unfinished_run.ChangedByRun? raise MigrationError {
+  // Who only looks takes no transaction that could write.
+  if load_unfinished_migration_run(driver) is None {
+    return None
+  }
+  let run = with_migration_tx(driver, ReadCommitted, "pre-run", async fn(tx) {
+    @unfinished_run.lock_run_before_manifest(tx) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  })
+  run.map(run => run.changed())
+}
+
+///|
+/// Raised where a migration is asked for on a database without a manifest: there
+/// never was one, or it is gone while a run has not finished, which has ways out of
+/// its own.
+async fn[T] refuse_without_manifest(
+  driver : &@driver.DatabaseDriver,
+  refused : String,
+) -> T raise MigrationError {
+  if unfinished_run_without_manifest(driver) is Some(run) {
+    raise changed_by_run_error(run, refused)
+  }
+  raise MigrationBaseline(
+    message="\{refused}: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
+  )
+}

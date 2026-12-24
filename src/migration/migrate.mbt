@@ -461,10 +461,7 @@ async fn MigrationEngine::migrate_with_lock(
       err => raise normalize_migration_error(err, "pre-run")
     }) {
     Some(m) => m
-    None =>
-      raise MigrationError::MigrationBaseline(
-        message="Cannot migrate: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
-      )
+    None => refuse_without_manifest(driver, "Cannot migrate")
   }
   let next_manifest = self.build_manifest(controller.schema)
 
@@ -550,7 +547,10 @@ async fn MigrationEngine::migrate_with_lock(
               err,
               MigrationPhase::ManifestWritten.as_str(),
             )
-            own.record_failure(finish_ts + 1L, norm.message()) catch {
+            own.record_failure(
+              finish_ts + 1L,
+              stored_migration_failure(controller.schema, norm),
+            ) catch {
               _ => ()
             }
             raise norm
@@ -1038,7 +1038,10 @@ async fn MigrationEngine::migrate_with_lock(
         MigrationError::MigrationLockBusy(..) => raise norm
         _ => ()
       }
-      own.record_failure(next_ts(), norm.message()) catch {
+      own.record_failure(
+        next_ts(),
+        stored_migration_failure(controller.schema, norm),
+      ) catch {
         _ => ()
       }
       raise norm

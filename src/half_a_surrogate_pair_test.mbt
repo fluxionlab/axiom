@@ -314,15 +314,14 @@ async test "a failure told with half a surrogate pair is recorded" {
       db,
       entry.id,
       "worker",
-      hsp_half("no answer"),
-      error_code=Some(hsp_half("E")),
+      Failure::Failure(hsp_half("no answer")),
     )
     assert_true(
       outcome is @async_computations.OutboxFailOutcome::ScheduledRetry(..),
     )
     let failed = outbox.list_entries(db)[0]
     assert_eq((on, failed.attempts, failed.lease_owner), (on, 1, None))
-    assert_true(failed.last_error.unwrap().contains("no answer\u{FFFD}"))
+    assert_true(failed.last_error.unwrap().contains("ApplicationError"))
     rt.controller.register_action("Fire", fn(w, _ctx) raise {
       w.reject(code="E", message=hsp_half("not now"))
     })
@@ -332,7 +331,7 @@ async test "a failure told with half a surrogate pair is recorded" {
     )
     let trigger = rt.triggers.unwrap().list_triggers(db)[0]
     assert_eq((on, trigger.attempts, trigger.lease_owner), (on, 1, None))
-    assert_true(trigger.last_error.unwrap().contains("not now\u{FFFD}"))
+    assert_true(trigger.last_error.unwrap().contains("ActionRejected"))
   })
 }
 
@@ -778,7 +777,7 @@ async test "an outbox handler's error with half a surrogate pair is recorded and
     assert_true(report.outbox_errors.iter().all(hsp_is_whole))
     let failed = rt.outbox.unwrap().list_entries(db)[0]
     assert_eq((on, failed.attempts, failed.lease_owner), (on, 1, None))
-    assert_true(failed.last_error.unwrap().contains("no answer"))
+    assert_true(failed.last_error.unwrap().contains("ApplicationError"))
   })
 }
 

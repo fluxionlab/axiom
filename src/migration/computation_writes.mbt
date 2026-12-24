@@ -56,6 +56,13 @@ async fn write_computation_columns_in_tx(
   patch : Map[String, @driver.SqlValue],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  for column, value in patch {
+    // Of that one the write itself says what may be in it.
+    if column != "_isDeleted_" {
+      refuse_value_of_other_kind(table_map, record, column, value)
+    }
+  }
   @runtime.write_computation_columns_in_tx(
     @kernel.Cap::mint(),
     storage~,

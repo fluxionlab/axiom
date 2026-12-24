@@ -37,6 +37,7 @@ pub(all) struct InteractionExecutionPlan {
   direct_subscriber_ids : ReadOnlyArray[String]
   reachable_computation_ids : ReadOnlyArray[String]
   redacted_payload_items : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
   external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
@@ -53,6 +54,7 @@ pub(all) struct EventSourceExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   reachable_computation_ids : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
 }
 
 ///|
@@ -126,6 +128,9 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  /// The records that have secrets in their JSON, by the numbers `PayloadItemSecrets` and
+  /// `RelationToSecret` have of them.
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
   /// The computations that have to run at `Serializable`: those that declare
@@ -143,6 +148,7 @@ pub fn CompiledSchemaPlan::empty() -> CompiledSchemaPlan {
     event_source_plans: [],
     computation_routes: [],
     record_plans: [],
+    secret_records: [],
     inferred_indexes: [],
     topological_order: [],
     serializable_computation_ids: [],

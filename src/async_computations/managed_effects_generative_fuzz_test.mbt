@@ -1037,7 +1037,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
         expr=@core.FieldPatchExpr::IncrementInt(field="sla_escalated", delta=1L),
       ),
     ],
-    payload_fields=["account_id", "owner_note", "secret_token"],
+    payload_fields=["account_id", "owner_note"],
   )
 
   let ep_spec = @core.ExternalProcessSpec::new(
@@ -1048,9 +1048,7 @@ fn build_managed_effects_fuzz_schema() -> @core.Schema raise @core.SchemaError {
     state_property=Some("status"),
     trigger_state=Some("queued"),
     trigger_interaction_names=["RetryFuzzJob"],
-    input_projection=[
-      "id", "account_id", "owner_note", "secret_token", "held_credits",
-    ],
+    input_projection=["id", "account_id", "owner_note", "held_credits"],
     timeout_ms=Some(1000L),
     on_started=[
       @core.FieldPatchSpec::new(
@@ -3425,8 +3423,7 @@ async fn run_managed_effects_fuzz_seed(
           driver,
           row.real_id,
           worker,
-          "boom-s" + step.to_string(),
-          error_code=Some("E_FUZZ"),
+          Failure::Failure("boom-s" + step.to_string()),
         )
         let exp_res = oracle.fail_outbox(row.real_id, worker, now_ms)
         match (act_res, exp_res) {

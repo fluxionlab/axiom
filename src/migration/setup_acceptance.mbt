@@ -1285,6 +1285,9 @@ async fn accept_database(
       // Before a table is made. The manifest is saved by the same rule at the end.
       refuse_manifest_beside_unfinished_run(driver)
     } else if has_existing_database_state(introspect_database_catalog(driver)) {
+      if unfinished_run_without_manifest(driver) is Some(run) {
+        raise changed_by_run_error(run, "Cannot attach")
+      }
       raise MigrationError::MigrationBaseline(
         message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
       )

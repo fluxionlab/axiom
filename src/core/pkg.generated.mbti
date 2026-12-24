@@ -246,6 +246,7 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
   serializable_computation_ids : ReadOnlyArray[String]
@@ -537,6 +538,7 @@ pub(all) struct EventSourceExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   reachable_computation_ids : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
 }
 
 #derive(Eq, @debug.Debug)
@@ -727,6 +729,7 @@ pub(all) struct InteractionExecutionPlan {
   direct_subscriber_ids : ReadOnlyArray[String]
   reachable_computation_ids : ReadOnlyArray[String]
   redacted_payload_items : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
   external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
@@ -953,10 +956,23 @@ pub(all) struct PayloadItem {
 pub fn PayloadItem::new(String, PayloadItemType, is_ref? : Bool, required? : Bool, is_collection? : Bool, sensitivity? : FieldSensitivity, storage_mode? : StorageMode) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct PayloadItemSecrets {
+  item : String
+  record : Int32
+  is_ref : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum PayloadItemType {
   Scalar(ScalarType)
   EntityRef(String)
   RelationRef(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PayloadSecrets {
+  items : ReadOnlyArray[String]
+  parts : ReadOnlyArray[PayloadItemSecrets]
 }
 
 #derive(Eq, @debug.Debug)
@@ -1133,12 +1149,29 @@ pub(all) struct Relation {
 }
 pub fn Relation::declared_properties(Self) -> Array[Property]
 pub fn Relation::default_name(String, String, String, String) -> String
+pub fn Relation::ends(Self, Map[String, String]) -> Array[RelationEnd]
 pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, match_exp~ : BoolExp, is_target_reliance? : Bool) -> Self
 pub fn Relation::find_property(Self, String) -> Property?
 pub fn Relation::has_join_table(Self) -> Bool
 pub fn Relation::is_derived(Self) -> Bool
 pub fn Relation::merged(name~ : String, input_relations~ : ArrayView[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : ArrayView[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : ArrayView[Property], constraints? : ArrayView[UniqueConstraint], check_constraints? : ArrayView[CheckConstraint], indexes? : ArrayView[IndexSpec], computation? : ComputationSpec?, computation_version? : String?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationEnd {
+  relation : String
+  entity : String
+  property : String
+  leads_to : String
+  from_source : Bool
+  is_to_many : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RelationToSecret {
+  property : String
+  record : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RetentionTtl {
@@ -1266,6 +1299,7 @@ pub fn Schema::derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_relations(Self) -> Array[String]
 pub fn Schema::effective_conditions(Self, String) -> Conditions?
 pub fn Schema::entity_names(Self) -> Array[String]
+pub fn Schema::entity_tables(Self) -> Map[String, String]
 pub fn Schema::explain_plan(Self) -> String
 pub fn Schema::external_processes(Self) -> ReadOnlyArray[ExternalProcessSpec]
 pub fn Schema::find_computation_binding(Self, String) -> ComputationBinding?
@@ -1334,6 +1368,12 @@ pub(all) struct ScopedSequenceSpec {
   initialize_from : ScopedSequenceInitializer?
 }
 pub fn ScopedSequenceSpec::new(name~ : String, scope~ : ArrayView[ScopedSequenceScopeItem], match_exp? : BoolExp?, initial_value? : Int64, step? : Int64, allow_manual_value? : Bool, initialize_from? : ScopedSequenceInitializer?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretRecord {
+  fields : ReadOnlyArray[String]
+  relations : ReadOnlyArray[RelationToSecret]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StateMachineSpec {
