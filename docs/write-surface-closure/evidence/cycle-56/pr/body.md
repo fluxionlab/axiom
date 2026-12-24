@@ -155,6 +155,6 @@ Refs #23
 
 过程记录与证据占了这个 PR 的大部分行数；产品代码、测试与文档的改动在 `src/`、`README.mbt.md`、`docs/agent-project-profile.md`、`docs/architecture/` 与 `docs/escaped-defects/`，其余都在 `docs/write-surface-closure/`。
 
-运行中由主 agent 代负责人定的事项，记在 `write-surface-closure-review.md` 与设计里，标着「依 P-15」或「依 P-22」；这两条授权的原文在 `write-surface-closure-task.md`。
+运行中由主 agent 代负责人定的事项，记在 `write-surface-closure-review.md` 与设计里，标着「依 P-15」或「依 P-22」；逐条的标题与编号在 `evidence/cycle-56/pr/rulings.md`，负责人可以事后改判；这两条授权的原文在 `write-surface-closure-task.md`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
