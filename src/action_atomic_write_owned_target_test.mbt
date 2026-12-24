@@ -439,6 +439,32 @@ async test "an atomic write of an action to a dictionary entry that a declaratio
 }
 
 ///|
+/// A key the database would store as another is no way to an owned entry. With
+/// a NUL it is a key of its own on SQLite, and none on PostgreSQL.
+async test "an atomic write of an action to a dictionary entry with a NUL in its key leaves the owned one alone" {
+  for interaction in ["Act", "ProtectedAct"] {
+    let actual = rcl_on_both("aao_nul_keys", async fn(driver) {
+      let ctrl = aao_controller(driver)
+      let before = ctrl.get_global_value("inline_key")
+      let writes = aao_atomic_writes(
+        ctrl,
+        interaction,
+        GlobalKey("inline_key\u{0}x"),
+        Int(5L),
+      ).map(told => if told.contains("cannot store") { "refused" } else { told })
+      let unchanged = ctrl.get_global_value("inline_key") == before
+      [..writes, unchanged.to_string()].join(" | ")
+    })
+    assert_eq(
+      (interaction, actual),
+      (
+        interaction, "sqlite: Int(5) | true | true; postgres: refused | refused | true",
+      ),
+    )
+  }
+}
+
+///|
 async test "an atomic write of an action to a column or a dictionary entry of no declaration is made" {
   let actual = rcl_on_both("aao_free", async fn(driver) {
     let ctrl = aao_controller(driver)

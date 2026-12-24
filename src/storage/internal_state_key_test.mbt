@@ -871,3 +871,27 @@ async test "after the first look a clearing refuses for the older rows that may 
     ])
   })
 }
+
+///|
+/// Half a surrogate pair is no text of either database, and a NUL is none of
+/// PostgreSQL: a driver would store another key.
+async test "a key the database cannot store is refused by every access, whatever it is the key of" {
+  isk_on_both("isk_unstorable", async fn(driver) {
+    let storage = isk_storage(driver)
+    let half = StringBuilder()
+    half.write_string("plain")
+    half.write_char((0xD800).unsafe_to_char())
+    let keys = [half.to_string()]
+    if driver.dialect() is Postgres {
+      keys.push("plain\u{0}x")
+    }
+    for key in keys {
+      for access in isk_accesses {
+        assert_eq(
+          (key, access.0, isk_outcome(storage, driver, access.1, key)),
+          (key, access.0, "invalid"),
+        )
+      }
+    }
+  })
+}
