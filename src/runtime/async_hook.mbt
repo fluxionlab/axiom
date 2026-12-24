@@ -1,7 +1,7 @@
 ///|
-/// Purely additive lifecycle hook trait for cross-transaction asynchronous computation engines.
-/// Registered via `Controller::register_async_hook` so existing `RuntimeHook` and `ComputationHandle`
-/// implementations remain strictly backward-compatible across parallel worktrees.
+/// Lifecycle hook trait for cross-transaction asynchronous computation engines, registered with
+/// `Controller::register_async_hook`. An `AsyncComputationEngine` is not registered there: its
+/// `attach` does that.
 pub(open) trait AsyncTaskLifecycleHook {
   async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
   fn should_skip_setup_init(Self, String, ComputationTarget) -> Bool

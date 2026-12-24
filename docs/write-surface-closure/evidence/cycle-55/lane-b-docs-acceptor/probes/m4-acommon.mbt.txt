@@ -1,0 +1,110 @@
+///|
+fn aschema(columns : Array[String]) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "a",
+      entities=[
+        @axiom.Entity::new("Acct", properties=[
+          @axiom.Property::string("key"),
+          ..columns.map(c => @axiom.Property::string(c, nullable=true)),
+          @axiom.Property::int("seen", nullable=true),
+        ]),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="AddAcct",
+          action=@axiom.Action::new("AddAcct", kind=@axiom.ActionKind::Custom("AddAcct")),
+          payload=Some(@axiom.Payload::new([
+            @axiom.PayloadItem::new("id", text),
+            @axiom.PayloadItem::new("key", text),
+          ])),
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("pp"),
+          target=Properties(record="Acct", properties=columns),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="pp", async_config=Some(@core.AsyncConfig::new())),
+          ),
+        ),
+        @axiom.ComputationBinding::new(
+          id=Some("rt"),
+          target=Property(record="Acct", property="seen"),
+          spec=RealTime(
+            @core.RealTimeSpec::new(callback_name="rt", next_recompute_name=Some("rn")),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn aruntime(
+  columns : Array[String],
+  db : &@axiom.DatabaseDriver,
+) -> (@axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_realtime_value("rt", fn(_, now, _) { Int(now) })
+  cb.register_realtime_next("rn", fn(_, now, _) { Some(now + 1000L) })
+  let rt = @axiom.new_managed_controller(
+    aschema(columns),
+    db,
+    callbacks=Some(cb),
+    clock=@runtime.ManualClock::new(initial_ms=5000L),
+  )
+  let engine = @axiom.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "pp",
+      Properties(record="Acct", properties=columns),
+      skip_setup_init=Some(true),
+      resolve_target_ids=Some(async fn(_, e) { if e.record_name == "Acct" { [e.record_id] } else { [] } }),
+      data_dep_sources=["Acct"],
+      compute=fn(_, _) {
+        Async(args=Json::object(Map([])), freshness_key=None)
+      },
+      async_return=async fn(rc, _, _) {
+        let events : Array[@axiom.RecordMutationEvent] = []
+        for c in columns {
+          rc.comp_ctx.update_owned_property("Acct", rc.host_id.unwrap(), c, Text("done-" + c), events)
+        }
+        Mutations
+      },
+    ),
+  )
+  engine.attach(rt.controller)
+  rt.controller.register_action("AddAcct", async fn(w, i) {
+    let _ = w.create_fact("Acct", i.payload)
+  })
+  (rt, engine)
+}
+
+///|
+async fn adump(db : &@axiom.DatabaseDriver, title : String) -> Unit raise {
+  println("## " + title)
+  let names = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '\\_AsyncTask%' ESCAPE '\\'", [])
+  for n in names {
+    let t = n.get("name").bind(@axiom.SqlValue::as_text).unwrap()
+    let rows = db.query("SELECT \"id\",\"status\",\"freshness_key\" FROM \"" + t + "\"", [])
+    println("  " + t + ": " + rows.map(r => @debug.to_string(r.values)).join(" "))
+  }
+  for r in db.query("SELECT * FROM \"Acct\"", []) {
+    println("  Acct " + @debug.to_string(r.values).replace_all(old="\n", new=" "))
+  }
+  for r in db.query("SELECT \"trigger_key\",\"spec_name\",\"record_id\",\"generation_fence\",\"status\",\"due_at_ms\",\"last_error\" FROM \"_ScheduledTrigger_\"", []) {
+    println("  timer " + @debug.to_string(r.values).replace_all(old="\n", new=" "))
+  }
+  for r in db.query("SELECT \"key\",\"value_int\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%rt%'", []) {
+    println("  state " + @debug.to_string(r.values).replace_all(old="\n", new=" "))
+  }
+}
+
+///|
+let orders : Array[(String, Array[String])] = [
+  ("x1.db", ["name", "nb"]),
+  ("x2.db", ["nb", "name"]),
+  ("x3.db", ["name", "code"]),
+]

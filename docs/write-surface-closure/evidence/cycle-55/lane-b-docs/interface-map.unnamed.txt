@@ -1,0 +1,14 @@
+242 rows; not named in the notes: 13
+async_computations	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine	removed	6
+runtime	Controller::claim_idempotency_in_tx	capability added	5.1
+runtime	Controller::finish_idempotency_in_tx	capability added	5.1
+runtime	Scheduler::new_with_schema	capability added	5.1
+runtime	StorageTransactionScope.isolation	removed	2
+runtime	StorageTransactionScope::aggregate	removed	2
+runtime	StorageTransactionScope::count	removed	2
+runtime	StorageTransactionScope::find_one	removed	2
+runtime	StorageTransactionScope::find_page	removed	2
+runtime	StorageTransactionScope::find_records	removed	2
+runtime	StorageTransactionScope::hydrate_lookups	removed	2
+storage	ERStorage::claim_dispatch_idempotency_in_tx	capability added	2
+storage	ERStorage::finish_dispatch_idempotency_in_tx	capability added	2

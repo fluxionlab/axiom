@@ -707,7 +707,8 @@ pub fn ComputationContext::tx_id(self : ComputationContext) -> Int64 {
 }
 
 ///|
-/// Returns the immutable compiled `Schema` associated with this context.
+/// Returns the compiled `Schema` the kernel goes by: this very value, not a copy. Do not change
+/// the arrays in it.
 pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
   self.storage.schema
 }
@@ -2157,7 +2158,8 @@ fn ComputationRegistry::build_handle_from_binding_unchecked(
 }
 
 ///|
-/// Returns a copy of directly registered handles.
+/// Returns a copy of the list of handles registered directly or offered through
+/// `register_declared_handle`.
 pub fn ComputationRegistry::registered_handles(
   self : ComputationRegistry,
 ) -> Array[&ComputationHandle] {
@@ -2268,9 +2270,12 @@ pub fn ComputationRegistry::resolve_schema_handles(
 
 ///|
 /// Two-phase transactional & lifecycle extension hook interface.
-/// - Phase 1 (`after_propagation_before_finalize`): runs after `Scheduler::propagate`
-///   converges and BEFORE `after_dispatch` and idempotency finalization. Returned
-///   events trigger a single non-reentrant propagation wave (never re-invoking Phase 1).
+/// - Phase 1 (`after_propagation_before_finalize`): runs after propagation converges
+///   and BEFORE `after_dispatch` and idempotency finalization. Returned events are
+///   propagated in one more wave, for which Phase 1 is not run again. Only where an
+///   engine settles an external process or fires a scheduled trigger is it run again,
+///   for the events that wave added, and so on until it returns none; if it still
+///   returns some after `max_chain_depth` waves, the transaction fails.
 /// - Phase 2 (`before_commit`): runs after idempotency finalization and right before
 ///   SQL `COMMIT` (e.g., atomic `_Outbox_` / `_ScheduledTrigger_` persistence).
 /// - `on_schedule_timer`: bridges synchronous computations (e.g., `RealTime`) to

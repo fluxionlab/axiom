@@ -451,7 +451,8 @@ pub struct ExternalProcessEngine {
 }
 
 ///|
-/// Creates a standalone `ExternalProcessEngine` bound to an immutable compiled `Schema`.
+/// Creates a standalone `ExternalProcessEngine` bound to a compiled `Schema`. It goes by that
+/// very value, not a copy: do not change the arrays in it.
 pub fn ExternalProcessEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
@@ -1108,7 +1109,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
 /// Phase 1 transactional hook:
 /// Detects legally triggered `ExternalProcessSpec` hosts, atomically increments
 /// `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands keyed by `tx_id`,
-/// and returns the controlled `Update` events for a single non-reentrant propagation wave.
+/// and returns the controlled `Update` events, which the caller propagates next.
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
   self,
   ctx,

@@ -1,0 +1,29 @@
+two on one: DuplicateDerivedOwner(   target="property:A.x",   first_owner="binding(d):p",   second_owner="binding(d):q", )
+view and base: DuplicateDerivedOwner(   target="property:A.x",   first_owner="binding(d):p",   second_owner="binding(d):q", )
+two views, exclusive: DuplicateDerivedOwner(   target="property:A.x",   first_owner="binding(d):p",   second_owner="binding(d):q", )
+merged and input: DuplicateDerivedOwner(   target="property:A.x",   first_owner="binding(d):p",   second_owner="binding(d):q", )
+fk of a relation, computed column owner_id: compiles
+fk of a computed relation, plain column owner_id: compiles
+fk of a plain relation, plain column owner_id: compiles
+fk of a relation, computed column owner: ConflictingDeclaration(   kind="Relation",   name="A_owner_items_B",   detail="source_property 'owner' collides with scalar property on 'A'", )
+fk of a computed relation, plain column owner: ConflictingDeclaration(   kind="Relation",   name="A_owner_items_B",   detail="source_property 'owner' collides with scalar property on 'A'", )
+fk of a plain relation, plain column owner: ConflictingDeclaration(   kind="Relation",   name="A_owner_items_B",   detail="source_property 'owner' collides with scalar property on 'A'", )
+projection key owned: InvalidComputation(   owner="A",   detail="key column 'A.k' is not one computation 'kp' can write", )
+same sequence name: DuplicateName(kind="ScopedSequence", name="s")
+ids equal: DuplicateName(   kind="ComputationBinding",   name="X.name (the computation id of both property:X.o and property:X.name)", )
+repeated column: InvalidComputation(   owner="X.[a,a]",   detail="duplicate property 'a' in BindingTarget::Properties", )
+Schema::new: InvalidIdentifier(   kind="RealDictionary",   name="__axiom_z",   detail="names that begin with '__axiom_' are kept for the state of computations", )
+dictionary: InvalidIdentifier(   kind="RealDictionary",   name="__axiom_z",   detail="names that begin with '__axiom_' are kept for the state of computations", )
+setup, engine of an equal schema: ok
+dispatch: ok
+outbox rows: 1 tasks: 1
+fail_outbox, not attached: RAISED InvalidConfiguration("OutboxEngine has not been compared with the schema of a controller, so it is not known to go by the right declarations: `attach` it to its controller first")
+fail_outbox, attached: LeaseLost
+blob not found: RAISED NotFound(uri="u")
+blob store error: RAISED Store(UnknownEntity("boom"))
+setup, engine of another schema: RAISED Unsupported("OutboxEngine was built from another schema than the one of a controller it was given to, and would write by declarations that controller does not have. It cannot tell its controllers apart, so it is refused at each of them: give every controller an engine built from its own `controller.schema`, by `attach`")
+sync declaration, attach: ok
+sync declaration, setup: RAISED Unsupported("asynchronous computation 'asy' is not used: the schema declares no asynchronous computation binding on its target 'property:Acct.done'")
+two engines: RAISED DuplicateComputation("asy")
+attach, name taken: RAISED InvalidConfiguration("async task table '_AsyncTask_Acct_done' of computation 'asy' is also the physical name of the table of entity '_AsyncTask_Acct_done'")
+Total tests: 2, passed: 2, failed: 0.

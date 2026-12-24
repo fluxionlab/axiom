@@ -1,0 +1,156 @@
+######## f deleted: ; version not changed
+  __axiom_agg_item__:Box.mean:b1:rec_3 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_3
+  __axiom_agg_item__:Box.mean:b1:rec_5 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_5
+  __axiom_agg_item__:Box.mean:b1:rec_7 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_7
+  __axiom_agg_item__:Box.small:b1:rec_3 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_3
+  __axiom_agg_item__:Box.small:b1:rec_5 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_5
+  __axiom_agg_item__:Box.small:b1:rec_7 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_7
+  __axiom_agg_item__:Box.total:b1:rec_3 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_3
+  __axiom_agg_item__:Box.total:b1:rec_5 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_5
+  __axiom_agg_item__:Box.total:b1:rec_7 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_7
+  __axiom_avg__:Box.mean:b1 -> __axiom_state__:avg:8:Box.mean:1:b1
+  __axiom_avg__:global:gmean:__global__ -> __axiom_state__:avg:12:global:gmean:0:
+  __axiom_bool__:Box.small:b1 -> __axiom_state__:bool:9:Box.small:1:b1
+  __axiom_ext__:global:gmax:__global__ -> __axiom_state__:ext:11:global:gmax:0:
+  __axiom_sm__:Box.stage:b1 -> __axiom_state__:sm:9:Box.stage:1:b1
+left: 0
+migrated
+## after the migration
+  [Text("b1"), Float(12), Float(4), Int(1), Text("two")]
+  [Text("gmax"), Int(5), Null]
+  [Text("gmean"), Null, Float(4)]
+ok
+## p4=8 added: 20, 5, false, 8
+  [Text("b1"), Float(20), Float(5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(5)]
+ok
+## p1=1: 18, 4.5, false, 8
+  [Text("b1"), Float(18), Float(4.5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(4.5)]
+ok
+ok
+ok
+## p4, p2 deleted, one step: 5, 2.5, true, 4; stage three
+  [Text("b1"), Float(5), Float(2.5), Int(1), Text("three")]
+  [Text("gmax"), Int(4), Null]
+  [Text("gmean"), Null, Float(2.5)]
+######## g deleted: agg_item,sum,avg,bool,ext; version 2
+  __axiom_sm__:Box.stage:b1 -> __axiom_state__:sm:9:Box.stage:1:b1
+left: 0
+  asks: Computation(
+  id="Box.mean",
+  data_context="Box.mean",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="Box.small",
+  data_context="Box.small",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="Box.total",
+  data_context="Box.total",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="global:gmax",
+  data_context="global:gmax",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="global:gmean",
+  data_context="global:gmean",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+migrated
+## after the migration
+  [Text("b1"), Float(12), Float(4), Int(1), Text("two")]
+  [Text("gmax"), Int(5), Null]
+  [Text("gmean"), Null, Float(4)]
+ok
+## p4=8 added: 20, 5, false, 8
+  [Text("b1"), Float(20), Float(5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(5)]
+ok
+## p1=1: 18, 4.5, false, 8
+  [Text("b1"), Float(18), Float(4.5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(4.5)]
+ok
+ok
+ok
+## p4, p2 deleted, one step: 5, 2.5, true, 4; stage three
+  [Text("b1"), Float(5), Float(2.5), Int(1), Text("three")]
+  [Text("gmax"), Int(4), Null]
+  [Text("gmean"), Null, Float(2.5)]
+######## h deleted: agg_item,sum,avg,bool,ext; version not changed
+  __axiom_sm__:Box.stage:b1 -> __axiom_state__:sm:9:Box.stage:1:b1
+left: 0
+migrated
+## after the migration
+  [Text("b1"), Float(12), Float(4), Int(1), Text("two")]
+  [Text("gmax"), Int(5), Null]
+  [Text("gmean"), Null, Float(4)]
+ok
+## p4=8 added: 20, 5, false, 8
+  [Text("b1"), Float(20), Float(5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(5)]
+ok
+## p1=1: 18, 4.5, false, 8
+  [Text("b1"), Float(18), Float(4.5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(4.5)]
+ok
+ok
+ok
+## p4, p2 deleted, one step: 5, 2.5, true, 4; stage three
+  [Text("b1"), Float(5), Float(2.5), Int(1), Text("three")]
+  [Text("gmax"), Int(4), Null]
+  [Text("gmean"), Null, Float(2.5)]
+######## i deleted: sm; version not changed
+  __axiom_agg_item__:Box.mean:b1:rec_3 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_3
+  __axiom_agg_item__:Box.mean:b1:rec_5 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_5
+  __axiom_agg_item__:Box.mean:b1:rec_7 -> __axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_7
+  __axiom_agg_item__:Box.small:b1:rec_3 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_3
+  __axiom_agg_item__:Box.small:b1:rec_5 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_5
+  __axiom_agg_item__:Box.small:b1:rec_7 -> __axiom_state__:agg_item:9:Box.small:2:2:b1:rec_7
+  __axiom_agg_item__:Box.total:b1:rec_3 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_3
+  __axiom_agg_item__:Box.total:b1:rec_5 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_5
+  __axiom_agg_item__:Box.total:b1:rec_7 -> __axiom_state__:agg_item:9:Box.total:2:2:b1:rec_7
+  __axiom_avg__:Box.mean:b1 -> __axiom_state__:avg:8:Box.mean:1:b1
+  __axiom_avg__:global:gmean:__global__ -> __axiom_state__:avg:12:global:gmean:0:
+  __axiom_bool__:Box.small:b1 -> __axiom_state__:bool:9:Box.small:1:b1
+  __axiom_ext__:global:gmax:__global__ -> __axiom_state__:ext:11:global:gmax:0:
+left: 0
+migrated
+## after the migration
+  [Text("b1"), Float(12), Float(4), Int(1), Text("two")]
+  [Text("gmax"), Int(5), Null]
+  [Text("gmean"), Null, Float(4)]
+ok
+## p4=8 added: 20, 5, false, 8
+  [Text("b1"), Float(20), Float(5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(5)]
+ok
+## p1=1: 18, 4.5, false, 8
+  [Text("b1"), Float(18), Float(4.5), Int(0), Text("two")]
+  [Text("gmax"), Int(8), Null]
+  [Text("gmean"), Null, Float(4.5)]
+ok
+ok
+ok
+## p4, p2 deleted, one step: 5, 2.5, true, 4; stage three
+  [Text("b1"), Float(5), Float(2.5), Int(1), Text("three")]
+  [Text("gmax"), Int(4), Null]
+  [Text("gmean"), Null, Float(2.5)]
+Total tests: 1, passed: 1, failed: 0.

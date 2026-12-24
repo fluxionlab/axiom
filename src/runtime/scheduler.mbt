@@ -1205,13 +1205,13 @@ pub fn Scheduler::new_with_schema(
 
 ///|
 /// Returns the total number of `(event, handle)` candidate wakeups routed during the
-/// most recent `propagate` / `propagate_with_async_hooks` execution.
+/// most recent propagation.
 pub fn Scheduler::last_routed_candidate_count(self : Scheduler) -> Int32 {
   self.last_propagation_routed_candidates
 }
 
 ///|
-/// Returns the deduplicated computation IDs woken during the most recent `propagate` execution.
+/// Returns the deduplicated computation IDs woken during the most recent propagation.
 pub fn Scheduler::last_routed_computation_ids(
   self : Scheduler,
 ) -> Array[String] {

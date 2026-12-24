@@ -1,0 +1,835 @@
+######## a.db keep=["__axiom_seq__", "__axiom_tf"] bump=["sum", "max", "kp"]
+before: refused=true
+  delete __axiom_ext__:max:__global__
+  delete __axiom_kp_key__:kp:[["grp",{"t":"text","v":"g"}]]
+  delete __axiom_kp_key__:kp:[["grp",{"t":"text","v":"h"}]]
+  delete __axiom_kp_src__:kp:src:s1
+  delete __axiom_kp_src__:kp:src:s2
+  delete __axiom_kp_src__:kp:src:s3
+  rewrite __axiom_seq__:src_no:[["grp","string","g"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","g"]]
+  rewrite __axiom_seq__:src_no:[["grp","string","h"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","h"]]
+  rewrite __axiom_tf__:tf:s1 -> __axiom_state__:tf:2:tf:1:s1
+  rewrite __axiom_tf__:tf:s2 -> __axiom_state__:tf:2:tf:1:s2
+  rewrite __axiom_tf__:tf:s3 -> __axiom_state__:tf:2:tf:1:s3
+  rewrite __axiom_tf_idx__:tf -> __axiom_state__:tf_idx:2:tf:0:
+left: 0
+  asks: Computation(
+  id="kp",
+  data_context="entity:Proj",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="max",
+  data_context="global:top",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="sum",
+  data_context="global:total",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+MIGRATION FAILED: UnrebuildableComputation(
+  data_context="entity:Proj",
+  computation_id="kp",
+  reason="entity/relation computed output 'entity:Proj' requires a data-based Transform or an approved event-rebuild-handler",
+)
+## after the migration
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  [Text("s3"), Text("h"), Int(4), Int(1)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  [Text("rec_7"), Text("h"), Int(4)]
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  [Text("rec_8"), Int(4)]
+  --
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(2),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_8\"}]"),
+]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\",\"s3\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(12), Null]
+  --
+add s4=9 g: ok
+set s3=6 h: ok
+del s4: ok
+del s3: ok
+## after
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  --
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s4"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(3),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [Text("__axiom_state__:tf:2:tf:1:s3"), Text("null"), Null, Null, Null]
+  [Text("__axiom_state__:tf:2:tf:1:s4"), Text("null"), Null, Null, Null]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(8), Null]
+  --
+
+######## b.db keep=["__axiom_seq__", "__axiom_tf"] bump=["sum", "max"]
+before: refused=true
+  delete __axiom_ext__:max:__global__
+  delete __axiom_kp_key__:kp:[["grp",{"t":"text","v":"g"}]]
+  delete __axiom_kp_key__:kp:[["grp",{"t":"text","v":"h"}]]
+  delete __axiom_kp_src__:kp:src:s1
+  delete __axiom_kp_src__:kp:src:s2
+  delete __axiom_kp_src__:kp:src:s3
+  rewrite __axiom_seq__:src_no:[["grp","string","g"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","g"]]
+  rewrite __axiom_seq__:src_no:[["grp","string","h"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","h"]]
+  rewrite __axiom_tf__:tf:s1 -> __axiom_state__:tf:2:tf:1:s1
+  rewrite __axiom_tf__:tf:s2 -> __axiom_state__:tf:2:tf:1:s2
+  rewrite __axiom_tf__:tf:s3 -> __axiom_state__:tf:2:tf:1:s3
+  rewrite __axiom_tf_idx__:tf -> __axiom_state__:tf_idx:2:tf:0:
+left: 0
+  asks: Computation(
+  id="max",
+  data_context="global:top",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="sum",
+  data_context="global:total",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+migrated
+## after the migration
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  [Text("s3"), Text("h"), Int(4), Int(1)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  [Text("rec_7"), Text("h"), Int(4)]
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  [Text("rec_8"), Int(4)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(2),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_8\"}]"),
+]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\",\"s3\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(12), Null]
+  --
+add s4=9 g: ok
+set s3=6 h: ok
+del s4: ok
+del s3: ok
+## after
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  --
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s4"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(3),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [Text("__axiom_state__:tf:2:tf:1:s3"), Text("null"), Null, Null, Null]
+  [Text("__axiom_state__:tf:2:tf:1:s4"), Text("null"), Null, Null, Null]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(8), Null]
+  --
+
+######## c.db keep=["__axiom_seq__", "__axiom_tf", "__axiom_kp"] bump=["sum", "max"]
+before: refused=true
+  delete __axiom_ext__:max:__global__
+  rewrite __axiom_kp_key__:kp:[["grp",{"t":"text","v":"g"}]] -> __axiom_state__:kp_key:2:kp:1:[["grp",{"t":"text","v":"g"}]]
+  rewrite __axiom_kp_key__:kp:[["grp",{"t":"text","v":"h"}]] -> __axiom_state__:kp_key:2:kp:1:[["grp",{"t":"text","v":"h"}]]
+  rewrite __axiom_kp_src__:kp:src:s1 -> __axiom_state__:kp_src:2:kp:2:3:src:s1
+  rewrite __axiom_kp_src__:kp:src:s2 -> __axiom_state__:kp_src:2:kp:2:3:src:s2
+  rewrite __axiom_kp_src__:kp:src:s3 -> __axiom_state__:kp_src:2:kp:2:3:src:s3
+  rewrite __axiom_seq__:src_no:[["grp","string","g"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","g"]]
+  rewrite __axiom_seq__:src_no:[["grp","string","h"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","h"]]
+  rewrite __axiom_tf__:tf:s1 -> __axiom_state__:tf:2:tf:1:s1
+  rewrite __axiom_tf__:tf:s2 -> __axiom_state__:tf:2:tf:1:s2
+  rewrite __axiom_tf__:tf:s3 -> __axiom_state__:tf:2:tf:1:s3
+  rewrite __axiom_tf_idx__:tf -> __axiom_state__:tf_idx:2:tf:0:
+left: 0
+  asks: Computation(
+  id="max",
+  data_context="global:top",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="sum",
+  data_context="global:total",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+migrated
+## after the migration
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  [Text("s3"), Text("h"), Int(4), Int(1)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  [Text("rec_7"), Text("h"), Int(4)]
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  [Text("rec_8"), Int(4)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s1\",\"src:s2\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s3\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"h\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"h\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"h\"}}}]"),
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(2),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_8\"}]"),
+]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\",\"s3\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(12), Null]
+  --
+add s4=9 g: ok
+set s3=6 h: ok
+del s4: ok
+del s3: ok
+## after
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  --
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s2\",\"src:s1\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s4"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(3),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_3\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_5\"}]"),
+]
+  [Text("__axiom_state__:tf:2:tf:1:s3"), Text("null"), Null, Null, Null]
+  [Text("__axiom_state__:tf:2:tf:1:s4"), Text("null"), Null, Null, Null]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(8), Null]
+  --
+
+######## d.db keep=["__axiom_seq__", "__axiom_kp"] bump=["sum", "max", "tf"]
+before: refused=true
+  delete __axiom_ext__:max:__global__
+  rewrite __axiom_kp_key__:kp:[["grp",{"t":"text","v":"g"}]] -> __axiom_state__:kp_key:2:kp:1:[["grp",{"t":"text","v":"g"}]]
+  rewrite __axiom_kp_key__:kp:[["grp",{"t":"text","v":"h"}]] -> __axiom_state__:kp_key:2:kp:1:[["grp",{"t":"text","v":"h"}]]
+  rewrite __axiom_kp_src__:kp:src:s1 -> __axiom_state__:kp_src:2:kp:2:3:src:s1
+  rewrite __axiom_kp_src__:kp:src:s2 -> __axiom_state__:kp_src:2:kp:2:3:src:s2
+  rewrite __axiom_kp_src__:kp:src:s3 -> __axiom_state__:kp_src:2:kp:2:3:src:s3
+  rewrite __axiom_seq__:src_no:[["grp","string","g"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","g"]]
+  rewrite __axiom_seq__:src_no:[["grp","string","h"]] -> __axiom_state__:seq:6:src_no:1:[["grp","string","h"]]
+  delete __axiom_tf__:tf:s1
+  delete __axiom_tf__:tf:s2
+  delete __axiom_tf__:tf:s3
+  delete __axiom_tf_idx__:tf
+left: 0
+  asks: Computation(
+  id="tf",
+  data_context="entity:TOut",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="max",
+  data_context="global:top",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+  asks: Computation(
+  id="sum",
+  data_context="global:total",
+  recommended_decision=Changed,
+  reason="computation function version or callback changed and requires semantic review",
+)
+migrated
+## after the migration
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  [Text("s3"), Text("h"), Int(4), Int(1)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  [Text("rec_7"), Text("h"), Int(4)]
+  --
+  [Text("rec_15"), Int(3)]
+  [Text("rec_16"), Int(5)]
+  [Text("rec_17"), Int(4)]
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  [Text("rec_8"), Int(4)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s1\",\"src:s2\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s3\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"h\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"h\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"h\"}}}]"),
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(2),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_15\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_16\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s3"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_17\"}]"),
+]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\",\"s3\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(12), Null]
+  --
+add s4=9 g: ok
+set s3=6 h: ok
+del s4: ok
+del s3: ok
+## after
+  [Text("s1"), Text("g"), Int(3), Int(1)]
+  [Text("s2"), Text("g"), Int(5), Int(2)]
+  --
+  [Text("rec_2"), Text("g"), Int(5)]
+  --
+  [Text("rec_15"), Int(3)]
+  [Text("rec_16"), Int(5)]
+  [Text("rec_3"), Int(3)]
+  [Text("rec_5"), Int(5)]
+  [Text("rec_8"), Int(4)]
+  --
+  [
+  Text("__axiom_state__:ext:3:max:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"s\":\"winner\",\"id\":\"s2\",\"o\":{\"t\":\"int\",\"v\":\"5\"},\"t\":null,\"v\":{\"t\":\"int\",\"v\":\"5\"}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"g\"}]]"),
+  Text("text"),
+  Null,
+  Null,
+  Text("{\"contributors\":[\"src:s2\",\"src:s1\"],\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}"),
+]
+  [
+  Text("__axiom_state__:kp_key:2:kp:1:[[\"grp\",{\"t\":\"text\",\"v\":\"h\"}]]"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"key_id\":\"[[\\\"grp\\\",{\\\"t\\\":\\\"text\\\",\\\"v\\\":\\\"g\\\"}]]\",\"key_fields\":{\"grp\":{\"t\":\"text\",\"v\":\"g\"}}}]"),
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s3"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:kp_src:2:kp:2:3:src:s4"),
+  Text("null"),
+  Null,
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"g\"]]"),
+  Text("int"),
+  Int(3),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:seq:6:src_no:1:[[\"grp\",\"string\",\"h\"]]"),
+  Text("int"),
+  Int(1),
+  Null,
+  Null,
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s1"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_15\"}]"),
+]
+  [
+  Text("__axiom_state__:tf:2:tf:1:s2"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[{\"index\":0,\"id\":\"rec_16\"}]"),
+]
+  [Text("__axiom_state__:tf:2:tf:1:s3"), Text("null"), Null, Null, Null]
+  [Text("__axiom_state__:tf:2:tf:1:s4"), Text("null"), Null, Null, Null]
+  [
+  Text("__axiom_state__:tf_idx:2:tf:0:"),
+  Text("text"),
+  Null,
+  Null,
+  Text("[\"s1\",\"s2\"]"),
+]
+  [Text("top"), Text("int"), Int(5), Null, Null]
+  [Text("total"), Text("float"), Null, Float(8), Null]
+  --
+Total tests: 4, passed: 4, failed: 0.

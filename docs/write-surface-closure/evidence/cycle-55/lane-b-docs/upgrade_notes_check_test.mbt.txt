@@ -1,0 +1,187 @@
+///|
+/// Never run: that it compiles is the check. The snippets of the upgrade notes on `ComputationContext`.
+async fn upgrade_notes_snippets(
+  ctx : @axiom.ComputationContext,
+  id : String,
+  due : Int64,
+  json : String,
+) -> Unit raise @axiom.RuntimeError {
+  let _ = ctx.atomic_increment_internal_state(
+    Application(name="my_counter"),
+    Int(1L),
+  )
+  ctx.schedule_timer(
+    host_id=Some(id),
+    due_at_ms=due,
+    name=Some("expiry"),
+    payload_json=Some(json),
+  )
+  ctx.schedule_timer(
+    host_id=Some(id),
+    due_at_ms=0L,
+    name=Some("expiry"),
+    cancel=true,
+  )
+  let _ = ctx.own_timer("k")
+  let _ = @axiom.EntityToTableMap::from_schema(ctx.schema())
+}
+
+///|
+/// Never run, as above.
+fn upgrade_notes_custom_factory(
+  ctrl : @axiom.Controller,
+  make : (String, @axiom.ComputationTarget, @axiom.ComputationSpec) -> &@axiom.ComputationHandle raise @axiom.RuntimeError,
+) -> Unit {
+  ctrl.register_custom_computation_factory("mine", make)
+}
+
+///|
+async test "upgrade notes: the queries find the old rows and only those, and the interaction snippet runs" {
+  let schema = @axiom.Schema::compile(
+    [
+      @axiom.SchemaModule::new(
+        "m",
+        entities=[
+          @axiom.Entity::new("Item", properties=[
+            @axiom.Property::new("name", @axiom.PropertyKind::Scalar(@axiom.ScalarType::String)),
+            @axiom.Property::new(
+              "no",
+              @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int),
+              computation=Some(
+                @axiom.ComputationSpec::ScopedSequence(
+                  @axiom.ScopedSequenceSpec::new(name="item_no", scope=[
+                    ScalarScope(
+                      name="name",
+                      scalar_type=@axiom.ScalarType::String,
+                      path="name",
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ],
+        interactions=[
+          @axiom.Interaction::new(
+            name="createItem",
+            action=@axiom.Action::new(
+              "createItem",
+              kind=@axiom.ActionKind::Custom("createItem"),
+            ),
+            payload=Some(@axiom.Payload::new([
+              @axiom.PayloadItem::new("name", @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)),
+            ])),
+            visibility=@axiom.InteractionVisibility::Public,
+          ),
+        ],
+      ),
+    ],
+  )
+  let db = @axiom.SqliteDriver::open_memory()
+  let conn : &@axiom.DatabaseDriver = db
+  let rt = @axiom.new_managed_controller(schema, db)
+  let ctrl = rt.controller
+  ctrl.register_action("createItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("Item", ictx.payload)
+  })
+  rt.setup()
+  let ctx = @axiom.InteractionContext::new(
+    payload=Map([("name", @axiom.SqlValue::Text("a"))]),
+  )
+  let _ = ctrl.dispatch("createItem", ctx)
+  let old_state =
+    #|SELECT "key" FROM "_RealDictionary_"
+    #|WHERE substr("key", 1, 8) = '__axiom_'
+    #|  AND substr("key", 1, 16) <> '__axiom_state__:'
+    #|  AND substr("key", 1, 21) <> '__axiom_ep_settled__:';
+  let all_state =
+    #|SELECT "key" FROM "_RealDictionary_" WHERE substr("key", 1, 16) = '__axiom_state__:'
+  assert_eq(conn.query(all_state, []).length(), 1)
+  assert_eq(conn.query(old_state, []).length(), 0)
+  let stored = conn
+    .query(all_state, [])[0]
+    .get("key")
+    .bind(@axiom.SqlValue::as_text)
+  // The counter of a sequence is kept under its name, not under a computation id.
+  assert_eq(
+    stored,
+    Some(
+      @storage.internal_state_key(
+        "item_no",
+        SequenceCounter(
+          scope_json=(
+            #|[["name","string","a"]]
+          ),
+        ),
+      ),
+    ),
+  )
+  let rename = async fn(key : String) {
+    let _ = conn.execute(
+      "UPDATE \"_RealDictionary_\" SET \"key\" = ?",
+      [@axiom.SqlValue::Text(key)],
+    )
+  }
+  rename("__axiom_ep_settled__:p:1")
+  assert_eq(conn.query(old_state, []).length(), 0)
+  rename("__axiom_seq_alloc__:x")
+  assert_eq(conn.query(old_state, []).length(), 1)
+  // A controller that has not looked yet refuses.
+  let rt2 = @axiom.new_managed_controller(schema, db)
+  rt2.controller.register_action("createItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("Item", ictx.payload)
+  })
+  let mut message = ""
+  try {
+    let _ = rt2.controller.dispatch("createItem", ctx)
+  } catch {
+    err => message = @debug.to_string(err)
+  }
+  println(message)
+  assert_true(message.contains("OlderInternalState"))
+  let old_timers =
+    #|SELECT "id", "trigger_key" FROM "_ScheduledTrigger_"
+    #|WHERE "trigger_kind" = 'realtime' AND "status" IN ('pending', 'leased')
+    #|  AND substr("trigger_key", 1, 18) <> 'computation_timer:';
+  // The runtime above has no engine that keeps timers, so no table for them.
+  let triggers = @axiom.ScheduledTriggerEngine::new(schema)
+  let timed = @axiom.Controller::new(schema, conn)
+  triggers.attach(timed)
+  timed.setup()
+  let add = async fn(key : String) {
+    let row : Array[(String, @axiom.SqlValue)] = []
+    for
+      column in conn.query("PRAGMA table_info(\"_ScheduledTrigger_\")", []) {
+      guard column.get("name").bind(@axiom.SqlValue::as_text) is Some(name) else {
+        continue
+      }
+      let value : @axiom.SqlValue = match name {
+        "trigger_key" => Text(key)
+        "trigger_kind" => Text("realtime")
+        "status" => Text("pending")
+        "id" => continue
+        _ => Int(0L)
+      }
+      row.push((name, value))
+    }
+    let _ = conn.execute(
+      "INSERT INTO \"_ScheduledTrigger_\" (" +
+      row.map(c => "\"" + c.0 + "\"").join(", ") +
+      ") VALUES (" +
+      row.map(_ => "?").join(", ") +
+      ")",
+      row.map(c => c.1),
+    )
+  }
+  add(
+    @storage.ComputationTimer::{
+      computation_id: "c",
+      name: None,
+      host_id: Some("1"),
+    }.key(),
+  )
+  assert_eq(conn.query(old_timers, []).length(), 0)
+  add("realtime:c:1")
+  assert_eq(conn.query(old_timers, []).length(), 1)
+  rt.close()
+}
