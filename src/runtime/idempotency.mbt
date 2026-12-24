@@ -50,6 +50,9 @@ priv struct IdempotentDispatch {
   /// The key together with who dispatches: `_DispatchIdempotency_.idempotency_key`.
   stored_key : String
   payload_digest : String
+  /// Whether it is known who dispatches. Whoever has the key of someone who gave no name may be
+  /// anybody.
+  known_caller : Bool
 }
 
 ///|
@@ -136,19 +139,18 @@ fn Controller::idempotent_dispatch(
     ctx,
   )
   guard participation is Some((scope_namespace, key)) else { return None }
+  let holder = KeyHolder::person_or(
+    ctx.user_id,
+    match internal_credential {
+      Some(credential) => System(credential.caller())
+      None => Nobody
+    },
+  )
   Some({
     scope_namespace,
     key,
-    stored_key: idempotency_key_of(
-      key,
-      KeyHolder::person_or(
-        ctx.user_id,
-        match internal_credential {
-          Some(credential) => System(credential.caller())
-          None => Nobody
-        },
-      ),
-    ),
+    stored_key: idempotency_key_of(key, holder),
+    known_caller: !(holder is Nobody),
     payload_digest: idempotency_payload_digest(
       ctx,
       self.withheld_payload_items(interaction, plan_opt),
@@ -180,6 +182,7 @@ fn Controller::idempotent_event_source_dispatch(
       key,
       KeyHolder::person_or(ctx.user_id, Source),
     ),
+    known_caller: true,
     payload_digest: idempotency_payload_digest(ctx, secret_keys, secret_keys),
   })
 }

@@ -469,6 +469,56 @@ async test "a worker that is gone after the target has committed leaves nothing 
 }
 
 ///|
+/// The targets have committed, and the worker is gone before the patches of the trigger and the
+/// mark that it has fired. The firing is sent again later, when the time in its payload is another
+/// and the key, the id of the row, is the same.
+async test "idempotency key: a firing that is sent again does not run its targets again" {
+  for targets in tro_targets {
+    css_on_both("tro_again", async fn(db) {
+      let app = tro_app(db, targets, keyed=true, patched=true)
+      let last = if targets.event_source { "Ring" } else { "Note" }
+      app.meanwhile.at_begin = Some(async fn() raise Error {
+        if app.rows(last) == 1 {
+          raise @driver.DriverError::Closed
+        }
+        false
+      })
+      let _ = app.engine.drain_due_triggers(
+        app.ctrl,
+        lease_owner="first",
+        now_ms=Some(1000L),
+      ) catch {
+        _ => []
+      }
+      app.meanwhile.at_begin = None
+      assert_eq(app.rows(last), 1)
+      assert_true(app.trigger().0 != "fired")
+      let _ = app.engine.reclaim_expired_leases(db, now_ms=Some(9_000_000L))
+      guard app.engine.drain_due_triggers(
+          app.ctrl,
+          lease_owner="next",
+          now_ms=Some(9_000_000L),
+        )
+        is [Fired(..)] else {
+        fail("not fired")
+      }
+      let interactions = if targets.interaction { 1 } else { 0 }
+      assert_eq(
+        (app.expire.calls, app.rows("Note")),
+        (interactions, interactions),
+      )
+      assert_eq(app.rows("Ring"), if targets.event_source { 1 } else { 0 })
+      let marks = app.db.query("SELECT \"mark\" FROM \"Job\"", [])
+      assert_eq(
+        marks.map(row => row.get("mark").bind(@driver.SqlValue::as_text)),
+        [Some("patched")],
+      )
+      assert_eq(app.trigger().0, "fired")
+    })
+  }
+}
+
+///|
 /// Ways in which a trigger that a worker has taken stops being one to fire, and what it then is.
 let tro_refusals : Array[(String, String)] = [
   ("reclaimed", "pending"),

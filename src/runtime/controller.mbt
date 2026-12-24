@@ -3798,9 +3798,10 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     tx, interaction, ctx, now_ms, attempt_isolation, use_for_update, secret_values,
   ) catch {
     // The dispatch may itself have changed what admitted it. Made again, it is told that it is
-    // done, but no longer what came of it.
+    // done, but no longer what came of it; and not even that where anybody could be asking.
     AdmissionDenied(..) as denied => {
       if idem is Some(idem) &&
+        idem.known_caller &&
         self.earlier_dispatch(tx, idem) is Some(row) &&
         idem.made(row) {
         raise idem.error(

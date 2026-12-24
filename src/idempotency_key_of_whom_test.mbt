@@ -256,6 +256,47 @@ async test "idempotency key: a dispatch made again is admitted again, and told t
 }
 
 ///|
+/// Every row of the database, as text.
+async fn ikw_all_rows(db : &@driver.DatabaseDriver) -> Array[String] {
+  let tables = db.query(
+    match db.dialect() {
+      Sqlite => "SELECT name AS \"t\" FROM sqlite_master WHERE type = 'table'"
+      Postgres =>
+        "SELECT table_name AS \"t\" FROM information_schema.tables WHERE table_schema = current_schema()"
+    },
+    [],
+  )
+  let rows : Array[String] = []
+  for table in tables {
+    guard table.get("t") is Some(Text(name)) else { fail("no name") }
+    for row in db.query("SELECT * FROM \"\{name}\"", []) {
+      rows.push("\{name} \{Debug::to_repr(row)}")
+    }
+  }
+  rows.sort()
+  rows
+}
+
+///|
+/// Whoever has given no name may be anybody, and does not learn from a key what others did.
+async test "idempotency key: one that is not admitted leaves nothing, and tells nothing to one without a name" {
+  css_on_both("ikw_denied", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_cancel(ctrl, None, "o1"), "applied 2")
+    assert_eq(ikw_cancel(ctrl, None, "o1"), "replayed 2")
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o2"), "applied 2")
+    let before = ikw_all_rows(db)
+    assert_true(before.length() > 4)
+    // Nothing is open any more.
+    assert_eq(ikw_cancel(ctrl, None, "o1"), "denied")
+    assert_eq(ikw_cancel(ctrl, None, "o2"), "denied")
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o2"), "AlreadyDone")
+    assert_eq(ikw_cancel(ctrl, Some("stranger"), "o2"), "denied")
+    assert_eq(ikw_all_rows(db), before)
+  })
+}
+
+///|
 async test "idempotency key: the key of a report belongs to its source" {
   css_on_both("ikw_report", async fn(db) {
     let ctrl = ikw_app(db)

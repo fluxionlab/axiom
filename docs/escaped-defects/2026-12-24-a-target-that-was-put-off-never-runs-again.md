@@ -28,7 +28,7 @@ fix-commit: 357b384d
 
 没有采用「重放时去掉改期」：那样触发器会结束，而改到以后做的事没有做，也没有人知道。也没有把到期时刻并进键：改到一个已经过去的时刻时，两次到期的时刻会相同。
 
-**测试**：`idempotency key: a target with one runs at the time it was put off to, and when its row is due again`，两种库；改期、到时执行、同一行重新排期再执行。修复前 red（第二次到期得到的不是 `Fired`），修复后 green。`a trigger that is fired leaves…` 原来要求两行幂等记录，现在要求没有。
+**测试**：`idempotency key: a target with one runs at the time it was put off to, and when its row is due again`，两种库；改期、到时执行、同一行重新排期再执行。修复前 red（第二次到期得到的不是 `Fired`），修复后 green。`idempotency key: a firing that is sent again does not run its targets again`：目标已提交，工作者在写「已触发」之前消失，租约过期后由另一个在更晚的时刻再送，键相同而载荷里的时刻不同，目标只执行一次；修复前后都是 green，守住「不看键」没有丢掉这一层。`a trigger that is fired leaves…` 原来要求两行幂等记录，现在要求没有。
 
 **类别普查**：派发的结果里，除了告诉调用者的，还有谁照着做事。
 
