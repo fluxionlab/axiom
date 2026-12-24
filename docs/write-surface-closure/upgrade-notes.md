@@ -613,7 +613,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 目标提交之后、提交后动作（`post_commit`）之前进程消失，动作不会自动补做，与普通派发相同。用 `Controller::rerun_post_commit` 补，现在也认事件源名。
   - 前一个目标自己换了宿主的 fence 或删了宿主，后一个目标照常执行；换了 fence 的，`on_due_patches` 也照常做，以前跳过。这只在宿主因此不再到期、或不再符合 `match_exp` 时成立。**宿主仍到期、仍符合的，换 fence 就是重新排上**：后一个目标与补丁这一次都不做，下一次从第一个目标做起；每次都这样换，后面的就一直轮不到。要一次做完，就在同一次写里清掉到期时刻，或让宿主离开 `match_exp`。
   - 上面这种重新排上的，`drain_due_triggers` 报 `Rescheduled`，`next_due_at_ms` 可以是已经过去的时刻；以前没有任何结果。重新排上又在同一个目标里作废的，报 `StaleFenceSkipped`。
-  - 记下一次失败时又出错（例如连接断开）的，这一条报 `FailedRetry`，`error` 里写明没能记下，`attempts` 不变，`next_due_at_ms` 是租约到期的时间；它留在 `leased`，到期之后由下一次执行接着做。这一批里别的照常处理，已经触发的照实报。以前 `drain_due_triggers` 报错返回，前面已经触发的也就看不到。任务被取消的，仍然抛出。
+  - 记下一次失败时又出错（例如连接断开）的，这一条报 `FailedRetry`，`error` 里写明没能记下，`attempts` 不变，`next_due_at_ms` 是租约到期的时间；它留在 `leased`，到期之后由下一次执行接着做。这一批里别的照常处理，已经触发的照实报。以前 `drain_due_triggers` 报错返回，前面已经触发的也就看不到。任务被取消的，仍然抛出。**一直记不下来的，`attempts` 一直不变，这一条不会进死信，每次租约到期都再执行一次**；要按 `error` 报警，不能只等死信。
   - 做了一半的触发器，剩下的步骤在新版本的声明里去掉了的，下一次执行时标 `fired`，不再做别的。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领。其余几点：
@@ -671,19 +671,27 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `cleanup_async_tasks` | 这张表算作失败 | 照常报告，错误在 `AsyncCleanupTableReport.post_commit_failures` |
 | `maintain_entity_retention` | 停在这一批，后面的不清理 | 清理完，错误在 `RetentionReport.post_commit_failures`。清理本身中途失败、而前面的批次已经提交的，抛出 `RuntimeError::RetentionIncomplete(report~, error~)`：`report` 是已经删掉的，不会撤回；抛出别的错误，就是一行也没有删 |
 | `erase_subject` | 抛出 | 照常报告，错误在 `SubjectErasureReport.post_commit_failures` |
-| `handle_async_return`、`settle_external_process` | 抛出钩子自己的错误。`ManagedWorker` 因此把条目记为失败，之后再调用一次外部处理函数 | 照常返回 `Applied`，错误在它新增的 `post_commit_failures` 里；`ManagedWorker` 确认条目，报告的 `external_process_outcomes` 里看得到 |
-| 后台工人（`ManagedWorker`）：外部过程已经结算，或 `register_outbox_handler` 的处理函数已经做完，而条目确认不了 | 记为一次失败的尝试 | 不算失败，`outbox_errors` 里写明；条目留在租约里，租约到期后再领一次。外部过程那时会再调用一次它的处理函数，结算仍只有一次 |
+| `handle_async_return`、`settle_external_process` | 抛出钩子自己的错误。`ManagedWorker` 因此把条目记为失败，之后再调用外部处理函数 | 照常返回 `Applied`，错误在它新增的 `post_commit_failures` 里；`ManagedWorker` 确认条目，报告的 `external_process_outcomes` 里看得到 |
+| 后台工人（`ManagedWorker`）：外部过程已经结算，或 `register_outbox_handler` 的处理函数已经做完，而条目确认不了 | 记为一次失败的尝试 | 不算失败：`outbox_errors` 里写明，条目的 `id` 在新增的 `outbox_unacknowledged` 里；条目留在租约里，租约到期后再领一次。这一次尝试已经了结的外部过程，那时直接确认，不再调用处理函数；`register_outbox_handler` 的处理函数会再调用一次 |
 | 后台工人：条目的失败记不下来；计时器的锁释放不了；`tick_once` 里计时器那一半出错 | 抛出，这一轮已经做完的整份报告丢失 | 照常返回报告，错误在 `outbox_errors` 或 `trigger_errors` 里 |
 | `recompute_time_dependent`，以及 axiom 自己测试用的 `TestWriter` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
 
+**外部过程的处理函数，已经了结的尝试不再调用。** 了结是指：已经结算（办成、失败、取消、到期），被新的一次尝试取代，宿主行已删，或宿主已离开进行中的状态。以前调用之前不查，条目再领一次就再调用一次：处理函数第二次报错的，共调用 7 次，条目进死信，而宿主行早已是办成的状态。用 `register_outbox_handler` 处理外部过程的主题的，也一样。
+
+- 还会再调用的，只有调用过而尚未了结的：处理函数没有做完就中断，它的回答没有结算成，或它回答的是 `Started`。这时对方可能已经收到过请求。**会花钱或不能重做的，把 `record_id` 与 `attempt_fence` 作为幂等键交给对方。**
+- 第一次领到条目时已经了结的（例如排队时宿主就被取消或删除），处理函数一次也不调用，以前会调用。要在这时做清理的，改在取消或删除它的动作里做。
+- 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
+
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
+
+**提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`，没有删掉的大对象也没有报出。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
 
 要改的代码：
 
-- **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，要查 `external_blob_delete`：不查，就不知道内容还在。
+- **靠派发或 `erase_subject` 抛错得知 `after_commit` 或删除大对象失败的，改看 `post_commit_phase.failures` 与 `SubjectErasureReport.post_commit_failures`。** 有擦除要求的，要查 `external_blob_delete`：不查，就不知道内容还在。计时器的目标是派发的，它没有删掉的大对象在 `DrainTriggerOutcome` 的 `post_commit_failures` 里，也要查。
 - 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed` 与 `RetentionIncomplete`；逐个字段构造或匹配 `DrainTriggerOutcome`、`SettleOutcome::Applied`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
 - `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
-- 靠 `ManagedWorker` 的 `poll_outbox_once`、`poll_triggers_once`、`tick_once` 抛错得知库出了问题的，也要看报告里的 `outbox_errors` 与 `trigger_errors`。计时器的锁释放不了时，它可能仍被那条连接占着，之后各轮只报 `triggers_skipped_due_to_lock`，要由应用换掉连接。
+- 靠 `ManagedWorker` 的 `poll_outbox_once`、`poll_triggers_once`、`tick_once` 抛错得知库出了问题的，也要看报告里的 `outbox_errors` 与 `trigger_errors`。`outbox_errors` 里有没办成的，也有办成了而没有确认的；要区分的，看 `outbox_unacknowledged`。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上它。计时器的锁释放不了时，它可能仍被那条连接占着，之后各轮只报 `triggers_skipped_due_to_lock`，要由应用换掉连接。
 - 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
