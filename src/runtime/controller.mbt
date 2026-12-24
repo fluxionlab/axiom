@@ -175,13 +175,11 @@ pub fn DispatchResult::final_records(
 /// Uses `ReadExecutor::Driver` during transaction-free `ReadOnlyQuery` execution and
 /// `ReadExecutor::Tx` inside active transactions.
 pub struct ConditionCheckContext {
-  priv reader : ReadExecutor
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
   priv snapshot : AdmissionSnapshotView
   priv interaction_name : String
-  priv touched_secret_values : @secret_values.SecretValues
   interaction_ctx : InteractionContext
 }
 
@@ -231,22 +229,7 @@ pub async fn ConditionCheckContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let rows = self.reader.find_records(
-    self.storage,
-    entity_name,
-    match_exp~,
-    query~,
-  )
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -256,24 +239,7 @@ pub async fn ConditionCheckContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  let rec_opt = self.reader.find_one(
-    self.storage,
-    entity_name,
-    match_exp,
-    query~,
-  )
-  match rec_opt {
-    Some(rec) =>
-      append_record_secret_values(
-        self.storage.schema.plan(),
-        self.storage.table_map(@kernel.Cap::mint()),
-        entity_name,
-        rec,
-        self.touched_secret_values,
-      )
-    None => ()
-  }
-  rec_opt
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -283,22 +249,7 @@ pub async fn ConditionCheckContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let rows = self.reader.find_relations(
-    self.storage,
-    relation_name,
-    source_id~,
-    target_id~,
-  )
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      relation_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -306,7 +257,7 @@ pub async fn ConditionCheckContext::get_global_value(
   self : ConditionCheckContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.reader.get_global_value(self.storage, key)
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -315,7 +266,7 @@ pub async fn ConditionCheckContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.reader.count(self.storage, entity_name, match_exp~)
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -324,7 +275,7 @@ pub async fn ConditionCheckContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.reader.aggregate(self.storage, entity_name, request)
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -339,8 +290,7 @@ pub async fn ConditionCheckContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  let page_res = self.reader.find_page(
-    self.storage,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -350,16 +300,6 @@ pub async fn ConditionCheckContext::find_page(
     include_distance_as~,
     iterative_scan~,
   )
-  for rec in page_res.items {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map(@kernel.Cap::mint()),
-      entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  page_res
 }
 
 ///|
@@ -370,7 +310,7 @@ pub async fn ConditionCheckContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.hydrate_lookups(self.storage, records, lookups)
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -846,9 +786,17 @@ pub async fn ActionWriteContext::aggregate(
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
   let request = request.detached()
   self.read(async fn(tx) raise RuntimeError {
-    self.storage.aggregate_in_tx(tx, entity_name, request) catch {
+    let rows = self.storage.aggregate_in_tx(tx, entity_name, request) catch {
       err => raise RuntimeError::Storage(err)
     }
+    note_groups_read(
+      self.storage,
+      entity_name,
+      request,
+      rows,
+      self.touched_secret_values,
+    )
+    rows
   })
 }
 
@@ -881,15 +829,13 @@ pub async fn ActionWriteContext::find_page(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    for rec in page_res.items {
-      append_record_secret_values(
-        self.storage.schema.plan(),
-        self.storage.table_map(@kernel.Cap::mint()),
-        entity_name,
-        rec,
-        self.touched_secret_values,
-      )
-    }
+    note_page_read(
+      self.storage,
+      entity_name,
+      order_by,
+      page_res,
+      self.touched_secret_values,
+    )
     page_res
   })
 }
@@ -3556,13 +3502,11 @@ async fn Controller::execute_readonly_get_dispatch(
         let empty_snapshot = AdmissionSnapshotView::new()
         empty_snapshot.seal()
         let check_ctx : ConditionCheckContext = {
-          reader,
-          storage: self.storage,
+          reads: { reader, storage: self.storage, secret_values, },
           current_ms: now_ms,
           isolation,
           snapshot: empty_snapshot,
           interaction_name,
-          touched_secret_values: secret_values,
           interaction_ctx: ctx,
         }
         let (admitted, fail_info) = self.evaluate_conditions(
@@ -3586,8 +3530,7 @@ async fn Controller::execute_readonly_get_dispatch(
     match self.after_dispatch_handlers.get(interaction_name) {
       Some(handlers) => {
         let after_ctx : AfterDispatchContext = {
-          reader,
-          storage: self.storage,
+          reads: { reader, storage: self.storage, secret_values, },
           current_ms: now_ms,
           isolation,
           interaction_name,
@@ -3795,13 +3738,11 @@ async fn Controller::admit_in_tx(
   match self.schema.effective_conditions(interaction_name) {
     Some(conds) => {
       let check_ctx : ConditionCheckContext = {
-        reader: ReadExecutor::Tx(tx),
-        storage: self.storage,
+        reads: { reader: Tx(tx), storage: self.storage, secret_values, },
         current_ms: now_ms,
         isolation: attempt_isolation,
         snapshot,
         interaction_name,
-        touched_secret_values: secret_values,
         interaction_ctx: ctx,
       }
       let (admitted, fail_info) = self.evaluate_conditions(
@@ -4155,8 +4096,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(handlers) => {
       let after_ctx : AfterDispatchContext = {
-        reader: ReadExecutor::Tx(tx),
-        storage: self.storage,
+        reads: { reader: Tx(tx), storage: self.storage, secret_values, },
         current_ms: now_ms,
         isolation: attempt_isolation,
         interaction_name,
@@ -5012,8 +4952,11 @@ async fn Controller::dispatch_event_source_claimed(
             match self.after_dispatch_handlers.get(event_source_name) {
               Some(handlers) => {
                 let after_ctx : AfterDispatchContext = {
-                  reader: ReadExecutor::Tx(tx),
-                  storage: self.storage,
+                  reads: {
+                    reader: Tx(tx),
+                    storage: self.storage,
+                    secret_values,
+                  },
                   current_ms: now_ms,
                   isolation: attempt_isolation,
                   interaction_name: event_source_name,
