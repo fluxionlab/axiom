@@ -62,6 +62,8 @@ fn dwe_text(err : @core.SchemaError) -> String {
       "\{owner_kind} \{owner_name}: no \{ref_kind} \{ref_name}"
     DuplicateDerivedOwner(target~, first_owner~, second_owner~) =>
       "\{target} has the owners \{first_owner} and \{second_owner}"
+    InvalidExternalProcess(process~, detail~) =>
+      "InvalidExternalProcess \{process} \{detail}"
     _ => "an error these tests do not look for"
   }
 }

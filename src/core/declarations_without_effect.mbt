@@ -49,6 +49,7 @@ fn refuse_declarations_without_effect(
     }
   }
   validate_dictionary_defaults(schema)
+  validate_processes_of_one_state(schema, idx)
   for trigger in schema.scheduled_triggers {
     if trigger.fence_property is Some(fence) &&
       schema.record_with_a_fact(trigger.host_entity, fence) is Some(record) {
