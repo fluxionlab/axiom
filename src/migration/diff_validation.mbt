@@ -1663,7 +1663,7 @@ async fn MigrationEngine::run_validate_diff(
     None => false
   }
 
-  let (scope_entries, scope_exact, use_sim, broken) = if can_simulate {
+  let (scope_entries, infeasible, use_sim, broken) = if can_simulate {
     let d = approved_diff.unwrap()
     let planned = build_approved_rebuild_plan(
       previous_manifest, next_manifest, d,
@@ -1707,10 +1707,11 @@ async fn MigrationEngine::run_validate_diff(
       }
       err => raise err
     }
-    (scope_res.entries, scope_res.exact, true, broken)
+    (scope_res.entries, scope_res.infeasible, true, broken)
   } else {
-    ([], true, false, [])
+    ([], None, false, [])
   }
+  let scope_exact = infeasible is None
 
   let resuming_checkpointed_run = resumed is Some((run, _)) &&
     run.checkpoint_json is Some(_)
@@ -1751,6 +1752,11 @@ async fn MigrationEngine::run_validate_diff(
   // unless these rows are why it could not be.
   if (scope_entries.is_empty() || !scope_exact) && !broken.is_empty() {
     raise rows_against_schema(broken, computed=false)
+  }
+  // What the rebuild cannot be tried for, it would fail for once the migration has begun.
+  // Where a run goes on, part of it is done, and only that part may be in the way.
+  if infeasible is Some(err) && resumed is None {
+    raise err
   }
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(

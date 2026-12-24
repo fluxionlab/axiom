@@ -479,7 +479,6 @@ pub using @migration {
   type AdditiveDDLOp,
   type AuditedDeletionEntry,
   type BlockingChangeKind,
-  type CascadeDeletionScopeResult,
   type CatalogCheckConstraint,
   type CatalogColumn,
   type CatalogIndex,

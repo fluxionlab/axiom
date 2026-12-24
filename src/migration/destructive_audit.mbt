@@ -22,13 +22,15 @@ pub(all) struct AuditedDeletionEntry {
 pub struct MigrationDeletionAudit {
   mode : MigrationAuditMode
   collected : Map[String, AuditedDeletionEntry]
+  /// What is in `collected`, as links that go with many rows are many.
+  priv told : Map[String, Bool]
 }
 
 ///|
 pub fn MigrationDeletionAudit::new(
   mode : MigrationAuditMode,
 ) -> MigrationDeletionAudit {
-  { mode, collected: Map([]), }
+  { mode, collected: Map([]), told: Map([]), }
 }
 
 ///|
@@ -47,8 +49,13 @@ pub fn MigrationDeletionAudit::record_deletion(
     return
   }
   let key = audit_scope_key(data_context, Some(record_name))
+  let row = created_row_key(key, id)
+  if self.told.contains(row) {
+    return
+  }
+  self.told[row] = true
   match self.collected.get(key) {
-    Some(entry) => if !entry.ids.contains(id) { entry.ids.push(id) }
+    Some(entry) => entry.ids.push(id)
     None => self.collected.set(key, { data_context, record_name, ids: [id], })
   }
 }
@@ -77,12 +84,11 @@ pub fn MigrationDeletionAudit::entries(
 }
 
 ///|
-/// Result of cascade-aware deletion scope discovery (rolled-back `SERIALIZABLE`
-/// simulation with analytic fallback when simulation is infeasible).
-#derive(Eq, Debug)
-pub(all) struct CascadeDeletionScopeResult {
+/// The rows a rebuild deletes, found by trying it in a transaction that is rolled back.
+priv struct CascadeDeletionScopeResult {
   entries : Array[DestructiveScopeEntry]
-  exact : Bool
+  /// Why it could not be tried; no entry names a row then.
+  infeasible : MigrationError?
 }
 
 ///|
@@ -149,10 +155,23 @@ fn created_row_key(record_name : String, record_id : String) -> String {
 }
 
 ///|
+/// Whether `name` is a declared entity or relation that is not a view of others:
+/// an event under the name of a view tells of a row that has been told already.
+fn has_rows_of_its_own(schema : @core.Schema, name : String) -> Bool {
+  schema.entities
+  .iter()
+  .any(e => e.name == name && e.filtered is None && e.merged is None) ||
+  schema.relations
+  .iter()
+  .any(r => r.name == name && r.filtered is None && r.merged is None)
+}
+
+///|
 /// Records computation output deletions from `events` into `audit`, covering EVERY
 /// computation targeting a pre-existing `entity`/`relation` or a target with `_isDeleted_`
-/// regardless of `item.rebuild_output`, while excluding filtered-view
-/// exits, incidental link cleanups, and ephemeral rows created earlier in the same migration.
+/// regardless of `item.rebuild_output`, and the rows that go with those: what depends on
+/// them, and the links that have rows. Not told are filtered-view exits, links that are a
+/// column of a row that stays, and rows created earlier in the same migration.
 fn collect_audited_deletions(
   audit : MigrationDeletionAudit,
   storage : @storage.ERStorage,
@@ -190,14 +209,22 @@ fn collect_audited_deletions(
     None => None
   }
 
+  let told : Map[String, Bool] = Map([(record_name, true)])
+  let is_told = fn(name : String) {
+    told.get_or_init(name, () => {
+      has_rows_of_its_own(storage.schema, name) &&
+      record_existed_in_manifest(previous_manifest, name)
+    })
+  }
+
   for ev in events {
     if ev.kind == @core.MutationEventKind::Delete &&
-      ev.record_name == record_name &&
-      ev.record_id.length() > 0 {
+      ev.record_id.length() > 0 &&
+      is_told(ev.record_name) {
       if !created_in_migration.contains(
-          created_row_key(record_name, ev.record_id),
+          created_row_key(ev.record_name, ev.record_id),
         ) {
-        audit.record_deletion(comp.data_context, record_name, ev.record_id)
+        audit.record_deletion(comp.data_context, ev.record_name, ev.record_id)
       }
     } else {
       match inline_fk_info {
@@ -463,7 +490,7 @@ async fn simulate_cascade_deletion_scope_inner(
   dropped_tables~ : Map[String, Bool] = Map([]),
   propagate_faults~ : Bool = false,
   ignore_unsupported_index_methods~ : Bool = false,
-) -> Array[DestructiveScopeEntry]? raise MigrationError {
+) -> CascadeDeletionScopeResult raise MigrationError {
   let driver = controller.driver(@kernel.Cap::mint())
   let sim_diff = match approved_diff {
     Some(d) => d
@@ -555,7 +582,7 @@ async fn simulate_cascade_deletion_scope_inner(
         raise fault
       // Not that the trial cannot be run, only that it was not: the scope is not to be guessed.
       busy if connection_busy(busy) is Some(_) => raise busy
-      _ => return None
+      err => return { entries: [], infeasible: Some(err), }
     }
   }
 
@@ -564,6 +591,10 @@ async fn simulate_cascade_deletion_scope_inner(
     comp_by_id.set(c.id, c)
   }
   let by_key : Map[String, DestructiveScopeEntry] = Map([])
+  let target_by_context : Map[String, String] = Map([])
+  for c in next_manifest.computations {
+    target_by_context[c.data_context] = c.target_record
+  }
   for a in audit.entries() {
     let k = audit_scope_key(a.data_context, Some(a.record_name))
     by_key.set(k, {
@@ -571,7 +602,14 @@ async fn simulate_cascade_deletion_scope_inner(
       record_name: Some(a.record_name),
       ids: a.ids.copy(),
       count: a.ids.length(),
-      reason: "cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)",
+      reason: match target_by_context.get(a.data_context) {
+        Some(target) if target != a.record_name =>
+          "deleted together with the rows of '" +
+          target +
+          "' they belong to (found by trying the rebuild in a rolled-back transaction)"
+        _ =>
+          "cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)"
+      },
     })
   }
   // Ensure existing-host `_isDeleted_` computations with `rebuild_output == true` always
@@ -611,17 +649,19 @@ async fn simulate_cascade_deletion_scope_inner(
       None => ()
     }
   }
-  Some(out)
+  { entries: out, infeasible: None, }
 }
 
 ///|
-/// Analytic first-order destructive deletion scope fallback used only when rolled-back
-/// simulation is infeasible (e.g. event-based `_isDeleted_` without handlers during diff).
+/// What may delete rows when the rebuild cannot be tried (e.g. an event-based computation
+/// without its handler when the diff is made), and `why` not. Which rows is not guessed: an
+/// approval names the rows that go, and none that stay.
 async fn get_destructive_deletion_scope(
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   rebuild_plan : Array[ComputationRebuildItem],
+  why : String,
 ) -> Array[DestructiveScopeEntry] raise MigrationError {
   let comp_by_id : Map[String, ComputationManifest] = Map([])
   for c in next_manifest.computations {
@@ -644,27 +684,23 @@ async fn get_destructive_deletion_scope(
             let live_ids = query_live_record_ids(
               driver, previous_manifest, rec_name,
             )
-            if c.decides_existence() {
+            if c.decides_existence() || !live_ids.is_empty() {
               out.push({
                 data_context: c.data_context,
                 record_name: Some(rec_name),
                 ids: [],
                 count: live_ids.length(),
-                reason: "hard-deletion computed property on existing record '" +
-                rec_name +
-                "' requires approved destructive-scope decision (analytic estimate; exact IDs verified at execution)",
-              })
-            } else if live_ids.length() > 0 {
-              out.push({
-                data_context: c.data_context,
-                record_name: Some(rec_name),
-                ids: live_ids.copy(),
-                count: live_ids.length(),
-                reason: "computed record output '" +
+                reason: "the rebuild of '" +
                 c.data_context +
-                "' may delete existing records in '" +
+                "' may delete rows of '" +
                 rec_name +
-                "' (analytic fallback)",
+                "', which has " +
+                live_ids.length().to_string() +
+                "; which ones is not known, as it could not be tried (" +
+                why +
+                "). Give generate_migration_diff the handler, registered under '" +
+                c.data_context +
+                "', to have them listed. Approved like this no row may go: migrate refuses before it begins and lists those that would",
               })
             }
           }
@@ -678,7 +714,7 @@ async fn get_destructive_deletion_scope(
 /// Cascade-aware deletion scope entry point:
 /// 1. Fast-paths to empty exact scope when no item in `rebuild_plan` can delete stored rows;
 /// 2. Attempts `simulate_cascade_deletion_scope_inner` in a rolled-back `SERIALIZABLE` transaction;
-/// 3. Falls back to `get_destructive_deletion_scope` (`exact = false`) if simulation is infeasible.
+/// 3. Falls back to `get_destructive_deletion_scope`, which names no row, if it cannot be tried.
 async fn get_cascade_aware_deletion_scope(
   controller : @runtime.Controller,
   previous_manifest : MigrationManifest,
@@ -731,31 +767,28 @@ async fn get_cascade_aware_deletion_scope(
     }
   }
   if !may_delete {
-    return { entries: [], exact: true, }
+    return { entries: [], infeasible: None, }
   }
-  match
-    simulate_cascade_deletion_scope_inner(
-      controller,
-      previous_manifest,
-      next_manifest,
-      schema_plan,
-      rebuild_plan,
-      approved_diff~,
-      provisional_decisions~,
-      handlers~,
-      dropped_tables~,
-      propagate_faults=true,
-      ignore_unsupported_index_methods~,
-    ) {
-    Some(entries) => { entries, exact: true, }
-    None => {
-      let fallback = get_destructive_deletion_scope(
-        controller.driver(@kernel.Cap::mint()),
-        previous_manifest,
-        next_manifest,
-        rebuild_plan,
-      )
-      { entries: fallback, exact: false, }
-    }
-  }
+  let tried = simulate_cascade_deletion_scope_inner(
+    controller,
+    previous_manifest,
+    next_manifest,
+    schema_plan,
+    rebuild_plan,
+    approved_diff~,
+    provisional_decisions~,
+    handlers~,
+    dropped_tables~,
+    propagate_faults=true,
+    ignore_unsupported_index_methods~,
+  )
+  guard tried.infeasible is Some(err) else { return tried }
+  let entries = get_destructive_deletion_scope(
+    controller.driver(@kernel.Cap::mint()),
+    previous_manifest,
+    next_manifest,
+    rebuild_plan,
+    err.message(),
+  )
+  { entries, infeasible: Some(err), }
 }

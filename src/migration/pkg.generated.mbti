@@ -101,12 +101,6 @@ pub(all) enum BlockingChangeKind {
 pub fn BlockingChangeKind::as_str(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) struct CascadeDeletionScopeResult {
-  entries : Array[DestructiveScopeEntry]
-  exact : Bool
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct CatalogCheckConstraint {
   name : String
   table_name : String
@@ -510,6 +504,7 @@ pub(all) enum MigrationDecisionRequirement {
 pub struct MigrationDeletionAudit {
   mode : MigrationAuditMode
   collected : Map[String, AuditedDeletionEntry]
+  // private fields
 }
 pub fn MigrationDeletionAudit::entries(Self) -> Array[AuditedDeletionEntry]
 pub fn MigrationDeletionAudit::new(MigrationAuditMode) -> Self

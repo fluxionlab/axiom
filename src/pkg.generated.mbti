@@ -348,8 +348,6 @@ pub using @core {type CasConflictPolicy}
 
 pub using @storage {type CasUpdateOutcome}
 
-pub using @migration {type CascadeDeletionScopeResult}
-
 pub using @migration {type CatalogCheckConstraint}
 
 pub using @migration {type CatalogColumn}
