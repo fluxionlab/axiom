@@ -7,8 +7,16 @@
 /// Every kind of column for text: of an entity, of a link in the table of an
 /// entity and in one of its own, of a property type of the application, with an
 /// index, a unique constraint and a check on it, and those of the framework.
-/// With `later`, a property and a record more.
-fn tco_schema(later~ : Bool = false) -> @core.Schema raise Error {
+/// With `later`, a property and a record more; with `fewer`, a number less.
+fn tco_schema(
+  later~ : Bool = false,
+  fewer~ : Bool = false,
+) -> @core.Schema raise Error {
+  let words = @core.CustomPropertyTypeDesc::new(
+    "words",
+    sqlite_type="TEXT",
+    postgres_type="TEXT",
+  )
   let text = (name : String) => @core.Property::string(name, nullable=true)
   let relation = (name : String, cardinality : @core.Cardinality) => {
     @core.Relation::new(
@@ -25,7 +33,11 @@ fn tco_schema(later~ : Bool = false) -> @core.Schema raise Error {
     text("code"),
     text("summary"),
     @core.Property::int("due_at", nullable=true),
+    @core.Property::custom("tags", words, nullable=true),
   ]
+  if !fewer {
+    properties.push(@core.Property::int("weight", nullable=true))
+  }
   if later {
     properties.push(text("label"))
   }
@@ -60,6 +72,7 @@ fn tco_schema(later~ : Bool = false) -> @core.Schema raise Error {
     @core.SchemaModule::new(
       "tco",
       entities~,
+      custom_property_types=[words],
       relations=[relation("Author", ManyToOne), relation("Readers", ManyToMany)],
       computation_bindings=[
         @core.ComputationBinding::new(
@@ -97,8 +110,9 @@ fn tco_schema(later~ : Bool = false) -> @core.Schema raise Error {
 fn tco_controller(
   driver : &@driver.DatabaseDriver,
   later~ : Bool = false,
+  fewer~ : Bool = false,
 ) -> @runtime.Controller raise Error {
-  @runtime.Controller::new(tco_schema(later~), driver)
+  @runtime.Controller::new(tco_schema(later~, fewer~), driver)
 }
 
 ///|
@@ -187,6 +201,22 @@ fn tco_entries(
       let _ = engine.setup(tco_controller(driver), options~)
     }
   }
+  let accepted = (hooked : Bool, superset : Bool) => {
+    async fn() raise Error {
+      let ctrl = tco_controller(driver, fewer=true)
+      let options = SetupMigrationOptions::attach(
+        accept_model_hashes=[engine.build_manifest(tco_schema()).model_hash],
+        require_schema_superset=superset,
+      )
+      if hooked {
+        ctrl.register_setup_hook(engine.as_setup_hook(options~))
+        ctrl.setup_with_mode(Attach)
+      } else {
+        let outcome = engine.setup(ctrl, options~)
+        assert_eq(outcome.mode, Some(Accepted))
+      }
+    }
+  }
   let hooked = (options : SetupMigrationOptions, mode : @runtime.SetupMode) => {
     async fn() raise Error {
       let ctrl = tco_controller(driver)
@@ -213,6 +243,10 @@ fn tco_entries(
     ("a hook", hooked(SetupMigrationOptions::default(), Default)),
     ("a hook that attaches", hooked(SetupMigrationOptions::attach(), Attach)),
     ("a hook that installs", hooked(SetupMigrationOptions::install(), Install)),
+    ("another model that is accepted", accepted(false, true)),
+    ("the same, without the look at the schema", accepted(false, false)),
+    ("a hook, another model", accepted(true, true)),
+    ("a hook, without the look at the schema", accepted(true, false)),
     (
       "a baseline",
       async fn() raise Error {
@@ -243,7 +277,10 @@ async test "text collation: every column for text that an installation or a migr
         (table, true),
       )
     }
-    for name in ["Doc.id", "Doc.label", "Extra.label", "rel_Readers.note"] {
+    for
+      name in [
+        "Doc.id", "Doc.label", "Doc.tags", "Extra.label", "rel_Readers.note",
+      ] {
       assert_true(columns.contains(name))
     }
     let manifest = load_migration_manifest(driver).unwrap()
@@ -414,49 +451,52 @@ async test "text collation: a migration interrupted while it changes them goes o
   ) {
     let inner : &@driver.DatabaseDriver = pg
     let engine = MigrationEngine::new()
-    let mut stops = 0
-    let mut call = 1
-    while call < 200 {
-      let _ = inner.execute("DROP SCHEMA public CASCADE", [])
-      let _ = inner.execute("CREATE SCHEMA public", [])
-      tco_install(inner)
-      tco_make_old(inner)
-      let faulty = FaultInjectingDriver::wrap(
-        inner,
-        fail_on_call=0,
-        fail_after_execute=true,
-        hard_kill_after_trigger=true,
-      )
-      let ctrl = tco_controller(faulty, later=true)
-      let diff = engine.generate_migration_diff(ctrl)
-      let options = MigrationOptions::new(
-        approved_diff=Some(
-          approve_migration_diff(diff, exec_test_build_decisions(diff)),
-        ),
-      )
-      faulty.arm(call)
-      let _ = try {
-        let _ = engine.migrate(ctrl, options~)
-      } catch {
-        _ => ()
-      }
-      guard faulty.triggered_sql() is Some(sql) else { break }
-      // The first statement after those that change the columns.
-      if sql.has_prefix("CREATE TABLE IF NOT EXISTS \"Extra\"") {
-        break
-      }
-      if sql.contains("COLLATE") && sql.has_prefix("ALTER TABLE") {
-        stops = stops + 1
-      }
-      if stops > 0 {
-        let _ = engine.migrate(tco_controller(inner, later=true), options~) catch {
-          err => fail("after \{sql}: \{@debug.to_string(err)}")
+    // Along with another version of the model, and with nothing else to do.
+    for later in [true, false] {
+      let mut stops = 0
+      let mut call = 1
+      while call < 200 {
+        let _ = inner.execute("DROP SCHEMA public CASCADE", [])
+        let _ = inner.execute("CREATE SCHEMA public", [])
+        tco_install(inner)
+        tco_make_old(inner)
+        let faulty = FaultInjectingDriver::wrap(
+          inner,
+          fail_on_call=0,
+          fail_after_execute=true,
+          hard_kill_after_trigger=true,
+        )
+        let ctrl = tco_controller(faulty, later~)
+        let diff = engine.generate_migration_diff(ctrl)
+        let options = MigrationOptions::new(
+          approved_diff=Some(
+            approve_migration_diff(diff, exec_test_build_decisions(diff)),
+          ),
+        )
+        faulty.arm(call)
+        let _ = try {
+          let _ = engine.migrate(ctrl, options~)
+        } catch {
+          _ => ()
         }
-        assert_eq((sql, tco_columns(inner, other=true)), (sql, []))
+        guard faulty.triggered_sql() is Some(sql) else { break }
+        // The first statement after those that change the columns.
+        if sql.has_prefix("CREATE TABLE") && stops > 0 {
+          break
+        }
+        if sql.contains("COLLATE") && sql.has_prefix("ALTER TABLE") {
+          stops = stops + 1
+        }
+        if stops > 0 {
+          let _ = engine.migrate(tco_controller(inner, later~), options~) catch {
+            err => fail("after \{sql}: \{@debug.to_string(err)}")
+          }
+          assert_eq((sql, tco_columns(inner, other=true)), (sql, []))
+        }
+        call = call + 1
       }
-      call = call + 1
+      assert_true(stops > 10 && call < 200)
     }
-    assert_true(stops > 10 && call < 200)
   })
 }
 
@@ -475,8 +515,38 @@ async test "text collation: there is none to change on SQLite" {
 }
 
 ///|
+fn tco_small_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "hash",
+      entities=[
+        @core.Entity::new("Doc", properties=[
+          @core.Property::string("code", nullable=true),
+          @core.Property::int("n"),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Near"),
+          source="Doc",
+          source_property="near",
+          target="Doc",
+          target_property="nearby",
+          cardinality=ManyToMany,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
 test "text collation: a manifest written before the rule is read, and is of the same model" {
-  let manifest = build_migration_manifest(tco_schema())
+  let manifest = build_migration_manifest(tco_small_schema())
+  // As the version before computes it: the rule is not in the hash.
+  assert_eq(
+    manifest.model_hash,
+    "b109cc64f030d6205b3212b9a3dc97d42a872554a0d117e0f2d57e50416328c6",
+  )
   let json = manifest.to_json()
   guard json is Object(fields) else { fail("not an object") }
   assert_true(fields.get("text_collation") is Some(String("C")))
