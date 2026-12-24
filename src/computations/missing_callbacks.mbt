@@ -80,7 +80,7 @@ fn require_callbacks(
     Min(_) | Max(_) | LatestBy(_) | Lookup(_) | ScopedSequence(_) => ()
   }
   if !missing.is_empty() {
-    raise @runtime.RuntimeError::HandlersMissing(missing)
+    raise @runtime.RuntimeError::HandlersMissing(needed_by=id, missing~)
   }
 }
 

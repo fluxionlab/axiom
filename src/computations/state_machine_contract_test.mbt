@@ -1979,7 +1979,8 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
   let mut saw_missing_mut = false
   miss_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationCallback, name: "unregistered_mut_fn", .. }],
+      missing=[{ kind: ComputationCallback, name: "unregistered_mut_fn", .. }],
+      ..
     ) => saw_missing_mut = true
     _ => ()
   }

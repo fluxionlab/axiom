@@ -1325,7 +1325,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
     let _ = reg.resolve_schema_handles(schema)
     []
   } catch {
-    @runtime.RuntimeError::HandlersMissing(missing) => missing
+    @runtime.RuntimeError::HandlersMissing(missing~, ..) => missing
     err => raise err
   }
   assert_eq(

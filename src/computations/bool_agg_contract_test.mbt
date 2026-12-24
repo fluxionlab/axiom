@@ -522,7 +522,8 @@ async fn run_c1_a4_core_scenario(
   let mut saw_missing_cb_err = false
   bad_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationCallback, name: "missing_cb", .. }],
+      missing=[{ kind: ComputationCallback, name: "missing_cb", .. }],
+      ..
     ) => saw_missing_cb_err = true
     _ => ()
   }

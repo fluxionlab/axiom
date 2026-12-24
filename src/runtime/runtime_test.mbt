@@ -1579,7 +1579,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     let _ = empty_reg.resolve_schema_handles(schema)
     []
   } catch {
-    @runtime.RuntimeError::HandlersMissing(missing) => missing
+    @runtime.RuntimeError::HandlersMissing(missing~, ..) => missing
     err => raise err
   }
   assert_eq(missing.map(it => (it.kind, it.name)), [

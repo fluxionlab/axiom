@@ -2909,7 +2909,8 @@ async test "e2e vertical spine: scope boundary typed errors for reserved unimple
     let _ = controller.build_source_map()
   } catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationFactory, name: "Summation", .. }],
+      missing=[{ kind: ComputationFactory, name: "Summation", .. }],
+      ..
     ) => saw_missing_factory = true
     _ => ()
   }

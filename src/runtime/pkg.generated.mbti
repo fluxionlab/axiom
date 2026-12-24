@@ -99,7 +99,7 @@ pub(all) suberror RuntimeError {
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
   UnknownHandlerName(kind~ : HandlerKind, name~ : String, similar~ : Array[String])
-  HandlersMissing(Array[MissingHandler])
+  HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)
@@ -493,7 +493,8 @@ pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutati
 pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
 pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit raise RuntimeError
 pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
-pub fn Controller::require_computations(Self, @kernel.Cap) -> Unit raise RuntimeError
+pub fn Controller::require_ready(Self, @kernel.Cap, String, HandledWork, also_missing? : Array[MissingHandler]) -> Unit raise RuntimeError
+pub fn Controller::require_registered(Self, @kernel.Cap, String, HandledWork, also_missing? : Array[MissingHandler]) -> Unit raise RuntimeError
 pub async fn Controller::rerun_create_mutation_side_effects(Self, String, String, mutation_kind? : @core.MutationEventKind) -> PostCommitRerunResult raise RuntimeError
 pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, event_id? : String, mutations? : Array[@storage.RecordMutationEvent], after_dispatch_context? : Map[String, @json.Json]) -> PostCommitRerunResult raise RuntimeError
 pub fn Controller::reset_scheduler(Self) -> Unit
@@ -594,6 +595,12 @@ pub(all) struct GetQueryOptions {
 pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : @storage.AttributeQuery?, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum HandledWork {
+  Dispatch
+  Compute
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct HandlerClosureViolation {
   interaction_name : String
   kind : HandlerClosureViolationKind
@@ -615,6 +622,8 @@ pub(all) enum HandlerKind {
   ComputationFactory
   CustomComputation
   ComputationCallback
+  OutboxTopic
+  ExternalProcess
 }
 
 #derive(Eq, @debug.Debug)

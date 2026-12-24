@@ -2364,7 +2364,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
       return
     }
     let handle = self.build_bound_handle(id, target, binding, bound) catch {
-      RuntimeError::HandlersMissing(callbacks) => {
+      RuntimeError::HandlersMissing(missing=callbacks, ..) => {
         missing.append(callbacks)
         return
       }
@@ -2382,7 +2382,10 @@ pub fn ComputationRegistry::resolve_schema_handles(
     )
   }
   if !missing.is_empty() {
-    raise RuntimeError::HandlersMissing(missing)
+    raise RuntimeError::HandlersMissing(
+      needed_by="ComputationRegistry::resolve_schema_handles",
+      missing~,
+    )
   }
   let resolved_ids : Map[String, Bool] = Map([])
   for h in out {

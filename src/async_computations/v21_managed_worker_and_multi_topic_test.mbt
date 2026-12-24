@@ -662,9 +662,16 @@ async fn run_managed_worker_closure_and_ep_suite(
   try {
     let _ = worker.poll_outbox_once()
   } catch {
-    @async_computations.AsyncError::InvalidConfiguration(_) =>
+    @async_computations.AsyncError::Runtime(
+      HandlersMissing(needed_by~, missing~),
+    ) => {
+      assert_eq(needed_by, "ManagedWorker::poll_outbox_once")
+      assert_eq(missing.map(it => it.name), [
+        "t.alpha", "t.beta", "t.gamma", "t.delta", "mw_render",
+      ])
       poll_closure_failed = true
-    _ => fail("expected InvalidConfiguration from poll_outbox_once")
+    }
+    err => raise err
   }
   assert_true(poll_closure_failed)
 

@@ -1173,9 +1173,9 @@ pub struct Controller {
   priv registry : ComputationRegistry
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
-  /// Nothing the schema leaves to the application is missing (`require_handlers`). What is
-  /// registered is never taken away again.
-  priv mut handlers_complete : Bool
+  /// What `require_ready` has found nothing missing for. What is registered is never taken away
+  /// again.
+  priv mut ready_for : HandledWork?
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
   priv policy_condition_handlers : Map[
     String,
@@ -1239,7 +1239,7 @@ pub fn Controller::new(
     registry,
     scheduler: None,
     scheduler_dirty: true,
-    handlers_complete: false,
+    ready_for: None,
     condition_handlers: Map([]),
     policy_condition_handlers: Map([]),
     action_handlers: Map([]),
@@ -2008,6 +2008,7 @@ pub fn Controller::now_ms(self : Controller) -> Int64 {
 pub async fn Controller::recompute_time_dependent(
   self : Controller,
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
+  self.require_ready(@kernel.Cap::mint(), "recompute_time_dependent", Compute)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let events : Array[@storage.RecordMutationEvent] = self.with_hooked_transaction(async fn(
@@ -2167,8 +2168,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
       RuntimeError::UnknownHandlerName(kind~, name~, similar~)
-    RuntimeError::HandlersMissing(missing) =>
-      RuntimeError::HandlersMissing(missing)
+    RuntimeError::HandlersMissing(needed_by~, missing~) =>
+      RuntimeError::HandlersMissing(needed_by~, missing~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -2403,7 +2404,7 @@ pub async fn Controller::setup_on(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
-  self.require_handlers()
+  self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
   if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
@@ -4586,7 +4587,7 @@ async fn Controller::dispatch_claimed(
       interaction,
       ctx,
     )
-    self.require_handlers()
+    self.require_ready(@kernel.Cap::mint(), "dispatch", Dispatch)
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -4944,7 +4945,7 @@ async fn Controller::dispatch_event_source_claimed(
       })
     }
 
-    self.require_handlers()
+    self.require_ready(@kernel.Cap::mint(), "dispatch_event_source", Dispatch)
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 

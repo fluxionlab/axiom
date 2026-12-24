@@ -489,6 +489,12 @@ async fn ManagedWorker::drain_triggers(
 /// A statement given up because another transaction kept the connection (`ConnectionBusy`) is
 /// reported in `outbox_errors` and is no failed attempt: the entry stays leased, and is claimed
 /// again once its lease has expired. Its handler may then run a second time.
+///
+/// Raises before anything is claimed what this program lacks to deliver what it polls: a handler of
+/// a topic or a process, and, where it settles a process, what computes
+/// (`RuntimeError::HandlersMissing`, `KeeperMissing`). When a handler raises such an error itself,
+/// because it dispatches in a program that cannot, the entry and those claimed with it are given
+/// back uncounted, and the poll raises it.
 pub async fn ManagedWorker::poll_outbox_once(
   self : ManagedWorker,
   now_ms~ : Int64? = None,
@@ -500,9 +506,21 @@ pub async fn ManagedWorker::poll_outbox_once(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
-  if self.config.require_topic_closure {
-    self.verify_topic_closure()
-  }
+  self.require_ready(
+    "ManagedWorker::poll_outbox_once",
+    delivers=true,
+    fires=false,
+  )
+  self.deliver_outbox(now_ms, options)
+}
+
+///|
+/// `poll_outbox_once` in a program that has been found to have what that takes.
+async fn ManagedWorker::deliver_outbox(
+  self : ManagedWorker,
+  now_ms : Int64?,
+  options : @runtime.DispatchOptions,
+) -> ManagedWorkerTickReport raise AsyncError {
   let topics = self.registered_topics()
   if topics.is_empty() {
     return ManagedWorkerTickReport::empty()
@@ -540,12 +558,36 @@ pub async fn ManagedWorker::poll_outbox_once(
   let ep_outcomes : Array[SettleOutcome] = []
   let outbox_errors : Array[String] = []
 
-  for entry in claimed {
+  for idx, entry in claimed {
+    let give_back = async fn() noraise {
+      release_leases(
+        driver,
+        outbox_table_name,
+        claimed[idx:]
+        .iter()
+        .map(it => (it.id, it.lease_expires_at_ms))
+        .collect(),
+        self.config.worker_id,
+        effective_now,
+      )
+    }
     if self.ep_topics.contains(entry.topic) {
       try {
         let cmd = ExternalProcessCommand::from_outbox_entry(entry)
         let handler = match self.ep_handlers.get(cmd.process_name) {
           Some(h) => h
+          None if find_external_process_spec(
+              self.controller.schema,
+              cmd.process_name,
+            )
+            is Some(_) =>
+            raise AsyncError::Runtime(
+              HandlersMissing(
+                needed_by="ManagedWorker::poll_outbox_once",
+                missing=self.missing_deliverers().0,
+              ),
+            )
+          // Queued by a version of the schema that declared it.
           None =>
             raise AsyncError::InvalidConfiguration(
               "ManagedWorker no ExternalProcess handler registered for '" +
@@ -593,6 +635,10 @@ pub async fn ManagedWorker::poll_outbox_once(
           }
         }
       } catch {
+        err if program_incomplete(err) is Some(incomplete) => {
+          give_back()
+          raise incomplete
+        }
         err => {
           // `to_string` tells only the name of an error of the framework, as its
           // text may repeat a value. Of a refused text (22021) it is told that it
@@ -636,6 +682,10 @@ pub async fn ManagedWorker::poll_outbox_once(
               )
             }
           } catch {
+            err if program_incomplete(err) is Some(incomplete) => {
+              give_back()
+              raise incomplete
+            }
             err =>
               if self.count_failure(
                   entry,
@@ -694,6 +744,11 @@ pub async fn ManagedWorker::poll_triggers_once(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
+  self.require_ready(
+    "ManagedWorker::poll_triggers_once",
+    delivers=false,
+    fires=true,
+  )
   let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let lock_key = self.config.resolved_trigger_lock_key()
@@ -755,6 +810,8 @@ pub async fn ManagedWorker::tick_once(
   now_ms~ : Int64? = None,
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> ManagedWorkerTickReport raise AsyncError {
+  self.require_own_engines()
+  self.require_ready("ManagedWorker::tick_once", delivers=true, fires=true)
   let outbox_rep = self.poll_outbox_once(now_ms~, options~)
   let trig_rep = self.poll_triggers_once(now_ms~, options~)
   {

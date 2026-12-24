@@ -376,7 +376,10 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   match missing_err {
     Some(
       @runtime.RuntimeError::HandlersMissing(
-        [{ kind: ComputationCallback, name: "project_catalog_slot", .. }],
+        missing=[
+          { kind: ComputationCallback, name: "project_catalog_slot", .. },
+        ],
+        ..
       ),
     ) => ()
     _ => fail("expected HandlersMissing for missing callback")

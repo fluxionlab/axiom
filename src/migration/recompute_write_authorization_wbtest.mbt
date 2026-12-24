@@ -677,7 +677,7 @@ async test "a migration to a machine nobody builds is refused, and no job change
         is Some(
           Runtime(
             HandlersMissing(
-              [
+              missing=[
                 {
                   kind: ComputationFactory,
                   name: "RecordStateMachine",
@@ -685,6 +685,7 @@ async test "a migration to a machine nobody builds is refused, and no job change
                   ..
                 },
               ],
+              ..
             ),
           ),
         ) else {

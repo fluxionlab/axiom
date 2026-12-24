@@ -930,7 +930,8 @@ async fn verify_q04_c1_t1_data_track_suite(
   let mut missing_cb_failed = false
   bad_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationCallback, name: "missing_tf_cb", .. }],
+      missing=[{ kind: ComputationCallback, name: "missing_tf_cb", .. }],
+      ..
     ) => missing_cb_failed = true
     _ => ()
   }

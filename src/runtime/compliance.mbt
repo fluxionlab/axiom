@@ -524,8 +524,8 @@ fn sanitize_runtime_error_with_keys(
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
       RuntimeError::UnknownHandlerName(kind~, name~, similar~)
-    RuntimeError::HandlersMissing(missing) =>
-      RuntimeError::HandlersMissing(missing)
+    RuntimeError::HandlersMissing(needed_by~, missing~) =>
+      RuntimeError::HandlersMissing(needed_by~, missing~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,
@@ -2320,6 +2320,7 @@ pub async fn Controller::erase_subject(
       detail="subject_id must not be empty",
     )
   }
+  self.require_ready(@kernel.Cap::mint(), "erase_subject", Compute)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let ((report, committed_events, committed_blobs_to_delete), _attempts, _iso) : (

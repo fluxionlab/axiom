@@ -459,6 +459,7 @@ pub async fn Controller::maintain_entity_retention(
     }
   }
 
+  self.require_ready(@kernel.Cap::mint(), "maintain_entity_retention", Compute)
   let sched = self.ensure_scheduler()
   let entity_reports : Array[RetentionEntityReport] = []
   let mut total_removed = 0

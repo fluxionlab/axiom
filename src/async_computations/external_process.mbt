@@ -1616,6 +1616,13 @@ async fn settle_external_process_impl(
       ),
     )
   }
+  controller.require_ready(
+    @kernel.Cap::mint(),
+    "settle_external_process",
+    Compute,
+  ) catch {
+    err => raise AsyncError::Runtime(err)
+  }
   let effective_now = match now_ms {
     Some(t) => t
     None => controller.now_ms()

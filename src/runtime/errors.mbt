@@ -115,9 +115,10 @@ pub(all) suberror RuntimeError {
     name~ : String,
     similar~ : Array[String],
   )
-  /// The schema leaves these to the application, and they are not registered. Nothing was
-  /// written: register them before `setup`.
-  HandlersMissing(Array[MissingHandler])
+  /// The schema leaves these to the application, `needed_by` would run them, and they are not
+  /// registered. Nothing was written and no row was claimed: register them before `setup`, in
+  /// every program that makes that call.
+  HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,

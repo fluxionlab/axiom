@@ -1552,7 +1552,8 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
   let mut missing_custom_failed = false
   mctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationCallback, name: "unregistered_custom", .. }],
+      missing=[{ kind: ComputationCallback, name: "unregistered_custom", .. }],
+      ..
     ) => missing_custom_failed = true
     _ => ()
   }

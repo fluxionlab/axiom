@@ -1699,7 +1699,8 @@ async fn verify_q04_c1_a2_summation_suite(
   let mut missing_cb_failed = false
   tmp_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
-      [{ kind: ComputationCallback, name: "missing_cb", .. }],
+      missing=[{ kind: ComputationCallback, name: "missing_cb", .. }],
+      ..
     ) => missing_cb_failed = true
     _ => ()
   }

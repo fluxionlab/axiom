@@ -23,6 +23,20 @@ pub(all) enum HandlerKind {
   CustomComputation
   /// A callback of a computation, by the name its declaration gives.
   ComputationCallback
+  /// `ManagedWorker::register_outbox_handler`, by the topic of an outbox.
+  OutboxTopic
+  /// `ManagedWorker::register_external_process_handler`, by the name of the process.
+  ExternalProcess
+}
+
+///|
+/// What a call is going to run of what the schema leaves to the application.
+#derive(Eq, Debug)
+pub(all) enum HandledWork {
+  /// A dispatch: actions, conditions, computations, and the side effects that follow the commit.
+  Dispatch
+  /// Computations alone: a write that no interaction makes.
+  Compute
 }
 
 ///|
@@ -195,7 +209,7 @@ fn Controller::missing_computations(
   self : Controller,
 ) -> Array[MissingHandler] raise RuntimeError {
   let _ = self.ensure_scheduler() catch {
-    RuntimeError::HandlersMissing(missing) => return missing
+    RuntimeError::HandlersMissing(missing~, ..) => return missing
     RuntimeError::UnknownHandlerName(..) as err => raise err
     _ => return []
   }
@@ -203,32 +217,56 @@ fn Controller::missing_computations(
 }
 
 ///|
-/// Raises `HandlersMissing` with the factories and callbacks of computations that are not there.
-/// A migration asks before it writes anything. It computes, but nothing is dispatched in it, so it
-/// does without the other handlers.
-pub fn Controller::require_computations(
+/// Raises `HandlersMissing` with all that `work` needs and that is not there, and with
+/// `also_missing`, which the caller has found. What else is wrong with the computations is not
+/// told here.
+///
+/// A migration asks this before it writes anything: it computes, but dispatches nothing.
+pub fn Controller::require_registered(
   self : Controller,
   _cap : @kernel.Cap,
+  needed_by : String,
+  work : HandledWork,
+  also_missing~ : Array[MissingHandler] = [],
 ) -> Unit raise RuntimeError {
-  let missing = self.missing_computations()
+  let missing = [
+    ..also_missing,
+    ..if work is Dispatch {
+      self.missing_handlers()
+    } else {
+      []
+    },
+    ..self.missing_computations(),
+  ]
   if !missing.is_empty() {
-    raise RuntimeError::HandlersMissing(missing)
+    raise RuntimeError::HandlersMissing(needed_by~, missing~)
   }
 }
 
 ///|
-/// Raises `HandlersMissing` with everything the schema leaves to the application that is not
-/// there: handlers (`missing_handlers`), and the factories and callbacks of computations.
+/// Refuses `work` in a program that could not carry it out, whatever row it came to: something
+/// the schema leaves to the application is not registered (`HandlersMissing`), the computations
+/// cannot be put together, or no hook keeps what one of them leaves to a hook (`KeeperMissing`).
 ///
-/// It runs before anything is written: in `setup`, and before the first write of a controller
-/// that was not set up.
-fn Controller::require_handlers(self : Controller) -> Unit raise RuntimeError {
-  if self.handlers_complete {
+/// Every entry that writes calls this before it opens a transaction, and before it claims a row or
+/// runs a handler: what the program lacks is no failure of the row.
+pub fn Controller::require_ready(
+  self : Controller,
+  cap : @kernel.Cap,
+  needed_by : String,
+  work : HandledWork,
+  also_missing~ : Array[MissingHandler] = [],
+) -> Unit raise RuntimeError {
+  let known = match self.ready_for {
+    Some(Dispatch) => true
+    Some(Compute) => work is Compute
+    None => false
+  }
+  if known && !self.scheduler_dirty && also_missing.is_empty() {
     return
   }
-  let missing = [..self.missing_handlers(), ..self.missing_computations()]
-  if !missing.is_empty() {
-    raise RuntimeError::HandlersMissing(missing)
-  }
-  self.handlers_complete = true
+  self.require_registered(cap, needed_by, work, also_missing~)
+  let _ = self.ensure_scheduler()
+  self.require_keepers()
+  self.ready_for = Some(work)
 }

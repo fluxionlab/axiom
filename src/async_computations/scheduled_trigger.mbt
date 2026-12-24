@@ -4194,6 +4194,11 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
 ///
 /// Raises `AsyncError::InvalidConfiguration`, before anything is claimed, when
 /// the engine's schema does not say the same as `controller.schema`.
+///
+/// Raises before anything is claimed what this program lacks to fire the timers of the schema: what
+/// computes, and all that a dispatch runs where a trigger dispatches
+/// (`RuntimeError::HandlersMissing`, `KeeperMissing`). Met later, such an error is no failure of a
+/// timer either: those claimed are given back uncounted, and the call raises it.
 pub async fn ScheduledTriggerEngine::drain_due_triggers(
   self : ScheduledTriggerEngine,
   controller : @runtime.Controller,
@@ -4227,10 +4232,31 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
       )
     _ => ()
   }
+  if work_of_timers(controller.schema) is Some(work) {
+    controller.require_ready(@kernel.Cap::mint(), "drain_due_triggers", work) catch {
+      err => raise AsyncError::Runtime(err)
+    }
+  }
+  self.fire_due_triggers(
+    controller, now_ms, limit, lease_owner, lease_timeout_ms, options, max_chain_depth,
+  )
+}
+
+///|
+/// `drain_due_triggers` in a program that has been found to have what that takes.
+async fn ScheduledTriggerEngine::fire_due_triggers(
+  self : ScheduledTriggerEngine,
+  controller : @runtime.Controller,
+  now_ms : Int64?,
+  limit : Int32,
+  lease_owner : String,
+  lease_timeout_ms : Int64?,
+  options : @runtime.DispatchOptions,
+  max_chain_depth : Int32,
+) -> Array[DrainTriggerOutcome] raise AsyncError {
   if limit == 0 {
     return []
   }
-
   let effective_now = now_ms.unwrap_or(controller.now_ms())
   let eff_lease_timeout = lease_timeout_ms.unwrap_or(self.lease_timeout_ms)
   let supports_skip_locked = controller.capabilities().supports_for_update_skip_locked
@@ -4270,7 +4296,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
 
   // Phase 2: Execute each claimed trigger independently with fence verification & failure backoff
   let outcomes : Array[DrainTriggerOutcome] = []
-  for entry in claimed {
+  for idx, entry in claimed {
     let outcome_opt : DrainTriggerOutcome? = try {
       match entry.trigger_kind {
         ScheduledTriggerKind::Spec =>
@@ -4309,6 +4335,19 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           }
       }
     } catch {
+      err if program_incomplete(err) is Some(incomplete) => {
+        release_leases(
+          controller.driver(@kernel.Cap::mint()),
+          scheduled_trigger_table_name,
+          claimed[idx:]
+          .iter()
+          .map(it => (it.id, it.lease_expires_at_ms))
+          .collect(),
+          lease_owner,
+          effective_now,
+        )
+        raise incomplete
+      }
       err => {
         let error = async_error_message(err)
         // Not an attempt that failed: the timer stays leased until the lease expires.
