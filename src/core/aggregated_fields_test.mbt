@@ -95,7 +95,10 @@ fn agf_refusal(kind : String, record_name : String, field : String) -> String? {
       target_property="docs_" + name.to_lower(),
       cardinality~,
       properties=if cardinality is ManyToMany {
-        [@core.Property::int("rank", nullable=true)]
+        [
+          @core.Property::int("rank", nullable=true),
+          @core.Property::json("link", nullable=true),
+        ]
       } else {
         []
       },
@@ -113,6 +116,10 @@ fn agf_refusal(kind : String, record_name : String, field : String) -> String? {
           @core.Entity::new("Doc", properties=[
             @core.Property::int("size", nullable=true),
             @core.Property::json("meta", nullable=true),
+            // Of the names that a path may begin with to say of whom it is
+            @core.Property::json("source", nullable=true),
+            @core.Property::json("target", nullable=true),
+            @core.Property::json("record", nullable=true),
           ]),
         ],
         relations=[
@@ -155,6 +162,7 @@ test "an aggregation of a column of another record is refused" {
         ("Doc", "owner.points"),
         ("Doc", "friends.points"),
         ("Doc", "owner.id"),
+        ("Doc", "record.owner.points"),
         ("Placed", "source.owner.points"),
         ("Owner", "source.friends.points"),
       ] {
@@ -187,12 +195,47 @@ test "an aggregation of a column of another record is refused" {
 }
 
 ///|
+test "the refusal of another record's id tells of the reference, which is in the row" {
+  for kind in agf_kinds {
+    let of_numbers = !kind.contains("callback") &&
+      (kind.contains("sum") || kind == "average")
+    for
+      one in [
+        ("Doc", "owner.id", Some("owner")),
+        ("Placed", "source.owner.id", Some("source.owner")),
+        // Not in the row, and not the id
+        ("Doc", "friends.id", None),
+        ("Doc", "owner.points", None),
+      ] {
+      let (record_name, field, reference) = one
+      let told = agf_refusal(kind, record_name, field).unwrap_or("accepted")
+      let wanted = if of_numbers { None } else { reference }
+      let as_wanted = match wanted {
+        Some(name) => told.has_suffix(". For the id alone, name '\{name}'")
+        None => !told.contains("For the id alone")
+      }
+      assert_eq((kind, field, told, as_wanted), (kind, field, told, true))
+      if reference is Some(name) {
+        assert_eq(
+          (kind, name, agf_refusal(kind, record_name, name)),
+          (kind, name, None),
+        )
+      }
+    }
+  }
+}
+
+///|
 test "an aggregation of a column of the row, or of an end of a link, is not refused" {
   for kind in agf_kinds {
     for
       one in [
         ("Doc", "size"),
         ("Doc", "meta.deep"),
+        ("Doc", "source.owner.points"),
+        ("Doc", "target.owner.points"),
+        ("Doc", "record.source.owner.points"),
+        ("Placed", "link.owner.points"),
         ("Doc", "id"),
         ("Placed", "rank"),
         ("Placed", "source.size"),
