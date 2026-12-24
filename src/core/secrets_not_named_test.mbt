@@ -47,6 +47,7 @@ fn snn_told(given : SnnCase) -> String {
         @core.PayloadItem::new("key", text),
         @core.PayloadItem::new("code", text, sensitivity=secret),
         @core.PayloadItem::new("data", @core.PayloadItemType::Scalar(Json)),
+        @core.PayloadItem::new("vault", EntityRef("Vault")),
       ]),
     ),
     idempotency=given.key.map(key => @core.IdempotencySpec::new(key)),
@@ -216,9 +217,14 @@ test "an idempotency key cannot be a secret" {
       "'code' \{stored}: the payload item 'code' is secret",
     ),
     (
-      "inside an item",
-      with_key("payload.data.token"),
-      "'payload.data.token' \{stored}: 'token' is the name of a secret",
+      "inside an entity",
+      with_key("payload.vault.token"),
+      "'payload.vault.token' \{stored}: 'vault.token' is secret",
+    ),
+    (
+      "an entity with a secret",
+      with_key("payload.vault"),
+      "'payload.vault' \{stored}: 'vault.conf' is secret",
     ),
     (
       "metadata",
@@ -244,6 +250,16 @@ test "what is not secret can still be sent and be a key" {
     ("trigger", snn_trigger(fence="fence"), compiles),
     ("external process", snn_process("fence", "label"), compiles),
     ("key", { ..SnnCase::nothing(), key: Some("payload.key"), }, compiles),
+    (
+      "key, inside JSON of no shape",
+      { ..SnnCase::nothing(), key: Some("payload.data.token"), },
+      compiles,
+    ),
+    (
+      "key, inside an entity",
+      { ..SnnCase::nothing(), key: Some("payload.vault.label"), },
+      compiles,
+    ),
     ("key, user", { ..SnnCase::nothing(), key: Some("user_id"), }, compiles),
     (
       "key of an event source",

@@ -1,34 +1,4 @@
 ///|
-/// The names of all secret columns and all secret payload items of `schema`: what the framework
-/// takes out, by name, of whatever JSON it stores or sends.
-fn secret_names_of(schema : Schema) -> Map[String, Bool] {
-  let names : Map[String, Bool] = Map([])
-  let note = fn(properties : ArrayView[Property]) -> Unit {
-    for property in properties {
-      if property.sensitivity.is_secret() {
-        names[property.name] = true
-      }
-    }
-  }
-  for entity in schema.entities {
-    note(entity.declared_properties())
-  }
-  for relation in schema.relations {
-    note(relation.declared_properties())
-  }
-  for interaction in schema.interactions {
-    if interaction.payload is Some(payload) {
-      for item in payload.items {
-        if item.sensitivity.is_secret() {
-          names[item.name] = true
-        }
-      }
-    }
-  }
-  names
-}
-
-///|
 /// Why a declaration may not name `path` of a row of `record` as what it stores or sends, if it may
 /// not: `path` leads to a secret column, one of a view or an input of a view included, or into a
 /// JSON value by the name of a secret, which is taken out of it.
@@ -57,12 +27,14 @@ fn secret_named_by_field(
 
 ///|
 /// Why `key_path` may not be the idempotency key of an operation with `payload`, if it may not. The
-/// key is stored as it is given. What `payload` declares is as secret as it says; any other name,
-/// one of the metadata for instance, is taken as a secret where the schema has a secret so named.
+/// key is stored as it is given. What `payload` declares is as secret as it says, and so are the
+/// fields of an entity or a relation it declares; any other item, or one of the metadata, is taken
+/// as a secret where the schema has a secret so named.
 fn secret_named_by_key(
   payload : Payload?,
   key_path : String,
   secret_names : Map[String, Bool],
+  idx : SchemaIndex,
 ) -> String? {
   let steps = [..key_path.split(".").map(step => step.to_owned())]
   let (from, rest) = match steps {
@@ -75,21 +47,18 @@ fn secret_named_by_key(
         if item.sensitivity.is_secret() {
           return Some("the payload item '\{item.name}' is secret")
         }
-        for step in rest[1:] {
-          if secret_names.contains(step) {
-            return Some("'\{step}' is the name of a secret")
-          }
-        }
-        return None
+        return { items: [], parts: secret_parts(Some(payload), idx), }.hides(
+          rest,
+          whole=true,
+        )
       }
     }
   }
-  for step in rest {
-    if secret_names.contains(step) {
-      return Some("'\{step}' is the name of a secret")
-    }
+  if secret_names.contains(rest[0]) {
+    Some("'\{rest[0]}' is the name of a secret")
+  } else {
+    None
   }
-  None
 }
 
 ///|
@@ -149,7 +118,7 @@ fn validate_secrets_not_named(
   }
   for interaction in schema.interactions {
     if interaction.idempotency is Some(spec) &&
-      secret_named_by_key(interaction.payload, spec.key_path, secret_names)
+      secret_named_by_key(interaction.payload, spec.key_path, secret_names, idx)
       is Some(why) {
       raise SchemaError::InvalidInteraction(
         interaction=interaction.name,
@@ -163,7 +132,8 @@ fn validate_secrets_not_named(
       None => None
     }
     if source.idempotency is Some(spec) &&
-      secret_named_by_key(payload, spec.key_path, secret_names) is Some(why) {
+      secret_named_by_key(payload, spec.key_path, secret_names, idx)
+      is Some(why) {
       raise SchemaError::InvalidEventSource(
         event_source=source.name,
         detail="'\{spec.key_path}' cannot be the idempotency key, which is stored as it is given: \{why}",

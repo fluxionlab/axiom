@@ -37,6 +37,7 @@ pub(all) struct InteractionExecutionPlan {
   direct_subscriber_ids : ReadOnlyArray[String]
   reachable_computation_ids : ReadOnlyArray[String]
   redacted_payload_items : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
   external_blob_payload_items : ReadOnlyArray[String]
   retain_payload_after_commit : Bool
 }
@@ -53,6 +54,7 @@ pub(all) struct EventSourceExecutionPlan {
   skip_scheduler_wakeup : Bool
   isolation : ExecutionIsolation
   reachable_computation_ids : ReadOnlyArray[String]
+  payload_secrets : PayloadSecrets
 }
 
 ///|

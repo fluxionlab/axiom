@@ -4070,6 +4070,9 @@ pub fn Schema::compile(
   // 7c. Nothing that is stored or sent as it is names a secret
   validate_secrets_not_named(cached_draft, idx)
 
+  // 7d. No computation reads in an event what is not stored with it
+  validate_payload_reads(cached_draft, idx)
+
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(
     cached_draft, idx, dep_graph,

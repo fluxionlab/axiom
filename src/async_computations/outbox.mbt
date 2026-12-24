@@ -753,7 +753,7 @@ fn serialize_redacted_field_value(
           cleaned
         }
       } else {
-        Json::string(secret_values.redact_text(raw, nested_secret_keys))
+        Json::string(secret_values.redact(raw))
       }
     _ => outbox_sql_value_to_json(sv)
   }

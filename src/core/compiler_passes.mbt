@@ -1193,6 +1193,8 @@ fn run_passes_1_2_4_6_interactions_and_events(
     node_idx_by_key[dep_graph.nodes[i].key] = i
   }
 
+  let secret_columns = secret_columns_of(schema)
+  let secret_names = secret_names_of(schema)
   // Pass 1 + Pass 4 (payload) + Pass 6 for every Interaction
   let interaction_plans : Array[InteractionExecutionPlan] = []
   let non_wildcard_subscribers_by_interaction : Map[String, Array[String]] = Map([],
@@ -1491,6 +1493,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       redacted_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(redacted_payload),
       ),
+      payload_secrets: PayloadSecrets::of_interaction(it, secret_columns, idx),
       external_blob_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(blob_payload),
       ),
@@ -1569,6 +1572,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       reachable_computation_ids: ReadOnlyArray::from_array(
         reachable_computation_ids,
       ),
+      payload_secrets: PayloadSecrets::of_event_source(es, secret_names, idx),
     })
   }
 

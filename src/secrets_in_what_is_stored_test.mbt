@@ -1,6 +1,8 @@
-// What the framework keeps of a dispatch beside the rows of the application: no column of any of
-// its tables has the value of a field that is called as a secret column is, however deep it stands
-// in JSON, and also where the JSON stands in a string.
+// What the framework keeps of a dispatch beside the rows of the application. What is for people to
+// read, the context after a dispatch, its result and the parameters of a refusal, has nowhere in its
+// JSON a field that is called as a secret column is, also where the JSON stands in a string. What is
+// worked with, the payload of an event, an entry of the outbox or of a timer and the key of
+// idempotency, is without what is declared secret, and otherwise as it was sent.
 
 ///|
 let sst_secret = "s3cret-41c7"
@@ -68,6 +70,13 @@ async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
     @core.PayloadItem::new("key", Scalar(String)),
     @core.PayloadItem::new("doc", Scalar(Json), required=false),
     @core.PayloadItem::new("text", Scalar(String), required=false),
+    @core.PayloadItem::new("card", EntityRef("Card"), required=false),
+    @core.PayloadItem::new(
+      "cards",
+      EntityRef("Card"),
+      required=false,
+      is_collection=true,
+    ),
   ]
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
@@ -151,16 +160,11 @@ async test "secrets in what is stored: a field called as a secret column is, in 
     let told : Array[String] = []
     for i, shape in sst_shapes() {
       let (name, value) = shape
-      ctrl.register_action("Put", async fn(writer, ctx) {
+      ctrl.register_action("Put", async fn(writer, _ctx) {
         let id = rcl_text("c\{i}")
         let _ = writer.create_fact(
           "Card",
-          Map([
-            ("id", id),
-            ("doc", ctx.payload.get("doc").unwrap_or(Null)),
-            ("text", ctx.payload.get("text").unwrap_or(Null)),
-            ("due_at", Int(9_000_000_000_000L)),
-          ]),
+          Map([("id", id), ("due_at", Int(9_000_000_000_000L))]),
         )
         let _ = writer.update_fact(
           "Card",
@@ -171,13 +175,8 @@ async test "secrets in what is stored: a field called as a secret column is, in 
       for source in ["Put", "told"] {
         ctrl.register_after_dispatch(source, _ctx => Map([("more", value)]))
       }
-      let text = if value is String(text) { text } else { value.stringify() }
       let ctx = @runtime.InteractionContext::new(
-        payload=Map([
-          ("key", rcl_text("k\{i}")),
-          ("doc", rcl_text(value.stringify())),
-          ("text", rcl_text(text)),
-        ]),
+        payload=Map([("key", rcl_text("k\{i}"))]),
       )
       let put = async fn() {
         managed.dispatch_internal("Put", ctx).after_dispatch_context
@@ -292,28 +291,86 @@ async test "secrets in what is stored: a secret that is the name of a field" {
 }
 
 ///|
-/// The key of idempotency is the text of an item that is JSON with such a field. Keys that differ
-/// in it alone are still two.
-async test "secrets in what is stored: the key of idempotency" {
-  let actual = rcl_on_both("sst_key", async fn(db) {
-    let managed = sst_app(db)
-    let mut calls = 0
-    managed.controller.register_action("Put", (_writer, _ctx) => calls += 1)
-    let said : Array[String] = []
-    for pin in [sst_secret, sst_secret, sst_secret + "-other"] {
-      let _ = managed.dispatch_internal(
-        "Put",
-        @runtime.InteractionContext::new(
-          payload=Map([("key", rcl_text("{\"order\":7,\"pin\":\"\{pin}\"}"))]),
-        ),
-      )
-      said.push(calls.to_string())
+/// The rows of `table`, only `column`, in order.
+async fn sst_column(
+  db : &@driver.DatabaseDriver,
+  table : String,
+  column : String,
+) -> String raise Error {
+  db
+  .query("SELECT \"\{column}\" FROM \"\{table}\" ORDER BY \"id\"", [])
+  .map(row => {
+    match row.get(column) {
+      Some(Text(text)) => text
+      other => @debug.to_string(other)
     }
-    let order = db.query(
-      "SELECT 1 AS n FROM \"_DispatchIdempotency_\" WHERE \"idempotency_key\" LIKE '{\"order\":7}%'",
+  })
+  .join(" | ")
+}
+
+///|
+async test "secrets in what is stored: an entity in the payload of an event" {
+  let actual = rcl_on_both("sst_entity", async fn(db) {
+    let managed = sst_app(db)
+    managed.controller.register_action("Put", (_writer, _ctx) => ())
+    let card : Json = {
+      "id": "c",
+      "pin": Json::string(sst_secret),
+      "doc": { "pin": 7 },
+    }
+    let _ = managed.dispatch_internal(
+      "Put",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("key", rcl_text("k")),
+          ("card", rcl_text(card.stringify())),
+          ("cards", rcl_text(Json::array([card, { "id": "d" }]).stringify())),
+        ]),
+      ),
+    )
+    let found = sst_found(db, sst_secret).join(" ")
+    let stored = sst_column(db, "_InteractionEvent_", "payload_json")
+    "'\{found}' \{stored}"
+  })
+  assert_eq(
+    actual, "'' {\"key\":\"k\",\"card\":\"{\\\"id\\\":\\\"c\\\",\\\"doc\\\":{\\\"pin\\\":7}}\",\"cards\":\"[{\\\"id\\\":\\\"c\\\",\\\"doc\\\":{\\\"pin\\\":7}},{\\\"id\\\":\\\"d\\\"}]\"}",
+  )
+}
+
+///|
+/// A field may be called as a secret column of some entity is, and have nothing to do with it.
+async test "what is worked with is stored as it was sent, whatever its fields are called" {
+  let actual = rcl_on_both("sst_worked", async fn(db) {
+    let managed = sst_app(db)
+    let text = "{\"pin\":\"front door\"}"
+    managed.controller.register_action("Put", async fn(writer, ctx) {
+      let _ = writer.create_fact(
+        "Card",
+        Map([
+          ("id", rcl_text("c")),
+          ("text", ctx.payload.get("text").unwrap_or(Null)),
+          ("due_at", Int(9_000_000_000_000L)),
+        ]),
+      )
+    })
+    let _ = managed.dispatch_internal(
+      "Put",
+      @runtime.InteractionContext::new(
+        payload=Map([
+          ("key", rcl_text(text)),
+          ("doc", rcl_text(text)),
+          ("text", rcl_text(text)),
+        ]),
+      ),
+    )
+    let places = sst_found(db, "front door").join(" ")
+    let key = db.query(
+      "SELECT 1 AS n FROM \"_DispatchIdempotency_\" WHERE \"idempotency_key\" = '\{text}'",
       [],
     )
-    "calls \{said.join(" ")}, stored in '\{sst_found(db, sst_secret).join(" ")}', \{order.length()} keys"
+    "\{places}; \{key.length()} key"
   })
-  assert_eq(actual, "calls 1 1 2, stored in '', 2 keys")
+  assert_eq(
+    actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.idempotency_key; 1 key",
+  )
 }

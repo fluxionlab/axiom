@@ -3123,17 +3123,18 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 }
 
 ///|
-/// A payload item that is stored or told, without what has the name of an item that is `withheld`
-/// where it is JSON.
+/// A payload item that is stored or told, without the secret fields of the entity or the relation it
+/// is declared as.
 fn payload_item_kept(
+  item : String,
   value : @driver.SqlValue,
-  withheld : Map[String, Bool],
+  secrets : @core.PayloadSecrets,
 ) -> @driver.SqlValue {
-  match value {
-    Text(text) =>
-      Text(@secret_values.SecretValues::new().redact_json_text(text, withheld))
-    _ => value
+  guard value is Text(text) &&
+    secrets.parts.iter().find_first(part => part.item == item) is Some(part) else {
+    return value
   }
+  Text(@secret_values.record_json_without(text, part.fields))
 }
 
 ///|
@@ -3143,13 +3144,12 @@ fn payload_item_kept(
 fn serialize_payload_json(
   interaction_name : String,
   payload : InteractionFields,
-  redacted_items : Array[String],
+  secrets : @core.PayloadSecrets,
 ) -> String raise RuntimeError {
-  let withheld = Map::from_iter(redacted_items.iter().map(name => (name, true)))
   let obj : Map[String, Json] = Map([])
   for name, value in payload {
-    if !withheld.contains(name) {
-      let value = payload_item_kept(value, withheld)
+    if !secrets.items.contains(name) {
+      let value = payload_item_kept(name, value, secrets)
       refuse_item_with_half_pair(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
@@ -3184,24 +3184,24 @@ fn omitted_payload_item() -> Json {
 
 ///|
 /// The payload for telemetry, which is told of what has happened and so cannot
-/// refuse it. It leaves out the same `withheld` items as what is stored, and
+/// refuse it. It leaves out the same `secrets` as what is stored, and
 /// keeps the same large ones elsewhere.
 async fn Controller::telemetry_payload_json(
   self : Controller,
   name : String,
   payload : InteractionFields,
-  withheld~ : Map[String, Bool],
+  secrets~ : @core.PayloadSecrets,
   blob_thresholds~ : Map[String, Int32],
 ) -> String noraise {
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if withheld.contains(item) {
+    if secrets.items.contains(item) {
       continue
     }
     let json = self.payload_item_json(
       name,
       item,
-      payload_item_kept(value, withheld),
+      payload_item_kept(item, value, secrets),
       blob_thresholds.get(item),
     ) catch {
       _ => omitted_payload_item()
@@ -3228,7 +3228,7 @@ async fn Controller::interaction_telemetry_payload_json(
   self.telemetry_payload_json(
     interaction.name,
     payload,
-    withheld=self.withheld_payload_items(interaction, plan_opt),
+    secrets=self.payload_secrets(plan_opt.map(plan => plan.payload_secrets)),
     blob_thresholds=payload_blob_thresholds(interaction),
   )
 }
@@ -3241,52 +3241,40 @@ async fn Controller::event_source_telemetry_payload_json(
   es : @core.EventSource,
   payload : InteractionFields,
 ) -> String noraise {
-  let withheld : Map[String, Bool] = Map([])
-  for item in self.collect_event_source_secret_columns(es) {
-    withheld.set(item, true)
-  }
   self.telemetry_payload_json(
     es.name,
     payload,
-    withheld~,
+    secrets=self.event_source_payload_secrets(es),
     blob_thresholds=Map([]),
   )
 }
 
 ///|
-/// The payload items of `interaction` that are neither stored nor told: those
-/// declared secret, and those that have the name of a secret column and are not
-/// declared public.
-fn Controller::withheld_payload_items(
+/// What of a payload is neither stored nor told, as the plan of its operation says. An operation
+/// that has no plan is not of this schema, and is not trusted with the name of any secret.
+fn Controller::payload_secrets(
   self : Controller,
-  interaction : @core.Interaction,
-  plan_opt : @core.InteractionExecutionPlan?,
-) -> Map[String, Bool] {
-  let withheld : Map[String, Bool] = Map([])
-  let explicit_public : Map[String, Bool] = Map([])
-  if interaction.payload is Some(spec) {
-    for item in spec.items {
-      match item.sensitivity {
-        @core.FieldSensitivity::Secret
-        | @core.FieldSensitivity::SecretPii(..) => withheld.set(item.name, true)
-        @core.FieldSensitivity::Public => explicit_public.set(item.name, true)
-        @core.FieldSensitivity::Pii(..) => ()
-      }
-    }
-  }
-  for rp in self.schema.plan().record_plans {
-    for col in rp.redacted_secret_columns {
-      if !explicit_public.contains(col) {
-        withheld.set(col, true)
-      }
-    }
-  }
-  if plan_opt is Some(plan) {
-    for item in plan.redacted_payload_items {
-      withheld.set(item, true)
-    }
-  }
-  withheld
+  planned : @core.PayloadSecrets?,
+) -> @core.PayloadSecrets {
+  planned.unwrap_or_else(() => {
+    items: ReadOnlyArray::from_iter(
+      collect_all_schema_secret_keys(self.schema).keys(),
+    ),
+    parts: [],
+  })
+}
+
+///|
+fn Controller::event_source_payload_secrets(
+  self : Controller,
+  es : @core.EventSource,
+) -> @core.PayloadSecrets {
+  self.payload_secrets(
+    self.schema
+    .plan()
+    .find_event_source_plan(es.name)
+    .map(plan => plan.payload_secrets),
+  )
 }
 
 ///|
@@ -3345,8 +3333,8 @@ async fn Controller::payload_item_json(
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 JSON while:
-/// 1. Stripping all Pass 4 `@secret` payload items (`withheld_payload_items`), also from within
-///    items that are JSON, and
+/// 1. Stripping the payload items that are secret, and the secret fields of those declared as an
+///    entity or a relation (`PayloadSecrets`), and
 /// 2. Automatically offloading Pass 4 `@storageMode(ExternalBlobRef)` payload items
 ///    whose UTF-8 or raw byte length exceeds `max_inline_bytes` into `ExternalBlobStore`,
 /// replacing them with canonical `ExternalBlobDescriptor` JSON objects.
@@ -3356,15 +3344,15 @@ async fn Controller::serialize_interaction_payload_json(
   plan_opt : @core.InteractionExecutionPlan?,
   payload : InteractionFields,
 ) -> String raise RuntimeError {
-  let withheld = self.withheld_payload_items(interaction, plan_opt)
+  let secrets = self.payload_secrets(plan_opt.map(plan => plan.payload_secrets))
   let thresholds = payload_blob_thresholds(interaction)
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if !withheld.contains(item) {
+    if !secrets.items.contains(item) {
       let json = self.payload_item_json(
         interaction.name,
         item,
-        payload_item_kept(value, withheld),
+        payload_item_kept(item, value, secrets),
         thresholds.get(item),
       )
       obj.set(item, json)
@@ -4713,7 +4701,7 @@ fn Controller::build_event_source_row_data(
   ctx : InteractionContext,
   now_ms : Int64,
 ) -> Map[String, @driver.SqlValue] raise RuntimeError {
-  let redacted_cols = self.collect_event_source_secret_columns(es)
+  let secrets = self.event_source_payload_secrets(es)
   let event_data : Map[String, @driver.SqlValue] = Map([])
   if es.entity_name == @core.interaction_event_entity_name {
     event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
@@ -4727,7 +4715,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, redacted_cols),
+        serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
@@ -4768,7 +4756,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, redacted_cols),
+        serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
   }
@@ -4856,11 +4844,7 @@ async fn Controller::dispatch_event_source_claimed(
       Some(p) => resolve_plan_isolation(p.isolation, options)
       None => options
     }
-    let participation = resolve_event_source_idempotency_participation(
-      self.schema,
-      es,
-      ctx,
-    )
+    let participation = resolve_event_source_idempotency_participation(es, ctx)
     let now_ms = self.clock.now_ms()
 
     let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {

@@ -9,6 +9,8 @@ import {
 // Values
 pub let placeholder : String
 
+pub fn record_json_without(String, ReadOnlyArray[String]) -> String
+
 // Errors
 
 // Types and methods
