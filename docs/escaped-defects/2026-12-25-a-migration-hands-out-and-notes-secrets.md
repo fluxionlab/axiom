@@ -33,6 +33,6 @@ fix-commit: 77b2d319
   | 数据库的错误 | 抛给执行迁移的一方时照原样；值的类别先查过，见 `2026-12-25-sqlite-migration-keeps-a-value-of-another-kind.md` |
 
 - 现在的做法：生成器的行经 `row_without_secrets`；`finish_migration_run` 只收 `StoredFailure`，与发件箱、触发器同一个类型。
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src/migration f80fcf20 'migration and secrets: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `f80fcf20` 上 native 是 4 条全部失败（属于本条的是前两条），修复之后全部通过
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src/migration f80fcf20 'migration and secrets: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条全部失败（属于本条的是前两条）；修复之后两种库、native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。

@@ -34,6 +34,6 @@ fix-commit: 77b2d319
   | 迁移以外的普通写入 | 不在本条：SQLite 上同样照收，已报给登记的一方 |
 
 - 现在的做法：`refuse_value_of_other_kind` 在写之前查，收的是 PostgreSQL 也收的写法，错误只写列名与要的类别。
-- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src/migration f80fcf20 'migration and secrets: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `f80fcf20` 上 native 是 4 条全部失败（属于本条的是后两条），修复之后全部通过
+- red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src/migration f80fcf20 'migration and secrets: *'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，4 条全部失败（属于本条的是后两条）；修复之后两种库、native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
