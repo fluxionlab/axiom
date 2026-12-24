@@ -573,19 +573,16 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **声明了 `requires_serializable` 的计算与数据轨道的 `Transform`，从哪条路来都在 `Serializable` 下算**：异步任务送达结果、到期触发器、外部过程、擦除、`setup`、按期清理、`recompute_time_dependent`、测试写入，与派发相同。以前只有派发会抬级，PostgreSQL 上别的路同时进行时会漏算。以前可能已经算错的，照第 1.6 节处理。
   - 事务先以 `ReadCommitted` 开始，碰到这样的计算就回滚，从头以 `Serializable` 重跑：异步的 `async_return`、触发器的处理函数会多调用一次，`attempts` 为 2。它们本来就要经得起重复。
   - `setup`、`recompute_time_dependent` 与测试写入现在遇到冲突会重试，最多 5 次，用完报 `TransactionRetryExhausted`；以前直接报冲突。
-  - 用 `DispatchOptions` 要了 `ReadCommitted`，而派发碰到这样的计算，以 `Serializable` 重跑，不再照要的跑。`max_retries` 为 0 时没有余地重跑，报 `TransactionRetryExhausted`。
-  - 这类计算的依赖写了 `interaction_name` 条件的，别的交互留下事件行时不再运行它。以前 `Custom`、`RealDictionary`、`RealTime` 与数据轨道的 `Transform` 会多算一遍。**每次从头算的，值不变；从上一次的值接着算的（`compute_incremental` 配 `use_last_value=true`），值会变，新的对**：只收听 `c` 的计数，依次派发 `c`、`d`、`c`，以前得 1、2、3，现在得 1、1、2。没有声明 `requires_serializable` 的计算不变，仍然每次都运行。
+  - 用 `DispatchOptions` 要了 `ReadCommitted`，而派发碰到这样的计算，以 `Serializable` 重跑，不再照要的跑。
+  - 为抬级而重跑的那一次不占 `max_retries`，一次调用最多一次：`max_retries` 为 0 的照样成功。
+  - 计划看不出会碰到这类计算的派发，也从 `ReadCommitted` 开始，再重跑一次，`attempts` 为 2：依赖写了 `interaction_name` 条件、而派发的是别的交互；依赖写成 `PropertyDep("_InteractionEvent_.…")`；异步定义或自己的工厂收听了绑定没有声明的来源。不想多跑这一次，就在绑定里用 `RecordDep` 把来源写全。
+  - 这样的派发放在 `ReadCommitted` 的业务事务里，报 `InsufficientIsolation`，以前照算。把业务事务开成 `Serializable`。
+  - 已知限度：`Custom`、`RealDictionary`、`RealTime` 与数据轨道的 `Transform` 不看依赖里 `interaction_name` 的条件，别的交互留下事件行时也重算一遍。从头算的，值不变；用 `use_last_value` 从上一次的值接着算的，会多算一次，要在计算里自己判断。声明不声明 `requires_serializable` 都一样，以前也是这样。
+  - 自己写计算的值、不经传播的框架扩展，写之前调用 `Controller::require_isolation_of`。应用用不到。
   - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
   - 自己实现 `TransactionConn` 的（例如包一层记录语句），要加 `isolation()`，转发给里面那一个。
-- **计算实际收听什么，必须都写在它的绑定里，否则 `setup` 报 `RuntimeError::UndeclaredComputationSource`**，写明是哪个计算、多了哪个来源、绑定里要加什么；派发之前没有 `setup` 的，第一次用到时报。编译计划只看得到绑定，照它定事务的级别、交互能不能只读、谁先算；以前多收听的照样运行，计划却不知道。内置的计算两边出自同一份推导，不用改。要看的是两处：
-  - 用 `register_custom_computation_factory` 或自己实现 `ComputationHandle` 的：`data_dep_sources` 与 `event_dep_sources` 给出的键，绑定的 `data_deps`、`event_deps` 里都要有。
-  - `AsyncComputationDef` 写了 `data_dep_sources` 的：可以比绑定少，不能多。收听 `_InteractionEvent_` 的定义对每个交互都排任务，所以绑定里对它的依赖不能带 `interaction_name` 条件；不写 `data_dep_sources` 就照绑定的条件。
-  - 按交互的名字挑着运行的，实现 `ComputationHandle::interactions_heard`，说出是哪几个；有默认实现，意思是「每一个都收听」。说出的名字比绑定声明的多，也报这个错误。
-  - 补上声明之后计划会变宽，这是应有的：读这个事件的 `Get` 会留下事件行，声明了 `Ephemeral` 的 `Get` 与它冲突时编译报错；有环的，编译时就报。
-- **依赖写成 `PropertyDep("<事件实体>.<列>")` 的，计划现在认得**，与运行时相同；以前计划里没有这一项。依赖里没有声明过的 `_InteractionEvent_`、过滤关系的外键所在的实体、作为聚合一端的视图，也都补上。因此有的 `Get` 会开始留下事件行，有的派发从 `Serializable` 开始。以前误报的环少了：产出自己的行的计算，依赖里写到自己的实体名不再一概当成读自己。
-- `Controller::require_isolation_of` 是给内核别的包用的，要 `@kernel.Cap`，应用调不到。
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
-- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。**任务会因此变多**：来源每变一次，就给受影响的每个宿主各排一个任务，宿主越多任务越多；升级前先估一下工人跟不跟得上。写了的照写的：写了较少的是有意收窄；比绑定多的，`setup` 拒绝；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。
+- **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。**任务会因此变多**：来源每变一次，就给受影响的每个宿主各排一个任务，宿主越多任务越多；升级前先估一下工人跟不跟得上。写了的照写的：写了较少的是有意收窄；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。
 - `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
 - `use_last_value` 只能用在目标是一个值的计算上：全局值，或一列。目标有两列以上，或是 `Entity`、`Relation` 时，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
 - **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
