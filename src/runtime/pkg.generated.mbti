@@ -92,6 +92,7 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  SequenceExhausted(sequence~ : String, scope~ : String)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)
@@ -965,6 +966,8 @@ pub(open) trait ComputationHandle {
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
   async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
   async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Bool raise RuntimeError = _
+  fn applies_creations_first(Self) -> Bool = _
+  async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
 }
 

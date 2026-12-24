@@ -1364,3 +1364,23 @@ fn event_matches_any_dep(
   }
   false
 }
+
+///|
+/// `err` of writing what was made of the row `id` of `record`. A row that was
+/// not written cannot be looked up, so JSON it cannot keep is told with the row
+/// it came from.
+fn made_of(
+  err : @runtime.RuntimeError,
+  record : String,
+  id : String,
+) -> @runtime.RuntimeError {
+  match err {
+    Storage(InvalidRecord(message)) if message.has_suffix(@text.too_deep) =>
+      Storage(
+        InvalidRecord(
+          "\{message}; it is made of the row '\{id}' of '\{record}'",
+        ),
+      )
+    _ => err
+  }
+}

@@ -452,6 +452,17 @@ fn natural_key_match(
 }
 
 ///|
+/// `err` of writing what the source `source_id` gave.
+fn TransformHandle::made_of(
+  self : TransformHandle,
+  err : @runtime.RuntimeError,
+  source_id : String,
+) -> @runtime.RuntimeError {
+  guard self.spec.track is DataTrack(record_name~, ..) else { return err }
+  made_of(err, record_name, source_id)
+}
+
+///|
 /// Makes the rows of `sources` what the callback made of them, and says of each
 /// source whether it has any row now.
 ///
@@ -568,23 +579,26 @@ async fn TransformHandle::align_entity_sources(
         Some(id) if live.get(id) is Some(row) => {
           let patch = fields_beside_id(fields)
           if patch.length() > 0 && map_differs_from_record(patch, row) {
-            for
-              written in ctx.update_owned_entity(
-                target_entity,
-                same_row(id),
-                patch,
-                emitted,
-              ) {
+            let updated = ctx.update_owned_entity(
+              target_entity,
+              same_row(id),
+              patch,
+              emitted,
+            ) catch {
+              err => raise self.made_of(err, source.source_id)
+            }
+            for written in updated {
               live.set(id, written)
             }
           }
           id
         }
-        _ =>
-          ctx
-          .create_owned_entity(target_entity, fields, emitted)
-          .id()
-          .unwrap_or("")
+        _ => {
+          let created = ctx.create_owned_entity(target_entity, fields, emitted) catch {
+            err => raise self.made_of(err, source.source_id)
+          }
+          created.id().unwrap_or("")
+        }
       }
       entries.push({ index, id, })
     }
@@ -734,7 +748,9 @@ async fn TransformHandle::align_relation_sources(
                   old.link_id,
                   patch,
                   emitted,
-                )
+                ) catch {
+                  err => raise self.made_of(err, source.source_id)
+                }
               }
               Some(old.link_id)
             }
@@ -751,7 +767,9 @@ async fn TransformHandle::align_relation_sources(
             target_id,
             emitted,
             properties~,
-          )
+          ) catch {
+            err => raise self.made_of(err, source.source_id)
+          }
           if is_inline_fk {
             ""
           } else {

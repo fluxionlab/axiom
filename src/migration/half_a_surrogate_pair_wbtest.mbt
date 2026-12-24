@@ -101,11 +101,17 @@ async test "an error a migration ends with has no half of a surrogate pair" {
 }
 
 ///|
-/// Looking for a half went down by a call for each level, and so ended the
-/// process where there was none: JSON is written at any depth.
-async test "a state that a migration builds again may be nested as deep as JSON is written" {
-  let deep = "[".repeat(100000) + "]".repeat(100000)
-  let state = "{\"status\":\"pending\",\"version\":0,\"note\":" + deep + "}"
+/// `note` is a string, so that what is in it is not JSON to be stored: it is
+/// read as part of the state, and is refused beyond what is read.
+async test "a state that a migration builds again is read as deep as JSON is" {
+  let deep = "[".repeat(519) + "]".repeat(519)
+  let state = Ref("")
+  let state_of = fn(depth : Int32) {
+    "{\"status\":\"pending\",\"version\":0,\"note\":" +
+    "[".repeat(depth) +
+    "]".repeat(depth) +
+    "}"
+  }
   iskm_on_both("migration_deep_state", async fn(driver) {
     let engine = MigrationEngine::new()
     let earlier = make_controller_with_builtins(
@@ -140,12 +146,24 @@ async test "a state that a migration builds again may be nested as deep as JSON 
       ),
     )
     let builds : EventRebuildHandlerFn = fn(_ctx) {
-      Some(@driver.SqlValue::Text(state))
+      Some(@driver.SqlValue::Text(state.val))
     }
     let options = MigrationOptions::new(
       approved_diff=Some(approved),
       handlers=MigrationHandlers::new(event_rebuild=Map([(context, builds)])),
     )
+    for depth in [520, 100000] {
+      state.val = state_of(depth)
+      let refused = try {
+        ignore(engine.migrate(later, options~))
+        false
+      } catch {
+        MigrationError::InvalidApprovedDiff(..) => true
+        _ => false
+      }
+      assert_true(refused)
+    }
+    state.val = state_of(519)
     ignore(engine.migrate(later, options~))
     let row = later.find_records("TkJob")[0]
     assert_eq(row.get("status"), Some(Text("pending")))

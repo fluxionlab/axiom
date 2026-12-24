@@ -1754,13 +1754,17 @@ fn decode_entity_fields_json_internal(
 
 ///|
 /// What is decoded goes back to the caller, before any driver would refuse it.
-fn refuse_json_with_half_pair(
-  name : String,
-  raw : Json,
-) -> Unit raise StorageError {
+/// Each value in it is looked at again when it is written: a record that was
+/// read can be given back, with the levels it has around its values.
+fn refuse_unfit_json(name : String, raw : Json) -> Unit raise StorageError {
   if @text.json_has_half_pair(raw) {
     raise StorageError::InvalidRecord(
       "the JSON given for '\{name}' has half a surrogate pair, which cannot be stored",
+    )
+  }
+  if @text.json_is_too_deep(raw, limit=@text.MAX_READ_JSON_DEPTH) {
+    raise StorageError::InvalidRecord(
+      "the JSON given for '\{name}' \{@text.too_deep_to_read}",
     )
   }
 }
@@ -1776,7 +1780,7 @@ pub fn decode_entity_fields_json(
   options~ : JsonDecodeOptions = JsonDecodeOptions::default(),
 ) -> Map[String, @driver.SqlValue] raise StorageError {
   (() => {
-    refuse_json_with_half_pair(entity_name, raw)
+    refuse_unfit_json(entity_name, raw)
     decode_entity_fields_json_internal(schema, entity_name, raw, options)
   })() catch {
     err => raise sanitize_storage_error(err, [])
@@ -2010,7 +2014,7 @@ pub fn decode_interaction_payload_fields_json(
   allow_unknown_fields~ : Bool = false,
 ) -> Map[String, @driver.SqlValue] raise StorageError {
   (() => {
-    refuse_json_with_half_pair(interaction_name, raw)
+    refuse_unfit_json(interaction_name, raw)
     decode_interaction_payload_fields_json_internal(
       schema, interaction_name, raw, allow_unknown_fields,
     )

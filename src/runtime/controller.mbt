@@ -1249,11 +1249,11 @@ pub fn Controller::blob_store(
 /// Reads the payload that `descriptor` (an `@storageMode(ExternalBlobRef)`
 /// reference stored in a record) refers to from the `ExternalBlobStore` held by
 /// this controller's storage engine. Forwards to `ERStorage::read_external_blob`:
-/// read-only, never binds or hands out the store, and does not verify the
-/// descriptor's `sha256` or `byte_length`. Raises
+/// read-only, never binds or hands out the store. Raises
 /// `@storage.ExternalBlobReadError::NotFound` when no store is bound or nothing
-/// is stored at the URI, and `@storage.ExternalBlobReadError::Store` when the
-/// store itself fails.
+/// is stored at the URI, `@storage.ExternalBlobReadError::Store` when the store
+/// itself fails, and `@storage.ExternalBlobReadError::ContentMismatch` when what
+/// it holds has not the digest and the length the descriptor tells.
 pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -2103,6 +2103,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence~, scope~)
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(operation~, failures~)
     RuntimeError::RetentionIncomplete(report~, error~) =>
@@ -2442,6 +2444,22 @@ async fn Controller::install_on(
 }
 
 ///|
+/// The runtime's own copy of JSON a handler of `operation` gave under `name`.
+fn handler_json(
+  operation : String,
+  name : String,
+  value : Json,
+) -> Json raise RuntimeError {
+  if @text.json_is_too_deep(value) {
+    raise ActionFailed(
+      interaction=operation,
+      message="what a handler gave as '\{name}' \{@text.too_deep}",
+    )
+  }
+  @text.copied_json(value)
+}
+
+///|
 /// Initializes physical storage tables, creates the transactional `_RealDictionary_`
 /// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
 /// `ComputationSourceMap`, and computes initial values for all registered computations.
@@ -2453,11 +2471,20 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
 fn validate_payload(
   interaction : @core.Interaction,
   ctx : InteractionContext,
+  json_limit~ : Int32 = @text.MAX_JSON_DEPTH,
 ) -> Unit raise RuntimeError {
   match interaction.payload {
     None => ()
     Some(payload_spec) =>
       for item in payload_spec.items {
+        if item.item_type is Scalar(Json) &&
+          ctx.payload.get(item.name) is Some(Text(text)) &&
+          @text.json_text_is_too_deep(text, limit=json_limit) {
+          raise RuntimeError::InvalidPayload(
+            interaction=interaction.name,
+            detail="payload item '\{item.name}' has more than \{json_limit} arrays and objects in one another",
+          )
+        }
         if item.required {
           match ctx.payload.get(item.name) {
             None | Some(@driver.SqlValue::Null) =>
@@ -2861,6 +2888,7 @@ async fn Controller::evaluate_conditions(
         Some(rg) =>
           match
             extract_payload_strict_text_path(
+              interaction_name,
               check_ctx.interaction_ctx,
               rg.id_path,
             ) {
@@ -3306,8 +3334,9 @@ async fn Controller::payload_item_json(
   if raw.length() <= max_inline_bytes {
     return json
   }
-  let store = self.storage.ensure_blob_store(@kernel.Cap::mint())
-  let desc = store.put(raw) catch { err => raise RuntimeError::Storage(err) }
+  let desc = self.storage.put_external_blob(@kernel.Cap::mint(), raw) catch {
+    err => raise RuntimeError::Storage(err)
+  }
   desc.to_json()
 }
 
@@ -3517,9 +3546,9 @@ async fn Controller::execute_readonly_get_dispatch(
           let partial = handler(after_ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-          partial.each(fn(k, v) {
-            after_dispatch_context.set(k, detached_json(v))
-          })
+          for k, v in partial {
+            after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+          }
         }
       }
       None => ()
@@ -3943,7 +3972,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   match interaction.auto_erase_subject {
     Some(auto_spec) => {
       let resolved_sid = match
-        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+        extract_context_path_string(
+          interaction_name,
+          ctx,
+          auto_spec.subject_id_path,
+        ) {
         Some(sid) => sid
         None =>
           raise RuntimeError::InvalidPayload(
@@ -4092,9 +4125,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         }) catch {
           err => raise lift_runtime_error(interaction_name, err)
         }
-        partial.each(fn(k, v) {
-          after_dispatch_context.set(k, detached_json(v))
-        })
+        for k, v in partial {
+          after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+        }
       }
     }
     None => ()
@@ -4427,7 +4460,13 @@ async fn Controller::dispatch_claimed(
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
     enforce_internal_visibility_gate(interaction, options.internal_credential)
-    validate_payload(interaction, ctx)
+    // Under a claim the payload is of the columns of a record that is there already.
+    let json_limit = if claim is Some(_) {
+      @text.MAX_READ_JSON_DEPTH
+    } else {
+      @text.MAX_JSON_DEPTH
+    }
+    validate_payload(interaction, ctx, json_limit~)
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
     let emit_telemetry = match plan_opt {
@@ -5006,9 +5045,12 @@ async fn Controller::dispatch_event_source_claimed(
                 }) catch {
                   err => raise lift_runtime_error(event_source_name, err)
                 }
-                partial.each(fn(k, v) {
-                  after_dispatch_context.set(k, detached_json(v))
-                })
+                for k, v in partial {
+                  after_dispatch_context.set(
+                    k,
+                    handler_json(event_source_name, k, v),
+                  )
+                }
               }
             }
             None => ()
