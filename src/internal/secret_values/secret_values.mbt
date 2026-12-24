@@ -12,7 +12,7 @@ priv enum Stands {
   /// With no letter, digit or underscore next to it. For what is so short that it is part of
   /// words that have nothing to do with it: a 5 is not in HTTP_500.
   AsWord
-  /// As `AsWord`, with any white space in it: `Debug` writes the bytes of a value one by one, on
+  /// As `AsWord`, with any white space between its items, each of which is a word: `Debug` writes the bytes of a value one by one, on
   /// lines of their own where they are many.
   AsList
 }
@@ -49,38 +49,15 @@ struct SecretValues {
 priv struct Forms {
   texts : Map[String, Stands]
   numbers : Numbers
-  /// Of `texts`, those that are `AsList` apart, made when a text is first looked through.
-  mut search : (Search, Search)?
+  /// Whether there is one that is `AsList`.
+  mut lists : Bool
+  /// How many units are looked through at once, halved (`Forms::find`).
+  half_piece : Int32
   steps : Steps
 }
 
 ///|
-/// Those that are no longer than `length`, and maybe more. A search is made anew only for a text
-/// that is twice as long as those before, so that all of them take no longer than the last.
-fn Forms::searches(self : Forms, length : Int32) -> (Search, Search) {
-  if self.search is Some(made) && made.0.longest >= length {
-    return made
-  }
-  let mut longest = 1024
-  while longest < length {
-    longest = longest * 2
-  }
-  let texts : Map[String, Stands] = Map([])
-  let lists : Map[String, Stands] = Map([])
-  for text, stands in self.texts {
-    if stands is AsList {
-      lists[text] = stands
-    } else {
-      texts[text] = stands
-    }
-  }
-  let made = (
-    Search::new(texts, longest~, steps=self.steps),
-    Search::new(lists, longest~, steps=self.steps),
-  )
-  self.search = Some(made)
-  made
-}
+const HALF_PIECE : Int32 = 262144
 
 ///|
 pub fn SecretValues::new() -> SecretValues {
@@ -158,6 +135,9 @@ fn Forms::note(self : Forms, text : String, stands : Stands) -> Unit {
     (Some(AsNumber), _) | (_, AsNumber) => AsNumber
     (_, AsList) => AsList
     _ => AsWord
+  }
+  if stands is AsList {
+    self.lists = true
   }
   self.texts.set(text, stands)
 }
@@ -303,11 +283,12 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
-  let steps : Steps = { taken: 0L, }
+  let steps : Steps = { taken: 0.0, nodes: 0.0, }
   let forms : Forms = {
     texts: Map([]),
     numbers: Numbers::new(steps),
-    search: None,
+    lists: false,
+    half_piece: HALF_PIECE,
     steps,
   }
   for given in self.given {
@@ -334,13 +315,23 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
 }
 
 ///|
-fn is_digit(unit : UInt16) -> Bool {
+fn is_digit(unit : Int32) -> Bool {
   unit is ('0'..<='9')
 }
 
 ///|
-fn is_of_word(unit : UInt16) -> Bool {
+fn is_of_word(unit : Int32) -> Bool {
   unit is ('0'..<='9' | 'a'..<='z' | 'A'..<='Z' | '_')
+}
+
+///|
+/// Whether it is part of something else next to `unit`.
+fn Stands::joins(self : Stands, unit : Int32) -> Bool {
+  match self {
+    Anywhere => false
+    AsNumber => is_digit(unit)
+    AsWord | AsList => is_of_word(unit)
+  }
 }
 
 ///|
@@ -351,37 +342,114 @@ fn Stands::holds(
   start : Int32,
   end : Int32,
 ) -> Bool {
-  let joins = match self {
-    Anywhere => return true
-    AsNumber => is_digit
-    AsWord | AsList => is_of_word
-  }
-  !(start > 0 && joins(text.code_unit_at(start - 1))) &&
-  !(end < text.length() && joins(text.code_unit_at(end)))
+  !(start > 0 && self.joins(text.code_unit_at(start - 1).to_int())) &&
+  !(end < text.length() && self.joins(text.code_unit_at(end).to_int()))
 }
 
 ///|
 /// `text` without the secrets. Where some of them overlap, one placeholder stands for all, so that
 /// no end of one is left. A placeholder is not looked through again.
 pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
-  if text.is_empty() || self.given.is_empty() {
-    return text
+  self.redact_all([text])[0]
+}
+
+///|
+/// Each of `texts` without the secrets, in about the time that is taken for one that is as long as
+/// all of them.
+fn SecretValues::redact_all(
+  self : SecretValues,
+  texts : Array[String],
+) -> Array[String] {
+  if self.given.is_empty() || texts.iter().all(text => text.is_empty()) {
+    return texts
   }
-  let found : Array[(Int32, Int32)] = []
   let forms = self.forms()
-  forms.numbers.find(text, found)
-  let (texts, lists) = forms.searches(text.length())
-  texts.find(text, None, found)
-  if !lists.ends.is_empty() {
-    let places = []
-    for at in 0..<text.length() {
-      if !(text.code_unit_at(at) is (' ' | '\n')) {
-        places.push(at)
+  let found : Array[Array[(Int32, Int32)]] = texts.map(text => {
+    let found = []
+    forms.numbers.find(text, found)
+    found
+  })
+  let units = units_of(texts)
+  // Where in `units` each text begins.
+  let begins = []
+  let mut begin = 0
+  for text in texts {
+    begins.push(begin)
+    begin += text.length() + 1
+  }
+  let tell = (start : Int32, end : Int32) => {
+    let mut text = 0
+    let mut after = texts.length()
+    while after - text > 1 {
+      let middle = text + (after - text) / 2
+      if begins[middle] <= start {
+        text = middle
+      } else {
+        after = middle
       }
     }
-    lists.find(text, Some(places), found)
+    found[text].push((start - begins[text], end - begins[text]))
   }
-  without(text, found)
+  forms.find(units, lists=false, tell)
+  if forms.lists {
+    let (units, places) = without_spaces(units)
+    forms.find(units, lists=true, (start, end) => {
+      tell(places[start], places[end - 1] + 1)
+    })
+  }
+  texts.mapi((i, text) => without(text, found[i]))
+}
+
+///|
+/// Finds in `units` the secrets that are lists, or all the others.
+///
+/// It takes some hundred bytes for each unit to be looked through, so that a long text is taken in
+/// pieces, each of which has the second half of the one before it. A secret that is no longer than
+/// half a piece is found in the piece in whose second half it ends. There all of it is, and the unit
+/// before it. The few that are longer are looked for one by one.
+fn Forms::find(
+  self : Forms,
+  units : Array[Int32],
+  lists~ : Bool,
+  tell : (Int32, Int32) -> Unit,
+) -> Unit {
+  let half = self.half_piece
+  let long : Map[String, Stands] = Map([])
+  let mut from = 0
+  while true {
+    let to = if units.length() - from <= 2 * half {
+      units.length()
+    } else {
+      from + 2 * half
+    }
+    let one_piece = from == 0 && to == units.length()
+    // With the unit after it, which says whether a secret may end there.
+    let after = if to < units.length() { to + 1 } else { to }
+    let search = Search::new(units[from:after].to_owned(), self.steps)
+    for secret, stands in self.texts {
+      if (stands is AsList) != lists || secret.length() > units.length() {
+        continue
+      }
+      if one_piece || secret.length() <= half {
+        search.note(secret, stands)
+      } else if !long.contains(secret) && search.begins(secret, half) {
+        long[secret] = stands
+      }
+    }
+    let told = if from == 0 { 0 } else { from + half }
+    search.each((start, end) => {
+      if from + end > told && from + end <= to {
+        tell(from + start, from + end)
+      }
+    })
+    if to == units.length() {
+      break
+    }
+    from += half
+  }
+  for secret, stands in long {
+    find_long(units, secret, stands, self.steps, tell)
+  }
 }
 
 ///|
@@ -421,7 +489,14 @@ fn without(text : String, found : Array[(Int32, Int32)]) -> String {
 /// How much has been done to find the secrets given until now, for tests that it does not grow
 /// faster than the texts do.
 pub fn SecretValues::steps(self : SecretValues) -> Int64 {
-  self.forms().steps.taken
+  self.forms().steps.taken.to_int64()
+}
+
+///|
+/// How much has been kept in the meantime, for tests that it grows with what is looked through and
+/// not with the secrets.
+pub fn SecretValues::nodes(self : SecretValues) -> Int64 {
+  self.forms().steps.nodes.to_int64()
 }
 
 ///|

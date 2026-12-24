@@ -431,3 +431,88 @@ test "digits in JSON that are too many for a decimal are taken out as they are" 
   assert_eq(in_json, "read [REDACTED] twice")
   assert_eq(as_decimal, "read [REDACTED].0 twice")
 }
+
+///|
+/// A handler may have read all rows of a table before it fails: what is kept for each of their
+/// secrets would end the process.
+test "what is kept to look through an error grows with the error, and not with the secrets" {
+  let nodes = (rows : Int32, error : (Array[Bytes]) -> String) => {
+    let read = Array::makei(rows, i => {
+      Bytes::makei(256, at => ((i + 1) * (at + 7) * 2654435 / 1024).to_byte())
+    })
+    let secrets = sv_of(read.map(row => Bytes(row)))
+    let error = error(read)
+    ignore(secrets.redact(error))
+    (secrets.nodes(), error.length().to_int64())
+  }
+  let plain = "the other side did not answer; ".repeat(30)
+  let (few, _) = nodes(10, _ => plain)
+  let (many, _) = nodes(2000, _ => plain)
+  assert_eq(many, few)
+  // Fewer than two for each unit, once for the lists of bytes and once for all others.
+  let errors : Array[(Array[Bytes]) -> String] = [
+    _ => plain,
+    _ => "a" + "b".repeat(5000),
+    _ => "ab".repeat(2000) + "c" + "ab".repeat(2000),
+    read => {
+      read[3].to_string() +
+      read[5].iter().map(byte => "0x" + byte.to_hex().to_lower()).join(", ")
+    },
+  ]
+  for error in errors {
+    let (nodes, length) = nodes(100, error)
+    assert_true(nodes <= 4L * length + 4L)
+  }
+}
+
+///|
+test "what is not a number, or is too large for one, takes no other number with it" {
+  let error = "row 3 of 20000, code 40001, took 12.5 ms or 1.25e+4, at 1.3333333333333332593"
+  let clean = "row 3 of 20000, code 40001, took 12.5 ms or 1.25e+4, at [REDACTED]"
+  let known : Array[@driver.SqlValue] = [Float(4.0 / 3.0), Float(0.0625125)]
+  let odd : Array[@driver.SqlValue] = [
+    Float(0.0 / 0.0),
+    Float(1.0 / 0.0),
+    Float(-1.0 / 0.0),
+    Text("[" + "9".repeat(400) + "]"),
+  ]
+  assert_eq(sv_of(known).redact(error), clean)
+  for value in odd {
+    assert_eq(sv_of([value]).redact(error), error)
+    assert_eq(sv_of([value, known[0], known[1]]).redact(error), clean)
+    assert_eq(sv_of([known[0], value, known[1]]).redact(error), clean)
+    assert_eq(sv_of([known[0], known[1], value]).redact(error), clean)
+  }
+}
+
+///|
+test "many strings of JSON are looked through as one, each for itself" {
+  let steps = (count : Int32) => {
+    let texts = Array::makei(count, i => "v\{100000 + i}")
+    let secrets = @secret_values.SecretValues::listed(texts)
+    let fields : Map[String, Json] = {
+      "plain": Json::array(texts.map(text => Json::string(text))),
+      "json": Json::string(
+        Json::array(texts.map(text => Json::string("of " + text))).stringify(),
+      ),
+    }
+    let told = secrets.redact_fields(fields, Map([]))
+    guard told is { "plain": Array(plain), "json": String(json), .. } else {
+      fail("the fields are still there")
+    }
+    assert_true(plain.all(text => text is String("[REDACTED]")))
+    assert_eq(
+      json,
+      "[" + Array::make(count, "\"of [REDACTED]\"").join(",") + "]",
+    )
+    secrets.steps()
+  }
+  let (few, many) = (steps(300), steps(3000))
+  assert_true(many <= few * 13L)
+  // What one ends with and the next begins with is not a secret.
+  let secrets = @secret_values.SecretValues::listed(["hunter"])
+  assert_eq(
+    secrets.redact_fields({ "a": ["hun", "ter"], "hun": "ter hunter" }, Map([])),
+    { "a": ["hun", "ter"], "hun": "ter [REDACTED]" },
+  )
+}

@@ -88,7 +88,8 @@ fn Numbers::note(self : Numbers, text : String) -> Unit {
 fn Numbers::note_double(self : Numbers, value : Double) -> Unit {
   let text = value.to_string()
   self.note(text)
-  if value.floor() != value {
+  // What is not a number is near none, and has no place in the order of `near`.
+  if !value.is_nan() && value.floor() != value {
     let stands = match @text.number_of_text(text) {
       Some((_, digits, shift)) => self.exact.get((digits, shift))
       None => None
@@ -126,7 +127,7 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
   let mut from = 0
   let mut to = self.near.length()
   while from < to {
-    self.steps.taken += 1L
+    self.steps.taken += 1.0
     let middle = from + (to - from) / 2
     if value - self.near[middle].value >
       self.near[middle].value * AS_ONE_IN_FIFTEEN_DIGITS {
@@ -136,7 +137,7 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
     }
   }
   for at in from..<self.near.length() {
-    self.steps.taken += 1L
+    self.steps.taken += 1.0
     let near = self.near[at]
     if near.value - value > near.value * AS_ONE_IN_FIFTEEN_DIGITS {
       break
@@ -152,7 +153,7 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
 /// Where the digits of `text` from `start` on end.
 fn end_of_digits(text : String, start : Int32) -> Int32 {
   let mut at = start
-  while at < text.length() && is_digit(text.code_unit_at(at)) {
+  while at < text.length() && is_digit(text.code_unit_at(at).to_int()) {
     at += 1
   }
   at
@@ -194,11 +195,11 @@ fn Numbers::find(
   let mut start = 0
   while start < text.length() {
     let unit = text.code_unit_at(start)
-    let starts = is_digit(unit) ||
+    let starts = is_digit(unit.to_int()) ||
       (
         unit is '.' &&
         start + 1 < text.length() &&
-        is_digit(text.code_unit_at(start + 1))
+        is_digit(text.code_unit_at(start + 1).to_int())
       )
     if !starts {
       start += 1
