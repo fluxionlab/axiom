@@ -1,0 +1,59 @@
+///|
+let redo_ids : Array[(String, String, String)] = [
+  // id, what spoils the derived value, what shows it
+  ("Box.cnt", "UPDATE \"Box\" SET \"cnt\"=99", "SELECT \"cnt\" FROM \"Box\""),
+  ("Box.total", "UPDATE \"Box\" SET \"total\"=99", "SELECT \"total\" FROM \"Box\""),
+  ("Box.mean", "UPDATE \"Box\" SET \"mean\"=99.0", "SELECT \"mean\" FROM \"Box\""),
+  ("Box.small", "UPDATE \"Box\" SET \"small\"=1", "SELECT \"small\" FROM \"Box\""),
+  ("Box.hi", "UPDATE \"Box\" SET \"hi\"=99", "SELECT \"hi\" FROM \"Box\""),
+  ("Box.newest", "UPDATE \"Box\" SET \"newest\"=99", "SELECT \"newest\" FROM \"Box\""),
+  ("Box.stage", "UPDATE \"Box\" SET \"stage\"='four'", "SELECT \"stage\" FROM \"Box\""),
+  ("Box.seen", "UPDATE \"Box\" SET \"seen\"=99", "SELECT \"seen\" FROM \"Box\""),
+  ("Box.own", "UPDATE \"Box\" SET \"own\"=99", "SELECT \"own\" FROM \"Box\""),
+  ("global:gsum", "UPDATE \"_RealDictionary_\" SET \"value_float\"=99.0 WHERE \"key\"='gsum'", "SELECT \"value_float\" FROM \"_RealDictionary_\" WHERE \"key\"='gsum'"),
+  ("global:gstage", "UPDATE \"_RealDictionary_\" SET \"value_text\"='four' WHERE \"key\"='gstage'", "SELECT \"value_text\" FROM \"_RealDictionary_\" WHERE \"key\"='gstage'"),
+  ("tf", "UPDATE \"TOut\" SET \"v\"=99", "SELECT \"v\" FROM \"TOut\" ORDER BY \"v\""),
+  ("kp", "UPDATE \"Proj\" SET \"v\"=99", "SELECT \"grp\",\"v\" FROM \"Proj\" ORDER BY \"grp\""),
+]
+
+///|
+async test "computed again with a changed version" {
+  let base : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "fresh0.db")
+  let (rb, _, eb) = runtime([], base)
+  let _ = @migration.MigrationEngine::new().setup(rb.controller, options=@migration.SetupMigrationOptions::install())
+  before(rb, eb, base)
+  for i, item in redo_ids {
+    let (id, spoil, show) = item
+    println("\n## " + id)
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + "r" + i.to_string() + ".db")
+    let (r0, _, e0) = runtime([], db)
+    let _ = @migration.MigrationEngine::new().setup(r0.controller, options=@migration.SetupMigrationOptions::install())
+    before(r0, e0, db)
+    let right = lines(db, show)
+    let _ = db.execute(spoil, [])
+    let (rt, _, _) = runtime([id], db)
+    let m = @migration.MigrationEngine::new()
+    let handlers = @migration.MigrationHandlers::new(event_rebuild=Map([("h", async fn(_) raise @migration.MigrationError { None })]))
+    try {
+      let diff = m.generate_migration_diff(rt.controller, handlers~)
+      let answers : Array[@migration.MigrationDecision] = []
+      for q in diff.required_decisions {
+        println("  required: " + @debug.to_string(q).split("\n").map(s => s.trim().to_owned()).collect().join(" "))
+        match q {
+          Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=Changed, reason="r"))
+          EventRebuildHandler(data_context~, ..) => answers.push(EventRebuildHandler(data_context~, handler_ref="h", reason="r"))
+          DestructiveScope(data_context~, record_name~, ids~, ..) => answers.push(DestructiveScope(data_context~, record_name~, ids~, reason="r"))
+          _ => println("  NOT ANSWERED")
+        }
+      }
+      let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)), handlers~))
+      println("  migrated")
+    } catch {
+      e => println("  refused: " + @debug.to_string(e).split("\n").map(s => s.trim().to_owned()).collect().join(" "))
+    }
+    println("  right:  " + right.join(" "))
+    println("  stored: " + lines(db, show).join(" "))
+    db.close()
+  }
+  rb.close()
+}

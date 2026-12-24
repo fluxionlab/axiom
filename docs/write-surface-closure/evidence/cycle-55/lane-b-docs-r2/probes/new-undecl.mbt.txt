@@ -1,0 +1,37 @@
+///|
+async fn undeclared(file : String, decision : @migration.ComputationDecisionKind) -> Unit {
+  println("\n## " + decision.as_str())
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(dir + file)
+  let left = rewrite_keys(db, schema([]), { "my-own-id": "declared" }, {
+    "__axiom_own_b1": Some(@storage.internal_state_key("Box.own", Application(name="own_b1"))),
+    "own-timer:b1": Some(@storage.ComputationTimer::{ computation_id: "Box.own", name: Some("own-timer"), host_id: Some("b1") }.key()),
+  })
+  println("left: " + left.length().to_string())
+  let _ = db.execute("ALTER TABLE \"_AsyncTask_Box_zz_note\" RENAME TO \"_AsyncTask_Box_note_zz\"", [])
+  let (rt, clock, engine) = runtime([], db)
+  let m = @migration.MigrationEngine::new()
+  let diff = m.generate_migration_diff(rt.controller)
+  let answers : Array[@migration.MigrationDecision] = []
+  for q in diff.required_decisions {
+    println("  required: " + @debug.to_string(q).split("\n").map(s => s.trim().to_owned()).collect().join(" "))
+    match q {
+      Computation(id~, data_context~, ..) => answers.push(Computation(id~, data_context~, decision=if id == "pp" { Unchanged } else { decision }, reason="r"))
+      ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy~, expected_existing_count~, expected_host_count~, destructive_scope_ref~, ..) =>
+        answers.push(ComputationTakeover(data_context~, computation_id~, target_type~, old_data_strategy~, expected_existing_count~, expected_host_count~, destructive_scope_ref~, reason="r"))
+      _ => ()
+    }
+  }
+  let _ = m.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, answers)))) catch {
+    e => { println("  refused: " + @debug.to_string(e).split("\n").map(s => s.trim().to_owned()).collect().join(" ")); rt.close(); return }
+  }
+  after(rt, clock, engine, db)
+  println("gself " + lines(db, "SELECT \"value_float\" FROM \"_RealDictionary_\" WHERE \"key\"='gself'").join(" "))
+  rt.close()
+}
+
+///|
+async test "a declaration added with the upgrade" {
+  undeclared("undeclared-changed.db", Changed)
+  undeclared("undeclared-unchanged.db", Unchanged)
+  undeclared("undeclared-state-only.db", StateOnly)
+}

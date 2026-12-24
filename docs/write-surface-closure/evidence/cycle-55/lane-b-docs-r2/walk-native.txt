@@ -1,0 +1,140 @@
+without the ids and keys a person gives:
+  undecided __axiom_avg__:my-own-id:__global__ candidates 0
+  undecided __axiom_own_b1 candidates 0
+  undecided own-timer:b1 candidates 0
+  colon __axiom_agg_item__:Box.mean:b:1:rec_4 candidates [
+  "__axiom_state__:agg_item:8:Box.mean:2:1:b:1:rec_4",
+  "__axiom_state__:agg_item:8:Box.mean:2:3:b:1:rec_4",
+]
+  colon __axiom_agg_item__:Box.mean:b1:rec_4 candidates ["__axiom_state__:agg_item:8:Box.mean:2:2:b1:rec_4"]
+  colon __axiom_avg__:Box.gone:b1 candidates []
+left: 0
+rename the table of tasks
+a derived value the older version got wrong, its computation given a new version
+required: [
+  Computation(
+    id="pp",
+    data_context="properties:Box:zz,note",
+    recommended_decision=Changed,
+    reason="computation structure, type, dependencies, or args changed",
+  ),
+  Computation(
+    id="Box.mean",
+    data_context="Box.mean",
+    recommended_decision=Changed,
+    reason="computation function version or callback changed and requires semantic review",
+  ),
+  AsyncCompletionHandler(
+    data_context="properties:Box:zz,note",
+    reason="async computation needs an external migration completion handler",
+  ),
+]
+setup: Some(Exact)
+before anything runs on the new version
+  Box: 2 rows, same
+  tasks: 2 rows, same
+  Part: 4 rows, same
+  Proj: 2 rows, same
+  TOut: 4 rows, same
+  dict: 8 rows, same
+  timers: 4 rows, same
+  state keys: 47 rows, DIFFERENT
+    fresh    [Text("__axiom_state__:avg:8:Box.mean:1:b1")]
+    fresh    [Text("__axiom_state__:avg:8:Box.mean:1:b2")]
+  state rows: 1 rows, DIFFERENT
+    upgraded [Int(67)]
+    fresh    [Int(73)]
+  state values: 57 rows, DIFFERENT
+    fresh    [ Text("text"), Null, Null, Text("{\"present\":true,\"matched\":true,\"value\":3}"), ]
+    fresh    [ Text("text"), Null, Null, Text("{\"present\":true,\"matched\":true,\"value\":4}"), ]
+    fresh    [ Text("text"), Null, Null, Text("{\"present\":true,\"matched\":true,\"value\":5}"), ]
+    fresh    [ Text("text"), Null, Null, Text("{\"present\":true,\"matched\":true,\"value\":7}"), ]
+    fresh    [Text("text"), Null, Null, Text("{\"sum\":15,\"count\":3}")]
+    fresh    [Text("text"), Null, Null, Text("{\"sum\":4,\"count\":1}")]
+upgraded:
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+fresh:
+  task 1: Applied
+  task 2: Applied
+  timers handled: 5
+  Box: 2 rows, same
+  tasks: 2 rows, same
+  Part: 3 rows, same
+  Proj: 2 rows, same
+  TOut: 3 rows, same
+  dict: 8 rows, same
+  timers: 5 rows, same
+  state keys: 51 rows, DIFFERENT
+    fresh    [Text("__axiom_state__:avg:8:Box.mean:1:b2")]
+  state rows: 1 rows, DIFFERENT
+    upgraded [Int(80)]
+    fresh    [Int(82)]
+  state values: 71 rows, DIFFERENT
+    fresh    [ Text("text"), Null, Null, Text("{\"present\":true,\"matched\":true,\"value\":4}"), ]
+    fresh    [Text("text"), Null, Null, Text("{\"sum\":4,\"count\":1}")]
+Box
+  [ Text("b1"), Text("done"), Text("done"), Int(2), Int(66), Int(1), Int(5), Float(4.5), Int(0), Int(1), Int(6), Int(3), Int(6), Text("three"), Int(6500), Int(12), ]
+  [ Text("b2"), Text("done"), Text("done"), Int(1), Int(33), Int(2), Int(8), Float(4), Int(1), Int(1), Int(4), Int(4), Int(4), Text("two"), Int(6500), Int(11), ]
+tasks
+  [Int(1), Text("applied"), Text("b1")]
+  [Int(2), Text("applied"), Text("b2")]
+Part
+  [Text("p1"), Int(3), Float(0.4), Int(3333), Text("g"), Int(1)]
+  [Text("p2"), Int(6), Float(0.7), Int(3333), Text("g"), Int(2)]
+  [Text("p4"), Int(4), Float(2.2), Int(3333), Text("h"), Int(2)]
+Proj
+  [Text("g"), Int(6)]
+  [Text("h"), Int(4)]
+TOut
+  [Int(3)]
+  [Int(4)]
+  [Int(6)]
+dict
+  [Text("gdec"), Text("decimal"), Null, Null, Text("0.99")]
+  [Text("ghi"), Text("int"), Int(6), Null, Null]
+  [Text("gmean"), Text("float"), Null, Float(4.333333333333333), Null]
+  [Text("gseen"), Text("int"), Int(6500), Null, Null]
+  [Text("gself"), Text("float"), Null, Float(1.0999999999999999), Null]
+  [Text("gsmall"), Text("bool"), Int(0), Null, Null]
+  [Text("gstage"), Text("text"), Null, Null, Text("four")]
+  [Text("gsum"), Text("float"), Null, Float(3.3), Null]
+timers
+  [ Text("computation_timer:12:global:gseen:0:0:"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:7:Box.own:1:9:own-timer:1:b1"), Text("fired"), Int(6200), ]
+  [ Text("computation_timer:7:Box.own:1:9:own-timer:1:b2"), Text("fired"), Int(6200), ]
+  [ Text("computation_timer:8:Box.seen:0:1:b1"), Text("pending"), Int(7500), ]
+  [ Text("computation_timer:8:Box.seen:0:1:b2"), Text("pending"), Int(7500), ]
+state rows
+  [Int(80)]
+plain, left: 0
+  Box: 2 rows, same
+  tasks: 4 rows, same
+  Part: 4 rows, same
+  Proj: 2 rows, same
+  TOut: 4 rows, same
+  dict: 8 rows, same
+  timers: 4 rows, same
+  state keys: 49 rows, same
+  state rows: 1 rows, same
+  state values: 63 rows, same
+upgraded:
+  task 1: Skipped(StaleTask)
+  task 2: Skipped(StaleTask)
+  timers handled: 5
+fresh:
+  task 1: Skipped(StaleTask)
+  task 2: Skipped(StaleTask)
+  timers handled: 5
+  Box: 2 rows, same
+  tasks: 4 rows, same
+  Part: 3 rows, same
+  Proj: 2 rows, same
+  TOut: 3 rows, same
+  dict: 8 rows, same
+  timers: 5 rows, same
+  state keys: 52 rows, same
+  state rows: 1 rows, same
+  state values: 73 rows, same
+Total tests: 2, passed: 2, failed: 0.

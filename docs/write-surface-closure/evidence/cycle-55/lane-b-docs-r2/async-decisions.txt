@@ -1,0 +1,554 @@
+## name-nb, renamed-Unchanged
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a3"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a4"), Text("k"), Null, Null]
+## name-nb, renamed-StateOnly
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with state-only; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a3"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a4"), Text("k"), Null, Null]
+## name-nb, renamed-Changed
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## name-nb, kept-Unchanged
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a3"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a4"), Text("k"), Null, Null]
+## name-nb, kept-Changed
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## name-nb, renamed-plain
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## name-nb, kept-plain
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-nb")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## nb-name, renamed-Unchanged
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## nb-name, renamed-StateOnly
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with state-only; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## nb-name, renamed-Changed
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## nb-name, kept-Unchanged
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")]
+  _AsyncTask_Acct_name_nb: 
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## nb-name, kept-Changed
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")]
+  _AsyncTask_Acct_name_nb: 
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## nb-name, renamed-plain
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## nb-name, kept-plain
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(TaskNotSuccess)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")] [Int(3), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## name-code, renamed-Unchanged
+  renamed _AsyncTask_Acct_name_code -> _AsyncTask_Acct_code_name
+  setup: ok Some(Exact)
+  -- ready
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Text("done-name"), Text("done-code")] [Text("a3"), Text("k"), Text("done-name"), Text("done-code")] [Text("a4"), Text("k"), Null, Null]
+## name-code, renamed-StateOnly
+  renamed _AsyncTask_Acct_name_code -> _AsyncTask_Acct_code_name
+  setup: ok Some(Exact)
+  -- ready
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Text("done-name"), Text("done-code")] [Text("a3"), Text("k"), Text("done-name"), Text("done-code")] [Text("a4"), Text("k"), Null, Null]
+## name-code, renamed-Changed
+  renamed _AsyncTask_Acct_name_code -> _AsyncTask_Acct_code_name
+  setup: ok Some(Exact)
+  -- ready
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Text("done-name"), Text("done-code")] [Text("a3"), Text("k"), Text("done-name"), Text("done-code")] [Text("a4"), Text("k"), Null, Null]
+## name-code, kept-Unchanged
+  setup: ok Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Runtime(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such table: _AsyncTask_Acct_code_name",     ),   ), )
+  task 3: Driver(   QueryFailed(     sqlstate=Some("SQLITE_1"),     message="no such table: _AsyncTask_Acct_code_name",   ), )
+  AddAcct: Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: _AsyncTask_Acct_code_name",
+  ),
+)
+  -- end
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## name-code, kept-Changed
+  setup: ok Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Runtime(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such table: _AsyncTask_Acct_code_name",     ),   ), )
+  task 3: Driver(   QueryFailed(     sqlstate=Some("SQLITE_1"),     message="no such table: _AsyncTask_Acct_code_name",   ), )
+  AddAcct: Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="no such table: _AsyncTask_Acct_code_name",
+  ),
+)
+  -- end
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+## name-code, renamed-plain
+  renamed _AsyncTask_Acct_name_code -> _AsyncTask_Acct_code_name
+  -- ready
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_code_name: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## name-code, kept-plain
+  -- ready
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_code_name: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(TaskNotSuccess)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_name_code: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_code_name: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")] [Int(3), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-name"), Text("done-code")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## zz-a-bbb, renamed-Unchanged
+  renamed _AsyncTask_Acct_zz_a_bbb -> _AsyncTask_Acct_a_bbb_zz
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:a,zz,bbb", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:a,zz,bbb", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [ Text("a2"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [ Text("a3"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, renamed-StateOnly
+  renamed _AsyncTask_Acct_zz_a_bbb -> _AsyncTask_Acct_a_bbb_zz
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:a,zz,bbb", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:a,zz,bbb", reason="async computation needs an external migration completion handler", )
+  migrated with state-only; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [ Text("a2"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [ Text("a3"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, renamed-Changed
+  renamed _AsyncTask_Acct_zz_a_bbb -> _AsyncTask_Acct_a_bbb_zz
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:a,zz,bbb", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:a,zz,bbb", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, kept-Unchanged
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:a,zz,bbb", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:a,zz,bbb", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: 
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, kept-Changed
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:a,zz,bbb", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:a,zz,bbb", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: 
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, renamed-plain
+  renamed _AsyncTask_Acct_zz_a_bbb -> _AsyncTask_Acct_a_bbb_zz
+  -- ready
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null] [Text("a4"), Text("k"), Null, Null, Null]
+## zz-a-bbb, kept-plain
+  -- ready
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null]
+  task 2: Skipped(TaskNotSuccess)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_zz_a_bbb: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  _AsyncTask_Acct_a_bbb_zz: [Int(1), Text("pending"), Text("a2")] [Int(2), Text("pending"), Text("a3")] [Int(3), Text("pending"), Text("a4")]
+  Acct: [ Text("a1"), Text("k"), Text("done-zz"), Text("done-a"), Text("done-bbb"), ] [Text("a2"), Text("k"), Null, Null, Null] [Text("a3"), Text("k"), Null, Null, Null] [Text("a4"), Text("k"), Null, Null, Null]
+## named-nb-name, renamed-Unchanged
+  setup: ok Some(Exact)
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, renamed-StateOnly
+  setup: ok Some(Exact)
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, renamed-Changed
+  setup: ok Some(Exact)
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, kept-Unchanged
+  setup: ok Some(Exact)
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, kept-Changed
+  setup: ok Some(Exact)
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(3), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Applied
+  task 3: Applied
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(2), Text("applied"), Text("a2")] [Int(3), Text("applied"), Text("a3")] [Int(4), Text("pending"), Text("a4")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, renamed-plain
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## named-nb-name, kept-plain
+  -- ready
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(3), Text("pending"), Text("a3")] [Int(5), Text("pending"), Text("a3")] [Int(2), Text("success"), Text("a2")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  PpTasks: [Int(1), Text("applied"), Text("a1")] [Int(4), Text("pending"), Text("a2")] [Int(5), Text("pending"), Text("a3")] [Int(6), Text("pending"), Text("a4")] [Int(2), Text("skipped"), Text("a2")] [Int(3), Text("skipped"), Text("a3")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-Unchanged
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  freshness keys rewritten: 3
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(3), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("success"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(3), Text("applied"), Text("Acct.[name,nb]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("skipped"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-StateOnly
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  freshness keys rewritten: 3
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with state-only; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(3), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("success"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(3), Text("applied"), Text("Acct.[name,nb]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("skipped"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-Changed
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  freshness keys rewritten: 3
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, kept-Unchanged
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: 
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, kept-Changed
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  handler asked for None
+  migrated with changed; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: 
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(MissingTask)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-plain
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  freshness keys rewritten: 3
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(3), Text("pending"), Text("Acct.[name,nb]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(5), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("success"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Skipped(StaleTask)
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[name,nb]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(5), Text("pending"), Text("Acct.[name,nb]")] [Int(6), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("skipped"), Text("Acct.[name,nb]")] [Int(3), Text("skipped"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-only-Unchanged
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  setup: ManifestMismatch
+  asked: Computation( id="pp", data_context="properties:Acct:nb,name", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+  asked: AsyncCompletionHandler( data_context="properties:Acct:nb,name", reason="async computation needs an external migration completion handler", )
+  migrated with unchanged; setup: Some(Exact)
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("pending"), Text("Acct.[nb,name]")] [Int(2), Text("success"), Text("Acct.[nb,name]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("applied"), Text("Acct.[nb,name]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("skipped"), Text("Acct.[nb,name]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, renamed-only-plain
+  renamed _AsyncTask_Acct_nb_name -> _AsyncTask_Acct_name_nb
+  -- ready
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(5), Text("pending"), Text("Acct.[name,nb]")] [Int(3), Text("pending"), Text("Acct.[nb,name]")] [Int(2), Text("success"), Text("Acct.[nb,name]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(StaleTask)
+  async_return called without a host
+  task 3: Applied
+  -- end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("applied"), Text("Acct.[nb,name]")] [Int(4), Text("pending"), Text("Acct.[name,nb]")] [Int(5), Text("pending"), Text("Acct.[name,nb]")] [Int(6), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("skipped"), Text("Acct.[nb,name]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+## global-nb-name, kept-plain
+  -- ready
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("pending"), Text("Acct.[nb,name]")] [Int(2), Text("success"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("pending"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null]
+  task 2: Skipped(TaskNotSuccess)
+  task 3: Skipped(MissingTask)
+  -- end
+  _AsyncTask_Acct_nb_name: [Int(1), Text("applied"), Text("Acct.[nb,name]")] [Int(3), Text("pending"), Text("Acct.[nb,name]")] [Int(2), Text("success"), Text("Acct.[nb,name]")]
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("Acct.[name,nb]")] [Int(2), Text("pending"), Text("Acct.[name,nb]")] [Int(3), Text("pending"), Text("Acct.[name,nb]")]
+  Acct: [Text("a1"), Text("k"), Text("done-nb"), Text("done-name")] [Text("a2"), Text("k"), Null, Null] [Text("a3"), Text("k"), Null, Null] [Text("a4"), Text("k"), Null, Null]
+Total tests: 1, passed: 1, failed: 0.

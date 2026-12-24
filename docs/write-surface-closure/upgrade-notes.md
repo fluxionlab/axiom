@@ -1,60 +1,377 @@
 # 升级说明：写入只经声明
 
-写给使用 axiom 的应用开发者。从 `e225a675` 升到 `3292a25a`，公开接口与行为有下面这些变化，各节按紧要程度排列。
+写给使用 axiom 的应用开发者。升到含本次改动的版本，公开接口与行为有下面这些变化，各节按紧要程度排列。
 
 一句话：应用不能再直接写库。基础事实经交互处理器或事件源写入，计算只能写 schema 里声明给它的目标。读的方法没有变。
 
 带 `@kernel.Cap` 参数的函数，应用调用不到：这个类型在 axiom 的内部包里，模块之外造不出它的值。
 
-## 1. 先做：停旧版本，处理库里已有的数据
+## 1. 先做：升级库里已有的数据
 
-库里保存的几种内部格式变了，**没有随附升级工具**。顺序是：停掉全部旧版本进程，备份，处理下面三类数据，再启动新版本。新版本在一个控制器里查过一次没有旧数据之后就不再查；此后仍在运行的旧版本再写入的旧数据，不一定会被发现。
+库里保存的几种内部格式变了，**没有随附升级工具**，要照下面的次序自己做。新版本在一个控制器里查过一次没有旧数据之后就不再查，所以旧版本的进程必须先全部停掉：此后仍在运行的旧版本再写入的旧数据，不一定会被发现。
 
-### 1.1 计算的内部状态
+新建的库不用做这一节。
 
-`_RealDictionary_` 里计算状态的键换了格式。库里只要还有一行旧格式的键，访问**任何**计算状态都会报 `StorageError::OlderInternalState`，已删去的计算留下的行也算。用这一句查：
+### 1.1 次序
+
+先在库的副本上从头到尾走一遍，再对正式的库做。
+
+1. **停掉业务写入，等异步任务做完。** 旧版本的应用不再接收请求，只留着处理异步任务的进程，直到第 1.4 节列出的任务表里没有 `pending` 与 `success` 的行。没有这种任务表的跳过。等不完的也可以往下走，第 5 步会把任务带过去。
+2. **停掉全部旧版本进程，备份。**
+3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
+4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。
+5. **给任务表改名**（第 1.4 节）。必须在迁移之前：迁移会删掉旧表里没有应用的任务，或把它们留在不再有人读的表里。
+6. **跑迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库有这一步；要重算的派生值（第 1.6 节）也在这时一起重算。
+7. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
+
+### 1.2 每种旧数据的去处
+
+| 旧数据 | 去处 |
+|---|---|
+| `_RealDictionary_` 里计算的状态，全部种类 | 改写键，值不动（1.3） |
+| 已经不再声明的计算留下的状态 | 删掉（1.3） |
+| `_ScheduledTrigger_` 里计算设的、还没有触发的计时器 | 改写键；不再声明的计算的，删掉（1.3） |
+| 名字会变的任务表 | 等任务做完；做不完的，连表改名带过去（1.4） |
+| 名字不变的任务表 | 不动 |
+| `__axiom_ep_settled__:` 开头的键，已经触发、取消或进了死信的计时器 | 不动 |
+| 以前可能已经算错的派生值 | 能重算的，换 `version` 用迁移重算；不能重算的见 1.6 |
+
+**不要用删掉状态代替改写。** 状态删掉之后，计算不会自己从头算起：
+
+- `KeyedProjection` 会忘记每一行投影来自哪些来源。之后删掉其中一个来源，投影行就被删掉，尽管别的来源还在。这种计算迁移也重算不了（第 1.6 节）。
+- 由数据产出行的 `Transform` 认不出已有的行。
+- 序列从 `initialize_from` 或起始值重新起号，发过的号可能再发一次。
+- 状态机、事件驱动的计算与应用自己存的状态，从初始值开始。
+
+### 1.3 改写旧键
+
+库里只要还有一行旧格式的状态，访问**任何**计算状态都会报 `StorageError::OlderInternalState`，不再声明的计算留下的行也算。旧格式的计时器不会触发：到期时报错，重试用尽后进死信；在它对应的那一行上再设或取消计时器，也报 `OlderInternalState`。查有没有：
 
 ```sql
 SELECT "key" FROM "_RealDictionary_"
 WHERE substr("key", 1, 8) = '__axiom_'
   AND substr("key", 1, 16) <> '__axiom_state__:'
   AND substr("key", 1, 21) <> '__axiom_ep_settled__:';
-```
 
-查出的行要改写成新键或删掉。新键用 `@storage.internal_state_key(owner, slot)` 算出，不要自己拼；`owner` 是计算的 id，序列的计数器则是序列的名字。
-
-- 可以由数据重算的状态（聚合、极值、投影等），删掉之后用一次迁移重算对应的计算。
-- 不能重算的，只能改写：序列的计数器、状态机的状态、事件驱动的计算与应用自己存的状态。删掉序列的计数器之后，它从 `initialize_from` 或起始值重新起号，发过的号可能再发一次。
-- 由数据产出行的 `Transform` 用状态记着每一行出自哪个来源，删掉会使它认不出已有的行，同样要改写。
-
-### 1.2 计算设的计时器
-
-`_ScheduledTrigger_` 里 `trigger_kind = 'realtime'` 的行，`trigger_key` 换了格式。有这张表的库用这一句查：
-
-```sql
-SELECT "id", "trigger_key" FROM "_ScheduledTrigger_"
+-- 有这张表的库
+SELECT "trigger_key" FROM "_ScheduledTrigger_"
 WHERE "trigger_kind" = 'realtime' AND "status" IN ('pending', 'leased')
   AND substr("trigger_key", 1, 18) <> 'computation_timer:';
 ```
 
-旧行不会触发：到期时报错，重试用尽后进死信。在它对应的那一行上再设或取消计时器，会报 `OlderInternalState`。改写成 `@storage.ComputationTimer::{ .. }.key()` 算出的键，或删掉之后让计算重新设。以前的迁移与异步回写（`async_return`）弄丢的计时器不会补上，要等宿主行下次更新，或换计算的 `version` 重算。
+新键一律由库函数算出，不要自己拼。旧键与新键的对照，`〈id〉` 是计算的 id，`〈宿主〉` 是宿主行的 id；目标是全局值时旧键在这里写 `__global__`，新键给 `host_id=None`：
 
-### 1.3 异步计算的任务表
+| 旧键 | 新键：`@storage.internal_state_key(owner, slot)`，`owner` 除注明的以外都是计算的 id |
+|---|---|
+| `__axiom_agg_item__:〈id〉:〈宿主〉:〈关系行〉` | `JoinItem(host_id~, link_id~)` |
+| `__axiom_sum__:〈id〉:〈宿主〉` | `Sum(host_id~)` |
+| `__axiom_avg__:〈id〉:〈宿主〉` | `Average(host_id~)` |
+| `__axiom_bool__:〈id〉:〈宿主〉` | `BooleanCounters(host_id~)` |
+| `__axiom_ext__:〈id〉:〈宿主〉` | `Extremum(host_id~)` |
+| `__axiom_sm__:〈id〉:〈宿主〉` | `StateMachine(host_id~)` |
+| `__axiom_rt__:〈id〉:〈宿主〉:last`、`:next`、`:gen` | `RealTime(part~, host_id~)`，`part` 依次是 `LastTime`、`NextTime`、`Generation` |
+| `__axiom_kp_key__:〈id〉:〈键的 JSON〉` | `ProjectionKey(canonical_key~)` |
+| `__axiom_kp_src__:〈id〉:〈来源别名〉:〈来源行〉` | `ProjectionSource(source_alias~, source_id~)` |
+| `__axiom_tf__:〈id〉:〈来源行〉` | `TransformSource(source_id~)` |
+| `__axiom_tf_idx__:〈id〉` | `TransformIndex` |
+| `__axiom_seq__:〈序列名〉:〈范围的 JSON〉` | `SequenceCounter(scope_json~)`，`owner` 是序列的名字 |
+| 其余以 `__axiom_` 开头的，是应用自己取名的状态 | `Application(name~)`，`name` 与新代码里用的相同 |
 
-目标是几列（`Properties`）、声明里的列又不按字典序排列的异步计算，没有写明 `task_record_name` 时，任务表名变了：现在用排过序的列名，例如 `[name, code]` 的任务表由 `_AsyncTask_X_name_code` 变为 `_AsyncTask_X_code_name`。旧表与其中没有应用的任务留在原处，不再被读。上一版的迁移清单对列名长短不同的几列，记下的也可能是第三个名字。升级前等任务做完，或把表改名；写明了 `task_record_name` 的，表名不变；若新鲜度策略是 `ByComputationGlobal`，任务的新鲜度键同样改用排过序的列名，也要先等任务做完。
+| 旧的 `trigger_key` | 新键 |
+|---|---|
+| `realtime:〈id〉:〈宿主〉` | `@storage.ComputationTimer::{ computation_id, name: None, host_id }.key()` |
+| 其余的，是应用自己的计算设的 | 同上，`name` 是 `Some(…)`，与新代码里 `schedule_timer` 用的相同 |
 
-这样一个库升级后的第一次迁移没有试过，先在副本上走一遍。
+- **id 里有冒号**（例如 `global:total`），宿主行的 id 里也可能有，所以不能按冒号切，要拿已知的 id 去对。`schema.resolved_bindings()` 列出全部计算，`computation_id()` 给出 id；没有写明 `id` 的计算，两个版本的 id 相同。
+- **旧版本上经 `register_computation` 登记的 handle**，旧键里是 handle 自己报的 id，新键要用 schema 里声明的 id。
+- `_ScheduledTrigger_` 只改 `trigger_key`，`spec_name` 与其余各列不动。
 
-### 1.4 以前可能已经错了的派生值
+下面这一段照上面两张表做，可以直接用。放在应用自己的升级程序里，连新版本的 schema 一起编译：
 
-下面几种缺陷已修，但库里的旧值不会自动改正。用到的，重算有关的计算：
+```moonbit
+///|
+/// `old` 可能对应的新键。`ids`：旧版本上自报 id 的计算，自报的 id → 现在的计算 id。
+fn new_keys(
+  schema : @axiom.Schema,
+  ids : Map[String, String],
+  old : String,
+) -> Array[String] {
+  let found : Array[String] = []
+  let add = (key : String) => if !found.contains(key) { found.push(key) }
+  let after = (start : String) => old.strip_prefix(start).map(s => s.to_owned())
+  let host = (id : String) => if id == "__global__" { None } else { Some(id) }
+  // 每个冒号处切一刀：id 里也可以有冒号
+  let cuts = (text : String) => {
+    let parts = text.split(":").map(s => s.to_owned()).collect()
+    Array::makei(parts.length() - 1, i => {
+      (parts[:i + 1].to_owned().join(":"), parts[i + 1:].to_owned().join(":"))
+    })
+  }
+  for binding in schema.resolved_bindings() {
+    let id = binding.computation_id()
+    let state = (slot : @storage.InternalStateSlot) => {
+      add(@storage.internal_state_key(id, slot))
+    }
+    if binding.spec is ScopedSequence(spec) &&
+      after("__axiom_seq__:" + spec.name + ":") is Some(scope) {
+      add(
+        @storage.internal_state_key(
+          spec.name,
+          SequenceCounter(scope_json=scope),
+        ),
+      )
+    }
+    let old_ids = [id]
+    for reported, now in ids {
+      if now == id {
+        old_ids.push(reported)
+      }
+    }
+    for own in old_ids {
+      let rest = (kind : String) => after("__axiom_" + kind + "__:" + own + ":")
+      if rest("sum") is Some(h) {
+        state(Sum(host_id=host(h)))
+      }
+      if rest("avg") is Some(h) {
+        state(Average(host_id=host(h)))
+      }
+      if rest("bool") is Some(h) {
+        state(BooleanCounters(host_id=host(h)))
+      }
+      if rest("ext") is Some(h) {
+        state(Extremum(host_id=host(h)))
+      }
+      if rest("sm") is Some(h) {
+        state(StateMachine(host_id=host(h)))
+      }
+      if rest("rt") is Some(tail) {
+        for
+          name, part in (
+            { ":last": LastTime, ":next": NextTime, ":gen": Generation } :
+            Map[String, @storage.RealTimePart]) {
+          if tail.strip_suffix(name) is Some(h) {
+            state(RealTime(part~, host_id=host(h.to_owned())))
+          }
+        }
+      }
+      if rest("agg_item") is Some(tail) {
+        for cut in cuts(tail) {
+          state(JoinItem(host_id=cut.0, link_id=cut.1))
+        }
+      }
+      if rest("kp_key") is Some(key) {
+        state(ProjectionKey(canonical_key=key))
+      }
+      if rest("kp_src") is Some(tail) && binding.spec is KeyedProjection(spec) {
+        for source in spec.sources {
+          if tail.strip_prefix(source.alias_name + ":") is Some(row) {
+            state(
+              ProjectionSource(
+                source_alias=source.alias_name,
+                source_id=row.to_owned(),
+              ),
+            )
+          }
+        }
+      }
+      if rest("tf") is Some(row) {
+        state(TransformSource(source_id=row))
+      }
+      if old == "__axiom_tf_idx__:" + own {
+        state(TransformIndex)
+      }
+      if after("realtime:" + own + ":") is Some(h) {
+        add(
+          @storage.ComputationTimer::{
+            computation_id: id,
+            name: None,
+            host_id: host(h),
+          }.key(),
+        )
+      }
+    }
+  }
+  found
+}
+
+///|
+/// 改写库里全部旧键。`decided`：由人定的键，旧键 → 新键，`None` 是删掉。
+/// 有定不下来的就什么都不改，把它们连同可能的新键交回。
+/// 库里没有 `_ScheduledTrigger_` 表时给 `timers=false`。
+async fn rewrite_keys(
+  db : &@axiom.DatabaseDriver,
+  schema : @axiom.Schema,
+  ids : Map[String, String],
+  decided : Map[String, String?],
+  timers~ : Bool = true,
+) -> Array[(String, Array[String])] {
+  let d = db.dialect()
+  let undecided : Array[(String, Array[String])] = []
+  let work : Array[(String, String, String?)] = []
+  for
+    table, query in {
+      "_RealDictionary_": "SELECT \"key\" AS \"k\" FROM \"_RealDictionary_\" WHERE substr(\"key\", 1, 8) = '__axiom_' AND substr(\"key\", 1, 16) <> '__axiom_state__:' AND substr(\"key\", 1, 21) <> '__axiom_ep_settled__:'",
+      "_ScheduledTrigger_": "SELECT \"trigger_key\" AS \"k\" FROM \"_ScheduledTrigger_\" WHERE \"trigger_kind\" = 'realtime' AND \"status\" IN ('pending', 'leased') AND substr(\"trigger_key\", 1, 18) <> 'computation_timer:'",
+    } {
+    if table == "_ScheduledTrigger_" && !timers {
+      continue
+    }
+    for row in db.query(query, []) {
+      guard row.get("k") is Some(Text(old)) else { continue }
+      match (decided.get(old), new_keys(schema, ids, old)) {
+        (Some(choice), _) => work.push((table, old, choice))
+        (None, [key]) => work.push((table, old, Some(key)))
+        (None, keys) => undecided.push((old, keys))
+      }
+    }
+  }
+  if !undecided.is_empty() {
+    return undecided
+  }
+  let tx = db.begin_transaction(Serializable)
+  errdefer db.rollback(tx)
+  for item in work {
+    let (table, old, choice) = item
+    let column = if table == "_RealDictionary_" {
+      "\"key\""
+    } else {
+      "\"trigger_key\""
+    }
+    let _ = match choice {
+      Some(key) =>
+        tx.execute(
+          "UPDATE \"\{table}\" SET \{column} = \{d.placeholder(1)} WHERE \{column} = \{d.placeholder(2)}",
+          [Text(key), Text(old)],
+        )
+      None =>
+        tx.execute(
+          "DELETE FROM \"\{table}\" WHERE \{column} = \{d.placeholder(1)}",
+          [Text(old)],
+        )
+    }
+  }
+  db.commit(tx)
+  []
+}
+```
+
+例如：
+
+```moonbit
+let left = rewrite_keys(
+  db,
+  schema,
+  // 旧版本上自报 id 为 my-total 的 handle，现在声明的 id 是 orderTotal
+  { "my-total": "orderTotal" },
+  {
+    // 应用自己取名的状态与计时器
+    "__axiom_visits": Some(@storage.internal_state_key("visits", Application(name="visits"))),
+    "remind:o1": Some(
+      @storage.ComputationTimer::{ computation_id: "reminder", name: Some("remind"), host_id: Some("o1") }.key(),
+    ),
+    // 不再声明的计算留下的
+    "__axiom_avg__:Order.oldMean:o1": None,
+  },
+)
+```
+
+交回的不是空的，就是有的键定不下来，这时库没有改动。没有可能的新键的，是应用自己的状态、自报 id 的计算，或不再声明的计算；多于一个的，是 id 里的冒号造成的，看哪一个宿主行真的存在。逐个定下来，写进 `ids` 或 `decided`，再跑一次。
+
+以前的迁移与异步回写（`async_return`）弄丢的计时器不会补上，要等宿主行下次更新，或换计算的 `version` 重算。
+
+### 1.4 异步计算的任务表
+
+只涉及目标是几列（`Properties`）、又没有写明 `task_record_name` 的异步计算。旧表名用声明里的列序，新表名用按字母排过序的；迁移清单里记下的旧表名又是另一种次序，先比长短再比字母。因此三种次序不全相同的，升级时有事要做：
+
+| 声明的列 | 旧表名 | 改名 | 用 `MigrationEngine` 时要先迁移 |
+|---|---|---|---|
+| `[code, name]` | `…_code_name` | 不用 | 不用 |
+| `[name, code]` | `…_name_code` | 改成 `…_code_name` | 不用 |
+| `[name, nb]` | `…_name_nb` | 不用 | 要 |
+| `[nb, name]` | `…_nb_name` | 改成 `…_name_nb` | 要 |
+
+判断的办法：声明的列不是字母序，就要改名；同一组列，按字母排与先按长短排得出的次序不同，就要迁移，schema 一字不改也要。写明了 `task_record_name` 的两样都不用。
+
+等任务做完，对每张涉及的表查：
+
+```sql
+SELECT count(*) FROM "_AsyncTask_Order_nb_name" WHERE "status" IN ('pending', 'success');
+```
+
+然后不论是否等到零，都改名（新名字可以用 `engine.task_table_name(计算 id)` 得到）：
+
+```sql
+ALTER TABLE "_AsyncTask_Order_nb_name" RENAME TO "_AsyncTask_Order_name_nb";
+```
+
+改名之前不要让新版本在这个库上建表，否则新名字已被占用。
+
+新鲜度策略是 `ByComputationGlobal` 的，任务行里的新鲜度键也含着列的次序。声明的列不是字母序，就一并改写，写明了 `task_record_name` 的也要：
+
+```sql
+UPDATE "_AsyncTask_Order_name_nb" SET "freshness_key" = 'Order.[name,nb]'
+WHERE "freshness_key" = 'Order.[nb,name]';
+```
+
+不改名的后果：
+
+- 要迁移的，迁移之后旧任务送不到。旧表名恰好是清单里记的那个时，没有应用的任务还会被删掉。它们要算的列一直空着，没有报错。
+- 不用迁移的，`MigrationEngine` 的 `setup` 返回 `Exact`，不建新表。此后会引起这个计算的每次派发都失败，报「没有这张表」。
+- 不用 `MigrationEngine` 的，`setup()` 建一张空的新表，给还没有值的行重新排任务；旧表里的任务不再被读。
+
+改名之后，`setup()` 同样会给还没有值的行重新排任务，旧任务因此作废，由新的代替。旧版本每次启动也是这样。
+
+### 1.5 迁移
+
+不用 `MigrationEngine` 的库没有这一步。用的，对新版本的控制器调 `setup`：返回 `Exact` 就不必迁移；报 `ManifestMismatch`，就用 `generate_migration_diff` 列出差异，逐项定下来，`approve_migration_diff` 之后交给 `migrate`。升级带来的有三种：
+
+| 差异里问的 | 选什么 | 为什么 |
+|---|---|---|
+| 第 1.4 节里「要先迁移」的异步计算 | **`Unchanged`**。推荐的是 `Changed`，不要照选；同时列出的 `AsyncCompletionHandler` 不必给 | 见下 |
+| 旧版本上没有声明、现在补上声明的计算 | `StateOnly`：沿用已有的值与改写过的状态。能由数据重算的，也可以选 `Changed`。不接受 `Unchanged` | 计算没有变，只是补上了声明 |
+| 第 1.6 节里换了 `version` 的计算 | `Changed` | 这就是要重算 |
+
+目标是几列的异步计算，任务表已照第 1.4 节改名时，三种选择的结果：
+
+| 选择 | 没有应用的任务 | 列里已有的值 |
+|---|---|---|
+| `Unchanged`、`StateOnly` | 留着，之后照常送达 | 不动 |
+| `Changed` | **删掉，它们要算的值不会来** | 不动。对几列的目标，迁移只调一次 `async_completion` 处理器，不带行，它交回的值也不用，所以什么都没有重算 |
+
+业务上另外改了 schema 的（第 2 至 7 节里的改动也可能改到），差异里还会有别的项，照平时的迁移审。
+
+schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多建一张 `_ScheduledTrigger_` 表。
+
+### 1.6 以前可能已经错了的派生值
+
+下面几种缺陷已修，但库里的旧值不会自动改正：
 
 - 动作或计算接住了一次写到一半的失败，又正常提交（第 4 节）。
 - 计算经上下文写了行，却没有把事件交回；依赖这些行的计算没有更新。
 - 任务表与某个记录、视图或字典同名（第 6 节）。
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
 
-schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多建一张 `_ScheduledTrigger_` 表。
+用到的，看有关的计算是哪一种：
+
+| 计算 | 怎样改正 |
+|---|---|
+| 目标是列或全局值、由数据得出的（计数、求和、平均、`Every`、`Any`、极值、`LatestBy`、`RealTime`、由数据算的 `Custom`），以及由数据产出行的 `Transform` | 给它一个新的 `version`（字典与列上是 `computation_version`），迁移时选 `Changed`。**`version` 不变就不会重算** |
+| 目标是列或全局值、由事件驱动的（状态机等） | 同上，还要给 `event_rebuild` 处理器，由它交回每一行的正确值；它交回 `None` 的行不动 |
+| 目标是一列的异步计算 | 同上，还要给 `async_completion` 处理器，由它交回每一行的值 |
+| 目标是几列的异步计算 | 迁移重算不了。经交互改一次来源行，让它重新排任务 |
+| `KeyedProjection`，以及目标是实体或关系的 `Custom` | 迁移重算不了，`migrate` 报 `UnrebuildableComputation`，库不变 |
+
+没有用过 `MigrationEngine` 的库，第 6 步先用 `version` 还没有改的 schema 调一次 `MigrationEngine::create_migration_baseline`，再换上新 `version` 迁移。
+
+### 1.7 试过什么
+
+上面的次序在 SQLite 上走过：用旧版本造库，照本节升级，再与新版本从头造的库做同样的操作，逐表比较行、派生值、状态与计时器，结果相同；只有第 1.6 节重算过的计算，状态要到下次有关的事件时才重建。
+
+- 状态：第 1.3 节表里的每一种都改写过，宿主行与全局值两种目标、自报 id 的、应用自己取名的都有；计时器是 `RealTime` 的与应用自己的。
+- 任务表：第 1.4 节表里后三种列序、三列的、写明了 `task_record_name` 的、`ByComputationGlobal` 的，改名与不改名，第 1.5 节的三种选择。
+- 重算：第 1.6 节里除异步计算以外的各行。事件驱动的只试了状态机；`Custom` 只试了目标是列的，实体目标的「重算不了」在另一次验收里试过。单列的异步计算由读码得出。
+
+**没有在 PostgreSQL 上走过。** 语句两边都能写，但表改名之后的索引、约束与 id 序列没有核对，请先在副本上做。宿主是关系的计算、id 里有冒号的宿主行，也没有走过全程。
 
 ## 2. 直接写库的代码：改成交互
 
@@ -98,7 +415,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 ## 4. 接住写失败的代码
 
 - **一次写要么整个生效，要么一行不留。** 动作或计算接住一次失败的写之后继续，这次写不留下行，也不引起下游计算，派发可以提交，PostgreSQL 上也一样。以前 SQLite 上会留下写了一半的行，而派生值不更新。
-- **并发冲突不能吞掉。** 冲突（SQLSTATE `40001`、`40P01`、`55P03`，`SQLITE_BUSY`，`RetryableWriteConflict`）与 `RequireSerializableRetry`，接住之后正常返回、`reject` 或抛别的错误，内核都照常重试整次派发；次数用完时报冲突。业务事务里，`40001`、`40P01`、`RetryableWriteConflict` 在这次派发的保存点上重试，其余的直接失败。
+- **并发冲突不能吞掉。** 冲突（SQLSTATE `40001`、`40P01`、`55P03`，`SQLITE_BUSY`，`RetryableWriteConflict`）与 `RequireSerializableRetry`，接住之后正常返回、`reject` 或抛别的错误，内核都照常重试整次派发；次数用完时报 `RuntimeError::TransactionRetryExhausted`。业务事务里，`40001`、`40P01`、`RetryableWriteConflict` 在这次派发的保存点上重试，其余的直接失败。
 - **PostgreSQL 上，语句失败、错误被接住、又没有回滚到保存点的事务，现在提交时报错。** 以前报成功，其实什么都没有写。业务事务、普通派发里的 `before_commit` 钩子都是这样。要接住错误继续做，把那条语句放进 `with_savepoint`，在它外面接住。
 - 上下文里失败的**读**没有这层保护：PostgreSQL 上接住之后，事务仍不能提交。
 - 撤不回去的失败写报 `RuntimeError::Driver(TransactionCapability("a write that failed could not be taken back; the transaction cannot commit"))`，接住了也不能提交。
@@ -128,6 +445,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 序列（`ScopedSequence`）给的号，建行之后不能再改，也不能清空。
 - `ScopedSequenceHandle::reserve_sequence_range*` 只接受与 schema 里声明完全相同的序列。
 - `invalidate_unapplied_tasks` 在没有宿主行的目标（全局值、实体、关系）上给出一行的范围时，报 `Unsupported`；以前会删掉整张任务表。
+- `ComputationContext::ensure_group_host_by_key` 与 `advance_external_process_fence` 带 `Cap`，应用调不到。按键自动建宿主行，用绑定上的 `auto_create_host`；外部过程的围栏由引擎推进。
 
 ### 5.3 计算自己的状态
 
@@ -140,7 +458,7 @@ let _ = ctx.atomic_increment_internal_state("__axiom_my_counter", Int(1L))
 let _ = ctx.atomic_increment_internal_state(Application(name="my_counter"), Int(1L))
 ```
 
-旧版要求键以 `__axiom_` 开头，所以这些行都在第 1.1 节的查询结果里；要留着的，改写成 `internal_state_key(声明的计算 id, Application(name=…))`。
+旧版要求键以 `__axiom_` 开头，所以这些行都在第 1.3 节的查询结果里，照那里改写。
 
 键由内核加上计算的 id，两个计算用同样的名字也不会相撞，一个计算读不到别的计算的状态。
 
@@ -172,13 +490,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 6. 引擎、钩子与后台进程
 
-- **`AsyncComputationEngine` 一律用 `attach`**，它不再实现 `AsyncTaskLifecycleHook`，不能交给 `register_async_hook`。`attach` 现在 `raise AsyncError`：任务表与 schema 里别的表、记录、视图、字典或框架表同名时拒绝。遇到这种情形，给任务表换名（`task_record_name`）并迁移，再重算以前可能算错的派生值。
+- **`AsyncComputationEngine` 一律用 `attach`**，它不再实现 `AsyncTaskLifecycleHook`，不能交给 `register_async_hook`。`attach` 现在 `raise AsyncError`：任务表与 schema 里别的表、记录、视图、字典或框架表同名时拒绝。遇到这种情形，给任务表换名（`task_record_name`）并迁移，以前可能算错的派生值照第 1.6 节处理。
 - 每个异步定义，在 schema 里要有目标相同、异步配置也相同的声明，否则 `setup`、送达结果与清理都会报错。一个计算只能有一个异步定义，两个引擎各持一个也不行，报 `DuplicateComputation`。
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
-- `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读。
+- `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件与目标、工厂收到的声明是副本，改它们不再影响内核。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
@@ -243,6 +561,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 两个声明得出同一个物理表名或索引名时，不一定报错，例如只差大小写的两个实体，或超过 63 字节的长名（OOS-24）。
+- 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
+- SQLite 上，迁移要改一列的类型、可空性，或改表的 `CheckConstraint` 时，会重建整张表，新表只有 schema 里声明的列。**手工加在这张表上的列连同数据一起消失**，差异里不列，也不要求批准。PostgreSQL 上这些列还在。迁移之前核对有没有声明之外的列，要留的先声明进 schema，或搬到别的表（OOS-62）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。

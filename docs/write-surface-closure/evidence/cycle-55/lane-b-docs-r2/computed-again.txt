@@ -1,0 +1,68 @@
+## Box.cnt
+  required: Computation( id="Box.cnt", data_context="Box.cnt", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(3)] [Int(1)]
+  stored: [Int(3)] [Int(1)]
+## Box.total
+  required: Computation( id="Box.total", data_context="Box.total", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(2)] [Int(2)]
+  stored: [Int(2)] [Int(2)]
+## Box.mean
+  required: Computation( id="Box.mean", data_context="Box.mean", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Float(5)] [Float(4)]
+  stored: [Float(5)] [Float(4)]
+## Box.small
+  required: Computation( id="Box.small", data_context="Box.small", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(0)] [Int(1)]
+  stored: [Int(0)] [Int(1)]
+## Box.hi
+  required: Computation( id="Box.hi", data_context="Box.hi", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(7)] [Int(4)]
+  stored: [Int(7)] [Int(4)]
+## Box.newest
+  required: Computation( id="Box.newest", data_context="Box.newest", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(7)] [Int(4)]
+  stored: [Int(7)] [Int(4)]
+## Box.stage
+  required: Computation( id="Box.stage", data_context="Box.stage", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  required: EventRebuildHandler( data_context="Box.stage", reason="event-based computation needs an external migration rebuild handler", )
+  migrated
+  right:  [Text("two")] [Text("one")]
+  stored: [Text("four")] [Text("four")]
+## Box.seen
+  required: Computation( id="Box.seen", data_context="Box.seen", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(5000)] [Int(5000)]
+  stored: [Int(5000)] [Int(5000)]
+## Box.own
+  required: Computation( id="Box.own", data_context="Box.own", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(1)] [Int(0)]
+  stored: [Int(0)] [Int(0)]
+## global:gsum
+  required: Computation( id="global:gsum", data_context="global:gsum", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Float(4.5)]
+  stored: [Float(4.5)]
+## global:gstage
+  required: Computation( id="global:gstage", data_context="global:gstage", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  required: EventRebuildHandler( data_context="global:gstage", reason="event-based computation needs an external migration rebuild handler", )
+  migrated
+  right:  [Text("two")]
+  stored: [Text("four")]
+## tf
+  required: Computation( id="tf", data_context="entity:TOut", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  migrated
+  right:  [Int(3)] [Int(4)] [Int(5)] [Int(7)]
+  stored: [Int(3)] [Int(4)] [Int(5)] [Int(7)]
+## kp
+  required: Computation( id="kp", data_context="entity:Proj", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+  refused: UnrebuildableComputation( data_context="entity:Proj", computation_id="kp", reason="entity/relation computed output 'entity:Proj' requires a data-based Transform or an approved event-rebuild-handler", )
+  right:  [Text("g"), Int(5)] [Text("h"), Int(4)]
+  stored: [Text("g"), Int(99)] [Text("h"), Int(99)]
+Total tests: 1, passed: 1, failed: 0.
