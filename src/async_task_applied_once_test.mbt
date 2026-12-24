@@ -22,6 +22,7 @@ async test "a task that has been applied or passed over takes no other result" {
             spec=Custom(
               @core.CustomComputationSpec::new(
                 name="total",
+                attribute_query=["text"],
                 async_config=Some(@core.AsyncConfig::new()),
               ),
             ),

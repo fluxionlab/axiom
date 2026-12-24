@@ -253,6 +253,19 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn needs_keeper(
 }
 
 ///|
+pub impl @runtime.ComputationHandle for RealTimeHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    RealTime(self.spec),
+    self.table_map,
+    event_entity,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
   self,
   event,

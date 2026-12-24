@@ -17,6 +17,16 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::ComputationFailed(computation~, message~)
     @runtime.RuntimeError::Unsupported(s) =>
       @runtime.RuntimeError::Unsupported(s)
+    @runtime.RuntimeError::UndeclaredComputationSource(
+      computation~,
+      source~,
+      remedy~,
+    ) =>
+      @runtime.RuntimeError::UndeclaredComputationSource(
+        computation~,
+        source~,
+        remedy~,
+      )
     @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
       @runtime.RuntimeError::KeeperMissing(computation~, work~)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
@@ -378,6 +388,8 @@ pub struct AsyncComputationHandle {
   priv def : AsyncComputationDef
   /// Those of the definition, or, where it names none, those its binding declares.
   priv sources : ReadOnlyArray[String]
+  /// The declaration the sources are of, when the definition names none.
+  priv declared : (@core.ComputationSpec, @storage.EntityToTableMap)?
 }
 
 ///|
@@ -389,16 +401,20 @@ pub fn AsyncComputationHandle::new(
   def : AsyncComputationDef,
   schema : @core.Schema,
 ) -> AsyncComputationHandle raise @runtime.RuntimeError {
-  { def, sources: effective_data_dep_sources(def, schema), }
+  let (sources, declared) = effective_data_dep_sources(def, schema)
+  { def, sources, declared, }
 }
 
 ///|
 fn effective_data_dep_sources(
   def : AsyncComputationDef,
   schema : @core.Schema,
-) -> ReadOnlyArray[String] raise @runtime.RuntimeError {
+) -> (
+  ReadOnlyArray[String],
+  (@core.ComputationSpec, @storage.EntityToTableMap)?,
+) raise @runtime.RuntimeError {
   if def.data_dep_sources is Some(named) {
-    return named
+    return (named, None)
   }
   let key = def.target.source_key()
   guard schema
@@ -410,15 +426,17 @@ fn effective_data_dep_sources(
     })
     is Some(binding) else {
     // Every use of such a definition is refused (`pin_refusal`).
-    return []
+    return ([], None)
   }
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
   match
     @runtime.declared_data_dep_sources(
       @runtime.ComputationTarget::of_binding_target(binding.target),
       binding.spec,
-      Some(@storage.EntityToTableMap::from_schema(schema)),
+      Some(table_map),
     ) {
-    Some(declared) => ReadOnlyArray::from_array(declared)
+    Some(declared) =>
+      (ReadOnlyArray::from_array(declared), Some((binding.spec, table_map)))
     None =>
       raise @runtime.RuntimeError::Unsupported(
         "asynchronous computation '" +
@@ -461,6 +479,20 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn event_dep
   _self,
 ) {
   []
+}
+
+///|
+pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  guard self.declared is Some((spec, table_map)) else { return None }
+  @runtime.declared_interactions_heard(
+    self.def.target,
+    spec,
+    Some(table_map),
+    event_entity,
+  )
 }
 
 ///|

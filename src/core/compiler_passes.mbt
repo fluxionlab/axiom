@@ -188,8 +188,6 @@ fn interaction_filter_matches(
 ///|
 priv struct WatchAccumulator {
   watches : Array[RecordMutationWatch]
-  interaction_names : Array[String]
-  mut wildcard_interaction : Bool
   // Maps custom/system event entity name -> (wildcard, exact_names)
   event_entity_wildcards : Map[String, Bool]
   event_entity_names : Map[String, Array[String]]
@@ -197,13 +195,7 @@ priv struct WatchAccumulator {
 
 ///|
 fn WatchAccumulator::new() -> WatchAccumulator {
-  {
-    watches: [],
-    interaction_names: [],
-    wildcard_interaction: false,
-    event_entity_wildcards: Map([]),
-    event_entity_names: Map([]),
-  }
+  { watches: [], event_entity_wildcards: Map([]), event_entity_names: Map([]), }
 }
 
 ///|
@@ -265,70 +257,11 @@ fn WatchAccumulator::add_watch(
 }
 
 ///|
-fn WatchAccumulator::record_event_entity_subscription(
-  self : WatchAccumulator,
-  record_name : String,
-  match_exp : BoolExp?,
-  interaction_event_entities : Map[String, Bool],
-) -> Unit {
-  if !interaction_event_entities.contains(record_name) {
-    return
-  }
-  let is_default_event_entity = record_name == interaction_event_entity_name
-  match extract_constrained_interaction_names(match_exp) {
-    None => {
-      self.event_entity_wildcards[record_name] = true
-      if is_default_event_entity {
-        self.wildcard_interaction = true
-      }
-    }
-    Some(names) => {
-      let prev = self.event_entity_names.get(record_name).unwrap_or([])
-      self.event_entity_names[record_name] = union_sorted_strings(prev, names)
-      if is_default_event_entity {
-        for n in names {
-          self.interaction_names.push(n)
-        }
-      }
-    }
-  }
-}
-
-///|
-fn WatchAccumulator::record_event_entity_interaction_names(
-  self : WatchAccumulator,
-  record_name : String,
-  interaction_names : ArrayView[String],
-  interaction_event_entities : Map[String, Bool],
-) -> Unit {
-  if !interaction_event_entities.contains(record_name) {
-    return
-  }
-  let is_default_event_entity = record_name == interaction_event_entity_name
-  if interaction_names.length() == 0 {
-    self.event_entity_wildcards[record_name] = true
-    if is_default_event_entity {
-      self.wildcard_interaction = true
-    }
-  } else {
-    let prev = self.event_entity_names.get(record_name).unwrap_or([])
-    self.event_entity_names[record_name] = union_sorted_strings(
-      prev,
-      sort_dedup_strings(interaction_names),
-    )
-    if is_default_event_entity {
-      for n in interaction_names {
-        self.interaction_names.push(n)
-      }
-    }
-  }
-}
-
-///|
 fn WatchAccumulator::finalize(
   self : WatchAccumulator,
   binding_id : String,
   target : BindingTarget,
+  sources : Array[ComputationSource],
 ) -> ComputationRoutingPlan {
   let sorted_watches = self.watches.copy()
   sorted_watches.sort_by(fn(a, b) {
@@ -345,173 +278,13 @@ fn WatchAccumulator::finalize(
     binding_id,
     target,
     interaction_names: ReadOnlyArray::from_array(
-      sort_dedup_strings(self.interaction_names),
+      self.event_entity_names.get(interaction_event_entity_name).unwrap_or([]),
     ),
-    wildcard_interaction: self.wildcard_interaction,
+    wildcard_interaction: self.event_entity_wildcards.contains(
+      interaction_event_entity_name,
+    ),
     record_watches: ReadOnlyArray::from_array(sorted_watches),
-  }
-}
-
-///|
-fn add_relation_join_watch(
-  rel_name : String,
-  source_record : String,
-  inline_fk_map : Map[String, (String, String)],
-  acc : WatchAccumulator,
-  source_update_fields : Array[String],
-) -> Unit {
-  acc.add_watch(rel_name, MutationEventKind::Create, [])
-  acc.add_watch(rel_name, MutationEventKind::Update, [])
-  acc.add_watch(rel_name, MutationEventKind::Delete, [])
-  match inline_fk_map.get(rel_name) {
-    Some((fk_host, fk_prop)) =>
-      if fk_host == source_record {
-        source_update_fields.push(fk_prop)
-      } else {
-        acc.add_watch(fk_host, MutationEventKind::Update, [fk_prop])
-      }
-    None => ()
-  }
-}
-
-///|
-fn add_join_key_watches(
-  host_record : String?,
-  source_record : String,
-  property_name : String?,
-  join_key : JoinKeySpec?,
-  idx : SchemaIndex,
-  inline_fk_map : Map[String, (String, String)],
-  acc : WatchAccumulator,
-  source_update_fields : Array[String],
-) -> Unit {
-  match (host_record, property_name) {
-    (Some(hr), Some(rp)) =>
-      match idx.entity_rel_props.get(hr) {
-        Some(rmap) =>
-          match rmap.get(rp) {
-            Some(rel_name) =>
-              add_relation_join_watch(
-                rel_name, source_record, inline_fk_map, acc, source_update_fields,
-              )
-            None => ()
-          }
-        None => ()
-      }
-    _ => ()
-  }
-  match join_key {
-    None => ()
-    Some(RelationPath(relation_name~, ..)) =>
-      add_relation_join_watch(
-        relation_name, source_record, inline_fk_map, acc, source_update_fields,
-      )
-    Some(KeyEquiJoin(pairs~)) => {
-      let host_keys : Array[String] = []
-      for pair in pairs {
-        source_update_fields.push(pair.source_property)
-        host_keys.push(pair.host_property)
-      }
-      match host_record {
-        Some(hr) if host_keys.length() > 0 =>
-          acc.add_watch(hr, MutationEventKind::Update, host_keys)
-        _ => ()
-      }
-    }
-  }
-}
-
-///|
-fn add_data_deps_watches(
-  owner_record : String?,
-  data_deps : ArrayView[DataDepSpec],
-  interaction_event_entities : Map[String, Bool],
-  acc : WatchAccumulator,
-) -> Unit {
-  for d in data_deps {
-    match d.dep {
-      RecordDep(record_name~, attribute_query~, match_exp~) => {
-        acc.add_watch(record_name, MutationEventKind::Create, [])
-        acc.add_watch(record_name, MutationEventKind::Delete, [])
-        acc.record_event_entity_subscription(
-          record_name, match_exp, interaction_event_entities,
-        )
-        if attr_query_is_full_projection(attribute_query) {
-          acc.add_watch(record_name, MutationEventKind::Update, [])
-        } else {
-          let upd_fields : Array[String] = []
-          for k in attribute_query {
-            upd_fields.push(k)
-          }
-          match match_exp {
-            Some(expr) =>
-              for k in expr.referenced_keys() {
-                upd_fields.push(k)
-              }
-            None => ()
-          }
-          if upd_fields.length() > 0 {
-            acc.add_watch(record_name, MutationEventKind::Update, upd_fields)
-          }
-        }
-      }
-      PropertyDep(property_path~) =>
-        match owner_record {
-          Some(hr) => {
-            acc.add_watch(hr, MutationEventKind::Create, [])
-            acc.add_watch(hr, MutationEventKind::Update, [property_path])
-          }
-          None => ()
-        }
-      DictionaryDep(_) => ()
-    }
-  }
-}
-
-///|
-fn add_aggregation_watches(
-  host_record : String?,
-  source_record : String,
-  property_name : String?,
-  join_key : JoinKeySpec?,
-  match_exp : BoolExp?,
-  attribute_query : ArrayView[String],
-  extra_fields : ArrayView[String],
-  has_callback : Bool,
-  idx : SchemaIndex,
-  inline_fk_map : Map[String, (String, String)],
-  interaction_event_entities : Map[String, Bool],
-  acc : WatchAccumulator,
-) -> Unit {
-  acc.add_watch(source_record, MutationEventKind::Create, [])
-  acc.add_watch(source_record, MutationEventKind::Delete, [])
-  acc.record_event_entity_subscription(
-    source_record, match_exp, interaction_event_entities,
-  )
-  let upd_fields : Array[String] = []
-  for f in extra_fields {
-    upd_fields.push(f)
-  }
-  for k in attribute_query {
-    upd_fields.push(k)
-  }
-  match match_exp {
-    Some(expr) =>
-      for k in expr.referenced_keys() {
-        upd_fields.push(k)
-      }
-    None => ()
-  }
-  add_join_key_watches(
-    host_record, source_record, property_name, join_key, idx, inline_fk_map, acc,
-    upd_fields,
-  )
-  let needs_wildcard = attr_query_contains_wildcard(attribute_query) ||
-    (has_callback && attr_query_is_full_projection(attribute_query))
-  if needs_wildcard {
-    acc.add_watch(source_record, MutationEventKind::Update, [])
-  } else if upd_fields.length() > 0 {
-    acc.add_watch(source_record, MutationEventKind::Update, upd_fields)
+    sources: ReadOnlyArray::from_array(sources),
   }
 }
 
@@ -523,387 +296,62 @@ priv struct Pass2BindingResult {
 }
 
 ///|
-/// Pass 2: Extracts exact four-dimensional routing descriptors for a single `ComputationBinding`.
+/// Pass 2: the routing descriptor of one `ComputationBinding`, from what
+/// `RecordShapes::sources` says has it run again.
 fn run_pass_2_for_binding(
   b : ComputationBinding,
-  idx : SchemaIndex,
-  inline_fk_map : Map[String, (String, String)],
+  shapes : RecordShapes,
+  link_holders : Map[String, (String, String)],
   interaction_event_entities : Map[String, Bool],
 ) -> Pass2BindingResult {
   let acc = WatchAccumulator::new()
-  let owner_rec = binding_owner_record(b.target)
-  match b.spec {
-    Count(c) =>
-      add_aggregation_watches(
-        owner_rec,
-        c.record_name,
-        c.property_name,
-        b.join_key,
-        c.match_exp,
-        c.attribute_query,
-        [],
-        c.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    Summation(s) =>
-      add_aggregation_watches(
-        owner_rec,
-        s.record_name,
-        s.property_name,
-        b.join_key,
-        s.match_exp,
-        s.attribute_query,
-        [s.value_field],
-        s.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    WeightedSummation(ws) =>
-      add_aggregation_watches(
-        owner_rec,
-        ws.record_name,
-        ws.property_name,
-        b.join_key,
-        ws.match_exp,
-        ws.attribute_query,
-        [ws.weight_field, ws.value_field],
-        ws.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    Average(avg) =>
-      add_aggregation_watches(
-        owner_rec,
-        avg.record_name,
-        avg.property_name,
-        b.join_key,
-        avg.match_exp,
-        avg.attribute_query,
-        [avg.value_field],
-        avg.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    Every(ev) =>
-      add_aggregation_watches(
-        owner_rec,
-        ev.record_name,
-        ev.property_name,
-        b.join_key,
-        ev.match_exp,
-        ev.attribute_query,
-        [],
-        ev.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    Any(an) =>
-      add_aggregation_watches(
-        owner_rec,
-        an.record_name,
-        an.property_name,
-        b.join_key,
-        an.match_exp,
-        an.attribute_query,
-        [],
-        an.callback_name is Some(_),
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    Min(m) => {
-      let jk = match m.join_key {
-        Some(j) => Some(j)
-        None => b.join_key
-      }
-      add_aggregation_watches(
-        owner_rec,
-        m.record_name,
-        m.property_name,
-        jk,
-        m.match_exp,
-        m.attribute_query,
-        [m.value_field],
-        false,
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
+  let sources = shapes.sources(host_of(b.target), b.spec, b.join_key)
+  // A link that is a foreign key comes and goes with a change of the row that has it.
+  let add_link_of = fn(record : String) {
+    if link_holders.get(record) is Some((holder, column)) {
+      acc.add_watch(holder, Update, [column])
     }
-    Max(m) => {
-      let jk = match m.join_key {
-        Some(j) => Some(j)
-        None => b.join_key
-      }
-      add_aggregation_watches(
-        owner_rec,
-        m.record_name,
-        m.property_name,
-        jk,
-        m.match_exp,
-        m.attribute_query,
-        [m.value_field],
-        false,
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    }
-    LatestBy(lb) => {
-      let jk = match lb.join_key {
-        Some(j) => Some(j)
-        None => b.join_key
-      }
-      let extra = [lb.order_field, lb.value_field]
-      match lb.tie_breaker_field {
-        Some(tb) => extra.push(tb)
-        None => ()
-      }
-      add_aggregation_watches(
-        owner_rec,
-        lb.record_name,
-        lb.property_name,
-        jk,
-        lb.match_exp,
-        lb.attribute_query,
-        extra,
-        false,
-        idx,
-        inline_fk_map,
-        interaction_event_entities,
-        acc,
-      )
-    }
-    Lookup(lk) => {
-      let jk = match lk.join_key {
-        Some(j) => Some(j)
-        None => b.join_key
-      }
-      let host_upd = [lk.pointer_property]
-      let target_upd = [lk.target_key]
-      for proj in lk.projections {
-        target_upd.push(proj.target_property)
-      }
-      match jk {
-        Some(RelationPath(relation_name~, ..)) => {
-          add_relation_join_watch(
-            relation_name,
-            lk.target_entity,
-            inline_fk_map,
-            acc,
-            target_upd,
-          )
-          match (owner_rec, inline_fk_map.get(relation_name)) {
-            (Some(hr), Some((fk_host, fk_prop))) if fk_host == hr =>
-              host_upd.push(fk_prop)
-            _ => ()
-          }
+  }
+  for source in sources {
+    match source {
+      Rows(record~, any_column~, ..) => {
+        acc.add_watch(record, Create, [])
+        acc.add_watch(record, Delete, [])
+        if any_column {
+          acc.add_watch(record, Update, [])
         }
-        Some(KeyEquiJoin(pairs~)) =>
-          for pair in pairs {
-            host_upd.push(pair.host_property)
-            target_upd.push(pair.source_property)
-          }
-        None => ()
+        add_link_of(record)
       }
-      match owner_rec {
-        Some(hr) => {
-          acc.add_watch(hr, MutationEventKind::Create, [])
-          acc.add_watch(hr, MutationEventKind::Update, host_upd)
-        }
-        None => ()
+      Passed(record~) => {
+        acc.add_watch(record, Create, [])
+        acc.add_watch(record, Delete, [])
+        add_link_of(record)
       }
-      acc.add_watch(lk.target_entity, MutationEventKind::Create, [])
-      acc.add_watch(lk.target_entity, MutationEventKind::Delete, [])
-      acc.add_watch(lk.target_entity, MutationEventKind::Update, target_upd)
-      acc.record_event_entity_subscription(
-        lk.target_entity,
-        None,
-        interaction_event_entities,
-      )
-    }
-    KeyedProjection(kp) => {
-      for src in kp.sources {
-        acc.add_watch(src.record_name, MutationEventKind::Create, [])
-        acc.add_watch(src.record_name, MutationEventKind::Delete, [])
-        acc.record_event_entity_subscription(
-          src.record_name,
-          src.match_exp,
-          interaction_event_entities,
+      Column(record~, column~) => acc.add_watch(record, Update, [column])
+      Dictionary(_) => ()
+      OwnRow(record~) => acc.add_watch(record, Create, [])
+      Trigger(record~, kind~, columns~, ..) =>
+        acc.add_watch(
+          record,
+          kind,
+          match kind {
+            Create | Delete => []
+            Update | Any => columns
+          },
         )
-        if attr_query_is_full_projection(src.attribute_query) {
-          acc.add_watch(src.record_name, MutationEventKind::Update, [])
-        } else {
-          let fields : Array[String] = []
-          for k in src.attribute_query {
-            fields.push(k)
-          }
-          match src.match_exp {
-            Some(expr) =>
-              for k in expr.referenced_keys() {
-                fields.push(k)
-              }
-            None => ()
-          }
-          acc.add_watch(src.record_name, MutationEventKind::Update, fields)
-        }
-      }
-      add_data_deps_watches(
-        owner_rec,
-        kp.data_deps,
-        interaction_event_entities,
-        acc,
-      )
     }
-    Transform(t) =>
-      match t.track {
-        DataTrack(record_name~, attribute_query~) => {
-          acc.add_watch(record_name, MutationEventKind::Create, [])
-          acc.add_watch(record_name, MutationEventKind::Delete, [])
-          let upd : ReadOnlyArray[String] = if attr_query_is_full_projection(
-              attribute_query,
-            ) {
-            []
-          } else {
-            attribute_query
-          }
-          acc.add_watch(record_name, MutationEventKind::Update, upd)
-          acc.record_event_entity_subscription(
-            record_name,
-            None,
-            interaction_event_entities,
-          )
-        }
-        EventTrack(event_deps~) =>
-          for ed in event_deps {
-            acc.add_watch(ed.record_name, ed.mutation_type, ed.keys)
-            if mutation_kind_matches_event(
-                ed.mutation_type,
-                MutationEventKind::Create,
-              ) {
-              acc.record_event_entity_interaction_names(
-                ed.record_name,
-                ed.interaction_names,
-                interaction_event_entities,
-              )
-            }
-          }
-      }
-    StateMachine(sm) =>
-      for tr in sm.transfers {
-        let fields : ReadOnlyArray[String] = match tr.trigger_mutation {
-          Create | Delete => []
-          Update | Any => tr.trigger_keys
-        }
-        acc.add_watch(tr.trigger_record, tr.trigger_mutation, fields)
-        if mutation_kind_matches_event(
-            tr.trigger_mutation,
-            MutationEventKind::Create,
-          ) {
-          acc.record_event_entity_subscription(
-            tr.trigger_record,
-            tr.trigger_match,
-            interaction_event_entities,
-          )
-        }
-      }
-    RecordStateMachine(rsm) =>
-      for tr in rsm.transfers {
-        let fields : ReadOnlyArray[String] = match tr.trigger_mutation {
-          Create | Delete => []
-          Update | Any => tr.trigger_keys
-        }
-        acc.add_watch(tr.trigger_record, tr.trigger_mutation, fields)
-        if mutation_kind_matches_event(
-            tr.trigger_mutation,
-            MutationEventKind::Create,
-          ) {
-          acc.record_event_entity_subscription(
-            tr.trigger_record,
-            tr.trigger_match,
-            interaction_event_entities,
-          )
-        }
-      }
-    ScopedSequence(seq) =>
-      match owner_rec {
-        Some(hr) => {
-          acc.add_watch(hr, MutationEventKind::Create, [])
-          acc.record_event_entity_subscription(
-            hr,
-            seq.match_exp,
-            interaction_event_entities,
-          )
-        }
-        None => ()
-      }
-    RealTime(rt) => {
-      add_data_deps_watches(
-        owner_rec,
-        rt.data_deps,
-        interaction_event_entities,
-        acc,
-      )
-      match owner_rec {
-        Some(hr) if rt.attribute_query.length() > 0 => {
-          acc.add_watch(hr, MutationEventKind::Create, [])
-          acc.add_watch(hr, MutationEventKind::Update, rt.attribute_query)
-        }
-        _ => ()
-      }
+  }
+  for record, _ in interaction_event_entities {
+    if interactions_that_reach(sources, record) is None {
+      acc.event_entity_wildcards[record] = true
     }
-    RealDictionary(dc) =>
-      add_data_deps_watches(
-        owner_rec,
-        dc.data_deps,
-        interaction_event_entities,
-        acc,
-      )
-    Custom(cc) => {
-      add_data_deps_watches(
-        owner_rec,
-        cc.data_deps,
-        interaction_event_entities,
-        acc,
-      )
-      for ed in cc.event_deps {
-        acc.add_watch(ed.record_name, ed.mutation_type, ed.keys)
-        if mutation_kind_matches_event(
-            ed.mutation_type,
-            MutationEventKind::Create,
-          ) {
-          acc.record_event_entity_interaction_names(
-            ed.record_name,
-            ed.interaction_names,
-            interaction_event_entities,
-          )
-        }
-      }
-      match owner_rec {
-        Some(hr) if cc.attribute_query.length() > 0 => {
-          acc.add_watch(hr, MutationEventKind::Create, [])
-          acc.add_watch(hr, MutationEventKind::Update, cc.attribute_query)
-        }
-        _ => ()
-      }
+    let names = interactions_named(sources, record)
+    if !names.is_empty() {
+      acc.event_entity_names[record] = names
     }
   }
   {
-    route: acc.finalize(b.id, b.target),
+    route: acc.finalize(b.id, b.target, sources),
     event_entity_wildcards: acc.event_entity_wildcards,
     event_entity_names: acc.event_entity_names,
   }
@@ -1159,9 +607,8 @@ fn collect_direct_view_and_binding_nodes_watching_record(
 /// Passes 1, 2, 4 (payload side), and 6 for all Interactions and EventSources.
 fn run_passes_1_2_4_6_interactions_and_events(
   schema : Schema,
-  idx : SchemaIndex,
   dep_graph : DepGraphResult,
-  inline_fk_map : Map[String, (String, String)],
+  holders : Map[String, (String, String)],
 ) -> (
   Array[InteractionExecutionPlan],
   Array[EventSourceExecutionPlan],
@@ -1181,7 +628,10 @@ fn run_passes_1_2_4_6_interactions_and_events(
   let binding_by_id : Map[String, ComputationBinding] = Map([])
   for b in schema.computation_bindings {
     let res = run_pass_2_for_binding(
-      b, idx, inline_fk_map, interaction_event_entities,
+      b,
+      schema.shapes,
+      holders,
+      interaction_event_entities,
     )
     pass2_results.push(res)
     computation_routes.push(res.route)
@@ -1754,6 +1204,7 @@ fn add_join_key_live_old(
 fn add_data_deps_live_old(
   owner_record : String?,
   data_deps : ArrayView[DataDepSpec],
+  shapes : RecordShapes,
   idx : SchemaIndex,
   known_fields_cache : Map[String, Map[String, Bool]],
   live_map : Map[String, Map[String, Bool]],
@@ -1776,12 +1227,11 @@ fn add_data_deps_live_old(
         }
       }
       PropertyDep(property_path~) =>
-        match owner_record {
-          Some(hr) =>
-            add_dotted_live_old_path(
-              hr, property_path, idx, known_fields_cache, live_map,
-            )
-          None => ()
+        if shapes.property_start(owner_record, property_path)
+          is Some((record, path)) {
+          add_dotted_live_old_path(
+            record, path, idx, known_fields_cache, live_map,
+          )
         }
       DictionaryDep(_) => ()
     }
@@ -2310,8 +1760,9 @@ fn run_passes_3_4_records(
           }
         }
         add_data_deps_live_old(
-          owner_rec,
+          host_of(b.target),
           kp.data_deps,
+          schema.shapes,
           idx,
           known_fields_cache,
           live_map,
@@ -2437,8 +1888,9 @@ fn run_passes_3_4_records(
       ScopedSequence(_) => ()
       RealTime(rt) => {
         add_data_deps_live_old(
-          owner_rec,
+          host_of(b.target),
           rt.data_deps,
+          schema.shapes,
           idx,
           known_fields_cache,
           live_map,
@@ -2460,8 +1912,9 @@ fn run_passes_3_4_records(
       }
       RealDictionary(dc) =>
         add_data_deps_live_old(
-          owner_rec,
+          host_of(b.target),
           dc.data_deps,
+          schema.shapes,
           idx,
           known_fields_cache,
           live_map,
@@ -2469,8 +1922,9 @@ fn run_passes_3_4_records(
         )
       Custom(cc) => {
         add_data_deps_live_old(
-          owner_rec,
+          host_of(b.target),
           cc.data_deps,
+          schema.shapes,
           idx,
           known_fields_cache,
           live_map,
@@ -2741,6 +2195,35 @@ fn resolve_physical_base_record(
     }
   }
   None
+}
+
+///|
+/// The record and the column that have the links of a relation, for those, and the views of
+/// those, that are kept as a foreign key. Of a merged record it is the merged one.
+fn link_holders(
+  schema : Schema,
+  idx : SchemaIndex,
+) -> Map[String, (String, String)] {
+  let holders : Map[String, (String, String)] = Map([])
+  for relation in schema.relations {
+    guard resolve_physical_base_record(relation.name, idx) is Some((name, true)) &&
+      idx.relation_map.get(name) is Some(r) &&
+      r.cardinality != ManyToMany &&
+      r.properties.length() == 0 else {
+      continue
+    }
+    let (holder, column) = if r.cardinality == OneToMany {
+      (r.target, r.target_property)
+    } else {
+      (r.source, r.source_property)
+    }
+    let holder = match resolve_physical_base_record(holder, idx) {
+      Some((physical, false)) => physical
+      _ => holder
+    }
+    holders[relation.name] = (holder, column)
+  }
+  holders
 }
 
 ///|
@@ -4163,7 +3646,9 @@ fn run_backward_inference_passes(
     computation_routes,
     non_wildcard_subscribers,
   ) = run_passes_1_2_4_6_interactions_and_events(
-    schema, idx, dep_graph, inline_fk_map,
+    schema,
+    dep_graph,
+    link_holders(schema, idx),
   )
   let record_plans = run_passes_3_4_records(schema, idx, inline_fk_map)
   let inferred_indexes = run_pass_5_inferred_indexes(

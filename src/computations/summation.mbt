@@ -850,6 +850,19 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn watched_fields_f
 }
 
 ///|
+pub impl @runtime.ComputationHandle for SummationHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    Summation(self.spec),
+    None,
+    event_entity,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for SummationHandle with fn plan_incremental(
   self,
   event,
@@ -1262,6 +1275,19 @@ pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn watched_
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
     source_record,
+  )
+}
+
+///|
+pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    WeightedSummation(self.spec),
+    None,
+    event_entity,
   )
 }
 

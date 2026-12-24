@@ -258,7 +258,7 @@ fn build_c2_r1_all_scopes_schema() -> @core.Schema raise @core.SchemaError {
   let derived_ent = @core.Entity::new(
     "RetDerivedRow",
     properties=[@core.Property::string("label")],
-    computation=Some(custom_async_spec("ret_derived_row")),
+    computation=Some(custom_async_spec("ret_derived_row", records=["RetSeed"])),
   )
   let edge = @core.Relation::new(
     name=Some("RetEdge"),
@@ -283,13 +283,15 @@ fn build_c2_r1_all_scopes_schema() -> @core.Schema raise @core.SchemaError {
     source_property="derived_peers",
     target_property="derived_items",
     cardinality=@core.Cardinality::ManyToMany,
-    computation=Some(custom_async_spec("ret_derived_link")),
+    computation=Some(custom_async_spec("ret_derived_link", records=["RetSeed"])),
   )
   let dict = [
     @core.RealDictionary::new(
       "ret_global_summary",
       @core.ScalarType::String,
-      computation=Some(custom_async_spec("ret_global_summary")),
+      computation=Some(
+        custom_async_spec("ret_global_summary", records=["RetSeed"]),
+      ),
     ),
   ]
   @core.Schema::new(
@@ -1307,7 +1309,9 @@ fn build_c2_r2_isolation_schema() -> @core.Schema raise @core.SchemaError {
   let derived_ent = @core.Entity::new(
     "CleanDerived",
     properties=[@core.Property::string("label")],
-    computation=Some(custom_async_spec("clean_derived_entity")),
+    computation=Some(
+      custom_async_spec("clean_derived_entity", records=["CleanSeed"]),
+    ),
   )
   let canary = @core.Entity::new("CleanCanary", properties=[
     @core.Property::string("marker"),
@@ -1316,7 +1320,9 @@ fn build_c2_r2_isolation_schema() -> @core.Schema raise @core.SchemaError {
     @core.RealDictionary::new(
       "clean_glob",
       @core.ScalarType::String,
-      computation=Some(custom_async_spec("clean_glob_comp")),
+      computation=Some(
+        custom_async_spec("clean_glob_comp", records=["CleanSeed"]),
+      ),
     ),
     @core.RealDictionary::new(
       "clean_link_observer",

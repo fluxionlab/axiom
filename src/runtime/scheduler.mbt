@@ -1170,9 +1170,10 @@ pub struct Scheduler {
   priv handles : Array[&ComputationHandle]
   /// Whether the computation of each node has to run at `Serializable`.
   priv needs_serializable : Array[Bool]
-  /// The computations the plan has the event row of an interaction reach, by the entity of the
-  /// row and the name of the interaction.
-  priv reached_by_event : Map[(String, String), ReadOnlyArray[String]]
+  /// For each node of which that is so, the interactions whose event rows it is declared to run
+  /// for, by the entity of the row. An entity of which it runs for all, or of whose rows its
+  /// declaration does not speak, is not there.
+  priv interactions_declared : Array[Map[String, ReadOnlyArray[String]]]
   priv mut last_propagation_routed_candidates : Int32
   priv mut last_propagation_routed_ids : Array[String]
 }
@@ -1188,7 +1189,7 @@ pub fn Scheduler::new(
     source_map,
     handles: handles.copy(),
     needs_serializable: handles.map(_h => false),
-    reached_by_event: Map([]),
+    interactions_declared: handles.map(_h => Map([])),
     last_propagation_routed_candidates: 0,
     last_propagation_routed_ids: [],
   }
@@ -1196,6 +1197,8 @@ pub fn Scheduler::new(
 
 ///|
 /// Constructs a schema-aware `Scheduler` that expands view dependencies into topological edges.
+/// Raises `RuntimeError::UndeclaredComputationSource` for a handle that is woken by more than its
+/// binding declares.
 pub fn Scheduler::new_with_schema(
   _cap : @kernel.Cap,
   handles : Array[&ComputationHandle],
@@ -1203,20 +1206,44 @@ pub fn Scheduler::new_with_schema(
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build_with_schema(handles, schema)
   let serializable = schema.plan().serializable_computation_ids
-  let reached_by_event : Map[(String, String), ReadOnlyArray[String]] = Map([])
-  if serializable.length() > 0 {
-    for it in schema.interactions {
-      if schema.plan().find_interaction_plan(it.name) is Some(plan) &&
-        plan.persist_interaction_event {
-        reached_by_event[(it.event_entity_name, it.name)] = plan.reachable_computation_ids
+  let event_entities : Map[String, Bool] = Map([
+    (@core.interaction_event_entity_name, true),
+  ])
+  for it in schema.interactions {
+    event_entities[it.event_entity_name] = true
+  }
+  let routes : Map[String, @core.ComputationRoutingPlan] = Map([])
+  for route in schema.plan().computation_routes {
+    routes[route.binding_id] = route
+  }
+  let interactions_declared : Array[Map[String, ReadOnlyArray[String]]] = []
+  for handle in handles {
+    let declared : Map[String, ReadOnlyArray[String]] = Map([])
+    // A handle the kernel was given for a target without a binding is in no plan.
+    if routes.get(handle.id()) is Some(route) {
+      check_declared_sources(handle, route, schema.shapes(), event_entities)
+      if serializable.contains(handle.id()) {
+        for entity, _ in event_entities {
+          let speaks = route.sources
+            .iter()
+            .any(s => {
+              s is (Rows(record=of, ..) | Trigger(record=of, ..)) &&
+              of == entity
+            })
+          if speaks &&
+            @core.interactions_that_reach(route.sources, entity) is Some(names) {
+            declared[entity] = names
+          }
+        }
       }
     }
+    interactions_declared.push(declared)
   }
   {
     source_map,
     handles: handles.copy(),
     needs_serializable: handles.map(h => serializable.contains(h.id())),
-    reached_by_event,
+    interactions_declared,
     last_propagation_routed_candidates: 0,
     last_propagation_routed_ids: [],
   }
@@ -1256,19 +1283,18 @@ fn Scheduler::require_isolation(
 }
 
 ///|
-/// Whether `event` is the event row of an interaction that the plan does not have reach the
-/// computation of `node_idx`, which has to run at `Serializable`. The plan began the transaction
-/// at less for that, so the computation is not run for it: some would compute anew and write.
+/// Whether `event` is the event row of an interaction that the declaration of the computation of
+/// `node_idx`, which has to run at `Serializable`, leaves out. The plan began the transaction at
+/// less for that, so the computation is not run for it: some would compute anew and write.
 fn Scheduler::planned_out(
   self : Scheduler,
   node_idx : Int32,
   event : @storage.RecordMutationEvent,
 ) -> Bool {
-  self.needs_serializable[node_idx] &&
   event is { kind: Create, record: Some(row), record_name, .. } &&
+  self.interactions_declared[node_idx].get(record_name) is Some(declared) &&
   row.get("interaction_name") is Some(Text(name)) &&
-  self.reached_by_event.get((record_name, name)) is Some(reached) &&
-  !reached.contains(self.handles[node_idx].id())
+  !declared.contains(name)
 }
 
 ///|

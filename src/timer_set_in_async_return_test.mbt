@@ -34,6 +34,16 @@ fn tar_schema(target : @core.BindingTarget) -> @core.Schema raise Error {
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="later",
+              data_deps=[
+                @core.DataDepSpec::new(
+                  "src",
+                  RecordDep(
+                    record_name="Src",
+                    attribute_query=[],
+                    match_exp=None,
+                  ),
+                ),
+              ],
               async_config=Some(@core.AsyncConfig::new()),
             ),
           ),

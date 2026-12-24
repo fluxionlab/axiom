@@ -665,6 +665,19 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn watched
 }
 
 ///|
+pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    RecordStateMachine(self.spec),
+    None,
+    event_entity,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn plan_incremental(
   _self,
   _event,

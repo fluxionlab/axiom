@@ -20,6 +20,8 @@ pub let hard_deletion_property_name : String
 
 pub let interaction_event_entity_name : String
 
+pub fn interactions_that_reach(ArrayView[ComputationSource], String) -> ReadOnlyArray[String]?
+
 pub fn is_reserved_property_type_name(String) -> Bool
 
 pub fn is_valid_dotted_path(String) -> Bool
@@ -280,6 +282,17 @@ pub(all) struct ComputationRoutingPlan {
   interaction_names : ReadOnlyArray[String]
   wildcard_interaction : Bool
   record_watches : ReadOnlyArray[RecordMutationWatch]
+  sources : ReadOnlyArray[ComputationSource]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ComputationSource {
+  Rows(record~ : String, any_column~ : Bool, interactions~ : ReadOnlyArray[String]?)
+  Passed(record~ : String)
+  Column(record~ : String, column~ : String)
+  Dictionary(name~ : String)
+  OwnRow(record~ : String)
+  Trigger(record~ : String, kind~ : MutationEventKind, columns~ : ReadOnlyArray[String], interactions~ : ReadOnlyArray[String]?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -1057,6 +1070,16 @@ pub(all) struct RecordMutationWatch {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct RecordShapes {
+  // private fields
+}
+pub fn RecordShapes::empty() -> Self
+pub fn RecordShapes::has_record(Self, String) -> Bool
+pub fn RecordShapes::is_qualified(Self, String?, String) -> Bool
+pub fn RecordShapes::sources(Self, String?, ComputationSpec, JoinKeySpec?) -> Array[ComputationSource]
+pub fn RecordShapes::sources_of_data_deps(Self, String?, ArrayView[DataDepSpec], ArrayView[String]) -> Array[ComputationSource]
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RecordStateMachineSpec {
   state_property : String
   owned_properties : ReadOnlyArray[String]
@@ -1271,6 +1294,7 @@ pub fn Schema::plan(Self) -> CompiledSchemaPlan
 pub fn Schema::relation_names(Self) -> Array[String]
 pub fn Schema::resolved_bindings(Self) -> ReadOnlyArray[ComputationBinding]
 pub fn Schema::scheduled_triggers(Self) -> ReadOnlyArray[ScheduledTriggerSpec]
+pub fn Schema::shapes(Self) -> RecordShapes
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SchemaModule {

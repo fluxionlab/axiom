@@ -896,7 +896,16 @@ async fn run_async_fuzz_seed(
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "fuzz_async_global",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "fuzzhost",
+            RecordDep(
+              record_name="FuzzHost",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,

@@ -423,7 +423,7 @@ fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit {
 impl @runtime.ComputationHandle for HoldRsmHandle with fn event_dep_sources(
   _self,
 ) {
-  ["Hold.initial_amount", @core.interaction_event_entity_name]
+  [@core.interaction_event_entity_name]
 }
 
 ///|

@@ -1234,6 +1234,16 @@ async fn cwa_async_run(
           spec=@core.ComputationSpec::Custom(
             @core.CustomComputationSpec::new(
               name="doc_feed",
+              data_deps=[
+                @core.DataDepSpec::new(
+                  "src",
+                  RecordDep(
+                    record_name="Src",
+                    attribute_query=[],
+                    match_exp=None,
+                  ),
+                ),
+              ],
               async_config=Some(config),
             ),
           ),

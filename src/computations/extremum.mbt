@@ -935,6 +935,20 @@ fn ExtremumCore::data_dep_sources(self : ExtremumCore) -> Array[String] {
 }
 
 ///|
+fn ExtremumCore::interactions_heard(
+  self : ExtremumCore,
+  event_entity : String,
+) -> ReadOnlyArray[String]? {
+  if event_entity == self.record_name {
+    @core.extract_constrained_interaction_names(self.match_exp).map(names => {
+      ReadOnlyArray::from_array(names)
+    })
+  } else {
+    None
+  }
+}
+
+///|
 fn ExtremumCore::watched_fields_for_source(
   self : ExtremumCore,
   source_record : String,
@@ -2285,6 +2299,14 @@ pub impl @runtime.ComputationHandle for MinHandle with fn watched_fields_for_sou
 }
 
 ///|
+pub impl @runtime.ComputationHandle for MinHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  self.core.interactions_heard(event_entity)
+}
+
+///|
 pub impl @runtime.ComputationHandle for MinHandle with fn plan_incremental(
   self,
   event,
@@ -2429,6 +2451,14 @@ pub impl @runtime.ComputationHandle for MaxHandle with fn watched_fields_for_sou
   source_record,
 ) {
   self.core.watched_fields_for_source(source_record)
+}
+
+///|
+pub impl @runtime.ComputationHandle for MaxHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  self.core.interactions_heard(event_entity)
 }
 
 ///|
@@ -2579,6 +2609,14 @@ pub impl @runtime.ComputationHandle for LatestByHandle with fn watched_fields_fo
   source_record,
 ) {
   self.core.watched_fields_for_source(source_record)
+}
+
+///|
+pub impl @runtime.ComputationHandle for LatestByHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  self.core.interactions_heard(event_entity)
 }
 
 ///|

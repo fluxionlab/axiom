@@ -198,6 +198,8 @@ pub(all) struct EntityToTableMap {
   merged_relation_inputs : Map[String, MergedInputMapping]
   merged_entity_members : Map[String, Array[String]]
   merged_relation_members : Map[String, Array[String]]
+  /// The records as the paths of declarations see them.
+  shapes : @core.RecordShapes
 }
 
 ///|
@@ -3623,6 +3625,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     merged_relation_inputs,
     merged_entity_members,
     merged_relation_members,
+    shapes: schema.shapes(),
   }
 }
 

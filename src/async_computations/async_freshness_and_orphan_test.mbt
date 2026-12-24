@@ -55,7 +55,16 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "snap_async_entity",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "batchtrigger",
+            RecordDep(
+              record_name="BatchTrigger",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,
@@ -81,7 +90,16 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "edge_async_rel",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "batchtrigger",
+            RecordDep(
+              record_name="BatchTrigger",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,
@@ -96,7 +114,16 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "global_async_summary",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "batchtrigger",
+            RecordDep(
+              record_name="BatchTrigger",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,

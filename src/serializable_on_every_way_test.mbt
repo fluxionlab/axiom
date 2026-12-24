@@ -154,6 +154,7 @@ fn scn_schema(
         spec=Custom(
           @core.CustomComputationSpec::new(
             name="later",
+            attribute_query=["base"],
             async_config=Some(@core.AsyncConfig::new()),
           ),
         ),
@@ -651,6 +652,7 @@ async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="later",
+              attribute_query=["base"],
               async_config=Some(@core.AsyncConfig::new()),
             ),
           ),

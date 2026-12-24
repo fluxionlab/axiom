@@ -326,6 +326,7 @@ async test "the mapping the hook of a cleanup has: changed, the kernel writes as
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="answer",
+              attribute_query=["text"],
               async_config=Some(config),
             ),
           ),

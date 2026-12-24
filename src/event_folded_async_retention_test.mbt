@@ -28,7 +28,10 @@ fn efa_ttl() -> @core.EntityRetention {
 }
 
 ///|
-fn efa_schema() -> @core.Schema raise @core.SchemaError {
+/// `Doc` is folded from the events of `interactions`, or of all when there are none.
+fn efa_schema(
+  interactions : Array[String],
+) -> @core.Schema raise @core.SchemaError {
   let props = [
     @core.Property::string("title"),
     @core.Property::int("created_at"),
@@ -77,7 +80,7 @@ fn efa_schema() -> @core.Schema raise @core.SchemaError {
           spec=@core.ComputationSpec::Transform(
             @core.TransformSpec::new(
               track=@core.TransformTrack::EventTrack(event_deps=[
-                @core.EventDepSpec::for_interactions("on_create", ["CreateDoc"]),
+                @core.EventDepSpec::for_interactions("on_create", interactions),
               ]),
               callback_name="efa_make_doc",
               async_config=Some(@core.AsyncConfig::new()),
@@ -176,7 +179,7 @@ fn efa_titles(rows : Array[@storage.Record]) -> Array[String] {
 ///|
 /// Builtin registry only: the `async_config` binding is folded synchronously.
 async fn efa_builtin_run(drv : &@driver.DatabaseDriver) -> Unit {
-  let schema = efa_schema()
+  let schema = efa_schema(["CreateDoc"])
   assert_true(schema.is_derived_entity("Doc"))
   let clock = @runtime.ManualClock::new(initial_ms=1_000L)
   let ctrl = efa_controller(schema, drv, clock)
@@ -337,7 +340,8 @@ async fn efa_engine_run(
   @async_computations.AsyncReturnOutcome,
   Array[String],
 ) {
-  let schema = efa_schema()
+  // A definition of an engine has a task made for every interaction.
+  let schema = efa_schema([])
   let clock = @runtime.ManualClock::new(initial_ms=1_000L)
   let ctrl = efa_controller(schema, drv, clock)
   let engine = efa_engine(shape)

@@ -364,7 +364,16 @@ fn build_hygiene_coexistence_schema() -> @core.Schema raise {
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "legacy_global_count",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "compatitem",
+            RecordDep(
+              record_name="CompatItem",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,
@@ -379,7 +388,16 @@ fn build_hygiene_coexistence_schema() -> @core.Schema raise {
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "compat_async_global",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "compatitem",
+            RecordDep(
+              record_name="CompatItem",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,
@@ -443,7 +461,16 @@ async fn run_c3_z3_pure_legacy_sync_contract(
     computation=Some(
       @core.ComputationSpec::Custom({
         name: "legacy_count",
-        data_deps: [],
+        data_deps: [
+          @core.DataDepSpec::new(
+            "legacynote",
+            RecordDep(
+              record_name="LegacyNote",
+              attribute_query=[],
+              match_exp=None,
+            ),
+          ),
+        ],
         event_deps: [],
         attribute_query: [],
         use_last_value: false,

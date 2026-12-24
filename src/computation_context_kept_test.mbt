@@ -594,7 +594,7 @@ fn cck_schema(
   )
   let rebuilt = [
     cck_custom("custom", version, data_deps=cwe_trig_data()),
-    cck_custom("app", version),
+    cck_custom("app", version, data_deps=cwe_trig_data()),
     binding(
       "total",
       Global("total"),
@@ -640,10 +640,20 @@ fn cck_schema(
   ]
   let others = [
     cck_custom("applied", None, event_deps=cwe_trig_created()),
-    cck_custom("folded", None),
-    cck_custom("planned", None),
-    cck_custom("later", None, async_config=@core.AsyncConfig::new()),
-    cck_custom("spot", None, async_config=@core.AsyncConfig::new()),
+    cck_custom("folded", None, event_deps=cwe_trig_created()),
+    cck_custom("planned", None, data_deps=cwe_trig_data()),
+    cck_custom(
+      "later",
+      None,
+      data_deps=cwe_trig_data(),
+      async_config=@core.AsyncConfig::new(),
+    ),
+    cck_custom(
+      "spot",
+      None,
+      data_deps=cwe_trig_data(),
+      async_config=@core.AsyncConfig::new(),
+    ),
     binding(
       "machine",
       column("machine"),

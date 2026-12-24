@@ -87,6 +87,9 @@ priv enum EfeFolder {
   /// `AsyncComputationEngine` definition registered under the binding id takes
   /// it over.
   AsyncConfigTransform
+  /// The same for a definition of an engine, which makes a task for every interaction: `Doc`
+  /// is declared to depend on every one.
+  AsyncEngineTransform
 }
 
 ///|
@@ -96,6 +99,7 @@ fn efe_folder_name(folder : EfeFolder) -> String {
     EventCustom => "event Custom"
     EventStateMachine => "whole-record StateMachine"
     AsyncConfigTransform => "async_config Transform"
+    AsyncEngineTransform => "engine Transform"
   }
 }
 
@@ -106,7 +110,12 @@ fn efe_binding(
   target : @core.BindingTarget,
   callback : String,
 ) -> @core.ComputationBinding {
-  let deps = [@core.EventDepSpec::for_interactions("on_create", ["CreateDoc"])]
+  let names = if folder is AsyncEngineTransform && callback == "doc" {
+    []
+  } else {
+    ["CreateDoc"]
+  }
+  let deps = [@core.EventDepSpec::for_interactions("on_create", names)]
   let spec = match folder {
     EventTrackTransform =>
       @core.ComputationSpec::Transform(
@@ -117,7 +126,7 @@ fn efe_binding(
           callback_name="efe_tf_" + callback,
         ),
       )
-    AsyncConfigTransform =>
+    AsyncConfigTransform | AsyncEngineTransform =>
       @core.ComputationSpec::Transform(
         @core.TransformSpec::new(
           track=@core.TransformTrack::EventTrack(
@@ -826,7 +835,7 @@ async fn efe_engine_run(
   mode : @runtime.PiiErasureMode,
   acc : Array[(String, String)],
 ) -> Unit {
-  let schema = efe_schema(EfeFolder::AsyncConfigTransform)
+  let schema = efe_schema(EfeFolder::AsyncEngineTransform)
   let h = efe_harness(schema, drv)
   let engine = efe_engine()
   engine.attach(h.ctrl)

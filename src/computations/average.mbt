@@ -253,6 +253,19 @@ pub impl @runtime.ComputationHandle for AverageHandle with fn watched_fields_for
 }
 
 ///|
+pub impl @runtime.ComputationHandle for AverageHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    Average(self.spec),
+    None,
+    event_entity,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for AverageHandle with fn plan_incremental(
   self,
   event,

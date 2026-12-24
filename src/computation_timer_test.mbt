@@ -178,7 +178,9 @@ fn ct_schema(
           id=Some("timed"),
           target~,
           spec=@core.ComputationSpec::Custom(
-            @core.CustomComputationSpec::new(name="ct_cb"),
+            @core.CustomComputationSpec::new(name="ct_cb", event_deps=[
+              @core.EventDepSpec::new("cmd", "CtCmd"),
+            ]),
           ),
         ),
       ],
@@ -528,7 +530,9 @@ async test "a timer for a link that is stored as a foreign key is refused when i
               id=Some("timed"),
               target=@core.BindingTarget::Relation("CtFk"),
               spec=@core.ComputationSpec::Custom(
-                @core.CustomComputationSpec::new(name="ct_cb"),
+                @core.CustomComputationSpec::new(name="ct_cb", event_deps=[
+                  @core.EventDepSpec::new("cmd", "CtCmd"),
+                ]),
               ),
             ),
           ],

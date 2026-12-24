@@ -413,10 +413,21 @@ impl @runtime.ComputationHandle for DownstreamCountHandle with fn apply_event(
 fn custom_async_spec(
   name : String,
   task_record_name~ : String = "",
+  records~ : Array[String] = [],
+  dictionaries~ : Array[String] = [],
 ) -> @core.ComputationSpec {
+  let deps = records.map(record => {
+    @core.DataDepSpec::new(
+      record,
+      RecordDep(record_name=record, attribute_query=[], match_exp=None),
+    )
+  })
+  for name in dictionaries {
+    deps.push(@core.DataDepSpec::new(name, DictionaryDep(dictionary_name=name)))
+  }
   @core.ComputationSpec::Custom({
     name,
-    data_deps: [],
+    data_deps: ReadOnlyArray::from_array(deps),
     event_deps: [],
     attribute_query: [],
     use_last_value: false,
@@ -987,12 +998,16 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let stats_dict = @core.RealDictionary::new(
     "productStats",
     @core.ScalarType::String,
-    computation=Some(custom_async_spec("global_product_stats")),
+    computation=Some(
+      custom_async_spec("global_product_stats", records=["Product"]),
+    ),
   )
   let banner_dict = @core.RealDictionary::new(
     "productStatsBanner",
     @core.ScalarType::String,
-    computation=Some(custom_async_spec("global_stats_banner")),
+    computation=Some(
+      custom_async_spec("global_stats_banner", dictionaries=["productStats"]),
+    ),
   )
   let schema = @core.Schema::new(entities=[product_entity], dictionaries=[
     stats_dict, banner_dict,
@@ -1304,7 +1319,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
         computation=Some(custom_async_spec("rec_label")),
       ),
     ],
-    computation=Some(custom_async_spec("entity_recommendations")),
+    computation=Some(
+      custom_async_spec("entity_recommendations", records=["Product"]),
+    ),
   )
   let user_entity = @core.Entity::new("User", properties=[
     @core.Property::string("username", nullable=false),
@@ -1332,17 +1349,19 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
         computation=Some(custom_async_spec("user_item_display_score")),
       ),
     ],
-    computation=Some(custom_async_spec("relation_user_item_scores")),
+    computation=Some(
+      custom_async_spec("relation_user_item_scores", records=["Signal"]),
+    ),
   )
   let rec_count_dict = @core.RealDictionary::new(
     "rec_count",
     @core.ScalarType::Int,
-    computation=Some(custom_async_spec("rec_count")),
+    computation=Some(custom_async_spec("rec_count", records=["Recommendation"])),
   )
   let rel_count_dict = @core.RealDictionary::new(
     "user_item_count",
     @core.ScalarType::Int,
-    computation=Some(custom_async_spec("user_item_count")),
+    computation=Some(custom_async_spec("user_item_count", records=["UserItem"])),
   )
 
   let schema = @core.Schema::new(

@@ -520,6 +520,12 @@ fn sanitize_runtime_error_with_keys(
         message=s(message),
       )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
+    RuntimeError::UndeclaredComputationSource(computation~, source~, remedy~) =>
+      RuntimeError::UndeclaredComputationSource(
+        computation=s(computation),
+        source=s(source),
+        remedy=s(remedy),
+      )
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>

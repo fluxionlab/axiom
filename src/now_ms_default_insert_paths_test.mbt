@@ -959,7 +959,7 @@ async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
           spec=@core.ComputationSpec::Transform(
             @core.TransformSpec::new(
               track=@core.TransformTrack::EventTrack(event_deps=[
-                @core.EventDepSpec::for_interactions("on_fold", ["NmdAsyncFold"]),
+                @core.EventDepSpec::for_interactions("on_fold", []),
               ]),
               callback_name="nmd_async_rows",
               async_config=Some(@core.AsyncConfig::new()),

@@ -74,6 +74,8 @@ pub(all) struct ComputationRoutingPlan {
   interaction_names : ReadOnlyArray[String]
   wildcard_interaction : Bool
   record_watches : ReadOnlyArray[RecordMutationWatch]
+  /// What the rest is taken from, and what the handle that computes it is held to.
+  sources : ReadOnlyArray[ComputationSource]
 }
 
 ///|

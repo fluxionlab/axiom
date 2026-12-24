@@ -29,7 +29,11 @@ fn ctm_schema(
     @core.ComputationBinding::new(
       id=Some(c.id),
       target=c.target,
-      spec=Custom(@core.CustomComputationSpec::new(name="timed")),
+      spec=Custom(
+        @core.CustomComputationSpec::new(name="timed", event_deps=[
+          @core.EventDepSpec::new("cmd", "CtCmd"),
+        ]),
+      ),
       version~,
     )
   })

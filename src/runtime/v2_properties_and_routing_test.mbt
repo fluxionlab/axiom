@@ -550,10 +550,10 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
       "status", "settled_at",
     ]),
     comp_kind: @runtime.ComputationKind::EventBased,
-    data_deps: [],
     // Explicitly depends on sibling Properties column `FileNode.proj_name` -> directed edge
     // `lookup_version -> lifecycle` with NO false cycle!
-    event_deps: [@core.interaction_event_entity_name, "FileNode.proj_name"],
+    data_deps: ["FileNode.proj_name"],
+    event_deps: [@core.interaction_event_entity_name],
     inter_names: ["publish_file"],
     watched_by_record: Map([("FileNode", ["proj_name"])]),
     on_full: fn(_ctx, _hid) {
@@ -908,7 +908,9 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
           "state", "note", @core.hard_deletion_property_name,
         ]),
         spec=@core.ComputationSpec::Custom(
-          @core.CustomComputationSpec::new(name="task_props"),
+          @core.CustomComputationSpec::new(name="task_props", attribute_query=[
+            "*",
+          ]),
         ),
       ),
       @core.ComputationBinding::new(
@@ -917,7 +919,9 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
           "sync_label", "sync_rank",
         ]),
         spec=@core.ComputationSpec::Custom(
-          @core.CustomComputationSpec::new(name="rel_sync"),
+          @core.CustomComputationSpec::new(name="rel_sync", attribute_query=[
+            "*",
+          ]),
         ),
       ),
     ],
@@ -1525,7 +1529,9 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
           "summary", "char_len",
         ]),
         spec=@core.ComputationSpec::Custom(
-          @core.CustomComputationSpec::new(name="note_summary"),
+          @core.CustomComputationSpec::new(name="note_summary", attribute_query=[
+            "*",
+          ]),
         ),
       ),
     ],
@@ -2024,7 +2030,9 @@ async fn run_d_c7_01_invariant_c_on_driver(
       id=Some("Order.badge"),
       target=@core.BindingTarget::Property(record="Order", property="badge"),
       spec=@core.ComputationSpec::Custom(
-        @core.CustomComputationSpec::new(name="calc_badge"),
+        @core.CustomComputationSpec::new(name="calc_badge", attribute_query=[
+          "*",
+        ]),
       ),
     ),
     @core.ComputationBinding::new(
@@ -2033,7 +2041,9 @@ async fn run_d_c7_01_invariant_c_on_driver(
         "status", "reason",
       ]),
       spec=@core.ComputationSpec::Custom(
-        @core.CustomComputationSpec::new(name="calc_status_reason"),
+        @core.CustomComputationSpec::new(name="calc_status_reason", attribute_query=[
+          "*",
+        ]),
       ),
     ),
     @core.ComputationBinding::new(
@@ -2043,7 +2053,9 @@ async fn run_d_c7_01_invariant_c_on_driver(
         property="computed_weight",
       ),
       spec=@core.ComputationSpec::Custom(
-        @core.CustomComputationSpec::new(name="calc_weight"),
+        @core.CustomComputationSpec::new(name="calc_weight", attribute_query=[
+          "*",
+        ]),
       ),
     ),
     @core.ComputationBinding::new(
@@ -2052,7 +2064,9 @@ async fn run_d_c7_01_invariant_c_on_driver(
         "triage_state", "triage_owner",
       ]),
       spec=@core.ComputationSpec::Custom(
-        @core.CustomComputationSpec::new(name="calc_triage"),
+        @core.CustomComputationSpec::new(name="calc_triage", attribute_query=[
+          "*",
+        ]),
       ),
     ),
   ])

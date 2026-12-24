@@ -373,6 +373,7 @@ pub(all) struct EntityToTableMap {
   merged_relation_inputs : Map[String, MergedInputMapping]
   merged_entity_members : Map[String, Array[String]]
   merged_relation_members : Map[String, Array[String]]
+  shapes : @core.RecordShapes
 }
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?

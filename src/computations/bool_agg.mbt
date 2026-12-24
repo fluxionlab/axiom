@@ -398,6 +398,19 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn watched_fields_for_s
 }
 
 ///|
+pub impl @runtime.ComputationHandle for EveryHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    Every(self.spec),
+    None,
+    event_entity,
+  )
+}
+
+///|
 pub impl @runtime.ComputationHandle for EveryHandle with fn plan_incremental(
   self,
   event,
@@ -658,6 +671,19 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn watched_fields_for_sou
     self.spec.attribute_query,
     self.spec.callback_name is Some(_),
     source_record,
+  )
+}
+
+///|
+pub impl @runtime.ComputationHandle for AnyHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    self.target_scope,
+    Any(self.spec),
+    None,
+    event_entity,
   )
 }
 

@@ -39,6 +39,16 @@ async fn adr_run(
           spec=Custom(
             @core.CustomComputationSpec::new(
               name="gone",
+              data_deps=[
+                @core.DataDepSpec::new(
+                  "host",
+                  RecordDep(
+                    record_name="Host",
+                    attribute_query=[],
+                    match_exp=None,
+                  ),
+                ),
+              ],
               async_config=Some(@core.AsyncConfig::new()),
             ),
           ),
@@ -858,6 +868,20 @@ async test "rows of an asynchronous result that are given as deleted are not the
               "made"
             } else {
               "link"
+            },
+            data_deps=if target is @core.BindingTarget::Entity(_) {
+              [
+                @core.DataDepSpec::new(
+                  "src",
+                  RecordDep(
+                    record_name="Src",
+                    attribute_query=[],
+                    match_exp=None,
+                  ),
+                ),
+              ]
+            } else {
+              []
             },
             async_config=Some(@core.AsyncConfig::new()),
           ),

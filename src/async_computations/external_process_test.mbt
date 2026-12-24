@@ -326,6 +326,19 @@ impl @runtime.ComputationHandle for RenderJobRsmHandle with fn event_dep_sources
 }
 
 ///|
+impl @runtime.ComputationHandle for RenderJobRsmHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    @runtime.ComputationHandle::target(self),
+    RecordStateMachine(self.spec),
+    None,
+    event_entity,
+  )
+}
+
+///|
 impl @runtime.ComputationHandle for RenderJobRsmHandle with fn plan_incremental(
   _self,
   ev,
@@ -2857,6 +2870,19 @@ impl @runtime.ComputationHandle for DynRenderRsmHandle with fn event_dep_sources
   _self,
 ) {
   [@core.interaction_event_entity_name]
+}
+
+///|
+impl @runtime.ComputationHandle for DynRenderRsmHandle with fn interactions_heard(
+  self,
+  event_entity,
+) {
+  @runtime.declared_interactions_heard(
+    @runtime.ComputationHandle::target(self),
+    RecordStateMachine(self.spec),
+    None,
+    event_entity,
+  )
 }
 
 ///|
