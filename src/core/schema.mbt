@@ -72,7 +72,7 @@ pub fn Schema::new(
 
 ///|
 /// Returns the compiled plan owned unidirectionally by this schema: the very value the kernel
-/// goes by, not a copy. Do not change the arrays in it.
+/// goes by, not a copy. Nothing in it can be changed.
 pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
   self.plan
 }

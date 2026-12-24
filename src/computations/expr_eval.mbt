@@ -344,8 +344,11 @@ fn json_to_decimal_opt(val : Json) -> @core.DecimalValue? {
 ///|
 fn sql_value_equals_json_non_null(
   val : @driver.SqlValue,
-  expected : Json,
+  expected : @core.JsonLiteral,
 ) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return false }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Text(s), String(e)) => s == e
     (@driver.SqlValue::Int(i), Number(n, ..)) => i.to_double() == n
@@ -366,8 +369,11 @@ fn sql_value_equals_json_non_null(
 ///|
 fn compare_sql_value_with_json(
   val : @driver.SqlValue,
-  expected : Json,
+  expected : @core.JsonLiteral,
 ) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return None }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Int(a), Number(b, ..)) => {
       let bi = b.to_int64()
@@ -442,7 +448,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          if sql_value_equals_json_non_null(v, expected.to_json()) {
+          if sql_value_equals_json_non_null(v, expected) {
             TriBool::True
           } else {
             TriBool::False
@@ -452,7 +458,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          if sql_value_equals_json_non_null(v, expected.to_json()) {
+          if sql_value_equals_json_non_null(v, expected) {
             TriBool::False
           } else {
             TriBool::True
@@ -462,7 +468,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected.to_json()) {
+          match compare_sql_value_with_json(v, expected) {
             Some(cmp) => if cmp > 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -471,7 +477,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected.to_json()) {
+          match compare_sql_value_with_json(v, expected) {
             Some(cmp) => if cmp >= 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -480,7 +486,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected.to_json()) {
+          match compare_sql_value_with_json(v, expected) {
             Some(cmp) => if cmp < 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -489,7 +495,7 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) =>
-          match compare_sql_value_with_json(v, expected.to_json()) {
+          match compare_sql_value_with_json(v, expected) {
             Some(cmp) => if cmp <= 0 { TriBool::True } else { TriBool::False }
             None => TriBool::Unknown
           }
@@ -498,18 +504,14 @@ fn eval_match_op_tri(actual : @driver.SqlValue?, op : @core.MatchOp) -> TriBool 
       if items.length() == 0 {
         return TriBool::False
       }
-      let mut has_null = false
-      for item in items {
-        if item.is_null() {
-          has_null = true
-        }
-      }
       match actual {
         None | Some(@driver.SqlValue::Null) => TriBool::Unknown
         Some(v) => {
-          for item in items {
-            if !item.is_null() &&
-              sql_value_equals_json_non_null(v, item.to_json()) {
+          let mut has_null = false
+          for item in items[:] {
+            if item.is_null() {
+              has_null = true
+            } else if sql_value_equals_json_non_null(v, item) {
               return TriBool::True
             }
           }

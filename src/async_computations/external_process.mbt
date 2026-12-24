@@ -452,7 +452,7 @@ pub struct ExternalProcessEngine {
 
 ///|
 /// Creates a standalone `ExternalProcessEngine` bound to a compiled `Schema`. It goes by that
-/// very value, not a copy: do not change the arrays in it.
+/// very value, not a copy; nothing in it can be changed.
 pub fn ExternalProcessEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),

@@ -700,8 +700,8 @@ pub fn ComputationContext::tx_id(self : ComputationContext) -> Int64 {
 }
 
 ///|
-/// Returns the compiled `Schema` the kernel goes by: this very value, not a copy. Do not change
-/// the arrays in it.
+/// Returns the compiled `Schema` the kernel goes by: this very value, not a copy. Nothing in it
+/// can be changed.
 pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
   self.storage.schema
 }

@@ -545,7 +545,13 @@ fn compile_constraint_bool_exp(
 }
 
 ///|
-fn sql_value_eq_json(val : @driver.SqlValue?, target : Json) -> Bool {
+fn sql_value_eq_json(
+  val : @driver.SqlValue?,
+  target : @core.JsonLiteral,
+) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard target.is_scalar() else { return false }
+  let target = target.to_json()
   match (val, target) {
     (None, Null) | (Some(@driver.SqlValue::Null), Null) => true
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
@@ -630,7 +636,7 @@ fn eval_constraint_bool_exp(
             None | Some(@driver.SqlValue::Null) => false
             _ => true
           }
-        @core.MatchOp::Eq(v) => sql_value_eq_json(actual, v.to_json())
+        @core.MatchOp::Eq(v) => sql_value_eq_json(actual, v)
         @core.MatchOp::Ne(v) if v.is_null() =>
           match actual {
             None | Some(@driver.SqlValue::Null) => false
@@ -639,9 +645,9 @@ fn eval_constraint_bool_exp(
         @core.MatchOp::Ne(v) =>
           match actual {
             None | Some(@driver.SqlValue::Null) => false
-            _ => !sql_value_eq_json(actual, v.to_json())
+            _ => !sql_value_eq_json(actual, v)
           }
-        @core.MatchOp::Gt(v) =>
+        @core.MatchOp::Gt(v) if v.is_scalar() =>
           match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
@@ -662,7 +668,7 @@ fn eval_constraint_bool_exp(
               }
             _ => false
           }
-        @core.MatchOp::Gte(v) =>
+        @core.MatchOp::Gte(v) if v.is_scalar() =>
           match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
@@ -683,7 +689,7 @@ fn eval_constraint_bool_exp(
               }
             _ => false
           }
-        @core.MatchOp::Lt(v) =>
+        @core.MatchOp::Lt(v) if v.is_scalar() =>
           match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
@@ -704,7 +710,7 @@ fn eval_constraint_bool_exp(
               }
             _ => false
           }
-        @core.MatchOp::Lte(v) =>
+        @core.MatchOp::Lte(v) if v.is_scalar() =>
           match (actual, v.to_json()) {
             (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
               let rhs = @core.DecimalValue::from_string(s) catch {
@@ -725,9 +731,14 @@ fn eval_constraint_bool_exp(
               }
             _ => false
           }
+        // An array or an object has no order.
+        @core.MatchOp::Gt(_)
+        | @core.MatchOp::Gte(_)
+        | @core.MatchOp::Lt(_)
+        | @core.MatchOp::Lte(_) => false
         @core.MatchOp::In(vals) => {
-          for v in vals {
-            if sql_value_eq_json(actual, v.to_json()) {
+          for v in vals[:] {
+            if sql_value_eq_json(actual, v) {
               return true
             }
           }
@@ -735,10 +746,10 @@ fn eval_constraint_bool_exp(
         }
         @core.MatchOp::NotIn(vals) => {
           let mut has_null = false
-          for v in vals {
+          for v in vals[:] {
             if v.is_null() {
               has_null = true
-            } else if sql_value_eq_json(actual, v.to_json()) {
+            } else if sql_value_eq_json(actual, v) {
               return false
             }
           }

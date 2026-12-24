@@ -719,7 +719,9 @@ pub fn JoinKeySpec::relation_path(String, direction? : JoinDirection) -> Self
 pub struct JsonLiteral {
   // private fields
 }
+pub fn JsonLiteral::equals_json(Self, @json.Json) -> Bool
 pub fn JsonLiteral::is_null(Self) -> Bool
+pub fn JsonLiteral::is_scalar(Self) -> Bool
 pub fn JsonLiteral::new(@json.Json) -> Self
 pub fn JsonLiteral::to_json(Self) -> @json.Json
 pub impl @debug.Debug for JsonLiteral

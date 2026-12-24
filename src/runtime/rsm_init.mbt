@@ -237,7 +237,13 @@ fn eval_field_ref_tri_runtime(
 }
 
 ///|
-fn rsm_init_sql_eq_json(val : @driver.SqlValue, expected : Json) -> Bool {
+fn rsm_init_sql_eq_json(
+  val : @driver.SqlValue,
+  expected : @core.JsonLiteral,
+) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return false }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Text(s), String(e)) => s == e
     (@driver.SqlValue::Int(i), Number(n, ..)) => i.to_double() == n
@@ -256,7 +262,13 @@ fn rsm_init_sql_eq_json(val : @driver.SqlValue, expected : Json) -> Bool {
 }
 
 ///|
-fn rsm_init_compare_sql_json(val : @driver.SqlValue, expected : Json) -> Int32? {
+fn rsm_init_compare_sql_json(
+  val : @driver.SqlValue,
+  expected : @core.JsonLiteral,
+) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return None }
+  let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Int(a), Number(b, ..)) => {
       let bi = b.to_int64()
@@ -313,7 +325,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          if rsm_init_sql_eq_json(v, expected.to_json()) {
+          if rsm_init_sql_eq_json(v, expected) {
             RsmInitTriBool::True
           } else {
             RsmInitTriBool::False
@@ -323,7 +335,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          if rsm_init_sql_eq_json(v, expected.to_json()) {
+          if rsm_init_sql_eq_json(v, expected) {
             RsmInitTriBool::False
           } else {
             RsmInitTriBool::True
@@ -333,7 +345,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected.to_json()) {
+          match rsm_init_compare_sql_json(v, expected) {
             Some(cmp) =>
               if cmp > 0 {
                 RsmInitTriBool::True
@@ -347,7 +359,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected.to_json()) {
+          match rsm_init_compare_sql_json(v, expected) {
             Some(cmp) =>
               if cmp >= 0 {
                 RsmInitTriBool::True
@@ -361,7 +373,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected.to_json()) {
+          match rsm_init_compare_sql_json(v, expected) {
             Some(cmp) =>
               if cmp < 0 {
                 RsmInitTriBool::True
@@ -375,7 +387,7 @@ fn rsm_init_eval_match_op_tri(
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) =>
-          match rsm_init_compare_sql_json(v, expected.to_json()) {
+          match rsm_init_compare_sql_json(v, expected) {
             Some(cmp) =>
               if cmp <= 0 {
                 RsmInitTriBool::True
@@ -389,17 +401,14 @@ fn rsm_init_eval_match_op_tri(
       if items.length() == 0 {
         return RsmInitTriBool::False
       }
-      let mut has_null = false
-      for item in items {
-        if item.is_null() {
-          has_null = true
-        }
-      }
       match actual {
         None | Some(@driver.SqlValue::Null) => RsmInitTriBool::Unknown
         Some(v) => {
-          for item in items {
-            if !item.is_null() && rsm_init_sql_eq_json(v, item.to_json()) {
+          let mut has_null = false
+          for item in items[:] {
+            if item.is_null() {
+              has_null = true
+            } else if rsm_init_sql_eq_json(v, item) {
               return RsmInitTriBool::True
             }
           }

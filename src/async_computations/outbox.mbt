@@ -106,7 +106,7 @@ pub struct OutboxEngine {
 
 ///|
 /// Creates a standalone `OutboxEngine` bound to a compiled `Schema`. It goes by that very value,
-/// not a copy: do not change the arrays in it.
+/// not a copy; nothing in it can be changed.
 pub fn OutboxEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
@@ -356,6 +356,34 @@ fn sql_value_equals_json(
 }
 
 ///|
+/// `sql_value_equals_json` against a value of a declaration. An array or an object is compared in
+/// place, and only with the JSON of the record: no other value of a column equals one.
+fn sql_value_equals_literal(
+  sv_opt : @driver.SqlValue?,
+  j_opt : Json?,
+  target : @core.JsonLiteral,
+) -> Bool {
+  if target.is_scalar() {
+    return sql_value_equals_json(sv_opt, j_opt, target.to_json())
+  }
+  match (sv_opt, j_opt) {
+    (None | Some(@driver.SqlValue::Bytes(_)), Some(j)) => target.equals_json(j)
+    _ => false
+  }
+}
+
+///|
+/// `sql_value_compare_json` against a value of a declaration. An array or an object has no order.
+fn sql_value_compare_literal(
+  sv_opt : @driver.SqlValue?,
+  j_opt : Json?,
+  target : @core.JsonLiteral,
+) -> Int32? {
+  guard target.is_scalar() else { return None }
+  sql_value_compare_json(sv_opt, j_opt, target.to_json())
+}
+
+///|
 fn sql_value_compare_json(
   sv_opt : @driver.SqlValue?,
   j_opt : Json?,
@@ -523,36 +551,33 @@ fn eval_bool_exp_on_fields(
         @core.MatchOp::IsNull => is_null
         @core.MatchOp::IsNotNull => !is_null
         @core.MatchOp::Eq(target) =>
-          sql_value_equals_json(sv_opt, j_opt, target.to_json())
+          sql_value_equals_literal(sv_opt, j_opt, target)
         @core.MatchOp::Ne(target) =>
           !is_null &&
-          (
-            target.is_null() ||
-            !sql_value_equals_json(sv_opt, j_opt, target.to_json())
-          )
+          (target.is_null() || !sql_value_equals_literal(sv_opt, j_opt, target))
         @core.MatchOp::Gt(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
+          match sql_value_compare_literal(sv_opt, j_opt, target) {
             Some(c) => c > 0
             None => false
           }
         @core.MatchOp::Gte(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
+          match sql_value_compare_literal(sv_opt, j_opt, target) {
             Some(c) => c >= 0
             None => false
           }
         @core.MatchOp::Lt(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
+          match sql_value_compare_literal(sv_opt, j_opt, target) {
             Some(c) => c < 0
             None => false
           }
         @core.MatchOp::Lte(target) =>
-          match sql_value_compare_json(sv_opt, j_opt, target.to_json()) {
+          match sql_value_compare_literal(sv_opt, j_opt, target) {
             Some(c) => c <= 0
             None => false
           }
         @core.MatchOp::In(targets) => {
-          for t in targets {
-            if sql_value_equals_json(sv_opt, j_opt, t.to_json()) {
+          for t in targets[:] {
+            if sql_value_equals_literal(sv_opt, j_opt, t) {
               return true
             }
           }
@@ -562,8 +587,8 @@ fn eval_bool_exp_on_fields(
           if is_null {
             return false
           }
-          for t in targets {
-            if sql_value_equals_json(sv_opt, j_opt, t.to_json()) {
+          for t in targets[:] {
+            if sql_value_equals_literal(sv_opt, j_opt, t) {
               return false
             }
           }

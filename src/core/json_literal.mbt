@@ -18,13 +18,35 @@ pub fn JsonLiteral::new(value : Json) -> JsonLiteral {
 ///|
 /// The JSON it stands for. An array or object is the caller's own copy.
 pub fn JsonLiteral::to_json(self : JsonLiteral) -> Json {
-  detached_json(self.value)
+  match self.value {
+    // A scalar is given here, not by the recursive function, so that this can be inlined into a
+    // comparison made for each row.
+    Null | True | False | Number(_) | String(_) => self.value
+    Array(_) | Object(_) => detached_json(self.value)
+  }
 }
 
 ///|
 /// Whether it is JSON `null`.
 pub fn JsonLiteral::is_null(self : JsonLiteral) -> Bool {
   self.value is Null
+}
+
+///|
+/// Whether it is a scalar: `null`, a boolean, a number or a string. `to_json` gives a scalar
+/// without a copy, so a comparison made for each row asks this first and never copies an array
+/// or an object.
+pub fn JsonLiteral::is_scalar(self : JsonLiteral) -> Bool {
+  match self.value {
+    Array(_) | Object(_) => false
+    Null | True | False | Number(_) | String(_) => true
+  }
+}
+
+///|
+/// Whether it stands for this JSON. Compares in place, without a copy.
+pub fn JsonLiteral::equals_json(self : JsonLiteral, json : Json) -> Bool {
+  self.value == json
 }
 
 ///|

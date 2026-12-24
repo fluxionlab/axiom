@@ -2411,7 +2411,13 @@ fn eval_payload_decimal_compare(
 }
 
 ///|
-fn sql_value_equals_json(val : @driver.SqlValue?, expected : Json) -> Bool {
+fn sql_value_equals_json(
+  val : @driver.SqlValue?,
+  expected : @core.JsonLiteral,
+) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return false }
+  let expected = expected.to_json()
   match (val, expected) {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
     (Some(@driver.SqlValue::Decimal(_)), _) =>
@@ -2446,8 +2452,11 @@ fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
 ///|
 fn eval_payload_ordered_compare(
   actual : @driver.SqlValue?,
-  expected : Json,
+  expected : @core.JsonLiteral,
 ) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return None }
+  let expected = expected.to_json()
   match actual {
     Some(@driver.SqlValue::Decimal(_)) =>
       eval_payload_decimal_compare(actual, expected)
@@ -2524,41 +2533,39 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
         ctx.payload.get(lookup_key)
       }
       match atom.op {
-        @core.MatchOp::Eq(expected) =>
-          sql_value_equals_json(actual, expected.to_json())
-        @core.MatchOp::Ne(expected) =>
-          !sql_value_equals_json(actual, expected.to_json())
+        @core.MatchOp::Eq(expected) => sql_value_equals_json(actual, expected)
+        @core.MatchOp::Ne(expected) => !sql_value_equals_json(actual, expected)
         @core.MatchOp::Gt(expected) =>
-          match eval_payload_ordered_compare(actual, expected.to_json()) {
+          match eval_payload_ordered_compare(actual, expected) {
             Some(cmp) => cmp > 0
             None => false
           }
         @core.MatchOp::Gte(expected) =>
-          match eval_payload_ordered_compare(actual, expected.to_json()) {
+          match eval_payload_ordered_compare(actual, expected) {
             Some(cmp) => cmp >= 0
             None => false
           }
         @core.MatchOp::Lt(expected) =>
-          match eval_payload_ordered_compare(actual, expected.to_json()) {
+          match eval_payload_ordered_compare(actual, expected) {
             Some(cmp) => cmp < 0
             None => false
           }
         @core.MatchOp::Lte(expected) =>
-          match eval_payload_ordered_compare(actual, expected.to_json()) {
+          match eval_payload_ordered_compare(actual, expected) {
             Some(cmp) => cmp <= 0
             None => false
           }
         @core.MatchOp::In(items) => {
-          for item in items {
-            if sql_value_equals_json(actual, item.to_json()) {
+          for item in items[:] {
+            if sql_value_equals_json(actual, item) {
               return true
             }
           }
           false
         }
         @core.MatchOp::NotIn(items) => {
-          for item in items {
-            if sql_value_equals_json(actual, item.to_json()) {
+          for item in items[:] {
+            if sql_value_equals_json(actual, item) {
               return false
             }
           }

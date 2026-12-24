@@ -119,7 +119,7 @@ pub(all) struct InferredIndexSpec {
 ///|
 /// Strictly acyclic static compilation output of `Schema::compile`.
 /// Holds zero back-references to `Schema`, `Entity`, or `Relation` (Perceus cycle-free).
-/// The kernel goes by the value in the schema, not a copy: do not change the arrays in it.
+/// The kernel goes by the value in the schema, not a copy. Nothing in it can be changed.
 #derive(Eq, Debug)
 pub(all) struct CompiledSchemaPlan {
   interaction_plans : ReadOnlyArray[InteractionExecutionPlan]
