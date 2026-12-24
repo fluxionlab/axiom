@@ -128,6 +128,9 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  /// The records that have secrets in their JSON, by the numbers `PayloadItemSecrets` and
+  /// `RelationToSecret` have of them.
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
   /// Strictest transaction isolation required by any `ComputationBinding` of the
@@ -147,6 +150,7 @@ pub fn CompiledSchemaPlan::empty() -> CompiledSchemaPlan {
     event_source_plans: [],
     computation_routes: [],
     record_plans: [],
+    secret_records: [],
     inferred_indexes: [],
     topological_order: [],
     max_binding_isolation: ExecutionIsolation::ReadCommitted,

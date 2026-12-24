@@ -28,8 +28,7 @@ fn secret_named_by_field(
 fn secret_named_by_key(
   payload : Payload?,
   key_path : String,
-  secret_names : Map[String, Bool],
-  idx : SchemaIndex,
+  secrets : SchemaSecrets,
 ) -> String? {
   let steps = [..key_path.split(".").map(step => step.to_owned())]
   let (from, rest) = match steps {
@@ -42,14 +41,15 @@ fn secret_named_by_key(
         if item.sensitivity.is_secret() {
           return Some("the payload item '\{item.name}' is secret")
         }
-        return { items: [], parts: secret_parts(Some(payload), idx), }.hides(
+        return { items: [], parts: secrets.parts(Some(payload)), }.hides(
           rest,
+          secrets.records,
           whole=true,
         )
       }
     }
   }
-  if secret_names.contains(rest[0]) {
+  if secrets.names.contains(rest[0]) {
     Some("'\{rest[0]}' is the name of a secret")
   } else {
     None
@@ -62,9 +62,9 @@ fn secret_named_by_key(
 fn validate_secrets_not_named(
   schema : Schema,
   idx : SchemaIndex,
+  secrets : SchemaSecrets,
 ) -> Unit raise SchemaError {
-  let secret_names = secret_names_of(schema)
-  if secret_names.is_empty() {
+  if secrets.names.is_empty() {
     return
   }
   for outbox in schema.outboxes {
@@ -110,7 +110,7 @@ fn validate_secrets_not_named(
   }
   for interaction in schema.interactions {
     if interaction.idempotency is Some(spec) &&
-      secret_named_by_key(interaction.payload, spec.key_path, secret_names, idx)
+      secret_named_by_key(interaction.payload, spec.key_path, secrets)
       is Some(why) {
       raise SchemaError::InvalidInteraction(
         interaction=interaction.name,
@@ -124,8 +124,7 @@ fn validate_secrets_not_named(
       None => None
     }
     if source.idempotency is Some(spec) &&
-      secret_named_by_key(payload, spec.key_path, secret_names, idx)
-      is Some(why) {
+      secret_named_by_key(payload, spec.key_path, secrets) is Some(why) {
       raise SchemaError::InvalidEventSource(
         event_source=source.name,
         detail="'\{spec.key_path}' cannot be the idempotency key, which is stored as it is given: \{why}",

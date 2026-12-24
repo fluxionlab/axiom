@@ -1162,6 +1162,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
   idx : SchemaIndex,
   dep_graph : DepGraphResult,
   inline_fk_map : Map[String, (String, String)],
+  secrets : SchemaSecrets,
 ) -> (
   Array[InteractionExecutionPlan],
   Array[EventSourceExecutionPlan],
@@ -1193,8 +1194,6 @@ fn run_passes_1_2_4_6_interactions_and_events(
     node_idx_by_key[dep_graph.nodes[i].key] = i
   }
 
-  let secret_columns = secret_columns_of(schema)
-  let secret_names = secret_names_of(schema)
   // Pass 1 + Pass 4 (payload) + Pass 6 for every Interaction
   let interaction_plans : Array[InteractionExecutionPlan] = []
   let non_wildcard_subscribers_by_interaction : Map[String, Array[String]] = Map([],
@@ -1493,7 +1492,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       redacted_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(redacted_payload),
       ),
-      payload_secrets: PayloadSecrets::of_interaction(it, secret_columns, idx),
+      payload_secrets: PayloadSecrets::of_interaction(it, secrets),
       external_blob_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(blob_payload),
       ),
@@ -1572,7 +1571,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       reachable_computation_ids: ReadOnlyArray::from_array(
         reachable_computation_ids,
       ),
-      payload_secrets: PayloadSecrets::of_event_source(es, secret_names, idx),
+      payload_secrets: PayloadSecrets::of_event_source(es, secrets, idx),
     })
   }
 
@@ -4157,6 +4156,7 @@ fn run_backward_inference_passes(
   schema : Schema,
   idx : SchemaIndex,
   dep_graph : DepGraphResult,
+  secrets : SchemaSecrets,
 ) -> (CompiledSchemaPlan, Map[String, Array[String]]) raise SchemaError {
   let (phys_cols_map, inline_fk_map) = collect_physical_indexable_columns(
     schema, idx,
@@ -4167,7 +4167,7 @@ fn run_backward_inference_passes(
     computation_routes,
     non_wildcard_subscribers,
   ) = run_passes_1_2_4_6_interactions_and_events(
-    schema, idx, dep_graph, inline_fk_map,
+    schema, idx, dep_graph, inline_fk_map, secrets,
   )
   let record_plans = run_passes_3_4_records(schema, idx, inline_fk_map)
   let inferred_indexes = run_pass_5_inferred_indexes(
@@ -4179,6 +4179,7 @@ fn run_backward_inference_passes(
       event_source_plans: ReadOnlyArray::from_array(event_source_plans),
       computation_routes: ReadOnlyArray::from_array(computation_routes),
       record_plans: ReadOnlyArray::from_array(record_plans),
+      secret_records: secrets.records,
       inferred_indexes: ReadOnlyArray::from_array(inferred_indexes),
       topological_order: ReadOnlyArray::from_array(
         dep_graph.topological_order.map(i => dep_graph.nodes[i].key.shown()),

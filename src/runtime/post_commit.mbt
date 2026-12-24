@@ -911,6 +911,12 @@ pub async fn Controller::rerun_post_commit(
         [],
       )
   }
+  let payload_secrets = if self.schema.find_interaction(interaction_name)
+    is Some(_) {
+    self.interaction_payload_secrets(interaction_name)
+  } else {
+    self.event_source_payload_secrets(interaction_name)
+  }
   for name, value in after_dispatch_context {
     if @text.json_is_too_deep(value) {
       raise sanitize_runtime_error(
@@ -925,14 +931,18 @@ pub async fn Controller::rerun_post_commit(
       )
     }
   }
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   collect_secret_values_from_events(
     self.schema.plan(),
     self.storage.table_map(@kernel.Cap::mint()),
     mutations,
     secret_values,
   )
-  let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+  let redacted_ctx = self.redact_interaction_context_secrets(
+    ctx, secret_keys, payload_secrets,
+  )
   // The caller may change what it gave while a handler runs
   let events = @kept_events.KeptEvents::new(detached_events(mutations))
   let redacted_after_ctx = @secret_values.fields_without(

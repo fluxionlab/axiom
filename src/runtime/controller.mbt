@@ -3152,32 +3152,72 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 
 ///|
 /// A payload item that is stored or told, without the secret fields of the entity or the relation it
-/// is declared as.
-fn payload_item_kept(
+/// is declared as, which are added to `found`. Nothing is kept of an item that begins as JSON and
+/// cannot be read: nobody can say what is in it.
+fn Controller::payload_item_kept(
+  self : Controller,
   item : String,
   value : @driver.SqlValue,
   secrets : @core.PayloadSecrets,
-) -> @driver.SqlValue {
-  guard value is Text(text) &&
-    secrets.parts.iter().find_first(part => part.item == item) is Some(part) else {
-    return value
+  found~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
+) -> @driver.SqlValue? {
+  guard secrets.parts.iter().find_first(part => part.item == item) is Some(part) else {
+    return Some(value)
   }
-  Text(@secret_values.record_json_without(text, part.fields))
+  match value {
+    Text(text) =>
+      Some(
+        Text(
+          @secret_values.record_text_without(
+            text,
+            self.schema.plan().secret_records,
+            part.record,
+            found,
+          ),
+        ),
+      ) catch {
+        _ => None
+      }
+    Bytes(_) => None
+    _ => Some(value)
+  }
+}
+
+///|
+/// Refuses an item that is declared as a record with secrets and cannot be read, and so could be
+/// neither stored nor told of without them. What is in it is not told.
+fn Controller::refuse_unreadable_records(
+  self : Controller,
+  operation : String,
+  payload : InteractionFields,
+  secrets : @core.PayloadSecrets,
+) -> Unit raise RuntimeError {
+  for part in secrets.parts {
+    if !secrets.items.contains(part.item) &&
+      payload.get(part.item) is Some(value) &&
+      self.payload_item_kept(part.item, value, secrets) is None {
+      raise RuntimeError::InvalidPayload(
+        interaction=operation,
+        detail="payload item '\{part.item}' is neither an id nor JSON that can be read",
+      )
+    }
+  }
 }
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
 /// escaping of quotes, backslashes, control characters, and Unicode, redacting any
 /// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
-fn serialize_payload_json(
+fn Controller::serialize_payload_json(
+  self : Controller,
   interaction_name : String,
   payload : InteractionFields,
   secrets : @core.PayloadSecrets,
 ) -> String raise RuntimeError {
   let obj : Map[String, Json] = Map([])
   for name, value in payload {
-    if !secrets.items.contains(name) {
-      let value = payload_item_kept(name, value, secrets)
+    if !secrets.items.contains(name) &&
+      self.payload_item_kept(name, value, secrets) is Some(value) {
       refuse_item_with_half_pair(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
@@ -3223,13 +3263,14 @@ async fn Controller::telemetry_payload_json(
 ) -> String noraise {
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if secrets.items.contains(item) {
+    guard !secrets.items.contains(item) &&
+      self.payload_item_kept(item, value, secrets) is Some(value) else {
       continue
     }
     let json = self.payload_item_json(
       name,
       item,
-      payload_item_kept(item, value, secrets),
+      value,
       blob_thresholds.get(item),
     ) catch {
       _ => omitted_payload_item()
@@ -3272,7 +3313,7 @@ async fn Controller::event_source_telemetry_payload_json(
   self.telemetry_payload_json(
     es.name,
     payload,
-    secrets=self.event_source_payload_secrets(es),
+    secrets=self.event_source_payload_secrets(es.name),
     blob_thresholds=Map([]),
   )
 }
@@ -3293,14 +3334,27 @@ fn Controller::payload_secrets(
 }
 
 ///|
-fn Controller::event_source_payload_secrets(
+fn Controller::interaction_payload_secrets(
   self : Controller,
-  es : @core.EventSource,
+  name : String,
 ) -> @core.PayloadSecrets {
   self.payload_secrets(
     self.schema
     .plan()
-    .find_event_source_plan(es.name)
+    .find_interaction_plan(name)
+    .map(plan => plan.payload_secrets),
+  )
+}
+
+///|
+fn Controller::event_source_payload_secrets(
+  self : Controller,
+  name : String,
+) -> @core.PayloadSecrets {
+  self.payload_secrets(
+    self.schema
+    .plan()
+    .find_event_source_plan(name)
     .map(plan => plan.payload_secrets),
   )
 }
@@ -3377,11 +3431,12 @@ async fn Controller::serialize_interaction_payload_json(
   let thresholds = payload_blob_thresholds(interaction)
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if !secrets.items.contains(item) {
+    if !secrets.items.contains(item) &&
+      self.payload_item_kept(item, value, secrets) is Some(value) {
       let json = self.payload_item_json(
         interaction.name,
         item,
-        payload_item_kept(item, value, secrets),
+        value,
         thresholds.get(item),
       )
       obj.set(item, json)
@@ -4492,7 +4547,10 @@ async fn Controller::dispatch_claimed(
     self.schema,
     interaction_name,
   )
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let payload_secrets = self.interaction_payload_secrets(interaction_name)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   try {
     let interaction = match self.schema.find_interaction(interaction_name) {
       Some(i) => i
@@ -4506,6 +4564,11 @@ async fn Controller::dispatch_claimed(
       @text.MAX_JSON_DEPTH
     }
     validate_payload(interaction, ctx, json_limit~)
+    self.refuse_unreadable_records(
+      interaction_name,
+      ctx.payload,
+      payload_secrets,
+    )
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
     let emit_telemetry = match plan_opt {
@@ -4654,7 +4717,9 @@ async fn Controller::dispatch_claimed(
         secret_values~,
       )
 
-      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+      let redacted_ctx = self.redact_interaction_context_secrets(
+        ctx, secret_keys, payload_secrets,
+      )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
         let payload_json = match persisted_payload_json {
@@ -4732,7 +4797,7 @@ fn Controller::build_event_source_row_data(
   ctx : InteractionContext,
   now_ms : Int64,
 ) -> Map[String, @driver.SqlValue] raise RuntimeError {
-  let secrets = self.event_source_payload_secrets(es)
+  let secrets = self.event_source_payload_secrets(es.name)
   let event_data : Map[String, @driver.SqlValue] = Map([])
   if es.entity_name == @core.interaction_event_entity_name {
     event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
@@ -4746,7 +4811,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, secrets),
+        self.serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
@@ -4787,7 +4852,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, secrets),
+        self.serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
   }
@@ -4847,12 +4912,20 @@ async fn Controller::dispatch_event_source_claimed(
 ) -> DispatchResult? raise RuntimeError {
   let options = options.detached()
   let secret_keys = collect_all_schema_secret_keys(self.schema)
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let payload_secrets = self.event_source_payload_secrets(event_source_name)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   try {
     let es = match self.schema.find_event_source(event_source_name) {
       Some(s) => s
       None => raise RuntimeError::UnknownInteraction(event_source_name)
     }
+    self.refuse_unreadable_records(
+      event_source_name,
+      ctx.payload,
+      payload_secrets,
+    )
     for col in self.collect_event_source_secret_columns(es) {
       secret_keys.set(col, true)
     }
@@ -5183,7 +5256,9 @@ async fn Controller::dispatch_event_source_claimed(
         })
       }
 
-      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+      let redacted_ctx = self.redact_interaction_context_secrets(
+        ctx, secret_keys, payload_secrets,
+      )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
         self.emit_telemetry_best_effort({

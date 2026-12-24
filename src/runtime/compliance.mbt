@@ -99,15 +99,25 @@ fn collect_interaction_secret_keys(
 }
 
 ///|
-fn collect_secret_values_from_context(
+/// The values of the secret items of the payload and the metadata, and of the secret columns in the
+/// items that are records.
+fn Controller::collect_secret_values_from_context(
+  self : Controller,
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
+  secrets : @core.PayloadSecrets,
 ) -> @secret_values.SecretValues {
   let out = @secret_values.SecretValues::new()
   if secret_keys.is_empty() {
     return out
   }
-  ctx.payload.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
+  for name, value in ctx.payload {
+    if secret_keys.contains(name) {
+      out.add(value)
+    } else {
+      ignore(self.payload_item_kept(name, value, secrets, found=out))
+    }
+  }
   ctx.metadata.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
   out
 }
@@ -312,25 +322,32 @@ fn Controller::redact_mutation_events(
 }
 
 ///|
-/// Strips all `@sensitivity(Secret)` payload and metadata entries from an `InteractionContext`
-/// prior to exposing it to external post-commit handlers.
-fn redact_interaction_context_secrets(
+/// `ctx` as the handlers after the commit and the callbacks of the audit are given it: without the
+/// secret items of the payload and the metadata, and without the secret columns in the items that are
+/// records.
+fn Controller::redact_interaction_context_secrets(
+  self : Controller,
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
+  secrets : @core.PayloadSecrets,
 ) -> InteractionContext {
   if secret_keys.is_empty() {
     return ctx
   }
-  let clean = (fields : InteractionFields) => {
-    let kept : Map[String, @driver.SqlValue] = Map([])
-    for name, value in fields {
-      if !secret_keys.contains(name) {
-        kept.set(name, value)
-      }
+  let payload : Map[String, @driver.SqlValue] = Map([])
+  for name, value in ctx.payload {
+    if !secret_keys.contains(name) &&
+      self.payload_item_kept(name, value, secrets) is Some(kept) {
+      payload.set(name, kept)
     }
-    InteractionFields::{ fields: kept, }
   }
-  { ..ctx, payload: clean(ctx.payload), metadata: clean(ctx.metadata), }
+  let metadata : Map[String, @driver.SqlValue] = Map([])
+  for name, value in ctx.metadata {
+    if !secret_keys.contains(name) {
+      metadata.set(name, value)
+    }
+  }
+  { ..ctx, payload: { fields: payload, }, metadata: { fields: metadata, }, }
 }
 
 ///|

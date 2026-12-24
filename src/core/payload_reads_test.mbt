@@ -223,6 +223,37 @@ test "a computation cannot read a secret in an event" {
       prt_missing("payload_json.card.pin", "Put", "'card.pin' is secret"),
     ),
     (
+      "a field of an entity in another one",
+      machine("payload.card.board.cards.pin"),
+      prt_missing(
+        "payload.card.board.cards.pin", "Put", "'card.board.cards.pin' is secret",
+      ),
+    ),
+    (
+      "a field of the relation between them",
+      machine("payload.card.board.token"),
+      prt_missing(
+        "payload.card.board.token", "Put", "'card.board.token' is secret",
+      ),
+    ),
+    (
+      "a field of an end of a relation",
+      machine("payload.hold.target.pin"),
+      prt_missing(
+        "payload.hold.target.pin", "Put", "'hold.target.pin' is secret",
+      ),
+    ),
+    (
+      "a field of an entity of which only the id is declared",
+      machine("payload.card_id.pin"),
+      prt_missing("payload.card_id.pin", "Put", "'card_id.pin' is secret"),
+    ),
+    (
+      "all of an entity in another one",
+      machine("payload.card.board"),
+      prt_missing("payload.card.board", "Put", "'card.board.token' is secret"),
+    ),
+    (
       "all of an entity",
       machine("payload.card"),
       prt_missing("payload.card", "Put", "'card.pin' is secret"),
@@ -310,6 +341,11 @@ test "a computation can read in an event what is no secret" {
     (
       "JSON in an entity",
       machine(Some("Put"), "payload.card.doc.pin"),
+      "compiles",
+    ),
+    (
+      "an entity in another one",
+      machine(Some("Put"), "payload.hold.target.board.why"),
       "compiles",
     ),
     ("a reference", machine(Some("Put"), "payload.card_id"), "compiles"),

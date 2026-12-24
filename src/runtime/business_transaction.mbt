@@ -503,7 +503,14 @@ pub async fn BusinessTransactionScope::dispatch(
   // may hold what was known before it, and however it ends, the application may hold what it
   // was given, read, or wrote
   let secret_values = self.known_secret_values
-  secret_values.append(collect_secret_values_from_context(ctx, secret_keys))
+  let payload_secrets = self.controller.interaction_payload_secrets(
+    interaction_name,
+  )
+  secret_values.append(
+    self.controller.collect_secret_values_from_context(
+      ctx, secret_keys, payload_secrets,
+    ),
+  )
   let mut attempts_done = 0
   try {
     if effective_max_retries < 0 {
@@ -520,6 +527,11 @@ pub async fn BusinessTransactionScope::dispatch(
     }
     enforce_internal_visibility_gate(interaction, internal_credential)
     validate_payload(interaction, ctx)
+    self.controller.refuse_unreadable_records(
+      interaction_name,
+      ctx.payload,
+      payload_secrets,
+    )
     let plan_opt = self.controller.schema
       .plan()
       .find_interaction_plan(interaction_name)
@@ -679,7 +691,9 @@ pub async fn BusinessTransactionScope::dispatch(
     }
 
     let events = @kept_events.KeptEvents::new(final_events)
-    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
+    let redacted_ctx = self.controller.redact_interaction_context_secrets(
+      ctx, secret_keys, payload_secrets,
+    )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
       for ev in final_events {

@@ -2,7 +2,9 @@
 package "fluxionlab/axiom/internal/secret_values"
 
 import {
+  "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/text",
   "moonbitlang/core/json",
 }
 
@@ -13,7 +15,7 @@ pub fn json_without(@json.Json, Map[String, Bool]) -> @json.Json
 
 pub let placeholder : String
 
-pub fn record_json_without(String, ReadOnlyArray[String]) -> String
+pub fn record_text_without(String, ReadOnlyArray[@core.SecretRecord], Int32, SecretValues) -> String raise @text.JsonTextError
 
 // Errors
 

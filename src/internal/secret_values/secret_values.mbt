@@ -156,6 +156,12 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
             Anywhere
           },
         )
+        // JSON may stand in a text, as that of a JSON column does.
+        if text.trim_start() is ['{' | '[' | '"', ..] {
+          left.push(@text.parse_json(text)) catch {
+            _ => ()
+          }
+        }
         // Decimals are texts in JSON.
         note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
           _ => ()

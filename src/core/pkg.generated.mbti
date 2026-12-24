@@ -236,6 +236,7 @@ pub(all) struct CompiledSchemaPlan {
   event_source_plans : ReadOnlyArray[EventSourceExecutionPlan]
   computation_routes : ReadOnlyArray[ComputationRoutingPlan]
   record_plans : ReadOnlyArray[RecordAnalysisPlan]
+  secret_records : ReadOnlyArray[SecretRecord]
   inferred_indexes : ReadOnlyArray[InferredIndexSpec]
   topological_order : ReadOnlyArray[String]
   max_binding_isolation : ExecutionIsolation
@@ -943,7 +944,8 @@ pub fn PayloadItem::new(String, PayloadItemType, is_ref? : Bool, required? : Boo
 #derive(Eq, @debug.Debug)
 pub(all) struct PayloadItemSecrets {
   item : String
-  fields : ReadOnlyArray[String]
+  record : Int32
+  is_ref : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -1141,6 +1143,12 @@ pub fn Relation::merged(name~ : String, input_relations~ : ArrayView[String], so
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : ArrayView[Property], constraints? : ArrayView[UniqueConstraint], check_constraints? : ArrayView[CheckConstraint], indexes? : ArrayView[IndexSpec], computation? : ComputationSpec?, computation_version? : String?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RelationToSecret {
+  property : String
+  record : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RetentionTtl {
   timestamp_property : String
   max_age_ms : Int64
@@ -1330,6 +1338,12 @@ pub(all) struct ScopedSequenceSpec {
   initialize_from : ScopedSequenceInitializer?
 }
 pub fn ScopedSequenceSpec::new(name~ : String, scope~ : ArrayView[ScopedSequenceScopeItem], match_exp? : BoolExp?, initial_value? : Int64, step? : Int64, allow_manual_value? : Bool, initialize_from? : ScopedSequenceInitializer?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SecretRecord {
+  fields : ReadOnlyArray[String]
+  relations : ReadOnlyArray[RelationToSecret]
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StateMachineSpec {
