@@ -968,7 +968,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | `Pii` | `erase_subject` 一行也不擦，报告里是 0 行 | 每个输入的行都擦。标在一个输入上的，仍只管那个输入的行 |
 | `ExternalBlobRef` | 有一个输入是视图时，大的值留在行里，没有外存 | 都外存；几处上限不同时取最小的 |
 
-**普通的过滤视图也一样按列算。** `Secret`、`ExternalBlobRef` 标在视图自己的属性上，以前只管经这个视图读的，现在对基实体也生效：`Get` 基实体不再交回这一列，按它筛选报 `AdmissionDenied`，大的值写入时外存。只想在视图里藏起一列的，这样声明会把它在基实体上也藏起来。
+**普通的过滤视图也一样按列算。** `Secret`、`ExternalBlobRef` 标在视图自己的属性上，以前只管经这个视图读的，现在对基实体也生效：`Get` 基实体不再交回这一列，按它筛选报 `AdmissionDenied`；大的值写入时外存，读基实体得到的是它的描述，用 `Controller::read_external_blob` 取原文。只想在视图里藏起一列的，这样声明会把它在基实体上也藏起来。
 
 **`Pii`、`SecretPii` 只标在视图上的，编译不过**，报 `ConflictingDeclaration`，写明要标到哪个记录上：擦除按基的行进行，以前 `erase_subject` 一行也不擦，也不报错。改成标在基的属性上；视图重复写与基相同的标记，可以。以前只标在视图上的，**执行过的擦除要重做一遍**。
 
