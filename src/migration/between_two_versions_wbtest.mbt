@@ -698,3 +698,241 @@ async test "a run of an earlier version of the framework that has done nothing l
     }
   })
 }
+
+///|
+/// Rows of `Bill`, and in the version after a sequence that numbers them, or their
+/// average.
+fn btv_bills(
+  driver : &@driver.DatabaseDriver,
+  numbered~ : Bool = false,
+  averaged~ : Bool = false,
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "btv",
+      entities=[
+        @core.Entity::new(
+          "Bill",
+          properties=[
+            @core.Property::string("name"),
+            @core.Property::string("book"),
+            @core.Property::float("due", nullable=true),
+            ..if numbered {
+              [@core.Property::int("no", nullable=true)]
+            } else {
+              []
+            },
+          ],
+        ),
+      ],
+      dictionaries=if averaged {
+        [@core.RealDictionary::new("mean", @core.ScalarType::Float)]
+      } else {
+        []
+      },
+      computation_bindings=if averaged {
+        [
+          crp_bind(
+            "avg",
+            Global("mean"),
+            Average(
+              @core.AverageSpec::new(record_name="Bill", value_field="due"),
+            ),
+          ),
+        ]
+      } else if numbered {
+        [
+          @core.ComputationBinding::new(
+            id=Some("numbers"),
+            target=Property(record="Bill", property="no"),
+            spec=ScopedSequence(
+              @core.ScopedSequenceSpec::new(
+                name="bills",
+                scope=[
+                  ScalarScope(name="book", scalar_type=String, path="book"),
+                ],
+                initialize_from=Some(
+                  @core.ScopedSequenceInitializer::new(
+                    record_name="Bill",
+                    value_path="no",
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]
+      } else {
+        []
+      },
+    ),
+  ])
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+}
+
+///|
+/// The counters are under the name of the sequence. They go with the numbers the
+/// migration gave, but for those of a sequence of that name there was before: which
+/// numbers it gave is known from them alone.
+async test "the counters of a new sequence begin anew after the version before was there" {
+  let engine = MigrationEngine::new()
+  for discards in [false, true] {
+    for had_counters in [false, true] {
+      iskm_on_both("btv_sequence", async fn(driver) {
+        let before = btv_bills(driver)
+        let _ = engine.setup(before, options=SetupMigrationOptions::install())
+        let write = async fn(name : String) -> Unit raise Error {
+          let _ = btv_bills(driver)
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "Bill",
+              Map([("name", Text(name)), ("book", Text("b"))]),
+            )
+        }
+        for name in ["r1", "r2", "r3"] {
+          write(name)
+        }
+        let keys = @storage.internal_state_namespace(SequenceCounter, "bills")
+        let counters = async fn() -> Array[String] raise Error {
+          let d = driver.dialect()
+          driver
+          .query(
+            "SELECT \"value_int\" FROM \"_RealDictionary_\" WHERE \{key_begins_with(d)}",
+            [Text(keys)],
+          )
+          .map(row => btr_text(row.get_at(0)))
+        }
+        if had_counters {
+          // As a sequence of this name that is no more has left them.
+          let other : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+          let ctrl = btv_bills(other, numbered=true)
+          let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "Bill",
+              Map([("name", Text("r")), ("book", Text("b"))]),
+            )
+          let key = other.query(
+            "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \{key_begins_with(Sqlite)}",
+            [Text(keys)],
+          )[0].get_at(0)
+          other.close()
+          guard key is Some(Text(key)) else { fail("no counter") }
+          iskm_store_row(driver, key, "value_int", Int(3L))
+        }
+        let kept = counters()
+        assert_eq(kept.length(), if had_counters { 1 } else { 0 })
+        let fault = MigrationFaultInjector::at_point(AfterComputationApplied)
+        let next = btv_bills(driver, numbered=true)
+        assert_eq(btv_migrate(engine, next, batch_size=2, fault~), "stopped")
+        assert_eq(btv_attach(btv_bills(driver)), "Some(Exact)")
+        write("r4")
+        if discards {
+          assert_eq(btv_discard(driver), "true")
+          if !had_counters {
+            assert_eq(counters(), kept)
+          }
+        }
+        let next = btv_bills(driver, numbered=true)
+        assert_eq(btv_migrate(engine, next, batch_size=2), "ok")
+        let numbers = next
+          .find_records("Bill")
+          .map(row => {
+            match row.get("no") {
+              Some(Int(n)) => n
+              _ => -1L
+            }
+          })
+        numbers.sort()
+        assert_eq(
+          numbers,
+          if had_counters {
+            [7L, 8L, 9L, 10L]
+          } else {
+            [1L, 2L, 3L, 4L]
+          },
+        )
+      })
+    }
+  }
+}
+
+///|
+/// State under the id of a new computation is asked about when somebody else has
+/// left it, not when the migration that stopped has. What is kept of it is not
+/// the migration's to take away.
+async test "the state a stopped migration wrote is its own, and what was there is not" {
+  let engine = MigrationEngine::new()
+  for was_there in [false, true] {
+    iskm_on_both("btv_state", async fn(driver) {
+      let before = btv_bills(driver)
+      let _ = engine.setup(before, options=SetupMigrationOptions::install())
+      for due in [2.0, 4.0] {
+        let _ = before
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "Bill",
+            Map([("name", Text("r")), ("book", Text("b")), ("due", Float(due))]),
+          )
+      }
+      let kept = if was_there {
+        Some(iskm_plant(driver, "avg", Application(name="own")))
+      } else {
+        None
+      }
+      let approve = async fn() -> MigrationDiff raise Error {
+        let diff = engine.generate_migration_diff(
+          btv_bills(driver, averaged=true),
+        )
+        let asked = diff.required_decisions
+          .iter()
+          .any(d => d is UnclaimedComputationState(..))
+        assert_eq(asked, was_there)
+        approve_migration_diff(
+          diff,
+          exec_test_build_decisions(diff, unclaimed=Keep),
+        )
+      }
+      let migrate = async fn(fault : MigrationFaultInjector?) -> String {
+        try {
+          let approved_diff = Some(approve())
+          let _ = engine.migrate(
+            btv_bills(driver, averaged=true),
+            options=MigrationOptions::new(
+              approved_diff~,
+              batch_size=Some(1),
+              fault_injector=fault,
+            ),
+          )
+          "ok"
+        } catch {
+          err => btv_error(err)
+        }
+      }
+      let fault = MigrationFaultInjector::at_point(AfterComputationApplied)
+      assert_eq(migrate(Some(fault)), "stopped")
+      assert_eq(
+        btv_attach(btv_bills(driver)),
+        if was_there {
+          "unfinished, changed what the computation 'avg' keeps"
+        } else {
+          "Some(Exact)"
+        },
+      )
+      assert_eq(migrate(None), "ok")
+      let mean = btv_bills(driver, averaged=true).get_global_value("mean")
+      assert_eq(mean, Some(Float(3.0)))
+      if kept is Some(key) {
+        let rows = driver.query(
+          "SELECT \"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" = \{driver.dialect().placeholder(1)}",
+          [Text(key)],
+        )
+        assert_eq(rows.map(row => btr_text(row.get_at(0))), ["x"])
+      }
+    })
+  }
+}

@@ -677,125 +677,57 @@ fn compile_sqlite_preserved_indexes_for_table(
 let migration_shadow_table_prefix : String = "__axiom_shadow_"
 
 ///|
-/// Runs pre-evolution validation checks on SQLite (zero-NULL for `NullableTightened` and exact
-/// signed 64-bit integer range bounds avoiding `ABS(Int64::min)` for `Decimal` scaling).
-async fn run_sqlite_promotion_prechecks_with_query(
-  dialect : @driver.Dialect,
+/// Refuses, inside the transaction, rows that cannot be converted: they were asked for before
+/// the migration began, and others may have come since. A column in `written` is computed anew.
+async fn require_convertible_rows_in_tx(
+  tx : &@driver.TransactionConn,
+  pre_catalog : DatabaseCatalog,
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
-  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise MigrationError,
+  written : (String, String) -> Bool,
 ) -> Unit raise MigrationError {
-  let qtable = dialect.quote_identifier(table_name)
-  for op in table_ops {
-    let qcol = dialect.quote_identifier(op.column_name)
-    if op.old_nullable && !op.new_nullable {
-      let null_sql = "SELECT COUNT(*) AS \"cnt\" FROM " +
-        qtable +
-        " WHERE " +
-        qcol +
-        " IS NULL"
-      let rows = run_query(null_sql, [])
-      let cnt = if rows.length() > 0 {
-        match rows[0].get_at(0) {
-          Some(v) => sql_value_to_int64(v)
-          None => 0L
-        }
-      } else {
-        0L
-      }
-      if cnt > 0L {
-        raise MigrationError::Driver(
-          @driver.DriverError::NotNullViolation(
-            column=Some(op.column_name),
-            message="Cannot tighten column '" +
-              table_name +
-              "." +
-              op.column_name +
-              "' to NOT NULL: " +
-              cnt.to_string() +
-              " existing row(s) contain NULL",
-          ),
-        )
-      }
+  let query = async fn(
+    sql : String,
+  ) -> Array[@driver.SqlRow] raise MigrationError {
+    tx.query(sql, []) catch {
+      err => raise MigrationError::Driver(err)
     }
-    match op.evolution_kind {
-      ColumnEvolutionKind::IntToDecimal(precision~, scale~)
-      | ColumnEvolutionKind::DecimalWidening(
-        to_precision=precision,
-        to_scale=scale,
-        ..
-      ) => {
-        @storage.check_decimal_dialect_support(
-          @driver.Dialect::Sqlite,
-          precision,
-          scale,
-        ) catch {
-          @storage.StorageError::Unsupported(reason) =>
-            raise MigrationError::DialectCapability(
-              dialect=@driver.Dialect::Sqlite,
-              operation="promote-column-decimal",
-              reason~,
-            )
-          err => raise MigrationError::Storage(err)
-        }
-        match sqlite_decimal_overflow_bounds(op.evolution_kind) {
-          Some((min_allowed, max_allowed)) => {
-            let check_sql = "SELECT COUNT(*) AS \"cnt\" FROM " +
-              qtable +
-              " WHERE " +
-              qcol +
-              " IS NOT NULL AND (typeof(" +
-              qcol +
-              ") != 'integer' OR " +
-              qcol +
-              " < ? OR " +
-              qcol +
-              " > ?)"
-            let rows = run_query(check_sql, [
-              @driver.SqlValue::Int(min_allowed),
-              @driver.SqlValue::Int(max_allowed),
-            ])
-            let bad_cnt = if rows.length() > 0 {
-              match rows[0].get_at(0) {
-                Some(v) => sql_value_to_int64(v)
-                None => 0L
-              }
-            } else {
-              0L
-            }
-            if bad_cnt > 0L {
-              raise MigrationError::Storage(
-                @storage.StorageError::InvalidRecord(
-                  "SQLite column promotion overflow on '" +
-                  table_name +
-                  "." +
-                  op.column_name +
-                  "' (" +
-                  op.evolution_kind.as_str() +
-                  "): " +
-                  bad_cnt.to_string() +
-                  " row(s) fall outside lossless integer bounds [" +
-                  min_allowed.to_string() +
-                  ", " +
-                  max_allowed.to_string() +
-                  "]",
-                ),
-              )
-            }
-          }
-          None =>
-            raise MigrationError::DialectCapability(
-              dialect=@driver.Dialect::Sqlite,
-              operation="promote-column-decimal",
-              reason="SQLite Decimal(" +
-                precision.to_string() +
-                "," +
-                scale.to_string() +
-                ") exceeds 64-bit fixed-point limit (max precision 18)",
-            )
-        }
-      }
-      _ => ()
+  }
+  let found = find_rows_against(
+    conversion_questions(Sqlite, pre_catalog, table_ops, written),
+    query,
+  )
+  if !found.is_empty() {
+    raise rows_against_schema(found, computed=false)
+  }
+  for op in table_ops {
+    guard op.evolution_kind
+      is (IntToDecimal(precision~, scale~)
+      | DecimalWidening(to_precision=precision, to_scale=scale, ..)) else {
+      continue
+    }
+    @storage.check_decimal_dialect_support(Sqlite, precision, scale) catch {
+      Unsupported(reason) =>
+        raise MigrationError::DialectCapability(
+          dialect=Sqlite,
+          operation="promote-column-decimal",
+          reason~,
+        )
+      err => raise MigrationError::Storage(err)
+    }
+    // SQLite may have anything in a column, and would multiply it.
+    let column = @driver.Dialect::Sqlite.quote_identifier(op.column_name)
+    let table = @driver.Dialect::Sqlite.quote_identifier(table_name)
+    let others = query(
+      "SELECT COUNT(*) FROM \{table} WHERE typeof(\{column}) NOT IN ('integer', 'null')",
+    )
+    let count = others[0].get_at(0).map_or(0L, sql_value_to_int64)
+    if count > 0L {
+      raise MigrationError::Storage(
+        InvalidRecord(
+          "'\{table_name}.\{op.column_name}' cannot be converted (\{op.evolution_kind.as_str()}): \{count} row(s) have something that is no integer",
+        ),
+      )
     }
   }
 }
@@ -808,6 +740,7 @@ async fn apply_postgres_table_evolution_in_tx(
   pre_catalog : DatabaseCatalog,
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
+  written : (String, String) -> Bool,
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let qtable = d.quote_identifier(table_name)
@@ -887,8 +820,14 @@ async fn apply_postgres_table_evolution_in_tx(
           " ALTER COLUMN " +
           qcol +
           " TYPE DOUBLE PRECISION USING " +
-          qcol +
-          "::DOUBLE PRECISION"
+          (if written(table_name, op.column_name) {
+            "\{qcol}::DOUBLE PRECISION"
+          } else {
+            // Rows may have come since they were asked for, which this transaction does
+            // not see and converts all the same. A number not kept exactly fails
+            // in the second cast, which PostgreSQL must not find constant.
+            "CASE WHEN \{qcol} BETWEEN -\{greatest_exact_float} AND \{greatest_exact_float} THEN \{qcol}::DOUBLE PRECISION ELSE ('a number that is not kept exactly as a floating-point number' || LEFT(\{qcol}::TEXT, 0))::DOUBLE PRECISION END"
+          })
         let _ = tx.execute(sql, []) catch {
           err => raise MigrationError::Driver(err)
         }
@@ -945,7 +884,8 @@ async fn apply_postgres_table_evolution_in_tx(
 ///|
 /// Converts columns and makes tables anew, all of them or none, in the transaction that has the
 /// rest of the migration: the numbers in one that was committed before would be wrong to the
-/// version before. On SQLite the caller runs `tx` within `with_foreign_keys_off`.
+/// version before. On SQLite the caller runs `tx` within `with_foreign_keys_off`. `written` are
+/// the columns computed anew, for which it does not matter how exactly the numbers are kept.
 async fn apply_table_evolutions_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -953,6 +893,7 @@ async fn apply_table_evolutions_in_tx(
   schema_plan : MigrationSchemaPlan,
   pre_catalog : DatabaseCatalog,
   dropped_tables : Map[String, Bool],
+  written : (String, String) -> Bool,
 ) -> Unit raise MigrationError {
   let tables = collect_evolution_tables_for_dialect(
     storage.dialect,
@@ -973,17 +914,12 @@ async fn apply_table_evolutions_in_tx(
     }
     match storage.dialect {
       @driver.Dialect::Postgres =>
-        apply_postgres_table_evolution_in_tx(tx, pre_catalog, tname, table_ops)
+        apply_postgres_table_evolution_in_tx(
+          tx, pre_catalog, tname, table_ops, written,
+        )
       @driver.Dialect::Sqlite => {
-        run_sqlite_promotion_prechecks_with_query(
-          storage.dialect,
-          tname,
-          table_ops,
-          async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
-            tx.query(sql, params) catch {
-              err => raise MigrationError::Driver(err)
-            }
-          },
+        require_convertible_rows_in_tx(
+          tx, pre_catalog, tname, table_ops, written,
         )
         rebuild_sqlite_table_in_tx(
           storage, tx, previous_manifest, schema_plan, tname,

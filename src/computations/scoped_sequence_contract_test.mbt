@@ -24,8 +24,8 @@ priv suberror SeqContractRollback {
 ///      and `DerivedFieldWriteForbidden` guard on manual write
 ///    - `ERStorage::create_in_tx` + `Scheduler::propagate` Phase B:
 ///      * `allow_manual_value = false` rejects non-null manual value & rolls back
-///      * `allow_manual_value = true` preserves finite numeric manual value WITHOUT
-///        consuming counter, skips non-matching `match_exp`, and rejects `NaN`/`Inf`/`Text`/`Bool`
+///      * `allow_manual_value = true` preserves finite numeric manual value and moves
+///        the counter up to it, skips non-matching `match_exp`, and rejects `NaN`/`Inf`/`Text`/`Bool`
 async fn verify_q04_c2_q1_scoped_sequence_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
@@ -938,8 +938,8 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     Some(@driver.SqlValue::Int(888L)),
   )
 
-  //        - `seeded_seq` has `allow_manual_value = true`: finite numeric manual value preserved
-  //          WITHOUT burning counter (next auto-allocated row for fresh tenant gets exact initial_value=10!)
+  //        - `seeded_seq` has `allow_manual_value = true`: finite numeric manual value preserved,
+  //          and the next auto-allocated row for the tenant is beyond it
   let manual_ok_id = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
     tx,
   ) {
@@ -986,7 +986,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     .get("seeded_seq"),
     Some(@driver.SqlValue::Int(555L)),
   )
-  // Next auto-allocated invoice for `manual_ok_tenant` gets exact initial_value=10 (counter was NOT burned!)
+  // Next auto-allocated invoice for `manual_ok_tenant` goes on after 555 by the step of 2
   let auto_after_manual = ctrl
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
@@ -1011,7 +1011,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     )
     .unwrap()
     .get("seeded_seq"),
-    Some(@driver.SqlValue::Int(10L)),
+    Some(@driver.SqlValue::Int(557L)),
   )
 
   //        - `allow_manual_value = true` MUST still reject non-numeric / NaN / Inf manual values!
@@ -2625,7 +2625,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       }
       assert_true(aborted)
     } else if op == 2 {
-      // Manual billable create via ERStorage+Scheduler (allow_manual_value=true) -> preserves 9000+step, counter untouched!
+      // Manual billable create via ERStorage+Scheduler (allow_manual_value=true) -> preserves 9000+step, and the counter goes on from there
       let manual_val = 9000L + step.to_int64()
       let rid = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
         tx,
@@ -2660,6 +2660,9 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
         created.id().unwrap()
       })
       ref_doc_seq.set(rid, Some(manual_val))
+      if ref_next.get(t).unwrap() < manual_val + 3L {
+        ref_next.set(t, manual_val + 3L)
+      }
       ref_ev_cnt = ref_ev_cnt + 1L
     } else {
       // Billable auto-allocated create -> allocates ref_next[t], increments ref_next[t] by 3!

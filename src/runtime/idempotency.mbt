@@ -9,7 +9,7 @@ fn resolve_idempotency_spec_participation(
   match spec {
     None => None
     Some(idem) =>
-      match extract_context_path_string(ctx, idem.key_path) {
+      match extract_context_path_string(op_name, ctx, idem.key_path) {
         None => None
         Some(key) => {
           let scope_namespace = match idem.scope {
@@ -171,8 +171,8 @@ fn idempotency_json_contains_secret(
   secret_values : Array[String],
   depth : Int32,
 ) -> Bool {
-  if depth > 8 {
-    return false
+  if depth > @text.MAX_READ_JSON_DEPTH {
+    return true
   }
   match val {
     Object(map) => {
@@ -214,7 +214,10 @@ fn idempotency_json_contains_secret(
       if !secret_keys.is_empty() {
         let trimmed = s.trim()
         if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-          let nested_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
+          let nested_opt : Json? = Some(@text.parse_json(s)) catch {
+            TooDeep => return true
+            NotJson(_) => None
+          }
           match nested_opt {
             Some(Object(_) as nested) | Some(Array(_) as nested) =>
               if idempotency_json_contains_secret(
@@ -242,8 +245,8 @@ fn redact_idempotency_nested_json(
   secret_values : Array[String],
   depth : Int32,
 ) -> Json {
-  if depth > 8 {
-    return val
+  if depth > @text.MAX_READ_JSON_DEPTH {
+    return Json::string(@text.UNSEARCHED_JSON)
   }
   match val {
     Object(map) => {
@@ -294,13 +297,16 @@ fn sanitize_idempotency_text_value(
   secret_values : Array[String],
   depth~ : Int32 = 0,
 ) -> String {
-  if (secret_keys.is_empty() && secret_values.length() == 0) || depth > 8 {
+  if secret_keys.is_empty() && secret_values.length() == 0 {
     return s
   }
   if !secret_keys.is_empty() {
     let trimmed = s.trim()
     if trimmed.has_prefix("{") || trimmed.has_prefix("[") {
-      let parsed_opt : Json? = Some(@text.parse_json(s)) catch { _ => None }
+      let parsed_opt : Json? = Some(@text.parse_json(s)) catch {
+        TooDeep => return @text.UNSEARCHED_JSON
+        NotJson(_) => None
+      }
       match parsed_opt {
         Some(Object(_) as parsed) | Some(Array(_) as parsed) =>
           if idempotency_json_contains_secret(

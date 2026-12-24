@@ -554,7 +554,8 @@ fn recompute_plan_op_key(plan : Array[ComputationRebuildItem]) -> String {
 /// LIMIT $batch_size`), persisting `MigrationBatchCheckpoint` atomically into
 /// `_MigrationRunState_.checkpoint_json` on every committed batch, refreshing SQLite lease lock
 /// heartbeats per batch, and checking `MigrationFaultInjector::check_recompute_batch` right
-/// after each committed batch.
+/// after each committed batch. Returns how many asynchronous tasks it invalidated, and how
+/// many counters of sequences it seeded.
 async fn run_batched_short_tx_phase2(
   controller : @runtime.Controller,
   driver : &@driver.DatabaseDriver,
@@ -570,13 +571,21 @@ async fn run_batched_short_tx_phase2(
   fault_injector : MigrationFaultInjector?,
   stats_tracker : ExecutionStatsTracker,
   next_ts : () -> Int64,
-) -> Int64 raise MigrationError {
+) -> (Int64, Int32) raise MigrationError {
   stats_tracker.mark_batched_short_tx()
   let run = own.run
   let steps : RunSteps = {
     driver,
     storage: controller.storage(@kernel.Cap::mint()),
     previous: previous_manifest,
+    sequences: next_manifest.sequences,
+    keep_state: approved_diff.decisions.filter_map(decision => {
+      match decision {
+        UnclaimedComputationState(computation_id~, decision=Keep, ..) =>
+          Some(computation_id)
+        _ => None
+      }
+    }),
     next_ts,
     own,
   }
@@ -612,6 +621,7 @@ async fn run_batched_short_tx_phase2(
         next_manifest,
         approved_diff,
       )
+      assert_unseeded_sequence_hosts_empty_in_tx(controller, tx, approved_diff)
       let catalog_in_tx = introspect_database_catalog_in_tx(tx)
       let inv_tables : Map[String, Bool] = Map([])
       let inv_cnt = invalidate_retired_async_task_tables_in_tx(
@@ -823,6 +833,7 @@ async fn run_batched_short_tx_phase2(
     })
   }
 
+  let mut seeded : Int32 = 0
   // Stage 2: Topological recomputation over `meta.sorted_plan`
   if cp.stage == "recompute" {
     let sorted_plan = meta.sorted_plan
@@ -847,13 +858,44 @@ async fn run_batched_short_tx_phase2(
           continue
         }
       }
+      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
+      // One transaction: a number is given only when all there are are known.
       if comp_manifest.computation_type == "ScopedSequence" {
-        item_idx = item_idx + 1
-        cp = { ..cp, item_index: item_idx, last_id: None, }
+        heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
+        steps.step(by=Some(comp_manifest), async fn(tx, writes) -> Unit {
+          writes.had_counters = steps.has_counters_in_tx(tx, comp_manifest)
+          seeded = seeded +
+            number_rows_of_sequence_in_tx(
+              controller,
+              tx,
+              controller.now_ms(),
+              comp_manifest,
+              owner,
+              meta.handle_by_id.get(owner.id),
+              approved_diff,
+              writes.events,
+              stats=Some(stats_tracker),
+              batch_size~,
+            )
+          let next_cp : MigrationBatchCheckpoint = {
+            stage: "recompute",
+            item_index: item_idx + 1,
+            last_id: None,
+            processed_rows: cp.processed_rows,
+            batches_completed: cp.batches_completed,
+          }
+          update_migration_run_checkpoint_in_tx(
+            tx,
+            run.id,
+            Some(next_cp),
+            next_ts(),
+          )
+          cp = next_cp
+        })
+        item_idx = cp.item_index
         continue
       }
 
-      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
       let target = owner.target
       let handle_opt = meta.handle_by_id.get(owner.id)
       let schema_spec_opt = find_schema_computation_spec(
@@ -1844,5 +1886,5 @@ async fn run_batched_short_tx_phase2(
   })
   check_fault_opt(fault_injector, MigrationFaultPoint::AfterComputationApplied)
 
-  invalidated_async_tasks
+  (invalidated_async_tasks, seeded)
 }

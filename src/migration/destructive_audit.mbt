@@ -502,6 +502,8 @@ async fn simulate_cascade_deletion_scope_inner(
           schema_plan,
           pre_catalog,
           effective_dropped,
+          // How exactly numbers are kept is asked before and after the trial.
+          (_, _) => true,
         )
         drop_relation_indexes_in_tx(tx, schema_plan.relation_index_changes)
         apply_pre_recompute_constraint_cleanup_in_tx(

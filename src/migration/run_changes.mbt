@@ -15,7 +15,12 @@ let filled_column_op_prefix : String = "filled:column:"
 let filled_global_op_prefix : String = "filled:global:"
 
 ///|
+/// Of a state: that there was none, or that it has been decided to discard it.
 let filled_state_op_prefix : String = "filled:state:"
+
+///|
+/// The name of a sequence that only the new version has, and that had no counters.
+let filled_sequence_op_prefix : String = "filled:sequence:"
 
 ///|
 /// What the second phase notes to do once.
@@ -31,6 +36,9 @@ priv struct StepWrites {
   /// The record and the property of a column that one statement has written for
   /// all rows, which gives no events.
   whole_columns : Array[(String, String)]
+  /// The step numbers rows of a sequence that had counters before it. They tell
+  /// which numbers were ever given, and stay.
+  mut had_counters : Bool
 }
 
 ///|
@@ -111,6 +119,10 @@ priv struct RunSteps {
   driver : &@driver.DatabaseDriver
   storage : @storage.ERStorage
   previous : MigrationManifest
+  /// Those of the new version.
+  sequences : Array[ScopedSequenceManifest]
+  /// Computations only the new version has, for which state is kept that was there.
+  keep_state : Array[String]
   next_ts : () -> Int64
   own : RunOwnership
 }
@@ -186,7 +198,11 @@ async fn[T] RunSteps::step(
     "schema-applied",
     async fn(tx) {
       let logged = self.own.enter_step(tx)
-      let writes : StepWrites = { events: [], whole_columns: [], }
+      let writes : StepWrites = {
+        events: [],
+        whole_columns: [],
+        had_counters: false,
+      }
       let watched : WatchedTx = { inner: tx, written: Map([]), }
       let result = body(watched, writes)
       for key in self.op_keys_of(by, watched.written, writes) {
@@ -259,11 +275,17 @@ fn RunSteps::op_keys_of(
     if is_state && count <= globals {
       continue
     }
-    if is_state || table == @async_computations.scheduled_trigger_table_name {
+    if is_state && by is Some(c) && self.next_sequence_of(c) is Some(name) {
+      if self.previous.sequences.iter().any(s => s.sequence_name == name) {
+        changed("the counters of the sequence '\{name}'")
+      } else if !writes.had_counters {
+        keys[filled_sequence_op_prefix + name] = true
+      }
+    } else if is_state ||
+      table == @async_computations.scheduled_trigger_table_name {
       match by {
-        Some(c) if !self.previous.computations
-          .iter()
-          .any(earlier => earlier.id == c.id) =>
+        Some(c) if !self.keep_state.contains(c.id) &&
+          !self.previous.computations.iter().any(earlier => earlier.id == c.id) =>
           keys[filled_state_op_prefix + c.id] = true
         Some(c) =>
           changed(
@@ -297,6 +319,19 @@ fn RunSteps::op_keys_of(
 }
 
 ///|
+/// The name of the sequence that `computation` is. Its counters are kept under it,
+/// not under the id of the computation.
+fn RunSteps::next_sequence_of(
+  self : RunSteps,
+  computation : ComputationManifest,
+) -> String? {
+  self.sequences
+  .iter()
+  .find_first(s => s.id == computation.id)
+  .map(s => s.sequence_name)
+}
+
+///|
 /// The table and the column of a property of an entity or a relation.
 fn RunSteps::column_of(
   self : RunSteps,
@@ -309,6 +344,34 @@ fn RunSteps::column_of(
     return None
   }
   Some((table, column.column_name))
+}
+
+///|
+/// A condition on the keys of the dictionary: they begin with the parameter.
+fn key_begins_with(d : @driver.Dialect) -> String {
+  match d {
+    Postgres => "starts_with(\"key\", \{d.placeholder(1)})"
+    Sqlite => "instr(\"key\", \{d.placeholder(1)}) = 1"
+  }
+}
+
+///|
+/// Whether the sequence of `computation` has counters.
+async fn RunSteps::has_counters_in_tx(
+  self : RunSteps,
+  tx : &@driver.TransactionConn,
+  computation : ComputationManifest,
+) -> Bool raise MigrationError {
+  guard self.next_sequence_of(computation) is Some(name) else { return false }
+  let d = tx.dialect()
+  let dictionary = d.quote_identifier(@storage.real_dictionary_table_name)
+  let rows = tx.query(
+    "SELECT 1 FROM \{dictionary} WHERE \{key_begins_with(d)} LIMIT 1",
+    [Text(@storage.internal_state_namespace(SequenceCounter, name))],
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  !rows.is_empty()
 }
 
 ///|
@@ -381,6 +444,14 @@ async fn start_over_in_tx(
   let dictionary = d.quote_identifier(@storage.real_dictionary_table_name)
   let log = d.quote_identifier(migration_op_log_table_name)
   let states : Array[String] = []
+  let delete_state = async fn(
+    family : @storage.InternalStateFamily,
+    owner : String,
+  ) -> Unit raise MigrationError {
+    run("DELETE FROM \{dictionary} WHERE \{key_begins_with(d)}", [
+      Text(@storage.internal_state_namespace(family, owner)),
+    ])
+  }
   for key in op_keys {
     let filled = if changed {
       false
@@ -402,6 +473,9 @@ async fn start_over_in_tx(
     } else if key.strip_prefix(filled_state_op_prefix) is Some(id) {
       states.push(id.to_owned())
       true
+    } else if key.strip_prefix(filled_sequence_op_prefix) is Some(name) {
+      delete_state(SequenceCounter, name.to_owned())
+      true
     } else {
       key.has_prefix(recompute_op_prefix)
     }
@@ -414,13 +488,7 @@ async fn start_over_in_tx(
   }
   for id in states {
     for family in computation_state_families() {
-      let of_family = match d {
-        Postgres => "starts_with(\"key\", \{d.placeholder(1)})"
-        Sqlite => "instr(\"key\", \{d.placeholder(1)}) = 1"
-      }
-      run("DELETE FROM \{dictionary} WHERE \{of_family}", [
-        Text(@storage.internal_state_namespace(family, id)),
-      ])
+      delete_state(family, id)
     }
   }
   if !states.is_empty() {

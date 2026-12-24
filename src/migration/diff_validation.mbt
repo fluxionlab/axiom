@@ -102,7 +102,11 @@ fn build_approved_rebuild_plan(
                 let exempt_scoped_seq = comp.computation_type ==
                   "ScopedSequence" &&
                   has_scoped_seq_approval(id)
-                if !exempt_scoped_seq {
+                if exempt_scoped_seq {
+                  // It gives numbers to the rows that have none, and what reads
+                  // the numbers comes after it.
+                  seed_output.set(id, true)
+                } else {
                   raise MigrationError::UnrebuildableComputation(
                     data_context=comp.data_context,
                     computation_id=comp.id,
@@ -1434,20 +1438,6 @@ fn validate_approved_diff_pure(
 }
 
 ///|
-/// A copy of `json` that shares no object and no array with it, at any depth.
-fn detached_json(json : Json) -> Json {
-  match json {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each((key, value) => copied.set(key, detached_json(value)))
-      Json::object(copied)
-    }
-    Array(items) => Json::array(items.map(detached_json))
-    _ => json
-  }
-}
-
-///|
 /// The diff as it is when it is handed over: a copy that shares no array, map
 /// or JSON object with it. The application can keep the one it approved; from
 /// here on it cannot change what is approved, executed or recorded.
@@ -1468,8 +1458,8 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           record_name~,
           is_relation~,
           data_context~,
-          previous_filter_json=previous_filter_json.map(detached_json),
-          next_filter_json=next_filter_json.map(detached_json),
+          previous_filter_json=previous_filter_json.map(@text.copied_json),
+          next_filter_json=next_filter_json.map(@text.copied_json),
           reason~,
         )
       Record(..)
@@ -1684,19 +1674,11 @@ async fn MigrationEngine::run_validate_diff(
       catalog,
       schema_plan,
       collect_approved_dropped_tables(d),
-      columns_written_by(
+      columns_written_by_plan(
         controller.storage(@kernel.Cap::mint()),
-        next_manifest.computations.filter(c => {
-          planned
-          .iter()
-          .any(item => {
-            item.computation_id == c.id &&
-            (item.rebuild_output || item.rebuild_state)
-          })
-        }),
+        next_manifest,
+        planned,
         schema_plan.fact_property_backfills,
-        // Whether any row goes is known from the trial.
-        cascades=false,
       ),
     )
     let scope_res = get_cascade_aware_deletion_scope(

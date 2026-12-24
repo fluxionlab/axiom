@@ -116,6 +116,10 @@ fn index_condition(ddl : String) -> String? {
 }
 
 ///|
+/// Above it a floating-point number does not have every integer.
+let greatest_exact_float : Int64 = 9007199254740992L
+
+///|
 /// What to ask of the rows for the columns that are converted, or are no longer
 /// to be null. That is done before anything is computed or deleted, so no row is
 /// left out, but for a number that is only not kept exactly: a computed one is
@@ -145,9 +149,8 @@ fn conversion_questions(
       ask("'\{op.column_name}' is not null", "\{column} IS NULL")
     }
     let limit : Int64? = match (op.evolution_kind, dialect) {
-      // Above it a floating-point number does not have every integer.
       (IntToFloat, _) if !written(op.table_name, op.column_name) =>
-        Some(9007199254740992L)
+        Some(greatest_exact_float)
       (kind, Sqlite) => sqlite_decimal_overflow_bounds(kind).map(b => b.1)
       (IntToDecimal(precision~, scale~), Postgres) if precision - scale < 19 =>
         Some(migration_pow10_i64(precision - scale) - 1L)
@@ -360,6 +363,30 @@ fn columns_written_by(
   (table, column) => {
     rows.tables.contains(table) || columns.contains((table, column))
   }
+}
+
+///|
+/// `columns_written_by` for what `plan` computes anew.
+fn columns_written_by_plan(
+  storage : @storage.ERStorage,
+  next : MigrationManifest,
+  plan : Array[ComputationRebuildItem],
+  backfills : Array[FactPropertyBackfillPlan],
+) -> (String, String) -> Bool {
+  columns_written_by(
+    storage,
+    next.computations.filter(c => {
+      plan
+      .iter()
+      .any(item => {
+        item.computation_id == c.id &&
+        (item.rebuild_output || item.rebuild_state)
+      })
+    }),
+    backfills,
+    // Whether any row goes is known from the trial.
+    cascades=false,
+  )
 }
 
 ///|

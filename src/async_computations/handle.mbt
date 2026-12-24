@@ -33,6 +33,8 @@ fn lift_async_callback_error(
       )
     @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
       @runtime.RuntimeError::KeeperMissing(computation~, work~)
+    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      @runtime.RuntimeError::SequenceExhausted(sequence~, scope~)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @storage.StorageError::UnknownEntity(e) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))

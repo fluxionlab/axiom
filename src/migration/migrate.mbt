@@ -755,10 +755,10 @@ async fn MigrationEngine::migrate_with_lock(
 
     let tx_out = if use_batched_short_tx {
       let own : RunOwnership = { run, left_at: None, }
-      let inv_cnt = if !current_phase.reached(
+      let (inv_cnt, seeded) = if !current_phase.reached(
           MigrationPhase::ComputationApplied,
         ) {
-        let invalidated = run_batched_short_tx_phase2(
+        let done = run_batched_short_tx_phase2(
           controller,
           driver,
           lock_guard,
@@ -775,28 +775,21 @@ async fn MigrationEngine::migrate_with_lock(
           next_ts,
         )
         current_phase = MigrationPhase::ComputationApplied
-        invalidated
+        done
       } else {
         stats_tracker.mark_batched_short_tx()
-        0L
+        (0L, 0)
       }
 
       // Phase 3..4 finalization tx: drop empty fact tables, reconcile constraints & indexes,
       // switch `_MigrationManifest_`, and advance durable phase -> `manifest-written`.
       heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
-      let (dropped, seeded) = @driver.with_transaction(
+      let dropped = @driver.with_transaction(
         @kernel.Cap::mint(),
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
           let _ = own.enter_step(tx)
-          // The version before counts on with the sequences until now.
-          let seeded = seed_scoped_sequences_in_tx(
-            controller,
-            tx,
-            approved_diff,
-            batch_size=effective_batch_size,
-          )
           let dropped_tbls = settle_schema_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
@@ -851,7 +844,7 @@ async fn MigrationEngine::migrate_with_lock(
             options.fault_injector,
             MigrationFaultPoint::AfterManifestWrittenInTx,
           )
-          (dropped_tbls, seeded)
+          dropped_tbls
         },
       )
       (dropped, inv_cnt, seeded)
@@ -875,6 +868,12 @@ async fn MigrationEngine::migrate_with_lock(
             validated.schema_plan,
             introspect_database_catalog_in_tx(tx),
             dropped_tables,
+            columns_written_by_plan(
+              controller.storage(@kernel.Cap::mint()),
+              next_manifest,
+              validated.rebuild_plan,
+              validated.schema_plan.fact_property_backfills,
+            ),
           )
 
           // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
@@ -921,6 +920,11 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff,
           )
 
+          // 4b. No row where the approved diff says a sequence starts without any
+          assert_unseeded_sequence_hosts_empty_in_tx(
+            controller, tx, approved_diff,
+          )
+
           // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
           let enforce_audit = MigrationDeletionAudit::new(
             MigrationAuditMode::Enforce,
@@ -942,14 +946,6 @@ async fn MigrationEngine::migrate_with_lock(
 
           // 5b. Bidirectional execution-time deletion audit before commit
           assert_executed_deletions_approved(approved_diff, enforce_audit)
-
-          // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
-          let seeded = seed_scoped_sequences_in_tx(
-            controller,
-            tx,
-            approved_diff,
-            batch_size=effective_batch_size,
-          )
 
           check_fault_opt(
             options.fault_injector,
@@ -1027,7 +1023,11 @@ async fn MigrationEngine::migrate_with_lock(
             MigrationFaultPoint::AfterManifestWrittenInTx,
           )
 
-          (dropped, recompute_out.invalidated_async_task_count, seeded)
+          (
+            dropped,
+            recompute_out.invalidated_async_task_count,
+            recompute_out.seeded_sequence_scopes,
+          )
         },
       )
     }

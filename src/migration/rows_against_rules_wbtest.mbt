@@ -701,3 +701,91 @@ async test "rows that go with those they rely on break no rule, and rows that st
     })
   }
 }
+
+///|
+/// The rows are asked for before the migration begins, and another connection
+/// writes on until the transaction that converts them has them.
+async test "a number that comes after the rows were asked for is not converted to another" {
+  let engine = MigrationEngine::new()
+  let cases = [
+    (@core.Property::float("q"), 9007199254740993L),
+    (@core.Property::decimal("q", precision=5, scale=2), 1000L),
+  ]
+  for one in cases {
+    let (next, number) = one
+    let came : Map[String, Int32] = Map([])
+    let ended : Map[String, Bool] = Map([])
+    rrk_on_each("rar_race", 30, async fn(driver, i) {
+      let on = @debug.to_string(driver.dialect())
+      if ended.contains(on) {
+        return
+      }
+      let before = rar_controller(driver, rar_item())
+      let _ = engine.setup(before, options=SetupMigrationOptions::install())
+      let _ = before
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Item", Map([("id", Text("a")), ("q", Int(7L))]))
+      let model = installed_model(driver)
+      let state = Ref("not yet")
+      let beside : &@driver.DatabaseDriver = BtvBeside::{
+        inner: driver,
+        begun: 0,
+        at: i + 1,
+        meanwhile: () => {
+          try {
+            if installed_model(driver) == model {
+              let _ = driver.execute(
+                "INSERT INTO \"Item\" (\"id\", \"q\") VALUES ('b', \{number})",
+                [],
+              )
+              state.val = "written"
+            } else {
+              state.val = "after"
+            }
+          } catch {
+            err => state.val = @debug.to_string(err)
+          }
+        },
+      }
+      let ctrl = rar_controller(beside, rar_item(q=next))
+      let outcome = try {
+        let diff = engine.generate_migration_diff(ctrl)
+        let _ = engine.migrate(
+          ctrl,
+          options=MigrationOptions::new(
+            approved_diff=Some(
+              approve_migration_diff(diff, exec_test_build_decisions(diff)),
+            ),
+          ),
+        )
+        "ok"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      if state.val != "written" {
+        assert_true(["not yet", "after"].contains(state.val), msg=state.val)
+        ended[on] = true
+        return
+      }
+      came[on] = came.get(on).unwrap_or(0) + 1
+      assert_true(
+        outcome != "ok",
+        msg="before the transaction \{i + 1} on \{on}",
+      )
+      assert_eq(btv_attach(rar_controller(driver, rar_item())), "Some(Exact)")
+      let there = driver.query("SELECT \"q\" FROM \"Item\" ORDER BY \"id\"", [])
+      assert_eq(there.map(row => row.get_at(0)), [
+        Some(Int(7L)),
+        Some(Int(number)),
+      ])
+    })
+    assert_true(came.values().all(n => n > 0) && !came.is_empty())
+  }
+}
+
+///|
+async fn installed_model(
+  driver : &@driver.DatabaseDriver,
+) -> String raise MigrationError {
+  load_migration_manifest(driver).map_or("", manifest => manifest.model_hash)
+}
