@@ -107,20 +107,29 @@ async test "external contents and migration: a column is not given up while rows
 
 ///|
 /// The queues that a migration makes the tables of, for a model that begins to declare them, are
-/// noted where the contents outside the database are looked for before they are deleted. No engine
-/// is set up here.
+/// noted where the contents outside the database are looked for before they are deleted. So are those
+/// that are there already and are not noted, as an earlier version has made them, by the next
+/// migration, whatever it is about. No engine is set up here.
 async test "external contents and migration: the queues it makes are noted" {
   let told = mas_on_both("ebm_queues", async fn(driver) {
-    let controller = (queues : Bool) => {
+    let controller = (queues : Bool, titled : Bool) => {
       let config = @core.AsyncConfig::new(task_record_name="_AsyncTask_seen")
       @runtime.Controller::new(
         @core.Schema::compile([
           @core.SchemaModule::new(
             "ebm",
             entities=[
-              @core.Entity::new("Doc", properties=[
-                @core.Property::string("name"),
-              ]),
+              @core.Entity::new(
+                "Doc",
+                properties=if titled {
+                  [
+                    @core.Property::string("name"),
+                    @core.Property::string("title", nullable=true),
+                  ]
+                } else {
+                  [@core.Property::string("name")]
+                },
+              ),
             ],
             dictionaries=if queues {
               [@core.RealDictionary::new("seen", String)]
@@ -161,21 +170,28 @@ async test "external contents and migration: the queues it makes are noted" {
     }
     ignore(
       MigrationEngine::new().setup(
-        controller(false),
+        controller(false, false),
         options=SetupMigrationOptions::install(),
       ),
     )
-    let end = between_migrate(controller(true))
-    let noted = driver
+    let noted = async fn() {
+      driver
       .query(
         "SELECT DISTINCT \"table_name\" AS \"t\" FROM \"_ExternalBlobPlace_\" ORDER BY \"t\"",
         [],
       )
       .map(row => row.get("t").bind(@driver.SqlValue::as_text).unwrap_or("?"))
-    "\{end}: \{noted.join(", ")}"
+      .join(", ")
+    }
+    let made = "\{between_migrate(controller(true, false))}: \{noted()}"
+    ignore(driver.execute("DELETE FROM \"_ExternalBlobPlace_\"", []))
+    "\{made}\nthere already, \{between_migrate(controller(true, true))}: \{noted()}"
   })
   inspect(
     told,
-    content="accepted: _AsyncTask_seen, _Outbox_, _ScheduledTrigger_",
+    content=(
+      #|accepted: _AsyncTask_seen, _Outbox_, _ScheduledTrigger_
+      #|there already, accepted: _AsyncTask_seen, _Outbox_, _ScheduledTrigger_
+    ),
   )
 }

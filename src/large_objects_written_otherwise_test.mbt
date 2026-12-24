@@ -22,6 +22,7 @@ fn low_schema() -> @core.Schema raise Error {
           @core.Property::bytes("raw", nullable=true, storage_mode=mode(100000)),
           @core.Property::json("body", nullable=true, storage_mode=mode(100000)),
           @core.Property::string("plain", nullable=true),
+          @core.Property::int("due_at", nullable=true),
           @core.Property::json("plain_json", nullable=true),
         ]),
       ],
@@ -45,6 +46,15 @@ fn low_schema() -> @core.Schema raise Error {
       outboxes=[
         @core.OutboxSpec::new(name="dst", topic="dst", source_record="Dst"),
       ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="remind",
+          host_entity="Dst",
+          due_at_property="due_at",
+          target_interaction=Some("Send"),
+          payload_fields=["text", "wide", "raw", "body"],
+        ),
+      ],
     ),
   ])
 }
@@ -67,6 +77,7 @@ async fn low_try(
   let store = LobStore::new()
   let ctrl = lob_app(low_schema(), db, store)
   @axiom.OutboxEngine::new(ctrl.schema).attach(ctrl)
+  @axiom.ScheduledTriggerEngine::new(ctrl.schema).attach(ctrl)
   ctrl.setup()
   for id in ["a", "b"] {
     lob_write(ctrl, db, t => {
@@ -127,7 +138,15 @@ async fn low_write(
   } else {
     Text(value)
   }
-  lob_write(ctrl, db, t => ignore(t.create("Dst", id, Map([(field, value)]))))
+  lob_write(ctrl, db, t => {
+    ignore(
+      t.create(
+        "Dst",
+        id,
+        Map([(field, value), ("due_at", Int(9_000_000_000_000L))]),
+      ),
+    )
+  })
 }
 
 ///|
@@ -139,7 +158,7 @@ async fn low_lost(
   store : LobStore,
 ) -> Array[String] {
   let found : Array[String] = []
-  for table in ["Dst", "_InteractionEvent_", "_Outbox_"] {
+  for table in ["Dst", "_InteractionEvent_", "_Outbox_", "_ScheduledTrigger_"] {
     for row in db.query("SELECT * FROM \"\{table}\"", []) {
       for value in row.values {
         match value {
@@ -292,18 +311,22 @@ priv struct LowChance {
 ///|
 fn LowChance::below(self : LowChance, limit : Int32) -> Int32 {
   self.last = self.last * 1664525U + 1013904223U
-  ((self.last >> 8) % limit.reinterpret_as_uint()).reinterpret_as_int()
+  ((self.last >> 16) % limit.reinterpret_as_uint()).reinterpret_as_int()
 }
 
 ///|
 /// `text`, the JSON of something, with some of the characters in its strings as escapes.
+/// As many numbers are taken for each character, whatever it is: the URIs are not the same in every
+/// run, and what is made of them is to be.
 fn LowChance::spelled(self : LowChance, text : String) -> String {
   let out = StringBuilder()
   let often = [2, 10, 1000][self.below(3)]
   for c in text {
+    let slash = self.below(4)
+    let escaped = self.below(often) == 0
     match c {
-      '/' => out.write_string(["/", "\\/", "\\u002f", "\\u002F"][self.below(4)])
-      'a'..<='z' if self.below(often) == 0 && !"truefalsn".contains_char(c) => {
+      '/' => out.write_string(["/", "\\/", "\\u002f", "\\u002F"][slash])
+      'a'..<='z' if escaped && !"truefalsn".contains_char(c) => {
         let hex = c.to_int().to_string(radix=16)
         out.write_string("\\u00\{hex}")
       }
@@ -334,20 +357,24 @@ fn LowChance::value(
 }
 
 ///|
-/// As above, with values made by chance. Whatever is stored of them can be read after the rows they
-/// were read from are gone.
+/// As above, with values made by chance. One that is a reference and nothing else is stored in a
+/// field that is declared for it, and all others are refused. What is stored can be read after the
+/// rows it was read from are gone, and no other content is left.
 async test "written otherwise: whatever is stored can be read, 240 values made by chance" {
   let end = rcl_on_both("low_chance", async fn(db) {
     let store = LobStore::new()
     let ctrl = lob_app(low_schema(), db, store)
     @axiom.OutboxEngine::new(ctrl.schema).attach(ctrl)
+    @axiom.ScheduledTriggerEngine::new(ctrl.schema).attach(ctrl)
     ctrl.setup()
     let chance = LowChance::{ last: 20261225U, }
     let fields = [
       "text", "wide", "raw", "body", "plain", "plain_json", "payload text", "payload plain",
     ]
+    let declared = ["text", "wide", "raw", "body", "payload text"]
     let mut kept = 0
     let mut refused = 0
+    let odd : Array[String] = []
     for i in 0..<240 {
       let text = async fn(id : String) {
         lob_write(ctrl, db, t => {
@@ -360,19 +387,30 @@ async test "written otherwise: whatever is stored can be read, 240 values made b
       }
       let a = text("a\{i}")
       let b = text("b\{i}")
-      let value = chance.value(a, b, [0, 0, 1, 2, 3][chance.below(5)])
-      try
-        low_write(
-          ctrl,
-          db,
-          fields[chance.below(fields.length())],
-          value,
-          id="d\{i}",
-        )
-      catch {
-        _ => refused += 1
+      let depth = [0, 0, 1, 2, 3][chance.below(5)]
+      let value = chance.value(a, b, depth)
+      let field = fields[chance.below(fields.length())]
+      let end = try low_write(ctrl, db, field, value, id="d\{i}") catch {
+        err =>
+          if @debug.to_string(err).contains("InvalidRecord") {
+            refused += 1
+            "refused"
+          } else {
+            @debug.to_string(err)
+          }
       } noraise {
-        _ => kept += 1
+        _ => {
+          kept += 1
+          "stored"
+        }
+      }
+      let wanted = if depth == 0 && declared.contains(field) {
+        "stored"
+      } else {
+        "refused"
+      }
+      if end != wanted {
+        odd.push("\{field} \{end}: \{value}")
       }
       lob_write(ctrl, db, t => {
         t.delete("Src", "a\{i}")
@@ -383,37 +421,62 @@ async test "written otherwise: whatever is stored can be read, 240 values made b
       lob_rounds(ctrl, store)
     }
     let lost = low_lost(db, store)
-    let left = store.kept.length() <= kept
-    "some kept: \{kept > 20}, some refused: \{refused > 20}, lost: \{lost.length()}, no others left: \{left}"
+    "\{kept} stored, \{refused} refused, \{odd.length()} not as wanted \{odd.get(0).unwrap_or("")}; \{store.kept.length()} in the store, \{lost.length()} lost"
   })
   inspect(
     end,
-    content="some kept: true, some refused: true, lost: 0, no others left: true",
+    content="49 stored, 191 refused, 0 not as wanted ; 49 in the store, 0 lost",
   )
 }
 
 ///|
-/// What a queue tells of a column of bytes is a list of numbers. A reference in it is a text there.
-async test "written otherwise: an entry of the outbox keeps what a column of bytes refers to" {
-  let end = rcl_on_both("low_bytes", async fn(db) {
-    let store = LobStore::new()
-    let ctrl = lob_app(low_schema(), db, store)
-    @axiom.OutboxEngine::new(ctrl.schema).attach(ctrl)
-    ctrl.setup()
-    lob_write(ctrl, db, t => {
-      ignore(t.create("Src", "a", { "text": Text(lob_long) }))
+/// What an entry of a queue tells of a column of bytes is a list of numbers. A reference in it is a
+/// text there, as in the JSON of a record.
+async test "written otherwise: an entry of a queue keeps what a column of bytes refers to" {
+  let told : Array[String] = []
+  for table in ["_Outbox_", "_ScheduledTrigger_"] {
+    let end = rcl_on_both("low_bytes\{told.length()}", async fn(db) {
+      let store = LobStore::new()
+      let ctrl = lob_app(low_schema(), db, store)
+      @axiom.OutboxEngine::new(ctrl.schema).attach(ctrl)
+      @axiom.ScheduledTriggerEngine::new(ctrl.schema).attach(ctrl)
+      ctrl.setup()
+      lob_write(ctrl, db, t => {
+        ignore(t.create("Src", "a", { "text": Text(lob_long) }))
+      })
+      low_write(ctrl, db, "raw", lob_text(ctrl, db, "Src", "a"))
+      let record = ctrl.encode_record_json("Dst", ctrl.find_records("Dst")[0])
+      let in_json = lob_uris(record.stringify()).length()
+      guard record is Object({ "raw": raw, .. }) else { fail("no raw") }
+      let read_back = @axiom.decode_entity_fields_json(ctrl.schema, "Dst", {
+          "raw": raw,
+        }).get("raw") ==
+        ctrl.find_records("Dst")[0].get("raw")
+      // A trigger that is waiting is cancelled with its row. The other queue has nothing to do.
+      let other = if table == "_Outbox_" {
+        "_ScheduledTrigger_"
+      } else {
+        "_Outbox_"
+      }
+      ignore(db.execute("UPDATE \"\{table}\" SET \"status\" = 'leased'", []))
+      lob_write(ctrl, db, t => {
+        t.delete("Src", "a")
+        t.delete("Dst", "d")
+      })
+      ignore(db.execute("DELETE FROM \"\{other}\"", []))
+      lob_rounds(ctrl, store)
+      let while_queued = "\{store.kept.length()} kept, \{low_lost(db, store).length()} lost"
+      ignore(db.execute("DELETE FROM \"\{table}\"", []))
+      lob_rounds(ctrl, store)
+      "\{in_json} in the JSON of the record, read back: \{read_back}; \{while_queued}; no entry: \{store.kept.length()} kept"
     })
-    let text = lob_text(ctrl, db, "Src", "a")
-    low_write(ctrl, db, "raw", text)
-    lob_write(ctrl, db, t => {
-      t.delete("Src", "a")
-      t.delete("Dst", "d")
-    })
-    lob_rounds(ctrl, store)
-    let while_queued = "\{store.kept.length()} kept, \{low_lost(db, store).length()} lost"
-    ignore(db.execute("UPDATE \"_Outbox_\" SET \"status\" = 'acked'", []))
-    lob_rounds(ctrl, store)
-    "\{while_queued}; acknowledged: \{store.kept.length()} kept"
-  })
-  inspect(end, content="1 kept, 0 lost; acknowledged: 0 kept")
+    told.push("\{table}: \{end}")
+  }
+  inspect(
+    told.join("\n"),
+    content=(
+      #|_Outbox_: 1 in the JSON of the record, read back: true; 1 kept, 0 lost; no entry: 0 kept
+      #|_ScheduledTrigger_: 1 in the JSON of the record, read back: true; 1 kept, 0 lost; no entry: 0 kept
+    ),
+  )
 }

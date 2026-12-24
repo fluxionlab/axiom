@@ -822,7 +822,7 @@ async fn ERStorage::blob_queues(
       known.push(place)
     } else {
       wrong.push(
-        "the queue in the table '\{place.table}' is noted with a column '\{place.column}' and a \"status\" and has not both; \{remedy(place.table)}",
+        "the queue in the table '\{place.table}' is noted with a column '\{place.column}' and a \"status\" and has not both, as a table of another version; nothing that rows have let go of is deleted before it has: when its entries are finished, drop it and set the database up again",
       )
     }
   }

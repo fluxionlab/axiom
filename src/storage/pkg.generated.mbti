@@ -43,6 +43,8 @@ pub let external_blob_ref_marker_key : String
 
 pub fn external_blob_reference(String, @driver.SqlValue) -> ExternalBlobDescriptor? raise StorageError
 
+pub fn external_blob_reference_text(Bytes) -> String?
+
 pub let external_blob_uri_prefix : String
 
 pub fn external_blob_uris_held_sql(@driver.Dialect, String, String, String) -> String

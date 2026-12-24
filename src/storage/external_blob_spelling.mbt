@@ -160,3 +160,12 @@ pub fn refuse_blob_uri_written_otherwise(
     }
   }
 }
+
+///|
+/// What JSON has for `bytes` that stand for an external content: the text of the descriptor, as for a
+/// column of texts. As a list of numbers or in hexadecimal digits the URI is not found.
+pub fn external_blob_reference_text(bytes : Bytes) -> String? {
+  utf8_decode_bytes(bytes)
+  .bind(ExternalBlobDescriptor::parse)
+  .map(descriptor => descriptor.to_json_string())
+}

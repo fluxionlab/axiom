@@ -1070,7 +1070,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
 - **排队的条目里还有引用的，内容留着**，直到条目办完；死信也算，因为它还可能重发。发件箱、计时器、外部过程、异步计算的表，都在建表时记进库里：哪几列会有引用，哪些状态算办完。所以做后台那一步的控制器不必挂上这些引擎，它的 schema 不声明它们也一样，不会误删。
 - **自己另有队列、把引用存在里面的，要告诉框架**，否则条目没办完，内容就可能删了。队列是库里的一张表、状态在 `status` 列的，建表时一并执行 `external_blob_queue_statements(dialect, 表, 列, finished=办完的状态)`，此后哪个进程来删都查得到。别的队列，实现 `RuntimeHook::external_blobs_in_use`；它只在登记了这个钩子的控制器上算数，做后台那一步的控制器都要登记。
-- **旧库里的队列表要补记一次。** 旧版本建的表没有记过。后台那一步认得出它们（`_Outbox_`、`_ScheduledTrigger_`，以及列是异步任务表的那几列的表，不管叫什么），没有记过，或记的列与表对不上时，不再有行引用的内容一律不删，`ExternalBlobReport::queues_not_known` 写明是哪张表；上传与擦除照常。补法：挂着那种引擎 `setup()` 一次；用 `MigrationEngine` 附着到已有清单的库时 `setup` 不写库，要直接执行 `outbox_setup_statements`、`scheduled_trigger_setup_statements` 或 `async_task_note_statements`。
+- **旧库里的队列表要补记一次。** 旧版本建的表没有记过。后台那一步认得出它们（`_Outbox_`、`_ScheduledTrigger_`，以及列是异步任务表的那几列的表，不管叫什么），没有记过，或记的列与表对不上时，不再有行引用的内容一律不删，`ExternalBlobReport::queues_not_known` 写明是哪张表；上传与擦除照常。补法：挂着那种引擎 `setup()` 一次；用 `MigrationEngine` 附着到已有清单的库时 `setup` 不写库，要直接执行 `outbox_setup_statements`、`scheduled_trigger_setup_statements` 或 `async_task_note_statements`；真正执行了改动的 `migrate` 会顺带记下 schema 声明的队列表。表里缺了记下的列的，是别的版本建的表，`setup` 不会加列：条目办完之后删掉这张表，再 `setup`。
 - **自己执行 `compile_outbox_ddl`、`compile_scheduled_trigger_ddl` 建表的**，改用 `outbox_setup_statements`、`scheduled_trigger_setup_statements`：同样的建表语句，加上把这张表记进库里的那一条。引擎的 `setup` 与迁移已经改了。
 - **死信要定时清理**：用 `OutboxEngine::cleanup_terminal_entries`（默认只清已确认的，死信要写明 `statuses=[DeadLetter]`）与 `ScheduledTriggerEngine::cleanup_terminal_triggers`。不清理的，它引用的内容一直留着。
 - **擦除不等排队的条目。** 擦除放开的内容，只要没有别的行引用就删，条目与死信里还有引用也删。处理函数到时用 `read_external_blob` 读，得到 `ExternalBlobReadError::NotFound`：内容已经删了，重试也不会有，照「已删除」处理并确认条目，不要当作空内容，也不要报错让它重试到底。
@@ -1079,7 +1079,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；声明里看得出要把这种列原样抄进普通列的，编译不过，两边都声明才行（第 7 节）；回调给出的，写入时报 `InvalidRecord`。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
 - **引用只能是整个值，不能套在别的东西里。** 声明过的列与载荷项，值恰好是一个描述符的照收，存成框架自己的写法：写进去的若有多余空格、`\/` 或 `\u002f`，读回来与写进去的文字不同，内容相同。描述符套在对象、数组、另一段 JSON 文字里，或前后有别的字的，一律报 `InvalidRecord`；没有声明的列、字典、载荷项也报，不管引用写成什么样。以前这些有的照存，删了原来那一行，内容就没了。一行要引用几份内容的，用几个列，或另立一个实体。
 - **异步任务的输入与结果、计时器的载荷里，引用可以套着，但 URI 要照读到的原样写**，带 `\/`、`\u002f` 的报 `InvalidRecord`。自己用 SQL 往任务表写结果的工人，不经这道检查：有些语言的 JSON 库默认把 `/` 写成 `\/`，要关掉。
-- **`Bytes` 列里的引用，在发件箱、计时器、外部过程的载荷里是描述符的文字**，与文本列一样；以前是一串数字，每个字节一个。内容本身没有存到库外的，仍是一串数字。
+- **`Bytes` 列里的引用，在发件箱、计时器、外部过程的载荷里，和 `encode_record_json` 给出的 JSON 里，都是描述符的文字**，与文本列一样；以前前者是一串数字，后者是十六进制。`decode_entity_fields_json` 等解码认得它。内容没有存到库外的，写法不变。
 - **旧版本存进去的，自己找一遍**：在文本与 JSON 列里找含 `__axiom_blob_ref__` 而整个值不是描述符的行。旧地址的引用升级之后照样读得到，框架不会删它们的内容；要让框架管起来，读出原文，写进声明过的列。
 - **引用从客户端的载荷进来的，要自己核这个人能不能碰它。** 内核只核它在登记里。拿到别人的引用、把它写进自己的行，就读得到那份内容。写入模型会补上这一条。
 - **写入的事务里读不到自己刚写的长内容**：`read_external_blob` 在事务之外读库。在 SQLite 上，事务开着时调用它报 `ConnectionBusy`。

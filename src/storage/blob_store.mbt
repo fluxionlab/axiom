@@ -117,7 +117,8 @@ pub fn ExternalBlobDescriptor::from_json(
 ///|
 /// Parses a JSON string into an `ExternalBlobDescriptor` if it is a valid reference descriptor.
 pub fn ExternalBlobDescriptor::parse(raw : String) -> ExternalBlobDescriptor? {
-  if !raw.contains(external_blob_ref_marker_key) {
+  // The key can have an escape for any of its characters
+  if !raw.contains(external_blob_ref_marker_key) && !raw.contains("\\u00") {
     return None
   }
   let parsed = @text.parse_json(raw) catch { _ => return None }

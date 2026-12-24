@@ -833,7 +833,12 @@ fn encode_sql_value_for_property(
       }
     @driver.SqlValue::Decimal(d) =>
       encode_decimal_to_json(d, options.decimal_mode)
-    @driver.SqlValue::Bytes(bs) => Json::string(encode_bytes_hex_lower(bs))
+    @driver.SqlValue::Bytes(bs) =>
+      Json::string(
+        external_blob_reference_text(bs).unwrap_or_else(() => {
+          encode_bytes_hex_lower(bs)
+        }),
+      )
     @driver.SqlValue::Text(s) =>
       match prop {
         Some(p) if p.collection ||
@@ -1256,7 +1261,13 @@ fn decode_json_for_scalar(
     @core.ScalarType::Bytes =>
       match val {
         String(s) =>
-          @driver.SqlValue::Bytes(decode_hex_bytes_strict(s, field_name))
+          @driver.SqlValue::Bytes(
+            match ExternalBlobDescriptor::parse(s) {
+              Some(descriptor) =>
+                utf8_encode_string(descriptor.to_json_string())
+              None => decode_hex_bytes_strict(s, field_name)
+            },
+          )
         _ =>
           raise StorageError::InvalidRecord(
             "field '" + field_name + "' expects hex string for Bytes",

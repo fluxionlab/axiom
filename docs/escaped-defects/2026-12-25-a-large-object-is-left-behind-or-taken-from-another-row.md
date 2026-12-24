@@ -30,7 +30,8 @@ fix-commit: ff297a27
   - `src/large_objects_test.mbt`，两种库：十三种不再引用的写法、七种白写的写法、几行共用、四种表里的副本、两种擦除乘存储通与不通、与删除交错的写入。每一格都用同一个判定：行里引用的与外部存储里有的，最后完全一样。
   - `src/large_objects_kept_or_broken_off_test.mbt`，两种库：发件箱与计时器的每种状态乘删除与擦除；死信重发时读到什么；上传到一半、删除之前、删除之后而没有记下时断开，再由另一个进程接手；存储丢了内容；一边删一边写新引用，二十轮。
   - `src/large_objects_in_queues_test.mbt`，两种库：五种做后台那一步的进程（引擎全挂、只挂一个、都没挂、schema 不声明队列）乘两种队列；引擎没挂时的擦除，删不掉的怎样报；旧版本建的队列表，列与记录对不上的表，已经不在的表；PostgreSQL 上不在 `public` 里的表。
-  - `src/large_objects_written_otherwise_test.mbt`，两种库：十二种写法乘七个去处；240 个随机造的值（转义、嵌套、去处都随机），存下来的用另写的读法找出引用，断言都还读得到；`Bytes` 列的引用在发件箱里。
+  - `src/large_objects_written_otherwise_test.mbt`，两种库：十二种写法乘七个去处；240 个随机造的值（转义、嵌套、去处都随机），只是一个引用而且去处声明过的必须收，别的必须拒，存下来的用另写的读法找出引用，断言都还读得到；`Bytes` 列的引用在发件箱与计时器里。
+  - `src/async_computations/external_blobs_refused_wbtest.mbt`：发件箱的两列、计时器新建与改载荷、异步任务的输入与结果，URI 照写的存下，带转义的拒绝。
   - `src/async_computations/external_blobs_in_use_test.mbt`：框架每张表的登记清单，对着 `framework_table_names` 核，队列表逐列写明会不会有引用。加一张框架表或给队列加一列，测试就失败。加一种条目状态时，`is_finished` 是穷尽匹配，编译器会要求写明它算不算办完；办完的一种还要写进它上面的 `statuses`，漏了不会误删，只是引用它的内容一直留着。
   - `src/async_computations/external_blobs_in_use_test.mbt`、`src/migration/external_blobs_wbtest.mbt`、`src/storage/external_blobs_of_two_models_test.mbt`：异步任务、迁移、新旧两个版本的进程同时在。
   - `src/storage/external_blob_uris_held_test.mbt`，两种库：一段文字里有几个引用、引用在套着的文字里、不完整的引用，一次查一个与一次查八个。

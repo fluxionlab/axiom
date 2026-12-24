@@ -185,9 +185,8 @@ fn outbox_sql_value_to_json(val : @driver.SqlValue) -> Json {
     @driver.SqlValue::Text(s) => Json::string(s)
     @driver.SqlValue::Bool(b) => Json::boolean(b)
     // What stands for a content outside the database is a text in any column, and is found as one.
-    @driver.SqlValue::Bytes(b) if @storage.utf8_decode_bytes(b) is Some(text) &&
-      @storage.ExternalBlobDescriptor::parse(text) is Some(descriptor) =>
-      Json::string(descriptor.to_json_string())
+    @driver.SqlValue::Bytes(b) if @storage.external_blob_reference_text(b)
+      is Some(text) => Json::string(text)
     @driver.SqlValue::Bytes(b) => {
       let arr : Array[Json] = []
       for i = 0; i < b.length(); i = i + 1 {

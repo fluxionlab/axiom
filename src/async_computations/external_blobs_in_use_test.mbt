@@ -109,8 +109,11 @@ async fn blob_of_a_task(
   ignore(engine.handle_async_return(ctrl, "seen", task))
   look("applied")
   if earlier {
+    // This makes a task again, which refers to the text too.
     ctrl.setup()
     look("set up")
+    ignore(driver.execute("UPDATE \"\{table}\" SET \"status\" = 'skipped'", []))
+    look("skipped")
   }
   seen.join(", ")
 }
@@ -265,6 +268,6 @@ async test "external contents: a table of tasks that is not noted is told, whate
     })
   }
   let known = " (the queue is not known)"
-  let wanted = "written: 1, deleted: 1\{known}, worked on: 1\{known}, applied: 1\{known}, set up: 0"
+  let wanted = "written: 1, deleted: 1\{known}, worked on: 1\{known}, applied: 1\{known}, set up: 1, skipped: 0"
   assert_eq(ends, [wanted, wanted, wanted, wanted])
 }
