@@ -573,6 +573,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 原来 | 现在 |
 |---|---|
 | `ctx.table_map()`、`ERStorage.table_map`、`Controller.storage.table_map` | `EntityToTableMap::from_schema(schema)`；计算里 `schema` 是 `ctx.schema()`，钩子里是 `storage.schema`。它要走遍整个 schema，反复用的留着 |
+| `Controller::resolved_handles`、`initialize_scheduler_only`、`build_source_map` 与 `ComputationRegistry::resolve_schema_handles` 的参数 `strict` | 删去。以前默认 `false`，没有人算的计算悄悄略过；现在一律报 `HandlersMissing`，与 `strict=true` 一样拒绝，只是错误的种类不同，并一次列全 |
 | `Scheduler.source_map` | `Controller::build_source_map()`，每次调用都新算一份，改它不影响内核 |
 
 ### 5.7 该算的都算，算出的数存不下就报错
@@ -688,7 +689,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 还会再调用的，只有调用过而尚未了结的：处理函数没有做完就中断，它的回答没有结算成，或它回答的是 `Started`。这时对方可能已经收到过请求。**会花钱或不能重做的，把 `record_id` 与 `attempt_fence` 作为幂等键交给对方。**
 - 第一次领到条目时已经了结的（例如排队时宿主就被取消或删除），处理函数一次也不调用，以前会调用。要在这时做清理的，改在取消或删除它的动作里做。
-- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。要都办的，各用各的状态属性，或串成先后。
+- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。从声明上看得出的，现在编译就拒绝（第 7.1 节，那里有改法）；只有状态由处理函数的回答决定的，还会这样。
 - 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
@@ -734,9 +735,24 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **没有动作处理器的其他交互照旧接受**：只靠计算、投递或外部过程的，或只为留一行事件记录的，都是正当写法，从声明上与忘了登记分不清。要查这一种，登记完之后调 `Controller::verify_handler_closure()`。它不再报 `UnmatchedHandler`，这一种已经在登记时拒绝。
 
-#### 后台工作者也要登记齐
+#### 每种程序各要登记什么
 
 以前一个后台程序可以只登记自己用到的处理器，不调 `setup`。现在它要登记齐**它自己会执行的那些**，缺了整个调用报错。这时没有认领任何一行，不计重试次数，外部过程的处理器也没有运行；补上登记之后，同一批照常办。
+
+先看是哪种程序，再按它实际调用的入口核对下一张表：
+
+| 程序 | 要登记 | 不用登记 |
+|---|---|---|
+| 网页进程：`setup`、`dispatch` | 动作、条件、策略条件、`after_dispatch`、提交后处理器、副作用；计算的工厂与回调；异步计算的定义 | 外部过程与发件箱主题的处理器；取任务用的密钥 |
+| 后台工作者：`tick_once` | 每个外部过程与发件箱主题的处理器，或 `ignore_topic`；计算的工厂与回调；异步计算的定义；有触发器派发交互或事件源的，再加网页进程的那些 | 没有这种触发器的，动作与条件等都不用 |
+| 取异步任务的程序 | 异步计算的定义；计算的工厂与回调，因为送回结果会写数据 | 动作与条件等，除非它也派发 |
+| 迁移程序：`migrate` | 计算的工厂与回调，不含异步计算的；`MigrationHandlers` | 其余都不用 |
+| 安装：`MigrationEngine::setup`、`Controller::setup` | 与网页进程相同 | 同网页进程 |
+| 只读的程序：`find_*`、`count`、只读执行的 `Get` | 什么都不用，也不要调 `setup` | |
+
+不管哪种程序，调 `setup` 就按网页进程那一行查全部，包括 `setup(Attach)`。
+
+**不齐时**：整个调用报 `HandlersMissing`，写之前就停下，一次列全缺的每一个、谁声明的、用什么登记；补上再来，数据没有变。漏掉动作、`after_dispatch` 与提交后处理器的不报，因为从声明上看不出是不是忘了（`Ephemeral` 的交互例外，见上）。
 
 | 程序调用 | 要登记 |
 |---|---|
@@ -757,7 +773,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 上表里写着「计算的工厂与回调」的入口，除 `migrate` 外都查这一条。`migrate` 不排任务，它向 `MigrationHandlers.async_completion` 要结果，所以异步计算的定义与回调都不要；`MigrationEngine::setup` 的安装走 `setup`，要定义。只读的程序不用挂。
 - 主题的处理器自己又派发，而这个程序缺派发要用的处理器：这一轮到此为止，这一条与还没办的原样放回，不计次数。它是这一轮第一条的，`poll_outbox_once` 抛出这个错误；前面已经办了几条的，照常返回报告，错误在 `outbox_errors` 里，下一轮再抛。触发器同样：前面已经触发过的，这一个报成 `FailedRetry`，次数不变。
 - 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
-- 建议把登记写成一个函数，各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记：
+- 建议把登记写成一个函数，**用同一份 schema 的**各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记。
+- **同一份登记代码不能原样给只含部分声明的控制器用**，例如测试或工具里只编译了几个模块的那种：登记它的 schema 里没有的名字，报 `UnknownHandlerName`，以前收下不管。按模块各写一个登记函数，控制器含哪些模块就调哪几个；`ComputationCallbacks` 大多不受这个限制（上面的第一张表）。
+
+一个登记函数的样子：
 
 ```moonbit nocheck
 fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
@@ -799,13 +818,31 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 | 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
 | 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
 | `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source` | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
+| 同一宿主上两个 `ExternalProcessSpec` 的 `state_property` 与 `trigger_state` 都相同，而其中一个的某个结果（`on_started`、`on_completed`、`on_failed`、`on_cancelled`、`on_expired`）把这一列改成别的值 | 先办的一改状态，另一个就算了结，处理函数不会被调用，结果也写不进来，报告只写 `AlreadySettled`（第 6.2 节） | `InvalidExternalProcess`：`process` 是办不成的那个，`detail` 写明另一个、是它的哪个结果、改成什么 | 见下面「同一状态触发的几个外部过程」 |
 | `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
+
+**同一状态触发的几个外部过程。** 三种改法，任选一种，都试过两个处理函数各被调用一次（`src/two_processes_of_one_state_test.mbt`）：
+
+- **各用各的状态属性**：例如 `bill_state` 与 `notice_state`，动作在同一次写里把两个都置成开始的状态。
+- **串成先后**：后一个的 `trigger_state` 写成前一个办成之后的状态。
+- **用 `trigger_match` 分开**：两个的条件不能同时成立，例如一个写 `kind` 等于 `a`，另一个写等于 `b`。只认宿主自己的列上、从声明就能证明的互斥（等于、不等、`In`、空与非空、布尔、数与十进制的上下界）；经关系的条件、文字的大小与前后缀证明不了，仍拒绝。
+
+两个都不改这个状态的，互不影响，照旧编译通过。`trigger_interaction_names` 不同不算分开：进入这个状态就触发，不看是哪个交互。宿主写成视图或合并实体、实际是同一批行的，也查。改成什么要看处理函数的回答才知道的（例如 `OutcomePath`），编译看不出，照旧通过，运行时仍会作废另一个。
 
 **已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
 
-反过来，把声明写的列交还给动作、又声明为非空的，迁移会加回 `NOT NULL`（以前漏掉）。旧行里还有空值时，迁移整体拒绝，报 `NotNullViolation`，写明哪一列、有几行，数据不变。这时先声明为可空迁一次，由动作把空值填上，再改成非空。
+反过来，把声明写的列交还给动作、又声明为非空的，迁移会加回 `NOT NULL`（以前漏掉）。旧行里还有空值时，迁移拒绝，报 `NotNullViolation`，写明哪一列、有几行，数据与列都不变。这次迁移还记着没有做完，所以换一个模型再迁会报 `MigrationRunConflict`。按下面的次序做（两库试过，`src/migration/not_null_again_wbtest.mbt`）：
 
-`backfilled_by` 只管加这一列的那次迁移里已有的行，先于 `default_value`。由别的声明写的列、`identity` 的列用它，编译拒绝。迁移的清单里它单独一项 `backfill_generator`，待执行的补值里写作 `{"tag":"BackfillGenerator","name":名字}`。用过 `NamedGenerator` 的库，旧清单里那一列的默认值带 `NamedGenerator`，换成新写法之后第一次迁移会列出这一列的改动，不动数据。
+1. 放弃它：`discard_unfinished_migration_run(driver, run_id)`。`run_id` 是 `MigrationRunConflict` 里的 `active_run_id`，也是 `_MigrationRunState_` 里那一行的 id。
+2. 把这一列声明为可空，迁移一次。
+3. 由动作把空值填上。
+4. 改回非空，再迁移一次。
+
+已经知道旧行里有空值的，直接从第 2 步开始。
+
+反方向的迁移（列交给声明、去掉 `NOT NULL`）做到一半就放弃的，列可能已经可空；旧版应用照常启动，动作漏写这一列时存空，不再报错。把它做完，不要放弃。
+
+`backfilled_by` 只管加这一列的那次迁移里已有的行，先于 `default_value`。它存在 `Property` 与迁移清单的 `PropertyManifest` 新增的字段 `backfill_generator` 里；直接写这两个结构体的字面量的，要补上 `backfill_generator: None`，用 `Property::string(…)` 等函数或 `{ ..property, … }` 的不用改。由别的声明写的列、`identity` 的列用它，编译拒绝。迁移的清单里它单独一项 `backfill_generator`，待执行的补值里写作 `{"tag":"BackfillGenerator","name":名字}`。用过 `NamedGenerator` 的库，旧清单里那一列的默认值带 `NamedGenerator`，换成新写法之后第一次迁移会列出这一列的改动，不动数据。**这样的库若有一次没有做完的迁移，先用旧版本把它做完，再升级**：新版本里没有 `NamedGenerator`，目标模型不同，直接续跑会报 `MigrationRunConflict`。
 
 ### 7.2 声明的类型是只读的
 
@@ -974,6 +1011,9 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 其它限度：
 
+- **约束写在视图上不起作用，也不报错**（OOS-131）。`UniqueConstraint`、`CheckConstraint`、`NonNullConstraint` 声明在过滤实体或过滤关系上，编译通过，违反它的行照样写得进去。**不要以为它们在生效**：声明在基表上；只想约束视图里的行的，在基表上写 `CheckConstraint`，表达式是「不满足视图的条件，或满足约束」；只在视图里唯一的，没有声明的写法。`IndexSpec(unique=true)` 写在视图上则相反，管的是整张基表，视图之外的行重复也拒绝。以前也是这样。
+- 触发器与外部过程写的、删的行，不通知 `RecordMutationSideEffect`（OOS-132）；动作写的才通知。要跟着做的，用 `OutboxSpec`，它两种都收得到。以前也是这样。
+- 还有几种写了不起作用而编译通过的（OOS-133）：不是 `Get` 的交互上的 `Data.policy`；既没有目标又没有补丁的 `ScheduledTriggerSpec`；`trigger_match` 里拿不存在的交互名来比较；没有任何依赖的 `Custom`；目标是实体或关系、没有一个状态给出 `compute_value_name` 的 `StateMachine`。
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。

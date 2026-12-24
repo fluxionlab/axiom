@@ -10,7 +10,7 @@ status: closed
 fix-commit: 28bb3a51
 ```
 
-登记为 OOS-16、OOS-25 (1)、OOS-34、OOS-67；同类里原来没有登记的记为 OOS-96。同一机制的既有条目有 5 条（`grep -l 'mechanism: compile-validation' docs/escaped-defects/*.md`），这次连同本条新增 4 条，PR 描述里要点出。事件实体与围栏列另立两条：`2026-12-24-an-event-goes-to-an-entity-that-cannot-take-it.md`、`2026-12-24-a-fence-only-the-application-advances.md`。
+登记为 OOS-16、OOS-25 (1)、OOS-34、OOS-67；同类里原来没有登记的记为 OOS-96。同一机制的既有条目有 6 条（`grep -l 'mechanism: compile-validation' docs/escaped-defects/*.md`），这次连同本条新增 5 条，PR 描述里要点出。事件实体与围栏列另立两条：`2026-12-24-an-event-goes-to-an-entity-that-cannot-take-it.md`、`2026-12-24-a-fence-only-the-application-advances.md`。
 
 证据目录：`docs/write-surface-closure/evidence/dead-declarations/`，下文写作 `E/`。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 7.1 节。
 
@@ -47,7 +47,7 @@ fix-commit: 28bb3a51
   | 触发器与状态机的围栏列 | 静默 | covered，另立一条 |
   | 只有迁移用的默认值 | 静默 | covered，另立一条 |
   | 触发器、外部过程、状态机声明在视图上 | 做得成 | 不适用 |
-  | 默认值的字面量与列的类型不合，`NowMs` 给字符串列 | SQLite 上存成别的值，PostgreSQL 上失败 | debt：OOS-98 |
+  | 默认值的字面量与列的类型不合，`NowMs` 给字符串列 | SQLite 上存成别的值，PostgreSQL 上失败 | debt：OOS-98，由写入模型第一步的新列类型关闭 |
 
   - OOS-98 不在这里修：它不是「没有人执行」，是「值与类型不合」，同样的字面量还出现在补丁、初始状态、条件与检查约束里，要一起定一份判据。
   - OOS-67 的编译规则与运行时 `ensure_non_reenterable_host` 是同一个判据的两处实现：`src/computations/scoped_sequence_host_boundary_test.mbt` 在 20 种视图与合并的组合上核对两边答案相同。
