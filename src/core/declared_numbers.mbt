@@ -85,7 +85,12 @@ fn BoolExp::number_problem(
       Exists(target_entity~, filter~, ..)
       | NotExists(target_entity~, filter~, ..) =>
         rest.push((target_entity, filter))
-      True | False | FieldRef(..) | HierarchyMatch(..) => ()
+      // The id of a row, which is text.
+      HierarchyMatch(root_id~, ..) =>
+        if number_problem(Scalar(Id), root_id, held) is Some(problem) {
+          return Some("the root of a hierarchy is a number: \{problem}")
+        }
+      True | False | FieldRef(..) => ()
     }
   }
   None

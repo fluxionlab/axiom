@@ -290,6 +290,19 @@ test "a condition with a number that may be another one does not compile" {
 }
 
 ///|
+test "the root of a hierarchy is the row that is written" {
+  for place in dnt_places() {
+    if place.0 is ("view" | "policy" | "lock") {
+      let ask = (root : Json) => {
+        (place.1)(@core.BoolExp::hierarchy_match(parent_key="k", root_id=root))
+      }
+      assert_true(dnt_is_lost(ask(dnt_lost)))
+      assert_eq((place.0, ask(dnt_kept)), (place.0, "compiles"))
+    }
+  }
+}
+
+///|
 test "a condition of a payload keeps the numbers it writes" {
   let answer = (key : String, json : Json) => {
     dnt_answer(dnt_columns(), interactions=[

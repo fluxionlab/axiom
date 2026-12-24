@@ -1045,3 +1045,136 @@ async test "requests and subjects that integers of the payload name are told apa
     bid_request_and_subject(db)
   })
 }
+
+///|
+/// For each operation a timer, a process that starts and one that settles where it holds.
+async fn bid_timers_and_processes(
+  db : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let wrong : Array[String] = []
+  let value = 9007199254740993L
+  let rows : Array[Int64] = [
+    value - 2L,
+    value - 1L,
+    value,
+    value + 1L,
+    -value,
+    7L,
+    9223372036854775807L,
+  ]
+  let properties = [@core.Property::int("n"), @core.Property::timestamp("due")]
+  let timers : Array[@core.ScheduledTriggerSpec] = []
+  let processes : Array[@core.ExternalProcessSpec] = []
+  for i, op in bid_ops {
+    let on = Some(@core.BoolExp::atom("n", (op.1)(bid_json(value))))
+    let fence = name => {
+      @core.Property::int(name, default_value=bid_default(Json::number(0.0)))
+    }
+    properties.push(fence("a\{i}"))
+    properties.push(fence("b\{i}"))
+    timers.push(
+      @core.ScheduledTriggerSpec::new(
+        name="t\{i}",
+        host_entity="Row",
+        due_at_property="due",
+        match_exp=on,
+        target_interaction=Some("Ring"),
+      ),
+    )
+    processes.push(
+      @core.ExternalProcessSpec::new(
+        name="starts\{i}",
+        host_entity="Row",
+        attempt_fence_property="a\{i}",
+        outbox_topic="starts\{i}",
+        trigger_match=on,
+      ),
+    )
+    processes.push(
+      @core.ExternalProcessSpec::new(
+        name="settles\{i}",
+        host_entity="Row",
+        attempt_fence_property="b\{i}",
+        outbox_topic="settles\{i}",
+        settle_host_match=on,
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bid",
+      entities=[@core.Entity::new("Row", properties~)],
+      interactions=[
+        @core.Interaction::internal(
+          name="Ring",
+          action=@core.Action::new("ring"),
+        ),
+        @core.Interaction::public(name="Add", action=@core.Action::new("add")),
+      ],
+      scheduled_triggers=timers,
+      external_processes=processes,
+    ),
+  ])
+  let managed = @axiom.new_managed_controller(
+    schema,
+    db,
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+  )
+  managed.setup()
+  let ctrl = managed.controller
+  ctrl.register_action("Add", async fn(writer, _) {
+    for n in rows {
+      let _ = writer.create_fact("Row", {
+        "id": Text(n.to_string()),
+        "n": Int(n),
+        "due": Int(5000L),
+      })
+    }
+  })
+  let _ = ctrl.dispatch("Add", @runtime.InteractionContext::new())
+  let timed = db
+    .query(
+      "SELECT \"spec_name\", \"record_id\" FROM \"_ScheduledTrigger_\" WHERE \"status\" = 'pending'",
+      [],
+    )
+    .map(row => {
+      bid_text(row.get("spec_name")) + " " + bid_text(row.get("record_id"))
+    })
+  for row in ctrl.storage(@kernel.Cap::mint()).find(db, "Row") {
+    guard row.get("n") is Some(Int(n)) else { fail("no n") }
+    for i, op in bid_ops {
+      let holds = (op.2)(n, value)
+      if timed.contains("Text t\{i} Text \{n}") != holds {
+        wrong.push("timer: \{n} \{op.0}")
+      }
+      if (row.get("a\{i}") is Some(Int(1L))) != holds {
+        wrong.push("start: \{n} \{op.0}")
+      }
+      let settled = @async_computations.settle_external_process(
+        ctrl,
+        "settles\{i}",
+        n.to_string(),
+        1L,
+        Completed(Map([])),
+      )
+      match settled {
+        Applied(..) if holds => ()
+        HostConditionUnsatisfied(..) if !holds => ()
+        _ => wrong.push("settle: \{n} \{op.0}")
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a timer and a process ask for the integer that their conditions write (SQLite)" {
+  bid_on_sqlite(bid_timers_and_processes)
+}
+
+///|
+async test "a timer and a process ask for the integer that their conditions write (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_timers", async fn(db) {
+    bid_timers_and_processes(db)
+  })
+}
