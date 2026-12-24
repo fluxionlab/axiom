@@ -596,6 +596,61 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
+### 6.1 载荷只读，交给应用的值是它自己的
+
+**载荷与 `metadata` 在派发开始时取一份副本，之后谁也改不了。** `InteractionContext` 只能用 `InteractionContext::new` 造，参数照旧是 `Map`；它的两个字段从 `Map[String, SqlValue]` 换成只读的 `InteractionFields`。放行时看的、动作用的、冲突之后重试用的、记进事件行的，因此是同一份。以前条件、动作或调用者手里的 `Map` 改了载荷，这几处就各用各的：按旧值放行、照新值写入，事件行上记的又是另一个。
+
+| 原来 | 现在 |
+|---|---|
+| `ctx.payload.get("x")`、`contains`、`length`、`each`、`for name, value in ctx.payload` | 照旧 |
+| 把 `ctx.payload` 当 `Map` 传，例如 `writer.create_fact("Doc", ctx.payload)` | `ctx.payload.to_map()`，每次给一份新的 |
+| `ctx.payload["x"]`、`ctx.payload.keys()` 之外的 `Map` 方法 | 先 `to_map()` |
+| 条件、策略或钩子里 `ctx.payload.set(…)` | 编译不过。要用算出来的值，在动作里算；要给后面的步骤看，由 `after_dispatch` 返回 |
+| `{ ..ctx, payload }`、`{ user_id, payload, metadata }` | `InteractionContext::new(user_id=…, payload=…, metadata=…)` |
+
+**应用的函数各自拿到什么，改了会怎样。** 「自己的一份」指这个函数独有：改它，别的函数、调用者与内核都看不到。
+
+| 函数 | 拿到的 | 含机密列吗 | 改了会怎样 |
+|---|---|---|---|
+| 条件、策略处理器 | `interaction_ctx` | 载荷照原样 | 改不了 |
+| 动作 | `InteractionContext` | 载荷照原样 | 改不了 |
+| `register_after_dispatch` | 事件：自己的一份；返回的 `Map` 收进 `after_dispatch_context` | 含：在事务之内 | 没有影响。以前下一个处理函数看到改过的 |
+| 事务内的审计回调 | `deltas`、`interaction_names`、`event_ids`：自己的一份 | 不含 | 没有影响。以前下一个回调看到改过的 |
+| `before_commit` | 事件：自己的一份 | 含：在事务之内 | 没有影响 |
+| `after_commit` | 事件：自己的一份 | **不含** | 没有影响。以前几个钩子与提交后的步骤共用一份 |
+| `register_post_commit` | 事件与 `after_dispatch_context`：自己的一份 | 不含 | 没有影响。以前清空事件，副作用就不运行；写保留键，计时器就改期 |
+| 副作用处理器 | 事件：自己的一份 | 不含 | 没有影响 |
+| 擦除钩子 `on_erase_subject_with_context` | `before_snapshots`：自己的一份 | 含：在事务之内 | 没有影响。以前下一个钩子看到改过的 |
+| `cleanup_async_tasks` 的 `on_tasks_deleted` | `deleted_tasks` | 任务的参数与结果照原样 | 没有影响。以前清空它，报告的 `removed` 变成 0 |
+| `dispatch`、`run_in_business_transaction` 的调用者 | `DispatchResult`：自己的一份 | 不含 | 没有影响。以前在业务事务里改它，提交后的步骤看到改过的 |
+
+要改的代码：
+
+- **靠改 `mutations` 或 `after_dispatch_context` 影响后面步骤的，不再起作用。** 要不要做某个副作用，由它自己的处理函数决定；要传给提交后处理函数的内容，由 `after_dispatch` 返回。
+- **`after_commit` 处处都不带机密列。** 保留期清理、任务清理与异步结果交付这几处以前带。需要机密值的，在动作或 `before_commit` 里取。
+- **推迟计时器只有一个办法：动作里的 `defer_scheduled_trigger`。** 保留键 `scheduled_trigger_defer_due_at_key` 与 `extract_deferred_trigger_due_at_ms` 已删去，结果里改看 `DispatchResult.scheduled_trigger_deferred_to_ms : Int64?`。这个字段只说明动作要了什么，改它不改计时器。逐个字段构造 `DispatchResult` 的测试要加上它。
+- `Controller::redact_mutation_events` 与 `Controller::notify_after_commit` 应用不能再调用。凡是交给应用的提交后事件都已去掉机密列，通知钩子由内核做。
+- 传给 `claim_outbox_batch` 的 `topics`、两个清理方法的 `statuses`、读方法的条件与查询树，都在调用开始时取副本；调用没有返回时改它们，这一次不受影响。
+
+### 6.2 提交之后的错误
+
+**已经提交的，就报成已经提交；`after_commit` 的错误另外写出来。** 一个钩子报错，后面的钩子照样收到通知。
+
+| 操作 | `after_commit` 报错，以前 | 现在 |
+|---|---|---|
+| `dispatch`、`dispatch_event_source`、业务事务 | 抛出，看上去像没有提交；提交后处理函数与副作用不运行 | 照常返回，错误在 `post_commit_phase.failures` 里，`name` 是 `"after_commit"`；提交后的步骤照常运行 |
+| `drain_due_triggers` | 有的写成 `FailedRetry`，有的整条不见 | 照实报 `Fired` 等，错误在每种结果新增的 `post_commit_failures` 里 |
+| `cleanup_async_tasks` | 这张表算作失败 | 照常报告，错误在 `AsyncCleanupTableReport.post_commit_failures` |
+| `maintain_entity_retention` | 停在这一批，后面的不清理 | 清理完，错误在 `RetentionReport.post_commit_failures` |
+| `erase_subject` | 抛出 | 照常报告，错误在 `SubjectErasureReport.post_commit_failures` |
+| `handle_async_return`、`settle_external_process`、`recompute_time_dependent` | 抛出钩子自己的错误 | 抛出 `RuntimeError::AfterCommitFailed(operation~, failures~)`：已经提交，**不要重做** |
+
+要改的代码：
+
+- **靠派发抛错得知 `after_commit` 失败的，改看 `post_commit_phase.failures`。**
+- 逐项匹配 `RuntimeError` 的加上 `AfterCommitFailed`；逐个字段构造或匹配 `DrainTriggerOutcome`、`AsyncCleanupTableReport`、`RetentionReport`、`SubjectErasureReport` 的，加上 `post_commit_failures`（匹配时写 `..` 的不用改）。
+- 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
+
 ## 7. schema：原来能编译、现在被拒绝的声明
 
 `Schema::compile` 与 `Schema::new` 都查。
@@ -669,7 +724,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
