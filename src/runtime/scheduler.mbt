@@ -1235,37 +1235,40 @@ fn require_serializable(
 }
 
 ///|
-/// Whether the computation of `node_idx` needs more than `tx` runs at. The event row of an
-/// interaction the plan does not have reach it changes nothing for it.
 fn Scheduler::lacks_isolation(
   self : Scheduler,
   node_idx : Int32,
   tx : &@driver.TransactionConn,
-  event : @storage.RecordMutationEvent?,
 ) -> Bool {
-  if !self.needs_serializable[node_idx] || !(tx.isolation() is ReadCommitted) {
-    return false
-  }
-  if event is Some({ kind: Create, record: Some(row), record_name, .. }) &&
-    row.get("interaction_name") is Some(Text(name)) &&
-    self.reached_by_event.get((record_name, name)) is Some(reached) {
-    return reached.contains(self.handles[node_idx].id())
-  }
-  true
+  self.needs_serializable[node_idx] && tx.isolation() is ReadCommitted
 }
 
 ///|
-/// To be called before the computation of `node_idx` reads anything, on every way to it, with
-/// the event that wakes it, if one does.
+/// To be called before the computation of `node_idx` reads anything, on every way to it.
 fn Scheduler::require_isolation(
   self : Scheduler,
   node_idx : Int32,
   tx : &@driver.TransactionConn,
-  event~ : @storage.RecordMutationEvent? = None,
 ) -> Unit raise RuntimeError {
-  if self.lacks_isolation(node_idx, tx, event) {
+  if self.lacks_isolation(node_idx, tx) {
     require_serializable(tx, self.handles[node_idx].id())
   }
+}
+
+///|
+/// Whether `event` is the event row of an interaction that the plan does not have reach the
+/// computation of `node_idx`, which has to run at `Serializable`. The plan began the transaction
+/// at less for that, so the computation is not run for it: some would compute anew and write.
+fn Scheduler::planned_out(
+  self : Scheduler,
+  node_idx : Int32,
+  event : @storage.RecordMutationEvent,
+) -> Bool {
+  self.needs_serializable[node_idx] &&
+  event is { kind: Create, record: Some(row), record_name, .. } &&
+  row.get("interaction_name") is Some(Text(name)) &&
+  self.reached_by_event.get((record_name, name)) is Some(reached) &&
+  !reached.contains(self.handles[node_idx].id())
 }
 
 ///|
@@ -1312,7 +1315,8 @@ fn Scheduler::route_event(
     extra_source_keys~,
   )
   for node_idx in candidates {
-    if self.source_map.topo_rank[node_idx] >= min_topo_rank {
+    if self.source_map.topo_rank[node_idx] >= min_topo_rank &&
+      !self.planned_out(node_idx, event) {
       pending[node_idx].push((event, is_initial_wave))
       self.last_propagation_routed_candidates = self.last_propagation_routed_candidates +
         1
@@ -2281,7 +2285,7 @@ async fn Scheduler::propagate_with_async_hooks(
       let resolve_and_drain_auto_created = async fn(
         ev : @storage.RecordMutationEvent,
       ) -> (Array[String?], Map[String, Bool]) raise RuntimeError {
-        self.require_isolation(node_idx, tx, event=Some(ev))
+        self.require_isolation(node_idx, tx)
         let auto_start = auto_created_events.length()
         let hosts = resolve_target_hosts(handle, handle_ctx, ev)
         for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
@@ -2327,7 +2331,7 @@ async fn Scheduler::propagate_with_async_hooks(
       // One that lacks the isolation it needs takes them one by one: they may all be nothing to it.
       if handle.kind() == ComputationKind::DataBased &&
         pending[node_idx].length() >= 2 &&
-        !self.lacks_isolation(node_idx, tx, None) {
+        !self.lacks_isolation(node_idx, tx) {
         let mut all_initial_wave = true
         let batch_events : Array[@storage.RecordMutationEvent] = []
         for item in pending[node_idx] {
@@ -2476,7 +2480,7 @@ async fn Scheduler::propagate_with_async_hooks(
             }
           }
           ComputationKind::EventBased => {
-            self.require_isolation(node_idx, tx, event=Some(ev))
+            self.require_isolation(node_idx, tx)
             let hosts = resolve_target_hosts(handle, handle_ctx, ev)
             emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))
             for host_id in hosts {

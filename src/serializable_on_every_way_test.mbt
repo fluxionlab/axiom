@@ -109,7 +109,6 @@ fn scn_id(id : String) -> @storage.MatchExp {
 
 ///|
 /// What gives `total`, the sum of `Acc.out`, and has to run at Serializable.
-#derive(Debug)
 priv enum ScnKind {
   Declared
   DataTrack
@@ -307,11 +306,13 @@ async fn ScnApp::step(self : ScnApp, step : ScnStep, i : Int32) -> Unit {
 }
 
 ///|
+/// What is wrong, if anything.
 async fn scn_two_at_once(
   kind : ScnKind,
   one : ScnStep,
   other : ScnStep,
-) -> Unit {
+) -> String? {
+  let mut wrong : String? = None
   let timers = one is Timer || other is Timer
   @driver.with_isolated_pg_db("scn", max_connections=4, async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
@@ -367,11 +368,12 @@ async fn scn_two_at_once(
     }
     let got = scn_int(first.ctrl.get_global_value("total"))
     if got != want {
-      fail(
-        "\{@debug.to_string(kind)}, \{@debug.to_string(one)} then \{@debug.to_string(other)}: total is \{got}, the rows give \{want}",
+      wrong = Some(
+        "\{@debug.to_string(one)}, \{@debug.to_string(other)}: total is \{got}, the rows give \{want}",
       )
     }
   })
+  wrong
 }
 
 ///|
@@ -383,6 +385,17 @@ async fn scn_waits(db : &@driver.DatabaseDriver) -> Bool raise Error {
   )
   .length() >
   0
+}
+
+///|
+async fn scn_all_pairs(kind : ScnKind) -> Unit {
+  let wrong : Array[String] = []
+  for pair in scn_pairs {
+    if scn_two_at_once(kind, pair.0, pair.1) is Some(what) {
+      wrong.push(what)
+    }
+  }
+  assert_eq(wrong, [])
 }
 
 ///|
@@ -398,16 +411,12 @@ let scn_pairs : Array[(ScnStep, ScnStep)] = [
 
 ///|
 async test "a computation declared Serializable counts what another transaction wrote, whichever way both come (PostgreSQL)" {
-  for pair in scn_pairs {
-    scn_two_at_once(Declared, pair.0, pair.1)
-  }
+  scn_all_pairs(Declared)
 }
 
 ///|
 async test "a data-track Transform counts what another transaction wrote, whichever way both come (PostgreSQL)" {
-  for pair in scn_pairs {
-    scn_two_at_once(DataTrack, pair.0, pair.1)
-  }
+  scn_all_pairs(DataTrack)
 }
 
 ///|
@@ -617,5 +626,160 @@ async test "every way to a computation that needs Serializable commits at it (SQ
 async test "every way to a computation that needs Serializable commits at it (PostgreSQL)" {
   @driver.with_isolated_pg_db("scnw", max_connections=4, async fn(pg) {
     scn_every_way(pg)
+  })
+}
+
+///|
+/// The result of an asynchronous computation is written without a propagation of its own.
+async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "scn_own",
+      entities=[
+        @core.Entity::new("Acc", properties=[
+          @core.Property::int("base"),
+          @core.Property::int("out"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::public(name="add", action=@core.Action::new("add")),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("later"),
+          target=Property(record="Acc", property="out"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="later",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let app = scn_app(schema, db, false)
+  app.ctrl.setup()
+  app.add("a1", 1L)
+  let _ = app.tasks.complete_task_as_worker(db, "later", 1L, Json::null())
+  app.hook.committed.clear()
+  assert_true(app.tasks.handle_async_return(app.ctrl, "later", 1L) is Applied)
+  assert_eq(app.hook.committed.map(l => l is Serializable), [true])
+  assert_eq(app.ctrl.find_records("Acc").map(r => scn_int(r.get("out"))), [10L])
+}
+
+///|
+async test "the result of an asynchronous computation that needs Serializable is written at it (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  scn_own_result(db)
+  db.close()
+}
+
+///|
+async test "the result of an asynchronous computation that needs Serializable is written at it (PostgreSQL)" {
+  @driver.with_isolated_pg_db("scno", max_connections=4, async fn(pg) {
+    scn_own_result(pg)
+  })
+}
+
+///|
+/// `heard` reads the event rows of `hear` only, and computes anew whatever wakes it. The plan
+/// begins `note` at ReadCommitted for that.
+async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
+  let act = fn(name) {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name, kind=Create),
+      data=Some(@core.Data::new("Note")),
+      persistence=TransactionalAudit(
+        capture_result_ids=false,
+        retention_ttl_ms=None,
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "scn_heard",
+      entities=[
+        @core.Entity::new("Note", properties=[@core.Property::string("text")]),
+      ],
+      dictionaries=[@core.RealDictionary::new("heard", @core.ScalarType::Int)],
+      interactions=[act("hear"), act("note")],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("heard"),
+          target=Global("heard"),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="heard", data_deps=[
+              @core.DataDepSpec::new(
+                "events",
+                RecordDep(
+                  record_name=@core.interaction_event_entity_name,
+                  attribute_query=["interaction_name"],
+                  match_exp=Some(
+                    @core.BoolExp::atom(
+                      "interaction_name",
+                      @core.MatchOp::eq(Json::string("hear")),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, db)
+  let runs = Ref(0)
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_custom_handlers(
+    "heard",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((ctx, _host, _deps) => {
+        runs.val += 1
+        let rows = ctx.find_records(
+          @core.interaction_event_entity_name,
+          match_exp=@storage.MatchExp::Eq("interaction_name", Text("hear")),
+        )
+        Value(Int(rows.length().to_int64()))
+      }),
+    ),
+  )
+  @computations.register_builtin_computations_on_controller(
+    ctrl,
+    callbacks=Some(callbacks),
+  )
+  ctrl.setup()
+  runs.val = 0
+  let seen : Array[String] = []
+  for name in ["note", "hear", "note"] {
+    let r = ctrl.dispatch(
+      name,
+      @runtime.InteractionContext::new(payload=Map([("text", Text("t"))])),
+    )
+    seen.push(
+      "\{name} \{@debug.to_string(r.isolation)} \{r.attempts}, run \{runs.val}, heard \{scn_int(ctrl.get_global_value("heard"))}",
+    )
+  }
+  assert_eq(seen, [
+    "note ReadCommitted 1, run 0, heard 0", "hear Serializable 1, run 1, heard 1",
+    "note ReadCommitted 1, run 1, heard 1",
+  ])
+}
+
+///|
+async test "a computation that needs Serializable is not run for the event of an interaction it does not read (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  scn_event_of_another(db)
+  db.close()
+}
+
+///|
+async test "a computation that needs Serializable is not run for the event of an interaction it does not read (PostgreSQL)" {
+  @driver.with_isolated_pg_db("scne", max_connections=4, async fn(pg) {
+    scn_event_of_another(pg)
   })
 }
