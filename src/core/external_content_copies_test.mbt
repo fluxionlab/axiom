@@ -112,6 +112,15 @@ fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
         ],
         relations=[
           @core.Relation::new(
+            name=Some("Known"),
+            source="Host",
+            source_property="known",
+            target="Source",
+            target_property="known_by",
+            cardinality=ManyToMany,
+            properties=[@core.Property::int("at", nullable=true)],
+          ),
+          @core.Relation::new(
             name=Some("Next"),
             source="Source",
             source_property="next",

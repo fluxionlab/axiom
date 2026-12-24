@@ -36,7 +36,7 @@ pub(all) struct SubjectErasureReport {
   /// How many of the contents outside the database that the erased rows referred to, and no other
   /// row does, are still to be deleted, as the external store has refused it. What is in a queue is not
   /// asked. `Controller::maintain_external_blobs` goes on until they are deleted, except for those that
-  /// an earlier version has kept (`@storage.is_earlier_blob_uri`): they are counted whoever else
+  /// an earlier version has kept (`is_earlier_blob_uri`): they are counted whoever else
   /// refers to them, `post_commit_failures` names them, and the application deletes them.
   external_blobs_left : Int32
   /// The errors of the hooks that were told of the erasure. What the report counts has committed.

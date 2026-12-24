@@ -296,13 +296,18 @@ pub fn is_earlier_blob_uri(uri : String) -> Bool {
 ///|
 /// Whether a row has the content of an earlier version in `column` already. One with the same content
 /// has the same URI, so it need not be the row that is written. It is read through the whole table.
+/// What says another digest than its URI has not been read from a row.
 async fn ERStorage::has_earlier_blob_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
   physical_name : String,
   column : ColumnMapping,
-  uri : String,
+  descriptor : ExternalBlobDescriptor,
 ) -> Bool raise StorageError {
+  let uri = descriptor.uri
+  if uri != earlier_blob_uri_prefix + descriptor.sha256 {
+    return false
+  }
   guard self.table_of(physical_name) is Some(table) else { return false }
   let name = self.dialect.quote_identifier(column.column_name)
   let at = self.dialect.placeholder(1)
@@ -1255,7 +1260,7 @@ pub async fn ERStorage::count_blobs_let_go(
   driver : &@driver.DatabaseDriver,
   uris : Array[String],
 ) -> Int32 raise StorageError {
-  let mut count = uris.iter().filter(is_earlier_blob_uri).count()
+  let mut count = Set::from_iter(uris.iter().filter(is_earlier_blob_uri)).length()
   for some in chunk_strings(uris, 200) {
     let params : Array[@driver.SqlValue] = []
     let rows = driver.query(

@@ -110,12 +110,12 @@ async test "external contents and migration: a column is not given up while rows
 /// The queues that a migration makes the tables of, for a model that begins to declare them, are
 /// noted where the contents outside the database are looked for before they are deleted. So are those
 /// that are there already and are not noted, as an earlier version has made them, by the next
-/// migration, whatever it is about. No engine is set up here.
+/// migration, whatever it is about. No engine is attached here.
 async test "external contents and migration: the queues it makes are noted" {
   let told = mas_on_both("ebm_queues", async fn(driver) {
     let controller = (queues : Bool, titled : Bool) => {
       let config = @core.AsyncConfig::new(task_record_name="_AsyncTask_seen")
-      @runtime.Controller::new(
+      between_controller(
         @core.Schema::compile([
           @core.SchemaModule::new(
             "ebm",
@@ -167,7 +167,6 @@ async test "external contents and migration: the queues it makes are noted" {
           ),
         ]),
         driver,
-        @kernel.Cap::mint(),
       )
     }
     ignore(

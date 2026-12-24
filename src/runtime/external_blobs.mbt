@@ -84,8 +84,8 @@ async fn Controller::work_on_blobs_of_committed(
             secret_values.redact(error.message),
           )
         }),
-        ..let_go
-        .filter(@storage.is_earlier_blob_uri)
+        ..Set::from_iter(let_go.iter().filter(@storage.is_earlier_blob_uri))
+        .iter()
         .map(uri => {
           failed(
             "'\{uri}' was not deleted from the external store: an earlier version has kept it, and the framework does not know who else refers to it. Delete it there yourself",

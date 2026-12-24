@@ -62,6 +62,18 @@ async test "an earlier version: a row is written back as it was read" {
       write("another content", t => {
         t.update("Doc", ["d"], { "text": Text(other) })
       })
+      let (_, same) = store.keep_as_before("a third text of some length")
+      write("another digest at the same address", t => {
+        guard @json.parse(old) is Object(fields) &&
+          @json.parse(same) is { "sha256": digest, .. } else {
+          fail("no descriptor")
+        }
+        let fields = fields.copy()
+        fields["sha256"] = digest
+        t.update("Doc", ["d"], {
+          "text": Text(Json::object(fields).stringify()),
+        })
+      })
       write("in another column", t => {
         ignore(t.create("Part", "p", { "text": Text(old) }))
       })
@@ -81,6 +93,7 @@ async test "an earlier version: a row is written back as it was read" {
       #|raw, as it was read: written
       #|body, as it was read: written
       #|another content: refused
+      #|another digest at the same address: refused
       #|in another column: refused
       #|in the store: true
     ),
@@ -97,6 +110,7 @@ async test "an earlier version: an erasure tells of what it leaves in the store"
       let (uri, old) = store.keep_as_before(lob_long)
       lob_write(ctrl, db, t => {
         ignore(t.create("Letter", "l", { "about": Text("p") }))
+        ignore(t.create("Letter", "same", { "about": Text("p") }))
         ignore(
           t.create("Letter", "m", {
             "about": Text("p"),
@@ -106,7 +120,7 @@ async test "an earlier version: an erasure tells of what it leaves in the store"
       })
       ignore(
         db.execute(
-          "UPDATE \"Letter\" SET \"text\" = '\{old}' WHERE \"id\" = 'l'",
+          "UPDATE \"Letter\" SET \"text\" = '\{old}' WHERE \"id\" IN ('l', 'same')",
           [],
         ),
       )

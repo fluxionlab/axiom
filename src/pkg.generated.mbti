@@ -99,6 +99,8 @@ pub let interaction_event_entity_name : String
 
 pub async fn introspect_database_catalog(&@driver.DatabaseDriver) -> @migration.DatabaseCatalog raise @migration.MigrationError
 
+pub fn is_earlier_blob_uri(String) -> Bool
+
 pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
 
 pub fn is_local_only_match_exp(@storage.EntityMapping, @storage.MatchExp) -> Bool

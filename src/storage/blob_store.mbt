@@ -615,12 +615,8 @@ async fn ERStorage::offload_external_blob_fields(
           Some(descriptor) if is_earlier_blob_uri(descriptor.uri) &&
             columns.iter().find_first(column => column.property_name == k)
             is Some(column) &&
-            self.has_earlier_blob_in_tx(
-              tx,
-              physical_name,
-              column,
-              descriptor.uri,
-            ) => Some(descriptor)
+            self.has_earlier_blob_in_tx(tx, physical_name, column, descriptor) =>
+            Some(descriptor)
           Some(descriptor) => {
             self.refer_to_external_blob_in_tx(
               @kernel.Cap::mint(),

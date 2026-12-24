@@ -251,6 +251,7 @@ pub using @storage {
   external_blob_queue_statements,
   external_blob_ref_marker_key,
   external_blob_uri_prefix,
+  is_earlier_blob_uri,
   is_index_method_supported,
   is_local_only_match_exp,
   managed_check_constraint_name,
