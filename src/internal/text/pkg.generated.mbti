@@ -20,11 +20,15 @@ pub fn json_text(@json.Json) -> String
 
 pub fn json_without_half_pairs(@json.Json) -> @json.Json
 
+pub fn may_be_rounded(Double, String?) -> Bool
+
 pub fn number_text(Double, String?) -> String
 
 pub fn parse_json(String) -> @json.Json raise @json.ParseError
 
 pub fn split_written_number(String) -> (Bool, String, Int64)?
+
+pub fn without_exponent(String) -> String?
 
 pub fn without_half_pairs(String) -> String
 

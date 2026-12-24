@@ -2438,51 +2438,6 @@ fn validate_payload(
 }
 
 ///|
-fn json_to_decimal_value(j : Json) -> @core.DecimalValue? {
-  match j {
-    String(s) => Some(@core.DecimalValue::from_string(s)) catch { _ => None }
-    Number(n, repr=Some(r)) =>
-      Some(@core.DecimalValue::from_string(r)) catch {
-        _ =>
-          Some(@core.DecimalValue::from_string(n.to_string())) catch {
-            _ => None
-          }
-      }
-    Number(n, repr=None) =>
-      Some(@core.DecimalValue::from_string(n.to_string())) catch {
-        _ => None
-      }
-    _ => None
-  }
-}
-
-///|
-/// Performs exact `DecimalValue` comparison for payload predicates, eliminating
-/// floating-point precision loss when comparing `SqlValue::Decimal` or `SqlValue::Int`
-/// values against numeric or decimal-string JSON literals.
-fn eval_payload_decimal_compare(
-  actual : @driver.SqlValue?,
-  expected : Json,
-) -> Int32? {
-  let lhs : @core.DecimalValue? = match actual {
-    Some(@driver.SqlValue::Decimal(d)) => Some(d)
-    Some(@driver.SqlValue::Int(i)) =>
-      Some(@core.DecimalValue::from_int64(i)) catch {
-        _ => None
-      }
-    Some(@driver.SqlValue::Float(f)) =>
-      Some(@core.DecimalValue::from_string(f.to_string())) catch {
-        _ => None
-      }
-    _ => None
-  }
-  match (lhs, json_to_decimal_value(expected)) {
-    (Some(l), Some(r)) => Some(l.compare(r))
-    _ => None
-  }
-}
-
-///|
 fn sql_value_equals_json(
   val : @driver.SqlValue?,
   expected : @core.JsonLiteral,
@@ -2492,32 +2447,13 @@ fn sql_value_equals_json(
   let expected = expected.to_json()
   match (val, expected) {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
-    (Some(@driver.SqlValue::Decimal(_)), _) =>
-      match eval_payload_decimal_compare(val, expected) {
-        Some(cmp) => cmp == 0
-        None => false
-      }
-    (Some(@driver.SqlValue::Int(i)), Number(n, ..)) =>
-      match eval_payload_decimal_compare(val, expected) {
-        Some(cmp) => cmp == 0
-        None => i.to_double() == n
-      }
-    (Some(@driver.SqlValue::Float(f)), Number(n, ..)) => f == n
     (Some(@driver.SqlValue::Bool(b)), True) => b
     (Some(@driver.SqlValue::Bool(b)), False) => !b
     (Some(@driver.SqlValue::Int(1L)), True) => true
     (Some(@driver.SqlValue::Int(0L)), False) => true
     (Some(@driver.SqlValue::Null), Null) | (None, Null) => true
-    _ => false
-  }
-}
-
-///|
-fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
-  match val {
-    Some(@driver.SqlValue::Int(i)) => Some(i.to_double())
-    Some(@driver.SqlValue::Float(f)) => Some(f)
-    _ => None
+    (Some(val), _) => @exact_int.compare_with_json(val, expected) == Some(0)
+    (None, _) => false
   }
 }
 
@@ -2527,33 +2463,8 @@ fn eval_payload_ordered_compare(
   expected : @core.JsonLiteral,
 ) -> Int32? {
   // An array or an object equals no value of a column, and is not copied to find that out.
-  guard expected.is_scalar() else { return None }
-  let expected = expected.to_json()
-  match actual {
-    Some(@driver.SqlValue::Decimal(_)) =>
-      eval_payload_decimal_compare(actual, expected)
-    Some(@driver.SqlValue::Int(_)) | Some(@driver.SqlValue::Float(_)) =>
-      match expected {
-        Number(n, ..) =>
-          match eval_payload_decimal_compare(actual, expected) {
-            Some(cmp) => Some(cmp)
-            None =>
-              match sql_value_as_number(actual) {
-                Some(v) =>
-                  if v < n {
-                    Some(-1)
-                  } else if v > n {
-                    Some(1)
-                  } else {
-                    Some(0)
-                  }
-                None => None
-              }
-          }
-        _ => None
-      }
-    _ => None
-  }
+  guard actual is Some(actual) && expected.is_scalar() else { return None }
+  @exact_int.compare_with_json(actual, expected.to_json())
 }
 
 ///|

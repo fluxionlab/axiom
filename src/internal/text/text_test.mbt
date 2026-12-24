@@ -205,3 +205,31 @@ test "JSON is looked at, written and told however deep it is" {
     "{\"\u{FFFD}\":" + nested_text(depth, "\"\u{FFFD}\"") + "}",
   )
 }
+
+///|
+test "a number is written without its exponent" {
+  for
+    item in [
+      ("1.50", Some("1.50")),
+      ("15e-1", Some("1.5")),
+      ("-1.5E-3", Some("-0.0015")),
+      ("1.5e3", Some("1500")),
+      ("0e5", Some("0")),
+      ("1e1001", None),
+      ("1e-1001", None),
+      ("xe1", None),
+    ] {
+    assert_eq((item.0, @text.without_exponent(item.0)), item)
+  }
+}
+
+///|
+test "a number without its text may be rounded beyond 2^53" {
+  assert_false(@text.may_be_rounded(9007199254740991.0, None))
+  assert_false(@text.may_be_rounded(1.5, None))
+  assert_false(
+    @text.may_be_rounded(9007199254740992.0, Some("9007199254740992")),
+  )
+  assert_true(@text.may_be_rounded(9007199254740992.0, None))
+  assert_true(@text.may_be_rounded(-9007199254740992.0, Some(" ")))
+}

@@ -117,14 +117,7 @@ fn split_dotted_path(path : String) -> Array[String] {
 fn json_value_to_string_key(val : Json) -> String? {
   match val {
     String(s) if s.length() > 0 => Some(s)
-    Number(n, ..) => {
-      let i = n.to_int64()
-      if i.to_double() == n {
-        Some(i.to_string())
-      } else {
-        Some(n.to_string())
-      }
-    }
+    Number(n, repr~) => Some(@exact_int.text_from_json_number(n, repr))
     _ => None
   }
 }
@@ -282,14 +275,7 @@ fn admission_json_to_sql_value(val : Json) -> @driver.SqlValue {
     True => @driver.SqlValue::Bool(true)
     False => @driver.SqlValue::Bool(false)
     String(s) => @driver.SqlValue::Text(s)
-    Number(n, ..) => {
-      let as_int = n.to_int64()
-      if as_int.to_double() == n {
-        @driver.SqlValue::Int(as_int)
-      } else {
-        @driver.SqlValue::Float(n)
-      }
-    }
+    Number(n, repr~) => @exact_int.literal_from_json_number(n, repr)
     _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }

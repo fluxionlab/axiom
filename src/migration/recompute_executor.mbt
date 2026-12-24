@@ -69,35 +69,25 @@ fn json_literal_to_sql_value(
         @storage.ColumnLogicalKind::Json => @driver.SqlValue::Text("false")
         _ => @driver.SqlValue::Bool(false)
       }
-    Number(n, ..) =>
+    Number(n, repr~) =>
       match logical_kind {
-        @storage.ColumnLogicalKind::Int => @driver.SqlValue::Int(n.to_int64())
+        // `Schema::compile` refuses a number that is no `Int64`.
+        @storage.ColumnLogicalKind::Int =>
+          @exact_int.value_from_json_number(n, repr)
         @storage.ColumnLogicalKind::Float => @driver.SqlValue::Float(n)
         @storage.ColumnLogicalKind::Decimal(scale~, ..) => {
-          let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
-            _ => return @driver.SqlValue::Float(n)
+          let written = @text.number_text(n, repr)
+          guard @exact_int.decimal_from_written(written) is Some(parsed) else {
+            return @driver.SqlValue::Float(n)
           }
           let rescaled = parsed.normalize().rescale(scale) catch { _ => parsed }
           @driver.SqlValue::Decimal(rescaled)
         }
         @storage.ColumnLogicalKind::Json =>
           @driver.SqlValue::Text(@text.json_text(j))
-        @storage.ColumnLogicalKind::Text => {
-          let iv = n.to_int64()
-          if iv.to_double() == n {
-            @driver.SqlValue::Text(iv.to_string())
-          } else {
-            @driver.SqlValue::Text(n.to_string())
-          }
-        }
-        _ => {
-          let iv = n.to_int64()
-          if iv.to_double() == n {
-            @driver.SqlValue::Int(iv)
-          } else {
-            @driver.SqlValue::Float(n)
-          }
-        }
+        @storage.ColumnLogicalKind::Text =>
+          @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
+        _ => @exact_int.value_from_json_number(n, repr)
       }
     String(s) =>
       match logical_kind {

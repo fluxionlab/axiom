@@ -170,7 +170,8 @@ fn compile_scalar_expr_ddl(
           "non-finite float literal in CHECK constraint on " + owner_name,
         )
       }
-      let raw = f.to_string()
+      // The shortest text of a float beyond 2^53 may be that of another integer.
+      let raw = @text.number_text(f, None)
       let sql = if raw.has_prefix("-") { "(" + raw + ")" } else { raw }
       { sql, decimal_scale: None, exact_literal: None, }
     }
@@ -509,6 +510,31 @@ fn eval_decimal_from_int64(i : Int64) -> @core.DecimalValue raise StorageError {
 }
 
 ///|
+/// `result`, or what it is where that is beyond an `Int64`: nothing wraps around.
+fn eval_int_or_beyond(
+  result : Int64?,
+  beyond : () -> @core.DecimalValue raise StorageError,
+) -> EvalScalarValue raise StorageError {
+  match result {
+    Some(i) => EvalScalarValue::Int(i)
+    None => EvalScalarValue::Decimal(beyond())
+  }
+}
+
+///|
+/// Compares an integer and a float as the numbers they are.
+fn eval_compare_mixed(
+  op : @core.ScalarCompareOp,
+  a : @driver.SqlValue,
+  b : @driver.SqlValue,
+) -> EvalScalarValue {
+  match @exact_int.compare(a, b) {
+    Some(order) => EvalScalarValue::Bool(eval_compare_ord(op, order))
+    None => EvalScalarValue::Null
+  }
+}
+
+///|
 fn eval_decimal_binary(
   op : @core.ScalarBinaryOp,
   a : @core.DecimalValue,
@@ -568,7 +594,10 @@ fn eval_scalar_expr_on_fields(
     @core.ScalarExpr::Neg(inner) =>
       match eval_scalar_expr_on_fields(inner, fields) {
         EvalScalarValue::Null => EvalScalarValue::Null
-        EvalScalarValue::Int(i) => EvalScalarValue::Int(-i)
+        EvalScalarValue::Int(i) =>
+          eval_int_or_beyond(@exact_int.neg(i), () => {
+            eval_decimal_from_int64(i).neg()
+          })
         EvalScalarValue::Float(f) => EvalScalarValue::Float(-f)
         EvalScalarValue::Decimal(d) => EvalScalarValue::Decimal(d.neg())
         _ => EvalScalarValue::Null
@@ -577,7 +606,9 @@ fn eval_scalar_expr_on_fields(
       match eval_scalar_expr_on_fields(inner, fields) {
         EvalScalarValue::Null => EvalScalarValue::Null
         EvalScalarValue::Int(i) =>
-          EvalScalarValue::Int(if i < 0L { -i } else { i })
+          eval_int_or_beyond(@exact_int.abs(i), () => {
+            eval_decimal_from_int64(i).abs()
+          })
         EvalScalarValue::Float(f) =>
           EvalScalarValue::Float(if f < 0.0 { -f } else { f })
         EvalScalarValue::Decimal(d) => EvalScalarValue::Decimal(d.abs())
@@ -607,14 +638,26 @@ fn eval_scalar_expr_on_fields(
           eval_decimal_binary(op, eval_decimal_from_int64(a), b)
         (EvalScalarValue::Int(a), EvalScalarValue::Int(b)) =>
           match op {
-            @core.ScalarBinaryOp::Add => EvalScalarValue::Int(a + b)
-            @core.ScalarBinaryOp::Sub => EvalScalarValue::Int(a - b)
-            @core.ScalarBinaryOp::Mul => EvalScalarValue::Int(a * b)
+            @core.ScalarBinaryOp::Add =>
+              eval_int_or_beyond(@exact_int.add(a, b), () => {
+                eval_decimal_from_int64(a).add(eval_decimal_from_int64(b))
+              })
+            @core.ScalarBinaryOp::Sub =>
+              eval_int_or_beyond(@exact_int.sub(a, b), () => {
+                eval_decimal_from_int64(a).sub(eval_decimal_from_int64(b))
+              })
+            @core.ScalarBinaryOp::Mul =>
+              eval_int_or_beyond(@exact_int.mul(a, b), () => {
+                eval_decimal_from_int64(a).mul(eval_decimal_from_int64(b))
+              })
             @core.ScalarBinaryOp::Div =>
               if b == 0L {
                 EvalScalarValue::Null
               } else {
-                EvalScalarValue::Int(a / b)
+                // Beyond an `Int64` only for the smallest one by -1.
+                eval_int_or_beyond(@exact_int.div(a, b), () => {
+                  eval_decimal_from_int64(a).neg()
+                })
               }
             @core.ScalarBinaryOp::Mod =>
               if b == 0L {
@@ -686,36 +729,10 @@ fn eval_scalar_expr_on_fields(
           EvalScalarValue::Bool(
             eval_compare_ord(op, if a < b { -1 } else if a > b { 1 } else { 0 }),
           )
-        (EvalScalarValue::Float(a), EvalScalarValue::Int(b)) => {
-          let bf = b.to_double()
-          EvalScalarValue::Bool(
-            eval_compare_ord(
-              op,
-              if a < bf {
-                -1
-              } else if a > bf {
-                1
-              } else {
-                0
-              },
-            ),
-          )
-        }
-        (EvalScalarValue::Int(a), EvalScalarValue::Float(b)) => {
-          let af = a.to_double()
-          EvalScalarValue::Bool(
-            eval_compare_ord(
-              op,
-              if af < b {
-                -1
-              } else if af > b {
-                1
-              } else {
-                0
-              },
-            ),
-          )
-        }
+        (EvalScalarValue::Float(a), EvalScalarValue::Int(b)) =>
+          eval_compare_mixed(op, Float(a), Int(b))
+        (EvalScalarValue::Int(a), EvalScalarValue::Float(b)) =>
+          eval_compare_mixed(op, Int(a), Float(b))
         (EvalScalarValue::Text(a), EvalScalarValue::Text(b)) =>
           EvalScalarValue::Bool(eval_compare_ord(op, a.lexical_compare(b)))
         (EvalScalarValue::Bool(a), EvalScalarValue::Bool(b)) => {

@@ -260,11 +260,13 @@ fn default_sql_value_for_property(
             }
             _ => Some(@driver.SqlValue::Text(s))
           }
-        Number(n, ..) =>
+        Number(n, repr~) =>
           match logical_kind {
-            ColumnLogicalKind::Int => Some(@driver.SqlValue::Int(n.to_int64()))
+            // `Schema::compile` refuses a number that is no `Int64`.
+            ColumnLogicalKind::Int =>
+              Some(@exact_int.value_from_json_number(n, repr))
             ColumnLogicalKind::Decimal(scale~, ..) => {
-              let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
+              let parsed = decimal_from_json(j) catch {
                 _ => return Some(@driver.SqlValue::Float(n))
               }
               let rescaled = parsed.normalize().rescale(scale) catch {
@@ -272,6 +274,14 @@ fn default_sql_value_for_property(
                 }
               Some(@driver.SqlValue::Decimal(rescaled))
             }
+            ColumnLogicalKind::Text =>
+              Some(
+                @driver.SqlValue::Text(
+                  @exact_int.text_from_json_number(n, repr),
+                ),
+              )
+            ColumnLogicalKind::Json =>
+              Some(@driver.SqlValue::Text(@text.json_text(j)))
             _ => Some(@driver.SqlValue::Float(n))
           }
         _ => Some(@driver.SqlValue::Text(@text.json_text(j)))
@@ -657,14 +667,7 @@ fn json_to_sql_value_for_view(val : Json) -> @driver.SqlValue {
     True => @driver.SqlValue::Bool(true)
     False => @driver.SqlValue::Bool(false)
     String(s) => @driver.SqlValue::Text(s)
-    Number(n, ..) => {
-      let as_int = n.to_int64()
-      if as_int.to_double() == n {
-        @driver.SqlValue::Int(as_int)
-      } else {
-        @driver.SqlValue::Float(n)
-      }
-    }
+    Number(n, repr~) => @exact_int.literal_from_json_number(n, repr)
     _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }

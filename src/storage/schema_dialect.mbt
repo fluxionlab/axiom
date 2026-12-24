@@ -217,7 +217,7 @@ pub fn SchemaDialect::encode_literal(
         @driver.Dialect::Sqlite => "0"
         @driver.Dialect::Postgres => "FALSE"
       }
-    Number(n, ..) => {
+    Number(n, repr~) => {
       if n.is_nan() || n.is_inf() {
         raise StorageError::InvalidQuery(
           "non-finite numeric literal in schema predicate",
@@ -230,17 +230,9 @@ pub fn SchemaDialect::encode_literal(
         }
         _ => ()
       }
-      let fits_int = n >= -9007199254740992.0 &&
-        n <= 9007199254740992.0 &&
-        n.to_int64().to_double() == n
-      match logical_kind {
-        Some(ColumnLogicalKind::Int) =>
-          if fits_int {
-            n.to_int64().to_string()
-          } else {
-            n.to_string()
-          }
-        _ => if fits_int { n.to_int64().to_string() } else { n.to_string() }
+      match @exact_int.value_from_json_number(n, repr) {
+        Int(whole) => whole.to_string()
+        _ => @text.number_text(n, repr)
       }
     }
     String(s) =>
@@ -482,44 +474,31 @@ fn compile_constraint_bool_exp(
 }
 
 ///|
+/// Whether a column that is not null is less than what a constraint compares it with (below 0),
+/// the same, or more; `None` if the two cannot be compared.
+fn compare_with_literal(
+  val : @driver.SqlValue?,
+  target : @core.JsonLiteral,
+) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard val is Some(val) && target.is_scalar() else { return None }
+  @exact_int.compare_with_json(val, target.to_json())
+}
+
+///|
 fn sql_value_eq_json(
   val : @driver.SqlValue?,
   target : @core.JsonLiteral,
 ) -> Bool {
-  // An array or an object equals no value of a column, and is not copied to find that out.
   guard target.is_scalar() else { return false }
-  let target = target.to_json()
-  match (val, target) {
+  match (val, target.to_json()) {
     (None, Null) | (Some(@driver.SqlValue::Null), Null) => true
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
-    (Some(@driver.SqlValue::Int(i)), Number(n, ..)) => i.to_double() == n
-    (Some(@driver.SqlValue::Float(f)), Number(n, ..)) => f == n
-    (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
-      let parsed = @core.DecimalValue::from_string(s) catch {
-        _ => return false
-      }
-      d.numeric_eq(parsed)
-    }
-    (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
-      let parsed = @core.DecimalValue::from_string(n.to_string()) catch {
-        _ => return false
-      }
-      d.numeric_eq(parsed)
-    }
     (Some(@driver.SqlValue::Bool(b)), True) => b
     (Some(@driver.SqlValue::Bool(b)), False) => !b
     (Some(@driver.SqlValue::Int(1L)), True) => true
     (Some(@driver.SqlValue::Int(0L)), False) => true
-    _ => false
-  }
-}
-
-///|
-fn sql_value_num(val : @driver.SqlValue?) -> Double? {
-  match val {
-    Some(@driver.SqlValue::Int(i)) => Some(i.to_double())
-    Some(@driver.SqlValue::Float(f)) => Some(f)
-    _ => None
+    _ => compare_with_literal(val, target) == Some(0)
   }
 }
 
@@ -584,95 +563,14 @@ fn eval_constraint_bool_exp(
             None | Some(@driver.SqlValue::Null) => false
             _ => !sql_value_eq_json(actual, v)
           }
-        @core.MatchOp::Gt(v) if v.is_scalar() =>
-          match (actual, v.to_json()) {
-            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
-              let rhs = @core.DecimalValue::from_string(s) catch {
-                _ => return false
-              }
-              d.compare(rhs) > 0
-            }
-            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
-              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
-                _ => return false
-              }
-              d.compare(rhs) > 0
-            }
-            (_, Number(n, ..)) =>
-              match sql_value_num(actual) {
-                Some(x) => x > n
-                None => false
-              }
-            _ => false
-          }
-        @core.MatchOp::Gte(v) if v.is_scalar() =>
-          match (actual, v.to_json()) {
-            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
-              let rhs = @core.DecimalValue::from_string(s) catch {
-                _ => return false
-              }
-              d.compare(rhs) >= 0
-            }
-            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
-              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
-                _ => return false
-              }
-              d.compare(rhs) >= 0
-            }
-            (_, Number(n, ..)) =>
-              match sql_value_num(actual) {
-                Some(x) => x >= n
-                None => false
-              }
-            _ => false
-          }
-        @core.MatchOp::Lt(v) if v.is_scalar() =>
-          match (actual, v.to_json()) {
-            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
-              let rhs = @core.DecimalValue::from_string(s) catch {
-                _ => return false
-              }
-              d.compare(rhs) < 0
-            }
-            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
-              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
-                _ => return false
-              }
-              d.compare(rhs) < 0
-            }
-            (_, Number(n, ..)) =>
-              match sql_value_num(actual) {
-                Some(x) => x < n
-                None => false
-              }
-            _ => false
-          }
-        @core.MatchOp::Lte(v) if v.is_scalar() =>
-          match (actual, v.to_json()) {
-            (Some(@driver.SqlValue::Decimal(d)), String(s)) => {
-              let rhs = @core.DecimalValue::from_string(s) catch {
-                _ => return false
-              }
-              d.compare(rhs) <= 0
-            }
-            (Some(@driver.SqlValue::Decimal(d)), Number(n, ..)) => {
-              let rhs = @core.DecimalValue::from_string(n.to_string()) catch {
-                _ => return false
-              }
-              d.compare(rhs) <= 0
-            }
-            (_, Number(n, ..)) =>
-              match sql_value_num(actual) {
-                Some(x) => x <= n
-                None => false
-              }
-            _ => false
-          }
-        // An array or an object has no order.
-        @core.MatchOp::Gt(_)
-        | @core.MatchOp::Gte(_)
-        | @core.MatchOp::Lt(_)
-        | @core.MatchOp::Lte(_) => false
+        @core.MatchOp::Gt(v) =>
+          compare_with_literal(actual, v) is Some(order) && order > 0
+        @core.MatchOp::Gte(v) =>
+          compare_with_literal(actual, v) is Some(order) && order >= 0
+        @core.MatchOp::Lt(v) =>
+          compare_with_literal(actual, v) is Some(order) && order < 0
+        @core.MatchOp::Lte(v) =>
+          compare_with_literal(actual, v) is Some(order) && order <= 0
         @core.MatchOp::In(vals) => {
           for v in vals[:] {
             if sql_value_eq_json(actual, v) {

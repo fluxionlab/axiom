@@ -1049,7 +1049,14 @@ fn decode_keyset_cursor_value(j : Json) -> @driver.SqlValue raise StorageError {
               )
               @driver.SqlValue::Int(i)
             }
-            Some(Number(n, ..)) => @driver.SqlValue::Int(n.to_int64())
+            Some(Number(n, repr~)) =>
+              match @exact_int.from_json_number(n, repr) {
+                Ok(i) => @driver.SqlValue::Int(i)
+                Err(problem) =>
+                  raise StorageError::InvalidQuery(
+                    "invalid int in keyset cursor: " + problem,
+                  )
+              }
             _ =>
               raise StorageError::InvalidQuery("missing int in keyset cursor")
           }
