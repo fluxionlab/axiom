@@ -178,6 +178,7 @@ async fn tnk_entity_run(
     registry~,
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(if before_attach { seed } else { ctrl })
   if before_attach {
     seed.setup()
   } else {
@@ -208,6 +209,7 @@ async fn tnk_entity_run(
     ltr_create_own_task_table(driver, name=task_table)
     pin_insert_task(driver, "pending", "h1", table=task_table)
   }
+  kept.ends()
   engine.register(tnk_def("note", task_table))
   let outcome = tnk_outcome(task_table, async fn() raise Error {
     match path {

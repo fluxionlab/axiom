@@ -56,7 +56,8 @@ fn between_schema(
 
 ///|
 /// A controller of `schema` with no asynchronous engine: the built-in computations, and
-/// handlers that give nothing for every asynchronous Custom computation.
+/// handlers that give nothing for every asynchronous Custom computation. Their tasks are kept
+/// elsewhere (`tasks_kept`).
 fn between_controller(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
@@ -72,7 +73,13 @@ fn between_controller(
       )
     }
   }
-  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
+    callbacks=Some(callbacks),
+  )
+  tasks_kept(ctrl)
+  ctrl
 }
 
 ///|

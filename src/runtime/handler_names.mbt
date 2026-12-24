@@ -276,12 +276,19 @@ fn target_name(target : ComputationTarget) -> String {
 /// told: which writes it follows may be said by the definition alone. So a program that writes has
 /// them all, whatever it is about to write, and also where it has what would compute the value at
 /// once. The program that does the tasks is another matter.
+///
+/// A handle registered for such a computation (`register_declared_computation`) is its definition: whether it needs a keeper it says itself. When one is offered for a target that has
+/// no such computation, nothing is missing here: that mistake is told by who comes to it.
 fn Controller::missing_definitions(
   self : Controller,
 ) -> Array[MissingHandler] raise RuntimeError {
+  guard self.registry.handled_targets(self.schema) is Some(handled) else {
+    return []
+  }
   let missing = []
   for binding in self.schema.resolved_bindings() {
-    if binding.spec.async_config() is Some(_) {
+    if binding.spec.async_config() is Some(_) &&
+      !handled.contains(binding.target.canonical_key()) {
       let id = binding.computation_id()
       let target = ComputationTarget::of_binding_target(binding.target)
       if count_task_keepers(self.hooks, self.async_hooks, id, target) == 0 {

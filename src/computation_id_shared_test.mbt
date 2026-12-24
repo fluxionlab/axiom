@@ -114,6 +114,7 @@ async fn cis_average_after_return(
     @kernel.Cap::mint(),
     registry=pin_registry("name_async", Ref("skip")),
   )
+  let _ = tasks_kept(second)
   let writer = second.test_writer(@test_support.TestCap::mint())
   let _ = writer.create_fact("Item", Map([("v", Float(4.0))]))
   let _ = engine.complete_task_as_worker(

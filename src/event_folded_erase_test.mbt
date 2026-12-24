@@ -665,6 +665,9 @@ async fn efe_run(
   assert_true(schema.is_derived_entity("Doc"))
   assert_true(schema.is_derived_relation("Link"))
   let h = efe_harness(schema, drv)
+  if folder is AsyncConfigTransform {
+    let _ = tasks_kept(h.ctrl)
+  }
   h.ctrl.setup()
   efe_seed(h.ctrl)
   for pair in [("u1", "t1"), ("u2", "t2")] {
@@ -827,6 +830,8 @@ async fn efe_engine_run(
   let h = efe_harness(schema, drv)
   let engine = efe_engine()
   engine.attach(h.ctrl)
+  // The engine has the definition of `Doc` only.
+  let _ = tasks_kept(h.ctrl, except=[Entity("Doc")])
   h.ctrl.setup()
   efe_seed(h.ctrl)
   for pair in [("u1", "t1"), ("u2", "t2")] {

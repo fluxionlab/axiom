@@ -1430,6 +1430,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     u_count_v1,
   ])
   let c_u_v1 = make_controller_with_builtins(driver, u_schema_v1)
+  tasks_kept(c_u_v1)
   let _ = engine.setup(c_u_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on existing Count, StateMachine, and Async computations
@@ -1868,6 +1869,7 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
     dictionaries=[m_count_dict, m_async_dict],
   )
   let c_m_v1 = make_controller_with_builtins(driver, m_schema)
+  tasks_kept(c_m_v1)
   let _ = engine.setup(c_m_v1, options=SetupMigrationOptions::install())
 
   // Bump function versions on MDerivedA and MDerivedRelA

@@ -263,6 +263,7 @@ async fn pin_run(
     })
     return (outcome, pin_task_rows(driver))
   }
+  let kept = tasks_kept(ctrl)
   engine.attach(ctrl)
   ctrl.setup()
   ltr_create_own_task_table(driver)
@@ -280,6 +281,7 @@ async fn pin_run(
     "cleanup_async_tasks" => pin_insert_task(driver, "applied", "h1")
     _ => pin_insert_task(driver, "pending", "h1")
   }
+  kept.ends()
   engine.register(pin_def(case))
   let create_second_host = async fn() -> Unit raise Error {
     let _ = writer.create_fact(
@@ -752,12 +754,16 @@ async fn pin_driver_only_two_controllers(
     registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = [tasks_kept(ctrl_a), tasks_kept(ctrl_b)]
   engine.attach(ctrl_a)
   engine.attach(ctrl_b)
   ctrl_a.setup()
   ctrl_b.setup()
   ltr_create_own_task_table(a)
   pin_insert_task(a, "pending", "h1")
+  for it in kept {
+    it.ends()
+  }
   engine.register(pin_def("equal"))
   let outcomes = [
     pin_outcome(async fn() raise Error {

@@ -506,7 +506,6 @@ async fn ltr_driver_only(
   task_table : String,
 ) -> (String, String, String, Array[(String, String)], Array[String]) raise Error {
   let schema = ltr_schema(false, late_task_table=task_table)
-  // A computation without handlers and without a definition is refused by `setup`.
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -514,6 +513,7 @@ async fn ltr_driver_only(
     registry=pin_registry("late_async", Ref("skip")),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(ctrl)
   engine.attach(ctrl)
   ctrl.setup()
   if task_table == "TkTasks" {
@@ -535,6 +535,7 @@ async fn ltr_driver_only(
       ]),
     )
   }
+  kept.ends()
   engine.register(ltr_late_def("registered after setup", task_table))
   let first_id = match
     driver.query(
@@ -629,7 +630,6 @@ async fn ltr_second_schema(
       computation_bindings=[ltr_late_binding("Tk")],
     ),
   ])
-  // A computation without handlers and without a definition is refused by `setup`.
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
@@ -637,9 +637,11 @@ async fn ltr_second_schema(
     registry=pin_registry("late_async", Ref("skip")),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = tasks_kept(ctrl_a)
   engine.attach(ctrl_a)
   ctrl_a.setup()
   ltr_create_own_task_table(a, name="Tk")
+  kept.ends()
   engine.register(ltr_late_def("registered after setup", "Tk"))
   let schema_b = ltr_schema(false)
   let ctrl_b = @computations.new_controller(schema_b, b)

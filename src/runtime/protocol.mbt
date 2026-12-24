@@ -2302,6 +2302,26 @@ pub fn ComputationRegistry::registered_handles(
 }
 
 ///|
+/// The targets, by their keys, of the handles registered here, not made by a factory; `None` when
+/// one is offered (`register_declared_handle`) for a target on which `schema` declares no
+/// asynchronous computation.
+fn ComputationRegistry::handled_targets(
+  self : ComputationRegistry,
+  schema : @core.Schema,
+) -> Array[String]? {
+  let out = []
+  for idx, handle in self.handles {
+    let key = handle.target().source_key()
+    if self.needs_declaration[idx] &&
+      declared_async_computation(schema, key) is None {
+      return None
+    }
+    out.push(key)
+  }
+  Some(out)
+}
+
+///|
 /// Resolves all handles for `schema`: combines directly registered handles with
 /// schema-declared computations built via registered factories (direct handles take
 /// precedence when targeting the same canonical `ComputationTarget::source_key()`).
@@ -2432,8 +2452,9 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ///   A computation that sets a timer while no hook does fails with `KeeperMissing`.
 /// - `keeps_tasks_of`: whether `on_async_scheduled` sees to it that the asynchronous output of the
 ///   computation on the target is computed. Of all hooks of a controller, those given to
-///   `register_async_hook` included, exactly one does: with none the computation fails with
-///   `KeeperMissing`, with several with `DuplicateComputation`.
+///   `register_async_hook` included, exactly one does: with none, whatever writes is refused before
+///   it writes (`HandlersMissing`, `HandlerKind::AsyncDefinition`), with several the computation
+///   fails with `DuplicateComputation`.
 /// - `on_registered`: tells the hook the schema of the controller it now runs for,
 ///   as part of `Controller::register_hook`. The other methods do not say which
 ///   controller they run for, and not every controller is set up by its process.

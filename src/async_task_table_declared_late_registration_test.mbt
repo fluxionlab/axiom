@@ -110,7 +110,7 @@ let dlr_paths : Array[String] = [
 /// `h1` and one on `h2`. Then the controller write that reaches the engine's
 /// hook runs: deleting `h1`, or creating the host `h2`, for which `Hst.note`
 /// yields a synchronous value or schedules a task. Returns the outcome of that
-/// write (`ltr_outcome`), the `Tk` rows and the statuses of the `TkTasks` rows
+/// write (`ltr_outcome`), or of the `setup` before it when that is refused, the `Tk` rows and the statuses of the `TkTasks` rows
 /// afterwards.
 async fn dlr_run(
   driver : &@driver.DatabaseDriver,
@@ -121,8 +121,16 @@ async fn dlr_run(
   let schema = dlr_schema(task_table)
   let registry = pin_registry("note_async", mode)
   let skips_init = path.has_prefix("registered between attach and")
+  // Makes the database where `ctrl` does not, and writes the rows there.
+  let first = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
+  let _ = tasks_kept(first)
   if skips_init {
-    @runtime.Controller::new(schema, driver, @kernel.Cap::mint(), registry~).setup()
+    first.setup()
   }
   let ctrl = @runtime.Controller::new(
     schema,
@@ -132,6 +140,11 @@ async fn dlr_run(
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   let late = dlr_late_def(task_table)
+  let kept = tasks_kept(ctrl)
+  if skips_init {
+    kept.ends()
+  }
+  let mut setup_said = "accepted"
   match path {
     "registered after setup, engine first attached to a controller of another schema" => {
       let other : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
@@ -150,19 +163,21 @@ async fn dlr_run(
     "registered between attach and setup_with_mode(Attach)" => {
       engine.attach(ctrl)
       engine.register(late)
-      ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+      setup_said = ltr_outcome(task_table, () => {
+        ctrl.setup_with_mode(@runtime.SetupMode::Attach)
+      })
     }
     "registered between attach and a setup a hook answers SkipInit" => {
       ctrl.register_setup_hook(LtrSetupAction::{ action: SkipInit, })
       engine.attach(ctrl)
       engine.register(late)
-      ctrl.setup()
+      setup_said = ltr_outcome(task_table, () => ctrl.setup())
     }
     "registered between attach and a setup a hook answers Handled" => {
       ctrl.register_setup_hook(LtrSetupAction::{ action: Handled, })
       engine.attach(ctrl)
       engine.register(late)
-      ctrl.setup()
+      setup_said = ltr_outcome(task_table, () => ctrl.setup())
     }
     _ => {
       engine.attach(ctrl)
@@ -172,7 +187,9 @@ async fn dlr_run(
   if task_table == "TkTasks" {
     ltr_create_own_task_table(driver)
   }
-  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let writer = (if skips_init { first } else { ctrl }).test_writer(
+    @test_support.TestCap::mint(),
+  )
   let _ = writer.create_fact(
     "Hst",
     Map([
@@ -195,29 +212,35 @@ async fn dlr_run(
     pin_insert_task(driver, "pending", "h2")
   }
   if !skips_init {
+    kept.ends()
     engine.register(late)
   }
-  let outcome = ltr_outcome(task_table, async fn() raise Error {
-    match path {
-      "sync output of the declared computation"
-      | "async scheduled by the declared computation" => {
-        mode.val = if path.has_prefix("sync") { "sync" } else { "async" }
-        let _ = writer.create_fact(
-          "Hst",
-          Map([
-            ("id", @driver.SqlValue::Text("h2")),
-            ("name", @driver.SqlValue::Text("second")),
-          ]),
-        )
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let outcome = if setup_said != "accepted" {
+    setup_said
+  } else {
+    ltr_outcome(task_table, async fn() raise Error {
+      match path {
+        "sync output of the declared computation"
+        | "async scheduled by the declared computation" => {
+          mode.val = if path.has_prefix("sync") { "sync" } else { "async" }
+          let _ = writer.create_fact(
+            "Hst",
+            Map([
+              ("id", @driver.SqlValue::Text("h2")),
+              ("name", @driver.SqlValue::Text("second")),
+            ]),
+          )
+        }
+        _ => {
+          let _ = writer.delete_fact(
+            "Hst",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h1")),
+          )
+        }
       }
-      _ => {
-        let _ = writer.delete_fact(
-          "Hst",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h1")),
-        )
-      }
-    }
-  })
+    })
+  }
   let tk = ltr_tk_rows(ctrl)
   let own = if task_table == "TkTasks" { pin_task_rows(driver) } else { [] }
   (outcome, tk, own)
@@ -313,6 +336,7 @@ async fn dlr_two_controllers(
     registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
+  let kept = [tasks_kept(ctrl_a), tasks_kept(ctrl_b)]
   engine.attach(ctrl_a)
   engine.attach(ctrl_b)
   ctrl_a.setup()
@@ -344,6 +368,9 @@ async fn dlr_two_controllers(
         ("host_record_id", @driver.SqlValue::Text("b1")),
       ]),
     )
+  }
+  for it in kept {
+    it.ends()
   }
   engine.register(dlr_late_def("Tk"))
   let in_a = ltr_outcome("Tk", async fn() raise Error {

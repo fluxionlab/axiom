@@ -177,6 +177,7 @@ async fn efa_builtin_run(drv : &@driver.DatabaseDriver) -> Unit {
   assert_true(schema.is_derived_entity("Doc"))
   let clock = @runtime.ManualClock::new(initial_ms=1_000L)
   let ctrl = efa_controller(schema, drv, clock)
+  let _ = tasks_kept(ctrl)
   ctrl.setup()
   for title in ["old-1", "old-2"] {
     let _ = ctrl.dispatch("CreateDoc", efa_ictx(title))

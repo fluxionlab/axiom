@@ -5957,6 +5957,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     clock~,
     callbacks=Some(make_v1b_cbs()),
   )
+  tasks_kept(c_v1b_1)
   let _ = engine.setup(c_v1b_1, options=SetupMigrationOptions::install())
   let _ = c_v1b_1
     .test_writer(@test_support.TestCap::mint())
@@ -6191,6 +6192,7 @@ async fn run_c2_e4_def_c10_01_regressions(
     clock~,
     callbacks=Some(make_mr_cbs()),
   )
+  tasks_kept(c_mr1)
   let _ = engine.setup(c_mr1, options=SetupMigrationOptions::install())
   let org_r = c_mr1
     .test_writer(@test_support.TestCap::mint())
