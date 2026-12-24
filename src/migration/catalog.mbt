@@ -331,94 +331,72 @@ async fn introspect_catalog_with_query(
           })
         }
       }
-      let tbl_rows = run_query(
-        "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      // One statement: between two of them another task could rebuild a table, and it would be
+      // found without its columns. The tables come first, each with a row for every column.
+      let rows = run_query(
+        "SELECT m.type AS kind, m.name AS name, m.tbl_name AS tbl_name, m.sql AS sql, " +
+        "c.name AS column_name, c.type AS column_type, c.\"notnull\" AS not_null " +
+        "FROM sqlite_master AS m " +
+        "LEFT JOIN pragma_table_info(m.name) AS c ON m.type = 'table' " +
+        "WHERE (m.type = 'table' AND m.name NOT LIKE 'sqlite_%') " +
+        "OR (m.type = 'index' AND m.sql IS NOT NULL) " +
+        "ORDER BY m.type DESC, m.name, c.cid",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
       }
-      for row in tbl_rows {
-        let tname = match row.get("name") {
-          Some(@driver.SqlValue::Text(s)) => s
-          _ => continue
-        }
-        let raw_sql = match row.get("sql") {
-          Some(@driver.SqlValue::Text(s)) => Some(s)
-          _ => None
-        }
-        table_names.push(tname)
-        let cols : Map[String, CatalogColumn] = Map([])
-        let col_order : Array[String] = []
-        let escaped = tname.replace_all(old="\"", new="\"\"")
-        let col_rows = run_query("PRAGMA table_info(\"" + escaped + "\")", []) catch {
-          err => raise lift_catalog_error(err)
-        }
-        for crow in col_rows {
-          let cname = match crow.get("name") {
-            Some(@driver.SqlValue::Text(s)) => s
-            _ => continue
+      let text = (row : @driver.SqlRow, column : String) => {
+        row.get(column).bind(@driver.SqlValue::as_text)
+      }
+      for row in rows {
+        guard text(row, "name") is Some(name) else { continue }
+        let sql = text(row, "sql")
+        if text(row, "kind") == Some("index") {
+          if sql is Some(definition) &&
+            text(row, "tbl_name") is Some(table_name) &&
+            tables.get(table_name) is Some(table) {
+            table.indexes.set(name, {
+              name,
+              table_name,
+              definition,
+              is_unique: ascii_to_upper(definition.trim().to_owned()).has_prefix(
+                "CREATE UNIQUE INDEX",
+              ),
+            })
           }
-          let raw_type = match crow.get("type") {
-            Some(@driver.SqlValue::Text(s)) => s
-            _ => ""
+          continue
+        }
+        let table = match tables.get(name) {
+          Some(table) => table
+          None => {
+            table_names.push(name)
+            let table : CatalogTable = {
+              name,
+              columns: Map([]),
+              column_order: [],
+              indexes: Map([]),
+              checks: sql.map_or(Map([]), sql => {
+                parse_sqlite_check_constraints(name, sql)
+              }),
+              raw_sql: sql,
+            }
+            tables.set(name, table)
+            table
           }
-          let not_null = match crow.get("notnull") {
-            Some(@driver.SqlValue::Int(n)) => n != 0L
-            Some(@driver.SqlValue::Bool(b)) => b
-            _ => false
-          }
-          col_order.push(cname)
-          cols.set(cname, {
-            name: cname,
+        }
+        if text(row, "column_name") is Some(column) {
+          let raw_type = text(row, "column_type").unwrap_or("")
+          table.column_order.push(column)
+          table.columns.set(column, {
+            name: column,
             raw_type,
             normalized_type: canonical_sqlite_column_type(raw_type),
-            not_null,
+            not_null: match row.get("not_null") {
+              Some(@driver.SqlValue::Int(n)) => n != 0L
+              Some(@driver.SqlValue::Bool(b)) => b
+              _ => false
+            },
           })
-        }
-        let checks = match raw_sql {
-          Some(sql) => parse_sqlite_check_constraints(tname, sql)
-          None => Map([])
-        }
-        tables.set(tname, {
-          name: tname,
-          columns: cols,
-          column_order: col_order,
-          indexes: Map([]),
-          checks,
-          raw_sql,
-        })
-      }
-      let idx_rows = run_query(
-        "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name",
-        [],
-      ) catch {
-        err => raise lift_catalog_error(err)
-      }
-      for irow in idx_rows {
-        let iname = match irow.get("name") {
-          Some(@driver.SqlValue::Text(s)) => s
-          _ => continue
-        }
-        let tname = match irow.get("tbl_name") {
-          Some(@driver.SqlValue::Text(s)) => s
-          _ => continue
-        }
-        let def = match irow.get("sql") {
-          Some(@driver.SqlValue::Text(s)) => s
-          _ => continue
-        }
-        let is_unique = ascii_to_upper(def.trim().to_owned()).has_prefix(
-          "CREATE UNIQUE INDEX",
-        )
-        match tables.get(tname) {
-          Some(tbl) =>
-            tbl.indexes.set(iname, {
-              name: iname,
-              table_name: tname,
-              definition: def,
-              is_unique,
-            })
-          None => ()
         }
       }
     }
@@ -594,6 +572,8 @@ fn lift_catalog_error(err : Error) -> MigrationError {
       )
     @driver.DriverError::TransactionCapability(s) =>
       MigrationError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::ConnectionBusy(s) =>
+      MigrationError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       MigrationError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>

@@ -444,6 +444,16 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **发件箱按每次写各发一条**，以前合成一条。消费方要能接受多出的消息；中间那条带的是只改了一半的行。带 `match_exp` 的，按每一条各自的行判断。
 - **要求两列在同一次变更里都变的条件，不再命中**，例如状态机的 `trigger_match` 同时比较两列的 `old_record` 与 `record`。要它命中，把两处改动放进同一次 `update_fact`：先用 `find_one` 加锁读出这一行，算好新值，一次写入。`trigger_keys` 是列出的列有一个变就算，不受影响，但两次写都改到所列的列时会触发两次。
 
+### 3.2 SQLite：事务之外的语句要等事务结束
+
+`SqliteDriver` 只有一条连接。以前一个事务开着时，别的任务直接在 driver 上执行的语句会落进这个事务，随它回滚，调用方却得到成功（OOS-56）；同时开始的第二个事务立刻被拒绝。现在它们都等前一个事务结束，先到先得，读也一样要等。PostgreSQL 没有变。
+
+- 等满 5 秒放弃，报 `DriverError::ConnectionBusy`。那条语句没有执行，框架不替你重试，应用可以稍后重做。它是派发或业务事务的一部分时，整个已经回滚，要整个重做。从派发、业务事务与后台引擎抛出时，错误的种类都保留：`RuntimeError::Driver(ConnectionBusy(_))`、`RuntimeError::Storage(StorageError::Driver(ConnectionBusy(_)))`，后台引擎的外面再包一层 `AsyncError`。
+- **事务的回调里不要直接用 driver 或外层的 `Controller`**，用回调收到的连接、作用域或上下文。以前这样写碰巧落在同一个事务里，现在会等自己的事务，5 秒后报 `ConnectionBusy`。
+- 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
+- 迁移与 `setup` 也一样排队，见第 8 节。
+- **自己包装 `DatabaseDriver` 的**：框架要占着连接做完一段时，向驱动开一个事务取得连接，随即用 `TransactionConn::execute` 发一条 `ROLLBACK`；段里的 `BEGIN IMMEDIATE`、`COMMIT`、`ROLLBACK` 也是这样作为文字发出，最后以驱动的 `rollback` 结束。所以这一段在 `begin_transaction`、`commit`、`rollback` 上看起来是一个回滚了的事务，里面做的其实已经提交。按这三个方法记账、计数或发通知的，要把这些文字也算进去。会这样做的是：重建表、生成差异时的试算、`setup`。
+
 ## 4. 接住写失败的代码
 
 - **一次写要么整个生效，要么一行不留。** 动作或计算接住一次失败的写之后继续，这次写不留下行，也不引起下游计算，派发可以提交，PostgreSQL 上也一样。以前 SQLite 上会留下写了一半的行，而派生值不更新。
@@ -528,6 +538,11 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
+- SQLite 上，后台进程的语句等别的事务等满 5 秒时（`ConnectionBusy`，第 3.2 节），`ManagedWorker` 的这一轮不抛错，写进报告的 `outbox_errors` 或新增的 `trigger_errors`；条目与计时器不算失败一次，租约到期后再认领。其余几点：
+  - 已经做成、却没能记下来的，会再做一次：发件箱与外部过程的处理器，以及计时器派发的交互或事件源。这一点与进程中途退出时相同，它们本来就要经得起重复。
+  - 这一轮不会停下，接着处理下一条，下一条也可能等满 5 秒。
+  - 处理器自己在事务的回调里直接用了 driver 时，每次都报 `ConnectionBusy`，所以它永远不会进死信，只会一轮一轮出现在报告里。报告里反复是同一条，就查它的处理器。
+  - 计时器的结果是 `FailedRetry`，`attempts` 不变，`next_due_at_ms` 是租约到期的时间。直接调用 `drain_due_triggers`、`claim_outbox_batch` 的，认领时遇到它仍会抛出，自己的循环要接住。自己逐个字段构造 `ManagedWorkerTickReport` 的，要加上 `trigger_errors`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
 - 钩子收到的事件是副本，改它不再影响内核；钩子收到的目标、工厂收到的声明是只读的。
 
@@ -582,12 +597,30 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 回调没有给 id，或给的 id 原来没有，而这个来源在同一位置原来有一行时，就地改那一行，**沿用旧 id**，不换成回调给的。所以行的 id 可能与回调给的不同，与在空库上产出的也不同；只看 id 认内容的代码要核对。
   - 目标声明了 `identity`（自然键）的，只有自然键相同的行才留下；自然键变了，是删一行、建一行，删除列进待批准的删除。
 - SQLite 上要改列的类型、可空性或检查约束时，表会重建。新表用库里原来的 `CREATE TABLE` 原文，只换要改的列的类型与 `NOT NULL`，以及框架写的检查约束；列的次序、主键、手工加的列与约束、注释都不动，每行的 `rowid` 也不变，索引与触发器照原样再建。以前 schema 之外的都会丢。带不过去的，迁移在动手之前报 `DialectCapability`（`rebuild-table`），一次列出每张表的全部原因，库不变；先去掉它们，迁移之后再加：
-  - 用到要换算的列（换成 `Float`、`Decimal`，或改了小数位数）的：别的列与约束，手工建的索引，触发器与视图，别的表指向它的外键，虚拟表。`SELECT *`、`NATURAL JOIN`、不列出列名的 `INSERT` 都算用到。
+  - 用到要换算的列（换成 `Float`、`Decimal`，或改了小数位数）的：别的列与约束，手工建的索引，触发器与视图，别的表指向它的外键，虚拟表；用到它的视图，再被哪些视图与触发器用到，也一起列出。`SELECT *`、`NATURAL JOIN`、不列出列名的 `INSERT` 都算用到。
   - 要改的列上，除了类型、`NOT NULL` 与 `REFERENCES 表(列)`，还手工写了别的，例如 `DEFAULT`、`CHECK`、`COLLATE`。
+  - 存的数会乘上倍数的列（换成 `Decimal`，或改了小数位数）带 `REFERENCES`：换算之后指向的是另一行。换成 `Float` 时值不变，照旧留下。
+  - 表上有临时触发器（`CREATE TEMP TRIGGER`），不管改的是哪一列；用到要换算的列的临时视图也拒绝。只看得见迁移自己这条连接上的，别的连接上的看不见。
   - 表里有 `AUTOINCREMENT`；定义里用表自己的名字限定列（`"Item".q`）；三个行号名字（`rowid`、`_rowid_`、`oid`）都被列占了；定义不是普通的 `CREATE TABLE`。这几种不管改的是哪一列都拒绝。
-- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、约束、外键、索引），而且没有行，才接着用，否则拒绝，先把它删掉。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝，不管是谁加的；是放弃了的迁移加的，外键与索引还要相同，而且列里没有值。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
+- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、默认值、约束、外键、索引、触发器），而且没有行，才接着用，否则拒绝，先把它删掉；放弃之后又手工改过的，多一列、少一条检查、多一个索引或触发器，都算不同，只有少了索引不算，迁移会补建。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝，不管是谁加的；是放弃了的迁移加的，外键与索引还要相同，没有手工改过，而且列里没有值。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
 - 旧版本没有做完的迁移，用旧版本做完再升级。新版本认不出它建的表，会拒绝。
 - SQLite 重建表用的影子表 `__axiom_shadow_<表>`，库里已经有的，迁移拒绝；以前把它删掉。
+- **处理器收到的 `controller` 只经这次迁移的事务读**，两种库相同（`2026-12-24-a-migration-handler-reads-beside-its-migration.md`）：
+  - PostgreSQL 上，单事务的迁移里，处理器现在读得到这次迁移已写的内容，以前读不到；读被这次迁移锁住的表也不再一直等。读失败时，迁移的事务也跟着失败，不能接住错误接着做。
+  - 会写或会开事务的（派发、业务事务、擦除、保留期清理、`setup`、重跑提交后的回调等）立刻报 `DriverError::TransactionCapability`。SQLite 上本来就拒绝大部分；PostgreSQL 上以前能成，而且单独提交：迁移回滚时它仍留着，续跑时再写一次。改法：要写进行里的，由处理器交回；要派发或擦除的，等迁移完成之后再做。
+  - 迁移的事务结束之后，留下来的 `controller` 不能再用。
+- **SQLite 上，迁移、`setup` 与别的任务轮流用这条连接**（`2026-12-24-another-task-comes-between-statements-that-are-one-whole.md`）。PostgreSQL 没有变。
+  - 迁移的每条语句、每个事务之间，别的任务等着的语句与事务会插进来，包括分批迁移的批与批之间。不想让它们写，就在迁移时停掉它们。
+  - 中间不会插进来的：一个事务之内；重建一张表，从查有没有放不下的值到外键重新打开；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
+  - 安装时，`RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup` 与 `SetupAcceptanceHook` 的 `after_setup` 要用传进来的 driver。用自己手里的那个 driver 或 `Controller`，等的就是这次安装自己，5 秒后报 `ConnectionBusy`，安装失败。传进来的 driver 也不要留着：安装结束之后用它会报错。
+  - `SetupAcceptanceHook` 多了一个方法 `before_install`，有默认实现，可以不写。SQLite 上，占住连接之后、建第一张表之前问一次；要保证「看过之后没有别人动过」的检查，放在这里。PostgreSQL 上不调用。
+  - 新增 `Controller::setup_on(cap, driver, mode)`，要 `Cap`：与 `setup_with_mode` 相同，只是语句经给它的 driver 执行，供已经占着连接的框架代码用。应用照旧用 `setup` 或 `setup_with_mode`。
+  - 迁移、生成差异与 `setup` 自己等满 5 秒时报 `ConnectionBusy`，种类保留在 `MigrationError::Driver`、`Storage` 或 `Runtime` 里，不再是 `InstallFailed`、`QueryFailed` 或 `MigrationLockBusy`；挂了迁移钩子的 `Controller::setup` 报 `RuntimeError::Driver(ConnectionBusy(_))`，不再是 `Unsupported`。那条语句没有执行，用同一份批准重跑，从停下的地方接着做；迁移锁已经释放，不用等 30 秒。
+  - 释放迁移锁也要等连接，最多等两次、共约 10 秒，与租约多长无关。仍等不到时，迁移照常返回它的结果，数据库里的租约留着，到期（默认从最后一次续期起 30 秒）之前，下一次迁移报 `MigrationLockBusy`，错误里写明谁持有、什么时候到期。迁移被取消时也会释放完再结束。
+  - `generate_migration_diff` 在连接只读时报 `DriverError::QueryFailed`，在数据库文件被另一个进程或另一个 driver 占着写时报 `DriverError::RetryableConflict`，都在 `MigrationError::Driver` 里；以前不报，交回待删的行不准的差异。要在能写的连接上生成差异。
+  - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
+- 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
+- 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 
 ## 9. 大对象与擦除
@@ -600,7 +633,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
+- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
@@ -648,7 +681,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
 - SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
-- SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
+- 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
+- SQLite 上，计时器已经触发并提交，提交之后的通知等满 5 秒被放弃时，这一轮的报告写成 `FailedRetry`；库里已记为触发，错的只是报告（OOS-90）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
 - 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
 

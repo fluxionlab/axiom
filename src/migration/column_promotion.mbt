@@ -899,10 +899,11 @@ async fn run_sqlite_promotion_prechecks_with_query(
 }
 
 ///|
-/// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`)
-/// using outside-tx `PRAGMA foreign_keys = OFF` + guaranteed `PRAGMA foreign_keys = ON` +
-/// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic `_MigrationOpLog_`
-/// commit.
+/// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`):
+/// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic
+/// `_MigrationOpLog_` commit. From the look at the rows until the foreign keys are on again the
+/// connection is kept, so that no other task writes a row that has not been looked at, or one
+/// that refers to nothing.
 async fn execute_sqlite_table_evolution_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
@@ -913,56 +914,60 @@ async fn execute_sqlite_table_evolution_with_op_log(
   migration_id : String,
   now_ms : Int64,
 ) -> Unit raise MigrationError {
+  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
+    rebuild_sqlite_table_with_op_log(
+      storage, held, previous_manifest, schema_plan, table_name, table_ops, migration_id,
+      now_ms,
+    )
+  }) catch {
+    err => raise normalize_migration_error(err, "pre-ddl-promote")
+  }
+}
+
+///|
+async fn rebuild_sqlite_table_with_op_log(
+  storage : @storage.ERStorage,
+  held : &@driver.DatabaseDriver,
+  previous_manifest : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  table_name : String,
+  table_ops : Array[ColumnPromotionOp],
+  migration_id : String,
+  now_ms : Int64,
+) -> Unit {
   let chk_ddls = compile_declared_check_ddls_for_table(storage, table_name)
   let op_key = table_evolution_op_key(table_name, table_ops, chk_ddls)
-  if is_migration_op_complete(driver, migration_id, op_key) {
+  if is_migration_op_complete(held, migration_id, op_key) {
     return
   }
 
-  // 1. Pre-check zero-NULL and exact 64-bit integer overflow bounds BEFORE disabling foreign_keys
+  // 1. Pre-check zero-NULL and exact 64-bit integer overflow bounds
   run_sqlite_promotion_prechecks_with_query(
     storage.dialect,
     table_name,
     table_ops,
     async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
-      driver.query(sql, params) catch {
-        err => raise normalize_migration_error(err, "pre-ddl-promote")
+      held.query(sql, params) catch {
+        err => raise MigrationError::Driver(err)
       }
     },
   )
 
-  // 2. Toggle PRAGMA foreign_keys = OFF strictly OUTSIDE the transaction, with guaranteed ON restore
-  let _ = driver.execute("PRAGMA foreign_keys = OFF", []) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-  errdefer (@async.protect_from_cancel(async fn() {
-    try {
-      let _ = driver.execute("PRAGMA foreign_keys = ON", [])
-    } catch {
-      _ => ()
-    }
-  }) catch {
-    _ => ()
+  // 2. Atomic table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction. What
+  // the table is by now is read in it: another task may have changed it since the migration began.
+  with_foreign_keys_off(held, () => {
+    @driver.with_transaction(
+      @kernel.Cap::mint(),
+      held,
+      isolation=@driver.IsolationLevel::Serializable,
+      async fn(tx) -> Unit {
+        rebuild_sqlite_table_in_tx(
+          storage, tx, previous_manifest, schema_plan, table_name,
+        )
+        mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
+      },
+    )
   })
-
-  // 3. Atomic table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
-  let _ : Unit = @driver.with_transaction(
-    @kernel.Cap::mint(),
-    driver,
-    isolation=@driver.IsolationLevel::Serializable,
-    async fn(tx) -> Unit {
-      rebuild_sqlite_table_in_tx(
-        storage, tx, previous_manifest, schema_plan, table_name,
-      )
-      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
-    },
-  ) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
-
-  let _ = driver.execute("PRAGMA foreign_keys = ON", []) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
-  }
 }
 
 ///|
@@ -1236,8 +1241,8 @@ async fn apply_table_evolutions_with_op_log(
 
 ///|
 /// Applies table evolutions inside an active transaction `tx` (used by rolled-back cascade
-/// deletion simulation in `destructive_audit.mbt`). Caller must handle outside-tx
-/// `PRAGMA foreign_keys = OFF/ON` on SQLite when needed.
+/// deletion simulation in `destructive_audit.mbt`). On SQLite the caller runs `tx` within
+/// `with_foreign_keys_off`.
 async fn apply_table_evolutions_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,

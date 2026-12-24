@@ -270,6 +270,7 @@ pub(all) struct ManagedWorkerTickReport {
   triggers_skipped_due_to_lock : Bool
   trigger_outcomes : Array[DrainTriggerOutcome]
   outbox_errors : Array[String]
+  trigger_errors : Array[String]
 }
 pub fn ManagedWorkerTickReport::empty() -> Self
 

@@ -1175,6 +1175,8 @@ pub struct Controller {
   derived_guard : DerivedFieldGuard
   config : ControllerConfig
   priv driver : &@driver.DatabaseDriver
+  /// The transaction the reads go through, for a controller made by `reading_in`.
+  priv within : &@driver.TransactionConn?
   priv mut read_replica_driver : &@driver.DatabaseDriver?
   priv mut telemetry_sink : &TelemetrySink?
   priv clock : &Clock
@@ -1233,6 +1235,7 @@ pub fn Controller::new(
     derived_guard,
     config,
     driver,
+    within: None,
     read_replica_driver,
     telemetry_sink,
     clock,
@@ -1661,6 +1664,47 @@ pub fn Controller::driver(
 }
 
 ///|
+/// This controller as a callback that runs inside `tx` is given it: what it reads is read through
+/// `tx`, so also what `tx` has written and not committed, and never waits for it. Whatever has to
+/// open a transaction of its own, or to write, is refused at once with
+/// `Driver(DriverError::TransactionCapability(_))`, and so is a read once `tx` has ended.
+pub fn Controller::reading_in(
+  self : Controller,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+) -> Controller {
+  {
+    ..self,
+    driver: ReadsWithin::{ tx, capabilities: self.driver.capabilities(), },
+    within: Some(tx),
+    read_replica_driver: None,
+  }
+}
+
+///|
+/// Refuses `what` to a controller made by `reading_in`, for what does not always come to open a
+/// transaction, or runs what is meant for a time after the commit.
+fn Controller::refuse_within(
+  self : Controller,
+  what : String,
+) -> Unit raise RuntimeError {
+  if self.within is Some(_) {
+    raise RuntimeError::Driver(
+      @driver.DriverError::TransactionCapability(refusal_within(what)),
+    )
+  }
+}
+
+///|
+/// What the reads of this controller go through.
+fn Controller::reader(self : Controller) -> ReadExecutor {
+  match self.within {
+    Some(tx) => ReadExecutor::Tx(tx)
+    None => ReadExecutor::Driver(self.driver)
+  }
+}
+
+///|
 /// Resolves all computation handles attached to this controller's schema and registry.
 pub fn Controller::resolved_handles(
   self : Controller,
@@ -1731,13 +1775,14 @@ async fn[T] Controller::with_hooked_transaction(
   self : Controller,
   f : async (&@driver.TransactionConn) -> T,
   isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
+  driver~ : &@driver.DatabaseDriver = self.driver,
 ) -> T {
   let mut tx_id_opt : Int64? = None
   errdefer (match tx_id_opt {
     Some(tid) => self.notify_rollback(tid)
     None => ()
   })
-  @driver.with_transaction(@kernel.Cap::mint(), self.driver, isolation~, async fn(
+  @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
     tx,
   ) {
     tx_id_opt = Some(tx.tx_id())
@@ -1906,6 +1951,7 @@ pub async fn Controller::notify_after_commit(
   operation_id : String,
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
+  self.refuse_within("tell the hooks of a commit")
   for hook in self.hooks {
     hook.after_commit(operation_id, events)
   }
@@ -2252,6 +2298,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       )
     @driver.DriverError::TransactionCapability(s) =>
       RuntimeError::Driver(@driver.DriverError::TransactionCapability(s))
+    @driver.DriverError::ConnectionBusy(s) =>
+      RuntimeError::Driver(@driver.DriverError::ConnectionBusy(s))
     @driver.DriverError::Closed =>
       RuntimeError::Driver(@driver.DriverError::Closed)
     @driver.DriverError::Unsupported(s) =>
@@ -2269,72 +2317,110 @@ pub async fn Controller::setup_with_mode(
   mode : SetupMode,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
-  let mut skip_init = false
-  if self.setup_hooks.length() == 0 {
+  self.setup_on(
+    @kernel.Cap::mint(),
+    self.driver,
+    mode,
+    ignore_unsupported_index_methods~,
+  )
+}
+
+///|
+/// `setup_with_mode` by statements on `driver`, which is that of this controller or its connection
+/// held by the caller.
+pub async fn Controller::setup_on(
+  self : Controller,
+  cap : @kernel.Cap,
+  driver : &@driver.DatabaseDriver,
+  mode : SetupMode,
+  ignore_unsupported_index_methods~ : Bool = false,
+) -> Unit raise RuntimeError {
+  self.refuse_within("set up the database")
+  if self.setup_hooks.is_empty() {
     if mode == SetupMode::Attach {
-      skip_init = true
+      let _ = self.ensure_scheduler()
+    } else {
+      self.install_on(driver, ignore_unsupported_index_methods~)
     }
-  } else {
-    for shook in self.setup_hooks {
-      match shook.before_setup(self.schema, self.storage, self.driver, mode) {
-        SetupAction::Handled => return
-        SetupAction::SkipInit => skip_init = true
-        SetupAction::Proceed => ()
+    return
+  }
+  // Asked before the connection is taken: a database that is only attached to is not written, and
+  // to take the connection is to begin a transaction that could write.
+  match
+    ask_setup_hooks(self.setup_hooks, hook => {
+      hook.before_setup(self.schema, self.storage, driver, mode)
+    }) {
+    Handled => return
+    SkipInit => {
+      let _ = self.ensure_scheduler()
+      for hook in self.setup_hooks {
+        hook.after_setup(self.schema, self.storage, driver, mode)
       }
+      return
     }
+    Proceed => ()
   }
-  if skip_init {
-    let _ = self.ensure_scheduler()
-  } else {
-    self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
-      err => raise RuntimeError::Storage(err)
+  @driver.with_connection_held(cap, driver, async fn(held) {
+    let action = if held.dialect() is Sqlite {
+      ask_setup_hooks(self.setup_hooks, hook => {
+        hook.before_install(self.schema, self.storage, held, mode)
+      })
+    } else {
+      Proceed
     }
-    for hook in self.hooks {
-      hook.on_setup(self.storage, self.driver)
+    match action {
+      Handled => return
+      SkipInit => {
+        let _ = self.ensure_scheduler()
+      }
+      Proceed => self.install_on(held, ignore_unsupported_index_methods~)
     }
-    for ahook in self.async_hooks {
-      ahook.on_setup(self.storage, self.driver)
+    for hook in self.setup_hooks {
+      hook.after_setup(self.schema, self.storage, held, mode)
     }
-    let sched = self.ensure_scheduler()
-    let now_ms = self.clock.now_ms()
-    self.with_hooked_transaction(async fn(tx) {
-      sched.initialize_all_with_async_hooks(
-        self.storage,
-        tx,
-        now_ms,
-        self.hooks,
-        self.async_hooks,
-      )
-    }) catch {
-      err => raise lift_runtime_error("setup", err)
-    }
-  }
-  for shook in self.setup_hooks {
-    shook.after_setup(self.schema, self.storage, self.driver, mode)
+  }) catch {
+    RuntimeError::_ as err => raise err
+    err => raise lift_runtime_error("setup", err)
   }
 }
 
 ///|
-/// Initializes physical storage tables, creates the transactional `_RealDictionary_`
-/// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
-/// `ComputationSourceMap`, and computes initial values for all registered computations.
-pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
-  if self.setup_hooks.length() > 0 {
-    self.setup_with_mode(SetupMode::Default)
-    return
+/// What the hooks make of a setup: the first that handles it ends the asking, and one that skips
+/// the initialization is enough to skip it.
+async fn ask_setup_hooks(
+  hooks : Array[&SetupAcceptanceHook],
+  ask : async (&SetupAcceptanceHook) -> SetupAction raise RuntimeError,
+) -> SetupAction raise RuntimeError {
+  let mut action = SetupAction::Proceed
+  for hook in hooks {
+    match ask(hook) {
+      Handled => return Handled
+      SkipInit => action = SkipInit
+      Proceed => ()
+    }
   }
-  self.storage.setup(self.driver) catch {
+  action
+}
+
+///|
+/// Makes the tables and computes the initial values.
+async fn Controller::install_on(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+  ignore_unsupported_index_methods~ : Bool,
+) -> Unit raise RuntimeError {
+  self.storage.setup(driver, ignore_unsupported_index_methods~) catch {
     err => raise RuntimeError::Storage(err)
   }
   for hook in self.hooks {
-    hook.on_setup(self.storage, self.driver)
+    hook.on_setup(self.storage, driver)
   }
   for ahook in self.async_hooks {
-    ahook.on_setup(self.storage, self.driver)
+    ahook.on_setup(self.storage, driver)
   }
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  self.with_hooked_transaction(async fn(tx) {
+  self.with_hooked_transaction(driver~, async fn(tx) {
     sched.initialize_all_with_async_hooks(
       self.storage,
       tx,
@@ -2345,6 +2431,14 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   }) catch {
     err => raise lift_runtime_error("setup", err)
   }
+}
+
+///|
+/// Initializes physical storage tables, creates the transactional `_RealDictionary_`
+/// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
+/// `ComputationSourceMap`, and computes initial values for all registered computations.
+pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+  self.setup_with_mode(SetupMode::Default)
 }
 
 ///|
@@ -4249,7 +4343,10 @@ async fn Controller::dispatch_with_post_commit_depth(
           self.driver
         }
         let ro_res = self.execute_readonly_get_dispatch(
-          ReadExecutor::Driver(target_driver),
+          match self.within {
+            Some(tx) => ReadExecutor::Tx(tx)
+            None => ReadExecutor::Driver(target_driver)
+          },
           interaction,
           ctx,
           options.query,
@@ -4950,17 +5047,17 @@ pub async fn Controller::find_records(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(
-    self.driver,
+  self
+  .reader()
+  .find_records(
+    self.storage,
     entity_name,
     match_exp~,
     query~,
     modifier~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -4974,17 +5071,17 @@ pub async fn Controller::find_one(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(
-    self.driver,
+  self
+  .reader()
+  .find_one(
+    self.storage,
     entity_name,
     match_exp,
     query~,
     modifier~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -4994,9 +5091,7 @@ pub async fn Controller::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.storage.count(self.driver, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().count(self.storage, entity_name, match_exp~)
 }
 
 ///|
@@ -5006,9 +5101,7 @@ pub async fn Controller::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.storage.aggregate(self.driver, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().aggregate(self.storage, entity_name, request)
 }
 
 ///|
@@ -5024,8 +5117,10 @@ pub async fn Controller::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page(
-    self.driver,
+  self
+  .reader()
+  .find_page(
+    self.storage,
     entity_name,
     match_exp~,
     query~,
@@ -5034,9 +5129,7 @@ pub async fn Controller::find_page(
     include_total~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -5047,11 +5140,7 @@ pub async fn Controller::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  ReadExecutor::Driver(self.driver).hydrate_lookups(
-    self.storage,
-    records,
-    lookups,
-  )
+  self.reader().hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -5062,14 +5151,9 @@ pub async fn Controller::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations(
-    self.driver,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self
+  .reader()
+  .find_relations(self.storage, relation_name, source_id~, target_id~)
 }
 
 ///|
@@ -5078,7 +5162,5 @@ pub async fn Controller::get_global_value(
   self : Controller,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value(self.driver, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().get_global_value(self.storage, key)
 }

@@ -1,0 +1,93 @@
+$ escape-proof.sh --target native src/driver 0e28eaad '*'
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:84 ("a second transaction waits for the first, and all go in the order they came") failed: fluxionlab/axiom/driver.DriverError.TransactionCapability
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:120 ("a statement that waits for the transaction it is run in is refused, and not run") failed: src/driver/statements_beside_a_transaction_test.mbt:149:9-149:39@fluxionlab/axiom FAILED: shielded
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:280 ("closing the driver answers whoever waits") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:296:3-296:79
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:164 ("a statement whose task is cancelled while it waits is not run, and blocks nobody") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:183:3-183:51
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:60 ("what another task writes on the driver outlives a transaction that is taken back") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:70:3-70:53
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:75 ("what another task reads on the driver has been committed") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:79:3-79:38
+Total tests: 35, passed: 29, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/driver 0e28eaad '*'
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:84 ("a second transaction waits for the first, and all go in the order they came") failed: fluxionlab/axiom/driver.DriverError.TransactionCapability
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:120 ("a statement that waits for the transaction it is run in is refused, and not run") failed: src/driver/statements_beside_a_transaction_test.mbt:149:9-149:39@fluxionlab/axiom FAILED: shielded
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:280 ("closing the driver answers whoever waits") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:296:3-296:79
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:164 ("a statement whose task is cancelled while it waits is not run, and blocks nobody") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:183:3-183:51
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:60 ("what another task writes on the driver outlives a transaction that is taken back") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:70:3-70:53
+[fluxionlab/axiom] test driver/statements_beside_a_transaction_test.mbt:75 ("what another task reads on the driver has been committed") failed
+expect test failed at src/driver/statements_beside_a_transaction_test.mbt:79:3-79:38
+Total tests: 34, passed: 28, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/migration 0e28eaad '*handler*'
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:241 ("the controller of a handler is of no use once the transaction has ended") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:257:5-257:73@fluxionlab/axiom FAILED: SQLite, one transaction
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:194 ("what would open a transaction of its own in a handler is refused at once") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:224:5-233:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:174 ("a handler reads what its migration has written, also in a table the migration has locked") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:184:5-188:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 0e28eaad, one test
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:194 ("what would open a transaction of its own in a handler is refused at once") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:224:5-233:6@fluxionlab/axiom FAILED: PostgreSQL, one transaction
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 0e28eaad, the other test
+[fluxionlab/axiom] test migration/handler_reads_in_transaction_wbtest.mbt:241 ("the controller of a handler is of no use once the transaction has ended") failed: src/migration/handler_reads_in_transaction_wbtest.mbt:257:5-257:73@fluxionlab/axiom FAILED: SQLite, one transaction
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/async_computations 326b87a7 'no statement of a round*'
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:303 ("no statement of a round of the outbox given up for a long transaction counts against the entry") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Job, statement 2 of 3: the round ended with Driver(ConnectionBusy("the statement was not run: the connection of this SQL
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:327 ("no statement of a round of the timers given up for a long transaction counts against the timer") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:337:11-337:50@fluxionlab/axiom FAILED: Job, statement 1 of 2
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/async_computations 326b87a7 'no statement of a round*'
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:303 ("no statement of a round of the outbox given up for a long transaction counts against the entry") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Job, statement 0 of 4: the round ended with Driver(ConnectionBusy("the statement was not run: the connection of this SQL
+[fluxionlab/axiom] test async_computations/worker_beside_a_long_transaction_test.mbt:327 ("no statement of a round of the timers given up for a long transaction counts against the timer") failed: src/async_computations/worker_beside_a_long_transaction_test.mbt:292:18-292:78@fluxionlab/axiom FAILED: Call, statement 0 of 5: the round ended with Runtime(Driver(ConnectionBusy("the statement was not run: the connection of
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/migration 9a0c4fe1 '*'   （foreign_keys_off_wbtest.mbt 移开，它测的函数修复前没有）
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:452 ("a table that is rebuilt while the catalog is read is in it with its columns") failed
+expect test failed at src/migration/migration_beside_other_tasks_wbtest.mbt:478:3-478:60
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:508 ("of two models installed at the same time one is told that the other is there") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:533:5-533:58@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:231 ("no value slips in between the look for what does not fit and the rebuild") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:250:3-250:29@fluxionlab/axiom FAILED: `3 != 0`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:198 ("no other task writes while the foreign keys are off to rebuild a table") failed: fluxionlab/axiom/migration.MigrationError.Driver
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:424 ("whichever statement of a migration is given up, it is told so and can be run again") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:448:3-448:34@fluxionlab/axiom FAILED: `"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIM
+Total tests: 152, passed: 147, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 9a0c4fe1 '*'   （foreign_keys_off_wbtest.mbt 移开，它测的函数修复前没有）
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:452 ("a table that is rebuilt while the catalog is read is in it with its columns") failed
+expect test failed at src/migration/migration_beside_other_tasks_wbtest.mbt:478:3-478:60
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:508 ("of two models installed at the same time one is told that the other is there") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:533:5-533:58@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:231 ("no value slips in between the look for what does not fit and the rebuild") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:250:3-250:29@fluxionlab/axiom FAILED: `2 != 0`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:198 ("no other task writes while the foreign keys are off to rebuild a table") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:224:3-224:23@fluxionlab/axiom FAILED: `["statement", "dispatch"] != []`
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:424 ("whichever statement of a migration is given up, it is told so and can be run again") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:448:3-448:34@fluxionlab/axiom FAILED: `"setup #2 [CREATE TABLE IF NOT EXISTS \"Cust\" (\"id\" TEXT PRIM
+Total tests: 152, passed: 147, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target native src/migration 66db4bbd '*'
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:768 ("a migration cancelled while it gives its lock back has given it back") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:774:3-776:4@fluxionlab/axio
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:555 ("of two models installed at the same time one is there whole and the other not at all") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:607:11-607:
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:782 ("a lease that cannot be deleted is left to expire, and the next migration is told when") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:786:3-786:
+Total tests: 159, passed: 156, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
+$ escape-proof.sh --target js src/migration 66db4bbd '*'
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:555 ("of two models installed at the same time one is there whole and the other not at all") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:607:11-607:
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:768 ("a migration cancelled while it gives its lock back has given it back") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:774:3-776:4@fluxionlab/axio
+[fluxionlab/axiom] test migration/migration_beside_other_tasks_wbtest.mbt:782 ("a lease that cannot be deleted is left to expire, and the next migration is told when") failed: src/migration/migration_beside_other_tasks_wbtest.mbt:786:3-786:
+Total tests: 159, passed: 156, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+
+写入类的故障注入（v2_column_promotion_and_takeover 两个、kill_resume_contract、v2_set_backfill 整倍数那一个），逐次打出打在哪条语句上，9a0c4fe1 与修复后对比：
+写入与提交的每一次都打在同一条语句上，重建表里的 8 次都在；按查询计数的 3 次因为读目录变成一条语句而移到后面的语句，仍然都触发。
