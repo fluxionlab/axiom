@@ -7,7 +7,7 @@ mechanism: value-codec
 module: computations, async_computations, runtime, storage
 lanes: facade-e2e, pg, contract
 status: closed
-fix-commit: 02b6a39c
+fix-commit: c1d37674
 ```
 
 登记行 `OOS-73`、`OOS-74`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -36,6 +36,7 @@ fix-commit: 02b6a39c
 - 主体列是 `Int` 时，只认规范写法（`7`，不认 `+7`、`07`）；别的写法不是任何一行的主体。
 - 自动编号不跟在没有后一个数的号后面。最后一个自动编号是 `rec_9223372036854775806`，之后报 `InvalidRecord("no automatic id is left…")`，成批建行时一行也不建，重启前后一致（`c1d37674`）。SQLite 到头时按库里现有的行重新数一次，所以最后那一行删掉或回滚之后还能接着给；PostgreSQL 的序列只增不减。
 - JSON 数有原文就只看原文，按十进制精确判断，是整数且放得下才收：`9007199254740993.0`、`9223372036854775807e0` 收，`9007199254740992.5`、`1e-400` 报错，不退回浮点数。没有原文（应用直接用浮点数造的 `Json::number`）而绝对值超过 2^53-1 的，报错：不同的整数到这里已经是同一个浮点数。
+- 写进文本列、加进 `Decimal` 列的 JSON 数也不再先舍入（计时器一路，`b7a3ae17`）；写进 `Float` 列的照旧取最近的浮点数。
 - 两处补丁求值用同一处判断（`written_number.mbt`）。`AddInt`、`SubInt` 的增量可以超出 `Int64`，和放得下就收，两路相同。`Int` 与 `Float` 混算、结果写进 `Int` 列时，能精确就精确，不能就报错。
 
 **类别普查。** 把文本或浮点数读成 `Int64`、或在 `Int64` 上算的位置：

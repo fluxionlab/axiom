@@ -528,12 +528,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
 - `use_last_value` 只能用在目标是一个值的计算上：全局值，或一列。目标有两列以上，或是 `Entity`、`Relation` 时，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
 - **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
-  - 按这一列会存成的布尔值判断：不是 0 的数、`"1"`、`"true"`、`"yes"` 这样的文本都算真。读不成布尔的文本报 `StorageError::InvalidRecord`。
+  - 按这一列会存成的布尔值判断：不是 0 的数（写成文本也一样）与 `"true"`、`"yes"` 这样的文本都算真。读不成布尔的文本报 `StorageError::InvalidRecord`。
   - 目标是 `Entity` 或 `Relation` 的计算，建行、更新或按键写入时给自己产出的行写真值，也删那一行。
   - 行已经删掉之后再写它的列，关系与实体一样，什么也不做；`update_owned_property` 以前对关系报 `RecordNotFound`。
 - **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
   - 补丁里的 JSON 数按写下的文本判断：`9007199254740993.0` 收，`9007199254740992.5` 报错。用浮点数造的 `Json::number(1.0e18)` 没有文本，绝对值超过 2^53-1 时报错；改用 `@json.parse(text, preserve_number_repr=true)`，或写成字符串 `"1000000000000000000"`。
   - `Int` 与 `Float` 混算、结果写进 `Int` 列时，不能精确算出就报错。
+  - 计时器与外部过程的补丁把过大的 JSON 数写进文本列、加进 `Decimal` 列时，留下写的那些数字，以前先舍入。
 - **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
 - `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
 
@@ -544,7 +545,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
-- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；用内置登记处、又给这个计算登记了处理函数的除外，它可以当场算出值。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步而引擎里没有它的定义，`setup` 报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`；用内置登记处时，登记了处理函数的 `Custom` 以及 `Transform` 等内置计算除外：它们当场算出值。迁移的安装同样核对。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，派发时报。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`。
 - 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
 - **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
 - **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：

@@ -30,7 +30,7 @@ fix-commit: 24557146
 
 - 钩子说明自己存什么：`RuntimeHook::keeps_timers`、`RuntimeHook::keeps_tasks_of(target)`，默认都是否。两个引擎照实回答。
 - 计算说明自己要什么：`ComputationHandle::needs_keeper`。`setup` 最先核对，没有人存就报 `RuntimeError::KeeperMissing(computation~, work~)`，库还没有改动。
-- 内置登记处造的自定义计算，声明成异步而没有登记处理函数的，`setup` 报同一个错误（`24557146`）；第一次修复之后，要到第一次建行才报 `ComputationFailed`。登记了处理函数的不要求有人存：它可以当场算出值，真的交回异步输出时由派发拒绝。
+- 内置登记处造的自定义计算，声明成异步而没有登记处理函数的，`setup` 报同一个错误（`24557146`）；第一次修复之后，要到第一次建行才报 `ComputationFailed`。登记了处理函数的不要求有人存：它可以当场算出值，真的交回异步输出时由派发拒绝。声明了 `async_config` 的 `Transform` 等内置计算没有引擎的定义时当场算，也不要求。
 - 只有运行时才知道的（自定义计算里的 `schedule_timer`，工厂交回的异步输出），派发时报同一个错误，整个事务回滚。取消计时器也一样。
 - 同一个目标有两个都说存任务，报 `DuplicateComputation`：否则结果会应用两次。
 - 迁移为审批做的模拟不存计时器，也不要求有人存；真正执行时要求。

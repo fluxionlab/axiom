@@ -7,7 +7,7 @@ mechanism: incremental-derivation
 module: runtime, async_computations
 lanes: facade-e2e, pg
 status: closed
-fix-commit: 591f119e
+fix-commit: 50a972df
 ```
 
 登记行 `OOS-60`（`docs/write-surface-closure/write-surface-closure-review.md`）。不另开 issue。
@@ -32,7 +32,7 @@ fix-commit: 591f119e
 
 计算写自己的列的方法，凡写 `_isDeleted_` 真值都删行，并交出删除事件；下游照删除重算。行上原来已经是真（以前留下的）时，再写一次真也删。
 
-判断按这一列会存成的布尔值：数不是 0 就是真，文本照 PostgreSQL 读布尔的写法（`1`、`true`、`yes`、`on` 等）。读不成布尔的文本，两库都报 `InvalidRecord("… takes a boolean")`；以前 SQLite 照存。目标是实体或关系的计算，建行、更新、按键写入时给了真值，都删那一行。行已经不在时再写它的列，实体与关系都没有事；`update_owned_relation_by_id` 要交回那条连接，仍报 `RecordNotFound`。
+判断按这一列会存成的布尔值：数不是 0 就是真，整数写成文本也一样（`50a972df`），其余文本照 PostgreSQL 读布尔的写法（`1`、`true`、`yes`、`on` 等）。读不成布尔的文本，两库都报 `InvalidRecord("… takes a boolean")`；以前 SQLite 照存。目标是实体或关系的计算，建行、更新、按键写入时给了真值，都删那一行。行已经不在时再写它的列，实体与关系都没有事；`update_owned_relation_by_id` 要交回那条连接，仍报 `RecordNotFound`。
 
 **类别普查。** 计算写行的全部位置：
 
@@ -60,11 +60,13 @@ fix-commit: 591f119e
 | `a true value for _isDeleted_ deletes the row whichever way it comes` | red | green |
 | `a state machine that owns _isDeleted_ deletes the row by its patch` | red | green |
 
-第二次修复（修复前 `818eca55`，修复后 `591f119e`，native 与 js），做法相同。
+第二次修复（修复前 `818eca55`，修复后 `50a972df`，native 与 js），做法相同。
 
-| `src/async_result_deletes_row_test.mbt` 的测试 | `818eca55` | `591f119e` |
+| `src/async_result_deletes_row_test.mbt` 的测试 | `818eca55` | `50a972df` |
 |---|---|---|
 | `a value deletes the row when the column holds it as true` | red | green |
 | `an integer column for _isDeleted_ deletes the row the same way` | red | green |
 | `a computation that makes rows deletes one of them by _isDeleted_` | red | green |
 | `a write to a row that has just been deleted does nothing, on an entity and a relation` | red | green |
+| `a row made of another is there as long as it is not given as deleted`（`Transform`、`KeyedProjection`） | red | green |
+| `rows of an asynchronous result that are given as deleted are not there` | red | green |
