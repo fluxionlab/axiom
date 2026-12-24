@@ -50,14 +50,10 @@ migration/catalog.mbt : resolve_pg_regtype [q247]
     只在 PostgreSQL 上
 migration/catalog.mbt : introspect_database_catalog [q582]
     已改：SQLite 上一条语句读完，触发器与视图（临时的也在内）也在这一条里
-migration/column_promotion.mbt : execute_sqlite_table_evolutions_with_op_log [with_connection_held 968,q978,with_transaction 992]
-    已改：占着连接；几张表在同一个事务里重建，外键在 with_foreign_keys_off 里关与开；重建所依据的表的定义、索引、触发器与视图，在那个事务里读（sqlite_table_rebuild.mbt 的 rebuild_sqlite_table_in_tx）
-migration/column_promotion.mbt : execute_postgres_table_evolutions_with_op_log [with_transaction 1212]
-    只在 PostgreSQL 上，几张表在同一个事务里
-migration/ddl_executor.mbt : apply_pre_recompute_ddl_with_op_log [introspect_database_catalog 1128,with_transaction 1143]
-    持有迁移锁。建一样东西与登记它，现在同在一个事务里，断在中间的认得出是谁建的；看表在不在、与建它之间可以插进别的任务：别的任务不建这些表；手工刚建的同名表会当成已有，迁移末尾只核对约束与索引，与 PostgreSQL 相同。重建表的那一步自己占着连接
-migration/destructive_audit.mbt : simulate_cascade_deletion_scope_inner [with_connection_held 480,with_transaction 485,introspect_database_catalog 551]
-    已改：占着连接
+migration/ddl_executor.mbt : apply_pre_recompute_ddl_with_op_log [introspect_database_catalog 1127,with_transaction 1142]
+    持有迁移锁。建一样东西与登记它，现在同在一个事务里，断在中间的认得出是谁建的；看表在不在、与建它之间可以插进别的任务：别的任务不建这些表；手工刚建的同名表会当成已有，迁移末尾只核对约束与索引，与 PostgreSQL 相同。不再重建表
+migration/destructive_audit.mbt : simulate_cascade_deletion_scope_inner [with_table_evolutions_tx 482]
+    已改：在 with_table_evolutions_tx 里占着连接
 migration/diff.mbt : query_table_row_count [q3643]
     写进差异给人看的数；迁移时在事务里再核对
 migration/diff.mbt : query_table_non_null_count [q3665]
@@ -66,7 +62,7 @@ migration/diff.mbt : query_table_any_non_null_count [q3827]
     写进差异给人看的数；迁移时在事务里再核对
 migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_catalog 4147]
     读好几条，可能是前后两个时刻，与 PostgreSQL 相同；迁移时再核对
-migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1681]
+migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1607]
     持有迁移锁；会变的行数与要删的行在迁移的事务里再核对
 migration/fault_injector.mbt : query [q498,q501,q568,q571]
     故障注入的包装，照样转交
@@ -80,7 +76,9 @@ migration/foreign_keys_off.mbt : turn_foreign_keys_on [e28]
     已改：只在占着的连接上用
 migration/foreign_keys_off.mbt : with_foreign_keys_off [e57]
     已改：只在占着的连接上用
-migration/keyset_batch.mbt : with_migration_tx [with_transaction 477]
+migration/foreign_keys_off.mbt : with_table_evolutions_tx [with_transaction 88,with_connection_held 98,introspect_database_catalog 103]
+    SQLite 上占着连接，从看要重建哪几张表到外键重新打开；重建与迁移其余的写入在同一个事务里，表的定义、索引、触发器与视图在那个事务里读
+migration/keyset_batch.mbt : with_migration_tx [with_transaction 533]
     每批一个事务，进度写在同一个事务里；批与批之间本来就允许别的任务写，两种库相同
 migration/lock.mbt : load_migration_lock_lease [introspect_database_catalog 98,q119]
     只给人看
@@ -98,7 +96,7 @@ migration/manifest.mbt : save_migration_manifest [e4408]
     一条覆盖写；安装时由 save_installed_manifest 占着连接先核对；create_migration_baseline 本来就不论有没有都覆盖
 migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 4495,q4512]
     先看表在不在、再读：表不会被删
-migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 605,with_transaction 783,with_transaction 860]
+migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 609,with_transaction 786,with_table_evolutions_tx 861]
     持有迁移锁；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
 migration/recompute_executor.mbt : validate_takeover_preserve_checks_before_phase1 [q2083]
     提前报错用的检查；之后写进的坏行由数据库的检查约束拒绝，迁移报错
@@ -114,13 +112,13 @@ migration/run_state.mbt : is_migration_op_complete [q607]
     持有迁移锁，只有一个写的
 migration/run_state.mbt : next_monotonic_run_timestamp [q686]
     持有迁移锁；读出最大值再插入，中间没有别的写的
-migration/run_state.mbt : begin_or_resume_migration_run [e762,e815]
-    持有迁移锁；读出最大值再插入，中间没有别的写的
-migration/run_state.mbt : update_migration_run_phase [q881,e895]
+migration/run_state.mbt : begin_or_resume_migration_run [e762,with_transaction 816]
+    持有迁移锁；读出最大值再插入，中间没有别的写的；新的一次运行与「逐步写明」的记号在一个事务里写
+migration/run_state.mbt : update_migration_run_phase [q885,e899]
     持有迁移锁，只有一个写的；读的是自己这次运行的行
-migration/run_state.mbt : finish_migration_run [e1020,e1057]
+migration/run_state.mbt : finish_migration_run [e1024,e1061]
     持有迁移锁，只有一个写的；读的是自己这次运行的行；没有写成的，重跑从记录接着走
-migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_catalog 1158,with_transaction 1164]
+migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_catalog 1087,with_transaction 1093]
     人工调用，写在一个事务里；与正在跑的迁移相撞时与 PostgreSQL 相同
 migration/setup_acceptance.mbt : find_catalog_superset_violations [introspect_database_catalog 864]
     只读目录一次
@@ -148,8 +146,14 @@ migration/unchanged_since_made.mbt : postgres_table_as_is [q285]
     只在 PostgreSQL 上，用在 physical_names.mbt 的两个核对里
 migration/relation_indexes.mbt : require_relation_indexes_can_be_made [q422]
     动手前的核对。之后才写进来的重复，建索引的那个事务里再查一遍
-migration/run_state.mbt : refuse_between_two_versions [q1137]
-    先读没有做完的运行，再读它的日志，只读；两条之间那次运行做完了的，日志还在，会报没有做完，再启动一次就好
+migration/run_changes.mbt : refuse_between_two_versions [q508,with_transaction 514]
+    先读没有做完的运行与它的日志；没有改过旧版读写的，在一个事务里再读一遍日志，退回填过的并记下旧版接上过。那次运行这时又走了一步的，最后一步看见这个记号就停下，再跑从头来
+migration/run_changes.mbt : RunSteps::step [with_transaction 142]
+    每一步一个事务，改了旧版读写的什么，写在同一个事务里
+migration/run_changes.mbt : prepare_to_resume [q423,with_transaction 435]
+    持有迁移锁；旧版接上过的，在一个事务里回到开头
+migration/rows_against_rules.mbt : require_rows_keep_the_rules [q386]
+    动手前的核对，读好几条。之后才写进来的坏行，在建约束的那个事务里再查一遍
 migration/setup_acceptance.mbt : require_relation_rules_kept [introspect_database_catalog 1211]
     只读一次目录，在接受清单之后；与同一处的别的核对相同
 runtime/controller.mbt : Controller::with_hooked_transaction [with_transaction 1783]
