@@ -34,11 +34,13 @@ priv struct SchemaSecrets {
 
 ///|
 /// A record on the way to `SecretRecord`: an entity, as a relation leads to it if there is one, or a
-/// relation by itself.
+/// relation by itself. Where two relations of a table have the same property, what is there may be
+/// `Any` of the records they lead to.
 #derive(Eq, Hash)
 priv enum RecordInJson {
   Entity(String, by~ : String?)
   Relation(String)
+  Any(Array[RecordInJson])
 }
 
 ///|
@@ -124,6 +126,10 @@ fn RecordInJson::secret_columns(
         ],
       )
     Relation(name) => of(name, true)
+    Any(records) =>
+      sort_dedup_strings(
+        [..records.iter().flat_map(one => one.secret_columns(idx).iter())],
+      )
   }
 }
 
@@ -133,6 +139,7 @@ fn RecordInJson::secret_columns(
 fn RecordInJson::related(
   self : RecordInJson,
   idx : SchemaIndex,
+  ends : EndsOfTables,
 ) -> Array[(String, RecordInJson)] {
   match self {
     Relation(name) =>
@@ -145,27 +152,16 @@ fn RecordInJson::related(
         None => []
       }
     Entity(name, by~) => {
-      let related = []
-      for entity in record_and_its_inputs(name, false, idx) {
-        for
-          property, relation_name in idx.entity_rel_props.get_or_default(
-            entity,
-            Map([]),
-          ) {
-          guard idx.relation_map.get(relation_name) is Some(relation) else {
-            continue
-          }
-          let end = if relation.source == entity &&
-            relation.source_property == property {
-            relation.target
-          } else {
-            relation.source
-          }
-          related.push(
-            (property, RecordInJson::Entity(end, by=Some(relation_name))),
+      let related = [
+        ..ends
+        .of(name)
+        .map(end => {
+          (
+            end.property,
+            RecordInJson::Entity(end.leads_to, by=Some(end.relation)),
           )
-        }
-      }
+        }),
+      ]
       if by is Some(relation) {
         for field in ["&", "link"] {
           if !entity_declares(name, field, idx) {
@@ -173,8 +169,72 @@ fn RecordInJson::related(
           }
         }
       }
-      related
+      one_by_property(related)
     }
+    Any(records) =>
+      one_by_property(
+        [..records.iter().flat_map(one => one.related(idx, ends).iter())],
+      )
+  }
+}
+
+///|
+/// `related` with what several of it lead to by the same property as one.
+fn one_by_property(
+  related : Array[(String, RecordInJson)],
+) -> Array[(String, RecordInJson)] {
+  let by_property : Map[String, Array[RecordInJson]] = Map([])
+  for one in related {
+    let (property, record) = one
+    let records = by_property.get_or_init(property, () => [])
+    let several = match record {
+      Any(several) => several
+      _ => [record]
+    }
+    for record in several {
+      if !records.contains(record) {
+        records.push(record)
+      }
+    }
+  }
+  [
+    ..by_property
+    .iter()
+    .map(one => {
+      match one.1 {
+        [record] => (one.0, record)
+        several => (one.0, Any(several))
+      }
+    }),
+  ]
+}
+
+///|
+/// The ends of all relations, by the table they are known in.
+priv struct EndsOfTables {
+  tables : Map[String, String]
+  ends : Map[String, Array[RelationEnd]]
+}
+
+///|
+fn EndsOfTables::new(schema : Schema) -> EndsOfTables {
+  let tables = schema.entity_tables()
+  let ends : Map[String, Array[RelationEnd]] = Map([])
+  for relation in schema.relations {
+    for end in relation.ends(tables) {
+      if tables.get(end.entity) is Some(table) {
+        ends.get_or_init(table, () => []).push(end)
+      }
+    }
+  }
+  { tables, ends, }
+}
+
+///|
+fn EndsOfTables::of(self : EndsOfTables, entity : String) -> Array[RelationEnd] {
+  match self.tables.get(entity) {
+    Some(table) => self.ends.get_or_default(table, [])
+    None => []
   }
 }
 
@@ -184,6 +244,7 @@ fn SchemaSecrets::of(schema : Schema, idx : SchemaIndex) -> SchemaSecrets {
   let found : Array[(Array[String], Array[(String, RecordInJson)])] = []
   let at : Map[RecordInJson, Int32] = Map([])
   if !columns.is_empty() {
+    let ends = EndsOfTables::new(schema)
     let left : Array[RecordInJson] = [
       ..schema.entities
       .iter()
@@ -194,7 +255,7 @@ fn SchemaSecrets::of(schema : Schema, idx : SchemaIndex) -> SchemaSecrets {
       if at.contains(left[i]) {
         continue
       }
-      let related = left[i].related(idx)
+      let related = left[i].related(idx, ends)
       at[left[i]] = found.length()
       found.push((left[i].secret_columns(idx), related))
       for one in related {
@@ -249,7 +310,7 @@ fn SchemaSecrets::of(schema : Schema, idx : SchemaIndex) -> SchemaSecrets {
       match record {
         Entity(name, by=None) => entities[name] = number
         Relation(name) => relations[name] = number
-        Entity(_, by=Some(_)) => ()
+        Entity(_, by=Some(_)) | Any(_) => ()
       }
     }
   }

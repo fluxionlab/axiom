@@ -1,0 +1,367 @@
+// Views, merged entities and their inputs are names of one table, and storage finds a relation under
+// each of them, whichever it is declared on. A payload may name any of them. What storage finds under a
+// name is asked of storage here, so that the two cannot come apart.
+
+///|
+let snt_names : Array[String] = [
+  "Card", "OpenCard", "OtherCard", "FirstCard", "X", "OpenX", "Y", "OpenY", "XY",
+  "OpenXY", "Z", "All",
+]
+
+///|
+fn snt_entities() -> Array[@core.Entity] {
+  let open = @core.Property::string("open", nullable=true)
+  let entity = (name : String) => @core.Entity::new(name, properties=[open])
+  let view = (name : String, base_entity : String) => {
+    @core.Entity::filtered(
+      name,
+      base_entity~,
+      match_exp=@core.BoolExp::atom(
+        "open",
+        @core.MatchOp::eq(Json::string("y")),
+      ),
+    )
+  }
+  let merged = (name : String, input_entities : Array[String]) => {
+    @core.Entity::merged(name, input_entities~, common_properties=[open])
+  }
+  [
+    entity("Card"),
+    view("OpenCard", "Card"),
+    view("OtherCard", "Card"),
+    view("FirstCard", "OpenCard"),
+    entity("X"),
+    view("OpenX", "X"),
+    entity("Y"),
+    view("OpenY", "Y"),
+    // One input is a view, and one merged entity is an input of another.
+    merged("XY", ["X", "OpenY"]),
+    view("OpenXY", "XY"),
+    entity("Z"),
+    merged("All", ["XY", "Z"]),
+    @core.Entity::new("Vault", properties=[
+      open,
+      @core.Property::string("pin", nullable=true, sensitivity=Secret),
+    ]),
+    view("OpenVault", "Vault"),
+  ]
+}
+
+///|
+/// A relation from each of the names, half of them with a table of their own and a secret in it.
+fn snt_relations() -> Array[@core.Relation] {
+  snt_names.mapi((i, name) => {
+    @core.Relation::new(
+      name=Some("Of\{name}"),
+      source=name,
+      source_property="to_\{name}",
+      target=if i % 3 == 0 { "OpenVault" } else { "Vault" },
+      target_property="from_\{name}",
+      cardinality=ManyToOne,
+      properties=if i % 2 == 0 {
+        [@core.Property::string("key", nullable=true, sensitivity=Secret)]
+      } else {
+        []
+      },
+    )
+  })
+}
+
+///|
+fn snt_schema(
+  relations~ : Array[@core.Relation] = snt_relations(),
+  reads? : String,
+) -> @core.Schema raise {
+  let items = [..snt_names, "Vault", "OpenVault"].map(name => {
+    @core.PayloadItem::new(name, EntityRef(name), required=false)
+  })
+  let interaction = (name : String, persistence : @core.EventPersistence) => {
+    @core.Interaction::internal(
+      name~,
+      action=@core.Action::new(name, kind=Custom(name)),
+      payload=Some(@core.Payload::new(items)),
+      persistence~,
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "snt",
+      entities=snt_entities(),
+      relations~,
+      interactions=[
+        interaction(
+          "Send",
+          TransactionalAudit(capture_result_ids=false, retention_ttl_ms=None),
+        ),
+        interaction("Tell", TelemetryStream),
+      ],
+      event_sources=[
+        @core.EventSource::new("Send", @core.interaction_event_entity_name),
+        @core.EventSource::new(
+          "Tell",
+          @core.interaction_event_entity_name,
+          persistence=TelemetryStream,
+        ),
+      ],
+      outboxes=match reads {
+        Some(path) =>
+          [
+            @core.OutboxSpec::new(
+              name="reads",
+              topic="reads",
+              source_record=@core.interaction_event_entity_name,
+              interaction_names=["Send"],
+              payload_fields=[path],
+            ),
+          ]
+        None => []
+      },
+    ),
+  ])
+}
+
+///|
+/// Whether storage finds the relation `property` under the name `entity`.
+async fn snt_found(
+  ctrl : @runtime.Controller,
+  entity : String,
+  property : String,
+) -> Bool {
+  try
+    ctrl.find_records(
+      entity,
+      query=Tree(fields=["id"], relations=[
+        @storage.RelationQuery::new(property, fields=["pin"]),
+      ]),
+    )
+  catch {
+    _ => false
+  } noraise {
+    _ => true
+  }
+}
+
+///|
+/// What a payload has at the property of a relation, with a secret that says where it stands.
+fn snt_vault(at : String) -> Json {
+  {
+    "pin": "<pin \{at}>",
+    "&": { "key": "<key \{at}>" },
+    "key": "<its key \{at}>",
+  }
+}
+
+///|
+/// The secrets of `snt_vault` in `text`, which has them in no other place.
+fn snt_told(text : String) -> Array[String] {
+  let told : Array[String] = []
+  for i, part in text.split("<").to_array() {
+    if i > 0 && part.find(">") is Some(end) {
+      let secret = part[:end].to_owned()
+      if !told.contains(secret) {
+        told.push(secret)
+      }
+    }
+  }
+  told.sort()
+  told
+}
+
+///|
+/// The payloads by the item, each with every relation of the schema, and the secrets in it that are
+/// none, as storage finds no relation of the name there.
+async fn snt_payloads(
+  ctrl : @runtime.Controller,
+) -> Array[(String, Json, Array[String])] {
+  let payloads = []
+  let record = (at : String, stands_for : String) => {
+    let fields : Map[String, Json] = { "open": "OPEN" }
+    let kept : Array[String] = []
+    for i, end in snt_names {
+      let to = "\{at}to_\{end}"
+      fields["to_\{end}"] = snt_vault(to)
+      if !snt_found(ctrl, stands_for, "to_\{end}") {
+        kept.append(["pin \{to}", "key \{to}", "its key \{to}"])
+      } else if i % 2 == 1 {
+        // The relation has no column of this name, so nobody has declared it.
+        kept.append(["key \{to}", "its key \{to}"])
+      }
+    }
+    (Json::object(fields), kept)
+  }
+  for name in snt_names {
+    let (fields, kept) = record("", name)
+    payloads.push((name, fields, kept))
+  }
+  // By way of a relation that is declared on another name
+  for name in ["Vault", "OpenVault"] {
+    let fields : Map[String, Json] = { "open": "OPEN" }
+    let kept : Array[String] = []
+    for end in snt_names {
+      let (inner, inner_kept) = record("from_\{end}.", end)
+      fields["from_\{end}"] = [inner]
+      kept.append(inner_kept)
+    }
+    payloads.push((name, Json::object(fields), kept))
+  }
+  for payload in payloads {
+    payload.2.sort()
+  }
+  payloads
+}
+
+///|
+async test "a secret behind a relation is told under no name of the table" {
+  let actual = rcl_on_both("snt_told", async fn(db) {
+    let app = SrpApp::new(db, schema=snt_schema())
+    let wrong : Array[String] = []
+    let mut found = 0
+    for payload in snt_payloads(app.ctrl) {
+      let (item, fields, kept) = payload
+      found += snt_told(fields.stringify()).length() - kept.length()
+      let ctx = @runtime.InteractionContext::new(
+        payload=Map([(item, rcl_text(fields.stringify()))]),
+      )
+      let check = (where_ : String, texts : Array[String]) => {
+        if texts.is_empty() {
+          wrong.push("\{item}, \{where_}: nothing")
+        }
+        for text in texts {
+          let told = snt_told(text)
+          if told != kept {
+            let more = told.filter(one => !kept.contains(one))
+            let less = kept.filter(one => !told.contains(one))
+            wrong.push(
+              "\{item}, \{where_}: told \{more.length()} \{more.join(", ")}; missing \{less.join(", ")}",
+            )
+          }
+        }
+      }
+      for way in app.ways("Send") {
+        let (name, dispatch) = way
+        app.handed.clear()
+        app.failing = ""
+        let _ = db.execute("DELETE FROM \"_InteractionEvent_\"", [])
+        let _ = dispatch(ctx)
+        check(
+          "\{name}, stored",
+          db
+          .query("SELECT \"payload_json\" FROM \"_InteractionEvent_\"", [])
+          .map(row => if row.get_at(0) is Some(Text(text)) { text } else { "" }),
+        )
+        check("\{name}, handed", app.handed.map(one => one.1))
+        app.failing = "handler"
+        app.said = srp_text(ctx)
+        check(
+          "\{name}, failed",
+          dispatch(ctx).post_commit_phase.failures.map(one => {
+            @debug.to_string(one)
+          }),
+        )
+        if name != "event source" {
+          app.failing = "action"
+          let told = try dispatch(ctx) catch {
+            err => @debug.to_string(err)
+          } noraise {
+            _ => ""
+          }
+          check("\{name}, refused", [told])
+        }
+      }
+      app.failing = ""
+      app.sink.clear()
+      for way in app.ways("Tell") {
+        let _ = (way.1)(ctx)
+      }
+      check("telemetry", app.sink.events().map(event => event.payload_json))
+    }
+    "\{found} secrets\n\{wrong.join("\n")}"
+  })
+  inspect(actual, content="480 secrets\n")
+}
+
+///|
+async test "a secret behind a relation is read in an event under no name of the table" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = SrpApp::new(db, schema=snt_schema()).ctrl
+  let wrong : Array[String] = []
+  let mut refused = 0
+  for name in snt_names {
+    for end in snt_names {
+      let path = "payload.\{name}.to_\{end}.pin"
+      let told = try snt_schema(reads=path) catch {
+        err => @debug.to_string(err).contains("is secret")
+      } noraise {
+        _ => false
+      }
+      if told {
+        refused += 1
+      }
+      if told != snt_found(ctrl, name, "to_\{end}") {
+        wrong.push("\{path}: \{told}")
+      }
+    }
+  }
+  db.close()
+  inspect("\{refused} refused\n\{wrong.join("\n")}", content="80 refused\n")
+}
+
+///|
+/// Two names of a table may each have a relation of the same property. What is sent there is either.
+async test "a secret behind either of two relations with one property is not stored" {
+  let relation = (name : String, source : String, target : String) => {
+    @core.Relation::new(
+      name=Some(name),
+      source~,
+      source_property="kept_in",
+      target~,
+      target_property="keeps",
+      cardinality=ManyToOne,
+    )
+  }
+  let told : Array[String] = []
+  for ends in [("Vault", "XY"), ("XY", "Vault")] {
+    let schema = snt_schema(relations=[
+      relation("A", "OpenCard", ends.0),
+      relation("B", "OtherCard", ends.1),
+      @core.Relation::new(
+        name=Some("Behind"),
+        source="Y",
+        source_property="behind",
+        target="Vault",
+        target_property="before",
+        cardinality=ManyToOne,
+      ),
+    ])
+    let of_one = rcl_on_both("snt_either_\{ends.0}", async fn(db) {
+      let app = SrpApp::new(db, schema~)
+      let told : Array[String] = []
+      for item in ["Card", "OpenCard", "OtherCard", "FirstCard"] {
+        app.handed.clear()
+        let _ = app.ctrl.dispatch_event_source(
+          "Send",
+          @runtime.InteractionContext::new(
+            payload=Map([
+              (
+                item,
+                rcl_text(
+                  "{\"kept_in\":{\"pin\":\"<1>\",\"behind\":{\"pin\":\"<2>\",\"open\":\"<3>\"}}}",
+                ),
+              ),
+            ]),
+          ),
+        )
+        told.push("\{item}: \{snt_told(app.handed[0].1).join(", ")}")
+      }
+      told.join("; ")
+    })
+    told.push(of_one)
+  }
+  inspect(
+    told.join("\n"),
+    content=(
+      #|Card: 3; OpenCard: 3; OtherCard: 3; FirstCard: 3
+      #|Card: 3; OpenCard: 3; OtherCard: 3; FirstCard: 3
+    ),
+  )
+}
