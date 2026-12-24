@@ -75,13 +75,22 @@ async fn Controller::work_on_blobs_of_committed(
     _ => []
   } noraise {
     report =>
-      report.errors
-      .filter(error => error.deleting)
-      .map(error => {
-        failed(
-          "'\{error.uri}' was not deleted from the external store: " +
-          secret_values.redact(error.message),
-        )
-      })
+      [
+        ..report.errors
+        .filter(error => error.deleting)
+        .map(error => {
+          failed(
+            "'\{error.uri}' was not deleted from the external store: " +
+            secret_values.redact(error.message),
+          )
+        }),
+        ..let_go
+        .filter(@storage.is_earlier_blob_uri)
+        .map(uri => {
+          failed(
+            "'\{uri}' was not deleted from the external store: an earlier version has kept it, and the framework does not know who else refers to it. Delete it there yourself",
+          )
+        }),
+      ]
   }
 }

@@ -116,6 +116,53 @@ async test "in a queue: who works on the contents need not know the queue" {
 }
 
 ///|
+/// The next version of an application need not declare an outbox any more; what it had to do is still
+/// in the database.
+async test "in a queue: the next version has no outbox, and the entry is still there" {
+  let version = (outbox : Bool) => {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "lob_next",
+        entities=[@core.Entity::new("Doc", properties=[lob_away("text")])],
+        outboxes=if outbox {
+          [
+            @core.OutboxSpec::new(
+              name="docs",
+              topic="docs",
+              source_record="Doc",
+              mutation_types=[Delete],
+            ),
+          ]
+        } else {
+          []
+        },
+      ),
+    ])
+  }
+  inspect(
+    rcl_on_both("lob_next", async fn(db) {
+      let store = LobStore::new()
+      let first = lob_app(version(true), db, store)
+      @axiom.OutboxEngine::new(first.schema).attach(first)
+      first.setup()
+      lob_write(first, db, t => {
+        ignore(t.create("Doc", "d", { "text": Text(lob_long) }))
+      })
+      lob_rounds(first, store)
+      lob_write(first, db, t => t.delete("Doc", "d"))
+      let next = lob_app(version(false), db, store)
+      lob_rounds(next, store)
+      let entries = db.query("SELECT * FROM \"_Outbox_\"", []).length()
+      let waiting = store.kept.length()
+      ignore(db.execute("UPDATE \"_Outbox_\" SET \"status\" = 'acked'", []))
+      lob_rounds(next, store)
+      "\{entries} entry, \{waiting} in the store; done: \{store.kept.length()} in the store"
+    }),
+    content="1 entry, 1 in the store; done: 0 in the store",
+  )
+}
+
+///|
 /// An erasure deletes what no other row refers to, whatever is in a queue, and says what is left.
 /// It is so in a process without the engines too.
 async test "in a queue: an erasure does not wait for it, and tells what is left" {

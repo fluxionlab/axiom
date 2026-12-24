@@ -22,6 +22,9 @@ priv enum EccCopy {
   Global(@core.ComputationSpec)
   /// What a transition of `Host` that the event of the record named first sets off gives `copy`.
   Moved(String, @core.FieldPatchExpr)
+  /// What a transition that the event of an interaction sets off, if it meets the condition, gives
+  /// `copy`: the `text` of its payload.
+  Told(@core.BoolExp)
   /// What a timer that keeps `text` gives `copy`.
   Due(@core.FieldPatchExpr)
   /// What an external process gives `copy` when it is done.
@@ -33,6 +36,14 @@ priv enum EccCopy {
 fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
   let patch = (expr : @core.FieldPatchExpr) => {
     [@core.FieldPatchSpec::new(property="copy", expr~)]
+  }
+  let (copy, trigger_match) = match copy {
+    Told(condition) =>
+      (
+        EccCopy::Moved(ecc_event, EventPath("record.payload.text")),
+        Some(condition),
+      )
+    _ => (copy, None)
   }
   let computed = match copy {
     Of(spec) =>
@@ -63,6 +74,7 @@ fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
                   next="moved",
                   trigger_record=record,
                   target_id_path="record.id",
+                  trigger_match~,
                   patch_fields=patch(expr),
                 ),
               ],
@@ -70,7 +82,7 @@ fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
           ),
         ),
       ]
-    Due(_) | Settled(_) => []
+    Due(_) | Settled(_) | Told(_) => []
   }
   try
     @core.Schema::compile([
@@ -106,6 +118,10 @@ fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
             target="Source",
             target_property="before",
             cardinality=ManyToOne,
+            properties=[
+              @core.Property::int("at", nullable=true),
+              @core.Property::string("key", nullable=true),
+            ],
           ),
         ],
         dictionaries=[@core.RealDictionary::new("last", String)],
@@ -121,6 +137,15 @@ fn ecc_told(copy : EccCopy, kept~ : Bool) -> String {
                   Scalar(String),
                   storage_mode=ExternalBlobRef(max_inline_bytes=8),
                 ),
+              ]),
+            ),
+          ),
+          @core.Interaction::internal(
+            name="Whisper",
+            action=@core.Action::new("Whisper", kind=Custom("Whisper")),
+            payload=Some(
+              @core.Payload::new([
+                @core.PayloadItem::new("text", Scalar(String)),
               ]),
             ),
           ),
@@ -217,7 +242,7 @@ test "what is declared ExternalBlobRef is copied by a declaration only into what
     ("lookup in a view", Of(looked_up("Recent"))),
     ("latest", Of(ecc_last("text"))),
     ("latest of a view", Of(ecc_last("text", record="Recent"))),
-    ("latest, over a relation", Of(ecc_last("next.text"))),
+    ("latest of links", Of(ecc_last("target.text", record="Next"))),
     (
       "min",
       Of(
@@ -272,13 +297,13 @@ test "what is declared ExternalBlobRef is copied by a declaration only into what
       #|lookup in a view: Lookup copies 'Recent.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|latest: LatestBy copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|latest of a view: LatestBy copies 'Recent.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
-      #|latest, over a relation: LatestBy copies 'Source.next.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
+      #|latest of links: LatestBy copies 'Next.target.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|min: Min copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|max: Max copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|transition, host: RecordStateMachine copies 'Host.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|transition, one of several: RecordStateMachine copies 'Host.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|transition, event: RecordStateMachine copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
-      #|transition, payload: RecordStateMachine copies '_InteractionEvent_.payload.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
+      #|transition, payload: RecordStateMachine copies '_InteractionEvent_.payload.text', which is declared ExternalBlobRef by the interaction 'Say', into 'Host.copy', which is not: if it is not to be copied from that one, say so of "interaction_name" in the condition / compiles
       #|timer, host: on_due_patches copies 'Host.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|timer, event: on_due_patches copies 'Host.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
       #|process, host: on_completed copies 'Host.text', which is declared ExternalBlobRef, into 'Host.copy', which is not / compiles
@@ -312,4 +337,57 @@ test "what is declared ExternalBlobRef is copied by a declaration only into what
   for copy in free {
     inspect(ecc_told(copy, kept=false), content="compiles")
   }
+}
+
+///|
+/// `Say` declares its `text` ExternalBlobRef, and `Whisper` does not. Whatever way the condition says
+/// which of them it is about, only what may copy the text of `Say` is refused.
+test "a condition on the name of the interaction says whose payload is copied" {
+  let named = (op : @core.MatchOp) => {
+    @core.BoolExp::atom("record.interaction_name", op)
+  }
+  let say = named(@core.MatchOp::eq("Say"))
+  let whisper = named(@core.MatchOp::eq("Whisper"))
+  let other = @core.BoolExp::atom("record.user_id", @core.MatchOp::eq("u"))
+  let cases : Array[(String, @core.BoolExp)] = [
+    ("= Whisper", whisper),
+    ("not (= Say)", Not(say)),
+    ("<> Say", named(@core.MatchOp::ne("Say"))),
+    ("not in [Say]", named(NotIn([@core.JsonLiteral::new("Say")]))),
+    ("not in [Say], and another", And(Not(say), other)),
+    ("not (= Say or another)", Not(Or(say, other))),
+    ("not (not (= Whisper))", Not(Not(whisper))),
+    ("= Say", say),
+    ("not (= Whisper)", Not(whisper)),
+    ("<> Whisper", named(@core.MatchOp::ne("Whisper"))),
+    ("another", other),
+    ("not another", Not(other)),
+    ("not (= Say and another)", Not(And(say, other))),
+    ("not in [null]", named(NotIn([@core.JsonLiteral::new(Json::null())]))),
+  ]
+  inspect(
+    cases
+    .map(one => {
+      let (name, condition) = one
+      let told = ecc_told(Told(condition), kept=false)
+      "\{name}: \{if told.contains("'Say'") { "refused" } else { told }}"
+    })
+    .join("\n"),
+    content=(
+      #|= Whisper: compiles
+      #|not (= Say): compiles
+      #|<> Say: compiles
+      #|not in [Say]: compiles
+      #|not in [Say], and another: compiles
+      #|not (= Say or another): compiles
+      #|not (not (= Whisper)): compiles
+      #|= Say: refused
+      #|not (= Whisper): refused
+      #|<> Whisper: refused
+      #|another: refused
+      #|not another: refused
+      #|not (= Say and another): refused
+      #|not in [null]: refused
+    ),
+  )
 }

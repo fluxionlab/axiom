@@ -2,7 +2,7 @@
 /// A task of an asynchronous computation has in its arguments what stands for a text outside the
 /// database, and the row it was read from is deleted: how many texts the store has at each step. The
 /// work on the texts is done by a process that has the engine of the tasks (`attached`), or by one
-/// that has not. The tasks are in `table`. One of an earlier version is not noted in the database
+/// that has not, and whose model does not declare the computation. The tasks are in `table`. One of an earlier version is not noted in the database
 /// (`earlier`), until the engine is set up again.
 async fn blob_of_a_task(
   driver : &@driver.DatabaseDriver,
@@ -12,41 +12,47 @@ async fn blob_of_a_task(
 ) -> String raise Error {
   let store = @storage.InMemoryBlobStore::new()
   let config = @core.AsyncConfig::new(task_record_name=table)
-  let schema = @core.Schema::compile([
-    @core.SchemaModule::new(
-      "blob_of_a_task",
-      entities=[
-        @core.Entity::new("Doc", properties=[
-          @core.Property::string(
-            "text",
-            storage_mode=ExternalBlobRef(max_inline_bytes=8),
-          ),
-        ]),
-        @core.Entity::new("Seen", properties=[@core.Property::string("name")]),
-      ],
-      computation_bindings=[
-        @core.ComputationBinding::new(
-          id=Some("seen"),
-          target=Entity("Seen"),
-          spec=Custom(
-            @core.CustomComputationSpec::new(
-              name="seen",
-              async_config=Some(config),
+  let model = (tasks : Bool) => {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "blob_of_a_task",
+        entities=[
+          @core.Entity::new("Doc", properties=[
+            @core.Property::string(
+              "text",
+              storage_mode=ExternalBlobRef(max_inline_bytes=8),
             ),
-          ),
-        ),
-      ],
-    ),
-  ])
-  let app = () => {
+          ]),
+          @core.Entity::new("Seen", properties=[@core.Property::string("name")]),
+        ],
+        computation_bindings=if tasks {
+          [
+            @core.ComputationBinding::new(
+              id=Some("seen"),
+              target=Entity("Seen"),
+              spec=Custom(
+                @core.CustomComputationSpec::new(
+                  name="seen",
+                  async_config=Some(config),
+                ),
+              ),
+            ),
+          ]
+        } else {
+          []
+        },
+      ),
+    ])
+  }
+  let app = (tasks : Bool) => {
     @runtime.Controller::new(
-      schema,
+      model(tasks),
       driver,
       @kernel.Cap::mint(),
       blob_store=Some(store),
     )
   }
-  let before = app()
+  let before = app(false)
   before.setup()
   let writer = before.test_writer(@test_support.TestCap::mint())
   ignore(
@@ -58,7 +64,7 @@ async fn blob_of_a_task(
   guard before.find_records("Doc")[0].get("text") is Some(Text(reference)) else {
     fail("the text of the row is no text")
   }
-  let ctrl = app()
+  let ctrl = app(true)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(

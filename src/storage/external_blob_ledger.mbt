@@ -152,18 +152,24 @@ let blob_to_do : String = "(\"state\" <> 'stored' OR \"let_go\" > 0)"
 ///|
 /// The URIs in `text` that the framework has made for contents outside the database, each once.
 pub fn external_blob_uris_in(text : String) -> Array[String] {
+  uris_in(text, external_blob_uri_prefix, blob_uri_digits)
+}
+
+///|
+/// What is in `text` of `prefix` and just so many hexadecimal digits, each once.
+fn uris_in(text : String, prefix : String, length : Int32) -> Array[String] {
   let found : Array[String] = []
   let mut rest = text[:]
-  while rest.find(external_blob_uri_prefix) is Some(at) {
-    rest = rest[at + external_blob_uri_prefix.length():]
+  while rest.find(prefix) is Some(at) {
+    rest = rest[at + prefix.length():]
     let digits = StringBuilder()
     for c in rest {
       guard c is ('0'..<='9' | 'a'..<='f') else { break }
       digits.write_char(c)
     }
     let digits = digits.to_string()
-    let uri = external_blob_uri_prefix + digits
-    if digits.length() == blob_uri_digits && !found.contains(uri) {
+    let uri = prefix + digits
+    if digits.length() == length && !found.contains(uri) {
       found.push(uri)
     }
   }
@@ -217,11 +223,14 @@ fn blob_uris_of_value(value : @driver.SqlValue) -> Array[String] {
 
 ///|
 /// The URIs of the external contents that `record` refers to.
-fn blob_uris_of(record : Record?) -> Array[String] {
+fn blob_uris_of(
+  record : Record?,
+  of_value : (@driver.SqlValue) -> Array[String],
+) -> Array[String] {
   let found : Array[String] = []
   if record is Some(record) {
     for _, value in record.fields {
-      for uri in blob_uris_of_value(value) {
+      for uri in of_value(value) {
         if !found.contains(uri) {
           found.push(uri)
         }
@@ -236,6 +245,7 @@ fn blob_uris_of(record : Record?) -> Array[String] {
 fn blob_uris_moved(
   events : ArrayView[RecordMutationEvent],
   old~ : Bool,
+  of_value~ : (@driver.SqlValue) -> Array[String] = blob_uris_of_value,
 ) -> Array[String] {
   let moved : Array[String] = []
   for event in events {
@@ -244,11 +254,11 @@ fn blob_uris_moved(
     } else {
       (event.record, event.old_record)
     }
-    let uris = blob_uris_of(of)
+    let uris = blob_uris_of(of, of_value)
     if uris.is_empty() {
       continue
     }
-    let without = blob_uris_of(without)
+    let without = blob_uris_of(without, of_value)
     for uri in uris {
       if !without.contains(uri) && !moved.contains(uri) {
         moved.push(uri)
@@ -260,11 +270,70 @@ fn blob_uris_moved(
 
 ///|
 /// The URIs of the external contents that rows have let go of by `events`: deleted with the row, or
-/// replaced in it. Other rows may still refer to them.
+/// replaced in it. Other rows may still refer to them. Those that an earlier version has kept are
+/// among them (`is_earlier_blob_uri`).
 pub fn external_blobs_let_go(
   events : ArrayView[RecordMutationEvent],
 ) -> Array[String] {
-  blob_uris_moved(events, old=true)
+  [
+    ..blob_uris_moved(events, old=true),
+    ..blob_uris_moved(events, old=true, of_value=earlier_blob_uris_of_value),
+  ]
+}
+
+///|
+/// What the URIs of an earlier version begin with. The digest of the content follows, so that rows
+/// with the same content have the same one. They are not in `_ExternalBlob_`: the framework reads
+/// them, and does not delete them.
+let earlier_blob_uri_prefix : String = external_blob_uri_prefix + "sha256/"
+
+///|
+/// Whether an earlier version has kept the content of `uri`, which the framework does not delete.
+pub fn is_earlier_blob_uri(uri : String) -> Bool {
+  uri.has_prefix(earlier_blob_uri_prefix)
+}
+
+///|
+/// Whether a row has the content of an earlier version in `column` already. One with the same content
+/// has the same URI, so it need not be the row that is written. It is read through the whole table.
+async fn ERStorage::has_earlier_blob_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  physical_name : String,
+  column : ColumnMapping,
+  uri : String,
+) -> Bool raise StorageError {
+  guard self.table_of(physical_name) is Some(table) else { return false }
+  let name = self.dialect.quote_identifier(column.column_name)
+  let at = self.dialect.placeholder(1)
+  let is_in = match (column.logical_kind is Bytes, self.dialect) {
+    (true, Postgres) => "position(\{at} IN \{name}) > 0"
+    (true, Sqlite) => "instr(\{name}, \{at}) > 0"
+    (false, Postgres) => "position(\{at} IN \{name}::text) > 0"
+    (false, Sqlite) => "instr(CAST(\{name} AS TEXT), \{at}) > 0"
+  }
+  let uri = if column.logical_kind is Bytes {
+    @driver.SqlValue::Bytes(utf8_encode_string(uri))
+  } else {
+    Text(uri)
+  }
+  let rows = tx.query(
+    "SELECT 1 AS \"n\" FROM \{self.dialect.quote_identifier(table)} WHERE \{is_in} LIMIT 1",
+    [uri],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  !rows.is_empty()
+}
+
+///|
+fn earlier_blob_uris_of_value(value : @driver.SqlValue) -> Array[String] {
+  let text = match value {
+    Text(text) => text
+    Bytes(bytes) => utf8_decode_bytes(bytes).unwrap_or("")
+    _ => ""
+  }
+  uris_in(text, earlier_blob_uri_prefix, 64)
 }
 
 ///|
@@ -468,7 +537,7 @@ pub async fn ERStorage::refer_to_external_blob_in_tx(
     )
   }
   raise StorageError::InvalidRecord(
-    "there is no external content '\{descriptor.uri}' to refer to: write the content itself",
+    "there is no external content '\{descriptor.uri}' to refer to (any more, if it was read from a row that has since been deleted): write the content itself, or read the row again",
   )
 }
 
@@ -1030,12 +1099,22 @@ async fn ERStorage::upload_blob(
   driver : &@driver.DatabaseDriver,
   store : &ExternalBlobStore,
   taken : BlobTry,
+  told : @secret_values.SecretValues,
 ) -> Bool raise StorageError {
   let at = i => self.dialect.placeholder(i)
   guard self.noted_external_blob(driver, taken.uri) is Waiting(content) else {
     return false
   }
-  store.put(taken.uri, content)
+  // The store may tell what it was given, and that may be secret.
+  {
+    errdefer told.add(
+      match utf8_decode_bytes(content) {
+        Some(text) => Text(text)
+        None => Bytes(content)
+      },
+    )
+    store.put(taken.uri, content)
+  }
   let done = driver.execute(
     "UPDATE \"\{external_blob_table_name}\" SET \"state\" = \{at(1)}, \"content\" = NULL, \"tries\" = 0, " +
     "\"due_ms\" = 0 WHERE \"uri\" = \{at(2)} AND \"state\" = \{at(3)}",
@@ -1089,6 +1168,7 @@ pub async fn ERStorage::maintain_external_blobs(
   let mut deleted = 0
   let errors : Array[ExternalBlobFailure] = []
   for one in taken {
+    let secrets = @secret_values.SecretValues::new()
     try {
       if one.delete {
         ignore(store.delete(one.uri))
@@ -1101,16 +1181,15 @@ pub async fn ERStorage::maintain_external_blobs(
           err => raise StorageError::Driver(err)
         }
         deleted = deleted + 1
-      } else if self.upload_blob(driver, store, one) {
+      } else if self.upload_blob(driver, store, one, secrets) {
         uploaded = uploaded + 1
       }
     } catch {
       err => {
-        let error : Error = err
         errors.push({
           uri: one.uri,
           deleting: one.delete,
-          message: @text.without_half_pairs(error.to_string()),
+          message: redact_error_text(blob_error_text(err), secrets),
         })
         // Only to try again sooner than after `blob_try_ms`
         ignore(
@@ -1147,14 +1226,36 @@ pub async fn ERStorage::maintain_external_blobs(
 }
 
 ///|
+/// Which error it was, and what it says.
+fn blob_error_text(err : StorageError) -> String {
+  let (kind, message) = match err {
+    InvalidRecord(message) => ("InvalidRecord", message)
+    InvalidQuery(message) => ("InvalidQuery", message)
+    Unsupported(message) => ("Unsupported", message)
+    Driver(ConnectionFailed(message)) => ("ConnectionFailed", message)
+    Driver(QueryFailed(message~, ..)) => ("QueryFailed", message)
+    Driver(RetryableConflict(message~, ..)) => ("RetryableConflict", message)
+    Driver(TransactionCapability(message)) => ("TransactionCapability", message)
+    Driver(ConnectionBusy(message)) => ("ConnectionBusy", message)
+    Driver(Unsupported(message)) => ("Unsupported", message)
+    _ => {
+      let error : Error = err
+      return error.to_string()
+    }
+  }
+  "\{kind}: \{message}"
+}
+
+///|
 /// How many of `uris` the external store or the database still has although rows have let go of them.
+/// Those of an earlier version are, whatever has become of them: the framework does not delete them.
 pub async fn ERStorage::count_blobs_let_go(
   self : ERStorage,
   _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   uris : Array[String],
 ) -> Int32 raise StorageError {
-  let mut count = 0
+  let mut count = uris.iter().filter(is_earlier_blob_uri).count()
   for some in chunk_strings(uris, 200) {
     let params : Array[@driver.SqlValue] = []
     let rows = driver.query(

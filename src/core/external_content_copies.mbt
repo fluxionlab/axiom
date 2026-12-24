@@ -3,8 +3,49 @@
 priv struct CopiedFrom {
   record : String
   path : String
-  /// The operations whose events it is copied from; those of the record where it is not said.
-  operations : Array[String]?
+  /// Where the record is an event: what it has to meet to be copied from.
+  condition : BoolExp?
+}
+
+///|
+/// Whether an event of the interaction `name` meets `condition`; `None` where its name alone does not
+/// tell.
+fn met_by_interaction(condition : BoolExp, name : String) -> Bool? {
+  let same = (literal : JsonLiteral) => literal.value == Json::string(name)
+  let known = (literal : JsonLiteral) => !(literal.value is Null)
+  match condition {
+    True => Some(true)
+    False => Some(false)
+    Atom({ key: "interaction_name" | "record.interaction_name", op, }) =>
+      match op {
+        Eq(literal) if known(literal) => Some(same(literal))
+        Ne(literal) if known(literal) => Some(!same(literal))
+        In(literals) if literals.iter().all(known) =>
+          Some(literals.iter().any(same))
+        NotIn(literals) if literals.iter().all(known) =>
+          Some(!literals.iter().any(same))
+        _ => None
+      }
+    And(_, _) =>
+      condition.fold_terms(one => met_by_interaction(one, name), (l, r) => {
+        match (l, r) {
+          (Some(false), _) | (_, Some(false)) => Some(false)
+          (Some(true), Some(true)) => Some(true)
+          _ => None
+        }
+      })
+    Or(_, _) =>
+      condition.fold_terms(one => met_by_interaction(one, name), (l, r) => {
+        match (l, r) {
+          (Some(true), _) | (_, Some(true)) => Some(true)
+          (Some(false), Some(false)) => Some(false)
+          _ => None
+        }
+      })
+    Not(one) => met_by_interaction(one, name).map(met => !met)
+    Atom(_) | FieldRef(..) | HierarchyMatch(..) | Exists(..) | NotExists(..) =>
+      None
+  }
 }
 
 ///|
@@ -48,7 +89,7 @@ fn copied_by_patch(
   out : Array[CopiedFrom],
 ) -> Unit {
   let of_host = (path : String) => {
-    out.push({ record: host, path, operations: None, })
+    out.push({ record: host, path, condition: None, })
   }
   match expr {
     HostField(field) => of_host(field)
@@ -97,8 +138,9 @@ fn validate_external_content_copies(
     })
     .contains(column)
   }
-  let copies_reference = (from : CopiedFrom) => {
-    let steps = split_dotted_segments(from.path)
+  // Who declares it, if what is copied is a reference.
+  let declared_by = (from : CopiedFrom) => {
+    let steps = split_dotted_segments(strip_event_record_prefix(from.path))
     if steps is ["payload" | "payload_json", item] {
       let records = [from.record]
       collect_concrete_entity_roots(
@@ -109,32 +151,40 @@ fn validate_external_content_copies(
       )
       return schema.interactions
         .iter()
-        .any(interaction => {
+        .find_first(interaction => {
           records.contains(interaction.event_entity_name) &&
-          interaction_filter_matches(from.operations, interaction.name) &&
+          from.condition.bind(condition => {
+            met_by_interaction(condition, interaction.name)
+          }) !=
+          Some(false) &&
           interaction.payload is Some(payload) &&
           payload.items
           .iter()
           .any(one => one.name == item && one.storage_mode is ExternalBlobRef(_))
         })
+        .map(interaction => Some(interaction.name))
     }
-    let mut record = from.record
-    for i, step in steps {
-      if i == steps.length() - 1 {
-        return kept_outside(record, step)
-      }
-      guard idx.entity_rel_props.get(record) is Some(relations) &&
-        relations.get(step) is Some(name) &&
-        idx.relation_map.get(name) is Some(relation) else {
-        return false
-      }
-      record = if relation.source == record && relation.source_property == step {
-        relation.target
-      } else {
-        relation.source
-      }
+    let of_column = match idx.relation_map.get(from.record) {
+      None =>
+        match steps {
+          // A row may be named as an end of the links it is found by.
+          [column] | ["source" | "target", column] =>
+            kept_outside(from.record, column)
+          _ => false
+        }
+      Some(relation) =>
+        match steps {
+          ["source", column] => kept_outside(relation.source, column)
+          ["target", column] => kept_outside(relation.target, column)
+          [column] | ["link" | "&", column] => kept_outside(from.record, column)
+          _ => false
+        }
     }
-    false
+    if of_column {
+      Some(None)
+    } else {
+      None
+    }
   }
   // Why one of `copied` must not be written to `property` of `record`, or to the dictionary where
   // there is no record.
@@ -144,7 +194,11 @@ fn validate_external_content_copies(
     record : String?,
     property : String,
   ) => {
-    guard copied.iter().find_first(copies_reference) is Some(from) else {
+    guard copied
+      .iter()
+      .filter_map(from => declared_by(from).map(by => (from, by)))
+      .head()
+      is Some((from, by)) else {
       return None
     }
     if record is Some(record) && kept_outside(record, property) {
@@ -154,8 +208,16 @@ fn validate_external_content_copies(
       Some(record) => "\{record}.\{property}"
       None => property
     }
+    let (by, remedy) = match by {
+      Some(interaction) =>
+        (
+          " by the interaction '\{interaction}'",
+          ": if it is not to be copied from that one, say so of \"interaction_name\" in the condition",
+        )
+      None => ("", "")
+    }
     Some(
-      "\{what} copies '\{from.record}.\{from.path}', which is declared ExternalBlobRef, into '\{target}', which is not",
+      "\{what} copies '\{from.record}.\{from.path}', which is declared ExternalBlobRef\{by}, into '\{target}', which is not\{remedy}",
     )
   }
   for binding in schema.computation_bindings {
@@ -178,13 +240,7 @@ fn validate_external_content_copies(
       path : String,
       match_exp : BoolExp?,
     ) => {
-      let copied : Array[CopiedFrom] = [
-        {
-          record,
-          path,
-          operations: extract_constrained_interaction_names(match_exp),
-        },
-      ]
+      let copied : Array[CopiedFrom] = [{ record, path, condition: match_exp, }]
       match binding.target {
         Global(name) => check(what, copied, None, name)
         Property(record~, property~) =>
@@ -202,7 +258,7 @@ fn validate_external_content_copies(
                 {
                   record: l.target_entity,
                   path: one.target_property,
-                  operations: None,
+                  condition: None,
                 },
               ],
               Some(host),
@@ -221,9 +277,7 @@ fn validate_external_content_copies(
               Some(CopiedFrom::{
                 record: transfer.trigger_record,
                 path: strip_event_record_prefix(path),
-                operations: extract_constrained_interaction_names(
-                  transfer.trigger_match,
-                ),
+                condition: transfer.trigger_match,
               })
             }
             for patch in transfer.patch_fields {
@@ -258,7 +312,7 @@ fn validate_external_content_copies(
         path => {
           // The event of a timer has the fields of the host that the timer was told to keep.
           if trigger.payload_fields.contains(path) {
-            Some({ record: host, path, operations: None, })
+            Some({ record: host, path, condition: None, })
           } else {
             None
           }

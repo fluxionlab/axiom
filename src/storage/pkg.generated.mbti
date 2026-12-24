@@ -65,6 +65,8 @@ pub fn internal_state_key_sql(String, String) -> String
 
 pub fn internal_state_namespace(InternalStateFamily, String) -> String
 
+pub fn is_earlier_blob_uri(String) -> Bool
+
 pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
 
 pub fn is_local_only_match_exp(EntityMapping, MatchExp) -> Bool

@@ -714,7 +714,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 超出浮点数范围的：`1e400` 以前写成 `"[Infinity]"`，`1e-400` 以前写成 `0`。
   - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住数的每一位，用 `@json.parse(text, preserve_number_repr=true)` 解析。例外是 2^65 以上由浮点数造的：写成浮点数的最短文本，与带着全部数字的原文不同，如 2^70 写成 `1.1805916207174113e+21`，原文 `1180591620717411303424` 照写。
   - **幂等键的文本不受影响**：键是调用者给的，不经过这个函数。升级前用过的键不再认，是另一个原因，见第 3.3 节。
-  - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
+  - **迁移清单的哈希**只在声明里有这三类数，或声明过 `ExternalBlobRef`（第 9 节）时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
 - **声明里的数与载荷 JSON 里的整数，超过 2^53 的不再变成别的数。** 列的默认值（自定义类型的列也是）、部分唯一约束、带条件的索引与检查约束、读策略、按条件加的锁、视图、计时器、外部过程与 outbox 的条件，都按写下的数算；载荷的 JSON 里按路径取出的行号、幂等键、要抹除的主体也是。以前 `9007199254740993` 当成 `9007199254740992`。
   - 以前存下的值、漏掉的重复行、误启动或误结算的外部过程、误发的消息，不会自己改正。
   - 自定义类型的列，默认值写成整数的，新建一行时编解码器的 `to_db` 收到的是 `Int`；以前是 `Float`，而迁移补给旧行的一直是 `Int`。
@@ -1022,7 +1022,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **从事件行读没有存下的机密**：计算的触发条件、`target_id_path`、版本与围栏的路径、补丁的 `EventPath`、聚合的条件与取值列，发件箱与计时器的条件与 `payload_fields`，指向机密的载荷项（没有声明而与机密列同名的也算），或声明为实体、关系的载荷项里的机密列，沿关系走到的也算（`payload.card.owner.cards.pin`）；`EventPath` 与取值列取整个带机密列的实体也算。报 `InvalidComputation`、`InvalidOutbox` 或 `InvalidScheduledTrigger`，写出路径、哪个操作、原因与改法。机密的载荷项以前就不存，读到的是空，算出的值悄悄不对。触发器没有限定交互名的，对照每一个可能的交互与事件源：只有一部分操作里是机密的，用 `interaction_name` 限定；真要用机密算的，在动作里算好，写进机密列。
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
-- **把声明了 `ExternalBlobRef` 的列原样抄进没有声明的列**：`Lookup` 的投影，`Min`、`Max`、`LatestBy` 的取值列，状态机、计时器、外部过程的补丁里的 `HostField`、`EventPath` 与 `Scalar`。目标是字典的也一样。报 `InvalidComputation`、`InvalidScheduledTrigger` 或 `InvalidExternalProcess`，写出两边。抄过去的只是引用，以前读到的是一段描述。改法：目标也声明 `ExternalBlobRef`，或不抄内容，只存那一行的 `id`。
+- **把声明了 `ExternalBlobRef` 的列原样抄进没有声明的列**：`Lookup` 的投影，`Min`、`Max`、`LatestBy` 的取值列，状态机、计时器、外部过程的补丁里的 `HostField`、`EventPath` 与 `Scalar`。目标是字典的也一样。报 `InvalidComputation`、`InvalidScheduledTrigger` 或 `InvalidExternalProcess`，写出两边。抄过去的只是引用，以前读到的是一段描述。改法：目标也声明 `ExternalBlobRef`，或不抄内容，只存那一行的 `id`。抄的是事件载荷里的一项、几个交互里只有一部分声明了它的，在条件里用 `interaction_name` 写明不抄那几个，写成「等于」「不等于」「在（不在）其中」或再套上 `Not`、`And`、`Or` 都认得；错误里写着是哪个交互。
 - **与大对象的两张新表重名**：`_ExternalBlob_`、`_ExternalBlobPlace_`，报 `ConflictingDeclaration`；与它的索引 `idx_ExternalBlob_due` 重名的，由 `setup` 与迁移拒绝。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
 - **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.7 节）。
@@ -1374,16 +1374,20 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 要做的：
 
-- **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
+- **声明过 `ExternalBlobRef` 的库要迁移一次。** 清单现在记着哪些列会存到库外，旧清单里没有，所以 `setup` 报 `ManifestMismatch`。用 `generate_migration_diff` 与 `migrate` 迁移一次，没有要给的决定（0 个），数据不动。没有声明过的不受影响。
+- **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。`ManagedWorker` 每轮最多办 100 个，`external_blobs.left` 是还剩的；一次删了很多行的，要几轮才办完，等不及的自己多调用几次，或给 `batch_size`。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
 - **排队的条目里还有引用的，内容留着**，直到条目办完；死信也算，因为它还可能重发。发件箱、计时器、外部过程、异步计算的表，都在建表时记进库里：哪几列会有引用，哪些状态算办完。所以做后台那一步的控制器不必挂上这些引擎，它的 schema 不声明它们也一样，不会误删。
 - **自己另有队列、把引用存在里面的，要告诉框架**，否则条目没办完，内容就可能删了。队列是库里的一张表、状态在 `status` 列的，建表时一并执行 `external_blob_queue_statements(dialect, 表, 列, finished=办完的状态)`，此后哪个进程来删都查得到。别的队列，实现 `RuntimeHook::external_blobs_in_use`；它只在登记了这个钩子的控制器上算数，做后台那一步的控制器都要登记。
 - **旧库里的队列表要补记一次。** 旧版本建的表没有记过。后台那一步认得出它们（`_Outbox_`、`_ScheduledTrigger_`，以及列是异步任务表的那几列的表，不管叫什么），没有记过，或记的列与表对不上时，不再有行引用的内容一律不删，`ExternalBlobReport::queues_not_known` 写明是哪张表；上传与擦除照常。补法：挂着那种引擎 `setup()` 一次；用 `MigrationEngine` 附着到已有清单的库时 `setup` 不写库，要直接执行 `outbox_setup_statements`、`scheduled_trigger_setup_statements` 或 `async_task_note_statements`；真正执行了改动的 `migrate` 会顺带记下 schema 声明的队列表。表里缺了记下的列的，是别的版本建的表，`setup` 不会加列：条目办完之后删掉这张表，再 `setup`。
 - **自己执行 `compile_outbox_ddl`、`compile_scheduled_trigger_ddl` 建表的**，改用 `outbox_setup_statements`、`scheduled_trigger_setup_statements`：同样的建表语句，加上把这张表记进库里的那一条。引擎的 `setup` 与迁移已经改了。
 - **死信要定时清理**：用 `OutboxEngine::cleanup_terminal_entries`（默认只清已确认的，死信要写明 `statuses=[DeadLetter]`）与 `ScheduledTriggerEngine::cleanup_terminal_triggers`。不清理的，它引用的内容一直留着。
 - **擦除不等排队的条目。** 擦除放开的内容，只要没有别的行引用就删，条目与死信里还有引用也删。处理函数到时用 `read_external_blob` 读，得到 `ExternalBlobReadError::NotFound`：内容已经删了，重试也不会有，照「已删除」处理并确认条目，不要当作空内容，也不要报错让它重试到底。
+- **擦除当场整表扫描一次**，查还有没有别的行引用它放开的内容，再删。表里有一百万个引用时是 0.1 到 1.3 秒（见下表），算在 `erase_subject` 与会擦除的派发的时间里，在提交之后。
+- **没办成的写明了原因**：`ExternalBlobFailure.message` 是错误的种类加存储自己说的话，例如 `InvalidRecord: the store is away`；其中恰好是那份内容的，换成 `[REDACTED]`。存储只说出内容的一部分时认不出来，自己实现的存储不要把内容写进错误。
+- **带幂等键的派发存下的结果不算引用。** 结果里带着引用的，原来那一行删了、内容也删了之后，重放得到的还是那段描述，去读报 `NotFound`。
 - **自己实现 `ExternalBlobStore` 的，改 `put` 的签名。** `put` 与 `delete` 都可能对同一个地址再来一次：同一个地址再 `put` 时内容相同；`delete` 不在的地址不算错，返回 `false`。它们在事务之外调用。
 - **地址变了**：以前是内容的摘要，现在是随机的，看不出内容，也不再去重。摘要仍在描述符的 `sha256` 里。拿地址比较内容是否相同的，改比 `sha256`。
-- **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；声明里看得出要把这种列原样抄进普通列的，编译不过，两边都声明才行（第 7 节）；回调给出的，写入时报 `InvalidRecord`。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
+- **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；声明里看得出要把这种列原样抄进普通列的，编译不过，两边都声明才行（第 7 节）；回调给出的，写入时报 `InvalidRecord`。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。读已提交之下还有一种：读到引用之后、写副本之前，那一行与内容都已经删完，报的也是 `InvalidRecord`，不自动重试，因为登记里已经没有它，与应用自己拼的分不出来。重新读那一行，它已经不在或换了值；要避开的，读的时候锁住那一行。
 - **引用只能是整个值，不能套在别的东西里。** 声明过的列与载荷项，值恰好是一个描述符的照收，存成框架自己的写法：写进去的若有多余空格、`\/` 或 `\u002f`，读回来与写进去的文字不同，内容相同。描述符套在对象、数组、另一段 JSON 文字里，或前后有别的字的，一律报 `InvalidRecord`；没有声明的列、字典、载荷项也报，不管引用写成什么样。以前这些有的照存，删了原来那一行，内容就没了。一行要引用几份内容的，用几个列，或另立一个实体。
 - **异步任务的输入与结果、计时器的载荷里，引用可以套着，但 URI 要照读到的原样写**，带 `\/`、`\u002f` 的报 `InvalidRecord`。自己用 SQL 往任务表写结果的工人，不经这道检查：有些语言的 JSON 库默认把 `/` 写成 `\/`，要关掉。
 - **`Bytes` 列里的引用，在发件箱、计时器、外部过程的载荷里，和 `encode_record_json` 给出的 JSON 里，都是描述符的文字**，与文本列一样；以前前者是一串数字，后者是十六进制。`decode_entity_fields_json` 等解码认得它。内容没有存到库外的，写法不变。
@@ -1393,7 +1397,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **不再声明一列为 `ExternalBlobRef`**，要先用旧的 schema 把这一列里的引用换掉：把 `max_inline_bytes` 调大，重新写入原文。还有引用时，`migrate` 报 `InvalidApprovedDiff`，写明是哪一列。改这个声明算 schema 的改动，要迁移；只改 `max_inline_bytes` 不算。
 - **遥测里不再有引用**：超过阈值的项写成 `{"__axiom_payload_large__":true,"sha256":…,"byte_length":…}`。以前为它存下的内容没有任何行引用，谁也找不到。
 - 逐个字段构造 `SubjectErasureReport`、`ManagedWorkerTickReport` 与 `PropertyManifest` 的，分别加上 `external_blobs_left`、`external_blobs` 与 `external_blob_errors`、`external_blob`。
-- **旧版本存下的内容，框架不会替你删。** 旧地址（`axiom-blob://sha256/…`）没有登记，照样读得到，但删行、擦除都不会带走它，也不能再抄进别的列。能重建的库就重建；不能的，用新版本把原文重新写一遍，再自己清空旧的存储。
+- **旧版本存下的内容，框架不会替你删。** 旧地址（`axiom-blob://sha256/…`）没有登记，照样读得到，但删行、擦除都不会带走它。擦除把它放开时，`external_blobs_left` 计入它，`post_commit_failures` 写出地址，由你自己去存储里删；内容相同的行共用一个旧地址，删之前先查还有没有别的行。整行读出来再写回去照常成功；抄进别的列报 `InvalidRecord`。写回时要在那张表里查一遍有没有这个旧地址，表大的会慢，重新写过原文的就不查了。能重建的库就重建；不能的，用新版本把原文重新写一遍，再自己清空旧的存储。
 
 **代价**：长内容现在进出库各一次。每次写入（含提交之后交给存储）的毫秒数，九次的中位数，release 构建，外部存储在内存里，网络的时间另算；机器忙的时候会多出一倍：
 
