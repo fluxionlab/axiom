@@ -501,7 +501,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=due, name=Some("expiry"), payload
 ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=true)
 ```
 
-- 目标是关系、关系存成外键（没有自己的属性，又不是多对多）时，不能给 `host_id`，否则报 `RuntimeError::Unsupported`：这种关系没有自己的行，以前计时器收下了，到期一律跳过。改成给 `None`，用 `name` 区分是哪一条连接；这样的计时器没有「连接已删就跳过」，要自己取消。PostgreSQL 上，它到期执行时若正好有事务在写同一行又重设它，数据库可能中断其中一方，按派发的重试次数重做，所以不要把 `max_retries` 设成 0。
+- 目标是关系、关系存成外键（没有自己的属性，又不是多对多）时，不能给 `host_id`，设与取消都一样，否则报 `RuntimeError::Unsupported`，**整个派发回滚，以前能成功**：这种关系没有自己的行，以前计时器收下了，到期一律跳过。改成给 `None`，用 `name` 区分是哪一条连接；这样的计时器没有「连接已删就跳过」，要自己取消。PostgreSQL 上，它到期执行时若正好有事务在写同一行又重设它，数据库可能中断其中一方，按派发的重试次数重做，所以不要把 `max_retries` 设成 0。
 - 触发键与记录名由内核填。同一行上的几个计时器用 `name` 区分。收到到期的触发时，用 `ctx.own_timer(trigger_key)` 认出是不是自己的、是哪一个。
 - 目标是一列或几列的计算必须给 `host_id`；全局值的计算必须给 `None`，用 `name` 区分。全局值的计时器因此没有「宿主行已删就跳过」，要自己取消，或在重算时处理已不存在的行。
 - 实现 `RuntimeHook::on_schedule_timer` 的钩子收到的 `TimerScheduleRequest` 多了 `computation_id`，`TimerScheduleRequest::new` 必须给它。存之前可以用 `ctx.require_own_timer(request)` 核对。
@@ -529,13 +529,25 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `AsyncComputationDef` 的 `data_dep_sources` 字段变为可选。自己建 `AsyncComputationHandle` 的，`new` 多收一个 schema，并可能报 `RuntimeError::Unsupported`。
 - `use_last_value` 只能用在目标是一个值的计算上：全局值，或一列。目标有两列以上，或是 `Entity`、`Relation` 时，`Schema::compile` 拒绝；以前收下，给的是空值。要上一次的值，在计算里读那一行。
 - **计算把自己的 `_isDeleted_` 列写成真，就删掉那一行**，不论这个值从哪条路来：当场算出、异步任务的结果、状态机的补丁、在计算里直接调 `update_owned_property`。后几种以前只改列、行还在。以前留下的这种行，下一次写真值时删。
-  - 按这一列会存成的布尔值判断：不是 0 的数（写成文本也一样）与 `"true"`、`"yes"` 这样的文本都算真。读不成布尔的文本报 `StorageError::InvalidRecord`。
+  - 按这一列会存成的布尔值判断：不是 0 的数（写成文本也一样）与 `"true"`、`"yes"` 这样的文本都算真。读不成布尔的文本报 `StorageError::InvalidRecord`。各条写入的路、两种库相同；迁移的重算也相同，以前重算把读不成布尔的值当成假。
   - 目标是 `Entity` 或 `Relation` 的计算，建行、更新或按键写入时给自己产出的行写真值，也删那一行。
   - 行已经删掉之后再写它的列，关系与实体一样，什么也不做；`update_owned_property` 以前对关系报 `RecordNotFound`。
 - **补丁算出的数不是整数，或超出 `Int64`，而列是 `Int` 时，报错，整个事务回滚。** 以前存成别的数。整数的加减乘除、取负、取绝对值与 `IncrementInt`、`AddInt`、`SubInt` 相同。要取整的，在表达式之外先算好，或把列声明成 `Decimal`。
   - 补丁里的 JSON 数按写下的文本判断：`9007199254740993.0` 收，`9007199254740992.5` 报错。用浮点数造的 `Json::number(1.0e18)` 没有文本，绝对值超过 2^53-1 时报错；改用 `@json.parse(text, preserve_number_repr=true)`，或写成字符串 `"1000000000000000000"`。
   - `Int` 与 `Float` 混算、结果写进 `Int` 列时，不能精确算出就报错。
-  - 计时器与外部过程的补丁把过大的 JSON 数写进文本列、加进 `Decimal` 列时，留下写的那些数字，以前先舍入。
+  - 计时器与外部过程的补丁把过大的 JSON 数写进文本列、`Json` 列、加进 `Decimal` 列时，留下写的那些数字，以前先舍入；状态机写进 `Json` 列的也一样。
+  - 补丁给 `Float` 列的数超出它能存的范围（`1e400`）时报错，几条路相同。
+- **经过 JSON 的整数不再变成别的数。** 以前超过 2^53 的整数进事件的 `payload_json`、触发器与 outbox 的载荷时，写成浮点数的最短文本，可能是另一个整数：1152921504606846976 写成 1152921504606847000。现在写出每一位数字，`EventPath`、`target_interaction`、`target_event_source` 收到的就是行里的那个数。
+  - 外部的消费者按双精度读 JSON 的，仍会舍入，要按大整数读。
+  - **升级之前已经存下的载荷不会改正。** 以前读的时候再舍入一次，2^60 这样的整数碰巧读得回来；现在按写着的数字读，得到的是 1152921504606847000。载荷里有这么大的整数的，升级之前先把到期的触发器与外部过程处理完，或升级之后把宿主的到期时刻改成另一个值，让载荷重新写一遍。
+  - 触发器的载荷里取自 `Json` 列、`Int64` 与浮点数都不能精确表示的数，`target_interaction` 收到的是 `Decimal`；交互把这一项声明为 `Float` 的，照旧是浮点数。
+- **`canonical_json_stringify` 与 `sha256_canonical_json` 对三类数的结果变了**，其余的数一个字节也不变：
+  - 超过 2^53、最短文本是另一个整数的，写成它本身。用浮点数造的也是：`Json::number(1152921504606846976.0)` 以前写成 `1152921504606847000`。
+  - 带着原文、浮点数不能精确表示的小数，写出原文的值：`9007199254740992.5` 以前写成 `9007199254740992`。
+  - 超出浮点数范围的：`1e400` 以前写成 `"[Infinity]"`，`1e-400` 以前写成 `0`。
+  - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住原文，用 `@core.parse_json(text)` 解析。
+  - **幂等键不受影响**：键是调用者给的文本，不经过这个函数；升级前后重放同一个键，结果相同。
+  - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，照改了 schema 的办法迁移一次：默认值的不用给决定；序列的与改了序列的定义相同，要给 `ScopedSequenceSeed`，不给时 `migrate` 报 `UnrebuildableComputation`，库不变。其余的 schema 哈希不变。（在 SQLite 上用旧版本建的库试过，`ScopedSequenceSeed` 那一步没有试。）
 - **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
 - `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
 
@@ -556,6 +568,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 目标提交之后、提交后动作（`post_commit`）之前进程消失，动作不会自动补做，与普通派发相同。用 `Controller::rerun_post_commit` 补，现在也认事件源名。
   - 前一个目标自己换了宿主的 fence 或删了宿主，后一个目标照常执行；换了 fence 的，`on_due_patches` 也照常做，以前跳过。这只在宿主因此不再到期、或不再符合 `match_exp` 时成立。**宿主仍到期、仍符合的，换 fence 就是重新排上**：后一个目标与补丁这一次都不做，下一次从第一个目标做起；每次都这样换，后面的就一直轮不到。要一次做完，就在同一次写里清掉到期时刻，或让宿主离开 `match_exp`。
   - 上面这种重新排上的，`drain_due_triggers` 报 `Rescheduled`，`next_due_at_ms` 可以是已经过去的时刻；以前没有任何结果。重新排上又在同一个目标里作废的，报 `StaleFenceSkipped`。
+  - 记下一次失败时又出错（例如连接断开）的，`drain_due_triggers` 报错返回，这一批里还没处理的留在 `leased`，租约到期之后由下一次执行接着做；已经提交的不受影响。
   - 做了一半的触发器，剩下的步骤在新版本的声明里去掉了的，下一次执行时标 `fired`，不再做别的。
 - **`OutboxEngine::fail_outbox` 只接受已交给控制器的引擎**，否则报 `AsyncError::InvalidConfiguration`，条目不变。只有 driver 的后台进程，要先用同一份 schema 建一个控制器，再 `attach`。
 - `Controller::driver`、`Controller::read_replica_driver` 带 `Cap`，`Controller.storage` 不再是公开字段。需要 driver 的代码留着自己建控制器时用的那一个；读数据用 `Controller` 的读方法。要传 `ERStorage` 的（例如 `reserve_sequence_range`），用 `ERStorage::new(schema, dialect)` 自己建一个，它只能读与建表。
