@@ -132,6 +132,7 @@ pub(all) struct CompiledSchemaPlan {
   /// `requires_serializable`, and every data-track `Transform`. A transaction that comes to run
   /// one of them at less is run again at `Serializable`. A registered action handler may write
   /// any record, so a dispatch with one is begun at `Serializable` when there is any here.
+  /// They are named as everywhere in the plan, by `ComputationBinding::id`.
   serializable_computation_ids : ReadOnlyArray[String]
 }
 

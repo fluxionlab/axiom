@@ -2010,7 +2010,7 @@ pub fn Controller::require_isolation_of(
   tx : &@driver.TransactionConn,
   computation_id : String,
 ) -> Unit raise RuntimeError {
-  if self.schema.plan().serializable_computation_ids.contains(computation_id) {
+  if computations_at_serializable(self.schema).contains(computation_id) {
     require_serializable(tx, computation_id)
   }
 }

@@ -1198,7 +1198,7 @@ pub fn Scheduler::new_with_schema(
   schema : @core.Schema,
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build_with_schema(handles, schema)
-  let serializable = schema.plan().serializable_computation_ids
+  let serializable = computations_at_serializable(schema)
   {
     source_map,
     handles: handles.copy(),
@@ -1206,6 +1206,21 @@ pub fn Scheduler::new_with_schema(
     last_propagation_routed_candidates: 0,
     last_propagation_routed_ids: [],
   }
+}
+
+///|
+/// The computations that need `Serializable`, by the id they go by
+/// (`ComputationBinding::computation_id`). The plan names them by the id of the binding, which
+/// is another one for a column whose binding was given none.
+fn computations_at_serializable(schema : @core.Schema) -> Map[String, Bool] {
+  let named = schema.plan().serializable_computation_ids
+  let found : Map[String, Bool] = Map([])
+  for binding in schema.resolved_bindings() {
+    if named.contains(binding.id) {
+      found[binding.computation_id()] = true
+    }
+  }
+  found
 }
 
 ///|
@@ -1810,12 +1825,15 @@ fn any_async_hook_skips_setup(
 ///|
 /// Tells the computation of `property` of those of `rows` that have a value, if
 /// it has to know of them before it gives any.
-async fn take_in_rows_with_value(
-  handle : &ComputationHandle,
+async fn Scheduler::take_in_rows_with_value(
+  self : Scheduler,
+  node_idx : Int32,
+  tx : &@driver.TransactionConn,
   ctx : ComputationContext,
   property : String,
   rows : Array[@storage.Record],
 ) -> Unit raise RuntimeError {
+  let handle = self.handles[node_idx]
   guard handle.kind() == ComputationKind::EventBased &&
     handle.applies_creations_first() else {
     return
@@ -1823,6 +1841,10 @@ async fn take_in_rows_with_value(
   let with_value = rows.filter(row => {
     !(row.get(property) is (None | Some(Null)))
   })
+  if with_value.is_empty() {
+    return
+  }
+  self.require_isolation(node_idx, tx)
   for part in with_value.chunks(rows_taken_in_at_once) {
     handle.take_in_rows(ctx, part.to_owned())
   }
@@ -1888,7 +1910,7 @@ async fn Scheduler::initialize_all_with_async_hooks(
             err => raise RuntimeError::Storage(err)
           }
         }
-        take_in_rows_with_value(handle, handle_ctx, property, rows)
+        self.take_in_rows_with_value(node_idx, tx, handle_ctx, property, rows)
         for row in rows {
           match row.id() {
             Some(rid) =>
@@ -2319,8 +2341,9 @@ async fn Scheduler::propagate_with_async_hooks(
                   ComputationTarget::Property(entity~, property~) => {
                     // The event of this row does not go back to it.
                     if entity == ac_ev.record_name && ac_ev.record is Some(row) {
-                      take_in_rows_with_value(
-                        prev_handle,
+                      self.take_in_rows_with_value(
+                        prev_node,
+                        tx,
                         ctx.with_owner_scope(
                           Some(ComputationOwner::of_handle(prev_handle)),
                         ),

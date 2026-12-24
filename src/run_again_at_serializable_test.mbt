@@ -692,7 +692,6 @@ async fn ras_more_ways(db : &@driver.DatabaseDriver) -> Unit {
       ],
       computation_bindings=[
         @core.ComputationBinding::new(
-          id=Some("own"),
           target=Property(record="Row", property="own"),
           spec=Custom(@core.CustomComputationSpec::new(name="own")),
           requires_serializable=true,
@@ -869,5 +868,88 @@ async test "what is told after a commit is told once, and does not have it run a
 async test "what is told after a commit is told once, and does not have it run again (PostgreSQL)" {
   @driver.with_isolated_pg_db("rast", max_connections=4, async fn(pg) {
     ras_told_once(pg)
+  })
+}
+
+///|
+/// A sequence is told of the rows that have a number before it gives any, and moves its counter
+/// past them: rows that a computation makes with their number, and those there at the setup.
+async fn ras_rows_with_a_number(db : &@driver.DatabaseDriver) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_numbers",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("book"),
+          @core.Property::int("of"),
+        ]),
+        @core.Entity::new(
+          "Page",
+          properties=[
+            @core.Property::string("book"),
+            @core.Property::int("no", nullable=true),
+            @core.Property::int("n", nullable=true),
+          ],
+          constraints=[@core.UniqueConstraint::new("page_no", ["book", "no"])],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          target=Property(record="Page", property="no"),
+          spec=ScopedSequence(
+            @core.ScopedSequenceSpec::new(
+              name="no",
+              scope=[ScalarScope(name="book", scalar_type=String, path="book")],
+              allow_manual_value=true,
+            ),
+          ),
+          requires_serializable=true,
+        ),
+        @core.ComputationBinding::new(
+          target=Property(record="Page", property="n"),
+          spec=Count(@core.CountSpec::new(record_name="Src")),
+          join_key=Some(
+            KeyEquiJoin(pairs=[
+              @core.KeyEquiJoinPair::new(
+                host_property="book",
+                source_property="book",
+              ),
+              @core.KeyEquiJoinPair::new(
+                host_property="no",
+                source_property="of",
+              ),
+            ]),
+          ),
+          auto_create_host=true,
+        ),
+      ],
+    ),
+  ])
+  let start = async fn() {
+    let driver : RasDriver = { inner: db, ended: [], }
+    let rt = @axiom.new_managed_controller(schema, driver)
+    let setup = driver.see(async fn() { rt.setup() })
+    (driver, rt.controller.test_writer(@test_support.TestCap::mint()), setup)
+  }
+  let (driver, w, empty) = start()
+  let made = driver.see(async fn() {
+    let _ = w.create_fact("Src", Map([("book", Text("a")), ("of", Int(7L))]))
+  })
+  let (_, _, there) = start()
+  assert_eq((empty.has_suffix("- S"), made), (false, "- S"))
+  assert_true(there.has_suffix("- S"), msg=there)
+}
+
+///|
+async test "a sequence is told of the rows that have a number at Serializable (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ras_rows_with_a_number(db)
+  db.close()
+}
+
+///|
+async test "a sequence is told of the rows that have a number at Serializable (PostgreSQL)" {
+  @driver.with_isolated_pg_db("rasn", max_connections=4, async fn(pg) {
+    ras_rows_with_a_number(pg)
   })
 }
