@@ -7,7 +7,8 @@
 ///
 /// The schema, the controller and `kept_said` are those of
 /// `business_transaction_scope_kept_test.mbt`: `PutBox`, `PutLate` and `PutSlow` write a row
-/// named after them, the `Fail` ones do and then fail, the slow ones wait before they write.
+/// named after them, the `Fail` ones do and then fail, the slow ones wait at a `Hold` before
+/// they write.
 
 ///|
 /// How the callback of a savepoint ends.
@@ -38,9 +39,7 @@ fn SpEnd::text(self : SpEnd) -> String {
 
 ///|
 async fn sp_until(flag : Ref[Bool]) -> Unit {
-  while !flag.val {
-    @async.sleep(2)
-  }
+  kept_until(() => flag.val)
 }
 
 ///|
@@ -130,8 +129,9 @@ async fn sp_run(
   driver : &@driver.DatabaseDriver,
   mode : @runtime.BusinessTransactionOnDispatchError,
   body : async (@runtime.BusinessTransactionScope) -> Unit,
+  hold~ : Hold = Hold::new(),
 ) -> String {
-  let keeper = Keeper::new(AfterCommit, Read)
+  let keeper = Keeper::new(AfterCommit, Read, hold~)
   let ctrl = kept_controller(driver, keeper)
   let ended = kept_said(async fn() {
     let done = ctrl.run_in_business_transaction(
@@ -492,26 +492,25 @@ async test "savepoint scope: a task its callback left behind" {
       for end in sp_ends {
         on_both_dbs("sp_left", async fn(db, on) {
           let savepoint = Ref("")
-          let after = sp_run(db, mode, async fn(bt) {
+          let hold = Hold::new()
+          let after = sp_run(db, mode, hold~, async fn(bt) {
             @async.with_task_group(async fn(group) {
               savepoint.val = sp_savepoint(bt, end, async fn(sp) {
-                let started = Ref(false)
                 group.spawn_bg(allow_failure=true, async fn() {
                   if what == "a savepoint" {
-                    sp.with_savepoint(async fn(_inner) {
-                      started.val = true
-                      @async.sleep(100)
-                    })
+                    sp.with_savepoint(async fn(_inner) { hold.wait() })
                   } else {
-                    started.val = true
                     sp_put(sp, what)
                   }
                 })
-                sp_until(started)
-                @async.sleep(20)
+                kept_until(() => hold.waiting)
               })
+              // The savepoint has ended, and only now does the task go on
+              hold.go = true
             })
           })
+          // The task was at its place when the savepoint ended
+          assert_eq((hold.waiting, hold.overdue), (true, false))
           cells.check(
             [on, kept_mode(mode), what, "the savepoint " + end.text()],
             savepoint.val + "; " + after,
@@ -683,6 +682,183 @@ impl @driver.DatabaseDriver for SpNamesDriver with fn rollback(self, tx) {
 ///|
 impl @driver.DatabaseDriver for SpNamesDriver with fn close(self) {
   self.inner.close()
+}
+
+///|
+/// Stops the statement that ends a savepoint, once, when told to: `ROLLBACK TO`, or `RELEASE`
+/// where nothing was rolled back.
+priv struct SpEnding {
+  mut armed : Bool
+  hold : Hold
+}
+
+///|
+async fn SpEnding::pass(self : SpEnding) -> Unit raise @driver.DriverError {
+  if self.armed {
+    self.armed = false
+    self.hold.wait() catch {
+      err =>
+        raise @driver.DriverError::QueryFailed(
+          sqlstate=None,
+          message=err.to_string(),
+        )
+    }
+  }
+}
+
+///|
+priv struct SpEndingTx {
+  inner : &@driver.TransactionConn
+  ending : SpEnding
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn release_savepoint(
+  self,
+  name,
+) {
+  self.ending.pass()
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for SpEndingTx with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.ending.pass()
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+priv struct SpEndingDriver {
+  inner : &@driver.DatabaseDriver
+  ending : SpEnding
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn execute(
+  self,
+  sql,
+  params,
+) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn begin_transaction(
+  self,
+  isolation,
+) {
+  let tx : SpEndingTx = {
+    inner: self.inner.begin_transaction(isolation),
+    ending: self.ending,
+  }
+  tx
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for SpEndingDriver with fn close(self) {
+  self.inner.close()
+}
+
+///|
+/// The callback has ended, and the database has yet to be told to roll back or to release: what
+/// another task reads now may be taken back, what it writes would be.
+async test "savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used" {
+  let cells : SpCells = { wrong: [], }
+  for use_ in sp_uses {
+    for end in sp_ends {
+      on_both_dbs("sp_ending", async fn(db, on) {
+        let ending : SpEnding = { armed: false, hold: Hold::new(), }
+        let driver : SpEndingDriver = { inner: db, ending, }
+        let around = Ref("")
+        let inside = Ref("")
+        let savepoint = Ref("")
+        let after = sp_run(driver, Continue, async fn(bt) {
+          let kept : Ref[@runtime.BusinessTransactionScope?] = Ref(None)
+          @async.with_task_group(fn(group) {
+            group.spawn_bg(async fn() {
+              savepoint.val = sp_savepoint(bt, end, async fn(sp) {
+                kept.val = Some(sp)
+                sp_put(sp, "PutBox")
+                ending.armed = true
+              })
+            })
+            group.spawn_bg(async fn() {
+              kept_until(() => ending.hold.waiting)
+              around.val = use_.by(bt)
+              inside.val = use_.by(kept.val.unwrap())
+              ending.hold.go = true
+            })
+          })
+          sp_put(bt, "PutLate")
+        })
+        let (told, kept) = if end == Returns {
+          ("kept", ["PutBox", "PutLate"])
+        } else {
+          ("taken back", ["PutLate"])
+        }
+        assert_eq((ending.hold.waiting, ending.hold.overdue), (true, false))
+        cells.check(
+          [on, use_.text(), "the savepoint " + end.text()],
+          [around.val, inside.val, savepoint.val, after].join("; "),
+          ["re-entered", "closed", told, sp_committed(kept)].join("; "),
+        )
+      })
+    }
+  }
+  cells.none_wrong()
 }
 
 ///|

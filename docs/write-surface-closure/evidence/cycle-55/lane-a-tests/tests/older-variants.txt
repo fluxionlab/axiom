@@ -1,0 +1,187 @@
+# at 203c0397
+== w:S1 does not apply
+== w:S2 native: Total tests: 23, passed: 21, failed: 2.
+     ("kept scope: a task the body left behind") failed
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+== w:S2 js: Total tests: 23, passed: 21, failed: 2.
+     ("kept scope: a task the body left behind") failed
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+== w:S3 does not apply
+== w:S4 does not apply
+== w:S5 native: Total tests: 23, passed: 16, failed: 7.
+     ("kept scope: a dispatch refused for its options fails as any other") failed
+     ("kept scope: closed for an audit callback and after the commit") failed
+     ("kept scope: refused from inside a dispatch of the transaction") failed
+     ("running dispatch: its scope is refused while it waits for the next attempt") failed
+     ("savepoint scope: a task its callback left behind") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+== w:S5 js: Total tests: 23, passed: 22, failed: 1.
+     ("kept scope: a dispatch refused for its options fails as any other") failed
+== w:D1 native: Error: [4227]
+== w:D1 js: Error: [4227]
+== w:D2 native: Total tests: 23, passed: 20, failed: 3.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed
+== w:D2 js: Total tests: 23, passed: 21, failed: 2.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+== w:D3 native: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+== w:D3 js: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+== w:D4 native: Total tests: 23, passed: 18, failed: 5.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== w:D4 js: Total tests: 23, passed: 18, failed: 5.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== w:D5 does not apply
+== w:D6 native: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+== w:D6 js: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+== w:D7 native: Total tests: 23, passed: 19, failed: 4.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== w:D7 js: Total tests: 23, passed: 19, failed: 4.
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== w:E1 native: Total tests: 4, passed: 1, failed: 3.
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: every method is closed") failed
+== w:E1 js: Total tests: 4, passed: 1, failed: 3.
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: every method is closed") failed
+== w:E2 does not apply
+== w:E3 does not apply
+== w:E4 native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: a write is running when the action ends") failed
+== w:E4 js: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: a write is running when the action ends") failed
+== w:Q1 native: Total tests: 3, passed: 1, failed: 2.
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)") failed
+== w:Q1 js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed
+== w:Q2 native: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:Q2 js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:Q3 native: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:Q3 js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:Q4 native: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:Q4 js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== w:M:create_fact native: Total tests: 4, passed: 0, failed: 4.
+     ("kept action context: a write is running when the action ends") failed
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: every method is closed") failed
+== w:M:create_facts_batch native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:update_fact native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:delete_fact native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:create_relation native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:update_relation native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:delete_relation native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:find_records native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:find_one native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:lock_records native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:find_relations native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:get_global_value native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:count native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:aggregate native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:find_page native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:hydrate_lookups native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:atomic_increment native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:atomic_compare_and_set native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:schedule_erase_subject native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== w:M:defer_scheduled_trigger native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: every method is closed") failed
+== o:O1-savepoint-running-ignored does not apply
+== o:O2-dispatch-running-ignored does not apply
+== o:O3-scope-open-in-backoff native: Error: [4091]
+== o:O3-scope-open-in-backoff js: Error: [4091]
+== o:O4-secrets-cleared-while-running native: Total tests: 23, passed: 22, failed: 1.
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+== o:O4-secrets-cleared-while-running js: Total tests: 23, passed: 22, failed: 1.
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed
+== o:O5-telemetry-not-dropped native: Total tests: 23, passed: 23, failed: 0.
+== o:O5-telemetry-not-dropped js: Total tests: 23, passed: 23, failed: 0.
+== o:O6-blobs-not-dropped native: Total tests: 23, passed: 23, failed: 0.
+== o:O6-blobs-not-dropped js: Total tests: 23, passed: 23, failed: 0.
+== o:O7-audit-entries-not-dropped native: Total tests: 23, passed: 20, failed: 3.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== o:O7-audit-entries-not-dropped js: Total tests: 23, passed: 20, failed: 3.
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+== o:O8-audit-events-not-dropped native: Total tests: 23, passed: 23, failed: 0.
+== o:O8-audit-events-not-dropped js: Total tests: 23, passed: 23, failed: 0.
+== o:O9-no-rollback-notice native: Total tests: 23, passed: 23, failed: 0.
+== o:O9-no-rollback-notice js: Total tests: 23, passed: 23, failed: 0.
+== o:O10-retry-after-failed-rollback native: Total tests: 23, passed: 22, failed: 1.
+     ("running dispatch: not tried again where its savepoint could not be rolled back") failed
+== o:O10-retry-after-failed-rollback js: Total tests: 23, passed: 22, failed: 1.
+     ("running dispatch: not tried again where its savepoint could not be rolled back") failed
+== o:O11-cancel-in-ro-not-aborted native: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+== o:O11-cancel-in-ro-not-aborted js: Total tests: 23, passed: 22, failed: 1.
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+== o:O12-loan-does-not-count native: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: a write is running when the action ends") failed
+== o:O12-loan-does-not-count js: Total tests: 4, passed: 3, failed: 1.
+     ("kept action context: a write is running when the action ends") failed
+== o:O13-left-running-only-on-return does not apply
+== o:O14-loan-other-error native: Total tests: 4, passed: 1, failed: 3.
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: every method is closed") failed
+== o:O14-loan-other-error js: Total tests: 4, passed: 1, failed: 3.
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: every method is closed") failed
+== o:O15-reserve-driver-error-wrapped native: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== o:O15-reserve-driver-error-wrapped js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== o:O16-reserve-one-attempt-more native: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed
+== o:O16-reserve-one-attempt-more js: Total tests: 3, passed: 2, failed: 1.
+     ("sequence reservation: what is retried and what is raised") failed

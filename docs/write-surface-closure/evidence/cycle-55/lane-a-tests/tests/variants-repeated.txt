@@ -1,0 +1,14 @@
+# Five runs of the files above had connection failures (section 4 of the proposal). Repeated, with the five changed test files of src/runtime:
+== again w:S5 native: Total tests: 29, passed: 28, failed: 1.; ConnectionFailed 0
+     ("kept scope: a dispatch refused for its options fails as any other") failed
+== again b:A9-read-ends-after-the-body native: Total tests: 29, passed: 28, failed: 1.; ConnectionFailed 0
+     ("running read: left behind by the body") failed
+== again v:P1-around-not-refused native: Total tests: 29, passed: 24, failed: 5.; ConnectionFailed 0
+     ("savepoint scope: every method is refused") failed
+     ("savepoint scope: two tasks, each with a savepoint, the later one fails first") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+== again v:C8-kept-into-the-next-transaction js: Total tests: 29, passed: 29, failed: 0.; ConnectionFailed 0
+== again v:O4-secrets-cleared-while-running js: Total tests: 29, passed: 28, failed: 1.; ConnectionFailed 0
+     ("running dispatch: left behind, it keeps the known secret values out of its error") failed

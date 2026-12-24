@@ -1,0 +1,27 @@
+ src/runtime/business_transaction_running_dispatch_test.mbt | 6 +++---
+ src/runtime/business_transaction_scope_kept_test.mbt       | 3 ---
+ 2 files changed, 3 insertions(+), 6 deletions(-)
+PostgreSQL only, native:
+Finished. moon: ran 9 tasks, now up to date
+PostgreSQL only, js:
+Finished. moon: ran 8 tasks, now up to date
+round 1 native running_read: Total tests: 5, passed: 5, failed: 0.
+round 1 native running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 1 js running_read: Total tests: 5, passed: 5, failed: 0.
+round 1 js running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 2 native running_read: Total tests: 5, passed: 5, failed: 0.
+round 2 native running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 2 js running_read: Total tests: 5, passed: 5, failed: 0.
+round 2 js running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 3 native running_read: Total tests: 5, passed: 5, failed: 0.
+round 3 native running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 3 js running_read: Total tests: 5, passed: 5, failed: 0.
+round 3 js running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 4 native running_read: Total tests: 5, passed: 5, failed: 0.
+round 4 native running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 4 js running_read: Total tests: 5, passed: 5, failed: 0.
+round 4 js running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 5 native running_read: Total tests: 5, passed: 5, failed: 0.
+round 5 native running_dispatch: Total tests: 5, passed: 5, failed: 0.
+round 5 js running_read: Total tests: 5, passed: 5, failed: 0.
+round 5 js running_dispatch: Total tests: 5, passed: 5, failed: 0.

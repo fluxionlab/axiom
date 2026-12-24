@@ -1,0 +1,17 @@
+# usage: busy.sh <rounds>: the eleven files next to busy loops, tests and loops at background priority; notes the load and the pid of every loop
+source /private/tmp/claude-501/s/189661908435/scratchpad/c55bb-acceptor/env.sh; cd $S/m1
+sets=("src/computation_context_kept_test.mbt src/action_context_kept_test.mbt src/async_cleanup_admits_every_definition_test.mbt src/async_task_table_name_of_a_dictionary_or_base_test.mbt" "src/computations/sequence_reserve_transaction_test.mbt" "src/driver/commit_answered_with_the_conflict_test.mbt" "${R}_cancelled_test.mbt ${R}_running_dispatch_test.mbt ${R}_running_read_test.mbt ${R}_savepoint_scope_test.mbt ${R}_scope_kept_test.mbt")
+for t in native js; do for s in "${sets[@]}"; do moon test --target $t --build-only $s > /dev/null 2>&1 || echo build failed; done; done
+hogs=(); : > $S/hogs.pid
+stop() { kill "${hogs[@]}" 2>/dev/null; wait "${hogs[@]}" 2>/dev/null; }
+trap stop EXIT
+for _ in $(seq $((4 * $(sysctl -n hw.perflevel1.logicalcpu)))); do taskpolicy -b yes > /dev/null & hogs+=($!); echo $! >> $S/hogs.pid; done
+i=0; while [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 20 ] && [ $i -lt 90 ]; do sleep 2; i=$((i+1)); done
+for i in $(seq $1); do for t in native js; do for s in "${sets[@]}"; do
+  j=0; while [ $(pfn) -ge 5000 ] && [ $j -lt 60 ]; do sleep 3; j=$((j+1)); done
+  b=$(date +%s); l=$(sysctl -n vm.loadavg | cut -d' ' -f2)
+  taskpolicy -b moon test --target $t $s > $S/busy.out 2>&1
+  echo "== round $i $t: $(grep -a '^Total' $S/busy.out)  ConnectionFailed $(grep -ac ConnectionFailed $S/busy.out)  $(($(date +%s)-b)) s, load $l to $(sysctl -n vm.loadavg | cut -d' ' -f2)"
+  grep -a '^\[fluxionlab.* failed' $S/busy.out | cut -c1-400
+done; done; done
+stop; for p in $(cat $S/hogs.pid); do kill -0 $p 2>/dev/null && echo "still there $p"; done; echo "== loops stopped"

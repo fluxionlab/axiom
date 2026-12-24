@@ -1,0 +1,99 @@
+# every watchdog of the eight files at 3 s, and one place where a test notes that something has arrived does not note it (arrive.py.txt)
+== r:lock-cancelled native: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  11 s
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+== r:lock-cancelled js: Total tests: 5, passed: 4, failed: 1.  ConnectionFailed 0  5 s
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+== r:waits-in-the-action native: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  26 s
+     ("kept action context: closed when the action failed or was cancelled")
+== r:waits-in-the-callback native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  34 s
+     ("kept computation context: closed when the callback failed or was cancelled")
+== r:waits-handed-on native: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  33 s
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== r:waits-in-the-action js: Total tests: 4, passed: 3, failed: 1.  ConnectionFailed 0  10 s
+     ("kept action context: closed when the action failed or was cancelled")
+== r:lock-sequence native: Total tests: 3, passed: 2, failed: 1.  ConnectionFailed 0  21 s
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)")
+== r:waits-in-the-callback js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  16 s
+     ("kept computation context: closed when the callback failed or was cancelled")
+== r:waits-handed-on js: Total tests: 8, passed: 7, failed: 1.  ConnectionFailed 0  15 s
+     ("kept computation context: closed for the callback of another computation it was handed on to")
+== r:lock-sequence js: Total tests: 3, passed: 2, failed: 1.  ConnectionFailed 0  6 s
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)")
+== r:read native: KILLED after 200 s no total:   ConnectionFailed 0  200 s
+== r:read-late native: KILLED after 200 s no total:     │            ╰────────── Warning (unused_try): The body of this try expression never raises any error.  ConnectionFailed 0  200 s
+== r:read js: KILLED after 200 s no total:   ConnectionFailed 0  200 s
+== r:read-late js: KILLED after 200 s no total:     │            ╰────────── Warning (unused_try): The body of this try expression never raises any error.  ConnectionFailed 0  200 s
+# five more names, which did not compile as first written; this is the second writing, and the one in arrive.py.txt
+== r:hold native: Total tests: 23, passed: 14, failed: 9.  ConnectionFailed 0  13 s
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit")
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on")
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+     ("cancelled in a business transaction: with_savepoint cannot roll back")
+     ("kept scope: a task the body left behind")
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+     ("savepoint scope: a task its callback left behind")
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== r:gate native: Total tests: 12, passed: 8, failed: 4.  ConnectionFailed 0  19 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+== r:hold js: Total tests: 23, passed: 14, failed: 9.  ConnectionFailed 0  8 s
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit")
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back")
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on")
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)")
+     ("cancelled in a business transaction: with_savepoint cannot roll back")
+     ("kept scope: a task the body left behind")
+     ("running dispatch: left behind, it keeps the known secret values out of its error")
+     ("savepoint scope: a task its callback left behind")
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used")
+== r:gate-cancel native: Total tests: 12, passed: 9, failed: 3.  ConnectionFailed 0  24 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+== r:gate js: Total tests: 12, passed: 8, failed: 4.  ConnectionFailed 0  8 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends")
+== r:gate-cancel js: Total tests: 12, passed: 9, failed: 3.  ConnectionFailed 0  11 s
+     ("kept action context: a write is running when the action ends")
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends")
+     ("kept computation context: an operation is running when the callback ends")
+== r:statement-sequence native: Total tests: 3, passed: 2, failed: 1.  ConnectionFailed 0  14 s
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)")
+== r:statement-sequence js: Total tests: 3, passed: 2, failed: 1.  ConnectionFailed 0  5 s
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)")
+== r:rolled-back native: Total tests: 4, passed: 2, failed: 2.  ConnectionFailed 0  42 s
+     ("running dispatch: its scope is refused while it waits for the next attempt")
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+== r:rolled-back js: Total tests: 4, passed: 2, failed: 2.  ConnectionFailed 0  37 s
+     ("running dispatch: its scope is refused while it waits for the next attempt")
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt")
+# r:read, one block at a time, native, limit 60 s
+== running read: no dispatch and no savepoint begins beside it, whichever it is
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:330 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
+== running read: what a dispatch refused beside it leaves
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:384 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:419:9-435:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` | Total tests: 1, passed: 0, failed: 1.
+== running read: once it has failed or was cancelled, the scope is free
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
+== running read: left behind by a savepoint
+    Total tests: 1, passed: 1, failed: 0.
+== running read: left behind by the body
+   KILLED after 60 s
+== running read: every row it says is locked is
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:577 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
+== running read: no dispatch and no savepoint begins beside it, whichever it is
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:330 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
+== running read: what a dispatch refused beside it leaves
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:384 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:419:9-435:10@fluxionlab/axiom FAILED: `("SQLite", false, "TimeoutError", 1) != ("SQLite", false, "committed", 2)` | Total tests: 1, passed: 0, failed: 1.
+== running read: once it has failed or was cancelled, the scope is free
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:442 ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
+== running read: left behind by a savepoint
+    Total tests: 1, passed: 1, failed: 0.
+== running read: left behind by the body
+   KILLED after 60 s
+== running read: every row it says is locked is
+    [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:577 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.

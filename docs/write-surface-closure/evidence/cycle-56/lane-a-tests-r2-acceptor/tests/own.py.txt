@@ -1,0 +1,102 @@
+"""The acceptor's variants. usage: own.py list | sqlite | <name>, in the root of a clone.
+sqlite: takes the PostgreSQL half out of the three files (committed in the clone, so that the variants go on top of it)."""
+import sys
+R='src/runtime/'; B=R+'business_transaction.mbt'
+RR,RD,SK=[R+'business_transaction_%s_test.mbt'%x for x in ('running_read','running_dispatch','scope_kept')]
+KM='src/kernel_map_changed_by_the_application_test.mbt'; TM='src/storage/table_map.mbt'
+def sub(f,o,n,count=1):
+    t=open(f,encoding='utf-8').read()
+    if t.count(o)!=count: sys.exit('does not apply: %d of %r in %s'%(t.count(o),o[:70],f))
+    open(f,'w',encoding='utf-8').write(t.replace(o,n))
+# every limit of the file at 3 s
+FAST=[(RR,'@async.with_timeout(20000','@async.with_timeout(3000'),(SK,'@async.with_timeout(60000','@async.with_timeout(3000')]
+CXL='@async.is_being_cancelled()'
+OCC='        if inner.occupant is Some(_) {\n          self.state.aborted = true\n'
+V={
+'none':[],
+'none-fast':FAST,
+# --- the read does not arrive at the gate
+'G1-never-noted':FAST+[(RR,'  self.waiting = self.waiting + 1\n','  self.waiting = self.waiting + 0\n')],
+'G2-noted-too-late':FAST+[(RR,'  self.waiting = self.waiting + 1\n  defer','  @async.sleep(4000) catch {\n    _ => ()\n  }\n  self.waiting = self.waiting + 1\n  defer')],
+'G3-passes-the-gate':FAST+[(RR,'  self.hold = hold\n','  self.hold = 0 * hold\n')],
+# the read of the two blocks begins only after the wait is over
+'G4-begins-too-late':FAST+[(RR,'                  "found " + sp.count("ReadBox").to_string()\n','                  @async.sleep(4000)\n                  "found " + sp.count("ReadBox").to_string()\n'),(RR,'              left.val = kept_said(async fn() {\n                read(bt)\n','              left.val = kept_said(async fn() {\n                @async.sleep(4000)\n                read(bt)\n')],
+# the limit is met at once, though the read does arrive
+'G5-limit-of-1-ms':[(RR,'@async.with_timeout(20000, async fn() {\n','@async.with_timeout(1, async fn() {\n    @async.sleep(50)\n')],
+# the read never ends, though it is let go on: only the wait before the commit is limited
+# --- the transaction does not commit
+'T1-commit-refused-by-the-driver':FAST+[(RR,'  (self.gate.before_commit)()\n  self.inner.commit(tx)\n','  (self.gate.before_commit)()\n  if self.gate.skip == -7 {\n    self.inner.rollback(tx)\n    raise @driver.DriverError::QueryFailed(sqlstate=None, message="refused")\n  }\n  self.inner.commit(tx)\n'),(RR,'  self.skip = skip\n  self.hold = hold\n','  self.skip = if skip == 0 { -7 } else { skip }\n  self.hold = hold\n')],
+'T2-refused-before-the-commit':FAST+[(RR,'  (self.gate.before_commit)()\n  self.inner.commit(tx)\n','  if self.gate.skip == -7 {\n    self.inner.rollback(tx)\n    raise @driver.DriverError::QueryFailed(sqlstate=None, message="refused")\n  }\n  (self.gate.before_commit)()\n  self.inner.commit(tx)\n'),(RR,'  self.skip = skip\n  self.hold = hold\n','  self.skip = if skip == 0 { -7 } else { skip }\n  self.hold = hold\n')],
+'H1-refused-with-a-read-left':[(B,'    if bt.is_running() {\n      raise','    if bt.is_running() || bt.state.reading > 0 {\n      raise')],
+'H2-waits-for-the-read-left':FAST+[(B,'    if bt.is_running() {\n      raise','    while bt.state.reading > 0 {\n      @async.sleep(1) catch {\n        err => raise lift_runtime_error("waits", err)\n      }\n    }\n    if bt.is_running() {\n      raise')],
+'H3-aborted-by-a-read-left-in-a-savepoint':[(B,OCC,'        if inner.occupant is Some(_) || self.state.reading > 0 {\n          self.state.aborted = true\n')],
+# --- what the two blocks are there for
+'R1-ended-read-of-the-body-handed-out':[(B,'  let found = f()\n  if !self.is_active() {\n','  let found = f()\n  if self.closed {\n')],
+'R2-ended-read-handed-out':[(B,'  let found = f()\n  if !self.is_active() {\n','  let found = f()\n  if false {\n')],
+'R3-ended-read-of-a-savepoint-handed-out':[(B,'  let found = f()\n  if !self.is_active() {\n','  let found = f()\n  if !self.state.active {\n')],
+'R4-read-not-counted':[(B,'  self.state.reading = self.state.reading + 1\n','  self.state.reading = self.state.reading + 0\n')],
+# the callback of the savepoint fails where it should return, or the other way round
+'R5-savepoint-with-a-read-left-refused':[(B,'    if inner.occupant is Some(_) {\n      raise','    if inner.occupant is Some(_) || self.state.reading > 0 {\n      raise')],
+'R6-failure-of-the-callback-swallowed':[(RR,'                fail("the callback fails")\n','                ()\n')],
+# --- the cancelled savepoint
+'C1-left-running-when-cancelled':[(B,OCC,'        if inner.occupant is Some(_) && !'+CXL+' {\n          self.state.aborted = true\n')],
+'C2-same-under-Continue-only':[(B,OCC,'        if inner.occupant is Some(_) &&\n          !('+CXL+' && self.on_dispatch_error is Continue) {\n          self.state.aborted = true\n')],
+'C3-same-under-Abort-only':[(B,OCC,'        if inner.occupant is Some(_) &&\n          !('+CXL+' && self.on_dispatch_error is Abort) {\n          self.state.aborted = true\n')],
+'C4-only-where-it-returned':[(B,OCC,'        if inner.occupant is Some(_) && returned.val {\n          self.state.aborted = true\n'),(B,'      f(inner)\n','      let got = f(inner)\n      returned.val = true\n      got\n'),(B,'    let inner : BusinessTransactionScope = {\n','    let returned = Ref(false)\n    let inner : BusinessTransactionScope = {\n')],
+# forgotten once the savepoint has been taken back
+'C5-forgotten-with-the-rollback':[(B,'      let _ = self.undo_savepoint(sp_name)\n','      let _ = self.undo_savepoint(sp_name)\n      if '+CXL+' {\n        self.state.aborted = false\n      }\n')],
+# the test itself: it is never in time; it is slow the first two times (must still pass)
+'C6-never-in-time':[(RD,'  self.at is Some(at) && @async.now()','  self.at is Some(at) && backoff < 0 && @async.now()')],
+'C7-slow-machine-passes':[(RD,'                  in_time.val = began.still_waits(backoff)\n','                  @async.sleep(700)\n                  in_time.val = began.still_waits(backoff)\n')],
+'C8-not-cancelled':[(RD,'                    () => kept_until(() => began.at is Some(_)),\n','                    () => kept_until(() => false),\n')]+FAST[1:],
+# --- the conditions of the mapping
+'M1-In-outer-only':[(TM,'        In(values) => In(values.map(own_json))\n','        In(values) => In(values.copy())\n')],
+'M2-In-shared':[(TM,'        In(values) => In(values.map(own_json))\n','        In(values) => In(values)\n')],
+'M3-Coalesce-outer-only':[(TM,'    Coalesce(items) => Coalesce(items.map(own_scalar_expr))\n','    Coalesce(items) => Coalesce(items.copy())\n')],
+'M4-Coalesce-shared':[(TM,'    Coalesce(items) => Coalesce(items.map(own_scalar_expr))\n','    Coalesce(items) => Coalesce(items)\n')],
+'M5-In-objects-shared':[(TM,'        In(values) => In(values.map(own_json))\n','        In(values) => In(values.map(v => if v is Object(_) { v } else { own_json(v) }))\n')],
+'M6-In-arrays-shared':[(TM,'        In(values) => In(values.map(own_json))\n','        In(values) => In(values.map(v => if v is Array(_) { v } else { own_json(v) }))\n')],
+'M7-NotIn-outer-only':[(TM,'        NotIn(values) => NotIn(values.map(own_json))\n','        NotIn(values) => NotIn(values.copy())\n')],
+}
+# the sixth block, which has only PostgreSQL, on SQLite: which rows are locked cannot be asked there
+SIX=[(RR,'  @driver.with_isolated_pg_db("read_locks", async fn(pg) {\n    let db : &@driver.DatabaseDriver = pg\n','  {\n    let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()\n'),(RR,"WHERE id = '\\{id}' FOR UPDATE SKIP LOCKED","WHERE id = '\\{id}'"),(RR,'        if free.is_empty() {\n','        if free.length() == 1 {\n'),(RR,'(2, 2, "re-entered"))\n  })\n}','(2, 2, "re-entered"))\n  }\n}')]
+V['S0-as-it-is']=SIX
+for k in ('G1-never-noted','G2-noted-too-late','G3-passes-the-gate'): V['S-'+k]=SIX+V[k]
+V['S-T1-commit-refused']=SIX+[(RR,'  (self.gate.before_commit)()\n  self.inner.commit(tx)\n','  (self.gate.before_commit)()\n  if self.gate.fail {\n    self.inner.rollback(tx)\n    raise @driver.DriverError::QueryFailed(sqlstate=None, message="refused")\n  }\n  self.inner.commit(tx)\n'),(RR,'            .length()\n        })\n','            .length()\n          gate.fail = true\n        })\n')]
+# a product that waits for the read where it should refuse, or commit
+V['W1-waits-for-a-read-instead-of-refusing']=FAST+[(B,'  self.occupy(Savepoint)\n','  while self.state.reading > 0 {\n    @async.sleep(1) catch {\n      err => raise lift_runtime_error("waits", err)\n    }\n  }\n  self.occupy(Savepoint)\n')]
+# the same two where the gate has a limit too, as Hold has
+LIM=[(RR,'  while !self.go {\n    @async.sleep(2)\n  }\n','  kept_until(() => self.go) catch {\n    err =>\n      raise @driver.DriverError::QueryFailed(\n        sqlstate=None,\n        message=err.to_string(),\n      )\n  }\n')]
+V['L0-gate-with-a-limit']=LIM
+V['L1-W1-gate-with-a-limit']=LIM+V['W1-waits-for-a-read-instead-of-refusing']
+V['L2-H2-gate-with-a-limit']=LIM+V['H2-waits-for-the-read-left']
+V['P-T1-commit-refused']=V['S-T1-commit-refused'][len(SIX):]
+PG_BLOCKS={'G':range(6),'T':range(6),'H':range(6),'R':range(6),'n':range(6),'P':[5],'C':[3,4],'M':None}
+# the read of every block begins only after the test has given up waiting for it, 3 s
+LATE=[(RR,'                      read(scope)\n','                      @async.sleep(4000)\n                      read(scope)\n'),
+ (RR,'group.spawn_bg(async fn() { let _ = bt.count("ReadBox") })','group.spawn_bg(async fn() {\n                @async.sleep(4000)\n                let _ = bt.count("ReadBox")\n              })'),
+ (RR,'              read(bt)\n              ended.val = "read"\n','              @async.sleep(4000)\n              read(bt)\n              ended.val = "read"\n'),
+ (RR,'          told.val = bt\n','          @async.sleep(4000)\n          told.val = bt\n')]
+V['G6-every-read-begins-late']=V['G4-begins-too-late']+LATE
+# the limits of the file as they are, 20 s; only the read of the block begins late, after 25 s
+V['G7-late-by-the-limits-of-the-file']=[(f,o,n.replace('4000','25000')) for f,o,n in V['G4-begins-too-late'][2:]]
+V['L4-G6-gate-with-a-limit']=LIM+V['G6-every-read-begins-late']
+# the gate is no longer armed once the test has given up waiting
+V['L5-G6-gate-let-go-when-given-up']=V['G6-every-read-begins-late']+[(RR,'      @async.sleep(2)\n    }\n  })\n}','      @async.sleep(2)\n    }\n  }) catch {\n    err => {\n      self.hold = 0\n      raise err\n    }\n  }\n}')]
+PG_BLOCKS['L']=range(6)
+EXPECT_GREEN={'none','none-fast','C7-slow-machine-passes'}
+BLOCKS={'P':(RR,[5]),'W':(RR,range(5)),'L':(RR,range(5)),'S':(RR,[5]),'G':(RR,range(5)),'T':(RR,range(5)),'H':(RR,range(5)),'R':(RR,range(5)),'C':(RD,[3,4]),'M':(KM,None),'n':(RR,range(5))}
+if __name__=='__main__':
+    v=sys.argv[1]
+    if v=='list': print('\n'.join(V)); sys.exit()
+    if v=='pg':
+        sub(SK,'  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()\n  f(db, "SQLite")\n  db.close()\n  @driver.with_isolated_pg_db(name','  @driver.with_isolated_pg_db(name')
+        t=open(RD,encoding='utf-8').read(); print('on_pg',t.count('for on_pg in [false, true] {'))
+        open(RD,'w',encoding='utf-8').write(t.replace('for on_pg in [false, true] {','for on_pg in [true] {')); sys.exit()
+    if v=='sqlite':
+        sub(SK,'  @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PostgreSQL") })\n','')
+        t=open(RD,encoding='utf-8').read(); n=t.count('for on_pg in [false, true] {'); print('on_pg',n)
+        open(RD,'w',encoding='utf-8').write(t.replace('for on_pg in [false, true] {','for on_pg in [false] {'))
+        sub(KM,'  @driver.with_isolated_pg_db(prefix, async fn(pg) { body(pg, "PostgreSQL") })\n','')
+        sys.exit()
+    for f,o,n in V[v]: sub(f,o,n)

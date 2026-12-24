@@ -14,11 +14,24 @@ priv struct ReadGate {
   mut go : Bool
   mut fail : Bool
   mut busy : Bool
+  /// What was waited for in vain for a minute: what became of the case says nothing.
+  mut overdue : String?
+  /// Runs before the transaction is committed
+  mut before_commit : async () -> Unit raise @driver.DriverError
 }
 
 ///|
 fn ReadGate::new() -> ReadGate {
-  { skip: 0, hold: 0, waiting: 0, go: false, fail: false, busy: false, }
+  {
+    skip: 0,
+    hold: 0,
+    waiting: 0,
+    go: false,
+    fail: false,
+    busy: false,
+    overdue: None,
+    before_commit: () => (),
+  }
 }
 
 ///|
@@ -43,12 +56,65 @@ async fn ReadGate::pass(self : ReadGate) -> Unit raise @driver.DriverError {
   defer {
     self.waiting = self.waiting - 1
   }
-  while !self.go {
-    @async.sleep(2)
-  }
+  self.wait_for("the gate was never opened", () => self.go)
   if self.fail {
     raise @driver.DriverError::QueryFailed(sqlstate=None, message="gate")
   }
+}
+
+///|
+/// Every wait of a statement ends: where it is in vain, the statement fails and `watched` says so.
+async fn ReadGate::wait_for(
+  self : ReadGate,
+  what : String,
+  reached : () -> Bool,
+) -> Unit raise @driver.DriverError {
+  kept_until(reached) catch {
+    _ => {
+      self.overdue = Some(what)
+      raise @driver.DriverError::QueryFailed(sqlstate=None, message=what)
+    }
+  }
+}
+
+///|
+/// Runs `f`, and fails where a statement has waited in vain, whatever `f` made of that. The
+/// failure is one of the test, not of the driver: it cannot be taken for a lost connection.
+async fn ReadGate::watched(self : ReadGate, f : async () -> Unit) -> Unit {
+  let ended = try {
+    f()
+    "the test went on"
+  } catch {
+    err => {
+      guard self.overdue is Some(_) else { raise err }
+      err.to_string()
+    }
+  }
+  if self.overdue is Some(what) {
+    fail("\{what}; then: \{ended}")
+  }
+}
+
+///|
+async fn read_on_both_dbs(
+  name : String,
+  f : async (&@driver.DatabaseDriver, String, ReadGate) -> Unit,
+) -> Unit {
+  on_both_dbs(name, async fn(db, on) {
+    let gate = ReadGate::new()
+    gate.watched(async fn() { f(db, on, gate) })
+  })
+}
+
+///|
+async fn read_on_pg(
+  name : String,
+  f : async (&@driver.DatabaseDriver, ReadGate) -> Unit,
+) -> Unit {
+  @driver.with_isolated_pg_db(name, async fn(pg) {
+    let gate = ReadGate::new()
+    gate.watched(async fn() { f(pg, gate) })
+  })
 }
 
 ///|
@@ -81,8 +147,11 @@ impl @driver.TransactionConn for ReadGateTx with fn dialect(self) {
 /// time from there on: on native, PostgreSQL takes no statement before it has answered the last.
 impl @driver.TransactionConn for ReadGateTx with fn query(self, sql, params) {
   self.gate.pass()
+  // Another may have been the first to go on
   while self.gate.busy {
-    @async.sleep(1)
+    self.gate.wait_for("the statement before it never ended", () => {
+      !self.gate.busy
+    })
   }
   self.gate.busy = true
   defer {
@@ -161,6 +230,7 @@ impl @driver.DatabaseDriver for ReadGateDriver with fn begin_transaction(
 
 ///|
 impl @driver.DatabaseDriver for ReadGateDriver with fn commit(self, tx) {
+  (self.gate.before_commit)()
   self.inner.commit(tx)
 }
 
@@ -319,8 +389,7 @@ fn read_options(
 async test "running read: no dispatch and no savepoint begins beside it, whichever it is" {
   let wrong : Array[String] = []
   for in_savepoint in [false, true] {
-    on_both_dbs("read_every", async fn(db, on) {
-      let gate = ReadGate::new()
+    read_on_both_dbs("read_every", async fn(db, on, gate) {
       let ctrl = read_controller(db, gate)
       for method_ in read_methods(ctrl) {
         let (name, read) = method_
@@ -373,8 +442,7 @@ async test "running read: no dispatch and no savepoint begins beside it, whichev
 async test "running read: what a dispatch refused beside it leaves" {
   for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
     for dispatches in [false, true] {
-      on_both_dbs("read_abort", async fn(db, on) {
-        let gate = ReadGate::new()
+      read_on_both_dbs("read_abort", async fn(db, on, gate) {
         let ctrl = read_controller(db, gate)
         let ended = kept_said(async fn() {
           let _ = ctrl.run_in_business_transaction(read_options(mode), async fn(
@@ -430,8 +498,7 @@ async test "running read: what a dispatch refused beside it leaves" {
 ///|
 async test "running read: once it has failed or was cancelled, the scope is free" {
   for cancelled in [false, true] {
-    on_both_dbs("read_ended", async fn(db, on) {
-      let gate = ReadGate::new()
+    read_on_both_dbs("read_ended", async fn(db, on, gate) {
       let ctrl = read_controller(db, gate)
       for method_ in read_methods(ctrl) {
         let (name, read) = method_
@@ -471,9 +538,11 @@ async test "running read: once it has failed or was cancelled, the scope is free
 /// around, and what it found is not handed out: the savepoint it was read in is over.
 async test "running read: left behind by a savepoint" {
   for fails in [false, true] {
-    on_both_dbs("read_left", async fn(db, on) {
-      let gate = ReadGate::new()
+    read_on_both_dbs("read_left", async fn(db, on, gate) {
       let ctrl = read_controller(db, gate)
+      // The read was at the gate when the callback ended, and the callback ended as told
+      let reached = Ref(false)
+      let savepoint = Ref("")
       let left = Ref("")
       let beside = Ref("")
       let after = Ref("")
@@ -481,20 +550,24 @@ async test "running read: left behind by a savepoint" {
         bt,
       ) {
         @async.with_task_group(async fn(group) {
-          bt.with_savepoint(async fn(sp) {
-            let _ = sp.dispatch("Put", @runtime.InteractionContext::new())
-            gate.stop(1)
-            group.spawn_bg(async fn() {
-              left.val = kept_said(async fn() {
-                "found " + sp.count("ReadBox").to_string()
+          savepoint.val = try {
+            bt.with_savepoint(async fn(sp) {
+              let _ = sp.dispatch("Put", @runtime.InteractionContext::new())
+              gate.stop(1)
+              group.spawn_bg(async fn() {
+                left.val = kept_said(async fn() {
+                  "found " + sp.count("ReadBox").to_string()
+                })
               })
+              gate.until_waiting(1)
+              reached.val = true
+              if fails {
+                fail("the callback fails")
+              }
             })
-            gate.until_waiting(1)
-            if fails {
-              fail("the callback fails")
-            }
-          }) catch {
-            _ => ()
+            "kept"
+          } catch {
+            _ => "taken back"
           }
           beside.val = read_uses(bt)
           gate.go = true
@@ -502,9 +575,19 @@ async test "running read: left behind by a savepoint" {
         after.val = read_uses(bt)
       })
       assert_eq(
-        (on, fails, left.val, beside.val, after.val),
+        (on, fails, reached.val, savepoint.val, left.val, beside.val, after.val),
         (
-          on, fails, "closed", "dispatch re-entered, savepoint re-entered", "dispatch ok, savepoint ok",
+          on,
+          fails,
+          true,
+          if fails {
+            "taken back"
+          } else {
+            "kept"
+          },
+          "closed",
+          "dispatch re-entered, savepoint re-entered",
+          "dispatch ok, savepoint ok",
         ),
       )
     })
@@ -512,12 +595,62 @@ async test "running read: left behind by a savepoint" {
 }
 
 ///|
+/// The body has left a read behind, and it ends before the transaction does. The scope is closed
+/// by then, and what the read found is not handed out.
+async test "running read: left behind by the body" {
+  read_on_both_dbs("read_left_by_body", async fn(db, on, gate) {
+    let ctrl = read_controller(db, gate)
+    for method_ in read_methods(ctrl) {
+      let (name, read) = method_
+      let left = Ref("")
+      let ended_in_time = Ref(false)
+      let ended = Ref("")
+      @async.with_task_group(async fn(group) {
+        ended.val = kept_said(async fn() {
+          let _ = ctrl.run_in_business_transaction(read_options(Continue), async fn(
+            bt,
+          ) {
+            gate.stop(1)
+            group.spawn_bg(async fn() {
+              left.val = kept_said(async fn() {
+                read(bt)
+                "handed out"
+              }) catch {
+                err => err.to_string()
+              }
+            })
+            gate.until_waiting(1)
+            gate.before_commit = async fn() raise @driver.DriverError {
+              gate.before_commit = () => ()
+              gate.go = true
+              kept_until(() => left.val != "") catch {
+                err =>
+                  raise @driver.DriverError::QueryFailed(
+                    sqlstate=None,
+                    message=err.to_string(),
+                  )
+              }
+              ended_in_time.val = true
+            }
+          })
+          "committed"
+        })
+        // Where nothing was committed, nothing has let the read go on yet
+        gate.go = true
+      })
+      assert_eq(
+        (on, name, ended_in_time.val, left.val, ended.val),
+        (on, name, true, "closed", "committed"),
+      )
+    }
+  })
+}
+
+///|
 /// The rows are locked one entity after the other. A savepoint opened between the two would
 /// have the second lock, and let go of it.
 async test "running read: every row it says is locked is" {
-  @driver.with_isolated_pg_db("read_locks", async fn(pg) {
-    let db : &@driver.DatabaseDriver = pg
-    let gate = ReadGate::new()
+  read_on_pg("read_locks", async fn(db, gate) {
     let ctrl = read_controller(db, gate)
     let rows = [
       ("ReadBox", read_id(ctrl, "ReadBox")),
@@ -543,9 +676,7 @@ async test "running read: every row it says is locked is" {
           savepoint.val = kept_said(async fn() {
             bt.with_savepoint(async fn(_sp) {
               gate.go = true
-              while told.val == 0 {
-                @async.sleep(2)
-              }
+              kept_until(() => told.val != 0)
               fail("the savepoint fails")
             })
           }) catch {

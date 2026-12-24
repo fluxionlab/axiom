@@ -1,0 +1,47 @@
+"""usage: pool.py <out> <clones> <limit seconds> <z:|a:|b:|c:name[@native|@js][=files]>...
+One rule taken away at a time, each in one of the clones; the state table is below 5000 before each run. A run over the limit is killed with its children."""
+import sys,subprocess,os,signal,threading,queue,re,time
+S='/private/tmp/claude-501/s/189661908435/scratchpad/c55bb-acceptor'
+out=open(sys.argv[1],'a',buffering=1); n=int(sys.argv[2]); limit=int(sys.argv[3])
+R='src/runtime/business_transaction'
+q=queue.Queue(); [q.put(x) for x in sys.argv[4:]]; lock=threading.Lock(); gate=threading.Lock()
+SCRIPT={'r':'arrive.py','z':'own.py','a':'wa.py','b':'wb.py','c':'ab.py'}
+def pf():
+    t=subprocess.run(['zprint','pfstatepl'],capture_output=True,text=True).stdout
+    return int([l for l in t.splitlines() if l.startswith('pfstatepl')][0].split()[-3])
+def files(k,v):
+    if k=='r': return subprocess.run(['python3','-I',S+'/arrive.py','files',v],capture_output=True,text=True).stdout.split()
+    if k=='z': return subprocess.run(['python3','-I',S+'/own.py','files',v],capture_output=True,text=True).stdout.split()
+    if k=='a': return ['src/async_definition_registered_meanwhile_test.mbt','src/async_cleanup_admits_every_definition_test.mbt'] if v[0]=='C' else ['src/async_task_table_record_name_test.mbt','src/async_task_table_name_of_a_dictionary_or_base_test.mbt'] if v[0]=='N' else ['src/timer_set_in_async_return_test.mbt'] if v[0]=='T' else ['src/computation_context_kept_test.mbt']
+    if k=='c': return ['src/driver/commit_answered_by_rollback_test.mbt','src/driver/commit_answered_with_the_conflict_test.mbt'] if v[0]=='B' else [R+x for x in ('_savepoint_scope_test.mbt','_running_read_test.mbt')]
+    return {'P':[R+'_savepoint_scope_test.mbt',R+'_running_dispatch_test.mbt'],'O':[R+'_running_dispatch_test.mbt'],'R':[R+'_running_read_test.mbt'],'C':['src/driver/commit_answered_by_rollback_test.mbt','src/runtime/commit_answered_by_rollback_test.mbt','src/driver/commit_answered_with_the_conflict_test.mbt']}[v[0]]
+def work(i):
+    d=f'{S}/c{i}'
+    while True:
+        try: spec=q.get_nowait()
+        except queue.Empty: return
+        fs=None; targets=['native','js']; k,v=spec.split(':',1)
+        if '=' in v: v,f=v.split('=',1); fs=f.split(',')
+        if '@' in v: v,t=v.split('@'); targets=[t]
+        subprocess.run(['git','checkout','-q','--','src'],cwd=d,check=True)
+        a=subprocess.run(['python3','-I',f'{S}/{SCRIPT[k]}',v],cwd=d,capture_output=True,text=True)
+        if a.returncode:
+            with lock: print(f'== {k}:{v}: does not apply: {(a.stderr or a.stdout).strip().splitlines()[-1][:160]}',file=out)
+            continue
+        for t in targets:
+            with gate:
+                while pf()>=5000: time.sleep(3)
+            s=time.time(); p=subprocess.Popen(['moon','test','--target',t]+(fs or files(k,v)),cwd=d,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
+            hung=False
+            try: o=p.communicate(timeout=limit)[0]
+            except subprocess.TimeoutExpired:
+                hung=True; os.killpg(p.pid,signal.SIGKILL); o=p.communicate()[0]
+            o=o.decode('utf-8','replace')
+            tot=re.findall(r'^Total.*',o,re.M); err=re.findall(r'^.*[Ee]rror.*',o,re.M)
+            with lock:
+                print(f'== {k}:{v} {t}: '+('KILLED after %d s '%limit if hung else '')+(tot[0] if tot else 'no total: '+(err[0][:160] if err else ''))+f'  ConnectionFailed {len(re.findall("ConnectionFailed",o))}  {int(time.time()-s)} s',file=out)
+                for x in sorted(set(re.findall(r'^\[fluxionlab.*?\("(.*?)"\) failed',o,re.M))): print('     ("'+x+'")',file=out)
+        subprocess.run(['git','checkout','-q','--','src'],cwd=d)
+T=[threading.Thread(target=work,args=(i,)) for i in range(1,n+1)]
+[t.start() for t in T]; [t.join() for t in T]
+print('== done',file=out)

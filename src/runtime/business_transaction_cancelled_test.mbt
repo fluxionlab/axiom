@@ -133,7 +133,8 @@ impl @driver.DatabaseDriver for SavepointFaultDriver with fn close(self) {
 }
 
 ///|
-/// `Put*` writes a row and `List*` reads; the slow ones then wait, the failing ones then fail.
+/// `Put*` writes a row and `List*` reads; the slow ones then wait at a `Hold`, which only a
+/// cancellation ends, the failing ones then fail.
 fn cancelled_schema() -> @core.Schema raise @core.SchemaError {
   let put = fn(name : String) {
     @core.Interaction::public(
@@ -179,11 +180,12 @@ fn cancelled_schema() -> @core.Schema raise @core.SchemaError {
 async fn cancelled_controller(
   driver : &@driver.DatabaseDriver,
   announced : Array[String],
+  hold~ : Hold = Hold::new(),
 ) -> @runtime.Controller {
   let ctrl = @runtime.Controller::new(cancelled_schema(), driver)
   let then = async fn(name : String) {
     if name.has_suffix("Slow") {
-      @async.sleep(5000)
+      hold.wait()
     }
     if name.has_suffix("Failing") {
       raise @runtime.RuntimeError::ActionFailed(
@@ -240,13 +242,22 @@ fn CancelledStep::text(self : CancelledStep) -> String {
 }
 
 ///|
-/// Runs `step` in the scope, for 100 ms at the most, and catches what it raises.
+/// Whether the step waits at the `Hold`, and is cancelled there.
+fn CancelledStep::is_slow(self : CancelledStep) -> Bool {
+  match self {
+    Dispatch(name) | Savepoint(name) => name.has_suffix("Slow")
+  }
+}
+
+///|
+/// Runs `step` in the scope, cancels it once it waits at `hold`, and catches what it raises.
 async fn CancelledStep::run(
   self : CancelledStep,
   bt : @runtime.BusinessTransactionScope,
+  hold : Hold,
 ) -> Unit {
   let none = @runtime.InteractionContext::new()
-  @async.with_timeout(100, async fn() {
+  let _ = cancelled_after(() => kept_until(() => hold.waiting), async fn() {
     match self {
       Dispatch(name) => {
         let _ = bt.dispatch(name, none)
@@ -260,7 +271,7 @@ async fn CancelledStep::run(
         })
     }
   }) catch {
-    _ => ()
+    _ => None
   }
 }
 
@@ -274,7 +285,8 @@ async fn cancelled_run(
   go_on~ : Bool = true,
 ) -> String {
   let announced : Array[String] = []
-  let ctrl = cancelled_controller(driver, announced)
+  let hold = Hold::new()
+  let ctrl = cancelled_controller(driver, announced, hold~)
   let none = @runtime.InteractionContext::new()
   let ended = try {
     let done = ctrl.run_in_business_transaction(
@@ -284,7 +296,7 @@ async fn cancelled_run(
       ),
       async fn(bt) {
         let _ = bt.dispatch("PutBefore", none)
-        step.run(bt)
+        step.run(bt, hold)
         if go_on {
           let _ = bt.dispatch("PutAfter", none)
         }
@@ -300,6 +312,8 @@ async fn cancelled_run(
     ) => "refused"
     err => raise err
   }
+  // It was cancelled where it waits, and nowhere before
+  assert_eq((hold.waiting, hold.overdue), (step.is_slow(), false))
   let names = async fn(record : String, column : String) -> String {
     let found = ctrl
       .find_records(record)
@@ -395,18 +409,22 @@ async test "cancelled in a business transaction: a savepoint that cannot be roll
 
 ///|
 async test "cancelled in a business transaction: with_savepoint cannot roll back" {
-  let raising = async fn(slow : Bool, bt : @runtime.BusinessTransactionScope) {
+  let raising = async fn(
+    slow : Bool,
+    bt : @runtime.BusinessTransactionScope,
+    hold : Hold,
+  ) {
     let none = @runtime.InteractionContext::new()
-    @async.with_timeout(100, async fn() {
+    let _ : Unit? = cancelled_after(() => kept_until(() => hold.waiting), async fn() {
       bt.with_savepoint(async fn(inner) {
         let _ = inner.dispatch("PutAfter", none)
         if slow {
-          @async.sleep(5000)
+          hold.wait()
         }
         fail("the body of the savepoint fails")
       })
     }) catch {
-      _ => ()
+      _ => None
     }
   }
   for slow in [false, true] {
@@ -414,13 +432,14 @@ async test "cancelled in a business transaction: with_savepoint cannot roll back
       let fault : SavepointFault = { armed: true, hit: false, }
       let faulty : SavepointFaultDriver = { inner: db, fault, }
       let ctrl = cancelled_controller(faulty, [])
+      let hold = Hold::new()
       let refused = try {
         let _ = ctrl.run_in_business_transaction(
           @runtime.BusinessTransactionOptions::new(
             name="cancelled",
             on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
           ),
-          async fn(bt) { raising(slow, bt) },
+          async fn(bt) { raising(slow, bt, hold) },
         )
         false
       } catch {
@@ -431,6 +450,7 @@ async test "cancelled in a business transaction: with_savepoint cannot roll back
         err => raise err
       }
       assert_true(fault.hit)
+      assert_eq((hold.waiting, hold.overdue), (slow, false))
       assert_eq((on, slow, refused), (on, slow, true))
       assert_eq(ctrl.find_records("CancelBox").length(), 0)
     })
@@ -438,8 +458,8 @@ async test "cancelled in a business transaction: with_savepoint cannot roll back
 }
 
 ///|
-/// Whether a timeout that fires while a statement is on the wire cancels the dispatch. On js the
-/// wait for PostgreSQL cannot be cancelled.
+/// Whether a cancellation that comes while a statement is on the wire ends the dispatch. On js
+/// the wait for PostgreSQL cannot be cancelled.
 #cfg(target="native")
 let cancelled_on_the_wire : Bool = true
 
@@ -448,9 +468,26 @@ let cancelled_on_the_wire : Bool = true
 let cancelled_on_the_wire : Bool = false
 
 ///|
-/// On native the timeout is raised, and it takes the connection with it: nothing can commit,
-/// under `Continue` either. On js the dispatch goes on once the lock is free and
-/// `@async.with_timeout` returns its result; what the caller is told and what is committed agree.
+/// Goes on once a session of the database of `pg` waits for a lock another one holds.
+async fn pg_until_a_lock_is_waited_for(pg : @driver.PostgresDriver) -> Unit {
+  let never = @runtime.RuntimeError::Unsupported("no session waits for a lock")
+  @async.with_timeout(60000, error=never, async fn() {
+    while (pg : &@driver.DatabaseDriver)
+          .query(
+            "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            [],
+          )
+          .is_empty() {
+      @async.sleep(5)
+    }
+  })
+}
+
+///|
+/// On native the dispatch is cancelled, and that takes the connection with it: nothing can
+/// commit, under `Continue` either. On js the dispatch goes on once the lock is free and its
+/// result is returned, as by `@async.with_timeout`; what the caller is told and what is committed
+/// agree. The lock is let go of only after the cancellation.
 async test "cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)" {
   for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
     @driver.with_isolated_pg_db("cancel_on_the_wire", async fn(pg) {
@@ -462,17 +499,14 @@ async test "cancelled in a business transaction: while a statement waits for a l
       )
       let none = @runtime.InteractionContext::new()
       @async.with_task_group(async fn(group) {
-        let holds = Ref(false)
+        let lock = Hold::new()
         group.spawn_bg(async fn() {
           @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
             let _ = tx.query("SELECT * FROM \"CancelBox\" FOR UPDATE", [])
-            holds.val = true
-            @async.sleep(600)
+            lock.wait()
           })
         })
-        while !holds.val {
-          @async.sleep(10)
-        }
+        kept_until(() => lock.waiting)
         let told = Ref("")
         let ended = try {
           let done = ctrl.run_in_business_transaction(
@@ -482,18 +516,17 @@ async test "cancelled in a business transaction: while a statement waits for a l
             ),
             async fn(bt) {
               let _ = bt.dispatch("PutBefore", none)
-              told.val = try {
-                let result = @async.with_timeout(100, async fn() {
+              let at_the_lock = async fn() {
+                pg_until_a_lock_is_waited_for(pg)
+                lock.go = true
+              }
+              told.val = match
+                cancelled_after(at_the_lock, async fn() {
                   bt.dispatch("PutLocked", none)
-                })
-                if result.error is None {
-                  "done"
-                } else {
-                  "failed"
-                }
-              } catch {
-                @async.TimeoutError => "timed out"
-                err => raise err
+                }) {
+                None => "cancelled"
+                Some({ error: None, .. }) => "done"
+                Some(_) => "failed"
               }
             },
           )
@@ -519,7 +552,7 @@ async test "cancelled in a business transaction: while a statement waits for a l
         assert_eq(
           [told.val, ended, rows.join(",")],
           if cancelled_on_the_wire {
-            ["timed out", "refused", "Seed"]
+            ["cancelled", "refused", "Seed"]
           } else {
             [
               "done", "committed [PutBefore,PutLocked]", "Seed,PutBefore,PutLocked",

@@ -1,0 +1,128 @@
+== native src c2cd5c94 'kept computation context: *'
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+Total tests: 8, passed: 0, failed: 8.
+ESCAPE-PROOF: red [test-failure]
+== js src c2cd5c94 'kept computation context: *'
+     ("kept computation context: closed when the callback failed or was cancelled") failed
+     ("kept computation context: an operation of the callback it was handed on to is running when the call ends") failed
+     ("kept computation context: closed for the callback of another computation it was handed on to") failed
+     ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed
+     ("kept computation context: an operation is running when the callback ends") failed
+Total tests: 8, passed: 0, failed: 8.
+ESCAPE-PROOF: red [test-failure]
+== native src 2795fdfa 'kept action context: *'
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: every method is closed") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: a write is running when the action ends") failed
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== js src 2795fdfa 'kept action context: *'
+     ("kept action context: closed for what runs after the action in its transaction") failed
+     ("kept action context: every method is closed") failed
+     ("kept action context: closed when the action failed or was cancelled") failed
+     ("kept action context: a write is running when the action ends") failed
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== native src/runtime 552a16fc 'kept scope: *'
+     ("kept scope: closed for an audit callback and after the commit") failed
+     ("kept scope: refused from inside a dispatch of the transaction") failed
+     ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed
+     ("kept scope: a dispatch refused for its options fails as any other") failed
+     ("kept scope: a task the body left behind") failed
+Total tests: 5, passed: 0, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+== js src/runtime 552a16fc 'kept scope: *'
+     ("kept scope: closed for an audit callback and after the commit") failed
+     ("kept scope: refused from inside a dispatch of the transaction") failed
+     ("kept scope: a dispatch that is rolled back takes nothing announced with it") failed
+     ("kept scope: a dispatch refused for its options fails as any other") failed
+     ("kept scope: a task the body left behind") failed
+Total tests: 5, passed: 0, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+== native src/runtime 51ca2b1e 'cancelled in a business transaction: *'
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+     ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed
+Total tests: 5, passed: 0, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+== js src/runtime 51ca2b1e 'cancelled in a business transaction: *'
+     ("cancelled in a business transaction: with_savepoint cannot roll back") failed
+     ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed
+     ("cancelled in a business transaction: a dispatch under Abort leaves nothing to commit") failed
+     ("cancelled in a business transaction: a savepoint that cannot be rolled back") failed
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== native src/runtime 1a72a1b9 'savepoint scope: *'
+     ("savepoint scope: every method is refused") failed
+     ("savepoint scope: two tasks, each with a savepoint, the later one fails first") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+     ("savepoint scope: a task its callback left behind") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+Total tests: 9, passed: 2, failed: 7.
+ESCAPE-PROOF: red [test-failure]
+== js src/runtime 1a72a1b9 'savepoint scope: *'
+     ("savepoint scope: every method is refused") failed
+     ("savepoint scope: two tasks, each with a savepoint, the later one fails first") failed
+     ("savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used") failed
+     ("savepoint scope: a task its callback left behind") failed
+     ("savepoint scope: another task uses the scope a savepoint is open on") failed
+     ("savepoint scope: nested, every scope around the innermost is refused") failed
+     ("savepoint scope: closed once its savepoint has ended") failed
+Total tests: 9, passed: 2, failed: 7.
+ESCAPE-PROOF: red [test-failure]
+== native src/runtime 1a72a1b9 'running dispatch: *'
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+Total tests: 4, passed: 3, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== js src/runtime 1a72a1b9 'running dispatch: *'
+     ("running dispatch: left behind by a savepoint while it waits for the next attempt") failed
+Total tests: 4, passed: 3, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== native src/runtime fd866899 'running read: *'
+     ("running read: what a dispatch refused beside it leaves") failed
+     ("running read: left behind by a savepoint") failed
+     ("running read: left behind by the body") failed
+     ("running read: every row it says is locked is") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+Total tests: 6, passed: 1, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+== js src/runtime fd866899 'running read: *'
+     ("running read: what a dispatch refused beside it leaves") failed
+     ("running read: left behind by a savepoint") failed
+     ("running read: left behind by the body") failed
+     ("running read: every row it says is locked is") failed
+     ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed
+Total tests: 6, passed: 1, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+== native src/computations d88b944b 'sequence reservation: *'
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed
+     ("sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)") failed
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== js src/computations d88b944b 'sequence reservation: *'
+     ("sequence reservation: a cancelled one leaves no transaction open (SQLite)") failed
+Total tests: 3, passed: 2, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== native src/driver 1a72a1b9 'commit: *'
+     ("commit: through with_transaction, a rollback is an error too") failed
+     ("commit: answered by a rollback, it is an error") failed
+     ("commit: a failure rolled back to its savepoint does not count") failed
+     ("commit: every conflict stays one, and no text of the failure is repeated") failed
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+== js src/driver 1a72a1b9 'commit: *'
+     ("commit: through with_transaction, a rollback is an error too") failed
+     ("commit: answered by a rollback, it is an error") failed
+     ("commit: a failure rolled back to its savepoint does not count") failed
+     ("commit: every conflict stays one, and no text of the failure is repeated") failed
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]

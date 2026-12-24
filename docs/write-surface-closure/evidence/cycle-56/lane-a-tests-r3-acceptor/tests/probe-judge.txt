@@ -1,0 +1,63 @@
+at ed1e3f60 SQLite and PostgreSQL
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:22, 6 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:22, 0 s)
+NOT AS EXPECTED SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:22, 0 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:28, 6 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:28, 0 s)
+NOT AS EXPECTED SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:28, 0 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:34, 6 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:34, 0 s)
+NOT AS EXPECTED SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:34, 0 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:40, 6 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:40, 0 s)
+NOT AS EXPECTED SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:40, 0 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:46, 6 s)
+does not count, run again SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:46, 0 s)
+NOT AS EXPECTED SQLite | lost-at-Put | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:46, 0 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:52, 6 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:52, 0 s)
+NOT AS EXPECTED SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: no dispatch and no savepoint begins beside it, whichever it is: Total tests: 1, passed: 0, failed: 1.
+      ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:52, 0 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:58, 6 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:58, 0 s)
+NOT AS EXPECTED SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: what a dispatch refused beside it leaves: Total tests: 1, passed: 0, failed: 1.
+      ("running read: what a dispatch refused beside it leaves") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:31:58, 0 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:04, 6 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:04, 0 s)
+NOT AS EXPECTED SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: once it has failed or was cancelled, the scope is free: Total tests: 1, passed: 0, failed: 1.
+      ("running read: once it has failed or was cancelled, the scope is free") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:04, 0 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:10, 6 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:10, 0 s)
+NOT AS EXPECTED SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by a savepoint: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by a savepoint") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:10, 0 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:16, 6 s)
+does not count, run again SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:16, 0 s)
+NOT AS EXPECTED SQLite | commit-refused | native | business_transaction_running_read_test.mbt | running read: left behind by the body: Total tests: 1, passed: 0, failed: 1.
+      ("running read: left behind by the body") failed: fluxionlab/axiom/runtime.RuntimeError.Driver Total tests: 1, passed: 0, failed: 1.  (11:32:16, 0 s)
+10 not as expected
+exit 1

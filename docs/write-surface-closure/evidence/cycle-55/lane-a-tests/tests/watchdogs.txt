@@ -1,0 +1,3 @@
+# the eight files on the merged code (203c0397 and b6663a91), every watchdog set to 3 s and made to say when it fires (watchdogs.py)
+native: 12, 3 and 29 tests, all passed; watchdogs fired: 0
+js: 12, 3 and 29 tests, all passed; watchdogs fired: 0

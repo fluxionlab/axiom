@@ -5,9 +5,41 @@
 /// What it retries, and the errors the caller sees, are those of the transaction as it was.
 
 ///|
-/// A driver that waits after a statement of a transaction, or fails, as often as it is told.
+/// Goes on once `reached`, however long that takes. Where it never is, this fails after a
+/// minute: no test here goes on without it.
+async fn reserve_until(what : String, reached : async () -> Bool) -> Unit {
+  let never = @runtime.RuntimeError::Unsupported("never reached: " + what)
+  @async.with_timeout(60000, error=never, async fn() {
+    while !reached() {
+      @async.sleep(1)
+    }
+  })
+}
+
+///|
+/// Runs `reserve` and cancels it as `@async.with_timeout_opt` does, not after a time but once
+/// `when` has returned. `None` where it was cancelled.
+async fn reserve_cancelled(
+  reserve : async () -> Int64,
+  when : async () -> Unit,
+) -> Int64? {
+  let mut result : Int64? = None
+  @async.with_task_group(async fn(group) {
+    group.spawn_bg(no_wait=true, async fn() {
+      when()
+      group.return_immediately()
+    })
+    result = Some(reserve())
+  })
+  result
+}
+
+///|
+/// A driver that waits after a statement of a transaction, which only a cancellation ends, or
+/// fails, as often as it is told.
 priv struct ReserveFaults {
   mut waits : Int32
+  mut waiting : Bool
   mut begin_errors : Array[@driver.DriverError]
   mut statement_errors : Array[@driver.DriverError]
   mut commit_errors : Array[@driver.DriverError]
@@ -18,6 +50,7 @@ priv struct ReserveFaults {
 fn ReserveFaults::new() -> ReserveFaults {
   {
     waits: 0,
+    waiting: false,
     begin_errors: [],
     statement_errors: [],
     commit_errors: [],
@@ -54,7 +87,14 @@ impl @driver.TransactionConn for ReserveTx with fn execute(self, sql, params) {
   let done = self.inner.execute(sql, params)
   if self.faults.waits > 0 {
     self.faults.waits = self.faults.waits - 1
-    @async.sleep(5000)
+    self.faults.waiting = true
+    reserve_until("the cancellation", () => false) catch {
+      err =>
+        raise @driver.DriverError::QueryFailed(
+          sqlstate=None,
+          message=err.to_string(),
+        )
+    }
   }
   done
 }
@@ -185,7 +225,10 @@ async test "sequence reservation: a cancelled one leaves no transaction open (SQ
   assert_eq(reserve(), 1L)
   // The driver as it is has nothing to wait for, so nothing to cancel
   faults.waits = 1
-  assert_true(@async.with_timeout_opt(60, reserve) is None)
+  let cancelled = reserve_cancelled(reserve, () => {
+    reserve_until("the statement", () => faults.waiting)
+  })
+  assert_true(cancelled is None)
   let _ = @driver.DatabaseDriver::execute(
     driver,
     "INSERT INTO \"Note\" (\"id\", \"text\") VALUES ('n', 'n')",
@@ -213,6 +256,7 @@ async test "sequence reservation: one cancelled while it waits for a lock gives 
     assert_eq(reserve(), 1L)
     @async.with_task_group(async fn(group) {
       let holds = Ref(false)
+      let cancelled = Ref(false)
       group.spawn_bg(async fn() {
         @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
           let _ = tx.execute(
@@ -220,13 +264,22 @@ async test "sequence reservation: one cancelled while it waits for a lock gives 
             [],
           )
           holds.val = true
-          @async.sleep(300)
+          // Let go of only after the cancellation
+          reserve_until("the cancellation", () => cancelled.val)
         })
       })
-      while !holds.val {
-        @async.sleep(5)
-      }
-      let _ = @async.with_timeout_opt(60, reserve)
+      reserve_until("the lock", () => holds.val)
+      let _ = reserve_cancelled(reserve, () => {
+        reserve_until("the wait for the lock", () => {
+          !(pg : &@driver.DatabaseDriver)
+          .query(
+            "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            [],
+          )
+          .is_empty()
+        })
+        cancelled.val = true
+      })
     })
     assert_eq((pg.active_tx_count(), pg.in_flight_count()), (0, 0))
     assert_true(reserve() > 1L)

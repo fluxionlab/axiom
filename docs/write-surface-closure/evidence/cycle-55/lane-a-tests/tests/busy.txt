@@ -1,0 +1,49 @@
+# the changed files at 203c0397
+== 1 native: Total tests: 12, passed: 12, failed: 0.  54 s, load 24.06
+== 1 native: Total tests: 3, passed: 3, failed: 0.  1 s, load 22.38
+== 1 native: Total tests: 29, passed: 29, failed: 0.  225 s, load 40.92
+== 1 js: Total tests: 12, passed: 12, failed: 0.  70 s, load 36.87
+== 1 js: Total tests: 3, passed: 3, failed: 0.  7 s, load 37.04
+== 1 js: Total tests: 29, passed: 29, failed: 0.  26 s, load 32.87
+== 2 native: Total tests: 12, passed: 12, failed: 0.  47 s, load 37.12
+== 2 native: Total tests: 3, passed: 3, failed: 0.  2 s, load 37.12
+== 2 native: Total tests: 29, passed: 29, failed: 0.  45 s, load 36.53
+== 2 js: Total tests: 12, passed: 12, failed: 0.  87 s, load 22.95
+== 2 js: Total tests: 3, passed: 3, failed: 0.  4 s, load 21.67
+== 2 js: Total tests: 29, passed: 29, failed: 0.  24 s, load 26.67
+== 3 native: Total tests: 12, passed: 12, failed: 0.  52 s, load 25.39
+== 3 native: Total tests: 3, passed: 3, failed: 0.  1 s, load 27.84
+== 3 native: Total tests: 29, passed: 29, failed: 0.  43 s, load 33.42
+== 3 js: Total tests: 12, passed: 12, failed: 0.  58 s, load 37.09
+== 3 js: Total tests: 3, passed: 3, failed: 0.  7 s, load 37.16
+== 3 js: Total tests: 29, passed: 29, failed: 0.  30 s, load 37.85
+
+# the files as they were at 10171c03, under the same load; stopped by hand in round 2 js
+== 1 native: Total tests: 11, passed: 10, failed: 1.  51 s, load 31.32
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+== 1 native: Total tests: 3, passed: 3, failed: 0.  1 s, load 31.32
+== 1 native: Total tests: 27, passed: 23, failed: 4.  41 s, load 34.93
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:214 ("running dispatch: left behind, it keeps the known secret values out of its error") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:454 ("cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)") failed: src/runtime/business_transaction_cancelled_test.mbt:519:9-528:10@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"PostgreSQL: PutSlow: refused; rows [] events [] announced 
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"SQLite, Abort, PutSlow, the savepoint is cancelled: taken back; committed []; rows [] eve
+== 1 js: Total tests: 11, passed: 8, failed: 3.  41 s, load 37.49
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1388 ("kept computation context: closed for the callback of another computation it was handed on to") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: src/computation_context_kept_test.mbt:1248:11-1251:12@fluxionlab/axiom FAILED: `"PostgreSQL, PutTrig, custom incremental returns, in a business transaction true: committed; without: 
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1259 ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed: src/computation_context_kept_test.mbt:1281:7-1284:8@fluxionlab/axiom FAILED: `"PostgreSQL, async_return fails: failed; without: custom app applied folded l
+== 1 js: Total tests: 3, passed: 3, failed: 0.  8 s, load 37.69
+== 1 js: Total tests: 27, passed: 25, failed: 2.  29 s, load 37.93
+[fluxionlab/axiom] test runtime/business_transaction_running_dispatch_test.mbt:214 ("running dispatch: left behind, it keeps the known secret values out of its error") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"SQLite, Abort, FailSlow, the savepoint returns: kept; closed; rows [] events [] audited [
+== 2 native: Total tests: 11, passed: 9, failed: 2.  52 s, load 38.23
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+[fluxionlab/axiom] test action_context_kept_test.mbt:597 ("kept action context: closed when the action failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+== 2 native: Total tests: 3, passed: 3, failed: 0.  2 s, load 38.23
+== 2 native: Total tests: 27, passed: 25, failed: 2.  43 s, load 37.48
+[fluxionlab/axiom] test runtime/business_transaction_cancelled_test.mbt:336 ("cancelled in a business transaction: rolled back under Continue, and the transaction goes on") failed: src/runtime/business_transaction_cancelled_test.mbt:345:7-348:8@fluxionlab/axiom FAILED: `"PostgreSQL: a savepoint with ListSlow: refused; rows [] ev
+[fluxionlab/axiom] test runtime/business_transaction_savepoint_scope_test.mbt:488 ("savepoint scope: a task its callback left behind") failed: src/runtime/business_transaction_savepoint_scope_test.mbt:184:3-184:39@fluxionlab/axiom FAILED: `"SQLite, Abort, PutSlow, the savepoint returns: kept; committed [PutSlow]; rows [PutSlow] 
+== 2 js: Total tests: 11, passed: 8, failed: 3.  40 s, load 37.33
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1388 ("kept computation context: closed for the callback of another computation it was handed on to") failed: fluxionlab/axiom/runtime.RuntimeError.Driver
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1194 ("kept computation context: an operation is running when the callback ends") failed: src/computation_context_kept_test.mbt:1248:11-1251:12@fluxionlab/axiom FAILED: `"PostgreSQL, PutTrig, custom incremental returns, in a business transaction true: committed; without: 
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1259 ("kept computation context: a result is delivered, and an operation is running when async_return ends") failed: src/computation_context_kept_test.mbt:1281:7-1284:8@fluxionlab/axiom FAILED: `"PostgreSQL, async_return fails: failed; without: custom app applied folded l
+== 2 js: Total tests: 3, passed: 3, failed: 0.  8 s, load 37.15
