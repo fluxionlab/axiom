@@ -1898,3 +1898,74 @@ async test "a computation with nothing to compute from gives the number that is 
     bid_nothing_there(db)
   })
 }
+
+///|
+/// A message is sent for a row by an integer inside its JSON.
+async fn bid_inside_json(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let value = 9007199254740993L
+  let rows = [value - 2L, value - 1L, value, value + 1L, 7L]
+  let outboxes : Array[@core.OutboxSpec] = []
+  for i, op in bid_ops {
+    let written = (op.1)(bid_json(value))
+    outboxes.push(
+      @core.OutboxSpec::new(
+        name="o\{i}",
+        topic="o\{i}",
+        source_record="Row",
+        match_exp=Some(@core.BoolExp::atom("j.n", written)),
+      ),
+    )
+  }
+  let managed = @axiom.new_managed_controller(
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "bid",
+        entities=[
+          @core.Entity::new("Row", properties=[@core.Property::json("j")]),
+        ],
+        interactions=[
+          @core.Interaction::public(name="Add", action=@core.Action::new("add")),
+        ],
+        outboxes~,
+      ),
+    ]),
+    db,
+  )
+  managed.setup()
+  let ctrl = managed.controller
+  ctrl.register_action("Add", async fn(writer, _) {
+    for n in rows {
+      let _ = writer.create_fact("Row", {
+        "id": Text("\{n}"),
+        "j": Text("{\"n\":\{n}}"),
+      })
+    }
+  })
+  let _ = ctrl.dispatch("Add", @runtime.InteractionContext::new())
+  let sent = db
+    .query("SELECT \"spec_name\", \"record_id\" FROM \"_Outbox_\"", [])
+    .map(row => {
+      bid_text(row.get("spec_name")) + " " + bid_text(row.get("record_id"))
+    })
+  let wrong : Array[String] = []
+  for i, op in bid_ops {
+    for n in rows {
+      if sent.contains("Text o\{i} Text \{n}") != (op.2)(n, value) {
+        wrong.push("message: \{n} \{op.0}")
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a message is sent for the integer inside JSON that its condition writes (SQLite)" {
+  bid_on_sqlite(bid_inside_json)
+}
+
+///|
+async test "a message is sent for the integer inside JSON that its condition writes (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_inside_json", async fn(db) {
+    bid_inside_json(db)
+  })
+}

@@ -334,10 +334,22 @@ fn sql_value_equals_json(
         None =>
           match j_opt {
             None | Some(Null) => false
+            Some(Number(_) as number) =>
+              compare_json_numbers(number, target) == Some(0)
             Some(j) => j == target
           }
       }
   }
+}
+
+///|
+/// Compares a number inside JSON with the one that is written; `None` if either is no number.
+fn compare_json_numbers(number : Json, target : Json) -> Int32? {
+  guard number is Number(n, repr~) else { return None }
+  @exact_int.compare_with_json(
+    @exact_int.value_from_json_number(n, repr),
+    target,
+  )
 }
 
 ///|
@@ -397,7 +409,7 @@ fn sql_value_compare_json(
     Some(@driver.SqlValue::Bytes(_)) => None
     None =>
       match (j_opt, target) {
-        (Some(Number(a, ..)), Number(b, ..)) => Some(a.compare(b))
+        (Some(Number(_) as number), _) => compare_json_numbers(number, target)
         (Some(String(a)), String(b)) => Some(a.lexical_compare(b))
         _ => None
       }
