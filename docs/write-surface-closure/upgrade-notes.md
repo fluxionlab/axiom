@@ -573,8 +573,8 @@ let _ = ctrl.dispatch("createItem", ctx)
 条件与策略处理函数里抛出的 `DriverError`、`StorageError`，以前没有包成 `RuntimeError` 的，都报成 `AdmissionDenied`，带着条件的 `violation_code`；内核自己的一些错误（`Unsupported`、`InvalidPayload`、`ActionFailed` 等）也是。现在原样报出：`RuntimeError::Driver(…)`、`RuntimeError::Storage(…)`，或那个错误本身。**应用自己的错误**（`fail("…")`，或应用声明的错误）以前也算拒绝，现在报 `RuntimeError::ActionFailed`，`message` 里写明是哪个条件。这些情形都照样不放行，只是不再说成「不准」。
 
 - **把 `AdmissionDenied` 一律当成「没有权限」回给调用方的**，现在会收到这些故障，按服务出错处理，可以重试。
-- **只有这几种算拒绝**：返回 `false` 或 `Deny`；抛 `AdmissionDenied`、`ActionRejected`；抛 `ExternalBlobReadError::NotFound`（大对象没有这份内容，与以前一样带着条件的 `violation_code`）。以前靠抛别的错误来拒绝的要改：自己的错误、`fail("…")`、`DecimalError`、超时、`ExternalBlobReadError::ContentMismatch`、`RuntimeError::Unsupported` 等。不改的，调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
-- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。没有给控制器配大对象存储时，读出来的也是 `NotFound`，在条件里看上去就是拒绝：条件要读大对象的，先确认配了存储。
+- **只有四种算拒绝，没有例外**：返回 `false`；返回 `Deny`；抛 `AdmissionDenied`；抛 `ActionRejected`。以前靠抛别的错误来拒绝的要改：自己的错误、`fail("…")`、`DecimalError`、超时、`ExternalBlobReadError::NotFound` 与 `ContentMismatch`、`RuntimeError::Unsupported` 等。不改的，调用方收到的是故障，条件上写的 `violation_code` 与 `status_hint` 也不再带出。
+- 处理函数里读大对象，存储出了故障（`ExternalBlobReadError::Store`），也按里面的错误报出；动作里的以前是 `ActionFailed`。`NotFound` 与 `ContentMismatch` 报 `ActionFailed`：引用还在而内容没了、对不上，或没有配存储，都是库坏了，不是「不准」。
 - 处理函数里向引擎要东西得到的 `AsyncError`，里面包着驱动、存储或内核的错误的，按里面的错误报出，条件、策略、动作、`after_dispatch`、事务内审计、业务事务的主体与异步计算都是。以前只剩名字。
 - **条件的处理函数没有登记**，报 `RuntimeError::Unsupported`，写明是哪个条件、哪个名字；以前是 `AdmissionDenied`，看上去像没有权限。
 - 带幂等键重发时，条件里出的这些故障不再报 `AlreadyDone`，处理函数没有登记的也不报。

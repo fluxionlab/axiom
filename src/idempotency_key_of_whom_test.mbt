@@ -772,7 +772,6 @@ async test "idempotency key: a dispatch that is done is told so, in whatever wor
           ("denied", "AdmissionDenied"),
           ("rejected", "ActionRejected CLOSED"),
           ("rejected for now", "ActionRejected CLOSED"),
-          ("not found", "AdmissionDenied"),
         ] {
         let (order, word) = refusal
         assert_eq(
@@ -803,6 +802,7 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
           ("bare invalid", "Storage"),
           ("unsupported", "Unsupported"),
           ("failed", "ActionFailed"),
+          ("not found", "ActionFailed"),
         ] {
         let (order, word) = failure
         assert_eq(

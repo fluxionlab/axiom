@@ -2786,23 +2786,12 @@ fn Controller::raised_by_handler(self : Controller, err : Error) -> Error {
 
 ///|
 /// Only what says no refuses: an error of the application is a failure like any other, as the kernel
-/// does not know what it means. Nothing is admitted either way. That there is no such content says
-/// no, as a record guard does of a row that is not there.
+/// does not know what it means. Nothing is admitted either way.
 fn lift_condition_handler_error(
   interaction_name : String,
   cond : @core.Condition,
   err : Error,
 ) -> RuntimeError {
-  if err is @storage.ExternalBlobReadError::NotFound(_) {
-    return AdmissionDenied(
-      interaction=interaction_name,
-      condition=cond.name,
-      reason=err.to_string(),
-      code=cond.violation_code,
-      status_hint=cond.status_hint,
-      params=None,
-    )
-  }
   handler_error(@kernel.Cap::mint(), err, text => {
     ActionFailed(
       interaction=interaction_name,

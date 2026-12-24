@@ -634,6 +634,7 @@ async test "handler failure: an error of the application in a condition or a pol
       HftOwn::Gone,
       @core.DecimalError::DivisionByZero,
       @axiom.AsyncError::UnknownComputation("c"),
+      @storage.ExternalBlobReadError::NotFound(uri="u"),
       @storage.ExternalBlobReadError::ContentMismatch(
         descriptor=hft_blob(),
         actual_sha256="",
@@ -678,44 +679,6 @@ async test "handler failure: an error of the application in a condition or a pol
 ///|
 fn hft_blob() -> @storage.ExternalBlobDescriptor {
   { uri: "u", sha256: "", byte_length: 1, }
-}
-
-///|
-/// That there is no such content says no, as a record guard does of a row that is not there.
-async test "handler failure: content that a condition or a policy does not find is a refusal" {
-  css_on_both("hft_not_found", async fn(db) {
-    let err : Error = @storage.ExternalBlobReadError::NotFound(uri="u")
-    let told = hft_everywhere(
-      db,
-      { raises: () => raise err, whole: Unsupported(""), name: "", },
-      at => at is ("condition" | "policy"),
-    )
-    let denied = (interaction, condition) => {
-      @debug.to_string(
-        @runtime.RuntimeError::AdmissionDenied(
-          interaction~,
-          condition~,
-          reason=err.to_string(),
-          code=Some("NO"),
-          status_hint=None,
-          params=None,
-        ),
-      )
-    }
-    assert_eq(told, [
-      ("condition, a dispatch", "raised \{denied("Put", "condition")}; notes 0"),
-      ("condition, a read", "raised \{denied("Look", "condition")}; notes 0"),
-      (
-        "condition, a business transaction",
-        "raised \{denied("Put", "condition")}; notes 0",
-      ),
-      (
-        "condition, a trigger",
-        "1 failed: Runtime(\{denied("Fire", "condition")}); notes 0",
-      ),
-      ("policy, a dispatch", "raised \{denied("PutBy", "policy")}; notes 0"),
-    ])
-  })
 }
 
 ///|
