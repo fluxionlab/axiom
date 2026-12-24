@@ -406,7 +406,7 @@
 | OOS-103 | c56 | out-of-scope | 合并实体的输入是过滤实体时，共用列的 Secret 不生效 | 合并实体的输入是过滤实体时，共用列上标的 `Secret` 对这个输入不生效。修的时候查出范围更大：`Pii`、`ExternalBlobRef` 与合并关系也一样；标在合并者上时，没有过滤输入，发件箱也带出机密、擦除也不擦。 | closed | 2026-12-25：已修，见 docs/escaped-defects/2026-12-25-a-mark-on-a-merged-column-holds-for-some-inputs.md；应用要做什么见升级说明第 9 节 |
 | OOS-104 | c56 | out-of-scope | 合并实体两个输入共用的列，一个是外键、一个是普通列时 SQL 报错 | 合并实体的两个输入共用一列，它在一个输入上是关系的外键，在另一个上是普通列时，SQL 报 `no such column`。 | note | |
 | OOS-105 | c56 | out-of-scope | 关系的端点声明为视图，端点离开视图后仍交回连接 | 关系的 source 或 target 声明为过滤实体，端点的记录不再符合视图的条件之后，读这条关系仍交回它的连接。 | note | |
-| OOS-109 | c56 | out-of-scope | 视图与策略之外的条件，存储执行不了时编译放过 | 聚合、`KeyedProjection`、`RecordDep`、`ScopedSequence`、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`IndexSpec`、`MatchLock` 的条件，没有一行能拿来问时编译放过，`setup`、写入、结算或派发时才报错；计算的条件里有 JSON 路径、与 null 比大小或来源是关系时，`Exists`、层级、经关系的 `FieldRef` 悄悄恒不成立。OOS-85 普查时查出。 | closed | 2026-12-25：已修，见 docs/escaped-defects/2026-12-25-a-condition-is-refused-only-when-it-is-run.md；应用要改什么见升级说明第 7.4 节 |
+| OOS-109 | c56 | out-of-scope | 视图与策略之外的条件，存储执行不了时编译放过 | 聚合、`KeyedProjection`、`RecordDep`、`ScopedSequence`、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`IndexSpec`、`UniqueConstraint`、`MatchLock` 的条件，没有一行能拿来问时编译放过，`setup`、写入、结算或派发时才报错；聚合的条件里 `Exists` 与层级、在内存里求值时经关系的 `FieldRef` 悄悄恒不成立。OOS-85 普查时查出。 | closed | 2026-12-25：已修，见 docs/escaped-defects/2026-12-25-a-condition-is-refused-only-when-it-is-run.md；应用要改什么见升级说明第 7.4 节 |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 
