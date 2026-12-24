@@ -36,8 +36,6 @@ pub fn extract_deferred_trigger_due_at_ms(DispatchResult) -> Int64?
 
 pub fn inline_fk_host_info(@storage.EntityToTableMap?, String) -> (String, String)?
 
-pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
-
 pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub fn is_qualified_property_dep(@storage.EntityToTableMap?, String?, String) -> Bool
@@ -70,8 +68,6 @@ pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
 
-pub fn settle_deletion(@storage.ERStorage, String, Map[String, @driver.SqlValue]) -> Bool raise RuntimeError
-
 pub fn strip_link_field_prefix(String) -> String
 
 pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> Bool
@@ -79,6 +75,8 @@ pub fn table_map_entity_has_field(@storage.EntityToTableMap, String, String) -> 
 pub fn table_map_relation_has_field(@storage.EntityToTableMap, String, String) -> Bool
 
 pub fn top_level_segment(String) -> String
+
+pub async fn write_computation_columns_in_tx(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, owner~ : ComputationOwner?, record~ : String, id~ : String, patch~ : Map[String, @driver.SqlValue], emitted~ : Array[@storage.RecordMutationEvent], old_record_policy~ : @storage.UpdateOldRecordPolicy) -> Unit raise RuntimeError
 
 // Errors
 #derive(Eq, @debug.Debug)

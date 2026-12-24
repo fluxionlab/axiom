@@ -45,9 +45,7 @@ fn authorize_rebuild_write(
 
 ///|
 /// Writes `patch` for `owner` into the row `id` of `record`, an entity or a
-/// relation, as the scheduler does with a patch it is given: a patch that sets
-/// `_isDeleted_` deletes the row, any other changes the columns whose value
-/// differs. Every column or entry a rebuild gives a value of its own goes
+/// relation, by the function dispatch writes with. Every column or entry a rebuild gives a value of its own goes
 /// through here or through `write_migration_scalar_value_in_tx`.
 async fn write_computation_columns_in_tx(
   storage : @storage.ERStorage,
@@ -58,64 +56,22 @@ async fn write_computation_columns_in_tx(
   patch : Map[String, @driver.SqlValue],
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
-  authorize_rebuild_write(
-    storage,
-    owner,
-    RecordColumns(record~, columns=patch.keys().collect()),
-  )
-  let cap = @kernel.Cap::mint()
-  let is_relation = storage
-    .table_map(@kernel.Cap::mint())
-    .is_relation_or_relation_view(record)
-  let by_id = @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
-  let found = try {
-    if is_relation {
-      storage.find_relation_by_id_in_tx(tx, record, id)
-    } else {
-      storage.find_one_in_tx(tx, record, by_id)
-    }
-  } catch {
-    err => raise MigrationError::Storage(err)
-  }
-  guard found is Some(row) else { return }
-  let patch = patch.copy()
-  let deletes = @runtime.settle_deletion(storage, record, patch) catch {
-    err => raise MigrationError::Runtime(err)
-  }
-  if deletes {
-    if !is_relation {
-      let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
-        err => raise MigrationError::Storage(err)
+  @runtime.write_computation_columns_in_tx(
+    @kernel.Cap::mint(),
+    storage~,
+    tx~,
+    owner=Some(owner),
+    record~,
+    id~,
+    patch~,
+    emitted=emitted_out,
+    old_record_policy=FullSnapshot,
+  ) catch {
+    err =>
+      raise match @runtime.output_write_error(owner.id, err) {
+        Storage(err) => MigrationError::Storage(err)
+        err => MigrationError::Runtime(err)
       }
-    } else if row.get("source_id") is Some(Text(source_id)) &&
-      row.get("target_id") is Some(Text(target_id)) {
-      let _ = storage.delete_relation_in_tx(
-        cap, tx, record, source_id, target_id, emitted_out,
-      ) catch {
-        err => raise MigrationError::Storage(err)
-      }
-    }
-    return
-  }
-  let changed : Map[String, @driver.SqlValue] = Map([])
-  for column, value in patch {
-    if row.get(column) != Some(value) {
-      changed[column] = value
-    }
-  }
-  if changed.is_empty() {
-    return
-  }
-  if is_relation {
-    let _ = storage.update_relation_by_id_in_tx(
-      cap, tx, record, id, changed, emitted_out,
-    ) catch {
-      err => raise MigrationError::Storage(err)
-    }
-  } else {
-    let _ = storage.update_in_tx(cap, tx, record, by_id, changed, emitted_out) catch {
-      err => raise MigrationError::Storage(err)
-    }
   }
 }
 

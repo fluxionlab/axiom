@@ -239,44 +239,22 @@ async fn apply_return_result_in_tx(
           )
       }
     AsyncReturnApplyResult::Value(new_val) =>
-      match target {
-        @runtime.ComputationTarget::Global(key) =>
-          ctx.set_owned_global_value(key, new_val)
-        @runtime.ComputationTarget::Property(..)
-        | @runtime.ComputationTarget::Properties(..) => {
-          guard target.host_columns() is Some((record, [column])) else {
-            raise @runtime.RuntimeError::Unsupported(
-              "AsyncReturnApplyResult::Value is not valid for a target of several columns: write them through the context and return Mutations",
-            )
+      match
+        @runtime.ComputationOutput::Value(new_val).for_target(
+          computation, target,
+        ) {
+        Value(value) =>
+          if target is Global(key) {
+            ctx.set_owned_global_value(key, value)
           }
-          guard host_id is Some(rid) else { return }
-          let row = if ctx
-            .table_map(@kernel.Cap::mint())
-            .is_relation_or_relation_view(record) {
-            ctx.find_relation_by_id(record, rid)
-          } else {
-            ctx.find_one(
-              record,
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-            )
+        RecordPatch(patch) =>
+          if target.host_columns() is Some((record, _)) && host_id is Some(rid) {
+            for column, value in patch {
+              ctx.update_owned_property(record, rid, column, value, [])
+            }
           }
-          // The value that deletes the row is written whatever the column holds.
-          if row is Some(row) &&
-            (
-              row.get(column) != Some(new_val) ||
-              (
-                column == @core.hard_deletion_property_name &&
-                @runtime.is_hard_deletion_truthy(new_val)
-              )
-            ) {
-            ctx.update_owned_property(record, rid, column, new_val, [])
-          }
-        }
-        @runtime.ComputationTarget::Entity(_)
-        | @runtime.ComputationTarget::Relation(_) =>
-          raise @runtime.RuntimeError::Unsupported(
-            "AsyncReturnApplyResult::Value is not valid for Entity or Relation targets",
-          )
+        // `for_target` makes nothing else of a value.
+        _ => ()
       }
   }
 }
