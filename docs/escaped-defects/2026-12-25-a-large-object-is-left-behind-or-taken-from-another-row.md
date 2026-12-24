@@ -61,5 +61,11 @@ fix-commit: ff297a27
   - `src af1a508c 'written otherwise:*'`：3 条全失败。240 个随机值里 189 个该拒而存下了。
   - `src/async_computations af1a508c '*external content*'`：4 条全失败。
   - `src/migration af1a508c 'external contents and migration: the queues*'`：1 条，失败。
+- 旧地址的内容、存储说的话、条件里的交互名、存下的失败的种类，修在 `243239fb` 与 `67827d77`，在并入后的 `4a6593d5` 上证明，native 与 js：`src 4a6593d5 'an earlier version:*'`、`src 4a6593d5 'large objects: what the store says*'`、`src/core 4a6593d5 'a condition on the name of the interaction*'`、`src/async_computations 4a6593d5 'a stored failure says which*'`。
+- 下面几条守的是本来就对的行为，在 `4a6593d5` 上是绿的，所以用弄坏代码的办法看它们会不会红（SQLite，js，都红在断言上）：
+  - 不把事件载荷里的引用记成 `in_event`，「事件的载荷留着它」失败；
+  - `may_refer_to_external_blobs` 不问是不是事件表，「超过个数的事件放开它们的」失败：事件存在应用自己的实体里、又有按个数的保留期时，这些行会被一条语句直接删掉，放开了什么没有人记，内容一直留着。这个判断守的就是这一处；
+  - 字典的写入、比较后写入各去掉检查，「字典的条目不引用」都失败；
+  - 不查队列表，「下一个版本没有发件箱」失败。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
