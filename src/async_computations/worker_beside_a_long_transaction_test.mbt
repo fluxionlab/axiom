@@ -335,6 +335,13 @@ async test "no statement of a round of the timers given up for a long transactio
       group.spawn_bg(() => {
         wlt_each_statement(row.0, row.1, triggers=true, (run, on) => {
           assert_eq(run.attempts, [0, 0], msg=on)
+          // What the timer calls has committed before the timer is put down as done. Where it is
+          // the latter that is given up, it is called again.
+          if row.0 == "Call" {
+            assert_true(run.called is (1 | 2), msg=on)
+          } else {
+            assert_eq(run.called, 0, msg=on)
+          }
         })
       })
     }

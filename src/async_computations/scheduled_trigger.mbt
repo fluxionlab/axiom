@@ -4831,13 +4831,13 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           ),
           error~,
         )
-        if is_connection_busy(err) {
+        if connection_busy(err) is Some(_) {
           Some(not_run)
         } else {
           self.record_trigger_failure(
             controller, entry, lease_owner, effective_now, error,
           ) catch {
-            err if is_connection_busy(err) => Some(not_run)
+            err if connection_busy(err) is Some(_) => Some(not_run)
             err => raise err
           }
         }

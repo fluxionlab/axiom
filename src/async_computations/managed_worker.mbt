@@ -351,45 +351,60 @@ fn ManagedWorker::require_own_engines(
 }
 
 ///|
-/// Whether `err` is a statement that was not run because another transaction kept the connection.
-/// It says nothing about the entry a worker is at, so it is not counted against it.
-fn is_connection_busy(err : Error) -> Bool {
+/// What the driver says where `err` is a statement that was not run because another transaction
+/// kept the connection. It says nothing about the entry a worker is at, so it is not counted
+/// against it.
+fn connection_busy(err : Error) -> String? {
   match err {
-    AsyncError::Driver(err) => is_connection_busy(err)
-    AsyncError::Storage(err) => is_connection_busy(err)
-    AsyncError::Runtime(err) => is_connection_busy(err)
-    @runtime.RuntimeError::Driver(err) => is_connection_busy(err)
-    @runtime.RuntimeError::Storage(err) => is_connection_busy(err)
-    @storage.StorageError::Driver(err) => is_connection_busy(err)
-    @driver.DriverError::ConnectionBusy(_) => true
-    _ => false
+    AsyncError::Driver(err) => connection_busy(err)
+    AsyncError::Storage(err) => connection_busy(err)
+    AsyncError::Runtime(err) => connection_busy(err)
+    @runtime.RuntimeError::Driver(err) => connection_busy(err)
+    @runtime.RuntimeError::Storage(err) => connection_busy(err)
+    @storage.StorageError::Driver(err) => connection_busy(err)
+    @driver.DriverError::ConnectionBusy(message) => Some(message)
+    _ => None
   }
 }
 
 ///|
-/// Counts a failed attempt against `entry`. `false`: that could not be written, because the
-/// connection was busy; `entry` stays leased, and is claimed again once the lease has expired.
+/// Reports what went wrong with `entry`, and counts a failed attempt against it. `false`: none is
+/// counted, because the connection was busy, for what went wrong or for the count itself; `entry`
+/// stays leased, and is claimed again once the lease has expired.
 async fn ManagedWorker::count_failure(
   self : ManagedWorker,
   entry : OutboxEntry,
   message : String,
+  busy : String?,
   now_ms : Int64,
   errors : Array[String],
 ) -> Bool raise AsyncError {
-  let _ = self.outbox.fail_outbox(
-    self.controller.driver(@kernel.Cap::mint()),
-    entry.id,
-    self.config.worker_id,
-    message,
-    now_ms=Some(now_ms),
-  ) catch {
-    err if is_connection_busy(err) => {
-      errors.push(async_error_message(err))
-      return false
+  let mut busy = busy
+  if busy is None {
+    errors.push(message)
+    try
+      self.outbox.fail_outbox(
+        self.controller.driver(@kernel.Cap::mint()),
+        entry.id,
+        self.config.worker_id,
+        message,
+        now_ms=Some(now_ms),
+      )
+    catch {
+      err => {
+        busy = connection_busy(err)
+        if busy is None {
+          raise err
+        }
+      }
+    } noraise {
+      _ => return true
     }
-    err => raise err
   }
-  true
+  errors.push(
+    "outbox entry #\{entry.id} (topic=\{entry.topic}) stays leased: \{busy.unwrap_or("")}",
+  )
+  false
 }
 
 ///|
@@ -410,7 +425,7 @@ async fn ManagedWorker::drain_triggers(
     options~,
     max_chain_depth=self.config.max_chain_depth,
   ) catch {
-    err if is_connection_busy(err) =>
+    err if connection_busy(err) is Some(_) =>
       return {
         ..ManagedWorkerTickReport::empty(),
         trigger_errors: [async_error_message(err)],
@@ -466,7 +481,7 @@ pub async fn ManagedWorker::poll_outbox_once(
       now_ms=Some(effective_now),
     )
   } catch {
-    err if is_connection_busy(err) =>
+    err if connection_busy(err) is Some(_) =>
       return {
         ..ManagedWorkerTickReport::empty(),
         reclaimed_outbox_leases: reclaimed,
@@ -533,14 +548,16 @@ pub async fn ManagedWorker::poll_outbox_once(
           }
         }
       } catch {
-        err => {
-          let msg = err.to_string()
-          outbox_errors.push(msg)
-          if !is_connection_busy(err) &&
-            self.count_failure(entry, msg, effective_now, outbox_errors) {
+        err =>
+          if self.count_failure(
+              entry,
+              err.to_string(),
+              connection_busy(err),
+              effective_now,
+              outbox_errors,
+            ) {
             failed += 1
           }
-        }
       }
     } else {
       match self.outbox_handlers.get(entry.topic) {
@@ -565,21 +582,22 @@ pub async fn ManagedWorker::poll_outbox_once(
               )
             }
           } catch {
-            err => {
-              let msg = err.to_string()
-              outbox_errors.push(msg)
-              if !is_connection_busy(err) &&
-                self.count_failure(entry, msg, effective_now, outbox_errors) {
+            err =>
+              if self.count_failure(
+                  entry,
+                  err.to_string(),
+                  connection_busy(err),
+                  effective_now,
+                  outbox_errors,
+                ) {
                 failed += 1
               }
-            }
           }
         None => {
           let msg = "ManagedWorker no handler registered for topic '" +
             entry.topic +
             "'"
-          outbox_errors.push(msg)
-          if self.count_failure(entry, msg, effective_now, outbox_errors) {
+          if self.count_failure(entry, msg, None, effective_now, outbox_errors) {
             failed += 1
           }
         }
