@@ -30,27 +30,32 @@ fix-commit: 6c7b327e37f86c98092d6ec23308e459e624876f
 ## 修复
 
 - **驱动**：`refuse_nul` 在发送之前核对语句与每个文本参数，有 NUL 就报 `QueryFailed(sqlstate="22021")`，指出是第几个参数，不带出值。native 与 js 共用，所以两边的结果相同：什么都没有发出，事务仍然可用。地址里有 NUL 报 `ConnectionFailed`。
-- **字典的键**：`ERStorage::admit_key` 是按键访问字典的唯一入口，现在拒绝数据库不能原样存下的键，报 `InvalidRecord`：PostgreSQL 上是 NUL；两种库上都包括不成对的代理项（js 会把它换成 `U+FFFD`，也就成了另一个键）。SQLite 能存 NUL，带 NUL 的键在那里是一个独立的键，照常使用。
+- **字典的键**：`ERStorage::admit_key` 是按键访问字典的唯一入口，现在拒绝数据库不能原样存下的键，报 `InvalidRecord`：PostgreSQL 上是 NUL；两种库上都包括不成对的代理项（js 会把它换成 `U+FFFD`，也就成了另一个键）。SQLite 能存 NUL，带 NUL 的键在那里是一个独立的键，照常使用。错误里不带那个键：半个代理项写进日志时，native 又会崩溃（`0a204a4b`）。
 
 **测试**
 
 - `src/driver/text_with_a_nul_test.mbt`：8 种语句，池上与事务里、`query` 与 `execute`；事务之后仍能提交；连接地址。
 - `src/text_with_a_nul_test.mbt`：门面上的列值、条件、`id`、键，读、建、改、删与两种原子写，SQLite 与 PostgreSQL。
 - `src/action_atomic_write_owned_target_test.mbt` 的 `… with a NUL in its key leaves the owned one alone`，`Public` 与 `Protected`。
-- `src/storage/internal_state_key_test.mbt` 的 `a key the database cannot store is refused by every access…`，全部访问方式。
+- 同一文件的 `… with half a surrogate pair in its key fails the dispatch`：动作不接错误，派发正常返回，错误里没有半个代理项。
+- `src/storage/internal_state_key_test.mbt` 的 `a key with a NUL is refused by every access on PostgreSQL…` 与 `a key with half a surrogate pair is refused by every access`，全部访问方式。
 
-**red-first 证明**（修复前 `0c3593a7`，修复后 `ac74abbd`，native 与 js）
+**red-first 证明**（修复前 `0c3593a7`，修复后 `0a204a4b`；前两组在 `ac74abbd` 上跑，之后没有改到它们测的代码；native 与 js）
 
-| 命令（`bash scripts/escape-proof.sh --target <t>` 之后） | 目标 | `0c3593a7` | `ac74abbd` |
+| 命令（`bash scripts/escape-proof.sh --target <t>` 之后） | 目标 | `0c3593a7` | 修复后 |
 |---|---|---|---|
 | `src/driver <ref> "*NUL*"` | native | red（0 过 / 2 败） | green（2 过 / 0 败） |
 | `src/driver <ref> "*NUL*"` | js | red（0 过 / 2 败） | green（2 过 / 0 败） |
 | `src <ref> "*a NUL*"` | native | red（0 过 / 2 败） | green（2 过 / 0 败） |
 | `src <ref> "*a NUL*"` | js | red（0 过 / 2 败） | green（2 过 / 0 败） |
-| `src/storage <ref> "*a key the database cannot store*"` | native | 进程以 `PanicError` 结束，没有计数 | green（1 过 / 0 败） |
-| `src/storage <ref> "*a key the database cannot store*"` | js | red（0 过 / 1 败） | green（1 过 / 0 败） |
+| `src/storage <ref> "*a key with a NUL*"` | native | red（0 过 / 1 败） | green（1 过 / 0 败） |
+| `src/storage <ref> "*a key with a NUL*"` | js | red（0 过 / 1 败） | green（1 过 / 0 败） |
+| `src/storage <ref> "*a key with half*"` | native | 进程以 `PanicError` 结束，没有计数 | green（1 过 / 0 败） |
+| `src/storage <ref> "*a key with half*"` | js | red（0 过 / 1 败） | green（1 过 / 0 败） |
+| `src <ref> "*half a surrogate pair in its key*"` | native | 进程以 `PanicError` 结束，没有计数 | green（1 过 / 0 败） |
+| `src <ref> "*half a surrogate pair in its key*"` | js | red（0 过 / 1 败） | green（1 过 / 0 败） |
 
-最后一个测试在 native 修复前崩溃，是因为不成对的代理项到了 `@utf8.encode`，不是因为 NUL；NUL 的部分由前两个测试证明。
+两组代理项的测试在 native 修复前崩溃，是因为它到了 `@utf8.encode`，所以没有计数。
 
 **类别普查。** `src/driver/pg_stub.c` 里把 MoonBit 的字节当 C 字符串用的全部位置（`axiom_pg_dup_bytes_cstr` 的调用者）：
 

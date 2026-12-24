@@ -416,6 +416,8 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **结束之前要等完自己启动的操作。** 动作返回时还有它启动的读写在运行，派发失败并回滚；在业务事务里，整个事务不能提交，`Continue` 之下也一样。保存点的回调结束时还有派发或保存点在运行，报 `Aborted`。
 - **取消派发**（例如 `@async.with_timeout`）会回滚这次派发。PostgreSQL 的 native 上，若正等着语句的回答，会失去连接，整个事务不能提交。js 上这种等待不能取消，派发可能照常完成并返回结果。
 - `ActionWriteContext::schedule_erase_subject` 现在 `raise RuntimeError`：动作结束之后再登记会报错，以前可能悄悄丢掉。
+- **PostgreSQL 上，文本里有 NUL 的一律拒绝**，不论是列值、条件、`id` 还是键：报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，什么都没有发出，事务仍然可用。以前 `native` 在 NUL 处截断，不报错，写到或读到的是另一个值。SQLite 能存 NUL，照旧。
+- **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
 
 ### 3.1 动作里的原子写
 
@@ -556,7 +558,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
-- PostgreSQL 上，文本里有 NUL 的，一律报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，事务仍然可用。以前 `native` 在 NUL 处截断，不报错。字典的键，数据库不能原样存下的，在访问时报 `InvalidRecord`。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
