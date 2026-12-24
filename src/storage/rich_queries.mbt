@@ -1633,6 +1633,9 @@ pub async fn ERStorage::find_page_in_tx(
   include_distance_as~ : String? = None,
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> PageResult raise StorageError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let order_by = order_by.map(OrderBy::detached)
   self.find_page_with_query_fn(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
@@ -1674,6 +1677,9 @@ pub async fn ERStorage::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : HnswIterativeScan? = None,
 ) -> PageResult raise StorageError {
+  let match_exp = match_exp.detached()
+  let query = query.detached()
+  let order_by = order_by.map(OrderBy::detached)
   match (self.dialect, iterative_scan) {
     (@driver.Dialect::Postgres, Some(_)) =>
       @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {

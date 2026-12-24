@@ -1973,9 +1973,13 @@ async fn settle_external_process_impl(
   }
 
   if committed_events.length() > 0 {
-    controller.notify_after_commit(
-      "settle_external_process:" + proc.name + ":" + record_id,
-      controller.redact_mutation_events(committed_events),
+    let operation = "settle_external_process:" + proc.name + ":" + record_id
+    @runtime.raise_after_commit(
+      operation,
+      controller.notify_after_commit(
+        operation,
+        @kept_events.KeptEvents::new(committed_events),
+      ),
     ) catch {
       err => raise AsyncError::Runtime(err)
     }

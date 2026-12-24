@@ -1333,7 +1333,14 @@ pub async fn AsyncComputationEngine::handle_async_return(
     err => raise AsyncError::Runtime(err)
   }
   if outcome == AsyncReturnOutcome::Applied {
-    controller.notify_after_commit(op_name + ":" + task_id.to_string(), emitted) catch {
+    let operation = op_name + ":" + task_id.to_string()
+    @runtime.raise_after_commit(
+      operation,
+      controller.notify_after_commit(
+        operation,
+        @kept_events.KeptEvents::new(emitted),
+      ),
+    ) catch {
       err => raise AsyncError::Runtime(err)
     }
   }
@@ -1573,7 +1580,9 @@ async fn cleanup_single_task_table_in_tx(
   // Step C: Emit task-row Delete mutation events and invoke delete hooks / downstream
   // computations inside the same retryable transaction (supporting SERIALIZABLE upgrade).
   let deleted_events : Array[@storage.RecordMutationEvent] = []
-  if deleted_tasks.length() > 0 {
+  // Counted before the callback has the list
+  let removed = deleted_tasks.length().to_int64()
+  if removed > 0L {
     for task in deleted_tasks {
       deleted_events.push(
         @storage.RecordMutationEvent::new(
@@ -1611,7 +1620,7 @@ async fn cleanup_single_task_table_in_tx(
     )
   }
 
-  (deleted_tasks.length().to_int64(), deleted_events)
+  (removed, deleted_events)
 }
 
 ///|
@@ -1764,10 +1773,15 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
         computation_id: entry.def.id,
         task_table_name: entry.task_table_name,
         removed,
+        post_commit_failures: if deleted_events.is_empty() {
+          []
+        } else {
+          controller.notify_after_commit(
+            op_name,
+            @kept_events.KeptEvents::new(deleted_events),
+          )
+        },
       })
-      if deleted_events.length() > 0 {
-        controller.notify_after_commit(op_name, deleted_events)
-      }
     } catch {
       err =>
         failures.push({

@@ -154,6 +154,13 @@ pub(all) suberror RuntimeError {
     business_transaction_name~ : String?,
     message~ : String,
   )
+  /// `operation` has committed, and nothing of it is undone. `failures` are the errors of the hooks
+  /// that were told so. Not raised by a dispatch, which gives them in
+  /// `DispatchResult.post_commit_phase`.
+  AfterCommitFailed(
+    operation~ : String,
+    failures~ : Array[PostCommitPhaseFailure],
+  )
 }
 
 ///|

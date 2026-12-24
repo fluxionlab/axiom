@@ -144,7 +144,9 @@ async fn run_batch_create_full_stack(
     let _ = ctx.create_facts_batch("BatchTask", batch)
   })
   ctrl.register_action("ImportTaskRow", async fn(ctx, ictx) {
-    let _ = ctx.create_facts_batch("BatchTask", [ictx.payload.to_map()])
+    let _ = ctx.create_facts_batch("BatchTask", [
+      Map([ for name, value in ictx.payload => (name, value) ]),
+    ])
   })
   ctrl.setup()
 
@@ -425,7 +427,10 @@ async fn run_batch_260_benchmark(
     imported.val = wctx.create_facts_batch(entity_name, staged_rows.val)
   })
   ctrl.register_action("CreatePerfRow", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("PerfRow", ictx.payload.to_map())
+    let _ = wctx.create_fact(
+      "PerfRow",
+      Map([ for name, value in ictx.payload => (name, value) ]),
+    )
   })
   ctrl.setup()
   let import_into = async fn(

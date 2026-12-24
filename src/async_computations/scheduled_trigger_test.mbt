@@ -4613,8 +4613,8 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   assert_eq(j3b_done.get("patch_count"), Some(@driver.SqlValue::Int(1L)))
   assert_eq(j3b_done.get("note"), Some(@driver.SqlValue::Text("s3b-done")))
 
-  // --- Scenario 4a: Expired lease reclaimed by Worker B advancing Stage 1; late Worker A enters
-  // record_trigger_failure (!lease_ok) and MUST NOT wipe Worker B's progress! ---
+  // --- Scenario 4a: Worker B reclaims the expired lease after Stage 1; late Worker A, whose hook
+  // also raises, comes to Stage 2 without the lease and MUST NOT wipe Worker B's progress! ---
   let _ = controller
     .test_writer(@test_support.TestCap::mint())
     .create_fact(
@@ -4629,7 +4629,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
   // Worker A claims j4a at t = 5000 with lease_timeout_ms = 500 (expires at 5500).
   // In Stage 1 after_commit (outside tx): Worker B reclaims at t = 5600, finds Stage 1 done
   // and fails Stage 2 once (leaving Pending with inter_done=true).
-  // Then after_commit raises ActionFailed so Worker A enters `record_trigger_failure` (!lease_ok)!
+  // Then after_commit raises ActionFailed, which does not make Stage 1 a failure of the trigger.
   after_commit_cb_hook.armed = true
   after_commit_cb_hook.callback = Some(async fn() -> Unit raise @runtime.RuntimeError {
     fail_es_remaining = 1

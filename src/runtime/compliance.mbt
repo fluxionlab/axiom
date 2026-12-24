@@ -33,6 +33,8 @@ pub(all) struct SubjectErasureReport {
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
+  /// The errors of the hooks that were told of the erasure. What the report counts has committed.
+  post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
 ///|
@@ -306,39 +308,12 @@ fn redact_single_record_secrets(
 }
 
 ///|
-/// Strips all Pass 4 `@sensitivity(Secret)` columns from every `RecordMutationEvent`'s
-/// `record` and `old_record` (including nested hydrated relations) prior to external exposure
-/// (`DispatchResult.mutations`, `PostCommit`, `RecordMutationSideEffect`, `after_commit`).
-pub fn Controller::redact_mutation_events(
+/// Copies of `events` without the columns that are secret.
+fn Controller::redact_mutation_events(
   self : Controller,
   events : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.RecordMutationEvent] {
-  let plan = self.schema.plan()
-  let table_map = self.storage.table_map(@kernel.Cap::mint())
-  let out : Array[@storage.RecordMutationEvent] = []
-  for ev in events {
-    let clean_rec = match ev.record {
-      Some(r) =>
-        Some(redact_single_record_secrets(plan, table_map, ev.record_name, r))
-      None => None
-    }
-    let clean_old = match ev.old_record {
-      Some(r) =>
-        Some(redact_single_record_secrets(plan, table_map, ev.record_name, r))
-      None => None
-    }
-    out.push(
-      @storage.RecordMutationEvent::new(
-        kind=ev.kind,
-        record_name=ev.record_name,
-        record_id=ev.record_id,
-        record=clean_rec,
-        old_record=clean_old,
-        changed_keys=ev.changed_keys.copy(),
-      ),
-    )
-  }
-  out
+  self.told_events(@kept_events.KeptEvents::new(events))
 }
 
 ///|
@@ -601,6 +576,14 @@ fn sanitize_runtime_error_with_keys(
         record_id=record_id.map(whole),
         business_transaction_name=business_transaction_name.map(whole),
         message=s(message),
+      )
+    RuntimeError::AfterCommitFailed(operation~, failures~) =>
+      RuntimeError::AfterCommitFailed(
+        operation=whole(operation),
+        failures=failures.map(failure => {
+          ..failure,
+          message: s(failure.message),
+        }),
       )
   }
 }
@@ -2286,6 +2269,7 @@ async fn Controller::erase_subject_in_tx(
     interaction_events_erased,
     idempotency_rows_erased,
     hook_rows_erased,
+    post_commit_failures: [],
   }
   (rep, final_blobs_to_delete)
 }
@@ -2318,7 +2302,7 @@ pub async fn Controller::erase_subject(
   let ((report, committed_events, committed_blobs_to_delete), _attempts, _iso) : (
     (
       SubjectErasureReport,
-      Array[@storage.RecordMutationEvent],
+      @kept_events.KeptEvents,
       Array[@storage.ExternalBlobDescriptor],
     ),
     Int32,
@@ -2341,7 +2325,7 @@ pub async fn Controller::erase_subject(
         skip_idempotency_key=None,
         run_before_commit=true,
       )
-      (rep, events, blobs)
+      (rep, @kept_events.KeptEvents::new(events), blobs)
     },
     on_rollback=fn(tid) { self.notify_rollback(tid) },
   )
@@ -2350,9 +2334,8 @@ pub async fn Controller::erase_subject(
   // bound `ExternalBlobStore` only AFTER the database transaction has committed.
   self.reclaim_committed_external_blobs(committed_blobs_to_delete)
 
-  let redacted_committed = self.redact_mutation_events(committed_events)
-  for hook in self.hooks {
-    hook.after_commit("erase_subject", redacted_committed)
+  {
+    ..report,
+    post_commit_failures: self.tell_committed("erase_subject", committed_events),
   }
-  report
 }

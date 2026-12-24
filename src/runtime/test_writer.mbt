@@ -76,10 +76,10 @@ pub async fn TestWriter::create_fact(
     Some(id) => id
     None => ""
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit(ev_id, redacted_events)
-  }
+  raise_after_commit(
+    ev_id,
+    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
+  )
   rec
 }
 
@@ -172,10 +172,10 @@ pub async fn TestWriter::create_facts_batch(
     ""
   }
   if events.length() > 0 {
-    let redacted_events = self.redact_mutation_events(events)
-    for hook in self.hooks {
-      hook.after_commit(ev_id, redacted_events)
-    }
+    raise_after_commit(
+      ev_id,
+      self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
+    )
   }
   recs
 }
@@ -242,10 +242,10 @@ pub async fn TestWriter::update_fact(
       )
     }
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit("update_fact", redacted_events)
-  }
+  raise_after_commit(
+    "update_fact",
+    self.tell_committed("update_fact", @kept_events.KeptEvents::new(events)),
+  )
   updated
 }
 
@@ -291,10 +291,10 @@ pub async fn TestWriter::delete_fact(
   }) catch {
     err => raise lift_runtime_error("delete_fact", err)
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit("delete_fact", redacted_events)
-  }
+  raise_after_commit(
+    "delete_fact",
+    self.tell_committed("delete_fact", @kept_events.KeptEvents::new(events)),
+  )
   deleted
 }
 
@@ -355,10 +355,10 @@ pub async fn TestWriter::create_relation(
     Some(id) => id
     None => ""
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit(ev_id, redacted_events)
-  }
+  raise_after_commit(
+    ev_id,
+    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
+  )
   rec
 }
 
@@ -419,10 +419,10 @@ pub async fn TestWriter::update_relation(
     Some(id) => id
     None => ""
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit(ev_id, redacted_events)
-  }
+  raise_after_commit(
+    ev_id,
+    self.tell_committed(ev_id, @kept_events.KeptEvents::new(events)),
+  )
   rec
 }
 
@@ -467,9 +467,9 @@ pub async fn TestWriter::delete_relation(
   }) catch {
     err => raise lift_runtime_error("delete_relation", err)
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit("delete_relation", redacted_events)
-  }
+  raise_after_commit(
+    "delete_relation",
+    self.tell_committed("delete_relation", @kept_events.KeptEvents::new(events)),
+  )
   deleted
 }

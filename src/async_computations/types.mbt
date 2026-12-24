@@ -154,6 +154,8 @@ pub(all) struct AsyncCleanupTableReport {
   computation_id : String
   task_table_name : String
   removed : Int64
+  /// The errors of the hooks that were told of the removal, which has committed.
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure]
 }
 
 ///|

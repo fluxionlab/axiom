@@ -73,6 +73,7 @@ pub(all) struct AsyncCleanupTableReport {
   computation_id : String
   task_table_name : String
   removed : Int64
+  post_commit_failures : Array[@runtime.PostCommitPhaseFailure]
 }
 
 pub struct AsyncComputationDef {
@@ -192,11 +193,11 @@ pub fn AsyncTaskStatus::to_db_string(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DrainTriggerOutcome {
-  Fired(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, generation_fence~ : Int64, mutation_count~ : Int32)
-  StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String)
-  FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String)
-  MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String)
-  Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64)
+  Fired(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, generation_fence~ : Int64, mutation_count~ : Int32, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  StaleFenceSkipped(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, expected_fence~ : Int64, actual_fence~ : Int64?, reason~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  FailedRetry(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, next_due_at_ms~ : Int64, error~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  MovedToDeadLetter(trigger_id~ : Int64, trigger_key~ : String, attempts~ : Int32, error~ : String, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
+  Rescheduled(trigger_id~ : Int64, trigger_key~ : String, trigger_kind~ : ScheduledTriggerKind, spec_name~ : String, host_entity~ : String, record_id~ : String, next_due_at_ms~ : Int64, post_commit_failures~ : Array[@runtime.PostCommitPhaseFailure])
 }
 
 #derive(Eq, @debug.Debug)

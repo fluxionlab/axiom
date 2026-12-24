@@ -52,6 +52,10 @@ pub(all) struct DispatchResult {
   post_commit_phase : PostCommitPhase
   side_effect_results : Array[SideEffectResultEntry]
   after_dispatch_context : Map[String, Json]
+  /// When the action asked for the scheduled trigger that dispatched it to come back
+  /// (`ActionWriteContext::defer_scheduled_trigger`). It tells what was asked: a trigger goes by
+  /// what the framework keeps, not by this.
+  scheduled_trigger_deferred_to_ms : Int64?
   error : RuntimeError?
 }
 
@@ -388,47 +392,6 @@ pub fn ConditionCheckContext::dispatch(
 }
 
 ///|
-/// Reserved `after_dispatch_context` key carrying an explicit `_ScheduledTrigger_`
-/// deferral target timestamp (`Int64` epoch milliseconds encoded as decimal string).
-pub let scheduled_trigger_defer_due_at_key : String = "__axiom_scheduled_trigger_defer_due_at_ms"
-
-///|
-fn parse_positive_int64_decimal(raw : String) -> Int64? {
-  match @exact_int.from_text(raw.trim().to_owned()) {
-    Some(n) if n > 0L => Some(n)
-    _ => None
-  }
-}
-
-///|
-/// Extracts an explicit positive `_ScheduledTrigger_` deferral timestamp (`next_due_at_ms > 0`)
-/// emitted by `ActionWriteContext::defer_scheduled_trigger` from `DispatchResult.after_dispatch_context`.
-pub fn extract_deferred_trigger_due_at_ms(res : DispatchResult) -> Int64? {
-  deferred_trigger_due_at_ms(res.after_dispatch_context)
-}
-
-///|
-/// The same signal, read from what an `after_dispatch` phase left.
-pub fn deferred_trigger_due_at_ms(context : Map[String, Json]) -> Int64? {
-  match context.get(scheduled_trigger_defer_due_at_key) {
-    Some(Json::String(s)) => parse_positive_int64_decimal(s)
-    Some(Json::Number(n, repr~)) =>
-      match repr {
-        Some(r) => parse_positive_int64_decimal(r)
-        None => {
-          let i = n.to_int64()
-          if i > 0L && i.to_double() == n {
-            Some(i)
-          } else {
-            None
-          }
-        }
-      }
-    _ => None
-  }
-}
-
-///|
 priv struct ScheduledSubjectErasure {
   subject_kind : String
   subject_id : String
@@ -589,7 +552,7 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
-  let match_exp = detached_match(match_exp)
+  let match_exp = match_exp.detached()
   let patch = patch.copy()
   for
     sv in collect_secret_values_from_fields(
@@ -633,7 +596,7 @@ pub async fn ActionWriteContext::delete_fact(
   entity_name : String,
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
-  let match_exp = detached_match(match_exp)
+  let match_exp = match_exp.detached()
   self.write(async fn(tx, written) raise RuntimeError {
     self.derived_guard.check_delete(entity_name)
     self.storage.delete_in_tx(
@@ -1571,9 +1534,10 @@ pub fn Controller::register_pii_erasure_hook(
 /// Invokes all registered `PiiErasureHook::on_erase_subject_with_context` callbacks
 /// inside an active transaction `tx`, returning the total number of erased/pseudonymized
 /// rows reported. Legacy hooks implementing only `on_erase_subject` are dispatched
-/// automatically via the trait's default implementation. The kernel capability parameter
-/// keeps it inside this module: it is the second half of an erasure, and called alone it
-/// would leave the fact rows as they were.
+/// automatically via the trait's default implementation. Each hook is given a context of its own.
+///
+/// The kernel capability parameter keeps it inside this module: it is the second half of an
+/// erasure, and called alone it would leave the fact rows as they were.
 pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
   self : Controller,
   _cap : @kernel.Cap,
@@ -1582,7 +1546,7 @@ pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(
 ) -> Int32 raise RuntimeError {
   let mut total = 0
   for hook in self.pii_erasure_hooks {
-    total = total + hook.on_erase_subject_with_context(tx, ctx)
+    total = total + hook.on_erase_subject_with_context(tx, ctx.detached())
   }
   total
 }
@@ -1917,19 +1881,6 @@ pub async fn Controller::notify_before_commit_in_tx(
 }
 
 ///|
-/// Invokes all registered `RuntimeHook::after_commit` callbacks after a framework transaction commits.
-pub async fn Controller::notify_after_commit(
-  self : Controller,
-  operation_id : String,
-  events : Array[@storage.RecordMutationEvent],
-) -> Unit raise RuntimeError {
-  self.refuse_within("tell the hooks of a commit")
-  for hook in self.hooks {
-    hook.after_commit(operation_id, events)
-  }
-}
-
-///|
 /// Returns the current timestamp in Unix epoch milliseconds from this controller's injected `Clock`.
 pub fn Controller::now_ms(self : Controller) -> Int64 {
   self.clock.now_ms()
@@ -1939,6 +1890,9 @@ pub fn Controller::now_ms(self : Controller) -> Int64 {
 /// Triggers time-dependent computations (such as `RealTime` handles subscribing to
 /// `clock_tick_event_record_name` / `"_ClockTick_"`) inside a single atomic transaction
 /// using the controller's injected `Clock`, returning all resulting derived mutation events.
+///
+/// Raises `RuntimeError::AfterCommitFailed` when they have committed and a hook that was told so
+/// raised an error.
 pub async fn Controller::recompute_time_dependent(
   self : Controller,
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
@@ -1976,11 +1930,12 @@ pub async fn Controller::recompute_time_dependent(
   ) catch {
     err => raise lift_runtime_error("recompute_time_dependent", err)
   }
-  let redacted_events = self.redact_mutation_events(events)
-  for hook in self.hooks {
-    hook.after_commit("recompute_time_dependent", redacted_events)
-  }
-  redacted_events
+  let events = @kept_events.KeptEvents::new(events)
+  raise_after_commit(
+    "recompute_time_dependent",
+    self.tell_committed("recompute_time_dependent", events),
+  )
+  self.told_events(events)
 }
 
 ///|
@@ -2101,6 +2056,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::AfterCommitFailed(operation~, failures~) =>
+      RuntimeError::AfterCommitFailed(operation~, failures~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
@@ -3532,6 +3489,7 @@ async fn Controller::execute_readonly_get_dispatch(
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
       after_dispatch_context: clean_after_ctx,
+      scheduled_trigger_deferred_to_ms: None,
       error: None,
     }
   } catch {
@@ -3572,6 +3530,7 @@ fn enforce_internal_visibility_gate(
 ///|
 priv struct DispatchAttemptOutput {
   event_id : String
+  deferred_to_ms : Int64?
   events : Array[@storage.RecordMutationEvent]
   data : Array[@storage.Record]
   outcome : DispatchOutcome?
@@ -3704,12 +3663,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         Some(row) =>
           match row.state {
             @storage.DispatchIdempotencyState::Succeeded => {
-              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                row.result_json,
-              )
+              let replayed = decode_idempotency_result(row.result_json)
               return {
-                event_id: replayed_event_id,
-                events: self.redact_mutation_events(raw_replayed_events),
+                event_id: replayed.event_id,
+                deferred_to_ms: replayed.deferred_to_ms,
+                events: self.redact_mutation_events(replayed.mutations),
                 data: [],
                 outcome: Some(DispatchOutcome::Replayed),
                 after_dispatch_context: redact_json_map_secrets(
@@ -3749,12 +3707,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       match claim {
         @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
         @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
-          let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-            row.result_json,
-          )
+          let replayed = decode_idempotency_result(row.result_json)
           return {
-            event_id: replayed_event_id,
-            events: self.redact_mutation_events(raw_replayed_events),
+            event_id: replayed.event_id,
+            deferred_to_ms: replayed.deferred_to_ms,
+            events: self.redact_mutation_events(replayed.mutations),
             data: [],
             outcome: Some(DispatchOutcome::Replayed),
             after_dispatch_context: redact_json_map_secrets(
@@ -4065,12 +4022,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
 
   let after_dispatch_context : Map[String, Json] = Map([])
-  if deferred_trigger_due_at_ms.length() > 0 {
-    after_dispatch_context.set(
-      scheduled_trigger_defer_due_at_key,
-      Json::string(deferred_trigger_due_at_ms[0].to_string()),
-    )
-  }
   match self.after_dispatch_handlers.get(interaction_name) {
     Some(handlers) => {
       let after_ctx : AfterDispatchContext = {
@@ -4081,10 +4032,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         interaction_name,
         event_id: ev_id,
         interaction_ctx: ctx,
-        mutations: detached_events(events),
+        mutations: [],
       }
       for handler in handlers {
-        let partial = handler(after_ctx) catch {
+        let partial = handler({
+          ..after_ctx,
+          mutations: detached_events(events),
+        }) catch {
           err => raise lift_runtime_error(interaction_name, err)
         }
         partial.each(fn(k, v) {
@@ -4127,7 +4081,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     Some((ns, key)) => {
       let redacted_for_idempotency = self.redact_mutation_events(events)
       let res_json = encode_idempotency_result_json(
-        ev_id, interaction_name, redacted_for_idempotency, secret_keys, secret_values,
+        ev_id,
+        interaction_name,
+        redacted_for_idempotency,
+        secret_keys,
+        secret_values,
+        deferred_to_ms?=deferred_trigger_due_at_ms.get(0),
       )
       let ctx_json = encode_idempotency_after_context(
         clean_after_dispatch_context,
@@ -4168,6 +4127,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   }
   {
     event_id: ev_id,
+    deferred_to_ms: deferred_trigger_due_at_ms.get(0),
     events,
     data,
     outcome,
@@ -4308,8 +4268,8 @@ pub async fn Controller::dispatch(
 /// says not to go on, what it wrote commits, no handler is called, and the dispatch leaves nothing:
 /// no event, no idempotency record, no outbox entry.
 ///
-/// `settle` runs last in the same transaction, with the mutation events of the dispatch and what
-/// its `after_dispatch` handlers left.
+/// `settle` runs last in the same transaction, with the mutation events of the dispatch and the time
+/// its action has deferred the scheduled trigger to.
 ///
 /// A dispatch that writes nothing has no transaction of its own: a `Get` that only reads, an event
 /// source that is neither persisted nor idempotent. There `take` runs in a transaction before it
@@ -4320,7 +4280,7 @@ pub(all) struct DispatchClaim {
   settle : async (
     &@driver.TransactionConn,
     Array[@storage.RecordMutationEvent],
-    Map[String, Json],
+    Int64?,
   ) -> Unit
 }
 
@@ -4547,7 +4507,7 @@ async fn Controller::dispatch_claimed(
           secret_values,
         )
         if claim is Some(claim) {
-          (claim.settle)(tx, out.events, out.after_dispatch_context)
+          (claim.settle)(tx, out.events, out.deferred_to_ms)
         }
         Some(out)
       },
@@ -4555,7 +4515,7 @@ async fn Controller::dispatch_claimed(
     )
     guard attempt_out is Some(attempt_out) else { return None }
     let event_id = attempt_out.event_id
-    let events = attempt_out.events
+    let events = @kept_events.KeptEvents::new(attempt_out.events)
     let data = attempt_out.data
     let outcome = attempt_out.outcome
     let after_dispatch_context = attempt_out.after_dispatch_context
@@ -4568,7 +4528,7 @@ async fn Controller::dispatch_claimed(
       return Some({
         event_id,
         interaction_name,
-        mutations: self.redact_mutation_events(events),
+        mutations: self.told_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
@@ -4578,6 +4538,7 @@ async fn Controller::dispatch_claimed(
         post_commit_phase: PostCommitPhase::not_run(),
         side_effect_results: [],
         after_dispatch_context: clean_after_ctx,
+        scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
         error: None,
       })
     }
@@ -4586,7 +4547,6 @@ async fn Controller::dispatch_claimed(
     // same-transaction tail-phase subject erasure only AFTER COMMIT succeeded.
     self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
 
-    let redacted_events = self.redact_mutation_events(events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
     let redacted_after_ctx = redact_json_map_secrets(
       after_dispatch_context, secret_keys, secret_values,
@@ -4610,7 +4570,7 @@ async fn Controller::dispatch_claimed(
         payload_json,
         read_only: false,
         result_count: data.length(),
-        mutation_count: redacted_events.length(),
+        mutation_count: events.length(),
         occurred_at_ms: now_ms,
       })
     }
@@ -4619,7 +4579,7 @@ async fn Controller::dispatch_claimed(
       interaction_name,
       redacted_ctx,
       event_id,
-      redacted_events,
+      events,
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
@@ -4651,7 +4611,7 @@ async fn Controller::dispatch_claimed(
     Some({
       event_id,
       interaction_name,
-      mutations: redacted_events,
+      mutations: self.told_events(events),
       data,
       read_only: false,
       entity_retention,
@@ -4661,6 +4621,7 @@ async fn Controller::dispatch_claimed(
       post_commit_phase,
       side_effect_results,
       after_dispatch_context: redacted_after_ctx,
+      scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
       error: None,
     })
   } catch {
@@ -4870,6 +4831,7 @@ async fn Controller::dispatch_event_source_claimed(
         post_commit_phase: PostCommitPhase::not_run(),
         side_effect_results: [],
         after_dispatch_context: Map([]),
+        scheduled_trigger_deferred_to_ms: None,
         error: None,
       })
     }
@@ -4911,12 +4873,10 @@ async fn Controller::dispatch_event_source_claimed(
                 Some(row) =>
                   match row.state {
                     @storage.DispatchIdempotencyState::Succeeded => {
-                      let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                        row.result_json,
-                      )
+                      let replayed = decode_idempotency_result(row.result_json)
                       return (
-                        replayed_event_id,
-                        self.redact_mutation_events(raw_replayed_events),
+                        replayed.event_id,
+                        self.redact_mutation_events(replayed.mutations),
                         Some(DispatchOutcome::Replayed),
                         redact_json_map_secrets(
                           decode_idempotency_after_context(row.context_json),
@@ -4953,12 +4913,10 @@ async fn Controller::dispatch_event_source_claimed(
               match claim {
                 @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
                 @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
-                  let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                    row.result_json,
-                  )
+                  let replayed = decode_idempotency_result(row.result_json)
                   return (
-                    replayed_event_id,
-                    self.redact_mutation_events(raw_replayed_events),
+                    replayed.event_id,
+                    self.redact_mutation_events(replayed.mutations),
                     Some(DispatchOutcome::Replayed),
                     redact_json_map_secrets(
                       decode_idempotency_after_context(row.context_json),
@@ -5029,10 +4987,13 @@ async fn Controller::dispatch_event_source_claimed(
                 interaction_name: event_source_name,
                 event_id: ev_id,
                 interaction_ctx: ctx,
-                mutations: detached_events(events),
+                mutations: [],
               }
               for handler in handlers {
-                let partial = handler(after_ctx) catch {
+                let partial = handler({
+                  ..after_ctx,
+                  mutations: detached_events(events),
+                }) catch {
                   err => raise lift_runtime_error(event_source_name, err)
                 }
                 partial.each(fn(k, v) {
@@ -5099,7 +5060,7 @@ async fn Controller::dispatch_event_source_claimed(
           (ev_id, events, outcome, clean_after_dispatch_context)
         })
         if claim is Some(claim) {
-          (claim.settle)(tx, out.1, out.3)
+          (claim.settle)(tx, out.1, None)
         }
         Some(out)
       },
@@ -5109,6 +5070,7 @@ async fn Controller::dispatch_event_source_claimed(
       is Some((event_id, events, outcome, after_dispatch_context)) else {
       return None
     }
+    let events = @kept_events.KeptEvents::new(events)
 
     if outcome == Some(DispatchOutcome::Replayed) {
       let clean_after_ctx = redact_json_map_secrets(
@@ -5117,7 +5079,7 @@ async fn Controller::dispatch_event_source_claimed(
       return Some({
         event_id,
         interaction_name: event_source_name,
-        mutations: self.redact_mutation_events(events),
+        mutations: self.told_events(events),
         data: [],
         read_only: false,
         entity_retention: None,
@@ -5127,11 +5089,11 @@ async fn Controller::dispatch_event_source_claimed(
         post_commit_phase: PostCommitPhase::not_run(),
         side_effect_results: [],
         after_dispatch_context: clean_after_ctx,
+        scheduled_trigger_deferred_to_ms: None,
         error: None,
       })
     }
 
-    let redacted_events = self.redact_mutation_events(events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
     let redacted_after_ctx = redact_json_map_secrets(
       after_dispatch_context, secret_keys, secret_values,
@@ -5146,7 +5108,7 @@ async fn Controller::dispatch_event_source_claimed(
         payload_json: self.event_source_telemetry_payload_json(es, ctx.payload),
         read_only: false,
         result_count: 0,
-        mutation_count: redacted_events.length(),
+        mutation_count: events.length(),
         occurred_at_ms: now_ms,
       })
     }
@@ -5155,7 +5117,7 @@ async fn Controller::dispatch_event_source_claimed(
       event_source_name,
       redacted_ctx,
       event_id,
-      redacted_events,
+      events,
       redacted_after_ctx,
       secret_keys~,
       secret_values~,
@@ -5187,7 +5149,7 @@ async fn Controller::dispatch_event_source_claimed(
     Some({
       event_id,
       interaction_name: event_source_name,
-      mutations: redacted_events,
+      mutations: self.told_events(events),
       data: [],
       read_only: false,
       entity_retention,
@@ -5197,6 +5159,7 @@ async fn Controller::dispatch_event_source_claimed(
       post_commit_phase,
       side_effect_results,
       after_dispatch_context: redacted_after_ctx,
+      scheduled_trigger_deferred_to_ms: None,
       error: None,
     })
   } catch {

@@ -78,9 +78,10 @@ priv struct DeferredPostCommitItem {
   interaction_name : String
   ctx : InteractionContext
   event_id : String
-  mutations : Array[@storage.RecordMutationEvent]
+  events : @kept_events.KeptEvents
   data : Array[@storage.Record]
   after_dispatch_context : Map[String, Json]
+  deferred_to_ms : Int64?
   outcome : DispatchOutcome?
   attempts : Int32
   isolation : @driver.IsolationLevel
@@ -599,6 +600,7 @@ pub async fn BusinessTransactionScope::dispatch(
     let mut final_data : Array[@storage.Record] = []
     let mut final_outcome : DispatchOutcome? = None
     let mut final_after_ctx : Map[String, Json] = Map([])
+    let mut final_deferred_to_ms : Int64? = None
     let mut final_payload_json : String? = None
     let mut final_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
 
@@ -644,6 +646,7 @@ pub async fn BusinessTransactionScope::dispatch(
         final_data = attempt_out.data
         final_outcome = attempt_out.outcome
         final_after_ctx = attempt_out.after_dispatch_context
+        final_deferred_to_ms = attempt_out.deferred_to_ms
         final_payload_json = attempt_out.persisted_payload_json
         final_blobs_to_delete = attempt_out.blobs_to_delete
         break
@@ -674,7 +677,7 @@ pub async fn BusinessTransactionScope::dispatch(
       }
     }
 
-    let redacted_events = self.controller.redact_mutation_events(final_events)
+    let events = @kept_events.KeptEvents::new(final_events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
     let redacted_after_ctx = redact_json_map_secrets(
       final_after_ctx, secret_keys, secret_values,
@@ -719,7 +722,7 @@ pub async fn BusinessTransactionScope::dispatch(
           payload_json,
           read_only: false,
           result_count: final_data.length(),
-          mutation_count: redacted_events.length(),
+          mutation_count: events.length(),
           occurred_at_ms: now_ms,
         })
       }
@@ -727,9 +730,10 @@ pub async fn BusinessTransactionScope::dispatch(
         interaction_name,
         ctx: redacted_ctx,
         event_id: final_ev_id,
-        mutations: redacted_events,
-        data: final_data,
-        after_dispatch_context: redacted_after_ctx,
+        events,
+        data: final_data.map(row => row.clone()),
+        after_dispatch_context: detached_fields(redacted_after_ctx),
+        deferred_to_ms: final_deferred_to_ms,
         outcome: final_outcome,
         attempts: attempts_done,
         isolation: self.isolation,
@@ -739,7 +743,7 @@ pub async fn BusinessTransactionScope::dispatch(
     {
       event_id: final_ev_id,
       interaction_name,
-      mutations: redacted_events,
+      mutations: self.controller.told_events(events),
       data: final_data,
       read_only: false,
       entity_retention: None,
@@ -749,6 +753,7 @@ pub async fn BusinessTransactionScope::dispatch(
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
       after_dispatch_context: redacted_after_ctx,
+      scheduled_trigger_deferred_to_ms: final_deferred_to_ms,
       error: None,
     }
   } catch {
@@ -778,6 +783,7 @@ pub async fn BusinessTransactionScope::dispatch(
             post_commit_phase: PostCommitPhase::not_run(),
             side_effect_results: [],
             after_dispatch_context: Map([]),
+            scheduled_trigger_deferred_to_ms: None,
             error: Some(lifted),
           }
       }
@@ -1278,7 +1284,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       item.interaction_name,
       item.ctx,
       item.event_id,
-      item.mutations,
+      item.events,
       item.after_dispatch_context,
       secret_keys=item.secret_keys,
       secret_values=known_secret_values,
@@ -1286,7 +1292,7 @@ pub async fn[T] Controller::run_in_business_transaction(
     finalized_results.push({
       event_id: item.event_id,
       interaction_name: item.interaction_name,
-      mutations: item.mutations,
+      mutations: self.told_events(item.events),
       data: item.data,
       read_only: false,
       entity_retention: None,
@@ -1296,6 +1302,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       post_commit_phase: phase,
       side_effect_results: se_results,
       after_dispatch_context: item.after_dispatch_context,
+      scheduled_trigger_deferred_to_ms: item.deferred_to_ms,
       error: None,
     })
   }
@@ -1323,24 +1330,7 @@ pub async fn[T] Controller::run_in_business_transaction(
 
   let dispatch_results : Array[DispatchResult] = match entity_retention {
     None => finalized_results
-    Some(_) =>
-      finalized_results.map(fn(r) {
-        {
-          event_id: r.event_id,
-          interaction_name: r.interaction_name,
-          mutations: r.mutations,
-          data: r.data,
-          read_only: r.read_only,
-          entity_retention,
-          outcome: r.outcome,
-          attempts: r.attempts,
-          isolation: r.isolation,
-          post_commit_phase: r.post_commit_phase,
-          side_effect_results: r.side_effect_results,
-          after_dispatch_context: r.after_dispatch_context,
-          error: r.error,
-        }
-      })
+    Some(_) => finalized_results.map(result => { ..result, entity_retention, })
   }
 
   { value, dispatch_results, entity_retention, }

@@ -12,6 +12,8 @@ pub(all) struct RetentionEntityReport {
 pub(all) struct RetentionReport {
   entities : Array[RetentionEntityReport]
   removed : Int32
+  /// The errors of the hooks that were told of it. What the report counts has committed.
+  post_commit_failures : Array[PostCommitPhaseFailure]
 }
 
 ///|
@@ -151,6 +153,7 @@ async fn Controller::delete_expired_by_ttl(
   ttl : @core.RetentionTtl,
   now_ms : Int64,
   batch_size : Int32,
+  failures : Array[PostCommitPhaseFailure],
 ) -> Int32 raise RuntimeError {
   let cutoff = now_ms - ttl.max_age_ms
   let match_exp = @storage.MatchExp::Lte(
@@ -163,7 +166,7 @@ async fn Controller::delete_expired_by_ttl(
     let (found_count, deleted_count, events) : (
       Int32,
       Int32,
-      Array[@storage.RecordMutationEvent],
+      @kept_events.KeptEvents,
     ) = self.run_retention_batch_tx(op_name, async fn(tx) {
       let expired = self.storage.find_in_tx(
         tx,
@@ -175,7 +178,7 @@ async fn Controller::delete_expired_by_ttl(
         err => raise RuntimeError::Storage(err)
       }
       if expired.length() == 0 {
-        return (0, 0, [])
+        return (0, 0, @kept_events.KeptEvents::new([]))
       }
       let id_vals : Array[@driver.SqlValue] = []
       for row in expired {
@@ -185,7 +188,7 @@ async fn Controller::delete_expired_by_ttl(
         }
       }
       if id_vals.length() == 0 {
-        return (0, 0, [])
+        return (0, 0, @kept_events.KeptEvents::new([]))
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
@@ -206,12 +209,10 @@ async fn Controller::delete_expired_by_ttl(
         self.async_hooks,
       )
       self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (expired.length(), deleted.length(), events)
+      (expired.length(), deleted.length(), @kept_events.KeptEvents::new(events))
     })
-    if events.length() > 0 {
-      for hook in self.hooks {
-        hook.after_commit(op_name, events)
-      }
+    if !events.is_empty() {
+      failures.append(self.tell_committed(op_name, events))
     }
     total_removed = total_removed + deleted_count
     if found_count < batch_size || deleted_count == 0 {
@@ -237,6 +238,7 @@ async fn Controller::delete_beyond_cap(
   order_by : Array[String],
   now_ms : Int64,
   batch_size : Int32,
+  failures : Array[PostCommitPhaseFailure],
 ) -> Int32 raise RuntimeError {
   let op_name = "maintain_entity_retention:" + entity_name
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
@@ -258,7 +260,7 @@ async fn Controller::delete_beyond_cap(
     let (fetched_count, deleted_count, events) : (
       Int32,
       Int32,
-      Array[@storage.RecordMutationEvent],
+      @kept_events.KeptEvents,
     ) = self.run_retention_batch_tx(op_name, async fn(tx) {
       let excess_ids = self.storage.find_beyond_cap_ids_in_tx(
         tx,
@@ -271,7 +273,7 @@ async fn Controller::delete_beyond_cap(
         err => raise RuntimeError::Storage(err)
       }
       if excess_ids.length() == 0 {
-        return (0, 0, [])
+        return (0, 0, @kept_events.KeptEvents::new([]))
       }
       let batch_id_vals : Array[@driver.SqlValue] = []
       for rid in excess_ids {
@@ -296,12 +298,14 @@ async fn Controller::delete_beyond_cap(
         self.async_hooks,
       )
       self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (excess_ids.length(), deleted.length(), events)
+      (
+        excess_ids.length(),
+        deleted.length(),
+        @kept_events.KeptEvents::new(events),
+      )
     })
-    if events.length() > 0 {
-      for hook in self.hooks {
-        hook.after_commit(op_name, events)
-      }
+    if !events.is_empty() {
+      failures.append(self.tell_committed(op_name, events))
     }
     total_removed = total_removed + deleted_count
     if fetched_count < batch_size || deleted_count == 0 {
@@ -322,6 +326,7 @@ async fn Controller::delete_expired_audit_for_interaction(
   ttl_ms : Int64,
   now_ms : Int64,
   batch_size : Int32,
+  failures : Array[PostCommitPhaseFailure],
 ) -> Int32 raise RuntimeError {
   let cutoff = now_ms - ttl_ms
   let match_exp = @storage.MatchExp::And(
@@ -337,7 +342,7 @@ async fn Controller::delete_expired_audit_for_interaction(
     let (found_count, deleted_count, events) : (
       Int32,
       Int32,
-      Array[@storage.RecordMutationEvent],
+      @kept_events.KeptEvents,
     ) = self.run_retention_batch_tx(op_name, async fn(tx) {
       let expired = self.storage.find_in_tx(
         tx,
@@ -349,7 +354,7 @@ async fn Controller::delete_expired_audit_for_interaction(
         err => raise RuntimeError::Storage(err)
       }
       if expired.length() == 0 {
-        return (0, 0, [])
+        return (0, 0, @kept_events.KeptEvents::new([]))
       }
       let id_vals : Array[@driver.SqlValue] = []
       for row in expired {
@@ -359,7 +364,7 @@ async fn Controller::delete_expired_audit_for_interaction(
         }
       }
       if id_vals.length() == 0 {
-        return (0, 0, [])
+        return (0, 0, @kept_events.KeptEvents::new([]))
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
@@ -380,12 +385,10 @@ async fn Controller::delete_expired_audit_for_interaction(
         self.async_hooks,
       )
       self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-      (expired.length(), deleted.length(), events)
+      (expired.length(), deleted.length(), @kept_events.KeptEvents::new(events))
     })
-    if events.length() > 0 {
-      for hook in self.hooks {
-        hook.after_commit(op_name, events)
-      }
+    if !events.is_empty() {
+      failures.append(self.tell_committed(op_name, events))
     }
     total_removed = total_removed + deleted_count
     if found_count < batch_size || deleted_count == 0 {
@@ -462,6 +465,7 @@ pub async fn Controller::maintain_entity_retention(
   let sched = self.ensure_scheduler()
   let entity_reports : Array[RetentionEntityReport] = []
   let mut total_removed = 0
+  let failures : Array[PostCommitPhaseFailure] = []
 
   for entity in self.schema.entities {
     match filter_set {
@@ -484,6 +488,7 @@ pub async fn Controller::maintain_entity_retention(
           ttl,
           effective_now,
           effective_batch_size,
+          failures,
         )
         merge_retention_entity_report(entity_reports, entity.name, removed)
         total_removed = total_removed + removed
@@ -506,6 +511,7 @@ pub async fn Controller::maintain_entity_retention(
                 t,
                 effective_now,
                 effective_batch_size,
+                failures,
               )
           None => ()
         }
@@ -518,6 +524,7 @@ pub async fn Controller::maintain_entity_retention(
             [..order_by],
             effective_now,
             effective_batch_size,
+            failures,
           )
         merge_retention_entity_report(entity_reports, entity.name, removed)
         total_removed = total_removed + removed
@@ -547,6 +554,7 @@ pub async fn Controller::maintain_entity_retention(
           ttl_ms,
           effective_now,
           effective_batch_size,
+          failures,
         )
         if !audit_removed_by_entity.contains(ev_ent_name) {
           audit_entity_order.push(ev_ent_name)
@@ -565,5 +573,9 @@ pub async fn Controller::maintain_entity_retention(
     merge_retention_entity_report(entity_reports, ev_ent_name, removed)
   }
 
-  { entities: entity_reports, removed: total_removed, }
+  {
+    entities: entity_reports,
+    removed: total_removed,
+    post_commit_failures: failures,
+  }
 }

@@ -622,6 +622,7 @@ pub(all) enum MatchExp {
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+pub fn MatchExp::detached(Self) -> Self
 pub fn MatchExp::exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn MatchExp::not_exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self

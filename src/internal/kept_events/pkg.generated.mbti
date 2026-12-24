@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kept_events"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/storage",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct KeptEvent {
+  // private fields
+}
+pub fn KeptEvent::for_application(Self, (String, @storage.Record) -> @storage.Record) -> @storage.RecordMutationEvent
+pub fn KeptEvent::kind(Self) -> @core.MutationEventKind
+pub fn KeptEvent::record_id(Self) -> String
+pub fn KeptEvent::record_name(Self) -> String
+
+pub struct KeptEvents {
+  // private fields
+}
+pub fn KeptEvents::for_application(Self, (String, @storage.Record) -> @storage.Record) -> Array[@storage.RecordMutationEvent]
+pub fn KeptEvents::is_empty(Self) -> Bool
+pub fn KeptEvents::iter(Self) -> Iter[KeptEvent]
+pub fn KeptEvents::length(Self) -> Int32
+pub fn KeptEvents::new(Array[@storage.RecordMutationEvent]) -> Self
+
+// Type aliases
+
+// Traits
