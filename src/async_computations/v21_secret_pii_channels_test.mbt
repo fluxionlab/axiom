@@ -111,7 +111,7 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
   )
   triggers.attach(ctrl)
   ctrl.register_action("create_vault", async fn(w, ctx) {
-    let _ = w.create_fact("SecretVault", ctx.payload)
+    let _ = w.create_fact("SecretVault", ctx.payload.to_map())
   })
   ctrl.register_action("on_due_echo_secret", (_w, _ctx) => {
     raise @runtime.RuntimeError::ActionFailed(

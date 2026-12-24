@@ -1024,12 +1024,12 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   controller.register_hook(fail_once_hook)
 
   controller.register_action("CreateHold", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("Hold", ictx.payload)
+    let _ = wctx.create_fact("Hold", ictx.payload.to_map())
   })
   controller.register_action("SettleHold", fn(_wctx, _ictx) { () })
   controller.register_action("ReactivateHold", fn(_wctx, _ictx) { () })
   controller.register_action("CreateHoldFailing", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("Hold", ictx.payload)
+    let _ = wctx.create_fact("Hold", ictx.payload.to_map())
     raise @runtime.RuntimeError::ActionFailed(
       interaction="CreateHoldFailing",
       message="forced mid-tx failure",
@@ -1039,7 +1039,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
     wctx,
     ictx,
   ) {
-    let _ = wctx.create_fact("Hold", ictx.payload)
+    let _ = wctx.create_fact("Hold", ictx.payload.to_map())
   })
   controller.register_after_dispatch("CreateHoldFailAfterDispatch", fn(
     _ctx,

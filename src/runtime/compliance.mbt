@@ -351,19 +351,16 @@ fn redact_interaction_context_secrets(
   if secret_keys.is_empty() {
     return ctx
   }
-  let clean_payload : Map[String, @driver.SqlValue] = Map([])
-  ctx.payload.each(fn(k, v) {
-    if !secret_keys.contains(k) {
-      clean_payload.set(k, v)
+  let clean = (fields : InteractionFields) => {
+    let kept : Map[String, @driver.SqlValue] = Map([])
+    for name, value in fields {
+      if !secret_keys.contains(name) {
+        kept.set(name, value)
+      }
     }
-  })
-  let clean_meta : Map[String, @driver.SqlValue] = Map([])
-  ctx.metadata.each(fn(k, v) {
-    if !secret_keys.contains(k) {
-      clean_meta.set(k, v)
-    }
-  })
-  { user_id: ctx.user_id, payload: clean_payload, metadata: clean_meta, }
+    InteractionFields::{ fields: kept, }
+  }
+  { ..ctx, payload: clean(ctx.payload), metadata: clean(ctx.metadata), }
 }
 
 ///|

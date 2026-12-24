@@ -583,12 +583,27 @@ pub(all) enum IncrementalPlan {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct InteractionContext {
+pub struct InteractionContext {
   user_id : String?
-  payload : Map[String, @driver.SqlValue]
-  metadata : Map[String, @driver.SqlValue]
+  payload : InteractionFields
+  metadata : InteractionFields
 }
 pub fn InteractionContext::new(user_id? : String?, payload? : Map[String, @driver.SqlValue], metadata? : Map[String, @driver.SqlValue]) -> Self
+
+#derive(Eq)
+pub struct InteractionFields {
+  // private fields
+}
+pub fn InteractionFields::contains(Self, String) -> Bool
+pub fn InteractionFields::each(Self, (String, @driver.SqlValue) -> Unit) -> Unit
+pub fn InteractionFields::get(Self, String) -> @driver.SqlValue?
+pub fn InteractionFields::is_empty(Self) -> Bool
+pub fn InteractionFields::iter2(Self) -> Iter2[String, @driver.SqlValue]
+pub fn InteractionFields::keys(Self) -> Iter[String]
+pub fn InteractionFields::length(Self) -> Int32
+pub fn InteractionFields::new(Map[String, @driver.SqlValue]) -> Self
+pub fn InteractionFields::to_map(Self) -> Map[String, @driver.SqlValue]
+pub impl @debug.Debug for InteractionFields
 
 #derive(Eq, @debug.Debug)
 pub struct InternalDispatchCredential {

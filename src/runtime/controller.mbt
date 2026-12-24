@@ -4,24 +4,6 @@
 pub let clock_tick_event_record_name : String = "_ClockTick_"
 
 ///|
-/// Input payload and actor metadata passed to `Controller::dispatch`.
-#derive(Eq, Debug)
-pub(all) struct InteractionContext {
-  user_id : String?
-  payload : Map[String, @driver.SqlValue]
-  metadata : Map[String, @driver.SqlValue]
-}
-
-///|
-pub fn InteractionContext::new(
-  user_id~ : String? = None,
-  payload~ : Map[String, @driver.SqlValue] = Map([]),
-  metadata~ : Map[String, @driver.SqlValue] = Map([]),
-) -> InteractionContext {
-  { user_id, payload, metadata, }
-}
-
-///|
 /// Runtime configuration for `Controller` lifecycle behavior (such as post-dispatch retention).
 #derive(Eq, Debug)
 pub(all) struct ControllerConfig {
@@ -3104,7 +3086,7 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 /// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
 fn serialize_payload_json(
   interaction_name : String,
-  payload : Map[String, @driver.SqlValue],
+  payload : InteractionFields,
   redacted_items : Array[String],
 ) -> String raise RuntimeError {
   let obj : Map[String, Json] = Map([])
@@ -3149,7 +3131,7 @@ fn omitted_payload_item() -> Json {
 async fn Controller::telemetry_payload_json(
   self : Controller,
   name : String,
-  payload : Map[String, @driver.SqlValue],
+  payload : InteractionFields,
   withheld~ : Map[String, Bool],
   blob_thresholds~ : Map[String, Int32],
 ) -> String noraise {
@@ -3183,7 +3165,7 @@ async fn Controller::interaction_telemetry_payload_json(
   self : Controller,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
-  payload : Map[String, @driver.SqlValue],
+  payload : InteractionFields,
 ) -> String noraise {
   self.telemetry_payload_json(
     interaction.name,
@@ -3199,7 +3181,7 @@ async fn Controller::interaction_telemetry_payload_json(
 async fn Controller::event_source_telemetry_payload_json(
   self : Controller,
   es : @core.EventSource,
-  payload : Map[String, @driver.SqlValue],
+  payload : InteractionFields,
 ) -> String noraise {
   let withheld : Map[String, Bool] = Map([])
   for item in self.collect_event_source_secret_columns(es) {
@@ -3313,7 +3295,7 @@ async fn Controller::serialize_interaction_payload_json(
   self : Controller,
   interaction : @core.Interaction,
   plan_opt : @core.InteractionExecutionPlan?,
-  payload : Map[String, @driver.SqlValue],
+  payload : InteractionFields,
 ) -> String raise RuntimeError {
   let withheld = self.withheld_payload_items(interaction, plan_opt)
   let thresholds = payload_blob_thresholds(interaction)

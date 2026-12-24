@@ -199,7 +199,7 @@ fn er_controller(
   )
   for p in [("make_old", "Old"), ("make_twin", "Twin"), ("make_host", "Host")] {
     ctrl.register_action(p.0, async fn(w, ctx) {
-      let _ = w.create_fact(p.1, ctx.payload)
+      let _ = w.create_fact(p.1, ctx.payload.to_map())
     })
   }
   ctrl

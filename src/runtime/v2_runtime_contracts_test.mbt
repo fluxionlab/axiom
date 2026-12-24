@@ -763,7 +763,7 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   })
 
   ctrl.register_action("CreateDoc", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("Doc", ictx.payload)
+    let _ = wctx.create_fact("Doc", ictx.payload.to_map())
   })
   ctrl.setup()
 
@@ -1096,7 +1096,7 @@ async test "ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (R
     let allow_read : Ref[Bool] = { val: true, }
     ctrl.register_condition("allow_reader", fn(_cctx) { allow_read.val })
     ctrl.register_action("CreateDoc", async fn(wctx, ictx) {
-      let _ = wctx.create_fact("Doc", ictx.payload)
+      let _ = wctx.create_fact("Doc", ictx.payload.to_map())
     })
     ctrl.setup()
 
