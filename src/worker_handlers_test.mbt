@@ -359,7 +359,7 @@ async test "worker handlers: who dispatches needs all that a dispatch runs, and 
     wh_dispatch_needs,
     async fn(p) {
       let _ = p.rt.controller.run_in_business_transaction(
-        @axiom.BusinessTransactionOptions::new(name="b"),
+        @axiom.BusinessTransactionOptions::new(name="b", isolation=Serializable),
         async fn(bt) { bt.dispatch("Place", @axiom.InteractionContext::new()) },
       )
     },
@@ -461,6 +461,31 @@ async test "worker handlers: who settles a process needs what computes" {
 }
 
 ///|
+async test "worker handlers: who erases, prunes or recomputes needs what computes" {
+  wh_check(
+    "erase",
+    "erase_subject",
+    ["label_of"],
+    async fn(p) { let _ = p.rt.controller.erase_subject("User", "u1", Erase) },
+    _p => true,
+  )
+  wh_check(
+    "prune",
+    "maintain_entity_retention",
+    ["label_of"],
+    async fn(p) { let _ = p.rt.controller.maintain_entity_retention() },
+    _p => true,
+  )
+  wh_check(
+    "recompute",
+    "recompute_time_dependent",
+    ["label_of"],
+    async fn(p) { let _ = p.rt.controller.recompute_time_dependent() },
+    _p => true,
+  )
+}
+
+///|
 async test "worker handlers: who applies the result of a task needs what computes" {
   wh_check(
     "task",
@@ -528,6 +553,9 @@ async test "who only reads needs no handler at all" {
     )
     assert_eq(reader.find_records("Item").length(), 1)
     assert_eq(reader.count("Job"), 1L)
+    // It has nothing to set up either: `setup` asks for all, whatever the mode.
+    let said = hn_said_later(() => reader.setup(mode=Attach))
+    hn_names("attach", said, ["setup", ..wh_dispatch_needs])
   })
 }
 
@@ -552,10 +580,23 @@ async test "worker handlers: a program without the definition of a task cannot q
     program.controller.register_side_effect_handler("tell", (_c, _e) => None)
     program.controller.register_action("Ping", (_w, _c) => ())
     let mut calls = 0
-    program.controller.register_action("Expire", (_w, _c) => calls += 1)
-    for _ in 0..<2 {
+    // The schema does not tell that `note` follows the name: only the definition does. Without it
+    // the name would be written, and no task be queued, and nobody be told.
+    program.controller.register_action("Expire", async fn(w, _c) {
+      calls += 1
+      let _ = w.update_fact(
+        "Item",
+        @axiom.MatchExp::All,
+        Map([("name", wh_text("b"))]),
+      )
+    })
+    for by_timer in [true, false, true] {
       let said = hn_said_later(async fn() {
-        let _ = @axiom.drain_due_triggers(program.controller)
+        if by_timer {
+          let _ = @axiom.drain_due_triggers(program.controller)
+        } else {
+          let _ = program.dispatch("Expire", @axiom.InteractionContext::new())
+        }
       })
       assert_true(said.contains("KeeperMissing"), msg=said)
       hn_names("no engine", said, ["note"])

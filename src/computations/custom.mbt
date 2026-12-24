@@ -85,6 +85,11 @@ fn CustomHandle::require_handlers(
 ) -> CustomComputationHandlers raise @runtime.RuntimeError {
   match self.lookup_handlers() {
     Some(h) => h
+    None if self.spec.async_config is Some(_) =>
+      raise @runtime.RuntimeError::KeeperMissing(
+        computation=self.handle_id,
+        work=AsyncTasks,
+      )
     None =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=self.handle_id,
