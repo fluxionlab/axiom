@@ -1076,6 +1076,25 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **框架自己的表，`setup` 也看**（`2026-12-25-a-migration-makes-the-framework-tables-with-less.md`）。清单相同（`Exact`）时，缺表、缺列都报 `SchemaSuperset`，附上建表的语句。以前的版本迁移出来的 `_RealDictionary_` 可能只有三列，会被报出来，照语句用 `ALTER TABLE … ADD COLUMN` 补上；迁移遇到这种表在动手之前拒绝。
 - **待删的行列全了**（`2026-12-25-a-migration-deletes-rows-it-did-not-ask-about.md`）。`DestructiveScope` 现在也列跟着删的：依赖它的子记录、连接表上的行，每个记录一项，各要批准。以前不列，照批就删了。自动批准的脚本会看到更多项。
   - 状态图去掉了状态、去向还没有定的，按「去向为空」试算；原因里写着。定的去向不同、会多删的，`migrate` 报错并列出。
+- **去掉或改名的声明还有没办完的事时，迁移在动手之前拒绝**（`2026-12-25-a-migration-leaves-work-nobody-takes-up.md`）。看的是 `OutboxSpec`、`ScheduledTriggerSpec` 与 `ExternalProcessSpec` 三种，报 `MigrationError::UnfinishedWork(found~, message~)`，逐个声明写出各有几条；以前不提，那些行就没有人办了。
+  - 最简单的是让旧版先办完，再迁移。
+  - 不要了的，在差异的裁定里写 `UnfinishedWork(…, decision=Discard)`：发件成为 `dead_letter`，计时器成为 `cancelled`，行不删。
+  - 换了名字的，写 `HandOver(to=新名字)`：这个声明的行全部改到新名字下，连同计时器的键、外部过程的结算记号与命令里的 `process_name`。要在同一个实体上；外部过程的状态列与围栏列、触发器的围栏列也要相同，不同的只能先办完或丢弃。发件的载荷不改写，新的处理函数要读得懂旧的。
+  - 每个裁定办了几条，在 `MigrationPlan.unfinished_work` 里，也在 `_MigrationOpLog_` 里，`op_key` 以 `unfinished-work:` 开头。逐个字段构造 `MigrationPlan` 的要加上这个字段。
+  - 发件按主题认：改了 `OutboxSpec` 的名字而主题没变，不算没有人接。名字没变而主题变了的，移交给自己。
+  - 已经被工人领走、还没有交回结果的外部过程也算一条。
+  - 要去掉的声明不看宿主还在不在：宿主已删、到时也只会跳过的计时器同样要裁定。
+  - 批准之后又新增的，在换清单的那个事务里查出来，整个退回；重新生成差异，裁定之后接着做。PostgreSQL 上，这个事务从头到尾锁着两张表不让别人写。
+- **`setup` 旁边有没有声明可认的行时，也拒绝**，三条路都一样：`MigrationEngine::setup`、挂了迁移钩子的与没有挂的 `Controller::setup`；没有挂的报新增的 `RuntimeError::UnfinishedWork(found~, message~)`。以前的迁移留下过这种行的库，升级之后会在这里报出来。用 `MigrationEngine` 迁移到同一个模型，差异里会问，裁定之后就接得上；没有清单的库先补基线（第 1.5 节）。升级之前可以先查有没有，再对照声明：
+
+  ```sql
+  SELECT "spec_name", "source_record", "topic", COUNT(*) FROM "_Outbox_"
+  WHERE "status" IN ('pending', 'leased') GROUP BY "spec_name", "source_record", "topic";
+  SELECT "spec_name", "host_entity", "trigger_kind", COUNT(*) FROM "_ScheduledTrigger_"
+  WHERE "status" IN ('pending', 'leased') AND "trigger_kind" <> 'realtime'
+  GROUP BY "spec_name", "host_entity", "trigger_kind";
+  ```
+
 - **清单的类型搬到了包 `fluxionlab/axiom/manifest`**，`@axiom` 与 `@migration` 照旧转出类型。要读字段或逐个字段构造的，`moon.pkg` 里加上这个包。`MigrationManifest::from_json` 与 `from_json_string` 改成 `@migration` 的函数 `migration_manifest_from_json` 与 `migration_manifest_from_json_string`。
 - **默认值生成器收到的行没有机密列**（声明为 `Secret` 的）。靠它们算出新列的，改由应用在迁移之后写进去。重算计算的处理器收到的行没有变，仍带机密列。
 - **生成器与处理器交回的值，要是那一列的类别**，否则迁移报 `MigrationError::Storage(InvalidRecord(_))`，只写哪一列、要什么类别，不带值。以前 SQLite 上给整数、时间、小数以外的数、布尔或 JSON 列一段别的文字，照收并报成功，列里就是那段文字；PostgreSQL 报数据库的错误。以前在 SQLite 上这样迁移过的库，要自己查那些列。照收的写法：
@@ -1104,7 +1123,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::UnfinishedMigration(…)` 与 `RuntimeError::ManifestMismatch(…)`（第 8 节）、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::UnfinishedMigration(…)` 与 `RuntimeError::ManifestMismatch(…)`、`RuntimeError::UnfinishedWork(…)`、`MigrationError::UnfinishedWork(…)`、`MigrationDecisionRequirement::UnfinishedWork(…)`（第 8 节）、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
 - 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
@@ -1157,7 +1176,9 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
 - 以前的版本上，放弃过一次已经换了列类型的迁移的，库里的数可能已经是错的（SQLite 上换成 `Decimal` 时 `7` 成了 `700`），运行记录也没有了，框架认不出来，要从备份恢复（OOS-93，第 8 节）。
 - PostgreSQL 上标着 `INVALID` 的索引（例如 `CREATE INDEX CONCURRENTLY` 中途失败留下的），`setup` 与迁移都当作有。
-- 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
+- 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。它按旧声明再写进的发件与计时器，要到下一次 `setup` 才报出来。
+- 去掉一个异步计算时，它没有做完的任务迁移不提（OOS-121 里没有做的一种）。
+- `setup` 查不出工人已经领走、没有行在等的外部过程：旧声明的样子已经不在了。迁移时查得出。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
 - 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
