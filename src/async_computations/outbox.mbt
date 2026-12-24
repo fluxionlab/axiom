@@ -629,15 +629,6 @@ fn collect_record_secret_columns(
 }
 
 ///|
-fn collect_secret_plaintext_values(
-  fields : Map[String, @driver.SqlValue],
-  secret_keys : Map[String, Bool],
-  out : @secret_values.SecretValues,
-) -> Unit {
-  fields.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
-}
-
-///|
 fn is_json_column_for_record(
   table_map : @storage.EntityToTableMap,
   record_name : String,
@@ -669,105 +660,66 @@ fn is_json_column_for_record(
 }
 
 ///|
-fn serialize_redacted_field_value(
+/// A column as JSON: what is in a JSON column as it is there, and not as a text.
+fn sent_field_value(
   table_map : @storage.EntityToTableMap,
   record_name : String,
   field_name : String,
-  sv : @driver.SqlValue,
-  secret_values : @secret_values.SecretValues,
+  value : @driver.SqlValue,
 ) -> Json {
-  match sv {
-    @driver.SqlValue::Text(raw) =>
-      if is_json_column_for_record(table_map, record_name, field_name) {
-        let clean = secret_values.redact_json_text(raw, Map([]))
-        let cleaned = @text.parse_json(clean) catch {
-          _ => return Json::string(clean)
-        }
-        if record_name == @core.interaction_event_entity_name &&
-          field_name == "payload_json" {
-          Json::string(@core.canonical_json_stringify(cleaned))
-        } else {
-          cleaned
-        }
-      } else {
-        Json::string(secret_values.redact(raw))
-      }
-    _ => outbox_sql_value_to_json(sv)
+  guard value is Text(raw) &&
+    is_json_column_for_record(table_map, record_name, field_name) else {
+    return outbox_sql_value_to_json(value)
+  }
+  let json = @text.parse_json(raw) catch { _ => return Json::string(raw) }
+  if record_name == @core.interaction_event_entity_name &&
+    field_name == "payload_json" {
+    Json::string(@core.canonical_json_stringify(json))
+  } else {
+    json
   }
 }
 
 ///|
-/// What is sent or stored of a row: all of it, or `payload_fields`. The secret columns of the record
-/// are left out, and their values are taken out of the other columns. What an application has put
-/// in JSON is otherwise sent as it is, whatever its fields are called: a handler works with it.
-fn build_redacted_record_json(
+/// What is sent or stored of a row: all of it, or `payload_fields`, without the secret columns of the
+/// record. Its other columns are as they are, whatever is in them or in their JSON is called: a
+/// handler works with them, and what the application has put there is for the application to declare.
+fn sent_record_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,
   record_name : String,
   fields : Map[String, @driver.SqlValue],
   payload_fields : ArrayView[String],
-  extra_secret_values : @secret_values.SecretValues,
 ) -> Json {
-  let rec_secrets = collect_record_secret_columns(schema, record_name)
-  let secret_values = extra_secret_values.copy()
-  collect_secret_plaintext_values(fields, rec_secrets, secret_values)
-
-  let obj : Map[String, Json] = Map([])
-  if payload_fields.length() == 0 {
-    let keys : Array[String] = []
-    fields.each(fn(k, _v) { if !rec_secrets.contains(k) { keys.push(k) } })
-    keys.sort_by(fn(a, b) { a.lexical_compare(b) })
-    for k in keys {
-      match fields.get(k) {
-        Some(sv) =>
-          obj.set(
-            k,
-            serialize_redacted_field_value(
-              table_map, record_name, k, sv, secret_values,
-            ),
-          )
-        None => ()
+  let secrets = collect_record_secret_columns(schema, record_name)
+  let sent : Map[String, Json] = Map([])
+  if payload_fields.is_empty() {
+    let names = [..fields.keys()]
+    names.sort_by((a, b) => a.lexical_compare(b))
+    for name in names {
+      if !secrets.contains(name) && fields.get(name) is Some(value) {
+        sent.set(name, sent_field_value(table_map, record_name, name, value))
       }
     }
-  } else {
-    for pf in payload_fields {
-      let segs = split_dotted_path(pf)
-      if segs.length() == 0 {
-        continue
-      }
-      if segs.length() == 1 {
-        let key = segs[0]
-        if rec_secrets.contains(key) {
-          continue
-        }
-        match fields.get(key) {
-          Some(sv) =>
-            obj.set(
-              key,
-              serialize_redacted_field_value(
-                table_map, record_name, key, sv, secret_values,
-              ),
-            )
-          None => ()
-        }
-      } else {
-        if rec_secrets.contains(segs[0]) {
-          continue
-        }
-        match fields.get(segs[0]) {
-          Some(@driver.SqlValue::Text(raw)) => {
-            let parsed = @text.parse_json(raw) catch { _ => continue }
-            match lookup_json_dotted_path(parsed, segs, 1) {
-              Some(v) => obj.set(pf, secret_values.redact_json(v, Map([])))
-              None => ()
-            }
-          }
-          _ => ()
-        }
+    return Json::object(sent)
+  }
+  for path in payload_fields {
+    let steps = split_dotted_path(path)
+    guard steps.get(0) is Some(column) &&
+      !secrets.contains(column) &&
+      fields.get(column) is Some(value) else {
+      continue
+    }
+    if steps.length() == 1 {
+      sent.set(column, sent_field_value(table_map, record_name, column, value))
+    } else if value is Text(raw) {
+      let json = @text.parse_json(raw) catch { _ => continue }
+      if lookup_json_dotted_path(json, steps, 1) is Some(found) {
+        sent.set(path, found)
       }
     }
   }
-  Json::object(obj)
+  Json::object(sent)
 }
 
 ///|
@@ -2031,28 +1983,6 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
         }
       }
 
-      // Collect secret plaintext values across both `record` and `old_record`
-      let rec_secrets = collect_record_secret_columns(schema, ev.record_name)
-      let extra_secret_values = @secret_values.SecretValues::new()
-      match ev.record {
-        Some(r) =>
-          collect_secret_plaintext_values(
-            r.fields,
-            rec_secrets,
-            extra_secret_values,
-          )
-        None => ()
-      }
-      match ev.old_record {
-        Some(old) =>
-          collect_secret_plaintext_values(
-            old.fields,
-            rec_secrets,
-            extra_secret_values,
-          )
-        None => ()
-      }
-
       let primary_fields : Map[String, @driver.SqlValue] = match ev.kind {
         @core.MutationEventKind::Delete =>
           match ev.record {
@@ -2070,26 +2000,24 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
           }
       }
 
-      let payload_val = build_redacted_record_json(
+      let payload_val = sent_record_json(
         schema,
         table_map,
         ev.record_name,
         primary_fields,
         spec.payload_fields,
-        extra_secret_values,
       )
       let mut payload_json = @core.canonical_json_stringify(payload_val)
 
       let mut old_record_json : String? = if spec.include_old_record {
         match ev.old_record {
           Some(old) => {
-            let old_val = build_redacted_record_json(
+            let old_val = sent_record_json(
               schema,
               table_map,
               ev.record_name,
               old.fields,
               spec.payload_fields,
-              extra_secret_values,
             )
             Some(@core.canonical_json_stringify(old_val))
           }
@@ -2110,13 +2038,12 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
               if !any_touched {
                 match ev.record {
                   Some(r) => {
-                    let old_val = build_redacted_record_json(
+                    let old_val = sent_record_json(
                       schema,
                       table_map,
                       ev.record_name,
                       r.fields,
                       spec.payload_fields,
-                      extra_secret_values,
                     )
                     Some(@core.canonical_json_stringify(old_val))
                   }

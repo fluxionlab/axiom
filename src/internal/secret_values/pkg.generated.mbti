@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn fields_without(Map[String, @json.Json], Map[String, Bool]) -> Map[String, @json.Json]
+
+pub fn json_without(@json.Json, Map[String, Bool]) -> @json.Json
+
 pub let placeholder : String
 
 pub fn record_json_without(String, ReadOnlyArray[String]) -> String
@@ -26,9 +30,6 @@ pub fn SecretValues::listed(ArrayView[String]) -> Self
 pub fn SecretValues::new() -> Self
 pub fn SecretValues::redact(Self, String) -> String
 pub fn SecretValues::redact_fields(Self, Map[String, @json.Json], Map[String, Bool]) -> Map[String, @json.Json]
-pub fn SecretValues::redact_json(Self, @json.Json, Map[String, Bool]) -> @json.Json
-pub fn SecretValues::redact_json_text(Self, String, Map[String, Bool]) -> String
-pub fn SecretValues::redact_text(Self, String, Map[String, Bool]) -> String
 
 // Type aliases
 

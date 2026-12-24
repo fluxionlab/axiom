@@ -93,7 +93,9 @@ test "true, false and nothing are no secrets to look for" {
 test "JSON is without the fields of the names and without the secrets" {
   let secrets = sv_of([Text("TOK-1"), Int(918273645), Int(5)])
   let names = Map([("pin", true)])
-  let told = (value : Json) => secrets.redact_json(value, names).stringify()
+  let told = (fields : Map[String, Json]) => {
+    Json::object(secrets.redact_fields(fields, names)).stringify()
+  }
   assert_eq(
     told({ "pin": 1, "a": [{ "pin": { "x": 1 }, "n": 918273645 }, "is TOK-1"] }),
     "{\"a\":[{\"n\":\"[REDACTED]\"},\"is [REDACTED]\"]}",
@@ -103,24 +105,71 @@ test "JSON is without the fields of the names and without the secrets" {
     told({ "TOK-1": 1, "[REDACTED]": 2, "x": 3 }),
     "{\"[REDACTED] 2\":1,\"[REDACTED]\":2,\"x\":3}",
   )
-  // The text of JSON stays JSON. A number of few digits is told in it as it is in JSON.
-  let told = text => secrets.redact_json_text(text, names)
-  assert_eq(told(" { \"n\" : 5.0 , \"m\":5 }"), " { \"n\" : 5.0 , \"m\":5 }")
-  assert_eq(told("{\"pin\":0,\"n\":5}"), "{\"n\":5}")
-  assert_eq(
-    secrets.redact_text("{\"pin\":0,\"n\":5}", names),
-    "{\"n\":[REDACTED]}",
-  )
-  assert_eq(told("{\"pin\":TOK-1"), "{\"pin\":[REDACTED]")
+  let text = (text : String) => {
+    match secrets.redact_fields({ "text": Json::string(text) }, names)["text"] {
+      String(told) => told
+      _ => "no text"
+    }
+  }
+  assert_eq(text(" { \"n\" : 7.0 }"), " { \"n\" : 7.0 }")
+  assert_eq(text("{\"pin\":0,\"n\":5}"), "{\"n\":[REDACTED]}")
+  assert_eq(text("{\"pin\":TOK-1"), "{\"pin\":[REDACTED]")
 }
 
 ///|
-test "JSON is looked through however deep it is" {
-  let secrets = sv_of([Text("TOK-1")])
+test "JSON without some fields is otherwise as it was" {
   let names = Map([("pin", true)])
-  let depth = 200000
-  let nested = inner => "[".repeat(depth) + inner + "]".repeat(depth)
-  assert_true(
-    secrets.redact_json_text(nested("{\"pin\":1}"), names) == nested("{}"),
+  let same = " { \"n\" : 5.0 , \"[REDACTED]\":5 }"
+  let without = @secret_values.fields_without(
+    {
+      "pin": 1,
+      "same": Json::string(same),
+      "less": "{\"pin\":0,\"n\" : 5}",
+      "open": "{\"pin\":",
+      "n": [{ "pin": 1, "n": 5 }],
+    },
+    names,
+  )
+  assert_eq(
+    without,
+    Map([
+      ("same", Json::string(same)),
+      ("less", "{\"n\":5}"),
+      ("open", "{\"pin\":"),
+      ("n", [{ "n": 5 }]),
+    ]),
+  )
+  assert_eq(@secret_values.json_without("[{\"pin\":0}]", names), "[{}]")
+}
+
+///|
+test "JSON is looked through however deep it is, and a text as far as it is read" {
+  let names = Map([("pin", true)])
+  let nested = (depth : Int32, inner : Json) => {
+    let mut value = inner
+    for _ in 0..<depth {
+      value = [value]
+    }
+    value
+  }
+  let mut clean = @secret_values.json_without(
+    nested(200000, { "pin": 1, "n": 1 }),
+    names,
+  )
+  while clean is Array([inner]) {
+    clean = inner
+  }
+  assert_eq(clean, { "n": 1 })
+  let text = (depth : Int32) => {
+    let inner = "{\"pin\":1}"
+    Json::string("[".repeat(depth) + inner + "]".repeat(depth))
+  }
+  assert_eq(
+    @secret_values.json_without(text(500), names),
+    Json::string("[".repeat(500) + "{}" + "]".repeat(500)),
+  )
+  assert_eq(
+    @secret_values.json_without(text(600), names),
+    Json::string(@text.UNSEARCHED_JSON),
   )
 }

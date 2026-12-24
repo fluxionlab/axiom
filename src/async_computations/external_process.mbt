@@ -993,13 +993,12 @@ fn build_external_process_command_payload_json(
   attempt_fence : Int64,
   host_fields : Map[String, @driver.SqlValue],
 ) -> String {
-  let input_json = build_redacted_record_json(
+  let input_json = sent_record_json(
     schema,
     table_map,
     proc.host_entity,
     host_fields,
     proc.input_projection,
-    @secret_values.SecretValues::new(),
   )
   @text.json_text(
     ExternalProcessCommand::new(

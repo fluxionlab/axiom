@@ -165,11 +165,7 @@ fn decode_idempotency_bytes_hex(hex : String) -> Bytes? {
 }
 
 ///|
-fn encode_idempotency_sql_value(
-  val : @driver.SqlValue,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
+fn encode_idempotency_sql_value(val : @driver.SqlValue) -> Json {
   let obj : Map[String, Json] = Map([])
   match val {
     @driver.SqlValue::Null => obj.set("$t", Json::string("null"))
@@ -202,10 +198,7 @@ fn encode_idempotency_sql_value(
     }
     @driver.SqlValue::Text(s) => {
       obj.set("$t", Json::string("text"))
-      obj.set(
-        "$v",
-        Json::string(secret_values.redact_json_text(s, secret_keys)),
-      )
+      obj.set("$v", Json::string(s))
     }
     @driver.SqlValue::Bytes(bs) => {
       obj.set("$t", Json::string("bytes"))
@@ -307,13 +300,9 @@ fn decode_idempotency_sql_value(val : Json) -> @driver.SqlValue? {
 ///|
 fn encode_idempotency_fields_map(
   fields : Map[String, @driver.SqlValue],
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
 ) -> Json {
   let obj : Map[String, Json] = Map([])
-  fields.each(fn(k, v) {
-    obj.set(k, encode_idempotency_sql_value(v, secret_keys, secret_values))
-  })
+  fields.each(fn(k, v) { obj.set(k, encode_idempotency_sql_value(v)) })
   Json::object(obj)
 }
 
@@ -407,23 +396,13 @@ fn decode_idempotency_node_links(
 }
 
 ///|
-fn encode_idempotency_related_record(
-  rr : @storage.RelatedRecord,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
+fn encode_idempotency_related_record(rr : @storage.RelatedRecord) -> Json {
   let obj : Map[String, Json] = Map([])
-  obj.set(
-    "$fields",
-    encode_idempotency_fields_map(rr.fields, secret_keys, secret_values),
-  )
+  obj.set("$fields", encode_idempotency_fields_map(rr.fields))
   if rr.nested_nodes.length() > 0 {
     let nodes = rr.nested_nodes.map(fn(n) {
       let nobj : Map[String, Json] = Map([])
-      nobj.set(
-        "$fields",
-        encode_idempotency_fields_map(n.fields, secret_keys, secret_values),
-      )
+      nobj.set("$fields", encode_idempotency_fields_map(n.fields))
       if !n.links.is_empty() {
         nobj.set("$links", encode_idempotency_node_links(n.links))
       }
@@ -479,16 +458,9 @@ fn decode_idempotency_related_record(val : Json) -> @storage.RelatedRecord? {
 }
 
 ///|
-fn encode_idempotency_record(
-  rec : @storage.Record,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
+fn encode_idempotency_record(rec : @storage.Record) -> Json {
   let obj : Map[String, Json] = Map([])
-  obj.set(
-    "$fields",
-    encode_idempotency_fields_map(rec.fields, secret_keys, secret_values),
-  )
+  obj.set("$fields", encode_idempotency_fields_map(rec.fields))
   if !rec.relations.is_empty() {
     let rels : Map[String, Json] = Map([])
     rec.relations.each(fn(k, hrel) {
@@ -500,21 +472,14 @@ fn encode_idempotency_record(
         }
         @storage.HydratedRelation::One(Some(rr)) => {
           entry.set("$card", Json::string("one"))
-          entry.set(
-            "$value",
-            encode_idempotency_related_record(rr, secret_keys, secret_values),
-          )
+          entry.set("$value", encode_idempotency_related_record(rr))
         }
         @storage.HydratedRelation::Many(list) => {
           entry.set("$card", Json::string("many"))
           entry.set(
             "$values",
             Json::array(
-              list.map(fn(rr) {
-                encode_idempotency_related_record(
-                  rr, secret_keys, secret_values,
-                )
-              }),
+              list.map(fn(rr) { encode_idempotency_related_record(rr) }),
             ),
           )
         }
@@ -581,29 +546,17 @@ fn decode_idempotency_record(val : Json) -> @storage.Record? {
 }
 
 ///|
-fn encode_idempotency_mutation_event(
-  ev : @storage.RecordMutationEvent,
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
-) -> Json {
+fn encode_idempotency_mutation_event(ev : @storage.RecordMutationEvent) -> Json {
   let obj : Map[String, Json] = Map([])
   obj.set("$kind", Json::string(mutation_kind_to_idempotency_str(ev.kind)))
   obj.set("$record_name", Json::string(ev.record_name))
-  obj.set("$record_id", Json::string(secret_values.redact(ev.record_id)))
+  obj.set("$record_id", Json::string(ev.record_id))
   match ev.record {
-    Some(rec) =>
-      obj.set(
-        "$record",
-        encode_idempotency_record(rec, secret_keys, secret_values),
-      )
+    Some(rec) => obj.set("$record", encode_idempotency_record(rec))
     None => obj.set("$record", Json::null())
   }
   match ev.old_record {
-    Some(old_rec) =>
-      obj.set(
-        "$old_record",
-        encode_idempotency_record(old_rec, secret_keys, secret_values),
-      )
+    Some(old_rec) => obj.set("$old_record", encode_idempotency_record(old_rec))
     None => obj.set("$old_record", Json::null())
   }
   obj.set(
@@ -674,18 +627,16 @@ fn encode_idempotency_result_json(
   event_id : String,
   interaction_name : String,
   mutations : Array[@storage.RecordMutationEvent],
-  secret_keys : Map[String, Bool],
-  secret_values : @secret_values.SecretValues,
   deferred_to_ms? : Int64,
 ) -> String {
   let obj : Map[String, Json] = Map([])
   if deferred_to_ms is Some(ms) {
     obj.set("scheduled_trigger_deferred_to_ms", Json::string(ms.to_string()))
   }
-  obj.set("event_id", Json::string(secret_values.redact(event_id)))
+  obj.set("event_id", Json::string(event_id))
   obj.set("interaction_name", Json::string(interaction_name))
   let encoded_mutations = mutations.map(fn(ev) {
-    encode_idempotency_mutation_event(ev, secret_keys, secret_values)
+    encode_idempotency_mutation_event(ev)
   })
   obj.set("mutations", Json::array(encoded_mutations))
   @text.json_text(Json::object(obj))
@@ -824,64 +775,5 @@ pub async fn Controller::claim_idempotency_in_tx(
           idempotency_key +
           ")",
       )
-  }
-}
-
-///|
-/// Transitions a claimed `'in_flight'` entry in `_DispatchIdempotency_` to `'succeeded'`.
-/// Automatically redacts any declared `@sensitivity(Secret)` JSON keys from `result_json`
-/// and `context_json` prior to persistence.
-pub async fn Controller::finish_idempotency_in_tx(
-  self : Controller,
-  _cap : @kernel.Cap,
-  tx : &@driver.TransactionConn,
-  scope_namespace : String,
-  idempotency_key : String,
-  result_json~ : String? = None,
-  context_json~ : String? = None,
-  created_at~ : Int64? = None,
-) -> Unit raise RuntimeError {
-  let ts = match created_at {
-    Some(t) => t
-    None => self.clock.now_ms()
-  }
-  let secret_keys = collect_all_schema_secret_keys(self.schema)
-  let clean_result_json = match result_json {
-    Some(raw) =>
-      Some(
-        @secret_values.SecretValues::new().redact_json_text(raw, secret_keys),
-      )
-    None => None
-  }
-  let clean_context_json = match context_json {
-    Some(raw) =>
-      Some(
-        @secret_values.SecretValues::new().redact_json_text(raw, secret_keys),
-      )
-    None => None
-  }
-  let ok = self.storage.finish_dispatch_idempotency_in_tx(
-    @kernel.Cap::mint(),
-    tx,
-    scope_namespace,
-    idempotency_key,
-    clean_result_json,
-    clean_context_json,
-    ts,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  if !ok {
-    raise RuntimeError::Idempotency(
-      code=IdempotencyErrorCode::Conflict,
-      scope_namespace~,
-      idempotency_key~,
-      interaction="",
-      message="Cannot finish idempotency key that is not in_flight (" +
-        scope_namespace +
-        "/" +
-        idempotency_key +
-        ")",
-    )
   }
 }

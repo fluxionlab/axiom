@@ -680,9 +680,6 @@ pub async fn BusinessTransactionScope::dispatch(
 
     let events = @kept_events.KeptEvents::new(final_events)
     let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = secret_values.redact_fields(
-      final_after_ctx, secret_keys,
-    )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
       for ev in final_events {
@@ -730,7 +727,7 @@ pub async fn BusinessTransactionScope::dispatch(
         event_id: final_ev_id,
         events,
         data: final_data.map(row => row.clone()),
-        after_dispatch_context: detached_fields(redacted_after_ctx),
+        after_dispatch_context: detached_fields(final_after_ctx),
         deferred_to_ms: final_deferred_to_ms,
         outcome: final_outcome,
         attempts: attempts_done,
@@ -751,7 +748,7 @@ pub async fn BusinessTransactionScope::dispatch(
       isolation: self.isolation,
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
-      after_dispatch_context: redacted_after_ctx,
+      after_dispatch_context: final_after_ctx,
       scheduled_trigger_deferred_to_ms: final_deferred_to_ms,
       error: None,
     }

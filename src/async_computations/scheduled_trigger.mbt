@@ -944,16 +944,12 @@ fn build_scheduled_trigger_payload_json(
   if spec.payload_fields.length() == 0 {
     return "{}"
   }
-  let rec_secrets = collect_record_secret_columns(schema, spec.host_entity)
-  let secret_values = @secret_values.SecretValues::new()
-  collect_secret_plaintext_values(fields, rec_secrets, secret_values)
-  let val = build_redacted_record_json(
+  let val = sent_record_json(
     schema,
     table_map,
     spec.host_entity,
     fields,
     spec.payload_fields,
-    secret_values,
   )
   @core.canonical_json_stringify(val)
 }

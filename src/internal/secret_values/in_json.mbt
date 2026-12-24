@@ -1,7 +1,6 @@
-// JSON without the secrets in it. Whatever the framework stores or tells of JSON goes through here:
-// what is in it of a secret can be the value of a field that has the name of a secret column, a
-// known secret in a string, a number or the name of a field, or either of them in a string that is
-// JSON itself.
+// JSON without the secrets in it. What is in it of a secret can be the value of a field that has the
+// name of a secret column, a known secret in a string, a number or the name of a field, or either of
+// them in a string that is JSON itself.
 
 ///|
 /// An array or an object that is still to be looked through, and the one that what is kept of it is
@@ -100,21 +99,9 @@ fn SecretValues::cleaning(
 }
 
 ///|
-/// `value` without the fields that are called one of `names` and without the secrets, at any depth,
-/// also in strings that are JSON.
-pub fn SecretValues::redact_json(
-  self : SecretValues,
-  value : Json,
-  names : Map[String, Bool],
-) -> Json {
-  let cleaning = self.cleaning(names)
-  let clean = cleaning.of(value)
-  cleaning.run()
-  clean
-}
-
-///|
-/// `redact_json` for the fields of an object.
+/// `fields` of an object without those that are called one of `names` and without the secrets, at any
+/// depth, also in strings that are JSON. For what tells of an error: what is worked with, stored or
+/// given back must not change by what a secret happens to be (`fields_without`).
 pub fn SecretValues::redact_fields(
   self : SecretValues,
   fields : Map[String, Json],
@@ -128,17 +115,33 @@ pub fn SecretValues::redact_fields(
 }
 
 ///|
-/// `redact_json` for JSON that is given as its text, which stays JSON; it is the same text where
-/// there is nothing to take out. Of a text that is not JSON the secrets are taken out; of one that
-/// is too deep to be searched for `names` nothing is told but that.
-pub fn SecretValues::redact_json_text(
+/// `fields` of an object without those that are called one of `names`, at any depth, also in strings
+/// that are JSON. The rest is as it was.
+pub fn fields_without(
+  fields : Map[String, Json],
+  names : Map[String, Bool],
+) -> Map[String, Json] {
+  SecretValues::new().redact_fields(fields, names)
+}
+
+///|
+/// `fields_without` for any JSON.
+pub fn json_without(value : Json, names : Map[String, Bool]) -> Json {
+  let cleaning = SecretValues::new().cleaning(names)
+  let clean = cleaning.of(value)
+  cleaning.run()
+  clean
+}
+
+///|
+/// A string of JSON without the secrets. One that is JSON itself is also without the fields that are
+/// called one of `names`, and stays JSON; it is the same text where there is nothing to take out. Of
+/// one that is too deep to be searched for `names` nothing is told but that.
+fn SecretValues::redact_text(
   self : SecretValues,
   text : String,
   names : Map[String, Bool],
 ) -> String {
-  if names.is_empty() && self.is_empty() {
-    return text
-  }
   guard text.trim_start() is ['{' | '[' | '"', ..] else {
     return self.redact(text)
   }
@@ -149,22 +152,7 @@ pub fn SecretValues::redact_json_text(
   let cleaning = self.cleaning(names)
   let clean = cleaning.of(value)
   cleaning.run()
-  if cleaning.changed {
-    @text.json_text(clean)
-  } else {
-    text
-  }
-}
-
-///|
-/// `text` without the secrets, and where it is JSON, also without the fields that are called one of
-/// `names`.
-pub fn SecretValues::redact_text(
-  self : SecretValues,
-  text : String,
-  names : Map[String, Bool],
-) -> String {
-  self.redact(self.redact_json_text(text, names))
+  self.redact(if cleaning.changed { @text.json_text(clean) } else { text })
 }
 
 ///|

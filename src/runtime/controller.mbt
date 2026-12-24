@@ -3574,7 +3574,7 @@ async fn Controller::execute_readonly_get_dispatch(
       }
       None => ()
     }
-    let clean_after_ctx = secret_values.redact_fields(
+    let clean_after_ctx = @secret_values.fields_without(
       after_dispatch_context, secret_keys,
     )
     {
@@ -3776,7 +3776,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
                 events: self.redact_mutation_events(replayed.mutations),
                 data: [],
                 outcome: Some(DispatchOutcome::Replayed),
-                after_dispatch_context: secret_values.redact_fields(
+                after_dispatch_context: @secret_values.fields_without(
                   decode_idempotency_after_context(row.context_json),
                   secret_keys,
                 ),
@@ -3819,7 +3819,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             events: self.redact_mutation_events(replayed.mutations),
             data: [],
             outcome: Some(DispatchOutcome::Replayed),
-            after_dispatch_context: secret_values.redact_fields(
+            after_dispatch_context: @secret_values.fields_without(
               decode_idempotency_after_context(row.context_json),
               secret_keys,
             ),
@@ -4163,7 +4163,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     events,
     secret_values,
   )
-  let clean_after_dispatch_context = secret_values.redact_fields(
+  let clean_after_dispatch_context = @secret_values.fields_without(
     after_dispatch_context, secret_keys,
   )
 
@@ -4192,8 +4192,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         ev_id,
         interaction_name,
         redacted_for_idempotency,
-        secret_keys,
-        secret_values,
         deferred_to_ms?=deferred_trigger_due_at_ms.get(0),
       )
       let ctx_json = encode_idempotency_after_context(
@@ -4633,9 +4631,6 @@ async fn Controller::dispatch_claimed(
       let persisted_payload_json = attempt_out.persisted_payload_json
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = secret_values.redact_fields(
-          after_dispatch_context, secret_keys,
-        )
         return Some({
           event_id,
           interaction_name,
@@ -4648,7 +4643,7 @@ async fn Controller::dispatch_claimed(
           isolation: committed_isolation,
           post_commit_phase: PostCommitPhase::not_run(),
           side_effect_results: [],
-          after_dispatch_context: clean_after_ctx,
+          after_dispatch_context,
           scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
           error: None,
         })
@@ -4660,9 +4655,6 @@ async fn Controller::dispatch_claimed(
       )
 
       let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = secret_values.redact_fields(
-        after_dispatch_context, secret_keys,
-      )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
         let payload_json = match persisted_payload_json {
@@ -4692,7 +4684,7 @@ async fn Controller::dispatch_claimed(
         redacted_ctx,
         event_id,
         events,
-        redacted_after_ctx,
+        after_dispatch_context,
         earlier_failures=blob_failures,
         secret_keys~,
         secret_values~,
@@ -4717,7 +4709,7 @@ async fn Controller::dispatch_claimed(
         isolation: committed_isolation,
         post_commit_phase,
         side_effect_results,
-        after_dispatch_context: redacted_after_ctx,
+        after_dispatch_context,
         scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
         error: None,
       })
@@ -4972,7 +4964,7 @@ async fn Controller::dispatch_event_source_claimed(
                           replayed.event_id,
                           self.redact_mutation_events(replayed.mutations),
                           Some(DispatchOutcome::Replayed),
-                          secret_values.redact_fields(
+                          @secret_values.fields_without(
                             decode_idempotency_after_context(row.context_json),
                             secret_keys,
                           ),
@@ -5013,7 +5005,7 @@ async fn Controller::dispatch_event_source_claimed(
                       replayed.event_id,
                       self.redact_mutation_events(replayed.mutations),
                       Some(DispatchOutcome::Replayed),
-                      secret_values.redact_fields(
+                      @secret_values.fields_without(
                         decode_idempotency_after_context(row.context_json),
                         secret_keys,
                       ),
@@ -5107,7 +5099,7 @@ async fn Controller::dispatch_event_source_claimed(
               events,
               secret_values,
             )
-            let clean_after_dispatch_context = secret_values.redact_fields(
+            let clean_after_dispatch_context = @secret_values.fields_without(
               after_dispatch_context, secret_keys,
             )
 
@@ -5117,8 +5109,7 @@ async fn Controller::dispatch_event_source_claimed(
                   events,
                 )
                 let res_json = encode_idempotency_result_json(
-                  ev_id, event_source_name, redacted_for_idempotency, secret_keys,
-                  secret_values,
+                  ev_id, event_source_name, redacted_for_idempotency,
                 )
                 let ctx_json = encode_idempotency_after_context(
                   clean_after_dispatch_context,
@@ -5174,9 +5165,6 @@ async fn Controller::dispatch_event_source_claimed(
       let events = @kept_events.KeptEvents::new(events)
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = secret_values.redact_fields(
-          after_dispatch_context, secret_keys,
-        )
         return Some({
           event_id,
           interaction_name: event_source_name,
@@ -5189,16 +5177,13 @@ async fn Controller::dispatch_event_source_claimed(
           isolation: committed_isolation,
           post_commit_phase: PostCommitPhase::not_run(),
           side_effect_results: [],
-          after_dispatch_context: clean_after_ctx,
+          after_dispatch_context,
           scheduled_trigger_deferred_to_ms: None,
           error: None,
         })
       }
 
       let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = secret_values.redact_fields(
-        after_dispatch_context, secret_keys,
-      )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
         self.emit_telemetry_best_effort({
@@ -5222,7 +5207,7 @@ async fn Controller::dispatch_event_source_claimed(
         redacted_ctx,
         event_id,
         events,
-        redacted_after_ctx,
+        after_dispatch_context,
         secret_keys~,
         secret_values~,
         post_commit_depth~,
@@ -5246,7 +5231,7 @@ async fn Controller::dispatch_event_source_claimed(
         isolation: committed_isolation,
         post_commit_phase,
         side_effect_results,
-        after_dispatch_context: redacted_after_ctx,
+        after_dispatch_context,
         scheduled_trigger_deferred_to_ms: None,
         error: None,
       })
