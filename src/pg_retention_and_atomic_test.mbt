@@ -226,7 +226,6 @@ fn build_retention_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 fn configure_retention_controller(ctrl : @runtime.Controller) -> Unit raise {
-  @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.register_action("RecordTtlEvent", async fn(write_ctx, ictx) {
     let label = ictx.payload.get("label").unwrap()
     let created_at = ictx.payload.get("created_at").unwrap()
@@ -244,7 +243,7 @@ async fn run_retention_suite_on_driver(
 ) -> Unit {
   let schema = build_retention_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10_000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   let spy = RetentionHookSpy::new()
   ctrl.register_hook(spy)
   configure_retention_controller(ctrl)
@@ -632,7 +631,7 @@ async fn run_retention_suite_on_driver(
   )
 
   // 4. Optional ControllerConfig::run_retention_after_dispatch == true (success & failure isolation)
-  let auto_ctrl = @runtime.Controller::new(
+  let auto_ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
@@ -781,8 +780,7 @@ async fn run_real_dict_interop_on_driver(
   let schema = @core.Schema::new(entities=[item], dictionaries=[item_count], interactions=[
     cas_global_seq, bump_item_version,
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   // Results of the atomic writes performed by the interaction handlers.
   let cas_results : Array[Bool] = []
   let increment_results : Array[@driver.SqlValue] = []

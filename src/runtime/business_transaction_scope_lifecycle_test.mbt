@@ -162,6 +162,7 @@ async fn run_scope_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let ctrl = @runtime.Controller::new(
     scope_lifecycle_schema(),
     driver,
+    @kernel.Cap::mint(),
     telemetry_sink=Some(sink),
   )
   let spy : RollbackSpy = { rollbacks: 0, }

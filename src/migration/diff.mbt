@@ -106,6 +106,7 @@ pub(all) struct FactPropertyBackfillPlan {
 #derive(Eq, Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  text_collations : Array[TextCollationOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
@@ -375,6 +376,15 @@ pub(all) enum MigrationChange {
     new_logical_kind~ : String,
     old_nullable~ : Bool,
     new_nullable~ : Bool,
+    reason~ : String,
+  )
+  /// `columns` of the table are given the collation of text; see
+  /// `TextCollationOp`.
+  TextCollation(
+    id~ : String,
+    table_name~ : String,
+    columns~ : Array[String],
+    data_context~ : String,
     reason~ : String,
   )
   Constraint(
@@ -988,6 +998,14 @@ fn migration_change_to_json(c : MigrationChange) -> Json {
       obj.set("new_nullable", Json::boolean(new_nullable))
       obj.set("reason", Json::string(reason))
     }
+    TextCollation(id~, table_name~, columns~, data_context~, reason~) => {
+      obj.set("kind", Json::string("text-collation"))
+      obj.set("id", Json::string(id))
+      obj.set("table_name", Json::string(table_name))
+      obj.set("columns", string_array_to_json(columns))
+      obj.set("data_context", Json::string(data_context))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationChange::Constraint(
       id~,
       change_type~,
@@ -1271,6 +1289,7 @@ fn change_key(c : MigrationChange) -> String {
       "storage:" + change_type.as_str() + ":" + id
     MigrationChange::ColumnPromotion(table_name~, column_name~, ..) =>
       "column-promotion:" + table_name + ":" + column_name
+    TextCollation(table_name~, ..) => "text-collation:" + table_name
     MigrationChange::Constraint(table_name~, physical_name~, ..) =>
       "constraint:" + table_name + ":" + physical_name
   }
@@ -2061,7 +2080,20 @@ fn plan_migration_schema(
       Some(srec) =>
         for prop in next_props {
           if !prop.computed && !prev_prop_names.contains(prop.name) {
-            match prop.default_value_json {
+            // A generator declared for the rows that are there goes before the default.
+            let value_json = match prop.backfill_generator {
+              Some(generator) =>
+                Some(
+                  Json::object(
+                    Map([
+                      ("tag", Json::string("BackfillGenerator")),
+                      ("name", Json::string(generator)),
+                    ]),
+                  ),
+                )
+              None => prop.default_value_json
+            }
+            match value_json {
               Some(dv_json) =>
                 for attr in srec.attributes {
                   if attr.name == prop.name {
@@ -2110,6 +2142,7 @@ fn plan_migration_schema(
   let _ = prev_tables_map
   let plan : MigrationSchemaPlan = {
     pre_recompute_ddl,
+    text_collations: plan_text_collations(next_storage, catalog),
     column_promotions,
     constraint_changes,
     blocking_changes,
@@ -2683,6 +2716,9 @@ fn diff_property_lists(
           if old_p.default_value_json != p.default_value_json {
             diffs.push("default_value")
           }
+          if old_p.backfill_generator != p.backfill_generator {
+            diffs.push("backfill_generator")
+          }
           if old_p.computed != p.computed {
             diffs.push("computed")
           }
@@ -3158,6 +3194,17 @@ fn build_migration_diff_pure(
           ),
         )
     }
+  }
+  for op in schema_plan.text_collations {
+    changes.push(
+      TextCollation(
+        id=op.table_name,
+        table_name=op.table_name,
+        columns=op.columns.copy(),
+        data_context=op.table_name,
+        reason=op.description,
+      ),
+    )
   }
   for op in schema_plan.column_promotions {
     changes.push(
@@ -4136,6 +4183,11 @@ async fn MigrationEngine::run_generate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
+  let previous_manifest = previous_manifest.with_live_managed_indexes(
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  )
   let base_diff = build_migration_diff_pure(
     previous_manifest,
     next_manifest,
@@ -4151,6 +4203,54 @@ async fn MigrationEngine::run_generate_diff(
     options,
     handlers~,
   )
+}
+
+///|
+/// The manifest with the secondary indexes that the database has. An index made by a version that
+/// read its condition as another one, or by hand, is not what the manifest says: it is taken here
+/// as the database defines it, or left out where there is none, so that what is compared with
+/// the manifest finds it changed, or added.
+fn MigrationManifest::with_live_managed_indexes(
+  self : MigrationManifest,
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+  ignore_unsupported_index_methods~ : Bool,
+) -> MigrationManifest raise MigrationError {
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let ignore = ignore_unsupported_index_methods ||
+    storage.ignore_unsupported_index_methods
+  let declared : Map[(String, String), @storage.ManagedIndexSpec] = Map([])
+  for spec in table_map.managed_indexes() {
+    if !@storage.should_skip_managed_index(storage.dialect, spec, ignore) {
+      declared[(spec.table_name, spec.physical_name)] = spec
+    }
+  }
+  let managed_indexes : Array[ManagedIndexManifest] = []
+  for index in self.storage.managed_indexes {
+    guard declared.get((index.table_name, index.physical_name)) is Some(spec) &&
+      catalog.tables.get(index.table_name) is Some(table) else {
+      managed_indexes.push(index)
+      continue
+    }
+    guard table.indexes.get(index.physical_name) is Some(actual) else {
+      continue
+    }
+    if catalog_secondary_index_matches_spec(
+        storage.schema_dialect,
+        spec,
+        resolve_column_map_for_managed_index(table_map, spec),
+        actual,
+      ) {
+      managed_indexes.push(index)
+    } else {
+      managed_indexes.push({
+        ..index,
+        unique: actual.is_unique,
+        where_clause_json: Some(Json::string(actual.definition)),
+      })
+    }
+  }
+  { ..self, storage: { ..self.storage, managed_indexes, }, }
 }
 
 ///|

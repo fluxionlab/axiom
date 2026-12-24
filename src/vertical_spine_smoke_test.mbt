@@ -67,7 +67,7 @@ async test "vertical spine smoke: core -> driver -> storage -> runtime -> comput
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @computations.new_controller(schema, driver, clock~)
 
   // Register representative built-in computation handles from src/computations
   let sm_handle = @computations.build_computation_handle(

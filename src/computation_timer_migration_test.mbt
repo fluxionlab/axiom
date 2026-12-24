@@ -76,7 +76,7 @@ fn ctm_controller(
   driver : &@driver.DatabaseDriver,
   schema : @core.Schema,
   received : Array[String],
-) -> (@runtime.Controller, @axiom.ScheduledTriggerEngine) {
+) -> (@runtime.Controller, @axiom.ScheduledTriggerEngine) raise {
   let clock = @runtime.ManualClock::new(initial_ms=100L)
   let due = fn(deps : @computations.ResolvedDataDeps) -> Int64 {
     match deps.host_record() {
@@ -97,14 +97,11 @@ fn ctm_controller(
       None
     }
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   ctrl.register_custom_computation_binding_factory("timed", fn(
     id,

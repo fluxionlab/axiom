@@ -337,7 +337,6 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
 
   // 1. Registry + Controller registration resolves "KeyedProjection" cleanly
   let reg = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )
@@ -369,34 +368,26 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   )
   assert_eq(h_legacy.id(), "kp_l")
 
-  // 3. Unregistered callback fails cleanly with ComputationFailed
+  // 3. Unregistered callback is refused by setup with HandlersMissing
   let raw : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let ctrl_missing_cb = @runtime.Controller::new(schema, raw)
-  @computations.register_builtin_computations_on_controller(ctrl_missing_cb)
+  let ctrl_missing_cb = @computations.new_controller(schema, raw)
   let missing_err : @runtime.RuntimeError? = try {
     ctrl_missing_cb.setup()
-    let _ = ctrl_missing_cb
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "KpOrderLine",
-        Map([
-          ("tenant_id", @driver.SqlValue::Text("t1")),
-          ("sku", @driver.SqlValue::Text("A")),
-          ("status", @driver.SqlValue::Text("active")),
-          ("label", @driver.SqlValue::Text("x")),
-          ("unit_price", kp_dec_sql("1.000000")),
-          ("priority", @driver.SqlValue::Int(1L)),
-        ]),
-      )
     None
   } catch {
     err => Some(err)
   }
   match missing_err {
-    Some(@runtime.RuntimeError::ComputationFailed(message~, ..)) =>
-      assert_true(message.contains("unregistered KeyedProjection callback"))
-    _ => fail("expected ComputationFailed for missing callback")
+    Some(
+      @runtime.RuntimeError::HandlersMissing(
+        missing=[
+          { kind: ComputationCallback, name: "project_catalog_slot", .. },
+        ],
+        ..
+      ),
+    ) => ()
+    _ => fail("expected HandlersMissing for missing callback")
   }
 
   // 4. Missing/null natural key property fails cleanly with ComputationFailed
@@ -421,9 +412,9 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   })
   let raw2 : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let ctrl_bad = @runtime.Controller::new(schema, raw2)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_bad,
+  let ctrl_bad = @computations.new_controller(
+    schema,
+    raw2,
     callbacks=Some(bad_cbs),
   )
   ctrl_bad.setup()
@@ -465,9 +456,9 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   })
   let raw3 : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let ctrl_wrong = @runtime.Controller::new(schema, raw3)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_wrong,
+  let ctrl_wrong = @computations.new_controller(
+    schema,
+    raw3,
     callbacks=Some(wrong_kind_cbs),
   )
   ctrl_wrong.setup()
@@ -548,9 +539,9 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   }
   let race_drv : &@driver.DatabaseDriver = (
     race_drv_impl : &@driver.DatabaseDriver)
-  let ctrl_race = @runtime.Controller::new(schema, race_drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_race,
+  let ctrl_race = @computations.new_controller(
+    schema,
+    race_drv,
     callbacks=Some(cbs),
   )
   ctrl_race.setup()
@@ -640,9 +631,9 @@ async fn run_v2_kp_entity_spy_contract(
   let schema = build_v2_kp_entity_schema()
   let cbs = register_v2_kp_entity_callbacks()
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    drv,
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )
@@ -1250,11 +1241,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_kp_relation_and_cascade_schema()
   let cbs = register_v2_kp_relation_and_cascade_callbacks()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
 
   // Pre-seed orphan row & base records before setup() to test orphan cleanup + setup() idempotency
   ctrl.storage(@kernel.Cap::mint()).setup(drv)
@@ -2028,11 +2015,7 @@ async fn run_v2_kp_oracle_seed(
 ) -> Unit raise Error {
   let schema = build_v2_kp_oracle_schema()
   let cbs = register_v2_kp_entity_callbacks()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
 
   let rng = CompFuzzRng::new(seed)
@@ -2276,9 +2259,9 @@ async fn run_v2_kp_oracle_seed(
   // run setup() from scratch, and verify 100% parity with the incrementally evolved DB!
   let fresh_drv : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let fresh_ctrl = @runtime.Controller::new(schema, fresh_drv)
-  @computations.register_builtin_computations_on_controller(
-    fresh_ctrl,
+  let fresh_ctrl = @computations.new_controller(
+    schema,
+    fresh_drv,
     callbacks=Some(cbs),
   )
   fresh_ctrl.storage(@kernel.Cap::mint()).setup(fresh_drv)
@@ -2379,11 +2362,7 @@ async test "v2 KeyedProjection: bad-truth injection self-check (multiplicity dro
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   let schema = build_v2_kp_oracle_schema()
   let cbs = register_v2_kp_entity_callbacks()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
 
   let _ = ctrl
@@ -2741,11 +2720,7 @@ async fn run_v2_kp_adversarial_edge_cases(
     ]
   })
 
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
 
   let _ = ctrl

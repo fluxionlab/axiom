@@ -20,6 +20,7 @@ async fn ebm_run(driver : &@driver.DatabaseDriver) -> String raise Error {
     @runtime.Controller::new(
       @core.Schema::compile([@core.SchemaModule::new("ebm", entities~)]),
       driver,
+      @kernel.Cap::mint(),
       blob_store=Some(store),
     )
   }
@@ -166,6 +167,7 @@ async test "external contents and migration: the queues it makes are noted" {
           ),
         ]),
         driver,
+        @kernel.Cap::mint(),
       )
     }
     ignore(

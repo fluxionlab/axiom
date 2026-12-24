@@ -35,31 +35,32 @@ pub fn compile_outbox_ddl(
   let d = schema_dialect.dialect
   let qtable = d.quote_identifier(outbox_table_name)
   let int_ty = managed_int_sql_type(d)
+  let text = @storage.text_column_type(d)
   let create_table = "CREATE TABLE IF NOT EXISTS " +
     qtable +
     " (" +
     managed_pk_column_ddl(d) +
     ", " +
     d.quote_identifier("spec_name") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("topic") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("source_record") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("record_id") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("mutation_kind") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("interaction_name") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("payload_json") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("old_record_json") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("subject_refs_json") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("status") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("attempts") +
     " " +
     int_ty +
@@ -81,13 +82,13 @@ pub fn compile_outbox_ddl(
     int_ty +
     " NOT NULL, " +
     d.quote_identifier("lease_owner") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("lease_expires_at_ms") +
     " " +
     int_ty +
     ", " +
     d.quote_identifier("last_error") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("created_at_ms") +
     " " +
     int_ty +
@@ -182,21 +183,22 @@ pub fn compile_scheduled_trigger_ddl(
   let d = schema_dialect.dialect
   let qtable = d.quote_identifier(scheduled_trigger_table_name)
   let int_ty = managed_int_sql_type(d)
+  let text = @storage.text_column_type(d)
   let create_table = "CREATE TABLE IF NOT EXISTS " +
     qtable +
     " (" +
     managed_pk_column_ddl(d) +
     ", " +
     d.quote_identifier("trigger_key") +
-    " TEXT NOT NULL UNIQUE, " +
+    " \{text} NOT NULL UNIQUE, " +
     d.quote_identifier("trigger_kind") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("spec_name") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("host_entity") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("record_id") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("generation_fence") +
     " " +
     int_ty +
@@ -206,23 +208,23 @@ pub fn compile_scheduled_trigger_ddl(
     int_ty +
     " NOT NULL, " +
     d.quote_identifier("payload_json") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("status") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("attempts") +
     " " +
     int_ty +
     " NOT NULL DEFAULT 0, " +
     d.quote_identifier("lease_owner") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("lease_expires_at_ms") +
     " " +
     int_ty +
     ", " +
     d.quote_identifier("last_error") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("dispatch_progress_json") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("created_at_ms") +
     " " +
     int_ty +

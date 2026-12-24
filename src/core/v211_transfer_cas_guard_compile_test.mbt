@@ -91,6 +91,14 @@ test "TransferCasGuard compile validation: RequirePath dotted-path checks and mi
           "guard_compile_mod",
           entities=[job],
           interactions=[act],
+          external_processes=[
+            @core.ExternalProcessSpec::new(
+              name="guard_compile_attempt",
+              host_entity="GuardCompileJob",
+              attempt_fence_property="fence",
+              outbox_topic="guard_compile_attempt",
+            ),
+          ],
           computation_bindings=[
             @core.ComputationBinding::new(
               id=Some("guard_rsm"),
@@ -284,6 +292,14 @@ test "TransferCasGuard with CompileOptions::strict(): all-explicit transfers sat
           "strict_guard_mod",
           entities=[job],
           interactions=[act_user, act_timer, act_webhook],
+          external_processes=[
+            @core.ExternalProcessSpec::new(
+              name="strict_guard_attempt",
+              host_entity="StrictGuardJob",
+              attempt_fence_property="fence",
+              outbox_topic="strict_guard_attempt",
+            ),
+          ],
           computation_bindings=[
             @core.ComputationBinding::new(
               id=Some("strict_guard_rsm"),

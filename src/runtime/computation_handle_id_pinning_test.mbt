@@ -154,7 +154,11 @@ fn shadow_handle_ids(
 ///|
 test "a declared asynchronous computation's handle has the declared id, whatever it reports then or later" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(id_pinning_schema(true), driver)
+  let ctrl = @runtime.Controller::new(
+    id_pinning_schema(true),
+    driver,
+    @kernel.Cap::mint(),
+  )
   ctrl.register_declared_computation(id_drift_handle())
   assert_eq(shadow_handle_ids(ctrl), [
     ("declared_on_shadow", "declared_on_shadow"),
@@ -164,7 +168,11 @@ test "a declared asynchronous computation's handle has the declared id, whatever
 ///|
 test "a factory-built handle has the declared id, whatever it reports then or later" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(id_pinning_schema(false), driver)
+  let ctrl = @runtime.Controller::new(
+    id_pinning_schema(false),
+    driver,
+    @kernel.Cap::mint(),
+  )
   ctrl.register_custom_computation_binding_factory("probe", fn(_id, _t, _b) {
     id_drift_handle()
   })
@@ -176,7 +184,11 @@ test "a factory-built handle has the declared id, whatever it reports then or la
 ///|
 test "a declared handle on a target without an asynchronous binding is rejected when handles are resolved" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(id_pinning_schema(false), driver)
+  let ctrl = @runtime.Controller::new(
+    id_pinning_schema(false),
+    driver,
+    @kernel.Cap::mint(),
+  )
   ctrl.register_declared_computation(id_drift_handle())
   let rejected = try {
     let _ = ctrl.resolved_handles()
@@ -218,7 +230,7 @@ test "a declared handle keeps the target read when handles were resolved even if
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let columns = ["name"]
   ctrl.register_declared_computation({
     ..id_drift_handle(),

@@ -170,11 +170,10 @@ async fn sga_seen(
     ),
   )
   change(kept)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
-    registry=@computations.builtin_computation_registry(schema),
   )
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)

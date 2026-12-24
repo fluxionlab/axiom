@@ -100,13 +100,13 @@ pub(all) enum PropertyKind {
 ///   precedence over the merged record's common declaration, as for `Literal`.
 ///   The storage layer has no clock, so the runtime resolves it before the
 ///   insert. Schema migration backfills existing rows with the migration clock.
-/// - `NamedGenerator`: a registered generator, applied by schema migration
-///   backfill.
+///
+/// Rows that exist when the column is added can be given a value by a function instead:
+/// `Property::backfilled_by`.
 #derive(Eq, Debug)
 pub(all) enum DefaultValueSpec {
   Literal(JsonLiteral)
   NowMs
-  NamedGenerator(String)
 }
 
 ///|
@@ -128,6 +128,9 @@ pub(all) struct Property {
   storage_mode : StorageMode
   join_key : JoinKeySpec?
   computation_version : String?
+  /// Names the function that gives the rows that exist when a migration adds this column their
+  /// value (`Property::backfilled_by`). Nothing but that migration goes by it.
+  backfill_generator : String?
 }
 
 ///|
@@ -154,7 +157,19 @@ pub fn Property::new(
     storage_mode,
     join_key,
     computation_version,
+    backfill_generator: None,
   }
+}
+
+///|
+/// The property, with the function a migration that adds its column calls for each row that is
+/// there: the one registered under `generator` in `MigrationHandlers.default_generators`. It is
+/// used in place of the `default_value`, which stays what a new row without a value gets. A row
+/// that is made later never gets its value from the function, and once the column is there the
+/// declaration has no more to do. A column that another declaration writes, or that is part of
+/// the `identity` of its entity, is refused by `Schema::compile`.
+pub fn Property::backfilled_by(self : Property, generator : String) -> Property {
+  { ..self, backfill_generator: Some(generator), }
 }
 
 ///|

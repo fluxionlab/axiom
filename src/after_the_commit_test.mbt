@@ -107,7 +107,6 @@ fn atc_schema(patched : Bool) -> @core.Schema raise Error {
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
         @core.Entity::new("Job", properties=[
           @core.Property::int("due_at", nullable=true),
-          @core.Property::int("fence"),
           @core.Property::string("mark", nullable=true),
         ]),
       ],
@@ -133,7 +132,6 @@ fn atc_schema(patched : Bool) -> @core.Schema raise Error {
           name="due",
           host_entity="Job",
           due_at_property="due_at",
-          fence_property=Some("fence"),
           target_interaction=Some("Forget"),
           on_due_patches=if patched {
             [
@@ -189,7 +187,7 @@ async fn atc_store_away(
   }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let schema = atc_schema(way is ByTimer(patched=true))
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     db,
     clock~,
@@ -218,7 +216,7 @@ async fn atc_store_away(
   if way is ByTimer(..) {
     let _ = writer.create_fact(
       "Job",
-      Map([("id", rcl_text("p")), ("due_at", Int(500L)), ("fence", Int(1L))]),
+      Map([("id", rcl_text("p")), ("due_at", Int(500L))]),
     )
   }
   ctrl.register_hook(
@@ -331,7 +329,6 @@ async fn atc_retention_app(
         short("Late"),
         @core.Entity::new("Job", properties=[
           @core.Property::int("due_at", nullable=true),
-          @core.Property::int("fence"),
         ]),
         @core.Entity::new("Ring", properties=[
           @core.Property::string("event_source_name", nullable=true),
@@ -349,7 +346,6 @@ async fn atc_retention_app(
           name="due",
           host_entity="Job",
           due_at_property="due_at",
-          fence_property=Some("fence"),
           target_interaction=if by_event_source { None } else { Some("expire") },
           target_event_source=if by_event_source { Some("rang") } else { None },
         ),
@@ -357,7 +353,7 @@ async fn atc_retention_app(
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     db,
     clock~,
@@ -375,7 +371,7 @@ async fn atc_retention_app(
   }
   let _ = writer.create_fact(
     "Job",
-    Map([("id", rcl_text("j")), ("due_at", Int(500L)), ("fence", Int(1L))]),
+    Map([("id", rcl_text("j")), ("due_at", Int(500L))]),
   )
   (ctrl, engine)
 }

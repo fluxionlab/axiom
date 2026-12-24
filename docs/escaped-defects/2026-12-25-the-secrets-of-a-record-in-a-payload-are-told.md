@@ -45,7 +45,7 @@ fix-commit: 4b369a86
 - 同一处的第三个后续，也由复查查出，修在 `8eda38d5`：
   - 症状：关系声明在视图上（`OpenCard.vault`），载荷项声明为它的实体（`EntityRef("Card")`），`vault.pin` 的明文照样存进事件行、交给回调、写进错误。基表、同基的另一个视图、合并实体、它的输入与输入的视图，任何两个名字之间都一样；关系自己的机密列、从别的关系走进来的，也一样。计算声明读这样的路径，也没有拒绝。
   - 根因：存储层把关系登记在表上，同一张表的每个名字都认得；`SchemaSecrets` 另有一份规则，只从视图走向实体、从合并实体走向输入，不反过来。
-  - 现在的做法：哪些实体名是同一张表、一条关系在哪一端叫什么，只由 `Schema::entity_tables` 与 `Relation::ends` 回答，存储层的表映射与 `SchemaSecrets` 都用它们。两个名字各有一条同名的关系时，载荷里是哪一条说不准，两条的机密都去。
+  - 现在的做法：哪些实体名是同一张表、一条关系在哪一端叫什么，只由 `Schema::entity_tables` 与 `Relation::ends` 回答，存储层的表映射与 `SchemaSecrets` 都用它们。两个名字各有一条同名的关系，原来两条的机密都去；这样的声明现在编译不过（OOS-147，随 OOS-35、104 关闭），那个分支已删。
   - 回归测试：`src/secrets_under_every_name_of_a_table_test.mbt`，两种库。十二个名字（实体、视图、视图的视图、合并实体、以视图为输入的、嵌套的）乘声明在每个名字上的关系，再加从对端走进来的，乘三种派发与每个出口；计算的读取乘同样的格子。该去哪些不写在测试里，由存储层回答：它在这个名字下读得到的就要去，读不到的照原样留着。
   - red-first：在 `a1fe6f0e` 上只换上这个测试文件与它用到的 `src/secrets_in_a_record_of_a_payload_test.mbt`，SQLite，native 与 js 都是 3 条全部失败，都红在断言上：第一条列出每个出口多出来的机密，第二条列出没有拒绝的路径。
   - 幂等键的摘要用的是同一份，因此只差这种机密的两份载荷以前得到 `PayloadMismatch`，短的机密能从摘要试出来。回归测试 `a secret behind a relation makes no payload another one, under no name of the table`，在 `2f0e4b8b` 加上；在 `a1fe6f0e` 上，SQLite，native 与 js 都失败，红在断言上。

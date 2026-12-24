@@ -217,7 +217,6 @@ fn scn_app(
   let hook : ScnHook = { at_commit: None, skip: 0, committed: [], }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let driver : ScnDriver = { inner: db, hook, }
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_transform_property("total", (ctx, _r) => {
     let mut sum = 0L
@@ -226,8 +225,10 @@ fn scn_app(
     }
     Some(@driver.SqlValue::Int(sum))
   })
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
+    clock~,
     callbacks=Some(callbacks),
   )
   ctrl.register_action("add", async fn(writer, ctx) {
@@ -534,11 +535,11 @@ async fn scn_every_way(db : &@driver.DatabaseDriver) -> Unit {
   let schema = scn_ways_schema()
   let hook : ScnHook = { at_commit: None, skip: 0, committed: [], }
   let driver : ScnDriver = { inner: db, hook, }
-  let ctrl = @runtime.Controller::new(schema, driver)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_realtime_value("clock", (_ctx, now, _host) => Int(now))
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   let wave : ScnAnotherWave = { left: 0, }
@@ -643,6 +644,10 @@ async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
       ],
       interactions=[
         @core.Interaction::public(name="add", action=@core.Action::new("add")),
+        @core.Interaction::public(
+          name="remove",
+          action=@core.Action::new("remove"),
+        ),
       ],
       computation_bindings=[
         @core.ComputationBinding::new(
@@ -735,7 +740,6 @@ async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let hook = ScnHook::{ at_commit: None, skip: 0, committed: [], }
-  let ctrl = @runtime.Controller::new(schema, ScnDriver::{ inner: db, hook, })
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers(
     "heard",
@@ -749,8 +753,9 @@ async fn scn_event_of_another(db : &@driver.DatabaseDriver) -> Unit {
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    ScnDriver::{ inner: db, hook, },
     callbacks=Some(callbacks),
   )
   ctrl.setup()

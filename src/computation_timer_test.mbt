@@ -193,7 +193,7 @@ async fn ct_controller(
   handle : (@runtime.ComputationTarget) -> CtHandle,
 ) -> (@runtime.Controller, @axiom.ScheduledTriggerEngine) raise Error {
   let clock = @runtime.ManualClock::new(initial_ms=100L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   ctrl.register_custom_computation_binding_factory("ct_cb", fn(
     _id,
     target,

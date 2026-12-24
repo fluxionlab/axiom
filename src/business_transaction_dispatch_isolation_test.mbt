@@ -133,9 +133,9 @@ async fn btdi_harness(driver : &@driver.DatabaseDriver) -> BtdiHarness {
   callbacks.register_transform_event("btdi_heard", (_ctx, _event) => {
     [@computations.TransformRowOutput::entity(Map([("times", Int(1L))]))]
   })
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   let handler_runs : Ref[Int32] = Ref(0)

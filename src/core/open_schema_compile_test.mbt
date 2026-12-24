@@ -259,7 +259,7 @@ test "multi-module Open Schema assembly, inline desugaring, derived views, and e
     computation_bindings=[
       @core.ComputationBinding::new(
         target=@core.BindingTarget::Properties(record="RenderJob", properties=[
-          "status", "errorMessage",
+          "status", "errorMessage", "version",
         ]),
         spec=@core.ComputationSpec::RecordStateMachine(
           @core.RecordStateMachineSpec::new(

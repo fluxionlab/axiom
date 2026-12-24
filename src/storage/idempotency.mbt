@@ -55,21 +55,22 @@ async fn setup_dispatch_idempotency_table(
   let qns = d.quote_identifier("namespace")
   let qhash = d.quote_identifier("key_hash")
   let qkey = d.quote_identifier("idempotency_key")
+  let text = text_column_type(d)
   let sql = "CREATE TABLE IF NOT EXISTS " +
     d.quote_identifier(dispatch_idempotency_table_name) +
     " (" +
     qns +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     qhash +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     qkey +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("state") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     d.quote_identifier("result_json") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("context_json") +
-    " TEXT, " +
+    " \{text}, " +
     d.quote_identifier("created_at") +
     " " +
     ts_ty +

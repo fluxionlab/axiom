@@ -120,8 +120,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup point
     let wire_ctrl = fn(
       drv : &@driver.DatabaseDriver,
     ) -> @runtime.Controller raise Error {
-      let c = @runtime.Controller::new(schema, drv)
-      @computations.register_builtin_computations_on_controller(c)
+      let c = @computations.new_controller(schema, drv)
       c.register_action("switch_ptr", async fn(wctx, ictx) {
         let hid = match ictx.payload.get("host_id") {
           Some(@driver.SqlValue::Text(s)) => s
@@ -513,8 +512,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum
     let wire_ctrl = fn(
       drv : &@driver.DatabaseDriver,
     ) -> @runtime.Controller raise Error {
-      let c = @runtime.Controller::new(schema, drv)
-      @computations.register_builtin_computations_on_controller(c)
+      let c = @computations.new_controller(schema, drv)
       c.register_action("del_max_item", async fn(wctx, ictx) {
         let iid = match ictx.payload.get("item_id") {
           Some(@driver.SqlValue::Text(s)) => s
@@ -809,11 +807,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProject
     let wire_ctrl = fn(
       drv : &@driver.DatabaseDriver,
     ) -> @runtime.Controller raise Error {
-      let c = @runtime.Controller::new(schema, drv)
-      @computations.register_builtin_computations_on_controller(
-        c,
-        callbacks=Some(cbs),
-      )
+      let c = @computations.new_controller(schema, drv, callbacks=Some(cbs))
       c.register_action("kp_ins_a", async fn(wctx, ictx) {
         let _ = wctx.create_fact(
           "PgConcKpSrcA",
@@ -1146,7 +1140,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
       @core.Property::string("owner", nullable=true),
       @core.Property::decimal("amount", precision=18, scale=4, nullable=true),
       @core.Property::int("version", nullable=true),
-      @core.Property::int("fence", nullable=true),
+      rsm_fence("fence", 1.0),
+      @core.Property::string("lease", nullable=true),
     ])
 
     let rsm_state_spec = @core.RecordStateMachineSpec::new(
@@ -1266,6 +1261,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
         entities=[state_job, ver_job, fence_job],
         interactions~,
         computation_bindings=[
+          rsm_fence_lease("PgConcRsmFenceJob", "bump_job_fence"),
           @core.ComputationBinding::new(
             id=Some("rsm_conc_state"),
             target=@core.BindingTarget::Properties(
@@ -1303,20 +1299,11 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     let wire_ctrl = fn(
       drv : &@driver.DatabaseDriver,
     ) -> @runtime.Controller raise Error {
-      let c = @runtime.Controller::new(schema, drv)
-      @computations.register_builtin_computations_on_controller(c)
+      let c = @computations.new_controller(schema, drv)
       c.register_action("claim_state_job", fn(_wctx, _ictx) { () })
       c.register_action("update_ver_job", fn(_wctx, _ictx) { () })
       c.register_action("complete_fence_job", fn(_wctx, _ictx) { () })
-      c.register_action("bump_job_fence", async fn(wctx, ictx) {
-        let jid = comp_fuzz_sql_text(ictx.payload.get("job_id"))
-        let nf = ictx.payload.get("next_fence").unwrap()
-        let _ = wctx.update_fact(
-          "PgConcRsmFenceJob",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(jid)),
-          Map([("fence", nf)]),
-        )
-      })
+      c.register_action("bump_job_fence", fn(_wctx, _ictx) { () })
       c
     }
 
@@ -1476,10 +1463,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     for r = 1; r <= 10; r = r + 1 {
       let fj = ctrl_a
         .test_writer(@test_support.TestCap::mint())
-        .create_fact(
-          "PgConcRsmFenceJob",
-          Map([("fence", @driver.SqlValue::Int(1L))]),
-        )
+        .create_fact("PgConcRsmFenceJob", Map([]))
       let fjid = fj.id().unwrap()
       let mut worker_won = false
       let mut worker_fence_lost = false
@@ -1489,10 +1473,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
           let res = ctrl_a.dispatch(
             "bump_job_fence",
             @runtime.InteractionContext::new(
-              payload=Map([
-                ("job_id", @driver.SqlValue::Text(fjid)),
-                ("next_fence", @driver.SqlValue::Int(2L)),
-              ]),
+              payload=Map([("job_id", @driver.SqlValue::Text(fjid))]),
             ),
           )
           assert_eq(res.isolation, @driver.IsolationLevel::ReadCommitted)
@@ -1601,11 +1582,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
     // Deterministic dual-connection FenceLost check (both connections send stale fence=1 when fence=2)
     let fj_det = ctrl_a
       .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "PgConcRsmFenceJob",
-        Map([("fence", @driver.SqlValue::Int(2L))]),
-      )
+      .create_fact("PgConcRsmFenceJob", Map([]))
     let fj_det_id = fj_det.id().unwrap()
+    rsm_renew(ctrl_a, "bump_job_fence", fj_det_id)
     let det_fences : Array[@runtime.ConcurrencyConflictKind] = []
     @async.with_task_group(fn(group) {
       for side = 0; side < 2; side = side + 1 {
@@ -1683,10 +1662,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequ
       ),
     ])
     let schema = @core.Schema::new(entities=[order])
-    let ctrl_a = @runtime.Controller::new(schema, drv_a)
-    let ctrl_b = @runtime.Controller::new(schema, drv_b)
-    @computations.register_builtin_computations_on_controller(ctrl_a)
-    @computations.register_builtin_computations_on_controller(ctrl_b)
+    let ctrl_a = @computations.new_controller(schema, drv_a)
+    let ctrl_b = @computations.new_controller(schema, drv_b)
     ctrl_a.setup()
     ctrl_b.setup_with_mode(@runtime.SetupMode::Attach)
 
@@ -1819,6 +1796,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
         "attempt_fence",
         default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
+      @core.Property::int("renew_at", nullable=true),
       @core.Property::decimal("balance", precision=18, scale=2),
       @core.Property::int(
         "bonus",
@@ -1915,6 +1893,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
         "pg_conc_rsm_selfloop_mod",
         entities=[ledger, debit_ev, bonus_ev, ratio_ev],
         interactions=[act_debit, act_bonus, act_ratio],
+        scheduled_triggers=[
+          rsm_fence_timer("PgLoopLedger", fence="attempt_fence"),
+        ],
         computation_bindings=[
           @core.ComputationBinding::new(
             id=Some("rsm_pg_loop_ledger"),
@@ -1951,12 +1932,13 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
         Map([("bonus", @driver.SqlValue::Int(cur_bonus + delta))])
       })
       let reg = @runtime.ComputationRegistry::new()
-      @computations.register_builtin_computations(
-        reg,
+      @computations.register_builtin_computations(reg, callbacks=Some(cbs))
+      let ctrl = @runtime.Controller::new(
         schema,
-        callbacks=Some(cbs),
+        drv,
+        @kernel.Cap::mint(),
+        registry=reg,
       )
-      let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
       ctrl.register_action("loop_debit", async fn(actx, ic) {
         let lid = match ic.payload.get("ledger_id") {
           Some(@driver.SqlValue::Text(s)) => s
@@ -2289,8 +2271,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
 
     let wire_ctrl = fn(drv : &@driver.DatabaseDriver) -> @runtime.Controller {
       let reg = @runtime.ComputationRegistry::new()
-      @computations.register_builtin_computations(reg, schema)
-      @runtime.Controller::new(schema, drv, registry=reg)
+      @computations.register_builtin_computations(reg)
+      @runtime.Controller::new(schema, drv, @kernel.Cap::mint(), registry=reg)
     }
 
     let ctrl_a = wire_ctrl(drv_a)

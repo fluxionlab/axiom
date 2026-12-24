@@ -168,7 +168,7 @@ async fn tid_run(
   engines : Array[Array[(String, Array[String])]],
   config : @core.AsyncConfig,
 ) -> TidRun raise Error {
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let built : Array[@async_computations.AsyncComputationEngine] = []
   let steps : Array[(String, async () -> Unit raise Error)] = []
   for defs in engines {

@@ -57,7 +57,11 @@ fn telling_schema() -> @core.Schema raise @core.SchemaError {
 async fn open_telling(
   driver : &@driver.DatabaseDriver,
 ) -> (@runtime.Controller, Staged) {
-  let ctrl = @runtime.Controller::new(telling_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    telling_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   let staged : Staged = {
     origin: ReplacedValue,
     fails_at: Nowhere,

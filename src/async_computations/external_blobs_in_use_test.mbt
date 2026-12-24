@@ -39,7 +39,12 @@ async fn blob_of_a_task(
     ),
   ])
   let app = () => {
-    @runtime.Controller::new(schema, driver, blob_store=Some(store))
+    @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      blob_store=Some(store),
+    )
   }
   let before = app()
   before.setup()
@@ -174,7 +179,7 @@ async test "external contents: which columns of the framework's tables may refer
     ),
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(

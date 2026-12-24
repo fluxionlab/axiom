@@ -253,7 +253,12 @@ test "runtime: decode_interaction_payload_json and decode_entity_patch_json retu
 async fn run_runtime_codec_e2e(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_runtime_codec_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   ctrl.register_action("create_codec_account", async fn(wctx, ictx) {
     let fields : Map[String, @driver.SqlValue] = Map([])
@@ -694,7 +699,12 @@ async fn run_runtime_merged_codec_dispatch_e2e(
 ) -> Unit {
   let schema = build_runtime_merged_codec_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   ctrl.register_action("patch_quota_merged", async fn(wctx, ictx) {
     let id = match ictx.payload.get("id") {
       Some(@driver.SqlValue::Text(s)) => s

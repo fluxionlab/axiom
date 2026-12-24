@@ -106,8 +106,12 @@ fn raw_text(text : String) -> @driver.SqlValue {
 }
 
 ///|
-/// Members `a`, `b` and `c`, of the team `t`, whom `a` and `b` know as `one` and `two`.
-async fn raw_app(db : &@driver.DatabaseDriver) -> Controller raise Error {
+/// Members `a`, `b` and `c`, of the team `t`, whom `a` and `b` know as `one` and `two`. `asked` runs
+/// where the condition of the `Get` is asked.
+async fn raw_app(
+  db : &@driver.DatabaseDriver,
+  asked~ : () -> Unit = () => (),
+) -> Controller raise Error {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
       "raw",
@@ -144,7 +148,15 @@ async fn raw_app(db : &@driver.DatabaseDriver) -> Controller raise Error {
       ],
     ),
   ])
-  let ctrl = Controller::new(schema, RawDriver::{ inner: db, })
+  let ctrl = Controller::new(
+    schema,
+    RawDriver::{ inner: db, },
+    @kernel.Cap::mint(),
+  )
+  ctrl.register_condition("asked", _c => {
+    asked()
+    true
+  })
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
   let _ = writer.create_fact(
@@ -528,12 +540,8 @@ async test "asked: a Get answers what it was dispatched with" {
   raw_on_both(
     "get",
     async fn(db) {
-      let ctrl = raw_app(db)
       let mut asked = RawAsked::new()
-      ctrl.register_condition("asked", _c => {
-        asked.change()
-        true
-      })
+      let ctrl = raw_app(db, asked=() => asked.change())
       let query = () => {
         Some(
           GetQueryOptions::new(

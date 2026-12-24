@@ -105,7 +105,7 @@ async fn ikw_app(
       event_sources=[@core.EventSource::new("report", "Report", idempotency~)],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.register_condition("may", async fn(ctx) {
     ctx.interaction_ctx.user_id != Some("stranger") &&
     ctx.count("Order", match_exp=Eq("status", css_text("open"))) > 0L
@@ -729,6 +729,7 @@ async test "idempotency key: no two kinds of dispatch have a key in common" {
 /// database asks for another attempt the second time it is looked at. The action rejects `never`.
 async fn ikw_refusing(
   db : &@driver.DatabaseDriver,
+  registered~ : Bool = true,
 ) -> @runtime.Controller raise Error {
   let interaction = name => {
     @core.Interaction::new(
@@ -749,10 +750,25 @@ async fn ikw_refusing(
       entities=[
         @core.Entity::new("Order", properties=[@core.Property::string("status")]),
       ],
-      interactions=[interaction("close"), interaction("close_by_policy")],
+      interactions=[
+        interaction("close"),
+        interaction("close_by_policy"),
+        // It only reads, and a condition is asked for it too.
+        @core.Interaction::new(
+          name="look",
+          visibility=Public,
+          action=@core.Action::new("look", kind=Get),
+          data=Some(@core.Data::new("Order")),
+          conditions=Some(
+            @core.Conditions::single(
+              @core.Condition::new("look", handler_name=Some("look")),
+            ),
+          ),
+        ),
+      ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, db)
+  let ctrl = @computations.new_controller(schema, db)
   let mut looks = 0
   let admit = async fn(
     interaction : String,
@@ -806,18 +822,28 @@ async fn ikw_refusing(
         raise @runtime.RuntimeError::Driver(
           QueryFailed(sqlstate=None, message="closed"),
         )
+      Text("bare driver") =>
+        raise @driver.DriverError::QueryFailed(sqlstate=None, message="closed")
+      Text("bare invalid") =>
+        raise @storage.StorageError::InvalidQuery("closed")
+      Text("unsupported") => raise @runtime.RuntimeError::Unsupported("closed")
       Text("failed") => fail("closed")
+      Text("not found") =>
+        raise @storage.ExternalBlobReadError::NotFound(uri="closed")
       _ => false
     }
   }
-  ctrl.register_condition("close", async fn(ctx) { admit("close", ctx) })
-  ctrl.register_policy_condition("close_by_policy", async fn(ctx) {
-    if admit("close_by_policy", ctx) {
-      Allow
-    } else {
-      @runtime.PolicyDecision::deny()
-    }
-  })
+  if registered {
+    ctrl.register_condition("look", _ctx => true)
+    ctrl.register_condition("close", async fn(ctx) { admit("close", ctx) })
+    ctrl.register_policy_condition("close_by_policy", async fn(ctx) {
+      if admit("close_by_policy", ctx) {
+        Allow
+      } else {
+        @runtime.PolicyDecision::deny()
+      }
+    })
+  }
   for name in ["close", "close_by_policy"] {
     ctrl.register_action(name, async fn(writer, ctx) {
       let order = ctx.payload.get("order").unwrap()
@@ -835,7 +861,10 @@ async fn ikw_refusing(
       )
     })
   }
-  ctrl.setup()
+  // It would refuse here what lacks a handler.
+  if registered {
+    ctrl.setup()
+  }
   ctrl
 }
 
@@ -863,6 +892,8 @@ async fn ikw_closed_twice(
       ConcurrencyConflict(..) => "ConcurrencyConflict"
       Storage(InvalidQuery(_)) => "Storage"
       Driver(QueryFailed(..)) => "Driver"
+      Unsupported(_) => "Unsupported"
+      ActionFailed(..) => "ActionFailed"
       err => @debug.to_string(err)
     }
   }
@@ -896,7 +927,6 @@ async test "idempotency key: a dispatch that is done is told so, in whatever wor
           ("denied", "AdmissionDenied"),
           ("rejected", "ActionRejected CLOSED"),
           ("rejected for now", "ActionRejected CLOSED"),
-          ("failed", "AdmissionDenied"),
         ] {
         let (order, word) = refusal
         assert_eq(
@@ -923,6 +953,11 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
           ("driver", "Driver"),
           ("invalid", "Storage"),
           ("conflict", "ConcurrencyConflict"),
+          ("bare driver", "Driver"),
+          ("bare invalid", "Storage"),
+          ("unsupported", "Unsupported"),
+          ("failed", "ActionFailed"),
+          ("not found", "ActionFailed"),
         ] {
         let (order, word) = failure
         assert_eq(
@@ -935,5 +970,58 @@ async test "idempotency key: a failure to find out whether a dispatch is admitte
     assert_eq(ikw_closed_twice(ctrl, "close", "busy"), [
       "Some(Replayed)", "Some(Replayed)", "Some(Applied)",
     ])
+  })
+}
+
+///|
+/// Nobody has said no: the application has not been put together. Neither is it told as done. What
+/// would write asks for every handler first, and names all that are missing; what only reads does
+/// not ask, and comes to the condition itself.
+async test "idempotency key: a condition whose handler is not registered is no refusal" {
+  css_on_both("ikw_unregistered", async fn(db) {
+    let ctrl = ikw_refusing(db)
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = writer.create_fact(
+      "Order",
+      Map([("id", css_text("o")), ("status", css_text("open"))]),
+    )
+    let send = async fn(
+      ctrl : @runtime.Controller,
+      name : String,
+      key : String,
+    ) {
+      ctrl.dispatch(
+        name,
+        @runtime.InteractionContext::new(
+          user_id=Some("ann"),
+          payload=Map([("key", css_text(key)), ("order", css_text("o"))]),
+        ),
+      )
+    }
+    let _ = send(ctrl, "close", "done")
+    let bare = ikw_refusing(db, registered=false)
+    for name in ["close", "close_by_policy", "look"] {
+      for key in ["done", "new"] {
+        let told = try {
+          let _ = send(bare, name, key)
+          "admitted"
+        } catch {
+          @runtime.RuntimeError::Unsupported(why) => why
+          @runtime.RuntimeError::HandlersMissing(needed_by~, missing~) => {
+            let names = missing.map(it => {
+              "\{@debug.to_string(it.kind)} \{it.name}"
+            })
+            "\{needed_by} lacks \{names.join(", ")}"
+          }
+          err => @debug.to_string(err)
+        }
+        let wanted = if name == "look" {
+          "condition 'look' of interaction 'look': no handler is registered as 'look'"
+        } else {
+          "dispatch lacks Condition close, Condition close_by_policy, Condition look"
+        }
+        assert_eq((name, key, told), (name, key, wanted))
+      }
+    }
   })
 }

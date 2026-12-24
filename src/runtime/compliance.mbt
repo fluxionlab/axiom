@@ -460,6 +460,10 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    RuntimeError::HandlersMissing(needed_by~, missing~) =>
+      RuntimeError::HandlersMissing(needed_by~, missing~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>
       RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
@@ -650,29 +654,6 @@ priv struct MatchedPiiRelationLink {
   tid : String
   record : @storage.Record
   matched_columns : Array[String]
-}
-
-///|
-fn collect_external_blob_column_set(
-  plan : @core.CompiledSchemaPlan,
-  record_name : String,
-  base_name : String,
-) -> Map[String, Bool] {
-  let out : Map[String, Bool] = Map([])
-  let add_for = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for eb in rp.external_blob_columns {
-          out.set(eb.column, true)
-        }
-      None => ()
-    }
-  }
-  add_for(record_name)
-  if base_name != record_name {
-    add_for(base_name)
-  }
-  out
 }
 
 ///|
@@ -1713,7 +1694,7 @@ async fn Controller::erase_subject_in_tx(
     rid : String,
     raw_rec : @storage.Record,
     effective_cols : Array[String],
-    blob_cols : Map[String, Bool],
+    blob_cols : Map[String, Int32],
   ) -> Unit {
     if !blob_cols.is_empty() {
       for col in effective_cols {
@@ -1762,7 +1743,9 @@ async fn Controller::erase_subject_in_tx(
     let rel_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_relation(base_rel)
-    let blob_cols = collect_external_blob_column_set(plan, rname, base_rel)
+    let blob_cols = self.storage
+      .table_map(@kernel.Cap::mint())
+      .external_blob_columns(plan, rname)
     let links = resolved_rel_links.get(rname).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
@@ -1879,7 +1862,9 @@ async fn Controller::erase_subject_in_tx(
     let ent_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_entity(base_ent)
-    let blob_cols = collect_external_blob_column_set(plan, ename, base_ent)
+    let blob_cols = self.storage
+      .table_map(@kernel.Cap::mint())
+      .external_blob_columns(plan, ename)
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
@@ -2235,6 +2220,7 @@ pub async fn Controller::erase_subject(
       detail="subject_id must not be empty",
     )
   }
+  self.require_ready(@kernel.Cap::mint(), "erase_subject", Compute)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   self

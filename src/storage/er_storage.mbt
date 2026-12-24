@@ -631,6 +631,7 @@ pub async fn ERStorage::setup(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise StorageError {
   let _ = self.physical_names()
+  self.require_text_collation(driver)
   let ordered_names = self.entity_creation_order()
   let entity_mappings : Array[EntityMapping] = []
   for ename in ordered_names {
@@ -2820,8 +2821,9 @@ fn ERStorage::resolve_update_execution_plan(
     base_entity_name, patch_keys,
   )
   // The old value of a column kept outside says which content the row lets go of.
-  let external = self.collect_external_blob_thresholds(
-    entity_name, base_entity_name,
+  let external = self.table_map.external_blob_columns(
+    self.schema.plan(),
+    entity_name,
   )
   let touches_live_old = {
     let mut hit = patch_keys.iter().any(k => external.contains(k))

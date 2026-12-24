@@ -108,14 +108,7 @@ async fn scr_custom(
   let log = []
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers("made", handlers(log))
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, db, callbacks=Some(callbacks))
   ctrl.setup()
   scr_story(ctrl, log)
 }
@@ -226,11 +219,7 @@ async fn scr_async(
       async_config=Some(@core.AsyncConfig::new()),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(
@@ -333,11 +322,7 @@ async test "one column is one value, listed or not: given by a task, and as the 
           async_config=Some(@core.AsyncConfig::new()),
         ),
       )
-      let ctrl = @runtime.Controller::new(
-        schema,
-        db,
-        registry=@computations.builtin_computation_registry(schema),
-      )
+      let ctrl = @computations.new_controller(schema, db)
       let engine = @async_computations.AsyncComputationEngine::new()
       engine.register(
         @async_computations.AsyncComputationDef::new(

@@ -117,7 +117,7 @@ SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 
 | 测试 | 修复之前 | 说明 |
 |---|---|---|
-| `a computation gives the same whether it is declared to need Serializable or not` | red | `Exists` 三例，关系与合并实体的例子，依赖别的行的例子；声明与不声明的值要相同，提交时的级别要对 |
+| `a computation gives the same whether it is declared to need Serializable or not` | red | `Exists` 三例，关系与合并实体的例子，依赖别的行的例子；声明与不声明的值要相同，提交时的级别要对。`Exists` 与依赖别的行的几例后来编译不过（OOS-110），改由 `a computation of what only other rows tell does not compile…` 断言拒绝 |
 | `however a computation listens, it runs once and at Serializable` | red | 五种收听方式：事件行、带 `interaction_name` 条件、事件行的一列、异步定义自己写的、工厂自己写的；`max_retries` 为 0 也成功，`ReadCommitted` 的业务事务里报 `InsufficientIsolation` |
 | `what is told after a commit is told once, and does not have it run again` | red | 被排除的交互要重跑一次，提交之后的只运行一次 |
 | `a new row and the end of an external process are run again at Serializable` | red | 新行的那一列，绑定没写 `id`，从来不核对 |

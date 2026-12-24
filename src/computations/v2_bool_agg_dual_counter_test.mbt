@@ -269,11 +269,7 @@ async fn run_bool_agg_witness_loss_probe(
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let tracer = @computations.ExecutionTraceBook::new()
 
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    tracer=Some(tracer),
-  )
+  let ctrl = @computations.new_controller(schema, drv, tracer=Some(tracer))
   ctrl.register_action("bool_probe_fail_tx", async fn(wctx, _ictx) {
     let _ = wctx.create_fact(
       "BoolProbeItem",
@@ -834,8 +830,7 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
       ]),
     ])
     let drv : &@driver.DatabaseDriver = (pg : &@driver.DatabaseDriver)
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    let ctrl = @computations.new_controller(schema, drv)
     ctrl.setup()
 
     let g = ctrl

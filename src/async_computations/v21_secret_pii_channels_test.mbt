@@ -98,7 +98,12 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     options=@core.CompileOptions::strict(),
   )
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(ctrl)
   let triggers = @async_computations.ScheduledTriggerEngine::new(

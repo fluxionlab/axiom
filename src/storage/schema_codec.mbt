@@ -545,82 +545,23 @@ fn collect_enclosing_merged_relations(
 }
 
 ///|
-/// Collects all Pass 4 `@secret` and `@secretPii` columns for `record_name` (including
-/// `FilteredEntity`/`MergedEntity` chains, enclosing `MergedEntity.common_properties`,
-/// and an optional relation edge name).
+/// The secret columns of `record_name`, and of the links of `relation_name` it
+/// was met through. The plan of a record has those of its whole table.
 fn collect_codec_secret_columns(
   schema : @core.Schema,
   record_name : String,
   relation_name~ : String? = None,
 ) -> Map[String, Bool] {
-  let plan = schema.plan()
-  let secret_set : Map[String, Bool] = Map([])
-  let add_plan_secrets = fn(name : String) -> Unit {
-    match plan.find_record_plan(name) {
-      Some(rp) =>
-        for col in rp.redacted_secret_columns {
-          secret_set.set(col, true)
-        }
-      None => ()
-    }
-  }
-  let add_entity_direct_secrets = fn(name : String) -> Unit {
-    match schema.find_entity(name) {
-      Some(ent) =>
-        for p in ent.declared_properties() {
-          if p.sensitivity.is_secret() {
-            secret_set.set(p.name, true)
-          }
-        }
-      None => ()
-    }
-  }
-  let add_relation_direct_secrets = fn(name : String) -> Unit {
-    match schema.find_relation(name) {
-      Some(rel) =>
-        for p in rel.declared_properties() {
-          if p.sensitivity.is_secret() {
-            secret_set.set(p.name, true)
-          }
-        }
-      None => ()
-    }
-  }
-
-  let ent_chain = collect_entity_downward_chain(schema, record_name)
-  for ename in ent_chain {
-    add_plan_secrets(ename)
-    add_entity_direct_secrets(ename)
-  }
-  for enclosing_m in collect_enclosing_merged_entities(schema, ent_chain) {
-    // Only take common/direct declarations on the enclosing MergedEntity,
-    // without pulling unrelated sibling input entities' private columns.
-    add_entity_direct_secrets(enclosing_m)
-  }
-
-  let rel_chain = collect_relation_downward_chain(schema, record_name)
-  for rname in rel_chain {
-    add_plan_secrets(rname)
-    add_relation_direct_secrets(rname)
-  }
-  for enclosing_mr in collect_enclosing_merged_relations(schema, rel_chain) {
-    add_relation_direct_secrets(enclosing_mr)
-  }
-
-  match relation_name {
-    Some(rn) => {
-      let edge_chain = collect_relation_downward_chain(schema, rn)
-      for rname in edge_chain {
-        add_plan_secrets(rname)
-        add_relation_direct_secrets(rname)
-      }
-      for enclosing_mr in collect_enclosing_merged_relations(schema, edge_chain) {
-        add_relation_direct_secrets(enclosing_mr)
+  let secrets : Map[String, Bool] = Map([])
+  for name in [Some(record_name), relation_name] {
+    if name is Some(name) &&
+      schema.plan().find_record_plan(name) is Some(record) {
+      for column in record.redacted_secret_columns {
+        secrets[column] = true
       }
     }
-    None => ()
   }
-  secret_set
+  secrets
 }
 
 ///|

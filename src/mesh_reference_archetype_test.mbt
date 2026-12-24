@@ -766,7 +766,11 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
     @axiom.Property::string("operator_id", nullable=true),
     @axiom.Property::string("settlement_note", nullable=true),
     @axiom.Property::int("version", nullable=true),
-    @axiom.Property::int("fence", nullable=true),
+    @axiom.Property::int(
+      "fence",
+      nullable=true,
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
+    ),
   ])
 
   let reservation_rsm = @axiom.RecordStateMachineSpec::new(
@@ -936,6 +940,15 @@ fn mesh_billing_ledger_mod() -> @axiom.SchemaModule {
   @axiom.SchemaModule::new(
     "billing_ledger_mod",
     entities=[credit_balance, credit_reservation],
+    external_processes=[
+      @axiom.ExternalProcessSpec::new(
+        name="mesh_credit_hold",
+        host_entity="CreditReservation",
+        attempt_fence_property="fence",
+        outbox_topic="credit.hold",
+        trigger_interaction_names=["ReserveCredits"],
+      ),
+    ],
     interactions=[
       create_balance, reserve_credits, claim_res, update_res_note, settle_res, refund_res,
     ],
@@ -1445,17 +1458,13 @@ fn wire_mesh_controller(
       }),
     ),
   )
-  let registry = @axiom.builtin_computation_registry(
-    schema,
-    callbacks=Some(callbacks),
-  )
-  let ctrl = @axiom.Controller::new(
+  let ctrl = @axiom.new_controller(
     schema,
     drv,
     clock~,
-    registry~,
     read_replica_driver~,
     blob_store~,
+    callbacks=Some(callbacks),
   )
 
   // Account actions
@@ -1688,7 +1697,6 @@ fn wire_mesh_controller(
       Map([
         ("workspace_id", @axiom.SqlValue::Text(ws_id)),
         ("job_ref", @axiom.SqlValue::Text(job_ref)),
-        ("fence", @axiom.SqlValue::Int(1L)),
       ]),
     )
   })
@@ -2792,7 +2800,6 @@ async fn run_mesh_loops_1_and_2(
       Map([
         ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
         ("job_ref", @axiom.SqlValue::Text("job_rsm_seq")),
-        ("fence", @axiom.SqlValue::Int(1L)),
       ]),
     )
   let rid = rsm_rec.id().unwrap()
@@ -2804,7 +2811,8 @@ async fn run_mesh_loops_1_and_2(
     .unwrap()
   assert_eq(mesh_sql_text(rsm_init.get("status")), "pending")
   assert_eq(mesh_sql_int(rsm_init.get("version")), 0L)
-  assert_eq(mesh_sql_int(rsm_init.get("fence")), 1L)
+  // Made apart from `ReserveCredits`: no attempt was started for it.
+  assert_eq(mesh_sql_int(rsm_init.get("fence")), 0L)
 
   // Atomic multi-column transition: pending -> reserved
   let _ = ctrl.dispatch(
@@ -2813,7 +2821,7 @@ async fn run_mesh_loops_1_and_2(
       payload=Map([
         ("reservation_id", @axiom.SqlValue::Text(rid)),
         ("expected_version", @axiom.SqlValue::Int(0L)),
-        ("expected_fence", @axiom.SqlValue::Int(1L)),
+        ("expected_fence", @axiom.SqlValue::Int(0L)),
         ("amount", mesh_dec_sql("12.3456")),
         ("operator_id", @axiom.SqlValue::Text("op_alice")),
         ("settlement_note", @axiom.SqlValue::Text("reserved_atomically")),
@@ -2844,7 +2852,7 @@ async fn run_mesh_loops_1_and_2(
         payload=Map([
           ("reservation_id", @axiom.SqlValue::Text(rid)),
           ("expected_version", @axiom.SqlValue::Int(0L)),
-          ("expected_fence", @axiom.SqlValue::Int(1L)),
+          ("expected_fence", @axiom.SqlValue::Int(0L)),
           ("amount", mesh_dec_sql("99.9999")),
           ("operator_id", @axiom.SqlValue::Text("op_stale")),
           ("settlement_note", @axiom.SqlValue::Text("must_not_apply")),
@@ -2900,7 +2908,7 @@ async fn run_mesh_loops_1_and_2(
         payload=Map([
           ("reservation_id", @axiom.SqlValue::Text(rid)),
           ("expected_version", @axiom.SqlValue::Int(1L)),
-          ("expected_fence", @axiom.SqlValue::Int(1L)),
+          ("expected_fence", @axiom.SqlValue::Int(0L)),
           ("amount", mesh_dec_sql("77.7777")),
           ("operator_id", @axiom.SqlValue::Text("op_dup")),
           ("settlement_note", @axiom.SqlValue::Text("must_not_apply_state")),
@@ -2942,7 +2950,7 @@ async fn run_mesh_loops_1_and_2(
       payload=Map([
         ("reservation_id", @axiom.SqlValue::Text(rid)),
         ("expected_version", @axiom.SqlValue::Int(1L)),
-        ("expected_fence", @axiom.SqlValue::Int(1L)),
+        ("expected_fence", @axiom.SqlValue::Int(0L)),
         ("amount", mesh_dec_sql("12.3456")),
         ("operator_id", @axiom.SqlValue::Text("op_fin")),
         ("settlement_note", @axiom.SqlValue::Text("settled_ok")),
@@ -3107,7 +3115,6 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
                 "job_ref",
                 @axiom.SqlValue::Text("pg_race_state_" + r.to_string()),
               ),
-              ("fence", @axiom.SqlValue::Int(1L)),
             ]),
           )
         let rid = rec.id().unwrap()
@@ -3122,7 +3129,7 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
                   payload=Map([
                     ("reservation_id", @axiom.SqlValue::Text(rid)),
                     ("expected_version", @axiom.SqlValue::Int(0L)),
-                    ("expected_fence", @axiom.SqlValue::Int(1L)),
+                    ("expected_fence", @axiom.SqlValue::Int(0L)),
                     ("amount", mesh_dec_sql("11.1111")),
                     ("operator_id", @axiom.SqlValue::Text("conn_A")),
                     ("settlement_note", @axiom.SqlValue::Text("won_by_A")),
@@ -3144,7 +3151,7 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
                   payload=Map([
                     ("reservation_id", @axiom.SqlValue::Text(rid)),
                     ("expected_version", @axiom.SqlValue::Int(0L)),
-                    ("expected_fence", @axiom.SqlValue::Int(1L)),
+                    ("expected_fence", @axiom.SqlValue::Int(0L)),
                     ("amount", mesh_dec_sql("22.2222")),
                     ("operator_id", @axiom.SqlValue::Text("conn_B")),
                     ("settlement_note", @axiom.SqlValue::Text("won_by_B")),
@@ -3200,7 +3207,6 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
           Map([
             ("workspace_id", @axiom.SqlValue::Text("ws_alpha")),
             ("job_ref", @axiom.SqlValue::Text("pg_race_ver")),
-            ("fence", @axiom.SqlValue::Int(1L)),
           ]),
         )
       let vrid = ver_rec.id().unwrap()
@@ -3210,7 +3216,7 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
           payload=Map([
             ("reservation_id", @axiom.SqlValue::Text(vrid)),
             ("expected_version", @axiom.SqlValue::Int(0L)),
-            ("expected_fence", @axiom.SqlValue::Int(1L)),
+            ("expected_fence", @axiom.SqlValue::Int(0L)),
             ("amount", mesh_dec_sql("5.0000")),
             ("operator_id", @axiom.SqlValue::Text("init")),
             ("settlement_note", @axiom.SqlValue::Text("init")),
@@ -3230,7 +3236,7 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
                   payload=Map([
                     ("reservation_id", @axiom.SqlValue::Text(vrid)),
                     ("expected_version", @axiom.SqlValue::Int(cur_v)),
-                    ("expected_fence", @axiom.SqlValue::Int(1L)),
+                    ("expected_fence", @axiom.SqlValue::Int(0L)),
                     ("amount", mesh_dec_sql("10.0001")),
                     ("operator_id", @axiom.SqlValue::Text("ver_A")),
                     (
@@ -3255,7 +3261,7 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
                   payload=Map([
                     ("reservation_id", @axiom.SqlValue::Text(vrid)),
                     ("expected_version", @axiom.SqlValue::Int(cur_v)),
-                    ("expected_fence", @axiom.SqlValue::Int(1L)),
+                    ("expected_fence", @axiom.SqlValue::Int(0L)),
                     ("amount", mesh_dec_sql("20.0002")),
                     ("operator_id", @axiom.SqlValue::Text("ver_B")),
                     (

@@ -65,12 +65,8 @@ async fn aok_make_host(ctrl : @runtime.Controller) -> String {
 fn aok_controller(
   db : &@driver.DatabaseDriver,
   schema : @core.Schema,
-) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+) -> @runtime.Controller raise {
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.register_custom_computation_factory("answer", (_id, _target, _spec) => {
     @async_computations.AsyncComputationHandle::new(aok_def(), schema)
   })
@@ -115,14 +111,7 @@ fn aok_custom_controller(
   let schema = aok_schema(false)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers("answer", handlers)
-  @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, db, callbacks=Some(callbacks))
 }
 
 ///|
@@ -172,39 +161,29 @@ async test "a plan to go on asynchronously that no engine keeps fails the dispat
 async test "a declared asynchronous computation that nothing defines is refused by setup" {
   // The built-in registry makes the handle.
   css_on_both("aok_builtin", async fn(db) {
-    let schema = aok_schema(true)
     let callbacks = @computations.ComputationCallbacks::new()
-    let ctrl = @runtime.Controller::new(
-      schema,
+    let ctrl = @computations.new_controller(
+      aok_schema(true),
       db,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(callbacks),
-      ),
+      callbacks=Some(callbacks),
     )
-    let refused : @runtime.RuntimeError? = try {
-      ctrl.setup()
-      None
-    } catch {
-      err => Some(err)
+    let refused = fn(said : String) {
+      said.contains("AsyncDefinition") &&
+      said.contains("\"answer\"") &&
+      said.contains("\"Host.answer\"")
     }
-    assert_eq(
-      refused,
-      Some(KeeperMissing(computation="answer", work=AsyncTasks)),
-    )
-    // Handlers that give the value at once need nobody.
+    let said = css_outcome(async fn() raise Error { ctrl.setup() })
+    assert_true(refused(said), msg=said)
+    // Handlers that give the value at once are not its definition: a program that has them would
+    // go another way than one that queues the task.
     callbacks.register_custom_handlers(
       "answer",
       @computations.CustomComputationHandlers::new(
         compute_full=Some((_ctx, _host, _deps) => Value(css_text("made"))),
       ),
     )
-    ctrl.setup()
-    assert_eq(aok_make_host(ctrl), "accepted")
-    assert_eq(
-      ctrl.find_records("Host")[0].get("answer"),
-      Some(css_text("made")),
-    )
+    let said = css_outcome(async fn() raise Error { ctrl.setup() })
+    assert_true(refused(said), msg=said)
   })
 }
 
@@ -212,11 +191,7 @@ async test "a declared asynchronous computation that nothing defines is refused 
 async test "a declared asynchronous computation is the engine's with the built-in registry too" {
   css_on_both("aok_engine", async fn(db) {
     let schema = aok_schema(true)
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(schema),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(aok_def())
     engine.attach(ctrl)

@@ -177,14 +177,11 @@ fn cowm_global_controller(
       }),
     ),
   )
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 

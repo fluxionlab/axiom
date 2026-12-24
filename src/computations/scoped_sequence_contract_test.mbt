@@ -278,11 +278,15 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(
-    schema,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.setup()
 
   // Seed legacy invoices BEFORE allocating any SqInvoice for tenant "acme" / "small":
@@ -674,7 +678,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -775,11 +779,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     ),
   ])
   let bad_scope_schema = @core.Schema::new(entities=[bad_scope_ent])
-  let bad_ctrl = @runtime.Controller::new(
-    bad_scope_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(bad_scope_schema),
-  )
+  let bad_ctrl = @computations.new_controller(bad_scope_schema, driver)
   bad_ctrl.setup()
   let mut saw_null_scope = false
   try {
@@ -868,7 +868,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -913,7 +913,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         )
       let sched = @runtime.Scheduler::new_with_schema(
         @kernel.Cap::mint(),
-        registry.resolve_schema_handles(schema, strict=true),
+        registry.resolve_schema_handles(schema),
         schema,
       )
       sched.propagate(
@@ -963,7 +963,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
       )
     let sched = @runtime.Scheduler::new_with_schema(
       @kernel.Cap::mint(),
-      registry.resolve_schema_handles(schema, strict=true),
+      registry.resolve_schema_handles(schema),
       schema,
     )
     sched.propagate(
@@ -1145,11 +1145,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     ]),
     pre_evs,
   )
-  let self_ctrl = @runtime.Controller::new(
-    self_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(self_schema),
-  )
+  let self_ctrl = @computations.new_controller(self_schema, driver)
   self_ctrl.setup()
   // Pre-existing NULL row initialized during setup() sees max=12 -> receives 13!
   assert_eq(
@@ -1272,11 +1268,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     entities=[jt_org, jt_ord, jt_job, m_web_job, m_api_job, m_all_job],
     relations=[jt_ord_org, jt_job_ord],
   )
-  let jt_ctrl = @runtime.Controller::new(
-    jt_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(jt_schema),
-  )
+  let jt_ctrl = @computations.new_controller(jt_schema, driver)
   jt_ctrl.setup()
   let jo1 = jt_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1631,12 +1623,7 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
     ),
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver)
-  // Exercise `register_builtin_computations_on_controller` directly!
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
 
   // Initial Global Custom value = 10 from optional compute_full
@@ -1775,13 +1762,10 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
     "ce_missing_apply",
     @computations.CustomComputationHandlers::new(),
   )
-  let miss_ctrl = @runtime.Controller::new(
+  let miss_ctrl = @computations.new_controller(
     miss_schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      miss_schema,
-      callbacks=Some(miss_cbs),
-    ),
+    callbacks=Some(miss_cbs),
   )
   miss_ctrl.setup()
   let mut saw_zero_row_fail = false
@@ -2004,9 +1988,23 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
       ),
     ],
   )
+  let all12_cbs = @computations.ComputationCallbacks::new()
+  all12_cbs.register_transform_data("tfd", (_ctx, _rec) => [])
+  all12_cbs.register_transform_event("tfe", (_ctx, _event) => [])
+  all12_cbs.register_realtime_value("rt", (_ctx, _host, _now) => Null)
+  all12_cbs.register_dictionary_compute("rd", (_ctx, _deps) => Null)
+  for name in ["cd", "ce"] {
+    all12_cbs.register_custom_handlers(
+      name,
+      @computations.CustomComputationHandlers::new(),
+    )
+  }
   let manual_reg = @runtime.ComputationRegistry::new()
-  @computations.register_builtin_computations(manual_reg, all12_schema)
-  let resolved14 = manual_reg.resolve_schema_handles(all12_schema, strict=true)
+  @computations.register_builtin_computations(
+    manual_reg,
+    callbacks=Some(all12_cbs),
+  )
+  let resolved14 = manual_reg.resolve_schema_handles(all12_schema)
   assert_eq(resolved14.length(), 14)
 }
 
@@ -2102,19 +2100,11 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
       })
     }
 
-    let ctrl1 = @runtime.Controller::new(
-      conc_schema,
-      pg_drv,
-      registry=@computations.builtin_computation_registry(conc_schema),
-    )
+    let ctrl1 = @computations.new_controller(conc_schema, pg_drv)
     register_action_on(ctrl1)
     ctrl1.setup()
 
-    let ctrl2 = @runtime.Controller::new(
-      conc_schema,
-      pg2_drv,
-      registry=@computations.builtin_computation_registry(conc_schema),
-    )
+    let ctrl2 = @computations.new_controller(conc_schema, pg2_drv)
     register_action_on(ctrl2)
     ctrl2.setup()
 
@@ -2400,7 +2390,7 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
     // (holds each tx open 15ms via `after_dispatch` BEFORE commit so concurrent readers
     // genuinely overlap in READ COMMITTED on both native & JS; naive non-atomic get+set
     // deterministically collides, while atomic_increment row-locks serialize cleanly!).
-    let register_hold_after = fn(c : @runtime.Controller) -> Unit {
+    let register_hold_after = fn(c : @runtime.Controller) -> Unit raise {
       c.register_after_dispatch("CreateTicket", async fn(adctx) {
         match adctx.interaction_ctx.payload.get("tag") {
           Some(@driver.SqlValue::Text(s)) if s.has_prefix("HOLD_") =>
@@ -2548,11 +2538,13 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       }),
     ),
   )
-  let reg = @computations.builtin_computation_registry(
+  let reg = @computations.builtin_computation_registry(callbacks=Some(cbs))
+  let ctrl = @runtime.Controller::new(
     schema,
-    callbacks=Some(cbs),
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg,
   )
-  let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
   ctrl.setup()
 
   let tenants = ["tA", "tB", "tC"]
@@ -2606,7 +2598,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
             )
           let sched = @runtime.Scheduler::new_with_schema(
             @kernel.Cap::mint(),
-            reg.resolve_schema_handles(schema, strict=true),
+            reg.resolve_schema_handles(schema),
             schema,
           )
           sched.propagate(
@@ -2646,7 +2638,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
           )
         let sched = @runtime.Scheduler::new_with_schema(
           @kernel.Cap::mint(),
-          reg.resolve_schema_handles(schema, strict=true),
+          reg.resolve_schema_handles(schema),
           schema,
         )
         sched.propagate(
@@ -3240,9 +3232,9 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
     ),
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver)
-  let _ = @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
   ctrl.setup()

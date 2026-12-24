@@ -58,12 +58,16 @@ async fn tlo_app(
     @core.SchemaModule::new(
       "tlo",
       entities=[
-        @core.Entity::new("Job", properties=[
-          @core.Property::int("due_at", nullable=true),
-          @core.Property::int("fence"),
-          @core.Property::string("mark", nullable=true),
-          @core.Property::string("timed", nullable=true),
-        ]),
+        @core.Entity::new(
+          "Job",
+          properties=[
+            @core.Property::int("due_at", nullable=true),
+            @core.Property::string("mark", nullable=true),
+            @core.Property::string("timed", nullable=true),
+            ..tro_fence_columns(),
+          ],
+        ),
+        @core.Entity::new("Move", properties=[@core.Property::string("job")]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
         @core.Entity::new("CtCmd", properties=[
           @core.Property::string("mode"),
@@ -82,6 +86,7 @@ async fn tlo_app(
       ],
       computation_bindings=if timed {
         [
+          tro_fence_binding(),
           @core.ComputationBinding::new(
             id=Some("timed"),
             target=@core.BindingTarget::Property(record="Job", property="timed"),
@@ -91,7 +96,7 @@ async fn tlo_app(
           ),
         ]
       } else {
-        []
+        [tro_fence_binding()]
       },
       scheduled_triggers=if timed {
         []
@@ -125,27 +130,29 @@ async fn tlo_app(
   let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  ctrl.register_custom_computation_binding_factory("tlo_timed", fn(
-    _id,
-    target,
-    _binding,
-  ) {
-    let handle : CtHandle = {
+  let ctrl = @computations.new_controller(schema, driver, clock~)
+  if timed {
+    ctrl.register_custom_computation_binding_factory("tlo_timed", fn(
+      _id,
       target,
-      other_ticks: Ref(0),
-      on_command: async fn(ctx, mode, host) raise @runtime.RuntimeError {
-        ctx.schedule_timer(
-          host_id=Some(host),
-          due_at_ms=if mode == "later" { 900_000L } else { 500L },
-        )
-      },
-      on_timer: fn(_ctx, _timer, _current) {
-        @runtime.ComputationOutput::Value(css_text("ticked"))
-      },
-    }
-    handle
-  })
+      _binding,
+    ) {
+      let handle : CtHandle = {
+        target,
+        other_ticks: Ref(0),
+        on_command: async fn(ctx, mode, host) raise @runtime.RuntimeError {
+          ctx.schedule_timer(
+            host_id=Some(host),
+            due_at_ms=if mode == "later" { 900_000L } else { 500L },
+          )
+        },
+        on_timer: fn(_ctx, _timer, _current) {
+          @runtime.ComputationOutput::Value(css_text("ticked"))
+        },
+      }
+      handle
+    })
+  }
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)
   ctrl.register_action("expire", async fn(writer, ctx) {
@@ -164,15 +171,11 @@ async fn tlo_app(
     let id = ctx.payload.get("job").unwrap()
     let to = ctx.payload.get("to").unwrap()
     let job = @storage.MatchExp::Eq("id", id)
-    guard writer.find_one("Job", job, for_update=true) is Some(row) else {
+    guard writer.find_one("Job", job, for_update=true) is Some(_) else {
       return
     }
-    guard row.get("fence") is Some(Int(fence)) else { return }
-    let _ = writer.update_fact(
-      "Job",
-      job,
-      Map([("due_at", to), ("fence", css_int(fence + 1L))]),
-    )
+    let _ = writer.update_fact("Job", job, Map([("due_at", to)]))
+    let _ = writer.create_fact("Move", Map([("job", id)]))
     after_writing()
     if timed {
       let _ = writer.create_fact(
@@ -187,7 +190,7 @@ async fn tlo_app(
     let id = css_text("j" + (i + 1).to_string())
     let _ = writer.create_fact(
       "Job",
-      Map([("id", id), ("due_at", css_int(500L)), ("fence", css_int(1L))]),
+      Map([("id", id), ("due_at", css_int(500L))]),
     )
     if timed {
       let _ = writer.create_fact(

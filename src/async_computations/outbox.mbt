@@ -139,6 +139,7 @@ pub fn OutboxEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
+  controller.know_engine_errors(@kernel.Cap::mint(), async_error_cause)
   controller.register_engine_hook(@kernel.Cap::mint(), bound)
   controller.register_pii_erasure_hook(bound)
 }
@@ -290,14 +291,6 @@ fn json_to_decimal_opt(j : Json) -> @core.DecimalValue? {
 }
 
 ///|
-fn json_to_float_opt(j : Json) -> Double? {
-  match j {
-    Number(n, ..) => Some(n)
-    _ => None
-  }
-}
-
-///|
 fn sql_value_equals_json(
   sv_opt : @driver.SqlValue?,
   j_opt : Json?,
@@ -317,17 +310,10 @@ fn sql_value_equals_json(
     _ =>
       match sv_opt {
         Some(@driver.SqlValue::Null) => false
-        Some(@driver.SqlValue::Int(i)) =>
-          match target {
-            Number(n, ..) => i.to_double() == n
-            String(s) => i.to_string() == s
-            _ => false
-          }
-        Some(@driver.SqlValue::Float(f)) =>
-          match target {
-            Number(n, ..) => f == n
-            _ => false
-          }
+        Some(@driver.SqlValue::Int(i)) if target is String(s) =>
+          i.to_string() == s
+        Some(Int(_) | Float(_) as number) =>
+          @exact_int.compare_with_json(number, target) == Some(0)
         Some(@driver.SqlValue::Decimal(d)) =>
           match json_to_decimal_opt(target) {
             Some(td) => d.compare(td) == 0
@@ -352,10 +338,22 @@ fn sql_value_equals_json(
         None =>
           match j_opt {
             None | Some(Null) => false
+            Some(Number(_) as number) =>
+              compare_json_numbers(number, target) == Some(0)
             Some(j) => j == target
           }
       }
   }
+}
+
+///|
+/// Compares a number inside JSON with the one that is written; `None` if either is no number.
+fn compare_json_numbers(number : Json, target : Json) -> Int32? {
+  guard number is Number(n, repr~) else { return None }
+  @exact_int.compare_with_json(
+    @exact_int.value_from_json_number(n, repr),
+    target,
+  )
 }
 
 ///|
@@ -394,23 +392,8 @@ fn sql_value_compare_json(
 ) -> Int32? {
   match sv_opt {
     Some(@driver.SqlValue::Null) => None
-    Some(@driver.SqlValue::Int(i)) =>
-      match json_to_float_opt(target) {
-        Some(n) => {
-          let ni = n.to_int64()
-          if ni.to_double() == n {
-            Some(i.compare(ni))
-          } else {
-            Some(i.to_double().compare(n))
-          }
-        }
-        None => None
-      }
-    Some(@driver.SqlValue::Float(f)) =>
-      match json_to_float_opt(target) {
-        Some(n) => Some(f.compare(n))
-        None => None
-      }
+    Some(Int(_) | Float(_) as number) =>
+      @exact_int.compare_with_json(number, target)
     Some(@driver.SqlValue::Decimal(d)) =>
       match json_to_decimal_opt(target) {
         Some(td) => Some(d.compare(td))
@@ -430,7 +413,7 @@ fn sql_value_compare_json(
     Some(@driver.SqlValue::Bytes(_)) => None
     None =>
       match (j_opt, target) {
-        (Some(Number(a, ..)), Number(b, ..)) => Some(a.compare(b))
+        (Some(Number(_) as number), _) => compare_json_numbers(number, target)
         (Some(String(a)), String(b)) => Some(a.lexical_compare(b))
         _ => None
       }

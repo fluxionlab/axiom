@@ -247,15 +247,13 @@ fn lob_app(
   store : LobStore,
   sink? : &@runtime.TelemetrySink,
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     db,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
     blob_store=Some(store),
     telemetry_sink=sink,
   )
-  @computations.register_builtin_computations_on_controller(ctrl)
-  ctrl
 }
 
 ///|
@@ -1164,15 +1162,12 @@ async test "large objects: a computation copies a reference only into a field th
     })
     rcl_on_both("lob_copied_\{field}", async fn(db) {
       let store = LobStore::new()
-      let ctrl = @runtime.Controller::new(
+      let ctrl = @computations.new_controller(
         schema,
         db,
         clock=@runtime.ManualClock::new(initial_ms=1000L),
         blob_store=Some(store),
-        registry=@computations.builtin_computation_registry(
-          schema,
-          callbacks=Some(callbacks),
-        ),
+        callbacks=Some(callbacks),
       )
       ctrl.setup()
       let writer = ctrl.test_writer(@test_support.TestCap::mint())

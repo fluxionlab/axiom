@@ -23,7 +23,11 @@ fn deferring_schema() -> @core.Schema raise {
 ///|
 async test "a dispatch tells the deferral that its action asked for, and tells it again for the same key" {
   let run = async fn(driver : &@driver.DatabaseDriver) -> Array[Int64?] {
-    let ctrl = @runtime.Controller::new(deferring_schema(), driver)
+    let ctrl = @runtime.Controller::new(
+      deferring_schema(),
+      driver,
+      @kernel.Cap::mint(),
+    )
     let calls = Ref(0)
     ctrl.register_action("Later", (writer, _ctx) => {
       calls.val += 1
@@ -112,7 +116,11 @@ impl @runtime.RuntimeHook for RefusingHook with fn on_async_scheduled(
 ///|
 async test "a recomputation that has committed says so where hooks refuse the commit, and tells each" {
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(deferring_schema(), sqlite)
+  let ctrl = @runtime.Controller::new(
+    deferring_schema(),
+    sqlite,
+    @kernel.Cap::mint(),
+  )
   let told : Array[String] = []
   ctrl.register_hook(RefusingHook::{ told, })
   ctrl.register_hook(RefusingHook::{ told, })

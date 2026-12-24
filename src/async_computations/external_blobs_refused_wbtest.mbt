@@ -22,7 +22,7 @@ async fn blob_uri_in_a_task(args : String, result : String) -> String {
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = AsyncComputationEngine::new()
   engine.register(
     AsyncComputationDef::new(

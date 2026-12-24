@@ -88,27 +88,7 @@ fn whole_from_written(text : String) -> @bigint.BigInt? {
 /// The decimal `text` writes, with or without an exponent; none that moves the point more than
 /// 1000 places.
 pub fn decimal_from_written(text : String) -> @core.DecimalValue? {
-  let fixed = if text.contains("e") || text.contains("E") {
-    guard @text.split_written_number(text) is Some((negative, digits, shift)) &&
-      shift >= -1000L &&
-      shift <= 1000L else {
-      return None
-    }
-    let sign = if negative { "-" } else { "" }
-    let places = shift.to_int()
-    if places >= 0 {
-      sign + digits + "0".repeat(places)
-    } else {
-      let padded = "0".repeat(1 - places) + digits
-      let point = padded.length() + places
-      sign +
-      padded[:point].trim_start(chars="0").to_owned().pad_start(1, '0') +
-      "." +
-      padded[point:].to_owned()
-    }
-  } else {
-    text
-  }
+  guard @text.without_exponent(text) is Some(fixed) else { return None }
   Some(@core.DecimalValue::from_string(fixed)) catch {
     _ => None
   }
@@ -271,5 +251,92 @@ pub fn mixed(
     AsFloats
   } else {
     Lost
+  }
+}
+
+///|
+/// A number that a declaration writes, for a column it is compared with: an integer, or else the
+/// `Float` it is read as, or the decimal it writes where no `Float` is that.
+pub fn literal_from_json_number(
+  number : Double,
+  repr : String?,
+) -> @driver.SqlValue {
+  match (value_from_json_number(number, repr), repr) {
+    (Float(number), Some(text)) =>
+      match
+        (
+          decimal_from_written(text.trim().to_owned()),
+          decimal_from_written(@text.number_text(number, None)),
+        ) {
+        (Some(written), Some(held)) if written.compare(held) != 0 =>
+          Decimal(written)
+        _ => Float(number)
+      }
+    (value, _) => value
+  }
+}
+
+///|
+/// Whether `value`, an `Int`, a `Float` or a `Decimal`, is less than the number or the text of
+/// JSON it is compared with (below 0), the same, or more. A `Float` is compared with the `Float`
+/// that the number is read as, the others with the number as it is written. `None` if the two
+/// cannot be compared.
+pub fn compare_with_json(value : @driver.SqlValue, json : Json) -> Int32? {
+  match (value, json) {
+    (Float(a), Number(b, ..)) => compare(Float(a), Float(b))
+    (Int(_) | Decimal(_), Number(n, repr~)) =>
+      compare(value, literal_from_json_number(n, repr))
+    (Decimal(a), String(text)) =>
+      Some(a.compare(@core.DecimalValue::from_string(text))) catch {
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Compares two numbers, exactly: neither is turned into a `Float` first. `None` for what is no
+/// number.
+pub fn compare(a : @driver.SqlValue, b : @driver.SqlValue) -> Int32? {
+  match (a, b) {
+    (Int(x), Int(y)) => Some(x.compare(y))
+    (Decimal(x), Decimal(y)) => Some(x.compare(y))
+    (Float(x), Float(y)) =>
+      if x.is_nan() || y.is_nan() {
+        None
+      } else {
+        Some(x.compare(y))
+      }
+    (Float(x), Int(_) | Decimal(_)) => compare_float(x, b)
+    (Int(_) | Decimal(_), Float(y)) => compare_float(y, a).map(order => -order)
+    (Int(x), Decimal(y)) => exact_decimal(Int(x)).map(x => x.compare(y))
+    (Decimal(x), Int(y)) => exact_decimal(Int(y)).map(y => x.compare(y))
+    _ => None
+  }
+}
+
+///|
+/// Compares a float with an `Int` or a `Decimal`.
+fn compare_float(number : Double, other : @driver.SqlValue) -> Int32? {
+  if number.is_nan() {
+    return None
+  }
+  if number.is_inf() {
+    return Some(if number > 0.0 { 1 } else { -1 })
+  }
+  match (exact_decimal(Float(number)), exact_decimal(other)) {
+    (Some(x), Some(y)) => Some(x.compare(y))
+    _ => None
+  }
+}
+
+///|
+/// A number as a decimal. A `Float` that is no integer is the number of its shortest text.
+fn exact_decimal(value : @driver.SqlValue) -> @core.DecimalValue? {
+  match value {
+    Int(n) => Some(@core.DecimalValue::from_int64(n)) catch { _ => None }
+    Float(number) => decimal_from_written(@text.number_text(number, None))
+    Decimal(number) => Some(number)
+    _ => None
   }
 }

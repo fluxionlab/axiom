@@ -305,7 +305,12 @@ async fn run_c2_r1_retention_contract_on_driver(
 ) -> Unit {
   let schema = build_c2_r1_all_scopes_schema()
   let clock = @runtime.ManualClock::new(initial_ms=30_000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let audit_hook = CleanupAuditHook::new()
   controller.register_hook(audit_hook)
 
@@ -1185,7 +1190,11 @@ async test "cleanup_async_tasks terminal-only cleanup, active-state fail-fast, a
         ),
       ],
     )
-    let race_ctrl = @runtime.Controller::new(race_schema, driver)
+    let race_ctrl = @runtime.Controller::new(
+      race_schema,
+      driver,
+      @kernel.Cap::mint(),
+    )
     let race_engine = @async_computations.AsyncComputationEngine::new()
     race_engine.register(
       @async_computations.AsyncComputationDef::new(
@@ -1338,7 +1347,12 @@ async fn run_c2_r2_isolation_contract_on_driver(
 ) -> Unit {
   let schema = build_c2_r2_isolation_schema()
   let clock = @runtime.ManualClock::new(initial_ms=40_000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let audit_hook = CleanupAuditHook::new()
   controller.register_hook(audit_hook)
 

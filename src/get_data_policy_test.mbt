@@ -205,7 +205,7 @@ fn grp_schema(cases : Array[GrpCase]) -> @core.Schema raise Error {
         ]),
         @core.Entity::new("Card", properties=[@core.Property::string("face")]),
         @core.Entity::new("Note", properties=[
-          @core.Property::string("holder", sensitivity=secret),
+          @core.Property::string("hidden", sensitivity=secret),
         ]),
         @core.Entity::new(
           "Paper",
@@ -256,7 +256,7 @@ async fn grp_seed(ctrl : @runtime.Controller) -> Unit {
   let _ = writer.create_relation("Held", "c1", "ann")
   let _ = writer.create_fact(
     "Note",
-    Map([("id", grp_text("n1")), ("holder", grp_text("hidden"))]),
+    Map([("id", grp_text("n1")), ("hidden", grp_text("ann"))]),
   )
   for
     row in [
@@ -356,7 +356,7 @@ async fn grp_answers(
   driver : &@driver.DatabaseDriver,
   cases : Array[GrpCase],
 ) -> Array[String] {
-  let ctrl = @runtime.Controller::new(grp_schema(cases), driver)
+  let ctrl = @computations.new_controller(grp_schema(cases), driver)
   ctrl.setup()
   grp_seed(ctrl)
   let answers : Array[String] = []
@@ -592,7 +592,7 @@ fn grp_policy_cases() -> Array[GrpCase] {
       ),
       "ann->d1; bob->d2; ann->d2 | audited ann->d1, bob->d2, ann->d2",
     ),
-    grp_case("SharedColumn", "Held", "c1->ann | audited c1->ann"),
+    grp_case("LinksOfOneInput", "Held", "c1->ann | audited c1->ann"),
     grp_case(
       "Merged",
       "AnyLike",
@@ -809,17 +809,17 @@ fn grp_entity_cases() -> Array[GrpCase] {
         child_indices=[0],
       ),
     ),
-    // `holder` is a secret of the input `Note`
+    // `hidden` is a secret of the input `Note`
     grp_case(
       "MergedSecret",
       "Paper",
-      query=grp_asks(match_exp=Some(StartsWith("holder", "hid"))),
+      query=grp_asks(match_exp=Some(StartsWith("hidden", "an"))),
       secret,
     ),
     grp_case(
       "MergedSecretOrder",
       "Paper",
-      query=grp_asks(order_by=[@storage.OrderBy::asc("holder")]),
+      query=grp_asks(order_by=[@storage.OrderBy::asc("hidden")]),
       secret,
     ),
     grp_case(
@@ -884,7 +884,7 @@ async test "a caller of a Get cannot filter or order by a secret column (Postgre
 async test "an order a Get query changes after handing it over does not tell the order of a secret" {
   let inner : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let later : SclLater = { left: 0, change: None, }
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     grp_schema([grp_case("List", "Doc", "")]),
     SclDriver::{ inner, later, },
   )
@@ -942,7 +942,7 @@ async test "a Get of a relation orders by the distance to a vector that is not s
       sqlite_type="TEXT",
       postgres_type="vector(2)",
     )
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       @core.Schema::new(
         entities=[@core.Entity::new("Doc")],
         relations=[

@@ -409,7 +409,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn data_dep_sources(
 }
 
 ///|
-fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit {
+fn register_hold_rsm_factory(controller : @runtime.Controller) -> Unit raise {
   controller.register_computation_factory("RecordStateMachine", fn(
     _id,
     _target,
@@ -595,6 +595,32 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
 }
 
 ///|
+/// The column `renews_fence_of` goes by. Null until a test sets it.
+fn renew_at_column() -> @core.Property {
+  @core.Property::new(
+    "renew_at_ms",
+    @core.PropertyKind::Scalar(@core.ScalarType::Timestamp),
+    nullable=true,
+  )
+}
+
+///|
+/// The declaration that owns the column `fence` of `host`: it adds 1 when `renew_at_ms` is due.
+fn renews_fence_of(host : String) -> @core.ScheduledTriggerSpec {
+  @core.ScheduledTriggerSpec::new(
+    name="renew_" + host,
+    host_entity=host,
+    due_at_property="renew_at_ms",
+    on_due_patches=[
+      @core.FieldPatchSpec::new(
+        property="fence",
+        expr=@core.FieldPatchExpr::IncrementInt(field="fence", delta=1L),
+      ),
+    ],
+  )
+}
+
+///|
 fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
   let account = @core.Entity::new("Account", properties=[
     @core.Property::string("name"),
@@ -645,6 +671,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
@@ -807,7 +834,7 @@ fn build_hold_trigger_schema() -> @core.Schema raise @core.SchemaError {
           spec=@core.ComputationSpec::RecordStateMachine(hold_rsm_spec),
         ),
       ],
-      scheduled_triggers=[expire_trigger],
+      scheduled_triggers=[expire_trigger, renews_fence_of("Hold")],
       outboxes=[outbox_expired],
     ),
   ])
@@ -889,7 +916,12 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, spy_drv, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    spy_drv,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_action("UpdateHoldNote", async fn(wctx, ictx) {
@@ -920,7 +952,6 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
         ("account_id", @driver.SqlValue::Text("a1")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("25.00"))),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("v1")),
       ]),
     )
@@ -1018,7 +1049,12 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
     clock~,
   )
   let fail_once_hook : FailingOnceBeforeCommitHook = { remaining_failures: 0, }
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_hook(fail_once_hook)
@@ -1060,7 +1096,6 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
         ("account_id", @driver.SqlValue::Text("a1")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("15.00"))),
         ("due_at_ms", @driver.SqlValue::Int(6000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("hold-note")),
         ("api_token", @driver.SqlValue::Text("sk_super_secret_999")),
       ]),
@@ -1075,7 +1110,7 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
   assert_true(!t_ok.payload.stringify().contains("sk_super_secret_999"))
   assert_true(!t_ok.payload.stringify().contains("api_token"))
 
-  // 2. Refresh due_at_ms & fence -> idempotent upsert on same row (count remains 1)
+  // 2. Refresh due_at_ms, then fence -> idempotent upserts on same row (count remains 1)
   let _ = controller
     .test_writer(@test_support.TestCap::mint())
     .update_fact(
@@ -1083,11 +1118,24 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("h_ok")),
       Map([
         ("due_at_ms", @driver.SqlValue::Int(9500L)),
-        ("fence", @driver.SqlValue::Int(2L)),
+        ("renew_at_ms", @driver.SqlValue::Int(2000L)),
       ]),
     )
-  let all_after_refresh = trig_engine.list_triggers(driver)
+  let t_later = trig_engine
+    .find_trigger_by_key(driver, "spec:expire_hold:h_ok")
+    .unwrap()
+  assert_eq(
+    (t_later.id, t_later.due_at_ms, t_later.generation_fence),
+    (t_ok.id, 9500L, 1L),
+  )
+  let renewed = trig_engine.drain_due_triggers(controller, now_ms=Some(2000L))
+  assert_eq(renewed.length(), 1)
+  assert_true(renewed[0] is @async_computations.DrainTriggerOutcome::Fired(..))
+  let all_after_refresh = trig_engine
+    .list_triggers(driver)
+    .filter(t => t.spec_name == "expire_hold")
   assert_eq(all_after_refresh.length(), 1)
+  assert_eq(all_after_refresh[0].id, t_ok.id)
   assert_eq(all_after_refresh[0].due_at_ms, 9500L)
   assert_eq(all_after_refresh[0].generation_fence, 2L)
   assert_eq(
@@ -1274,7 +1322,12 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
   let sum_handle = HoldTotalSummationHandle::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   controller.register_computation(@kernel.Cap::mint(), sum_handle)
   trig_engine.attach(controller)
@@ -1299,7 +1352,6 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
         ("account_id", @driver.SqlValue::Text("acc1")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("40.50"))),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("note", @driver.SqlValue::Text("auto-release-quota")),
       ]),
     )
@@ -1312,7 +1364,6 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
         ("account_id", @driver.SqlValue::Text("acc1")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("10.25"))),
         ("due_at_ms", @driver.SqlValue::Int(9000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let _ = controller
@@ -1324,7 +1375,6 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
         ("account_id", @driver.SqlValue::Text("acc1")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("20.00"))),
         ("due_at_ms", @driver.SqlValue::Int(4500L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
 
@@ -1516,7 +1566,9 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
     @core.Property::new(
       "fence",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
     ),
+    renew_at_column(),
     @core.Property::string("tag"),
     @core.Property::new(
       "amount",
@@ -1579,7 +1631,7 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
       entities=[job, timeout_event_entity],
       interactions=[expire_interaction],
       event_sources=[timeout_es],
-      scheduled_triggers=[trig_inter, trig_es],
+      scheduled_triggers=[trig_inter, trig_es, renews_fence_of("Job")],
       outboxes=[outbox_es],
     ),
   ])
@@ -1592,7 +1644,12 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
     retry_backoff_ms=250L,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
 
@@ -1634,7 +1691,6 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
         ("id", @driver.SqlValue::Text("j1")),
         ("status", @driver.SqlValue::Text("queued_inter")),
         ("due_at_ms", @driver.SqlValue::Int(3000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("tag", @driver.SqlValue::Text("alpha")),
         ("amount", @driver.SqlValue::Decimal(st_dec("12.00"))),
       ]),
@@ -1648,7 +1704,6 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
         ("id", @driver.SqlValue::Text("j2")),
         ("status", @driver.SqlValue::Text("queued_es")),
         ("due_at_ms", @driver.SqlValue::Int(3000L)),
-        ("fence", @driver.SqlValue::Int(7L)),
         ("tag", @driver.SqlValue::Text("beta")),
         ("amount", @driver.SqlValue::Decimal(st_dec("8.00"))),
       ]),
@@ -1707,7 +1762,6 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
         ("id", @driver.SqlValue::Text("j_fail")),
         ("status", @driver.SqlValue::Text("queued_inter")),
         ("due_at_ms", @driver.SqlValue::Int(4000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("tag", @driver.SqlValue::Text("err")),
         ("amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
       ]),
@@ -1800,7 +1854,12 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     clock~,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
@@ -2006,7 +2065,12 @@ async fn run_c02_06_concurrent_drain_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.setup()
@@ -2023,7 +2087,6 @@ async fn run_c02_06_concurrent_drain_suite(
           ("account_id", @driver.SqlValue::Text("acc_conc")),
           ("initial_amount", @driver.SqlValue::Decimal(st_dec("1.00"))),
           ("due_at_ms", @driver.SqlValue::Int(2000L + i.to_int64())),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
   }
@@ -2105,7 +2168,6 @@ async fn run_c02_06_concurrent_drain_suite(
           ("account_id", @driver.SqlValue::Text("acc_conc")),
           ("initial_amount", @driver.SqlValue::Decimal(st_dec("2.00"))),
           ("due_at_ms", @driver.SqlValue::Int(6000L)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
     // Simulate crashed worker holding an expired lease (`lease_expires_at_ms = 6500 <= 7000`)
@@ -2206,7 +2268,6 @@ async fn run_c02_06_concurrent_drain_suite(
         ("account_id", @driver.SqlValue::Text("acc_conc")),
         ("initial_amount", @driver.SqlValue::Decimal(st_dec("3.00"))),
         ("due_at_ms", @driver.SqlValue::Int(8000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let d = driver.dialect()
@@ -2403,7 +2464,12 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     clock~,
   )
   let rt_handle = SubscriptionRealTimeHandle::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   controller.setup()
@@ -2578,6 +2644,7 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
@@ -2657,7 +2724,11 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
       entities=[order, audit_ev],
       interactions=[notify_inter, mutate_inter],
       event_sources=[audit_es],
-      scheduled_triggers=[trig_patch_and_inter, trig_dual_dispatch],
+      scheduled_triggers=[
+        trig_patch_and_inter,
+        trig_dual_dispatch,
+        renews_fence_of("ComboOrder"),
+      ],
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -2667,7 +2738,12 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     max_retries=2,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let mut fail_notify = true
@@ -2710,7 +2786,6 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
         ("id", @driver.SqlValue::Text("co1")),
         ("lane", @driver.SqlValue::Text("a")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("tag", @driver.SqlValue::Text("t1")),
       ]),
     )
@@ -2785,7 +2860,6 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
         ("lane", @driver.SqlValue::Text("b")),
         ("stage_b", @driver.SqlValue::Text("pending_b")),
         ("due_at_ms", @driver.SqlValue::Int(6000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
         ("tag", @driver.SqlValue::Text("t2")),
       ]),
     )
@@ -2916,7 +2990,12 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   controller.setup()
 
@@ -3136,7 +3215,12 @@ async fn run_c02_external_process_timeout_suite(
     clock~,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
   controller.setup()
@@ -3447,6 +3531,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
     @core.Property::new(
       "fire_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
@@ -3533,7 +3618,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
       relations=[task_org],
       interactions=[downgrade_inter],
       event_sources=[audit_es],
-      scheduled_triggers=[trig_a, trig_b, trig_c],
+      scheduled_triggers=[trig_a, trig_b, trig_c, renews_fence_of("B4Task")],
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -3543,7 +3628,12 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     max_retries=2,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let downgrade_calls_by_record : Map[String, Int32] = Map([])
@@ -3610,7 +3700,6 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
           ("status", @driver.SqlValue::Text(mode)),
           ("org", @driver.SqlValue::Text(oid)),
           ("due_at_ms", @driver.SqlValue::Int(due)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
   }
@@ -3825,6 +3914,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
   ])
   let order_org = @core.Relation::new(
     name=Some("B5OrderOrg"),
@@ -3898,7 +3988,12 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
       relations=[order_org],
       interactions=[fail_inter, pass_inter],
       event_sources=[fail_es],
-      scheduled_triggers=[trig_local, trig_rel, trig_two_stage],
+      scheduled_triggers=[
+        trig_local,
+        trig_rel,
+        trig_two_stage,
+        renews_fence_of("B5Order"),
+      ],
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
@@ -3908,7 +4003,12 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     max_retries=3,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   let post_commit_cancel_hook : PostCommitCancelTriggerHook = {
     driver,
@@ -3999,7 +4099,6 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
         ("status", @driver.SqlValue::Text("two_stage")),
         ("org", @driver.SqlValue::Text("o_b5")),
         ("due_at_ms", @driver.SqlValue::Int(4500L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   let ts_id = trig_engine
@@ -4031,7 +4130,6 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
           ("status", @driver.SqlValue::Text("active")),
           ("org", @driver.SqlValue::Text("o_b5")),
           ("due_at_ms", @driver.SqlValue::Int(5000L)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
     action_mode = "cancel_api"
@@ -4062,7 +4160,6 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
           ("status", @driver.SqlValue::Text("active")),
           ("org", @driver.SqlValue::Text("o_b5")),
           ("due_at_ms", @driver.SqlValue::Int(6000L)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
     action_mode = "ext_host_update"
@@ -4093,7 +4190,6 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
           ("status", @driver.SqlValue::Text("vip_act")),
           ("org", @driver.SqlValue::Text("o_b5")),
           ("due_at_ms", @driver.SqlValue::Int(7000L)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
     action_mode = "ext_rel_update"
@@ -4213,6 +4309,7 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
       default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
     ),
+    renew_at_column(),
     @core.Property::new(
       "patch_count",
       @core.PropertyKind::Scalar(@core.ScalarType::Int),
@@ -4350,8 +4447,13 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
       interactions=[notify_inter],
       event_sources=[audit_es],
       scheduled_triggers=[
-        trig_leave, trig_cancel, trig_postpone_ie, trig_postpone_ep, trig_lease_fail,
+        trig_leave,
+        trig_cancel,
+        trig_postpone_ie,
+        trig_postpone_ep,
+        trig_lease_fail,
         trig_lease_step3,
+        renews_fence_of("B6Job"),
       ],
     ),
   ])
@@ -4362,7 +4464,12 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     max_retries=3,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let fail_before_commit_hook : FailingOnceBeforeCommitHook = {
@@ -4469,7 +4576,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("id", @driver.SqlValue::Text("j2")),
         ("status", @driver.SqlValue::Text("s2_armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   // Stage 1 succeeds, then Step 3 (on_due_patches tx) fails once via FailingOnceBeforeCommitHook!
@@ -4534,7 +4640,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("id", @driver.SqlValue::Text("j3a")),
         ("status", @driver.SqlValue::Text("s3a_armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   fail_es_remaining = 1
@@ -4623,7 +4728,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("id", @driver.SqlValue::Text("j4a")),
         ("status", @driver.SqlValue::Text("s4a_armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   // Worker A claims j4a at t = 5000 with lease_timeout_ms = 500 (expires at 5500).
@@ -4706,7 +4810,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("id", @driver.SqlValue::Text("j4b")),
         ("status", @driver.SqlValue::Text("s4b_armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   // Worker A runs Stage 1 (B6Notify, committed together with inter_done=true). Worker B takes over
@@ -4774,7 +4877,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
           ("id", @driver.SqlValue::Text("j4c")),
           ("status", @driver.SqlValue::Text("s4b_armed")),
           ("due_at_ms", @driver.SqlValue::Int(5000L)),
-          ("fence", @driver.SqlValue::Int(1L)),
         ]),
       )
     // Worker A runs Stage 1 -> inter_done=true -> right before Stage 2,
@@ -4869,7 +4971,6 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
         ("id", @driver.SqlValue::Text("j4d")),
         ("status", @driver.SqlValue::Text("s4b_armed")),
         ("due_at_ms", @driver.SqlValue::Int(5000L)),
-        ("fence", @driver.SqlValue::Int(1L)),
       ]),
     )
   after_commit_cb_hook.armed = true

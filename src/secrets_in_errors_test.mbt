@@ -259,7 +259,6 @@ priv struct SieApp {
 async fn SieApp::new(db : &@driver.DatabaseDriver) -> SieApp {
   let schema = sie_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
   let raising : Ref[String] = Ref("")
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_realtime_value("seen", async fn(
@@ -292,8 +291,10 @@ async fn SieApp::new(db : &@driver.DatabaseDriver) -> SieApp {
   callbacks.register_realtime_next("seen", (_ctx, now, _deps) => {
     Some(now + 100000L)
   })
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    db,
+    clock~,
     callbacks=Some(callbacks),
   )
   let tasks = @async_computations.AsyncComputationEngine::new()

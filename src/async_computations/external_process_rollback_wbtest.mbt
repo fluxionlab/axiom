@@ -122,7 +122,13 @@ fn wire_rollback_chain_controller(
   ScheduledTriggerEngine,
 ) raise {
   let reg = @runtime.ComputationRegistry::new()
-  let ctrl = @runtime.Controller::new(schema, driver, clock~, registry=reg)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry=reg,
+  )
   let outbox = OutboxEngine::new(schema, clock~)
   let triggers = ScheduledTriggerEngine::new(schema, clock~)
   let ep = ExternalProcessEngine::new(schema, clock~)
@@ -480,7 +486,12 @@ async test "drain_due_triggers honors optional max_chain_depth parameter symmetr
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = OutboxEngine::new(schema, clock~)
   let triggers = ScheduledTriggerEngine::new(
     schema,
