@@ -210,6 +210,76 @@ async test "two things of a schema with one name in the database are refused bef
 }
 
 ///|
+async test "a declaration without a table of its own takes no name" {
+  let filtered = (name : String) => {
+    @core.Entity::new(
+      name,
+      filtered=Some(
+        @core.FilteredEntitySpec::new(
+          base_entity="Item",
+          match_exp=@core.BoolExp::atom("n", IsNotNull),
+        ),
+      ),
+    )
+  }
+  let relation = (
+    name : String,
+    source : String,
+    source_property : String,
+    cardinality : @core.Cardinality,
+  ) => {
+    @core.Relation::new(
+      name=Some(name),
+      source~,
+      source_property~,
+      target="Item",
+      target_property="of_\{source_property}",
+      cardinality~,
+    )
+  }
+  let cases = [
+    (
+      "a foreign key beside a table",
+      [oon_entity("rel_owner")],
+      [relation("owner", "rel_owner", "a", ManyToOne)],
+    ),
+    (
+      "two foreign keys",
+      [oon_entity("Foo")],
+      [
+        relation("Owner", "Foo", "a", ManyToOne),
+        relation("owner", "Foo", "b", ManyToOne),
+      ],
+    ),
+    ("a filtered entity beside its base", [filtered("item")], []),
+    (
+      "a filtered entity beside links",
+      [filtered("rel_Pair")],
+      [relation("Pair", "Item", "a", ManyToMany)],
+    ),
+  ]
+  for case in cases {
+    let (what, entities, relations) = case
+    for from_the_start in [true, false] {
+      iskm_on_both("one_owner_no_table", async fn(driver) {
+        let ctrl = oon_controller(driver, entities~, relations~)
+        let outcome = oon_outcome(async fn() raise Error {
+          if from_the_start {
+            oon_install(ctrl)
+          } else {
+            oon_install(oon_controller(driver))
+            upk_migrate(ctrl)
+          }
+          let writer = ctrl.test_writer(@test_support.TestCap::mint())
+          let _ = writer.create_fact("Item", Map([("n", Int(1L))]))
+        })
+        assert_eq((what, outcome), (what, "done"))
+      })
+    }
+  }
+}
+
+///|
 async test "no entity can have the name of anything setup makes" {
   let friends = @core.Relation::new(
     name=Some("Knows"),

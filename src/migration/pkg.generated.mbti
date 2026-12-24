@@ -119,14 +119,6 @@ pub(all) struct CatalogColumn {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct CatalogDependent {
-  kind : String
-  name : String
-  table_name : String
-  definition : String
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) struct CatalogIndex {
   name : String
   table_name : String
@@ -290,7 +282,7 @@ pub(all) struct DatabaseCatalog {
   dialect : @driver.Dialect
   tables : Map[String, CatalogTable]
   table_names : Array[String]
-  sqlite_dependents : Array[CatalogDependent]
+  // private fields
 }
 
 #derive(Eq, @debug.Debug)

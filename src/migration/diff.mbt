@@ -4103,7 +4103,12 @@ pub async fn MigrationEngine::generate_migration_diff(
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
   require_new_tables_are_not_taken(
-    driver, previous_manifest, next_manifest, catalog,
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    previous_manifest,
+    next_manifest,
+    catalog,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
   let schema_plan = plan_migration_schema(
     previous_manifest,

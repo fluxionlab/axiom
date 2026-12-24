@@ -48,13 +48,13 @@ pub(all) struct DatabaseCatalog {
   tables : Map[String, CatalogTable]
   table_names : Array[String]
   /// The triggers and views of a SQLite database, oldest first.
-  sqlite_dependents : Array[CatalogDependent]
+  priv sqlite_dependents : Array[CatalogDependent]
 }
 
 ///|
 /// A trigger or a view of a SQLite database, with the statement that made it.
 #derive(Eq, Debug)
-pub(all) struct CatalogDependent {
+priv struct CatalogDependent {
   /// `trigger` or `view`.
   kind : String
   name : String

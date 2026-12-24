@@ -248,67 +248,304 @@ async test "a table SQLite makes anew keeps its undeclared constraints, triggers
 }
 
 ///|
-async test "a migration SQLite cannot do without losing something undeclared is refused before it begins" {
-  let cases = [
+/// What the database is made of beside the framework's tables and the links, and the numbers of
+/// the rows of `Item`.
+async fn upk_whole(driver : &@driver.DatabaseDriver) -> (String, String) {
+  (
+    upk_first(
+      driver, "SELECT group_concat(sql, ';\n') FROM (SELECT sql FROM sqlite_master WHERE tbl_name NOT LIKE '\\_%' ESCAPE '\\' AND tbl_name <> 'rel_Tag' ORDER BY type, name)",
+    ),
+    upk_first(
+      driver, "SELECT group_concat(line) FROM (SELECT rowid || '=' || \"id\" AS line FROM \"Item\" ORDER BY rowid)",
+    ),
+  )
+}
+
+///|
+/// The changes that make SQLite make `Item` anew, with what each does to the
+/// definition of the table: put in place of the first text the second one.
+fn upk_changes() -> Array[
+  (
+    String,
+    (&@driver.DatabaseDriver) -> @runtime.Controller raise Error,
+    (String, String),
+  ),
+] {
+  let positive = @core.CheckConstraint::new(
+    "m_positive",
+    Compare(op=Gt, lhs=Column("m"), rhs=IntLit(0L)),
+  )
+  [
     (
-      "column",
-      ["ALTER TABLE \"Item\" ADD COLUMN \"half\" REAL AS (\"n\" / 2.0) VIRTUAL"],
-      "half",
+      "float",
+      driver => {
+        upk_controller(driver, name => {
+          @core.Property::float(name, nullable=name != "n")
+        })
+      },
+      ("\"n\" INTEGER", "\"n\" REAL NOT NULL"),
     ),
     (
-      "index",
-      ["CREATE INDEX \"big\" ON \"Item\" (\"m\") WHERE \"n\" > 10"],
-      "big",
+      "decimal",
+      driver => {
+        upk_controller(driver, name => {
+          if name == "n" {
+            @core.Property::decimal(name, precision=12, scale=2, nullable=true)
+          } else {
+            upk_int(name)
+          }
+        })
+      },
+      ("", ""),
     ),
     (
-      "trigger",
-      [
-        "CREATE TRIGGER \"t\" AFTER INSERT ON \"Label\" BEGIN UPDATE \"Item\" SET \"n\" = 1; END",
-      ],
-      "'t'",
-    ),
-    ("view", ["CREATE VIEW \"v\" AS SELECT N FROM \"Item\""], "'v'"),
-    (
-      "several at once",
-      [
-        "ALTER TABLE \"Item\" ADD COLUMN \"half\" REAL AS (\"n\" / 2.0) VIRTUAL",
-        "CREATE INDEX \"big\" ON \"Item\" (\"m\") WHERE \"n\" > 10", "CREATE VIEW \"v\" AS SELECT N FROM \"Item\"",
-      ],
-      "the column 'half'; the condition of the index 'big'; the view 'v'",
-    ),
-    (
-      "declared column",
-      [
-        "ALTER TABLE \"Item\" DROP COLUMN \"name\"", "ALTER TABLE \"Item\" ADD COLUMN \"name\" TEXT DEFAULT 'none'",
-      ],
-      "\"name\" TEXT DEFAULT 'none'",
+      "check",
+      driver => upk_controller(driver, upk_int, checks=[positive]),
+      ("", ""),
     ),
   ]
-  for case in cases {
-    let (what, by_hand, named) = case
-    let sqlite = @driver.SqliteDriver::open_memory()
-    let driver : &@driver.DatabaseDriver = sqlite
-    upk_install(driver)
-    for sql in by_hand {
-      let _ = driver.execute(sql, [])
-    }
-    let schema = "SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master ORDER BY name)"
-    let before = upk_first(driver, schema)
-    let outcome = try {
-      upk_migrate(
-        upk_controller(driver, name => {
-          @core.Property::decimal(name, precision=12, scale=2, nullable=true)
-        }),
-      )
-      "migrated"
-    } catch {
-      MigrationError::DialectCapability(operation~, reason~, ..) =>
-        "\{operation}, names it: \{reason.contains(named)}"
-      err => @debug.to_string(err)
-    }
-    assert_eq((what, outcome), (what, "rebuild-table, names it: true"))
-    assert_eq(upk_first(driver, schema), before)
-    assert_eq(upk_first(driver, "SELECT \"n\" FROM \"Item\""), "7")
-    driver.close()
+}
+
+///|
+/// `Item` made over by hand as `definition` (what follows the name of the table),
+/// with rows of which one was deleted, and then `more`.
+async fn upk_made_over(
+  definition : String,
+  more : Array[String],
+) -> &@driver.DatabaseDriver raise Error {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  upk_install(driver)
+  for
+    sql in [
+      "PRAGMA foreign_keys = OFF",
+      "DROP TABLE \"Item\"",
+      "CREATE TABLE \"Item\" " + definition,
+      "PRAGMA foreign_keys = ON",
+      "INSERT INTO \"Item\" (\"id\", \"n\", \"m\") VALUES ('i1', 7, 1), ('i2', 8, 2), ('i3', 9, 3), ('i4', 10, 4)",
+      "DELETE FROM \"Item\" WHERE \"id\" = 'i2'",
+      ..more,
+    ] {
+    let _ = driver.execute(sql, [])
   }
+  driver
+}
+
+///|
+let upk_plain : String = "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT)"
+
+///|
+async test "a table SQLite makes anew has the definition it had, word for word, and its rows their numbers" {
+  let cases : Array[(String, String, Array[String])] = [
+    (
+      "a deleted row",
+      upk_plain,
+      [
+        "CREATE VIRTUAL TABLE \"words\" USING fts5(\"name\", content='Item')", "INSERT INTO \"words\" (\"words\") VALUES ('rebuild')",
+      ],
+    ),
+    (
+      "a key of the table",
+      "(\"id\" TEXT, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, PRIMARY KEY (\"id\"))",
+      [],
+    ),
+    (
+      "a key by hand",
+      "(num INTEGER PRIMARY KEY, \"id\" TEXT NOT NULL UNIQUE, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, UNIQUE (\"id\", \"m\") ON CONFLICT REPLACE)",
+      [],
+    ),
+    (
+      "declared columns with more than the schema says",
+      "(\"id\" TEXT NOT NULL PRIMARY KEY, \"n\" INTEGER, \"m\" INTEGER NOT NULL DEFAULT 5, \"name\" VARCHAR(20) COLLATE NOCASE REFERENCES \"Label\" (\"id\"))",
+      [],
+    ),
+    (
+      "columns between the declared ones, comments and other quotes",
+      "(\"id\" TEXT PRIMARY KEY, -- the key, (first\n  [ex,tra] TEXT DEFAULT 'a,b)' CHECK ([ex,tra] <> 'bad'), \"n\" INTEGER /* , */, \"m\" INTEGER, `twice` INTEGER AS (\"m\" * 2) VIRTUAL, \"name\" TEXT, parent TEXT REFERENCES \"Item\" (\"id\"))",
+      [],
+    ),
+    (
+      "a trigger that spells the name otherwise",
+      upk_plain,
+      [
+        "CREATE TABLE \"mine\" (\"seen\" TEXT)", "CREATE TRIGGER \"t\" AFTER INSERT ON item BEGIN INSERT INTO \"mine\" VALUES (NEW.\"id\"); END",
+        "CREATE VIEW \"v\" AS SELECT count(*) AS c, \"m\" * 2 AS d FROM ITEM", "CREATE INDEX \"i\" ON item (lower(\"name\")) WHERE \"m\" > 1",
+      ],
+    ),
+    ("strict", upk_plain + " STRICT", []),
+  ]
+  for change in upk_changes() {
+    let (kind, next, (was, is_now)) = change
+    for case in cases {
+      let (what, definition, more) = case
+      let driver = upk_made_over(definition, more)
+      let (before, rows) = upk_whole(driver)
+      upk_migrate(next(driver))
+      let (after, rows_after) = upk_whole(driver)
+      let expected = if was == "" {
+        before
+      } else {
+        before.replace(old=was, new=is_now)
+      }
+      let after = if kind == "check" {
+        let check = ", CONSTRAINT \"axiom_chk_Item_m_positive\" CHECK ((\"m\" > 0))"
+        assert_eq((kind, what, after.contains(check)), (kind, what, true))
+        after.replace(old=check, new="")
+      } else {
+        after
+      }
+      assert_eq((kind, what, after), (kind, what, expected))
+      assert_eq((kind, what, rows_after), (kind, what, rows))
+      driver.close()
+    }
+  }
+}
+
+///|
+/// What a migration to `next` says of `driver`, whose contents it has to leave.
+async fn upk_refusal(
+  driver : &@driver.DatabaseDriver,
+  next : (&@driver.DatabaseDriver) -> @runtime.Controller raise Error,
+) -> String raise Error {
+  let schema = "SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master ORDER BY name)"
+  let before = upk_first(driver, schema)
+  let outcome = try {
+    upk_migrate(next(driver))
+    "migrated"
+  } catch {
+    MigrationError::DialectCapability(operation="rebuild-table", reason~, ..) =>
+      reason
+    err => "failed: " + @debug.to_string(err)
+  }
+  assert_eq(upk_first(driver, schema), before)
+  assert_eq(upk_first(driver, "SELECT \"n\" FROM \"Item\""), "7")
+  driver.close()
+  outcome
+}
+
+///|
+async test "what would mean something else for a converted column is refused before the migration begins" {
+  let table = (column : String) => {
+    "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, \{column})"
+  }
+  // what it is, the table, more statements, what the error has to name
+  let cases : Array[(String, String, Array[String], Array[String])] = [
+    ("a generated column", table("half AS (n / 2)"), [], ["the column 'half'"]),
+    (
+      "a check of another column",
+      table("q INTEGER CHECK (typeof(N) = 'integer')"),
+      [],
+      ["the column 'q'"],
+    ),
+    (
+      "a constraint",
+      table("UNIQUE (\"n\", \"m\")"),
+      [],
+      ["the constraint UNIQUE (\"n\", \"m\")"],
+    ),
+    (
+      "a default on the column itself",
+      "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER DEFAULT 5, \"m\" INTEGER, \"name\" TEXT)",
+      [],
+      ["the column 'n'", "\"n\" INTEGER DEFAULT 5"],
+    ),
+    (
+      "another type",
+      "(\"id\" TEXT PRIMARY KEY, \"n\" NUMERIC, \"m\" INTEGER, \"name\" TEXT)",
+      [],
+      ["the column 'n'"],
+    ),
+    (
+      "indexes",
+      upk_plain,
+      [
+        "CREATE INDEX \"big\" ON \"Item\" (\"m\") WHERE \"n\" > 10", "CREATE UNIQUE INDEX \"half\" ON \"Item\" (\"n\" % 100)",
+        "CREATE INDEX \"uniq_mine\" ON \"Item\" (\"m\", N)",
+      ],
+      ["the index 'big'", "the index 'half'", "the index 'uniq_mine'"],
+    ),
+    (
+      "a reference to it",
+      table("UNIQUE (\"m\")"),
+      ["CREATE TABLE \"child\" (\"k\" INTEGER REFERENCES item (\"n\"))"],
+      ["the table 'child'"],
+    ),
+    (
+      "triggers",
+      upk_plain,
+      [
+        "CREATE TRIGGER \"writes\" AFTER INSERT ON \"Label\" BEGIN UPDATE \"Item\" SET \"n\" = 1; END",
+        "CREATE TRIGGER \"by_place\" AFTER INSERT ON \"Label\" BEGIN INSERT INTO item VALUES (NEW.\"id\", 1, 2, 'x'); END",
+      ],
+      ["the trigger 'writes'", "the trigger 'by_place'"],
+    ),
+    (
+      "views",
+      upk_plain,
+      [
+        "CREATE VIEW \"named\" AS SELECT N FROM \"Item\"", "CREATE VIEW \"all of it\" AS SELECT i.* FROM ITEM AS i",
+        "CREATE VIEW \"of a view\" AS SELECT DISTINCT * FROM \"all of it\"", "CREATE VIEW \"joined\" AS SELECT a.\"id\" FROM \"Item\" AS a NATURAL JOIN \"Label\"",
+      ],
+      [
+        "the view 'named'", "the view 'all of it'", "the view 'of a view'", "the view 'joined'",
+      ],
+    ),
+    (
+      "a full-text index of it",
+      upk_plain,
+      ["CREATE VIRTUAL TABLE \"words\" USING fts5(\"n\", content='Item')"],
+      ["the table 'words'"],
+    ),
+  ]
+  for change in upk_changes() {
+    let (kind, next, _) = change
+    guard kind != "check" else { continue }
+    for case in cases {
+      let (what, definition, more, named) = case
+      let outcome = upk_refusal(upk_made_over(definition, more), next)
+      assert_eq(
+        (kind, what, named.filter(part => !outcome.contains(part))),
+        (kind, what, []),
+      )
+    }
+  }
+}
+
+///|
+async test "a definition that cannot be kept under its name for a while is refused, whatever changes" {
+  let cases = [
+    (
+      "(num INTEGER PRIMARY KEY AUTOINCREMENT, \"id\" TEXT, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, UNIQUE (\"id\"))",
+      "AUTOINCREMENT",
+    ),
+    (
+      "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, q INTEGER CHECK (item.q < 5))",
+      "its own name",
+    ),
+    (
+      "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER, \"m\" INTEGER, \"name\" TEXT, rowid TEXT, _rowid_ TEXT, OID TEXT)",
+      "the number of a row",
+    ),
+  ]
+  for change in upk_changes() {
+    let (kind, next, _) = change
+    for case in cases {
+      let (definition, named) = case
+      let outcome = upk_refusal(upk_made_over(definition, []), next)
+      assert_eq(
+        (kind, definition, outcome.contains(named)),
+        (kind, definition, true),
+      )
+    }
+  }
+}
+
+///|
+async test "rows that referred to nothing before SQLite makes a table anew do not stop it" {
+  let driver = upk_made_over(upk_plain, [
+    "PRAGMA foreign_keys = OFF", "CREATE TABLE \"mine\" (\"label\" TEXT REFERENCES \"Label\" (\"id\"))",
+    "INSERT INTO \"mine\" VALUES ('nobody')", "PRAGMA foreign_keys = ON",
+  ])
+  upk_migrate((upk_changes()[0].1)(driver))
+  assert_eq(upk_first(driver, "SELECT \"label\" FROM \"mine\""), "nobody")
+  driver.close()
 }

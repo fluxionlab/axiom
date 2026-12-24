@@ -431,6 +431,27 @@ fn fields_beside_id(
 }
 
 ///|
+/// The condition for the row with the natural key that `fields` have; `None` if a
+/// part of the key is not among them.
+fn natural_key_match(
+  key : ArrayView[String],
+  fields : Map[String, @driver.SqlValue],
+) -> @storage.MatchExp? {
+  let mut out : @storage.MatchExp? = None
+  for name in key {
+    guard fields.get(name) is Some(value) && !(value is Null) else {
+      return None
+    }
+    let part = @storage.MatchExp::Eq(name, value)
+    out = match out {
+      Some(before) => Some(And(before, part))
+      None => Some(part)
+    }
+  }
+  out
+}
+
+///|
 /// Makes the rows of `sources` what the callback made of them, and says of each
 /// source whether it has any row now.
 ///
@@ -440,12 +461,19 @@ fn fields_beside_id(
 /// id. A row that is still wanted stays: the one the callback names, whichever
 /// source it was of, or else the one the source had at the same place. The
 /// others are deleted before anything is made.
+///
+/// A natural key is what a row of an entity that has one is, and never changes:
+/// there a row stays if one with its key is wanted, and another key is another
+/// row. Whether nobody else wants the old one is known only when `sources` are
+/// `all` there are; for some of them, a row that would get another key is an
+/// error.
 async fn TransformHandle::align_entity_sources(
   self : TransformHandle,
   ctx : @runtime.ComputationContext,
   target_entity : String,
   sources : Array[TfSourceOutputs],
   emitted : Array[@storage.RecordMutationEvent],
+  all~ : Bool,
 ) -> Array[Bool] raise @runtime.RuntimeError {
   let desired : Array[Array[Map[String, @driver.SqlValue]]] = sources.map(source => {
     source.outputs.map(item => {
@@ -476,30 +504,54 @@ async fn TransformHandle::align_entity_sources(
     }
     earlier.push(by_index)
   }
-  // Two sources have one row only where a natural key makes them share it.
   let tm = ctx.table_map(@kernel.Cap::mint())
-  let shared = tm.get_entity(tm.resolve_base_entity_name(target_entity))
-    is Some({ identity: Some(_), .. })
+  let identity = match
+    tm.get_entity(tm.resolve_base_entity_name(target_entity)) {
+    Some(target) => target.identity
+    None => None
+  }
   let taken : Map[String, Bool] = Map([])
-  let retained : Array[Array[String?]] = desired.map(rows => {
-    rows.map(fields => {
-      guard fields.get("id") is Some(Text(id)) &&
-        live.contains(id) &&
-        !taken.contains(id) else {
-        None
+  let retained : Array[Array[String?]] = []
+  for rows in desired {
+    let ids : Array[String?] = []
+    for fields in rows {
+      let id = match identity {
+        Some(key) if all =>
+          match natural_key_match(key.properties, fields) {
+            Some(same_key) =>
+              match ctx.find_one(target_entity, same_key) {
+                Some(row) => row.id()
+                None => None
+              }
+            None => None
+          }
+        _ =>
+          if fields.get("id") is Some(Text(id)) && !taken.contains(id) {
+            Some(id)
+          } else {
+            None
+          }
       }
-      taken.set(id, true)
-      Some(id)
-    })
-  })
-  for i, rows in retained {
-    for index, row in rows {
-      if row is None &&
-        earlier[i].get(index) is Some(id) &&
-        live.contains(id) &&
-        (shared || !taken.contains(id)) {
+      if id is Some(id) && live.contains(id) {
         taken.set(id, true)
-        rows[index] = Some(id)
+        ids.push(Some(id))
+      } else {
+        ids.push(None)
+      }
+    }
+    retained.push(ids)
+  }
+  if !(all && identity is Some(_)) {
+    for i, ids in retained {
+      for index, id in ids {
+        // Two sources have one row only where a natural key makes them share it.
+        if id is None &&
+          earlier[i].get(index) is Some(id) &&
+          live.contains(id) &&
+          (identity is Some(_) || !taken.contains(id)) {
+          taken.set(id, true)
+          ids[index] = Some(id)
+        }
       }
     }
   }
@@ -1093,7 +1145,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           self.align_all_sources(ctx, record_name, attribute_query, (
             sources,
             emitted,
-          ) => self.align_entity_sources(ctx, target, sources, emitted))
+          ) => {
+            self.align_entity_sources(ctx, target, sources, emitted, all=true)
+          })
         @runtime.ComputationTarget::Relation(target) =>
           self.align_all_sources(ctx, record_name, attribute_query, (
             sources,
@@ -1179,6 +1233,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
             target_entity,
             [{ source_id, outputs, }],
             emitted,
+            all=false,
           ) catch {
             err => raise @runtime.output_write_error(self.handle_id, err)
           }

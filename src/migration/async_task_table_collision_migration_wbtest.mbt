@@ -48,8 +48,7 @@ fn migration_collision_schema(task_table : String?) -> @core.Schema raise Error 
 ///|
 fn migration_collision_outcome(err : Error) -> String {
   match err {
-    MigrationError::Runtime(@runtime.RuntimeError::Unsupported(_))
-    | MigrationError::Storage(Unsupported(_)) => "rejected"
+    MigrationError::Runtime(@runtime.RuntimeError::Unsupported(_)) => "rejected"
     _ => "other error: " + @debug.to_string(err)
   }
 }

@@ -1,10 +1,10 @@
 // SQLite cannot change the type, the nullability or a CHECK of a column in
 // place, so the migration engine makes the table anew and copies the rows. The
-// declared columns and the constraints the framework manages come from the
-// schema. Everything else the table has (columns, constraints and options of its
-// definition, triggers) is nobody's to drop: it is taken over from the
-// definition the database keeps, word for word, or the migration is refused
-// before it begins.
+// new table has the definition the database keeps, word for word, but for what
+// the migration changes: the type and the `NOT NULL` of the columns it
+// converts, and the CHECK constraints the framework writes. A definition that is
+// not understood in full, and anything outside the schema that would mean
+// something else for the converted columns, stops the migration before it begins.
 
 ///|
 /// A lexical unit of a SQL statement: characters `start` to `end` of its text.
@@ -36,59 +36,29 @@ fn sql_text(chars : ArrayView[Char]) -> String {
 }
 
 ///|
-/// The characters of `sql` with a space in place of each comment, so that a part
-/// of it can be put before other text.
-fn sql_without_comments(sql : String) -> Array[Char] {
-  let chars = sql.to_array()
-  let n = chars.length()
-  let out : Array[Char] = []
-  let mut i = 0
-  while i < n {
-    let c = chars[i]
-    if c is ('\'' | '"' | '`' | '[') {
-      let close = if c == '[' { ']' } else { c }
-      out.push(c)
-      i = i + 1
-      // A doubled quote ends one quotation and begins the next.
-      while i < n && chars[i] != close {
-        out.push(chars[i])
-        i = i + 1
-      }
-      if i < n {
-        out.push(close)
-        i = i + 1
-      }
-    } else if c == '-' && i + 1 < n && chars[i + 1] == '-' {
-      while i < n && chars[i] != '\n' {
-        i = i + 1
-      }
-      out.push(' ')
-    } else if c == '/' && i + 1 < n && chars[i + 1] == '*' {
-      i = i + 2
-      while i < n && !(chars[i] == '*' && i + 1 < n && chars[i + 1] == '/') {
-        i = i + 1
-      }
-      i = i + 2
-      out.push(' ')
-    } else {
-      out.push(c)
-      i = i + 1
-    }
-  }
-  out
-}
-
-///|
-/// The tokens of a statement without comments.
-fn sql_tokens(chars : Array[Char]) -> Array[SqlToken] {
+/// The tokens of a statement; comments are between them. `None` if a quotation or
+/// a comment does not end.
+fn sql_tokens(chars : Array[Char]) -> Array[SqlToken]? {
   let n = chars.length()
   let out : Array[SqlToken] = []
+  let is_word = c => is_ident_char(c) || c == '$' || c.to_int() >= 0x80
   let mut i = 0
   while i < n {
     let c = chars[i]
     let start = i
     if c is (' ' | '\t' | '\n' | '\r' | '\u{0C}') {
       i = i + 1
+    } else if c == '-' && i + 1 < n && chars[i + 1] == '-' {
+      while i < n && chars[i] != '\n' {
+        i = i + 1
+      }
+    } else if c == '/' && i + 1 < n && chars[i + 1] == '*' {
+      i = i + 2
+      while i + 1 < n && !(chars[i] == '*' && chars[i + 1] == '/') {
+        i = i + 1
+      }
+      guard i + 1 < n else { return None }
+      i = i + 2
     } else if c is ('\'' | '"' | '`' | '[') {
       let close = if c == '[' { ']' } else { c }
       let text = StringBuilder()
@@ -104,27 +74,13 @@ fn sql_tokens(chars : Array[Char]) -> Array[SqlToken] {
         text.write_char(chars[i])
         i = i + 1
       }
+      guard i < n else { return None }
       i = i + 1
-      out.push({
-        kind: if c == '\'' {
-          Literal(text.to_string())
-        } else {
-          Quoted(text.to_string())
-        },
-        start,
-        end: if i > n {
-          n
-        } else {
-          i
-        },
-      })
-    } else if is_ident_char(c) || c == '$' || c.to_int() >= 0x80 {
-      while i < n &&
-            (
-              is_ident_char(chars[i]) ||
-              chars[i] == '$' ||
-              chars[i].to_int() >= 0x80
-            ) {
+      let text = text.to_string()
+      let kind = if c == '\'' { Literal(text) } else { Quoted(text) }
+      out.push({ kind, start, end: i, })
+    } else if is_word(c) {
+      while i < n && is_word(chars[i]) {
         i = i + 1
       }
       out.push({ kind: Word(sql_text(chars[start:i])), start, end: i, })
@@ -133,7 +89,7 @@ fn sql_tokens(chars : Array[Char]) -> Array[SqlToken] {
       out.push({ kind: Symbol(c), start, end: i, })
     }
   }
-  out
+  Some(out)
 }
 
 ///|
@@ -142,121 +98,150 @@ fn SqlToken::is_keyword(self : SqlToken, keywords : Array[String]) -> Bool {
 }
 
 ///|
+/// The name a token can be, in lower case: SQLite does not tell names apart by
+/// the case of ASCII letters, and takes text in single quotes for a name in some
+/// places.
+fn SqlToken::name(self : SqlToken) -> String? {
+  match self.kind {
+    Word(name) | Quoted(name) | Literal(name) => Some(ascii_to_lower(name))
+    Symbol(_) => None
+  }
+}
+
+///|
+/// Whether one of `names`, in lower case, is among `tokens`.
+fn sql_mentions(tokens : ArrayView[SqlToken], names : Array[String]) -> Bool {
+  tokens.iter().any(token => token.name() is Some(name) && names.contains(name))
+}
+
+///|
+/// Whether `tokens` are the keywords `words` and nothing else.
+fn sql_is_keywords(tokens : ArrayView[SqlToken], words : Array[String]) -> Bool {
+  tokens.length() == words.length() &&
+  (0).until(words.length()).all(i => tokens[i].is_keyword([words[i]]))
+}
+
+///|
 /// A part of a `CREATE TABLE` statement: a column or a table constraint.
 priv struct SqlitePart {
-  /// The name of the column, or of the constraint if it has one.
-  name : String?
-  text : String
+  /// The name of the column as SQLite has it; `None` for a constraint.
+  column : String?
+  /// The comma before it, unless it is the first.
+  comma : Int32?
   tokens : Array[SqlToken]
 }
 
 ///|
-/// A `CREATE TABLE` statement in its parts, as they are written.
+/// A `CREATE TABLE` statement and where its parts are.
 priv struct SqliteTableDefinition {
-  columns : Array[SqlitePart]
-  constraints : Array[SqlitePart]
-  /// What follows the closing parenthesis, such as `STRICT`.
-  options : String
+  chars : Array[Char]
+  parts : Array[SqlitePart]
+  without_rowid : Bool
 }
 
 ///|
-/// `None` if `sql` has no list of columns.
-fn parse_sqlite_table_definition(sql : String) -> SqliteTableDefinition? {
-  let chars = sql_without_comments(sql)
-  let tokens = sql_tokens(chars)
-  let columns : Array[SqlitePart] = []
-  let constraints : Array[SqlitePart] = []
-  let mut depth = 0
+/// The definition of `live`, or why it is not understood.
+fn read_sqlite_table_definition(
+  live : CatalogTable,
+) -> Result[SqliteTableDefinition, String] {
+  guard live.raw_sql is Some(sql) else {
+    return Err("the database keeps no definition of it")
+  }
+  let chars = sql.to_array()
+  guard sql_tokens(chars) is Some(tokens) &&
+    tokens.length() > 4 &&
+    sql_is_keywords(tokens[:2], ["CREATE", "TABLE"]) &&
+    tokens[2].name() == Some(ascii_to_lower(live.name)) &&
+    tokens[3].kind is Symbol('(') else {
+    return Err("its definition is not a plain CREATE TABLE")
+  }
+  let parts : Array[SqlitePart] = []
+  let mut depth = 1
+  let mut comma : Int32? = None
   let mut part : Array[SqlToken] = []
-  let finish = fn(tokens : Array[SqlToken]) {
-    guard !tokens.is_empty() else { return }
-    let text = sql_text(chars[tokens[0].start:tokens[tokens.length() - 1].end])
-    let name_of = fn(token : SqlToken) -> String? {
-      match token.kind {
+  let mut end = 4
+  let finish = () => {
+    guard !part.is_empty() else { return }
+    let column = if part[0].is_keyword([
+        "CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN",
+      ]) {
+      None
+    } else {
+      match part[0].kind {
         Word(name) | Quoted(name) | Literal(name) => Some(name)
         Symbol(_) => None
       }
     }
-    if tokens[0].is_keyword(["CONSTRAINT"]) && tokens.length() > 1 {
-      constraints.push({ name: name_of(tokens[1]), text, tokens, })
-    } else if tokens[0].is_keyword(["PRIMARY", "UNIQUE", "CHECK", "FOREIGN"]) {
-      constraints.push({ name: None, text, tokens, })
+    parts.push({ column, comma, tokens: part, })
+  }
+  while end < tokens.length() && depth > 0 {
+    let token = tokens[end]
+    match token.kind {
+      Symbol('(') => depth = depth + 1
+      Symbol(')') => depth = depth - 1
+      _ => ()
+    }
+    if depth == 1 && token.kind is Symbol(',') {
+      finish()
+      comma = Some(token.start)
+      part = []
+    } else if depth > 0 {
+      part.push(token)
+    }
+    end = end + 1
+  }
+  finish()
+  guard depth == 0 else { return Err("its definition does not end") }
+  let options = tokens[end:]
+    .iter()
+    .filter(t => !(t.kind is Symbol(',')))
+    .collect()
+  let mut without_rowid = false
+  let mut at = 0
+  while at < options.length() {
+    if options[at].is_keyword(["STRICT"]) {
+      at = at + 1
+    } else if at + 1 < options.length() &&
+      sql_is_keywords(options[at:at + 2], ["WITHOUT", "ROWID"]) {
+      without_rowid = true
+      at = at + 2
     } else {
-      columns.push({ name: name_of(tokens[0]), text, tokens, })
+      return Err("its options are not known")
     }
   }
-  for token in tokens {
-    match token.kind {
-      Symbol('(') => {
-        depth = depth + 1
-        if depth > 1 {
-          part.push(token)
-        }
-      }
-      Symbol(')') => {
-        depth = depth - 1
-        if depth == 0 {
-          finish(part)
-          return Some({
-            columns,
-            constraints,
-            options: sql_text(chars[token.end:]).trim().to_owned(),
-          })
-        }
-        part.push(token)
-      }
-      Symbol(',') if depth == 1 => {
-        finish(part)
-        part = []
-      }
-      _ => if depth > 0 { part.push(token) }
-    }
+  let stored = parts
+    .filter(p => !p.is_generated_column())
+    .filter_map(p => p.column)
+  guard stored == live.column_order else {
+    return Err("its columns cannot be told from its definition")
   }
-  None
-}
-
-///|
-/// Whether one of `names`, in lower case, is among `tokens`. SQLite takes text in
-/// single quotes for a name in some places, so that counts too.
-fn sql_mentions(tokens : ArrayView[SqlToken], names : Array[String]) -> Bool {
-  tokens
-  .iter()
-  .any(token => {
-    match token.kind {
-      Word(name) | Quoted(name) | Literal(name) =>
-        names.contains(ascii_to_lower(name))
-      Symbol(_) => false
-    }
-  })
-}
-
-///|
-fn sql_statement_mentions(sql : String, names : Array[String]) -> Bool {
-  sql_mentions(sql_tokens(sql_without_comments(sql)), names)
-}
-
-///|
-/// The words of a constraint, for comparison: names in lower case and unquoted.
-fn sql_normal_form(tokens : ArrayView[SqlToken]) -> String {
-  let out : Array[String] = []
-  for token in tokens {
-    out.push(
-      match token.kind {
-        Word(name) | Quoted(name) => ascii_to_lower(name)
-        Literal(text) => "'\{text}'"
-        Symbol(c) => c.to_string()
-      },
+  if tokens.iter().any(t => t.is_keyword(["AUTOINCREMENT"])) {
+    return Err(
+      "it has an AUTOINCREMENT, whose last number would have to be taken along",
     )
   }
-  out.join(" ")
+  // The old table has another name for a while, and SQLite then looks for this
+  // one in vain.
+  if (1)
+    .until(tokens.length())
+    .any(i => {
+      tokens[i].kind is Symbol('.') && tokens[i - 1].name() == tokens[2].name()
+    }) {
+    return Err("its definition puts its own name before a column")
+  }
+  Ok({ chars, parts, without_rowid, })
 }
 
 ///|
-/// What of a table the schema does not declare and a rebuild takes over.
-priv struct UndeclaredParts {
-  columns : Array[SqlitePart]
-  constraints : Array[SqlitePart]
-  options : String
+fn SqliteTableDefinition::text(
+  self : SqliteTableDefinition,
+  tokens : ArrayView[SqlToken],
+) -> String {
+  if tokens.is_empty() {
+    ""
+  } else {
+    sql_text(self.chars[tokens[0].start:tokens[tokens.length() - 1].end])
+  }
 }
 
 ///|
@@ -274,99 +259,514 @@ fn SqlitePart::is_generated_column(self : SqlitePart) -> Bool {
 }
 
 ///|
-fn refuse_sqlite_rebuild(table : String, reason : String) -> MigrationError {
+/// Whether `tokens`, from `(` on, end where that parenthesis closes.
+fn sql_is_one_group(tokens : ArrayView[SqlToken]) -> Bool {
+  guard !tokens.is_empty() && tokens[0].kind is Symbol('(') else {
+    return false
+  }
+  let mut depth = 0
+  for i, token in tokens {
+    match token.kind {
+      Symbol('(') => depth = depth + 1
+      Symbol(')') => depth = depth - 1
+      _ => ()
+    }
+    if depth == 0 {
+      return i == tokens.length() - 1
+    }
+  }
+  false
+}
+
+///|
+/// Whether a token has the name of a CHECK constraint the framework writes for a
+/// declared one.
+fn SqlToken::names_managed_check(self : SqlToken) -> Bool {
+  self.name() is Some(name) && classify_managed_check_name(name) is Some(Check)
+}
+
+///|
+/// A CHECK constraint the framework wrote for a declared one, whole.
+fn SqlitePart::is_managed_check(self : SqlitePart) -> Bool {
+  let tokens = self.tokens
+  tokens.length() > 3 &&
+  tokens[0].is_keyword(["CONSTRAINT"]) &&
+  tokens[1].names_managed_check() &&
+  tokens[2].is_keyword(["CHECK"]) &&
+  sql_is_one_group(tokens[3:])
+}
+
+///|
+/// `CHECK (column IS NOT NULL)`, with or without a name: the same whatever number
+/// the column holds.
+fn SqlitePart::is_not_null_check(self : SqlitePart) -> Bool {
+  let tokens = if self.tokens.length() > 2 &&
+    self.tokens[0].is_keyword(["CONSTRAINT"]) {
+    self.tokens[2:]
+  } else {
+    self.tokens[:]
+  }
+  tokens.length() == 7 &&
+  tokens[0].is_keyword(["CHECK"]) &&
+  tokens[1].kind is Symbol('(') &&
+  tokens[2].name() is Some(_) &&
+  sql_is_keywords(tokens[3:6], ["IS", "NOT", "NULL"]) &&
+  tokens[6].kind is Symbol(')')
+}
+
+///|
+/// The parts of a column definition the framework may have written: a type, `NOT
+/// NULL`, and what the column refers to.
+priv struct PlainColumn {
+  type_tokens : ArrayView[SqlToken]
+  not_null : ArrayView[SqlToken]?
+}
+
+///|
+/// The words that end the type of a column: each begins a constraint of it.
+let sqlite_column_constraint_words : Array[String] = [
+  "CONSTRAINT", "DEFAULT", "NULL", "NOT", "PRIMARY", "UNIQUE", "CHECK", "REFERENCES",
+  "DEFERRABLE", "COLLATE", "GENERATED", "AS",
+]
+
+///|
+/// `None` if the definition has anything else.
+fn SqlitePart::plain_column(self : SqlitePart) -> PlainColumn? {
+  let tokens = self.tokens
+  let n = tokens.length()
+  let mut at = 1
+  while at < n &&
+        tokens[at].kind is Word(_) &&
+        !tokens[at].is_keyword(sqlite_column_constraint_words) {
+    at = at + 1
+  }
+  if at < n && at > 1 && tokens[at].kind is Symbol('(') {
+    while at < n && !(tokens[at].kind is Symbol(')')) {
+      at = at + 1
+    }
+    guard at < n else { return None }
+    at = at + 1
+  }
+  let type_tokens = tokens[1:at]
+  let mut not_null : ArrayView[SqlToken]? = None
+  let mut refers = false
+  while at < n {
+    if not_null is None &&
+      at + 2 <= n &&
+      sql_is_keywords(tokens[at:at + 2], ["NOT", "NULL"]) {
+      not_null = Some(tokens[at:at + 2])
+      at = at + 2
+    } else if !refers &&
+      at + 5 <= n &&
+      tokens[at].is_keyword(["REFERENCES"]) &&
+      tokens[at + 1].name() is Some(_) &&
+      tokens[at + 2].kind is Symbol('(') &&
+      tokens[at + 3].name() is Some(_) &&
+      tokens[at + 4].kind is Symbol(')') {
+      refers = true
+      at = at + 5
+    } else {
+      return None
+    }
+  }
+  guard !type_tokens.is_empty() else { return None }
+  Some({ type_tokens, not_null, })
+}
+
+///|
+fn refuse_sqlite_rebuild(
+  tables : Array[(String, Array[String])],
+) -> MigrationError {
+  let reasons = tables.map(table => "'\{table.0}' (" + table.1.join("; ") + ")")
   MigrationError::DialectCapability(
     dialect=Sqlite,
     operation="rebuild-table",
-    reason="SQLite has to make the table '" +
-      table +
-      "' anew for this migration, and " +
-      reason,
+    reason="SQLite has to make these tables anew for this migration, and what they have beyond the schema would not come out the same: " +
+      reasons.join(", ") +
+      ". Take that out before the migration, and put back afterwards what is still wanted, written for the converted columns",
   )
 }
 
 ///|
-/// The parts of the table `live` that are neither among the declared `columns`
-/// nor a constraint of the framework. Raises for a declared column whose
-/// definition has more than the framework writes: that would be lost.
-fn undeclared_parts(
-  live : CatalogTable,
-  columns : Array[@storage.ColumnMapping],
-) -> UndeclaredParts raise MigrationError {
-  guard live.raw_sql.bind(parse_sqlite_table_definition) is Some(definition) else {
-    raise refuse_sqlite_rebuild(
-      live.name,
-      "its definition in the database cannot be read",
-    )
+/// Whether a trigger or a view that uses one of `tables` may use a converted
+/// column: by its name, or without one, by `*`, by a natural join, or by an
+/// insertion that does not list its columns. Names are in lower case.
+fn sql_may_use_columns(
+  tokens : Array[SqlToken],
+  tables : Array[String],
+  columns : Array[String],
+) -> Bool {
+  if sql_mentions(tokens, columns) {
+    return true
   }
-  let declared = columns.map(c => ascii_to_lower(c.column_name))
-  let kept : Array[SqlitePart] = []
-  let changed_by_hand : Array[String] = []
-  for column in definition.columns {
-    guard column.name is Some(name) && declared.contains(ascii_to_lower(name)) else {
-      kept.push(column)
+  for i, token in tokens {
+    if token.is_keyword(["NATURAL"]) {
+      return true
+    }
+    if i == 0 {
       continue
     }
-    if column.tokens[1:]
-      .iter()
-      .any(token => {
-        token.is_keyword([
-          "CHECK", "COLLATE", "DEFAULT", "UNIQUE", "GENERATED", "AS", "ON",
-        ])
-      }) {
-      changed_by_hand.push(column.text)
+    let before = tokens[i - 1]
+    if token.kind is Symbol('*') &&
+      (
+        before.kind is (Symbol(',') | Symbol('.')) ||
+        before.is_keyword(["SELECT", "DISTINCT", "ALL"])
+      ) {
+      return true
+    }
+    if before.is_keyword(["INTO"]) &&
+      token.name() is Some(name) &&
+      tables.contains(name) &&
+      !(i + 1 < tokens.length() && tokens[i + 1].kind is Symbol('(')) {
+      return true
     }
   }
-  if !changed_by_hand.is_empty() {
-    raise refuse_sqlite_rebuild(
-      live.name,
-      "the definitions of these declared columns were changed by hand: \{changed_by_hand.join("; ")}. Take out what the schema does not declare first",
-    )
-  }
-  // The rows of a join table are unique by their ends, which the framework
-  // writes without a name.
-  let ends : Array[String] = []
-  for
-    list in [
-      ["source_id", "target_id"],
-      [@storage.merged_type_column_name, "source_id", "target_id"],
-    ] {
-    ends.push("unique ( " + list.join(" , ") + " )")
-  }
-  {
-    columns: kept,
-    constraints: definition.constraints.filter(constraint => {
-      !(constraint.name is Some(name) &&
-      classify_managed_check_name(name) is Some(_)) &&
-      !ends.contains(sql_normal_form(constraint.tokens))
-    }),
-    options: definition.options,
-  }
+  false
 }
 
 ///|
-/// The columns whose stored numbers a rebuild multiplies, in lower case.
-fn rescaled_columns(ops : Array[ColumnPromotionOp]) -> Array[String] {
+/// What outside the definition of the table `live` depends on the `converted`
+/// columns, whose values will be others. `managed` are the indexes the framework
+/// writes; those follow the columns.
+fn dependents_on_converted_columns(
+  live : CatalogTable,
+  catalog : DatabaseCatalog,
+  converted : Array[String],
+  managed : Array[String],
+) -> Array[String] {
   let out : Array[String] = []
-  for op in ops {
-    let rescaled = match op.evolution_kind {
-      IntToDecimal(scale~, ..) => scale > 0
-      DecimalWidening(from_scale~, to_scale~, ..) => to_scale > from_scale
-      _ => false
+  let table = ascii_to_lower(live.name)
+  let index_names = live.indexes.keys().collect()
+  index_names.sort()
+  for name in index_names {
+    guard !managed.contains(name) && live.indexes.get(name) is Some(index) else {
+      continue
     }
-    if rescaled {
-      out.push(ascii_to_lower(op.column_name))
+    let uses = match sql_tokens(index.definition.to_array()) {
+      Some(tokens) =>
+        match tokens.iter().find_first(t => t.kind is Symbol('(')) {
+          Some(open) =>
+            sql_mentions(tokens.filter(t => t.start > open.start), converted)
+          None => true
+        }
+      None => true
+    }
+    if uses {
+      out.push("the index '\{name}'")
     }
   }
+  for name in catalog.table_names {
+    guard ascii_to_lower(name) != table &&
+      catalog.tables.get(name) is Some({ raw_sql: Some(sql), .. }) else {
+      continue
+    }
+    let uses = match sql_tokens(sql.to_array()) {
+      Some(tokens) =>
+        if tokens.length() > 1 && tokens[1].is_keyword(["VIRTUAL"]) {
+          sql_mentions(tokens, [table]) && sql_mentions(tokens, converted)
+        } else {
+          (0)
+          .until(tokens.length())
+          .any(i => {
+            tokens[i].is_keyword(["REFERENCES"]) &&
+            i + 2 < tokens.length() &&
+            tokens[i + 1].name() == Some(table) &&
+            tokens[i + 2].kind is Symbol('(') &&
+            sql_mentions(
+              tokens[i + 3:]
+              .iter()
+              .take_while(t => !(t.kind is Symbol(')')))
+              .collect(),
+              converted,
+            )
+          })
+        }
+      None => true
+    }
+    if uses {
+      out.push("the table '\{name}'")
+    }
+  }
+  // Views of views: what may give a converted column is as the table itself.
+  let sources = [table]
+  let found : Array[String] = []
+  let mut more = true
+  while more {
+    more = false
+    for dependent in catalog.sqlite_dependents {
+      let what = "the \{dependent.kind} '\{dependent.name}'"
+      guard !found.contains(what) else { continue }
+      let uses = match sql_tokens(dependent.definition.to_array()) {
+        Some(tokens) =>
+          sql_mentions(tokens, sources) &&
+          sql_may_use_columns(tokens, sources, converted)
+        None => true
+      }
+      if uses {
+        found.push(what)
+        if dependent.kind == "view" {
+          sources.push(ascii_to_lower(dependent.name))
+          more = true
+        }
+      }
+    }
+  }
+  out.append(found)
   out
 }
 
 ///|
-/// Refuses, before anything is changed, a rebuild that could not take over what
-/// the schema does not declare. A `Decimal` column is stored as a whole number of
-/// its smallest unit, so what an expression makes of a column that becomes one,
-/// or gets more digits, would be another value afterwards. A table the schema has
-/// no more is left out: it is dropped or kept, not made anew.
+fn migration_scaling_factor(kind : ColumnEvolutionKind) -> Int64 {
+  match kind {
+    IntToDecimal(scale~, ..) => migration_pow10_i64(scale)
+    DecimalWidening(from_scale~, to_scale~, ..) =>
+      migration_pow10_i64(to_scale - from_scale)
+    _ => 1L
+  }
+}
+
+///|
+/// How to make the table `live` anew for `ops`, with `checks` as the CHECK
+/// constraints of the framework; or everything that stands in the way.
+fn plan_sqlite_rebuild(
+  live : CatalogTable,
+  catalog : DatabaseCatalog,
+  schema_plan : MigrationSchemaPlan,
+  ops : Array[ColumnPromotionOp],
+  checks : Array[String],
+  managed_indexes : Array[String],
+) -> Result[SqliteRebuildPlan, Array[String]] {
+  let quote = name => @driver.Dialect::Sqlite.quote_identifier(name)
+  let in_the_way : Array[String] = []
+  let shadow = migration_shadow_table_prefix + live.name
+  let shadow_key = ascii_to_lower(shadow)
+  if catalog.table_names.iter().any(n => ascii_to_lower(n) == shadow_key) ||
+    catalog.sqlite_dependents
+    .iter()
+    .any(d => d.kind == "view" && ascii_to_lower(d.name) == shadow_key) ||
+    catalog.tables
+    .values()
+    .any(t => t.indexes.keys().any(n => ascii_to_lower(n) == shadow_key)) {
+    in_the_way.push(
+      "the old table would be '\{shadow}' meanwhile, a name something in the database has already",
+    )
+  }
+  let converted = ops
+    .filter(op => {
+      op.evolution_kind is IntToFloat ||
+      migration_scaling_factor(op.evolution_kind) > 1L
+    })
+    .map(op => ascii_to_lower(op.column_name))
+  if !converted.is_empty() {
+    in_the_way.append(
+      dependents_on_converted_columns(live, catalog, converted, managed_indexes),
+    )
+  }
+  let definition = match read_sqlite_table_definition(live) {
+    Ok(definition) => definition
+    Err(why) => {
+      in_the_way.push(why)
+      return Err(in_the_way)
+    }
+  }
+  // What to put in place of which characters, in order.
+  let edits : Array[(Int32, Int32, String)] = []
+  let copied : Array[(String, String)] = []
+  let mut last = 0
+  for part in definition.parts {
+    let tokens = part.tokens
+    let end = tokens[tokens.length() - 1].end
+    last = end
+    if part.is_managed_check() && part.comma is Some(comma) {
+      edits.push((comma, end, ""))
+      continue
+    }
+    if (1)
+      .until(tokens.length())
+      .any(i => {
+        tokens[i - 1].is_keyword(["CONSTRAINT"]) &&
+        tokens[i].names_managed_check()
+      }) {
+      in_the_way.push(
+        "a constraint has a name of the framework: \{definition.text(tokens)}",
+      )
+    }
+    guard part.column is Some(name) else {
+      if sql_mentions(tokens, converted) && !part.is_not_null_check() {
+        in_the_way.push("the constraint \{definition.text(tokens)}")
+      }
+      continue
+    }
+    let op = ops
+      .iter()
+      .find_first(op => ascii_to_lower(op.column_name) == ascii_to_lower(name))
+    guard op is Some(op) else {
+      if sql_mentions(tokens[1:], converted) {
+        in_the_way.push("the column '\{name}'")
+      }
+      if !part.is_generated_column() {
+        copied.push((quote(name), quote(name)))
+      }
+      continue
+    }
+    let types = [op.old_sqlite_type, op.new_sqlite_type].map(
+      canonical_sqlite_column_type,
+    )
+    guard part.plain_column() is Some({ type_tokens, not_null, }) &&
+      canonical_sqlite_column_type(definition.text(type_tokens)) is live_type &&
+      types.contains(live_type) else {
+      in_the_way.push(
+        "the column '\{name}' is not as the framework writes it: \{definition.text(tokens)}",
+      )
+      continue
+    }
+    let type_end = type_tokens[type_tokens.length() - 1].end
+    if live_type != types[1] {
+      edits.push((type_tokens[0].start, type_end, op.new_sqlite_type))
+    }
+    match not_null {
+      Some(words) if op.new_nullable && !op.old_nullable =>
+        edits.push(
+          (
+            tokens
+            .iter()
+            .filter(t => t.end <= words[0].start)
+            .last()
+            .map_or(words[0].start, t => t.end),
+            words[1].end,
+            "",
+          ),
+        )
+      None if !op.new_nullable && op.old_nullable =>
+        edits.push((type_end, type_end, " NOT NULL"))
+      _ => ()
+    }
+    let column = quote(name)
+    let factor = migration_scaling_factor(op.evolution_kind)
+    copied.push(
+      (
+        column,
+        if op.evolution_kind is IntToFloat {
+          "CAST(\{column} AS REAL)"
+        } else if factor > 1L {
+          "\{column} * \{factor}"
+        } else {
+          column
+        },
+      ),
+    )
+  }
+  // A row keeps the number SQLite has given it; a full-text index, for one,
+  // goes by that.
+  if !definition.without_rowid {
+    let names = definition.parts.filter_map(p => p.column).map(ascii_to_lower)
+    match
+      ["rowid", "_rowid_", "oid"].iter().find_first(n => !names.contains(n)) {
+      Some(rowid) => copied.push((rowid, rowid))
+      None =>
+        in_the_way.push(
+          "its columns have all the names SQLite has for the number of a row",
+        )
+    }
+  }
+  if !in_the_way.is_empty() {
+    return Err(in_the_way)
+  }
+  if !checks.is_empty() {
+    edits.push((last, last, checks.map(check => ", " + check).join("")))
+  }
+  edits.sort_by_key(edit => edit.0)
+  let create = StringBuilder()
+  let mut at = 0
+  for edit in edits {
+    let (start, end, text) = edit
+    create.write_string(sql_text(definition.chars[at:start]))
+    create.write_string(text)
+    at = end
+  }
+  create.write_string(sql_text(definition.chars[at:]))
+  let table = quote(live.name)
+  // `OR ABORT`, whatever a constraint of the table says of a conflict: no row
+  // may be left out.
+  let copy = "INSERT OR ABORT INTO " +
+    table +
+    " (" +
+    copied.map(c => c.0).join(", ") +
+    ") SELECT " +
+    copied.map(c => c.1).join(", ") +
+    " FROM " +
+    quote(shadow)
+  let triggers = catalog.sqlite_dependents
+    .filter(d => {
+      d.kind == "trigger" &&
+      ascii_to_lower(d.table_name) == ascii_to_lower(live.name)
+    })
+    .map(d => d.definition)
+  Ok({
+    table: live.name,
+    shadow,
+    create: create.to_string(),
+    copy,
+    afterwards: [
+      ..compile_sqlite_preserved_indexes_for_table(live, schema_plan, ops),
+      ..triggers,
+    ],
+  })
+}
+
+///|
+/// `plan_sqlite_rebuild` for the table named `table` of `catalog`.
+fn plan_sqlite_rebuild_of(
+  storage : @storage.ERStorage,
+  previous : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  catalog : DatabaseCatalog,
+  table : String,
+) -> Result[SqliteRebuildPlan, Array[String]] raise MigrationError {
+  guard catalog.tables.get(table) is Some(live) else {
+    return Err(["it is not in the database"])
+  }
+  let table_map = storage.table_map(@kernel.Cap::mint())
+  let checks = compile_declared_check_ddls_for_table(storage, table) catch {
+    // A number SQLite does not have, which is refused where it is looked at.
+    MigrationError::Storage(Unsupported(_)) => []
+    err => raise err
+  }
+  let managed : Array[String] = []
+  for constraint in previous.storage.managed_constraints {
+    if constraint.table_name == table {
+      managed.push(constraint.physical_name)
+    }
+  }
+  for index in previous.storage.managed_indexes {
+    if index.table_name == table {
+      managed.push(index.physical_name)
+    }
+  }
+  for constraint in table_map.managed_constraints() {
+    if constraint.table_name == table {
+      managed.push(constraint.physical_name)
+    }
+  }
+  for index in table_map.managed_indexes() {
+    if index.table_name == table {
+      managed.push(index.physical_name)
+    }
+  }
+  plan_sqlite_rebuild(
+    live,
+    catalog,
+    schema_plan,
+    schema_plan.column_promotions.filter(op => op.table_name == table),
+    checks,
+    managed,
+  )
+}
+
+///|
+/// Refuses, before anything is changed, the rebuilds that could not leave
+/// everything outside the schema as it is, all at once. A table the schema has no
+/// more is left out: it is dropped or kept, not made anew.
 fn require_sqlite_rebuild_keeps_undeclared_parts(
   storage : @storage.ERStorage,
   previous : MigrationManifest,
@@ -374,6 +774,7 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
   catalog : DatabaseCatalog,
 ) -> Unit raise MigrationError {
   let table_map = storage.table_map(@kernel.Cap::mint())
+  let refused : Array[(String, Array[String])] = []
   for
     table in collect_evolution_tables_for_dialect(
       Sqlite,
@@ -382,63 +783,61 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
       catalog,
       Map([]),
     ) {
-    guard catalog.tables.get(table) is Some(live) else { continue }
-    let shadow = migration_shadow_table_prefix + table
-    if catalog.tables.contains(shadow) {
-      raise refuse_sqlite_rebuild(
-        table,
-        "would make it as '\{shadow}' first, a name something in the database has already. Rename or drop that",
-      )
-    }
-    let columns = match find_entity_mapping_by_table(table_map, table) {
-      Some(entity) => entity.columns
-      None =>
-        match find_join_relation_mapping_by_table(table_map, table) {
-          Some(relation) => relation.columns
-          None => continue
-        }
-    }
-    let parts = undeclared_parts(live, columns)
-    let rescaled = rescaled_columns(
-      schema_plan.column_promotions.filter(op => op.table_name == table),
-    )
-    if rescaled.is_empty() {
+    if find_entity_mapping_by_table(table_map, table) is None &&
+      find_join_relation_mapping_by_table(table_map, table) is None {
       continue
     }
-    let in_the_way : Array[String] = []
-    for column in parts.columns {
-      if sql_mentions(column.tokens[1:], rescaled) {
-        in_the_way.push("the column '\{column.name.unwrap_or("")}'")
+    if plan_sqlite_rebuild_of(storage, previous, schema_plan, catalog, table)
+      is Err(in_the_way) {
+      refused.push((table, in_the_way))
+    }
+  }
+  if !refused.is_empty() {
+    raise refuse_sqlite_rebuild(refused)
+  }
+}
+
+///|
+/// The rows that refer to something that is not there, as SQLite reports them.
+async fn sqlite_dangling_references(
+  tx : &@driver.TransactionConn,
+) -> Array[String] raise MigrationError {
+  let rows = tx.query("PRAGMA foreign_key_check", []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  rows.map(row => {
+    [0, 1, 2, 3].map(i => @debug.to_string(row.get_at(i))).join(" ")
+  })
+}
+
+///|
+/// Makes `table` anew in a transaction for which foreign keys are off, from the
+/// definition it has by then: the columns the migration adds are in it.
+async fn rebuild_sqlite_table_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  previous : MigrationManifest,
+  schema_plan : MigrationSchemaPlan,
+  table : String,
+) -> Unit raise MigrationError {
+  let catalog = introspect_database_catalog_in_tx(tx)
+  match plan_sqlite_rebuild_of(storage, previous, schema_plan, catalog, table) {
+    Ok(plan) => {
+      // With foreign keys off the database may have had such rows before.
+      let before = sqlite_dangling_references(tx)
+      plan.run_in_tx(tx)
+      let added = sqlite_dangling_references(tx).filter(row => {
+        !before.contains(row)
+      })
+      if !added.is_empty() {
+        raise MigrationError::Driver(
+          ForeignKeyViolation(
+            message="SQLite PRAGMA foreign_key_check reported \{added.length()} new violation(s) after rebuilding table '\{table}'",
+          ),
+        )
       }
     }
-    for constraint in parts.constraints {
-      if sql_mentions(constraint.tokens, rescaled) {
-        in_the_way.push("the constraint \{constraint.text}")
-      }
-    }
-    for name, index in live.indexes {
-      if classify_managed_index_name(name, index.definition) is None &&
-        !is_managed_secondary_index_name(name) &&
-        parse_index_columns_and_where(index.definition).1 is Some(condition) &&
-        sql_statement_mentions(condition, rescaled) {
-        in_the_way.push("the condition of the index '\{name}'")
-      }
-    }
-    for dependent in catalog.sqlite_dependents {
-      if (
-          dependent.table_name == table ||
-          sql_statement_mentions(dependent.definition, [ascii_to_lower(table)])
-        ) &&
-        sql_statement_mentions(dependent.definition, rescaled) {
-        in_the_way.push("the \{dependent.kind} '\{dependent.name}'")
-      }
-    }
-    if !in_the_way.is_empty() {
-      raise refuse_sqlite_rebuild(
-        table,
-        "these, which the schema does not declare, use a column whose stored numbers change (\{rescaled.join(", ")}): \{in_the_way.join("; ")}. Drop them before the migration, and make them again afterwards for the new numbers",
-      )
-    }
+    Err(in_the_way) => raise refuse_sqlite_rebuild([(table, in_the_way)])
   }
 }
 
@@ -446,6 +845,7 @@ fn require_sqlite_rebuild_keeps_undeclared_parts(
 /// The statements that make a table anew.
 priv struct SqliteRebuildPlan {
   table : String
+  /// The name of the old table meanwhile.
   shadow : String
   create : String
   copy : String
@@ -467,12 +867,10 @@ async fn SqliteRebuildPlan::run_in_tx(
   }
   let table = tx.dialect().quote_identifier(self.table)
   let shadow = tx.dialect().quote_identifier(self.shadow)
-  run(self.create)
-  run(self.copy)
-  run("DROP TABLE " + table)
-  // Otherwise a view or a trigger that reads the table stops the renaming: at
-  // this moment there is no such table. The connection is the application's too,
-  // so the setting is put back.
+  // The old table gives up its name first, so that the new one has the
+  // definition under the name it speaks of. The setting keeps SQLite from changing the name
+  // also in the views, triggers and foreign keys that mean the table. The
+  // connection is the application's too, so it is put back.
   let rows = tx.query("PRAGMA legacy_alter_table", []) catch {
     err => raise MigrationError::Driver(err)
   }
@@ -492,11 +890,14 @@ async fn SqliteRebuildPlan::run_in_tx(
         _ => ()
       }
     })
-    run("ALTER TABLE " + shadow + " RENAME TO " + table)
+    run("ALTER TABLE " + table + " RENAME TO " + shadow)
   }
   if put_back {
     run("PRAGMA legacy_alter_table = OFF")
   }
+  run(self.create)
+  run(self.copy)
+  run("DROP TABLE " + shadow)
   for sql in self.afterwards {
     run(sql)
   }

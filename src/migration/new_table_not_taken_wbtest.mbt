@@ -161,35 +161,11 @@ async test "a migration interrupted anywhere knows the tables it made when it go
 ///|
 async test "tables a discarded migration made are free for the next one" {
   iskm_on_both("new_table_discarded", async fn(driver) {
-    let engine = MigrationEngine::new()
     oon_install(oon_controller(driver))
-    let stop = async fn(ctrl : @runtime.Controller) raise Error {
-      let diff = engine.generate_migration_diff(ctrl)
-      let stopped = try {
-        let _ = engine.migrate(
-          ctrl,
-          options=MigrationOptions::new(
-            approved_diff=Some(
-              approve_migration_diff(diff, exec_test_build_decisions(diff)),
-            ),
-            fault_injector=Some(
-              MigrationFaultInjector::at_point(AfterSchemaApplied),
-            ),
-          ),
-        )
-        false
-      } catch {
-        MigrationError::FaultInjected(..) => true
-        err => raise err
-      }
-      assert_true(stopped)
-      let run = load_unfinished_migration_run(driver).unwrap()
-      assert_true(discard_unfinished_migration_run(driver, run.id))
-    }
     let other = @core.Entity::new("Other", properties=[])
     // Twice, so that the record of a table outlives a second run.
-    stop(oon_controller(driver, entities=[oon_entity("Note")]))
-    stop(oon_controller(driver, entities=[other]))
+    ntt_discarded(driver, oon_controller(driver, entities=[oon_entity("Note")]))
+    ntt_discarded(driver, oon_controller(driver, entities=[other]))
     // Another shape than the one the discarded migration made.
     let changed = @core.Entity::new("Note", properties=[
       @core.Property::string("label", nullable=true),
@@ -205,6 +181,144 @@ async test "tables a discarded migration made are free for the next one" {
     upk_migrate(oon_controller(driver, entities=[oon_entity("Note"), other]))
     let kept = "SELECT count(*) FROM \"\{migration_op_log_table_name}\" WHERE \"migration_id\" = 'discarded-runs'"
     assert_eq(upk_first(driver, kept), "0")
+  })
+}
+
+///|
+/// Begins a migration to `ctrl`, stops it when the schema has been changed, and
+/// discards it.
+async fn ntt_discarded(
+  driver : &@driver.DatabaseDriver,
+  ctrl : @runtime.Controller,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let diff = engine.generate_migration_diff(ctrl)
+  let stopped = try {
+    let _ = engine.migrate(
+      ctrl,
+      options=MigrationOptions::new(
+        approved_diff=Some(
+          approve_migration_diff(diff, exec_test_build_decisions(diff)),
+        ),
+        fault_injector=Some(
+          MigrationFaultInjector::at_point(AfterSchemaApplied),
+        ),
+      ),
+    )
+    false
+  } catch {
+    MigrationError::FaultInjected(..) => true
+    err => raise err
+  }
+  assert_true(stopped)
+  let run = load_unfinished_migration_run(driver).unwrap()
+  assert_true(discard_unfinished_migration_run(driver, run.id))
+}
+
+///|
+async test "a table or a column a discarded migration made is used only by the definition it was made by" {
+  let note = (property : @core.Property, checks : Array[@core.CheckConstraint]) => {
+    @core.Entity::new("Note", properties=[property], check_constraints=checks)
+  }
+  let small = (limit : Int64) => {
+    @core.CheckConstraint::new(
+      "small",
+      Compare(op=Lt, lhs=Column("q"), rhs=IntLit(limit)),
+    )
+  }
+  let of = (cardinality : @core.Cardinality) => {
+    @core.Relation::new(
+      name=Some("Of"),
+      source="Note",
+      source_property="item",
+      target="Item",
+      target_property="notes",
+      cardinality~,
+    )
+  }
+  let q = @core.Property::int("q", nullable=true)
+  // what the next version has instead, and whether it can use the table
+  let nexts = [
+    ("the same", note(q, [small(10L)]), of(OneToOne), true),
+    (
+      "another type",
+      note(@core.Property::string("q", nullable=true), []),
+      of(OneToOne),
+      false,
+    ),
+    (
+      "a finer number",
+      note(@core.Property::decimal("q", precision=12, scale=2, nullable=true), []),
+      of(OneToOne),
+      false,
+    ),
+    (
+      "a required column",
+      note(@core.Property::int("q", nullable=false), [small(10L)]),
+      of(OneToOne),
+      false,
+    ),
+    ("another check", note(q, [small(20L)]), of(OneToOne), false),
+    ("no check", note(q, []), of(OneToOne), false),
+    ("more for one", note(q, [small(10L)]), of(ManyToOne), false),
+    ("links", note(q, [small(10L)]), of(ManyToMany), false),
+  ]
+  for next in nexts {
+    let (what, entity, relation, fits) = next
+    iskm_on_both("new_table_other_shape", async fn(driver) {
+      oon_install(oon_controller(driver))
+      ntt_discarded(
+        driver,
+        oon_controller(driver, entities=[note(q, [small(10L)])], relations=[
+          of(OneToOne),
+        ]),
+      )
+      let ctrl = oon_controller(driver, entities=[entity], relations=[relation])
+      let outcome = oon_outcome(async fn() raise Error { upk_migrate(ctrl) })
+      assert_eq(
+        (what, outcome == "done", outcome.has_prefix("refused: ")),
+        (what, fits, !fits),
+      )
+      if !fits {
+        // As the error says.
+        let _ = driver.execute("DROP TABLE \"Note\"", [])
+        upk_migrate(
+          oon_controller(driver, entities=[entity], relations=[relation]),
+        )
+      }
+    })
+  }
+  // Rows a discarded migration has put there are not the next one's.
+  iskm_on_both("new_table_with_rows", async fn(driver) {
+    oon_install(oon_controller(driver))
+    let ctrl = oon_controller(driver, entities=[note(q, [])])
+    ntt_discarded(driver, ctrl)
+    let _ = driver.execute("INSERT INTO \"Note\" (\"id\") VALUES ('left')", [])
+    let outcome = oon_outcome(async fn() raise Error { upk_migrate(ctrl) })
+    assert_eq(
+      (outcome.has_prefix("refused: "), outcome.contains("rows in it")),
+      (true, true),
+    )
+  })
+  // A new column of a table that stays.
+  iskm_on_both("new_column_other_type", async fn(driver) {
+    let with_q = (property : @core.Property) => {
+      oon_controller(driver, entities=[
+        @core.Entity::new("Old", properties=[property]),
+      ])
+    }
+    oon_install(
+      oon_controller(driver, entities=[@core.Entity::new("Old", properties=[])]),
+    )
+    ntt_discarded(driver, with_q(q))
+    let outcome = oon_outcome(async fn() raise Error {
+      upk_migrate(with_q(@core.Property::string("q", nullable=true)))
+    })
+    assert_eq(
+      (outcome.has_prefix("refused: "), outcome.contains("the column 'q'")),
+      (true, true),
+    )
+    upk_migrate(with_q(q))
   })
 }
 

@@ -230,3 +230,113 @@ async test "a row lost to another source's account is made again by the next reb
     })
   }
 }
+
+///|
+/// `Out`, whose rows are what their name is, made by the sources as `names` says.
+fn trt_keyed_controller(
+  driver : &@driver.DatabaseDriver,
+  version : String,
+  names : Map[String, Array[String]],
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "trt_keyed",
+      entities=[
+        @core.Entity::new("Src", properties=[]),
+        @core.Entity::new(
+          "Out",
+          properties=[
+            @core.Property::string("name"),
+            @core.Property::string("made_by", nullable=true),
+          ],
+          identity=Some(@core.EntityIdentity::new("by_name", ["name"])),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("rows"),
+          target=Entity("Out"),
+          version=Some(version),
+          spec=Transform(
+            @core.TransformSpec::new(
+              track=DataTrack(record_name="Src", attribute_query=["id"]),
+              callback_name="rows",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_transform_data("rows", fn(_ctx, source) {
+    names
+    .get(source.id().unwrap_or(""))
+    .unwrap_or([])
+    .map(name => {
+      @computations.TransformRowOutput::EntityRow(
+        Map([("name", Text(name)), ("made_by", Text("version " + version))]),
+      )
+    })
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+}
+
+///|
+async test "a row with another natural key is another row, and one with the same stays" {
+  // what the sources make before and after, and whether the row 'a' stays
+  let cases : Array[
+    (Map[String, Array[String]], Map[String, Array[String]], Bool),
+  ] = [
+    ({ "s1": ["a"] }, { "s1": ["b"] }, false),
+    // One row for both, which one of them does not want any more, or neither.
+    ({ "s1": ["a"], "s2": ["a"] }, { "s2": ["b"] }, false),
+    ({ "s1": ["a"], "s2": ["a"] }, { "s1": ["a"], "s2": ["b"] }, true),
+    ({ "s1": ["a"], "s2": ["a"] }, { "s1": ["b"], "s2": ["b"] }, false),
+    ({ "s1": ["a"], "s2": ["b"] }, { "s1": ["b"], "s2": ["a"] }, true),
+    ({ "s1": ["b", "a"] }, { "s1": ["a", "c"] }, true),
+  ]
+  for i, case in cases {
+    let (first, second, stays) = case
+    for batch_size in rwa_batch_sizes {
+      iskm_on_both("trt_keyed", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let ctrl = trt_keyed_controller(driver, "1", first)
+        let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
+        let writer = ctrl.test_writer(@test_support.TestCap::mint())
+        for id in ["s1", "s2"] {
+          let _ = writer.create_fact("Src", Map([("id", Text(id))]))
+        }
+        let of_a = "SELECT \"id\" FROM \"Out\" WHERE \"name\" = 'a'"
+        let a = upk_first(driver, of_a)
+        let ctrl = trt_keyed_controller(driver, "2", second)
+        assert_eq((i, crp_migrate(engine, ctrl, batch_size?)), (i, "ok"))
+        let wanted : Array[String] = []
+        for _, names in second {
+          for name in names {
+            if !wanted.contains(name) {
+              wanted.push(name)
+            }
+          }
+        }
+        wanted.sort()
+        let found = ctrl
+          .find_records("Out")
+          .map(row => {
+            row.get("name").bind(@driver.SqlValue::as_text).unwrap_or("?") +
+            ", " +
+            row.get("made_by").bind(@driver.SqlValue::as_text).unwrap_or("?")
+          })
+        found.sort()
+        assert_eq((i, found), (i, wanted.map(name => name + ", version 2")))
+        assert_eq((i, upk_first(driver, of_a) == a), (i, stays))
+      })
+    }
+  }
+}

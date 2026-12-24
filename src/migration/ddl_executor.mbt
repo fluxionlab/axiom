@@ -1263,6 +1263,66 @@ async fn apply_pre_recompute_ddl_with_exec(
 }
 
 ///|
+/// The statements that make the table of a new entity.
+priv struct NewEntityTable {
+  mapping : @storage.EntityMapping
+  create : String
+  /// Each with a tag that tells it from the others.
+  indexes : Array[(String, String)]
+  op_key : String
+}
+
+///|
+/// The tables of the new entities, each after those it refers to, and the foreign
+/// keys (table, column, table referred to) that have to wait until all are there.
+/// It is the same however far a run has got: which tables count as there is taken
+/// from `previous`.
+fn compile_new_entity_tables(
+  storage : @storage.ERStorage,
+  previous : MigrationManifest,
+  catalog : DatabaseCatalog,
+  ignore_unsupported_index_methods~ : Bool,
+) -> (Array[NewEntityTable], Array[(String, String, String)]) raise MigrationError {
+  let available : Map[String, Bool] = Map([])
+  for t in previous.storage.tables {
+    available.set(t.table_name, true)
+  }
+  let recorded = available.copy()
+  let seen : Map[String, Bool] = Map([])
+  let tables : Array[NewEntityTable] = []
+  let deferred_fks : Array[(String, String, String)] = []
+  let entities = storage.table_map(@kernel.Cap::mint()).entities
+  for name in storage.entity_creation_order() {
+    guard entities.get(name) is Some(mapping) &&
+      !seen.contains(mapping.table_name) &&
+      !(recorded.contains(mapping.table_name) &&
+      catalog.tables.contains(mapping.table_name)) else {
+      continue
+    }
+    seen.set(mapping.table_name, true)
+    let create = compile_migration_create_entity_table_sql(
+      storage, mapping, available, deferred_fks,
+    )
+    available.set(mapping.table_name, true)
+    let indexes = compile_migration_new_entity_pre_indexes_with_keys(
+      storage,
+      mapping,
+      ignore_unsupported_index_methods~,
+    )
+    tables.push({
+      mapping,
+      create,
+      indexes,
+      op_key: create_table_op_key(
+        mapping.table_name,
+        [create, ..indexes.map(index => index.1)],
+      ),
+    })
+  }
+  (tables, deferred_fks)
+}
+
+///|
 /// Applies idempotent pre-recompute additive DDL outside the main transaction, guarding every
 /// single DDL statement with BOTH `_MigrationOpLog_` and live catalog existence checks.
 /// Deterministic across arbitrary mid-DDL crashes (including crashes after `CREATE TABLE` before its
@@ -1305,38 +1365,20 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // Deterministic creation-order availability seeded from previous_manifest so deferred FK
-  // discovery is identical across partial-DDL crash and resume.
-  let creation_avail : Map[String, Bool] = Map([])
-  for t in previous_manifest.storage.tables {
-    creation_avail.set(t.table_name, true)
-  }
-
   // 1. New entity tables in foreign-key topological order + deferred FKs + entity pre-indexes
-  let deferred_fks : Array[(String, String, String)] = []
-  let target_entity_mappings : Array[@storage.EntityMapping] = []
-  let seen_entity_tables : Map[String, Bool] = Map([])
-  for ename in storage.entity_creation_order() {
-    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
-      Some(m) => {
-        if seen_entity_tables.contains(m.table_name) {
-          continue
-        }
-        let is_new_table = !prev_tables.contains(m.table_name) ||
-          !pre_catalog.tables.contains(m.table_name)
-        if is_new_table {
-          seen_entity_tables.set(m.table_name, true)
-          let sql = compile_migration_create_entity_table_sql(
-            storage, m, creation_avail, deferred_fks,
-          )
-          let tbl_exists = pre_catalog.tables.contains(m.table_name)
-          run_logged_ddl(create_table_op_key(m.table_name), tbl_exists, sql)
-          creation_avail.set(m.table_name, true)
-          target_entity_mappings.push(m)
-        }
-      }
-      None => ()
-    }
+  let (new_entity_tables, deferred_fks) = compile_new_entity_tables(
+    storage,
+    previous_manifest,
+    pre_catalog,
+    ignore_unsupported_index_methods~,
+  )
+  for table in new_entity_tables {
+    let name = table.mapping.table_name
+    run_logged_ddl(
+      table.op_key,
+      pre_catalog.tables.contains(name),
+      table.create,
+    )
   }
   for fk in deferred_fks {
     let (table_name, col_name, ref_table) = fk
@@ -1352,16 +1394,11 @@ async fn apply_pre_recompute_ddl_with_op_log(
       fk_sql,
     )
   }
-  for m in target_entity_mappings {
-    for
-      pair in compile_migration_new_entity_pre_indexes_with_keys(
-        storage,
-        m,
-        ignore_unsupported_index_methods~,
-      ) {
+  for table in new_entity_tables {
+    for pair in table.indexes {
       let (idx_tag, idx_sql) = pair
       run_logged_ddl(
-        "pre-ddl:entity-index:" + m.table_name + ":" + idx_tag,
+        "pre-ddl:entity-index:" + table.mapping.table_name + ":" + idx_tag,
         false,
         idx_sql,
       )
@@ -1390,7 +1427,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
               let tbl_exists = pre_catalog.tables.contains(table_name)
               if ddls.length() > 0 {
                 run_logged_ddl(
-                  create_join_table_op_key(table_name),
+                  create_table_op_key(table_name, ddls),
                   tbl_exists,
                   ddls[0],
                 )

@@ -109,10 +109,39 @@ pub fn readable_physical_identifier(
 }
 
 ///|
-/// Refuses names that would be, or could become, one table in the database:
-/// of two entities, of an entity and a relation (whose links may have a table of
-/// their own), or of a declaration and the framework. The name of the framework's
-/// event entity is free for the application's own declaration of it.
+/// Whether the links of the relation are rows of a table of their own, and not a
+/// column of one of the entities.
+pub fn Relation::has_join_table(self : Relation) -> Bool {
+  self.cardinality is ManyToMany || !self.properties.is_empty()
+}
+
+///|
+/// The declarations that are inputs of a merged one, whose table their records
+/// are in, by themselves or through filtered ones. `inputs` are what a merged
+/// declaration names, `base` what a filtered one is of.
+fn names_in_merged_tables(
+  inputs : Array[ReadOnlyArray[String]],
+  base : Map[String, String],
+) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  for names in inputs {
+    for name in names {
+      let mut name = name
+      while !out.contains(name) {
+        out[name] = true
+        name = base.get(name).unwrap_or(name)
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Refuses names that would be one table in the database: of two entities, of an
+/// entity and a relation, or of a declaration and the framework. A filtered
+/// declaration, an input of a merged one and a relation that is a foreign key
+/// have no table, and so no name there. The name of the framework's event entity
+/// is free for the application's own declaration of it.
 fn validate_table_names(schema : Schema) -> Unit raise SchemaError {
   let owners : Map[String, String] = Map([])
   for name in framework_table_names {
@@ -141,8 +170,23 @@ fn validate_table_names(schema : Schema) -> Unit raise SchemaError {
     }
     owners[key] = owner
   }
+  let filtered_of : Map[String, String] = Map([])
   for entity in schema.entities {
-    if entity.name != interaction_event_entity_name {
+    if entity.filtered is Some(filtered) {
+      filtered_of[entity.name] = filtered.base_entity
+    }
+  }
+  let in_merged = names_in_merged_tables(
+    schema.entities
+    .iter()
+    .filter_map(e => e.merged.map(m => m.input_entities))
+    .collect(),
+    filtered_of,
+  )
+  for entity in schema.entities {
+    if entity.name != interaction_event_entity_name &&
+      entity.filtered is None &&
+      !in_merged.contains(entity.name) {
       claim(
         "Entity",
         entity.name,
@@ -150,11 +194,28 @@ fn validate_table_names(schema : Schema) -> Unit raise SchemaError {
       )
     }
   }
+  let filtered_of : Map[String, String] = Map([])
   for relation in schema.relations {
-    claim(
-      "Relation",
-      relation.name,
-      readable_physical_identifier("rel", relation.name),
-    )
+    if relation.filtered is Some(filtered) {
+      filtered_of[relation.name] = filtered.base_relation
+    }
+  }
+  let in_merged = names_in_merged_tables(
+    schema.relations
+    .iter()
+    .filter_map(r => r.merged.map(m => m.input_relations))
+    .collect(),
+    filtered_of,
+  )
+  for relation in schema.relations {
+    if relation.filtered is None &&
+      !in_merged.contains(relation.name) &&
+      (relation.merged is Some(_) || relation.has_join_table()) {
+      claim(
+        "Relation",
+        relation.name,
+        readable_physical_identifier("rel", relation.name),
+      )
+    }
   }
 }
