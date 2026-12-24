@@ -44,6 +44,11 @@ fn mcm_schema(
     ),
   ]
   let plain = marked.map(property => mcm_text(property.name))
+  for properties in [marked, plain] {
+    properties.push(
+      @core.Property::decimal("price", precision=10, scale=2, nullable=true),
+    )
+  }
   let one = if marks is Input { marked } else { plain }
   let own = if marks is Merging { marked } else { [] }
   let common = if marks is Common { marked } else { [mcm_text("who")] }
@@ -166,6 +171,25 @@ async fn mcm_faults(
       let _ = writer.create_relation(name, "a", "b", properties=row)
     } else {
       let _ = writer.create_fact(name, row)
+    }
+  }
+  for name in ["One", "Two"] {
+    // The error quotes a number that is not one
+    let row = Map([("token", text("hushhush")), ("price", text("hushhush"))])
+    let refused = try {
+      if relations {
+        let _ = writer.create_relation(name, "b", "a", properties=row)
+      } else {
+        let _ = writer.create_fact(name, row)
+      }
+      ""
+    } catch {
+      err => @debug.to_string(err)
+    }
+    if refused.contains("hushhush") {
+      faults.push("the error of a write of \{name} tells the secret")
+    } else if !refused.contains("REDACTED") {
+      fail("\{name}: \{refused}")
     }
   }
   if blobs.put_count() != 2 {

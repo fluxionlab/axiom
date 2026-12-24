@@ -439,22 +439,6 @@ fn schema_declares_external_blob_ref(schema : @core.Schema) -> Bool {
 }
 
 ///|
-fn ERStorage::collect_external_blob_thresholds(
-  self : ERStorage,
-  record_name : String,
-) -> Map[String, Int32] {
-  match self.table_map.record_plan(self.schema.plan(), record_name) {
-    Some(record) =>
-      Map::from_array(
-        [..record.external_blob_columns].map(blob => {
-          (blob.column, blob.max_inline_bytes)
-        }),
-      )
-    None => Map([])
-  }
-}
-
-///|
 /// Returns the active `&ExternalBlobStore` on this storage engine, auto-provisioning
 /// an `InMemoryBlobStore` if none was explicitly bound.
 pub fn ERStorage::ensure_blob_store(
@@ -526,7 +510,10 @@ async fn ERStorage::offload_external_blob_fields(
   if fields.length() == 0 {
     return fields
   }
-  let thresholds = self.collect_external_blob_thresholds(record_name)
+  let thresholds = self.table_map.external_blob_columns(
+    self.schema.plan(),
+    record_name,
+  )
   if thresholds.length() == 0 {
     return fields
   }

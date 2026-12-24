@@ -690,21 +690,6 @@ priv struct MatchedPiiRelationLink {
 }
 
 ///|
-fn collect_external_blob_column_set(
-  plan : @core.CompiledSchemaPlan,
-  table_map : @storage.EntityToTableMap,
-  record_name : String,
-) -> Map[String, Bool] {
-  match table_map.record_plan(plan, record_name) {
-    Some(record) =>
-      Map::from_array(
-        [..record.external_blob_columns].map(blob => (blob.column, true)),
-      )
-    None => Map([])
-  }
-}
-
-///|
 fn extract_external_blob_descriptor(
   val : @driver.SqlValue,
 ) -> @storage.ExternalBlobDescriptor? {
@@ -1767,7 +1752,7 @@ async fn Controller::erase_subject_in_tx(
     rid : String,
     raw_rec : @storage.Record,
     effective_cols : Array[String],
-    blob_cols : Map[String, Bool],
+    blob_cols : Map[String, Int32],
   ) -> Unit {
     if !blob_cols.is_empty() {
       for col in effective_cols {
@@ -1816,11 +1801,9 @@ async fn Controller::erase_subject_in_tx(
     let rel_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_relation(base_rel)
-    let blob_cols = collect_external_blob_column_set(
-      plan,
-      self.storage.table_map(@kernel.Cap::mint()),
-      rname,
-    )
+    let blob_cols = self.storage
+      .table_map(@kernel.Cap::mint())
+      .external_blob_columns(plan, rname)
     let links = resolved_rel_links.get(rname).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
@@ -1935,11 +1918,9 @@ async fn Controller::erase_subject_in_tx(
     let ent_map_opt = self.storage
       .table_map(@kernel.Cap::mint())
       .get_entity(base_ent)
-    let blob_cols = collect_external_blob_column_set(
-      plan,
-      self.storage.table_map(@kernel.Cap::mint()),
-      ename,
-    )
+    let blob_cols = self.storage
+      .table_map(@kernel.Cap::mint())
+      .external_blob_columns(plan, ename)
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
