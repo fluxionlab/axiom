@@ -8,3 +8,8 @@ import {
 import {
   "moonbitlang/core/json",
 } for "test"
+
+// A pattern that takes a declaration apart names every field, or says with `..` that it does not:
+// `declared_numbers.mbt` relies on it.
+
+warnings = "@missing_pattern_field@missing_pattern_arguments"
