@@ -13,6 +13,9 @@ async fn dna_round(inner : &@driver.DatabaseDriver) -> String raise Error {
   )
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)
+  for name in ["allow_queue", "allow_cancel"] {
+    ctrl.register_condition(name, _c => true)
+  }
   ctrl.setup()
   for channel in ["alpha", "beta"] {
     let _ = ctrl
