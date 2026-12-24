@@ -43,12 +43,12 @@ fix-commit: 357b384d
 - **不同的交互或来源共用一个键，仍然可以**：只有声明了同一个命名空间（`CustomScope`，或相同的 `idempotency_interaction_key`）才会，声明的意思就是它们是同一件事的几个入口。所以交互名不进摘要。
 - **载荷的摘要存进结果。** 不同就报 `PayloadMismatch`，不带上次的任何内容。别人看不见没有提交的占位，所以摘要随结果一起存就够，表不用加列。
 - **机密不进摘要**：声明为机密的载荷项、名字与机密列相同的项，以及别的项里带着的机密，去掉的规则与存结果时相同。同行存盐挡不住穷举，内核里也没有可用的密钥。代价是只差机密的两笔算同一笔，写进升级说明。摘要只取决于这次派发自己的上下文，不受业务事务里别的派发带来的机密影响。
-- **准入在前。** 键命中时也先过准入。准入没过，而这一笔以前办成过，报 `AlreadyDone`，不交回结果，不管条件处理函数是用哪种错误拒绝的：第一次执行常常自己改掉了条件所看的状态，只报 `AdmissionDenied` 会让调用者以为没有办成。只对认得出的调用者这样说：什么名字都没有的，拿着键的可能是任何人，仍报原来的拒绝。数据库做不成、或要求再试一次的错误（`Driver`、`RetryableWriteConflict`、`RequireSerializableRetry`）不是拒绝，照原样处理。动作自己的拒绝不在此列：那一次没有办成。
-- **独立检查查出两处，在 `b8759641` 里改。** 第一版里，事件源的上下文带 `user_id` 时键里没有来源的标记，同名的交互仍能占住它；查同类时又见到，系统代一个人发的与这个人自己发的也是同一条记录。第一版只认 `AdmissionDenied`，条件处理函数用 `ActionRejected` 等别的错误拒绝时，办成过的重试得不到 `AlreadyDone`。
+- **准入在前。** 键命中时也先过准入。准入没过，而这一笔以前办成过，报 `AlreadyDone`，不交回结果，不管条件处理函数是用哪种错误拒绝的：第一次执行常常自己改掉了条件所看的状态，只报 `AdmissionDenied` 会让调用者以为没有办成。只对认得出的调用者这样说：什么名字都没有的，拿着键的可能是任何人，仍报原来的拒绝。数据库做不成、或要求再试一次的错误（`Driver`、`RetryableWriteConflict`、`RequireSerializableRetry`）不是拒绝，照原样处理。动作自己的拒绝不在此列：那一次没有办成。`Internal` 的交互没有凭证就拒绝，这一道在事务之前，也不用查：它只看凭证在不在，办成过的那一笔原样重发时凭证还在，不会被它拒绝。
+- **独立检查查出两处，在 `b8759641` 里改。** 第一版里，事件源的上下文带 `user_id` 时键里没有来源的标记，同名的交互仍能占住它；按「每一种派发各占一类」，系统代一个人发的与这个人自己发的也分开了，以前是同一条记录；代价是同一件事先由一方发、再由另一方重试，会办两次。第一版只认 `AdmissionDenied`，条件处理函数用 `ActionRejected` 等别的错误拒绝时，办成过的重试得不到 `AlreadyDone`。
 - 交互与事件源原来各有两份重放的代码，现在共用 `replay_or_claim`。
 - 存的键现在是 JSON，擦除按文本找主体时，多找一次 JSON 里的写法（名字里有引号或反斜线的）。
 
-**测试**：`src/idempotency_key_of_whom_test.mbt`，十四条，每条都在 SQLite 与 PostgreSQL 上跑：别人的键；拼起来会相同的名字与键；换了载荷；重试时准入不再成立；来源的键；机密不进摘要，native 与 js 的摘要相同；同时两次（同一笔、两个人、两份载荷）；条件看的正是动作要改的行时同时发三次（有行锁与没有）；没有名字的调用者与来源；没过准入的重试，全库每一张表的每一行都与之前相同；业务事务；擦除；八种发法两两不相撞；两种处理函数各用七种说法拒绝。`src/timer_target_runs_once_test.mbt` 与 `src/settled_process_not_run_again_test.mbt` 各加一条，守住触发器与外部过程不看键、不留记录。另有五处旧用例改成新规则。
+**测试**：`src/idempotency_key_of_whom_test.mbt`，十四条，每条都在 SQLite 与 PostgreSQL 上跑：别人的键；拼起来会相同的名字与键；换了载荷；重试时准入不再成立；来源的键；机密不进摘要，native 与 js 的摘要相同；同时两次（同一笔、两个人、两份载荷）；条件看的正是动作要改的行时同时发三次（有行锁与没有）；没有名字的调用者与来源；没过准入的重试，全库每一张表的每一行都与之前相同；业务事务；擦除；八种发法两两不相撞；两种处理函数各用七种说法拒绝。`src/timer_target_runs_once_test.mbt` 与 `src/settled_process_not_run_again_test.mbt` 各加一条：触发器不看键（守得住，见下表），外部过程了结之后没有记录（了结不经过派发，由构造保证，这条只是写明，没有可以改坏它的一处）。另有五处旧用例改成新规则。
 
 **red-first 证明**
 
@@ -76,7 +76,7 @@ fix-commit: 357b384d
 | `no two kinds of dispatch have a key in common` | red：系统代 `ann` 发的（两种）、来源关于 `ann` 的，都得到 `replayed 1` | green |
 | `a dispatch that is done is told so, in whatever words…` | red：以 `ActionRejected` 拒绝的，重试得到 `ActionRejected` | green；把 `RetryableWriteConflict` 也算作拒绝时是 red |
 | `what is sent as the trigger would send it…` | green | green；触发器也看键时是 red |
-| `settled process: it neither looks for an idempotency key…` | green | green |
+| `settled process: it neither looks for an idempotency key…` | green | green，由构造保证 |
 
 **类别普查**：「以前做过，就不再做」的地方，认不认得出是不是同一件事。
 
