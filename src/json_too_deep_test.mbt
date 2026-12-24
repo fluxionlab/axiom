@@ -697,6 +697,12 @@ fn jtw_deepest(value : Json) -> Int32 {
 }
 
 ///|
+/// PostgreSQL writes a space after each key.
+fn jtw_same(doc : String, text : String) -> Bool {
+  doc.replace_all(old=" ", new="") == text
+}
+
+///|
 /// 256 levels are taken; 257 and more a database may have from before there was
 /// a limit. The framework puts them in objects of its own, and reads them again.
 async test "too deep: a value that was taken goes wherever the framework takes it" {
@@ -766,7 +772,7 @@ async test "too deep: a value that was taken goes wherever the framework takes i
           .any(event => {
             event.record is Some(record) &&
             record.get("doc") is Some(Text(doc)) &&
-            doc == text
+            jtw_same(doc, text)
           }),
         )
         assert_eq(
@@ -792,7 +798,7 @@ async test "too deep: a value that was taken goes wherever the framework takes i
       })
       rt.controller.register_action("Due", (_w, ctx) => {
         guard ctx.payload.get("doc") is Some(Text(doc)) else { fail("no doc") }
-        got.push("trigger \{doc == text}")
+        got.push("trigger \{jtw_same(doc, text)}")
       })
       for _ in 0..<3 {
         ignore(worker.poll_outbox_once(now_ms=Some(1200L)))
