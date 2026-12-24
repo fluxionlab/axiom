@@ -14,6 +14,8 @@ pub fn canonical_target_properties(ArrayView[String]) -> Array[String]
 
 pub fn extract_constrained_interaction_names(BoolExp?) -> Array[String]?
 
+pub let framework_table_names : ReadOnlyArray[String]
+
 pub let hard_deletion_property_name : String
 
 pub let interaction_event_entity_name : String
@@ -26,9 +28,15 @@ pub fn is_valid_identifier(String) -> Bool
 
 pub fn is_valid_namespaced_identifier(String) -> Bool
 
+pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
+
+pub fn reserved_table_prefix(String) -> String?
+
 pub fn sha256_canonical_json(@json.Json) -> String
 
 pub fn sha256_hex(String) -> String
+
+pub fn table_name_key(String) -> String
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -1113,6 +1121,7 @@ pub fn Relation::declared_properties(Self) -> Array[Property]
 pub fn Relation::default_name(String, String, String, String) -> String
 pub fn Relation::filtered(name~ : String, base_relation~ : String, source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, match_exp~ : BoolExp, is_target_reliance? : Bool) -> Self
 pub fn Relation::find_property(Self, String) -> Property?
+pub fn Relation::has_join_table(Self) -> Bool
 pub fn Relation::is_derived(Self) -> Bool
 pub fn Relation::merged(name~ : String, input_relations~ : ArrayView[String], source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, common_properties? : ArrayView[Property], is_symmetric? : Bool, is_target_reliance? : Bool) -> Self
 pub fn Relation::new(source~ : String, source_property~ : String, target~ : String, target_property~ : String, cardinality~ : Cardinality, name? : String?, is_symmetric? : Bool, is_target_reliance? : Bool, properties? : ArrayView[Property], constraints? : ArrayView[UniqueConstraint], check_constraints? : ArrayView[CheckConstraint], indexes? : ArrayView[IndexSpec], computation? : ComputationSpec?, computation_version? : String?, filtered? : FilteredRelationSpec?, merged? : MergedRelationSpec?) -> Self

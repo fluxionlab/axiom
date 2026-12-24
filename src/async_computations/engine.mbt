@@ -14,7 +14,7 @@ priv struct AsyncComputationEntry {
 /// - `computation_ids`: for each target (canonical key) with an asynchronous
 ///   computation binding, the id the schema declares there;
 /// - `async_configs`: for each such target, the `async_config` declared there;
-/// - `task_tables`: for each `table_name_key` of a task table an asynchronous
+/// - `task_tables`: for each `@core.table_name_key` of a task table an asynchronous
 ///   computation binding declares, the targets (canonical keys) declaring it.
 priv struct DeclaredTables {
   others : Map[String, String]
@@ -88,9 +88,9 @@ pub fn AsyncComputationEngine::register(
     raise AsyncError::DuplicateComputation(def.id)
   }
   let task_table_name = resolve_task_table_name(def.target, def.config)
-  // Claimed under `table_name_key`: two definitions whose task table names may
+  // Claimed under `@core.table_name_key`: two definitions whose task table names may
   // be one table in a database never share an engine.
-  let task_table_key = table_name_key(task_table_name)
+  let task_table_key = @core.table_name_key(task_table_name)
   match self.table_owners.get(task_table_key) {
     Some(existing_id) =>
       raise AsyncError::InvalidConfiguration(
@@ -195,7 +195,7 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
           Some(configs) => configs.push(config)
           None => async_configs.set(target_key, [config])
         }
-        let table_key = table_name_key(
+        let table_key = @core.table_name_key(
           resolve_task_table_name(
             @runtime.ComputationTarget::of_binding_target(binding.target),
             config,
@@ -237,7 +237,7 @@ fn DeclaredTables::computation_id(
 ///|
 /// Why `entry`'s task table must not be used in the database `declared`
 /// describes because it may be another declared table there
-/// (`table_name_key`): the table of an entity, a relation's join table, a
+/// (`@core.table_name_key`): the table of an entity, a relation's join table, a
 /// framework table or a migration's transient table (`collision_with_tables`),
 /// or the task table the schema declares for an asynchronous computation on a
 /// target other than `entry`'s; or because its name is that of something else
@@ -262,7 +262,7 @@ fn collision_refusal(
     None => ()
   }
   let target_key = entry.def.target.source_key()
-  match declared.task_tables.get(table_name_key(entry.task_table_name)) {
+  match declared.task_tables.get(@core.table_name_key(entry.task_table_name)) {
     Some(targets) =>
       for other_target in targets {
         if other_target != target_key {

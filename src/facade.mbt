@@ -562,6 +562,7 @@ pub using @migration {
   type StorageTableManifest,
   type TakeoverStrategy,
   type TakeoverTargetType,
+  type UnclaimedStateDecision,
   type AsyncCompletionHandlerFn,
   type DefaultGeneratorFn,
   type EventRebuildHandlerFn,

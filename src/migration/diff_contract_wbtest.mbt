@@ -170,6 +170,8 @@ fn build_default_decisions(
             reason~,
           ),
         )
+      // What a test does not expect has no decision.
+      _ => ()
     }
   }
   decisions
