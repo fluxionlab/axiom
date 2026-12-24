@@ -592,6 +592,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 中间不会插进来的：一个事务之内；重建一张表，从查有没有放不下的值到外键重新打开；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
   - 安装时，`RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup` 与 `SetupAcceptanceHook` 的 `after_setup` 要用传进来的 driver。用自己手里的那个 driver 或 `Controller`，等的就是这次安装自己，5 秒后报 `ConnectionBusy`，安装失败。传进来的 driver 也不要留着：安装结束之后用它会报错。
   - `SetupAcceptanceHook` 多了一个方法 `before_install`，有默认实现，可以不写。SQLite 上，占住连接之后、建第一张表之前问一次；要保证「看过之后没有别人动过」的检查，放在这里。PostgreSQL 上不调用。
+  - 新增 `Controller::setup_on(cap, driver, mode)`，要 `Cap`：与 `setup_with_mode` 相同，只是语句经给它的 driver 执行，供已经占着连接的框架代码用。应用照旧用 `setup` 或 `setup_with_mode`。
   - 迁移、生成差异与 `setup` 自己等满 5 秒时报 `ConnectionBusy`，种类保留在 `MigrationError::Driver`、`Storage` 或 `Runtime` 里，不再是 `InstallFailed`、`QueryFailed` 或 `MigrationLockBusy`；挂了迁移钩子的 `Controller::setup` 报 `RuntimeError::Driver(ConnectionBusy(_))`，不再是 `Unsupported`。那条语句没有执行，用同一份批准重跑，从停下的地方接着做；迁移锁已经释放，不用等 30 秒。
   - 释放迁移锁也要等连接，最多等两次、共约 10 秒，与租约多长无关。仍等不到时，迁移照常返回它的结果，数据库里的租约留着，到期（默认从最后一次续期起 30 秒）之前，下一次迁移报 `MigrationLockBusy`，错误里写明谁持有、什么时候到期。迁移被取消时也会释放完再结束。
   - `generate_migration_diff` 在连接只读时报 `DriverError::QueryFailed`，在数据库文件被另一个进程或另一个 driver 占着写时报 `DriverError::RetryableConflict`，都在 `MigrationError::Driver` 里；以前不报，交回待删的行不准的差异。要在能写的连接上生成差异。
