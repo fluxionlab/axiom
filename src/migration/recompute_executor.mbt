@@ -3108,7 +3108,7 @@ async fn apply_async_property_row_in_tx(
     rec
   }
   let hctx = MigrationHandlerContext::new(
-    controller,
+    controller.reading_in(@kernel.Cap::mint(), tx),
     data_context,
     record=Some(handler_rec),
   )
@@ -3180,7 +3180,7 @@ async fn apply_event_rebuild_property_row_in_tx(
       }
   }
   let hctx = MigrationHandlerContext::new(
-    controller,
+    controller.reading_in(@kernel.Cap::mint(), tx),
     data_context,
     record=Some(handler_rec),
     persisted_state=pstate,
@@ -3287,7 +3287,7 @@ async fn apply_event_rebuild_properties_row_in_tx(
     None => None
   }
   let hctx = MigrationHandlerContext::new(
-    controller,
+    controller.reading_in(@kernel.Cap::mint(), tx),
     data_context,
     record=Some(handler_rec),
     persisted_state=pstate,
@@ -3746,7 +3746,7 @@ async fn run_migration_recomputations_in_tx(
         }
         @runtime.ComputationTarget::Global(_) => {
           let hctx = MigrationHandlerContext::new(
-            controller,
+            controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
           )
@@ -3768,7 +3768,7 @@ async fn run_migration_recomputations_in_tx(
         | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) => {
           let hctx = MigrationHandlerContext::new(
-            controller,
+            controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
           )
@@ -3969,7 +3969,7 @@ async fn run_migration_recomputations_in_tx(
             None
           }
           let hctx = MigrationHandlerContext::new(
-            controller,
+            controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
             persisted_state=pstate,
@@ -4001,7 +4001,7 @@ async fn run_migration_recomputations_in_tx(
             None
           }
           let hctx = MigrationHandlerContext::new(
-            controller,
+            controller.reading_in(@kernel.Cap::mint(), tx),
             item.data_context,
             record=None,
             persisted_state=pstate,

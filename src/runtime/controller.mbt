@@ -1175,6 +1175,8 @@ pub struct Controller {
   derived_guard : DerivedFieldGuard
   config : ControllerConfig
   priv driver : &@driver.DatabaseDriver
+  /// The transaction the reads go through, for a controller made by `reading_in`.
+  priv within : &@driver.TransactionConn?
   priv mut read_replica_driver : &@driver.DatabaseDriver?
   priv mut telemetry_sink : &TelemetrySink?
   priv clock : &Clock
@@ -1233,6 +1235,7 @@ pub fn Controller::new(
     derived_guard,
     config,
     driver,
+    within: None,
     read_replica_driver,
     telemetry_sink,
     clock,
@@ -1658,6 +1661,33 @@ pub fn Controller::driver(
   _cap : @kernel.Cap,
 ) -> &@driver.DatabaseDriver {
   self.driver
+}
+
+///|
+/// This controller as a callback that runs inside `tx` is given it: what it reads is read through
+/// `tx`, so also what `tx` has written and not committed, and never waits for it. Whatever has to
+/// open a transaction of its own, or to write, is refused at once with
+/// `Driver(DriverError::TransactionCapability(_))`, and so is a read once `tx` has ended.
+pub fn Controller::reading_in(
+  self : Controller,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+) -> Controller {
+  {
+    ..self,
+    driver: ReadsWithin::{ tx, capabilities: self.driver.capabilities(), },
+    within: Some(tx),
+    read_replica_driver: None,
+  }
+}
+
+///|
+/// What the reads of this controller go through.
+fn Controller::reader(self : Controller) -> ReadExecutor {
+  match self.within {
+    Some(tx) => ReadExecutor::Tx(tx)
+    None => ReadExecutor::Driver(self.driver)
+  }
 }
 
 ///|
@@ -4148,7 +4178,10 @@ async fn Controller::dispatch_with_post_commit_depth(
           self.driver
         }
         let ro_res = self.execute_readonly_get_dispatch(
-          ReadExecutor::Driver(target_driver),
+          match self.within {
+            Some(tx) => ReadExecutor::Tx(tx)
+            None => ReadExecutor::Driver(target_driver)
+          },
           interaction,
           ctx,
           options.query,
@@ -4868,17 +4901,17 @@ pub async fn Controller::find_records(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(
-    self.driver,
+  self
+  .reader()
+  .find_records(
+    self.storage,
     entity_name,
     match_exp~,
     query~,
     modifier~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -4892,17 +4925,17 @@ pub async fn Controller::find_one(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(
-    self.driver,
+  self
+  .reader()
+  .find_one(
+    self.storage,
     entity_name,
     match_exp,
     query~,
     modifier~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -4912,9 +4945,7 @@ pub async fn Controller::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.storage.count(self.driver, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().count(self.storage, entity_name, match_exp~)
 }
 
 ///|
@@ -4924,9 +4955,7 @@ pub async fn Controller::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.storage.aggregate(self.driver, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().aggregate(self.storage, entity_name, request)
 }
 
 ///|
@@ -4942,8 +4971,10 @@ pub async fn Controller::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page(
-    self.driver,
+  self
+  .reader()
+  .find_page(
+    self.storage,
     entity_name,
     match_exp~,
     query~,
@@ -4952,9 +4983,7 @@ pub async fn Controller::find_page(
     include_total~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -4965,11 +4994,7 @@ pub async fn Controller::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  ReadExecutor::Driver(self.driver).hydrate_lookups(
-    self.storage,
-    records,
-    lookups,
-  )
+  self.reader().hydrate_lookups(self.storage, records, lookups)
 }
 
 ///|
@@ -4980,14 +5005,9 @@ pub async fn Controller::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations(
-    self.driver,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self
+  .reader()
+  .find_relations(self.storage, relation_name, source_id~, target_id~)
 }
 
 ///|
@@ -4996,7 +5016,5 @@ pub async fn Controller::get_global_value(
   self : Controller,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value(self.driver, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reader().get_global_value(self.storage, key)
 }
