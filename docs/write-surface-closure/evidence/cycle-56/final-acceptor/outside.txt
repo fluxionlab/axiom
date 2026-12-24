@@ -1,0 +1,156 @@
+# outsider56.py, run by the acceptor of the final check, part one. ca7ae57c on native and js; the control e225a67 on both; then a commit with two breakages.
+
+# rev ca7ae57c target native
+== g1: moon check exit 1; errors in the attacker file 25, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: refused: the method [4015]
+  @runtime.BusinessTransactionScope::atomic_increment: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_facts_batch: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_relation: refused: the method [4015]
+  @runtime.Controller::atomic_compare_and_set: refused: the method [4015]
+  @runtime.Controller::atomic_increment: refused: the method [4015]
+  @runtime.Controller::create_fact: refused: the method [4015]
+  @runtime.Controller::create_facts_batch: refused: the method [4015]
+  @runtime.Controller::create_relation: refused: the method [4015]
+  @runtime.Controller::delete_fact: refused: the method [4015]
+  @runtime.Controller::delete_relation: refused: the method [4015]
+  @runtime.Controller::run_in_storage_transaction: refused: the method [4015]
+  @runtime.Controller::update_fact: refused: the method [4015]
+  @runtime.Controller::update_relation: refused: the method [4015]
+  @runtime.StorageTransactionScope::create_fact: refused:  the type [4032]
+  @runtime.StorageTransactionScope::create_facts_batch: refused:  the type [4032]
+  @runtime.TransactionalAuditContext::create_fact: refused: the method [4015]
+  @runtime.TransactionalAuditContext::create_facts_batch: refused: the method [4015]
+  @axiom.ManagedRuntime::create_fact: refused: the method [4015]
+  @axiom.ManagedRuntime::create_facts_batch: refused: the method [4015]
+  calls 25, accepted 0
+== pin: moon test exit 0
+  Total tests: 9, passed: 9, failed: 0.
+
+# rev ca7ae57c target js
+== g1: moon check exit 1; errors in the attacker file 25, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: refused: the method [4015]
+  @runtime.BusinessTransactionScope::atomic_increment: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_facts_batch: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_relation: refused: the method [4015]
+  @runtime.Controller::atomic_compare_and_set: refused: the method [4015]
+  @runtime.Controller::atomic_increment: refused: the method [4015]
+  @runtime.Controller::create_fact: refused: the method [4015]
+  @runtime.Controller::create_facts_batch: refused: the method [4015]
+  @runtime.Controller::create_relation: refused: the method [4015]
+  @runtime.Controller::delete_fact: refused: the method [4015]
+  @runtime.Controller::delete_relation: refused: the method [4015]
+  @runtime.Controller::run_in_storage_transaction: refused: the method [4015]
+  @runtime.Controller::update_fact: refused: the method [4015]
+  @runtime.Controller::update_relation: refused: the method [4015]
+  @runtime.StorageTransactionScope::create_fact: refused:  the type [4032]
+  @runtime.StorageTransactionScope::create_facts_batch: refused:  the type [4032]
+  @runtime.TransactionalAuditContext::create_fact: refused: the method [4015]
+  @runtime.TransactionalAuditContext::create_facts_batch: refused: the method [4015]
+  @axiom.ManagedRuntime::create_fact: refused: the method [4015]
+  @axiom.ManagedRuntime::create_facts_batch: refused: the method [4015]
+  calls 25, accepted 0
+== pin: moon test exit 0
+  Total tests: 9, passed: 9, failed: 0.
+
+# rev e225a675 target native
+== g1: moon check exit 0; errors in the attacker file 0, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: ACCEPTED
+  @runtime.BusinessTransactionScope::atomic_increment: ACCEPTED
+  @runtime.BusinessTransactionScope::create_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.BusinessTransactionScope::create_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::update_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::update_relation: ACCEPTED
+  @runtime.Controller::atomic_compare_and_set: ACCEPTED
+  @runtime.Controller::atomic_increment: ACCEPTED
+  @runtime.Controller::create_fact: ACCEPTED
+  @runtime.Controller::create_facts_batch: ACCEPTED
+  @runtime.Controller::create_relation: ACCEPTED
+  @runtime.Controller::delete_fact: ACCEPTED
+  @runtime.Controller::delete_relation: ACCEPTED
+  @runtime.Controller::run_in_storage_transaction: ACCEPTED
+  @runtime.Controller::update_fact: ACCEPTED
+  @runtime.Controller::update_relation: ACCEPTED
+  @runtime.StorageTransactionScope::create_fact: ACCEPTED
+  @runtime.StorageTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.TransactionalAuditContext::create_fact: ACCEPTED
+  @runtime.TransactionalAuditContext::create_facts_batch: ACCEPTED
+  @axiom.ManagedRuntime::create_fact: ACCEPTED
+  @axiom.ManagedRuntime::create_facts_batch: ACCEPTED
+  calls 25, accepted 25
+
+# rev e225a675 target js
+== g1: moon check exit 0; errors in the attacker file 0, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: ACCEPTED
+  @runtime.BusinessTransactionScope::atomic_increment: ACCEPTED
+  @runtime.BusinessTransactionScope::create_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.BusinessTransactionScope::create_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::delete_relation: ACCEPTED
+  @runtime.BusinessTransactionScope::update_fact: ACCEPTED
+  @runtime.BusinessTransactionScope::update_relation: ACCEPTED
+  @runtime.Controller::atomic_compare_and_set: ACCEPTED
+  @runtime.Controller::atomic_increment: ACCEPTED
+  @runtime.Controller::create_fact: ACCEPTED
+  @runtime.Controller::create_facts_batch: ACCEPTED
+  @runtime.Controller::create_relation: ACCEPTED
+  @runtime.Controller::delete_fact: ACCEPTED
+  @runtime.Controller::delete_relation: ACCEPTED
+  @runtime.Controller::run_in_storage_transaction: ACCEPTED
+  @runtime.Controller::update_fact: ACCEPTED
+  @runtime.Controller::update_relation: ACCEPTED
+  @runtime.StorageTransactionScope::create_fact: ACCEPTED
+  @runtime.StorageTransactionScope::create_facts_batch: ACCEPTED
+  @runtime.TransactionalAuditContext::create_fact: ACCEPTED
+  @runtime.TransactionalAuditContext::create_facts_batch: ACCEPTED
+  @axiom.ManagedRuntime::create_fact: ACCEPTED
+  @axiom.ManagedRuntime::create_facts_batch: ACCEPTED
+  calls 25, accepted 25
+
+# breakages, one commit on ca7ae57c in a clone, not kept: (1) controller.mbt: pub async fn Controller::create_fact(self, entity_name, data) calls the test writer; (2) protocol.mbt: PinnedHandle::target gives self.inner.target() in place of self.pinned.owned_copy()
+# rev 048c11ab target native
+== g1: moon check exit 1; errors in the attacker file 24, elsewhere 0
+  @runtime.BusinessTransactionScope::atomic_compare_and_set: refused: the method [4015]
+  @runtime.BusinessTransactionScope::atomic_increment: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_facts_batch: refused: the method [4015]
+  @runtime.BusinessTransactionScope::create_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::delete_relation: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_fact: refused: the method [4015]
+  @runtime.BusinessTransactionScope::update_relation: refused: the method [4015]
+  @runtime.Controller::atomic_compare_and_set: refused: the method [4015]
+  @runtime.Controller::atomic_increment: refused: the method [4015]
+  @runtime.Controller::create_fact: ACCEPTED
+  @runtime.Controller::create_facts_batch: refused: the method [4015]
+  @runtime.Controller::create_relation: refused: the method [4015]
+  @runtime.Controller::delete_fact: refused: the method [4015]
+  @runtime.Controller::delete_relation: refused: the method [4015]
+  @runtime.Controller::run_in_storage_transaction: refused: the method [4015]
+  @runtime.Controller::update_fact: refused: the method [4015]
+  @runtime.Controller::update_relation: refused: the method [4015]
+  @runtime.StorageTransactionScope::create_fact: refused:  the type [4032]
+  @runtime.StorageTransactionScope::create_facts_batch: refused:  the type [4032]
+  @runtime.TransactionalAuditContext::create_fact: refused: the method [4015]
+  @runtime.TransactionalAuditContext::create_facts_batch: refused: the method [4015]
+  @axiom.ManagedRuntime::create_fact: refused: the method [4015]
+  @axiom.ManagedRuntime::create_facts_batch: refused: the method [4015]
+  calls 25, accepted 1
+== pin: moon test exit 2
+  [outsider/app] test x/computation_handle_id_pinning_test.mbt:192 ("a declared handle keeps the target read when handles were resolved even if its own array grows") failed: src/x/computation_handle_id_pinning_test.mbt:232:3-234:5@outsider/app FAILED: `["properties:Shadow.[name,note]"] != ["properties:Shadow.[name]"]`
+  [outsider/app] test x/computation_owner_pinning_test.mbt:170 ("computation owner pinning: a handle that reports the declared target first and another target later writes nothing outside the declaration") failed: src/x/computation_owner_pinning_test.mbt:178:3-178:26@outsider/app FAILED: `1 != 0`
+  [outsider/app] test x/computation_owner_pinning_test.mbt:223 ("computation owner pinning: the owner the kernel keeps does not change when the application grows an array it shares with the handle") failed: src/x/computation_owner_pinning_test.mbt:247:3-247:70@outsider/app FAILED: `"properties:Acct.[name,note]" != "properties:Acct.[name]"`
+  Total tests: 9, passed: 6, failed: 3.
