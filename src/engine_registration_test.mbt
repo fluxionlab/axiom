@@ -387,7 +387,7 @@ async fn ErDb::on(name : String, db : &@driver.DatabaseDriver) -> ErDb {
   }
   let tables : Array[String] = []
   for row in db.query(sql, []) {
-    if row.get("t") is Some(Text(t)) {
+    if row.get("t") is Some(Text(t)) && t != @storage.postgres_id_sequence_name {
       tables.push(t)
     }
   }
@@ -417,7 +417,8 @@ async fn ErDb::empty(self : ErDb) -> Unit {
 
 ///|
 /// Every row of every table. The numbers the database gives the rows of the
-/// framework's tables are left out: a refused transaction may use some up.
+/// framework's tables are left out: a refused transaction may use some up. So is
+/// the table SQLite counts record ids in, which is a sequence on PostgreSQL.
 async fn ErDb::rows(self : ErDb) -> Array[String] {
   let out : Array[String] = []
   for t in self.tables {
