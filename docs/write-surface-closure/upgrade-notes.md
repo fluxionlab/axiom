@@ -679,6 +679,30 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `AsyncReturnOutcome::Applied` 现在带 `post_commit_failures~`：匹配写 `Applied(..)`，`== Applied` 改成 `is Applied(..)`。
 - 租约已被别的执行者接手的触发器，在 `drain_due_triggers` 里没有结果，它前一步提交之后的错误也就不出现。
 
+### 6.3 错误里的机密，与存下的错误
+
+**存下的错误只有类别与代码，没有原文。** `_Outbox_.last_error` 与 `_ScheduledTrigger_.last_error` 仍是一段 JSON，内容变了：
+
+| 键 | 内容 |
+|---|---|
+| `kind` | 哪一种错误，例如 `ActionRejected`、`UniqueConstraintViolation`、`QueryFailed`；不是内核的错误一律是 `ApplicationError` |
+| `code` | 只在有的时候才写：SQLSTATE、schema 里声明的 `violation_code`、内核自己的错误代码（例如 `VersionConflict`） |
+| `attempt`、`failed_at_ms`、`lease_owner` | 第几次、什么时刻、哪个执行者，与以前相同 |
+
+以前的 `message` 没有了；`code` 不再有应用自己起的代码（`w.reject(code=…)`、`fail_outbox` 的 `error_code`），因为它可以是任何文字。已经存下的旧行不改，里面仍可能有明文，要清就自己清。原文只交给当场的调用者：`ManagedWorker` 每一轮的报告（`outbox_errors`、`trigger_errors`）与 `drain_due_triggers` 的结果。**靠查这两列排查故障的，改为在当场把报告写进日志**；这些文字里可能有处理函数自己写进去的机密，写日志之前自己去掉。
+
+`DrainTriggerOutcome` 的 `FailedRetry`、`MovedToDeadLetter` 里，`error` 以前是同一段 JSON，现在是错误的文字，去掉了宿主行的机密值；`OutboxFailOutcome::MovedToDeadLetter` 的 `last_error` 是存下的那段 JSON。
+
+`fail_outbox` 改收错误本身：
+
+| 原来 | 现在 |
+|---|---|
+| `outbox.fail_outbox(driver, id, worker, "文字", error_code=Some("X"), secret_values=[…])` | `outbox.fail_outbox(driver, id, worker, err)`，`err` 是接住的那个错误。手上只有文字的，用 `Failure::Failure("文字")`，存下的是 `ApplicationError` |
+
+它不再读宿主行，所以宿主行读不到时也记得下这次失败。以前在 PostgreSQL 上记不下来，这一条会一直重投，进不了死信。
+
+**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。
+
 ## 7. schema：原来能编译、现在被拒绝的声明
 
 `Schema::compile` 与 `Schema::new` 都查。
@@ -687,6 +711,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **计算写不进去的键列**：`KeyedProjection` 的键列、`auto_create_host` 的宿主键列归别的声明所有时，报错。以前编译通过，每次写都失败。
 - **重名**：同名的两个 `ScopedSequence`（旧版本上它们共用一个计数器。改了名的那个，要在第 1.3 节之后把 `internal_state_key(旧名, SequenceCounter(scope_json~))` 的每一行按新名字的键复制一份，否则从起始值重新起号，会与发过的号重复）；两条计算声明换算之后 id 相同，例如一条显式写 `X.name`，另一条在 `X.name` 上而没有写 id；`Properties` 里重复的列。
 - 名字以 `__axiom_` 开头的字典。
+- **点名机密列去存或去发**：发件箱的 `payload_fields`，计时器的 `payload_fields`、`due_at_property`、`fence_property`，外部过程的 `input_projection`、`attempt_fence_property`，报 `InvalidOutbox`、`InvalidScheduledTrigger`、`InvalidExternalProcess`。路径里某一段与某个机密列同名的也算，因为运行时按名去掉。以前编译通过，列出来的机密项悄悄不见。改法：从名单里删去；收的一方需要机密的，发记录的 id，由它自己去取。
+- **机密当幂等键**：交互或事件源的幂等键指向机密的载荷项，或指向与机密同名的一段。键原样存进库里，以前就这样存了明文。改法：换一个不是机密的键，例如调用方生成的请求号。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
 
 删连接与级联删除不再动合并实体里别的输入的行。
@@ -800,6 +826,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - SQLite 上，计时器已经触发并提交，提交之后的通知等满 5 秒被放弃时，这一轮的报告写成 `FailedRetry`；库里已记为触发，错的只是报告（OOS-90）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 登记投递失败时若读不出那一行的机密值，错误文字会原样存进 `_Outbox_.last_error`（OOS-61）。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到的（OOS-40、OOS-44）；动作或计算把它写进普通列的（OOS-41、OOS-87）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的错误与 `error_message`。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。
