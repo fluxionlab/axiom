@@ -160,6 +160,11 @@ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
 
 ///|
 /// Opens a SQLite database at `path` (or `":memory:"`).
+///
+/// The driver has one connection. A statement or a transaction begun on the driver while another
+/// transaction is open waits for that one to end, first come, first served. After five seconds it
+/// is given up with `ConnectionBusy`, and has not been run. A callback that is given a transaction
+/// has to run its statements on that: one run on the driver would wait for its own transaction.
 pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
   let h = c_sqlite_open(@utf8.encode(path))
   if c_sqlite_is_open(h) == 0 {
