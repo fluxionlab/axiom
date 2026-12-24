@@ -479,6 +479,136 @@ test "a fence is a column a declaration advances" {
 }
 
 ///|
+/// `Doc` and `Memo` are merged in `Paper`; `OpenDoc` is a view of `Doc`, `OpenBig` one of that, and
+/// `OpenPaper` one of `Paper`. The declaration under test, on `host`, goes by the fence `f`, which
+/// a declaration on each of `owners` advances.
+fn dwe_fence_named(
+  host : String,
+  owners : Array[String],
+  by~ : String,
+) -> @core.SchemaModule {
+  let columns = dwe_job_columns()
+  let view = fn(name : String, base : String) {
+    @core.Entity::new(
+      name,
+      properties=columns,
+      filtered=Some(
+        @core.FilteredEntitySpec::new(
+          base_entity=base,
+          match_exp=dwe_is("status", "s"),
+        ),
+      ),
+    )
+  }
+  let triggers = owners.map(owner => {
+    @core.ScheduledTriggerSpec::new(
+      name="owner_\{owner}",
+      host_entity=owner,
+      due_at_property="due",
+      on_due_patches=[
+        @core.FieldPatchSpec::new(
+          property="f",
+          expr=@core.FieldPatchExpr::IncrementInt(field="f", delta=1L),
+        ),
+      ],
+    )
+  })
+  let bindings = []
+  if by == "machine" {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("the_machine"),
+        target=Property(record=host, property="status"),
+        spec=RecordStateMachine(dwe_machine(fence="f")),
+      ),
+    )
+  } else {
+    triggers.push(
+      @core.ScheduledTriggerSpec::new(
+        name="the_trigger",
+        host_entity=host,
+        due_at_property="due",
+        fence_property=Some("f"),
+        target_interaction=Some("Go"),
+      ),
+    )
+  }
+  dwe_module(
+    [
+      @core.Entity::new("Doc", properties=columns),
+      @core.Entity::new("Memo", properties=columns),
+      view("OpenDoc", "Doc"),
+      view("OpenBig", "OpenDoc"),
+      @core.Entity::new(
+        "Paper",
+        merged=Some(
+          @core.MergedEntitySpec::new(
+            input_entities=["Doc", "Memo"],
+            common_properties=columns,
+          ),
+        ),
+      ),
+      view("OpenPaper", "Paper"),
+    ],
+    bindings~,
+    triggers~,
+  )
+}
+
+///|
+/// The rows of a record are those of the entities it is of. A fence is advanced when a declaration
+/// owns the column of each of them, by whichever name it says so.
+test "a fence is the same column by every name of the record" {
+  let cases = DweCases::new()
+  let of_doc = ["Doc", "OpenDoc", "OpenBig"]
+  let of_both = ["Paper", "OpenPaper"]
+  for by in ["trigger", "machine"] {
+    let the = "the_\{by}"
+    for host in [..of_doc, ..of_both] {
+      for owner in of_both {
+        cases.compiles(
+          "\{by} on \{host}, by \{owner}",
+          dwe_fence_named(host, [owner], by~),
+        )
+      }
+      cases.compiles(
+        "\{by} on \{host}, by each input",
+        dwe_fence_named(host, ["OpenDoc", "Memo"], by~),
+      )
+      cases.refused(
+        "\{by} on \{host}, by nobody",
+        dwe_fence_named(host, [], by~),
+        [the, "fence_property 'f'"],
+      )
+    }
+    for host in of_doc {
+      for owner in of_doc {
+        cases.compiles(
+          "\{by} on \{host}, by \{owner}",
+          dwe_fence_named(host, [owner], by~),
+        )
+      }
+      cases.refused(
+        "\{by} on \{host}, by Memo",
+        dwe_fence_named(host, ["Memo"], by~),
+        [the, "fence_property 'f'", "'Doc'"],
+      )
+    }
+    // The column of the other input is one actions write.
+    for host in of_both {
+      for owner in of_doc {
+        cases.refused(
+          "\{by} on \{host}, by \{owner}",
+          dwe_fence_named(host, [owner], by~),
+          [the, "fence_property 'f'", "'Memo'"],
+        )
+      }
+    }
+  }
+  cases.done()
+}
+
+///|
 test "a view declares no column its base does not have as it says" {
   let cases = DweCases::new()
   let own = @core.Property::int("extra", nullable=true)
@@ -658,7 +788,6 @@ test "the event entity of an interaction can take the event" {
     kind, wrong in [
       @core.Property::int("interaction_name"),
       @core.Property::int("user_id", nullable=true),
-      @core.Property::string("user_id", nullable=false),
       @core.Property::int("payload_json"),
       @core.Property::bytes("payload_json"),
       @core.Property::string("created_at"),
@@ -675,11 +804,6 @@ test "the event entity of an interaction can take the event" {
       ["TheAction", "'E'", "'\{wrong.name}'"],
     )
   }
-  cases.refused(
-    "user_id by a constraint",
-    dwe_event(all, required=["user_id"]),
-    ["TheAction", "'E'", "'user_id'"],
-  )
   cases.compiles(
     "created_at as a timestamp",
     dwe_event(
@@ -804,7 +928,6 @@ test "the event entity of an event source can take the event" {
       @core.Property::int("interaction_name", nullable=true),
       @core.Property::int("event_source_name", nullable=true),
       @core.Property::int("user_id", nullable=true),
-      @core.Property::string("user_id", nullable=false),
       @core.Property::int("payload_json", nullable=true),
       @core.Property::string("created_at", nullable=true),
     ] {
@@ -848,6 +971,71 @@ test "the event entity of an event source can take the event" {
     ),
     ["the_source", "'M'"],
   )
+  cases.done()
+}
+
+///|
+/// `E` takes the events of `TheAction` and of `the_source`, and a trigger on `J` comes to `target`.
+fn dwe_user(
+  user : @core.Property,
+  target~ : String,
+  required~ : Array[String] = [],
+) -> @core.SchemaModule {
+  dwe_module(
+    [
+      @core.Entity::new(
+        "E",
+        properties=[
+          ..dwe_event_columns().filter(p => p.name != "user_id"),
+          user,
+        ],
+        non_null_constraints=required.map(p => {
+          @core.NonNullConstraint::new("\{p}_there", p)
+        }),
+      ),
+      @core.Entity::new("J", properties=dwe_job_columns()),
+    ],
+    interactions=[dwe_action("TheAction", event_entity="E"), dwe_action("Go")],
+    event_sources=[
+      @core.EventSource::new("the_source", "E"),
+      @core.EventSource::new("other_source", "J"),
+    ],
+    triggers=[
+      @core.ScheduledTriggerSpec::new(
+        name="the_trigger",
+        host_entity="J",
+        due_at_property="due",
+        target_interaction=match target {
+          "TheAction" | "Go" => Some(target)
+          _ => None
+        },
+        target_event_source=match target {
+          "the_source" | "other_source" => Some(target)
+          _ => None
+        },
+      ),
+    ],
+  )
+}
+
+///|
+/// A dispatch without a user is one the constraint stops. Only a trigger never has one.
+test "an event entity may want a user, unless a trigger makes the event" {
+  let cases = DweCases::new()
+  let free = @core.Property::string("user_id", nullable=true)
+  let wanted = @core.Property::string("user_id", nullable=false)
+  for target in ["TheAction", "the_source", "Go", "other_source"] {
+    cases.compiles("a user or none, \{target}", dwe_user(free, target~))
+    let by_constraint = dwe_user(free, target~, required=["user_id"])
+    if target is ("TheAction" | "the_source") {
+      let names = [target, "'E'", "'user_id'", "'the_trigger'"]
+      cases.refused("a user, \{target}", dwe_user(wanted, target~), names)
+      cases.refused("a user by a constraint, \{target}", by_constraint, names)
+    } else {
+      cases.compiles("a user, \{target}", dwe_user(wanted, target~))
+      cases.compiles("a user by a constraint, \{target}", by_constraint)
+    }
+  }
   cases.done()
 }
 
