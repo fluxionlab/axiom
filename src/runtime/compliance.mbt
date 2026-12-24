@@ -480,7 +480,7 @@ fn sanitize_runtime_error_with_keys(
       last_error~,
     ) =>
       RuntimeError::TransactionRetryExhausted(
-        operation=whole(operation),
+        operation=s(operation),
         attempts~,
         isolation~,
         last_error=s(last_error),
@@ -516,7 +516,7 @@ fn sanitize_runtime_error_with_keys(
     ) =>
       RuntimeError::BusinessTransactionBoundary(
         code~,
-        business_transaction_name=business_transaction_name.map(whole),
+        business_transaction_name=business_transaction_name.map(s),
         message=s(message),
       )
     RuntimeError::InsufficientIsolation(
@@ -529,7 +529,7 @@ fn sanitize_runtime_error_with_keys(
         interaction=whole(interaction),
         required~,
         actual~,
-        business_transaction_name=whole(business_transaction_name),
+        business_transaction_name=s(business_transaction_name),
       )
     RuntimeError::PostCommitRerun(
       code~,
@@ -540,14 +540,14 @@ fn sanitize_runtime_error_with_keys(
     ) =>
       RuntimeError::PostCommitRerun(
         code~,
-        record_name=record_name.map(whole),
+        record_name=record_name.map(s),
         record_id=record_id.map(s),
-        business_transaction_name=business_transaction_name.map(whole),
+        business_transaction_name=business_transaction_name.map(s),
         message=s(message),
       )
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(
-        operation=whole(operation),
+        operation=s(operation),
         failures=told(failures),
       )
     RuntimeError::RetentionIncomplete(report~, error~) =>
