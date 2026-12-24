@@ -28,6 +28,7 @@ fix-commit: 28bb3a51
 - 修复引出的缺陷（检查时发现，合入之前改正，`748f8a29`）：误拒。自己的事件实体把 `user_id` 声明为非空，每次派发都带用户的，一直能用，修复后编译不过。非空本来就是用来挡没有用户的派发的。
   1. 改法：放行。只有交互或事件源是触发器的目标时拒绝，那里永远没有用户，错误写明是哪个触发器。
   2. 覆盖：同一个 core 测试文件的 `an event entity may want a user, unless a trigger makes the event`；`src/declaration_wrongly_refused_test.mbt` 核对没有用户的派发报类型化的非空错误、什么都不写，两库，交互与事件源，非空写在列上或写成约束。
+  3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core c9c166ec 'an event entity may want a user*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。
 - red-first 证明：同 `2026-12-24-declarations-nothing-carries-out-compile.md`，其中 2 块。
 - 收窄的现有断言：`src/runtime/v2_runtime_contracts_test.mbt` 一处原来在派发时断言失败的，现在断言编译拒绝。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。

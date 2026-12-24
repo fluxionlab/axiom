@@ -44,7 +44,8 @@ fix-commit: 28bb3a51
   1. 改法：写过之后要删的，换成基表的名字按 id 删（`delete_written_row_in_tx`），找不到就报错。写之前就决定删的（`update_owned_property` 一类）仍按原名找，行不在视图里就不动。
   2. 同类：状态机的转移（实体与关系）、`atomic_delta_owned`、`compare_and_set_owned`、`compare_and_set_relation_owned` 也是先写后删，一并改了。
   3. 覆盖：`src/deletion_through_a_view_test.mbt`，触发器、完成、超时、状态机 × 基实体、视图、视图的视图、合并实体、合并实体的视图，另有关系与它的视图；看行、连接与每个名字下的计数。
-  4. 漏掉的原因：普查按「谁写的补丁」走，没有「宿主是哪一种记录」这一维。
+  4. red-first：`bash scripts/escape-proof.sh --target <native|js> src c9c166ec 'deletion through a view: *'` → `ESCAPE-PROOF: red [test-failure]`，5 个全部失败，两端。
+  5. 漏掉的原因：普查按「谁写的补丁」走，没有「宿主是哪一种记录」这一维。
 - red-first 证明：`bash scripts/escape-proof.sh --target native|js src cb308808 '*_isDeleted_*'` → `failed: 4`，`ESCAPE-PROOF: red [test-failure]`；修复后通过。
 - 既有测试：没有因此改动断言。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。

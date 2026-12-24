@@ -611,7 +611,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **引擎的 schema 要与控制器的相同**（各自编译的、内容相同的也算）。不同时，`setup`、每次提交与擦除报 `RuntimeError::Unsupported`；`ManagedWorker` 的轮询、`drain_due_triggers`、`settle_external_process` 报 `AsyncError::InvalidConfiguration`，不认领。以前按引擎的那一份写。用自由函数 `drain_due_triggers` 处理挂着这种引擎的控制器时，触发器的尝试次数会被用完。
 - 用 `attach` 而不用 `register_hook`。同一个引擎直接登记到两个声明不同的控制器，两边都会拒绝。
 - 应用的钩子若把调用转给一个引擎，要把新增的 `on_registered` 也转过去（`RuntimeHook` 与 `PiiErasureHook` 都有，带默认实现）。应用自己实现 `AsyncTaskLifecycleHook` 来存异步任务的，要实现新增的 `keeps_tasks_of`，对自己存任务的目标返回 `true`；同一个目标有两个钩子这样回答时，报 `DuplicateComputation`。
-- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步，而控制器上没有挂它的定义，每个会写的入口都在写之前报 `HandlersMissing`，三种计算一样，登记了处理函数的也不例外（第 6.1 节）；迁移不排任务，不查。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，而计算没有声明成异步的，派发时报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`，这时不用挂定义。
+- **没有人存的异步输出报错**，以前任务悄悄丢掉、列留空。计算声明成异步，而控制器上没有挂它的定义，每个会写的入口都在写之前报 `HandlersMissing`，三种计算一样，登记了处理函数的也不例外（第 6.1 节）；`migrate` 不排任务，不查，而 `MigrationEngine::setup`（安装）与 `Controller::setup` 一样查。自己的工厂或处理函数交回 `AsyncScheduled` 或计划 `Async`，而计算没有声明成异步的，派发时报 `RuntimeError::KeeperMissing(computation~, work=AsyncTasks)`。用普通钩子的 `on_async_scheduled` 自己存任务的，要实现 `RuntimeHook::keeps_tasks_of`，这时不用挂定义。
 - 把调用转给别的钩子的，`keeps_timers` 与 `keeps_tasks_of` 也要转过去。
 - **异步任务只收一次结果**：`complete_task_as_worker` 只改待办的任务，别的返回 0。以前已应用的任务可以改回 `success`，再应用一次。工人自己写任务表的，`UPDATE` 要带上 `status = 'pending'`，并看改了几行。
 - **到期触发器的每个目标最多提交一次。** 以前执行者中途失去租约或消失，`target_interaction`、`target_event_source` 会执行两次，取消或作废之后也可能执行。现在核对、执行、记下都在目标自己的事务里。要知道的几点：
@@ -682,8 +682,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - **异步计算的定义，每个会写数据的程序都要挂；取任务去做的程序才需要密钥。** `Custom`、`Transform`、`KeyedProjection` 三种一样，网页进程也要挂：`AsyncComputationEngine::register` 登记定义，再 `attach(controller)`。任务是在写数据的那个事务里由定义排进去的。没有定义时，以前有的新建宿主报 `ComputationFailed`；有的更新宿主返回成功，任务却没有排进去。现在写之前就报 `HandlersMissing`，一次列全缺哪几个定义（`kind=AsyncDefinition`，`name` 是目标，如 `Item.title`），`registered_with` 写明怎样挂。
   - 挂定义不启动取任务的循环，`AsyncComputationDef::new` 也不要密钥。`compute` 在写数据的程序里运行，只给出任务的参数，不要在里面用密钥；拿密钥去做事的是取任务的那个程序。
   - 不用挂的只有两种：应用用自己的钩子存这条计算的任务（`keeps_tasks_of` 返回 `true`），或自己给它登记了 handle（`Controller::register_declared_computation`）。
-  - 另外登记了当场给出值的回调，也不能代替定义。异步计算声明里点名的回调则不再要求登记。
-  - 上表里写着「计算的工厂与回调」的入口，除 `migrate` 外都查这一条。`migrate` 不排任务，它向 `MigrationHandlers.async_completion` 要结果。只读的程序不用挂。
+  - 另外登记了当场给出值的回调，也不能代替定义。挂了定义的，声明里点名的回调不用登记；由应用自己的钩子存任务的，仍要登记，缺了写之前就报。
+  - 上表里写着「计算的工厂与回调」的入口，除 `migrate` 外都查这一条。`migrate` 不排任务，它向 `MigrationHandlers.async_completion` 要结果，所以异步计算的定义与回调都不要；`MigrationEngine::setup` 的安装走 `setup`，要定义。只读的程序不用挂。
 - 主题的处理器自己又派发，而这个程序缺派发要用的处理器：`poll_outbox_once` 整个报错，本批还没办完的条目原样放回，不计次数。
 - 自己写循环、直接调 `claim_outbox_batch` 与 `settle_external_process` 的，结算报 `HandlersMissing` 时不要调 `fail_outbox`：什么都没写，条目在租约到期后会再被认领。先修好登记。
 - 建议把登记写成一个函数，各进程共用。用得到密钥的处理器另放一处，只在后台工作者里登记：
