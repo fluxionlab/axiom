@@ -399,6 +399,7 @@ async fn hft_of_a_task(
         @core.Entity::new("Acct", properties=[
           @core.Property::string("how", nullable=true),
           @core.Property::string("name", nullable=true),
+          @core.Property::string("pin", nullable=true, sensitivity=Secret),
         ]),
       ],
       computation_bindings=[
@@ -443,7 +444,10 @@ async fn hft_of_a_task(
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
   let nothing : async () -> Unit = () => ()
   let make = async fn() {
-    let _ = writer.create_fact("Acct", Map([("how", css_text("so"))]))
+    let _ = writer.create_fact(
+      "Acct",
+      Map([("how", css_text("so")), ("pin", css_text(HFT_PIN))]),
+    )
     "made"
   }
   let deliver = async fn() {
@@ -798,4 +802,28 @@ async test "handler failure: one of an asynchronous computation is told as it is
 ///|
 async test "handler failure: an error of the kernel in an asynchronous computation is told as it is" {
   css_on_both("hft_tasks_kernel", db => hft_of_tasks(db, hft_kernel_faults()))
+}
+
+///|
+/// Of an error of the kernel all the words are told, and the row the computation is of has a secret.
+async test "handler failure: one of an asynchronous computation does not tell a secret" {
+  css_on_both("hft_tasks_secret", async fn(db) {
+    let told = hft_of_a_task(db, {
+      raises: () => {
+        raise @runtime.RuntimeError::InvalidPayload(
+          interaction="i",
+          detail="pin \{HFT_PIN}",
+        )
+      },
+      whole: Unsupported(""),
+      name: "",
+    })
+    let whole = "InvalidPayload(interaction=\"i\", detail=\"pin [REDACTED]\")"
+    assert_eq(told[:3].to_owned(), [
+      ("resolve_target_ids", "raised \{whole}; accounts 0"),
+      ("compute", "raised \{whole}; accounts 0"),
+      ("async_return", "raised Runtime(\{whole}); accounts 0"),
+    ])
+    assert_false(told[3].1.contains(HFT_PIN), msg=told[3].1)
+  })
 }
