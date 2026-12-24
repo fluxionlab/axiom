@@ -1127,7 +1127,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；`after_dispatch` 与审计回调里用普通的 `find_records` 等读到，又写进错误的（OOS-154，下一个 PR 修）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
 - 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

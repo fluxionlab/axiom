@@ -88,7 +88,7 @@ fix-commit: dc4fcc64
 - **`ExternalBlobReadError::NotFound` 也是故障**：引用在而内容没了，是库坏了；没有配存储时抛的也是它。
 - **`AsyncError` 按里面的错误交出。** runtime 看不到那个类型，由各引擎在 `attach` 时用 `Controller::know_engine_errors`（带 `Cap`，应用调不到）交给控制器一个函数，它只看错误，不留住控制器。一个引擎都没有挂的控制器认不出来，仍是 `ActionFailed`。
 - **没有登记的条件处理函数报 `Unsupported`**，与 `verify_handler_closure` 报缺少动作处理函数时的错误相同。
-- 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉；测的是派发、`Get`、业务事务与策略，触发器记下的失败没有单独测。
+- 错误的内容现在会出现在条件的错误里。它与动作的错误走同一处，声明为机密的值照样去掉；测的是派发、`Get`、业务事务与策略，触发器记下的失败（`last_error`）由独立检查用探针试过，条件、策略与动作里读到的机密都去掉了，测试随下一个 PR 补。`after_dispatch` 与审计回调自己读到的机密不在此列，本来就会带出，登记为 OOS-154。
 - `handler_error` 是公开函数，因为异步计算在另一个包里；它带 `Cap`，应用调不到。
 
 **测试**：`src/handler_failure_told_as_it_is_test.mbt`，八条，每条都在 SQLite 与 PostgreSQL 上跑，按函数逐处抛出，看报出什么、写下几行。`src/idempotency_key_of_whom_test.mbt` 的 `a failure to find out…` 加五种：没有包的驱动错误、没有包的存储错误、`Unsupported`、`fail("…")`、`ExternalBlobReadError::NotFound`；另加一条 `a condition whose handler is not registered…`。`fail("…")` 那一种原来写在 `in whatever words…` 里，算作拒绝。`src/runtime/v212_record_guard_runtime_test.mbt` 有一处也照旧规则写着，一并改了。`src/run_again_at_serializable_test.mbt` 加 `a condition that needs Serializable has the dispatch run again at it`：条件或策略抛 `RequireSerializableRetry`，派发、触发器的目标在 `Serializable` 上整个重跑，业务事务报 `InsufficientIsolation`，都不报给调用方。
@@ -115,7 +115,7 @@ fix-commit: dc4fcc64
 
 `async_return` 抛出的内核错误，内容现在也报出，里面可能有这一行的机密值。去掉它靠 `handle_async_return` 登记读到的行，这是 `main` 上另一处改动（`d54ba94d`）。`one of an asynchronous computation does not tell a secret` 守住两处合在一起的结果：没有那处改动时是 red，报出 `InvalidPayload(detail="pin 7319")`；有了是 `pin [REDACTED]`。
 
-**类别普查**：上面两张表就是。函数取自各包 `pkg.generated.mbti` 里应用能登记或能实现的全部入口。`DispatchClaim` 的两个函数也能抛任意错误，但只有引擎造得出要用它的派发。
+**类别普查**：上面「现状表」一节的各张表就是。函数取自各包 `pkg.generated.mbti` 里应用能登记或能实现的全部入口。`DispatchClaim` 的两个函数也能抛任意错误，但只有引擎造得出要用它的派发。
 
 **没有做的**
 
