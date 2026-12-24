@@ -1,0 +1,47 @@
+# 大对象没有行引用了还留着，或者别的行还在用就删掉了
+
+```escaped-defect
+issue: #27
+tier: full
+mechanism: transaction-boundary
+module: storage, runtime, async_computations, migration
+lanes: facade-e2e, contract, wbtest, pg
+status: closed
+fix-commit: ff297a27
+```
+
+本条关闭写面关闭任务账本的 OOS-54、OOS-65 与 OOS-135，也是 issue 27 的两点。
+
+## Escaped defect
+
+- 症状：列声明了 `ExternalBlobRef`，长内容存在外部存储里。
+  - 留下来的：删行、换成别的值、置空、级联、保留期、计算重写之后，内容还在；事务回滚、行已经在而没有写入、没有行符合条件时，刚存进去的内容也还在；遥测的载荷存进去以后，从来没有行引用它。
+  - 删错的：两行内容相同就共用一个地址，擦除一个人，另一个人的内容也没了。
+  - 找不回来的：擦除提交之后外部存储一时不通，待删的名单只在内存里，进程一断开就永远留下（OOS-135）。
+  - 外部存储停着，写入也失败。
+- 证据（测试输出，修复之前，SQLite，native 与 js 相同）：`deleted: 1 held, 0 left, 0 gone; 0 held, 1 left, 0 gone`（删行之后留下一份）；`erased, there: …; 1 held, 0 left, 1 gone`（擦除之后，另一个人的行指着已经没有的内容）。
+- 层：storage（什么时候交给外部存储，地址怎样起）、runtime（什么时候删）。
+- 根因（机制，而不是看得见的失败）：外部存储不在事务里，而内核在事务中间就交内容，又没有任何地方记着「哪些内容交出去了、谁还要用」。能删的只有擦除那一处，它凭内存里的名单删，不问别的行。地址是内容的摘要，所以不同的行会指着同一份。
+- 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/runtime/v21_erase_subject_compliance_test.mbt` 的 `erase_subject ExternalBlobRef post-commit reclamation, rollback preservation, and PiiErasureHookContext`，只查擦除，两个人的内容各不相同，外部存储总在。
+- 逃逸证明：在 `fd955cda` 的工作树里跑它自己的 `erase_subject *xternal*lob*(SQLite)` → native 与 js 都是 2 条，全部通过。
+- 逃逸类别与子类：B1 缺维度。
+- 类别依据：没有把「内容怎样变成没有行引用」「几行引用同一份」「外部存储什么时候不通、进程在哪一步断开」列成维度。
+- 要补的覆盖（层、推导方法、目标文件）：
+  - `src/large_objects_test.mbt`，两种库：十三种不再引用的写法、七种白写的写法、几行共用、四种表里的副本、两种擦除乘存储通与不通、与删除交错的写入。每一格都用同一个判定：行里引用的与外部存储里有的，最后完全一样。
+  - `src/large_objects_kept_or_broken_off_test.mbt`，两种库：发件箱与计时器的每种状态乘删除与擦除；死信重发时读到什么；上传到一半、删除之前、删除之后而没有记下时断开，再由另一个进程接手；存储丢了内容；一边删一边写新引用，二十轮。
+  - `src/async_computations/external_blobs_in_use_test.mbt`、`src/migration/external_blobs_wbtest.mbt`、`src/storage/external_blobs_of_two_models_test.mbt`：异步任务、迁移、新旧两个版本的进程同时在。
+- 类别普查（修复后）：内容可能还被谁用着。
+
+  | 谁 | 状态 |
+  |---|---|
+  | 声明了 `ExternalBlobRef` 的列（实体、关系、合并实体的表）、事件行的载荷 | covered：删之前在库里查 |
+  | 发件箱、计时器、异步任务里没有办完的条目 | covered：办完为止都留着，死信到被清理为止 |
+  | 没有声明的列、字典、JSON 列 | 写不进去：写入时报 `InvalidRecord` |
+  | 应用自己的队列 | 由应用实现 `RuntimeHook::external_blobs_in_use` 说出来，写进升级说明 |
+  | 旧版本存下的内容 | 没有登记，不会删，写进升级说明 |
+
+- 现在的做法：内容连同要做的事先记进框架的表 `_ExternalBlob_`，与引用它的行同一个事务；提交之后才交给外部存储，传完清掉库里那一份。任何写入使一行不再引用，也在同一个事务里记下；后台锁住那条登记，查过没有行、没有排队的条目要用，标成正在删，提交之后才去删。写一个引用要先锁住同一条登记，所以两边只有一个能成。地址是随机的，不同的写入不共用。
+- 擦除另有一条：它放开的内容只看别的行，不看排队的条目，否则一条没人办的死信能让该删的内容一直留着。登记里记下是擦除放开的，另一个进程接手时也一样。正在删的，读取一律答 `NotFound`，不管外部存储还有没有。这一条与死信的处理修在 `4045bd49`。
+- red-first 证明：在 `fd955cda` 上只换上那两个测试文件。`fd955cda` 只改了 `ExternalBlobStore::put` 的签名、加了一个什么也不做的后台方法，内容怎样存、什么时候删与以前相同，这样测试才能编译。SQLite，native 与 js：17 条里 15 条失败，都红在断言上；通过的两条是「副本留着它」与「存储丢了内容」，以前就对。PostgreSQL：【待填】
+- 最小 schema 复现（下游报告时必填）：不适用。
+- 依赖缺陷（仅 C2）：不适用。

@@ -1044,17 +1044,28 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 要做的：
 
 - **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
-- **做后台那一步的控制器，要挂上应用用到的全部引擎**（发件箱、计时器、外部过程、异步计算）。没有办完的条目里若有引用，内容会留着；没有挂上的引擎，框架问不到它。自己另有队列、把引用存在里面的，实现 `RuntimeHook::external_blobs_in_use`，说出哪些还要用。
+- **做后台那一步的控制器，要挂上应用用到的全部引擎**（发件箱、计时器、外部过程、异步计算）。没有办完的条目里若有引用，内容会留着，死信也算，因为它还可能重发；没有挂上的引擎，框架问不到它。自己另有队列、把引用存在里面的，实现 `RuntimeHook::external_blobs_in_use`，说出哪些还要用。
+- **死信要定时清理**：用 `OutboxEngine::cleanup_terminal_entries`（默认只清已确认的，死信要写明 `statuses=[DeadLetter]`）与 `ScheduledTriggerEngine::cleanup_terminal_triggers`。不清理的，它引用的内容一直留着。
+- **擦除不等排队的条目。** 擦除放开的内容，只要没有别的行引用就删，条目与死信里还有引用也删。处理函数到时用 `read_external_blob` 读，得到 `ExternalBlobReadError::NotFound`：内容已经删了，重试也不会有，照「已删除」处理并确认条目，不要当作空内容，也不要报错让它重试到底。
 - **自己实现 `ExternalBlobStore` 的，改 `put` 的签名。** `put` 与 `delete` 都可能对同一个地址再来一次：同一个地址再 `put` 时内容相同；`delete` 不在的地址不算错，返回 `false`。它们在事务之外调用。
 - **地址变了**：以前是内容的摘要，现在是随机的，看不出内容，也不再去重。摘要仍在描述符的 `sha256` 里。拿地址比较内容是否相同的，改比 `sha256`。
 - **引用只能写进声明了 `ExternalBlobRef` 的列。** 把读回来的描述符写进普通列、JSON 列或全局字典，报 `InvalidRecord`；`Lookup` 把这种列抄进普通列的，编译不过，两边都声明才行。要抄的是内容本身的，先用 `read_external_blob` 读出来。应用自己拼的、库里没有的引用，也报 `InvalidRecord`；正在删除的，报 `RetryableConflict`，派发会自动重试。
+- **引用从客户端的载荷进来的，要自己核这个人能不能碰它。** 内核只核它在登记里。拿到别人的引用、把它写进自己的行，就读得到那份内容。
 - **写入的事务里读不到自己刚写的长内容**：`read_external_blob` 在事务之外读库。在 SQLite 上，事务开着时调用它报 `ConnectionBusy`。
 - **不再声明一列为 `ExternalBlobRef`**，要先用旧的 schema 把这一列里的引用换掉：把 `max_inline_bytes` 调大，重新写入原文。还有引用时，`migrate` 报 `InvalidApprovedDiff`，写明是哪一列。改这个声明算 schema 的改动，要迁移；只改 `max_inline_bytes` 不算。
 - **遥测里不再有引用**：超过阈值的项写成 `{"__axiom_payload_large__":true,"sha256":…,"byte_length":…}`。以前为它存下的内容没有任何行引用，谁也找不到。
 - 逐个字段构造 `SubjectErasureReport`、`ManagedWorkerTickReport` 与 `PropertyManifest` 的，分别加上 `external_blobs_left`、`external_blobs` 与 `external_blob_errors`、`external_blob`。
 - **旧版本存下的内容，框架不会替你删。** 旧地址（`axiom-blob://sha256/…`）没有登记，照样读得到，但删行、擦除都不会带走它，也不能再抄进别的列。能重建的库就重建；不能的，用新版本把原文重新写一遍，再自己清空旧的存储。
 
-【代价：待填】
+**代价**：长内容现在进出库各一次。每次写入（含提交之后交给存储）的毫秒数，release 构建，外部存储在内存里，网络的时间另算：
+
+| 内容 | SQLite native | SQLite js | PostgreSQL native | PostgreSQL js | 作比较：同样的内容写进普通列（SQLite native／js） |
+|---|---|---|---|---|---|
+| 1 KB | 1 | 3 | 【待填】 | 【待填】 | 0／2 |
+| 1 MB | 8 | 30 | 【待填】 | 【待填】 | 2／3 |
+| 10 MB | 94 | 264 | 【待填】 | 【待填】 | 17／20 |
+
+后台删内容之前，要在声明了 `ExternalBlobRef` 的列里查还有没有行引用，是整表扫描，一轮一次，不按内容的个数翻倍：表里有一百万个引用时，SQLite 上删 1 个约 0.2 秒，删 100 个约 0.3 秒；PostgreSQL 上【待填】。
 
 读内容时核对长度与 SHA-256，不符的报 `ContentMismatch`。描述符由框架自己算，应用写的存储不再给。旧版本里算法不同而存下的描述，读出来也报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 
