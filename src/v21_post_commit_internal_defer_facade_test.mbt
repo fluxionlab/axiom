@@ -57,7 +57,6 @@ async fn run_v21_post_commit_internal_defer_facade_e2e(
   let ims : Array[@axiom.InteractionManifest] = manifest.interactions
   assert_eq(ims.length(), 2)
   assert_eq(@axiom.max_post_commit_dispatch_depth, 16)
-  assert_true(@axiom.scheduled_trigger_defer_due_at_key.length() > 0)
 
   let clock = @axiom.ManualClock::new(initial_ms=1000L)
   let managed = @axiom.new_managed_controller(schema, driver, clock~)
@@ -120,16 +119,13 @@ async fn run_v21_post_commit_internal_defer_facade_e2e(
   }
   assert_true(denied)
 
-  // ManagedRuntime::dispatch_internal succeeds and exposes extract_deferred_trigger_due_at_ms
+  // ManagedRuntime::dispatch_internal succeeds and its result tells the deferral
   let direct_int_res = managed.dispatch_internal(
     "FacInternalTick",
     @axiom.InteractionContext::new(),
     credential=@axiom.InternalDispatchCredential::system("facade_test"),
   )
-  assert_eq(
-    @axiom.extract_deferred_trigger_due_at_ms(direct_int_res),
-    Some(9000L),
-  )
+  assert_eq(direct_int_res.scheduled_trigger_deferred_to_ms, Some(9000L))
 
   // ScheduledTrigger drain uses Path A deferral -> Rescheduled, then Fires!
   defer_once = true

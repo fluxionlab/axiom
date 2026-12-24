@@ -167,7 +167,7 @@ async fn run_scope_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let spy : RollbackSpy = { rollbacks: 0, }
   ctrl.register_hook(spy)
   ctrl.register_action("AddScopeNote", async fn(wctx, ictx) {
-    let _ = wctx.create_fact("ScopeNote", ictx.payload)
+    let _ = wctx.create_fact("ScopeNote", ictx.payload.to_map())
     if ictx.payload.get("text") == Some(@driver.SqlValue::Text("unwanted")) {
       wctx.reject(code="unwanted", message="written, then refused")
     }
