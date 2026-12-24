@@ -1,5 +1,6 @@
-// What a `DataPolicy` may say. It is applied to every read of its interaction,
-// so one that no read can apply does not compile.
+// What a `DataPolicy` and the condition of a view may say. A policy is applied
+// to every read of its interaction, a view to every read and write of what it
+// is a view of, so one that the storage can apply to no row does not compile.
 
 ///|
 /// One entry of the order of a `DataPolicy.modifier`.
@@ -339,6 +340,72 @@ fn RecordPaths::column(
 }
 
 ///|
+/// Why the column `path`, of `kind`, cannot be asked `op`, whatever its value
+/// is. Which other operators a custom type has is known only to its codec.
+fn operator_problem(
+  path : String,
+  kind : PropertyKind,
+  op : MatchOp,
+) -> String? {
+  let literals = match op {
+    Gt(literal) | Gte(literal) | Lt(literal) | Lte(literal) => {
+      if literal.is_null() {
+        return Some("'\{path}' cannot be more or less than null")
+      }
+      [literal]
+    }
+    Eq(literal) | Ne(literal) => [literal]
+    In(literals) | NotIn(literals) => {
+      if kind is Custom(desc) {
+        return Some(
+          "'\{path}' of type '\{desc.name}' cannot be looked for in a list",
+        )
+      }
+      [..literals]
+    }
+    IsNull | IsNotNull | Contains(_) | StartsWith(_) | EndsWith(_) => []
+  }
+  if kind is Scalar(Decimal(precision~, scale~)) {
+    for literal in literals {
+      if !literal.fits_decimal(precision, scale) {
+        return Some(
+          "'\{path}' is compared with a value that is not a Decimal(\{precision}, \{scale})",
+        )
+      }
+    }
+  }
+  None
+}
+
+///|
+/// Whether a column of this precision and scale can be compared with it, as the
+/// storage reads it.
+fn JsonLiteral::fits_decimal(
+  self : JsonLiteral,
+  precision : Int32,
+  scale : Int32,
+) -> Bool {
+  try {
+    let value = match self.to_json() {
+      Null => return true
+      String(text) => DecimalValue::from_string(text)
+      Number(n, ..) => {
+        let whole = n.to_int64()
+        if whole.to_double() == n {
+          DecimalValue::from_int64(whole)
+        } else {
+          DecimalValue::from_string(n.to_string())
+        }
+      }
+      _ => return false
+    }
+    value.fits_precision(precision, scale)
+  } catch {
+    _ => false
+  }
+}
+
+///|
 /// Like `column`, for the paths that are compared with another column.
 fn RecordPaths::comparable_problem(
   self : RecordPaths,
@@ -405,7 +472,7 @@ fn RecordPaths::match_problem(
     Atom(atom) =>
       match self.column(record_name, atom.key, false) {
         Err(problem) => Some(problem)
-        Ok(_) => None
+        Ok(kind) => operator_problem(atom.key, kind, atom.op)
       }
     And(left, right) | Or(left, right) =>
       match self.match_problem(record_name, left) {
@@ -522,28 +589,15 @@ fn RecordPaths::is_self_or_base(
 }
 
 ///|
-/// Refuses a view of a relation by a hierarchy that is not one of the records
-/// at an end of its links.
-fn RecordPaths::validate_view_hierarchies(
+/// Refuses a view, named `name`, by a condition that no record of it can be
+/// asked.
+fn RecordPaths::validate_view(
   self : RecordPaths,
-  view_name : String,
+  kind : String,
+  name : String,
   exp : BoolExp,
 ) -> Unit raise SchemaError {
-  match exp {
-    HierarchyMatch(parent_key~, ..) =>
-      if self.hierarchy_problem(view_name, parent_key) is Some(detail) {
-        raise SchemaError::ConflictingDeclaration(
-          kind="FilteredRelation",
-          name=view_name,
-          detail~,
-        )
-      }
-    And(left, right) | Or(left, right) => {
-      self.validate_view_hierarchies(view_name, left)
-      self.validate_view_hierarchies(view_name, right)
-    }
-    Not(inner) => self.validate_view_hierarchies(view_name, inner)
-    // A view of a relation cannot have the last two
-    True | False | Atom(_) | FieldRef(..) | Exists(..) | NotExists(..) => ()
+  if self.match_problem(name, exp) is Some(detail) {
+    raise SchemaError::ConflictingDeclaration(kind~, name~, detail~)
   }
 }

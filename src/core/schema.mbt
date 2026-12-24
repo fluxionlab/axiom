@@ -4251,9 +4251,14 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
   // 6. Interactions
   let interaction_map : Map[String, Interaction] = Map([])
   let record_paths = RecordPaths::new(entity_map, relation_map)
+  for e in schema.entities {
+    if e.filtered is Some(view) {
+      record_paths.validate_view("FilteredEntity", e.name, view.match_exp)
+    }
+  }
   for r in schema.relations {
     if r.filtered is Some(view) {
-      record_paths.validate_view_hierarchies(r.name, view.match_exp)
+      record_paths.validate_view("FilteredRelation", r.name, view.match_exp)
     }
   }
   for it in schema.interactions {
