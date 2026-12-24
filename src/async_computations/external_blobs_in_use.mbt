@@ -10,35 +10,34 @@ async fn external_blobs_in_unfinished(
 ) -> Array[String] raise @runtime.RuntimeError {
   let d = tx.dialect()
   let params : Array[@driver.SqlValue] = []
-  let conditions : Array[String] = []
-  for column in columns {
-    for uri in uris {
-      params.push(Text("%\{uri}%"))
-      conditions.push(
-        "\{d.quote_identifier(column)} LIKE \{d.placeholder(params.length())}",
-      )
-    }
+  let places = fn(texts : ArrayView[String]) -> String {
+    texts
+    .map(text => {
+      params.push(Text(text))
+      d.placeholder(params.length())
+    })
+    .join(", ")
   }
-  let statuses = finished.map(status => {
-    params.push(Text(status))
-    d.placeholder(params.length())
-  })
-  let shown = columns.map(column => d.quote_identifier(column)).join(", ")
-  let rows = tx.query(
-    "SELECT \{shown} FROM \{d.quote_identifier(table)} WHERE (\{conditions.join(" OR ")}) " +
-    "AND \"status\" NOT IN (\{statuses.join(", ")})",
-    params,
-  ) catch {
-    err => raise @runtime.RuntimeError::Driver(err)
-  }
+  let asked = places(uris)
+  let finished = places(finished)
+  let table = d.quote_identifier(table)
   let found : Array[String] = []
-  for row in rows {
-    for column in columns {
-      guard row.get(column) is Some(Text(text)) else { continue }
-      for uri in @storage.external_blob_uris_in(text) {
-        if uris.contains(uri) && !found.contains(uri) {
-          found.push(uri)
-        }
+  for column in columns {
+    let rows = tx.query(
+      @storage.external_blob_uris_held_sql(
+        d,
+        table,
+        d.quote_identifier(column),
+        asked,
+      ) +
+      " AND \{table}.\"status\" NOT IN (\{finished})",
+      params,
+    ) catch {
+      err => raise @runtime.RuntimeError::Driver(err)
+    }
+    for row in rows {
+      if row.get("held") is Some(Text(uri)) && !found.contains(uri) {
+        found.push(uri)
       }
     }
   }

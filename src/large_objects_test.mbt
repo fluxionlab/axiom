@@ -373,6 +373,9 @@ async fn lob_end(
   ctrl : @runtime.Controller,
   db : &@driver.DatabaseDriver,
   store : LobStore,
+  tables~ : Array[String] = [
+    "Doc", "Part", "DocTags", "Pet", "Letter", "Copy", "Latest", "Aging", "_InteractionEvent_",
+  ],
 ) -> String {
   for _ in 0..<5 {
     store.now += 10_000_000L
@@ -385,10 +388,7 @@ async fn lob_end(
     }
   }
   let held : Array[String] = []
-  for
-    table in [
-      "Doc", "Part", "DocTags", "Pet", "Letter", "Copy", "Latest", "Aging", "_InteractionEvent_",
-    ] {
+  for table in tables {
     let table = match table {
       "DocTags" =>
         match
@@ -1188,7 +1188,7 @@ async test "large objects: a computation copies a reference only into a field th
           }
       }
       let rows = ctrl.storage(@kernel.Cap::mint()).count(db, "Made")
-      "\{written}; \{rows} made; \{lob_end(ctrl, db, store)}"
+      "\{written}; \{rows} made; \{lob_end(ctrl, db, store, tables=["Src", "Made"])}"
     })
   }
   inspect(

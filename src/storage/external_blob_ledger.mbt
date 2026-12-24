@@ -128,6 +128,41 @@ pub fn external_blob_uris_in(text : String) -> Array[String] {
 }
 
 ///|
+/// Which of the external contents whose URIs are `uris` (placeholders) the texts in `column` of
+/// `table` refer to: what to read, as "held", up to the conditions on the row, which follow after an
+/// `AND`. Both are quoted already. A text may refer to several, anywhere in it. Each is read once,
+/// however many `uris` there are: it is taken apart where a URI begins.
+pub fn external_blob_uris_held_sql(
+  dialect : @driver.Dialect,
+  table : String,
+  column : String,
+  uris : String,
+) -> String {
+  let prefix = "'\{external_blob_uri_prefix}'"
+  let text = "\{table}.\{column}"
+  let (parts, digits) = match dialect {
+    Postgres =>
+      (
+        "unnest(string_to_array(CASE WHEN position(\{prefix} IN \{text}) > 0 THEN \{text} END, \{prefix}))",
+        "left(\"part\".\"value\", \{blob_uri_digits})",
+      )
+    // It has no function that takes a text apart, but one for the items of a list.
+    Sqlite =>
+      (
+        "json_each('[' || replace(json_quote(CASE WHEN instr(\{text}, \{prefix}) > 0 THEN \{text} END), \{prefix}, '\",\"') || ']')",
+        "substr(\"part\".\"value\", 1, \{blob_uri_digits})",
+      )
+  }
+  let part = if dialect == Postgres {
+    "\"part\"(\"value\")"
+  } else {
+    "\"part\""
+  }
+  "SELECT DISTINCT \{prefix} || \{digits} AS \"held\" FROM \{table}, \{parts} AS \{part} " +
+  "WHERE \{prefix} || \{digits} IN (\{uris})"
+}
+
+///|
 fn blob_uris_of_value(value : @driver.SqlValue) -> Array[String] {
   match value {
     Text(text) => external_blob_uris_in(text)
@@ -612,15 +647,17 @@ async fn ERStorage::blobs_referred_to_in_tx(
     if asked.is_empty() {
       continue
     }
-    let column = self.dialect.quote_identifier(place.column)
     let params : Array[@driver.SqlValue] = []
-    let (shown, condition) = if place.in_event {
+    let table = self.dialect.quote_identifier(place.table)
+    let column = self.dialect.quote_identifier(place.column)
+    let sql = if place.in_event {
       // There may be several in one payload.
-      let any = asked.map(uri => {
-        params.push(Text("%\{uri}%"))
-        "\{column} LIKE \{self.dialect.placeholder(params.length())}"
-      })
-      (column, any.join(" OR "))
+      external_blob_uris_held_sql(
+        self.dialect,
+        table,
+        column,
+        self.placeholders(asked, params),
+      )
     } else {
       // What stands for a content has one
       let from = self.blob_uri_at(place)
@@ -631,12 +668,9 @@ async fn ERStorage::blobs_referred_to_in_tx(
         (false, Postgres) => "substr(\{column}::text, \{from}, \{length})"
         (false, Sqlite) => "substr(CAST(\{column} AS TEXT), \{from}, \{length})"
       }
-      (uri, "\{uri} IN (\{self.placeholders(asked, params)})")
+      "SELECT DISTINCT \{uri} AS \"held\" FROM \{table} WHERE \{uri} IN (\{self.placeholders(asked, params)})"
     }
-    let rows = tx.query(
-      "SELECT DISTINCT \{shown} AS \"held\" FROM \{self.dialect.quote_identifier(place.table)} WHERE \{condition}",
-      params,
-    ) catch {
+    let rows = tx.query(sql, params) catch {
       err => raise StorageError::Driver(err)
     }
     for row in rows {

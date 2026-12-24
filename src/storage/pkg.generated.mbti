@@ -41,6 +41,8 @@ pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
 
+pub fn external_blob_uris_held_sql(@driver.Dialect, String, String, String) -> String
+
 pub fn external_blob_uris_in(String) -> Array[String]
 
 pub fn external_blobs_let_go(ArrayView[RecordMutationEvent]) -> Array[String]
