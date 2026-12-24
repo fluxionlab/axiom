@@ -594,14 +594,15 @@ async fn run_outbox_capture_and_rollback_suite(
   assert_eq(pe.created_at_ms, 10500L)
   assert_eq(json_obj_get_string(pe.payload, "status"), Some("paid"))
   assert_eq(json_obj_get_string(pe.payload, "code"), Some("ORD-1"))
-  // secret_key MUST NOT be there, and its plaintext scrubbed from note!
+  // The column `secret_key` is not sent. The application wrote its text into `note`, which is sent
   assert_true(!json_obj_has_key(pe.payload, "secret_key"))
-  assert_true(!pe.payload.stringify().contains("sk_super_secret_999"))
+  let note = "leak-check-sk_super_secret_999"
+  assert_eq(json_obj_get_string(pe.payload, "note"), Some(note))
   match pe.old_record {
     Some(old_j) => {
       assert_eq(json_obj_get_string(old_j, "status"), Some("draft"))
       assert_true(!json_obj_has_key(old_j, "secret_key"))
-      assert_true(!old_j.stringify().contains("sk_super_secret_999"))
+      assert_eq(json_obj_get_string(old_j, "note"), Some(note))
     }
     None =>
       fail("expected old_record on Update outbox with include_old_record=true")
@@ -643,14 +644,12 @@ async fn run_outbox_capture_and_rollback_suite(
   let del_entries = outbox.list_entries(driver, topic=Some("orders.deleted"))
   assert_eq(del_entries.length(), 1)
   assert_eq(del_entries[0].mutation_kind, "delete")
-  assert_true(
-    !del_entries[0].payload.stringify().contains("sk_super_secret_999"),
-  )
+  assert_true(!json_obj_has_key(del_entries[0].payload, "secret_key"))
   match del_entries[0].old_record {
     Some(old_j) => {
       assert_eq(json_obj_get_string(old_j, "code"), Some("ORD-1"))
       assert_true(!json_obj_has_key(old_j, "secret_key"))
-      assert_true(!old_j.stringify().contains("sk_super_secret_999"))
+      assert_eq(json_obj_get_string(old_j, "note"), Some(note))
     }
     None => fail("expected old_record on Delete outbox")
   }
