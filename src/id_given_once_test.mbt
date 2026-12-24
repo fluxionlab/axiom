@@ -119,11 +119,11 @@ async test "ids: the id of a deleted record is not given again after a restart" 
       for way in ways {
         let rt = igo_start(driver, setup~, persistence~)
         for _ in 0..<2 {
-          igo_act(rt, async fn(w) {
-            for record in way(w) {
-              take(record.id().unwrap())
-            }
-          })
+          let made : Ref[Array[@storage.Record]] = Ref([])
+          igo_act(rt, async fn(w) { made.val = way(w) })
+          for record in made.val {
+            take(record.id().unwrap())
+          }
         }
         igo_delete_all(rt)
       }
