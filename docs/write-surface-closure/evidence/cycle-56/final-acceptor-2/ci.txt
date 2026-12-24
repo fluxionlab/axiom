@@ -1,0 +1,66 @@
+# lockf -k <scratch>/full-run.lock bash scripts/ci.sh, alone, on 51aa31e9; every run, in order.
+# Kept: the stage lines, the totals and the failures. A whole output is 19 MB, most of it printed by the tests; not stored.
+# pf-before / pf-after: zprint pfstatepl, the third number from the right is the states in use (limit 10000).
+
+== run 1
+commit 51aa31e936d1bdcaf82926604e4e25ae1e924f85
+pf-before: pfstatepl                    336          0K          0K          0           0         593     0K      0   
+start 2026-12-24 11:46:28 +0800
+end 2026-12-24 11:50:07 +0800
+exit 2
+pf-after: pfstatepl                    336          0K          0K          0           0        8507     0K      0   
+git-status-lines 0
+  ==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+  ==> [1/6] Checking formatting (moon fmt --check)...
+  ==> [2/6] Updating & verifying package interfaces (.mbti)...
+  ==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+  ==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+  Total tests: 103, passed: 103, failed: 0.
+  ==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+  Total tests: 1380, passed: 1380, failed: 0.
+  ==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+    failed: hook_events_changed_test.mbt:291 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: hook_events_changed_test.mbt:474 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: global_value_events_test.mbt:227 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: given_values_changed_later_test.mbt:371 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: given_values_changed_later_test.mbt:412 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: given_values_changed_later_test.mbt:176 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: hook_target_changed_test.mbt:288 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: hook_target_changed_test.mbt:456 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: link_target_membership_test.mbt:99 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: migration/kill_resume_contract_wbtest.mbt:2148 | src/migration/kill_resume_contract_wbtest.mbt:2159:14-2159:63@fluxionlab/axiom FAILED: postgres failed: ConnectionFailed("connect ETIMEDOUT 127.0.0.1:55439")
+    failed: migration/hard_delete_output_wbtest.mbt:119 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: migration/hard_delete_output_wbtest.mbt:225 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: migration/hard_delete_output_wbtest.mbt:168 | src/migration/hard_delete_output_wbtest.mbt:221:3-221:23@fluxionlab/axiom FAILED: `["_isDeleted_, known true: not approved, but Some(Driver(ConnectionFailed(\"connect ETIMEDOUT 127.0.0.1:55439\")))"] 
+    failed: migration/migration_qualification_wbtest.mbt:305 | src/migration/migration_qualification_wbtest.mbt:27:9-32:10@fluxionlab/axiom FAILED: [bad-truth-qualification] fault 'postgres/Destr:FilteredExitMissedDownstream' failed without printing 'seed=': Conn
+    failed: migration/migration_destructive_fuzz_wbtest.mbt:3114 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: migration/given_values_changed_later_wbtest.mbt:503 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: migration/migration_generative_fuzz_wbtest.mbt:3651 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+    failed: runtime/business_transaction_scope_kept_test.mbt:450 | fluxionlab/axiom/driver.DriverError.ConnectionFailed
+  Total tests: 1348, passed: 1330, failed: 18.
+  failures listed 18; lines with ConnectionFailed 19
+  connect ETIMEDOUT 127.0.0.1:55439: 4
+
+== run 2
+commit 51aa31e936d1bdcaf82926604e4e25ae1e924f85
+pf-before: pfstatepl                    336          0K          0K          0           0         476     0K      0   
+start 2026-12-24 11:51:51 +0800
+end 2026-12-24 11:55:09 +0800
+exit 0
+pf-after: pfstatepl                    336          0K          0K          0           0        8584     0K      0   
+git-status-lines 0
+  ==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+  ==> [1/6] Checking formatting (moon fmt --check)...
+  ==> [2/6] Updating & verifying package interfaces (.mbti)...
+  ==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+  ==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+  Total tests: 103, passed: 103, failed: 0.
+  ==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+  Total tests: 1380, passed: 1380, failed: 0.
+  ==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+  Total tests: 1348, passed: 1348, failed: 0.
+  ==> All axiom CI gates passed.
+  failures listed 0; lines with ConnectionFailed 0
+
+states in use, looked at by hand during run 1: 9978 at 11:47:47 (native tests running), 9296 at 11:48:48 (js begins)
+before run 2: waited until 476 (10 looks, 10 s apart)
