@@ -2143,6 +2143,12 @@ async fn Controller::erase_subject_in_tx(
 
   // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
   let idem_tokens : Array[String] = [subject_id]
+  // The rows are JSON, which may write an id in another way.
+  let written = @text.json_text(Json::string(subject_id))
+  let written = written[1:written.length() - 1].to_owned()
+  if written != subject_id {
+    idem_tokens.push(written)
+  }
   for eid in erased_event_ids {
     idem_tokens.push(eid)
   }

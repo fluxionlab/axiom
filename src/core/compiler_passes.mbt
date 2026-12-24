@@ -150,25 +150,21 @@ fn extract_constrained_interaction_names_expr(expr : BoolExp) -> Array[String]? 
       } else {
         None
       }
-    And(l, r) =>
-      match
-        (
-          extract_constrained_interaction_names_expr(l),
-          extract_constrained_interaction_names_expr(r),
-        ) {
-        (None, x) => x
-        (x, None) => x
-        (Some(a), Some(b)) => Some(intersect_sorted_strings(a, b))
-      }
-    Or(l, r) =>
-      match
-        (
-          extract_constrained_interaction_names_expr(l),
-          extract_constrained_interaction_names_expr(r),
-        ) {
-        (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
-        _ => None
-      }
+    And(_, _) =>
+      expr.fold_terms(extract_constrained_interaction_names_expr, (l, r) => {
+        match (l, r) {
+          (None, x) => x
+          (x, None) => x
+          (Some(a), Some(b)) => Some(intersect_sorted_strings(a, b))
+        }
+      })
+    Or(_, _) =>
+      expr.fold_terms(extract_constrained_interaction_names_expr, (l, r) => {
+        match (l, r) {
+          (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
+          _ => None
+        }
+      })
     Not(_) | FieldRef(..) | HierarchyMatch(..) | Exists(..) | NotExists(..) =>
       None
   }
@@ -941,8 +937,7 @@ fn conditions_have_admission_locks(conds : Conditions) -> Bool {
         Some(snap) => snap.locks.length() > 0
         None => false
       }
-    And(l, r) | Or(l, r) =>
-      conditions_have_admission_locks(l) || conditions_have_admission_locks(r)
+    And(_, _) | Or(_, _) => conds.terms().any(conditions_have_admission_locks)
     Not(inner) => conditions_have_admission_locks(inner)
   }
 }
@@ -994,10 +989,10 @@ fn collect_admission_locked_records_from_conditions(
   match conds {
     Single(c) =>
       collect_admission_locked_records_from_snapshot(c.admission_snapshot, out)
-    And(l, r) | Or(l, r) => {
-      collect_admission_locked_records_from_conditions(l, out)
-      collect_admission_locked_records_from_conditions(r, out)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conds.terms() {
+        collect_admission_locked_records_from_conditions(term, out)
+      }
     Not(inner) => collect_admission_locked_records_from_conditions(inner, out)
   }
 }
@@ -2877,10 +2872,10 @@ fn extract_exists_index_candidates(
       | NotExists(..)
       | Or(_, _)
       | Not(_) => ()
-      And(l, r) => {
-        collect_filter_top_conjunction(l)
-        collect_filter_top_conjunction(r)
-      }
+      And(_, _) =>
+        for term in node.terms() {
+          collect_filter_top_conjunction(term)
+        }
       Atom(a) => {
         let col = strip_event_record_prefix(a.key)
         if !col.contains(".") {
@@ -2906,10 +2901,10 @@ fn extract_exists_index_candidates(
   fn scan_filter_nested(node : BoolExp) -> Unit {
     match node {
       True | False | Atom(_) | FieldRef(..) => ()
-      And(l, r) | Or(l, r) => {
-        scan_filter_nested(l)
-        scan_filter_nested(r)
-      }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          scan_filter_nested(term)
+        }
       Not(inner) => scan_filter_nested(inner)
       HierarchyMatch(parent_key~, ..) =>
         push_index_candidate(
@@ -3003,10 +2998,10 @@ fn extract_conjunction_columns_and_hierarchy(
   fn scan_hierarchy_only(node : BoolExp) -> Unit {
     match node {
       True | False | Atom(_) | FieldRef(..) => ()
-      And(l, r) | Or(l, r) => {
-        scan_hierarchy_only(l)
-        scan_hierarchy_only(r)
-      }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          scan_hierarchy_only(term)
+        }
       Not(inner) => scan_hierarchy_only(inner)
       HierarchyMatch(parent_key~, ..) =>
         push_index_candidate(
@@ -3029,10 +3024,10 @@ fn extract_conjunction_columns_and_hierarchy(
   fn collect_and(node : BoolExp) -> Unit {
     match node {
       True | False | FieldRef(..) => ()
-      And(l, r) => {
-        collect_and(l)
-        collect_and(r)
-      }
+      And(_, _) =>
+        for term in node.terms() {
+          collect_and(term)
+        }
       Atom(a) => {
         let col = strip_event_record_prefix(a.key)
         if !col.contains(".") {
@@ -3067,10 +3062,7 @@ fn extract_conjunction_columns_and_hierarchy(
         extract_exists_index_candidates(
           target_entity, join_pairs, filter, reason_prefix, idx, phys_cols_map, candidates,
         )
-      Or(l, r) => {
-        or_branches.push(l)
-        or_branches.push(r)
-      }
+      Or(_, _) => or_branches.append(node.terms())
       Not(inner) =>
         // Still extract HierarchyMatch and Exists/NotExists inside negated predicates
         scan_hierarchy_only(inner)
@@ -3176,14 +3168,12 @@ fn extract_indexes_from_conditions(
         phys_cols_map,
         candidates,
       )
-    And(l, r) | Or(l, r) => {
-      extract_indexes_from_conditions(
-        l, interaction_name, idx, phys_cols_map, candidates,
-      )
-      extract_indexes_from_conditions(
-        r, interaction_name, idx, phys_cols_map, candidates,
-      )
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conds.terms() {
+        extract_indexes_from_conditions(
+          term, interaction_name, idx, phys_cols_map, candidates,
+        )
+      }
     Not(inner) =>
       extract_indexes_from_conditions(
         inner, interaction_name, idx, phys_cols_map, candidates,

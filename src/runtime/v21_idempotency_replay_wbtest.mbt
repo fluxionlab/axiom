@@ -100,7 +100,9 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
     ),
   ]
 
-  let encoded = encode_idempotency_result_json("ev-100", "op_ledger", events)
+  let encoded = encode_idempotency_result_json(
+    "ev-100", "op_ledger", "digest", events,
+  )
   let decoded = decode_idempotency_result(Some(encoded))
   let decoded_events = decoded.mutations
   assert_eq(decoded.event_id, "ev-100")
@@ -134,7 +136,9 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
       ),
     ),
   )
-  let kept = encode_idempotency_result_json("ev-200", "op_secret", [with_json])
+  let kept = encode_idempotency_result_json("ev-200", "op_secret", "digest", [
+    with_json,
+  ])
   assert_eq(decode_idempotency_result(Some(kept)).mutations, [with_json])
 
   // Verify legacy result_json without "mutations", None, and malformed JSON

@@ -494,11 +494,10 @@ let _ = ctrl.dispatch("createItem", ctx)
   )
   SELECT DISTINCT id FROM nested WHERE depth = 257;
   ```
-- **声明里的条件一个套一个到五百多层的，清单存不下也读不出**：`setup` 与迁移报 `MigrationError::InstallFailed(phase="manifest")`，说明清单没有坏，是条件套得太深。几百个 `or` 连成的长链也算。现在只能少写几个，例如把同一列的多个相等合成一个「属于」。
 - **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
-- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。收到的行是单独的一份，怎么改都不影响派发结果与写进库里的值。
 - **`setup()` 与迁移给已有的行发号，也守这一条**：给出的号大于这个作用域里已有的全部号。要补号的行与自带号的行混在一起时，先看完自带的，再给空的发。以前两条路都可能给出重复的号，或发完之后计数器落在后面、以后再重复。随之有几处变化：
-  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错。
+  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错，错误里写明是哪一行。
   - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
   - 不符合序列 `match_exp` 的行，自带的号不算在内。
   - 迁移计划里的 `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
@@ -533,6 +532,29 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
 - 迁移与 `setup` 也一样排队，见第 8 节。
 - **自己包装 `DatabaseDriver` 的**：框架要占着连接做完一段时，向驱动开一个事务取得连接，随即用 `TransactionConn::execute` 发一条 `ROLLBACK`；段里的 `BEGIN IMMEDIATE`、`COMMIT`、`ROLLBACK` 也是这样作为文字发出，最后以驱动的 `rollback` 结束。所以这一段在 `begin_transaction`、`commit`、`rollback` 上看起来是一个回滚了的事务，里面做的其实已经提交。按这三个方法记账、计数或发通知的，要把这些文字也算进去。会这样做的是：重建表、生成差异时的试算、`setup`。
+
+### 3.3 幂等键：看是谁、看载荷，准入在前
+
+以前，用过的键一命中就交回上次的结果，不看是谁，不看载荷，也不经过准入条件。现在：
+
+- **键是各人自己的。** 同一个键，另一个 `user_id` 用是另一件事，照常准入、照常执行。带 `InternalDispatchCredential` 的，再按凭证里的调用者分：系统代一个人发的，与这个人自己发的是两件事，各算各的。一方发过、另一方用同一个键重试，会再办一次；要当同一件事的，由同一方重试。键里记的是凭证的名字（`InternalDispatchCredential::system(…)` 的参数）：名字相同就是同一个来源，改了名字算另一个，改名之前用过的键不再认。`dispatch_internal` 不给凭证时，名字都是 `internal`，这些调用共用一类键；要分开的，各给一个名字。两样都没有的，彼此算同一个，所以没有登录的调用者要用随机生成的键。外部系统的通知（事件源）键按来源算；上下文里带了 `user_id` 的，再按人分。交互与事件源共用一个命名空间时（同名的默认就是），由交互发的与由来源发的不再互相重放，带不带 `user_id` 都一样。几个交互、几个来源声明同一个命名空间的，同一个调用者仍然互相重放。
+- **同一个键、载荷不同，报 `Idempotency(code=PayloadMismatch)`**，什么都不做，也不带上次的结果。以前第二笔悄悄丢掉，返回成功。重试要原样重发，载荷里不要放每次都变的东西（发送时刻、尝试次数），这些放进 `metadata`，它不比较。外部系统重发通知时会改内容的，同样处理。
+- **载荷里的机密不参与比较**，否则短的机密能从摘要试出来。只差机密的两笔算同一笔：换密码这类交互，每次换一个键。不比较的只有声明为机密的：载荷里的机密项，声明为实体或关系的项里的机密列（与事件行里不存的相同，第 6.4 节）。别的都比较，里面碰巧写着机密的值、或有与机密同名的键，也一样；因此应用自己把机密拼进普通项的，摘要里就有它（OOS-129）。
+- **重试也要过准入条件。** 条件仍然成立，照常重放。不成立、而这一笔以前确实办成了，报 `Idempotency(code=AlreadyDone)`：事情已经办成，结果不再给。常见的情形是这一笔自己改掉了条件所看的状态，例如「单子还开着才能取消」；收到它按成功处理，要看结果另外查询。条件处理函数用 `ActionRejected` 拒绝的，也一样。准入途中出的故障（`Driver`、`Storage`、`ConcurrencyConflict` 等）原样报出，不说办成过：可以重试的照常重试。不成立、以前也没办过，照原样报那个拒绝，通常是 `AdmissionDenied`。没有 `user_id` 也没有内部凭证的，一律只报那个拒绝，办成过也不说：拿着键的可能是任何人。没过准入的重试不写任何行。
+- **带键的 `Get` 重放时，`data` 是空的，也不看这次的 `query`**，原来就如此。要数据的 `Get` 不要带键。
+- **四个码，调用方各该怎么做**：
+
+  | `IdempotencyErrorCode` | 意思 | 该怎么做 |
+  |---|---|---|
+  | `InFlight` | 同一个键的另一次还没有结束 | 稍后用同一个键、同一份载荷重发 |
+  | `AlreadyDone` | 已经办成，现在不再准入，所以不给结果 | 不要重试，按成功处理；要结果就另外查询 |
+  | `PayloadMismatch` | 这个键用在别的载荷上了，这一笔没有办 | 不要原样重试。真是另一件事，换一个新键；本想重试，改回第一次的载荷 |
+  | `Conflict` | 声明的命名空间是空的；或自己调用 `claim_idempotency_in_tx` 时，这个键已经办成过 | 前一种改声明；后一种不要重试 |
+
+- **到期触发器派发的，不看键**：每次到期只生效一次，由租约与同一个事务里的记号保证；租约过期再送一遍时，做过的目标不再执行。以前以行的 `id` 为键的，动作把自己改期（`defer_scheduled_trigger`）之后再也不会执行，触发器每次都报 `Rescheduled`；现在到了改定的时刻就执行。同一行重新排期之后也会再执行，以前是悄悄重放。要一行只做一次的，在触发器的 `match_exp` 或交互的条件里写明。这样派发的结果里 `outcome` 是 `None`，`_DispatchIdempotency_` 里没有它的行。
+- **升级之前用过的键不再认**：旧的行没有记是谁、什么载荷。停机之前，让带键的重试都结束；升级后再用旧键重发，会再执行一次。旧的行留着无害，可以删。
+- **擦除一个人时，这个人派发留下的幂等记录一并删掉。** 之后再用原来的键，会当成新的。
+- `Controller::load_idempotency_in_tx`、`claim_idempotency_in_tx`、`finish_idempotency_in_tx` 多一个可选的 `user_id`，不给就是没有人的那一份；系统与事件源派发的，它们都不碰。
 
 ## 4. 接住写失败的代码
 
@@ -638,7 +660,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 带着原文、浮点数不能精确表示的小数，写出原文的值：`9007199254740992.5` 以前写成 `9007199254740992`。
   - 超出浮点数范围的：`1e400` 以前写成 `"[Infinity]"`，`1e-400` 以前写成 `0`。
   - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住数的每一位，用 `@json.parse(text, preserve_number_repr=true)` 解析。例外是 2^65 以上由浮点数造的：写成浮点数的最短文本，与带着全部数字的原文不同，如 2^70 写成 `1.1805916207174113e+21`，原文 `1180591620717411303424` 照写。
-  - **幂等键不受影响**：键是调用者给的文本，不经过这个函数；升级前后重放同一个键，结果相同，键是超过 2^53 的整数也一样（在 SQLite 上用旧版本建的库试过，动作没有再执行）。
+  - **幂等键的文本不受影响**：键是调用者给的，不经过这个函数。升级前用过的键不再认，是另一个原因，见第 3.3 节。
   - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
 - **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
 - `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
@@ -846,6 +868,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
+- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.4 节）。
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
@@ -924,6 +947,33 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
+### 7.4 条件可以多长，可以套多深
+
+**一张名单多长都行。** 用同一个 `And` 或同一个 `Or` 连着的算一层，不论怎样连。以前在 `js` 上一百多项就使进程退出，几百项的声明还会让 `setup` 与迁移报 `InstallFailed(phase="manifest")`；为此拆短的可以改回来。同一列的许多个相等，仍以 `In`（声明里是 `MatchOp::in_`）为好：长的 `Or` 要数据库逐项判断，SQLite 上几千项的一条语句要几秒。
+
+**套着的有上限。** `Not`、`Exists`、关系、`And` 里的 `Or`、`Or` 里的 `And`，各算一层：
+
+| 什么 | 上限 | 超过时 |
+|---|---|---|
+| 声明里的条件 | 32 层 | `SchemaError::NestedTooDeep`，编译不过 |
+| 声明里的算式：检查约束、字段补丁；`If` 的 `else` 里再写 `If`，每个算一层 | 100 层 | 同上 |
+| 调用方随 `Get` 送来的条件 | 32 层 | `InvalidPayload` |
+| `HAVING`；一次查询里关系套关系 | 32 层 | `StorageError::InvalidQuery` |
+| 自己用 `find_records` 这类方法问的条件，连同它经过的各层视图的条件 | 64 层；其中从一个记录走到另一个记录的 16 次 | `StorageError::InvalidQuery` |
+
+**一条语句的参数个数**由数据库定：SQLite 是 32766 个（Node 自带的）或 500000 个（macOS 系统的），PostgreSQL 是 65535 个。超过报 `DriverError::QueryFailed`；PostgreSQL 的 `sqlstate` 是 `54023`，语句不再发出，以前会把个数写错再发。
+
+**清单的写法变了。** 超过 4 层的名单，在 `_MigrationManifest_` 里平铺着存。旧的清单照样读，哈希不变，不用迁移；下一次写清单时换成新的写法。换过之后，**旧版本读不懂有长名单的清单**，要退回旧版本的，先留一份 `_MigrationManifest_`。索引与约束的条件，数据库里已有的不会重建。
+
+逐项匹配错误的代码要加 `SchemaError::NestedTooDeep(owner~, part~, limit~)`。
+
+**新的公开接口，多数应用用不着。** 自己写代码逐项走条件的才用：
+
+- `terms`、`fold_terms`（`BoolExp`、`Conditions`、`ScalarExpr`、`MatchExp`）：前者把连着的同一种 `And` 或 `Or` 给成一张名单，后者照原来的形状合起来。用它们代替自己往两边递归，名单再长也不会用尽栈。
+- `leveled`（`BoolExp`、`ScalarExpr`、`MatchExp`）：把很长的名单对半拼，意思不变。自己把条件编译成 SQL 的才用；交给内核的不必先调用。
+- `MatchExp::is_nested_too_deep`：是否超过 32 层，与内核对 `Get` 送来的条件所做的检查相同。把调用方送来的条件直接交给 `find_records` 这类方法的，可以先用它挡一下。
+- `@core.MAX_NESTED_CONDITIONS`（32）、`@core.MAX_NESTED_EXPRESSIONS`（100）：上表里的两个数，自己生成声明、要事先核对的才用。
+
 ## 8. 迁移
 
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
@@ -990,7 +1040,7 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
 - 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。

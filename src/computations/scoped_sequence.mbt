@@ -40,8 +40,8 @@ fn match_exp_is_pure_discriminator(expr : @storage.MatchExp) -> Bool {
   match expr {
     @storage.MatchExp::Eq(field, _) => field == @storage.merged_type_column_name
     @storage.MatchExp::In(field, _) => field == @storage.merged_type_column_name
-    @storage.MatchExp::Or(a, b) =>
-      match_exp_is_pure_discriminator(a) && match_exp_is_pure_discriminator(b)
+    @storage.MatchExp::Or(_, _) =>
+      expr.terms().all(match_exp_is_pure_discriminator)
     _ => false
   }
 }
@@ -2596,11 +2596,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
     }
     None => ()
   }
-  let canonical_scope_json = resolve_canonical_scope_json(
-    self.handle_id,
-    self.spec.scope,
-    host_rec,
-  )
+  let canonical_scope_json = self.scope_of_row(host_rec, rid)
   let allocated = self.allocate_next_in_tx(ctx, canonical_scope_json)
   self.trace.record_full_recompute()
   @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
@@ -2704,6 +2700,23 @@ async fn ScopedSequenceHandle::numbered_rows_of(
     }
   }
   matching
+}
+
+///|
+/// The scope of a row of the host. What is wrong with it is told with the row.
+fn ScopedSequenceHandle::scope_of_row(
+  self : ScopedSequenceHandle,
+  row : @storage.Record,
+  id : String,
+) -> String raise @runtime.RuntimeError {
+  resolve_canonical_scope_json(self.handle_id, self.spec.scope, row) catch {
+    ComputationFailed(computation~, message~) =>
+      raise ComputationFailed(
+        computation~,
+        message="\{message}, in the row '\{id}' of '\{self.host_entity}'",
+      )
+    err => raise err
+  }
 }
 
 ///|
@@ -2813,11 +2826,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
       if load_property_host_record(ctx, self.host_entity, rid, paths)
         is Some(host_rec) &&
         has_scope(self.spec.scope, host_rec) {
-        let scope = resolve_canonical_scope_json(
-          self.handle_id,
-          self.spec.scope,
-          host_rec,
-        )
+        let scope = self.scope_of_row(host_rec, rid)
         pass_number_in_tx(self.handle_id, self.spec, ctx, scope, number)
       }
       self.trace.record_skip()

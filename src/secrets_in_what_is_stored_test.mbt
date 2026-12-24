@@ -370,14 +370,19 @@ async test "what is worked with is stored as it was sent, whatever its fields ar
       ),
     )
     let places = sst_found(db, "front door").join(" ")
-    let key = db.query(
-      "SELECT 1 AS n FROM \"_DispatchIdempotency_\" WHERE \"idempotency_key\" = '\{text}'",
+    let rows = db.query(
+      "SELECT \"idempotency_key\" FROM \"_DispatchIdempotency_\"",
       [],
     )
-    "\{places}; \{key.length()} key"
+    let whole = match rows[0].get("idempotency_key") {
+      Some(Text(kept)) =>
+        @json.parse(kept) is { "key": String(key), .. } && key == text
+      _ => false
+    }
+    "\{places}; the key is whole \{whole}"
   })
   assert_eq(
-    actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.result_json _DispatchIdempotency_.idempotency_key; 1 key",
+    actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.result_json _DispatchIdempotency_.idempotency_key; the key is whole true",
   )
 }
 

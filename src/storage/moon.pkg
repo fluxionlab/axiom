@@ -4,6 +4,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/secret_values",
   "fluxionlab/axiom/internal/exact_int",
+  "fluxionlab/axiom/internal/joined",
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/bigint",
 }

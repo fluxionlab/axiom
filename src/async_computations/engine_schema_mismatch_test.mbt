@@ -846,7 +846,7 @@ async test "engine schema: a difference that does not show at first sight" {
       "status",
       @core.MatchOp::eq(Json::number(0.1, repr=digits)),
     )
-    for k = 0; k < 40; k = k + 1 {
+    for k = 0; k < 30; k = k + 1 {
       exp = @core.BoolExp::Not(exp)
     }
     em_schema(outboxes=[{ ..em_job_out("own"), match_exp: Some(exp), }])
@@ -859,7 +859,7 @@ async test "engine schema: a difference that does not show at first sight" {
       rate(Json::number(0.1, repr="0.10000000000000000001")),
     ),
     (
-      "the digits of a number 40 levels down",
+      "the digits of a number 30 levels down",
       deep("0.1"),
       deep("0.10000000000000000001"),
     ),

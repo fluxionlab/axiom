@@ -599,10 +599,8 @@ pub async fn BusinessTransactionScope::dispatch(
       )
     }
 
-    let participation = resolve_idempotency_participation(
-      self.controller.schema,
-      interaction,
-      ctx,
+    let idem = self.controller.idempotent_dispatch(
+      interaction, plan_opt, ctx, internal_credential,
     )
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
@@ -640,7 +638,7 @@ pub async fn BusinessTransactionScope::dispatch(
           plan_opt,
           ctx,
           query,
-          participation,
+          idem,
           sched,
           now_ms,
           self.isolation,
