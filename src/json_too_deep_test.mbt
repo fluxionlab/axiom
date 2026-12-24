@@ -997,5 +997,26 @@ async test "too deep: JSON that is there from before is told with the row it is 
     )
     plant("deep", jtd_nested(257, Json::null()))
     assert_eq(told(() => ignore(w.delete_fact("Src", row))), "ok")
+    // Two rows have one name, and the row is made of the one of the greatest id:
+    // that is the one to be told, whichever is written.
+    let there = async fn(id : String) raise Error {
+      ignore(
+        w.create_fact("Src", Map([("id", Text(id)), ("name", Text("two"))])),
+      )
+    }
+    there("two_a")
+    there("two_z")
+    plant("two_z", jtd_nested(257, Json::null()))
+    for
+      write in [
+        async fn() raise Error { there("two_b") },
+        async fn() raise Error {
+          ignore(w.delete_fact("Src", Eq("id", Text("two_a"))))
+        },
+      ] {
+      let refused = told(write)
+      assert_true(refused.contains(too_deep))
+      assert_true(refused.has_suffix("made of the row 'two_z' of 'Src'"))
+    }
   })
 }

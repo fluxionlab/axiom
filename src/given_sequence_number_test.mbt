@@ -399,3 +399,22 @@ async test "sequence: the number a row is made for by a count is passed" {
     )
   })
 }
+
+///|
+/// As numbers given by hand before the sequence looked at them have left it.
+async test "sequence: a counter that is behind catches up when the application starts" {
+  css_on_both("gsn_behind", async fn(driver) {
+    let before = gsn_runtime(driver)
+    gsn_write(before, [{ "book": "a" }, { "book": "a" }, { "book": "b" }])
+    ignore(
+      driver.execute(
+        "UPDATE \"Doc\" SET \"no\" = 50 WHERE \"book\" = 'a' AND \"no\" = 2",
+        [],
+      ),
+    )
+    let after = gsn_runtime(driver)
+    gsn_write(after, [{ "book": "a" }, { "book": "b" }])
+    assert_eq(gsn_numbers(after, "a", "no"), [1.0, 50.0, 51.0])
+    assert_eq(gsn_numbers(after, "b", "no"), [1.0, 2.0])
+  })
+}

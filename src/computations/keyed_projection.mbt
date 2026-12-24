@@ -117,18 +117,17 @@ fn kp_source_token(source_alias : String, source_id : String) -> String {
 
 ///|
 /// `err` of writing what the source `token` gave.
-fn KeyedProjectionHandle::made_of(
+fn KeyedProjectionHandle::write_error(
   self : KeyedProjectionHandle,
   err : @runtime.RuntimeError,
   token : String,
 ) -> @runtime.RuntimeError {
-  guard kp_split_source_token(token) is Some((alias_name, id)) else {
+  let err = @runtime.output_write_error(self.handle_id, err)
+  guard kp_split_source_token(token) is Some((alias_name, id)) &&
+    self.find_source_by_alias(alias_name) is Some(source) else {
     return err
   }
-  let source = self.spec.sources
-    .iter()
-    .find_first(source => source.alias_name == alias_name)
-  made_of(err, source.map_or(alias_name, source => source.record_name), id)
+  made_of(err, source.record_name, id)
 }
 
 ///|
@@ -1159,6 +1158,7 @@ async fn KeyedProjectionHandle::resolve_deps_lazy(
 ///|
 /// Updates an already-locked (`FOR UPDATE`) entity row in place ONLY for fields
 /// whose normalized values differ from `existing`, strictly preserving primary key `id`.
+/// `from` is the token of the source that gave `fields`.
 async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   self : KeyedProjectionHandle,
   ctx : @runtime.ComputationContext,
@@ -1166,6 +1166,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   existing : @storage.Record,
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
+  from~ : String,
 ) -> @storage.Record raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
   let existing_id = match existing.id() {
@@ -1221,7 +1222,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
     emitted,
     old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
   ) catch {
-    err => raise @runtime.output_write_error(self.handle_id, err)
+    err => raise self.write_error(err, from)
   }
   if updated.length() > 0 {
     updated[0]
@@ -1240,6 +1241,7 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
   target_entity : String,
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
+  from~ : String,
 ) -> @storage.UpsertOutcome raise @runtime.RuntimeError {
   kp_run_with_upsert_race_retry(async fn() raise @runtime.RuntimeError {
     ctx.upsert_owned_entity_by_key(
@@ -1249,7 +1251,7 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
       emitted,
     )
   }) catch {
-    err => raise @runtime.output_write_error(self.handle_id, err)
+    err => raise self.write_error(err, from)
   }
 }
 
@@ -1351,6 +1353,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
             existing,
             entry.fields,
             emitted,
+            from=cur_token,
           )
           kp_write_key_state(
             ctx,
@@ -1380,6 +1383,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
                 existing,
                 win_entry.fields,
                 emitted,
+                from=surviving[0],
               )
             }
             None => ()
@@ -1404,6 +1408,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
         target_entity,
         entry.fields,
         emitted,
+        from=cur_token,
       )
       let locked_rec = match outcome {
         @storage.UpsertOutcome::Inserted(r)
@@ -1435,6 +1440,7 @@ async fn KeyedProjectionHandle::upsert_entity_key_for_source(
                 locked_rec,
                 win_entry.fields,
                 emitted,
+                from=surviving[0],
               )
             }
             None => ()
@@ -1519,6 +1525,7 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
             existing,
             win_entry.fields,
             emitted,
+            from=surviving[0],
           )
         }
         None => {
@@ -1527,6 +1534,7 @@ async fn KeyedProjectionHandle::withdraw_entity_key_for_source(
             target_entity,
             win_entry.fields,
             emitted,
+            from=surviving[0],
           )
         }
       }
@@ -1751,6 +1759,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
   existing_opt : @storage.Record?,
   entry : KpRelationEntry,
   emitted : Array[@storage.RecordMutationEvent],
+  from~ : String,
 ) -> String? raise @runtime.RuntimeError {
   let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
@@ -1806,7 +1815,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
           let _ = ctx.update_owned_relation_by_id(
             target_relation, lid, diff_patch, emitted,
           ) catch {
-            err => raise @runtime.output_write_error(self.handle_id, err)
+            err => raise self.write_error(err, from)
           }
         }
         return Some(lid)
@@ -1822,7 +1831,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         emitted,
         properties=entry.properties,
       ) catch {
-        err => raise @runtime.output_write_error(self.handle_id, err)
+        err => raise self.write_error(err, from)
       }
       created.id()
     }
@@ -1834,7 +1843,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         emitted,
         properties=entry.properties,
       ) catch {
-        err => raise @runtime.output_write_error(self.handle_id, err)
+        err => raise self.write_error(err, from)
       }
       if is_inline_fk {
         None
@@ -1934,7 +1943,12 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
   match best {
     Some(b) if b == cur_token => {
       let lid = self.apply_relation_entry(
-        ctx, target_relation, existing_opt, entry, emitted,
+        ctx,
+        target_relation,
+        existing_opt,
+        entry,
+        emitted,
+        from=cur_token,
       )
       kp_write_key_state(
         ctx,
@@ -1955,7 +1969,12 @@ async fn KeyedProjectionHandle::upsert_relation_key_for_source(
       let lid = match winner_opt {
         Some(win_entry) =>
           self.apply_relation_entry(
-            ctx, target_relation, existing_opt, win_entry, emitted,
+            ctx,
+            target_relation,
+            existing_opt,
+            win_entry,
+            emitted,
+            from=surviving[0],
           )
         None => hint_lid
       }
@@ -2013,7 +2032,12 @@ async fn KeyedProjectionHandle::withdraw_relation_key_for_source(
   match winner_opt {
     Some(win_entry) => {
       let lid = self.apply_relation_entry(
-        ctx, target_relation, existing_opt, win_entry, emitted,
+        ctx,
+        target_relation,
+        existing_opt,
+        win_entry,
+        emitted,
+        from=surviving[0],
       )
       kp_write_key_state(
         ctx,
@@ -2102,9 +2126,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
       Some(entry) => {
         self.upsert_entity_key_for_source(
           ctx, target_entity, cur_token, entry, deps_cache, emitted,
-        ) catch {
-          err => raise self.made_of(err, cur_token)
-        }
+        )
         new_keys_sorted.push(entry.key)
       }
       None =>
@@ -2169,9 +2191,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
       Some(entry) => {
         self.upsert_relation_key_for_source(
           ctx, target_relation, cur_token, entry, deps_cache, emitted,
-        ) catch {
-          err => raise self.made_of(err, cur_token)
-        }
+        )
         new_keys_sorted.push(entry.key)
       }
       None =>
@@ -2269,9 +2289,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     let (_kid, cur_token, entry) = u
     self.upsert_entity_key_for_source(
       ctx, target_entity, cur_token, entry, deps_cache, emitted,
-    ) catch {
-      err => raise self.made_of(err, cur_token)
-    }
+    )
   }
   // Phase 2: apply all withdrawals across all aliases in sorted key order.
   let withdrawals : Array[(String, String, KpNormalizedKey)] = []
@@ -2389,9 +2407,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     let (_kid, cur_token, entry) = u
     self.upsert_relation_key_for_source(
       ctx, target_relation, cur_token, entry, deps_cache, emitted,
-    ) catch {
-      err => raise self.made_of(err, cur_token)
-    }
+    )
   }
   let withdrawals : Array[(String, String, KpNormalizedKey)] = []
   for plan in plans {
@@ -2577,9 +2593,8 @@ async fn KeyedProjectionHandle::compute_full_entity(
               existing,
               entry.fields,
               emitted,
-            ) catch {
-              err => raise self.made_of(err, writer)
-            }
+              from=writer,
+            )
           }
           None => {
             let _ = self.upsert_entity_with_retry(
@@ -2587,9 +2602,8 @@ async fn KeyedProjectionHandle::compute_full_entity(
               target_entity,
               entry.fields,
               emitted,
-            ) catch {
-              err => raise self.made_of(err, writer)
-            }
+              from=writer,
+            )
           }
         }
         let contribs = contributors_by_key.get(kid).unwrap_or([])
@@ -2769,10 +2783,13 @@ async fn KeyedProjectionHandle::compute_full_relation(
           .unwrap_or("")
         let existing_opt = existing_by_key.get(kid)
         let lid = self.apply_relation_entry(
-          ctx, target_relation, existing_opt, entry, emitted,
-        ) catch {
-          err => raise self.made_of(err, writer)
-        }
+          ctx,
+          target_relation,
+          existing_opt,
+          entry,
+          emitted,
+          from=writer,
+        )
         let contribs = contributors_by_key.get(kid).unwrap_or([])
         kp_write_key_state(
           ctx,
