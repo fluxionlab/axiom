@@ -328,6 +328,16 @@ pub(all) suberror MigrationError {
     requested_target_model_hash~ : String,
     message~ : String,
   )
+  /// The database is between two versions: the unfinished run `migration_id` has
+  /// changed what the earlier version wrote. `setup` does not attach to it, and
+  /// the run cannot be discarded. `changed` says what it has changed.
+  UnfinishedMigration(
+    migration_id~ : String,
+    target_model_hash~ : String,
+    phase~ : String,
+    changed~ : Array[String],
+    message~ : String,
+  )
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -354,6 +364,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::InvalidPersistedState(message~, ..) => message
     MigrationError::FaultInjected(message~, ..) => message
     MigrationError::MigrationRunConflict(message~, ..) => message
+    MigrationError::UnfinishedMigration(message~, ..) => message
     MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
@@ -482,6 +493,20 @@ fn whole_migration_error(err : MigrationError) -> MigrationError {
         active_target_model_hash=whole(active_target_model_hash),
         active_phase=whole(active_phase),
         requested_target_model_hash=whole(requested_target_model_hash),
+        message=whole(message),
+      )
+    UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      UnfinishedMigration(
+        migration_id=whole(migration_id),
+        target_model_hash=whole(target_model_hash),
+        phase=whole(phase),
+        changed=changed.map(whole),
         message=whole(message),
       )
     MigrationLockBusy(lock_key~, holder_id~, message~) =>

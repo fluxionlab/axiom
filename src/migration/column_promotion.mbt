@@ -538,7 +538,29 @@ fn table_evolution_op_key(
   for chk in sorted_chks {
     parts.push("chk:" + chk)
   }
-  "pre-ddl:promote-table:" + table_name + ":" + sha256_hex(parts.join("|"))
+  evolve_table_op_prefix + table_name + ":" + sha256_hex(parts.join("|"))
+}
+
+///|
+let evolve_table_op_prefix : String = "pre-ddl:promote-table:"
+
+///|
+/// The key that stands beside the one of an evolution that has left the type of
+/// every column as it was, so that all the rows read as before. An evolution
+/// without it, as an earlier version of the framework has logged all of them, may
+/// have converted numbers.
+fn types_kept_op_key(table_name : String) -> String {
+  "pre-ddl:types-kept:" + table_name
+}
+
+///|
+/// The table an operation has evolved, if it has evolved one.
+fn table_evolved_by_operation(op_key : String) -> String? {
+  guard op_key.strip_prefix(evolve_table_op_prefix) is Some(rest) &&
+    rest.length() > 65 else {
+    None
+  }
+  Some(rest[:rest.length() - 65].to_owned())
 }
 
 ///|
@@ -629,7 +651,7 @@ fn collect_evolution_tables_for_dialect(
 }
 
 ///|
-/// Collects all tables whose Phase 1 evolution op (`pre-ddl:promote-table:...`) is already
+/// Collects all tables whose Phase 1 evolution op (`table_evolution_op_key`) is already
 /// recorded complete in `_MigrationOpLog_` for `migration_id` (used during kill-resume validation).
 async fn collect_already_promoted_tables(
   driver : &@driver.DatabaseDriver,
@@ -899,75 +921,95 @@ async fn run_sqlite_promotion_prechecks_with_query(
 }
 
 ///|
-/// Executes atomic SQLite table evolution (column promotion / nullability / `CheckConstraint`):
-/// single-transaction shadow table rebuild + `PRAGMA foreign_key_check` + atomic
-/// `_MigrationOpLog_` commit. From the look at the rows until the foreign keys are on again the
-/// connection is kept, so that no other task writes a row that has not been looked at, or one
-/// that refers to nothing.
-async fn execute_sqlite_table_evolution_with_op_log(
-  storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
-  previous_manifest : MigrationManifest,
-  schema_plan : MigrationSchemaPlan,
-  table_name : String,
-  table_ops : Array[ColumnPromotionOp],
+/// The evolution of one table, and its key in `_MigrationOpLog_`.
+priv struct TableEvolution {
+  table_name : String
+  ops : Array[ColumnPromotionOp]
+  op_key : String
+}
+
+///|
+async fn TableEvolution::mark_complete_in_tx(
+  self : TableEvolution,
+  tx : &@driver.TransactionConn,
   migration_id : String,
   now_ms : Int64,
 ) -> Unit raise MigrationError {
-  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
-    rebuild_sqlite_table_with_op_log(
-      storage, held, previous_manifest, schema_plan, table_name, table_ops, migration_id,
+  mark_migration_op_complete_in_tx(tx, migration_id, self.op_key, now_ms)
+  let converts = self.ops.any(op => {
+    op.evolution_kind is (IntToFloat | IntToDecimal(..) | DecimalWidening(..))
+  })
+  if !converts {
+    mark_migration_op_complete_in_tx(
+      tx,
+      migration_id,
+      types_kept_op_key(self.table_name),
       now_ms,
     )
-  }) catch {
-    err => raise normalize_migration_error(err, "pre-ddl-promote")
   }
 }
 
 ///|
-async fn rebuild_sqlite_table_with_op_log(
+/// Evolves SQLite tables (column promotion / nullability / `CheckConstraint`), all of them or
+/// none: the numbers of one that was committed would be wrong to the version before while
+/// another fails. One transaction makes the tables anew, checks the foreign keys and writes
+/// `_MigrationOpLog_`. From the look at the rows until the foreign keys are on again the
+/// connection is kept, so that no other task writes a row that has not been looked at, or one
+/// that refers to nothing.
+async fn execute_sqlite_table_evolutions_with_op_log(
   storage : @storage.ERStorage,
-  held : &@driver.DatabaseDriver,
+  driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
   schema_plan : MigrationSchemaPlan,
-  table_name : String,
-  table_ops : Array[ColumnPromotionOp],
+  evolutions : Array[TableEvolution],
   migration_id : String,
   now_ms : Int64,
-) -> Unit {
-  let chk_ddls = compile_declared_check_ddls_for_table(storage, table_name)
-  let op_key = table_evolution_op_key(table_name, table_ops, chk_ddls)
-  if is_migration_op_complete(held, migration_id, op_key) {
-    return
-  }
-
-  // 1. Pre-check zero-NULL and exact 64-bit integer overflow bounds
-  run_sqlite_promotion_prechecks_with_query(
-    storage.dialect,
-    table_name,
-    table_ops,
-    async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
-      held.query(sql, params) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    },
-  )
-
-  // 2. Atomic table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction. What
-  // the table is by now is read in it: another task may have changed it since the migration began.
-  with_foreign_keys_off(held, () => {
-    @driver.with_transaction(
-      @kernel.Cap::mint(),
-      held,
-      isolation=@driver.IsolationLevel::Serializable,
-      async fn(tx) -> Unit {
-        rebuild_sqlite_table_in_tx(
-          storage, tx, previous_manifest, schema_plan, table_name,
+) -> Unit raise MigrationError {
+  @driver.with_connection_held(@kernel.Cap::mint(), driver, async fn(held) {
+    let pending : Array[TableEvolution] = []
+    for evolution in evolutions {
+      if !is_migration_op_complete(held, migration_id, evolution.op_key) {
+        // Zero-NULL and exact 64-bit integer overflow bounds
+        run_sqlite_promotion_prechecks_with_query(
+          storage.dialect,
+          evolution.table_name,
+          evolution.ops,
+          async fn(sql, params) -> Array[@driver.SqlRow] raise MigrationError {
+            held.query(sql, params) catch {
+              err => raise MigrationError::Driver(err)
+            }
+          },
         )
-        mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
-      },
-    )
-  })
+        pending.push(evolution)
+      }
+    }
+    if pending.is_empty() {
+      return
+    }
+    // What a table is by now is read in the transaction: another task may have changed it since
+    // the migration began.
+    with_foreign_keys_off(held, () => {
+      @driver.with_transaction(
+        @kernel.Cap::mint(),
+        held,
+        isolation=@driver.IsolationLevel::Serializable,
+        async fn(tx) -> Unit {
+          for evolution in pending {
+            rebuild_sqlite_table_in_tx(
+              storage,
+              tx,
+              previous_manifest,
+              schema_plan,
+              evolution.table_name,
+            )
+            evolution.mark_complete_in_tx(tx, migration_id, now_ms)
+          }
+        },
+      )
+    })
+  }) catch {
+    err => raise normalize_migration_error(err, "pre-ddl-promote")
+  }
 }
 
 ///|
@@ -1156,38 +1198,37 @@ async fn apply_postgres_table_evolution_in_tx(
 }
 
 ///|
-/// Executes PostgreSQL Phase 1 table evolution inside a single atomic transaction together
-/// with its `_MigrationOpLog_` completion marker.
-async fn execute_postgres_table_evolution_with_op_log(
+/// Evolves PostgreSQL tables, all of them or none, in a single transaction together with their
+/// marks in `_MigrationOpLog_`.
+async fn execute_postgres_table_evolutions_with_op_log(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   previous_manifest : MigrationManifest,
   pre_catalog : DatabaseCatalog,
-  table_name : String,
-  table_ops : Array[ColumnPromotionOp],
+  evolutions : Array[TableEvolution],
   migration_id : String,
   now_ms : Int64,
 ) -> Unit raise MigrationError {
-  let chk_ddls = compile_declared_check_ddls_for_table(storage, table_name)
-  let op_key = table_evolution_op_key(table_name, table_ops, chk_ddls)
-  if is_migration_op_complete(driver, migration_id, op_key) {
-    return
-  }
   let _ : Unit = @driver.with_transaction(
     @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {
-      apply_postgres_table_evolution_in_tx(
-        storage,
-        tx,
-        previous_manifest,
-        pre_catalog,
-        table_name,
-        table_ops,
-        readd_checks=true,
-      )
-      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
+      for evolution in evolutions {
+        if is_migration_op_complete_in_tx(tx, migration_id, evolution.op_key) {
+          continue
+        }
+        apply_postgres_table_evolution_in_tx(
+          storage,
+          tx,
+          previous_manifest,
+          pre_catalog,
+          evolution.table_name,
+          evolution.ops,
+          readd_checks=true,
+        )
+        evolution.mark_complete_in_tx(tx, migration_id, now_ms)
+      }
     },
   ) catch {
     err => raise normalize_migration_error(err, "pre-ddl-promote")
@@ -1217,25 +1258,28 @@ async fn apply_table_evolutions_with_op_log(
   if tables.length() == 0 {
     return
   }
-  for tname in tables {
-    let table_ops : Array[ColumnPromotionOp] = []
-    for op in schema_plan.column_promotions {
-      if op.table_name == tname {
-        table_ops.push(op)
-      }
+  let evolutions = tables.map(table_name => {
+    let ops = schema_plan.column_promotions.filter(op => {
+      op.table_name == table_name
+    })
+    let checks = compile_declared_check_ddls_for_table(storage, table_name)
+    TableEvolution::{
+      table_name,
+      ops,
+      op_key: table_evolution_op_key(table_name, ops, checks),
     }
-    match storage.dialect {
-      @driver.Dialect::Sqlite =>
-        execute_sqlite_table_evolution_with_op_log(
-          storage, driver, previous_manifest, schema_plan, tname, table_ops, migration_id,
-          now_ms,
-        )
-      @driver.Dialect::Postgres =>
-        execute_postgres_table_evolution_with_op_log(
-          storage, driver, previous_manifest, pre_catalog, tname, table_ops, migration_id,
-          now_ms,
-        )
-    }
+  })
+  match storage.dialect {
+    @driver.Dialect::Sqlite =>
+      execute_sqlite_table_evolutions_with_op_log(
+        storage, driver, previous_manifest, schema_plan, evolutions, migration_id,
+        now_ms,
+      )
+    @driver.Dialect::Postgres =>
+      execute_postgres_table_evolutions_with_op_log(
+        storage, driver, previous_manifest, pre_catalog, evolutions, migration_id,
+        now_ms,
+      )
   }
 }
 

@@ -1256,6 +1256,7 @@ async fn MigrationEngine::attach_or_refuse(
     match existing_manifest {
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
+          refuse_between_two_versions(driver)
           let _ = controller.initialize_scheduler_only() catch {
             err => raise MigrationError::Runtime(err)
           }
@@ -1294,6 +1295,7 @@ async fn MigrationEngine::attach_or_refuse(
         declared.model_hash,
         acceptance.accept_model_hashes,
       )
+      refuse_between_two_versions(driver)
       match mode {
         SetupManifestMode::Exact => {
           let _ = controller.initialize_scheduler_only() catch {

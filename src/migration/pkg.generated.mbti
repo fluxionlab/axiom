@@ -65,6 +65,7 @@ pub(all) suberror MigrationError {
   InvalidPersistedState(data_context~ : String, host_id~ : String, persisted_state~ : String, allowed_states~ : Array[String], message~ : String)
   FaultInjected(phase~ : String, call_index~ : Int32, message~ : String)
   MigrationRunConflict(active_run_id~ : String, active_target_model_hash~ : String, active_phase~ : String, requested_target_model_hash~ : String, message~ : String)
+  UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)

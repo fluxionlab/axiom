@@ -1067,12 +1067,90 @@ async fn finish_migration_run(
 }
 
 ///|
+/// What the unfinished run `run` has changed of what the earlier version wrote:
+/// columns that hold another type by now, and what computations have. Tables and
+/// columns it has added are none of that; the earlier version does not see them.
+async fn changed_by_unfinished_run(
+  dialect : @driver.Dialect,
+  run : MigrationRunState,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+) -> Array[String] raise MigrationError {
+  let log = dialect.quote_identifier(migration_op_log_table_name)
+  let rows = query(
+    "SELECT \"op_key\" FROM \{log} WHERE \"migration_id\" = \{dialect.placeholder(1)} ORDER BY \"op_key\"",
+    [Text(run.id)],
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let logged = rows.filter_map(row => {
+    row.get_at(0).bind(@driver.SqlValue::as_text)
+  })
+  let out : Array[String] = []
+  for op_key in logged {
+    if table_evolved_by_operation(op_key) is Some(table) &&
+      !logged.contains(types_kept_op_key(table)) {
+      out.push(
+        "the type of columns of the table '\{table}', and with it the numbers in them",
+      )
+    }
+  }
+  // The first batch leaves a checkpoint, with what it did before that.
+  if run.checkpoint_json is Some(_) ||
+    run.phase.reached(MigrationPhase::ComputationApplied) {
+    out.push("what computations have written, and what they keep")
+  }
+  out
+}
+
+///|
+fn unfinished_migration_error(
+  run : MigrationRunState,
+  changed : Array[String],
+  refused : String,
+) -> MigrationError {
+  UnfinishedMigration(
+    migration_id=run.id,
+    target_model_hash=run.target_model_hash,
+    phase=run.phase.as_str(),
+    changed~,
+    message="\{refused}: the unfinished migration '\{run.id}' to the model '\{run.target_model_hash}' (phase \{run.phase.as_str()}, status \{run.status.as_str()}) has already changed \{changed.join("; ")}. The version before it would read wrong values. Finish the migration by running it again, or restore the backup made before it.",
+  )
+}
+
+///|
+/// Raises `MigrationError::UnfinishedMigration` when a migration that has not
+/// finished has changed what the version before it wrote. Its manifest still is
+/// the one of that version, and says nothing of it. A run that has switched the
+/// manifest has all behind it but its last mark.
+///
+/// Asked when the manifest is accepted. The version the migration leads to is told
+/// `MigrationError::ManifestMismatch` before that, as at any other time, and
+/// finishes the migration as it would have begun it.
+async fn refuse_between_two_versions(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise MigrationError {
+  guard load_unfinished_migration_run(driver) is Some(run) &&
+    !run.phase.reached(MigrationPhase::ManifestWritten) else {
+    return
+  }
+  let changed = changed_by_unfinished_run(driver.dialect(), run, (sql, params) => {
+    driver.query(sql, params)
+  })
+  if !changed.is_empty() {
+    raise unfinished_migration_error(run, changed, "Cannot attach")
+  }
+}
+
+///|
 /// Explicitly discards an unfinished (`status <> 'succeeded'`) migration run and its
 /// `_MigrationOpLog_` rows so an operator can intentionally switch to a different target model
 /// after verifying database consistency. The tables and columns the run made stay,
 /// and so does the record of how it made them, so that the next migration may use
-/// those it would make in the same way. Refuses
-/// to delete succeeded runs.
+/// those it would make in the same way.
+///
+/// Refuses to delete succeeded runs, and raises
+/// `MigrationError::UnfinishedMigration` for a run that has changed what the
+/// version before it wrote: nothing of that is changed back.
 pub async fn discard_unfinished_migration_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
@@ -1089,7 +1167,10 @@ pub async fn discard_unfinished_migration_run(
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {
       let check_sql = "SELECT " +
-        d.quote_identifier("status") +
+        compile_run_state_select_cols(
+          d,
+          include_checkpoint=catalog_has_run_state_checkpoint_column(catalog),
+        ) +
         " FROM " +
         d.quote_identifier(migration_run_state_table_name) +
         " WHERE " +
@@ -1102,15 +1183,19 @@ pub async fn discard_unfinished_migration_run(
       if rows.length() == 0 {
         return
       }
-      match rows[0].get_at(0) {
-        Some(@driver.SqlValue::Text(st)) if st ==
-          MigrationRunStatus::Succeeded.as_str() =>
-          raise MigrationError::InvalidApprovedDiff(
-            message="Cannot discard completed migration run '" +
-              migration_id +
-              "'",
-          )
-        _ => ()
+      let run = decode_run_state_row(rows[0])
+      if run.status is Succeeded {
+        raise MigrationError::InvalidApprovedDiff(
+          message="Cannot discard completed migration run '" +
+            migration_id +
+            "'",
+        )
+      }
+      let changed = changed_by_unfinished_run(d, run, (sql, params) => {
+        tx.query(sql, params)
+      })
+      if !changed.is_empty() {
+        raise unfinished_migration_error(run, changed, "Cannot discard")
       }
       if catalog.tables.contains(migration_op_log_table_name) {
         keep_made_by_discarded_run_in_tx(tx, migration_id)
@@ -1136,16 +1221,7 @@ pub async fn discard_unfinished_migration_run(
       deleted = true
     },
   ) catch {
-    MigrationError::InvalidApprovedDiff(message~) =>
-      raise MigrationError::InvalidApprovedDiff(message~)
-    MigrationError::Driver(e) => raise MigrationError::Driver(e)
-    other =>
-      raise MigrationError::Driver(
-        @driver.DriverError::QueryFailed(
-          sqlstate=None,
-          message=@debug.to_string(other),
-        ),
-      )
+    err => raise normalize_migration_error(err, "discard")
   }
   deleted
 }

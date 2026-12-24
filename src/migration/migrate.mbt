@@ -259,6 +259,7 @@ fn normalize_migration_error(
         requested_target_model_hash~,
         message~,
       )
+    MigrationError::UnfinishedMigration(..) as err => err
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
       MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>

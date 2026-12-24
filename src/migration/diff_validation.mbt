@@ -623,7 +623,7 @@ fn approved_changes_match_expected(
   //    in next_manifest) that was already materialized during an interrupted `schema-applied`
   //    pre-recompute DDL phase (e.g. inline NonNull CHECK or EntityIdentity index); OR
   // 2. It is a `ManagedConstraintKind::Check` (`axiom_chk_*`) change on a table whose Phase 1
-  //    evolution op (`pre-ddl:promote-table:...`) is already recorded complete in `_MigrationOpLog_`
+  //    evolution op (`table_evolution_op_key`) is already recorded complete in `_MigrationOpLog_`
   // for this exact resuming run.
   let prev_tables : Map[String, Bool] = Map([])
   for t in previous_manifest.storage.tables {
