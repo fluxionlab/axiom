@@ -50,36 +50,105 @@ fn computation_state_families() -> Array[@storage.InternalStateFamily] {
 }
 
 ///|
-/// Clears what computations of `previous` left under their ids and what a
-/// computation of `next` on another target would take for its own: the state
-/// under the ids `next` has on a target anew, and the timers that wait, also
-/// under the ids `next` has no more. To be done once in a migration, before
-/// anything is rebuilt.
+/// Clears what computations of `previous` left under their ids, the state and
+/// the timers that wait: under the ids `next` has on another target, whose
+/// computation would take it for its own, and under those it has no more. State
+/// under an id `previous` does not have is nobody's that is known: the operator
+/// has decided what becomes of it (`find_unclaimed_state`). To be done once in a
+/// migration, before anything is rebuilt.
 async fn clear_leavings_of_earlier_targets_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
   previous : MigrationManifest,
   next : MigrationManifest,
+  approved_diff : MigrationDiff,
   catalog : DatabaseCatalog,
 ) -> Unit raise MigrationError {
-  let storage = controller.storage(@kernel.Cap::mint())
-  let moved = next.computations.filter(c => previous.lacks(c))
-  for c in moved {
-    clear_computation_state_in_tx(
-      storage,
-      tx,
-      rebuilt_computation_owner(controller.schema, c),
-      computation_state_families(),
-    )
-  }
-  let gone = previous.computations.filter(c => next.lacks(c))
   let ids : Array[String] = []
-  for c in [..moved, ..gone] {
-    if !ids.contains(c.id) {
+  for c in previous.computations {
+    if next.lacks(c) && !ids.contains(c.id) {
       ids.push(c.id)
     }
   }
+  for decision in approved_diff.decisions {
+    if decision
+      is UnclaimedComputationState(computation_id~, decision=Discard, ..) &&
+      !ids.contains(computation_id) {
+      ids.push(computation_id)
+    }
+  }
+  for id in ids {
+    controller
+    .storage(@kernel.Cap::mint())
+    .clear_internal_state_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      id,
+      computation_state_families(),
+    ) catch {
+      err => raise MigrationError::Storage(err)
+    }
+  }
   clear_waiting_timers_in_tx(tx, catalog, ids)
+}
+
+///|
+/// The state and the waiting timers in the database under the ids of
+/// computations of `next` that `previous` has on no target, each as what an
+/// operator has to decide on. An application kept it there under a name it
+/// chose, or an earlier migration left it when it removed the computation:
+/// which of the two, the database does not say.
+async fn find_unclaimed_state(
+  driver : &@driver.DatabaseDriver,
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Array[MigrationDecisionRequirement] raise MigrationError {
+  let d = driver.dialect()
+  let catalog = introspect_database_catalog(driver)
+  let count = async fn(
+    sql : String,
+    params : Array[@driver.SqlValue],
+  ) -> Int64 raise MigrationError {
+    let rows = driver.query(sql, params) catch {
+      err => raise MigrationError::Driver(err)
+    }
+    rows[0].get_at(0).map(sql_value_to_int64).unwrap_or(0L)
+  }
+  let out : Array[MigrationDecisionRequirement] = []
+  for c in next.computations {
+    if previous.computations.iter().any(earlier => earlier.id == c.id) {
+      continue
+    }
+    let mut entries = 0L
+    if catalog.tables.contains(@storage.real_dictionary_table_name) {
+      for family in computation_state_families() {
+        let of_family = match d {
+          Postgres => "starts_with(\"key\", \{d.placeholder(1)})"
+          Sqlite => "instr(\"key\", \{d.placeholder(1)}) = 1"
+        }
+        entries = entries +
+          count(
+            "SELECT COUNT(*) FROM \"\{@storage.real_dictionary_table_name}\" WHERE \{of_family}",
+            [Text(@storage.internal_state_namespace(family, c.id))],
+          )
+      }
+    }
+    if catalog.tables.contains(@async_computations.scheduled_trigger_table_name) {
+      entries = entries +
+        count("SELECT COUNT(*) \{waiting_timers_of_id_sql(d)}", [Text(c.id)])
+    }
+    if entries > 0L {
+      out.push(
+        UnclaimedComputationState(
+          computation_id=c.id,
+          data_context=c.data_context,
+          entries=entries.to_int(),
+          reason="the database has state under the id '\{c.id}', which the previous version of the schema does not declare: keep it for the computation on \{c.data_context}, or discard it",
+        ),
+      )
+    }
+  }
+  out
 }
 
 ///|
@@ -98,18 +167,25 @@ async fn clear_waiting_timers_in_tx(
   if !catalog.tables.contains(table) {
     return
   }
-  let d = tx.dialect()
-  let column = name => d.quote_identifier(name)
-  let waiting = [@async_computations.ScheduledTriggerStatus::Pending, Leased]
-    .map(status => "'" + status.to_db_string() + "'")
-    .join(", ")
-  // A declared trigger may have the name of a computation, but no such key.
-  let sql = "DELETE FROM \{column(table)} WHERE \{column("spec_name")} = \{d.placeholder(1)} AND \{column("status")} IN (\{waiting}) AND NOT (\{@storage.not_computation_timer_sql(column("trigger_key"))})"
+  let sql = "DELETE \{waiting_timers_of_id_sql(tx.dialect())}"
   for id in ids {
     let _ = tx.execute(sql, [Text(id)]) catch {
       err => raise MigrationError::Driver(err)
     }
   }
+}
+
+///|
+/// The rest of a statement on the timers a computation has set that have yet to
+/// fire; its parameter is the id.
+fn waiting_timers_of_id_sql(d : @driver.Dialect) -> String {
+  let table = @async_computations.scheduled_trigger_table_name
+  let column = name => d.quote_identifier(name)
+  let waiting = [@async_computations.ScheduledTriggerStatus::Pending, Leased]
+    .map(status => "'" + status.to_db_string() + "'")
+    .join(", ")
+  // A declared trigger may have the name of a computation, but no such key.
+  "FROM \{column(table)} WHERE \{column("spec_name")} = \{d.placeholder(1)} AND \{column("status")} IN (\{waiting}) AND NOT (\{@storage.not_computation_timer_sql(column("trigger_key"))})"
 }
 
 ///|

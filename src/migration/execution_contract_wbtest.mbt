@@ -181,6 +181,8 @@ fn exec_test_build_decisions(
             reason~,
           ),
         )
+      // What a test does not expect has no decision.
+      _ => ()
     }
   }
   decisions
