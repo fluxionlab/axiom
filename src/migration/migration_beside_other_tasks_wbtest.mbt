@@ -133,8 +133,11 @@ async fn mbo_installed(
 }
 
 ///|
-async fn mbo_diff(after : @runtime.Controller) -> MigrationDiff {
-  MigrationEngine::new().generate_migration_diff(after, handlers=mbo_handlers)
+async fn mbo_diff(
+  after : @runtime.Controller,
+  handlers~ : MigrationHandlers = mbo_handlers,
+) -> MigrationDiff {
+  MigrationEngine::new().generate_migration_diff(after, handlers~)
 }
 
 ///|
@@ -348,7 +351,7 @@ impl @driver.DatabaseDriver for MboDriver with fn try_acquire_advisory_lock(
 ///|
 priv enum MboStep {
   Setup(by_controller~ : Bool)
-  Diff
+  Diff(handlers~ : MigrationHandlers)
   Migrate(kind~ : String, batch_size~ : Int32?)
 }
 
@@ -370,10 +373,10 @@ async fn mbo_given_up(step : MboStep, beside : Int32) -> (Int32, Array[String]) 
         mbo_install(mbo_controller(db, "deletes", false), by_controller)
         load_migration_manifest(db).unwrap().model_hash
       }
-    Diff => {
+    Diff(handlers~) => {
       let _ = mbo_installed(db, "deletes")
       let after = mbo_controller(db, "deletes", true)
-      () => @debug.to_string(mbo_diff(after))
+      () => @debug.to_string(mbo_diff(after, handlers~))
     }
     Migrate(kind~, batch_size~) => {
       let _ = mbo_installed(db, kind)
@@ -425,7 +428,9 @@ async test "whichever statement of a migration is given up, it is told so and ca
   let steps : Array[(String, MboStep)] = [
     ("setup", Setup(by_controller=false)),
     ("setup by the controller", Setup(by_controller=true)),
-    ("diff", Diff),
+    ("diff", Diff(handlers=mbo_handlers)),
+    // Its trial run fails, and the scope is guessed.
+    ("diff without a handler", Diff(handlers=MigrationHandlers::empty())),
     ("migrate", Migrate(kind="plain", batch_size=None)),
     ("migrate in batches", Migrate(kind="plain", batch_size=Some(1))),
     ("migrate with a trial run", Migrate(kind="deletes", batch_size=None)),
