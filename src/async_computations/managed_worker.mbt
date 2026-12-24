@@ -376,12 +376,12 @@ fn connection_busy(err : Error) -> String? {
 async fn ManagedWorker::count_failure(
   self : ManagedWorker,
   entry : OutboxEntry,
+  err : Error,
   message : String,
-  busy : String?,
   now_ms : Int64,
   errors : Array[String],
 ) -> Bool raise AsyncError {
-  let mut busy = busy
+  let mut busy = connection_busy(err)
   if busy is None {
     errors.push(message)
     try
@@ -389,7 +389,7 @@ async fn ManagedWorker::count_failure(
         self.controller.driver(@kernel.Cap::mint()),
         entry.id,
         self.config.worker_id,
-        message,
+        err,
         now_ms=Some(now_ms),
       )
     catch {
@@ -559,13 +559,7 @@ pub async fn ManagedWorker::poll_outbox_once(
               "a text has half a surrogate pair or a NUL, which the database cannot hold (22021)"
             _ => @text.without_half_pairs(err.to_string())
           }
-          if self.count_failure(
-              entry,
-              msg,
-              connection_busy(err),
-              effective_now,
-              outbox_errors,
-            ) {
+          if self.count_failure(entry, err, msg, effective_now, outbox_errors) {
             failed += 1
           }
         }
@@ -596,8 +590,8 @@ pub async fn ManagedWorker::poll_outbox_once(
             err =>
               if self.count_failure(
                   entry,
+                  err,
                   @text.without_half_pairs(err.to_string()),
-                  connection_busy(err),
                   effective_now,
                   outbox_errors,
                 ) {
@@ -608,7 +602,13 @@ pub async fn ManagedWorker::poll_outbox_once(
           let msg = "ManagedWorker no handler registered for topic '" +
             entry.topic +
             "'"
-          if self.count_failure(entry, msg, None, effective_now, outbox_errors) {
+          if self.count_failure(
+              entry,
+              AsyncError::InvalidConfiguration(msg),
+              msg,
+              effective_now,
+              outbox_errors,
+            ) {
             failed += 1
           }
         }

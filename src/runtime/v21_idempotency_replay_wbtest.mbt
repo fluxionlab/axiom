@@ -105,7 +105,7 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
     "op_ledger",
     events,
     Map([]),
-    [],
+    @secret_values.SecretValues::new(),
   )
   let decoded = decode_idempotency_result(Some(encoded))
   let decoded_events = decoded.mutations
@@ -145,7 +145,7 @@ test "idempotency result codec lossless round-trip for all SqlValue types, hydra
     "op_secret",
     [nested_secret_ev],
     Map([("api_secret", true)]),
-    ["sk-plain-tok"],
+    @secret_values.SecretValues::listed(["sk-plain-tok"]),
   )
   assert_false(scrubbed_json.contains("sk-deep-secret"))
   assert_false(scrubbed_json.contains("api_secret"))

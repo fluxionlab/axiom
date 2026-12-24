@@ -1,0 +1,187 @@
+///|
+/// What is stored of an error with the entry or the timer that failed by it: which error it was, and
+/// its code where the framework, the database or the schema has set that. Its text is not stored, and
+/// neither is a code that was made up where the error was raised: either may repeat a value of a
+/// secret column, and there need not be a row left to tell by. The error itself goes to whoever is
+/// there when it happens.
+priv struct StoredFailure {
+  kind : String
+  code : String?
+}
+
+///|
+fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
+  let named = kind => StoredFailure::{ kind, code: None, }
+  match err {
+    AsyncError::Runtime(err) => StoredFailure::of(schema, err)
+    AsyncError::Storage(err) => StoredFailure::of(schema, err)
+    AsyncError::Driver(err) => StoredFailure::of(schema, err)
+    @runtime.RuntimeError::Storage(err) => StoredFailure::of(schema, err)
+    @runtime.RuntimeError::Driver(err) => StoredFailure::of(schema, err)
+    @storage.StorageError::Driver(err) => StoredFailure::of(schema, err)
+    AsyncError::UnknownComputation(_) => named("UnknownComputation")
+    AsyncError::DuplicateComputation(_) => named("DuplicateComputation")
+    AsyncError::InvalidConfiguration(_) => named("InvalidConfiguration")
+    AsyncError::InvalidCleanupStatus(_) => named("InvalidCleanupStatus")
+    AsyncError::MaintenanceFailed(..) => named("MaintenanceFailed")
+    @runtime.RuntimeError::ConcurrencyConflict(kind~, ..) =>
+      {
+        kind: "ConcurrencyConflict",
+        code: Some(
+          match kind {
+            StateCasMismatch => "StateCasMismatch"
+            VersionConflict => "VersionConflict"
+            FenceLost => "FenceLost"
+          },
+        ),
+      }
+    @runtime.RuntimeError::Idempotency(code~, ..) =>
+      {
+        kind: "Idempotency",
+        code: Some(
+          match code {
+            InFlight => "InFlight"
+            Conflict => "Conflict"
+          },
+        ),
+      }
+    @runtime.RuntimeError::BusinessTransactionBoundary(code~, ..) =>
+      {
+        kind: "BusinessTransactionBoundary",
+        code: Some(
+          match code {
+            Reentrant => "Reentrant"
+            SavepointUnsupported => "SavepointUnsupported"
+            Aborted => "Aborted"
+            TransactionsUnsupported => "TransactionsUnsupported"
+          },
+        ),
+      }
+    @runtime.RuntimeError::PostCommitRerun(code~, ..) =>
+      {
+        kind: "PostCommitRerun",
+        code: Some(
+          match code {
+            InvalidInput => "InvalidInput"
+            UnknownRecordName => "UnknownRecordName"
+            RecordNotFound => "RecordNotFound"
+            UnsupportedMutationType => "UnsupportedMutationType"
+            InBusinessTransaction => "InBusinessTransaction"
+          },
+        ),
+      }
+    @runtime.RuntimeError::UnknownInteraction(_) => named("UnknownInteraction")
+    @runtime.RuntimeError::InvalidPayload(..) => named("InvalidPayload")
+    @runtime.RuntimeError::AdmissionDenied(..) => named("AdmissionDenied")
+    @runtime.RuntimeError::ActionRejected(..) => named("ActionRejected")
+    @runtime.RuntimeError::ActionFailed(..) => named("ActionFailed")
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(..) =>
+      named("DerivedFieldWriteForbidden")
+    @runtime.RuntimeError::CyclicComputationDependency(_) =>
+      named("CyclicComputationDependency")
+    @runtime.RuntimeError::DuplicateComputation(_) =>
+      named("DuplicateComputation")
+    @runtime.RuntimeError::ComputationFailed(..) => named("ComputationFailed")
+    @runtime.RuntimeError::Unsupported(_) => named("Unsupported")
+    @runtime.RuntimeError::KeeperMissing(..) => named("KeeperMissing")
+    @runtime.RuntimeError::RetryableWriteConflict(..) =>
+      named("RetryableWriteConflict")
+    @runtime.RuntimeError::RequireSerializableRetry(..) =>
+      named("RequireSerializableRetry")
+    @runtime.RuntimeError::TransactionRetryExhausted(..) =>
+      named("TransactionRetryExhausted")
+    @runtime.RuntimeError::NestedDispatch(..) => named("NestedDispatch")
+    @runtime.RuntimeError::InsufficientIsolation(..) =>
+      named("InsufficientIsolation")
+    @runtime.RuntimeError::AfterCommitFailed(..) => named("AfterCommitFailed")
+    @storage.StorageError::UniqueConstraintViolation(violation_code~, ..) =>
+      {
+        kind: "UniqueConstraintViolation",
+        code: declared_violation_code(schema, violation_code),
+      }
+    @storage.StorageError::NonNullConstraintViolation(violation_code~, ..) =>
+      {
+        kind: "NonNullConstraintViolation",
+        code: declared_violation_code(schema, violation_code),
+      }
+    @storage.StorageError::CheckConstraintViolation(violation_code~, ..) =>
+      {
+        kind: "CheckConstraintViolation",
+        code: declared_violation_code(schema, violation_code),
+      }
+    @storage.StorageError::UnknownEntity(_) => named("UnknownEntity")
+    @storage.StorageError::UnknownProperty(..) => named("UnknownProperty")
+    @storage.StorageError::UnknownRelation(..) => named("UnknownRelation")
+    @storage.StorageError::RecordNotFound(..) => named("RecordNotFound")
+    @storage.StorageError::OlderInternalState(..) => named("OlderInternalState")
+    @storage.StorageError::InvalidRecord(_) => named("InvalidRecord")
+    @storage.StorageError::InvalidQuery(_) => named("InvalidQuery")
+    @storage.StorageError::Unsupported(_) => named("Unsupported")
+    @driver.DriverError::QueryFailed(sqlstate~, ..) =>
+      { kind: "QueryFailed", code: sqlstate_of(sqlstate), }
+    @driver.DriverError::RetryableConflict(sqlstate~, ..) =>
+      { kind: "RetryableConflict", code: sqlstate_of(sqlstate), }
+    @driver.DriverError::ConnectionFailed(_) => named("ConnectionFailed")
+    @driver.DriverError::UniqueViolation(..) => named("UniqueViolation")
+    @driver.DriverError::CheckViolation(..) => named("CheckViolation")
+    @driver.DriverError::ForeignKeyViolation(..) => named("ForeignKeyViolation")
+    @driver.DriverError::NotNullViolation(..) => named("NotNullViolation")
+    @driver.DriverError::TransactionCapability(_) =>
+      named("TransactionCapability")
+    @driver.DriverError::ConnectionBusy(_) => named("ConnectionBusy")
+    @driver.DriverError::Closed => named("Closed")
+    @driver.DriverError::Unsupported(_) => named("Unsupported")
+    _ => named("ApplicationError")
+  }
+}
+
+///|
+/// `code`, if it is one: an error can be raised by a handler, too, with any text for its sqlstate.
+fn sqlstate_of(code : String?) -> String? {
+  guard code is Some(code) &&
+    code.length() == 5 &&
+    code.iter().all(c => c is ('0'..<='9' | 'A'..<='Z')) else {
+    return None
+  }
+  Some(code)
+}
+
+///|
+/// `code`, if a constraint of `schema` declares it.
+fn declared_violation_code(schema : @core.Schema, code : String?) -> String? {
+  guard code is Some(_) else { return None }
+  for entity in schema.entities {
+    if entity.constraints.iter().any(one => one.violation_code == code) ||
+      entity.non_null_constraints.iter().any(one => one.violation_code == code) ||
+      entity.check_constraints.iter().any(one => one.violation_code == code) {
+      return code
+    }
+  }
+  for relation in schema.relations {
+    if relation.constraints.iter().any(one => one.violation_code == code) ||
+      relation.check_constraints.iter().any(one => one.violation_code == code) {
+      return code
+    }
+  }
+  None
+}
+
+///|
+/// The JSON text of `_Outbox_.last_error` and `_ScheduledTrigger_.last_error`.
+fn StoredFailure::to_json_text(
+  self : StoredFailure,
+  attempts : Int32,
+  failed_at_ms : Int64,
+  lease_owner : String,
+) -> String {
+  let told : Map[String, Json] = Map([
+    ("attempt", Json::number(attempts.to_double())),
+    ("kind", Json::string(self.kind)),
+    ("failed_at_ms", @text.json_of_int(failed_at_ms)),
+    ("lease_owner", Json::string(lease_owner)),
+  ])
+  if self.code is Some(code) {
+    told.set("code", Json::string(code))
+  }
+  @core.canonical_json_stringify(Json::object(told))
+}

@@ -192,6 +192,9 @@ pub struct ComputationContext {
   /// The events of the writes that were taken back, for the secret values in
   /// them only: they are propagated to nothing. Shared like `recorded_events`.
   priv undone_events : Array[@storage.RecordMutationEvent]
+  /// The secret values of the rows read through this context, to redact from what
+  /// a callback raises (`lend`). Shared like `recorded_events`.
+  priv read_secrets : @secret_values.SecretValues
   /// For how long the callback this context was lent to may use it; `None` for
   /// the context the framework keeps for itself (`lend`).
   priv loan : Loan?
@@ -222,6 +225,7 @@ pub fn ComputationContext::new(
     auto_created_host_events: None,
     recorded_events: Some([]),
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running: Ref(false),
   }
@@ -248,6 +252,7 @@ fn ComputationContext::with_full_old_record_entities(
     auto_created_host_events,
     recorded_events: Some([]),
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running,
   }
@@ -273,6 +278,7 @@ fn ComputationContext::for_runtime_hook(
     auto_created_host_events: None,
     recorded_events: None,
     undone_events: [],
+    read_secrets: @secret_values.SecretValues::new(),
     loan: None,
     left_running,
   }
@@ -312,7 +318,50 @@ pub async fn[T] ComputationContext::lend(
   )
   loan.lasts_for(self.tx, async fn() raise RuntimeError {
     callback({ ..self, loan: Some(loan), })
-  })
+  }) catch {
+    err => raise redact_runtime_error(err, self.seen_secrets())
+  }
+}
+
+///|
+/// The secret values of what was read and written through this context.
+fn ComputationContext::seen_secrets(
+  self : ComputationContext,
+) -> @secret_values.SecretValues {
+  let seen = self.read_secrets.copy()
+  for
+    events in [
+      self.recorded_events.unwrap_or([]),
+      self.undone_events,
+      self.auto_created_host_events.unwrap_or([]),
+    ] {
+    collect_secret_values_from_events(
+      self.storage.schema.plan(),
+      self.storage.table_map(@kernel.Cap::mint()),
+      events,
+      seen,
+    )
+  }
+  seen
+}
+
+///|
+/// Notes rows read through this context, and gives them back.
+fn ComputationContext::has_read(
+  self : ComputationContext,
+  record_name : String,
+  records : Array[@storage.Record],
+) -> Array[@storage.Record] {
+  for record in records {
+    append_record_secret_values(
+      self.storage.schema.plan(),
+      self.storage.table_map(@kernel.Cap::mint()),
+      record_name,
+      record,
+      self.read_secrets,
+    )
+  }
+  records
 }
 
 ///|
@@ -723,11 +772,12 @@ pub async fn ComputationContext::find_records(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   modifier~ : @storage.Modifier? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_in_tx(tx, entity_name, match_exp~, query~, modifier~) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  self.has_read(entity_name, found)
 }
 
 ///|
@@ -741,7 +791,7 @@ pub async fn ComputationContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_one_in_tx(
       tx,
       entity_name,
@@ -754,6 +804,10 @@ pub async fn ComputationContext::find_one(
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(entity_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -764,11 +818,12 @@ pub async fn ComputationContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_relations_in_tx(tx, relation_name, source_id~, target_id~) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  self.has_read(relation_name, found)
 }
 
 ///|
@@ -778,11 +833,15 @@ pub async fn ComputationContext::find_relation_by_id(
   relation_name : String,
   link_id : String,
 ) -> @storage.Record? raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_relation_by_id_in_tx(tx, relation_name, link_id) catch {
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(relation_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -795,7 +854,7 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
   lock_mode~ : @storage.RowLockMode? = Some(@storage.RowLockMode::ForUpdate),
   symmetric_endpoints~ : Bool = false,
 ) -> @storage.Record? raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let found = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_first_relation_by_fields_in_tx(
       tx,
       relation_name,
@@ -806,6 +865,10 @@ pub async fn ComputationContext::find_first_relation_by_fields_for_update(
       err => raise RuntimeError::Storage(err)
     }
   })
+  if found is Some(record) {
+    ignore(self.has_read(relation_name, [record]))
+  }
+  found
 }
 
 ///|
@@ -1644,7 +1707,7 @@ pub async fn ComputationContext::find_page(
   page~ : @storage.PageRequest,
   include_total~ : Bool = false,
 ) -> @storage.PageResult raise RuntimeError {
-  self.read(async fn(tx) raise RuntimeError {
+  let page = self.read(async fn(tx) raise RuntimeError {
     self.storage.find_page_in_tx(
       tx,
       entity_name,
@@ -1657,6 +1720,8 @@ pub async fn ComputationContext::find_page(
       err => raise RuntimeError::Storage(err)
     }
   })
+  ignore(self.has_read(entity_name, page.items))
+  page
 }
 
 ///|

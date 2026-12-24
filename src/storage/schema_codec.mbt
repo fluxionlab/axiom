@@ -1486,93 +1486,6 @@ fn encode_decoded_fields_lossless_json(
 }
 
 ///|
-fn collect_json_secret_strings(val : Json, out : Array[String]) -> Unit {
-  match val {
-    String(s) =>
-      if s.length() > 0 {
-        out.push(s)
-        let parsed : @core.DecimalValue? = Some(
-          @core.DecimalValue::from_string(s),
-        ) catch {
-          _ => None
-        }
-        match parsed {
-          Some(d) => {
-            let ds = d.to_string()
-            if ds.length() > 0 {
-              out.push(ds)
-            }
-            let ns = d.normalize().to_string()
-            if ns.length() > 0 {
-              out.push(ns)
-            }
-          }
-          None => ()
-        }
-      }
-    Number(n, repr~) => {
-      match repr {
-        Some(r) if r.length() > 0 => {
-          out.push(r)
-          let parsed : @core.DecimalValue? = Some(
-            parse_json_number_decimal(r, ""),
-          ) catch {
-            _ => None
-          }
-          match parsed {
-            Some(d) => {
-              let ds = d.to_string()
-              if ds.length() > 0 {
-                out.push(ds)
-              }
-              let ns = d.normalize().to_string()
-              if ns.length() > 0 {
-                out.push(ns)
-              }
-            }
-            None => ()
-          }
-        }
-        _ => ()
-      }
-      if !n.is_nan() && !n.is_inf() {
-        let ns_raw = n.to_string()
-        if ns_raw.length() > 0 {
-          out.push(ns_raw)
-          let parsed : @core.DecimalValue? = Some(
-            parse_json_number_decimal(ns_raw, ""),
-          ) catch {
-            _ => None
-          }
-          match parsed {
-            Some(d) => {
-              let ds = d.to_string()
-              if ds.length() > 0 {
-                out.push(ds)
-              }
-              let ns = d.normalize().to_string()
-              if ns.length() > 0 {
-                out.push(ns)
-              }
-            }
-            None => ()
-          }
-        }
-      }
-    }
-    Array(items) =>
-      for item in items {
-        collect_json_secret_strings(item, out)
-      }
-    Object(map) =>
-      for _, v in map {
-        collect_json_secret_strings(v, out)
-      }
-    _ => ()
-  }
-}
-
-///|
 fn sanitize_codec_decode_error(
   err : StorageError,
   raw_val : Json,
@@ -1581,9 +1494,9 @@ fn sanitize_codec_decode_error(
   if !is_secret {
     return err
   }
-  let secrets : Array[String] = []
-  collect_json_secret_strings(raw_val, secrets)
-  sanitize_storage_error(err, secrets)
+  let secrets = @secret_values.SecretValues::new()
+  secrets.add_json(raw_val)
+  redact_storage_error(err, secrets)
 }
 
 ///|

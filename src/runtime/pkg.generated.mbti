@@ -164,6 +164,13 @@ pub async fn AfterDispatchContext::hydrate_lookups(Self, Array[@storage.Record],
 pub fn AfterDispatchContext::now_ms(Self) -> Int64
 pub impl RecordReader for AfterDispatchContext
 
+pub struct AttemptRecords {
+  events : Array[@storage.RecordMutationEvent]
+  // private fields
+}
+pub fn AttemptRecords::has_read(Self, @kernel.Cap, String, @storage.Record) -> Unit
+pub fn AttemptRecords::redacted(Self, @kernel.Cap, String) -> String
+
 #derive(Eq, @debug.Debug)
 pub(all) struct AuditRecordDelta {
   record_name : String
@@ -488,7 +495,7 @@ pub async fn Controller::rerun_post_commit(Self, String, InteractionContext, eve
 pub fn Controller::reset_scheduler(Self) -> Unit
 pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
-pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32, AttemptRecords) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError

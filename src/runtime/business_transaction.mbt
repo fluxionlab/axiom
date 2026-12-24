@@ -159,7 +159,7 @@ pub struct BusinessTransactionScope {
   /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch, and from
   /// the `after_dispatch` context a dispatch returns or keeps for a replay. Only grows while the
   /// transaction runs: rolling back a savepoint does not take back what the application has seen.
-  priv known_secret_values : Array[String]
+  priv known_secret_values : @secret_values.SecretValues
   /// Of the whole transaction, as are the lists above: the scope of a savepoint has the same ones
   priv state : BusinessTransactionState
   /// This scope is that of a savepoint whose callback has ended
@@ -1125,105 +1125,107 @@ pub async fn[T] Controller::run_in_business_transaction(
     )
   }
   let mut scope_opt : BusinessTransactionScope? = None
-  let value : T = self.with_hooked_transaction(isolation=options.isolation, async fn(
-    tx,
-  ) {
-    let bt : BusinessTransactionScope = {
-      controller: self,
-      tx,
-      name: options.name,
-      isolation: options.isolation,
-      on_dispatch_error: options.on_dispatch_error,
-      max_retries: options.max_retries,
-      retry_backoff_ms: options.retry_backoff_ms,
-      deferred: [],
-      deferred_telemetry: [],
-      pending_blobs_to_delete: [],
-      audit_entries: [],
-      audit_events: [],
-      known_secret_values: [],
-      state: {
-        active: true,
-        aborted: false,
-        running: 0,
-        reading: 0,
-        savepoint_seq: 0,
-      },
-      closed: false,
-      occupant: None,
-    }
-    scope_opt = Some(bt)
-    let res = {
-      // Also when the body fails: nothing that kept the scope runs in what is left of the
-      // transaction
-      defer {
-        bt.state.active = false
-      }
-      f(bt)
-    }
-    if bt.is_running() {
-      raise RuntimeError::BusinessTransactionBoundary(
-        code=BusinessTransactionBoundaryCode::Aborted,
-        business_transaction_name=Some(bt.name),
-        message="the body of business transaction '" +
-          bt.name +
-          "' returned while a dispatch or a savepoint it started was still running; it cannot commit",
-      )
-    }
-    if bt.state.aborted {
-      raise RuntimeError::BusinessTransactionBoundary(
-        code=BusinessTransactionBoundaryCode::Aborted,
-        business_transaction_name=Some(bt.name),
-        message="business transaction '" +
-          bt.name +
-          "' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit",
-      )
-    }
-    if !bt.audit_entries.is_empty() &&
-      !self.transactional_audit_callbacks.is_empty() {
-      let primary = bt.audit_entries[0]
-      let all_names : Array[String] = []
-      let all_event_ids : Array[String] = []
-      let extra_ignored : Array[String] = []
-      let merged_secret_keys : Map[String, Bool] = Map([])
-      let mut resolved_user_id : String? = primary.user_id
-      for item in bt.deferred {
-        item.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
-      }
-      for ae in bt.audit_entries {
-        all_names.push(ae.interaction_name)
-        if ae.event_id.length() > 0 {
-          all_event_ids.push(ae.event_id)
-        }
-        if !extra_ignored.contains(ae.event_entity_name) {
-          extra_ignored.push(ae.event_entity_name)
-        }
-        if resolved_user_id is None && ae.user_id is Some(_) {
-          resolved_user_id = ae.user_id
-        }
-        ae.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
-      }
-      self.run_transactional_audit_callbacks_in_tx(
+  let value : T = self.with_hooked_transaction(
+    options.name,
+    isolation=options.isolation,
+    async fn(tx, _) {
+      let bt : BusinessTransactionScope = {
+        controller: self,
         tx,
-        primary.interaction_name,
-        primary.event_id,
-        resolved_user_id,
-        primary.interaction_ctx,
-        self.clock.now_ms(),
-        bt.isolation,
-        bt.audit_events,
-        merged_secret_keys,
-        bt.known_secret_values,
-        extra_ignored_record_names=extra_ignored,
-        interaction_names=all_names,
-        event_ids=all_event_ids,
-        business_transaction_name=Some(bt.name),
-      )
-    }
-    res
-  }) catch {
+        name: options.name,
+        isolation: options.isolation,
+        on_dispatch_error: options.on_dispatch_error,
+        max_retries: options.max_retries,
+        retry_backoff_ms: options.retry_backoff_ms,
+        deferred: [],
+        deferred_telemetry: [],
+        pending_blobs_to_delete: [],
+        audit_entries: [],
+        audit_events: [],
+        known_secret_values: @secret_values.SecretValues::new(),
+        state: {
+          active: true,
+          aborted: false,
+          running: 0,
+          reading: 0,
+          savepoint_seq: 0,
+        },
+        closed: false,
+        occupant: None,
+      }
+      scope_opt = Some(bt)
+      let res = {
+        // Also when the body fails: nothing that kept the scope runs in what is left of the
+        // transaction
+        defer {
+          bt.state.active = false
+        }
+        f(bt)
+      }
+      if bt.is_running() {
+        raise RuntimeError::BusinessTransactionBoundary(
+          code=BusinessTransactionBoundaryCode::Aborted,
+          business_transaction_name=Some(bt.name),
+          message="the body of business transaction '" +
+            bt.name +
+            "' returned while a dispatch or a savepoint it started was still running; it cannot commit",
+        )
+      }
+      if bt.state.aborted {
+        raise RuntimeError::BusinessTransactionBoundary(
+          code=BusinessTransactionBoundaryCode::Aborted,
+          business_transaction_name=Some(bt.name),
+          message="business transaction '" +
+            bt.name +
+            "' was aborted by a failed dispatch, or by a savepoint that could not be rolled back or that ended while something it started was still running, and cannot commit",
+        )
+      }
+      if !bt.audit_entries.is_empty() &&
+        !self.transactional_audit_callbacks.is_empty() {
+        let primary = bt.audit_entries[0]
+        let all_names : Array[String] = []
+        let all_event_ids : Array[String] = []
+        let extra_ignored : Array[String] = []
+        let merged_secret_keys : Map[String, Bool] = Map([])
+        let mut resolved_user_id : String? = primary.user_id
+        for item in bt.deferred {
+          item.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
+        }
+        for ae in bt.audit_entries {
+          all_names.push(ae.interaction_name)
+          if ae.event_id.length() > 0 {
+            all_event_ids.push(ae.event_id)
+          }
+          if !extra_ignored.contains(ae.event_entity_name) {
+            extra_ignored.push(ae.event_entity_name)
+          }
+          if resolved_user_id is None && ae.user_id is Some(_) {
+            resolved_user_id = ae.user_id
+          }
+          ae.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
+        }
+        self.run_transactional_audit_callbacks_in_tx(
+          tx,
+          primary.interaction_name,
+          primary.event_id,
+          resolved_user_id,
+          primary.interaction_ctx,
+          self.clock.now_ms(),
+          bt.isolation,
+          bt.audit_events,
+          merged_secret_keys,
+          bt.known_secret_values,
+          extra_ignored_record_names=extra_ignored,
+          interaction_names=all_names,
+          event_ids=all_event_ids,
+          business_transaction_name=Some(bt.name),
+        )
+      }
+      res
+    },
+  ) catch {
     err => {
-      let err_secrets : Array[String] = []
+      let err_secrets = @secret_values.SecretValues::new()
       match scope_opt {
         Some(bt) => {
           err_secrets.append(bt.known_secret_values)
@@ -1252,7 +1254,7 @@ pub async fn[T] Controller::run_in_business_transaction(
     Array[DeferredPostCommitItem],
     Array[TelemetryEvent],
     Array[@storage.ExternalBlobDescriptor],
-    Array[String],
+    @secret_values.SecretValues,
   ) = match scope_opt {
     Some(bt) => {
       let drained = bt.deferred.copy()
@@ -1267,7 +1269,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       bt.known_secret_values.clear()
       (drained, drained_tel, drained_blobs, drained_secrets)
     }
-    None => ([], [], [], [])
+    None => ([], [], [], @secret_values.SecretValues::new())
   }
 
   // Strictly post-commit: reclaim all external blobs queued by committed
@@ -1315,7 +1317,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       EntityRetentionHookOutcome::Complete(report)
     } catch {
       err => {
-        let sanitized = sanitize_runtime_error(err, known_secret_values)
+        let sanitized = redact_runtime_error(err, known_secret_values)
         let generic : Error = sanitized
         EntityRetentionHookOutcome::Failed(
           error=sanitized,

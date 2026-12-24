@@ -544,7 +544,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
   isolation : @driver.IsolationLevel,
   raw_events : Array[@storage.RecordMutationEvent],
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
   extra_ignored_record_names~ : Array[String] = [],
   interaction_names~ : Array[String] = [],
   event_ids~ : Array[String] = [],

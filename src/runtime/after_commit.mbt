@@ -29,7 +29,7 @@ async fn Controller::tell_committed(
   self : Controller,
   operation_id : String,
   events : @kept_events.KeptEvents,
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Array[PostCommitPhaseFailure] noraise {
   let failures : Array[PostCommitPhaseFailure] = []
   let told_row = self.told_row()
@@ -74,7 +74,10 @@ fn raise_after_commit(
 
 ///|
 /// The text of an error of a handler or a hook that ran after the commit.
-fn post_commit_error_text(err : Error, secret_values : Array[String]) -> String {
+fn post_commit_error_text(
+  err : Error,
+  secret_values : @secret_values.SecretValues,
+) -> String {
   let text = match err {
     RuntimeError::ActionFailed(message~, ..)
     | RuntimeError::ActionRejected(message~, ..)
@@ -83,5 +86,5 @@ fn post_commit_error_text(err : Error, secret_values : Array[String]) -> String 
     RuntimeError::Unsupported(message) => message
     _ => err.to_string()
   }
-  @text.without_half_pairs(@storage.sanitize_secret_text(text, secret_values))
+  @text.without_half_pairs(secret_values.redact(text))
 }

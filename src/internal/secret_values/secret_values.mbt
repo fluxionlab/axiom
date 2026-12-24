@@ -1,0 +1,355 @@
+///|
+/// Stands in a text for the secrets taken out of it.
+pub let placeholder : String = "[REDACTED]"
+
+///|
+/// How a text has to stand in another one to be taken for the secret.
+priv enum Stands {
+  /// Anywhere.
+  Anywhere
+  /// With no digit next to it: 1234 is not in 91234.
+  AsNumber
+  /// With no letter, digit or underscore next to it. For what is so short that it is part of
+  /// words that have nothing to do with it: a 5 is not in HTTP_500.
+  AsWord
+  /// As `AsWord`, with any white space in it: `Debug` writes the bytes of a value one by one, on
+  /// lines of their own where they are many.
+  AsList
+}
+
+///|
+priv enum Given {
+  Value(@driver.SqlValue)
+  InJson(Json)
+  Listed(String)
+}
+
+///|
+/// The values of secret columns and secret payload items that an operation has come across, to be
+/// taken out of what it tells. This is the only place that says in which forms a value can be found
+/// in a text.
+struct SecretValues {
+  given : Array[Given]
+  /// The forms of what is given, made when they are first asked for.
+  mut forms : Map[String, Stands]?
+}
+
+///|
+pub fn SecretValues::new() -> SecretValues {
+  { given: [], forms: None, }
+}
+
+///|
+/// Of texts the application says are secret.
+pub fn SecretValues::listed(texts : ArrayView[String]) -> SecretValues {
+  { given: [..texts.map(text => Listed(text))], forms: None, }
+}
+
+///|
+fn SecretValues::give(self : SecretValues, given : Given) -> Unit {
+  self.given.push(given)
+  self.forms = None
+}
+
+///|
+pub fn SecretValues::add(self : SecretValues, value : @driver.SqlValue) -> Unit {
+  match value {
+    Null | Bool(_) => ()
+    _ => self.give(Value(value))
+  }
+}
+
+///|
+/// Adds every text and every number in `value`, and not the names of its fields.
+pub fn SecretValues::add_json(self : SecretValues, value : Json) -> Unit {
+  self.give(InJson(value))
+}
+
+///|
+pub fn SecretValues::append(self : SecretValues, other : SecretValues) -> Unit {
+  if !other.given.is_empty() {
+    self.given.append(other.given.copy())
+    self.forms = None
+  }
+}
+
+///|
+pub fn SecretValues::copy(self : SecretValues) -> SecretValues {
+  { given: self.given.copy(), forms: self.forms, }
+}
+
+///|
+pub fn SecretValues::clear(self : SecretValues) -> Unit {
+  self.given.clear()
+  self.forms = None
+}
+
+///|
+pub fn SecretValues::is_empty(self : SecretValues) -> Bool {
+  self.given.is_empty()
+}
+
+///|
+fn note(forms : Map[String, Stands], text : String, stands : Stands) -> Unit {
+  if text.is_empty() {
+    return
+  }
+  let stands = match (forms.get(text), stands) {
+    (Some(Anywhere), _) | (_, Anywhere) => Anywhere
+    (Some(AsNumber), _) | (_, AsNumber) => AsNumber
+    (_, AsList) => AsList
+    _ => AsWord
+  }
+  forms.set(text, stands)
+}
+
+///|
+/// `text`, also as JSON and `Debug` write it, and as an error has it once the halves of surrogate
+/// pairs are replaced in it.
+fn note_text(
+  forms : Map[String, Stands],
+  text : String,
+  stands : Stands,
+) -> Unit {
+  let quoted = @text.json_text(Json::string(text))
+  let escaped = quoted.unsafe_substring(start=1, end=quoted.length() - 1)
+  for form in [text, escaped] {
+    note(forms, form, stands)
+    note(forms, @text.without_half_pairs(form), stands)
+  }
+}
+
+///|
+/// A number without its sign.
+fn note_number(forms : Map[String, Stands], text : String) -> Unit {
+  let text = if text.has_prefix("-") {
+    text.unsafe_substring(start=1, end=text.length())
+  } else {
+    text
+  }
+  let digits = text.iter().filter(c => c is ('0'..<='9')).count()
+  note(forms, text, if digits < 4 { AsWord } else { AsNumber })
+}
+
+///|
+/// A decimal number as it is written, and as it is written without the zeros at its end.
+fn note_decimal(
+  forms : Map[String, Stands],
+  number : @core.DecimalValue,
+) -> Unit {
+  note_number(forms, number.to_string())
+  note_number(forms, number.normalize().to_string())
+}
+
+///|
+fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
+  let left = [value]
+  while left.pop() is Some(value) {
+    match value {
+      String(text) => {
+        note_text(
+          forms,
+          text,
+          if text.length() < 4 {
+            AsWord
+          } else {
+            Anywhere
+          },
+        )
+        // Decimals are texts in JSON.
+        note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
+          _ => ()
+        }
+      }
+      Number(number, repr~) => {
+        note_number(forms, @text.number_text(number, repr))
+        if repr is Some(text) {
+          note_number(forms, text)
+        }
+      }
+      Array(items) => left.append(items)
+      Object(fields) =>
+        for _, field in fields {
+          left.push(field)
+        }
+      True | False | Null => ()
+    }
+  }
+}
+
+///|
+fn note_value(forms : Map[String, Stands], value : @driver.SqlValue) -> Unit {
+  match value {
+    Null | Bool(_) => ()
+    Text(text) => {
+      note_text(forms, text, Anywhere)
+      // A JSON column is read as its text, and PostgreSQL writes that in its own way: what is in it
+      // is looked for one by one.
+      if text.trim_start() is ['{' | '[' | '"', ..] {
+        note_json(forms, @text.parse_json(text)) catch {
+          _ => ()
+        }
+      }
+    }
+    Int(number) => note_number(forms, number.to_string())
+    Decimal(number) => note_decimal(forms, number)
+    Float(number) => note_number(forms, @text.number_text(number, None))
+    Bytes(bytes) => {
+      if bytes.is_empty() {
+        return
+      }
+      let hex = StringBuilder()
+      for byte in bytes {
+        hex.write_string(byte.to_hex())
+      }
+      let hex = hex.to_string()
+      note(forms, hex.to_lower(), Anywhere)
+      note(forms, hex.to_upper(), Anywhere)
+      note(forms, bytes.to_string(), Anywhere)
+      note(
+        forms,
+        bytes.iter().map(byte => "0x" + byte.to_hex().to_lower()).join(","),
+        AsList,
+      )
+      let text = @utf8.decode(bytes) catch { _ => return }
+      note_text(forms, text, Anywhere)
+    }
+  }
+}
+
+///|
+fn SecretValues::forms(self : SecretValues) -> Map[String, Stands] {
+  if self.forms is Some(forms) {
+    return forms
+  }
+  let forms : Map[String, Stands] = Map([])
+  for given in self.given {
+    match given {
+      Value(value) => note_value(forms, value)
+      InJson(value) => note_json(forms, value)
+      Listed(text) => note_text(forms, text, Anywhere)
+    }
+  }
+  self.forms = Some(forms)
+  forms
+}
+
+///|
+fn is_digit(unit : UInt16) -> Bool {
+  unit is ('0'..<='9')
+}
+
+///|
+fn is_of_word(unit : UInt16) -> Bool {
+  unit is ('0'..<='9' | 'a'..<='z' | 'A'..<='Z' | '_')
+}
+
+///|
+/// Where `secret` ends in `text`, if it starts at `start`.
+fn Stands::end_of(
+  self : Stands,
+  secret : String,
+  text : String,
+  start : Int32,
+) -> Int32? {
+  let mut at = start
+  for unit in secret.code_units() {
+    if self is AsList {
+      while at < text.length() && text.code_unit_at(at) is (' ' | '\n') {
+        at += 1
+      }
+    }
+    if at == text.length() || text.code_unit_at(at) != unit {
+      return None
+    }
+    at += 1
+  }
+  Some(at)
+}
+
+///|
+/// Whether what is in `text` from `start` to `end` stands there as `self` says.
+fn Stands::holds(
+  self : Stands,
+  text : String,
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  let joins = match self {
+    Anywhere => return true
+    AsNumber => is_digit
+    AsWord | AsList => is_of_word
+  }
+  !(start > 0 && joins(text.code_unit_at(start - 1))) &&
+  !(end < text.length() && joins(text.code_unit_at(end)))
+}
+
+///|
+/// `text` without the secrets. Where some of them overlap, one placeholder stands for all, so that
+/// no end of one is left. A placeholder is not looked through again.
+pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
+  if text.is_empty() || self.given.is_empty() {
+    return text
+  }
+  let found : Array[(Int32, Int32)] = []
+  for secret, stands in self.forms() {
+    let first = secret.code_unit_at(0)
+    for start in 0..<=(text.length() - secret.length()) {
+      if text.code_unit_at(start) != first {
+        continue
+      }
+      if stands.end_of(secret, text, start) is Some(end) &&
+        stands.holds(text, start, end) {
+        found.push((start, end))
+      }
+    }
+  }
+  if found.is_empty() {
+    return text
+  }
+  found.sort_by((a, b) => {
+    let by_start = a.0.compare(b.0)
+    if by_start != 0 {
+      by_start
+    } else {
+      b.1.compare(a.1)
+    }
+  })
+  let out = StringBuilder()
+  let mut told = 0
+  let mut covered = 0
+  for i, one in found {
+    let (start, end) = one
+    if i > 0 && start < covered {
+      covered = if end > covered { end } else { covered }
+      told = covered
+      continue
+    }
+    out.write_string(text.unsafe_substring(start=told, end=start))
+    out.write_string(placeholder)
+    covered = end
+    told = end
+  }
+  out.write_string(text.unsafe_substring(start=told, end=text.length()))
+  out.to_string()
+}
+
+///|
+/// Whether the JSON number is one of the secrets. A number of few digits is not told from any other
+/// that happens to be the same.
+pub fn SecretValues::is_number(
+  self : SecretValues,
+  value : Double,
+  repr : String?,
+) -> Bool {
+  if self.given.is_empty() {
+    return false
+  }
+  let text = @text.number_text(value, repr)
+  let text = if text.has_prefix("-") {
+    text.unsafe_substring(start=1, end=text.length())
+  } else {
+    text
+  }
+  self.forms().get(text) is Some(AsNumber | Anywhere)
+}

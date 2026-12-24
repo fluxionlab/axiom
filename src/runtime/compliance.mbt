@@ -99,41 +99,16 @@ fn collect_interaction_secret_keys(
 }
 
 ///|
-fn append_sql_value_secret_tokens(
-  val : @driver.SqlValue,
-  out : Array[String],
-) -> Unit {
-  match val {
-    @driver.SqlValue::Text(s) => if s.length() > 0 { out.push(s) }
-    @driver.SqlValue::Decimal(d) => {
-      let s = d.to_string()
-      if s.length() > 0 {
-        out.push(s)
-      }
-    }
-    _ => ()
-  }
-}
-
-///|
 fn collect_secret_values_from_context(
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
-) -> Array[String] {
-  let out : Array[String] = []
+) -> @secret_values.SecretValues {
+  let out = @secret_values.SecretValues::new()
   if secret_keys.is_empty() {
     return out
   }
-  ctx.payload.each(fn(k, v) {
-    if secret_keys.contains(k) {
-      append_sql_value_secret_tokens(v, out)
-    }
-  })
-  ctx.metadata.each(fn(k, v) {
-    if secret_keys.contains(k) {
-      append_sql_value_secret_tokens(v, out)
-    }
-  })
+  ctx.payload.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
+  ctx.metadata.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
   out
 }
 
@@ -143,17 +118,13 @@ fn collect_secret_values_from_fields(
   table_map : @storage.EntityToTableMap,
   record_name : String,
   fields : Map[String, @driver.SqlValue],
-) -> Array[String] {
+) -> @secret_values.SecretValues {
   let secret_cols = collect_secret_columns(plan, table_map, record_name)
-  let out : Array[String] = []
+  let out = @secret_values.SecretValues::new()
   if secret_cols.is_empty() {
     return out
   }
-  fields.each(fn(k, v) {
-    if secret_cols.contains(k) {
-      append_sql_value_secret_tokens(v, out)
-    }
-  })
+  fields.each(fn(k, v) { if secret_cols.contains(k) { out.add(v) } })
   out
 }
 
@@ -163,15 +134,11 @@ fn append_record_secret_values(
   table_map : @storage.EntityToTableMap,
   record_name : String,
   rec : @storage.Record,
-  out : Array[String],
+  out : @secret_values.SecretValues,
 ) -> Unit {
   let root_secrets = collect_secret_columns(plan, table_map, record_name)
   if !root_secrets.is_empty() {
-    rec.fields.each(fn(k, v) {
-      if root_secrets.contains(k) {
-        append_sql_value_secret_tokens(v, out)
-      }
-    })
+    rec.fields.each(fn(k, v) { if root_secrets.contains(k) { out.add(v) } })
   }
   rec.relations.each(fn(rel_prop, hrel) {
     let (target_entity, rel_name) = match
@@ -187,11 +154,7 @@ fn append_record_secret_values(
     )
     let visit_rr = fn(rr : @storage.RelatedRecord) -> Unit {
       if !rel_secrets.is_empty() {
-        rr.fields.each(fn(k, v) {
-          if rel_secrets.contains(k) {
-            append_sql_value_secret_tokens(v, out)
-          }
-        })
+        rr.fields.each(fn(k, v) { if rel_secrets.contains(k) { out.add(v) } })
       }
       if rr.nested_nodes.length() > 0 {
         let queue : Array[(Int32, String, String)] = []
@@ -236,7 +199,7 @@ fn append_record_secret_values(
           if !node_secrets.is_empty() {
             node.fields.each(fn(k, v) {
               if node_secrets.contains(k) {
-                append_sql_value_secret_tokens(v, out)
+                out.add(v)
               }
             })
           }
@@ -260,7 +223,7 @@ fn collect_secret_values_from_events(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
   events : Array[@storage.RecordMutationEvent],
-  out : Array[String],
+  out : @secret_values.SecretValues,
 ) -> Unit {
   for ev in events {
     match ev.record {
@@ -281,7 +244,7 @@ fn collect_secret_values_from_snapshot(
   plan : @core.CompiledSchemaPlan,
   table_map : @storage.EntityToTableMap,
   snapshot : AdmissionSnapshotView,
-  out : Array[String],
+  out : @secret_values.SecretValues,
 ) -> Unit {
   snapshot.by_record.each(fn(record_name, by_id) {
     by_id.each(fn(_, rec) {
@@ -344,7 +307,7 @@ fn redact_interaction_context_secrets(
 fn redact_json_secrets(
   val : Json,
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> Json {
   match val {
     Object(map) => {
@@ -362,7 +325,9 @@ fn redact_json_secrets(
           redact_json_secrets(item, secret_keys, secret_values)
         }),
       )
-    String(s) => Json::string(@storage.sanitize_secret_text(s, secret_values))
+    String(s) => Json::string(secret_values.redact(s))
+    Number(number, repr~) if secret_values.is_number(number, repr) =>
+      Json::string(@secret_values.placeholder)
     other => other
   }
 }
@@ -371,7 +336,7 @@ fn redact_json_secrets(
 fn redact_json_map_secrets(
   map : Map[String, Json],
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> Map[String, Json] {
   let clean : Map[String, Json] = Map([])
   map.each(fn(k, v) {
@@ -386,10 +351,10 @@ fn redact_json_map_secrets(
 fn redact_json_string_secrets(
   raw : String,
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> String {
   let parsed = @text.parse_json(raw) catch {
-    _ => return @storage.sanitize_secret_text(raw, secret_values)
+    _ => return secret_values.redact(raw)
   }
   @text.json_text(redact_json_secrets(parsed, secret_keys, secret_values))
 }
@@ -398,7 +363,7 @@ fn redact_json_string_secrets(
 fn sanitize_opt_json_map_secrets(
   params : Map[String, Json]?,
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> Map[String, Json]? {
   match params {
     None => None
@@ -419,10 +384,10 @@ fn sanitize_opt_json_map_secrets(
 fn sanitize_runtime_error_with_keys(
   err : RuntimeError,
   secret_keys : Map[String, Bool],
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> RuntimeError {
   let s = fn(text : String) {
-    @text.without_half_pairs(@storage.sanitize_secret_text(text, secret_values))
+    @text.without_half_pairs(secret_values.redact(text))
   }
   let whole = @text.without_half_pairs
   match err {
@@ -483,9 +448,9 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::DuplicateComputation(cid) =>
       RuntimeError::DuplicateComputation(whole(cid))
     RuntimeError::Storage(se) =>
-      RuntimeError::Storage(@storage.sanitize_storage_error(se, secret_values))
+      RuntimeError::Storage(@storage.redact_storage_error(se, secret_values))
     RuntimeError::Driver(de) =>
-      RuntimeError::Driver(@storage.sanitize_driver_error(de, secret_values))
+      RuntimeError::Driver(@storage.redact_driver_error(de, secret_values))
     RuntimeError::ComputationFailed(computation~, message~) =>
       RuntimeError::ComputationFailed(
         computation=whole(computation),
@@ -595,6 +560,14 @@ fn sanitize_runtime_error_with_keys(
 pub fn sanitize_runtime_error(
   err : RuntimeError,
   secret_values : Array[String],
+) -> RuntimeError {
+  redact_runtime_error(err, @secret_values.SecretValues::listed(secret_values))
+}
+
+///|
+fn redact_runtime_error(
+  err : RuntimeError,
+  secret_values : @secret_values.SecretValues,
 ) -> RuntimeError {
   sanitize_runtime_error_with_keys(err, Map([]), secret_values)
 }
@@ -2307,12 +2280,12 @@ pub async fn Controller::erase_subject(
     ),
     Int32,
     @driver.IsolationLevel,
-  ) = run_with_transaction_retry(
-    self.driver,
+  ) = self.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "erase_subject",
-    options,
-    async fn(tx, _attempt_iso, _attempt_num) {
-      let events : Array[@storage.RecordMutationEvent] = []
+    options~,
+    async fn(tx, _attempt_iso, _attempt_num, records) {
+      let events = records.events
       let (rep, blobs) = self.erase_subject_in_tx(
         tx,
         sched,
@@ -2327,7 +2300,6 @@ pub async fn Controller::erase_subject(
       )
       (rep, @kept_events.KeptEvents::new(events), blobs)
     },
-    on_rollback=fn(tid) { self.notify_rollback(tid) },
   )
 
   // Strictly post-commit: reclaim all referenced `ExternalBlobRef` objects from the

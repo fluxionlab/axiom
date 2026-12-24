@@ -698,7 +698,7 @@ async fn Controller::run_post_commit_handlers(
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
   post_commit_depth~ : Int32 = 0,
 ) -> Unit noraise {
   let entries = self.post_commit_handlers.get(interaction_name).unwrap_or([])
@@ -761,7 +761,7 @@ async fn Controller::run_record_mutation_side_effects(
   results : Array[SideEffectResultEntry],
   failures : Array[PostCommitPhaseFailure],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Unit noraise {
   let specs = self.collect_side_effect_specs()
   if specs.length() == 0 || events.is_empty() {
@@ -795,9 +795,7 @@ async fn Controller::run_record_mutation_side_effects(
           catch {
             err =>
               SideEffectExecutionOutcome::Failed(
-                @text.without_half_pairs(
-                  @storage.sanitize_secret_text(err.to_string(), secret_values),
-                ),
+                post_commit_error_text(err, secret_values),
               )
           } noraise {
             value =>
@@ -840,7 +838,7 @@ async fn Controller::run_post_commit_phase(
   events : @kept_events.KeptEvents,
   after_dispatch_context : Map[String, Json],
   secret_keys~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
   post_commit_depth~ : Int32 = 0,
 ) -> (PostCommitPhase, Array[SideEffectResultEntry]) noraise {
   let results : Array[SideEffectResultEntry] = []
@@ -1044,7 +1042,7 @@ pub async fn Controller::rerun_create_mutation_side_effects(
     record=Some(loaded),
   )
   let secret_keys = collect_all_schema_secret_keys(self.schema)
-  let secret_values : Array[String] = []
+  let secret_values = @secret_values.SecretValues::new()
   collect_secret_values_from_events(
     self.schema.plan(),
     self.storage.table_map(@kernel.Cap::mint()),

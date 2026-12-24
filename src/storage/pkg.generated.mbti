@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/secret_values",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -73,6 +74,10 @@ pub let postgres_id_sequence_name : String
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
+
+pub fn redact_driver_error(@driver.DriverError, @secret_values.SecretValues) -> @driver.DriverError
+
+pub fn redact_storage_error(StorageError, @secret_values.SecretValues) -> StorageError
 
 pub let redacted_secret_placeholder : String
 

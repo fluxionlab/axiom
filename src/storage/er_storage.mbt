@@ -1021,13 +1021,11 @@ pub async fn ERStorage::create_batch_in_tx(
     MembershipLedger::new(),
   ) catch {
     err => {
-      let all_secrets : Array[String] = []
+      let all_secrets = @secret_values.SecretValues::new()
       for row in rows {
-        for sv in self.collect_record_secret_values(entity_name, row) {
-          all_secrets.push(sv)
-        }
+        all_secrets.append(self.collect_record_secret_values(entity_name, row))
       }
-      raise sanitize_storage_error(err, all_secrets)
+      raise redact_storage_error(err, all_secrets)
     }
   }
 }

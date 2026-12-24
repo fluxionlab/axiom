@@ -354,7 +354,7 @@ async test "json: a handler that answers with half a surrogate pair fails, and i
       assert_true(report.outbox_errors.iter().all(hsp_is_whole))
       let entry = entries.list_entries(db)[0]
       assert_eq((on, asked, entry.attempts), (on, round, round))
-      let reason = entry.last_error.unwrap()
+      let reason = report.outbox_errors.join("; ")
       assert_eq(
         (on, reason, reason.contains("half a surrogate pair")),
         (on, reason, true),

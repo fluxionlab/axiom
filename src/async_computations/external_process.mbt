@@ -995,7 +995,7 @@ fn build_external_process_command_payload_json(
     interaction_name,
     host_fields,
     proc.input_projection,
-    [],
+    @secret_values.SecretValues::new(),
   )
   @text.json_text(
     ExternalProcessCommand::new(
@@ -1632,7 +1632,7 @@ async fn settle_external_process_impl(
     @kernel.Cap::mint(),
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, records) {
       let host_opt = controller
         .storage(@kernel.Cap::mint())
         .find_one_in_tx(
@@ -1656,6 +1656,7 @@ async fn settle_external_process_impl(
           )
       }
 
+      records.has_read(@kernel.Cap::mint(), proc.host_entity, host_rec)
       let actual_fence = read_int64_field_opt(
         host_rec.fields,
         proc.attempt_fence_property,
@@ -1825,7 +1826,7 @@ async fn settle_external_process_impl(
       }
 
       // Empty-patch guard: skip `compare_and_set_record_in_tx` when `patch` is empty
-      let tx_events : Array[@storage.RecordMutationEvent] = []
+      let tx_events = records.events
       if !patch.is_empty() {
         let cas_out = controller
           .storage(@kernel.Cap::mint())

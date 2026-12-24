@@ -177,9 +177,9 @@ async test "the failure of a write that the settling of an external process hand
 }
 
 ///|
-/// The report of a failed message goes on without the secret values of the record where it cannot
-/// read them. That is a read: the report is whole all the same, or is not made.
-async test "the failure of a read that the report of a failed message handles: the report is whole" {
+/// The report of a failed message needs nothing but the entry: whichever statement of it fails, it
+/// is not made, and never made without what that statement was for.
+async test "the failure of a statement of the report of a failed message: the report is not made" {
   let handled : Array[String] = []
   for at in 1..<8 {
     fhw_on_both("fhw_report", async fn(on, rt, db, stop) {
@@ -189,7 +189,12 @@ async test "the failure of a read that the report of a failed message handles: t
       let before = fhw_state(rt, db)
       stop.set(at, FailsAfter)
       let reported = try {
-        let outcome = outbox.fail_outbox(db, entry.id, "worker", "no answer")
+        let outcome = outbox.fail_outbox(
+          db,
+          entry.id,
+          "worker",
+          Failure::Failure("no answer"),
+        )
         outcome is @async_computations.OutboxFailOutcome::ScheduledRetry(..)
       } catch {
         _ => false
@@ -216,5 +221,5 @@ async test "the failure of a read that the report of a failed message handles: t
       }
     })
   }
-  assert_eq(handled, ["SQLite", "PostgreSQL"])
+  assert_eq(handled, [])
 }

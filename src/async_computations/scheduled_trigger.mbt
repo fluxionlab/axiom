@@ -949,7 +949,7 @@ fn build_scheduled_trigger_payload_json(
     spec.host_entity,
     None,
   )
-  let secret_values : Array[String] = []
+  let secret_values = @secret_values.SecretValues::new()
   collect_secret_plaintext_values(fields, rec_secrets, secret_values)
   let val = build_redacted_record_json(
     schema,
@@ -2572,7 +2572,8 @@ fn host_deadline_written(
 }
 
 ///|
-/// Records a trigger execution failure into `_ScheduledTrigger_` under the single
+/// Records into `_ScheduledTrigger_` that the trigger failed and by which error
+/// (`StoredFailure`), and tells the text of the error in the outcome only, under the single
 /// authoritative lease-ownership invariant:
 /// - Strictly requires `status = 'leased' AND lease_owner = $lease_owner` (never
 ///   matches `status = 'cancelled'`, so an external `cancel_trigger` can NEVER be resurrected).
@@ -2587,9 +2588,10 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
   entry : ScheduledTriggerEntry,
   lease_owner : String,
   effective_now : Int64,
-  err_msg : String,
-  secret_values~ : Array[String] = [],
+  failed_by : AsyncError,
 ) -> DrainTriggerOutcome? raise AsyncError {
+  let failure = StoredFailure::of(controller.schema, failed_by)
+  let error = async_error_message(failed_by)
   let new_attempts = entry.attempts + 1
   let supports_for_update = controller.capabilities().supports_for_update
   let fail_opts = @runtime.DispatchOptions::new(
@@ -2599,7 +2601,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
     @kernel.Cap::mint(),
     "drain_due_triggers:fail:" + entry.trigger_key,
     options=fail_opts,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, records) {
       // The host before the trigger, as in every transaction that takes both.
       let host_opt = if entry.record_id.length() > 0 &&
         controller
@@ -2616,6 +2618,10 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
       } else {
         None
       }
+      if host_opt is Some(host) {
+        records.has_read(@kernel.Cap::mint(), entry.host_entity, host)
+      }
+      let error = records.redacted(@kernel.Cap::mint(), error)
       let prog = match
         verify_trigger_lease_and_progress_in_tx(
           tx,
@@ -2841,25 +2847,8 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
         }
       }
 
-      let all_secrets = secret_values.copy()
-      collect_target_record_secrets_in_tx(
-        controller.schema,
-        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
-        tx,
-        entry.host_entity,
-        entry.record_id,
-        None,
-        all_secrets,
-      )
-      let sanitized_err_msg = @text.without_half_pairs(
-        @storage.sanitize_secret_text(err_msg, all_secrets),
-      )
-      let structured_err = encode_structured_outbox_error(
-        sanitized_err_msg,
-        None,
-        new_attempts,
-        effective_now,
-        lease_owner,
+      let stored = failure.to_json_text(
+        new_attempts, effective_now, lease_owner,
       )
 
       let d = tx.dialect()
@@ -2870,7 +2859,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             ScheduledTriggerStatus::DeadLetter.to_db_string(),
           ),
           @driver.SqlValue::Int(new_attempts.to_int64()),
-          @driver.SqlValue::Text(structured_err),
+          @driver.SqlValue::Text(stored),
           @driver.SqlValue::Int(effective_now),
           @driver.SqlValue::Int(entry.id),
           @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
@@ -2934,7 +2923,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             trigger_id=entry.id,
             trigger_key=entry.trigger_key,
             attempts=new_attempts,
-            error=structured_err,
+            error~,
             post_commit_failures=[],
           ),
         )
@@ -2948,7 +2937,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
           @driver.SqlValue::Text(ScheduledTriggerStatus::Pending.to_db_string()),
           @driver.SqlValue::Int(new_attempts.to_int64()),
           @driver.SqlValue::Int(next_due),
-          @driver.SqlValue::Text(structured_err),
+          @driver.SqlValue::Text(stored),
           @driver.SqlValue::Int(effective_now),
           @driver.SqlValue::Int(entry.id),
           @driver.SqlValue::Text(ScheduledTriggerStatus::Leased.to_db_string()),
@@ -3016,7 +3005,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             trigger_key=entry.trigger_key,
             attempts=new_attempts,
             next_due_at_ms=next_due,
-            error=structured_err,
+            error~,
             post_commit_failures=[],
           ),
         )
@@ -3045,7 +3034,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
     @kernel.Cap::mint(),
     "drain_due_triggers:" + entry.trigger_key,
     options~,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, records) {
       let (host, progress) = match
         self.admit_spec_firing_in_tx(
           controller, tx, spec, entry, lease_owner, effective_now,
@@ -3070,6 +3059,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
         )
       }
 
+      records.has_read(@kernel.Cap::mint(), spec.host_entity, host_rec)
       let event_fields = payload_json_to_sql_map(entry.payload)
       let eval_ctx = PatchEvalContext::new(
         host_rec.fields,
@@ -3089,7 +3079,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
             message=async_error_message(err),
           )
       }
-      let tx_events : Array[@storage.RecordMutationEvent] = []
+      let tx_events = records.events
       if !patch.is_empty() {
         let expected_fence : (String, @driver.SqlValue)? = match
           spec.fence_property {
@@ -3554,7 +3544,7 @@ async fn ScheduledTriggerEngine::finish_dispatched_trigger(
     @kernel.Cap::mint(),
     "drain_due_triggers:finish:" + entry.trigger_key,
     options~,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, _records) {
       mark_trigger_status_in_tx(
         tx,
         entry.id,
@@ -3614,7 +3604,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
     @kernel.Cap::mint(),
     "drain_due_triggers:realtime:" + entry.trigger_key,
     options~,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, records) {
       let storage = controller.storage(@kernel.Cap::mint())
       let table_map = storage.table_map(@kernel.Cap::mint())
       let timer_opt = @storage.ComputationTimer::from_key(entry.trigger_key)
@@ -3646,6 +3636,9 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
             for_update=supports_for_update,
           )
         None => None
+      }
+      if host_opt is Some(host) {
+        records.has_read(@kernel.Cap::mint(), entry.host_entity, host)
       }
       let lease_ok = verify_trigger_lease_in_tx(
         tx,
@@ -3764,7 +3757,8 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
         old_record=None,
         changed_keys=["now_ms"],
       )
-      let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
+      let tx_events = records.events
+      tx_events.push(tick_event)
       let derived_events = propagate_trigger_events_in_tx(
         self,
         controller,
@@ -3851,7 +3845,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
     @kernel.Cap::mint(),
     "drain_due_triggers:extproc:" + entry.trigger_key,
     options~,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, records) {
       let host_opt = controller
         .storage(@kernel.Cap::mint())
         .find_one_in_tx(
@@ -3902,6 +3896,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
           )
         }
       }
+      records.has_read(@kernel.Cap::mint(), proc.host_entity, host_rec)
       let actual_fence = read_int64_field_opt(
         host_rec.fields,
         proc.attempt_fence_property,
@@ -4068,7 +4063,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
             message=async_error_message(err),
           )
       }
-      let tx_events : Array[@storage.RecordMutationEvent] = []
+      let tx_events = records.events
       if !patch.is_empty() {
         let cas_out = controller
           .storage(@kernel.Cap::mint())
@@ -4286,7 +4281,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     @kernel.Cap::mint(),
     "drain_due_triggers:claim",
     options=claim_options,
-    async fn(tx, _iso, _attempt) {
+    async fn(tx, _iso, _attempt, _records) {
       claim_due_triggers_in_tx(
         tx, supports_skip_locked, lease_owner, effective_now, eff_lease_timeout,
         limit,
@@ -4372,7 +4367,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
           Some(not_run)
         } else {
           self.record_trigger_failure(
-            controller, entry, lease_owner, effective_now, error,
+            controller, entry, lease_owner, effective_now, err,
           ) catch {
             err if connection_busy(err) is Some(_) => Some(not_run)
             err => raise err

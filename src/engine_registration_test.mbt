@@ -734,7 +734,7 @@ async fn ErDb::failure(self : ErDb, rig : ErRig, steps : Array[ErStep]) -> Unit 
       self.db,
       entry.id,
       "w",
-      "the service said PLAIN-TOKEN",
+      Failure::Failure("the service said PLAIN-TOKEN"),
       now_ms=Some(2000L),
     )
   })
@@ -748,9 +748,8 @@ async fn ErDb::failure(self : ErDb, rig : ErRig, steps : Array[ErStep]) -> Unit 
     after,
     after,
   )
-  // `own` declares no secret, so the text is stored as it is.
-  if !at_other && !after.iter().any(l => l.contains("the service said")) {
-    self.wrong.push("\{rig.name}: fail_outbox stored no error text")
+  if !at_other && !after.iter().any(l => l.contains("ApplicationError")) {
+    self.wrong.push("\{rig.name}: fail_outbox stored no error")
   }
 }
 
