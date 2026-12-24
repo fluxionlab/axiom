@@ -1,0 +1,186 @@
+######## addr: changed
+left before: 57 + 5
+undecided: 8; the database after it: 57
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:gen
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:last
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:next
+ mine: __axiom_visits:d1 -> __axiom_state__:app:6:visits:1:visits:d1
+ mine: __axiom_visits:d2 -> __axiom_state__:app:6:visits:1:visits:d2
+ mine: nag:d1 -> computation_timer:6:visits:1:3:nag:1:d1
+ mine: nag:d2 -> computation_timer:6:visits:1:3:nag:1:d2
+ one of 2, 1 on a row: realtime:clock:all:__global__
+second: []
+third: []
+left after: 0 + 0
+setup: ManifestMismatch
+ asks: Computation( id="addr", data_context="properties:Dept:nb,area", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+ told: changed
+ asks: AsyncCompletionHandler( data_context="properties:Dept:nb,area", reason="async computation needs an external migration completion handler", )
+ async handler called, row: none
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ce511f053ba618689bcdc8e9e4813675d89ebef3db8096feffaa20633c61ae08", database_model_hash: "ce511f053ba618689bcdc8e9e4813675d89ebef3db8096feffaa20633c61ae08", }
+## after
+ id=d1 name=d1 sum=Float(13) sumCb=Float(26) mean=Float(6.5) count=2 allLow=1 anyHigh=0 top=7 low=6 stage=three seen=5000 visits=1 nb=- area=-
+ id=d2 name=d2 sum=Float(9) sumCb=Float(18) mean=Float(9) count=1 allLow=0 anyHigh=1 top=9 low=9 stage=one seen=5000 visits=1 nb=- area=-
+ id=e1 site=hq:1 level=1 pay=6 photo=- badge=100
+ id=e2 site=hq:1 level=1 pay=7 photo=- badge=101
+ id=e3 site=hq:1 level=2 pay=9 photo=- badge=100
+ site=hq:1 level=1 last=40
+ site=hq:1 level=2 last=9
+ face=back pay=6 n=1
+ face=back pay=7 n=1
+ face=back pay=9 n=1
+ face=front pay=6 n=1
+ face=front pay=7 n=1
+ face=front pay=9 n=1
+ logs=3
+ key=gcount i=3 f=- t=-
+ key=gevery i=0 f=- t=-
+ key=gmean i=- f=Float(7.333333333333333) t=-
+ key=gsum i=- f=Float(44) t=-
+ key=gtop i=9 f=- t=-
+ key=lastTick i=5000 f=- t=-
+ key=mode i=- f=- t=one
+ key=__axiom_state__:app:6:visits:1:visits:d1 i=1 f=- t=-
+ key=__axiom_state__:app:6:visits:1:visits:d2 i=1 f=- t=-
+ key=__axiom_state__:avg:12:global:gmean:0: i=- f=- t={"sum":22,"count":3}
+ key=__axiom_state__:avg:9:Dept.mean:1:d1 i=- f=- t={"sum":13,"count":2}
+ key=__axiom_state__:avg:9:Dept.mean:1:d2 i=- f=- t={"sum":9,"count":1}
+ key=__axiom_state__:bool:11:Dept.allLow:1:d1 i=- f=- t={"t":2,"m":2}
+ key=__axiom_state__:bool:11:Dept.allLow:1:d2 i=- f=- t={"t":1,"m":0}
+ key=__axiom_state__:bool:12:Dept.anyHigh:1:d1 i=- f=- t={"t":2,"m":0}
+ key=__axiom_state__:bool:12:Dept.anyHigh:1:d2 i=- f=- t={"t":1,"m":1}
+ key=__axiom_state__:bool:13:global:gevery:0: i=- f=- t={"t":3,"m":2}
+ key=__axiom_state__:ext:11:global:gtop:0: i=- f=- t={"s":"winner","id":"e3","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"}}
+ key=__axiom_state__:ext:8:Dept.low:1:d1 i=- f=- t={"s":"winner","id":"rec_4","o":{"t":"int","v":"6"},"t":null,"v":{"t":"int","v":"6"},"oid":"e1"}
+ key=__axiom_state__:ext:8:Dept.low:1:d2 i=- f=- t={"s":"winner","id":"rec_13","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"},"oid":"e3"}
+ key=__axiom_state__:ext:8:Dept.top:1:d1 i=- f=- t={"s":"winner","id":"rec_9","o":{"t":"int","v":"7"},"t":null,"v":{"t":"int","v":"7"},"oid":"e2"}
+ key=__axiom_state__:ext:8:Dept.top:1:d2 i=- f=- t={"s":"winner","id":"rec_13","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"},"oid":"e3"}
+ key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"1"}]] i=- f=- t={"contributors":["guest:g1","emp:e2","emp:e1"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}
+ key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"2"}]] i=- f=- t={"contributors":["emp:e3"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e2 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e3 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"2\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:5:guest:g1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:rt:5:clock:2:3:gen:d1 i=1 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:3:gen:d2 i=1 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:last:d1 i=5000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:last:d2 i=5000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:next:d1 i=6000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:next:d2 i=6000 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:gen i=1 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:last i=5000 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:next i=6000 f=- t=-
+ key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","1"]] i=101 f=- t=-
+ key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","2"]] i=100 f=- t=-
+ key=__axiom_state__:sm:10:Dept.stage:1:d1 i=- f=- t=three
+ key=__axiom_state__:sm:10:Dept.stage:1:d2 i=- f=- t=one
+ key=__axiom_state__:sm:11:global:mode:0: i=- f=- t=one
+ key=__axiom_state__:tf:11:entity:Card:1:e1 i=- f=- t=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}]
+ key=__axiom_state__:tf:11:entity:Card:1:e2 i=- f=- t=[{"index":0,"id":"rec_10"},{"index":1,"id":"rec_11"}]
+ key=__axiom_state__:tf:11:entity:Card:1:e3 i=- f=- t=[{"index":0,"id":"rec_14"},{"index":1,"id":"rec_15"}]
+ key=__axiom_state__:tf_idx:11:entity:Card:0: i=- f=- t=["e1","e2","e3"]
+ trigger_key=computation_timer:5:clock:0:1:d1 spec_name=realtime:clock:d1 host_entity=Dept record_id=d1 g=1 due_at_ms=6000 status=pending attempts=0
+ trigger_key=computation_timer:5:clock:0:1:d2 spec_name=realtime:clock:d2 host_entity=Dept record_id=d2 g=1 due_at_ms=6000 status=pending attempts=0
+ trigger_key=computation_timer:6:visits:1:3:nag:1:d1 spec_name=nag:d1 host_entity=Dept record_id=d1 g=0 due_at_ms=6500 status=pending attempts=0
+ trigger_key=computation_timer:6:visits:1:3:nag:1:d2 spec_name=nag:d2 host_entity=Dept record_id=d2 g=0 due_at_ms=6500 status=pending attempts=0
+ trigger_key=computation_timer:9:clock:all:0:0: spec_name=realtime:clock:all:__global__ host_entity=lastTick record_id=__global__ g=1 due_at_ms=6000 status=pending attempts=0
+ table _AsyncTask_Dept_area_nb
+ table _AsyncTask_Emp_photo
+ status=pending freshness_key=e1 n=1
+ status=skipped freshness_key=e1 n=1
+ status=success freshness_key=e2 n=1
+ status=pending freshness_key=e3 n=1
+
+######## addr: state-only
+left before: 57 + 5
+undecided: 8; the database after it: 57
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:gen
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:last
+ one of 2, 1 on a row: __axiom_rt__:clock:all:__global__:next
+ mine: __axiom_visits:d1 -> __axiom_state__:app:6:visits:1:visits:d1
+ mine: __axiom_visits:d2 -> __axiom_state__:app:6:visits:1:visits:d2
+ mine: nag:d1 -> computation_timer:6:visits:1:3:nag:1:d1
+ mine: nag:d2 -> computation_timer:6:visits:1:3:nag:1:d2
+ one of 2, 1 on a row: realtime:clock:all:__global__
+second: []
+third: []
+left after: 0 + 0
+setup: ManifestMismatch
+ asks: Computation( id="addr", data_context="properties:Dept:nb,area", recommended_decision=Changed, reason="computation structure, type, dependencies, or args changed", )
+ told: state-only
+ asks: AsyncCompletionHandler( data_context="properties:Dept:nb,area", reason="async computation needs an external migration completion handler", )
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ce511f053ba618689bcdc8e9e4813675d89ebef3db8096feffaa20633c61ae08", database_model_hash: "ce511f053ba618689bcdc8e9e4813675d89ebef3db8096feffaa20633c61ae08", }
+## after
+ id=d1 name=d1 sum=Float(13) sumCb=Float(26) mean=Float(6.5) count=2 allLow=1 anyHigh=0 top=7 low=6 stage=three seen=5000 visits=1 nb=- area=-
+ id=d2 name=d2 sum=Float(9) sumCb=Float(18) mean=Float(9) count=1 allLow=0 anyHigh=1 top=9 low=9 stage=one seen=5000 visits=1 nb=- area=-
+ id=e1 site=hq:1 level=1 pay=6 photo=- badge=100
+ id=e2 site=hq:1 level=1 pay=7 photo=- badge=101
+ id=e3 site=hq:1 level=2 pay=9 photo=- badge=100
+ site=hq:1 level=1 last=40
+ site=hq:1 level=2 last=9
+ face=back pay=6 n=1
+ face=back pay=7 n=1
+ face=back pay=9 n=1
+ face=front pay=6 n=1
+ face=front pay=7 n=1
+ face=front pay=9 n=1
+ logs=3
+ key=gcount i=3 f=- t=-
+ key=gevery i=0 f=- t=-
+ key=gmean i=- f=Float(7.333333333333333) t=-
+ key=gsum i=- f=Float(44) t=-
+ key=gtop i=9 f=- t=-
+ key=lastTick i=5000 f=- t=-
+ key=mode i=- f=- t=one
+ key=__axiom_state__:app:6:visits:1:visits:d1 i=1 f=- t=-
+ key=__axiom_state__:app:6:visits:1:visits:d2 i=1 f=- t=-
+ key=__axiom_state__:avg:12:global:gmean:0: i=- f=- t={"sum":22,"count":3}
+ key=__axiom_state__:avg:9:Dept.mean:1:d1 i=- f=- t={"sum":13,"count":2}
+ key=__axiom_state__:avg:9:Dept.mean:1:d2 i=- f=- t={"sum":9,"count":1}
+ key=__axiom_state__:bool:11:Dept.allLow:1:d1 i=- f=- t={"t":2,"m":2}
+ key=__axiom_state__:bool:11:Dept.allLow:1:d2 i=- f=- t={"t":1,"m":0}
+ key=__axiom_state__:bool:12:Dept.anyHigh:1:d1 i=- f=- t={"t":2,"m":0}
+ key=__axiom_state__:bool:12:Dept.anyHigh:1:d2 i=- f=- t={"t":1,"m":1}
+ key=__axiom_state__:bool:13:global:gevery:0: i=- f=- t={"t":3,"m":2}
+ key=__axiom_state__:ext:11:global:gtop:0: i=- f=- t={"s":"winner","id":"e3","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"}}
+ key=__axiom_state__:ext:8:Dept.low:1:d1 i=- f=- t={"s":"winner","id":"rec_4","o":{"t":"int","v":"6"},"t":null,"v":{"t":"int","v":"6"},"oid":"e1"}
+ key=__axiom_state__:ext:8:Dept.low:1:d2 i=- f=- t={"s":"winner","id":"rec_13","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"},"oid":"e3"}
+ key=__axiom_state__:ext:8:Dept.top:1:d1 i=- f=- t={"s":"winner","id":"rec_9","o":{"t":"int","v":"7"},"t":null,"v":{"t":"int","v":"7"},"oid":"e2"}
+ key=__axiom_state__:ext:8:Dept.top:1:d2 i=- f=- t={"s":"winner","id":"rec_13","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"},"oid":"e3"}
+ key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"1"}]] i=- f=- t={"contributors":["guest:g1","emp:e2","emp:e1"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}
+ key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"2"}]] i=- f=- t={"contributors":["emp:e3"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e2 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e3 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"2\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}]
+ key=__axiom_state__:kp_src:9:proj:site:2:5:guest:g1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}]
+ key=__axiom_state__:rt:5:clock:2:3:gen:d1 i=1 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:3:gen:d2 i=1 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:last:d1 i=5000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:last:d2 i=5000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:next:d1 i=6000 f=- t=-
+ key=__axiom_state__:rt:5:clock:2:4:next:d2 i=6000 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:gen i=1 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:last i=5000 f=- t=-
+ key=__axiom_state__:rt:9:clock:all:1:next i=6000 f=- t=-
+ key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","1"]] i=101 f=- t=-
+ key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","2"]] i=100 f=- t=-
+ key=__axiom_state__:sm:10:Dept.stage:1:d1 i=- f=- t=three
+ key=__axiom_state__:sm:10:Dept.stage:1:d2 i=- f=- t=one
+ key=__axiom_state__:sm:11:global:mode:0: i=- f=- t=one
+ key=__axiom_state__:tf:11:entity:Card:1:e1 i=- f=- t=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}]
+ key=__axiom_state__:tf:11:entity:Card:1:e2 i=- f=- t=[{"index":0,"id":"rec_10"},{"index":1,"id":"rec_11"}]
+ key=__axiom_state__:tf:11:entity:Card:1:e3 i=- f=- t=[{"index":0,"id":"rec_14"},{"index":1,"id":"rec_15"}]
+ key=__axiom_state__:tf_idx:11:entity:Card:0: i=- f=- t=["e1","e2","e3"]
+ trigger_key=computation_timer:5:clock:0:1:d1 spec_name=realtime:clock:d1 host_entity=Dept record_id=d1 g=1 due_at_ms=6000 status=pending attempts=0
+ trigger_key=computation_timer:5:clock:0:1:d2 spec_name=realtime:clock:d2 host_entity=Dept record_id=d2 g=1 due_at_ms=6000 status=pending attempts=0
+ trigger_key=computation_timer:6:visits:1:3:nag:1:d1 spec_name=nag:d1 host_entity=Dept record_id=d1 g=0 due_at_ms=6500 status=pending attempts=0
+ trigger_key=computation_timer:6:visits:1:3:nag:1:d2 spec_name=nag:d2 host_entity=Dept record_id=d2 g=0 due_at_ms=6500 status=pending attempts=0
+ trigger_key=computation_timer:9:clock:all:0:0: spec_name=realtime:clock:all:__global__ host_entity=lastTick record_id=__global__ g=1 due_at_ms=6000 status=pending attempts=0
+ table _AsyncTask_Dept_area_nb
+ status=pending freshness_key=d1 n=1
+ status=pending freshness_key=d2 n=1
+ table _AsyncTask_Emp_photo
+ status=pending freshness_key=e1 n=1
+ status=skipped freshness_key=e1 n=1
+ status=success freshness_key=e2 n=1
+ status=pending freshness_key=e3 n=1

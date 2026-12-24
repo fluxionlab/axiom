@@ -1,0 +1,45 @@
+///|
+/// `[name, code]`, a projection, and a column that can change (`g`).
+fn lschema(v? : String? = None, nullable? : Bool = false) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let ix = (name : String) => @axiom.Interaction::public(name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)), payload=Some(@axiom.Payload::new(["id", "g"].map(n => @axiom.PayloadItem::new(n, text)))))
+  @axiom.Schema::compile([@axiom.SchemaModule::new("l",
+    entities=[
+      @axiom.Entity::new("Item", properties=[@axiom.Property::string("g", nullable~), @axiom.Property::string("name", nullable=true), @axiom.Property::string("code", nullable=true)]),
+      @axiom.Entity::new("Site", properties=[@axiom.Property::string("g"), @axiom.Property::string("last")]),
+    ],
+    interactions=["AddItem", "SetItem", "DelItem"].map(ix),
+    computation_bindings=[
+      @axiom.ComputationBinding::new(id=Some("pair"), target=Properties(record="Item", properties=["name", "code"]), spec=Custom(@core.CustomComputationSpec::new(name="pair", async_config=Some(@core.AsyncConfig::new())))),
+      @axiom.ComputationBinding::new(id=Some("proj"), version=v, target=Entity("Site"), spec=KeyedProjection(@axiom.KeyedProjectionSpec::new(
+        sources=[@axiom.KeyedProjectionSourceSpec::new(alias_name="item", record_name="Item", attribute_query=["id", "g"])], key_properties=["g"], callback_name="site"))),
+    ],
+  )])
+}
+
+///|
+fn lapp(s : @axiom.Schema, db : &@axiom.DatabaseDriver, how : String) -> @axiom.ManagedRuntime raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_keyed_projection("site", fn(_, _, r, _) { [@axiom.TransformRowOutput::entity(Map([("g", r.get("g").unwrap()), ("last", Text(how + show(r.get("id").unwrap())))]))] })
+  let rt = @axiom.new_managed_controller(s, db, callbacks=Some(cb))
+  let engine = @axiom.AsyncComputationEngine::new()
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "pair", Properties(record="Item", properties=["name", "code"]), skip_setup_init=Some(true), data_dep_sources=["Item"],
+    resolve_target_ids=Some(async fn(_, e) { if e.record_name == "Item" { [e.record_id] } else { [] } }),
+    compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { put_columns(rc, "Item", Map([("name", Text("A")), ("code", Text("B"))])) },
+  ))
+  engine.attach(rt.controller)
+  rt.controller.register_action("AddItem", async fn(w, i) { let _ = w.create_fact("Item", i.payload) })
+  rt.controller.register_action("SetItem", async fn(w, i) { let _ = w.update_fact("Item", Eq("id", i.payload.get("id").unwrap()), Map([("g", i.payload.get("g").unwrap())])) })
+  rt.controller.register_action("DelItem", async fn(w, i) { let _ = w.delete_fact("Item", Eq("id", i.payload.get("id").unwrap())) })
+  rt
+}
+
+///|
+async fn lshow(db : &@axiom.DatabaseDriver, t : String) -> Unit raise {
+  println("## " + t)
+  for sql in ["SELECT * FROM \"Item\"", "SELECT \"g\",\"last\" FROM \"Site\" ORDER BY 1", "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%Item%'", "SELECT \"key\" FROM \"_RealDictionary_\""] {
+    for l in rows(db, sql) { println("  " + l) }
+  }
+}

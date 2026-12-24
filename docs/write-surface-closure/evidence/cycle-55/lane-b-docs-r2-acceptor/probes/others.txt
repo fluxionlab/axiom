@@ -1,0 +1,245 @@
+######## not again
+left before: 57 + 5
+undecided: 8; the database after it: 57
+second: []
+third: []
+left after: 0 + 0
+setup: ManifestMismatch
+ asks: Computation( id="proj:site", data_context="entity:Site", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+ told: changed
+ !! MIGRATION FAILED: UnrebuildableComputation( data_context="entity:Site", computation_id="proj:site", reason="entity/relation computed output 'entity:Site' requires a data-based Transform or an approved event-rebuild-handler", )
+the database unchanged: true
+e3 of hq:1/2 written: site=hq:1 level=1 last=999 | site=hq:1 level=2 last=10
+d1 written: id=d1 nb=nb of d1 area=area | id=d2 nb=nb of d2 area=area
+
+######## mend
+left before: 57 + 5
+undecided: 8; the database after it: 57
+second: []
+third: []
+left after: 0 + 0
+ spoilt: site=hq:1 level=1 last=999
+ e3 written, the same value: site=hq:1 level=1 last=999
+ e3 written, another value: site=hq:1 level=1 last=999 | site=hq:1 level=2 last=10
+ e1 written, the same value: site=hq:1 level=1 last=999 | site=hq:1 level=2 last=10
+ e1 written, another value; guest g1 = 40 decides the row: site=hq:1 level=1 last=40 | site=hq:1 level=2 last=10
+ tasks 4
+ d1 written, the same name: 4
+ d1 written, another name: 5
+
+######## failures
+before: 57 + 5
+raised UniqueViolation( constraint=Some("_ScheduledTrigger_.trigger_key"), message="UNIQUE constraint failed: _ScheduledTrigger_.trigger_key", )
+after the failure: 57 + 5
+[]
+after the second: 0 + 0
+
+######## timers left
+ !! SetDept [("id", Text("d2")), ("name", Text("x"))]: Storage( OlderInternalState( key="nag:d2", message="a computation's timer is stored under an older key format; upgrade the database before running this version on it", ), )
+ drain 0: FailedRetry( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=1, next_due_at_ms=8000, error="{\"attempt\":1,\"failed_at_ms\":7000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this versi
+ drain 1: FailedRetry( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=2, next_due_at_ms=1009000, error="{\"attempt\":2,\"failed_at_ms\":1007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this
+ drain 2: FailedRetry( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=3, next_due_at_ms=2011000, error="{\"attempt\":3,\"failed_at_ms\":2007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this
+ drain 3: FailedRetry( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=4, next_due_at_ms=3015000, error="{\"attempt\":4,\"failed_at_ms\":3007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this
+ drain 4: FailedRetry( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=5, next_due_at_ms=4023000, error="{\"attempt\":5,\"failed_at_ms\":4007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this
+ drain 5: MovedToDeadLetter( trigger_id=1, trigger_key="realtime:clock:all:__global__", attempts=6, error="{\"attempt\":6,\"failed_at_ms\":5007000,\"lease_owner\":\"default-timer-worker\",\"message\":\"Runtime(Storage(\\n OlderInternalState(\\n key=\\\"realtime:clock:all:__global__\\\",\\n message=\\\"a computation's timer is stored under an older key format; upgrade the database before running this version on it\\\"
+ trigger_key=realtime:clock:all:__global__ status=dead_letter attempts=6
+ trigger_key=nag:d1 status=cancelled attempts=0
+ trigger_key=realtime:clock:d1 status=cancelled attempts=0
+ trigger_key=nag:d2 status=dead_letter attempts=6
+ trigger_key=realtime:clock:d2 status=dead_letter attempts=6
+
+######## tasks at start
+renamed true
+ t=_AsyncTask_Dept_area_nb id=1 status=pending freshness_key=d1
+ t=_AsyncTask_Dept_area_nb id=3 status=pending freshness_key=d1
+ t=_AsyncTask_Dept_area_nb id=2 status=pending freshness_key=d2
+ t=_AsyncTask_Dept_area_nb id=4 status=pending freshness_key=d2
+ t=_AsyncTask_Emp_photo id=4 status=pending freshness_key=e1
+ t=_AsyncTask_Emp_photo id=5 status=pending freshness_key=e1
+ t=_AsyncTask_Emp_photo id=6 status=pending freshness_key=e2
+ t=_AsyncTask_Emp_photo id=3 status=pending freshness_key=e3
+ t=_AsyncTask_Emp_photo id=7 status=pending freshness_key=e3
+ t=_AsyncTask_Emp_photo id=1 status=skipped freshness_key=e1
+ t=_AsyncTask_Emp_photo id=2 status=success freshness_key=e2
+ index name=idx__AsyncTask_Dept_nb_area_freshness_id tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_nb_area_status_fk tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_nb_area_host_status tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Emp_photo_freshness_id tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Emp_photo_status_fk tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Emp_photo_host_status tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Dept_area_nb_freshness_id tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_area_nb_status_fk tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_area_nb_host_status tbl_name=_AsyncTask_Dept_area_nb
+renamed false
+ t=_AsyncTask_Dept_area_nb id=1 status=pending freshness_key=d1
+ t=_AsyncTask_Dept_area_nb id=2 status=pending freshness_key=d2
+ t=_AsyncTask_Dept_nb_area id=1 status=pending freshness_key=d1
+ t=_AsyncTask_Dept_nb_area id=2 status=pending freshness_key=d2
+ t=_AsyncTask_Emp_photo id=4 status=pending freshness_key=e1
+ t=_AsyncTask_Emp_photo id=5 status=pending freshness_key=e1
+ t=_AsyncTask_Emp_photo id=6 status=pending freshness_key=e2
+ t=_AsyncTask_Emp_photo id=3 status=pending freshness_key=e3
+ t=_AsyncTask_Emp_photo id=7 status=pending freshness_key=e3
+ t=_AsyncTask_Emp_photo id=1 status=skipped freshness_key=e1
+ t=_AsyncTask_Emp_photo id=2 status=success freshness_key=e2
+ index name=idx__AsyncTask_Dept_nb_area_freshness_id tbl_name=_AsyncTask_Dept_nb_area
+ index name=idx__AsyncTask_Dept_nb_area_status_fk tbl_name=_AsyncTask_Dept_nb_area
+ index name=idx__AsyncTask_Dept_nb_area_host_status tbl_name=_AsyncTask_Dept_nb_area
+ index name=idx__AsyncTask_Emp_photo_freshness_id tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Emp_photo_status_fk tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Emp_photo_host_status tbl_name=_AsyncTask_Emp_photo
+ index name=idx__AsyncTask_Dept_area_nb_freshness_id tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_area_nb_status_fk tbl_name=_AsyncTask_Dept_area_nb
+ index name=idx__AsyncTask_Dept_area_nb_host_status tbl_name=_AsyncTask_Dept_area_nb
+
+######## freshness rewritten: true
+undecided []
+ t=Item id=i1 no=1
+ t=Item id=i2 no=3
+ t=Item id=i3 no=5
+ t=Other id=o1 no=2
+ t=Other id=o2 no=4
+ t=Other id=o3 no=1
+ id=1 status=pending freshness_key=Item.[area,nb]
+ id=2 status=pending freshness_key=Item.[area,nb]
+ id=3 status=pending freshness_key=Item.[area,nb]
+ id=4 status=pending freshness_key=Item.[area,nb]
+ id=5 status=pending freshness_key=Item.[area,nb]
+ key=__axiom_state__:seq:2:no:1:[["g","string","a"]] value_int=5
+ key=__axiom_state__:seq:8:other_no:1:[["g","string","a"]] value_int=1
+
+######## freshness rewritten: false
+undecided []
+ t=Item id=i1 no=1
+ t=Item id=i2 no=3
+ t=Item id=i3 no=5
+ t=Other id=o1 no=2
+ t=Other id=o2 no=4
+ t=Other id=o3 no=1
+ id=3 status=pending freshness_key=Item.[area,nb]
+ id=4 status=pending freshness_key=Item.[area,nb]
+ id=5 status=pending freshness_key=Item.[area,nb]
+ id=1 status=pending freshness_key=Item.[nb,area]
+ id=2 status=pending freshness_key=Item.[nb,area]
+ key=__axiom_state__:seq:2:no:1:[["g","string","a"]] value_int=5
+ key=__axiom_state__:seq:8:other_no:1:[["g","string","a"]] value_int=1
+
+######## the counter copied for the renamed sequence
+ columns key,value_type,value_int,value_float,value_text,value_bytes
+ t=Item id=i1 no=1
+ t=Item id=i2 no=3
+ t=Item id=i3 no=5
+ t=Other id=o1 no=2
+ t=Other id=o2 no=4
+ t=Other id=o3 no=5
+ id=3 status=pending freshness_key=Item.[area,nb]
+ id=4 status=pending freshness_key=Item.[area,nb]
+ id=5 status=pending freshness_key=Item.[area,nb]
+ id=1 status=pending freshness_key=Item.[nb,area]
+ id=2 status=pending freshness_key=Item.[nb,area]
+ key=__axiom_state__:seq:2:no:1:[["g","string","a"]] value_int=5
+ key=__axiom_state__:seq:8:other_no:1:[["g","string","a"]] value_int=5
+
+######## not renamed
+undecided []
+setup: { mode: Some(Exact), installed: false, model_hash: "58ad8b0fc9cab3378d73db5acadd5515c273a653030f2b9a129f4d4876747324", database_model_hash: "58ad8b0fc9cab3378d73db5acadd5515c273a653030f2b9a129f4d4876747324", }
+ !! SetItem [("id", Text("i3")), ("g", Text("c"))]: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _AsyncTask_Item_code_name", ), )
+ !! DelItem [("id", Text("i1")), ("g", Text("a"))]: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _AsyncTask_Item_code_name", ), )
+ !! AddItem [("id", Text("i4")), ("g", Text("d"))]: Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _AsyncTask_Item_code_name", ), )
+## END
+ id=i1 g=a name=- code=-
+ id=i2 g=a name=- code=-
+ id=i3 g=b name=- code=-
+ g=a last=old i2
+ g=b last=old i3
+ name=Item
+ name=_AsyncTask_Item_name_code
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"a"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"b"}]]
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i1
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i2
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i3
+
+######## Unchanged
+undecided []
+setup: ManifestMismatch
+ asks: Computation( id="proj", data_context="entity:Site", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+ told: unchanged
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ef36c001e3b1ddfbd9ee7a32916a8d807b29416d3fc54071d5681aec123a86d4", database_model_hash: "ef36c001e3b1ddfbd9ee7a32916a8d807b29416d3fc54071d5681aec123a86d4", }
+## END
+ id=i2 g=a name=- code=-
+ id=i3 g=c name=- code=-
+ id=i4 g=d name=- code=-
+ g=a last=new i2
+ g=c last=new i3
+ g=d last=new i4
+ name=Item
+ name=_AsyncTask_Item_code_name
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"a"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"b"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"c"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"d"}]]
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i1
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i2
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i3
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i4
+
+######## StateOnly
+undecided []
+setup: ManifestMismatch
+ asks: Computation( id="proj", data_context="entity:Site", recommended_decision=Changed, reason="computation function version or callback changed and requires semantic review", )
+ told: state-only
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "ef36c001e3b1ddfbd9ee7a32916a8d807b29416d3fc54071d5681aec123a86d4", database_model_hash: "ef36c001e3b1ddfbd9ee7a32916a8d807b29416d3fc54071d5681aec123a86d4", }
+## END
+ id=i2 g=a name=- code=-
+ id=i3 g=c name=- code=-
+ id=i4 g=d name=- code=-
+ g=a last=new i2
+ g=c last=new i3
+ g=d last=new i4
+ name=Item
+ name=_AsyncTask_Item_code_name
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"a"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"b"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"c"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"d"}]]
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i1
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i2
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i3
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i4
+
+######## rebuilt table
+undecided []
+## before
+ id=i1 g=a name=- code=- byhand=mine
+ id=i2 g=a name=- code=- byhand=mine
+ id=i3 g=b name=- code=- byhand=mine
+ g=a last=old i2
+ g=b last=old i3
+ name=Item
+ name=_AsyncTask_Item_code_name
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"a"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"b"}]]
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i1
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i2
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i3
+setup: ManifestMismatch
+migrated; setup: { mode: Some(Exact), installed: false, model_hash: "75b96990267bc1ad935fe3200f5ee05fbdd0dbced949e699f1d678c6e793fd66", database_model_hash: "75b96990267bc1ad935fe3200f5ee05fbdd0dbced949e699f1d678c6e793fd66", }
+## END
+ id=i2 g=a name=- code=-
+ id=i3 g=c name=- code=-
+ id=i4 g=d name=- code=-
+ g=a last=new i2
+ g=c last=new i3
+ g=d last=new i4
+ name=_AsyncTask_Item_code_name
+ name=Item
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"a"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"b"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"c"}]]
+ key=__axiom_state__:kp_key:4:proj:1:[["g",{"t":"text","v":"d"}]]
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i1
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i2
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i3
+ key=__axiom_state__:kp_src:4:proj:2:4:item:i4
+

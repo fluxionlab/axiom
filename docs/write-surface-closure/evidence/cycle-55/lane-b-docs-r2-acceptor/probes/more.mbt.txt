@@ -1,0 +1,189 @@
+///|
+async fn copy_of(from : String, to : String) -> &@axiom.DatabaseDriver raise {
+  let a : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + from)
+  let _ = a.execute("VACUUM INTO '" + work + to + "'", [])
+  @axiom.SqliteDriver::open(work + to)
+}
+
+///|
+/// Wrong values where the older version could have left them.
+async fn spoil(db : &@axiom.DatabaseDriver) -> Unit raise {
+  for sql in [
+      "UPDATE \"Dept\" SET \"sum\"=999, \"sumCb\"=999, \"mean\"=999, \"count\"=999, \"allLow\"=0, \"anyHigh\"=0, \"top\"=999, \"low\"=999, \"stage\"='two', \"seen\"=1",
+      "UPDATE \"_RealDictionary_\" SET \"value_float\"=999 WHERE \"key\" IN ('gmean','gsum')",
+      "UPDATE \"_RealDictionary_\" SET \"value_int\"=999 WHERE \"key\" IN ('gcount','gtop')",
+      "UPDATE \"Card\" SET \"pay\"=999",
+      "UPDATE \"Emp\" SET \"photo\"='wrong'",
+    ] {
+    let _ = db.execute(sql, [])
+  }
+}
+
+///|
+/// 1.6: a new version, told `Changed`; everything that can be computed again.
+async fn again(from : String, mig : Bool, scope? : Bool = false, bad? : Bool = true) -> Unit raise {
+  println("\n######## again " + from + " scope=\{scope} spoilt=\{bad}")
+  let bump = ["clock", "clock:all", "photo", "stage", "cards"]
+  let now = schema(true)
+  let next = schema(true, v=Some("2"), bump~)
+  let seeded : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + from + ".db")
+  if bad { spoil(seeded) }
+  seeded.close()
+  let db = upgrade(from + ".db", now, false, Map([]))
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  // the declaration that is new is not what is looked at here; both kinds of database get a baseline
+  let _ = mig
+  let _ = @migration.MigrationEngine::new().create_migration_baseline(shop(now, db, clock).0.controller)
+  let (rt, engine) = shop(next, db, clock)
+  let me = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(
+    event_rebuild=Map([("h", async fn(c) raise @migration.MigrationError {
+      let id = c.record.bind(r => r.id()).unwrap_or("none")
+      println("  rebuild asked for " + id)
+      if id == "d1" { Some(@axiom.SqlValue::Text("three")) } else { None }
+    })]),
+    async_completion=Map([("a", async fn(c) raise @migration.MigrationError { Some(@axiom.SqlValue::Text("right for " + c.record.bind(r => r.id()).unwrap_or("none"))) })]),
+  )
+  let diff = me.generate_migration_diff(rt.controller, handlers~)
+  let ds : Array[@migration.MigrationDecision] = []
+  for r in diff.required_decisions {
+    match r {
+      Computation(id~, data_context~, recommended_decision~, reason~) => { println("  asks \{id}, recommends " + recommended_decision.as_str()); ds.push(Computation(id~, data_context~, decision=Changed, reason~)) }
+      DestructiveScope(data_context~, record_name~, ids~, reason~) => { println("  rows to go: \{data_context} \{ids.length()}"); if scope { ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~)) } }
+      EventRebuildHandler(data_context~, reason~) => ds.push(EventRebuildHandler(data_context~, handler_ref="h", reason~))
+      AsyncCompletionHandler(data_context~, reason~) => ds.push(AsyncCompletionHandler(data_context~, handler_ref="a", reason~))
+      other => println("  (not answered) " + @debug.to_string(other).replace_all(old="\n", new=" "))
+    }
+  }
+  try {
+    let _ = me.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(@migration.approve_migration_diff(diff, ds)), handlers~))
+    println("migrated; setup: " + @debug.to_string(me.setup(rt.controller).mode))
+  } catch { e => println("  !! " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+  dump(db, "computed again", true)
+  later(rt, engine, db, clock, "")
+  dump(db, "END computed again", true)
+  rt.close()
+}
+
+///|
+async test "again plain" { again("plain", true) }
+
+///|
+async test "again colon" { again("colon", true, scope=true, bad=false) }
+
+///|
+async test "again noengine" { again("noengine", false) }
+
+///|
+/// What cannot be computed again: the projection, the columns.
+async test "not again" {
+  println("\n######## not again")
+  let db = upgrade("plain.db", schema(true), false, Map([]))
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let _ = @migration.MigrationEngine::new().create_migration_baseline(shop(schema(true), db, clock).0.controller)
+  let before = rows(db, "SELECT * FROM \"_RealDictionary_\" ORDER BY 1").join("\n") + rows(db, "SELECT * FROM \"Site\" ORDER BY 1").join("\n")
+  decide(shop(schema(true, bump=["proj:site"]), db, clock).0, { "proj:site": Changed })
+  println("the database unchanged: " + (before == rows(db, "SELECT * FROM \"_RealDictionary_\" ORDER BY 1").join("\n") + rows(db, "SELECT * FROM \"Site\" ORDER BY 1").join("\n")).to_string())
+  // a wrong projection row, and a source row written again through an interaction
+  let _ = db.execute("UPDATE \"Site\" SET \"last\"=999", [])
+  let (rt, engine) = shop(schema(true), db, clock)
+  pay(rt, "e3", 10L)
+  println("e3 of hq:1/2 written: " + rows(db, "SELECT \"site\",\"level\",\"last\" FROM \"Site\" ORDER BY 2").join(" | "))
+  // wrong columns, and the source row written again
+  let _ = db.execute("UPDATE \"Dept\" SET \"nb\"='wrong', \"area\"='wrong'", [])
+  call(rt, "SetDept", [("id", Text("d1")), ("name", Text("other"))])
+  for t in engine.list_tasks(db, "addr") { if t.status == Pending { let _ = engine.complete_task_as_worker(db, "addr", t.id, Json::null()); let _ = engine.handle_async_return(rt.controller, "addr", t.id) } }
+  println("d1 written: " + rows(db, "SELECT \"id\",\"nb\",\"area\" FROM \"Dept\"").join(" | "))
+  rt.close()
+}
+
+///|
+/// Failures on the way.
+async test "failures" {
+  println("\n######## failures")
+  let s = schema(true)
+  let db = copy_of("plain.db", "fail.db")
+  let ids : Map[String, String] = { "legacy-visits": "visits" }
+  let first = rewrite_keys(db, s, ids, Map([]))
+  let decided : Map[String, String?] = Map([])
+  for u in first { decided[u.0] = if u.1.is_empty() { None } else { Some(u.1[0]) } }
+  // the last key to be written is taken
+  let _ = db.execute("INSERT INTO \"_ScheduledTrigger_\" SELECT NULL, 'computation_timer:5:clock:0:1:d2', \"trigger_kind\",\"spec_name\",\"host_entity\",\"record_id\",\"generation_fence\",\"due_at_ms\",\"payload_json\",'fired',\"attempts\",\"lease_owner\",\"lease_expires_at_ms\",\"last_error\",\"dispatch_progress_json\",\"created_at_ms\",\"updated_at_ms\",\"fired_at_ms\" FROM \"_ScheduledTrigger_\" WHERE \"trigger_key\"='realtime:clock:d2'", [])
+  let n = () => db.query(left_state, []).length().to_string() + " + " + db.query(left_timers, []).length().to_string()
+  println("before: " + n())
+  println((try { @debug.to_string(rewrite_keys(db, s, ids, decided)) } catch { e => "raised " + @debug.to_string(e) }).replace_all(old="\n", new=" "))
+  println("after the failure: " + n())
+  let _ = db.execute("DELETE FROM \"_ScheduledTrigger_\" WHERE \"status\"='fired'", [])
+  println(@debug.to_string(rewrite_keys(db, s, ids, decided)))
+  println("after the second: " + n())
+}
+
+///|
+/// The state is rewritten, the timers are not.
+async test "timers left" {
+  println("\n######## timers left")
+  let db = copy_of("plain.db", "left.db")
+  let ids : Map[String, String] = { "legacy-visits": "visits" }
+  let decided : Map[String, String?] = Map([])
+  for u in rewrite_keys(db, schema(true), ids, Map([]), timers=false) { decided[u.0] = u.1.get(0) }
+  let _ = rewrite_keys(db, schema(true), ids, decided, timers=false)
+  let _ = db.execute("ALTER TABLE \"_AsyncTask_Dept_nb_area\" RENAME TO \"_AsyncTask_Dept_area_nb\"", [])
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let (rt, _) = shop(schema(true), db, clock)
+  one(rt, "DelDept", "d1")
+  call(rt, "SetDept", [("id", Text("d2")), ("name", Text("x"))])
+  for i in 0..<8 {
+    let now = 7000L + 1000000L * i.to_int64()
+    clock.set(now)
+    let r = rt.drain_due_triggers(now_ms=Some(now)) catch { e => { println("  drain raised " + @debug.to_string(e).replace_all(old="\n", new=" ")); [] } }
+    if r.length() > 0 { println("  drain \{i}: " + r.map(o => @debug.to_string(o).replace_all(old="\n", new=" ")).join(" | ")) }
+  }
+  for l in rows(db, "SELECT \"trigger_key\",\"status\",\"attempts\" FROM \"_ScheduledTrigger_\"") { println("  " + l) }
+  rt.close()
+}
+
+///|
+/// The engine makes tasks at the start for the rows without a value.
+async test "tasks at start" {
+  println("\n######## tasks at start")
+  for ren in [true, false] {
+    let db = copy_of("noengine.db", "start-\{ren}.db")
+    let ids : Map[String, String] = { "legacy-visits": "visits" }
+    let decided : Map[String, String?] = Map([])
+    for u in rewrite_keys(db, schema(true), ids, Map([])) { decided[u.0] = u.1.get(0) }
+    let _ = rewrite_keys(db, schema(true), ids, decided)
+    if ren { let _ = db.execute("ALTER TABLE \"_AsyncTask_Dept_nb_area\" RENAME TO \"_AsyncTask_Dept_area_nb\"", []) }
+    let (rt, _) = shop(schema(true), db, @runtime.ManualClock::new(initial_ms=5200L), skip_init=false)
+    rt.setup()
+    println("renamed \{ren}")
+    for t in db.query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '\\_AsyncTask%' ESCAPE '\\' ORDER BY 1", []) {
+      let t = show(t.get("name").unwrap())
+      for l in rows(db, "SELECT '" + t + "' AS t,\"id\",\"status\",\"freshness_key\" FROM \"" + t + "\"") { println("  " + l) }
+    }
+    for l in rows(db, "SELECT name, tbl_name FROM sqlite_master WHERE type='index' AND tbl_name LIKE '%Async%'") { println("  index " + l) }
+    rt.close()
+  }
+}
+
+///|
+/// By what a projection can be put right, and what a write that changes nothing does.
+async test "mend" {
+  println("\n######## mend")
+  let db = upgrade("plain.db", schema(true), false, Map([]))
+  let clock = @runtime.ManualClock::new(initial_ms=5200L)
+  let (rt, engine) = shop(schema(true), db, clock)
+  rt.setup()
+  let site = async fn(t : String) raise { println("  " + t + ": " + rows(db, "SELECT \"site\",\"level\",\"last\" FROM \"Site\" ORDER BY 2").join(" | ")) }
+  let _ = db.execute("DELETE FROM \"Site\" WHERE \"level\"=2", [])
+  let _ = db.execute("UPDATE \"Site\" SET \"last\"=999", [])
+  site("spoilt")
+  pay(rt, "e3", 9L); site("e3 written, the same value")
+  pay(rt, "e3", 10L); site("e3 written, another value")
+  pay(rt, "e1", 6L); site("e1 written, the same value")
+  pay(rt, "e1", 5L); site("e1 written, another value; guest g1 = 40 decides the row")
+  let n = async fn() raise { engine.list_tasks(db, "addr").length().to_string() }
+  println("  tasks " + n())
+  call(rt, "SetDept", [("id", Text("d1")), ("name", Text("d1"))]); println("  d1 written, the same name: " + n())
+  call(rt, "SetDept", [("id", Text("d1")), ("name", Text("D1"))]); println("  d1 written, another name: " + n())
+  rt.close()
+}

@@ -1,0 +1,92 @@
+///|
+async fn ubump(ctx : @runtime.ComputationContext, name : String) -> @axiom.SqlValue raise @runtime.RuntimeError {
+  ctx.atomic_increment_internal_state(Application(name~), Int(1L))
+}
+
+///|
+fn done(_ : Array[@axiom.RecordMutationEvent]) -> @runtime.ComputationOutput { Mutations }
+
+///|
+fn udefined(which : Array[String], id : String) -> Bool { which.contains(id) }
+
+///|
+fn uregister(which : Array[String], c : @axiom.Controller) -> Unit raise {
+  if which.contains("tally") { c.register_custom_computation_factory("tally", (id, _, _) => Tally::{ reported: id }) }
+  if which.contains("note") { c.register_custom_computation_factory("note", (id, _, _) => Notes::{ reported: id }) }
+}
+
+///|
+async fn und(x : String, how : @migration.ComputationDecisionKind, k : Bool, park? : Bool = false) -> Unit raise {
+  println("\n######## \{x}: " + how.as_str() + (if k { ", existing values kept" } else { ", takeover as listed" }) + (if park { ", state put aside during the migration" } else { "" }))
+  let file = work + "und-\{x}-" + how.as_str() + "-\{k}-\{park}.db"
+  let from : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + "und.db")
+  let _ = from.execute("VACUUM INTO '" + file + "'", [])
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(file)
+  let s = uschema([x])
+  let decided : Map[String, String?] = {
+    "__axiom_tally": if x == "tally" { Some(@storage.internal_state_key("tally", Application(name="tally"))) } else { None },
+  }
+  if x != "phase" { for h in ["i1", "i2"] { decided["__axiom_sm__:my-phase:" + h] = None } }
+  println("rewritten: " + @debug.to_string(rewrite_keys(db, s, { "my-phase": "phase", "my-tally": "tally", "my-note": "note" }, decided, timers=false)))
+  if park { let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"key\" = 'aside:' || \"key\" WHERE substr(\"key\", 1, 16) = '__axiom_state__:'", []) }
+  keep.val = k
+  let (rt, engine) = uapp([x], db)
+  decide(rt, Map([(x, how)]))
+  keep.val = true
+  if park { let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"key\" = substr(\"key\", 7) WHERE substr(\"key\", 1, 6) = 'aside:'", []) }
+  ushow(db, "after")
+  let e = (try { @debug.to_string(@migration.MigrationEngine::new().setup(rt.controller).mode) } catch { e => @debug.to_string(e) }).replace_all(old="\n", new=" ")
+  println("start: " + e)
+  if !e.contains("Exact") { rt.close(); return }
+  for a in [("AddItem", "i3"), ("Step", "i1"), ("Step", "i2"), ("SetItem", "i2")] { one(rt, a.0, a.1) }
+  if x == "geo" || x == "pair" {
+    for t in engine.list_tasks(db, x) {
+      if t.status == Pending {
+        let _ = engine.complete_task_as_worker(db, x, t.id, Json::null())
+        println("  task \{t.id}: " + @debug.to_string(engine.handle_async_return(rt.controller, x, t.id)))
+      }
+    }
+  }
+  ushow(db, "END")
+  rt.close()
+}
+
+///|
+async test "und as told" { for x in ["phase", "tally", "note", "geo", "pair"] { und(x, StateOnly, false) } }
+
+///|
+async test "und kept" { for x in ["phase", "geo", "pair"] { und(x, StateOnly, true) } }
+
+///|
+async test "und changed" { for x in ["phase", "tally", "note", "geo", "pair"] { und(x, Changed, false) } }
+
+///|
+async test "und aside" { for x in ["phase", "tally"] { und(x, StateOnly, true, park=true) } }
+
+///|
+/// The declarations are taken into the manifest as they are, without a migration.
+async test "undb baseline" {
+  for x in ["phase", "tally", "note", "geo", "pair"] {
+    println("\n######## \{x}: baseline")
+    let file = work + "undb-\{x}.db"
+    let from : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(work + "und.db")
+    let _ = from.execute("VACUUM INTO '" + file + "'", [])
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open(file)
+    let decided : Map[String, String?] = { "__axiom_tally": if x == "tally" { Some(@storage.internal_state_key("tally", Application(name="tally"))) } else { None } }
+    if x != "phase" { for h in ["i1", "i2"] { decided["__axiom_sm__:my-phase:" + h] = None } }
+    let _ = rewrite_keys(db, uschema([x]), { "my-phase": "phase" }, decided, timers=false)
+    let (rt, engine) = uapp([x], db)
+    try { let _ = @migration.MigrationEngine::new().create_migration_baseline(rt.controller); println("baseline made") } catch { e => println("  !! " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+    let e = (try { @debug.to_string(@migration.MigrationEngine::new().setup(rt.controller).mode) } catch { e => @debug.to_string(e) }).replace_all(old="\n", new=" ")
+    println("start: " + e)
+    if e.contains("Exact") {
+      for a in [("AddItem", "i3"), ("Step", "i1"), ("Step", "i2"), ("SetItem", "i2")] { one(rt, a.0, a.1) }
+      if x == "geo" || x == "pair" { for t in engine.list_tasks(db, x) { if t.status == Pending { let _ = engine.complete_task_as_worker(db, x, t.id, Json::null()); let _ = engine.handle_async_return(rt.controller, x, t.id) } } }
+      ushow(db, "END")
+    }
+    rt.close()
+  }
+}
+
+///|
+async test "undu unchanged" { und("tally", Unchanged, false) }

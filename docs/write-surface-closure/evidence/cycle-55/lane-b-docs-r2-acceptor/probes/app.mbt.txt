@@ -1,0 +1,336 @@
+///|
+fn intk(n : String) -> @axiom.Property { @axiom.Property::int(n) }
+
+///|
+/// A shop with departments and staff. `v`: version of the sums; `later`: what the new code declares besides.
+fn schema(later : Bool, v? : String? = None, bump? : Array[String] = []) -> @axiom.Schema raise {
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let int = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int)
+  let col = (n : String, t : @axiom.ScalarType, c : @axiom.ComputationSpec) => @axiom.Property::new(n, @axiom.PropertyKind::Scalar(t), nullable=true, computation=Some(c), computation_version=v)
+  let ix = (name : String, items : Array[(String, @axiom.PayloadItemType)]) => @axiom.Interaction::public(
+    name~,
+    action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)),
+    payload=Some(@axiom.Payload::new(items.map(i => @axiom.PayloadItem::new(i.0, i.1)))),
+  )
+  let step = (current : String, next : String, path : String) => @core.StateTransferSpec::new(
+    current~, next~,
+    trigger_record=@axiom.interaction_event_entity_name,
+    target_id_path=path,
+    trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Step")))),
+  )
+  let sm = (path : String) => @axiom.ComputationSpec::StateMachine(@core.StateMachineSpec::new(
+    states=["one", "two", "three"].map(s => @core.StateNodeSpec::new(s)),
+    initial_state="one",
+    transfers=[step("one", "two", path), step("two", "three", path), step("three", "one", path)],
+  ))
+  let nv = (id : String) => if bump.contains(id) { Some("2") } else { None }
+  let bs : Array[@axiom.ComputationBinding] = [
+    // ids with a colon in them
+    @axiom.ComputationBinding::new(id=Some("proj:site"), version=nv("proj:site"), target=Entity("Site"), spec=KeyedProjection(
+      @axiom.KeyedProjectionSpec::new(
+        sources=[
+          @axiom.KeyedProjectionSourceSpec::new(alias_name="emp", record_name="Emp", attribute_query=["id", "site", "level", "pay"]),
+          @axiom.KeyedProjectionSourceSpec::new(alias_name="guest", record_name="Guest", attribute_query=["id", "site", "level", "pay"]),
+        ],
+        key_properties=["site", "level"],
+        callback_name="site",
+      ),
+    )),
+    @axiom.ComputationBinding::new(id=Some("clock"), version=nv("clock"), target=Property(record="Dept", property="seen"), spec=RealTime(
+      @core.RealTimeSpec::new(callback_name="now", next_recompute_name=Some("next")),
+    )),
+    @axiom.ComputationBinding::new(id=Some("clock:all"), version=nv("clock:all"), target=Global("lastTick"), spec=RealTime(
+      @core.RealTimeSpec::new(callback_name="now", next_recompute_name=Some("next")),
+    )),
+    @axiom.ComputationBinding::new(id=Some("addr"), version=nv("addr"), target=Properties(record="Dept", properties=["nb", "area"]), spec=Custom(
+      @core.CustomComputationSpec::new(name="addr", async_config=Some(@core.AsyncConfig::new())),
+    )),
+    @axiom.ComputationBinding::new(id=Some("photo"), version=nv("photo"), target=Property(record="Emp", property="photo"), spec=Custom(
+      @core.CustomComputationSpec::new(name="photo", async_config=Some(@core.AsyncConfig::new())),
+    )),
+  ]
+  if later {
+    bs.push(@axiom.ComputationBinding::new(id=Some("visits"), target=Property(record="Dept", property="visits"), spec=Custom(
+      @core.CustomComputationSpec::new(name="visits"),
+    )))
+  }
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "shop",
+      entities=[
+        @axiom.Entity::new("Dept", properties=[
+          @axiom.Property::string("name"),
+          col("sum", Float, Summation(@axiom.SummationSpec::new(record_name="Emp", value_field="pay", property_name=Some("staff")))),
+          col("sumCb", Float, Summation(@axiom.SummationSpec::new(record_name="Emp", value_field="pay", property_name=Some("staff"), callback_name=Some("double")))),
+          col("mean", Float, Average(@core.AverageSpec::new(record_name="Emp", value_field="pay", property_name=Some("staff")))),
+          col("count", Int, Count(@core.CountSpec::new(record_name="Emp", property_name=Some("staff"), match_exp=Some(@core.BoolExp::atom("pay", Gt(Json::number(3.0))))))),
+          col("allLow", Boolean, Every(@core.EverySpec::new(record_name="Emp", property_name=Some("staff"), match_exp=Some(@core.BoolExp::atom("pay", Lt(Json::number(9.0))))))),
+          col("anyHigh", Boolean, Any(@core.AnySpec::new(record_name="Emp", property_name=Some("staff"), match_exp=Some(@core.BoolExp::atom("pay", Gte(Json::number(9.0))))))),
+          col("top", Int, Max(@core.MaxSpec::new(record_name="Emp", value_field="pay", property_name=Some("staff")))),
+          col("low", Int, Min(@core.MinSpec::new(record_name="Emp", value_field="pay", property_name=Some("staff")))),
+          @axiom.Property::new("stage", @axiom.PropertyKind::Scalar(@axiom.ScalarType::String), computation_version=nv("stage"), computation=Some(sm("payload.id"))),
+          @axiom.Property::int("seen", nullable=true),
+          @axiom.Property::int("visits", nullable=true),
+          @axiom.Property::string("nb", nullable=true),
+          @axiom.Property::string("area", nullable=true),
+        ]),
+        @axiom.Entity::new("Emp", properties=[
+          @axiom.Property::string("site"),
+          intk("level"),
+          intk("pay"),
+          @axiom.Property::string("photo", nullable=true),
+          @axiom.Property::new("badge", @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), computation=Some(ScopedSequence(
+            @axiom.ScopedSequenceSpec::new(name="badge_no", initial_value=100L, scope=[
+              ScalarScope(name="site", scalar_type=@axiom.ScalarType::String, path="site"),
+              ScalarScope(name="level", scalar_type=@axiom.ScalarType::Int, path="level"),
+            ]),
+          ))),
+        ]),
+        @axiom.Entity::new("Guest", properties=[@axiom.Property::string("site"), intk("level"), intk("pay")]),
+        @axiom.Entity::new("Site", properties=[@axiom.Property::string("site"), intk("level"), intk("last")]),
+        @axiom.Entity::new("Card", properties=[@axiom.Property::string("face"), intk("pay")], computation_version=nv("cards"), computation=Some(Transform(
+          @core.TransformSpec::new(track=DataTrack(record_name="Emp", attribute_query=["pay"]), callback_name="cards"),
+        ))),
+        @axiom.Entity::new("Log", properties=[@axiom.Property::string("what")], computation=Some(Transform(
+          @core.TransformSpec::new(track=EventTrack(event_deps=[@core.EventDepSpec::for_interactions("e", ["Step"])]), callback_name="log"),
+        ))),
+      ],
+      relations=[
+        @axiom.Relation::new(source="Emp", source_property="depts", target="Dept", target_property="staff", cardinality=ManyToMany, name=Some("Works")),
+      ],
+      dictionaries=[
+        @axiom.RealDictionary::new("gmean", Float, computation_version=v, computation=Some(Average(@core.AverageSpec::new(record_name="Emp", value_field="pay")))),
+        @axiom.RealDictionary::new("gsum", Float, computation_version=v, computation=Some(Summation(@axiom.SummationSpec::new(record_name="Emp", value_field="pay", callback_name=Some("double"))))),
+        @axiom.RealDictionary::new("gcount", Int, computation_version=v, computation=Some(Count(@core.CountSpec::new(record_name="Emp")))),
+        @axiom.RealDictionary::new("gevery", Boolean, computation_version=v, computation=Some(Every(@core.EverySpec::new(record_name="Emp", match_exp=Some(@core.BoolExp::atom("pay", Lt(Json::number(9.0)))))))),
+        @axiom.RealDictionary::new("gtop", Int, computation_version=v, computation=Some(Max(@core.MaxSpec::new(record_name="Emp", value_field="pay")))),
+        @axiom.RealDictionary::new("mode", String, computation=Some(sm("payload.id"))),
+        @axiom.RealDictionary::new("lastTick", Int),
+      ],
+      interactions=[
+        ix("AddDept", [("id", text), ("name", text)]),
+        ix("SetDept", [("id", text), ("name", text)]),
+        ix("AddEmp", [("id", text), ("site", text), ("level", int), ("pay", int), ("dept", text)]),
+        ix("AddGuest", [("id", text), ("site", text), ("level", int), ("pay", int)]),
+        ix("SetEmp", [("id", text), ("pay", int)]),
+        ix("DelEmp", [("id", text)]),
+        ix("DelGuest", [("id", text)]),
+        ix("DelDept", [("id", text)]),
+        ix("Step", [("id", text)]),
+      ],
+      computation_bindings=bs,
+    ),
+  ])
+}
+
+///|
+fn shop(s : @axiom.Schema, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock, skip_init? : Bool = true) -> (@axiom.ManagedRuntime, @axiom.AsyncComputationEngine) raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_keyed_projection("site", fn(_, _, r, _) {
+    [@axiom.TransformRowOutput::entity(Map([("site", r.get("site").unwrap()), ("level", r.get("level").unwrap()), ("last", r.get("pay").unwrap())]))]
+  })
+  cb.register_transform_data("cards", fn(_, r) {
+    ["front", "back"].map(f => @axiom.TransformRowOutput::entity(Map([("face", @axiom.SqlValue::Text(f)), ("pay", r.get("pay").unwrap())])))
+  })
+  cb.register_transform_event("log", fn(_, _) { [@axiom.TransformRowOutput::entity(Map([("what", Text("step"))]))] })
+  cb.register_summation_callback("double", r => match r.get("pay") { Some(Int(n)) => 2.0 * n.to_double(); _ => 0.0 })
+  cb.register_realtime_value("now", fn(_, now, _) { Int(now) })
+  cb.register_realtime_next("next", fn(_, now, _) { Some(now + 1000L) })
+  let rt = @axiom.new_managed_controller(s, db, callbacks=Some(cb), clock~)
+  let engine = @axiom.AsyncComputationEngine::new()
+  let onto = (rec : String) => Some(async fn(_ : @axiom.ComputationContext, e : @axiom.RecordMutationEvent) { if e.record_name == rec { [e.record_id] } else { [] } })
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "addr", Properties(record="Dept", properties=["nb", "area"]), skip_setup_init=Some(skip_init),
+    data_dep_sources=["Dept"], watched_properties=Map([("Dept", ["name"])]), resolve_target_ids=onto("Dept"),
+    compute=fn(_, h) { Async(args=Json::object(Map([("h", Json::string(h.unwrap_or("")))])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { put_columns(rc, "Dept", Map([("nb", Text("nb of " + rc.host_id.unwrap())), ("area", Text("area"))])) },
+  ))
+  engine.register(@async_computations.AsyncComputationDef::new(
+    "photo", Property(entity="Emp", property="photo"), skip_setup_init=Some(skip_init),
+    data_dep_sources=["Emp"], watched_properties=Map([("Emp", ["pay"])]), resolve_target_ids=onto("Emp"),
+    compute=fn(_, h) { Async(args=Json::object(Map([("h", Json::string(h.unwrap_or("")))])), freshness_key=None) },
+    async_return=async fn(rc, _, _) { Value(Text("photo of " + rc.host_id.unwrap())) },
+  ))
+  engine.attach(rt.controller)
+  add_visits(rt.controller)
+  let c = rt.controller
+  let id = (i : @axiom.InteractionContext) => i.payload.get("id").unwrap()
+  let but = (i : @axiom.InteractionContext, k : String) => { let m = i.payload.copy(); m.remove(k); m }
+  c.register_action("AddDept", async fn(w, i) { let _ = w.create_fact("Dept", i.payload) })
+  c.register_action("SetDept", async fn(w, i) { let _ = w.update_fact("Dept", Eq("id", id(i)), but(i, "id")) })
+  c.register_action("AddEmp", async fn(w, i) {
+    let _ = w.create_fact("Emp", but(i, "dept"))
+    let _ = w.create_relation("Works", id(i).as_text().unwrap(), i.payload.get("dept").bind(@axiom.SqlValue::as_text).unwrap())
+  })
+  c.register_action("AddGuest", async fn(w, i) { let _ = w.create_fact("Guest", i.payload) })
+  c.register_action("SetEmp", async fn(w, i) { let _ = w.update_fact("Emp", Eq("id", id(i)), but(i, "id")) })
+  c.register_action("DelEmp", async fn(w, i) { let _ = w.delete_fact("Emp", Eq("id", id(i))) })
+  c.register_action("DelGuest", async fn(w, i) { let _ = w.delete_fact("Guest", Eq("id", id(i))) })
+  c.register_action("DelDept", async fn(w, i) { let _ = w.delete_fact("Dept", Eq("id", id(i))) })
+  (rt, engine)
+}
+
+///|
+/// The handle that counts the staff ever taken on by a department and is reminded by a timer of its own.
+priv struct Visits { reported : String }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn id(self) { self.reported }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn target(_) { Property(entity="Dept", property="visits") }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn kind(_) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn data_dep_sources(_) { [@runtime.clock_tick_event_record_name, "Dept"] }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn event_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for Visits with fn plan_incremental(_, e) {
+  if e.record_name == @runtime.clock_tick_event_record_name || e.changed_keys.contains("name") || e.kind == @core.MutationEventKind::Create {
+    Incremental([], false)
+  } else { Skip("no") }
+}
+
+///|
+impl @runtime.ComputationHandle for Visits with fn resolve_target_ids(_, ctx, e) {
+  if e.record_name == "Dept" { return [e.record_id] }
+  let key = e.record.bind(r => r.get("trigger_key")).bind(@axiom.SqlValue::as_text).unwrap_or("")
+  match own_nag(ctx, key) { Some(h) => [h]; None => [] }
+}
+
+///|
+impl @runtime.ComputationHandle for Visits with fn compute_full(_, ctx, host) {
+  let h = host.unwrap()
+  let n = bump(ctx, h, 1L)
+  nag(ctx, h, ctx.now_ms + 1500L)
+  Value(n)
+}
+
+///|
+impl @runtime.ComputationHandle for Visits with fn compute_incremental(_, ctx, e, host, _) {
+  let h = host.unwrap()
+  let n = bump(ctx, h, if e.record_name == "Dept" { 1L } else { 100L })
+  nag(ctx, h, ctx.now_ms + 1500L)
+  Value(n)
+}
+
+///|
+impl @runtime.ComputationHandle for Visits with fn apply_event(_, _, _, _, _) { Skip }
+
+///|
+async fn call(rt : @axiom.ManagedRuntime, name : String, p : Array[(String, @axiom.SqlValue)]) -> Unit {
+  let r = try {
+    let _ = rt.dispatch(name, @axiom.InteractionContext::new(payload=Map(p)))
+    "ok"
+  } catch { e => @debug.to_string(e).replace_all(old="\n", new=" ") }
+  if r != "ok" { println("  !! " + name + " " + @debug.to_string(p).replace_all(old="\n", new=" ") + ": " + r) }
+}
+
+///|
+async fn dept(rt : @axiom.ManagedRuntime, id : String) -> Unit { call(rt, "AddDept", [("id", Text(id)), ("name", Text(id))]) }
+
+///|
+async fn emp(rt : @axiom.ManagedRuntime, id : String, site : String, level : Int64, pay : Int64, d : String) -> Unit {
+  call(rt, "AddEmp", [("id", Text(id)), ("site", Text(site)), ("level", Int(level)), ("pay", Int(pay)), ("dept", Text(d))])
+}
+
+///|
+async fn guest(rt : @axiom.ManagedRuntime, id : String, site : String, level : Int64, pay : Int64) -> Unit {
+  call(rt, "AddGuest", [("id", Text(id)), ("site", Text(site)), ("level", Int(level)), ("pay", Int(pay))])
+}
+
+///|
+async fn one(rt : @axiom.ManagedRuntime, name : String, id : String) -> Unit { call(rt, name, [("id", Text(id))]) }
+
+///|
+async fn pay(rt : @axiom.ManagedRuntime, id : String, n : Int64) -> Unit { call(rt, "SetEmp", [("id", Text(id)), ("pay", Int(n))]) }
+
+///|
+/// What is done under the older version. `c` is put in front of the ids, with or without a colon.
+async fn life(rt : @axiom.ManagedRuntime, engine : @axiom.AsyncComputationEngine, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock, c : String) -> Unit {
+  dept(rt, c + "d1")
+  dept(rt, c + "d2")
+  emp(rt, c + "e1", "hq:1", 1L, 5L, c + "d1")
+  emp(rt, c + "e2", "hq:1", 1L, 7L, c + "d1")
+  emp(rt, c + "e3", "hq:1", 2L, 9L, c + "d2")
+  guest(rt, c + "g1", "hq:1", 1L, 40L)
+  one(rt, "Step", c + "d1")
+  one(rt, "Step", c + "d1")
+  one(rt, "Step", "mode")
+  pay(rt, c + "e1", 6L)
+  // one task done and applied, one answered and not applied, the others wait
+  for t in [(1L, true), (2L, false)] {
+    let _ = engine.complete_task_as_worker(db, "photo", t.0, Json::null())
+    if t.1 { let _ = engine.handle_async_return(rt.controller, "photo", t.0) }
+  }
+  clock.set(5200L)
+}
+
+///|
+/// What is done under the newer one, on either database.
+async fn later(rt : @axiom.ManagedRuntime, engine : @axiom.AsyncComputationEngine, db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock, c : String) -> Unit {
+  emp(rt, c + "e4", "hq:1", 1L, 3L, c + "d1")
+  emp(rt, c + "e5", "hq:1", 2L, 11L, c + "d2")
+  pay(rt, c + "e2", 8L)
+  one(rt, "DelGuest", c + "g1")
+  one(rt, "DelEmp", c + "e3")
+  one(rt, "DelEmp", c + "e4")
+  dept(rt, c + "d3")
+  one(rt, "Step", c + "d1")
+  one(rt, "Step", c + "d2")
+  one(rt, "Step", "mode")
+  call(rt, "SetDept", [("id", Text(c + "d2")), ("name", Text("renamed"))])
+  for now in [6100L, 6600L, 8000L] {
+    clock.set(now)
+    let r = rt.drain_due_triggers(now_ms=Some(now)) catch { e => { println("  !! drain " + @debug.to_string(e)); [] } }
+    println("  drained at \{now}: " + r.map(o => match o { Fired(trigger_key~, ..) => "fired " + trigger_key; o => @debug.to_string(o).replace_all(old="\n", new=" ") }).join(" | "))
+  }
+  for id in ["addr", "photo"] {
+    for t in engine.list_tasks(db, id) {
+      if t.status == Pending { let _ = engine.complete_task_as_worker(db, id, t.id, Json::null()) }
+      if t.status == Pending || t.status == Success {
+        let o = engine.handle_async_return(rt.controller, id, t.id)
+        println("  \{id} task: " + @debug.to_string(o).replace_all(old="\n", new=" "))
+      }
+    }
+  }
+}
+
+///|
+async fn rows(db : &@axiom.DatabaseDriver, sql : String) -> Array[String] raise {
+  db.query(sql, []).map(r => {
+    r.columns.mapi((i, k) => k + "=" + show(r.values[i])).join(" ")
+  })
+}
+
+///|
+fn show(v : @axiom.SqlValue) -> String {
+  match v { Text(s) => s; Int(n) => n.to_string(); Null => "-"; v => @debug.to_string(v).replace_all(old="\n", new=" ") }
+}
+
+///|
+/// The rows, the derived values, the state and the timers; not the ids the database gives out.
+async fn dump(db : &@axiom.DatabaseDriver, title : String, state : Bool) -> Unit raise {
+  println("## " + title)
+  let q = async fn(sql : String) raise { for l in rows(db, sql) { println("  " + l) } }
+  q("SELECT * FROM \"Dept\" ORDER BY \"id\"")
+  q("SELECT * FROM \"Emp\" ORDER BY \"id\"")
+  q("SELECT \"site\",\"level\",\"last\" FROM \"Site\" ORDER BY 1,2")
+  q("SELECT \"face\",\"pay\",count(*) AS n FROM \"Card\" GROUP BY 1,2 ORDER BY 1,2")
+  q("SELECT count(*) AS logs FROM \"Log\"")
+  q("SELECT \"key\",\"value_int\" AS i,\"value_float\" AS f,\"value_text\" AS t FROM \"_RealDictionary_\" WHERE \"key\" NOT LIKE '\\_\\_%' ESCAPE '\\' ORDER BY 1")
+  if state {
+    q("SELECT \"key\",\"value_int\" AS i,\"value_float\" AS f,\"value_text\" AS t FROM \"_RealDictionary_\" WHERE \"key\" LIKE '\\_\\_%' ESCAPE '\\' ORDER BY 1")
+    q("SELECT \"trigger_key\",\"spec_name\",\"host_entity\",\"record_id\",\"generation_fence\" AS g,\"due_at_ms\",\"status\",\"attempts\" FROM \"_ScheduledTrigger_\" ORDER BY 1")
+    for r in db.query("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '\\_AsyncTask%' ESCAPE '\\' ORDER BY 1", []) {
+      let t = show(r.get("name").unwrap())
+      println("  table " + t)
+      q("SELECT \"status\",\"freshness_key\",count(*) AS n FROM \"" + t + "\" GROUP BY 1,2 ORDER BY 2,1")
+    }
+  }
+}

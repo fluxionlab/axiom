@@ -1,0 +1,228 @@
+######## again plain scope=false spoilt=true
+left before: 57 + 5
+undecided: 8; the database after it: 57
+second: []
+third: []
+left after: 0 + 0
+  asks clock, recommends changed
+  asks photo, recommends changed
+  asks Dept.low, recommends changed
+  asks Dept.sum, recommends changed
+  asks Dept.top, recommends changed
+  asks Dept.mean, recommends changed
+  asks clock:all, recommends changed
+  asks Dept.count, recommends changed
+  asks Dept.stage, recommends changed
+  asks Dept.sumCb, recommends changed
+  asks Dept.allLow, recommends changed
+  asks entity:Card, recommends changed
+  asks global:gsum, recommends changed
+  asks global:gtop, recommends changed
+  asks Dept.anyHigh, recommends changed
+  asks global:gmean, recommends changed
+  asks global:gcount, recommends changed
+  asks global:gevery, recommends changed
+  rows to go: entity:Card 6
+  rebuild asked for d1
+  rebuild asked for d2
+  rebuild asked for d1
+  rebuild asked for d2
+migrated; setup: Some(Exact)
+## computed again
+  id=d1 name=d1 sum=Float(13) sumCb=Float(26) mean=Float(6.5) count=2 allLow=1 anyHigh=0 top=7 low=6 stage=three seen=5200 visits=1 nb=- area=-
+  id=d2 name=d2 sum=Float(9) sumCb=Float(18) mean=Float(9) count=1 allLow=0 anyHigh=1 top=9 low=9 stage=two seen=5200 visits=1 nb=- area=-
+  id=e1 site=hq:1 level=1 pay=6 photo=right for e1 badge=100
+  id=e2 site=hq:1 level=1 pay=7 photo=right for e2 badge=101
+  id=e3 site=hq:1 level=2 pay=9 photo=right for e3 badge=100
+  site=hq:1 level=1 last=40
+  site=hq:1 level=2 last=9
+  face=back pay=6 n=1
+  face=back pay=7 n=1
+  face=back pay=9 n=1
+  face=front pay=6 n=1
+  face=front pay=7 n=1
+  face=front pay=9 n=1
+  logs=3
+  key=gcount i=3 f=- t=- b=value_bool
+  key=gevery i=0 f=- t=- b=value_bool
+  key=gmean i=- f=Float(7.333333333333333) t=- b=value_bool
+  key=gsum i=- f=Float(44) t=- b=value_bool
+  key=gtop i=9 f=- t=- b=value_bool
+  key=lastTick i=5200 f=- t=- b=value_bool
+  key=mode i=- f=- t=one b=value_bool
+  key=__axiom_state__:app:6:visits:1:visits:d1 i=1 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:app:6:visits:1:visits:d2 i=1 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:avg:12:global:gmean:0: i=- f=- t={"sum":22,"count":3} b=value_bool j=value_json
+  key=__axiom_state__:bool:11:Dept.allLow:1:d1 i=- f=- t={"t":2,"m":2} b=value_bool j=value_json
+  key=__axiom_state__:bool:11:Dept.allLow:1:d2 i=- f=- t={"t":1,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:12:Dept.anyHigh:1:d1 i=- f=- t={"t":2,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:12:Dept.anyHigh:1:d2 i=- f=- t={"t":1,"m":1} b=value_bool j=value_json
+  key=__axiom_state__:bool:13:global:gevery:0: i=- f=- t={"t":3,"m":2} b=value_bool j=value_json
+  key=__axiom_state__:ext:11:global:gtop:0: i=- f=- t={"s":"winner","id":"e3","o":{"t":"int","v":"9"},"t":null,"v":{"t":"int","v":"9"}} b=value_bool j=value_json
+  key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"1"}]] i=- f=- t={"contributors":["guest:g1","emp:e2","emp:e1"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}} b=value_bool j=value_json
+  key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"2"}]] i=- f=- t={"contributors":["emp:e3"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}} b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e2 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e3 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"2\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:5:guest:g1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}] b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:3:gen:d1 i=1 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:3:gen:d2 i=1 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:last:d1 i=5200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:last:d2 i=5200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:next:d1 i=6200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:next:d2 i=6200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:gen i=1 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:last i=5200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:next i=6200 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","1"]] i=101 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","2"]] i=100 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:sm:10:Dept.stage:1:d1 i=- f=- t=three b=value_bool j=value_json
+  key=__axiom_state__:sm:10:Dept.stage:1:d2 i=- f=- t=one b=value_bool j=value_json
+  key=__axiom_state__:sm:11:global:mode:0: i=- f=- t=one b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e1 i=- f=- t=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e2 i=- f=- t=[{"index":0,"id":"rec_10"},{"index":1,"id":"rec_11"}] b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e3 i=- f=- t=[{"index":0,"id":"rec_14"},{"index":1,"id":"rec_15"}] b=value_bool j=value_json
+  key=__axiom_state__:tf_idx:11:entity:Card:0: i=- f=- t=["e1","e2","e3"] b=value_bool j=value_json
+  trigger_key=computation_timer:5:clock:0:1:d1 spec_name=clock host_entity=Dept record_id=d1 g=1 due_at_ms=6200 status=pending attempts=0
+  trigger_key=computation_timer:5:clock:0:1:d2 spec_name=clock host_entity=Dept record_id=d2 g=1 due_at_ms=6200 status=pending attempts=0
+  trigger_key=computation_timer:6:visits:1:3:nag:1:d1 spec_name=nag:d1 host_entity=Dept record_id=d1 g=0 due_at_ms=6500 status=pending attempts=0
+  trigger_key=computation_timer:6:visits:1:3:nag:1:d2 spec_name=nag:d2 host_entity=Dept record_id=d2 g=0 due_at_ms=6500 status=pending attempts=0
+  trigger_key=computation_timer:9:clock:all:0:0: spec_name=clock:all host_entity=lastTick record_id=__global__ g=1 due_at_ms=6200 status=pending attempts=0
+  table _AsyncTask_Dept_area_nb
+  status=pending freshness_key=d1 n=1
+  status=pending freshness_key=d2 n=1
+  table _AsyncTask_Emp_photo
+  status=skipped freshness_key=e1 n=1
+  drained at 6100: 
+  drained at 6600: fired computation_timer:9:clock:all:0:0: | fired computation_timer:5:clock:0:1:d1 | fired computation_timer:5:clock:0:1:d2 | fired computation_timer:5:clock:0:1:d3 | fired computation_timer:6:visits:1:3:nag:1:d1
+  drained at 8000: fired computation_timer:6:visits:1:3:nag:1:d2 | fired computation_timer:6:visits:1:3:nag:1:d3 | fired computation_timer:9:clock:all:0:0: | fired computation_timer:5:clock:0:1:d1 | fired computation_timer:5:clock:0:1:d2 | fired computation_timer:5:clock:0:1:d3
+  addr task: Applied
+  addr task: Skipped(StaleTask)
+  addr task: Applied
+  addr task: Applied
+  photo task: Skipped(OrphanedRecord)
+  photo task: Applied
+  photo task: Applied
+## END computed again
+  id=d1 name=d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=101 nb=nb of d1 area=area
+  id=d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of d2 area=area
+  id=d3 name=d3 sum=Float(0) sumCb=Float(0) mean=Float(0) count=0 allLow=1 anyHigh=0 top=- low=- stage=one seen=8000 visits=101 nb=nb of d3 area=area
+  id=e1 site=hq:1 level=1 pay=6 photo=right for e1 badge=100
+  id=e2 site=hq:1 level=1 pay=8 photo=photo of e2 badge=101
+  id=e5 site=hq:1 level=2 pay=11 photo=photo of e5 badge=101
+  site=hq:1 level=1 last=8
+  site=hq:1 level=2 last=11
+  face=back pay=6 n=1
+  face=back pay=8 n=1
+  face=back pay=11 n=1
+  face=front pay=6 n=1
+  face=front pay=8 n=1
+  face=front pay=11 n=1
+  logs=6
+  key=gcount i=3 f=- t=- b=value_bool
+  key=gevery i=0 f=- t=- b=value_bool
+  key=gmean i=- f=Float(8.333333333333334) t=- b=value_bool
+  key=gsum i=- f=Float(50) t=- b=value_bool
+  key=gtop i=11 f=- t=- b=value_bool
+  key=lastTick i=8000 f=- t=- b=value_bool
+  key=mode i=- f=- t=one b=value_bool
+  key=__axiom_state__:app:6:visits:1:visits:d1 i=101 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:app:6:visits:1:visits:d2 i=102 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:app:6:visits:1:visits:d3 i=101 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:avg:12:global:gmean:0: i=- f=- t={"sum":25,"count":3} b=value_bool j=value_json
+  key=__axiom_state__:avg:9:Dept.mean:1:d1 i=- f=- t={"sum":14,"count":2} b=value_bool j=value_json
+  key=__axiom_state__:avg:9:Dept.mean:1:d2 i=- f=- t={"sum":11,"count":1} b=value_bool j=value_json
+  key=__axiom_state__:avg:9:Dept.mean:1:d3 i=- f=- t={"sum":0,"count":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:11:Dept.allLow:1:d1 i=- f=- t={"t":2,"m":2} b=value_bool j=value_json
+  key=__axiom_state__:bool:11:Dept.allLow:1:d2 i=- f=- t={"t":1,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:11:Dept.allLow:1:d3 i=- f=- t={"t":0,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:12:Dept.anyHigh:1:d1 i=- f=- t={"t":2,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:12:Dept.anyHigh:1:d2 i=- f=- t={"t":1,"m":1} b=value_bool j=value_json
+  key=__axiom_state__:bool:12:Dept.anyHigh:1:d3 i=- f=- t={"t":0,"m":0} b=value_bool j=value_json
+  key=__axiom_state__:bool:13:global:gevery:0: i=- f=- t={"t":3,"m":2} b=value_bool j=value_json
+  key=__axiom_state__:ext:11:global:gtop:0: i=- f=- t={"s":"winner","id":"e5","o":{"t":"int","v":"11"},"t":null,"v":{"t":"int","v":"11"}} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.low:1:d1 i=- f=- t={"s":"winner","id":"rec_4","o":{"t":"int","v":"6"},"t":null,"v":{"t":"int","v":"6"},"oid":"e1"} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.low:1:d2 i=- f=- t={"s":"winner","id":"rec_30","o":{"t":"int","v":"11"},"t":null,"v":{"t":"int","v":"11"},"oid":"e5"} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.low:1:d3 i=- f=- t={"s":"empty"} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.top:1:d1 i=- f=- t={"s":"winner","id":"rec_9","o":{"t":"int","v":"8"},"t":null,"v":{"t":"int","v":"8"},"oid":"e2"} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.top:1:d2 i=- f=- t={"s":"winner","id":"rec_30","o":{"t":"int","v":"11"},"t":null,"v":{"t":"int","v":"11"},"oid":"e5"} b=value_bool j=value_json
+  key=__axiom_state__:ext:8:Dept.top:1:d3 i=- f=- t={"s":"empty"} b=value_bool j=value_json
+  key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"1"}]] i=- f=- t={"contributors":["emp:e2","emp:e1"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}} b=value_bool j=value_json
+  key=__axiom_state__:kp_key:9:proj:site:1:[["site",{"t":"text","v":"hq:1"}],["level",{"t":"int","v":"2"}]] i=- f=- t={"contributors":["emp:e5"],"key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}} b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e1 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e2 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"1\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"1"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e3 i=- f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e4 i=- f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:3:emp:e5 i=- f=- t=[{"key_id":"[[\"site\",{\"t\":\"text\",\"v\":\"hq:1\"}],[\"level\",{\"t\":\"int\",\"v\":\"2\"}]]","key_fields":{"site":{"t":"text","v":"hq:1"},"level":{"t":"int","v":"2"}}}] b=value_bool j=value_json
+  key=__axiom_state__:kp_src:9:proj:site:2:5:guest:g1 i=- f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:3:gen:d1 i=3 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:3:gen:d2 i=3 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:3:gen:d3 i=3 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:last:d1 i=8000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:last:d2 i=8000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:last:d3 i=8000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:next:d1 i=9000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:next:d2 i=9000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:5:clock:2:4:next:d3 i=9000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:gen i=3 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:last i=8000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:rt:9:clock:all:1:next i=9000 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","1"]] i=102 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:seq:8:badge_no:1:[["site","string","hq:1"],["level","int","2"]] i=101 f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:sm:10:Dept.stage:1:d1 i=- f=- t=one b=value_bool j=value_json
+  key=__axiom_state__:sm:10:Dept.stage:1:d2 i=- f=- t=two b=value_bool j=value_json
+  key=__axiom_state__:sm:10:Dept.stage:1:d3 i=- f=- t=one b=value_bool j=value_json
+  key=__axiom_state__:sm:11:global:mode:0: i=- f=- t=one b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e1 i=- f=- t=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e2 i=- f=- t=[{"index":0,"id":"rec_10"},{"index":1,"id":"rec_11"}] b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e3 i=- f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e4 i=- f=- t=- b=value_bool j=value_json
+  key=__axiom_state__:tf:11:entity:Card:1:e5 i=- f=- t=[{"index":0,"id":"rec_31"},{"index":1,"id":"rec_32"}] b=value_bool j=value_json
+  key=__axiom_state__:tf_idx:11:entity:Card:0: i=- f=- t=["e1","e2","e5"] b=value_bool j=value_json
+  trigger_key=computation_timer:5:clock:0:1:d1 spec_name=clock host_entity=Dept record_id=d1 g=3 due_at_ms=9000 status=pending attempts=0
+  trigger_key=computation_timer:5:clock:0:1:d2 spec_name=clock host_entity=Dept record_id=d2 g=3 due_at_ms=9000 status=pending attempts=0
+  trigger_key=computation_timer:5:clock:0:1:d3 spec_name=clock host_entity=Dept record_id=d3 g=3 due_at_ms=9000 status=pending attempts=0
+  trigger_key=computation_timer:6:visits:1:3:nag:1:d1 spec_name=visits host_entity=Dept record_id=d1 g=0 due_at_ms=8100 status=pending attempts=0
+  trigger_key=computation_timer:6:visits:1:3:nag:1:d2 spec_name=visits host_entity=Dept record_id=d2 g=0 due_at_ms=9500 status=pending attempts=0
+  trigger_key=computation_timer:6:visits:1:3:nag:1:d3 spec_name=visits host_entity=Dept record_id=d3 g=0 due_at_ms=9500 status=pending attempts=0
+  trigger_key=computation_timer:9:clock:all:0:0: spec_name=clock:all host_entity=lastTick record_id=__global__ g=3 due_at_ms=9000 status=pending attempts=0
+  table _AsyncTask_Dept_area_nb
+  status=applied freshness_key=d1 n=1
+  status=applied freshness_key=d2 n=1
+  status=skipped freshness_key=d2 n=1
+  status=applied freshness_key=d3 n=1
+  table _AsyncTask_Emp_photo
+  status=skipped freshness_key=e1 n=1
+  status=applied freshness_key=e2 n=1
+  status=skipped freshness_key=e4 n=1
+  status=applied freshness_key=e5 n=1
+
+######## again colon scope=true spoilt=false
+left before: 57 + 5
+undecided: 26; the database after it: 57
+second: []
+third: []
+left after: 0 + 0
+  asks clock, recommends changed
+  asks photo, recommends changed
+  asks Dept.low, recommends changed
+  asks Dept.sum, recommends changed
+  asks Dept.top, recommends changed
+  asks Dept.mean, recommends changed
+  asks clock:all, recommends changed
+  asks Dept.count, recommends changed
+  asks Dept.stage, recommends changed
+  asks Dept.sumCb, recommends changed
+  asks Dept.allLow, recommends changed
+  asks entity:Card, recommends changed
+  asks global:gsum, recommends changed
+  asks global:gtop, recommends changed
+  asks Dept.anyHigh, recommends changed
+  asks global:gmean, recommends changed
+  asks global:gcount, recommends changed
+  asks global:gevery, recommends changed
+  rows to go: entity:Card 6
+  rebuild asked for x:d1
+  rebuild asked for x:d2
+  !! DestructiveComputedOutput(   data_context="entity:Card",   record_name=Some("Card"),   unexpected_ids=["rec_5", "rec_6", "rec_10", "rec_11", "rec_14", "rec_15"],   missing_ids=[],   reason="Destructive-scope decision approves deletions that will not execute for entity:Card", )
+

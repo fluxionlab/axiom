@@ -1,0 +1,65 @@
+升级的库与新造的库，同样操作之后逐行比较（native）
+===== plain
+lines 125 125
+  only upgraded:   id=d1 name=d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=100 nb=nb of d1 area=area
+  only upgraded:   id=d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=101 nb=nb of d2 area=area
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:d1 i=100 f=- t=- b=value_bool j=value_json
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:d2 i=101 f=- t=- b=value_bool j=value_json
+  only new     :   id=d1 name=d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=101 nb=nb of d1 area=area
+  only new     :   id=d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of d2 area=area
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:d1 i=101 f=- t=- b=value_bool j=value_json
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:d2 i=102 f=- t=- b=value_bool j=value_json
+===== noengine
+lines 126 125
+  only upgraded:   status=skipped freshness_key=d1 n=1
+  only upgraded:   status=skipped freshness_key=d2 n=2
+  only upgraded:   status=skipped freshness_key=e1 n=2
+  only upgraded:   status=skipped freshness_key=e2 n=2
+  only upgraded:   status=skipped freshness_key=e3 n=2
+  only new     :   status=skipped freshness_key=d2 n=1
+  only new     :   status=skipped freshness_key=e1 n=1
+  only new     :   status=skipped freshness_key=e2 n=1
+  only new     :   status=skipped freshness_key=e3 n=1
+===== colon
+lines 125 125
+  only upgraded:   id=x:d1 name=x:d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=100 nb=nb of x:d1 area=area
+  only upgraded:   id=x:d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=101 nb=nb of x:d2 area=area
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:x:d1 i=100 f=- t=- b=value_bool j=value_json
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:x:d2 i=101 f=- t=- b=value_bool j=value_json
+  only new     :   id=x:d1 name=x:d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=101 nb=nb of x:d1 area=area
+  only new     :   id=x:d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of x:d2 area=area
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d1 i=101 f=- t=- b=value_bool j=value_json
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d2 i=102 f=- t=- b=value_bool j=value_json
+
+同上（js，node:sqlite）
+===== plain
+lines 125 125
+  only upgraded:   id=d1 name=d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=100 nb=nb of d1 area=area
+  only upgraded:   id=d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=101 nb=nb of d2 area=area
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:d1 i=100 f=- t=-
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:d2 i=101 f=- t=-
+  only new     :   id=d1 name=d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=101 nb=nb of d1 area=area
+  only new     :   id=d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of d2 area=area
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:d1 i=101 f=- t=-
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:d2 i=102 f=- t=-
+===== noengine
+lines 126 125
+  only upgraded:   status=skipped freshness_key=d1 n=1
+  only upgraded:   status=skipped freshness_key=d2 n=2
+  only upgraded:   status=skipped freshness_key=e1 n=2
+  only upgraded:   status=skipped freshness_key=e2 n=2
+  only upgraded:   status=skipped freshness_key=e3 n=2
+  only new     :   status=skipped freshness_key=d2 n=1
+  only new     :   status=skipped freshness_key=e1 n=1
+  only new     :   status=skipped freshness_key=e2 n=1
+  only new     :   status=skipped freshness_key=e3 n=1
+===== colon
+lines 125 125
+  only upgraded:   id=x:d1 name=x:d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=100 nb=nb of x:d1 area=area
+  only upgraded:   id=x:d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=101 nb=nb of x:d2 area=area
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:x:d1 i=100 f=- t=-
+  only upgraded:   key=__axiom_state__:app:6:visits:1:visits:x:d2 i=101 f=- t=-
+  only new     :   id=x:d1 name=x:d1 sum=Float(14) sumCb=Float(28) mean=Float(7) count=2 allLow=1 anyHigh=0 top=8 low=6 stage=one seen=8000 visits=101 nb=nb of x:d1 area=area
+  only new     :   id=x:d2 name=renamed sum=Float(11) sumCb=Float(22) mean=Float(11) count=1 allLow=0 anyHigh=1 top=11 low=11 stage=two seen=8000 visits=102 nb=nb of x:d2 area=area
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d1 i=101 f=- t=-
+  only new     :   key=__axiom_state__:app:6:visits:1:visits:x:d2 i=102 f=- t=-
