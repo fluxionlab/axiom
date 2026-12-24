@@ -287,7 +287,7 @@ async test "PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run by
         inner: drv_a,
         hooks: [
           LockProbeHook::{
-            sql_substring: "ALTER TABLE",
+            sql_substring: "INSERT INTO \"_MigrationRunState_\"",
             fired: false,
             callback: async fn() {
               assert_eq(pg_a.active_advisory_lock_count(), 1)
@@ -579,7 +579,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     inner: drv_a,
     hooks: [
       LockProbeHook::{
-        sql_substring: "ALTER TABLE",
+        sql_substring: "INSERT INTO \"_MigrationRunState_\"",
         fired: false,
         callback: async fn() {
           // Verify lease was taken over by pod-beta at t=40000 with TTL=5000

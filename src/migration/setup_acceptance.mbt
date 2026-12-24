@@ -834,7 +834,12 @@ fn find_constraint_reconciliation_violations(
         for iname in idx_names {
           match tbl.indexes.get(iname) {
             Some(idx) =>
-              match classify_managed_index_name(iname, idx.definition) {
+              match
+                classify_managed_index_name(
+                  iname,
+                  idx.definition,
+                  catalog.dialect,
+                ) {
                 Some(kind) => {
                   let key = tname + "\u0000" + iname
                   if !declared_index_keys.contains(key) {
@@ -1072,7 +1077,7 @@ async fn MigrationEngine::run_create_baseline(
   self : MigrationEngine,
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
-  require_distinct_async_task_tables(controller.schema)
+  require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   let declared = self.build_manifest(controller.schema)
   let catalog_violations = find_catalog_superset_violations(
     controller.storage(@kernel.Cap::mint()),
@@ -1211,7 +1216,7 @@ async fn MigrationEngine::run_setup(
   options : SetupMigrationOptions,
 ) -> SetupOutcome raise MigrationError {
   let acceptance = resolve_setup_acceptance(options)
-  require_distinct_async_task_tables(controller.schema)
+  require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   let declared = self.build_manifest(controller.schema)
   let driver = controller.driver(@kernel.Cap::mint())
   // First without taking the connection: a database that is only attached to is not written, and

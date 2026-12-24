@@ -1096,6 +1096,8 @@ pub using @core {type TransformSpec}
 
 pub using @core {type TransformTrack}
 
+pub using @migration {type UnclaimedStateDecision}
+
 pub using @core {type UniqueConstraint}
 
 pub using @storage {type UpdateOldRecordPolicy}

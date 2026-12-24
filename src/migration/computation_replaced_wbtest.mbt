@@ -306,16 +306,6 @@ async test "a computation that moves to another target leaves behind all state k
             ),
             options=SetupMigrationOptions::install(),
           )
-          if absent {
-            assert_eq(
-              crp_migrate(
-                engine,
-                crp_controller(driver, [], without=later),
-                batch_size?,
-              ),
-              "ok",
-            )
-          }
           let kept = []
           for owner in ["t", "t:", "T"] {
             for slot in crp_kinds {
@@ -327,6 +317,18 @@ async test "a computation that moves to another target leaves behind all state k
             }
           }
           kept.sort()
+          if absent {
+            assert_eq(
+              crp_migrate(
+                engine,
+                crp_controller(driver, [], without=later),
+                batch_size?,
+              ),
+              "ok",
+            )
+            // It is gone, and what it kept with it.
+            assert_eq((what, crp_planted_keys(driver)), (what, kept))
+          }
           let moved = crp_migrate(
             engine,
             crp_controller(driver, [crp_bind("t", later, spec)]),
