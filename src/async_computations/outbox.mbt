@@ -179,7 +179,7 @@ fn outbox_spec_matches_mutation(
 fn outbox_sql_value_to_json(val : @driver.SqlValue) -> Json {
   match val {
     @driver.SqlValue::Null => Json::null()
-    @driver.SqlValue::Int(i) => Json::number(i.to_double())
+    @driver.SqlValue::Int(i) => @text.json_of_int(i)
     @driver.SqlValue::Float(f) => Json::number(f)
     @driver.SqlValue::Decimal(d) => Json::string(d.to_string())
     @driver.SqlValue::Text(s) => Json::string(s)
@@ -1987,7 +1987,7 @@ fn encode_structured_outbox_error(
     Some(code) => obj.set("code", Json::string(code))
     None => ()
   }
-  obj.set("failed_at_ms", Json::number(failed_at_ms.to_double()))
+  obj.set("failed_at_ms", @text.json_of_int(failed_at_ms))
   obj.set("lease_owner", Json::string(lease_owner))
   obj.set("message", Json::string(message))
   @core.canonical_json_stringify(Json::object(obj))

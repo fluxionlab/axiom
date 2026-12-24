@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/exact_int"
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn abs(Int64) -> Int64?
+
+pub fn add(Int64, Int64) -> Int64?
+
+pub fn decimal_from_written(String) -> @core.DecimalValue?
+
+pub fn div(Int64, Int64) -> Int64?
+
+pub fn from_double(Double) -> Int64?
+
+pub fn from_json_number(Double, String?) -> Result[Int64, String]
+
+pub fn from_text(String) -> Int64?
+
+pub fn from_whole(@bigint.BigInt) -> Int64?
+
+pub fn mixed(@core.ScalarBinaryOp, @driver.SqlValue, @driver.SqlValue) -> Mixed
+
+pub fn mul(Int64, Int64) -> Int64?
+
+pub fn neg(Int64) -> Int64?
+
+pub fn sub(Int64, Int64) -> Int64?
+
+pub fn text_from_json_number(Double, String?) -> String
+
+pub fn value_from_json_number(Double, String?) -> @driver.SqlValue
+
+pub fn whole_from_json_number(Double, String?) -> Result[@bigint.BigInt, String]
+
+pub fn whole_from_text(String) -> @bigint.BigInt?
+
+pub fn whole_from_value(@driver.SqlValue) -> @bigint.BigInt?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Mixed {
+  Exactly(Int64)
+  AsFloats
+  Lost
+}
+
+// Type aliases
+
+// Traits

@@ -610,7 +610,7 @@ async test "a mapping that would delete a job nobody approved deletes nothing, i
           if calls.val > 2 {
             Bool(true)
           } else {
-            Text("over")
+            Bool(false)
           }
         },
       )

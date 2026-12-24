@@ -96,23 +96,46 @@ pub fn ERStorage::blob_store(
 }
 
 ///|
+/// The number of an id that may have been given out automatically. The numbers go on from the
+/// highest there is, so one that none can follow is not of them.
 fn parse_auto_id_num(id : String) -> Int64? {
-  if !id.has_prefix("rec_") {
+  guard id.strip_prefix("rec_") is Some(['0'..<='9', ..] as digits) else {
     return None
   }
-  let rest = id[4:].to_owned()
-  if rest.length() == 0 {
+  guard @exact_int.from_text(digits.to_owned()) is Some(n) && n < AUTO_ID_END else {
     return None
   }
-  let chars = rest.to_array()
-  let mut acc = 0L
-  for c in chars {
-    if c < '0' || c > '9' {
-      return None
-    }
-    acc = acc * 10L + (c.to_int() - '0'.to_int()).to_int64()
+  Some(n)
+}
+
+///|
+/// The number after the last one that is given out automatically.
+const AUTO_ID_END : Int64 = 9223372036854775807L
+
+///|
+/// The id with the number `n`, which is the next one of the sequence.
+fn auto_id(n : Int64) -> String raise StorageError {
+  guard n < AUTO_ID_END else { raise no_auto_id_left() }
+  "rec_" + n.to_string()
+}
+
+///|
+fn no_auto_id_left() -> StorageError {
+  InvalidRecord(
+    "no automatic id is left: the last one, 'rec_" +
+    (AUTO_ID_END - 1L).to_string() +
+    "', is taken",
+  )
+}
+
+///|
+/// What PostgreSQL said when it was asked for the next number of the sequence.
+fn lift_sequence_error(err : @driver.DriverError) -> StorageError {
+  match err {
+    // The sequence has reached its end.
+    QueryFailed(sqlstate=Some("2200H"), ..) => no_auto_id_left()
+    _ => Driver(err)
   }
-  Some(acc)
 }
 
 ///|
@@ -258,6 +281,29 @@ async fn ERStorage::advance_pg_sequence_if_needed(
 }
 
 ///|
+/// The first of `count` numbers in a row that SQLite has no record of: all of them or none.
+async fn ERStorage::reserve_auto_id_nums(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  count : Int64,
+) -> Int64 raise StorageError {
+  let run_query = async fn(sql, params) { tx.query(sql, params) }
+  if !self.id_synced {
+    self.sync_next_id_with_query(run_query)
+  }
+  if AUTO_ID_END - self.next_id < count {
+    // The id this storage has seen may be gone: deleted, or rolled back. A storage that is
+    // opened now goes on from the records there are, and so does this one.
+    self.next_id = 1L
+    self.sync_next_id_with_query(run_query)
+    guard AUTO_ID_END - self.next_id >= count else { raise no_auto_id_left() }
+  }
+  let first = self.next_id
+  self.next_id = first + count
+  first
+}
+
+///|
 async fn ERStorage::allocate_id_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -267,7 +313,7 @@ async fn ERStorage::allocate_id_in_tx(
       let qseq = self.dialect.quote_identifier(postgres_id_sequence_name)
       let sql = "SELECT nextval('" + qseq + "') AS \"id\""
       let rows = tx.query(sql, []) catch {
-        err => raise StorageError::Driver(err)
+        err => raise lift_sequence_error(err)
       }
       if rows.length() == 0 {
         raise StorageError::InvalidRecord(
@@ -277,8 +323,7 @@ async fn ERStorage::allocate_id_in_tx(
         )
       }
       match rows[0].get_at(0) {
-        Some(@driver.SqlValue::Int(n)) => "rec_" + n.to_string()
-        Some(@driver.SqlValue::Text(s)) => "rec_" + s
+        Some(@driver.SqlValue::Int(n)) => auto_id(n)
         _ =>
           raise StorageError::InvalidRecord(
             "PostgreSQL sequence '" +
@@ -287,16 +332,7 @@ async fn ERStorage::allocate_id_in_tx(
           )
       }
     }
-    @driver.Dialect::Sqlite => {
-      if !self.id_synced {
-        self.sync_next_id_with_query(async fn(sql, params) {
-          tx.query(sql, params)
-        })
-      }
-      let id = self.next_id
-      self.next_id = id + 1L
-      "rec_" + id.to_string()
-    }
+    @driver.Dialect::Sqlite => auto_id(self.reserve_auto_id_nums(tx, 1L))
   }
 }
 
@@ -318,7 +354,7 @@ async fn ERStorage::allocate_ids_batch_in_tx(
         qseq +
         "') AS \"id\" FROM generate_series(1, $1::int)"
       let rows = tx.query(sql, [@driver.SqlValue::Int(count.to_int64())]) catch {
-        err => raise StorageError::Driver(err)
+        err => raise lift_sequence_error(err)
       }
       if rows.length() != count {
         raise StorageError::InvalidRecord(
@@ -333,8 +369,7 @@ async fn ERStorage::allocate_ids_batch_in_tx(
       let out : Array[String] = []
       for r in rows {
         match r.get_at(0) {
-          Some(@driver.SqlValue::Int(n)) => out.push("rec_" + n.to_string())
-          Some(@driver.SqlValue::Text(s)) => out.push("rec_" + s)
+          Some(@driver.SqlValue::Int(n)) => out.push(auto_id(n))
           _ =>
             raise StorageError::InvalidRecord(
               "PostgreSQL sequence '" +
@@ -346,18 +381,8 @@ async fn ERStorage::allocate_ids_batch_in_tx(
       out
     }
     @driver.Dialect::Sqlite => {
-      if !self.id_synced {
-        self.sync_next_id_with_query(async fn(sql, params) {
-          tx.query(sql, params)
-        })
-      }
-      let out : Array[String] = []
-      for _i = 0; _i < count; _i = _i + 1 {
-        let id = self.next_id
-        self.next_id = id + 1L
-        out.push("rec_" + id.to_string())
-      }
-      out
+      let first = self.reserve_auto_id_nums(tx, count.to_int64())
+      Array::makei(count, i => auto_id(first + i.to_int64()))
     }
   }
 }

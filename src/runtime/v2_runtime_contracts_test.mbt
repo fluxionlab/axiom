@@ -333,6 +333,11 @@ impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn on_async_scheduled(
 }
 
 ///|
+impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn keeps_timers(_self) {
+  true
+}
+
+///|
 impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn on_schedule_timer(
   self,
   _tx,

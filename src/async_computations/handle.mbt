@@ -17,6 +17,8 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::ComputationFailed(computation~, message~)
     @runtime.RuntimeError::Unsupported(s) =>
       @runtime.RuntimeError::Unsupported(s)
+    @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
+      @runtime.RuntimeError::KeeperMissing(computation~, work~)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @storage.StorageError::UnknownEntity(e) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))
@@ -240,52 +242,40 @@ async fn apply_return_result_in_tx(
       match target {
         @runtime.ComputationTarget::Global(key) =>
           ctx.set_owned_global_value(key, new_val)
-        @runtime.ComputationTarget::Property(entity~, property~) =>
-          match host_id {
-            Some(rid) =>
-              if ctx
-                .table_map(@kernel.Cap::mint())
-                .is_relation_or_relation_view(entity) {
-                let existing = ctx.find_relation_by_id(entity, rid)
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      ctx.update_owned_property(
-                        entity,
-                        rid,
-                        property,
-                        new_val,
-                        [],
-                      )
-                    }
-                }
-              } else {
-                let existing = ctx.find_one(
-                  entity,
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                )
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      ctx.update_owned_property(
-                        entity,
-                        rid,
-                        property,
-                        new_val,
-                        [],
-                      )
-                    }
-                }
-              }
-            None => ()
+        @runtime.ComputationTarget::Property(..)
+        | @runtime.ComputationTarget::Properties(..) => {
+          guard target.host_columns() is Some((record, [column])) else {
+            raise @runtime.RuntimeError::Unsupported(
+              "AsyncReturnApplyResult::Value is not valid for a target of several columns: write them through the context and return Mutations",
+            )
           }
-        @runtime.ComputationTarget::Properties(..)
-        | @runtime.ComputationTarget::Entity(_)
+          guard host_id is Some(rid) else { return }
+          let row = if ctx
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(record) {
+            ctx.find_relation_by_id(record, rid)
+          } else {
+            ctx.find_one(
+              record,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            )
+          }
+          // The value that deletes the row is written whatever the column holds.
+          if row is Some(row) &&
+            (
+              row.get(column) != Some(new_val) ||
+              (
+                column == @core.hard_deletion_property_name &&
+                @runtime.is_hard_deletion_truthy(new_val)
+              )
+            ) {
+            ctx.update_owned_property(record, rid, column, new_val, [])
+          }
+        }
+        @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) =>
           raise @runtime.RuntimeError::Unsupported(
-            "AsyncReturnApplyResult::Value is only valid for Global or Property targets",
+            "AsyncReturnApplyResult::Value is not valid for Entity or Relation targets",
           )
       }
   }
@@ -386,13 +376,58 @@ async fn execute_compute_outcome_in_tx(
 /// (strictly cycle-free under Perceus RC).
 pub struct AsyncComputationHandle {
   priv def : AsyncComputationDef
+  /// Those of the definition, or, where it names none, those its binding declares.
+  priv sources : ReadOnlyArray[String]
 }
 
 ///|
+/// The handle of `def` for a controller of `schema`, whose binding on the target of `def` says what
+/// the computation depends on when `def` does not. Raises `RuntimeError::Unsupported` when
+/// neither says it: `def` leaves its sources out and the binding declares events only, which an
+/// asynchronous computation does not follow.
 pub fn AsyncComputationHandle::new(
   def : AsyncComputationDef,
-) -> AsyncComputationHandle {
-  { def, }
+  schema : @core.Schema,
+) -> AsyncComputationHandle raise @runtime.RuntimeError {
+  { def, sources: effective_data_dep_sources(def, schema), }
+}
+
+///|
+fn effective_data_dep_sources(
+  def : AsyncComputationDef,
+  schema : @core.Schema,
+) -> ReadOnlyArray[String] raise @runtime.RuntimeError {
+  if def.data_dep_sources is Some(named) {
+    return named
+  }
+  let key = def.target.source_key()
+  guard schema
+    .resolved_bindings()
+    .iter()
+    .find_first(binding => {
+      binding.spec.async_config() is Some(_) &&
+      binding.target.canonical_key() == key
+    })
+    is Some(binding) else {
+    // Every use of such a definition is refused (`pin_refusal`).
+    return []
+  }
+  match
+    @runtime.declared_data_dep_sources(
+      @runtime.ComputationTarget::of_binding_target(binding.target),
+      binding.spec,
+      Some(@storage.EntityToTableMap::from_schema(schema)),
+    ) {
+    Some(declared) => ReadOnlyArray::from_array(declared)
+    None =>
+      raise @runtime.RuntimeError::Unsupported(
+        "asynchronous computation '" +
+        def.id +
+        "' leaves out data_dep_sources, and its binding on '" +
+        key +
+        "' declares events only: name in the definition what a change of runs it again",
+      )
+  }
 }
 
 ///|
@@ -418,7 +453,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn kind(
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn data_dep_sources(
   self,
 ) {
-  [..self.def.data_dep_sources]
+  [..self.sources]
 }
 
 ///|
@@ -429,12 +464,19 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn event_dep
 }
 
 ///|
+pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn needs_keeper(
+  _self,
+) {
+  Some(AsyncTasks)
+}
+
+///|
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn plan_incremental(
   self,
   event,
 ) {
-  match self.def.target {
-    @runtime.ComputationTarget::Property(entity~, property~) => {
+  match self.def.target.host_columns() {
+    Some((entity, columns)) => {
       if event.kind == @core.MutationEventKind::Delete &&
         event.record_name == entity {
         return @runtime.IncrementalPlan::Skip("host record deleted")
@@ -444,14 +486,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn plan_incr
           return @runtime.IncrementalPlan::Skip("no changed properties")
         }
         if event.record_name == entity {
-          let mut only_self_prop = true
-          for k in event.changed_keys {
-            if k != property {
-              only_self_prop = false
-              break
-            }
-          }
-          if only_self_prop {
+          if event.changed_keys.all(k => columns.contains(k)) {
             return @runtime.IncrementalPlan::Skip(
               "self target property update ignored",
             )
@@ -459,7 +494,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn plan_incr
         }
       }
     }
-    _ =>
+    None =>
       if event.kind == @core.MutationEventKind::Update &&
         event.changed_keys.length() == 0 {
         return @runtime.IncrementalPlan::Skip("no changed properties")
@@ -499,8 +534,8 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
         resolver(lent, event)
       })
     None =>
-      match self.def.target {
-        @runtime.ComputationTarget::Property(entity~, ..) =>
+      match self.def.target.host_columns() {
+        Some((entity, _)) =>
           if event.record_name == entity {
             if event.record_id.length() > 0 {
               [event.record_id]
@@ -524,7 +559,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
             }
             ids
           }
-        _ => []
+        None => []
       }
   }
 }
