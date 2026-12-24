@@ -105,10 +105,7 @@ pub fn sanitize_secret_text(
 /// quotes ids and names as they were given; it is then written to a log or to
 /// the database, neither of which holds such a half, and encoding one ends a
 /// native process.
-pub fn sanitize_error_text(
-  text : String,
-  secret_values : Array[String],
-) -> String {
+fn sanitize_error_text(text : String, secret_values : Array[String]) -> String {
   @text.without_half_pairs(sanitize_secret_text(text, secret_values))
 }
 

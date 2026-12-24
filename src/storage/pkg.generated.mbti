@@ -78,8 +78,6 @@ pub let redacted_secret_placeholder : String
 
 pub fn sanitize_driver_error(@driver.DriverError, Array[String]) -> @driver.DriverError
 
-pub fn sanitize_error_text(String, Array[String]) -> String
-
 pub fn sanitize_secret_text(String, Array[String]) -> String
 
 pub fn sanitize_storage_error(StorageError, Array[String]) -> StorageError

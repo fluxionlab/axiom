@@ -720,7 +720,9 @@ async fn Controller::run_post_commit_handlers(
               RuntimeError::Unsupported(message) => message
               _ => err.to_string()
             }
-            let msg = @storage.sanitize_error_text(raw_msg, secret_values)
+            let msg = @text.without_half_pairs(
+              @storage.sanitize_secret_text(raw_msg, secret_values),
+            )
             results.push({
               name: entry.name,
               record_name: None,
@@ -805,9 +807,8 @@ async fn Controller::run_record_mutation_side_effects(
             })
           } catch {
             err => {
-              let msg = @storage.sanitize_error_text(
-                err.to_string(),
-                secret_values,
+              let msg = @text.without_half_pairs(
+                @storage.sanitize_secret_text(err.to_string(), secret_values),
               )
               results.push({
                 name: spec.name,

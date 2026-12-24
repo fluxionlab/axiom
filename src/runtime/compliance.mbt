@@ -460,14 +460,14 @@ fn json_map_without_half_pairs(map : Map[String, Json]) -> Map[String, Json] {
 /// Scrubs plaintext `@sensitivity(Secret)` / `@sensitivity(SecretPii)` values from every
 /// human-readable text field and structured `params` payload of a `RuntimeError`, while
 /// stripping any keys listed in `secret_keys` from `params` maps at arbitrary depth. The
-/// text it leaves has no half of a surrogate pair (`@storage.sanitize_error_text`).
+/// text it leaves has no half of a surrogate pair (`@text.without_half_pairs`).
 fn sanitize_runtime_error_with_keys(
   err : RuntimeError,
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
 ) -> RuntimeError {
   let s = fn(text : String) {
-    @storage.sanitize_error_text(text, secret_values)
+    @text.without_half_pairs(@storage.sanitize_secret_text(text, secret_values))
   }
   let whole = @text.without_half_pairs
   match err {
