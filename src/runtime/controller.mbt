@@ -254,7 +254,7 @@ pub async fn ConditionCheckContext::find_records(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -280,7 +280,7 @@ pub async fn ConditionCheckContext::find_one(
     Some(rec) =>
       append_record_secret_values(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         rec,
         self.touched_secret_values,
@@ -306,7 +306,7 @@ pub async fn ConditionCheckContext::find_relations(
   for rec in rows {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       rec,
       self.touched_secret_values,
@@ -367,7 +367,7 @@ pub async fn ConditionCheckContext::find_page(
   for rec in page_res.items {
     append_record_secret_values(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       rec,
       self.touched_secret_values,
@@ -465,14 +465,15 @@ priv struct ScheduledSubjectErasure {
 
 ///|
 /// Guarded transactional write context passed to interaction action handlers.
-/// Enforces `DerivedFieldGuard` on every fact and relation mutation.
+/// Enforces `DerivedFieldGuard` on every fact and relation mutation except `atomic_increment`
+/// and `atomic_compare_and_set`.
 /// Lent to the action: once the action has returned, failed or been cancelled, every method that
 /// reads, writes or leaves something to be done raises
 /// `Driver(DriverError::TransactionCapability(_))`. If a task the action started is still inside
 /// such a method then, the transaction does not commit.
 pub struct ActionWriteContext {
   priv loan : Loan
-  priv tx : &@driver.TransactionConn
+  priv tx : ContextTx
   priv storage : @storage.ERStorage
   priv derived_guard : DerivedFieldGuard
   priv events : Array[@storage.RecordMutationEvent]
@@ -481,7 +482,7 @@ pub struct ActionWriteContext {
   priv supports_for_update : Bool
   priv interaction_name : String
   priv interaction_visibility : @core.InteractionVisibility
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
   priv touched_secret_values : Array[String]
@@ -502,6 +503,44 @@ pub fn ActionWriteContext::current_isolation(
 }
 
 ///|
+async fn[T] ActionWriteContext::read(
+  self : ActionWriteContext,
+  statements : async (&@driver.TransactionConn) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.tx.read(Some(self.loan), statements)
+}
+
+///|
+/// Every write of this context: `statements` puts its events into the array it is given. Where it
+/// takes effect, `settle` does what is to be done with them before they are recorded.
+async fn[T] ActionWriteContext::write(
+  self : ActionWriteContext,
+  settle~ : (T, Array[@storage.RecordMutationEvent]) -> Unit = (_, _) => (),
+  statements : async (
+    &@driver.TransactionConn,
+    Array[@storage.RecordMutationEvent],
+  ) -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.tx.write(
+    Some(self.loan),
+    record=(result, written) => {
+      settle(result, written)
+      self.events.append(written)
+    },
+    undone=written => {
+      // The error may show what the statements have met.
+      collect_secret_values_from_events(
+        self.storage.schema.plan(),
+        self.storage.table_map(@kernel.Cap::mint()),
+        written,
+        self.touched_secret_values,
+      )
+    },
+    statements,
+  )
+}
+
+///|
 /// As every write method of this context, it takes the columns and the
 /// condition as they are when it is called: what the rule is asked about is
 /// what is written, whatever the action does to its own maps and arrays later.
@@ -510,31 +549,31 @@ pub async fn ActionWriteContext::create_fact(
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let data = data.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       data,
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_action_create(
-    entity_name,
-    data,
-    self.interaction_visibility,
-  )
-  insert_entity_row_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    data,
-    self.events,
-    self.current_ms,
-  )
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_create(
+      entity_name,
+      data,
+      self.interaction_visibility,
+    )
+    insert_entity_row_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      data,
+      written,
+      self.current_ms,
+    )
+  })
 }
 
 ///|
@@ -546,33 +585,35 @@ pub async fn ActionWriteContext::create_facts_batch(
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let rows = rows.map(row => row.copy())
   for data in rows {
     for
       sv in collect_secret_values_from_fields(
         self.storage.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         entity_name,
         data,
       ) {
       self.touched_secret_values.push(sv)
     }
-    self.derived_guard.check_action_create(
-      entity_name,
-      data,
-      self.interaction_visibility,
-    )
   }
-  insert_entity_rows_in_tx(
-    self.storage,
-    self.tx,
-    entity_name,
-    rows,
-    self.events,
-    self.current_ms,
-  )
+  self.write(async fn(tx, written) raise RuntimeError {
+    for data in rows {
+      self.derived_guard.check_action_create(
+        entity_name,
+        data,
+        self.interaction_visibility,
+      )
+    }
+    insert_entity_rows_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      rows,
+      written,
+      self.current_ms,
+    )
+  })
 }
 
 ///|
@@ -582,58 +623,58 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let match_exp = detached_match(match_exp)
   let patch = patch.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       entity_name,
       patch,
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_action_update(
-    entity_name,
-    match_exp,
-    patch,
-    self.interaction_visibility,
-  )
-  let policy = if has_tx_baseline_for_entity(
+  let settle = (_, written) => {
+    merge_tx_baseline_snapshots_into_events(
       self.storage,
       self.tx_baseline_snapshots,
-      entity_name,
-    ) {
-    @storage.UpdateOldRecordPolicy::FullSnapshot
-  } else {
-    resolve_runtime_update_policy(
-      self.storage,
-      self.hooks,
-      Some(self.full_old_record_entities),
-      entity_name,
+      written,
+      0,
     )
   }
-  let start_idx = self.events.length()
-  let updated = self.storage.update_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    entity_name,
-    match_exp,
-    patch,
-    self.events,
-    old_record_policy=policy,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  merge_tx_baseline_snapshots_into_events(
-    self.storage,
-    self.tx_baseline_snapshots,
-    self.events,
-    start_idx,
-  )
-  updated
+  self.write(settle~, async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_update(
+      entity_name,
+      match_exp,
+      patch,
+      self.interaction_visibility,
+    )
+    let policy = if has_tx_baseline_for_entity(
+        self.storage,
+        self.tx_baseline_snapshots,
+        entity_name,
+      ) {
+      @storage.UpdateOldRecordPolicy::FullSnapshot
+    } else {
+      resolve_runtime_update_policy(
+        self.storage,
+        self.hooks,
+        Some(self.full_old_record_entities),
+        entity_name,
+      )
+    }
+    self.storage.update_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      patch,
+      written,
+      old_record_policy=policy,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -642,27 +683,27 @@ pub async fn ActionWriteContext::delete_fact(
   entity_name : String,
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let match_exp = detached_match(match_exp)
-  self.derived_guard.check_delete(entity_name)
-  let start_idx = self.events.length()
-  let deleted = self.storage.delete_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    entity_name,
-    match_exp,
-    self.events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
+  let settle = (_, written) => {
+    clear_tx_baselines_for_deleted_events(
+      self.storage,
+      self.tx_baseline_snapshots,
+      written,
+      0,
+    )
   }
-  clear_tx_baselines_for_deleted_events(
-    self.storage,
-    self.tx_baseline_snapshots,
-    self.events,
-    start_idx,
-  )
-  deleted
+  self.write(settle~, async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_delete(entity_name)
+    self.storage.delete_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -673,29 +714,29 @@ pub async fn ActionWriteContext::create_relation(
   target_id : String,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_relation_write(relation_name, properties)
-  insert_relation_link_in_tx(
-    self.storage,
-    self.tx,
-    relation_name,
-    source_id,
-    target_id,
-    properties,
-    self.events,
-    self.current_ms,
-  )
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_write(relation_name, properties)
+    insert_relation_link_in_tx(
+      self.storage,
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      properties,
+      written,
+      self.current_ms,
+    )
+  })
 }
 
 ///|
@@ -705,29 +746,29 @@ pub async fn ActionWriteContext::update_relation(
   link_id : String,
   properties : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
   let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
-      self.storage.table_map,
+      self.storage.table_map(@kernel.Cap::mint()),
       relation_name,
       properties,
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_relation_write(relation_name, properties)
-  self.storage.update_relation_by_id_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    relation_name,
-    link_id,
-    properties,
-    self.events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_write(relation_name, properties)
+    self.storage.update_relation_by_id_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      link_id,
+      properties,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -737,19 +778,19 @@ pub async fn ActionWriteContext::delete_relation(
   source_id : String,
   target_id : String,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  self.derived_guard.check_relation_delete(relation_name)
-  self.storage.delete_relation_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    relation_name,
-    source_id,
-    target_id,
-    self.events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_delete(relation_name)
+    self.storage.delete_relation_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      written,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -761,28 +802,28 @@ pub async fn ActionWriteContext::find_records(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let rows = self.storage.find_in_tx(
-    self.tx,
-    entity_name,
-    match_exp~,
-    query~,
-    for_update~,
-    lock_mode~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map,
+  self.read(async fn(tx) raise RuntimeError {
+    let rows = self.storage.find_in_tx(
+      tx,
       entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+      match_exp~,
+      query~,
+      for_update~,
+      lock_mode~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in rows {
+      append_record_secret_values(
+        self.storage.schema.plan(),
+        self.storage.table_map(@kernel.Cap::mint()),
+        entity_name,
+        rec,
+        self.touched_secret_values,
+      )
+    }
+    rows
+  })
 }
 
 ///|
@@ -794,30 +835,30 @@ pub async fn ActionWriteContext::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let rec_opt = self.storage.find_one_in_tx(
-    self.tx,
-    entity_name,
-    match_exp,
-    query~,
-    for_update~,
-    lock_mode~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  match rec_opt {
-    Some(rec) =>
-      append_record_secret_values(
-        self.storage.schema.plan(),
-        self.storage.table_map,
-        entity_name,
-        rec,
-        self.touched_secret_values,
-      )
-    None => ()
-  }
-  rec_opt
+  self.read(async fn(tx) raise RuntimeError {
+    let rec_opt = self.storage.find_one_in_tx(
+      tx,
+      entity_name,
+      match_exp,
+      query~,
+      for_update~,
+      lock_mode~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match rec_opt {
+      Some(rec) =>
+        append_record_secret_values(
+          self.storage.schema.plan(),
+          self.storage.table_map(@kernel.Cap::mint()),
+          entity_name,
+          rec,
+          self.touched_secret_values,
+        )
+      None => ()
+    }
+    rec_opt
+  })
 }
 
 ///|
@@ -826,15 +867,15 @@ pub async fn ActionWriteContext::lock_records(
   targets : Array[LockRecordTarget],
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  lock_records_in_tx(
-    self.storage,
-    self.tx,
-    targets,
-    lock_mode,
-    secret_values_out=Some(self.touched_secret_values),
-  )
+  self.read(async fn(tx) raise RuntimeError {
+    lock_records_in_tx(
+      self.storage,
+      tx,
+      targets,
+      lock_mode,
+      secret_values_out=Some(self.touched_secret_values),
+    )
+  })
 }
 
 ///|
@@ -844,26 +885,26 @@ pub async fn ActionWriteContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let rows = self.storage.find_relations_in_tx(
-    self.tx,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in rows {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map,
+  self.read(async fn(tx) raise RuntimeError {
+    let rows = self.storage.find_relations_in_tx(
+      tx,
       relation_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  rows
+      source_id~,
+      target_id~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in rows {
+      append_record_secret_values(
+        self.storage.schema.plan(),
+        self.storage.table_map(@kernel.Cap::mint()),
+        relation_name,
+        rec,
+        self.touched_secret_values,
+      )
+    }
+    rows
+  })
 }
 
 ///|
@@ -871,11 +912,11 @@ pub async fn ActionWriteContext::get_global_value(
   self : ActionWriteContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  self.storage.get_global_value_in_tx(self.tx, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.get_global_value_in_tx(tx, key) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -884,11 +925,11 @@ pub async fn ActionWriteContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  self.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.count_in_tx(tx, entity_name, match_exp~) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -897,11 +938,11 @@ pub async fn ActionWriteContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  self.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn(tx) raise RuntimeError {
+    self.storage.aggregate_in_tx(tx, entity_name, request) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -916,31 +957,31 @@ pub async fn ActionWriteContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let page_res = self.storage.find_page_in_tx(
-    self.tx,
-    entity_name,
-    match_exp~,
-    query~,
-    order_by~,
-    page~,
-    include_total~,
-    include_distance_as~,
-    iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in page_res.items {
-    append_record_secret_values(
-      self.storage.schema.plan(),
-      self.storage.table_map,
+  self.read(async fn(tx) raise RuntimeError {
+    let page_res = self.storage.find_page_in_tx(
+      tx,
       entity_name,
-      rec,
-      self.touched_secret_values,
-    )
-  }
-  page_res
+      match_exp~,
+      query~,
+      order_by~,
+      page~,
+      include_total~,
+      include_distance_as~,
+      iterative_scan~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in page_res.items {
+      append_record_secret_values(
+        self.storage.schema.plan(),
+        self.storage.table_map(@kernel.Cap::mint()),
+        entity_name,
+        rec,
+        self.touched_secret_values,
+      )
+    }
+    page_res
+  })
 }
 
 ///|
@@ -952,46 +993,56 @@ pub async fn ActionWriteContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  ReadExecutor::Tx(self.tx).hydrate_lookups(self.storage, records, lookups)
+  self.read(async fn(tx) raise RuntimeError {
+    ReadExecutor::Tx(tx).hydrate_lookups(self.storage, records, lookups)
+  })
 }
 
 ///|
 /// Atomically increments a record field or `_RealDictionary_` key inside the active dispatch transaction.
+///
+/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
+/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
+/// the event of that update covers this change too.
 pub async fn ActionWriteContext::atomic_increment(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let pre_read = pre_read_tx_baseline_if_needed(
-    self.storage,
-    self.tx,
-    self.tx_baseline_snapshots,
-    target,
-    self.supports_for_update,
-  )
-  let next_val = self.storage.atomic_increment_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    target,
-    delta,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
+  let settle = (done : (_, _), _) => {
+    record_tx_baseline_after_atomic(
+      self.storage,
+      self.tx_baseline_snapshots,
+      target,
+      done.1,
+    )
   }
-  record_tx_baseline_after_atomic(
-    self.storage,
-    self.tx_baseline_snapshots,
-    target,
-    pre_read,
-  )
-  next_val
+  self.write(settle~, async fn(tx, _) raise RuntimeError {
+    let pre_read = pre_read_tx_baseline_if_needed(
+      self.storage,
+      tx,
+      self.tx_baseline_snapshots,
+      target,
+      self.supports_for_update,
+    )
+    let next_val = self.storage.atomic_increment_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      target,
+      delta,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    (next_val, pre_read)
+  }).0
 }
 
 ///|
 /// Atomically compares and sets a record field or `_RealDictionary_` key inside the active dispatch transaction.
+///
+/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
+/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
+/// the event of that update covers this change too.
 pub async fn ActionWriteContext::atomic_compare_and_set(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -999,35 +1050,37 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
   next : @driver.SqlValue,
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise RuntimeError {
-  self.loan.enter()
-  defer self.loan.leave()
-  let pre_read = pre_read_tx_baseline_if_needed(
-    self.storage,
-    self.tx,
-    self.tx_baseline_snapshots,
-    target,
-    self.supports_for_update,
-  )
-  let ok = self.storage.atomic_compare_and_set_in_tx(
-    @kernel.Cap::mint(),
-    self.tx,
-    target,
-    expected,
-    next,
-    default_value~,
-    supports_for_update=Some(self.supports_for_update),
-  ) catch {
-    err => raise RuntimeError::Storage(err)
+  let settle = (done : (_, _), _) => {
+    if done.0 {
+      record_tx_baseline_after_atomic(
+        self.storage,
+        self.tx_baseline_snapshots,
+        target,
+        done.1,
+      )
+    }
   }
-  if ok {
-    record_tx_baseline_after_atomic(
+  self.write(settle~, async fn(tx, _) raise RuntimeError {
+    let pre_read = pre_read_tx_baseline_if_needed(
       self.storage,
+      tx,
       self.tx_baseline_snapshots,
       target,
-      pre_read,
+      self.supports_for_update,
     )
-  }
-  ok
+    let ok = self.storage.atomic_compare_and_set_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      target,
+      expected,
+      next,
+      default_value~,
+      supports_for_update=Some(self.supports_for_update),
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    (ok, pre_read)
+  }).0
 }
 
 ///|
@@ -1142,7 +1195,7 @@ pub struct Controller {
     async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
   ]
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv async_hooks : Array[&AsyncTaskLifecycleHook]
   priv setup_hooks : Array[&SetupAcceptanceHook]
   priv pii_erasure_hooks : Array[&PiiErasureHook]
@@ -1188,7 +1241,7 @@ pub fn Controller::new(
     transactional_audit_callbacks: [],
     side_effect_handlers: Map([]),
     extra_side_effects: [],
-    hooks: [],
+    hooks: RuntimeHooks::of_application([]),
     async_hooks: [],
     setup_hooks: [],
     pii_erasure_hooks: [],
@@ -1364,12 +1417,28 @@ pub fn Controller::register_custom_computation_binding_factory(
 
 ///|
 /// Registers `hook` and tells it the schema it runs for (`on_registered`).
+///
+/// It is a hook of the application, whatever it hands its calls on to: once its
+/// `on_schedule_timer` has given way to another task, every other use of the context
+/// the timer is asked of is refused until it ends.
 pub fn Controller::register_hook(
   self : Controller,
   hook : &RuntimeHook,
 ) -> Unit {
   hook.on_registered(self.schema)
-  self.hooks.push(hook)
+  self.hooks.push(hook, of_kernel=false)
+}
+
+///|
+/// As `register_hook`, for an engine of the kernel, whose `on_schedule_timer` runs no code of the
+/// application: what else is asked of the context waits for it, as for any statement of a write.
+pub fn Controller::register_engine_hook(
+  self : Controller,
+  _cap : @kernel.Cap,
+  hook : &RuntimeHook,
+) -> Unit {
+  hook.on_registered(self.schema)
+  self.hooks.push(hook, of_kernel=true)
 }
 
 ///|
@@ -1410,10 +1479,10 @@ fn extract_dep_source_record_name(src : String) -> String? {
 /// dynamically registered runtime consumers not visible to `Schema::compile` Pass 3:
 /// - `RecordMutationSideEffect`s registered via `register_record_mutation_side_effect`
 ///   matching `Update`/`Any`.
-/// - ALL imperative `ComputationHandle`s registered via `register_computation` (regardless
-///   of whether their target overlaps a `Schema` declaration such as a `Custom(...)`
-///   placeholder), covering all `data_dep_sources`, `event_dep_sources`, and the host
-///   entity of `Property`/`Properties` targets.
+/// - ALL `ComputationHandle`s registered via `register_computation` or
+///   `register_declared_computation` (regardless of whether their target overlaps a `Schema`
+///   declaration such as a `Custom(...)` placeholder), covering all `data_dep_sources`,
+///   `event_dep_sources`, and the host entity of `Property`/`Properties` targets.
 fn Controller::compute_dynamic_full_old_record_entities(
   self : Controller,
   force_full_old_record~ : Bool = false,
@@ -1425,13 +1494,15 @@ fn Controller::compute_dynamic_full_old_record_entities(
   }
   let mark = fn(rec_name : String) -> Unit {
     if rec_name == "*" {
-      for ename in self.storage.table_map.entity_order {
+      for ename in self.storage.table_map(@kernel.Cap::mint()).entity_order {
         full_map.set(ename, true)
       }
       return
     }
     full_map.set(rec_name, true)
-    let base = self.storage.table_map.resolve_base_entity_name(rec_name)
+    let base = self.storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_entity_name(rec_name)
     full_map.set(base, true)
   }
   for se in self.extra_side_effects {
@@ -1467,9 +1538,9 @@ fn Controller::compute_dynamic_full_old_record_entities(
 /// Resolves the effective `UpdateOldRecordPolicy` for `entity_name` from compiled column liveness:
 /// returns `FullSnapshot` when any registered `RuntimeHook` returns
 /// `requires_full_old_record == true`, when a dynamically registered `RecordMutationSideEffect`
-/// watches `Update`/`Any` on `entity_name`, or when any imperatively registered
-/// `ComputationHandle` (`register_computation`) targets a property on `entity_name` or
-/// subscribes to `entity_name`; otherwise returns `PlanDriven`.
+/// watches `Update`/`Any` on `entity_name`, or when any `ComputationHandle` registered with
+/// `register_computation` or `register_declared_computation` targets a property on
+/// `entity_name` or subscribes to `entity_name`; otherwise returns `PlanDriven`.
 pub fn Controller::effective_update_old_record_policy(
   self : Controller,
   entity_name : String,
@@ -1562,14 +1633,16 @@ pub fn Controller::rebuild_context(
   now_ms~ : Int64,
   owner~ : ComputationOwner,
 ) -> ComputationContext {
-  ComputationContext::new(
-    cap,
-    storage=self.storage,
-    tx~,
-    now_ms~,
-    hooks=self.hooks,
-    active_owner=Some(owner),
-  )
+  {
+    ..ComputationContext::new(
+      cap,
+      storage=self.storage,
+      tx~,
+      now_ms~,
+      active_owner=Some(owner),
+    ),
+    hooks: self.hooks,
+  }
 }
 
 ///|
@@ -1693,7 +1766,6 @@ pub async fn Controller::propagate_mutations_in_tx(
     None => 0
   }
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     now_ms,
@@ -1744,7 +1816,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
   let dyn_full = self.compute_dynamic_full_old_record_entities()
   sched.propagate_with_async_hooks(
-    @kernel.Cap::mint(),
     self.storage,
     tx,
     effective_now,
@@ -1782,7 +1853,6 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         events.push(phase1_wave[i])
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         effective_now,
@@ -1863,7 +1933,6 @@ pub async fn Controller::recompute_time_dependent(
       )
       let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -1921,12 +1990,14 @@ fn Controller::ensure_scheduler(
 ///|
 /// Builds and validates the acyclic `ComputationSourceMap` for this controller,
 /// raising `RuntimeError::CyclicComputationDependency` on any cycle.
+///
+/// It is made anew by each call and is the caller's own: this controller does not run by it.
 pub fn Controller::build_source_map(
   self : Controller,
   strict~ : Bool = false,
 ) -> ComputationSourceMap raise RuntimeError {
   let sched = self.ensure_scheduler(strict~)
-  sched.source_map
+  ComputationSourceMap::build_with_schema(sched.handles, self.schema)
 }
 
 ///|
@@ -2220,7 +2291,6 @@ pub async fn Controller::setup_with_mode(
     let now_ms = self.clock.now_ms()
     self.with_hooked_transaction(async fn(tx) {
       sched.initialize_all_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -2258,7 +2328,6 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   let now_ms = self.clock.now_ms()
   self.with_hooked_transaction(async fn(tx) {
     sched.initialize_all_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3080,7 +3149,7 @@ fn Controller::collect_event_source_secret_columns(
 ) -> Array[String] {
   let secret_set = collect_secret_columns(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     es.entity_name,
   )
   let schema_secrets = collect_all_schema_secret_keys(self.schema)
@@ -3151,7 +3220,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
   if phase1_wave.length() > 0 {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3369,7 +3437,7 @@ async fn[T] Controller::with_attempt_events(
     err => {
       collect_secret_values_from_events(
         self.schema.plan(),
-        self.storage.table_map,
+        self.storage.table_map(@kernel.Cap::mint()),
         events,
         secret_values,
       )
@@ -3514,7 +3582,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   )
   collect_secret_values_from_snapshot(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     snapshot,
     secret_values,
   )
@@ -3594,9 +3662,10 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     match self.action_handlers.get(interaction_name) {
       Some(action_fn) => {
         let loan = Loan::new("action", interaction_name, left_running~)
+        let context_tx = ContextTx::new(tx)
         let write_ctx : ActionWriteContext = {
           loan,
-          tx,
+          tx: context_tx,
           storage: self.storage,
           derived_guard: self.derived_guard,
           events,
@@ -3612,7 +3681,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           scheduled_erasures,
           deferred_trigger_due_at_ms,
         }
-        loan.lasts_for(async fn() raise RuntimeError {
+        loan.lasts_for(context_tx, async fn() raise RuntimeError {
           action_fn(write_ctx, ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
@@ -3627,7 +3696,6 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     self.registry.registered_handles().length() == 0
   if !should_skip_propagation {
     sched.propagate_with_async_hooks(
-      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3748,7 +3816,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   // when `EventPersistence::TransactionalAudit(capture_result_ids=true)` is active.
   if persist_event && capture_result_ids && ev_id.length() > 0 {
     let has_result_ids_col = match
-      self.storage.table_map.entities.get(interaction.event_entity_name) {
+      self.storage.table_map(@kernel.Cap::mint()).entities.get(
+        interaction.event_entity_name,
+      ) {
       Some(m) => m.column_by_property.contains("result_ids_json")
       None => false
     }
@@ -3818,7 +3888,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 
   collect_secret_values_from_events(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     events,
     secret_values,
   )
@@ -4298,13 +4368,13 @@ fn Controller::build_event_source_row_data(
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
     return event_data
   }
-  let base_name = self.storage.table_map.resolve_base_entity_name(
-    es.entity_name,
-  )
+  let base_name = self.storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(es.entity_name)
   let entity_mapping_opt = match
-    self.storage.table_map.get_entity(es.entity_name) {
+    self.storage.table_map(@kernel.Cap::mint()).get_entity(es.entity_name) {
     Some(m) => Some(m)
-    None => self.storage.table_map.get_entity(base_name)
+    None => self.storage.table_map(@kernel.Cap::mint()).get_entity(base_name)
   }
   let has_col = fn(col : String) -> Bool {
     match entity_mapping_opt {
@@ -4579,7 +4649,6 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
             self.registry.registered_handles().length() == 0
           if !should_skip_propagation {
             sched.propagate_with_async_hooks(
-              @kernel.Cap::mint(),
               self.storage,
               tx,
               now_ms,
@@ -4618,7 +4687,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
           collect_secret_values_from_events(
             self.schema.plan(),
-            self.storage.table_map,
+            self.storage.table_map(@kernel.Cap::mint()),
             events,
             secret_values,
           )

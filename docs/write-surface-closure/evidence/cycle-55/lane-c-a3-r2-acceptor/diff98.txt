@@ -1,0 +1,13 @@
+changed: 98 rows; of appendix H: ['HX-082', 'HX-087', 'TR-167'] ; new: HX-232 - HX-285 54 ; removed: []
+same rows as appendix-f.tsv: True ; with the passage of N-265 (3): 58 ; struck: ['HX-093', 'TR-020', 'TR-021'] ; bad: []
+2 False SW-003、SW-009
+2 False SW-006
+2 False SW-006、SW-034
+1 False SW-027、SW-036、SW-039
+9 False SW-027、SW-036、SW-039、`ensure_entity_row_by_key_in_tx`
+6 False SW-032、SW-034
+9 False SW-034
+9 False `ensure_entity_row_by_key_in_tx`
+58 True SW-013、SW-015、SW-027、SW-036、SW-039、`ensure_entity_row_by_key_in_tx`、`insert_entity_row_in_tx`、`insert_relation_link_in_tx`、`upsert_entity_row_by_key_in_tx`
+39 带能力的方法这段代码不能直接调；这段代码还可以造一个内建的 handle（构造函数不带能力），把上下文转给它的方法，由内建的 handle 调到的另有两个：`ensure_group_host_by_key`（`src/runtime/protocol.mbt:1319`）写宿主实体的行：没有给定键值的行时新建一行（规则 `src/runtime/write_authorization.mbt:257`；绑定声明了 `auto_create_host` 才许可，表与列也由绑定定），`set_internal_state`（`src/runtime/protocol.mbt:890`）写`_RealDictionary_` 里这个计算的内部状态（规则 `src/runtime/write_authorization.mbt:298`）；属主还是原来的那一个，问的是同一条规则。
+19 带能力的方法回调不能直接调；回调还可以造一个内建的 handle（构造函数不带能力），把上下文转给它的方法，由内建的 handle 调到的另有两个：`ensure_group_host_by_key`（`src/runtime/protocol.mbt:1319`）写宿主实体的行：没有给定键值的行时新建一行（规则 `src/runtime/write_authorization.mbt:257`；绑定声明了 `auto_create_host` 才许可，表与列也由绑定定），`set_internal_state`（`src/runtime/protocol.mbt:890`）写`_RealDictionary_` 里这个计算的内部状态（规则 `src/runtime/write_authorization.mbt:298`）；属主还是原来的那一个，问的是同一条规则。

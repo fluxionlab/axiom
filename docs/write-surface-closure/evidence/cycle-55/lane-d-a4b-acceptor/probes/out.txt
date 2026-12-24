@@ -1,0 +1,183 @@
+# acc.mbt.txt as src/async_computations/zz_a4b_acc_wbtest.mbt, with the worker's probe.mbt.txt as zz_a4b_probe_wbtest.mbt, in a clone at b6663a91; moon test --target native src/async_computations/zz_a4b_acc_wbtest.mbt; zh5 on PostgreSQL 127.0.0.1:55439, its own axiom_test_ databases, the rest on SQLite in memory
+zh1 Value on one, at once false: Runtime(Unsupported("AsyncReturnApplyResult::Value is only valid for Global or Property targets"))
+zh1 Value Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Null, Null, Null, Null, Null, Null], }]
+zh1 Value on one tasks [Success]
+zh1 Value on one, at once true: ok
+zh1 Value on one write INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?)
+zh1 Value on one write INSERT INTO "Src" ("id", "one", "two_a", "two_b", "mark", "plain", "body") VALUES (?, ?, ?, ?, ?, ?, ?)
+zh1 Value on one write DELETE FROM "_AsyncTask_Src_one" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success')
+zh1 Value on one write UPDATE "Src" AS "t0" SET "one" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh1 Value Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Text("r"), Null, Null, Null, Null, Null], }]
+zh1 Value on two, at once false: Runtime(Unsupported("AsyncReturnApplyResult::Value is only valid for Global or Property targets"))
+zh1 Value Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Null, Null, Null, Null, Null, Null], }]
+zh1 Value on two tasks [Success]
+zh1 Value on two, at once true: ComputationFailed( computation="c_two", message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch", )
+zh1 Value on two write INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?)
+zh1 Value on two write INSERT INTO "Src" ("id", "one", "two_a", "two_b", "mark", "plain", "body") VALUES (?, ?, ?, ?, ?, ?, ?)
+zh1 Value on two write DELETE FROM "_AsyncTask_Src_two_a_two_b" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success')
+zh1 Value Src []
+zh1 Value on w, at once false: Applied
+zh1 Value on w write UPDATE "rel_Ln" SET "w" = ? WHERE "id" = ?
+zh1 Value on w write UPDATE "_AsyncTask_Ln_w" SET "status" = ? WHERE "id" = ?
+zh1 Value Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("s"), Null, Null, Null, Null, Null, Null], }]
+zh1 Value on w tasks [Applied]
+zh1 Value Ln [{ columns: ["id", "source_id", "target_id", "w", "free"], values: [Text("rec_2"), Text("s"), Text("o"), Text("r"), Null], }]
+zh1 Value on w, at once true: ok
+zh1 Value on w write INSERT INTO "_InteractionEvent_" ("id", "interaction_name", "user_id", "payload_json", "created_at", "result_ids_json") VALUES (?, ?, ?, ?, ?, ?)
+zh1 Value on w write INSERT INTO "Src" ("id", "one", "two_a", "two_b", "mark", "plain", "body") VALUES (?, ?, ?, ?, ?, ?, ?)
+zh1 Value on w write INSERT INTO "Other" ("id", "v") VALUES (?, ?)
+zh1 Value on w write INSERT INTO "rel_Ln" ("id", "source_id", "target_id", "w", "free") VALUES (?, ?, ?, ?, ?)
+zh1 Value on w write DELETE FROM "_AsyncTask_Ln_w" WHERE "host_record_id" = ? AND "status" IN ('pending', 'success')
+zh1 Value on w write UPDATE "rel_Ln" SET "w" = ? WHERE "id" = ?
+zh1 Value Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("s"), Null, Null, Null, Null, Null, Null], }]
+zh1 Value Ln [{ columns: ["id", "source_id", "target_id", "w", "free"], values: [Text("rec_2"), Text("s"), Text("o"), Text("r"), Null], }]
+zh2 NoOp try Src.one: accepted
+zh2 NoOp try Src.two_a: DerivedFieldWriteForbidden(entity="Src", field="two_a")
+zh2 NoOp try Src.two_b: DerivedFieldWriteForbidden(entity="Src", field="two_b")
+zh2 NoOp try Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zh2 NoOp try Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zh2 NoOp try Ln.w: DerivedFieldWriteForbidden(entity="Ln", field="w")
+zh2 NoOp try Ln.free: DerivedFieldWriteForbidden(entity="Ln", field="free")
+zh2 NoOp on one, at once false: Applied
+zh2 NoOp on one write UPDATE "Src" AS "t0" SET "one" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh2 NoOp on one write UPDATE "_AsyncTask_Src_one" SET "status" = ? WHERE "id" = ?
+zh2 NoOp Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Text("w"), Null, Null, Null, Null, Null], }]
+zh2 NoOp on one tasks [Applied]
+zh2 NoOp try Src.one: DerivedFieldWriteForbidden(entity="Src", field="one")
+zh2 NoOp try Src.two_a: accepted
+zh2 NoOp try Src.two_b: accepted
+zh2 NoOp try Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zh2 NoOp try Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zh2 NoOp try Ln.w: DerivedFieldWriteForbidden(entity="Ln", field="w")
+zh2 NoOp try Ln.free: DerivedFieldWriteForbidden(entity="Ln", field="free")
+zh2 NoOp on two, at once false: Applied
+zh2 NoOp on two write UPDATE "Src" AS "t0" SET "two_a" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh2 NoOp on two write UPDATE "Src" AS "t0" SET "two_b" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh2 NoOp on two write UPDATE "_AsyncTask_Src_two_a_two_b" SET "status" = ? WHERE "id" = ?
+zh2 NoOp Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Null, Text("w"), Text("w"), Null, Null, Null], }]
+zh2 NoOp on two tasks [Applied]
+zh2 NoOp try Src.one: DerivedFieldWriteForbidden(entity="Src", field="one")
+zh2 NoOp try Src.two_a: DerivedFieldWriteForbidden(entity="Src", field="two_a")
+zh2 NoOp try Src.two_b: DerivedFieldWriteForbidden(entity="Src", field="two_b")
+zh2 NoOp try Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zh2 NoOp try Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zh2 NoOp try Ln.w: accepted
+zh2 NoOp try Ln.free: DerivedFieldWriteForbidden(entity="Ln", field="free")
+zh2 NoOp on w, at once false: Applied
+zh2 NoOp on w write UPDATE "rel_Ln" SET "w" = ? WHERE "id" = ?
+zh2 NoOp on w write UPDATE "_AsyncTask_Ln_w" SET "status" = ? WHERE "id" = ?
+zh2 NoOp Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("s"), Null, Null, Null, Null, Null, Null], }]
+zh2 NoOp on w tasks [Applied]
+zh2 NoOp Ln [{ columns: ["id", "source_id", "target_id", "w", "free"], values: [Text("rec_2"), Text("s"), Text("o"), Text("w"), Null], }]
+zh2 NoOp try Src.one: DerivedFieldWriteForbidden(entity="Src", field="one")
+zh2 NoOp try Src.two_a: DerivedFieldWriteForbidden(entity="Src", field="two_a")
+zh2 NoOp try Src.two_b: DerivedFieldWriteForbidden(entity="Src", field="two_b")
+zh2 NoOp try Src.mark: accepted
+zh2 NoOp try Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zh2 NoOp try Ln.w: DerivedFieldWriteForbidden(entity="Ln", field="w")
+zh2 NoOp try Ln.free: DerivedFieldWriteForbidden(entity="Ln", field="free")
+zh2 NoOp on mark, at once false: Applied
+zh2 NoOp on mark write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh2 NoOp on mark write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zh2 NoOp Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Null, Null, Null, Text("w"), Null, Null], }]
+zh2 NoOp on mark tasks [Applied]
+zh3 again first write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh3 again first write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zh3 again on mark, at once false: Applied, then Applied
+zh3 again on mark write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zh3 again Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("a"), Null, Null, Null, Text("r"), Null, Null], }]
+zh3 again on mark tasks [Applied]
+zh3 long on body, at once false: Applied
+zh3 long on body write UPDATE "Src" AS "t0" SET "body" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh3 long on body write UPDATE "_AsyncTask_Src_body" SET "status" = ? WHERE "id" = ?
+zh3 long Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [ Text("a"), Null, Null, Null, Null, Null, Text("{\"__axiom_blob_ref__\":true,\"uri\":\"axiom-blob://sha256/77cf12060d47183ea8c40345e7389e7e05cb0753cab374a5e74f9329815b4cb5\",\"sha256\":\"77cf12060d47183ea8c40345e7389e7e05cb0753cab374a5e74f9329815b4cb5\",\"byte_length\":50}"), ], }]
+zh3 long on body tasks [Applied]
+zh4 sqlite tasks of tot [Pending, Pending]
+zh4 sqlite mark task 1 of 2: Applied
+zh4 sqlite mark write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh4 sqlite mark write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zh4 sqlite mark task 2 of 2: Applied
+zh4 sqlite mark write UPDATE "Src" AS "t0" SET "mark" = ? WHERE "t0"."id" = ? AND ("t0"."id" = ?)
+zh4 sqlite mark write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES (?, ?, NULL, ?, ?) RETURNING "id"
+zh4 sqlite mark write UPDATE "_AsyncTask_Src_mark" SET "status" = ? WHERE "id" = ?
+zh4 sqlite made task 1 of 4: Skipped(StaleTask)
+zh4 sqlite made write UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?
+zh4 sqlite made task 4 of 4: Applied
+zh4 sqlite made write INSERT INTO "Made" ("id", "v") VALUES (?, ?)
+zh4 sqlite made write UPDATE "_AsyncTask_entity_Made" SET "status" = ? WHERE "id" = ?
+zh4 sqlite ln task 1 of 4: Skipped(StaleTask)
+zh4 sqlite ln write UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?
+zh4 sqlite ln task 4 of 4: Applied
+zh4 sqlite ln write INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES (?, ?, ?)
+zh4 sqlite ln write UPDATE "_AsyncTask_relation_Ln" SET "status" = ? WHERE "id" = ?
+zh4 sqlite tot task 1 of 4: Skipped(StaleTask)
+zh4 sqlite tot write UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?
+zh4 sqlite tot task 4 of 4: Applied
+zh4 sqlite tot write INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"
+zh4 sqlite tot write UPDATE "_AsyncTask_tot" SET "status" = ? WHERE "id" = ?
+zh6 before [{ columns: ["id", "due", "fk_parent_id"], values: [Text("k"), Int(2000), Null], }]
+zh6 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "lease_owner" = ?, "lease_expires_at_ms" = ?, "updated_at_ms" = ? WHERE "id" = ? AND (("status" = ? AND "due_at_ms" <= ?) OR ("status" = ? AND "lease_expires_at_ms" IS NOT NULL AND "lease_expires_at_ms" <= ?)) RETURNING "id", "trigger_key", "trigger_kind", "spec_name", "host_entity", "record_id", "generation_fence", "due_at_ms", "payload_json", "status", "attempts", "lease_owner", "lease_expires_at_ms", "last_error", "created_at_ms", "updated_at_ms", "fired_at_ms"
+zh6 write UPDATE "Kid" AS "t0" SET "fk_parent_id" = ? WHERE "t0"."id" = ? RETURNING "id" AS "id", "due" AS "due", "fk_parent_id" AS "fk_parent_id", "fk_parent_id" AS "parent"
+zh6 write UPDATE "_ScheduledTrigger_" SET "status" = ?, "lease_owner" = NULL, "lease_expires_at_ms" = NULL, "dispatch_progress_json" = NULL, "fired_at_ms" = ?, "last_error" = ?, "updated_at_ms" = ? WHERE "id" = ? AND "status" = ? AND "lease_owner" = ? AND "lease_expires_at_ms" = ?
+zh6 ran 1
+zh6 after [{ columns: ["id", "due", "fk_parent_id"], values: [Text("k"), Int(2000), Text("p2")], }]
+zh7 field parent, fk_parent_id declared false: Runtime( ComputationFailed( computation="c_kid", message="output attempted to write unowned property 'parent' on 'Kid'", ), )
+zh7 field parent, fk_parent_id declared false: rows []
+zh7 field parent, fk_parent_id declared true: Runtime( ComputationFailed( computation="c_kid", message="output attempted to write unowned property 'parent' on 'Kid'", ), )
+zh7 field parent, fk_parent_id declared true: rows []
+zh7 field fk_parent_id, fk_parent_id declared false: Runtime( ComputationFailed( computation="c_kid", message="output attempted to write unknown property 'fk_parent_id' on 'Kid'", ), )
+zh7 field fk_parent_id, fk_parent_id declared false: rows []
+zh7 field fk_parent_id, fk_parent_id declared true: Applied
+zh7 field fk_parent_id, fk_parent_id declared true: rows [{ columns: ["id", "v", "fk_parent_id"], values: [Text("rec_2"), Text("r"), Text("p2")], }]
+zh5 pg tasks of tot [Pending, Pending]
+zh5 pg mark task 1 of 2: Applied
+zh5 pg mark write UPDATE "Src" AS "t0" SET "mark" = $1 WHERE "t0"."id" = $2 AND ("t0"."id" = $3)
+zh5 pg mark write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write UPDATE "_AsyncTask_Src_mark" SET "status" = $1 WHERE "id" = $2
+zh5 pg mark lock SELECT "id" FROM "_AsyncTask_Src_mark" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg mark lock SELECT "t0"."id" AS "id", "t0"."name" AS "name", "t0"."mark" AS "mark", "t0"."plain" AS "plain", "t0"."_isDeleted_" AS "_isDeleted_" FROM "Src" AS "t0" WHERE "t0"."id" = $1 ORDER BY "t0"."id" COLLATE "C" ASC FOR UPDATE
+zh5 pg mark task 2 of 2: Applied
+zh5 pg mark write UPDATE "Src" AS "t0" SET "mark" = $1 WHERE "t0"."id" = $2 AND ("t0"."id" = $3)
+zh5 pg mark write INSERT INTO "_AsyncTask_tot" ("status", "args", "result", "freshness_key", "global_key") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write INSERT INTO "_AsyncTask_entity_Made" ("status", "args", "result", "freshness_key", "entity_name") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write INSERT INTO "_AsyncTask_relation_Ln" ("status", "args", "result", "freshness_key", "relation_name") VALUES ($1, $2, NULL, $3, $4) RETURNING "id"
+zh5 pg mark write UPDATE "_AsyncTask_Src_mark" SET "status" = $1 WHERE "id" = $2
+zh5 pg mark lock SELECT "id" FROM "_AsyncTask_Src_mark" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg mark lock SELECT "t0"."id" AS "id", "t0"."name" AS "name", "t0"."mark" AS "mark", "t0"."plain" AS "plain", "t0"."_isDeleted_" AS "_isDeleted_" FROM "Src" AS "t0" WHERE "t0"."id" = $1 ORDER BY "t0"."id" COLLATE "C" ASC FOR UPDATE
+zh5 pg made task 1 of 4: Skipped(StaleTask)
+zh5 pg made write UPDATE "_AsyncTask_entity_Made" SET "status" = $1 WHERE "id" = $2
+zh5 pg made lock SELECT "id" FROM "_AsyncTask_entity_Made" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg made task 4 of 4: Applied
+zh5 pg made write INSERT INTO "Made" ("id", "v") VALUES ($1, $2)
+zh5 pg made write UPDATE "_AsyncTask_entity_Made" SET "status" = $1 WHERE "id" = $2
+zh5 pg made lock SELECT "id" FROM "_AsyncTask_entity_Made" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg made lock SELECT "t0"."id" AS "id", "t0"."v" AS "v" FROM "Made" AS "t0" WHERE 1 = 1 ORDER BY "t0"."id" COLLATE "C" ASC FOR UPDATE
+zh5 pg ln task 1 of 4: Skipped(StaleTask)
+zh5 pg ln write UPDATE "_AsyncTask_relation_Ln" SET "status" = $1 WHERE "id" = $2
+zh5 pg ln lock SELECT "id" FROM "_AsyncTask_relation_Ln" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg ln task 4 of 4: Applied
+zh5 pg ln write INSERT INTO "rel_Ln" ("id", "source_id", "target_id") VALUES ($1, $2, $3)
+zh5 pg ln write UPDATE "_AsyncTask_relation_Ln" SET "status" = $1 WHERE "id" = $2
+zh5 pg ln lock SELECT "id" FROM "_AsyncTask_relation_Ln" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg tot task 1 of 4: Skipped(StaleTask)
+zh5 pg tot write UPDATE "_AsyncTask_tot" SET "status" = $1 WHERE "id" = $2
+zh5 pg tot lock SELECT "id" FROM "_AsyncTask_tot" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg tot task 4 of 4: Applied
+zh5 pg tot write INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_bytes") VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT ("key") DO UPDATE SET "value_type" = excluded."value_type", "value_int" = excluded."value_int", "value_float" = excluded."value_float", "value_text" = excluded."value_text", "value_bytes" = excluded."value_bytes"
+zh5 pg tot write UPDATE "_AsyncTask_tot" SET "status" = $1 WHERE "id" = $2
+zh5 pg tot lock SELECT "id" FROM "_AsyncTask_tot" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg on w, at once false: Applied
+zh5 pg on w write UPDATE "rel_Ln" SET "w" = $1 WHERE "id" = $2
+zh5 pg on w write UPDATE "_AsyncTask_Ln_w" SET "status" = $1 WHERE "id" = $2
+zh5 pg on w lock SELECT "id" FROM "_AsyncTask_Ln_w" WHERE "freshness_key" = $1 ORDER BY "id" ASC FOR UPDATE
+zh5 pg Src [{ columns: ["id", "one", "two_a", "two_b", "mark", "plain", "body"], values: [Text("s"), Null, Null, Null, Null, Null, Null], }]
+zh5 pg on w tasks [Applied]
+zh5 pg Ln [{ columns: ["id", "source_id", "target_id", "w", "free"], values: [Text("rec_2"), Text("s"), Text("o"), Text("r"), Null], }]
+Total tests: 7, passed: 7, failed: 0.

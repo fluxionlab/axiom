@@ -611,7 +611,10 @@ impl @driver.TransactionConn for SpNamesTx with fn execute(self, sql, params) {
 
 ///|
 impl @driver.TransactionConn for SpNamesTx with fn savepoint(self, name) {
-  self.names.push(name)
+  // A write has one of its own name; `write_takes_effect_whole_test.mbt` is about those.
+  if !name.has_prefix("axiom_write") {
+    self.names.push(name)
+  }
   self.inner.savepoint(name)
 }
 

@@ -1,0 +1,273 @@
+# b6663a9
+## 1. where the variant of OV-005 and IncrementalPlan::Async are named, and the two functions that hand the payload on
+src/async_computations/handle.mbt:374:      @runtime.ComputationOutput::AsyncScheduled(envelope)
+src/computations/custom.mbt:195:            @runtime.IncrementalPlan::Async(payload) =>
+src/computations/custom.mbt:196:              @runtime.IncrementalPlan::Async(payload)
+src/migration/recompute_executor.mbt:2689:    @runtime.ComputationOutput::AsyncScheduled(_) =>
+src/migration/recompute_executor.mbt:2697:          ") returned AsyncScheduled during migration without an approved async-completion-handler",
+src/runtime/async_hook.mbt:65:async fn notify_async_scheduled(
+src/runtime/protocol.mbt:108:  AsyncScheduled(Json)
+src/runtime/protocol.mbt:433:    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+src/runtime/scheduler.mbt:1519:async fn tell_async_scheduled(
+src/runtime/scheduler.mbt:1560:    ComputationOutput::AsyncScheduled(payload) => {
+src/runtime/scheduler.mbt:1561:      tell_async_scheduled(handle, ctx, host_id, payload, hooks)
+src/runtime/scheduler.mbt:1563:      notify_async_scheduled(
+src/runtime/scheduler.mbt:2217:              IncrementalPlan::Async(payload) => {
+src/runtime/scheduler.mbt:2220:                  tell_async_scheduled(
+src/runtime/scheduler.mbt:2226:                  notify_async_scheduled(
+## 2. the contexts apply_computation_output is given (with_owner_scope), and its callers
+src/runtime/scheduler.mbt:1546:async fn apply_computation_output(
+src/runtime/scheduler.mbt:1701:    let handle_ctx = ctx.with_owner_scope(
+src/runtime/scheduler.mbt:1715:          apply_computation_output(
+src/runtime/scheduler.mbt:1742:                  apply_computation_output(
+src/runtime/scheduler.mbt:1786:                apply_computation_output(
+src/runtime/scheduler.mbt:1806:        apply_computation_output(
+src/runtime/scheduler.mbt:1934:      let t_ctx = ctx.with_owner_scope(
+src/runtime/scheduler.mbt:1969:                apply_computation_output(
+src/runtime/scheduler.mbt:2026:                apply_computation_output(
+src/runtime/scheduler.mbt:2059:      let handle_ctx = ctx.with_owner_scope(
+src/runtime/scheduler.mbt:2249:                  apply_computation_output(
+src/runtime/scheduler.mbt:2267:                      apply_computation_output(
+src/runtime/scheduler.mbt:2301:                  apply_computation_output(
+src/runtime/scheduler.mbt:2323:              apply_computation_output(
+## 3. where the migration asks the rule, and where it takes the owner from
+src/migration/computation_succession.mbt:71:      rebuilt_computation_owner(controller.schema, c),
+src/migration/computation_succession.mbt:124:    authorize_rebuild_write(storage, owner, InternalState(family~))
+src/migration/computation_succession.mbt:321:      authorize_rebuild_write(
+src/migration/computation_succession.mbt:334:      authorize_rebuild_write(
+src/migration/computation_writes.mbt:5:fn rebuilt_computation_owner(
+src/migration/computation_writes.mbt:11:      return @runtime.ComputationOwner::of_binding(binding)
+src/migration/computation_writes.mbt:29:fn authorize_rebuild_write(
+src/migration/computation_writes.mbt:61:  authorize_rebuild_write(
+src/migration/computation_writes.mbt:128:      authorize_rebuild_write(storage, owner, EntityRows(entity~, columns=[]))
+src/migration/computation_writes.mbt:140:      authorize_rebuild_write(
+src/migration/keyset_batch.mbt:792:      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
+src/migration/keyset_batch.mbt:1586:                owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/keyset_batch.mbt:1682:                  owner=@runtime.ComputationOwner::of_handle(handle),
+src/migration/recompute_executor.mbt:2611:      authorize_rebuild_write(storage, owner, GlobalValue(key~))
+src/migration/recompute_executor.mbt:3515:    let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
+src/migration/recompute_executor.mbt:4066:    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+src/migration/recompute_executor.mbt:4653:            (s, @runtime.ComputationOwner::of_binding(binding))
+src/migration/recompute_executor.mbt:4776:        authorize_rebuild_write(
+src/migration/set_backfill.mbt:1961:  authorize_rebuild_write(
+src/migration/set_backfill.mbt:2684:  authorize_rebuild_write(
+src/migration/set_backfill.mbt:2692:      authorize_rebuild_write(
+src/migration/set_backfill.mbt:3029:  authorize_rebuild_write(
+src/migration/state_machine_migration.mbt:16:  authorize_rebuild_write(storage, owner, InternalState(family=StateMachine))
+src/migration/state_machine_migration.mbt:36:  authorize_rebuild_write(storage, owner, InternalState(family=StateMachine))
+## 4. the public methods of MigrationEngine and MigrationSetupHook, their fields, and the trait
+src/migration/pkg.generated.mbti:539:pub fn MigrationEngine::as_setup_hook(Self, options? : SetupMigrationOptions) -> MigrationSetupHook
+src/migration/pkg.generated.mbti:540:pub fn MigrationEngine::build_manifest(Self, @core.Schema) -> MigrationManifest
+src/migration/pkg.generated.mbti:541:pub async fn MigrationEngine::create_migration_baseline(Self, @runtime.Controller) -> MigrationManifest raise MigrationError
+src/migration/pkg.generated.mbti:542:pub async fn MigrationEngine::generate_migration_diff(Self, @runtime.Controller, options? : GenerateMigrationDiffOptions, handlers? : MigrationHandlers) -> MigrationDiff raise MigrationError
+src/migration/pkg.generated.mbti:543:pub async fn MigrationEngine::migrate(Self, @runtime.Controller, options? : MigrationOptions) -> MigrationPlan raise MigrationError
+src/migration/pkg.generated.mbti:544:pub fn MigrationEngine::new(function_versions? : Map[String, String], ignore_unsupported_index_methods? : Bool) -> Self
+src/migration/pkg.generated.mbti:545:pub async fn MigrationEngine::setup(Self, @runtime.Controller, options? : SetupMigrationOptions) -> SetupOutcome raise MigrationError
+src/migration/pkg.generated.mbti:546:pub async fn MigrationEngine::validate_approved_diff(Self, @runtime.Controller, MigrationDiff?, handlers? : MigrationHandlers) -> DryRunPlan raise MigrationError
+src/migration/pkg.generated.mbti:730:pub fn MigrationSetupHook::last_error(Self) -> MigrationError?
+src/migration/pkg.generated.mbti:731:pub fn MigrationSetupHook::last_mode(Self) -> SetupManifestMode?
+src/migration/pkg.generated.mbti:732:pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook
+src/migration/setup_acceptance.mbt:1030:pub struct MigrationEngine {
+src/migration/setup_acceptance.mbt:1031:  priv function_versions : Map[String, String]
+src/migration/setup_acceptance.mbt:1032:  priv ignore_unsupported_index_methods : Bool
+src/migration/setup_acceptance.mbt:1033:}
+src/migration/setup_acceptance.mbt:1295:pub struct MigrationSetupHook {
+src/migration/setup_acceptance.mbt:1296:  priv function_versions : Map[String, String]
+src/migration/setup_acceptance.mbt:1297:  priv ignore_unsupported_index_methods : Bool
+src/migration/setup_acceptance.mbt:1298:  priv options : SetupMigrationOptions
+src/migration/setup_acceptance.mbt:1299:  priv mut last_error : MigrationError?
+src/migration/setup_acceptance.mbt:1300:  priv mut last_mode : SetupManifestMode?
+src/migration/setup_acceptance.mbt:1301:}
+src/runtime/setup_hook.mbt:28:pub(open) trait SetupAcceptanceHook {
+src/runtime/setup_hook.mbt:29:  async fn before_setup(
+src/runtime/setup_hook.mbt:30:    Self,
+src/runtime/setup_hook.mbt:31:    @core.Schema,
+src/runtime/setup_hook.mbt:32:    @storage.ERStorage,
+src/runtime/setup_hook.mbt:33:    &@driver.DatabaseDriver,
+src/runtime/setup_hook.mbt:34:    SetupMode,
+src/runtime/setup_hook.mbt:35:  ) -> SetupAction raise RuntimeError
+src/runtime/setup_hook.mbt:36:  async fn after_setup(
+src/runtime/setup_hook.mbt:37:    Self,
+src/runtime/setup_hook.mbt:38:    @core.Schema,
+src/runtime/setup_hook.mbt:39:    @storage.ERStorage,
+src/runtime/setup_hook.mbt:40:    &@driver.DatabaseDriver,
+src/runtime/setup_hook.mbt:41:    SetupMode,
+src/runtime/setup_hook.mbt:42:  ) -> Unit raise RuntimeError
+src/runtime/setup_hook.mbt:43:}
+## 5. on_registered: default implementations, the implementations of the engines, and what they call
+src/runtime/protocol.mbt:2300:impl RuntimeHook with fn on_registered(_self, _schema) {
+src/runtime/protocol.mbt:2301:  ()
+src/runtime/protocol.mbt:2302:}
+src/runtime/protocol.mbt:2414:impl PiiErasureHook with fn on_registered(_self, _schema) {
+src/runtime/protocol.mbt:2415:  ()
+src/runtime/protocol.mbt:2416:}
+src/async_computations/external_process.mbt:1063:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+src/async_computations/outbox.mbt:1971:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+src/async_computations/scheduled_trigger.mbt:954:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+src/runtime/controller.mbt:1415:  hook.on_registered(self.schema)
+src/runtime/controller.mbt:1558:  hook.on_registered(self.schema)
+src/async_computations/outbox.mbt:1971:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_registered(
+src/async_computations/outbox.mbt:1972:  self,
+src/async_computations/outbox.mbt:1973:  schema,
+src/async_computations/outbox.mbt:1974:) {
+src/async_computations/outbox.mbt:1975:  self.schema.registered_at(schema)
+src/async_computations/outbox.mbt:1976:}
+src/async_computations/outbox.mbt:2408:pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_registered(
+src/async_computations/outbox.mbt:2409:  self,
+src/async_computations/outbox.mbt:2410:  schema,
+src/async_computations/outbox.mbt:2411:) {
+src/async_computations/outbox.mbt:2412:  self.schema.registered_at(schema)
+src/async_computations/outbox.mbt:2413:}
+src/async_computations/external_process.mbt:1063:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_registered(
+src/async_computations/external_process.mbt:1064:  self,
+src/async_computations/external_process.mbt:1065:  schema,
+src/async_computations/external_process.mbt:1066:) {
+src/async_computations/external_process.mbt:1067:  self.schema.registered_at(schema)
+src/async_computations/external_process.mbt:1068:}
+src/async_computations/scheduled_trigger.mbt:954:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_registered(
+src/async_computations/scheduled_trigger.mbt:955:  self,
+src/async_computations/scheduled_trigger.mbt:956:  schema,
+src/async_computations/scheduled_trigger.mbt:957:) {
+src/async_computations/scheduled_trigger.mbt:958:  self.schema.registered_at(schema)
+src/async_computations/scheduled_trigger.mbt:959:}
+src/async_computations/engine_schema.mbt:100:fn EngineSchema::registered_at(
+src/async_computations/engine_schema.mbt:101:  self : EngineSchema,
+src/async_computations/engine_schema.mbt:102:  controllers : @core.Schema,
+src/async_computations/engine_schema.mbt:103:) -> Unit {
+src/async_computations/engine_schema.mbt:104:  let standing = self.against(controllers)
+src/async_computations/engine_schema.mbt:105:  self.registered = self.registered.then(standing)
+src/async_computations/engine_schema.mbt:106:  self.given = self.given.then(standing)
+src/async_computations/engine_schema.mbt:107:}
+src/async_computations/engine_schema.mbt:73:fn EngineSchema::against(
+src/async_computations/engine_schema.mbt:74:  self : EngineSchema,
+src/async_computations/engine_schema.mbt:75:  controllers : @core.Schema,
+src/async_computations/engine_schema.mbt:76:) -> SchemaStanding {
+src/async_computations/engine_schema.mbt:77:  if same_declarations(self.schema, controllers) {
+src/async_computations/engine_schema.mbt:78:    self.schema = controllers
+src/async_computations/engine_schema.mbt:79:    Same
+src/async_computations/engine_schema.mbt:80:  } else {
+src/async_computations/engine_schema.mbt:81:    Different
+src/async_computations/engine_schema.mbt:82:  }
+src/async_computations/engine_schema.mbt:83:}
+src/async_computations/engine_schema.mbt:87:fn SchemaStanding::then(
+src/async_computations/engine_schema.mbt:88:  self : SchemaStanding,
+src/async_computations/engine_schema.mbt:89:  next : SchemaStanding,
+src/async_computations/engine_schema.mbt:90:) -> SchemaStanding {
+src/async_computations/engine_schema.mbt:91:  if self is Different {
+src/async_computations/engine_schema.mbt:92:    self
+src/async_computations/engine_schema.mbt:93:  } else {
+src/async_computations/engine_schema.mbt:94:    next
+src/async_computations/engine_schema.mbt:95:  }
+src/async_computations/engine_schema.mbt:96:}
+src/async_computations/engine_schema.mbt:67:fn same_declarations(a : @core.Schema, b : @core.Schema) -> Bool {
+src/async_computations/engine_schema.mbt:68:  physical_equal(a, b) || written_out(a) == written_out(b)
+src/async_computations/engine_schema.mbt:69:}
+src/async_computations/engine_schema.mbt:56:fn written_out(schema : @core.Schema) -> String {
+src/async_computations/engine_schema.mbt:57:  @debug.render(Debug::to_repr(schema), max_depth=0x7fffffff)
+src/async_computations/engine_schema.mbt:58:}
+## 6. the pure functions: bodies, then a statement, a write method, the object store, a minted capability, a started task in them or in section 5 (none = no output)
+src/core/open_schema.mbt:123:pub fn ComputationBinding::computation_id(self : ComputationBinding) -> String {
+src/core/open_schema.mbt:124:  match self.target {
+src/core/open_schema.mbt:125:    Property(record~, property~) if self.id == self.target.canonical_key() =>
+src/core/open_schema.mbt:126:      record + "." + property
+src/core/open_schema.mbt:127:    _ => self.id
+src/core/open_schema.mbt:128:  }
+src/core/open_schema.mbt:129:}
+src/runtime/scheduler.mbt:1329:pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
+src/runtime/scheduler.mbt:1330:  match val {
+src/runtime/scheduler.mbt:1331:    @driver.SqlValue::Bool(true) => true
+src/runtime/scheduler.mbt:1332:    @driver.SqlValue::Int(n) => n != 0L
+src/runtime/scheduler.mbt:1333:    _ => false
+src/runtime/scheduler.mbt:1334:  }
+src/runtime/scheduler.mbt:1335:}
+src/async_computations/ddl.mbt:197:pub fn task_table_event_name_collision(
+src/async_computations/ddl.mbt:198:  _cap : @kernel.Cap,
+src/async_computations/ddl.mbt:199:  schema : @core.Schema,
+src/async_computations/ddl.mbt:200:  task_table : String,
+src/async_computations/ddl.mbt:201:) -> String? {
+src/async_computations/ddl.mbt:202:  other_event_names(schema, @storage.EntityToTableMap::from_schema(schema)).get(
+src/async_computations/ddl.mbt:203:    task_table,
+src/async_computations/ddl.mbt:204:  )
+src/async_computations/ddl.mbt:205:}
+src/async_computations/ddl.mbt:165:fn other_event_names(
+src/async_computations/ddl.mbt:166:  schema : @core.Schema,
+src/async_computations/ddl.mbt:167:  table_map : @storage.EntityToTableMap,
+src/async_computations/ddl.mbt:168:) -> Map[String, String] {
+src/async_computations/ddl.mbt:169:  let names : Map[String, String] = Map([])
+src/async_computations/ddl.mbt:170:  for d in schema.dictionaries {
+src/async_computations/ddl.mbt:171:    names.set(d.name, "dictionary '" + d.name + "'")
+src/async_computations/ddl.mbt:172:  }
+src/async_computations/ddl.mbt:173:  for name, _ in table_map.relations {
+src/async_computations/ddl.mbt:174:    names.set(name, "relation '" + name + "'")
+src/async_computations/ddl.mbt:175:  }
+src/async_computations/ddl.mbt:176:  for r in schema.relations {
+src/async_computations/ddl.mbt:177:    names.set(r.name, "relation '" + r.name + "'")
+src/async_computations/ddl.mbt:178:  }
+src/async_computations/ddl.mbt:179:  for name, _ in table_map.entities {
+src/async_computations/ddl.mbt:180:    names.set(name, "entity '" + name + "'")
+src/async_computations/ddl.mbt:181:  }
+src/async_computations/ddl.mbt:182:  for e in schema.entities {
+src/async_computations/ddl.mbt:183:    names.set(e.name, "entity '" + e.name + "'")
+src/async_computations/ddl.mbt:184:  }
+src/async_computations/ddl.mbt:185:  names.set(@runtime.clock_tick_event_record_name, "the tick of the clock")
+src/async_computations/ddl.mbt:186:  names
+src/async_computations/ddl.mbt:187:}
+-- search
+-- control: the same search in a method that writes
+src/storage/internal_state_key.mbt:618:pub async fn ERStorage::clear_internal_state_in_tx(
+src/storage/internal_state_key.mbt:630:    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+src/storage/internal_state_key.mbt:665:    let rows = tx.query(
+src/storage/internal_state_key.mbt:683:  let _ = tx.execute(
+## 7. the interface lines of the added rows, and the types of the derived handle base in them (receivers are written Self)
+src/async_computations/pkg.generated.mbti:37:pub fn task_table_event_name_collision(@kernel.Cap, @core.Schema, String) -> String?
+	in base: 
+src/core/pkg.generated.mbti:258:pub fn ComputationBinding::computation_id(Self) -> String
+	in base: 
+src/runtime/pkg.generated.mbti:30:pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
+	in base: 
+src/runtime/pkg.generated.mbti:78:  InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
+	in base: 
+src/runtime/pkg.generated.mbti:109:pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit raise RuntimeError
+	in base: 
+src/runtime/pkg.generated.mbti:912:  fn on_registered(Self, @core.Schema) -> Unit = _
+	in base: 
+src/runtime/pkg.generated.mbti:929:  fn on_registered(Self, @core.Schema) -> Unit = _
+	in base: 
+## 8. the F-15 lists: lines that name one of these symbols (none = no output), and whether the climb from the minted capabilities reaches one (none = no output)
+-- control: the public methods of MigrationEngine the climb reaches
+MigrationEngine::migrate	src/migration/migrate.mbt:389
+MigrationEngine::generate_migration_diff	src/migration/diff.mbt:4034
+MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:1593
+MigrationEngine::create_migration_baseline	src/migration/setup_acceptance.mbt:1059
+MigrationEngine::setup	src/migration/setup_acceptance.mbt:1154
+## 9. the five rows decision D-04 names: contract 1 B (3) (closing_rows.py), and the interface lines
+TR-124	Controller::propagate_mutations_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:434
+TR-125	Controller::propagate_mutations_with_phase1_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:435
+TR-126	Controller::notify_before_commit_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:430
+TR-140	Controller::claim_idempotency_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:402
+TR-141	Controller::finish_idempotency_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:419
+src/runtime/pkg.generated.mbti:402:pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, creat
+src/runtime/pkg.generated.mbti:419:pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, resu
+src/runtime/pkg.generated.mbti:430:pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.Rec
+src/runtime/pkg.generated.mbti:434:pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.Reco
+src/runtime/pkg.generated.mbti:435:pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@
+## 10. the list of erasures of a dispatch
+src/runtime/compliance.mbt:2334:      let (rep, blobs) = self.erase_subject_in_tx(
+src/runtime/controller.mbt:488:  priv scheduled_erasures : Array[ScheduledSubjectErasure]
+src/runtime/controller.mbt:1111:  self.scheduled_erasures.push({ subject_kind, subject_id, mode, })
+src/runtime/controller.mbt:3635:  let scheduled_erasures : Array[ScheduledSubjectErasure] = []
+src/runtime/controller.mbt:3642:        let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3657:          scheduled_erasures,
+src/runtime/controller.mbt:3718:      for req in scheduled_erasures {
+src/runtime/controller.mbt:3727:        scheduled_erasures.push({
+src/runtime/controller.mbt:3738:  if scheduled_erasures.length() > 0 {
+src/runtime/controller.mbt:3748:    for req in scheduled_erasures {
+src/runtime/controller.mbt:3753:        self.erase_subject_in_tx(
+## 11. the rows the bases of the handles name: class, and whether without a premise (population.md of the working tree)
+TR-086	由声明驱动的框架写	不带前提
+TR-087	由声明驱动的框架写	不带前提
+TR-093	由声明驱动的框架写	不带前提
+TR-095	由声明驱动的框架写	不带前提
+TR-096	由声明驱动的框架写	不带前提
+TR-097	由声明驱动的框架写	不带前提

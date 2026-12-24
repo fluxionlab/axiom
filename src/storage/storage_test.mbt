@@ -88,7 +88,10 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   let storage = @storage.ERStorage::new(schema, driver.dialect())
 
   // Verify acyclic EntityToTableMap layouts and inline FK columns
-  let post_map = storage.table_map.get_entity("Post").unwrap()
+  let post_map = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("Post")
+    .unwrap()
   let author_col = post_map.column_by_property.get("author").unwrap()
   assert_eq(author_col.column_name, "fk_author_id")
   assert_true(author_col.is_foreign_key)
@@ -99,11 +102,17 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   assert_true(reviewer_col.is_foreign_key)
   assert_eq(reviewer_col.references_table, Some("User"))
 
-  let profile_map = storage.table_map.get_entity("Profile").unwrap()
+  let profile_map = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("Profile")
+    .unwrap()
   let owner_col = profile_map.column_by_property.get("owner").unwrap()
   assert_eq(owner_col.column_name, "fk_owner_id")
 
-  let tags_rel = storage.table_map.get_relation("Post_tags_posts_Tag").unwrap()
+  let tags_rel = storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation("Post_tags_posts_Tag")
+    .unwrap()
   assert_eq(
     tags_rel.layout,
     @storage.RelationLayout::JoinTable(
@@ -114,12 +123,14 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   )
 
   // Verify endpoints on both directions
-  let ep_post_author = storage.table_map
+  let ep_post_author = storage
+    .table_map(@kernel.Cap::mint())
     .get_relation_endpoint("Post", "author")
     .unwrap()
   assert_eq(ep_post_author.target_entity, "User")
   assert_eq(ep_post_author.is_to_many, false)
-  let ep_user_posts = storage.table_map
+  let ep_user_posts = storage
+    .table_map(@kernel.Cap::mint())
     .get_relation_endpoint("User", "posts")
     .unwrap()
   assert_eq(ep_user_posts.target_entity, "Post")

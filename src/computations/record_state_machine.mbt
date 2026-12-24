@@ -276,7 +276,7 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
                 key_kind,
               )
               let matched_opt = if ctx
-                .table_map()
+                .table_map(@kernel.Cap::mint())
                 .is_relation_or_relation_view(self.host_record) {
                 ctx.find_first_relation_by_fields_for_update(
                   self.host_record,
@@ -742,7 +742,9 @@ async fn RecordStateMachineHandle::fetch_host_record(
   rid : String,
   for_update~ : Bool = false,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(self.host_record) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(self.host_record) {
     if for_update && ctx.dialect() == @driver.Dialect::Postgres {
       ctx.find_first_relation_by_fields_for_update(
         self.host_record,
@@ -1259,7 +1261,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
 
   let emitted : Array[@storage.RecordMutationEvent] = []
   let outcome = if ctx
-    .table_map()
+    .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(self.host_record) {
     // Relation host: single SQL conditional UPDATE <rel_table> SET ... WHERE id = $1 AND state = $2 ... RETURNING *
     ctx.compare_and_set_relation_owned(

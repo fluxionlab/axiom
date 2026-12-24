@@ -1,0 +1,8 @@
+wz1 state: Text("__axiom_state__:avg:3:avg:1:h"),Text("text"),Null,Null,Text("{\"sum\":0,\"count\":0}"),Null | Text("__axiom_state__:avg:3:top:1:given"),Text("text"),Null,Null,Text("{\"sum\":0,\"count\":0}"),Null
+wz1 target property:Host.top: a sequence taken, an average taken
+wz1 target properties:Host.[top]: a sequence refused, an average taken
+wz1 target global:d: a sequence refused, an average taken
+wz1 target entity:Host: a sequence refused, an average taken
+wz1 target relation:R: a sequence refused, an average taken
+Total tests: 1, passed: 1, failed: 0.
+exit 0

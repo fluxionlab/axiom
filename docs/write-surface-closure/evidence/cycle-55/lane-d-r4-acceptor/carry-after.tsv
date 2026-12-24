@@ -1,0 +1,30 @@
+id	verdict	disposition	step	last adjudicated on	parts	reasons
+TR-101	重裁	不关闭	M-06 末	3626584	3626584	differs[cite]:src/runtime{type ActionWriteContext} ; differs[cite]:src/runtime{fn ConditionCheckContext::find_records} ; differs[cite]:src/runtime{fn ActionWriteContext::write} ; differs[cite]:src/runtime{fn ActionWriteContext::create_facts_batch} ; differs[cite]:src/runtime{fn ActionWriteContext::update_fact} ; differs[cite]:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner} ; differs[cite]:src/runtime{fn ActionWriteContext::create_relation} ; differs[row TR-113]:src/runtime{fn ActionWriteContext::create_fact} ; differs[row TR-167]:src/runtime{fn Scheduler::propagate_with_async_hooks}
+TR-145	沿用	不关闭	不再裁定	87702f6	87702f6	-
+TR-146	沿用	不关闭	不再裁定	87702f6	87702f6	-
+TR-148	沿用	不关闭	不再裁定	87702f6	87702f6	-
+TR-149	沿用	不关闭	不再裁定	87702f6	87702f6	-
+TR-150	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-151	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-152	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-153	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-154	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-155	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-156	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+TR-157	沿用	不关闭	不再裁定	87702f6	0a81e35,87702f6	-
+# 重裁 1: TR-101
+# 沿用 12: TR-145 TR-146 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-127	沿用	本项关闭（处置：加闸）	-	87702f6	87702f6	-
+HX-132	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-133	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-134	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-135	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-136	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-137	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-138	沿用	测试支撑例外	-	87702f6	87702f6	-
+HX-139	沿用	测试支撑例外	-	87702f6	87702f6	-
+# 重裁 0: 
+# 沿用 9: HX-127 HX-132 HX-133 HX-134 HX-135 HX-136 HX-137 HX-138 HX-139
+# 读不出 0: 

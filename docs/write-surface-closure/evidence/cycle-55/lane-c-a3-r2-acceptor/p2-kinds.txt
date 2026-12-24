@@ -1,0 +1,104 @@
+# rows 98 ; kinds with a refused and an accepted probe: EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer ProcessFence
+# 51 does not name P2; does not cite p2-probes.tsv; cites b3.txt; basis more than b3.txt: GroupHost; b3.txt more than basis: -
+# 40 does not name P2; does not cite p2-probes.tsv; cites b3.txt; basis more than b3.txt: -; b3.txt more than basis: -
+# 4 does not name P2; does not cite p2-probes.tsv; cites b3.txt; basis more than b3.txt: GroupHost,InternalState; b3.txt more than basis: -
+# 3 does not name P2; does not cite p2-probes.tsv; cites b3.txt; basis more than b3.txt: GroupHost,InternalState; b3.txt more than basis: GlobalValue,RecordColumns
+# row, request kinds of the writes the basis names: the sentence of P2 has to name these
+HX-003	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-004	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-006	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-007	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-008	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-009	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-010	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-011	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-012	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-013	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-014	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-015	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-016	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-017	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-018	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-019	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-020	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-021	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-022	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-023	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-024	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-025	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-026	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-027	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-028	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-029	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-030	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-031	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-032	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-033	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-034	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-035	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-036	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-037	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-038	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-039	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-040	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-041	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+HX-093	EntityRows RelationLinks GroupHost InternalState
+HX-098	GroupHost InternalState
+HX-099	GroupHost InternalState
+HX-100	RecordColumns GroupHost InternalState
+HX-101	GroupHost InternalState
+HX-102	EntityRows RelationLinks GroupHost InternalState
+HX-103	GroupHost InternalState
+HX-104	GroupHost InternalState
+HX-105	GroupHost InternalState
+HX-106	GroupHost InternalState Timer
+HX-107	RecordColumns GroupHost InternalState
+HX-108	RecordColumns GroupHost InternalState
+HX-109	InternalState
+HX-110	GroupHost InternalState
+HX-111	RecordColumns GroupHost InternalState
+HX-112	EntityRows RelationLinks GroupHost InternalState
+HX-113	RecordColumns GroupHost InternalState
+HX-150	EntityRows RelationLinks RecordColumns GroupHost GlobalValue InternalState Timer
+TR-020	EntityRows RelationLinks GroupHost InternalState
+TR-021	EntityRows RelationLinks GroupHost InternalState
+TR-043	GroupHost
+TR-044	InternalState
+TR-045	InternalState
+TR-046	GroupHost
+TR-047	InternalState
+TR-048	InternalState
+TR-049	GroupHost
+TR-050	InternalState
+TR-051	InternalState
+TR-052	GroupHost
+TR-053	InternalState
+TR-055	RecordColumns
+TR-056	GroupHost
+TR-057	InternalState
+TR-058	InternalState
+TR-059	GroupHost
+TR-060	InternalState
+TR-061	InternalState
+TR-062	GroupHost
+TR-063	InternalState
+TR-064	InternalState
+TR-065	EntityRows RelationLinks GroupHost InternalState
+TR-066	EntityRows RelationLinks GroupHost InternalState
+TR-067	GroupHost InternalState Timer
+TR-068	GroupHost InternalState Timer
+TR-069	RecordColumns GroupHost InternalState
+TR-070	InternalState
+TR-073	InternalState
+TR-074	GroupHost InternalState
+TR-075	GroupHost InternalState
+TR-076	GroupHost
+TR-077	InternalState
+TR-078	RecordColumns InternalState
+TR-079	RecordColumns
+TR-080	GroupHost
+TR-081	InternalState
+TR-082	RecordColumns InternalState
+TR-083	EntityRows RelationLinks GroupHost InternalState
+TR-084	EntityRows RelationLinks GroupHost InternalState
+TR-085	EntityRows RelationLinks GroupHost InternalState

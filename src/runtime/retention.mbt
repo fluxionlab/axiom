@@ -86,7 +86,8 @@ fn Controller::can_use_direct_window_cap_delete(
   if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
     return false
   }
-  let mapping = match self.storage.table_map.entities.get(entity_name) {
+  let mapping = match
+    self.storage.table_map(@kernel.Cap::mint()).entities.get(entity_name) {
     Some(m) => m
     None => return false
   }
@@ -108,7 +109,7 @@ fn Controller::can_use_direct_window_cap_delete(
     }
   }
   let mut has_view_dep = false
-  self.storage.table_map.views.each(fn(_vname, vm) {
+  self.storage.table_map(@kernel.Cap::mint()).views.each(fn(_vname, vm) {
     if vm.direct_base_name == entity_name ||
       vm.resolved_base_name == entity_name ||
       vm.dep_entities.contains(entity_name) {
@@ -122,7 +123,7 @@ fn Controller::can_use_direct_window_cap_delete(
     return false
   }
   let mut has_incoming_fk = false
-  self.storage.table_map.entities.each(fn(_ename, other) {
+  self.storage.table_map(@kernel.Cap::mint()).entities.each(fn(_ename, other) {
     if other.table_name != mapping.table_name {
       for col in other.columns {
         if col.references_table == Some(mapping.table_name) {
@@ -134,7 +135,7 @@ fn Controller::can_use_direct_window_cap_delete(
   if has_incoming_fk {
     return false
   }
-  self.storage.table_map.relations.each(fn(_rname, rel) {
+  self.storage.table_map(@kernel.Cap::mint()).relations.each(fn(_rname, rel) {
     if rel.source_entity == entity_name || rel.target_entity == entity_name {
       has_incoming_fk = true
     }
@@ -197,7 +198,6 @@ async fn Controller::delete_expired_by_ttl(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -288,7 +288,6 @@ async fn Controller::delete_beyond_cap(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -373,7 +372,6 @@ async fn Controller::delete_expired_audit_for_interaction(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
-        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,

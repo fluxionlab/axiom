@@ -252,7 +252,6 @@ pub(all) enum DispatchIdempotencyState {
 
 pub struct ERStorage {
   schema : @core.Schema
-  table_map : EntityToTableMap
   dialect : @driver.Dialect
   schema_dialect : SchemaDialect
   property_types : PropertyTypeRegistry
@@ -326,6 +325,7 @@ pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Byte
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
+pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
 pub async fn ERStorage::update(Self, @kernel.Cap, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_relation(Self, @kernel.Cap, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError

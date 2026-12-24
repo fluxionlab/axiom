@@ -1,0 +1,44 @@
+== 16bdc105 native, probes/h
+H SQLite write, not caught: hook ran 2, ok 2
+H SQLite write, hook catches: hook ran 2, ok 2
+H SQLite write, hook catches and raises its own: hook ran 2, ok 2
+H SQLite write, computation catches: hook ran 2, ok 2
+H SQLite write, hook raises its own, computation catches: hook ran 2, ok 2
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 2, ok 2
+H SQLite read, hook catches and raises its own: hook ran 2, ok 2
+H SQLite read, computation catches: hook ran 2, ok 2
+H SQLite read, hook raises its own, computation catches: hook ran 2, ok 2
+H PG write, not caught: hook ran 2, ok 2
+H PG write, hook catches: hook ran 2, ok 2
+H PG write, hook catches and raises its own: hook ran 2, ok 2
+H PG write, computation catches: hook ran 2, ok 2
+H PG write, hook raises its own, computation catches: hook ran 2, ok 2
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 2, ok 2
+H PG read, hook catches and raises its own: hook ran 2, ok 2
+H PG read, computation catches: hook ran 2, ok 2
+H PG read, hook raises its own, computation catches: hook ran 2, ok 2
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 js, probes/h
+H SQLite write, not caught: hook ran 2, ok 2
+H SQLite write, hook catches: hook ran 2, ok 2
+H SQLite write, hook catches and raises its own: hook ran 2, ok 2
+H SQLite write, computation catches: hook ran 2, ok 2
+H SQLite write, hook raises its own, computation catches: hook ran 2, ok 2
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 2, ok 2
+H SQLite read, hook catches and raises its own: hook ran 2, ok 2
+H SQLite read, computation catches: hook ran 2, ok 2
+H SQLite read, hook raises its own, computation catches: hook ran 2, ok 2
+H PG write, not caught: hook ran 2, ok 2
+H PG write, hook catches: hook ran 2, ok 2
+H PG write, hook catches and raises its own: hook ran 2, ok 2
+H PG write, computation catches: hook ran 2, ok 2
+H PG write, hook raises its own, computation catches: hook ran 2, ok 2
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 2, ok 2
+H PG read, hook catches and raises its own: hook ran 2, ok 2
+H PG read, computation catches: hook ran 2, ok 2
+H PG read, hook raises its own, computation catches: hook ran 2, ok 2
+Total tests: 1, passed: 1, failed: 0.

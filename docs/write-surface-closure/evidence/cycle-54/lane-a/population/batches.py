@@ -7,6 +7,7 @@
 # A8 was over 30 rows on 4219524 (carry-segments.txt: 40 rows to adjudicate again); A11 takes those that can wait for it.
 # A12 (cycle 55): HX-082 and HX-083 state what the rows of the open methods of Controller say, HX-087 those of ManagedRuntime. Run
 # evidence/cycle-55/lane-b-m06/steps/open_methods.py again first: it has to give none for Controller, and for ManagedRuntime. A10 would be over 30 rows with them.
+# HX-198..211 were added in cycle 55. The last six of A12 were adjudicated at the end of M-06: they come back only when carry-calibration.txt judges them 重裁.
 # The `after` column is written by hand; what the bases cite is checked by lane-a-acceptor/scripts/cite_check.py before two batches are merged.
 # A batch all of whose rows are adjudicated is printed with no rows. A0 has the rows of the first step that carry-calibration.txt judges 重裁 on M4.
 # usage (repository root): python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/batches.py <ids file>
@@ -32,7 +33,7 @@ LAST = 'HX-042 HX-044..049 HX-120 HX-124 TR-130'   # locked rows that no row of 
 B = [
     ('A0 rows of the first step, in place', 1, 'read', 5, '-', FIRST),
     ('A1 context write methods, where an owner is set', 1, 'read', 20, '-', 'TR-145..147 TR-149..163 SC-006..009 SC-011..014 SC-016..017'),
-    ('A2 outbox, triggers, external processes, erasure', 1, 'read', 20, '-', 'TR-015 TR-017..019 TR-022..031 TR-033..042 TR-122..123'),
+    ('A2 outbox, triggers, external processes, erasure', 1, 'read', 20, '-', 'TR-015 TR-017..019 TR-022..031 TR-033..042'),
     ('A3 B3 group', 2, 'command', 8, 'A1', 'B3'),
     ('A4 the asynchronous engine, forwarding rows', 2, 'read', 18, 'A1 A2', 'AD-001..011 TR-006..014 TR-127 HX-092 HX-094..097'),
     ('A5 output variants, sources of handles', 3, 'read', 19, 'A1 A4', 'OV-001 OV-003..018 SC-001..005 HX-117'),
@@ -42,7 +43,7 @@ B = [
     ('A10 additions, second half', 5, 'read', 20, 'A9', 'HX-169..197'),
     ('A8 locked rows, in place', 5, 'read', 20, 'A1 A4 A6 A7', 'C'),
     ('A11 locked rows no row of A8 rests on, in place', 6, 'read', 4, 'A8', LAST),
-    ('A12 what gives out Controller and ManagedRuntime, additions of M-06', 6, 'read', 4, 'A2 A4 A5 A7 A9 A10', 'HX-082..083 HX-087 HX-201..202'),
+    ('A12 what gives out Controller and ManagedRuntime, additions and rows of cycle 55', 6, 'read', 4, 'A2 A4 A5 A7 A9 A10', 'HX-082..083 HX-087 HX-198..211 HX-058 HX-085..086 TR-100..101 TR-111'),
 ]
 C = {l.split('\t')[0] for l in open(f'{O}/population/carry-segments.txt', encoding='utf-8') if l.split('\t')[1:2] == ['重裁']}
 seen, bad, wave = {}, 0, {}

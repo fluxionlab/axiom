@@ -1,0 +1,63 @@
+# owner sites of src/ of 87702f60: section C of evidence/cycle-42/lane-a/f15_lists.sh, then the calls and the definition of Controller::rebuild_context, which sets the owner it is given (controller.mbt:1633), and of ComputationContext::lend, which keeps it
+## C. owner sites ((iii)-4)
+87702f60:src/computations/scoped_sequence.mbt:2353:        active_owner=Some(owner),
+87702f60:src/computations/scoped_sequence.mbt:2415:        active_owner=Some(owner),
+87702f60:src/migration/recompute_executor.mbt:4093:        active_owner=Some(handle_owner),
+87702f60:src/runtime/controller.mbt:1633:      active_owner=Some(owner),
+87702f60:src/runtime/protocol.mbt:169:  priv active_owner : ComputationOwner?
+87702f60:src/runtime/protocol.mbt:198:  active_owner~ : ComputationOwner? = None,
+87702f60:src/runtime/protocol.mbt:206:    active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+87702f60:src/runtime/protocol.mbt:232:    active_owner: None,
+87702f60:src/runtime/protocol.mbt:257:    active_owner: None,
+87702f60:src/runtime/protocol.mbt:270:fn ComputationContext::with_owner_scope(
+87702f60:src/runtime/protocol.mbt:276:    active_owner: owner.map(fn(o) { o.owned_copy() }),
+87702f60:src/runtime/scheduler.mbt:1702:    let handle_ctx = ctx.with_owner_scope(
+87702f60:src/runtime/scheduler.mbt:1937:      let t_ctx = ctx.with_owner_scope(
+87702f60:src/runtime/scheduler.mbt:2062:      let handle_ctx = ctx.with_owner_scope(
+count: 14
+87702f60:src/async_computations/engine.mbt:1272:      let comp_ctx = controller.rebuild_context(
+87702f60:src/migration/keyset_batch.mbt:1589:              let comp_ctx = controller.rebuild_context(
+87702f60:src/migration/keyset_batch.mbt:1686:                let comp_ctx = controller.rebuild_context(
+87702f60:src/migration/recompute_executor.mbt:4096:      controller.rebuild_context(
+87702f60:src/runtime/controller.mbt:1620:pub fn Controller::rebuild_context(
+87702f60:src/runtime/protocol.mbt:292:pub async fn[T] ComputationContext::lend(
+# values made from another one by naming some fields (..x), all of non-test src/runtime; a computation's context is made so at protocol.mbt:275, :306, :632 and, from a call of new, at controller.mbt:1628 and scheduler.mbt:1696
+87702f60:src/runtime/business_transaction.mbt:849:      ..self,
+87702f60:src/runtime/context_tx.mbt:98:    ..ContextTx::new(self.conn),
+87702f60:src/runtime/controller.mbt:1628:    ..ComputationContext::new(
+87702f60:src/runtime/protocol.mbt:275:    ..self,
+87702f60:src/runtime/protocol.mbt:306:    callback({ ..self, loan: Some(loan), })
+87702f60:src/runtime/protocol.mbt:632:          ..self,
+87702f60:src/runtime/read_query.mbt:935:    ..m,
+87702f60:src/runtime/scheduler.mbt:1696:    ..ComputationContext::new(@kernel.Cap::mint(), storage~, tx~, now_ms~),
+87702f60:src/runtime/transaction_retry.mbt:106:  { ..self, internal_credential: Some(credential), }
+87702f60:src/runtime/transaction_retry.mbt:128:      { ..options, isolation: target_iso, }
+# protocol.mbt:632 and what it names
+        let ctx = {
+          ..self,
+          tx: inside,
+          recorded_events: self.recorded_events.map(_ => written),
+          auto_created_host_events: Some(hosts),
+        }
+        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
+# how the owner given at these places is made
+87702f60:src/async_computations/engine.mbt:1074:  let owner = @runtime.ComputationOwner::{
+87702f60:src/computations/scoped_sequence.mbt:2298:fn owner_of_declared_sequence(
+87702f60:src/computations/scoped_sequence.mbt:2303:  guard @runtime.ComputationOwner::of_sequence(schema, spec) is Some(owner) else {
+87702f60:src/computations/scoped_sequence.mbt:2338:  let owner = owner_of_declared_sequence(
+87702f60:src/computations/scoped_sequence.mbt:2405:  let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
+87702f60:src/migration/keyset_batch.mbt:1593:                owner=@runtime.ComputationOwner::of_handle(handle),
+87702f60:src/migration/keyset_batch.mbt:1690:                  owner=@runtime.ComputationOwner::of_handle(handle),
+87702f60:src/migration/recompute_executor.mbt:4085:    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+87702f60:src/runtime/scheduler.mbt:1703:      Some(ComputationOwner::of_handle(handle)),
+87702f60:src/runtime/scheduler.mbt:1938:        Some(ComputationOwner::of_handle(t_handle)),
+87702f60:src/runtime/scheduler.mbt:2063:        Some(ComputationOwner::of_handle(handle)),
+87702f60:src/runtime/write_authorization.mbt:23:pub fn ComputationOwner::of_handle(
+87702f60:src/runtime/write_authorization.mbt:31:pub fn ComputationOwner::of_sequence(
+87702f60:src/async_computations/engine.mbt:1276:        owner~,
+87702f60:src/computations/scoped_sequence.mbt:2353:        active_owner=Some(owner),
+87702f60:src/computations/scoped_sequence.mbt:2415:        active_owner=Some(owner),
+87702f60:src/migration/keyset_batch.mbt:1593:                owner=@runtime.ComputationOwner::of_handle(handle),
+87702f60:src/migration/keyset_batch.mbt:1690:                  owner=@runtime.ComputationOwner::of_handle(handle),
+87702f60:src/migration/recompute_executor.mbt:4093:        active_owner=Some(handle_owner),
+87702f60:src/migration/recompute_executor.mbt:4100:        owner=handle_owner,

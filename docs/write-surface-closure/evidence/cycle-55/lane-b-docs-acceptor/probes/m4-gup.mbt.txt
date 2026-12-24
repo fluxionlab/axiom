@@ -1,0 +1,63 @@
+///|
+/// The new key of an old one by the table of the card. `id`s are those the schema declares.
+fn renamed(k : String) -> (String, String)? {
+  let ids = ["Box.total", "Box.mean", "Box.small", "Box.stage", "global:gmean", "global:gmax"]
+  for family in ["agg_item", "sum", "avg", "bool", "ext", "sm"] {
+    for id in ids {
+      let p = "__axiom_" + family + "__:" + id + ":"
+      if !k.has_prefix(p) { continue }
+      let rest = k.unsafe_substring(start=p.length(), end=k.length())
+      let host_id = if rest == "__global__" { None } else { Some(rest) }
+      let slot : @storage.InternalStateSlot = match family {
+        "agg_item" => {
+          let at = rest.find(":").unwrap()
+          JoinItem(host_id=rest.unsafe_substring(start=0, end=at), link_id=rest.unsafe_substring(start=at + 1, end=rest.length()))
+        }
+        "sum" => Sum(host_id~)
+        "avg" => Average(host_id~)
+        "bool" => BooleanCounters(host_id~)
+        "ext" => Extremum(host_id~)
+        _ => StateMachine(host_id~)
+      }
+      return Some((family, @storage.internal_state_key(id, slot)))
+    }
+  }
+  None
+}
+
+///|
+async fn grun(f : String, drop : Array[String], v : String?) -> Unit raise {
+  println("######## " + f + " deleted: " + drop.join(",") + "; version " + v.unwrap_or("not changed"))
+  let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open("/private/tmp/claude-501/s/189661908435/scratchpad/c55ca-acceptor/gwork/" + f + ".db")
+  for k in old_keys(db) {
+    let (family, n) = renamed(k).unwrap()
+    if drop.contains(family) {
+      let _ = db.execute("DELETE FROM \"_RealDictionary_\" WHERE \"key\" = ?", [Text(k)])
+    } else {
+      println("  " + k + " -> " + n)
+      let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"key\" = ? WHERE \"key\" = ?", [Text(n), Text(k)])
+    }
+  }
+  println("left: " + old_keys(db).length().to_string())
+  let rt = gruntime(v, db)
+  println(migrate(rt).replace_all(old="\n", new=" "))
+  gshow(db, "after the migration", false)
+  println(call(rt, "AddPart", Map([("id", Text("p4")), ("v", Int(8L)), ("box", Text("b1"))])))
+  gshow(db, "p4=8 added: 20, 5, false, 8", false)
+  println(call(rt, "SetPart", Map([("id", Text("p1")), ("v", Int(1L))])))
+  gshow(db, "p1=1: 18, 4.5, false, 8", false)
+  println(call(rt, "DelPart", Map([("id", Text("p4"))])))
+  println(call(rt, "DelPart", Map([("id", Text("p2"))])))
+  println(call(rt, "Step", Map([("id", Text("b1"))])))
+  gshow(db, "p4, p2 deleted, one step: 5, 2.5, true, 4; stage three", false)
+  rt.close()
+}
+
+///|
+async test "gup" {
+  let data = ["agg_item", "sum", "avg", "bool", "ext"]
+  grun("f", [], None)
+  grun("g", data, Some("2"))
+  grun("h", data, None)
+  grun("i", ["sm"], None)
+}

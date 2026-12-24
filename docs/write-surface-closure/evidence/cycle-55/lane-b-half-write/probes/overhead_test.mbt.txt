@@ -1,0 +1,63 @@
+// Statements and time of a dispatch, for the same work before and after the savepoint of a write.
+// Runs beside src/write_takes_effect_whole_test.mbt, whose schema and driver it uses.
+
+///|
+async test "zz overhead" {
+  wtw_on_both("wtw_overhead", async fn(db, on) {
+    let app = WtwApp::new(db)
+    let tag = (name : String) => Map([("id", wtw_text(name)), ("name", wtw_text(name))])
+    let mut serial = 0
+    let next = () => {
+      serial += 1
+      "n\{serial}"
+    }
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      ignore(ctx.create_owned_entity("Out", Map([("name", wtw_text("o"))]), []))
+    }
+    let cases : Array[(String, Int32, async (@runtime.ActionWriteContext) -> Unit)] = [
+      ("nothing written", 200, _ => ()),
+      ("1 create_fact, 2 aggregates", 200, async fn(w) {
+        ignore(w.create_fact("Box", wtw_box(next())))
+      }),
+      ("1 create_fact, 1 custom computation, 1 aggregate", 200, async fn(w) {
+        ignore(w.create_fact("Tag", tag(next())))
+      }),
+      ("20 create_fact, 2 aggregates", 50, async fn(w) {
+        for _ in 0..<20 {
+          ignore(w.create_fact("Box", wtw_box(next())))
+        }
+      }),
+      ("200 create_fact, 2 aggregates", 10, async fn(w) {
+        for _ in 0..<200 {
+          ignore(w.create_fact("Box", wtw_box(next())))
+        }
+      }),
+      ("create_facts_batch of 2000, 2 aggregates", 10, async fn(w) {
+        ignore(w.create_facts_batch("Box", Array::makei(2000, _ => wtw_box(next()))))
+      }),
+    ]
+    for item in cases {
+      let (name, times, action) = item
+      app.action = action
+      let times_ms : Array[Int64] = []
+      let run = async fn() {
+        let begin = @driver.current_time_ms()
+        for _ in 0..<times {
+          ignore(app.ctrl.dispatch("Write", @runtime.InteractionContext::new()))
+        }
+        @driver.current_time_ms() - begin
+      }
+      ignore(run())
+      app.stop.seen = 0
+      app.stop.marks = 0
+      for _ in 0..<5 {
+        times_ms.push(run())
+      }
+      times_ms.sort()
+      let per = 5 * times
+      println(
+        "OVERHEAD \{on} | \{name} | statements \{app.stop.seen / per} | savepoint statements \{app.stop.marks / per} | us per dispatch, median of 5: \{times_ms[2] * 1000L / times.to_int64()}, least \{times_ms[0] * 1000L / times.to_int64()}",
+      )
+    }
+  })
+}

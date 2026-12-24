@@ -1,0 +1,47 @@
+391 positions; mapped 353 ; mapped line not in the new row 7
+  miss HX-133 runtime/test_writer.mbt 371 356
+  miss HX-134 runtime/test_writer.mbt 372 357
+  miss HX-135 runtime/test_writer.mbt 442 424
+  miss HX-136 runtime/test_writer.mbt 376 361
+  miss HX-137 runtime/test_writer.mbt 373 358
+  miss HX-138 runtime/test_writer.mbt 443 425
+  miss HX-139 runtime/test_writer.mbt 377 362
+unmapped 38
+  none TR-145 runtime/protocol.mbt 515
+  none TR-145 runtime/protocol.mbt 531
+  none TR-145 runtime/protocol.mbt 532
+  none TR-145 runtime/protocol.mbt 518
+  none TR-145 runtime/protocol.mbt 519
+  none TR-145 runtime/protocol.mbt 523
+  none TR-145 runtime/protocol.mbt 524
+  none TR-146 runtime/protocol.mbt 754
+  none TR-146 runtime/write_authorization.mbt 75
+  none TR-146 runtime/write_authorization.mbt 22
+  none TR-148 runtime/protocol.mbt 745
+  none TR-148 runtime/protocol.mbt 746
+  none TR-149 runtime/protocol.mbt 806
+  none TR-149 runtime/write_authorization.mbt 75
+  none TR-149 runtime/write_authorization.mbt 22
+  none TR-150 runtime/protocol.mbt 838
+  none TR-150 runtime/protocol.mbt 839
+  none TR-151 runtime/protocol.mbt 863
+  none TR-151 runtime/protocol.mbt 868
+  none TR-152 runtime/protocol.mbt 940
+  none TR-152 runtime/protocol.mbt 953
+  none TR-153 runtime/protocol.mbt 984
+  none TR-153 runtime/protocol.mbt 1018
+  none TR-154 runtime/protocol.mbt 1048
+  none TR-154 runtime/protocol.mbt 1051
+  none TR-155 runtime/protocol.mbt 1075
+  none TR-155 runtime/protocol.mbt 1080
+  none TR-156 runtime/protocol.mbt 1105
+  none TR-156 runtime/protocol.mbt 1118
+  none TR-157 runtime/protocol.mbt 1141
+  none TR-157 runtime/protocol.mbt 1144
+  none HX-133 runtime/test_writer.mbt 811
+  none HX-134 runtime/test_writer.mbt 812
+  none HX-135 runtime/test_writer.mbt 816
+  none HX-136 runtime/test_writer.mbt 814
+  none HX-137 runtime/test_writer.mbt 813
+  none HX-138 runtime/test_writer.mbt 817
+  none HX-139 runtime/test_writer.mbt 815

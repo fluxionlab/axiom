@@ -1,0 +1,68 @@
+== none native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== none native write_takes_effect_whole_test: Total tests: 24, passed: 24, failed: 0.
+== none native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== none js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 1, failed: 0.
+== none js write_takes_effect_whole_test: Total tests: 24, passed: 24, failed: 0.
+== none js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A1-order-shared native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== A1-order-shared js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== A2-lifecycle-subscribers-shared native kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== A2-lifecycle-subscribers-shared js kernel_graph_changed_by_the_application_test: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== A3-waits-again-only-once native write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== A3-waits-again-only-once native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A3-waits-again-only-once js write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== A3-waits-again-only-once js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A4-a-hook-that-raises-has-not-ended native write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A4-a-hook-that-raises-has-not-ended native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A4-a-hook-that-raises-has-not-ended js write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A4-a-hook-that-raises-has-not-ended js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A5-given-way-forgotten-at-the-end native write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A5-given-way-forgotten-at-the-end native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A5-given-way-forgotten-at-the-end js write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A5-given-way-forgotten-at-the-end js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A6-lost-in-a-dispatch native write_takes_effect_whole_test: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== A6-lost-in-a-dispatch native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A6-lost-in-a-dispatch js write_takes_effect_whole_test: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== A6-lost-in-a-dispatch js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A7-the-applications-as-an-engine native write_takes_effect_whole_test: does not end
+== A7-the-applications-as-an-engine native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A7-the-applications-as-an-engine js write_takes_effect_whole_test: Total tests: 23, passed: 21, failed: 2.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A7-the-applications-as-an-engine js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A8-giving-way-not-noticed native write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A8-giving-way-not-noticed native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A8-giving-way-not-noticed js write_takes_effect_whole_test: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== A8-giving-way-not-noticed js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+   ended what was left: 30972
+== A9-turn-back-cancellable native write_takes_effect_whole_test: does not end
+== A9-turn-back-cancellable native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+   ended what was left: 92694
+== A9-turn-back-cancellable js write_takes_effect_whole_test: does not end
+== A9-turn-back-cancellable js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A10-one-of-the-application-makes-all native write_takes_effect_whole_test: Total tests: 24, passed: 22, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== A10-one-of-the-application-makes-all native computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.
+== A10-one-of-the-application-makes-all js write_takes_effect_whole_test: Total tests: 24, passed: 22, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== A10-one-of-the-application-makes-all js computation_write_whole_wbtest: Total tests: 4, passed: 4, failed: 0.

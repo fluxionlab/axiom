@@ -1,0 +1,53 @@
+// What a write of an action that is stopped at one of its statements leaves, when the action
+// handles that. Runs beside src/write_takes_effect_whole_test.mbt. A new database for each cell.
+
+///|
+async test "zz survey" {
+  for item in wtw_writes() {
+    let (name, write) = item
+    for on in ["SQLite", "PostgreSQL"] {
+      let mut at = 0
+      let mut running = true
+      while running {
+        at += 1
+        for how in [WtwHow::Refused, FailsAfter, Hangs] {
+          let cell = async fn(db : &@driver.DatabaseDriver) {
+            let app = WtwApp::new(db)
+            let link_id = app.fill()
+            let before = app.state()
+            let dispatched = try {
+              ignore(
+                app.dispatch(async fn(w) {
+                  app.stop.set(at, how)
+                  defer app.stop.set(0, Refused)
+                  app.stop.until_waiting(() => write(w, link_id)) catch {
+                    _ => ()
+                  }
+                  running = app.stop.seen >= at
+                }),
+              )
+              "committed"
+            } catch {
+              _ => "not committed"
+            }
+            if running {
+              println(
+                "SURVEY|\{on}|ActionWriteContext::\{name}|\{at}|\{how.text()}|\{dispatched}|\{if app.state() == before { "nothing left" } else { "rows left" }}|\{app.astray()}",
+              )
+            }
+          }
+          if on == "SQLite" {
+            let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+            cell(db)
+            db.close()
+          } else {
+            @driver.with_isolated_pg_db("wtw_survey", async fn(pg) { cell(pg) })
+          }
+          if !running {
+            break
+          }
+        }
+      }
+    }
+  }
+}

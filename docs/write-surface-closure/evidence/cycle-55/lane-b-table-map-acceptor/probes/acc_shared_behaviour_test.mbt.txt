@@ -1,0 +1,94 @@
+///|
+/// `made` runs `turn`, which has only its context. `granted` counts, `shown` copies the rows of the view `Granted`
+/// (users that a grant names). The application changes the mapping it made for itself by `from_schema`.
+async test "acc shared: the condition of a view in a mapping of the application's own" {
+  let turn : Ref[KmcCode] = Ref(_ => ())
+  let make = () => {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "acc_view",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("text")]),
+          @core.Entity::new("Made", properties=[@core.Property::string("text")]),
+          @core.Entity::new("User", properties=[@core.Property::string("code"), @core.Property::string("other")]),
+          @core.Entity::new("Grant", properties=[@core.Property::string("who")]),
+          @core.Entity::new("Seen", properties=[@core.Property::string("text")]),
+          @core.Entity::filtered("Granted", base_entity="User", match_exp=@core.BoolExp::exists(
+            target_entity="Grant",
+            join_pairs=[@core.KeyEquiJoinPair::new(host_property="code", source_property="who")],
+          )),
+        ],
+        interactions=["touch", "add"].map(name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Create))),
+        dictionaries=[@core.RealDictionary::new("granted", Int)],
+        computation_bindings=[
+          @core.ComputationBinding::new(id=Some("made"), target=@core.BindingTarget::Entity("Made"),
+            spec=Custom(@core.CustomComputationSpec::new(name="made", data_deps=[@core.DataDepSpec::new("s", RecordDep(record_name="Src", attribute_query=["text"], match_exp=None))]))),
+          @core.ComputationBinding::new(id=Some("granted"), target=@core.BindingTarget::Global("granted"), spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Granted"))),
+          @core.ComputationBinding::new(id=Some("shown"), target=@core.BindingTarget::Entity("Seen"), spec=@core.ComputationSpec::Transform(@core.TransformSpec::new(track=DataTrack(record_name="Granted", attribute_query=["code"]), callback_name="copy"))),
+        ],
+      ),
+    ])
+  }
+  kmc_on_both("acc_view", async fn(driver, on) {
+    for change in ["nothing", "the condition of the view"] {
+      let schema = make()
+      let callbacks = @computations.ComputationCallbacks::new()
+      callbacks.register_custom_handlers("made", @computations.CustomComputationHandlers::new(compute_full=Some(async fn(ctx, _h, _d) raise @runtime.RuntimeError {
+        (turn.val)(ctx)
+        @runtime.ComputationOutput::Skip
+      })))
+      callbacks.register_transform_data("copy", (_ctx, row) => [@computations.TransformRowOutput::entity(Map([("text", row.get("code").unwrap_or(kmc_text("none")))]))])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(callbacks)))
+      ctrl.register_action("touch", async fn(w, _c) { ignore(w.create_fact("Src", Map([("text", kmc_text("s"))]))) })
+      ctrl.register_action("add", async fn(w, _c) {
+        ignore(w.create_fact("Grant", Map([("who", kmc_text("c1"))])))
+        ignore(w.create_fact("User", Map([("code", kmc_text("c1")), ("other", kmc_text("o1"))])))
+        ignore(w.create_fact("User", Map([("code", kmc_text("c2")), ("other", kmc_text("c1"))])))
+      })
+      turn.val = _ => ()
+      ctrl.setup()
+      let cap = @kernel.Cap::mint()
+      let pairs = (m : @storage.EntityToTableMap) => {
+        guard m.views.get("Granted").unwrap().resolved_match_exp is Exists(join_pairs~, ..) else { "?" }
+        join_pairs.map(p => p.host_property + "=" + p.source_property).join(",")
+      }
+      println("\{on} | \{change} | the kernel's pairs before: \{pairs(ctrl.storage(cap).table_map(cap))}")
+      turn.val = ctx => {
+        if change != "nothing" {
+          // Its own mapping, made as the note on upgrading says.
+          let map = @storage.EntityToTableMap::from_schema(ctx.schema())
+          guard map.views.get("Granted").unwrap().resolved_match_exp is Exists(join_pairs~, ..) else { println("another shape") }
+          join_pairs[0] = @core.KeyEquiJoinPair::new(host_property="other", source_property="who")
+        }
+      }
+      ignore(ctrl.dispatch("touch", @runtime.InteractionContext::new()))
+      ignore(ctrl.dispatch("add", @runtime.InteractionContext::new()))
+      println("\{on} | \{change} | the kernel's pairs after: \{pairs(ctrl.storage(cap).table_map(cap))}, users \{ctrl.find_records("User").map(r => @debug.to_string(r.get("code")) + @debug.to_string(r.get("other"))).join(" ")}, grants \{ctrl.find_records("Grant").map(r => @debug.to_string(r.get("who"))).join(" ")}")
+      println("\{on} | \{change} | granted \{@debug.to_string(ctrl.get_global_value("granted"))} | \{kmc_rows(driver, ["Seen"])} | the view has \{ctrl.find_records("Granted").map(r => @debug.to_string(r.get("code"))).join(",")}")
+      for t in ["Seen", "User", "Grant", "Src", @storage.real_dictionary_table_name] { ignore(driver.execute("DELETE FROM \"\{t}\"", [])) catch { _ => () } }
+    }
+  })
+}
+
+///|
+/// The graph the application has is emptied layer by layer, then the kernel makes its own anew.
+async test "acc graph: emptied, then the scheduler is made anew" {
+  kmc_on_both("acc_graph", async fn(driver, on) {
+    let app = KmcApp::new(driver)
+    for strict in [false, true] {
+      let g = app.ctrl.build_source_map(strict~)
+      for n in g.nodes {
+        n.data_dep_sources.clear()
+        n.event_dep_sources.clear()
+        if n.target is Properties(properties~, ..) { properties.clear() }
+      }
+      g.nodes.clear(); g.node_index.clear(); g.edges.clear(); g.reverse_edges.clear(); g.topo_order.clear(); g.topo_rank.clear()
+      for t in kgc_subscribers(g) { for _, v in t { v.clear() }; t.clear() }
+      app.go("add")
+      println("\{on} | \{strict} | \{kmc_rows(driver, ["Copy", "ShownCopy"])} | \{app.ctrl.last_routed_computation_ids().join(" ")}")
+      app.ctrl.reset_scheduler()
+      app.go("add")
+      println("\{on} | \{strict}, made anew | \{kmc_rows(driver, ["Copy", "ShownCopy"])} | \{app.ctrl.last_routed_computation_ids().join(" ")}")
+    }
+  })
+}

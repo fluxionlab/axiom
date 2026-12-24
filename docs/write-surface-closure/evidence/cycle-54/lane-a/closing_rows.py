@@ -3,6 +3,9 @@
 # .mbti files of the checked-out tree, and the state of the premise rows of contract 1 B (3a) for the rows with disposition 保留.
 # Every row is printed; the verdict is counted for the rows that land in M-04 or earlier. A 删除 row of decision D-06 lands in
 # M-05 step (11) or in M-06: its state is printed (gone / present) and not counted.
+# A 加闸 row whose symbol is no longer public is closed when population-additions.md has a row for the removal (「…（删去）」) and the function is still
+# there without `pub`: nobody outside the package can call it. It is printed as `ok (private)`.
+# A method with disposition 改为私有 is asked in the source too: no declaration of it that is left is public.
 # One-off evidence tool. usage (repository root): python3 -B closing_rows.py
 import collections, glob, re, sys
 D = 'docs/write-surface-closure/evidence/cycle-6/derive'
@@ -24,6 +27,7 @@ for l in open(A, encoding='utf-8'):
         m = re.search(r'处置：(删除|改为私有|加闸)', x[5])
         if m:
             todo.append((x[0], x[2].strip('`'), m.group(1), '附加文件', dict(cls=x[5])))
+GONE = set(re.findall(r'^\| HX-\d+ \|[^|]*\| `([^`]+)`（删去） \|', open(A, encoding='utf-8').read(), re.M))
 MBTI = ['src/pkg.generated.mbti'] + sorted(glob.glob('src/*/pkg.generated.mbti'))
 text = {f: open(f, encoding='utf-8').read().split('\n') for f in MBTI}
 
@@ -57,15 +61,25 @@ def lines_of(sym):
     return [(f, i + 1, t) for f in MBTI for i, t in enumerate(text[f]) if re.search(r'^pub (async )?fn(\[[^\]]*\])? ' + re.escape(sym) + r'\(', t)]
 
 
+def private(sym):
+    src = [l for f in glob.glob('src/**/*.mbt', recursive=True) if not re.search(r'_w?b?test\.mbt$', f) for l in open(f, encoding='utf-8')]
+    hits = [l for l in src if re.match(r'^(pub(\([a-z]+\))? )?(async )?fn(\[[^\]]*\])? ' + re.escape(sym) + r'\(', l)]
+    # a method: only the package of its type can define it
+    return '::' in sym and bool(hits), any(l.startswith('pub') for l in hits)
+
+
 n, state = collections.Counter(), {}
 for i, sym, disp, step, r in todo:
     if disp not in ('删除', '改为私有', '加闸'):
         continue
     hits = lines_of(sym)
     ok = (bool(hits) and all('@kernel.Cap' in t for _, _, t in hits)) if disp == '加闸' else not hits
+    there, public = private(sym)
+    made_private = not hits and there and not public and (disp == '改为私有' or disp == '加闸' and sym in GONE)
+    ok = made_private or ok and not (disp == '改为私有' and there and public)
     later = disp == '删除' and ('D-06' in dec.get(i, ()) or '设计 D-06 删除' in r.get('basis', ''))   # HX-061: its type goes, D-06 does not name it
     state[i] = ok
-    v = ('gone' if ok else 'present') + ' (D-06, not counted)' if later else 'ok' if ok else 'FAIL'
+    v = ('gone' if ok else 'present') + ' (D-06, not counted)' if later else 'ok (private)' if made_private else 'ok' if ok else 'FAIL'
     n[(disp, v)] += 1
     print('\t'.join([i, sym, disp, step, v, ' '.join(f'{f}:{k}' for f, k, _ in hits) or '-']))
 for k, v in sorted(n.items()):

@@ -1,0 +1,47 @@
+== every 0: files 267, faults 0, commits after one 0, stopped after 25 s [], 122 s
+== every 1: files 267, faults 1681, commits after one 158, stopped after 25 s ['src/runtime/business_transaction_running_dispatch_test.mbt', 'src/runtime/business_transaction_savepoint_scope_test.mbt'], 64 s
+79 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_by
+       COMMIT at once
+38 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (S
+       COMMIT at once
+38 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_float") SELECT ?, 'float', 0.0 WHERE NOT EXI
+       COMMIT at once
+3 ['internal_state_key_test.mbt'] FAULT DELETE FROM "_RealDictionary_" WHERE instr("key", ?) = 1 OR instr("key", ?) = 1
+       COMMIT at once
+== every 2: files 267, faults 1643, commits after one 118, stopped after 25 s ['src/runtime/business_transaction_running_dispatch_test.mbt', 'src/runtime/business_transaction_savepoint_scope_test.mbt'], 68 s
+41 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_by
+       COMMIT at once
+38 ['internal_state_key_test.mbt'] FAULT UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_f
+       COMMIT at once
+38 ['internal_state_key_test.mbt'] FAULT UPDATE "_RealDictionary_" SET "value_type" = 'float', "value_int" = NULL, "value_float" = COALESCE("valu
+       COMMIT at once
+1 ['internal_state_key_test.mbt'] FAULT DELETE FROM "_RealDictionary_" WHERE instr("key", ?) = 1 OR instr("key", ?) = 1
+       COMMIT at once
+== every 3: files 267, faults 1537, commits after one 79, stopped after 25 s ['src/runtime/business_transaction_running_dispatch_test.mbt', 'src/runtime/business_transaction_savepoint_scope_test.mbt'], 67 s
+39 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_by
+       COMMIT at once
+37 ['internal_state_key_test.mbt'] FAULT UPDATE "_RealDictionary_" SET "value_type" = 'int', "value_int" = COALESCE("value_int", 0) + ?, "value_f
+       COMMIT at once
+2 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (S
+       COMMIT at once
+1 ['internal_state_key_test.mbt'] FAULT DELETE FROM "_RealDictionary_" WHERE instr("key", ?) = 1 OR instr("key", ?) = 1
+       COMMIT at once
+== every 5: files 267, faults 1243, commits after one 41, stopped after 25 s ['src/runtime/business_transaction_savepoint_scope_test.mbt'], 41 s
+39 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_float") SELECT ?, 'float', 0.0 WHERE NOT EXI
+       COMMIT at once
+1 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int", "value_float", "value_text", "value_by
+       COMMIT at once
+1 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE NOT EXISTS (S
+       COMMIT at once
+== every 11: files 267, faults 875, commits after one 22, stopped after 25 s [], 19 s
+20 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_float") SELECT ?, 'float', 0.0 WHERE NOT EXI
+       COMMIT at once
+2 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE 1 = 1 ON CONF
+       COMMIT at once
+== every 23: files 267, faults 577, commits after one 12, stopped after 25 s [], 20 s
+9 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_float") SELECT ?, 'float', 0.0 WHERE NOT EXI
+       COMMIT at once
+2 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_float") SELECT ?, 'float', 0.0 WHERE 1 = 1 O
+       COMMIT at once
+1 ['internal_state_key_test.mbt'] FAULT INSERT INTO "_RealDictionary_" ("key", "value_type", "value_int") SELECT ?, 'int', 0 WHERE 1 = 1 ON CONF
+       COMMIT at once

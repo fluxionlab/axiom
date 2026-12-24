@@ -1,0 +1,154 @@
+///|
+fn m(
+  entities : Array[@axiom.Entity],
+  bindings : Array[@axiom.ComputationBinding],
+  relations? : Array[@axiom.Relation] = [],
+  dictionaries? : Array[@axiom.RealDictionary] = [],
+) -> String {
+  try {
+    let _ = @axiom.Schema::compile([@axiom.SchemaModule::new("d", entities~, relations~, dictionaries~, computation_bindings=bindings)])
+    "compiles"
+  } catch {
+    e => @debug.to_string(e).replace_all(old="\n", new=" ")
+  }
+}
+
+///|
+fn cust(id : String?, target : @axiom.BindingTarget, name? : String = "n") -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(id~, target~, spec=Custom(@core.CustomComputationSpec::new(name~)))
+}
+
+///|
+fn seqp(prop : String, name : String) -> @axiom.Property {
+  @axiom.Property::new(prop, @axiom.PropertyKind::Scalar(@axiom.ScalarType::Int), computation=Some(ScopedSequence(@axiom.ScopedSequenceSpec::new(name~, scope=[ScalarScope(name="g", scalar_type=@axiom.ScalarType::Int, path="g")]))))
+}
+
+///|
+test "dup schema" {
+  let i = (n : String) => @axiom.Property::int(n, nullable=true)
+  let k = (n : String) => @axiom.Property::int(n)
+  println("two on one: " + m([@axiom.Entity::new("A", properties=[i("x")])], [cust(Some("p"), Property(record="A", property="x")), cust(Some("q"), Property(record="A", property="x"))]))
+  println("view and base: " + m([@axiom.Entity::new("A", properties=[i("x"), k("k")]), @axiom.Entity::filtered("V", base_entity="A", match_exp=@core.BoolExp::atom("k", Eq(Json::number(1.0))), properties=[i("x")])], [cust(Some("p"), Property(record="A", property="x")), cust(Some("q"), Property(record="V", property="x"))]))
+  println("two views, exclusive: " + m([@axiom.Entity::new("A", properties=[i("x"), k("k")]), @axiom.Entity::filtered("V", base_entity="A", match_exp=@core.BoolExp::atom("k", Eq(Json::number(1.0))), properties=[i("x")]), @axiom.Entity::filtered("W", base_entity="A", match_exp=@core.BoolExp::atom("k", Eq(Json::number(2.0))), properties=[i("x")])], [cust(Some("p"), Property(record="W", property="x")), cust(Some("q"), Property(record="V", property="x"))]))
+  println("merged and input: " + m([@axiom.Entity::new("A", properties=[i("x")]), @axiom.Entity::new("B", properties=[i("x")]), @axiom.Entity::merged("M", input_entities=["A", "B"], common_properties=[i("x")])], [cust(Some("p"), Property(record="A", property="x")), cust(Some("q"), Property(record="M", property="x"))]))
+  let rel = (computed : Bool) => @axiom.Relation::new(source="A", source_property="owner", target="B", target_property="items", cardinality=ManyToOne, computation=if computed { Some(Custom(@core.CustomComputationSpec::new(name="n"))) } else { None })
+  for fk in ["owner_id", "owner"] {
+    println("fk of a relation, computed column " + fk + ": " + m([@axiom.Entity::new("A", properties=[@axiom.Property::string(fk, nullable=true)]), @axiom.Entity::new("B", properties=[i("z")])], [cust(Some("p"), Property(record="A", property=fk))], relations=[rel(false)]))
+    println("fk of a computed relation, plain column " + fk + ": " + m([@axiom.Entity::new("A", properties=[@axiom.Property::string(fk, nullable=true)]), @axiom.Entity::new("B", properties=[i("z")])], [], relations=[rel(true)]))
+    println("fk of a plain relation, plain column " + fk + ": " + m([@axiom.Entity::new("A", properties=[@axiom.Property::string(fk, nullable=true)]), @axiom.Entity::new("B", properties=[i("z")])], [], relations=[rel(false)]))
+  }
+  println("projection key owned: " + m([@axiom.Entity::new("S", properties=[k("k")]), @axiom.Entity::new("A", properties=[seqp("k", "s"), i("g"), i("v")])], [
+    @axiom.ComputationBinding::new(id=Some("kp"), target=Entity("A"), spec=KeyedProjection(@axiom.KeyedProjectionSpec::single_source(record_name="S", key_properties=["k"], callback_name="c"))),
+  ]))
+  println("same sequence name: " + m([@axiom.Entity::new("A", properties=[seqp("k", "s"), i("g")]), @axiom.Entity::new("B", properties=[seqp("k", "s"), i("g")])], []))
+  println("ids equal: " + m([@axiom.Entity::new("X", properties=[i("name"), i("o")])], [cust(Some("X.name"), Property(record="X", property="o")), cust(None, Property(record="X", property="name"))]))
+  println("repeated column: " + m([@axiom.Entity::new("X", properties=[i("a")])], [cust(Some("X"), Properties(record="X", properties=["a", "a"]))]))
+  try { let _ = @axiom.Schema::new(dictionaries=[@axiom.RealDictionary::new("__axiom_z", @axiom.ScalarType::Int)]); println("Schema::new compiles") } catch { e => println("Schema::new: " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+  println("dictionary: " + m([], [], dictionaries=[@axiom.RealDictionary::new("__axiom_z", @axiom.ScalarType::Int)]))
+}
+
+///|
+async fn told(what : String, f : async () -> String) -> Unit {
+  let r = f() catch { e => "RAISED " + @debug.to_string(e) }
+  println(what + ": " + r.replace_all(old="\n", new=" "))
+}
+
+///|
+priv struct Mem {}
+
+///|
+impl @storage.ExternalBlobStore for Mem with fn put(_, _) { raise @storage.StorageError::UnknownEntity("p") }
+
+///|
+impl @storage.ExternalBlobStore for Mem with fn get(_, u) { if u == "bad" { raise @storage.StorageError::UnknownEntity("boom") } else { None } }
+
+///|
+impl @storage.ExternalBlobStore for Mem with fn delete(_, _) { false }
+
+///|
+fn oschema(extra : Array[String], sync? : Bool = false) -> @axiom.Schema raise {
+  let config = if sync { None } else { Some(@core.AsyncConfig::new()) }
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "o",
+      entities=[
+        @axiom.Entity::new("Acct", properties=[@axiom.Property::string("key"), @axiom.Property::string("done", nullable=true), ..extra.map(c => @axiom.Property::string(c, nullable=true))]),
+      ],
+      interactions=[act("Add", [("key", String)])],
+      outboxes=[@axiom.OutboxSpec::new(name="ob", topic="t", source_record="Acct")],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(id=Some("asy"), target=Property(record="Acct", property="done"), spec=Custom(@core.CustomComputationSpec::new(name="asy", async_config=config))),
+      ],
+    ),
+  ])
+}
+
+///|
+fn odef(id : String) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id, Property(entity="Acct", property="done"), skip_setup_init=Some(true),
+    data_dep_sources=["Acct"],
+    resolve_target_ids=Some(async fn(_, e) { [e.record_id] }),
+    compute=fn(_, _) { Async(args=Json::object(Map([])), freshness_key=None) },
+    async_return=async fn(_, _, _) { Value(Text("x")) },
+  )
+}
+
+///|
+async test "dup engines" {
+  let make = async fn(schema : @axiom.Schema) -> (&@axiom.DatabaseDriver, @axiom.Controller) raise {
+    let db : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+    let c = @axiom.Controller::new(schema, db, blob_store=Some(Mem::{  }))
+    c.register_action("Add", async fn(w, i) { let _ = w.create_fact("Acct", i.payload) })
+    (db, c)
+  }
+  let ctx = @axiom.InteractionContext::new(payload=Map([("key", Text("k"))]))
+  let s = oschema([])
+  // an engine for the outbox that was not given to a controller
+  let (db, c) = make(s)
+  let ob = @axiom.OutboxEngine::new(s)
+  let e1 = @axiom.AsyncComputationEngine::new()
+  e1.register(odef("asy"))
+  e1.attach(c)
+  let given = @axiom.OutboxEngine::new(oschema([]))
+  given.attach(c)
+  told("setup, engine of an equal schema", async fn() { c.setup(); "ok" })
+  told("dispatch", async fn() { let _ = c.dispatch("Add", ctx); "ok" })
+  println("outbox rows: " + db.query("SELECT * FROM \"_Outbox_\"", []).length().to_string() + " tasks: " + e1.list_tasks(db, "asy").length().to_string())
+  told("fail_outbox, not attached", async fn() { @debug.to_string(ob.fail_outbox(db, 1L, "w", "err")) })
+  told("fail_outbox, attached", async fn() { @debug.to_string(given.fail_outbox(db, 1L, "w", "err")) })
+  told("blob not found", async fn() { let _ = c.read_external_blob(@storage.ExternalBlobDescriptor::new(uri="u", sha256="", byte_length=0)); "ok" })
+  told("blob store error", async fn() { let _ = c.read_external_blob(@storage.ExternalBlobDescriptor::new(uri="bad", sha256="", byte_length=0)); "ok" })
+  // an engine of another schema
+  let (_, c2) = make(s)
+  let e2 = @axiom.AsyncComputationEngine::new()
+  e2.register(odef("asy"))
+  e2.attach(c2)
+  let other = @axiom.OutboxEngine::new(oschema(["more"]))
+  other.attach(c2)
+  told("setup, engine of another schema", async fn() { c2.setup(); "ok" })
+  // a definition the schema does not declare as asynchronous
+  let (_, c3) = make(oschema([], sync=true))
+  let e3 = @axiom.AsyncComputationEngine::new()
+  e3.register(odef("asy"))
+  told("sync declaration, attach", async fn() { e3.attach(c3); "ok" })
+  told("sync declaration, setup", async fn() { c3.setup(); "ok" })
+  // two engines, one computation
+  let (_, c4) = make(s)
+  let e4 = @axiom.AsyncComputationEngine::new()
+  e4.register(odef("asy"))
+  let e5 = @axiom.AsyncComputationEngine::new()
+  e5.register(odef("asy2"))
+  told("two engines", async fn() { e4.attach(c4); e5.attach(c4); c4.setup(); "ok" })
+  // a table name that is taken
+  let taken = @axiom.Schema::compile([@axiom.SchemaModule::new("t", entities=[
+    @axiom.Entity::new("Acct", properties=[@axiom.Property::string("key"), @axiom.Property::string("done", nullable=true)]),
+    @axiom.Entity::new("_AsyncTask_Acct_done", properties=[@axiom.Property::string("z")]),
+  ], computation_bindings=[
+    @axiom.ComputationBinding::new(id=Some("asy"), target=Property(record="Acct", property="done"), spec=Custom(@core.CustomComputationSpec::new(name="asy", async_config=Some(@core.AsyncConfig::new())))),
+  ])]) catch { e => { println("taken does not compile: " + @debug.to_string(e).replace_all(old="\n", new=" ")); return } }
+  let (_, c6) = make(taken)
+  let e6 = @axiom.AsyncComputationEngine::new()
+  e6.register(odef("asy"))
+  told("attach, name taken", async fn() { e6.attach(c6); "ok" })
+}

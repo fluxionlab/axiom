@@ -1,0 +1,23 @@
+# za1: probe-runtime.mbt.txt as src/runtime/zz_a11_probe_wbtest.mbt; za2, za3: evidence/cycle-55/lane-d-a4b/probe.mbt.txt followed by probe-async.mbt.txt as src/async_computations/zz_a11_probe_wbtest.mbt; in a clone at b6663a91, moon test --target native <file>; SQLite in memory. Only the lines of these three tests; the two runs: 1 and 7 tests, all passed
+za1 bindings 0
+za1 row of Plain, owner Entity(Plain): written
+za1 Plain.v, owner Property(Plain.v): written
+za1 free, owner Global(free): written
+za1 state, owner Global(free): written
+za1 row of Plain, owner Global(free): DerivedFieldWriteForbidden(entity="Plain", field="*")
+za1 Plain [ { columns: ["id", "v"], values: [Text("p"), Text("w")] }, { columns: ["id", "v"], values: [Text("rec_1"), Text("w")] }, ]
+za1 _RealDictionary_ [ { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("free"), Text("text"), Null, Null, Text("w"), Null], }, { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [ Text("__axiom_state__:app:6:nobody:1:n"), Text("int"), Int(1), Null, Null, Null, ], }, ]
+za2 Src.mark: written
+za2 Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+za2 state: written
+za2 timer on a: written
+za2 timer without a row: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="Src")
+za2 Applied
+za2 Src [{ columns: ["id", "name", "mark", "plain"], values: [Text("a"), Text("n"), Text("w"), Null], }]
+za2 _RealDictionary_ [{ columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [ Text("__axiom_state__:app:6:c_mark:1:n"), Text("int"), Int(1), Null, Null, Null, ], }]
+za2 _ScheduledTrigger_ [{ columns: [ "id", "trigger_key", "trigger_kind", "spec_name", "host_entity", "record_id", "generation_fence", "due_at_ms", "payload_json", "status", "attempts", "lease_owner", "lease_expires_at_ms", "last_error", "dispatch_progress_json", "created_at_ms", "updated_at_ms", "fired_at_ms", ], values: [ Int(1), Text("computation_timer:6:c_mark:0:1:a"), Text("realtime"), Text("c_mark"), Text("Src"), Text("a"), Int(0), Int(9000), Text("{}"), Text("pending"), Int(0), Null, Null, Null, Null, Int(1000), Int(1000), Null, ], }]
+za3 Entity("Other"): InvalidConfiguration("asynchronous computation 'd' is not used: the schema declares no asynchronous computation binding on its target 'entity:Other'")
+za3 Property(entity="Src", property="plain"): InvalidConfiguration("asynchronous computation 'd' is not used: the schema declares no asynchronous computation binding on its target 'property:Src.plain'")
+za3 Entity("Made"): Runtime( Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="no such table: _AsyncTask_entity_Made", ), ), )
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 7, passed: 7, failed: 0.

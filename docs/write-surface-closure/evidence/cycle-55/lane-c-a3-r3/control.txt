@@ -1,0 +1,21 @@
+== as committed: exit 0
+bases 98; the sentence on P2 missing or not what the basis cites: 0
+== TR-044: the sentence taken out: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  TR-044: 0 mentions of P2, 0 whole sentences
+== HX-150, in the additions: the sentence taken out: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  HX-150: 0 mentions of P2, 0 whole sentences
+== TR-044: another kind: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  TR-044: says ['Timer'], cites ['InternalState']
+== TR-065: a kind left out: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  TR-065: says ['RelationLinks', 'GroupHost', 'InternalState'], cites ['EntityRows', 'GroupHost', 'InternalState', 'RelationLinks']
+== TR-065: what the callback can write besides, taken out: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  TR-065: besides says [], should ['RecordColumns', 'GlobalValue', 'Timer']
+== TR-044: the sentence twice: exit 1
+bases 98; the sentence on P2 missing or not what the basis cites: 1
+  TR-044: 2 mentions of P2, 1 whole sentences
+result: the check fails in every changed case and in no other

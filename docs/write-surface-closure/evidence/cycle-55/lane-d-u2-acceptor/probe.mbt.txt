@@ -1,0 +1,438 @@
+// Probes zc1-zc5 of the acceptor of step U2 (cycle 55, lane D). Not part of the product; run in a clone only.
+
+///|
+fn zc_t(v : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(v)
+}
+
+///|
+async fn zc_try(what : String, f : async () -> Unit) -> Unit noraise {
+  let r = try { f(); "done" } catch { err => @debug.to_string(err) }
+  println("\{what}: \{r.split("\n").map(l => l.trim().to_owned()).join(" ")}")
+}
+
+///|
+async fn zc_rows(tag : String, driver : &@driver.DatabaseDriver, sql : String) -> Unit noraise {
+  zc_try("\{tag} \{sql}", async fn() {
+    for row in driver.query(sql, []) {
+      println("\{tag} row: \{row.values.map(v => @debug.to_string(v)).join(",")}")
+    }
+  })
+}
+
+///|
+fn zc_text(name : String) -> @core.Property {
+  @core.Property::string(name, nullable=true)
+}
+
+///|
+fn zc_int(name : String) -> @core.Property {
+  @core.Property::int(name, nullable=true)
+}
+
+///|
+fn zc_make(names : Array[String]) -> Array[@core.Interaction] {
+  names.map(name => @core.Interaction::public(name~, action=@core.Action::new(name, kind=@core.ActionKind::Custom("custom"))))
+}
+
+///|
+async test "zc1 public functions of the kernel that take a storage of the application and write" {
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zc1", entities=[@core.Entity::new("Src", properties=[zc_text("name")])])])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  let tables = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+  zc_rows("zc1 before,", driver, tables)
+  let engine = @async_computations.OutboxEngine::new(schema)
+  engine.attach(@runtime.Controller::new(schema, @driver.SqliteDriver::open_memory(), registry=@computations.builtin_computation_registry(schema)))
+  zc_try("zc1 OutboxEngine on_setup, called by the application", async fn() {
+    @runtime.RuntimeHook::on_setup(engine, storage, driver)
+  })
+  zc_rows("zc1 after the engine,", driver, tables)
+  zc_try("zc1 MigrationSetupHook after_setup", async fn() {
+    @runtime.SetupAcceptanceHook::after_setup(
+      @migration.MigrationEngine::new().as_setup_hook(),
+      schema,
+      storage,
+      driver,
+      @runtime.SetupMode::Install,
+    )
+  })
+  zc_rows("zc1 after the migration hook,", driver, tables)
+  zc_rows("zc1", driver, "SELECT count(*) FROM \"_MigrationManifest_\"")
+  driver.close()
+}
+
+///|
+/// Hands what it is given on to the public hooks of the engines and to built-in code, once.
+struct ZcHook {
+  mode : String
+  mut first : Bool
+  external : @async_computations.ExternalProcessEngine
+  timers : @async_computations.ScheduledTriggerEngine
+  handle : &@runtime.ComputationHandle
+}
+
+///|
+fn zc_made_up() -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name="Job",
+    record_id="j",
+    record=Some(@storage.Record::new(fields={ "id": zc_t("j"), "status": zc_t("go"), "fence": @driver.SqlValue::Int(40L), "hk": zc_t("new") })),
+    old_record=None,
+    changed_keys=["status"],
+  )
+}
+
+///|
+async fn ZcHook::hand_on(self : ZcHook, tag : String, ctx : @runtime.ComputationContext) -> Unit noraise {
+  zc_try("\{tag} external process engine", async fn() {
+    println("\{tag} events: \{@runtime.RuntimeHook::after_propagation_before_finalize(self.external, ctx, [zc_made_up()]).length()}")
+  })
+  zc_try("\{tag} timer engine, first-phase method", async fn() {
+    println("\{tag} events: \{@runtime.RuntimeHook::after_propagation_before_finalize(self.timers, ctx, [zc_made_up()]).length()}")
+  })
+  zc_try("\{tag} on_async_scheduled of the engine", async fn() {
+    @runtime.RuntimeHook::on_async_scheduled(self.external, ctx, "x", Global("n"), None, Json::null())
+  })
+  zc_try("\{tag} built-in handle, resolve_target_ids", async fn() {
+    println("\{tag} hosts: \{self.handle.resolve_target_ids(ctx, zc_made_up())}")
+  })
+  zc_try("\{tag} built-in handle, compute_full", async fn() { ignore(self.handle.compute_full(ctx, Some("h"))) })
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn on_setup(_self, _storage, _driver) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn before_commit(_self, _tx, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn after_commit(_self, _op, _events) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn on_async_scheduled(_self, _ctx, _id, _target, _host, _payload) {
+
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn after_propagation_before_finalize(self, ctx, _events) {
+  if self.mode == "phase1" && self.first {
+    self.first = false
+    self.hand_on("zc2 first-phase context,", ctx)
+  }
+  []
+}
+
+///|
+impl @runtime.RuntimeHook for ZcHook with fn on_schedule_timer(self, tx, ctx, request) {
+  if self.mode == "timer" && self.first {
+    self.first = false
+    self.hand_on("zc2 timer context,", ctx)
+    zc_try("zc2 timer engine, the request of another computation", async fn() {
+      @runtime.RuntimeHook::on_schedule_timer(self.timers, tx, ctx, { ..request, computation_id: "other", trigger_key: "other" })
+    })
+  }
+}
+
+///|
+async fn zc2_run(mode : String) -> Unit {
+  let dep = @core.DataDepSpec::new("src", RecordDep(record_name="Job", attribute_query=["status"], match_exp=None))
+  let max = auto_create_host => @core.ComputationBinding::new(
+    id=Some("total"),
+    target=Property(record="Host", property="total"),
+    spec=Max(@core.MaxSpec::new(record_name="Job", value_field="fence")),
+    join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+    auto_create_host~,
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zc2",
+      entities=[
+        @core.Entity::new("Host", properties=[zc_text("k"), zc_int("total"), zc_text("mark")], constraints=[@core.UniqueConstraint::new("host_k", ["k"])]),
+        @core.Entity::new("Job", properties=[zc_text("status"), zc_text("hk"), zc_int("fence")]),
+      ],
+      interactions=zc_make(["make"]),
+      external_processes=[
+        @core.ExternalProcessSpec::new(name="p", host_entity="Job", attempt_fence_property="fence", outbox_topic="t", state_property=Some("status"), trigger_state=Some("go")),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c_mark"),
+          target=Property(record="Host", property="mark"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", data_deps=[dep])),
+        ),
+        max(true),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let handle = @computations.build_computation_handle_from_binding("total", Property(entity="Host", property="total"), max(true), schema=Some(schema))
+  let hook = ZcHook::{
+    mode,
+    first: true,
+    external: @async_computations.ExternalProcessEngine::new(schema),
+    timers: @async_computations.ScheduledTriggerEngine::new(schema),
+    handle,
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  let given : Ref[Bool] = { val: mode == "callback" }
+  cbs.register_custom_handlers(
+    "c",
+    @computations.CustomComputationHandlers::new(
+      resolve_target_ids=Some(async fn(_c, _e) raise @runtime.RuntimeError { ["h"] }),
+      compute_full=Some(async fn(c, h, _d) raise @runtime.RuntimeError {
+        if given.val {
+          given.val = false
+          hook.hand_on("zc2 context of a computation,", c)
+        }
+        if mode == "timer" { c.schedule_timer(host_id=h, due_at_ms=9000L) }
+        Skip
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  hook.external.attach(ctrl)
+  hook.timers.attach(ctrl)
+  ctrl.register_hook(hook)
+  ctrl.register_action("make", async fn(a, _ic) {
+    ignore(a.create_fact("Host", { "id": zc_t("h"), "k": zc_t("k0") }))
+    ignore(a.create_fact("Job", { "id": zc_t("j"), "hk": zc_t("k0") }))
+  })
+  zc_try("zc2 \{mode} setup", async fn() { ctrl.setup() })
+  zc_try("zc2 \{mode} make", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  zc_rows("zc2 \{mode}", driver, "SELECT id, k, total, mark FROM \"Host\"")
+  zc_rows("zc2 \{mode}", driver, "SELECT id, status, hk, fence FROM \"Job\"")
+  zc_rows("zc2 \{mode}", driver, "SELECT * FROM \"_RealDictionary_\"")
+  zc_rows("zc2 \{mode}", driver, "SELECT count(*) FROM \"_Outbox_\"")
+  driver.close()
+}
+
+///|
+async test "zc2 a context handed on to built-in code: from a callback, from the first phase, from the timer hook" {
+  zc2_run("callback")
+  zc2_run("phase1")
+  zc2_run("timer")
+}
+
+///|
+/// A handle of the application whose target array the application keeps.
+struct ZcMany {
+  columns : Array[String]
+  run : async (@runtime.ComputationContext, String) -> Unit
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn id(_self) {
+  "its own"
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn target(self) {
+  Properties(record="Src", properties=self.columns)
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn kind(_self) {
+  DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn data_dep_sources(_self) {
+  ["Src.name"]
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn plan_incremental(_self, _e) {
+  FullRecompute("always")
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn resolve_target_ids(_self, _c, e) {
+  [e.record_id]
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn compute_full(self, c, h) {
+  if h is Some(h) {
+    (self.run)(c, h) catch {
+      err => println("zc3 run: \{@debug.to_string(err)}")
+    }
+  }
+  Skip
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn compute_incremental(self, c, _e, h, _v) {
+  @runtime.ComputationHandle::compute_full(self, c, h)
+}
+
+///|
+impl @runtime.ComputationHandle for ZcMany with fn apply_event(self, c, _e, h, _v) {
+  @runtime.ComputationHandle::compute_full(self, c, h)
+}
+
+///|
+async test "zc3 the four writes of columns: several columns, columns kept, the row deleted, a foreign key, comparisons" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zc3",
+      entities=[
+        @core.Entity::new("Src", properties=[zc_text("name"), zc_text("mark"), zc_int("n"), zc_text("plain"), @core.Property::boolean("_isDeleted_", nullable=true)]),
+        @core.Entity::new("Other", properties=[zc_text("text")]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("SrcOwner"), source="Src", target="Other", source_property="owner", target_property="owned", cardinality=@core.Cardinality::ManyToOne),
+      ],
+      interactions=zc_make(["make"]),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("many"),
+          target=Properties(record="Src", properties=["mark", "n", "_isDeleted_"]),
+          spec=Custom(@core.CustomComputationSpec::new(name="c")),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let columns = ["mark", "n", "_isDeleted_"]
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_custom_computation_factory("c", (_id, _target, _spec) => {
+    ZcMany::{
+      columns,
+      run: async fn(c, h) {
+        if !columns.contains("plain") { columns.push("plain") }
+        zc_try("zc3 one column, declared", async fn() { c.update_owned_property("Src", h, "mark", zc_t("m"), []) })
+        zc_try("zc3 one column, added to the array kept", async fn() { c.update_owned_property("Src", h, "plain", zc_t("p"), []) })
+        zc_try("zc3 delta, declared", async fn() { ignore(c.atomic_delta_owned("Src", h, { "n": @driver.SqlValue::Int(2L) }, [])) })
+        zc_try("zc3 delta, nothing given", async fn() { ignore(c.atomic_delta_owned("Src", h, {  }, [])) })
+        for fk in ["owner", "owner_id", "SrcOwner", "id"] {
+          zc_try("zc3 one column \{fk}", async fn() { c.update_owned_property("Src", h, fk, zc_t("o"), []) })
+        }
+        zc_try("zc3 cas, declared, compares a column that is not", async fn() {
+          println("zc3 cas: \{@debug.to_string(c.compare_and_set_owned("Src", h, { "mark": zc_t("m2") }, [], expected_state=Some(("name", zc_t("other")))))}")
+        })
+        zc_try("zc3 cas, one column declared and one not", async fn() { ignore(c.compare_and_set_owned("Src", h, { "mark": zc_t("m3"), "plain": zc_t("p") }, [])) })
+        zc_try("zc3 _isDeleted_", async fn() { c.update_owned_property("Src", h, "_isDeleted_", @driver.SqlValue::Bool(true), []) })
+      },
+    }
+  })
+  ctrl.register_action("make", async fn(a, _ic) { ignore(a.create_fact("Src", { "id": zc_t("s"), "name": zc_t("n") })) })
+  zc_try("zc3 setup", async fn() { ctrl.setup() })
+  zc_try("zc3 make", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  zc_rows("zc3", driver, "SELECT * FROM \"Src\"")
+  driver.close()
+}
+
+///|
+async test "zc4 a binding on a relation: the delta and the conditional write" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zc4",
+      entities=[@core.Entity::new("A", properties=[zc_text("name")]), @core.Entity::new("B", properties=[zc_text("name")])],
+      relations=[
+        @core.Relation::new(name=Some("AB"), source="A", target="B", source_property="bs", target_property="as_", cardinality=@core.Cardinality::ManyToMany, properties=[zc_int("n"), zc_text("note")]),
+      ],
+      interactions=zc_make(["make"]),
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some("ab_n"), target=Property(record="AB", property="n"), spec=Custom(@core.CustomComputationSpec::new(name="c", data_deps=[@core.DataDepSpec::new("a", RecordDep(record_name="A", attribute_query=["name"], match_exp=None))]))),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "c",
+    @computations.CustomComputationHandlers::new(
+      resolve_target_ids=Some(async fn(c, _e) raise @runtime.RuntimeError {
+        c.find_relations("AB").map(r => match r.get("id") { Some(@driver.SqlValue::Text(id)) => id; _ => "" })
+      }),
+      compute_full=Some(async fn(c, h, _d) raise @runtime.RuntimeError {
+        let id = h.unwrap_or("")
+        let one = @driver.SqlValue::Int(1L)
+        zc_try("zc4 one column", async fn() { c.update_owned_property("AB", id, "n", one, []) })
+        zc_try("zc4 delta on the relation", async fn() { println("zc4 changed: \{c.atomic_delta_owned("AB", id, { "n": one }, []).length()}") })
+        zc_try("zc4 cas of an entity on the relation", async fn() { ignore(c.compare_and_set_owned("AB", id, { "n": one }, [])) })
+        zc_try("zc4 cas of a relation", async fn() { println("zc4 cas: \{@debug.to_string(c.compare_and_set_relation_owned("AB", id, { "n": @driver.SqlValue::Int(7L) }, []))}") })
+        println("zc4 the link: \{c.find_relations("AB").map(r => @debug.to_string(r.get("n"))).join(",")}")
+        zc_try("zc4 cas of a relation, other column", async fn() { ignore(c.compare_and_set_relation_owned("AB", id, { "note": zc_t("x") }, [])) })
+        zc_try("zc4 cas of a relation, an end", async fn() { ignore(c.compare_and_set_relation_owned("AB", id, { "source_id": zc_t("x") }, [])) })
+        Skip
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.register_action("make", async fn(a, _ic) {
+    ignore(a.create_fact("B", { "id": zc_t("b") }))
+    ignore(a.create_fact("A", { "id": zc_t("a") }))
+    ignore(a.create_relation("AB", "a", "b"))
+    ignore(a.update_fact("A", Eq("id", zc_t("a")), { "name": zc_t("x") }))
+  })
+  zc_try("zc4 setup", async fn() { ctrl.setup() })
+  zc_try("zc4 make", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  driver.close()
+}
+
+///|
+/// The factory of a state machine gives an asynchronous handle on other columns it owns.
+async fn zc5_run(tag : String, columns : Array[String], late : Bool, engine_def : Bool) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zc5",
+      entities=[@core.Entity::new("Machine", properties=[zc_text("name"), zc_text("state"), zc_text("extra"), zc_text("free")])],
+      interactions=zc_make(["make"]),
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("m_state"),
+          target=Property(record="Machine", property="state"),
+          spec=RecordStateMachine(@core.RecordStateMachineSpec::new(state_property="state", owned_properties=["extra"], states=[@core.StateNodeSpec::new("open")], initial_state="open", transfers=[])),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let def = @async_computations.AsyncComputationDef::new(
+    "mine",
+    Properties(record="Machine", properties=columns),
+    data_dep_sources=["Machine.name"],
+    skip_setup_init=Some(true),
+    resolve_target_ids=Some((_c, e) => [e.record_id]),
+    compute=(_c, _h) => if late { Async(args=Json::null(), freshness_key=None) } else { Resolved(result=Json::null(), args=Json::null()) },
+    async_return=async fn(rc, _r, _a) {
+      for column in ["state", "extra", "free"] {
+        zc_try("\{tag} async_return writes \{column}", async fn() { rc.comp_ctx.update_owned_property("Machine", rc.host_id.unwrap_or(""), column, zc_t("w"), []) })
+      }
+      NoOp
+    },
+  )
+  ctrl.register_computation_binding_factory("RecordStateMachine", (_id, _target, _b) => @async_computations.AsyncComputationHandle::new(def))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  zc_try("\{tag} attach", async fn() { engine.attach(ctrl) })
+  if engine_def { zc_try("\{tag} register", async fn() { engine.register(def) }) }
+  ctrl.register_action("make", async fn(a, _ic) { ignore(a.create_fact("Machine", { "id": zc_t("m"), "name": zc_t("n") })) })
+  zc_try("\{tag} setup", async fn() { ctrl.setup() })
+  zc_try("\{tag} make", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  zc_rows(tag, driver, "SELECT * FROM \"Machine\"")
+  zc_rows(tag, driver, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+  driver.close()
+}
+
+///|
+async test "zc5 an asynchronous handle for a state machine" {
+  zc5_run("zc5a owned column,", ["extra"], false, false)
+  zc5_run("zc5b column not owned,", ["free"], false, false)
+  zc5_run("zc5c task, engine without definition,", ["extra"], true, false)
+  zc5_run("zc5d task, engine with the definition,", ["extra"], true, true)
+}

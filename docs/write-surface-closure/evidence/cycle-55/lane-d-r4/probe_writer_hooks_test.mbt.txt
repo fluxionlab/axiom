@@ -1,0 +1,77 @@
+// Probe, not a test of the repository: what the hook registered second is given in before_commit, for each of the seven methods of TestWriter, when
+// the first one empties the events it was given. Put as src/probe_writer_hooks_test.mbt into a copy of the commit.
+
+///|
+priv struct PwhHook {
+  empties : Bool
+  seen : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for PwhHook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for PwhHook with fn before_commit(self, _tx, events) {
+  if self.empties {
+    events.clear()
+  } else {
+    self.seen.push(events.map(e => (match e.kind { Create => "create"; Update => "update"; _ => "delete" }) + " " + e.record_name).join(", "))
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for PwhHook with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for PwhHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+async test "probe: the second hook" {
+  let db = @driver.SqliteDriver::open_memory()
+  let schema = @core.Schema::new(
+    entities=[
+      @core.Entity::new("A", properties=[@core.Property::string("s", nullable=true)]),
+    ],
+    relations=[
+      @core.Relation::new(
+        name=Some("R"),
+        source="A",
+        source_property="to",
+        target="A",
+        target_property="from",
+        cardinality=@core.Cardinality::ManyToMany,
+        properties=[@core.Property::string("p", nullable=true)],
+      ),
+    ],
+  )
+  let ctrl = @runtime.Controller::new(schema, db)
+  let second : PwhHook = { empties: false, seen: [], }
+  ctrl.register_hook(PwhHook::{ empties: true, seen: [], })
+  ctrl.register_hook(second)
+  ctrl.setup()
+  let t = fn(s : String) { @driver.SqlValue::Text(s) }
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = w.create_fact("A", Map([("id", t("a"))]))
+  let _ = w.create_facts_batch("A", [Map([("id", t("b"))]), Map([("id", t("c"))])])
+  let _ = w.update_fact("A", @storage.MatchExp::Eq("id", t("a")), Map([("s", t("x"))]))
+  let link = w.create_relation("R", "a", "b", properties=Map([("p", t("1"))]))
+  let _ = w.update_relation("R", link.id().unwrap(), Map([("p", t("2"))]))
+  let _ = w.delete_relation("R", "a", "b")
+  let _ = w.delete_fact("A", @storage.MatchExp::Eq("id", t("c")))
+  for i, s in second.seen {
+    println("PROBE \{i}: [\{s}]")
+  }
+}

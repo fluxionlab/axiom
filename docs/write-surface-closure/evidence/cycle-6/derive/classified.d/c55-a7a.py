@@ -29,7 +29,7 @@ _SHARED = ('KeyedProjection 的 `key_properties`：按这几列找目标的行�
            'RecordStateMachine 的 `state_property`、`version_property` 与各转移的 `patch_fields`，Lookup 的 `projections`：定所写的列（`src/computations/record_state_machine.mbt:1174`、`:1193`、`:1248`、`:809`，`src/computations/lookup.mbt:955`、`:969`）；规则要求每一列都在属主的目标里（`src/runtime/write_authorization.mbt:246`）。',
            'ScopedSequence 的 spec：定写哪条序列的计数器；发号的函数要求它与属主的绑定所声明的相等，不等即抛错（`src/computations/scoped_sequence.mbt:2111`），计数器的键取声明的序列名（`src/runtime/protocol.mbt:719`、`src/runtime/write_authorization.mbt:84`）。',
            '点名回调的参数（facts.txt 第 8 节）：Count、Summation、WeightedSummation、Average、Every、Any、Transform、RealTime、RealDictionary 与 KeyedProjection 的 `callback_name`，RealTime 的 `next_recompute_name`，StateMachine 与 RecordStateMachine 各状态的 `compute_value_name`、各转移的 `compute_target_name`，RecordStateMachine 各转移的 `compute_patch_name`，Custom 的 `name`。'
-           '它们连同造 handle 时给的 `callbacks` 选定运行应用的哪一段代码，写什么随这段代码定；内核不拿名字与绑定的比较。这段代码交回的内容写进目标时，以及它自己经上下文写时，都以属主问规则（`src/runtime/write_authorization.mbt:170`），所以这类参数只在属主的目标与这个计算自己的内部状态、计时器之内，决定写哪一列、给什么值。')
+           '它们连同造 handle 时给的 `callbacks` 选定运行应用的哪一段代码，写什么随这段代码定；内核不拿名字与绑定的比较。这段代码交回的内容写进目标时，以及它自己经上下文写时，都以属主问规则（`src/runtime/write_authorization.mbt:170`）。')
 _REST = '其余的参数不进写请求的记录名与列名（请求的各字段见 `src/runtime/write_authorization.mbt:112`）。`target` 与 `id` 由调用方另给，不是这里取用的参数，内核怎样对照见下一句。'
 
 

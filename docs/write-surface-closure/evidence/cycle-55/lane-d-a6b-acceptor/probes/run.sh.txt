@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# the tool chain of AGENTS.md is in PATH
+cd "$CLONE"   # a clone at f54062ec after patch.py, with acc.mbt as src/migration/zn_acc_wbtest.mbt
+for f in execution_contract v2_column_promotion_and_takeover v2_set_backfill_and_keyset_resume v2_bool_agg_backfill v2_rsm_hierarchy_and_lock_regression state_machine_and_audit_contract hard_delete_output computation_replaced async_task_table_retired_name_migration given_values_changed_later zn_acc; do
+  k=$(grep -cE '^(async )?test' src/migration/${f}_wbtest.mbt)
+  for ((i=0;i<k;i++)); do echo "ZF|$f|$i"; moon test --target native src/migration/${f}_wbtest.mbt -i $i 2>&1; done; done

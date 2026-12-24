@@ -1,0 +1,7 @@
+## probe.mbt.txt
+boxes=1
+boxes=2
+boxes=3
+deletes seen by before_commit: before=0 after=2 boxes=1
+event rows of Note: p1=0 p2=1; erasure hook called 1
+Total tests: 3, passed: 3, failed: 0.

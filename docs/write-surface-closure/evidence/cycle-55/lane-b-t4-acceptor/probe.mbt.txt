@@ -1,0 +1,126 @@
+// Probes ux1 and ux2 of the acceptor of lane B, step 4 (cycle 55). Not part of the product; run in a clone only.
+// They use `TvHook`, `tv_text` and `tv_line` of ../lane-b-t3/probe.mbt.txt.
+
+///|
+/// A schema with an asynchronous computation "c" on `Host.total`, and the built-in average the application makes for the same
+/// column; the schema does not declare the average.
+fn ux_schema() -> @core.Schema raise {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ux",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("k", nullable=true), @core.Property::float("total", nullable=true)]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk", nullable=true), @core.Property::float("v")]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("c"),
+          target=Property(record="Host", property="total"),
+          spec=Custom(@core.CustomComputationSpec::new(name="c", async_config=Some(@core.AsyncConfig::new()))),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn ux_inner(schema : @core.Schema) -> &@runtime.ComputationHandle raise {
+  @computations.build_computation_handle_from_binding(
+    "made_by_the_application",
+    @runtime.ComputationTarget::Property(entity="Host", property="total"),
+    @core.ComputationBinding::new(
+      id=Some("made_by_the_application"),
+      target=Property(record="Host", property="total"),
+      spec=Average(@core.AverageSpec::new(record_name="Src", value_field="v")),
+    ),
+    schema=Some(schema),
+  )
+}
+
+///|
+async fn ux_ask(tag : String, inner : &@runtime.ComputationHandle, ctx : @runtime.ComputationContext) -> Unit noraise {
+  let r = try { @debug.to_string(inner.compute_full(ctx, Some("h"))) } catch { err => @debug.to_string(err) }
+  println("\{tag} the built-in average is given the context: \{tv_line(r)}")
+}
+
+///|
+async fn ux_state(tag : String, driver : &@driver.DatabaseDriver) -> Unit {
+  let rows = driver.query("SELECT * FROM \"_RealDictionary_\"", [])
+  println("\{tag} rows of _RealDictionary_: \{rows.length()}")
+  for r in rows { println("\{tag}   \{tv_line(r.values.map(v => @debug.to_string(v)).join(" , "))}") }
+}
+
+///|
+async test "ux1 handle_async_return: async_return hands its context to a built-in handle that keeps state" {
+  let schema = ux_schema()
+  let inner = ux_inner(schema)
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "c",
+      @runtime.ComputationTarget::Property(entity="Host", property="total"),
+      data_dep_sources=["Host"],
+      skip_setup_init=Some(true),
+      compute=(_c, _h) => Async(args=Json::null(), freshness_key=None),
+      async_return=async fn(rc, _r, _a) { ux_ask("ux1", inner, rc.comp_ctx); NoOp },
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.setup()
+  ux_state("ux1 before,", driver)
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Host", { "id": tv_text("h") })
+  let task = engine.list_tasks(driver, "c")[0].id
+  let _ = engine.complete_task_as_worker(driver, "c", task, Json::null())
+  println("ux1 handle_async_return: \{@debug.to_string(engine.handle_async_return(ctrl, "c", task))}")
+  ux_state("ux1 after,", driver)
+  driver.close()
+}
+
+///|
+priv struct UxFirst {
+  inner : &@runtime.ComputationHandle
+}
+
+///|
+impl @runtime.RuntimeHook for UxFirst with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for UxFirst with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for UxFirst with fn after_commit(_self, _id, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for UxFirst with fn on_async_scheduled(_self, _c, _id, _t, _h, _p) { () }
+
+///|
+impl @runtime.RuntimeHook for UxFirst with fn after_propagation_before_finalize(self, ctx, _events) {
+  ux_ask("ux2", self.inner, ctx)
+  []
+}
+
+///|
+async test "ux2 the first-phase hook hands its context to a built-in handle that keeps state" {
+  let schema = ux_schema()
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "c",
+      @runtime.ComputationTarget::Property(entity="Host", property="total"),
+      data_dep_sources=["Host"],
+      skip_setup_init=Some(true),
+      compute=(_c, _h) => Skip,
+      async_return=(_rc, _r, _a) => NoOp,
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.register_hook(UxFirst::{ inner: ux_inner(schema) })
+  ctrl.setup()
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Host", { "id": tv_text("h") })
+  ux_state("ux2 after,", driver)
+  driver.close()
+}

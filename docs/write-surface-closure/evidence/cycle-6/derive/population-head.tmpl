@@ -201,6 +201,20 @@
 
 每组的共用条件由下列命令给出，组内每一行都满足；各组的行、判断数与组外反例在第 6 节，各行的归类与依据仍各自写在第 3 节。
 
+**下列条件取自哪个提交，现在怎样用（第 55 圈补，账本 N-260）。** (viii)-1 至 (viii)-10 的命令、位置与数目都取自 `0a81e35`（M-02 归类时的 `src/`），正文照原样留着，作当时归类的记录。在 `3292a25a`（M4）上重核，位置大多变了；另外，下列各句不再成立（命令与输出见 `evidence/cycle-55/lane-d-u2/facts.txt` 第 7 节）：
+- (viii)-1：(a) 的 27 行，现在是 14 行，`ActionWriteContext` 与 `TestWriter` 各 7 行；(b) 的 9 行，现在是 8 行，其中一行是带能力的 `ComputationContext::lend`，不交出这几个类型，`StorageTransactionScope` 已删；(c) 的 20 个定义与第 4 条所列的 20 行，这些方法已不在公开面上。
+- (viii)-2：(b)「只导入」两个包，现在另导入 `fluxionlab/axiom/internal/kernel`；第 3 条「都不来自内核持有的对象」，对 `begin_transaction` 不成立，它的接收者可以是建库钩子收到的内核 driver。
+- (viii)-3：(a) 的 7 行，现在是 5 行（HX-085、HX-086、HX-056、HX-058、TR-111）；(b) 的四个类型，现在是三个，`TransactionalAuditContext` 的两个写方法与 TR-102 至 TR-110 也已删。
+- (viii)-4：(a) 里 HX-053 的公开字段已不在，另有带能力的取用方法交出句柄；(b) 的字段清单，`table_map` 现在是私有的，另多一个 `no_older_state`；写方法不只 SW-001 至 SW-044，另有带能力的 HX-183、HX-193。
+- (viii)-5：条件成立；三个方法现在都带 `@kernel.Cap`。
+- (viii)-6：(b) 的 4 处改绑点与 1 条边，两个 `set_blob_store`（HX-125、HX-126 的符号）已删；HX-124 一处仍在。
+- (viii)-7：(a) 仍是 44 行，(b) 的 0 处仍成立；(b)「只导入」四个包，现在另导入 `fluxionlab/axiom/internal/kernel`；(c) 的命令要在 `Self` 之后加上 `@kernel.Cap` 才配得上，配上之后 5 种与各数不变；第 4 条「写方法名单」不含 HX-183、HX-193。
+- (viii)-8：条件成立，差集仍恰是 SN-001 至 SN-007；(b) 的 13 行取自附录 A，没有按 M4 重数。
+- (viii)-9：五个守卫都已删去，由一条规则 `authorize_computation_write` 取代，条件不再成立。
+- (viii)-10：(a) 仍是 HX-052 与 HX-059；(b) 的 8 行，现在是 6 行，HX-052 带 `@kernel.Cap`。
+
+处置不是「本项关闭」的行不再靠这些条件，各自直接写 M4 上的事实；只有 SN-001 至 SN-006 仍引 (viii)-8，它在 M4 上成立。
+
 **(viii)-1 G1 组。**
 1. (a) 方法签名：`grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行：`Controller`、`BusinessTransactionScope`、`ActionWriteContext` 各 7 行，`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime` 各 2 行。第一个参数是调用方给的实体名或关系名。`ERStorage` 的同名写方法第一个参数是 driver，不在输出里（它们是 3.6 的行）。
 2. (b) 接收者的取得途径：`grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **9** 行。
@@ -404,6 +418,7 @@
    - 第 32 圈（M-03 第 (4) 步 A 批）按设计契约 1 C 类「前提随结论」的句柄行一款与「落进附录 H」补两条：L4（已锁定的行）与 U8（未锁定的行）。对象是 3.2 的行，其 `.mbti` 行出现 `ERStorage`、`AsyncCleanupHookContext` 或 `AsyncReturnContext`，处置不是删除、改为私有或加闸，不在显式清单上。裁定步取消费者名单各行加闸或裁定的最晚一步：名单是 `$D/storage-consumers.tsv`，由 `evidence/cycle-32/consumers.py` 在裁定提交上派生；处置为关闭类的消费者取它所引决定落地的里程碑，其余消费者取它自己的裁定步。这一步晚于按上面各条得出的一步时才取代它。HX-078 因此由 L3 改由 L4 给出，移出显式清单。同圈 TR-127 按契约 1 C 类「转发行」（复评 c23）加入 U1 的清单，取 M-04 末。
    - 第 34 圈（M-03 第 (4) 步 B 批）按设计契约 1 C 类「交出对象剩下的写分属两类以上」（复评 c32）补一条：L5（已锁定的行）。对象是归类栏为「非人口成员」的行，处置取「不适用」（第 4 条之外的取值，只用于这种行）。裁定步取被交出类型 `T` 的写方法所在各行的最晚一步：`T` 从该行的 `.mbti` 行读出（回调参数、返回值或字段的类型），写方法所在行是符号为 `T::…` 的行，命令断言它们都已锁定。这一步取代 L1–L4 给出的一步。`disposition.py check` 另核对：归类栏为「非人口成员」的行与处置「不适用」一一对应。
    - 第 55 圈（M-06 末一步）改三行的裁定步：HX-082、HX-083、HX-087 由 M-06 末改为 M-04 末，规则不变，改的是 `STEP_OVERRIDE` 的取值与理由。续答 · 运行期复评 c20 的 Q2 给 HX-082、HX-083 取 M-06 末，理由之一是 `Controller` 的公开写方法所在各行「多在 M-03 末裁定，先于 HX-082、HX-083，次序相容」。其中还没有裁定的行现在在 M-04 第 (8) 步裁定，排在 M-06 末之后，这条次序理由不再成立。按设计 D-05 与契约 1 C 类「前提随结论」「交出对象剩下的写分属两类以上」，三行取所陈述的各行中最晚的一步。这些行由 `python3 -I docs/write-surface-closure/evidence/cycle-55/lane-b-m06/steps/open_methods.py Controller`（以及 `ManagedRuntime`）得出。M-06 末因此剩 6 行：TR-100、TR-101、TR-111、HX-058、HX-085、HX-086。
+   - 第 55 圈（M-04 第 (8) 步 A3）从 `STEP_OVERRIDE` 去掉 TR-006、TR-127、HX-088 至 HX-091：它们写「M-04 末」，是因为所引的行那时还没有裁定；六行现在都已裁定，归类栏不带前提，由 L1 给「不再裁定」。上面第 (2) 条的清单是改之前的。
 
 ### (xvi) D-19 P1 在本提交上的输出（M-02 第 8 步；设计 D-19 P1，续答 · 运行期复评 c20 的 Q3）
 

@@ -1,0 +1,52 @@
+other line changed:   - 已归类 287 行（第 5 节校准 6 行，第 6 节按组 281 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 129 行**。
+other line changed:   - 已归类 296 行（第 5 节校准 6 行，第 6 节按组 290 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计入未归类数，设计契约 1 C 类「交出对象剩下的写分属两类以上」），**未归类 120 行**。
+other line changed:   - 本项关闭（处置：加闸）：SC-010、SC-026、SC-031、SC-037、SC-038、TR-165、TR-166、TR-168（8 行）
+other line changed:   - 由声明驱动的框架写：SC-006（1 行）
+other line changed: - **M-04 第 (8) 步 A11：D-04 与 D-11 点名的八行，异步引擎定属主的位置 · A11 组**（9 行，1 个判断）：共用条件见 `evidence/cycle-55/lane-d-a11/`（逐行语义裁定，位置取自 b6663a91）；组外反例：无：都不改源码。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 193，暂定 118，不适用 1，合计 416。裁定步：不再裁定 266，M-04 末 147，M-06 末 3，合计 416。
+other line changed: 处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 194，暂定 117，不适用 1，合计 416。裁定步：不再裁定 275，M-04 末 138，M-06 末 3，合计 416。
+other line changed: 本节合计 281 行；本文件当前未归类 129 行。
+other line changed: 本节合计 290 行；本文件当前未归类 120 行。
+TR-165	b6663a9	src/runtime/pkg.generated.mbti:735	Scheduler::initialize_all_with_async_hooks	pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStor
+TR-166	b6663a9	src/runtime/pkg.generated.mbti:734	Scheduler::initialize_all	pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.Tra
+TR-168	b6663a9	src/runtime/pkg.generated.mbti:740	Scheduler::propagate	pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.Transact
+SC-006	b6663a9	src/async_computations/engine.mbt:1271	AsyncComputationEngine::handle_async_return	let comp_ctx = controller.rebuild_context(
+SC-006	b6663a9	src/async_computations/engine.mbt:1276	AsyncComputationEngine::handle_async_return	)
+SC-006	b6663a9	src/async_computations/engine.mbt:1073	AsyncComputationEngine::handle_async_return	let entry = self.admitted_entry(computation_id, declared)
+SC-006	b6663a9	src/async_computations/engine.mbt:294	pin_refusal	match declared.async_configs.get(target_key) {
+SC-006	b6663a9	src/async_computations/engine.mbt:303	pin_refusal	if configs.contains(entry.def.config) {
+SC-006	b6663a9	src/async_computations/engine.mbt:1076	AsyncComputationEngine::handle_async_return	target: entry.def.target,
+SC-006	b6663a9	src/async_computations/engine.mbt:1075	AsyncComputationEngine::handle_async_return	id: declared.computation_id(entry),
+SC-006	b6663a9	src/async_computations/engine.mbt:230	DeclaredTables::computation_id	self.computation_ids
+SC-006	b6663a9	src/async_computations/engine.mbt:85	AsyncComputationEngine::register	let def = { ..def, target: def.target.owned_copy(), }
+SC-006	b6663a9	src/async_computations/handle.mbt:393	AsyncComputationHandle::new	{ def: { ..def, target: def.target.owned_copy(), }, }
+SC-006	b6663a9	src/async_computations/handle.mbt:405	target	self.def.target.owned_copy()
+SC-006	b6663a9	src/runtime/protocol.mbt:206	ComputationContext::new	active_owner: active_owner.map(fn(o) { o.owned_copy() }),
+SC-006	b6663a9	src/async_computations/handle.mbt:293	lend_to_definition	async fn[T] lend_to_definition(
+SC-006	b6663a9	src/async_computations/handle.mbt:206	apply_return_result_in_tx	async fn apply_return_result_in_tx(
+SC-006	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+SC-006	b6663a9	src/runtime/write_authorization.mbt:216	authorize_computation_write	(EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==
+SC-006	b6663a9	src/runtime/write_authorization.mbt:230	authorize_computation_write	) if relation == owned =>
+SC-006	b6663a9	src/runtime/write_authorization.mbt:239	authorize_computation_write	(RecordColumns(record~, columns~), target) => {
+SC-006	b6663a9	src/runtime/write_authorization.mbt:296	authorize_computation_write	(GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+SC-006	b6663a9	src/runtime/write_authorization.mbt:298	authorize_computation_write	(InternalState(family~), _) =>
+SC-006	b6663a9	src/runtime/write_authorization.mbt:302	authorize_computation_write	(Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+SC-006	b6663a9	src/runtime/pkg.generated.mbti:232	ComputationContext::ensure_group_host_by_key	pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array
+SC-006	b6663a9	src/runtime/protocol.mbt:579	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+SC-006	b6663a9	src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+SC-006	b6663a9	src/runtime/protocol.mbt:321	ComputationContext::write	async fn[T] ComputationContext::write(
+SC-010	b6663a9	src/runtime/pkg.generated.mbti:243	ComputationContext::new	pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.
+SC-026	b6663a9	src/runtime/pkg.generated.mbti:305	ComputationRegistry::register_handle	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+SC-031	b6663a9	src/runtime/pkg.generated.mbti:444	Controller::register_computation	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+SC-037	b6663a9	src/runtime/pkg.generated.mbti:738	Scheduler::new	pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+SC-038	b6663a9	src/runtime/pkg.generated.mbti:739	Scheduler::new_with_schema	pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) ->
+HX-203	b6663a9	src/runtime/controller.mbt:1609	Controller::rebuild_context	ComputationContext::new(
+HX-203	b6663a9	src/runtime/write_authorization.mbt:5	ComputationOwner	pub(all) struct ComputationOwner {
+HX-203	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+HX-203	b6663a9	src/runtime/controller.mbt:1614	Controller::rebuild_context	hooks=self.hooks,
+HX-203	b6663a9	src/runtime/protocol.mbt:579	ComputationContext::schedule_timer	pub async fn ComputationContext::schedule_timer(
+HX-203	b6663a9	src/runtime/pkg.generated.mbti:438	Controller::rebuild_context	pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_
+HX-203	b6663a9	src/runtime/pkg.generated.mbti:438	Controller::rebuild_context	pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_
+HX-203	b6663a9	src/runtime/controller.mbt:1602	Controller::rebuild_context	pub fn Controller::rebuild_context(
+HX-203	b6663a9	src/runtime/controller.mbt:1617	Controller::rebuild_context	}
+rows 10 positions 42 errors 0

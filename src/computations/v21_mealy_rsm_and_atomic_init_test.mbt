@@ -927,7 +927,9 @@ async fn run_atomic_init_rules_case(
   assert_db_column_not_null(drv, "InitOrder", "ver", true, label)
   assert_db_column_not_null(drv, "InitOrder", "fence", false, label)
   let init_rel_table = match
-    ctrl.storage(@kernel.Cap::mint()).table_map
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("InitMembership")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
@@ -2020,17 +2022,23 @@ async fn run_real_db_not_null_ddl_parity_case(
   assert_db_column_not_null(drv, "NnCustomOrder", "ver", true, label)
 
   let rel_table = match
-    ctrl.storage(@kernel.Cap::mint()).table_map
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("NnMemberLink")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
     _ => abort("expected JoinTable for NnMemberLink")
   }
-  let merged_ent_table = ctrl.storage(@kernel.Cap::mint()).table_map
+  let merged_ent_table = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("NnMergedAll")
     .unwrap().table_name
   let merged_rel_table = match
-    ctrl.storage(@kernel.Cap::mint()).table_map
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("NnMergedRelAll")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name

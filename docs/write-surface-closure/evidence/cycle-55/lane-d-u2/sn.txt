@@ -1,0 +1,62 @@
+src/storage/atomic.mbt:144	ERStorage::atomic_increment_in_tx	.execute( INSERT INTO UPDATE
+src/storage/atomic.mbt:477	ERStorage::atomic_compare_and_set_in_tx	.execute( INSERT INTO UPDATE
+src/storage/concurrency_primitives.mbt:114	ERStorage::compare_and_set_record_in_tx_inner	UPDATE
+src/storage/concurrency_primitives.mbt:1209	ERStorage::ensure_record_by_key_in_tx_inner	INSERT INTO
+src/storage/concurrency_primitives.mbt:1645	ERStorage::atomic_delta_in_tx	UPDATE
+src/storage/concurrency_primitives.mbt:531	ERStorage::compare_and_set_relation_in_tx_inner	UPDATE
+src/storage/concurrency_primitives.mbt:848	ERStorage::upsert_by_key_in_tx_inner	INSERT INTO
+src/storage/equi_join_hydration.mbt:376	ERStorage::hydrate_equi_joins_in_tx	read only
+src/storage/equi_join_hydration.mbt:392	ERStorage::hydrate_equi_joins	read only
+src/storage/er_storage.mbt:1009	ERStorage::create_batch_in_tx_with_ledger	.execute( INSERT INTO
+src/storage/er_storage.mbt:2512	ERStorage::find_in_tx	.execute( hnsw_iterative_scan_sql
+src/storage/er_storage.mbt:261	ERStorage::allocate_id_in_tx	nextval
+src/storage/er_storage.mbt:2793	ERStorage::update_in_tx_with_ledger	.execute( UPDATE
+src/storage/er_storage.mbt:306	ERStorage::allocate_ids_batch_in_tx	nextval
+src/storage/er_storage.mbt:3237	ERStorage::delete_in_tx_with_ledger	.execute( DELETE FROM UPDATE
+src/storage/er_storage.mbt:366	ERStorage::observe_explicit_id_in_tx	read only
+src/storage/er_storage.mbt:4149	ERStorage::create_relation_in_tx_with_ledger	.execute( INSERT INTO
+src/storage/er_storage.mbt:4494	ERStorage::delete_relation_in_tx_with_ledger	.execute( DELETE FROM
+src/storage/er_storage.mbt:5053	ERStorage::find_relations_in_tx	read only
+src/storage/er_storage.mbt:5070	ERStorage::find_relations	read only
+src/storage/er_storage.mbt:5089	ERStorage::find	read only
+src/storage/er_storage.mbt:543	ERStorage::setup	.execute( CREATE
+src/storage/er_storage.mbt:664	ERStorage::create_in_tx_with_ledger	.execute( INSERT INTO
+src/storage/filtered_views.mbt:473	ERStorage::check_entity_ids_match_view_in_tx	read only
+src/storage/global_state.mbt:318	ERStorage::lock_global_key_in_tx	.execute(
+src/storage/global_state.mbt:356	ERStorage::get_global_value_in_tx	read only
+src/storage/global_state.mbt:372	ERStorage::get_global_value	read only
+src/storage/global_state.mbt:428	ERStorage::set_global_value_in_tx	.execute(
+src/storage/global_state.mbt:446	ERStorage::set_global_value	.execute(
+src/storage/global_state.mbt:8	setup_real_dictionary_table	.execute( CREATE
+src/storage/idempotency.mbt:158	ERStorage::load_dispatch_idempotency_in_tx	read only
+src/storage/idempotency.mbt:221	ERStorage::claim_dispatch_idempotency_in_tx	.execute( INSERT INTO
+src/storage/idempotency.mbt:336	ERStorage::finish_dispatch_idempotency_in_tx	.execute( UPDATE
+src/storage/idempotency.mbt:405	ERStorage::find_dispatch_idempotency_candidates_in_tx	read only
+src/storage/idempotency.mbt:47	setup_dispatch_idempotency_table	.execute( CREATE
+src/storage/idempotency.mbt:496	ERStorage::delete_dispatch_idempotency_entries_in_tx	.execute( DELETE FROM
+src/storage/internal_state_key.mbt:618	ERStorage::clear_internal_state_in_tx	.execute( DELETE FROM
+src/storage/relation_writes.mbt:161	ERStorage::find_relation_by_id_in_tx	read only
+src/storage/relation_writes.mbt:390	ERStorage::find_relation_by_id	read only
+src/storage/relation_writes.mbt:429	ERStorage::update_relation_in_tx_with_ledger	.execute( UPDATE
+src/storage/rich_queries.mbt:1597	ERStorage::find_page_in_tx	.execute( hnsw_iterative_scan_sql
+src/storage/rich_queries.mbt:1636	ERStorage::find_page	read only
+src/storage/rich_queries.mbt:1760	ERStorage::delete_beyond_cap_window_in_tx	.execute( DELETE FROM
+src/storage/rich_queries.mbt:236	ERStorage::count_in_tx	read only
+src/storage/rich_queries.mbt:251	ERStorage::count	read only
+src/storage/rich_queries.mbt:897	ERStorage::aggregate_in_tx	read only
+src/storage/rich_queries.mbt:912	ERStorage::aggregate	read only
+src/storage/sql_compiler.mbt:3384	ERStorage::checked_query_tx	read only
+#rounds 4
+dml: seeds       22, edges      137, public methods       46
+#rounds 7
+non: seeds        5, edges      246, public methods       36
+-- reach a statement that is neither a read nor DML, and no DML one
+ERStorage::find
+ERStorage::find_in_tx
+ERStorage::find_one
+ERStorage::find_one_in_tx
+ERStorage::find_page
+ERStorage::find_page_in_tx
+ERStorage::setup
+-- public methods that reach DML, without a capability in the signature
+(none)

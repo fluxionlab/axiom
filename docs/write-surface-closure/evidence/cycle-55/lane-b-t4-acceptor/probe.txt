@@ -1,0 +1,8 @@
+ux1 before, rows of _RealDictionary_: 0
+ux1 the built-in average is given the context: Value(Float(0))
+ux1 handle_async_return: Applied
+ux1 after, rows of _RealDictionary_: 1
+ux1 after,   Text("__axiom_state__:avg:1:c:1:h") , Text("text") , Null , Null , Text("{\"sum\":0,\"count\":0}") , Null
+ux2 the built-in average is given the context: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:avg:0::", )
+ux2 after, rows of _RealDictionary_: 0
+Total tests: 2, passed: 2, failed: 0.

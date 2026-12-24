@@ -1,0 +1,29 @@
+# rows on 3292a25 that say where a host id comes from: id, A the task table, B internal state, C the timer, the declarations `compute_full` reaches that keep state by host
+HX-093	A	-	-	-
+HX-098	A	B	-	compute_bool_agg_full compute_full write_agg_join_item_state
+HX-099	A	B	-	compute_full write_agg_join_item_state
+HX-100	A	B	-	write_agg_join_item_state
+HX-101	A	B	-	compute_bool_agg_full compute_full write_agg_join_item_state
+HX-102	A	-	-	-
+HX-103	A	B	-	write_winner_state
+HX-104	A	B	-	write_winner_state
+HX-105	A	B	-	write_winner_state
+HX-106	A	B	C	RealTimeHandle::evaluate_and_persist bump_timer_generation_in_tx
+HX-107	A	-	-	-
+HX-108	A	-	-	-
+HX-109	A	-	-	-
+HX-110	A	B	-	read_persisted_sm_state write_persisted_sm_state
+HX-111	A	B	-	execute_sum_full write_agg_join_item_state
+HX-112	A	-	-	-
+HX-113	A	B	-	execute_sum_full write_agg_join_item_state
+TR-044	-	B	-	compute_full write_agg_join_item_state
+TR-047	-	B	-	compute_bool_agg_full compute_full write_agg_join_item_state
+TR-050	-	B	-	compute_bool_agg_full compute_full write_agg_join_item_state
+TR-053	-	B	-	write_agg_join_item_state
+TR-057	-	B	-	write_winner_state
+TR-060	-	B	-	write_winner_state
+TR-063	-	B	-	write_winner_state
+TR-067	-	B	C	RealTimeHandle::evaluate_and_persist bump_timer_generation_in_tx
+TR-074	-	B	-	read_persisted_sm_state write_persisted_sm_state
+TR-077	-	B	-	execute_sum_full write_agg_join_item_state
+TR-081	-	B	-	execute_sum_full write_agg_join_item_state

@@ -105,7 +105,8 @@ pub struct OutboxEngine {
 }
 
 ///|
-/// Creates a standalone `OutboxEngine` bound to an immutable compiled `Schema`.
+/// Creates a standalone `OutboxEngine` bound to a compiled `Schema`. It goes by that very value,
+/// not a copy: do not change the arrays in it.
 pub fn OutboxEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
@@ -138,7 +139,7 @@ pub fn OutboxEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
-  controller.register_hook(bound)
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
   controller.register_pii_erasure_hook(bound)
 }
 

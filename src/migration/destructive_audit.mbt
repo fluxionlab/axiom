@@ -171,8 +171,12 @@ fn collect_audited_deletions(
   // Check if `record_name` is an InlineForeignKey relation (where unlinking emits an
   // Update event clearing `fk_property` to NULL on `host_entity`).
   let inline_fk_info : (String, String)? = match
-    storage.table_map.get_relation(
-      storage.table_map.resolve_base_relation_name(record_name),
+    storage
+    .table_map(@kernel.Cap::mint())
+    .get_relation(
+      storage
+      .table_map(@kernel.Cap::mint())
+      .resolve_base_relation_name(record_name),
     ) {
     Some(rm) =>
       match rm.layout {

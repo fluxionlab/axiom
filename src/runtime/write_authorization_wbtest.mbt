@@ -320,10 +320,10 @@ async fn wa_snapshot(
       }
     }
   }
-  for name, mapping in storage.table_map.entities {
+  for name, mapping in storage.table_map(@kernel.Cap::mint()).entities {
     read(name, mapping.table_name, mapping.columns, false)
   }
-  for name, mapping in storage.table_map.relations {
+  for name, mapping in storage.table_map(@kernel.Cap::mint()).relations {
     if mapping.layout is @storage.RelationLayout::JoinTable(table_name~, ..) {
       read(name, table_name, mapping.columns, true)
     }
@@ -616,7 +616,12 @@ async fn wa_try(
           active_owner=owner.map(t => wa_owner(storage.schema, t)),
         )
       None =>
-        ComputationContext::for_runtime_hook(storage~, tx~, now_ms=0L, hooks=[])
+        ComputationContext::for_runtime_hook(
+          storage~,
+          tx~,
+          now_ms=0L,
+          hooks=RuntimeHooks::of_application([]),
+        )
     }
     let emitted : Array[@storage.RecordMutationEvent] = []
     let outcome = try {

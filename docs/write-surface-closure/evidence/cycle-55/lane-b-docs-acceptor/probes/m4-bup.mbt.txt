@@ -1,0 +1,55 @@
+///|
+async fn brun(f : String, columns : Array[String], decision : @migration.ComputationDecisionKind?) -> Unit raise {
+  println("\n######## \{f} decision=\{@debug.to_string(decision)}")
+  let sq = @axiom.SqliteDriver::open(path + f)
+  let db : &@axiom.DatabaseDriver = sq
+  let (rt, engine) = aruntime(columns, db)
+  let old_table = "_AsyncTask_Acct_" + columns.join("_")
+  if old_table != engine.task_table_name("pp") {
+    let _ = db.execute("ALTER TABLE \"" + old_table + "\" RENAME TO \"" + engine.task_table_name("pp") + "\"", [])
+  }
+  let _ = db.execute("DELETE FROM \"_RealDictionary_\" WHERE \"key\" LIKE '\\_\\_axiom\\_rt%' ESCAPE '\\'", [])
+  let _ = db.execute("DELETE FROM \"_ScheduledTrigger_\"", [])
+  let mig = @migration.MigrationEngine::new()
+  try {
+    let r = mig.setup(rt.controller, options=@migration.SetupMigrationOptions::default())
+    println("setup: ok " + @debug.to_string(r.mode))
+  } catch {
+    e => println("setup: " + @debug.to_string(e))
+  }
+  if decision is Some(d) {
+    let handlers = @migration.MigrationHandlers::new(
+      async_completion=Map([("h", async fn(_) raise @migration.MigrationError { None })]),
+    )
+    try {
+      let diff = mig.generate_migration_diff(rt.controller, handlers~)
+      let ds : Array[@migration.MigrationDecision] = []
+      for r in diff.required_decisions {
+        match r {
+          Computation(id~, data_context~, reason~, ..) =>
+            ds.push(Computation(id~, data_context~, decision=d, reason~))
+          AsyncCompletionHandler(data_context~, reason~) if d is Changed =>
+            ds.push(AsyncCompletionHandler(data_context~, handler_ref="h", reason~))
+          _ => ()
+        }
+      }
+      let approved = @migration.approve_migration_diff(diff, ds)
+      let _ = mig.migrate(rt.controller, options=@migration.MigrationOptions::new(approved_diff=Some(approved), handlers~))
+      println("migrated")
+    } catch {
+      e => println("MIGRATION FAILED: " + @debug.to_string(e))
+    }
+  }
+  adump(db, "end")
+  rt.close()
+}
+
+///|
+async test "bsetup" {
+  brun("x1.db", ["name", "nb"], Some(Unchanged))
+  brun("x2.db", ["nb", "name"], Some(Unchanged))
+  brun("x3.db", ["name", "code"], Some(Unchanged))
+  brun("nx1.db", ["name", "nb"], Some(StateOnly))
+  brun("mx1.db", ["name", "nb"], Some(Changed))
+  brun("mx2.db", ["nb", "name"], Some(Changed))
+}

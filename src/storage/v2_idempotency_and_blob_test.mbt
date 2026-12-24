@@ -466,7 +466,10 @@ async fn verify_external_blob_storage_contract(
   assert_eq(store.len(), 3)
 
   // Verify raw persisted DB columns via direct SQL query
-  let doc_tbl = storage.table_map.get_entity("BlobDoc").unwrap().table_name
+  let doc_tbl = storage
+    .table_map(@kernel.Cap::mint())
+    .get_entity("BlobDoc")
+    .unwrap().table_name
   let raw_rows = driver.query(
     "SELECT " +
     d.quote_identifier("body") +

@@ -769,9 +769,18 @@ async fn run_c02_06_local_filtered_entity_suite(
   let storage_local = @storage.ERStorage::new(schema_local, dialect)
   storage_local.setup(drv)
 
-  let order_mapping = storage_local.table_map.get_entity("LocalOrder").unwrap()
-  let active_view = storage_local.table_map.get_view("ActiveHighOrder").unwrap()
-  let vip_view = storage_local.table_map.get_view("VipHighOrder").unwrap()
+  let order_mapping = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_entity("LocalOrder")
+    .unwrap()
+  let active_view = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_view("ActiveHighOrder")
+    .unwrap()
+  let vip_view = storage_local
+    .table_map(@kernel.Cap::mint())
+    .get_view("VipHighOrder")
+    .unwrap()
   assert_true(
     @storage.is_local_only_match_exp(
       order_mapping,
@@ -935,8 +944,14 @@ async fn run_c02_06_local_filtered_entity_suite(
   ])
   let storage_cross = @storage.ERStorage::new(schema_cross, dialect)
   storage_cross.setup(drv)
-  let xord_mapping = storage_cross.table_map.get_entity("XOrder").unwrap()
-  let gold_view = storage_cross.table_map.get_view("GoldXOrder").unwrap()
+  let xord_mapping = storage_cross
+    .table_map(@kernel.Cap::mint())
+    .get_entity("XOrder")
+    .unwrap()
+  let gold_view = storage_cross
+    .table_map(@kernel.Cap::mint())
+    .get_view("GoldXOrder")
+    .unwrap()
   assert_false(
     @storage.is_local_only_match_exp(xord_mapping, gold_view.resolved_match_exp),
   )
@@ -989,7 +1004,10 @@ async fn run_c02_06_local_filtered_entity_suite(
   let schema_p = @core.Schema::new(entities=[parity_ent])
   let st_p = @storage.ERStorage::new(schema_p, dialect)
   st_p.setup(drv)
-  let p_mapping = st_p.table_map.get_entity("ParityRec").unwrap()
+  let p_mapping = st_p
+    .table_map(@kernel.Cap::mint())
+    .get_entity("ParityRec")
+    .unwrap()
   let seed_rows : Array[Map[String, @driver.SqlValue]] = [
     Map([
       ("id", @driver.SqlValue::Text("p1")),

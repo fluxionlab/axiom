@@ -1,0 +1,10 @@
+## src/runtime/business_transaction_running_read_test.mbt :: running read: no dispatch and no savepoint begins beside it*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/business_transaction_running_dispatch_test.mbt :: running dispatch: its scope is refused*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/business_transaction_savepoint_scope_test.mbt :: savepoint scope: every method is refused
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/business_transaction_savepoint_scope_test.mbt :: savepoint scope: closed once its savepoint has ended
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports*
+Total tests: 2, passed: 2, failed: 0.

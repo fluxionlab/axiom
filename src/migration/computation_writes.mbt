@@ -34,7 +34,7 @@ fn authorize_rebuild_write(
   @runtime.authorize_computation_write(
     @kernel.Cap::mint(),
     schema=storage.schema,
-    table_map=storage.table_map,
+    table_map=storage.table_map(@kernel.Cap::mint()),
     owner=Some(owner),
     request~,
   ) catch {
@@ -64,7 +64,9 @@ async fn write_computation_columns_in_tx(
     RecordColumns(record~, columns=patch.keys().collect()),
   )
   let cap = @kernel.Cap::mint()
-  let is_relation = storage.table_map.is_relation_or_relation_view(record)
+  let is_relation = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record)
   let by_id = @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
   let found = try {
     if is_relation {

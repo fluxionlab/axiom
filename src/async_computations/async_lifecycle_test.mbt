@@ -87,7 +87,9 @@ async fn compute_prefix_full(
   match host_id {
     None => @runtime.ComputationOutput::Skip
     Some(rid) => {
-      let row = if ctx.table_map().is_relation_or_relation_view(h.host_entity) {
+      let row = if @storage.EntityToTableMap::from_schema(ctx.schema()).is_relation_or_relation_view(
+          h.host_entity,
+        ) {
         ctx.find_relation_by_id(h.host_entity, rid)
       } else {
         ctx.find_one(

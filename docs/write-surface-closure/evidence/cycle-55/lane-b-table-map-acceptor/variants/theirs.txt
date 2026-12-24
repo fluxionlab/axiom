@@ -1,0 +1,92 @@
+== T2-engine-as-the-applications native write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T2-engine-as-the-applications js write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T5-lost-when-made-anew native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T5-lost-when-made-anew js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R31-around-not-refused native write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== R31-around-not-refused native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R31-around-not-refused js write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== R31-around-not-refused js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry native write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry js write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-allowed-before-the-turn native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== P5-allowed-before-the-turn native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-allowed-before-the-turn js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== P5-allowed-before-the-turn js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R18-hook-events-at-once native write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R18-hook-events-at-once native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R18-hook-events-at-once js write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R18-hook-events-at-once js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== G2-does-not-wait-again native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G2-does-not-wait-again native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G2-does-not-wait-again js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G2-does-not-wait-again js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R35-outer-loan-not-asked native write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== R35-outer-loan-not-asked native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R35-outer-loan-not-asked js write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== R35-outer-loan-not-asked js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== I1-map-by-the-context native, compiles: map 1
+== I1-map-by-the-context js, compiles: map 1
+== I5-entry-of-the-engines native, compiles: hook 1
+== I5-entry-of-the-engines js, compiles: hook 1
+== I2-map-of-the-storage native, compiles: map 2,map 4,map 5
+== I2-map-of-the-storage js, compiles: map 2,map 4,map 5
+== T6-lost-at-the-setup native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T6-lost-at-the-setup js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G1-refused-without-giving-way native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G1-refused-without-giving-way native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G1-refused-without-giving-way js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G1-refused-without-giving-way js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.

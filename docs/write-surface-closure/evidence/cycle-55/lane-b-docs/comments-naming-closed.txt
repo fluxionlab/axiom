@@ -1,0 +1,153 @@
+$ python3 comments-naming-closed.py   (at acbb803d, before the comments were changed)
+src/async_computations/ddl.mbt:93	D	table_map	/// of an entity, the join table of a relation (both from `table_map`), a
+src/async_computations/ddl.mbt:106	d	table_map	/// The tables of `table_map`'s database that are not asynchronous task tables:
+src/async_computations/ddl.mbt:162	d	table_map	/// them, and the base of a merged one that `table_map` adds), its dictionaries,
+src/async_computations/engine.mbt:63	D	AsyncComputationEngine	/// Creates an empty `AsyncComputationEngine`.
+src/async_computations/external_process.mbt:1847	c	compare_and_set_record_in_tx	// Empty-patch guard: skip `compare_and_set_record_in_tx` when `patch` is empty
+src/async_computations/field_patch_eval.mbt:1220	d	compare_and_set_record_in_tx	/// returning a column-coerced patch map ready for `ERStorage::compare_and_set_record_in_tx`.
+src/async_computations/handle.mbt:311	d	propagate	/// Converts an `AsyncComputeOutcome` returned inside `Scheduler::propagate` into a
+src/async_computations/handle.mbt:383	D	AsyncComputationEngine	/// into `Scheduler`. Holds zero back-references to `Controller` or `AsyncComputationEngine`
+src/computations/agg_common.mbt:376	d	atomic_delta_in_tx	/// enabling direct SQL `atomic_delta_in_tx` pushdown for `Int -> Int` summations without
+src/computations/agg_common.mbt:477	d	atomic_delta_in_tx	/// When `true`, direct SQL `atomic_delta_in_tx` is guaranteed never to mix with fine-scale
+src/computations/agg_common.mbt:730	d	atomic_delta_in_tx	/// via `ERStorage::atomic_delta_in_tx` (zero pre-SELECT on leaf hosts, row-atomic on PG).
+src/computations/agg_common.mbt:796	d	atomic_delta_in_tx	/// Pushes down a single-column additive delta via `ERStorage::atomic_delta_in_tx`
+src/computations/average.mbt:3	D	count	/// Persists numerator (`sum`) and denominator (`count`) transactionally in `_RealDictionary_`
+src/computations/custom.mbt:319	c	initialize_all	// EventBased Custom computations without an initializer skip initialize_all / Phase A.
+src/computations/keyed_projection.mbt:6	D	upsert_by_key_in_tx	/// - Entity targets converge new natural keys via `ERStorage::upsert_by_key_in_tx`
+src/computations/keyed_projection.mbt:1385	c	upsert_by_key_in_tx	// New key (or concurrent insert race): converge atomically via upsert_by_key_in_tx.
+src/computations/lookup.mbt:434	c	table_map	// Without table_map we cannot know whether host columns declare non-null defaults;
+src/computations/record_state_machine.mbt:14	d	compare_and_set_record_in_tx	///   `ERStorage::compare_and_set_record_in_tx` and Relation hosts execute a single
+src/computations/record_state_machine.mbt:15	d	compare_and_set_relation_in_tx	///   conditional `ERStorage::compare_and_set_relation_in_tx` (`expected_state`, optional
+src/computations/scoped_sequence.mbt:17	d	atomic_compare_and_set_global_in_tx,atomic_increment_global_in_tx	///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
+src/computations/scoped_sequence.mbt:121	D	count	/// Values cover `[start, start + step, ..., end]` with exact length `count` where
+src/computations/scoped_sequence.mbt:2037	d	count	/// Validates `spec` & `count` and returns the overflow-checked `total_delta = spec.step * count`.
+src/computations/scoped_sequence.mbt:2262	D	count	/// Reserves a contiguous block of `count` sequence numbers for `scope_key` inside
+src/computations/scoped_sequence.mbt:2315	D	count	/// Reserves a contiguous block of `count` sequence numbers for `scope_key` in a
+src/computations/scoped_sequence.mbt:2317	D	storage	/// schema of `storage` declares, exactly as this handle has it.
+src/computations/scoped_sequence.mbt:2345	c	with_transaction	// `with_transaction` ends the transaction also when this call is cancelled,
+src/computations/scoped_sequence.mbt:2384	D	count	/// Package-level convenience entry reserving a contiguous block of `count` sequence
+src/computations/state_machine.mbt:506	c	initialize_all	// Idempotent across repeated setup/initialize_all calls.
+src/computations/summation.mbt:129	d	atomic_delta_in_tx	/// Uses parameterized SQL `atomic_delta_in_tx` pushdown for entity hosts (`Int`,
+src/computations/transform.mbt:504	d	delete_relation_in_tx	/// 2. Delete all removed/orphan edges first via `delete_relation_in_tx(s, t)`,
+src/computations/transform.mbt:1009	c	initialize_all	// EventTrack does not project on initialize_all or Phase A host creation.
+src/core/open_schema.mbt:248	D	new	/// Legacy compatibility options used by `Schema::new` (all strict guards disabled).
+src/core/plan.mbt:135	D	dispatch	/// `Controller::dispatch` opens the transaction of a non-`Get` interaction with
+src/core/property.mbt:53	D	storage	/// Dialect column mapping and codec live in `storage`; `core` holds pure immutable metadata.
+src/migration/catalog.mbt:835	D	driver	/// Introspects the live SQLite or PostgreSQL database catalog directly on `driver`.
+src/migration/computation_writes.mbt:24	d	authorize_computation_write	/// Applies `authorize_computation_write` to a write the migration makes for
+src/migration/ddl_executor.mbt:730	d	task_table_event_name_collision	/// events (`@async_computations.task_table_event_name_collision`). One that only
+src/migration/ddl_executor.mbt:1730	d	create_in_tx	/// `ERStorage::create_in_tx`'s `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`
+src/migration/diff.mbt:631	D	new	/// `MigrationHandlerContext::new` gives it a copy of the row: the migration goes on
+src/migration/setup_acceptance.mbt:659	d	storage	/// referenced by `storage`. Reports `Missing`, `Different`, and `Extra` managed objects.
+src/runtime/atomic_baseline.mbt:110	d	update_fact	/// - Consumes matched baseline entries after the batch so any subsequent `update_fact` on
+src/runtime/audit.mbt:29	D	dispatch	/// it raises rolls the transaction back. `dispatch` raises `NestedDispatch`.
+src/runtime/audit.mbt:159	D	dispatch	/// Explicitly rejects nested `dispatch` calls from within `TransactionalAudit` callbacks.
+src/runtime/audit.mbt:266	D	run_in_business_transaction	/// (or any `run_in_business_transaction` containing at least one committed
+src/runtime/business_transaction.mbt:2	D	dispatch,run_in_business_transaction	/// Failure propagation mode for `bt.dispatch(...)` inside `Controller::run_in_business_transaction`.
+src/runtime/business_transaction.mbt:12	D	run_in_business_transaction	/// Options controlling `Controller::run_in_business_transaction`.
+src/runtime/business_transaction.mbt:45	D	run_in_business_transaction	/// Final committed outcome returned by `Controller::run_in_business_transaction`.
+src/runtime/business_transaction.mbt:125	D	run_in_business_transaction	/// Explicit scoped capability handle passed into `Controller::run_in_business_transaction`.
+src/runtime/business_transaction.mbt:156	D	aggregate	/// registered: what `aggregate` returns, what `after_dispatch` handlers, audit callbacks and
+src/runtime/business_transaction.mbt:348	D	run_in_business_transaction	/// Explicitly rejects re-entering `run_in_business_transaction` inside an active business transaction.
+src/runtime/business_transaction.mbt:451	D	dispatch	/// `Controller::dispatch` would run at a stricter one, by its plan or because it has an action
+src/runtime/business_transaction.mbt:1098	D	dispatch	/// Each `bt.dispatch(...)` inside `f` runs within its own `SAVEPOINT`.
+src/runtime/compliance.mbt:1279	d	delete_in_tx,delete_relation_in_tx	/// 2. Applies `PiiErasureMode::Erase` (via `ERStorage::delete_in_tx` / `delete_relation_in_tx` in
+src/runtime/compliance.mbt:1281	d	update_in_tx,update_relation_by_id_in_tx	///    (via `ERStorage::update_in_tx` / `update_relation_by_id_in_tx` overwriting all `@pii` columns
+src/runtime/compliance.mbt:1283	d	propagate_with_async_hooks	/// 3. Propagates all fact mutations through `Scheduler::propagate_with_async_hooks` in the same
+src/runtime/compliance.mbt:2292	c	delete	// remain untouched because `ExternalBlobStore::delete` is strictly post-commit).
+src/runtime/controller.mbt:7	D	dispatch	/// Input payload and actor metadata passed to `Controller::dispatch`.
+src/runtime/controller.mbt:56	D	dispatch	/// Committed outcome returned by `Controller::dispatch`, `Controller::dispatch_event_source`,
+src/runtime/controller.mbt:57	D	dispatch	/// or `BusinessTransactionScope::dispatch` (or soft-error outcome inside
+src/runtime/controller.mbt:391	D	dispatch	/// Explicitly rejects nested `dispatch` calls from within admission condition guards.
+src/runtime/controller.mbt:1137	D	dispatch	/// Explicitly rejects nested `dispatch` calls from within interaction action handlers.
+src/runtime/controller.mbt:1196	D	driver	/// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`,
+src/runtime/controller.mbt:1197	D	blob_store,read_replica_driver	/// with optional `read_replica_driver`, `telemetry_sink`, and `blob_store`.
+src/runtime/controller.mbt:1473	d	register_computation	/// - ALL imperative `ComputationHandle`s registered via `register_computation` (regardless
+src/runtime/controller.mbt:1533	D	register_computation	/// `ComputationHandle` (`register_computation`) targets a property on `entity_name` or
+src/runtime/controller.mbt:1619	D	new	/// for a context made by `new` always reads the whole row.
+src/runtime/controller.mbt:3180	d	propagate	/// `Scheduler::propagate` convergence. If hooks return controlled state-advancement events
+src/runtime/controller.mbt:3182	d	propagate	/// downstream `Scheduler::propagate` wave on ONLY those returned events (never re-invoking
+src/runtime/controller.mbt:3229	d	dispatch	/// - Top-level `Controller::dispatch` passes `ReadExecutor::Driver(self.driver)` (zero SQL transaction).
+src/runtime/controller.mbt:3230	d	dispatch	/// - `BusinessTransactionScope::dispatch` passes `ReadExecutor::Tx(self.tx)` (reusing outer transaction).
+src/runtime/controller.mbt:3366	d	dispatch	/// `Controller::dispatch` and `BusinessTransactionScope::dispatch`). `secret_values` holds the
+src/runtime/controller.mbt:3963	d	dispatch	/// Static isolation for a transactional `Controller::dispatch` of `interaction`,
+src/runtime/controller.mbt:4055	D	read_replica_driver	///   executes transaction-free via `ReadExecutor::Driver` (routing to `read_replica_driver`
+src/runtime/errors.mbt:10	D	run_in_business_transaction	/// Boundary error codes for `run_in_business_transaction` ownership.
+src/runtime/errors.mbt:127	D	dispatch	/// lower than the one `Controller::dispatch` runs it at (`required`). Nothing was run and
+src/runtime/handler_closure.mbt:130	D	dispatch	/// Opt-in only; `setup` and `dispatch` never call it.
+src/runtime/post_commit.mbt:207	D	dispatch	/// Explicitly rejects nested `dispatch` calls from within `after_dispatch` handlers.
+src/runtime/protocol.mbt:157	D	lend	/// Lent to the callback it is passed to (`lend`): once that has returned, failed
+src/runtime/protocol.mbt:174	D	take_recorded_events	/// propagation of those writes (`take_recorded_events`). They share no
+src/runtime/protocol.mbt:183	D	lend	/// the context the framework keeps for itself (`lend`).
+src/runtime/protocol.mbt:585	D	authorize_computation_write	/// timer is for; `authorize_computation_write` says which computations give
+src/runtime/protocol.mbt:716	D	table_map	/// The mapping the kernel writes by, for the computations of the kernel (`ERStorage::table_map`).
+src/runtime/protocol.mbt:965	D	authorize_computation_write	/// `authorize_computation_write` allows it. A change propagates like that of a
+src/runtime/protocol.mbt:993	D	authorize_computation_write	/// `authorize_computation_write` allows it.
+src/runtime/protocol.mbt:1067	D	authorize_computation_write	/// `authorize_computation_write` allows it. `patch` may repeat the number a
+src/runtime/protocol.mbt:1114	D	authorize_computation_write	/// `authorize_computation_write` allows it. A number given for a sequence
+src/runtime/protocol.mbt:1185	D	authorize_computation_write	/// `authorize_computation_write` allows it.
+src/runtime/protocol.mbt:1211	D	authorize_computation_write	/// `authorize_computation_write` allows it.
+src/runtime/protocol.mbt:1242	D	authorize_computation_write	/// `authorize_computation_write` allows it. `patch` may repeat the number a
+src/runtime/protocol.mbt:1287	D	authorize_computation_write	/// `authorize_computation_write` allows it.
+src/runtime/protocol.mbt:1316	D	authorize_computation_write	/// (`authorize_computation_write`). Events of a new row go to the active
+src/runtime/protocol.mbt:2271	D	propagate	/// - Phase 1 (`after_propagation_before_finalize`): runs after `Scheduler::propagate`
+src/runtime/protocol.mbt:2322	D	register_engine_hook	/// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
+src/runtime/protocol.mbt:2721	D	create_fact,create_facts_batch	/// Validates a fact `create_fact`/`create_facts_batch` write executed inside an
+src/runtime/protocol.mbt:2762	D	update_fact	/// Validates a fact `update_fact` write executed inside an interaction action handler.
+src/runtime/record_reader.mbt:47	D	find_one	/// Convenience generic helper calling `RecordReader::find_one` with optional default `query`.
+src/runtime/record_reader.mbt:58	D	find_records	/// Convenience generic helper calling `RecordReader::find_records` with optional defaults.
+src/runtime/record_reader.mbt:69	D	find_page	/// Convenience generic helper calling `RecordReader::find_page` with optional defaults.
+src/runtime/record_reader.mbt:101	D	count	/// Convenience generic helper calling `RecordReader::count` with optional default `match_exp`.
+src/runtime/retention.mbt:79	d	delete_in_tx	/// merged discriminator, relation endpoint, or incoming foreign key requires `delete_in_tx` +
+src/runtime/retention.mbt:80	d	propagate	/// `Scheduler::propagate`.
+src/runtime/retention.mbt:230	d	delete_in_tx,propagate_with_async_hooks	///   via `delete_in_tx` and propagates through `Scheduler::propagate_with_async_hooks`.
+src/runtime/retention.mbt:417	D	propagate	/// `Scheduler::propagate` so downstream synchronous derived computations converge accurately.
+src/runtime/scheduler.mbt:1208	D	propagate,propagate_with_async_hooks	/// most recent `propagate` / `propagate_with_async_hooks` execution.
+src/runtime/scheduler.mbt:1214	D	propagate	/// Returns the deduplicated computation IDs woken during the most recent `propagate` execution.
+src/runtime/transaction_retry.mbt:54	D	dispatch	/// dispatch credential for `Controller::dispatch`.
+src/runtime/transaction_retry.mbt:134	D	dispatch	/// Outcome of an idempotency-enabled `Controller::dispatch`.
+src/runtime/write_authorization.mbt:339	D	authorize_computation_write	/// `authorize_computation_write` unchanged.
+src/runtime/write_authorization.mbt:361	d	authorize_computation_write	/// Applies `authorize_computation_write` to a write of the computation this
+src/storage/atomic.mbt:454	D	driver	/// in its own standalone transaction on `driver`, returning the new persisted value.
+src/storage/atomic.mbt:718	D	driver	/// in its own standalone transaction on `driver`, honoring `DriverCapability::supports_for_update`.
+src/storage/atomic.mbt:745	D	atomic_increment_in_tx	/// Convenience wrapper for `atomic_increment_in_tx` targeting a `_RealDictionary_` global key.
+src/storage/atomic.mbt:762	D	atomic_increment	/// Convenience wrapper for `atomic_increment` targeting a `_RealDictionary_` global key.
+src/storage/atomic.mbt:779	D	atomic_compare_and_set_in_tx	/// Convenience wrapper for `atomic_compare_and_set_in_tx` targeting a `_RealDictionary_` global key.
+src/storage/atomic.mbt:802	D	atomic_compare_and_set	/// Convenience wrapper for `atomic_compare_and_set` targeting a `_RealDictionary_` global key.
+src/storage/concurrency_primitives.mbt:2	d	compare_and_set_record_in_tx	/// Classifies why a conditional `compare_and_set_record_in_tx` matched 0 rows against
+src/storage/concurrency_primitives.mbt:458	D	compare_and_set_record_in_tx	/// Non-transactional convenience wrapper around `compare_and_set_record_in_tx`.
+src/storage/concurrency_primitives.mbt:759	D	compare_and_set_relation_in_tx	/// Non-transactional convenience wrapper around `compare_and_set_relation_in_tx`.
+src/storage/concurrency_primitives.mbt:1485	D	upsert_by_key_in_tx	/// Non-transactional convenience wrapper around `upsert_by_key_in_tx`.
+src/storage/concurrency_primitives.mbt:1947	D	atomic_delta_in_tx	/// Non-transactional convenience wrapper around `atomic_delta_in_tx`.
+src/storage/equi_join_hydration.mbt:390	D	driver	/// Batch-hydrates cross-entity equi-join lookups onto cloned `records` directly on `driver`
+src/storage/er_storage.mbt:25	D	blob_store	/// When `blob_store` is omitted and `schema` declares `@storageMode(ExternalBlobRef)`,
+src/storage/er_storage.mbt:304	d	count	/// Allocates `count` unique automatic record IDs inside `tx` in a single database round-trip
+src/storage/er_storage.mbt:4188	c	create_relation	// or filtered entity view (prevents sibling-type pollution via direct create_relation).
+src/storage/er_storage.mbt:5069	D	driver	/// Queries links of a relation directly on `driver`.
+src/storage/er_storage.mbt:5086	D	driver	/// Queries records outside an explicit transaction directly on `driver`.
+src/storage/er_storage.mbt:5130	D	driver	/// Queries at most one record outside an explicit transaction directly on `driver`.
+src/storage/er_storage.mbt:5159	D	driver	/// Inserts a new entity record in an atomic transaction on `driver`.
+src/storage/er_storage.mbt:5191	D	driver	/// Inserts a batch of entity records in a single atomic transaction on `driver`.
+src/storage/er_storage.mbt:5225	D	driver	/// Updates matching entity records in an atomic transaction on `driver`.
+src/storage/er_storage.mbt:5263	D	driver	/// Deletes matching entity records in an atomic transaction on `driver`.
+src/storage/er_storage.mbt:5297	D	driver	/// Creates a relation link in an atomic transaction on `driver`.
+src/storage/er_storage.mbt:5332	D	driver	/// Removes a relation link in an atomic transaction on `driver`.
+src/storage/filtered_views.mbt:2019	d	update_in_tx	/// on a host entity row during `update_in_tx`.
+src/storage/global_state.mbt:371	D	driver	/// Reads a global state value from `_RealDictionary_` directly on `driver`.
+src/storage/global_state.mbt:445	D	driver	/// Upserts a global state value into `_RealDictionary_` directly on `driver`.
+src/storage/relation_writes.mbt:389	D	driver	/// Finds a single join-table relation link record by its `id` directly on `driver`.
+src/storage/relation_writes.mbt:692	D	driver	/// Updates attached properties on matching relation links in an atomic transaction on `driver`.
+src/storage/relation_writes.mbt:794	D	driver	/// Updates attached properties of a single relation link by `link_id` in an atomic transaction on `driver`.
+src/storage/relation_writes.mbt:1587	D	driver	/// Creates a record with nested relations in an atomic transaction on `driver`.
+src/storage/relation_writes.mbt:1882	D	driver	/// Updates matching records with nested relations/rebinding in an atomic transaction on `driver`.
+src/storage/rich_queries.mbt:250	D	driver	/// Counts records matching `match_exp` directly on `driver` via pure SQL `SELECT COUNT(*)`.
+src/storage/rich_queries.mbt:911	D	driver	/// Runs a parameterized SQL `GROUP BY` / aggregate query directly on `driver`.
+src/storage/rich_queries.mbt:1631	D	driver	/// Executes paginated SQL queries (`Offset` or `Keyset` cursor) directly on `driver`,
+src/storage/rich_queries.mbt:1793	D	delete_in_tx	/// for `EntityRetention::Cap` when downstream `Delete` subscribers require `delete_in_tx` +
+src/storage/rich_queries.mbt:1794	D	propagate	/// `Scheduler::propagate` (zero full-table in-memory fetch or sorting).
+src/storage/types.mbt:642	D	create_with_relations,update_with_relations	/// during `create_with_relations*` or `update_with_relations*`.
+src/storage/types.mbt:758	D	compare_and_set_record_in_tx	/// Outcome of an atomic conditional multi-column compare-and-set update (`compare_and_set_record_in_tx`).
+src/storage/types.mbt:769	D	upsert_by_key_in_tx	/// Outcome of a natural-key atomic upsert (`upsert_by_key_in_tx`).
+src/storage/types.mbt:905	D	find_page	/// Pagination request mode for `ERStorage::find_page*`.
+src/storage/types.mbt:913	D	find_page	/// Paginated query result returned by `ERStorage::find_page*`.
+src/storage/types.mbt:924	D	hydrate_lookups	/// (`ERStorage::hydrate_equi_joins` / `Controller::hydrate_lookups`), attaching

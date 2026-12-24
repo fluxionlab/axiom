@@ -1,0 +1,24 @@
+== 16bdc105 native, probes/e
+E SQLite 1 x schedule_timer: no error; dispatch ok 1; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok 1; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok 1; rows 0, derived 0
+E PG 17 x schedule_timer: error handled; dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")); rows 0, derived 0
+E PG 42 x schedule_timer: no error; dispatch ok 1; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 js, probes/e
+E SQLite 1 x schedule_timer: no error; dispatch ok 1; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok 1; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok 1; rows 0, derived 0
+E PG 30 x schedule_timer: error handled; dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")); rows 0, derived 0
+E PG 29 x schedule_timer: no error; dispatch ok 1; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 native, probes/g
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, rejects: runs 2, ok, attempts 2, stock Some(Int(5))
+Total tests: 1, passed: 1, failed: 0.
+== 16bdc105 js, probes/g
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, rejects: runs 2, ok, attempts 2, stock Some(Int(5))
+Total tests: 1, passed: 1, failed: 0.

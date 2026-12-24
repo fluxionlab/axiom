@@ -1,0 +1,52 @@
+# za1-za5: probe.mbt.txt as src/zz_u1_acceptor_test.mbt in a clone at 3292a25a; moon test --target native <file>; SQLite in memory. The same on js (diff of the za lines: none).
+za1 declared target given to the factory: property:Machine.state
+za1 target of the custom handle: properties:Machine.[extra,state]
+za1 compute of d called
+za1 -- make
+za1 compute_full of c called
+za1 Src: [Text("a"), Text("n"), Null, Null]
+za1 _RealDictionary_: [Text("tot"), Text("text"), Null, Null, Text("full"), Null]
+za1 -- change
+za1 hook told: c_mark property:Src.mark "plan of c"
+za1 hook told: global:tot global:tot "plan of d"
+za1 Src: [Text("a"), Text("n2"), Text("by the hook"), Null]
+za1 _RealDictionary_: [Text("tot"), Text("text"), Null, Null, Text("by the hook"), Null]
+za2 declared target given to the factory: property:Machine.state
+za2 target of the custom handle: properties:Machine.[extra,state]
+za2 compute of d called
+za2 set up
+za2 -- machine
+za2 Machine: [
+  Text("m"),
+  Text("n"),
+  Text("open"),
+  Text("by the custom handle"),
+  Null,
+]
+za2 declared target given to the factory: property:Machine.state
+za2 target of the custom handle: properties:Machine.[extra]
+za2 compute of d called
+za2 set up
+za2 -- machine
+za2 Machine: [
+  Text("m"),
+  Text("n"),
+  Text("open"),
+  Text("by the custom handle"),
+  Null,
+]
+za2 declared target given to the factory: property:Machine.state
+za2 target of the custom handle: properties:Machine.[free,state]
+za2 Unsupported("computation handle for binding 'm_state' reports target 'properties:Machine.[free,state]' but the schema declares 'property:Machine.state'")
+za3 dialect Sqlite; now_ms false; tx_id true; entities of the schema true; own_timer true; declared_sequence true
+za3 count: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+za3 get_internal_state: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+za4 nodes 3 c_mark m_state global:tot
+za4 a second one: nodes 3
+za4 woken: global:tot c_mark
+za4 the scheduler handed out reads: global:tot c_mark
+za5 ComputationFailed(
+  computation="x",
+  message="RealDictionary computation only supports Global target scope",
+)
+Total tests: 5, passed: 5, failed: 0.

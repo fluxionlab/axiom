@@ -1,0 +1,216 @@
+///|
+/// Every method that reads: what it sends, with rows there and with none.
+async test "acc reads: the statements of every method that reads" {
+  ac_both("acc_reads", async fn(db, on) {
+    let app = AcApp::new(db)
+    app.fill()
+    let kinds : Map[String, Int] = Map([])
+    let look = async fn(name : String, f : async () -> Unit) {
+      app.a.log.clear()
+      f() catch {
+        err => println("READ \{on} \{name} failed \{err}")
+      }
+      if app.a.log.is_empty() {
+        println("READ \{on} \{name}: no statement")
+      }
+      for l in app.a.log {
+        let t = l.trim().to_owned()
+        let word = t.split(" ").to_array()[0].to_owned()
+        kinds[word] = kinds.get_or_default(word, 0) + 1
+        if word != "SELECT" {
+          println("READ \{on} \{name}: \{t}")
+        }
+      }
+    }
+    let all = @storage.MatchExp::All
+    let metric = @storage.AggregateRequest::new(metrics=[@storage.AggregateMetric::count_all(alias_name="n")])
+    let page = @storage.PageRequest::Offset(limit=2, offset=0)
+    let keyset = @storage.PageRequest::Keyset(limit=2, cursor=None)
+    let r = app.go(async fn(w) {
+      look("a.find_records", () => ignore(w.find_records("Item", lock_mode=Some(ForUpdateSkipLocked))))
+      look("a.find_one", () => ignore(w.find_one("Item", all, for_update=true)))
+      look("a.lock_records", () => {
+        ignore(
+          w.lock_records([
+            @runtime.LockRecordTarget::new("Item", "a"),
+            @runtime.LockRecordTarget::new("Item", "absent"),
+          ]),
+        )
+      })
+      look("a.find_relations", () => ignore(w.find_relations("Pair", source_id=Some("a"))))
+      look("a.get_global_value", () => ignore(w.get_global_value("free")))
+      look("a.get_global_value absent", () => ignore(w.get_global_value("absent")))
+      look("a.count", () => ignore(w.count("Item")))
+      look("a.aggregate", () => ignore(w.aggregate("Item", metric)))
+      look("a.find_page", () => {
+        ignore(w.find_page("Item", page~, include_total=true, iterative_scan=Some(StrictOrder)))
+      })
+      look("a.find_page keyset", () => ignore(w.find_page("Item", page=keyset)))
+      look("a.hydrate_lookups", () => {
+        let spec = @storage.EquiJoinLookupSpec::new(
+          alias_name="x",
+          target_entity="Made",
+          join_pairs=[@core.KeyEquiJoinPair::new(host_property="code", source_property="code")],
+        )
+        ignore(w.hydrate_lookups(w.find_records("Item"), [spec]))
+      })
+      app.cmp["own"] = async fn(c) raise @runtime.RuntimeError {
+        let see = async fn(name : String, f : async () -> Unit) raise @runtime.RuntimeError {
+          look(name, f) catch { _ => raise Unsupported("look") }
+        }
+        see("c.get_global_value", () => ignore(c.get_global_value("free")))
+        see("c.find_records", () => ignore(c.find_records("Item")))
+        see("c.find_one", () => ignore(c.find_one("Item", all, for_update=true)))
+        see("c.find_relations", () => ignore(c.find_relations("Pair")))
+        see("c.find_relation_by_id", () => ignore(c.find_relation_by_id("Pair", "absent")))
+        see("c.find_first_relation", () => {
+          ignore(c.find_first_relation_by_fields_for_update("Pair", [("w", ac_i(77L))]))
+        })
+        see("c.get_internal_state", () => ignore(c.get_internal_state(Application(name="z"))))
+        see("c.count", () => ignore(c.count("Item")))
+        see("c.aggregate", () => ignore(c.aggregate("Item", metric)))
+        see("c.find_page", () => ignore(c.find_page("Item", page~)))
+      }
+      ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+    })
+    println("READ \{on}: \{r}; words \{@debug.to_string(kinds)}")
+  })
+}
+
+///|
+/// Failures that are not conflicts: handled, and the dispatch commits on both.
+async test "acc Q2: ordinary failures" {
+  ac_both("acc_q2", async fn(db, on) {
+    let app = AcApp::new(db)
+    app.fill()
+    let bad : Array[(String, AcAct)] = [
+      ("unique", async fn(w) { ignore(w.create_fact("Item", ac_item("a", 1L))) }),
+      (
+        "unique, second of a batch",
+        async fn(w) {
+          ignore(w.create_facts_batch("Item", [ac_item("q", 1L), ac_item("a", 1L)]))
+        },
+      ),
+      (
+        "unknown column",
+        async fn(w) { ignore(w.create_fact("Item", Map([("nope", ac_i(1L))]))) },
+      ),
+      (
+        "null in a column that has none",
+        async fn(w) { ignore(w.create_fact("Item", Map([("id", ac_t("z"))]))) },
+      ),
+      (
+        "a link to a row that is not there",
+        async fn(w) { ignore(w.create_relation("Pair", "a", "absent")) },
+      ),
+      (
+        "a link that is not there",
+        async fn(w) {
+          ignore(w.update_relation("Pair", "absent", Map([("w", ac_i(1L))])))
+        },
+      ),
+      (
+        "a derived entity",
+        async fn(w) { ignore(w.create_fact("Made", Map([("code", ac_t("z"))]))) },
+      ),
+      (
+        "a derived number",
+        async fn(w) { ignore(w.atomic_increment(GlobalKey("items"), ac_i(1L))) },
+      ),
+    ]
+    for item in bad {
+      let (name, f) = item
+      let told = Ref("no error")
+      let r = app.go(async fn(w) {
+        f(w) catch { err => told.val = @debug.to_string(err) }
+        ignore(w.create_fact("Item", ac_item("after", 1L)))
+      })
+      let s = app.state()
+      let line = told.val.split("\n").map(v => v.trim().to_owned()).to_array().join("")
+      println("Q2 \{on} \{name}: \{r}, after there \{s.contains("Text(\"after\")")}, astray \{s.contains("ASTRAY")}, \{line[:line.length().min(110)]}")
+      ignore(
+        app.go(async fn(w) {
+          ignore(w.delete_fact("Item", Eq("code", ac_t("after"))))
+          ignore(w.delete_fact("Item", Eq("code", ac_t("q"))))
+        }),
+      )
+    }
+  })
+}
+
+///|
+/// Cancelled while it waits for its turn: it began nothing, and the one that runs is not disturbed.
+async test "acc F: cancelled while it waits, and a flood of tasks" {
+  ac_both("acc_f", async fn(db, on) {
+    let app = AcApp::new(db)
+    let r = app.go(async fn(w) {
+      let running = @async.Semaphore(1, initial_value=0)
+      let go_on = @async.Semaphore(1, initial_value=0)
+      app.a.arm(async fn(p, n, _w) raise @driver.DriverError {
+        if p == "b" && n == 2 {
+          running.release()
+          go_on.acquire()
+        }
+      })
+      @async.with_task_group(async fn(g) {
+        g.spawn_bg(async fn() { ignore(w.create_fact("Item", ac_item("one", 1L))) })
+        running.acquire()
+        let waits = g.spawn(allow_failure=true, async fn() {
+          ignore(w.create_fact("Item", ac_item("two", 1L)))
+        })
+        for _ in 0..<10 { @async.pause() }
+        waits.cancel()
+        for i in 0..<30 {
+          g.spawn_bg(async fn() {
+            // Each third one fails
+            let code = if i % 3 == 0 { "one" } else { "t\{i}" }
+            ignore(w.create_fact("Item", ac_item(code, 1L))) catch { _ => () }
+          })
+        }
+        for _ in 0..<10 { @async.pause() }
+        go_on.release()
+      })
+    })
+    let s = app.state()
+    println("F \{on}: \{r}, items \{app.ctrl.find_records("Item").length()} of 21, two there \{s.contains("\"two\"")}, astray \{s.contains("ASTRAY")}, \{app.a.bad.join("; ")}")
+  })
+}
+
+///|
+/// While a hook waits for the context around it, what else can be done with the database.
+async test "acc H2: another dispatch meanwhile" {
+  ac_both("acc_h2", async fn(db, on) {
+    let app = AcApp::new(db)
+    let outer : Ref[@runtime.ComputationContext?] = Ref(None)
+    app.hook.val = async fn(_c) raise @runtime.RuntimeError {
+      ignore(outer.val.unwrap().count("Item"))
+    }
+    app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+      outer.val = Some(c)
+      c.schedule_timer(host_id=None, due_at_ms=5L)
+    }
+    let second = Ref("waiting")
+    let first = Ref("waiting")
+    @async.with_task_group(async fn(g) {
+      let t = g.spawn(allow_failure=true, async fn() {
+        first.val = app.go(async fn(w) {
+          ignore(w.create_fact("Item", ac_item("held", 1L)))
+          ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+        })
+      })
+      @async.sleep(500)
+      let u = g.spawn(allow_failure=true, async fn() {
+        second.val = app.go(async fn(w) {
+          ignore(w.create_fact("Item", ac_item("held", 1L)))
+        })
+      })
+      @async.sleep(1500)
+      println("H2 \{on}: a read of the outer context by the hook: \{first.val}; another dispatch that creates the same key: \{second.val}")
+      t.cancel()
+      t.wait() catch { _ => () }
+      @async.sleep(300)
+      println("H2 \{on}: after the first was cancelled, the other: \{second.val[:second.val.length().min(60)]}")
+      u.cancel()
+    })
+  })
+}

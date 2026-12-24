@@ -241,7 +241,9 @@ async fn apply_return_result_in_tx(
         @runtime.ComputationTarget::Property(entity~, property~) =>
           match host_id {
             Some(rid) =>
-              if ctx.table_map().is_relation_or_relation_view(entity) {
+              if ctx
+                .table_map(@kernel.Cap::mint())
+                .is_relation_or_relation_view(entity) {
                 let existing = ctx.find_relation_by_id(entity, rid)
                 match existing {
                   None => ()
@@ -506,7 +508,9 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_t
               []
             }
           } else {
-            let rows = if ctx.table_map().is_relation_or_relation_view(entity) {
+            let rows = if ctx
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity) {
               ctx.find_relations(entity)
             } else {
               ctx.find_records(entity)

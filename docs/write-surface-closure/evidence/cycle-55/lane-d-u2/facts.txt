@@ -1,0 +1,291 @@
+
+== 1. The rows of the step in the interfaces
+src/runtime/pkg.generated.mbti:207:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] raise RuntimeError
+src/runtime/pkg.generated.mbti:208:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:240:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+src/runtime/pkg.generated.mbti:448:pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:449:pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:454:pub fn Controller::register_setup_hook(Self, &SetupAcceptanceHook) -> Unit
+src/runtime/pkg.generated.mbti:926:  async fn after_propagation_before_finalize(Self, ComputationContext, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+src/runtime/pkg.generated.mbti:930:  async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+src/runtime/pkg.generated.mbti:936:  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/async_computations/pkg.generated.mbti:61:  storage : @storage.ERStorage
+src/async_computations/pkg.generated.mbti:86:  async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult
+src/async_computations/pkg.generated.mbti:88:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+src/async_computations/pkg.generated.mbti:97:pub async fn AsyncComputationEngine::handle_async_return(Self, @runtime.Controller, String, Int64, options? : @runtime.DispatchOptions) -> AsyncReturnOutcome raise AsyncError
+src/storage/pkg.generated.mbti:323:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+src/storage/pkg.generated.mbti:339:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+
+== 2. Where the kernel calls the hooks of HX-074, HX-077, HX-078, and the callback of HX-084; public write methods of ComputationContext without a capability
+src/runtime/controller.mbt:1831:      self.ask_phase1_hooks(phase1_ctx, wave_input, phase1_wave)
+src/runtime/controller.mbt:2262:      match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:3156:async fn Controller::ask_phase1_hooks(
+src/runtime/controller.mbt:3168:        hook.after_propagation_before_finalize(lent, detached_events(events))
+src/runtime/controller.mbt:3211:  self.ask_phase1_hooks(phase1_ctx, events, phase1_wave)
+src/runtime/protocol.mbt:640:          hook.on_schedule_timer(tx, lent, request)
+src/async_computations/engine.mbt:1278:      let apply_res = lend_to_definition(comp_ctx, owner.id, "async_return", lent => {
+src/async_computations/engine.mbt:1285:        (entry.def.async_return)(rctx, task.result, task.args)
+src/async_computations/handle.mbt:295:async fn[T] lend_to_definition(
+src/async_computations/handle.mbt:345:      let applied = lend_to_definition(ctx, def.id, "async_return", comp_ctx => {
+src/async_computations/handle.mbt:352:        (def.async_return)(rctx, Some(result), args)
+src/async_computations/handle.mbt:498:      lend_to_definition(ctx, self.def.id, "resolve_target_ids", lent => {
+src/async_computations/handle.mbt:538:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+src/async_computations/handle.mbt:552:  let outcome = lend_to_definition(ctx, self.def.id, "compute", lent => {
+src/runtime/pkg.generated.mbti:217:pub async fn ComputationContext::atomic_compare_and_set_internal_state
+src/runtime/pkg.generated.mbti:218:pub async fn ComputationContext::atomic_delta_owned
+src/runtime/pkg.generated.mbti:219:pub async fn ComputationContext::atomic_increment_internal_state
+src/runtime/pkg.generated.mbti:220:pub async fn ComputationContext::compare_and_set_owned
+src/runtime/pkg.generated.mbti:221:pub async fn ComputationContext::compare_and_set_relation_owned
+src/runtime/pkg.generated.mbti:223:pub async fn ComputationContext::create_owned_entity
+src/runtime/pkg.generated.mbti:224:pub async fn ComputationContext::create_owned_relation
+src/runtime/pkg.generated.mbti:226:pub async fn ComputationContext::delete_owned_entity
+src/runtime/pkg.generated.mbti:227:pub async fn ComputationContext::delete_owned_relation
+src/runtime/pkg.generated.mbti:239:pub async fn ComputationContext::lock_internal_state
+src/runtime/pkg.generated.mbti:243:pub async fn ComputationContext::schedule_timer
+src/runtime/pkg.generated.mbti:246:pub async fn ComputationContext::set_owned_global_value
+src/runtime/pkg.generated.mbti:250:pub async fn ComputationContext::update_owned_entity
+src/runtime/pkg.generated.mbti:251:pub async fn ComputationContext::update_owned_property
+src/runtime/pkg.generated.mbti:252:pub async fn ComputationContext::update_owned_relation_by_id
+src/runtime/pkg.generated.mbti:253:pub async fn ComputationContext::upsert_owned_entity_by_key
+
+== 3. Public methods of ERStorage without a capability, and constructors; which of them issue a statement that is not a read: sn.txt
+src/storage/pkg.generated.mbti:261:pub async fn ERStorage::aggregate(Self, &@driver.DatabaseDriver, String, AggregateRequest) -> Array[AggregateRow] r
+src/storage/pkg.generated.mbti:262:pub async fn ERStorage::aggregate_in_tx(Self, &@driver.TransactionConn, String, AggregateRequest) -> Array[Aggregat
+src/storage/pkg.generated.mbti:281:pub fn ERStorage::compile_find_sql(Self, String, match_exp? : MatchExp, query? : AttributeQuery, limit? : Int32?, m
+src/storage/pkg.generated.mbti:282:pub async fn ERStorage::count(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp) -> Int64 raise StorageE
+src/storage/pkg.generated.mbti:283:pub async fn ERStorage::count_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp) -> Int64 raise S
+src/storage/pkg.generated.mbti:300:pub fn ERStorage::entity_creation_order(Self) -> Array[String]
+src/storage/pkg.generated.mbti:301:pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool r
+src/storage/pkg.generated.mbti:302:pub async fn ERStorage::find(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQuery,
+src/storage/pkg.generated.mbti:303:pub async fn ERStorage::find_beyond_cap_ids_in_tx(Self, &@driver.TransactionConn, String, Array[String], Int32, Arr
+src/storage/pkg.generated.mbti:304:pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(Self, &@driver.TransactionConn, Array[String]) -
+src/storage/pkg.generated.mbti:305:pub async fn ERStorage::find_first_relation_by_fields_in_tx(Self, &@driver.TransactionConn, String, Array[(String, 
+src/storage/pkg.generated.mbti:306:pub async fn ERStorage::find_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : Attribut
+src/storage/pkg.generated.mbti:307:pub async fn ERStorage::find_one(Self, &@driver.DatabaseDriver, String, MatchExp, query? : AttributeQuery, modifier
+src/storage/pkg.generated.mbti:308:pub async fn ERStorage::find_one_in_tx(Self, &@driver.TransactionConn, String, MatchExp, query? : AttributeQuery, m
+src/storage/pkg.generated.mbti:309:pub async fn ERStorage::find_page(Self, &@driver.DatabaseDriver, String, match_exp? : MatchExp, query? : AttributeQ
+src/storage/pkg.generated.mbti:310:pub async fn ERStorage::find_page_in_tx(Self, &@driver.TransactionConn, String, match_exp? : MatchExp, query? : Att
+src/storage/pkg.generated.mbti:311:pub async fn ERStorage::find_relation_by_id(Self, &@driver.DatabaseDriver, String, String) -> Record? raise Storage
+src/storage/pkg.generated.mbti:312:pub async fn ERStorage::find_relation_by_id_in_tx(Self, &@driver.TransactionConn, String, String) -> Record? raise 
+src/storage/pkg.generated.mbti:313:pub async fn ERStorage::find_relations(Self, &@driver.DatabaseDriver, String, source_id? : String?, target_id? : St
+src/storage/pkg.generated.mbti:314:pub async fn ERStorage::find_relations_in_tx(Self, &@driver.TransactionConn, String, source_id? : String?, target_i
+src/storage/pkg.generated.mbti:316:pub async fn ERStorage::get_global_value(Self, &@driver.DatabaseDriver, String) -> @driver.SqlValue? raise StorageE
+src/storage/pkg.generated.mbti:317:pub async fn ERStorage::get_global_value_in_tx(Self, &@driver.TransactionConn, String) -> @driver.SqlValue? raise S
+src/storage/pkg.generated.mbti:318:pub async fn ERStorage::hydrate_equi_joins(Self, &@driver.DatabaseDriver, Array[Record], Array[EquiJoinLookupSpec])
+src/storage/pkg.generated.mbti:319:pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn, Array[Record], Array[EquiJoinLooku
+src/storage/pkg.generated.mbti:320:pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_fo
+src/storage/pkg.generated.mbti:322:pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
+src/storage/pkg.generated.mbti:323:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &Extern
+src/storage/pkg.generated.mbti:324:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+src/storage/pkg.generated.mbti:327:pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit rais
+src/storage/pkg.generated.mbti:339:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyType
+-- end of sn.txt
+-- reach a statement that is neither a read nor DML, and no DML one
+ERStorage::find
+ERStorage::find_in_tx
+ERStorage::find_one
+ERStorage::find_one_in_tx
+ERStorage::find_page
+ERStorage::find_page_in_tx
+ERStorage::setup
+-- public methods that reach DML, without a capability in the signature
+(none)
+
+== 4. Public functions that take ERStorage or a context and no capability (consumers.py)
+# candidates (types anywhere in the signature, no capability parameter, not ERStorage::): 3
+src/async_computations/pkg.generated.mbti:88	hand-out only (types only inside a callback type)	pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], wa
+src/async_computations/pkg.generated.mbti:94	hand-out only (types only inside a callback type)	pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[Asy
+src/computations/pkg.generated.mbti:222	consumer	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange ra
+# consumers: 1
+TR-071	ScopedSequenceHandle::reserve_sequence_range	src/computations/pkg.generated.mbti
+
+
+== 5. ComputationContext::new outside tests
+src/computations/scoped_sequence.mbt:2348:      let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2410:      let ctx = @runtime.ComputationContext::new(
+src/migration/recompute_executor.mbt:4088:      @runtime.ComputationContext::new(
+src/runtime/controller.mbt:1628:    ..ComputationContext::new(
+src/runtime/protocol.mbt:192:pub fn ComputationContext::new(
+src/runtime/scheduler.mbt:1696:    ..ComputationContext::new(@kernel.Cap::mint(), storage~, tx~, now_ms~),
+
+== 6. Public methods of BusinessTransactionScope; what its file issues itself
+src/runtime/pkg.generated.mbti:189:pub async fn BusinessTransactionScope::aggregate
+src/runtime/pkg.generated.mbti:190:pub async fn BusinessTransactionScope::count
+src/runtime/pkg.generated.mbti:191:pub fn BusinessTransactionScope::current_isolation
+src/runtime/pkg.generated.mbti:192:pub fn BusinessTransactionScope::deferred_count
+src/runtime/pkg.generated.mbti:193:pub async fn BusinessTransactionScope::dispatch
+src/runtime/pkg.generated.mbti:194:pub async fn BusinessTransactionScope::dispatch_internal
+src/runtime/pkg.generated.mbti:195:pub async fn BusinessTransactionScope::find_one
+src/runtime/pkg.generated.mbti:196:pub async fn BusinessTransactionScope::find_page
+src/runtime/pkg.generated.mbti:197:pub async fn BusinessTransactionScope::find_records
+src/runtime/pkg.generated.mbti:198:pub async fn BusinessTransactionScope::find_relations
+src/runtime/pkg.generated.mbti:199:pub async fn BusinessTransactionScope::get_global_value
+src/runtime/pkg.generated.mbti:200:pub async fn BusinessTransactionScope::hydrate_lookups
+src/runtime/pkg.generated.mbti:201:pub fn BusinessTransactionScope::is_aborted
+src/runtime/pkg.generated.mbti:202:pub fn BusinessTransactionScope::is_active
+src/runtime/pkg.generated.mbti:203:pub async fn BusinessTransactionScope::lock_records
+src/runtime/pkg.generated.mbti:204:pub fn BusinessTransactionScope::now_ms
+src/runtime/pkg.generated.mbti:205:pub fn BusinessTransactionScope::rerun_create_mutation_side_effects
+src/runtime/pkg.generated.mbti:206:pub fn BusinessTransactionScope::rerun_post_commit
+src/runtime/pkg.generated.mbti:207:pub fn[T] BusinessTransactionScope::run_in_business_transaction
+src/runtime/pkg.generated.mbti:208:pub async fn[T] BusinessTransactionScope::with_savepoint
+-- what that file calls on the controller or its storage, by the declaration that calls it
+   1 BusinessTransactionScope::aggregate	self.controller.storage.aggregate_in_tx(
+   1 BusinessTransactionScope::count	self.controller.storage.count_in_tx(
+   1 BusinessTransactionScope::dispatch	ReadExecutor::Tx(
+   1 BusinessTransactionScope::dispatch	self.controller.clock.now_ms(
+   1 BusinessTransactionScope::dispatch	self.controller.driver.capabilities(
+   1 BusinessTransactionScope::dispatch	self.controller.ensure_scheduler(
+   1 BusinessTransactionScope::dispatch	self.controller.execute_dispatch_attempt_in_tx(
+   1 BusinessTransactionScope::dispatch	self.controller.execute_readonly_get_dispatch(
+   1 BusinessTransactionScope::dispatch	self.controller.redact_mutation_events(
+   1 BusinessTransactionScope::dispatch	self.controller.resolve_dispatch_isolation(
+   1 BusinessTransactionScope::dispatch	self.controller.schema.find_interaction(
+   2 BusinessTransactionScope::dispatch	self.controller.serialize_interaction_payload_json(
+   1 BusinessTransactionScope::dispatch	self.controller.transactional_audit_callbacks.is_empty(
+   1 BusinessTransactionScope::find_one	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_one	self.controller.storage.find_one_in_tx(
+   1 BusinessTransactionScope::find_one	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_page	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_page	self.controller.storage.find_page_in_tx(
+   1 BusinessTransactionScope::find_page	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_records	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_records	self.controller.storage.find_in_tx(
+   1 BusinessTransactionScope::find_records	self.controller.storage.table_map(
+   1 BusinessTransactionScope::find_relations	self.controller.schema.plan(
+   1 BusinessTransactionScope::find_relations	self.controller.storage.find_relations_in_tx(
+   1 BusinessTransactionScope::find_relations	self.controller.storage.table_map(
+   1 BusinessTransactionScope::get_global_value	self.controller.storage.get_global_value_in_tx(
+   1 BusinessTransactionScope::hydrate_lookups	ReadExecutor::Tx(self.tx).hydrate_lookups(
+   1 BusinessTransactionScope::now_ms	self.controller.now_ms(
+   1 BusinessTransactionScope::undo_savepoint	self.controller.notify_rollback(
+-- raw statements or write methods of the storage in business_transaction.mbt
+
+== 7. Section 1 (viii) on M4
+(viii)-1 (a)
+   7 ActionWriteContext
+   7 TestWriter
+(viii)-1 (b)
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?
+src/runtime/pkg.generated.mbti:207:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransac
+src/runtime/pkg.generated.mbti:208:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:238:pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise RuntimeError) -> T raise RuntimeErr
+src/runtime/pkg.generated.mbti:425:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerCon
+src/runtime/pkg.generated.mbti:438:pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:456:pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> Unit
+src/runtime/pkg.generated.mbti:461:pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> Bus
+(viii)-1 (c), deleted types and methods: hits
+StorageTransactionScope:        0
+BusinessTransactionScope::(create|update|delete)_:        0
+TransactionalAuditContext::(create|update|delete)_:        0
+Controller::(create|update|delete)_(fact|relation):        0
+ManagedRuntime::(create|update|delete)_:        0
+(viii) imports of src/driver
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+}
+(viii) imports of src/storage
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+(viii)-3 (a) and (viii)-1 (b), the other way
+src/runtime/pkg.generated.mbti:207:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransac
+src/runtime/pkg.generated.mbti:208:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> 
+src/runtime/pkg.generated.mbti:238:pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Se
+src/runtime/pkg.generated.mbti:438:pub fn Controller::register_action(Self, String, async (ActionWriteContext, Interacti
+src/runtime/pkg.generated.mbti:456:pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAu
+src/runtime/pkg.generated.mbti:461:pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOpti
+(viii)-4 fields of ERStorage
+pub struct ERStorage {
+  schema : @core.Schema
+  priv table_map : EntityToTableMap
+  dialect : @driver.Dialect
+  schema_dialect : SchemaDialect
+  property_types : PropertyTypeRegistry
+  ignore_unsupported_index_methods : Bool
+  priv mut blob_store : &ExternalBlobStore?
+  priv mut next_id : Int64
+  priv mut id_synced : Bool
+  /// Whether the database was seen to hold no state under the older key format
+  /// (`refuse_older_state`).
+  priv mut no_older_state : Bool
+}
+(viii)-4 HX-053, HX-183, HX-193
+src/runtime/pkg.generated.mbti:467:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+| HX-183 | M-04 第 (6b) 步第二部分改为方法（设计 D-19「内部状态键的命名空间」(a)(b)(d)，账本 N-92 (3)、N-98） | `ERStorage::clear_internal_state_in_tx`
+| HX-193 | M-04 第 (6c) 步新增（设计第 6 节 M-04 (6)，账本 N-80 (6)） | `ERStorage::change_global_value_in_tx`
+(viii)-5
+src/runtime/pkg.generated.mbti:396:pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:273:pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:298:pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+(viii)-2: who hands begin_transaction a driver of the kernel
+src/driver/pkg.generated.mbti:148:  async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+(viii)-6
+src/runtime/controller.mbt:1249:  self.read_replica_driver = driver
+(viii)-7 (a), (c)
+methods       44, as written 0
+   2 (Self, @kernel.Cap, &@driver.DatabaseDriver, AtomicTarget
+  17 (Self, @kernel.Cap, &@driver.DatabaseDriver, String
+   1 (Self, @kernel.Cap, &@driver.TransactionConn, Array[(String, String)]
+   2 (Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget
+  22 (Self, @kernel.Cap, &@driver.TransactionConn, String
+(viii)-7 (b)
+       0
+(viii)-9 guards
+       0
+(viii)-9 callers of the owned writes, by package
+   7 async_computations
+  26 computations
+(viii)-10 (a); (b) is section 5
+ HX-052 | `ComputationContext::new` 
+ HX-059 | `Controller::run_in_retryable_framework_transaction` 
+
+== 8. Rows that name a condition of (viii) and whose class is not 本项关闭, on this branch
+TR-111 交互之内的写（属第 2、3 项） (viii)
+HX-002 范围外并已登记 (viii) (viii)-4
+HX-042 范围外并已登记 (viii)-2
+HX-044 范围外并已登记 (viii)-2
+HX-045 范围外并已登记 (viii)-2
+HX-046 范围外并已登记 (viii)-2
+HX-047 范围外并已登记 (viii)-2
+HX-048 范围外并已登记 (viii)-2
+HX-049 范围外并已登记 (viii)-2
+HX-050 范围外并已登记 (viii) (viii)-4
+HX-051 范围外并已登记 (viii) (viii)-4
+HX-056 交互之内的写（属第 2、3 项） (viii) (viii)-1 (viii)-3
+HX-124 范围外并已登记 (viii)-6
+SN-001 范围外并已登记 (viii)-8
+SN-002 范围外并已登记 (viii)-8
+SN-003 范围外并已登记 (viii)-8
+SN-004 范围外并已登记 (viii)-8
+SN-005 范围外并已登记 (viii)-8
+SN-006 范围外并已登记 (viii)-8
+SN-007 由声明驱动的框架写 (viii)-8
+-- the same on lane B (8a62466c)
+TR-111 交互之内的写（属第 2、3 项） (viii)
+TR-150 由声明驱动的框架写 (viii)-9
+TR-152 由声明驱动的框架写 (viii)-9
+TR-153 由声明驱动的框架写 (viii)-9
+TR-154 由声明驱动的框架写 (viii)-9
+TR-155 由声明驱动的框架写 (viii)-9
+TR-156 由声明驱动的框架写 (viii)-9
+TR-157 由声明驱动的框架写 (viii)-9
+TR-159 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-160 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-161 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+TR-162 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） (viii)-9
+HX-052 内核跨包管道 (viii)-10 (viii)-9
+HX-085 交互之内的写（属第 2、3 项） (viii) (viii)-3
+HX-086 交互之内的写（属第 2、3 项） (viii) (viii)-3
+SN-001 范围外并已登记 (viii)-8
+SN-002 范围外并已登记 (viii)-8
+SN-003 范围外并已登记 (viii)-8
+SN-004 范围外并已登记 (viii)-8
+SN-005 范围外并已登记 (viii)-8
+SN-006 范围外并已登记 (viii)-8

@@ -543,7 +543,9 @@ async fn run_multi_topic_sql_interception_suite(
     )
   // Fast-forward persisted attempt_fence to 2^53 (9007199254740992L) in DB to test > 2^53-1 increment
   let d = raw_driver.dialect()
-  let phys_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+  let phys_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("MwRenderJob")
     .unwrap().table_name
   let _ = raw_driver.execute(

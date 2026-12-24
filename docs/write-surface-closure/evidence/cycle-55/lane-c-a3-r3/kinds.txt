@@ -1,0 +1,24 @@
+# branches of the rule: request kind, targets of the owner it is granted for
+EntityRows	Entity
+RelationLinks	Relation
+RecordColumns	Property, Properties
+GroupHost	Property, of a binding with auto_create_host and a KeyEquiJoin
+GlobalValue	Global
+InternalState	any
+Timer	any; with or without a host by target
+# row, method, how a context of any owner comes to it, declarations of src/computations on the way down that look at the owner of the context
+HX-232	CustomHandle :: resolve_target_ids	CustomHandle::new public without a capability: yes; ComputationCallbacks::register_custom_handlers public without one: yes	none (of 54)
+HX-233	TransformHandle :: resolve_target_ids	TransformHandle::new public without a capability: yes; ComputationCallbacks::register_transform_event_target public without one: yes	none (of 53)
+HX-234	CustomHandle :: compute_full	CustomHandle::new public without a capability: yes; ComputationCallbacks::register_custom_handlers public without one: yes	none (of 78)
+HX-235	CustomHandle :: compute_incremental	CustomHandle::new public without a capability: yes; ComputationCallbacks::register_custom_handlers public without one: yes	none (of 80)
+HX-236	RealDictionaryHandle :: compute_full	RealDictionaryHandle::new public without a capability: yes; ComputationCallbacks::register_dictionary_compute public without one: yes	none (of 77)
+HX-237	RealDictionaryHandle :: compute_incremental	RealDictionaryHandle::new public without a capability: yes; ComputationCallbacks::register_dictionary_incremental public without one: yes	none (of 82)
+HX-238	RecordStateMachineHandle :: resolve_target_ids	RecordStateMachineHandle::new public without a capability: yes; ComputationCallbacks::register_state_target public without one: yes	none (of 69)
+HX-239	CustomHandle :: apply_event	CustomHandle::new public without a capability: yes; ComputationCallbacks::register_custom_handlers public without one: yes	none (of 21)
+HX-240	StateMachineHandle :: resolve_target_ids	StateMachineHandle::new public without a capability: yes; ComputationCallbacks::register_state_target public without one: yes	none (of 67)
+HX-241	PinnedHandle :: resolve_target_ids	wraps the handle of every binding	-
+HX-242	PinnedHandle :: compute_full	wraps the handle of every binding	-
+HX-243	PinnedHandle :: compute_incremental	wraps the handle of every binding	-
+HX-244	PinnedHandle :: compute_batch_incremental	wraps the handle of every binding	-
+HX-245	PinnedHandle :: apply_event	wraps the handle of every binding	-
+# rows where one of the seven kinds cannot be reached so: 0

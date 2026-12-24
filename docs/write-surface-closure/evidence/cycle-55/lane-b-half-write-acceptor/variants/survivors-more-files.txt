@@ -1,0 +1,70 @@
+== O6-baseline-of-a-comparison-that-failed native src/pg_retention_and_atomic_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/computation_id_shared_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/runtime/state_authorization_wbtest.mbt: Total tests: 3, passed: 3, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/computation_context_kept_test.mbt: Total tests: 7, passed: 7, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: Total tests: 3, passed: 2, failed: 1.
+     ("Same-tx atomic_increment/atomic_compare_and_set + update_fact preserves pre-tx baseline old_record and changed_keys (SQLite + PostgreSQL)") failed
+== O6-baseline-of-a-comparison-that-failed native src/storage/atomic_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/storage/v2_storage_ddl_contracts_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/storage/internal_state_key_test.mbt: Total tests: 14, passed: 14, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/storage/merged_views_test.mbt: Total tests: 6, passed: 6, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/pg_full_stack_transactions_e2e_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/computations/scoped_sequence_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/computation_state_scope_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O6-baseline-of-a-comparison-that-failed native src/action_context_kept_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/pg_retention_and_atomic_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/computation_id_shared_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/runtime/state_authorization_wbtest.mbt: Total tests: 3, passed: 3, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/computation_context_kept_test.mbt: Total tests: 7, passed: 7, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/storage/atomic_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/storage/v2_storage_ddl_contracts_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/storage/internal_state_key_test.mbt: Total tests: 14, passed: 14, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/storage/merged_views_test.mbt: Total tests: 6, passed: 6, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/pg_full_stack_transactions_e2e_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/computations/scoped_sequence_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/computation_state_scope_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O7-baseline-stays-after-a-deletion native src/action_context_kept_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/insert_time_rsm_initial_state_test.mbt: Total tests: 14, passed: 14, failed: 0.
+== O8-emitted-of-a-hook-lost native src/event_folded_retention_test.mbt: Total tests: 12, passed: 12, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computation_write_events_test.mbt: none
+== O8-emitted-of-a-hook-lost native src/computation_write_authorization_test.mbt: Total tests: 50, passed: 50, failed: 0.
+== O8-emitted-of-a-hook-lost native src/v2_patch_and_rsm_contracts_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/runtime/computation_owner_pinning_test.mbt: Total tests: 5, passed: 5, failed: 0.
+== O8-emitted-of-a-hook-lost native src/runtime/write_authorization_wbtest.mbt: Total tests: 9, passed: 8, failed: 1.
+     ("write authorization: the owner of a context does not change with the value it was given") failed
+== O8-emitted-of-a-hook-lost native src/runtime/v2_runtime_contracts_test.mbt: Total tests: 9, passed: 8, failed: 1.
+     ("two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook compat, and PiiErasureHook") failed
+== O8-emitted-of-a-hook-lost native src/runtime/v2_update_policy_pushdown_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O8-emitted-of-a-hook-lost native src/runtime/v2_replica_telemetry_blob_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/runtime/runtime_test.mbt: Total tests: 6, passed: 6, failed: 0.
+== O8-emitted-of-a-hook-lost native src/async_computations/scheduled_trigger_test.mbt: Total tests: 13, passed: 13, failed: 0.
+== O8-emitted-of-a-hook-lost native src/async_computations/async_hygiene_compat_test.mbt: Total tests: 1, passed: 1, failed: 0.
+== O8-emitted-of-a-hook-lost native src/async_computations/async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/async_computations/v2_managed_effects_pg_concurrency_test.mbt: Total tests: 1, passed: 0, failed: 1.
+     ("v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real PostgreSQL") failed
+== O8-emitted-of-a-hook-lost native src/async_computations/async_lifecycle_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O8-emitted-of-a-hook-lost native src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: Total tests: 3, passed: 1, failed: 2.
+     ("BusinessTransactionScope::dispatch triggers Outbox/ExternalProcess/ScheduledTrigger with SAVEPOINT isolation (SQLite + PostgreSQL)") failed
+     ("BusinessTransactionScope::with_savepoint drops the writes, deferred dispatches, and notifications of a rolled-back savepoint (SQLite + PostgreSQL)") failed
+== O8-emitted-of-a-hook-lost native src/storage/driver_differential_fuzz_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O8-emitted-of-a-hook-lost native src/storage/relation_matrix_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/storage/write_path_structural_fuzz_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O8-emitted-of-a-hook-lost native src/storage/v2_pushdown_and_primitives_test.mbt: Total tests: 5, passed: 5, failed: 0.
+== O8-emitted-of-a-hook-lost native src/now_ms_default_insert_paths_test.mbt: Total tests: 30, passed: 30, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/transform_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/v2_routing_and_realtime_perf_test.mbt: Total tests: 2, passed: 2, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/v2_record_state_machine_fuzz_test.mbt: Total tests: 3, passed: 3, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/state_machine_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/scoped_sequence_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/realtime_dict_custom_contract_test.mbt: Total tests: 12, passed: 12, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computations/deps_common_wbtest.mbt: Total tests: 1, passed: 1, failed: 0.
+== O8-emitted-of-a-hook-lost native src/event_folded_async_retention_test.mbt: Total tests: 6, passed: 6, failed: 0.
+== O8-emitted-of-a-hook-lost native src/event_folded_erase_test.mbt: Total tests: 12, passed: 12, failed: 0.
+== O8-emitted-of-a-hook-lost native src/migration/computation_write_events_migration_wbtest.mbt: Total tests: 2, passed: 2, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computation_timer_test.mbt: Total tests: 4, passed: 4, failed: 0.
+== O8-emitted-of-a-hook-lost native src/computation_write_events_batch_test.mbt: Total tests: 3, passed: 1, failed: 2.
+     ("computation write events: the writes a batch made before it is delivered event by event are propagated") failed
+     ("computation write events: the writes of a processed batch are propagated and notified by row") failed

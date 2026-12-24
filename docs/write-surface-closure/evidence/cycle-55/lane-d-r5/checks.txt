@@ -1,0 +1,87 @@
+TR-017	- 
+TR-017	+ ；`attach` 用的 `Controller::register_engine_hook`，`:1431`
+TR-017	  src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
+TR-026	- 
+TR-026	+ ；`attach` 用的 `Controller::register_engine_hook`，`:1431`
+TR-026	  src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
+TR-027	- 
+TR-027	+ attach` 用的 `Controller::register_engine_hook`，`:1431`；`
+TR-027	  src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
+TR-037	- 
+TR-037	+ ；`attach` 用的 `Controller::register_engine_hook`，`:1431`
+TR-037	  src/runtime/controller.mbt:1431	Controller::register_engine_hook	hook.on_registered(self.schema)
+TR-127	- 按
+TR-127	+ 由
+TR-127	- 
+TR-127	+ 点名，
+TR-127	- 
+TR-127	+ 」；它现在是包内私有的
+TR-127	- 处置：加闸
+TR-127	+ `src/runtime/scheduler.mbt:1856`，HX-211
+TR-127	  src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
+TR-127	- 」
+TR-127	+ ，模块之外调不到
+TR-127	- 
+TR-127	+ 交给 
+TR-127	- 167
+TR-127	+ 126
+TR-127	- 签名带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:741`），
+TR-127	+ 
+TR-127	- 
+TR-127	+ （`:1938`）
+TR-127	  src/runtime/controller.mbt:1938	Controller::recompute_time_dependent	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)
+TR-165	class	本项关闭（处置：加闸） -> 本项关闭（处置：改为私有）
+TR-165	- 加闸
+TR-165	+ 它现在是包内私有的（`src/runtime/scheduler.mbt:1687`，HX-210），模块之外调不到，
+TR-165	  src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	async fn Scheduler::initialize_all_with_async_hooks(
+TR-165	- 3
+TR-165	+ 2
+TR-165	- 
+TR-165	+ ：各份 `.mbti` 里没有它
+TR-165	- 
+TR-165	+ `evidence/cycle-55/lane-d-r5/
+TR-165	- 
+TR-165	+ `
+TR-165	- ：签名带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:735`）
+TR-165	+ 
+HX-089	  the line was rewritten: src/async_computations/scheduled_trigger.mbt:217 controller.register_hook(bound) -> :221 controller.register_engine_hook(@kernel.Cap::mint(), bound)
+HX-090	  the line was rewritten: src/async_computations/external_process.mbt:495 controller.register_hook(bound) -> :495 controller.register_engine_hook(@kernel.Cap::mint(), bound)
+HX-094	  the line was rewritten: src/async_computations/external_process.mbt:495 controller.register_hook(bound) -> :495 controller.register_engine_hook(@kernel.Cap::mint(), bound)
+HX-096	  the line was rewritten: src/async_computations/outbox.mbt:141 controller.register_hook(bound) -> :141 controller.register_engine_hook(@kernel.Cap::mint(), bound)
+HX-097	  the line was rewritten: src/async_computations/scheduled_trigger.mbt:217 controller.register_hook(bound) -> :221 controller.register_engine_hook(@kernel.Cap::mint(), bound)
+SC-001	- ；公开字段 `source_map`（`:1168`）应用能改，登记为 OOS-11，它定哪个 handle 因哪个事件运行，属主仍取自运行的那个 handle
+SC-001	+ 
+SC-007	  the line was rewritten: src/runtime/controller.mbt:1609 ComputationContext::new( -> :1628 ..ComputationContext::new(
+SC-007	  the line was rewritten: src/runtime/controller.mbt:1614 hooks=self.hooks, -> :1635 hooks: self.hooks,
+SC-008	  the line was rewritten: src/runtime/controller.mbt:1609 ComputationContext::new( -> :1628 ..ComputationContext::new(
+SC-008	  the line was rewritten: src/runtime/controller.mbt:1614 hooks=self.hooks, -> :1635 hooks: self.hooks,
+SC-009	  the line was rewritten: src/runtime/controller.mbt:1609 ComputationContext::new( -> :1628 ..ComputationContext::new(
+SC-009	  the line was rewritten: src/runtime/controller.mbt:1614 hooks=self.hooks, -> :1635 hooks: self.hooks,
+SC-015	- 自身带 `@kernel.Cap`
+SC-015	+ 是包内私有的
+SC-015	- `src/runtime/pkg.generated.mbti:735`
+SC-015	+ `src/runtime/scheduler.mbt:1687`
+SC-015	  src/runtime/scheduler.mbt:1687	Scheduler::initialize_all_with_async_hooks	async fn Scheduler::initialize_all_with_async_hooks(
+SC-016	- 自身带 `@kernel.Cap`
+SC-016	+ 是包内私有的
+SC-016	- `src/runtime/pkg.generated.mbti:741`
+SC-016	+ `src/runtime/scheduler.mbt:1856`
+SC-016	  src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
+SC-017	- 自身带 `@kernel.Cap`
+SC-017	+ 是包内私有的
+SC-017	- `src/runtime/pkg.generated.mbti:741`
+SC-017	+ `src/runtime/scheduler.mbt:1856`
+SC-017	  src/runtime/scheduler.mbt:1856	Scheduler::propagate_with_async_hooks	async fn Scheduler::propagate_with_async_hooks(
+AD-011	  the line was rewritten: src/async_computations/handle.mbt:509 let rows = if ctx.table_map().is_relation_or_relation_view(entity) { -> :511 let rows = if ctx
+population.md	outside the rows	-  - 本项关闭（处置：加闸）：SC-010、SC-026、SC-031、SC-037、SC-038、TR-165、TR-166、TR-168（8 行）
+population.md	outside the rows	+  - 本项关闭（处置：加闸）：SC-010、SC-026、SC-031、SC-037、SC-038、TR-166、TR-168（7 行）
+population.md	outside the rows	+  - 本项关闭（处置：改为私有）：TR-165（1 行）
+population.md	outside the rows	-处置：删除 28，改为私有 1，加闸 70，保留 5，不关闭 194，暂定 117，不适用 1，合计 416。裁定步：不再裁定 275，M-04 末 138，M-06 末 3，合计 416。
+population.md	outside the rows	+处置：删除 28，改为私有 2，加闸 69，保留 5，不关闭 194，暂定 117，不适用 1，合计 416。裁定步：不再裁定 275，M-04 末 138，M-06 末 3，合计 416。
+population.md	outside the rows	-| `TR-165` | 本项关闭（处置：加闸） | 加闸 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
+population.md	outside the rows	+| `TR-165` | 本项关闭（处置：改为私有） | 改为私有 | 照抄归类栏 | — | 不再裁定 | 规则 L1 |
+population.md: rows 79; positions unmoved 834, moved 1067, of which on a rewritten line 12; in changed text 10
+HX-203	  the line was rewritten: src/runtime/controller.mbt:1609 ComputationContext::new( -> :1628 ..ComputationContext::new(
+HX-203	  the line was rewritten: src/runtime/controller.mbt:1614 hooks=self.hooks, -> :1635 hooks: self.hooks,
+population-additions.md: rows 7; positions unmoved 52, moved 51, of which on a rewritten line 2; in changed text 0
+errors 0

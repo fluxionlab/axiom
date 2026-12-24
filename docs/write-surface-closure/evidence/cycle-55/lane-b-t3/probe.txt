@@ -1,0 +1,141 @@
+## probe.mbt.txt
+tv1a resolve_target_ids Host.mark: written
+tv1a resolve_target_ids Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1a resolve_target_ids row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1a resolve_target_ids row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1a resolve_target_ids free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1a resolve_target_ids own state: written
+tv1a compute_incremental Host.mark: written
+tv1a compute_incremental Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1a compute_incremental row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1a compute_incremental row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1a compute_incremental free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1a compute_incremental own state: written
+tv1a committed
+tv1a kept from resolve_target_ids: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1a kept from compute_incremental: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1a SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w2"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv1a SELECT name FROM "Made": []
+tv1a SELECT name FROM "Other": []
+tv1a SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(2)]]
+tv1b resolve_target_ids Host.mark: written
+tv1b resolve_target_ids Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1b resolve_target_ids row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1b resolve_target_ids row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1b resolve_target_ids free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1b resolve_target_ids own state: written
+tv1b compute_full Host.mark: written
+tv1b compute_full Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1b compute_full row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1b compute_full row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1b compute_full free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1b compute_full own state: written
+tv1b committed
+tv1b kept from resolve_target_ids: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1b kept from compute_full: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1b SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w6"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv1b SELECT name FROM "Made": []
+tv1b SELECT name FROM "Other": []
+tv1b SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(2)]]
+tv1c compute_batch_incremental Host.mark: written
+tv1c compute_batch_incremental Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1c compute_batch_incremental row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1c compute_batch_incremental row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1c compute_batch_incremental free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1c compute_batch_incremental own state: written
+tv1c committed
+tv1c kept from compute_batch_incremental: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1c SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w9"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv1c SELECT name FROM "Made": []
+tv1c SELECT name FROM "Other": []
+tv1c SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(1)]]
+tv1d resolve_target_ids Host.mark: written
+tv1d resolve_target_ids Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1d resolve_target_ids row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1d resolve_target_ids row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1d resolve_target_ids free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1d resolve_target_ids own state: written
+tv1d apply_event Host.mark: written
+tv1d apply_event Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1d apply_event row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv1d apply_event row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1d apply_event free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1d apply_event own state: written
+tv1d committed
+tv1d kept from resolve_target_ids: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1d kept from apply_event: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1d SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w12"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv1d SELECT name FROM "Made": []
+tv1d SELECT name FROM "Other": []
+tv1d SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(2)]]
+tv1e compute_incremental Host.mark: DerivedFieldWriteForbidden(entity="Host", field="mark")
+tv1e compute_incremental Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv1e compute_incremental row of Made: written
+tv1e compute_incremental row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv1e compute_incremental free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv1e compute_incremental own state: written
+tv1e committed
+tv1e kept from compute_incremental: all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of computation 'c' is closed: the computation has ended"))
+tv1e SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Null, Null], [Text("k"), Text("k"), Null, Null], ]
+tv1e SELECT name FROM "Made": [[Text("w15")]]
+tv1e SELECT name FROM "Other": []
+tv1e SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(1)]]
+tv2a committed
+tv2a SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("full"), Null], [Text("k"), Text("k"), Text("v"), Null], ]
+tv2a SELECT name FROM "Made": []
+tv2a SELECT name FROM "Other": []
+tv2a SELECT key, value_type, value_int FROM "_RealDictionary_": []
+tv2b committed
+tv2b SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("full"), Null], [Text("k"), Text("k"), Text("full"), Null], ]
+tv2b SELECT name FROM "Made": []
+tv2b SELECT name FROM "Other": []
+tv2b SELECT key, value_type, value_int FROM "_RealDictionary_": []
+tv3a hook(c, property:Host.mark, Some("h")) Host.mark: written
+tv3a hook(c, property:Host.mark, Some("h")) Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv3a hook(c, property:Host.mark, Some("h")) row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv3a hook(c, property:Host.mark, Some("h")) row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv3a hook(c, property:Host.mark, Some("h")) free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv3a hook(c, property:Host.mark, Some("h")) own state: written
+tv3a committed
+tv3a kept from hook(c, property:Host.mark, Some("h")): all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of hook 'on_async_scheduled' is closed: the hook has ended"))
+tv3a SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w17"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv3a SELECT name FROM "Made": []
+tv3a SELECT name FROM "Other": []
+tv3a SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(1)]]
+tv3b hook(c, property:Host.mark, Some("h")) Host.mark: written
+tv3b hook(c, property:Host.mark, Some("h")) Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+tv3b hook(c, property:Host.mark, Some("h")) row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+tv3b hook(c, property:Host.mark, Some("h")) row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+tv3b hook(c, property:Host.mark, Some("h")) free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+tv3b hook(c, property:Host.mark, Some("h")) own state: written
+tv3b committed
+tv3b kept from hook(c, property:Host.mark, Some("h")): all refused as closed true; first: kept Host.mark: Driver(TransactionCapability("the context of hook 'on_async_scheduled' is closed: the hook has ended"))
+tv3b SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Text("w19"), Null], [Text("k"), Text("k"), Null, Null], ]
+tv3b SELECT name FROM "Made": []
+tv3b SELECT name FROM "Other": []
+tv3b SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(1)]]
+tv4a committed
+tv4a SELECT id, name, mark, plain FROM "Host": [ [Text("h"), Text("h"), Null, Null], [Text("k"), Text("k"), Null, Null], ]
+tv4a SELECT name FROM "Made": [[Text("from another-id")]]
+tv4a SELECT name FROM "Other": []
+tv4a SELECT key, value_type, value_int FROM "_RealDictionary_": [[Text("__axiom_state__:app:1:c:1:n"), Text("int"), Int(2)]]
+tv4b ComputationFailed( computation="c", message="output attempted to write unowned property '*' on 'Other'", )
+tv4b SELECT id, name, mark, plain FROM "Host": []
+tv4b SELECT name FROM "Made": []
+tv4b SELECT name FROM "Other": []
+tv4b SELECT key, value_type, value_int FROM "_RealDictionary_": []
+tv5a declared=true given to the built-in handle=true: committed; Host [[Text("h1"), Int(1)]]
+tv5b declared=false given to the built-in handle=true: DerivedFieldWriteForbidden(entity="Host", field="*"); Host []
+tv6 after setup: _RealDictionary_ [] Inv 0
+tv6 step=1 name=inv_no scope=A: [1, 2, 3]
+tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], ] Inv 0
+tv6 step=1 name=inv_no scope=B: [1, 2, 3]
+tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"B\"]]"), Text("int"), Int(3), ], ] Inv 0
+tv6 step=7 name=inv_no scope=A: ComputationFailed( computation="ScopedSequence:inv_no", message="ScopedSequence 'inv_no' is not declared with this specification in the schema", )
+tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"B\"]]"), Text("int"), Int(3), ], ] Inv 0
+tv6 step=1 name=other scope=A: ComputationFailed( computation="ScopedSequence:other", message="ScopedSequence 'other' is not declared with this specification in the schema", )
+tv6 then: _RealDictionary_ [ [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"A\"]]"), Text("int"), Int(3), ], [ Text("__axiom_state__:seq:6:inv_no:1:[[\"tenant\",\"string\",\"B\"]]"), Text("int"), Int(3), ], ] Inv 0
+tv7 the schema compiles
+tv7 setup: ComputationFailed( computation="seq", message="ScopedSequence 'live_no' on Live.no cannot be mounted on dynamic/re-enterable view host 'Live' (FilteredEntity); mount ScopedSequence on the concrete base entity/relation and express conditional numbering via ScopedSequenceSpec.match_exp", )
+tv7 reserve: [1, 2, 3]
+Total tests: 7, passed: 7, failed: 0.

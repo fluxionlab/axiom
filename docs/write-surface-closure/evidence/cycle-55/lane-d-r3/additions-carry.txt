@@ -1,0 +1,75 @@
+# population-additions.md
+id	verdict	class	step	last adjudicated on	parts	reasons
+HX-127	读不出	本项关闭（处置：加闸）	-	-	-	no one commit the positions are of
+HX-128	沿用	非人口成员	-	2997531	2997531	-
+HX-129	重裁	非人口成员	-	2997531	2997531	differs[cite]:src/runtime{fn ActionWriteContext::create_fact}
+HX-130	沿用	非人口成员	-	2997531	2997531	-
+HX-131	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-132	重裁	测试支撑例外	-	d9076f6	d9076f6	unresolved-row:HX-127:no position ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact} ; differs[row HX-134]:src/runtime{fn TestWriter::create_facts_batch} ; differs[row HX-135]:src/runtime{fn TestWriter::update_fact} ; differs[row HX-136]:src/runtime{fn TestWriter::delete_fact} ; differs[row HX-137]:src/runtime{fn TestWriter::create_relation} ; differs[row HX-138]:src/runtime{fn TestWriter::update_relation} ; differs[row HX-139]:src/runtime{fn TestWriter::delete_relation}
+HX-133	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::create_fact}
+HX-134	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::create_facts_batch} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-135	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::update_fact} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-136	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::delete_fact} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-137	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::create_relation} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-138	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::update_relation} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-139	重裁	测试支撑例外	-	d9076f6	d9076f6	differs[own]:src/runtime{fn TestWriter::delete_relation} ; differs[row HX-133]:src/runtime{fn TestWriter::create_fact}
+HX-140	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-141	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-142	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-143	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-144	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-145	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-146	读不出	本项关闭（处置：删除）	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这一行；基线 e225a67 上是 `src/async_computations/
+HX-147	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-148	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-149	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-151	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-152	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-153	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-156	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这个自由函数（原在 21c9d46 的 `src/storage/pkg.gener
+HX-157	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-158	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-159	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-160	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-161	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-162	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-163	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-164	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-165	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-166	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-167	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-168	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-169	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:no position: 无：b6663a9 的接口文件里没有这个函数（原在 8b7dec2 的 `src/runtime/pkg.generat
+HX-200	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-203	重裁	本项关闭（处置：加闸）	-	b6663a9	b6663a9	differs[cite]:src/runtime{fn ComputationContext::schedule_timer}
+HX-170	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-171	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-173	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-174	重裁	由声明驱动的框架写	-	b6663a9	b6663a9	differs[row TR-145]:src/runtime{fn ComputationContext::schedule_timer}
+HX-175	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-176	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-177	读不出	非人口成员	-	b6663a9	b6663a9	unresolved-own:unkeyed interface item at src/storage/pkg.generated.mbti:43
+HX-178	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-179	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-180	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-181	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-182	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-183	读不出	本项关闭（处置：加闸）	-	b6663a9	b6663a9	unresolved-row:HX-156:no position
+HX-184	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-191	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-192	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-193	沿用	本项关闭（处置：加闸）	-	b6663a9	b6663a9	-
+HX-194	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-195	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-196	沿用	由声明驱动的框架写	-	b6663a9	b6663a9	-
+HX-201	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-202	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-204	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-206	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-198	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-199	沿用	非人口成员	-	b6663a9	b6663a9	-
+HX-230	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+HX-231	沿用	由声明驱动的框架写	-	f921c81	f921c81	-
+# 重裁 11: HX-129 HX-132 HX-133 HX-134 HX-135 HX-136 HX-137 HX-138 HX-139 HX-203 HX-174
+# 沿用 53: HX-128 HX-130 HX-131 HX-140 HX-141 HX-142 HX-143 HX-144 HX-145 HX-147 HX-148 HX-149 HX-151 HX-152 HX-153 HX-157 HX-158 HX-159 HX-160 HX-161 HX-162 HX-163 HX-164 HX-165 HX-166 HX-167 HX-168 HX-200 HX-170 HX-171 HX-173 HX-175 HX-176 HX-178 HX-179 HX-180 HX-181 HX-182 HX-184 HX-191 HX-192 HX-193 HX-194 HX-195 HX-196 HX-201 HX-202 HX-204 HX-206 HX-198 HX-199 HX-230 HX-231
+# 读不出 6: HX-127 HX-146 HX-156 HX-169 HX-177 HX-183

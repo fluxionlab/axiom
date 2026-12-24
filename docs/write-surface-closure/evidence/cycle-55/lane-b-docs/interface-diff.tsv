@@ -1,0 +1,242 @@
+axiom	ComputationTimer	added
+axiom	ExternalBlobReadError	added
+axiom	InternalStateSlot	added
+axiom	ManagedRuntime::create_fact	removed
+axiom	ManagedRuntime::create_facts_batch	removed
+axiom	StateMutationFn	changed
+axiom	StorageTransactionScope	removed
+axiom	with_transaction	removed
+async_computations	AsyncComputationEngine::attach	changed
+async_computations	AsyncComputeOutcome.SyncMutations	changed
+async_computations	AsyncReturnApplyResult.Mutations	changed
+async_computations	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine	removed
+async_computations	table_name_key	added
+async_computations	task_table_collision	added
+async_computations	task_table_event_name_collision	added, capability
+computations	ComputationCallbacks::register_state_mutation	changed
+computations	StateMutationFn	changed
+core	ComputationBinding::computation_id	added
+core	Schema::accepts_manual_value	added
+core	canonical_target_properties	added
+driver	with_transaction	capability added
+runtime	ActionWriteContext::schedule_erase_subject	changed
+runtime	AsyncTaskLifecycleHook.keeps_tasks_of	added
+runtime	BusinessTransactionBoundaryCode.DispatchInNonBtTransaction	removed
+runtime	BusinessTransactionBoundaryCode.NestedStorageTransaction	removed
+runtime	BusinessTransactionScope::atomic_compare_and_set	removed
+runtime	BusinessTransactionScope::atomic_increment	removed
+runtime	BusinessTransactionScope::create_fact	removed
+runtime	BusinessTransactionScope::create_facts_batch	removed
+runtime	BusinessTransactionScope::create_relation	removed
+runtime	BusinessTransactionScope::delete_fact	removed
+runtime	BusinessTransactionScope::delete_relation	removed
+runtime	BusinessTransactionScope::update_fact	removed
+runtime	BusinessTransactionScope::update_relation	removed
+runtime	ComputationContext::advance_external_process_fence	capability added
+runtime	ComputationContext::atomic_compare_and_set_internal_state	changed
+runtime	ComputationContext::atomic_increment_internal_state	changed
+runtime	ComputationContext::declared_sequence	added
+runtime	ComputationContext::ensure_group_host_by_key	capability added
+runtime	ComputationContext::get_internal_state	added
+runtime	ComputationContext::lend	added, capability
+runtime	ComputationContext::lock_internal_state	changed
+runtime	ComputationContext::new	capability added
+runtime	ComputationContext::own_timer	added
+runtime	ComputationContext::require_own_timer	added
+runtime	ComputationContext::schedule_timer	changed
+runtime	ComputationContext::set_internal_state	capability added
+runtime	ComputationContext::table_map	capability added
+runtime	ComputationContext::take_recorded_events	added, capability
+runtime	ComputationHandle.compute_batch_incremental	changed
+runtime	ComputationOutput.Mutations	changed
+runtime	ComputationOwner	added
+runtime	ComputationOwner.id	added
+runtime	ComputationOwner.target	added
+runtime	ComputationOwner::of_binding	added
+runtime	ComputationOwner::of_handle	added
+runtime	ComputationOwner::of_sequence	added
+runtime	ComputationRegistry::register_declared_handle	added
+runtime	ComputationRegistry::register_handle	capability added
+runtime	ComputationTarget::of_binding_target	added
+runtime	ComputationTarget::owned_copy	added
+runtime	ComputationTarget::record_name	added
+runtime	ComputationWriteRequest	added
+runtime	ComputationWriteRequest.EntityRows	added
+runtime	ComputationWriteRequest.GlobalValue	added
+runtime	ComputationWriteRequest.GroupHost	added
+runtime	ComputationWriteRequest.InternalState	added
+runtime	ComputationWriteRequest.ProcessFence	added
+runtime	ComputationWriteRequest.RecordColumns	added
+runtime	ComputationWriteRequest.RelationLinks	added
+runtime	ComputationWriteRequest.Timer	added
+runtime	Controller.storage	removed
+runtime	Controller::atomic_compare_and_set	removed
+runtime	Controller::atomic_increment	removed
+runtime	Controller::blob_store	capability added
+runtime	Controller::claim_idempotency_in_tx	capability added
+runtime	Controller::create_fact	removed
+runtime	Controller::create_facts_batch	removed
+runtime	Controller::create_relation	removed
+runtime	Controller::delete_fact	removed
+runtime	Controller::delete_relation	removed
+runtime	Controller::driver	capability added
+runtime	Controller::finish_idempotency_in_tx	capability added
+runtime	Controller::notify_before_commit_in_tx	capability added
+runtime	Controller::notify_pii_erasure_hooks_in_tx	removed
+runtime	Controller::notify_pii_erasure_hooks_with_context_in_tx	capability added
+runtime	Controller::propagate_mutations_in_tx	capability added
+runtime	Controller::propagate_mutations_with_phase1_in_tx	capability added
+runtime	Controller::read_external_blob	added
+runtime	Controller::read_replica_driver	capability added
+runtime	Controller::rebuild_context	added, capability
+runtime	Controller::register_computation	capability added
+runtime	Controller::register_declared_computation	added
+runtime	Controller::register_engine_hook	added, capability
+runtime	Controller::run_in_retryable_framework_transaction	capability added
+runtime	Controller::run_in_storage_transaction	removed
+runtime	Controller::set_blob_store	removed
+runtime	Controller::storage	added, capability
+runtime	Controller::test_writer	added, capability
+runtime	Controller::update_fact	removed
+runtime	Controller::update_relation	removed
+runtime	PiiErasureHook.on_registered	added
+runtime	RuntimeError.InsufficientIsolation	added
+runtime	RuntimeHook.on_registered	added
+runtime	Scheduler.source_map	removed
+runtime	Scheduler::initialize_all	capability added
+runtime	Scheduler::initialize_all_with_async_hooks	removed
+runtime	Scheduler::new	capability added
+runtime	Scheduler::new_with_schema	capability added
+runtime	Scheduler::propagate	capability added
+runtime	Scheduler::propagate_with_async_hooks	removed
+runtime	StorageTransactionScope	removed
+runtime	StorageTransactionScope.isolation	removed
+runtime	StorageTransactionScope::aggregate	removed
+runtime	StorageTransactionScope::count	removed
+runtime	StorageTransactionScope::create_fact	removed
+runtime	StorageTransactionScope::create_facts_batch	removed
+runtime	StorageTransactionScope::dispatch	removed
+runtime	StorageTransactionScope::find_one	removed
+runtime	StorageTransactionScope::find_page	removed
+runtime	StorageTransactionScope::find_records	removed
+runtime	StorageTransactionScope::hydrate_lookups	removed
+runtime	StorageTransactionScope::is_active	removed
+runtime	StorageTransactionScope::run_in_business_transaction	removed
+runtime	TestWriter	added
+runtime	TestWriter::create_fact	added
+runtime	TestWriter::create_facts_batch	added
+runtime	TestWriter::create_relation	added
+runtime	TestWriter::delete_fact	added
+runtime	TestWriter::delete_relation	added
+runtime	TestWriter::update_fact	added
+runtime	TestWriter::update_relation	added
+runtime	TimerScheduleRequest.computation_id	added
+runtime	TimerScheduleRequest::new	changed
+runtime	TransactionalAuditContext::create_fact	removed
+runtime	TransactionalAuditContext::create_facts_batch	removed
+runtime	authorize_computation_write	added, capability
+runtime	declared_async_computation	added
+runtime	is_hard_deletion_truthy	added
+runtime	output_write_error	added
+storage	ComputationTimer	added
+storage	ComputationTimer.computation_id	added
+storage	ComputationTimer.host_id	added
+storage	ComputationTimer.name	added
+storage	ComputationTimer::from_key	added
+storage	ComputationTimer::key	added
+storage	ERStorage.table_map	removed
+storage	ERStorage::atomic_compare_and_set	capability added
+storage	ERStorage::atomic_compare_and_set_global	capability added
+storage	ERStorage::atomic_compare_and_set_global_in_tx	capability added
+storage	ERStorage::atomic_compare_and_set_in_tx	capability added
+storage	ERStorage::atomic_delta	capability added
+storage	ERStorage::atomic_delta_in_tx	capability added
+storage	ERStorage::atomic_increment	capability added
+storage	ERStorage::atomic_increment_global	capability added
+storage	ERStorage::atomic_increment_global_in_tx	capability added
+storage	ERStorage::atomic_increment_in_tx	capability added
+storage	ERStorage::blob_store	capability added
+storage	ERStorage::change_global_value_in_tx	added, capability
+storage	ERStorage::claim_dispatch_idempotency_in_tx	capability added
+storage	ERStorage::clear_internal_state_in_tx	added, capability
+storage	ERStorage::compare_and_set_record	capability added
+storage	ERStorage::compare_and_set_record_in_tx	capability added
+storage	ERStorage::compare_and_set_relation	capability added
+storage	ERStorage::compare_and_set_relation_in_tx	capability added
+storage	ERStorage::create	capability added
+storage	ERStorage::create_batch	capability added
+storage	ERStorage::create_batch_in_tx	capability added
+storage	ERStorage::create_in_tx	capability added
+storage	ERStorage::create_relation	capability added
+storage	ERStorage::create_relation_in_tx	capability added
+storage	ERStorage::create_with_relations	capability added
+storage	ERStorage::create_with_relations_in_tx	capability added
+storage	ERStorage::delete	capability added
+storage	ERStorage::delete_beyond_cap_window_in_tx	capability added
+storage	ERStorage::delete_dispatch_idempotency_entries_in_tx	capability added
+storage	ERStorage::delete_in_tx	capability added
+storage	ERStorage::delete_relation	capability added
+storage	ERStorage::delete_relation_in_tx	capability added
+storage	ERStorage::ensure_blob_store	capability added
+storage	ERStorage::ensure_record_by_key_in_tx	capability added
+storage	ERStorage::finish_dispatch_idempotency_in_tx	capability added
+storage	ERStorage::lock_global_key_in_tx	capability added
+storage	ERStorage::match_foreign_key_hosts	added
+storage	ERStorage::read_external_blob	added
+storage	ERStorage::set_blob_store	removed
+storage	ERStorage::set_global_value	capability added
+storage	ERStorage::set_global_value_in_tx	capability added
+storage	ERStorage::table_map	added, capability
+storage	ERStorage::update	capability added
+storage	ERStorage::update_in_tx	capability added
+storage	ERStorage::update_relation	capability added
+storage	ERStorage::update_relation_by_id	capability added
+storage	ERStorage::update_relation_by_id_in_tx	capability added
+storage	ERStorage::update_relation_in_tx	capability added
+storage	ERStorage::update_with_relations	capability added
+storage	ERStorage::update_with_relations_in_tx	capability added
+storage	ERStorage::upsert_by_key	capability added
+storage	ERStorage::upsert_by_key_in_tx	capability added
+storage	ExternalBlobReadError	added
+storage	ExternalBlobReadError.NotFound	added
+storage	ExternalBlobReadError.Store	added
+storage	InternalStateFamily	added
+storage	InternalStateFamily.Application	added
+storage	InternalStateFamily.Average	added
+storage	InternalStateFamily.BooleanCounters	added
+storage	InternalStateFamily.Extremum	added
+storage	InternalStateFamily.JoinItem	added
+storage	InternalStateFamily.ProjectionKey	added
+storage	InternalStateFamily.ProjectionSource	added
+storage	InternalStateFamily.RealTime	added
+storage	InternalStateFamily.SequenceCounter	added
+storage	InternalStateFamily.StateMachine	added
+storage	InternalStateFamily.Sum	added
+storage	InternalStateFamily.TransformIndex	added
+storage	InternalStateFamily.TransformSource	added
+storage	InternalStateSlot	added
+storage	InternalStateSlot.Application	added
+storage	InternalStateSlot.Average	added
+storage	InternalStateSlot.BooleanCounters	added
+storage	InternalStateSlot.Extremum	added
+storage	InternalStateSlot.JoinItem	added
+storage	InternalStateSlot.ProjectionKey	added
+storage	InternalStateSlot.ProjectionSource	added
+storage	InternalStateSlot.RealTime	added
+storage	InternalStateSlot.SequenceCounter	added
+storage	InternalStateSlot.StateMachine	added
+storage	InternalStateSlot.Sum	added
+storage	InternalStateSlot.TransformIndex	added
+storage	InternalStateSlot.TransformSource	added
+storage	InternalStateSlot::family	added
+storage	RealTimePart	added
+storage	RealTimePart.Generation	added
+storage	RealTimePart.LastTime	added
+storage	RealTimePart.NextTime	added
+storage	StorageError.OlderInternalState	added
+storage	decode_internal_state_key	added
+storage	external_process_settlement_prefix	added
+storage	internal_state_key	added
+storage	internal_state_key_sql	added
+storage	internal_state_namespace	added
+storage	not_computation_timer_sql	added

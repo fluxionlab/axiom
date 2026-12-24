@@ -1,0 +1,21 @@
+# shape of every statement migrate sends, by phase (check = TR-087's simulation, run = the rest) and database
+import collections,re,sys
+n=collections.defaultdict(collections.Counter); tot=[]
+for l in open(sys.argv[1],errors='replace'):
+    if l.startswith('Total tests'): tot.append(l.strip())
+    i=l.find('ZM|')
+    if i<0: continue
+    if l[i:].startswith('ZM|begin'): n['begin',l[i:].strip().split('|')[4]]['calls of migrate']+=1; continue
+    _,ph,db,k,s=l[i:].rstrip('\n').split('|',4); s=' '.join(s.split())
+    s=re.sub(r"'[^']*'","'…'",s)
+    def t(m):
+        x=m[1]; return x if x.startswith('_') and x[1:2].isupper() or x.startswith('_axiom') else ('<shadow>' if x.startswith('__axiom_shadow') else '<t>')
+    head=re.match(r'(CREATE (?:UNIQUE )?INDEX|CREATE TABLE|CREATE SEQUENCE|DROP (?:TABLE|INDEX)|ALTER TABLE|INSERT INTO|UPDATE|DELETE FROM|PRAGMA \w+|\w+)',s)[1]
+    q=re.search(r' ON "([^"]+)"',s) if 'CREATE' in head and 'INDEX' in head else re.search(r'"([^"]+)"',s)
+    tab='' if head.startswith('PRAGMA') or not q else t(q)
+    extra=''
+    if head=='ALTER TABLE': extra=' '+' / '.join(re.findall(r'ADD COLUMN|ADD CONSTRAINT|DROP CONSTRAINT|ALTER COLUMN|TYPE|SET NOT NULL|DROP NOT NULL|RENAME TO|FOREIGN KEY|CHECK',s))
+    if head=='DROP INDEX': tab=''
+    n[ph,f'{head} {tab}{extra}'][db+'.'+k]+=1
+for (ph,s),c in sorted(n.items()): print(ph,s,dict(c),sep='\t')
+print(len(tot),'tests',collections.Counter(tot))

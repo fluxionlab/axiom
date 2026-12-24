@@ -1,0 +1,37 @@
+== V0 entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24
+   
+   {'B3': 107} with a group 98
+   other-writes 0 []
+   verdict other than base, not B3/cond: {}
+   rows whose stops differ [] 0
+== V1 entries 268 reached 408 guarded-stops 31 unguarded write declarations 2 excluded 24
+   REPORT	src/runtime/protocol.mbt:1212	ComputationContext::create_owned_relation; REPORT	src/runtime/row_insert.mbt:84	insert_relation_link_in_tx
+   {'other-writes': 56, 'conditions (1)(2) not met': 51} with a group 0
+   other-writes 56 
+   verdict other than base, not B3/cond: {}
+   rows whose stops differ ['AD-009', 'HX-003', 'HX-004', 'HX-006', 'HX-007', 'HX-008', 'HX-009', 'HX-010', 'HX-011', 'HX-012', 'HX-013', 'HX-014'] 56
+== V2 entries 269 reached 408 guarded-stops 32 unguarded write declarations 1 excluded 24
+   REPORT	src/runtime/protocol.mbt:2900	ComputationContext::write_unasked
+   {'conditions (1)(2) not met': 105, 'other-writes': 2} with a group 0
+   other-writes 2 ['HX-100', 'TR-053']
+   verdict other than base, not B3/cond: {}
+   rows whose stops differ [] 0
+== V3 entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24
+   
+   {'B3': 107} with a group 40
+   other-writes 0 []
+   verdict other than base, not B3/cond: {}
+   rows whose stops differ [] 0
+== V4 entries 269 reached 408 guarded-stops 33 unguarded write declarations 1 excluded 24
+   REPORT	src/runtime/protocol.mbt:2900	ComputationContext::write_unasked
+   {'conditions (1)(2) not met': 106, 'is-a-stop': 1} with a group 0
+   other-writes 0 []
+   verdict other than base, not B3/cond: {'TR-053': 'is-a-stop'}
+   rows whose stops differ ['HX-100', 'TR-053'] 2
+== V5 entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24
+   
+   {'B3': 104, 'another-handle': 3} with a group 95
+   other-writes 0 []
+   verdict other than base, not B3/cond: {'HX-013': 'another-handle', 'HX-035': 'another-handle', 'HX-150': 'another-handle'}
+   rows whose stops differ ['HX-013', 'HX-035', 'HX-150'] 3
+V1: rows reaching create_owned_relation == rows that drop out: True

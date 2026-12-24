@@ -1,0 +1,20 @@
+silent: broken over lines, a comma more
+   places: 262
+silent: a blank inside the parentheses
+   places: 262
+told: another question asked of it
+   places: 51
+told: another key
+   places: 14
+told: made anew instead of read
+   places: 216
+told: read of another receiver
+   places: 50
+before: 31 to adjudicate again; more than before: 0 ()
+after: 31 to adjudicate again; more than before: 0 ()
+silent: broken over lines, a comma more: 31 to adjudicate again; more than before: 0 ()
+silent: a blank inside the parentheses: 31 to adjudicate again; more than before: 0 ()
+told: another question asked of it: 63 to adjudicate again; more than before: 32 (AD-001 AD-002 AD-004 HX-122 OV-001 OV-003 OV-004 OV-006)
+told: another key: 57 to adjudicate again; more than before: 26 (HX-122 OV-001 OV-003 OV-006 OV-007 OV-008 OV-009 OV-010)
+told: made anew instead of read: 80 to adjudicate again; more than before: 49 (AD-001 HX-058 HX-062 HX-073 HX-079 HX-085 HX-122 OV-001)
+told: read of another receiver: 50 to adjudicate again; more than before: 19 (HX-058 HX-122 SC-004 SC-005 SC-018 SC-019 SC-027 SC-028)

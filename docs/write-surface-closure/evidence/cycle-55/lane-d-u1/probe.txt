@@ -1,0 +1,104 @@
+# zu1-zu3: probe-facade.mbt.txt as src/zz_u1_probe_test.mbt; zu4: probe-async.mbt.txt as src/async_computations/zz_u1_probe_wbtest.mbt; in a clone at 3292a25a, moon test --target native <file>; SQLite in memory. Values printed over several lines are joined
+zu1 custom Src.mark: written
+zu1 custom Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu1 custom row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zu1 custom tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zu1 custom free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu1 custom own state: written
+zu1 dictionary Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zu1 dictionary Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu1 dictionary row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zu1 dictionary tot: written
+zu1 dictionary free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu1 dictionary own state: written
+zu1 dispatched
+zu1 kept Src.mark: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept Src.plain: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept row of Other: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept tot: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept free: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept own state: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu1 kept Src.mark: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 kept Src.plain: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 kept row of Other: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 kept tot: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 kept free: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 kept own state: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu1 Src: [ { columns: ["id", "name", "mark", "plain"], values: [Text("a"), Text("n"), Text("v"), Null], }, ]
+zu1 Other: []
+zu1 _RealDictionary_: [ { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("tot"), Text("text"), Null, Null, Text("d"), Null], }, { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [ Text("__axiom_state__:app:6:c_mark:1:n"), Text("int"), Int(1), Null, Null, Null, ], }, { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [ Text("__axiom_state__:app:10:global:tot:1:n"), Text("int"), Int(1), Null, Null, Null, ], }, ]
+zu2a custom Src.mark: written
+zu2a custom Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu2a custom row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zu2a custom tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zu2a custom free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu2a custom own state: written
+zu2a ComputationFailed( computation="c_mark", message="output attempted to write unowned property 'plain' on 'Src'", )
+zu2a kept Src.mark: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a kept Src.plain: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a kept row of Other: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a kept tot: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a kept free: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a kept own state: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2a Src: []
+zu2a Other: []
+zu2a _RealDictionary_: [ { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("tot"), Text("text"), Null, Null, Text("full"), Null], }, ]
+zu2b custom Src.mark: written
+zu2b custom Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu2b custom row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zu2b custom tot: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="tot")
+zu2b custom free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu2b custom own state: written
+zu2b dictionary Src.mark: DerivedFieldWriteForbidden(entity="Src", field="mark")
+zu2b dictionary Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu2b dictionary row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+zu2b dictionary tot: written
+zu2b dictionary free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu2b dictionary own state: written
+zu2b ComputationFailed( computation="global:tot", message="ComputationOutput::RecordPatch is only valid for Properties or Property targets", )
+zu2b kept Src.mark: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept Src.plain: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept row of Other: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept tot: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept free: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept own state: Driver(TransactionCapability("the context of callback 'c' is closed: the callback has ended"))
+zu2b kept Src.mark: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b kept Src.plain: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b kept row of Other: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b kept tot: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b kept free: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b kept own state: Driver(TransactionCapability("the context of callback 'd' is closed: the callback has ended"))
+zu2b Src: []
+zu2b Other: []
+zu2b _RealDictionary_: [ { columns: [ "key", "value_type", "value_int", "value_float", "value_text", "value_bytes", ], values: [Text("tot"), Text("text"), Null, Null, Text("full"), Null], }, ]
+zu3 Unsupported("computation handle for binding 'c_mark' reports target 'property:Src.plain' but the schema declares 'property:Src.mark'")
+zu3 Src: []
+zu3 Other: []
+zu3 _RealDictionary_: []
+Total tests: 3, passed: 3, failed: 0.
+zu4 compute Src.mark: written
+zu4 compute Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu4 compute row of Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+zu4 compute free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu4 async_return Src.mark: written
+zu4 async_return Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu4 async_return row of Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+zu4 async_return free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu4 resolve_target_ids Src.mark: written
+zu4 resolve_target_ids Src.plain: DerivedFieldWriteForbidden(entity="Src", field="plain")
+zu4 resolve_target_ids row of Src: DerivedFieldWriteForbidden(entity="Src", field="*")
+zu4 resolve_target_ids free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+zu4 kept Src.mark: Driver(TransactionCapability("the context of callback 'c_mark.compute' is closed: the callback has ended"))
+zu4 kept Src.plain: Driver(TransactionCapability("the context of callback 'c_mark.compute' is closed: the callback has ended"))
+zu4 kept row of Src: Driver(TransactionCapability("the context of callback 'c_mark.compute' is closed: the callback has ended"))
+zu4 kept free: Driver(TransactionCapability("the context of callback 'c_mark.compute' is closed: the callback has ended"))
+zu4 kept Src.mark: Driver(TransactionCapability("the context of callback 'c_mark.async_return' is closed: the callback has ended"))
+zu4 kept Src.plain: Driver(TransactionCapability("the context of callback 'c_mark.async_return' is closed: the callback has ended"))
+zu4 kept row of Src: Driver(TransactionCapability("the context of callback 'c_mark.async_return' is closed: the callback has ended"))
+zu4 kept free: Driver(TransactionCapability("the context of callback 'c_mark.async_return' is closed: the callback has ended"))
+zu4 kept Src.mark: Driver(TransactionCapability("the context of callback 'c_mark.resolve_target_ids' is closed: the callback has ended"))
+zu4 kept Src.plain: Driver(TransactionCapability("the context of callback 'c_mark.resolve_target_ids' is closed: the callback has ended"))
+zu4 kept row of Src: Driver(TransactionCapability("the context of callback 'c_mark.resolve_target_ids' is closed: the callback has ended"))
+zu4 kept free: Driver(TransactionCapability("the context of callback 'c_mark.resolve_target_ids' is closed: the callback has ended"))
+zu4 Src: [Text("a"), Text("w"), Null]
+Total tests: 1, passed: 1, failed: 0.

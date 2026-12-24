@@ -2693,7 +2693,9 @@ async fn run_mesh_loops_1_and_2(
 
   // Physical SQL `CHECK (...)` DDL defense-in-depth verification:
   // Bypass storage pre-check via raw SQL UPDATE and assert DriverError::CheckViolation directly from DB!
-  let bal_mapping = ctrl.storage(@kernel.Cap::mint()).table_map
+  let bal_mapping = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("CreditBalance")
     .unwrap()
   let avail_col = bal_mapping.column_by_property.get("available").unwrap()
@@ -4055,7 +4057,9 @@ async fn run_mesh_loops_3_and_4(
     msg=label + ": oversized payload must offload 1 blob into ExternalBlobStore",
   )
   // Verify raw SQL column stores compact ExternalBlobDescriptor marker, not the 1024-byte body
-  let snap_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+  let snap_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("CanvasSnapshot")
     .unwrap()
   let blob_col = snap_tbl.column_by_property.get("payload_blob").unwrap()
@@ -4920,7 +4924,9 @@ async fn run_mesh_v1_to_v2_migration(
 
   // Verify Pass 5 synthesized TimelineClip(project_id) index physically exists in DB catalog!
   let catalog = @axiom.introspect_database_catalog(drv)
-  let clip_tbl = ctrl_v2.storage(@kernel.Cap::mint()).table_map
+  let clip_tbl = ctrl_v2
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("TimelineClip")
     .unwrap()
   let cat_clip_tbl = catalog.tables.get(clip_tbl.table_name).unwrap()

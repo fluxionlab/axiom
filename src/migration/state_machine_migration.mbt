@@ -103,7 +103,9 @@ async fn apply_state_graph_mapping_in_tx(
   let mut remapped_count : Int32 = 0
   match owner.target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let is_rel = storage
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(entity)
       let mut last_id : String? = None
       while true {
         let rows = fetch_record_keyset_batch_in_tx(
@@ -299,7 +301,9 @@ async fn assert_persisted_states_legal_in_tx(
 
   match owner.target {
     @runtime.ComputationTarget::Property(entity~, property~) => {
-      let is_rel = storage.table_map.is_relation_or_relation_view(entity)
+      let is_rel = storage
+        .table_map(@kernel.Cap::mint())
+        .is_relation_or_relation_view(entity)
       let mut last_id : String? = None
       while true {
         let rows = fetch_record_keyset_batch_in_tx(
@@ -405,7 +409,9 @@ async fn apply_rsm_state_graph_mapping_in_tx(
     entity=host_record,
     property=state_prop,
   )
-  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let is_rel = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host_record)
   let mut remapped_count : Int32 = 0
   let mut last_id : String? = None
   while true {
@@ -509,7 +515,9 @@ async fn assert_rsm_persisted_states_legal_in_tx(
     return
   }
   let state_prop = rsm_spec.state_property
-  let is_rel = storage.table_map.is_relation_or_relation_view(host_record)
+  let is_rel = storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(host_record)
   let mut last_id : String? = None
   while true {
     let rows = fetch_record_keyset_batch_in_tx(

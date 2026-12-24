@@ -1,7 +1,11 @@
 ///|
-/// Immutable validated container of all declarative domain concepts.
+/// Validated container of all declarative domain concepts.
 /// Replaces legacy global static registries with explicit, isolated schema values.
 /// Holds `plan : CompiledSchemaPlan` unidirectionally (Perceus cycle-free).
+///
+/// The kernel goes by the very value it is given, not a copy, and nothing stops a change to an
+/// array in it. Do not make one, neither here nor in the declarations it was compiled from, whose
+/// arrays it shares: what was validated and compiled would no longer be what the kernel reads.
 #derive(Eq, Debug)
 pub struct Schema {
   entities : Array[Entity]
@@ -34,7 +38,7 @@ pub struct Schema {
 }
 
 ///|
-/// Validates and constructs an immutable `Schema`, failing fast on duplicate names,
+/// Validates and constructs a `Schema`, failing fast on duplicate names,
 /// invalid identifiers, unknown references, invalid cardinalities, or conflicting declarations.
 /// Delegates to `Schema::compile` with `CompileOptions::legacy_compat()` so both entrypoints
 /// execute the single authoritative validation and compilation pipeline.
@@ -65,7 +69,8 @@ pub fn Schema::new(
 }
 
 ///|
-/// Returns the immutable compiled plan owned unidirectionally by this schema.
+/// Returns the compiled plan owned unidirectionally by this schema: the very value the kernel
+/// goes by, not a copy. Do not change the arrays in it.
 pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
   self.plan
 }

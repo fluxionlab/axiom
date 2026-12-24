@@ -1,0 +1,121 @@
+# zn1, zn2: columns before and after, and what migrate sends to the table of the entity
+ZF|zn_acc|0
+ZN|sqlite promote=true removed=false|before|id,n,gone,keep,by_hand
+ZN|sqlite promote=true removed=false|required decisions 0 blocking 0
+ZM|run|sqlite|tx|DROP TABLE IF EXISTS "__axiom_shadow_ZnHost"
+ZM|run|sqlite|tx|CREATE TABLE "__axiom_shadow_ZnHost" ("id" TEXT PRIMARY KEY, "n" REAL NOT NULL, "keep" TEXT, "gone" TEXT)
+ZM|run|sqlite|tx|INSERT INTO "__axiom_shadow_ZnHost" ("id", "n", "keep", "gone") SELECT "id", CASE WHEN "n" IS NULL THEN NULL ELSE CAST("n" AS REAL) END, "keep", "gone" FROM "ZnHost"
+ZM|run|sqlite|tx|DROP TABLE "ZnHost"
+ZM|run|sqlite|tx|ALTER TABLE "__axiom_shadow_ZnHost" RENAME TO "ZnHost"
+ZN|sqlite promote=true removed=false|after|id,n,keep,gone
+ZN|sqlite promote=false removed=false|before|id,n,gone,keep,by_hand
+ZN|sqlite promote=false removed=false|required decisions 0 blocking 0
+ZN|sqlite promote=false removed=false|after|id,n,gone,keep,by_hand
+ZN|sqlite promote=false removed=true|before|id,n,gone,keep,by_hand
+ZN|sqlite promote=false removed=true|required decisions 0 blocking 1
+ZN|sqlite promote=false removed=true|blocked by {
+Total tests: 1, passed: 1, failed: 0.
+ZF|zn_acc|1
+ZN|pg promote=true removed=false|before|id,n,gone,keep,by_hand
+ZN|pg promote=true removed=false|required decisions 0 blocking 0
+ZM|run|pg|tx|ALTER TABLE "ZnHost" ALTER COLUMN "n" TYPE DOUBLE PRECISION USING "n"::DOUBLE PRECISION
+ZN|pg promote=true removed=false|after|id,n,gone,keep,by_hand
+ZN|pg promote=false removed=false|before|id,n,gone,keep,by_hand
+ZN|pg promote=false removed=false|required decisions 0 blocking 0
+ZN|pg promote=false removed=false|after|id,n,gone,keep,by_hand
+ZN|pg promote=false removed=true|before|id,n,gone,keep,by_hand
+ZN|pg promote=false removed=true|required decisions 0 blocking 1
+ZN|pg promote=false removed=true|blocked by {
+Total tests: 1, passed: 1, failed: 0.
+# ZN|sqlite promote=false removed=true|blocked by {
+#   kind: UnsupportedDestructiveSchemaChange,
+#   logical_path: "ZnHost.gone",
+#   computation_id: None,
+#   old_physical_path: Some("ZnHost.gone"),
+#   new_physical_path: None,
+#   reason: "fact attribute was removed from the new schema",
+# }
+# Total tests: 1, passed: 1, failed: 0.
+# --
+# ZN|pg promote=false removed=true|blocked by {
+#   kind: UnsupportedDestructiveSchemaChange,
+#   logical_path: "ZnHost.gone",
+#   computation_id: None,
+#   old_physical_path: Some("ZnHost.gone"),
+#   new_physical_path: None,
+#   reason: "fact attribute was removed from the new schema",
+# }
+# Total tests: 1, passed: 1, failed: 0.
+
+# zn3, run by itself afterwards
+ZN|zn3|installed|key,value_type,value_int,value_float,value_text,value_bytes
+ZN|zn3|created by migrate|key,value_type,value_text
+Total tests: 1, passed: 1, failed: 0.
+
+# shapes of every statement of migrate over ten existing test files and zn1, zn2, both databases
+# <t>: any table of an entity or a relation; which one is not told apart
+# check, DELETE FROM _MigrationLock_: the lock released after the check refused the approval (the next line of the record is another call)
+begin	dry	{'calls of migrate': 12}
+begin	run	{'calls of migrate': 901}
+check	ALTER TABLE <t> ADD COLUMN	{'sqlite.tx': 11, 'pg.tx': 11}
+check	CREATE INDEX <t>	{'sqlite.tx': 15, 'pg.tx': 15}
+check	CREATE INDEX _ScheduledTrigger_	{'sqlite.tx': 892, 'pg.tx': 892}
+check	CREATE SEQUENCE _axiom_id_seq	{'pg.tx': 223}
+check	CREATE TABLE <t>	{'sqlite.tx': 7, 'pg.tx': 7}
+check	CREATE TABLE _RealDictionary_	{'sqlite.tx': 223, 'pg.tx': 223}
+check	CREATE TABLE _ScheduledTrigger_	{'sqlite.tx': 223, 'pg.tx': 223}
+check	CREATE UNIQUE INDEX <t>	{'sqlite.tx': 5, 'pg.tx': 5}
+check	DELETE FROM <t>	{'sqlite.tx': 62, 'pg.tx': 62}
+check	DELETE FROM _MigrationLock_	{'sqlite.driver': 100}
+check	DELETE FROM _RealDictionary_	{'sqlite.tx': 391, 'pg.tx': 391}
+check	DELETE FROM _ScheduledTrigger_	{'sqlite.tx': 100, 'pg.tx': 100}
+check	DROP INDEX 	{'sqlite.tx': 1, 'pg.tx': 1}
+check	INSERT INTO <t>	{'sqlite.tx': 138, 'pg.tx': 138}
+check	INSERT INTO _RealDictionary_	{'sqlite.tx': 298, 'pg.tx': 298}
+check	UPDATE <t>	{'sqlite.tx': 281, 'pg.tx': 281}
+run	ALTER TABLE <shadow> RENAME TO	{'sqlite.tx': 39}
+run	ALTER TABLE <t> ADD COLUMN	{'sqlite.driver': 72, 'pg.driver': 67}
+run	ALTER TABLE <t> ADD CONSTRAINT / CHECK	{'pg.tx': 8}
+run	ALTER TABLE <t> ALTER COLUMN / DROP NOT NULL	{'pg.tx': 2}
+run	ALTER TABLE <t> ALTER COLUMN / SET NOT NULL	{'pg.tx': 1}
+run	ALTER TABLE <t> ALTER COLUMN / TYPE	{'pg.tx': 9}
+run	ALTER TABLE <t> DROP CONSTRAINT	{'pg.tx': 7}
+run	ALTER TABLE _MigrationRunState_ ADD COLUMN	{'sqlite.driver': 1, 'pg.driver': 1}
+run	CREATE INDEX <t>	{'sqlite.driver': 44, 'pg.driver': 44, 'sqlite.tx': 127, 'pg.tx': 42}
+run	CREATE INDEX _AsyncTask_Doc_summary	{'sqlite.driver': 3, 'pg.driver': 3}
+run	CREATE INDEX _AsyncTask_Note_ai_tag_v2	{'sqlite.driver': 3, 'pg.driver': 3}
+run	CREATE INDEX _AsyncTask_Note_ai_tag_v3	{'sqlite.driver': 6, 'pg.driver': 6}
+run	CREATE INDEX _ScheduledTrigger_	{'sqlite.driver': 1048, 'pg.driver': 1016}
+run	CREATE SEQUENCE _axiom_id_seq	{'pg.driver': 306}
+run	CREATE TABLE <shadow>	{'sqlite.tx': 43}
+run	CREATE TABLE <t>	{'sqlite.driver': 32, 'pg.driver': 32}
+run	CREATE TABLE _AsyncTask_Note_ai_tag_v2	{'sqlite.driver': 1, 'pg.driver': 1}
+run	CREATE TABLE _AsyncTask_Note_ai_tag_v3	{'sqlite.driver': 1, 'pg.driver': 1}
+run	CREATE TABLE _MigrationLock_	{'sqlite.driver': 475}
+run	CREATE TABLE _MigrationManifest_	{'sqlite.tx': 614, 'pg.tx': 578}
+run	CREATE TABLE _MigrationOpLog_	{'sqlite.driver': 368, 'pg.driver': 326}
+run	CREATE TABLE _MigrationRunState_	{'sqlite.driver': 369, 'pg.driver': 326}
+run	CREATE TABLE _ScheduledTrigger_	{'sqlite.driver': 48, 'pg.driver': 39}
+run	CREATE UNIQUE INDEX <t>	{'sqlite.driver': 1, 'sqlite.tx': 38, 'pg.driver': 1, 'pg.tx': 13}
+run	DELETE FROM <t>	{'sqlite.tx': 45, 'pg.tx': 45}
+run	DELETE FROM _AsyncTask_Doc_summary	{'sqlite.tx': 1, 'pg.tx': 1}
+run	DELETE FROM _AsyncTask_Note_ai_tag_v2	{'sqlite.tx': 2, 'pg.tx': 2}
+run	DELETE FROM _AsyncTask_Note_ai_tag_v3	{'sqlite.tx': 4, 'pg.tx': 4}
+run	DELETE FROM _MigrationLock_	{'sqlite.driver': 375}
+run	DELETE FROM _RealDictionary_	{'sqlite.tx': 579, 'pg.tx': 567}
+run	DELETE FROM _ScheduledTrigger_	{'sqlite.tx': 274, 'pg.tx': 268}
+run	DROP INDEX 	{'sqlite.tx': 14, 'pg.tx': 9}
+run	DROP TABLE <shadow>	{'sqlite.tx': 44}
+run	DROP TABLE <t>	{'sqlite.tx': 41, 'pg.tx': 2}
+run	INSERT INTO <shadow>	{'sqlite.tx': 42}
+run	INSERT INTO <t>	{'sqlite.tx': 110, 'pg.tx': 110}
+run	INSERT INTO _MigrationLock_	{'sqlite.driver': 475}
+run	INSERT INTO _MigrationManifest_	{'sqlite.tx': 307, 'pg.tx': 289}
+run	INSERT INTO _MigrationOpLog_	{'sqlite.driver': 1806, 'sqlite.tx': 347, 'pg.driver': 2042, 'pg.tx': 299}
+run	INSERT INTO _MigrationRunState_	{'sqlite.driver': 341, 'pg.driver': 311}
+run	INSERT INTO _RealDictionary_	{'sqlite.tx': 301, 'pg.tx': 301}
+run	PRAGMA foreign_keys 	{'sqlite.driver': 88}
+run	UPDATE <t>	{'sqlite.tx': 1162, 'pg.tx': 1161}
+run	UPDATE _MigrationLock_	{'sqlite.driver': 1591}
+run	UPDATE _MigrationRunState_	{'sqlite.driver': 719, 'sqlite.tx': 1104, 'pg.driver': 647, 'pg.tx': 1050}
+56 tests Counter({'Total tests: 1, passed: 1, failed: 0.': 56})

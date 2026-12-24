@@ -451,7 +451,8 @@ pub struct ExternalProcessEngine {
 }
 
 ///|
-/// Creates a standalone `ExternalProcessEngine` bound to an immutable compiled `Schema`.
+/// Creates a standalone `ExternalProcessEngine` bound to a compiled `Schema`. It goes by that
+/// very value, not a copy: do not change the arrays in it.
 pub fn ExternalProcessEngine::new(
   schema : @core.Schema,
   clock~ : &@runtime.Clock = @runtime.SystemClock::new(),
@@ -492,7 +493,7 @@ pub fn ExternalProcessEngine::attach(
   controller : @runtime.Controller,
 ) -> Unit {
   let bound = { ..self, schema: self.schema.attached_to(controller.schema), }
-  controller.register_hook(bound)
+  controller.register_engine_hook(@kernel.Cap::mint(), bound)
 }
 
 ///|
@@ -741,7 +742,7 @@ async fn check_external_process_trigger_match_in_ctx(
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let tm = ctx.table_map()
+      let tm = ctx.table_map(@kernel.Cap::mint())
       let base_ent = tm.resolve_base_entity_name(proc.host_entity)
       match tm.get_entity(base_ent) {
         Some(mapping) =>
@@ -778,8 +779,10 @@ async fn check_external_process_match_exp_in_tx(
     None => true
     Some(expr) => {
       let match_exp = @storage.bool_exp_to_match_exp(expr)
-      let base_ent = storage.table_map.resolve_base_entity_name(host_entity)
-      match storage.table_map.get_entity(base_ent) {
+      let base_ent = storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_base_entity_name(host_entity)
+      match storage.table_map(@kernel.Cap::mint()).get_entity(base_ent) {
         Some(mapping) =>
           if @storage.is_local_only_match_exp(mapping, match_exp) {
             eval_bool_exp_on_fields(expr, fields)
@@ -1106,7 +1109,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
 /// Phase 1 transactional hook:
 /// Detects legally triggered `ExternalProcessSpec` hosts, atomically increments
 /// `attempt_fence_property` in-tx, stages Phase 2 Outbox/Timeout commands keyed by `tx_id`,
-/// and returns the controlled `Update` events for a single non-reentrant propagation wave.
+/// and returns the controlled `Update` events, which the caller propagates next.
 pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
   self,
   ctx,
@@ -1830,7 +1833,7 @@ async fn settle_external_process_impl(
         event_json=Some(event_json),
       )
       let patch = eval_field_patches(
-        controller.storage(@kernel.Cap::mint()).table_map,
+        controller.storage(@kernel.Cap::mint()).table_map(@kernel.Cap::mint()),
         proc.host_entity,
         patch_specs,
         eval_ctx,

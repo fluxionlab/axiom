@@ -1,0 +1,43 @@
+== no input: the present classified.py on the inputs there are
+former: rows changed: 
+
+present: rows changed: 
+
+== P1 SC-007, again in c55-r1 and once more in a later file, by a function
+former: refused: AssertionError: classified.d/c55-z1.py
+present: rows changed: SC-007 
+    markers in order: 裁定：第 55 圈，位置取自 f921c81 #A# 
+== P2 SC-007 in two later files, by texts: the order is that of the names, not of writing
+former: refused: AssertionError: classified.d/c55-z1.py
+present: rows changed: SC-007 
+    markers in order: 裁定：第 55 圈，位置取自 21e7066 #A# #B# 
+== P3 TR-071, again in c55-a1
+former: refused: AssertionError: classified.d/c55-z1.py
+present: rows changed: TR-071 
+    markers in order: 裁定：第 54 圈，位置取自 a71651b 裁定：第 55 圈，位置取自 4219524 #A# 
+== P4 TR-115, locked in calibration.py, in two files
+former: refused: AssertionError: classified.d/c55-z2.py
+present: rows changed: TR-115 
+    markers in order: #A# #B# 
+== N1 one file, a key twice in one display
+former: rows changed: SC-010 
+    markers in order: 裁定：第 55 圈，位置取自 b6663a9 #B# 
+present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
+== N2 one file, a key once in ** and once beside it
+former: rows changed: SC-010 
+    markers in order: 裁定：第 55 圈，位置取自 b6663a9 #B# 
+present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
+== N3 one file, a key twice in a comprehension
+former: rows changed: SC-010 
+    markers in order: 裁定：第 55 圈，位置取自 b6663a9 #A# 
+present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
+== N4 one file, a key set again after the display
+former: rows changed: SC-010 
+    markers in order: 裁定：第 55 圈，位置取自 b6663a9 #B# 
+present: refused: AssertionError: ('named twice in AGAIN of one file', 'SC-010')
+== N5 one file, a row in ROWS and in AGAIN
+former: refused: AssertionError: classified.d/c55-z1.py
+present: refused: AssertionError: classified.d/c55-z1.py
+== N6 a function in a file that sorts before the one whose result it expects
+former: refused: AssertionError: not after c55-r1
+present: refused: AssertionError: not after c55-r1

@@ -1,0 +1,132 @@
+
+///|
+async fn migrate(rt : @axiom.ManagedRuntime) -> String {
+  let engine = @migration.MigrationEngine::new()
+  let handlers = @migration.MigrationHandlers::new(
+    event_rebuild=Map([("h", async fn(_) raise @migration.MigrationError { None })]),
+  )
+  try {
+    let diff = engine.generate_migration_diff(rt.controller, handlers~)
+    let ds : Array[@migration.MigrationDecision] = []
+    for r in diff.required_decisions {
+      println("  asks: " + @debug.to_string(r))
+      match r {
+        Computation(id~, data_context~, recommended_decision~, reason~) =>
+          ds.push(Computation(id~, data_context~, decision=recommended_decision, reason~))
+        DestructiveScope(data_context~, record_name~, ids~, reason~) =>
+          ds.push(DestructiveScope(data_context~, record_name~, ids~, reason~))
+        EventRebuildHandler(data_context~, reason~) =>
+          ds.push(EventRebuildHandler(data_context~, handler_ref="h", reason~))
+        _ => ()
+      }
+    }
+    let approved = @migration.approve_migration_diff(diff, ds)
+    let _ = engine.migrate(
+      rt.controller,
+      options=@migration.MigrationOptions::new(approved_diff=Some(approved), handlers~),
+    )
+    "migrated"
+  } catch {
+    e => "MIGRATION FAILED: " + @debug.to_string(e)
+  }
+}
+
+///|
+/// The query of the notes, 1.1.
+async fn old_keys(db : &@axiom.DatabaseDriver) -> Array[String] raise {
+  let sql =
+    #|SELECT "key" FROM "_RealDictionary_"
+    #|WHERE substr("key", 1, 8) = '__axiom_'
+    #|  AND substr("key", 1, 16) <> '__axiom_state__:'
+    #|  AND substr("key", 1, 21) <> '__axiom_ep_settled__:';
+  db.query(sql, []).map(r => r.get("key").bind(@axiom.SqlValue::as_text).unwrap())
+}
+
+///|
+/// Rewrites the keys that begin with one of `keep`; deletes the others.
+async fn treat(db : &@axiom.DatabaseDriver, keep : Array[String]) -> Unit raise {
+  for k in old_keys(db) {
+    let rest = (p : String) => k.unsafe_substring(start=p.length(), end=k.length())
+    let new : String? = if !keep.iter().any(p => k.has_prefix(p)) {
+      None
+    } else if k.has_prefix("__axiom_seq__:src_no:") {
+      Some(@storage.internal_state_key("src_no", SequenceCounter(scope_json=rest("__axiom_seq__:src_no:"))))
+    } else if k == "__axiom_tf_idx__:tf" {
+      Some(@storage.internal_state_key("tf", TransformIndex))
+    } else if k.has_prefix("__axiom_tf__:tf:") {
+      Some(@storage.internal_state_key("tf", TransformSource(source_id=rest("__axiom_tf__:tf:"))))
+    } else if k.has_prefix("__axiom_kp_key__:kp:") {
+      Some(@storage.internal_state_key("kp", ProjectionKey(canonical_key=rest("__axiom_kp_key__:kp:"))))
+    } else if k.has_prefix("__axiom_kp_src__:kp:src:") {
+      Some(@storage.internal_state_key("kp", ProjectionSource(source_alias="src", source_id=rest("__axiom_kp_src__:kp:src:"))))
+    } else {
+      None
+    }
+    match new {
+      Some(n) => {
+        println("  rewrite " + k + " -> " + n)
+        let _ = db.execute("UPDATE \"_RealDictionary_\" SET \"key\" = ? WHERE \"key\" = ?", [Text(n), Text(k)])
+      }
+      None => {
+        println("  delete " + k)
+        let _ = db.execute("DELETE FROM \"_RealDictionary_\" WHERE \"key\" = ?", [Text(k)])
+      }
+    }
+  }
+}
+
+///|
+async fn after(rt : @axiom.ManagedRuntime, db : &@axiom.DatabaseDriver) -> Unit raise {
+  let row = (id : String, v : Int64) => Map([("id", @axiom.SqlValue::Text(id)), ("grp", @axiom.SqlValue::Text("g")), ("v", @axiom.SqlValue::Int(v))])
+  println("add s4=9 g: " + call(rt, "AddSrc", row("s4", 9L)))
+  println("set s3=6 h: " + call(rt, "SetSrc", Map([("id", Text("s3")), ("v", Int(6L))])))
+  println("del s4: " + call(rt, "DelSrc", Map([("id", Text("s4"))])))
+  println("del s3: " + call(rt, "DelSrc", Map([("id", Text("s3"))])))
+  show(db, "after")
+}
+
+///|
+async fn scenario(
+  f : String,
+  keep : Array[String],
+  bump : Array[String],
+) -> Unit raise {
+  println("\n######## " + f + " keep=" + @debug.to_string(keep) + " bump=" + @debug.to_string(bump))
+  let sq = @axiom.SqliteDriver::open(path + f)
+  let db : &@axiom.DatabaseDriver = sq
+  let first = runtime([], db)
+  let refused = call(first, "SetSrc", Map([("id", Text("s1")), ("v", Int(3L))]))
+  println("before: refused=" + refused.contains("OlderInternalState").to_string())
+  treat(db, keep)
+  println("left: " + old_keys(db).length().to_string())
+  let rt = runtime(bump, db)
+  println(migrate(rt))
+  show(db, "after the migration")
+  after(rt, db)
+  rt.close()
+}
+
+///|
+async test "A: as the notes say, all that data gives is deleted and rebuilt" {
+  scenario("a.db", ["__axiom_seq__", "__axiom_tf"], ["sum", "max", "kp"])
+}
+
+///|
+async test "B: the projection is deleted, only sum and max are rebuilt" {
+  scenario("b.db", ["__axiom_seq__", "__axiom_tf"], ["sum", "max"])
+}
+
+///|
+async test "C: the projection is rewritten" {
+  scenario("c.db", ["__axiom_seq__", "__axiom_tf", "__axiom_kp"], ["sum", "max"])
+}
+
+///|
+async test "D: the state of the Transform is deleted" {
+  scenario("d.db", ["__axiom_seq__", "__axiom_kp"], ["sum", "max", "tf"])
+}
+
+///|
+async test "E: sum and max are deleted and no version is changed" {
+  scenario("e.db", ["__axiom_seq__", "__axiom_tf", "__axiom_kp"], [])
+}

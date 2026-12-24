@@ -1,0 +1,58 @@
+///|
+/// Two operations of the outer context wait when a hook begins that ends without ever giving way.
+async test "acc L: a hook that does not give way, and operations that wait" {
+  ac_both("acc_l", async fn(db, on) {
+    for ends in ["returns", "raises", "is cancelled"] {
+      let app = AcApp::new(db)
+      let told : Array[String] = []
+      let before = app.ctrl.find_records("Made").length()
+      let r = Ref("")
+      @async.with_task_group(async fn(group) {
+        let stopped = @async.Semaphore(1, initial_value=0)
+        let go_on = @async.Semaphore(1, initial_value=0)
+        let task : Ref[@async.Task[Unit]?] = Ref(None)
+        app.hook.val = async fn(_c) raise @runtime.RuntimeError {
+          if ends == "is cancelled" {
+            task.val.unwrap().cancel()
+            @async.pause()
+          }
+          if ends == "raises" { raise @runtime.RuntimeError::Unsupported("mine") }
+        }
+        app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+          let seen = Ref(false)
+          app.a.arm(async fn(p, _n, w) raise @driver.DriverError {
+            if p == "a" && w.contains("SAVEPOINT axiom_write") && !seen.val {
+              seen.val = true
+              stopped.release()
+              go_on.acquire()
+            }
+          })
+          let asked = group.spawn(allow_failure=true, () => c.schedule_timer(host_id=None, due_at_ms=5L))
+          task.val = Some(asked)
+          stopped.acquire() catch { _ => () }
+          let waits = ["1", "2"].map(n => {
+            group.spawn(allow_failure=true, async fn() {
+              let id = "l \{ends} \{n}"
+              ignore(c.create_owned_entity("Made", Map([("id", ac_t(id)), ("code", ac_t(id))]), [])) catch {
+                err => {
+                  told.push(n + " " + (if @debug.to_string(err).contains("only the context") { "refused" } else { ac_line(@debug.to_string(err)) }))
+                  return
+                }
+              }
+              told.push(n + " made")
+            })
+          })
+          for _ in 0..<20 { @async.pause() catch { _ => () } }
+          go_on.release()
+          asked.wait() catch { _ => () }
+          for w in waits { w.wait() catch { _ => () } }
+          // the context is as before
+          let id = "l \{ends} next"
+          ignore(c.create_owned_entity("Made", Map([("id", ac_t(id)), ("code", ac_t(id))]), []))
+        }
+        r.val = app.go(async fn(w) { ignore(w.create_fact("Go", Map([("what", ac_t("go"))]))) })
+      })
+      println("L \{on} hook \{ends}: \{told.join(", ")}; dispatch \{ac_line(r.val)}; rows \{app.ctrl.find_records("Made").length() - before}, mades \{@debug.to_string(app.ctrl.get_global_value("mades"))}; savepoints \{app.a.bad.join("; ")}")
+    }
+  })
+}

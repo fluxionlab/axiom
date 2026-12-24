@@ -1,0 +1,25 @@
+# built-in handles on 3292a25: type, public constructors without a capability, write methods of the context it reaches that need none, those that need one
+AnyHandle	AnyHandle::new	lock_internal_state	ensure_group_host_by_key set_internal_state
+AsyncComputationHandle	AsyncComputationHandle::new	create_owned_entity create_owned_relation delete_owned_entity delete_owned_relation set_owned_global_value update_owned_property	-
+AverageHandle	AverageHandle::new	lock_internal_state	ensure_group_host_by_key set_internal_state
+ComputationHandle	the application cannot make one	-	-
+CountHandle	CountHandle::new	atomic_delta_owned	ensure_group_host_by_key set_internal_state
+CustomHandle	CustomHandle::new	-	-
+EveryHandle	EveryHandle::new	lock_internal_state	ensure_group_host_by_key set_internal_state
+KeyedProjectionHandle	KeyedProjectionHandle::new	create_owned_relation delete_owned_entity delete_owned_relation update_owned_entity update_owned_relation_by_id upsert_owned_entity_by_key	set_internal_state
+LatestByHandle	LatestByHandle::new	-	ensure_group_host_by_key set_internal_state
+LookupHandle	LookupHandle::new	-	-
+MaxHandle	MaxHandle::new	-	ensure_group_host_by_key set_internal_state
+MinHandle	MinHandle::new	-	ensure_group_host_by_key set_internal_state
+PinnedHandle	the application cannot make one	-	-
+RealDictionaryHandle	RealDictionaryHandle::new	-	-
+RealTimeHandle	RealTimeHandle::new	schedule_timer	set_internal_state
+RecordStateMachineHandle	RecordStateMachineHandle::from_table_map RecordStateMachineHandle::new	compare_and_set_owned compare_and_set_relation_owned	-
+ScopedSequenceHandle	ScopedSequenceHandle::new	atomic_compare_and_set_internal_state atomic_increment_internal_state	-
+StateMachineHandle	StateMachineHandle::new	-	set_internal_state
+SummationHandle	SummationHandle::new	atomic_delta_owned	ensure_group_host_by_key set_internal_state
+TransformHandle	TransformHandle::new	create_owned_entity create_owned_relation delete_owned_entity delete_owned_relation update_owned_entity update_owned_relation_by_id	set_internal_state
+WeightedSummationHandle	WeightedSummationHandle::new	atomic_delta_owned	ensure_group_host_by_key set_internal_state
+ScopedSequenceHandle::reserve_sequence_range_in_tx	public function	atomic_compare_and_set_internal_state atomic_increment_internal_state	-
+# rows whose context comes to code of the application: AD-009 HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-093 HX-102 HX-106 HX-107 HX-108 HX-110 HX-112 HX-150 TR-020 TR-021 TR-065 TR-066 TR-067 TR-068 TR-069 TR-074 TR-075 TR-083 TR-084 TR-085
+# of the rows without an object besides the record named: none

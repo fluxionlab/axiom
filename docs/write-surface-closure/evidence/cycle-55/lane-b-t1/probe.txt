@@ -1,0 +1,20 @@
+## probe.mbt.txt
+read-only: read_only=true blobs=1 events=0
+no event row: read_only=false blobs inside the transaction=1 after=2 events=0
+control, no sink: blobs=2
+dispatches of Outer=0 boxes=1
+event rows of Note: before=2 after=1
+batch refused
+events of Box: Create, Update, Delete
+boxes=0
+batch refused
+events of Box: Create, Update, Delete
+Total tests: 4, passed: 4, failed: 0.
+## src/runtime/computation_target_key_test.mbt :: computation target key: a handle offered as declared*
+Total tests: 1, passed: 1, failed: 0.
+## src/async_task_table_late_registration_test.mbt :: *
+Total tests: 8, passed: 8, failed: 0.
+## src/runtime/v2_hierarchy_retention_audit_test.mbt :: Controller::maintain_entity_retention SQL ROW_NUMBER*
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/v21_post_commit_auto_erase_internal_test.mbt :: Same-transaction tail-phase auto erase_subject*
+Total tests: 1, passed: 1, failed: 0.

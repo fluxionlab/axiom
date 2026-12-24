@@ -1,0 +1,87 @@
+--- create_fact
+-pub async fn Controller::create_fact(
+-self : Controller,
++pub async fn TestWriter::create_fact(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+-self.storage.table_map,
++self.storage.table_map(@kernel.Cap::mint()),
+--- create_facts_batch
+-pub async fn Controller::create_facts_batch(
+-self : Controller,
++pub async fn TestWriter::create_facts_batch(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+-self.storage.table_map,
++self.storage.table_map(@kernel.Cap::mint()),
+--- update_fact
+-pub async fn Controller::update_fact(
+-self : Controller,
++pub async fn TestWriter::update_fact(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+-self.storage.table_map,
++self.storage.table_map(@kernel.Cap::mint()),
+--- delete_fact
+-pub async fn Controller::delete_fact(
+-self : Controller,
++pub async fn TestWriter::delete_fact(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+--- create_relation
+-pub async fn Controller::create_relation(
+-self : Controller,
++pub async fn TestWriter::create_relation(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+-self.storage.table_map,
++self.storage.table_map(@kernel.Cap::mint()),
+--- update_relation
+-pub async fn Controller::update_relation(
+-self : Controller,
++pub async fn TestWriter::update_relation(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+-self.storage.table_map,
++self.storage.table_map(@kernel.Cap::mint()),
+--- delete_relation
+-pub async fn Controller::delete_relation(
+-self : Controller,
++pub async fn TestWriter::delete_relation(
++self : TestWriter,
++let self = self.controller
+-@kernel.Cap::mint(),
+-for hook in self.hooks {
+-hook.before_commit(tx, events)
+-}
++self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)

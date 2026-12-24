@@ -1,0 +1,110 @@
+TR-002	ManagedRuntime::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-003	ManagedRuntime::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+TR-098	TransactionalAuditContext::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-099	TransactionalAuditContext::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+TR-102	BusinessTransactionScope::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-103	BusinessTransactionScope::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+TR-104	BusinessTransactionScope::update_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-105	BusinessTransactionScope::delete_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-106	BusinessTransactionScope::create_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-107	BusinessTransactionScope::update_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-108	BusinessTransactionScope::delete_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-109	StorageTransactionScope::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-110	StorageTransactionScope::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+TR-122	Controller::notify_pii_erasure_hooks_with_context_in_tx	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:431
+TR-123	Controller::notify_pii_erasure_hooks_in_tx	删除	不再裁定	ok	-
+TR-124	Controller::propagate_mutations_in_tx	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:434
+TR-125	Controller::propagate_mutations_with_phase1_in_tx	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:435
+TR-126	Controller::notify_before_commit_in_tx	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:430
+TR-133	Controller::create_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-134	Controller::create_facts_batch	删除	不再裁定	gone (D-06, not counted)	-
+TR-135	Controller::update_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-136	Controller::delete_fact	删除	不再裁定	gone (D-06, not counted)	-
+TR-137	Controller::create_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-138	Controller::update_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-139	Controller::delete_relation	删除	不再裁定	gone (D-06, not counted)	-
+TR-140	Controller::claim_idempotency_in_tx	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:402
+TR-141	Controller::finish_idempotency_in_tx	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:419
+TR-147	ComputationContext::set_internal_state	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:248
+TR-158	ComputationContext::ensure_group_host_by_key	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:232
+TR-163	ComputationContext::advance_external_process_fence	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:218
+TR-165	Scheduler::initialize_all_with_async_hooks	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:735
+TR-166	Scheduler::initialize_all	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:734
+TR-167	Scheduler::propagate_with_async_hooks	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:741
+TR-168	Scheduler::propagate	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:740
+HX-043	with_transaction	加闸	不再裁定	ok	src/driver/pkg.generated.mbti:23
+HX-052	ComputationContext::new	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:243
+HX-053	Controller.storage	改为私有	不再裁定	ok	-
+HX-054	Controller::driver	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:411
+HX-055	Controller::read_replica_driver	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:437
+HX-059	Controller::run_in_retryable_framework_transaction	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:464
+HX-060	Controller::run_in_storage_transaction	删除	不再裁定	gone (D-06, not counted)	-
+HX-061	StorageTransactionScope::run_in_business_transaction	删除	不再裁定	gone (D-06, not counted)	-
+HX-116	Controller::blob_store	加闸	不再裁定	ok	src/runtime/pkg.generated.mbti:399
+HX-118	ERStorage::blob_store	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:274
+HX-119	ERStorage::ensure_blob_store	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:299
+HX-125	Controller::set_blob_store	删除	不再裁定	ok	-
+HX-126	ERStorage::set_blob_store	删除	不再裁定	ok	-
+SC-010	定属主位置（ComputationContext::new）	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:243
+SC-026	ComputationRegistry::register_handle	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:305
+SC-031	Controller::register_computation	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:444
+SC-037	Scheduler::new	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:738
+SC-038	Scheduler::new_with_schema	加闸	M-04 末	ok	src/runtime/pkg.generated.mbti:739
+OV-003	ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])	删除	不再裁定	ok	-
+OV-010	AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])	删除	不再裁定	ok	-
+OV-017	AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])	删除	不再裁定	ok	-
+SW-001	ERStorage::atomic_compare_and_set	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:264
+SW-002	ERStorage::atomic_compare_and_set_global	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:265
+SW-003	ERStorage::atomic_compare_and_set_global_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:266
+SW-004	ERStorage::atomic_compare_and_set_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:267
+SW-005	ERStorage::atomic_delta	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:268
+SW-006	ERStorage::atomic_delta_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:269
+SW-007	ERStorage::atomic_increment	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:270
+SW-008	ERStorage::atomic_increment_global	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:271
+SW-009	ERStorage::atomic_increment_global_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:272
+SW-010	ERStorage::atomic_increment_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:273
+SW-011	ERStorage::claim_dispatch_idempotency_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:276
+SW-012	ERStorage::compare_and_set_record	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:278
+SW-013	ERStorage::compare_and_set_record_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:279
+SW-014	ERStorage::compare_and_set_relation	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:280
+SW-015	ERStorage::compare_and_set_relation_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:281
+SW-016	ERStorage::create	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:285
+SW-017	ERStorage::create_batch	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:286
+SW-018	ERStorage::create_batch_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:287
+SW-019	ERStorage::create_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:288
+SW-020	ERStorage::create_relation	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:289
+SW-021	ERStorage::create_relation_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:290
+SW-022	ERStorage::create_with_relations	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:291
+SW-023	ERStorage::create_with_relations_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:292
+SW-024	ERStorage::delete	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:293
+SW-025	ERStorage::delete_beyond_cap_window_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:294
+SW-026	ERStorage::delete_dispatch_idempotency_entries_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:295
+SW-027	ERStorage::delete_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:296
+SW-028	ERStorage::delete_relation	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:297
+SW-029	ERStorage::delete_relation_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:298
+SW-030	ERStorage::ensure_record_by_key_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:300
+SW-031	ERStorage::finish_dispatch_idempotency_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:316
+SW-032	ERStorage::lock_global_key_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:322
+SW-033	ERStorage::set_global_value	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:326
+SW-034	ERStorage::set_global_value_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:327
+SW-035	ERStorage::update	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:329
+SW-036	ERStorage::update_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:330
+SW-037	ERStorage::update_relation	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:331
+SW-038	ERStorage::update_relation_by_id	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:332
+SW-039	ERStorage::update_relation_by_id_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:333
+SW-040	ERStorage::update_relation_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:334
+SW-041	ERStorage::update_with_relations	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:335
+SW-042	ERStorage::update_with_relations_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:336
+SW-043	ERStorage::upsert_by_key	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:337
+SW-044	ERStorage::upsert_by_key_in_tx	加闸	不再裁定	ok	src/storage/pkg.generated.mbti:338
+HX-127	Controller::storage	加闸	附加文件	ok	src/runtime/pkg.generated.mbti:469
+# 删除 gone (D-06, not counted) 22
+# 删除 ok 6
+# 加闸 ok 71
+# 改为私有 ok 1
+## contract 1 B (3a): rows with disposition 保留 and the closing rows among their premises
+HX-001	AsyncCleanupHookContext.storage	M-04 末	symbol present	premise rows 44, closing 44, not closed yet: none; other: none
+HX-058	Controller::register_transactional_audit_callback	不再裁定	symbol present	premise rows 0, closing 0, not closed yet: none; other: none
+HX-080	ERStorage::new	M-04 末	symbol present	premise rows 6, closing 5, not closed yet: none; other: TR-071
+HX-081	ERStorage::with_blob_store	M-04 末	symbol present	premise rows 44, closing 44, not closed yet: none; other: none
+SC-005	Controller::register_computation 内的注册调用	M-04 末	symbol absent	premise rows 2, closing 2, not closed yet: none; other: none

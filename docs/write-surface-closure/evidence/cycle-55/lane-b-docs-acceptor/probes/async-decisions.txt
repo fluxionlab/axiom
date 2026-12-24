@@ -1,0 +1,77 @@
+######## x1.db decision=Some(Unchanged)
+setup: ManifestMismatch(
+  database_model_hash="537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f",
+  declared_model_hash="869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10",
+  compatible_from=None,
+  accept_model_hashes=[],
+  incompatibility_reasons=[],
+  message="Model manifest mismatch (database modelHash=537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f, declared modelHash=869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10). Call generate_migration_diff(), review it, then call migrate(approved_diff).",
+)
+migrated
+## end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a1")]
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+
+######## x2.db decision=Some(Unchanged)
+setup: ManifestMismatch(
+  database_model_hash="537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f",
+  declared_model_hash="869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10",
+  compatible_from=None,
+  accept_model_hashes=[],
+  incompatibility_reasons=[],
+  message="Model manifest mismatch (database modelHash=537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f, declared modelHash=869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10). Call generate_migration_diff(), review it, then call migrate(approved_diff).",
+)
+migrated
+## end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a1")]
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+
+######## x3.db decision=Some(Unchanged)
+setup: ok Some(Exact)
+migrated
+## end
+  _AsyncTask_Acct_code_name: [Int(1), Text("pending"), Text("a1")]
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+
+######## nx1.db decision=Some(StateOnly)
+setup: ManifestMismatch(
+  database_model_hash="537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f",
+  declared_model_hash="869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10",
+  compatible_from=None,
+  accept_model_hashes=[],
+  incompatibility_reasons=[],
+  message="Model manifest mismatch (database modelHash=537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f, declared modelHash=869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10). Call generate_migration_diff(), review it, then call migrate(approved_diff).",
+)
+migrated
+## end
+  _AsyncTask_Acct_name_nb: [Int(1), Text("pending"), Text("a1")]
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+
+######## mx1.db decision=Some(Changed)
+setup: ManifestMismatch(
+  database_model_hash="537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f",
+  declared_model_hash="869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10",
+  compatible_from=None,
+  accept_model_hashes=[],
+  incompatibility_reasons=[],
+  message="Model manifest mismatch (database modelHash=537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f, declared modelHash=869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10). Call generate_migration_diff(), review it, then call migrate(approved_diff).",
+)
+migrated
+## end
+  _AsyncTask_Acct_name_nb:
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+
+######## mx2.db decision=Some(Changed)
+setup: ManifestMismatch(
+  database_model_hash="537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f",
+  declared_model_hash="869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10",
+  compatible_from=None,
+  accept_model_hashes=[],
+  incompatibility_reasons=[],
+  message="Model manifest mismatch (database modelHash=537e065533c0e504895ce6c4249d0d436056d4f9c1d8648ad28662c1c31d082f, declared modelHash=869103f3a2004a004cea464c5deaf37713f05fa57a6cb51571fcfad18f968b10). Call generate_migration_diff(), review it, then call migrate(approved_diff).",
+)
+migrated
+## end
+  _AsyncTask_Acct_name_nb:
+  Acct [Text("a1"), Text("k"), Null, Null, Int(5000)]
+Total tests: 1, passed: 1, failed: 0.

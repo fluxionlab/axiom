@@ -1,0 +1,13 @@
+///|
+async test "aseed" {
+  for o in orders {
+    let sq = @axiom.SqliteDriver::open(path + o.0)
+    let db : &@axiom.DatabaseDriver = sq
+    let (rt, _) = aruntime(o.1, db)
+    let engine = @migration.MigrationEngine::new()
+    let _ = engine.setup(rt.controller, options=@migration.SetupMigrationOptions::install())
+    println(call(rt, "AddAcct", Map([("id", Text("a1")), ("key", Text("k"))])))
+    adump(db, o.0)
+    rt.close()
+  }
+}

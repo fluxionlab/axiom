@@ -643,7 +643,9 @@ async fn run_v2_kp_entity_spy_contract(
   )
   ctrl.setup()
 
-  let slot_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+  let slot_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("KpCatalogSlot")
     .unwrap().table_name
 
@@ -1354,7 +1356,9 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   assert_eq(org_after_setup.get("max_score"), Some(@driver.SqlValue::Int(50L)))
 
   // Repeated setup() MUST be strictly idempotent: 0 writes on KpDerivedItem, PK id preserved!
-  let derived_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+  let derived_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("KpDerivedItem")
     .unwrap().table_name
   spy.reset()
@@ -1475,7 +1479,9 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
 
   // --- Relation target (`KpProjectMember` JoinTable) multi-source fan-in & link_id stability ---
   let rel_tbl = match
-    ctrl.storage(@kernel.Cap::mint()).table_map
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("KpProjectMember")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
@@ -2757,7 +2763,9 @@ async fn run_v2_kp_adversarial_edge_cases(
     )
 
   // 1. Multi-alias same-record handover (`gold -> silver`) + Decimal natural key (`"10.5"` vs `"10.50"`):
-  let tier_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+  let tier_tbl = ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_entity("KpTierView")
     .unwrap().table_name
   let it1 = ctrl
@@ -2804,7 +2812,9 @@ async fn run_v2_kp_adversarial_edge_cases(
 
   // 2. Symmetric self-relation fan-in: `(u1, u2)` and `(u2, u1)` collide on same canonical natural key!
   let buddy_tbl = match
-    ctrl.storage(@kernel.Cap::mint()).table_map
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("KpBuddyLink")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name

@@ -1,0 +1,170 @@
+TR-145	- 
+TR-145	+ 从这个
+TR-145	- 
+TR-145	+ 借出的一份（`ComputationContext::lend`，`:637`，属主相同）
+TR-145	  src/runtime/protocol.mbt:637	ComputationContext::schedule_timer	ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
+TR-145	- `:531`
+TR-145	+ `:628`
+TR-145	  src/runtime/protocol.mbt:628	ComputationContext::schedule_timer	for entry in self.hooks.entries {
+TR-145	- `:532`
+TR-145	+ `:640`
+TR-145	  src/runtime/protocol.mbt:640	ComputationContext::schedule_timer	hook.on_schedule_timer(tx, lent, request)
+TR-145	- `f15/f15-lists-4219524.txt` C 节列出
+TR-145	+ 
+TR-145	- 
+TR-145	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-145	- 
+TR-145	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-145	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-146	- `:754`
+TR-146	+ `:882`
+TR-146	  src/runtime/protocol.mbt:882	ComputationContext::lock_internal_state	self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), tx, key) catch {
+TR-146	- `f15/f15-lists-4219524.txt` C 节列出
+TR-146	+ 
+TR-146	- 
+TR-146	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-146	- 
+TR-146	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-146	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-146	- `:75`
+TR-146	+ `:59`
+TR-146	  src/runtime/write_authorization.mbt:59	sequence_of_owner	binding.computation_id() == owner.id {
+TR-146	- `:22`
+TR-146	+ `src/core/open_schema.mbt:127`
+TR-146	  src/core/open_schema.mbt:127	ComputationBinding::computation_id	_ => self.id
+TR-148	- `f15` 清单 C 节列出
+TR-148	+ 
+TR-148	- 
+TR-148	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-148	- 
+TR-148	+ 有值的
+TR-148	- 
+TR-148	+ 从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主；
+TR-148	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-148	- 
+TR-148	+ 在解析时
+TR-148	- 在绑定上
+TR-148	+ 住
+TR-148	- 
+TR-148	+ `:1943`、
+TR-148	  src/runtime/protocol.mbt:1943	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+TR-148	- 
+TR-148	+ ，handle 自报的目标与绑定声明的不符即拒绝，唯一的例外是状态机可以报它的 spec 自己声明所有的列（`:1926`–`:1942`、`:1964`），所以属主的目标不出声明
+TR-148	  src/runtime/protocol.mbt:1926	ComputationRegistry::build_handle_from_binding	let reported = handle.target().owned_copy()
+TR-148	  src/runtime/protocol.mbt:1942	ComputationRegistry::build_handle_from_binding	}
+TR-148	  src/runtime/protocol.mbt:1964	state_machine_target	fn state_machine_target(
+TR-149	- `f15/f15-lists-4219524.txt` C 节列出
+TR-149	+ 
+TR-149	- 
+TR-149	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-149	- 
+TR-149	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-149	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-149	- `:75`
+TR-149	+ `:59`
+TR-149	  src/runtime/write_authorization.mbt:59	sequence_of_owner	binding.computation_id() == owner.id {
+TR-149	- `:22`
+TR-149	+ `src/core/open_schema.mbt:127`
+TR-149	  src/core/open_schema.mbt:127	ComputationBinding::computation_id	_ => self.id
+TR-150	- `f15/f15-lists-4219524.txt` C 节列出
+TR-150	+ 
+TR-150	- 
+TR-150	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-150	- 
+TR-150	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-150	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-151	- `f15/f15-lists-4219524.txt` C 节列出
+TR-151	+ 
+TR-151	- 
+TR-151	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-151	- 
+TR-151	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-151	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-152	- `f15/f15-lists-4219524.txt` C 节列出
+TR-152	+ 
+TR-152	- 
+TR-152	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-152	- 
+TR-152	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-152	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-153	- `f15/f15-lists-4219524.txt` C 节列出
+TR-153	+ 
+TR-153	- 
+TR-153	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-153	- 
+TR-153	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-153	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-154	- `f15/f15-lists-4219524.txt` C 节列出
+TR-154	+ 
+TR-154	- 
+TR-154	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-154	- 
+TR-154	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-154	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-155	- `f15/f15-lists-4219524.txt` C 节列出
+TR-155	+ 
+TR-155	- 
+TR-155	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-155	- 
+TR-155	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-155	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-156	- `f15/f15-lists-4219524.txt` C 节列出
+TR-156	+ 
+TR-156	- 
+TR-156	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-156	- 
+TR-156	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-156	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-157	- `f15/f15-lists-4219524.txt` C 节列出
+TR-157	+ 
+TR-157	- 
+TR-157	+ 见 `evidence/cycle-55/lane-d-r4/owner-sites.txt`
+TR-157	- 
+TR-157	+ ；从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主
+TR-157	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+rows 12; positions moved 297, unmoved 41, in changed text 24; errors 0
+HX-127	src/runtime/pkg.generated.mbti:467	pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+HX-127	src/runtime/controller.mbt:1605	pub fn Controller::storage(
+HX-132	src/runtime/pkg.generated.mbti:468	pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+HX-132	src/runtime/test_writer.mbt:16	pub fn Controller::test_writer(
+HX-132	src/runtime/test_writer.mbt:21	}
+HX-133	src/runtime/pkg.generated.mbti:824	pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise Run
+HX-133	src/runtime/test_writer.mbt:26	pub async fn TestWriter::create_fact(
+HX-133	src/runtime/test_writer.mbt:84	}
+HX-133	src/runtime/test_writer.mbt:40	let rec = insert_entity_row_in_tx(
+HX-133	src/runtime/pkg.generated.mbti:824	pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise Run
+HX-133	src/runtime/test_writer.mbt:58	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+HX-133	src/runtime/controller.mbt:1874	pub async fn Controller::notify_before_commit_in_tx(
+HX-133	src/runtime/controller.mbt:3946	self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+HX-134	src/runtime/pkg.generated.mbti:825	pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@stor
+HX-134	src/runtime/test_writer.mbt:91	pub async fn TestWriter::create_facts_batch(
+HX-134	src/runtime/test_writer.mbt:181	}
+HX-134	src/runtime/test_writer.mbt:104	insert_entity_rows_in_tx(
+HX-134	src/runtime/test_writer.mbt:124	let recs = insert_entity_rows_in_tx(
+HX-134	src/runtime/pkg.generated.mbti:825	pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@stor
+HX-135	src/runtime/pkg.generated.mbti:829	pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[
+HX-135	src/runtime/test_writer.mbt:186	pub async fn TestWriter::update_fact(
+HX-135	src/runtime/test_writer.mbt:250	}
+HX-135	src/runtime/test_writer.mbt:208	let updated = self.storage.update_in_tx(
+HX-135	src/runtime/pkg.generated.mbti:829	pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[
+HX-136	src/runtime/pkg.generated.mbti:827	pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeE
+HX-136	src/runtime/test_writer.mbt:255	pub async fn TestWriter::delete_fact(
+HX-136	src/runtime/test_writer.mbt:299	}
+HX-136	src/runtime/test_writer.mbt:270	let deleted = self.storage.delete_in_tx(
+HX-136	src/runtime/pkg.generated.mbti:827	pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeE
+HX-137	src/runtime/pkg.generated.mbti:826	pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlVa
+HX-137	src/runtime/test_writer.mbt:303	pub async fn TestWriter::create_relation(
+HX-137	src/runtime/test_writer.mbt:363	}
+HX-137	src/runtime/test_writer.mbt:318	let rec = insert_relation_link_in_tx(
+HX-137	src/runtime/pkg.generated.mbti:826	pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlVa
+HX-138	src/runtime/pkg.generated.mbti:830	pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Reco
+HX-138	src/runtime/test_writer.mbt:368	pub async fn TestWriter::update_relation(
+HX-138	src/runtime/test_writer.mbt:427	}
+HX-138	src/runtime/test_writer.mbt:382	let rec = self.storage.update_relation_by_id_in_tx(
+HX-138	src/runtime/pkg.generated.mbti:830	pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Reco
+HX-139	src/runtime/pkg.generated.mbti:828	pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise Runtime
+HX-139	src/runtime/test_writer.mbt:431	pub async fn TestWriter::delete_relation(
+HX-139	src/runtime/test_writer.mbt:475	}
+HX-139	src/runtime/test_writer.mbt:446	let deleted = self.storage.delete_relation_in_tx(
+HX-139	src/runtime/pkg.generated.mbti:828	pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise Runtime
+additions: rows 9; positions 44; errors 0

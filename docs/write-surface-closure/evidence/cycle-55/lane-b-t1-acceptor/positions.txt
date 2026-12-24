@@ -1,0 +1,180 @@
+TR-001 replace
+   - src/runtime/protocol.mbt 1357 -> None
+   + src/runtime/protocol.mbt 2199 | for idx, h in self.handles {
+TR-001 replace
+   - src/runtime/pkg.generated.mbti 414 -> None
+   - src/runtime/controller.mbt 1241 -> 1344
+   - src/runtime/controller.mbt 1247 -> 1364
+   - src/pkg.generated.mbti 222 -> 222
+   - src/runtime/controller.mbt 2079 -> 2250
+   - src/runtime/controller.mbt 2127 -> 2298
+   - src/runtime/controller.mbt 2133 -> 2304
+   - src/runtime/controller.mbt 2160 -> 2331
+   + src/runtime/pkg.generated.mbti 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+   + src/runtime/pkg.generated.mbti 447 | pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+   + src/runtime/protocol.mbt 2202 | if self.needs_declaration[idx] {
+   + src/runtime/protocol.mbt 2211 | }
+TR-112 replace
+   - src/runtime/compliance.mbt 2319 -> None
+   + src/runtime/compliance.mbt 2364 | let (rep, blobs) = self.erase_subject_in_tx(
+TR-112 replace
+   - src/runtime/compliance.mbt 2262 -> None
+   + src/runtime/compliance.mbt 2307 | self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)
+TR-113 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-113 replace
+   - src/runtime/controller.mbt 514 -> None
+   - src/runtime/controller.mbt 518 -> None
+   + src/runtime/controller.mbt 562 | self.derived_guard.check_action_create(
+   + src/runtime/controller.mbt 566 | )
+TR-113 replace
+   - src/runtime/controller.mbt 519 -> None
+   - src/runtime/controller.mbt 526 -> None
+   + src/runtime/controller.mbt 567 | insert_entity_row_in_tx(
+   + src/runtime/controller.mbt 574 | )
+TR-114 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-114 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-114 replace
+   - src/runtime/controller.mbt 548 -> None
+   - src/runtime/controller.mbt 554 -> None
+   - src/runtime/controller.mbt 559 -> None
+   + src/runtime/controller.mbt 601 | self.derived_guard.check_action_create(
+   + src/runtime/controller.mbt 607 | insert_entity_rows_in_tx(
+   + src/runtime/controller.mbt 612 | written,
+   + src/runtime/controller.mbt 527 | self.events.append(written)
+TR-115 insert
+   + src/runtime/controller.mbt 4190 | self.execute_dispatch_attempt_in_tx(
+   + src/runtime/business_transaction.mbt 628 | let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+TR-116 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-116 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-116 replace
+   - src/runtime/controller.mbt 627 -> None
+   - src/runtime/controller.mbt 629 -> None
+   - src/runtime/controller.mbt 634 -> None
+   + src/runtime/controller.mbt 695 | self.derived_guard.check_delete(entity_name)
+   + src/runtime/controller.mbt 696 | self.storage.delete_in_tx(
+   + src/runtime/controller.mbt 701 | written,
+   + src/runtime/controller.mbt 527 | self.events.append(written)
+TR-117 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-117 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-117 replace
+   - src/runtime/controller.mbt 664 -> None
+   - src/runtime/controller.mbt 665 -> None
+   - src/runtime/controller.mbt 672 -> None
+   + src/runtime/controller.mbt 727 | self.derived_guard.check_relation_write(relation_name, properties)
+   + src/runtime/controller.mbt 728 | insert_relation_link_in_tx(
+   + src/runtime/controller.mbt 735 | written,
+   + src/runtime/controller.mbt 527 | self.events.append(written)
+TR-118 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-118 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-118 replace
+   - src/runtime/controller.mbt 693 -> None
+   - src/runtime/controller.mbt 694 -> None
+   - src/runtime/controller.mbt 700 -> None
+   + src/runtime/controller.mbt 759 | self.derived_guard.check_relation_write(relation_name, properties)
+   + src/runtime/controller.mbt 760 | self.storage.update_relation_by_id_in_tx(
+   + src/runtime/controller.mbt 766 | written,
+   + src/runtime/controller.mbt 527 | self.events.append(written)
+TR-119 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-119 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-119 replace
+   - src/runtime/controller.mbt 713 -> None
+   - src/runtime/controller.mbt 714 -> None
+   - src/runtime/controller.mbt 720 -> None
+   + src/runtime/controller.mbt 781 | self.derived_guard.check_relation_delete(relation_name)
+   + src/runtime/controller.mbt 782 | self.storage.delete_relation_in_tx(
+   + src/runtime/controller.mbt 788 | written,
+   + src/runtime/controller.mbt 527 | self.events.append(written)
+TR-120 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-120 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-120 replace
+   - src/runtime/controller.mbt 920 -> None
+   - src/runtime/controller.mbt 927 -> None
+   - src/runtime/controller.mbt 935 -> None
+   + src/runtime/controller.mbt 1016 | let pre_read = pre_read_tx_baseline_if_needed(
+   + src/runtime/controller.mbt 1023 | let next_val = self.storage.atomic_increment_in_tx(
+   + src/runtime/controller.mbt 1008 | record_tx_baseline_after_atomic(
+TR-121 replace
+   - src/runtime/controller.mbt 3439 -> None
+   + src/runtime/controller.mbt 3676 | action_fn(write_ctx, ctx) catch {
+TR-121 replace
+   - src/runtime/controller.mbt 3190 -> None
+   + src/runtime/controller.mbt 3394 | self.execute_dispatch_attempt_in_tx_inner(
+TR-121 replace
+   - src/runtime/controller.mbt 953 -> None
+   - src/runtime/controller.mbt 960 -> None
+   - src/runtime/controller.mbt 971 -> None
+   - src/runtime/controller.mbt 972 -> None
+   + src/runtime/controller.mbt 1055 | let pre_read = pre_read_tx_baseline_if_needed(
+   + src/runtime/controller.mbt 1062 | let ok = self.storage.atomic_compare_and_set_in_tx(
+   + src/runtime/controller.mbt 1045 | if done.0 {
+   + src/runtime/controller.mbt 1046 | record_tx_baseline_after_atomic(
+TR-131 replace
+   - src/runtime/controller.mbt 3555 -> None
+   - src/runtime/pkg.generated.mbti 96 -> None
+   + src/runtime/controller.mbt 3767 | self.erase_subject_in_tx(
+   + src/runtime/pkg.generated.mbti 106 | pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) ->
+TR-131 replace
+   - src/runtime/controller.mbt 3755 -> None
+   + src/runtime/controller.mbt 3946 | self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+TR-132 replace
+   - src/runtime/controller.mbt 4407 -> None
+   + src/runtime/controller.mbt 4622 | let event_rec = insert_entity_row_in_tx(
+TR-132 replace
+   - src/runtime/controller.mbt 4361 -> None
+   - src/runtime/controller.mbt 4362 -> None
+   - src/runtime/controller.mbt 4492 -> None
+   - src/runtime/controller.mbt 4493 -> None
+   - src/runtime/controller.mbt 4427 -> None
+   - src/runtime/controller.mbt 4437 -> None
+   - src/runtime/controller.mbt 4521 -> None
+   + src/runtime/controller.mbt 4576 | let claim = self.storage.claim_dispatch_idempotency_in_tx(
+   + src/runtime/controller.mbt 4577 | @kernel.Cap::mint(),
+   + src/runtime/controller.mbt 4699 | let ok = self.storage.finish_dispatch_idempotency_in_tx(
+   + src/runtime/controller.mbt 4700 | @kernel.Cap::mint(),
+   + src/runtime/controller.mbt 4642 | sched.propagate_with_async_hooks(
+   + src/runtime/controller.mbt 4652 | self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+   + src/runtime/controller.mbt 4727 | self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
+TR-132 replace
+   - src/runtime/controller.mbt 4361 -> None
+   - src/runtime/controller.mbt 4407 -> None
+   - src/runtime/controller.mbt 4492 -> None
+   - src/runtime/controller.mbt 4440 -> None
+   + src/runtime/controller.mbt 4576 | let claim = self.storage.claim_dispatch_idempotency_in_tx(
+   + src/runtime/controller.mbt 4622 | let event_rec = insert_entity_row_in_tx(
+   + src/runtime/controller.mbt 4699 | let ok = self.storage.finish_dispatch_idempotency_in_tx(
+   + src/runtime/controller.mbt 4655 | match self.after_dispatch_handlers.get(event_source_name) {
+TR-142 insert
+   + src/runtime/post_commit.mbt 670 | async fn Controller::run_post_commit_handlers(
+TR-142 insert
+   + src/runtime/post_commit.mbt 850 | self.run_post_commit_handlers(
+   + src/runtime/post_commit.mbt 937 | self.run_post_commit_handlers(
+TR-164 insert
+   + src/runtime/retention.mbt 86 | if self.hooks.length() > 0 || self.async_hooks.length() > 0 {
+   + src/runtime/retention.mbt 121 | }
+positions 423 carried one to one 348

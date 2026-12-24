@@ -1,0 +1,58 @@
+# probe zm1 on b6663a91: count, connection (driver = outside a transaction, tx = inside), shape of the statement
+# includes the statements of the simulation TR-087 runs, which are rolled back, and those of handlers of the tests
+calls of migrate 897 {'execution_contract': 45, 'computation_replaced': 380, 'state_machine_and_audit_contract': 82, 'v2_column_promotion_and_takeover': 124, 'v2_set_backfill_and_keyset_resume': 51, 'async_task_table_retired_name_migration': 2, 'hard_delete_output': 180, 'v2_rsm_hierarchy_and_lock_regression': 19, 'v2_bool_agg_backfill': 2, 'given_values_changed_later': 12}
+72	driver	ALTER TABLE <declared> ADD COLUMN
+11	tx	ALTER TABLE <declared> ADD COLUMN
+38	tx	ALTER TABLE <shadow> RENAME TO
+1	driver	ALTER TABLE _MigrationRunState_ ADD COLUMN
+56	driver	CREATE INDEX <declared>
+142	tx	CREATE INDEX <declared>
+1048	driver	CREATE INDEX _ScheduledTrigger_
+884	tx	CREATE INDEX _ScheduledTrigger_
+34	driver	CREATE TABLE <declared>
+7	tx	CREATE TABLE <declared>
+42	tx	CREATE TABLE <shadow>
+473	driver	CREATE TABLE _MigrationLock_
+610	tx	CREATE TABLE _MigrationManifest_
+366	driver	CREATE TABLE _MigrationOpLog_
+367	driver	CREATE TABLE _MigrationRunState_
+221	tx	CREATE TABLE _RealDictionary_
+48	driver	CREATE TABLE _ScheduledTrigger_
+221	tx	CREATE TABLE _ScheduledTrigger_
+1	driver	CREATE UNIQUE INDEX <declared>
+43	tx	CREATE UNIQUE INDEX <declared>
+113	tx	DELETE FROM <declared>
+473	driver	DELETE FROM _MigrationLock_ WHERE lock_key, owner_id
+966	tx	DELETE FROM _RealDictionary_ WHERE key
+374	tx	DELETE FROM _ScheduledTrigger_ WHERE spec_name, status, trigger_key
+15	tx	DROP INDEX <declared>
+40	tx	DROP TABLE <declared>
+43	tx	DROP TABLE <shadow>
+248	tx	INSERT INTO <declared>
+41	tx	INSERT INTO <shadow>
+473	driver	INSERT INTO _MigrationLock_
+305	tx	INSERT INTO _MigrationManifest_
+1804	driver	INSERT INTO _MigrationOpLog_
+344	tx	INSERT INTO _MigrationOpLog_
+339	driver	INSERT INTO _MigrationRunState_
+592	tx	INSERT INTO _RealDictionary_
+43	driver	PRAGMA  foreign_keys = OFF
+43	driver	PRAGMA  foreign_keys = ON
+1440	tx	UPDATE <declared>
+1583	driver	UPDATE _MigrationLock_ SET heartbeat_at, expires_at WHERE lock_key, owner_id
+27	driver	UPDATE _MigrationRunState_ SET approved_diff_hash, status, error_message, updated_at WHERE id
+175	tx	UPDATE _MigrationRunState_ SET checkpoint_json, updated_at WHERE id
+305	driver	UPDATE _MigrationRunState_ SET phase, status, error_message, checkpoint_json, updated_at WHERE id
+329	driver	UPDATE _MigrationRunState_ SET phase, status, error_message, updated_at WHERE id
+923	tx	UPDATE _MigrationRunState_ SET phase, status, error_message, updated_at WHERE id
+54	driver	UPDATE _MigrationRunState_ SET status, error_message, updated_at WHERE id
+# tests passed async_task_table_retired_name_migration 3/3
+# tests passed hard_delete_output 4/4
+# tests passed given_values_changed_later 5/5
+# tests passed execution_contract 2/2
+# tests passed v2_set_backfill_and_keyset_resume 11/11
+# tests passed state_machine_and_audit_contract 2/2
+# tests passed v2_bool_agg_backfill 2/2
+# tests passed v2_rsm_hierarchy_and_lock_regression 3/3
+# tests passed v2_column_promotion_and_takeover 8/8
+# tests passed computation_replaced 14/14

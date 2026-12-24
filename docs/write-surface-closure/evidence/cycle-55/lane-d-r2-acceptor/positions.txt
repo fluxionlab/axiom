@@ -1,0 +1,6 @@
+SC-027 insert [] -> [('src/runtime/pkg.generated.mbti', 241)]
+SC-028 insert [] -> [('src/runtime/pkg.generated.mbti', 241)]
+SC-036 insert [] -> [('src/runtime/pkg.generated.mbti', 241)]
+SC-039 insert [] -> [('src/runtime/pkg.generated.mbti', 241)]
+SC-040 insert [] -> [('src/runtime/pkg.generated.mbti', 241)]
+positions 349

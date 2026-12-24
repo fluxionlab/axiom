@@ -3147,7 +3147,7 @@ fn normalize_binding_target_identity(
 
 ///|
 /// Builds the canonical `MigrationManifest` and deterministic SHA-256 `model_hash`
-/// directly from an immutable `@core.Schema` (and optional per-computation function version labels).
+/// directly from a `@core.Schema` (and optional per-computation function version labels).
 pub fn build_migration_manifest(
   schema : @core.Schema,
   function_versions~ : Map[String, String] = Map([]),
