@@ -69,12 +69,12 @@ fn srs_tells(text : String) -> Bool {
 
 ///|
 /// Migrates to the second version a row at a time; `keep` gives `kept` of a row.
-/// What the generator was given goes to `given`.
+/// What the generator was given goes to `given`. Gives the error it ended with.
 async fn srs_migrate(
   driver : &@driver.DatabaseDriver,
   given : Array[String],
   keep : (@storage.Record) -> @driver.SqlValue raise MigrationError,
-) -> Result[Unit, MigrationError] raise Error {
+) -> MigrationError? raise Error {
   let engine = MigrationEngine::new()
   let next = srs_controller(driver, "2")
   let event_rebuild : Map[String, EventRebuildHandlerFn] = Map([])
@@ -107,9 +107,9 @@ async fn srs_migrate(
         batch_size=Some(1),
       ),
     )
-    Ok(())
+    None
   } catch {
-    err => Err(err)
+    err => Some(err)
   }
 }
 
@@ -174,7 +174,7 @@ async test "a run that has stopped between its batches neither notes nor tells a
           Int(1L)
         }
       })
-      guard ended is Err(told) else { fail("\{way}: not stopped") }
+      guard ended is Some(told) else { fail("\{way}: not stopped") }
       // The text of the application's error goes to who runs the migration.
       assert_eq((way, srs_tells(told.message())), (way, way == "an error"))
       let run = load_latest_migration_run(driver).unwrap()
@@ -206,8 +206,8 @@ async test "a run that has stopped between its batches neither notes nor tells a
         ),
       )
       match srs_migrate(driver, given, _row => Int(1L)) {
-        Ok(_) => fail("\{way}: migrated without a manifest")
-        Err(err) =>
+        None => fail("\{way}: migrated without a manifest")
+        Some(err) =>
           told.push(("resume, no manifest", "unfinished, \{err.message()}"))
       }
       let columns = manifest.columns
@@ -226,10 +226,7 @@ async test "a run that has stopped between its batches neither notes nor tells a
       assert_false(srs_tells(noted), msg="\{way}: \{noted}")
       // Going on hands the generator no more than the first time.
       let finished = srs_migrate(driver, given, _row => Int(1L))
-      assert_true(
-        finished is Ok(_),
-        msg="\{way}: \{@debug.to_string(finished)}",
-      )
+      assert_true(finished is None, msg="\{way}: \{@debug.to_string(finished)}")
       assert_true(given.length() >= 2)
       for row in given {
         assert_true(row.contains("label") && !srs_tells(row), msg=row)

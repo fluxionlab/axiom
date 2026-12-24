@@ -60,9 +60,9 @@ migration/diff.mbt : query_table_non_null_count [q3665]
     写进差异给人看的数；迁移时在事务里再核对
 migration/diff.mbt : query_table_any_non_null_count [q3827]
     写进差异给人看的数；迁移时在事务里再核对
-migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_catalog 4147]
+migration/diff.mbt : MigrationEngine::run_generate_diff [introspect_database_catalog 4144]
     读好几条，可能是前后两个时刻，与 PostgreSQL 相同；迁移时再核对
-migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1597]
+migration/diff_validation.mbt : MigrationEngine::run_validate_diff [introspect_database_catalog 1594]
     持有迁移锁；会变的行数与要删的行在迁移的事务里再核对
 migration/fault_injector.mbt : query [q503,q506,q573,q576]
     故障注入的包装，照样转交
@@ -96,7 +96,7 @@ migration/manifest.mbt : load_migration_manifest [introspect_database_catalog 45
     先看表在不在、再读：表不会被删
 migration/migrate.mbt : MigrationEngine::migrate_with_lock [introspect_database_catalog 593,with_transaction 783]
     持有迁移锁；每个事务都先锁住运行记录并核对；开头读的目录只用来核对方言做不做得到和接管的检查，后面的步骤各自重新读
-migration/recompute_executor.mbt : validate_takeover_preserve_checks_before_phase1 [q1297]
+migration/recompute_executor.mbt : validate_takeover_preserve_checks_before_phase1 [q1316]
     提前报错用的检查；之后写进的坏行由数据库的检查约束拒绝，迁移报错
 migration/run_state.mbt : ensure_migration_control_tables [e299,introspect_database_catalog 302,e310,e314]
     持有迁移锁，IF NOT EXISTS
@@ -108,7 +108,7 @@ migration/run_state.mbt : list_migration_runs [introspect_database_catalog 536,q
     先看表在不在、再读：表不会被删
 migration/run_state.mbt : is_migration_op_complete [q607]
     持有迁移锁，只有一个写的
-migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_catalog 1026]
+migration/run_state.mbt : discard_unfinished_migration_run [introspect_database_catalog 1029]
     先拿迁移锁；在一个事务里锁住运行记录，重读再决定
 migration/setup_acceptance.mbt : find_catalog_superset_violations [introspect_database_catalog 864]
     只读目录一次
@@ -202,11 +202,11 @@ storage/rich_queries.mbt : ERStorage::find_page [with_transaction 1650,q1667]
     读好几条才凑成一个结果（主查询、关联、补查），可能是前后两个时刻，与 PostgreSQL 的默认隔离级相同；要同一时刻的放进事务读
 migration/diff.mbt : query_live_record_ids [q3800]
     生成差异与核对批准时读要接管的行的 id，一条查询；迁移时在事务里再核对
-internal/unfinished_run/unfinished_run.mbt : has_unfinished [q297,q301]
+internal/unfinished_run/unfinished_run.mbt : has_unfinished [q358,q362]
     只用来决定要不要开那个事务；表不会被删
-internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 328]
+internal/unfinished_run/unfinished_run.mbt : attach_version_before [with_transaction 389]
     一个事务：锁住运行记录，重读记录、日志与清单再决定；之后调用方再读一次清单
-migration/setup_acceptance.mbt : accept_database [introspect_database_catalog 1266,q1290,introspect_database_catalog 1320]
+migration/setup_acceptance.mbt : accept_database [introspect_database_catalog 1266,q1293,introspect_database_catalog 1323]
     接上已有的库时，清单、运行记录与目录依次读；旧版接上的记号在一个事务里写，之后再读一次清单，变了就从头判断；要装时由 setup 占着连接再问一次
 
 几个函数连着用、中间没有事务的：
