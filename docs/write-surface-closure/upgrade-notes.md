@@ -465,7 +465,11 @@ let _ = ctrl.dispatch("createItem", ctx)
 | 同上，handle 是异步的 | `AsyncComputationEngine::attach`；自己写的异步 handle 用 `Controller::register_declared_computation` 或 `ComputationRegistry::register_declared_handle`，schema 在同一目标上要有带 `async_config` 的声明 |
 | 直接造 `ComputationContext`、`Scheduler`，调 `Scheduler::initialize_all`、`propagate` 或 `Controller` 的 `propagate_mutations_*`、`run_in_retryable_framework_transaction`、`notify_before_commit_in_tx`、幂等记录的两个方法 | 都带 `Cap`；`initialize_all_with_async_hooks` 与 `propagate_with_async_hooks` 不再公开。经 `setup` 与 `dispatch` 运行计算 |
 
-- 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败。
+| `builtin_computation_registry(schema)`、`register_builtin_computations(registry, schema)`、`register_builtin_computations_on_controller(controller, schema)` | 去掉 `schema` 这个参数，其余照旧。内置计算按控制器自己的 schema 建；以前给了另一份也不报错，结果按那一份的小数位数、基数与筛选条件算（OOS-46） |
+| `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |
+| 工厂要按 schema 决定怎么算，自己留一份 schema | `ComputationRegistry::register_schema_factory(算子名, schema => 工厂)`，或控制器上的 `register_computation_schema_factory`，收到的是控制器的那一份 |
+
+- 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败；`RecordStateMachine` 也一样，它写的列现在都在声明的目标里（第 7.1 节）。
 - handle 自己报的 `id` 不再使用，一律用声明的 id。`on_async_scheduled` 钩子收到的也是声明的 id，应用按 id 分辨的代码要核对。`_ScheduledTrigger_` 的 `spec_name` 列对计算的计时器也存声明的 id。
 
 ### 5.2 交回结果与写入
@@ -474,6 +478,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 引起下游计算的，是存储层为实际写入记下的事件，与返回哪一种结果无关。经上下文写了行再返回 `Skip` 的，下游照样更新；用 `set_owned_global_value` 写全局值也会引起下游。值没有变就没有事件。
 - 结果里有别的声明的列，或不存在的列，报 `RuntimeError::ComputationFailed`，带计算 id。计算自己调上下文的方法越出目标，报 `DerivedFieldWriteForbidden`，异步的 `async_return` 里也是。
 - 只有目标里写明了 `_isDeleted_` 的计算，才能以它为真来删宿主行。
+- **声明把 `_isDeleted_` 写成真，就是删这一行，走哪条路都一样。** 状态机的转移、触发器的 `on_due_patches`、外部过程各步的补丁，以前只写这一列，行还在；现在在同一个事务里、守卫通过之后删行，连接、级联、下游计算都照删行处理。只想做标记、行要留下的，用另一个名字的列。触发器同时有 `target_interaction` 的，行删掉之后交互照常派发一次。
 - 序列（`ScopedSequence`）给的号，建行之后不能再改，也不能清空。
 - `ScopedSequenceHandle::reserve_sequence_range*` 只接受与 schema 里声明完全相同的序列。
 - `invalidate_unapplied_tasks` 在没有宿主行的目标（全局值、实体、关系）上给出一行的范围时，报 `Unsupported`；以前会删掉整张任务表。
@@ -542,7 +547,30 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
-### 7.1 声明的类型是只读的
+### 7.1 写不成、或写了不生效的声明
+
+以前编译通过，到建库、派发时才失败，或者一直不报错也不生效。现在编译就拒绝，错误写明是哪个声明、哪一项。
+
+| 原来的写法 | 以前的后果 | 现在报 | 改成 |
+|---|---|---|---|
+| 关系的 `source` 或 `target` 是另一条关系，或关系的视图 | 存不了链接；外键指向关系的实体建不出行 | `ConflictingDeclaration(kind="Relation")` | 两端都用实体；要连到一条关系上的，把它改成实体，两端各连一条关系 |
+| `RecordStateMachine` 的绑定目标里，没有它写的某一列：状态、`owned_properties`、`version_property` 或补丁里的列 | 转移报错；只缺 `version_property` 的不报错，版本一直是空，版本校验不起作用 | `InvalidComputation`，写明列与它的用处 | `target=Properties(record~, properties=ReadOnlyArray::from_array(spec.all_owned_properties()))` |
+| 状态机写自己的 `fence_property` | 转移报错 | `InvalidComputation` | 围栏由另一个声明推进，见下一行；要每次转移加一的是 `version_property` |
+| 触发器或状态机的 `fence_property` 是动作手写的普通列 | 漏写一处加一，过期的计时照样触发，过期的写照样通过 | 触发器报 `InvalidScheduledTrigger`，状态机报 `InvalidComputation` | 让声明拥有这一列：状态机的 `version_property`，状态机或触发器补丁里的 `FieldPatchExpr::IncrementInt`，或外部过程的 `attempt_fence_property`。删去动作里的加一；这一列从此不能手写，初始值用 `default_value` |
+| 视图声明了基表没有的列，或与基表声明得不同的列 | 按它筛选报 `UnknownProperty`，在它上面的计算每次都失败；类型不同的按基表的存 | `ConflictingDeclaration(kind="Entity"` 或 `"Relation")` | 把列声明在基表上。只对视图里的行计算的，计算仍可以声明在视图上，列写成与基表相同 |
+| `ScopedSequence` 在过滤实体、过滤关系，或输入里有过滤视图的合并记录上 | `setup` 失败 | `InvalidComputation` | 声明在基表上，编号的条件用 `match_exp` |
+| 只给一个值的算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Min`、`Max`、`LatestBy`）的目标是整个实体或关系 | 照常建库、派发，什么都不写 | `InvalidComputation` | 目标写成一列或一个字典 |
+| `RealTime` 的目标是整个实体或关系；`RealDictionary` 的目标不是它自己 `dictionary_name` 的那个字典；`Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | `InvalidComputation` | 目标写成一列或那个字典；`Custom` 只留一种依赖，或拆成两条 |
+| 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
+| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、可空的字符串、字符串或 JSON、整数或时间戳；事件用自己的实体 |
+| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合、`user_id` 不能为空，或由别的声明写 | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
+| `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
+
+**已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
+
+`backfilled_by` 只管加这一列的那次迁移里已有的行，先于 `default_value`。由别的声明写的列、`identity` 的列用它，编译拒绝。迁移的清单里它单独一项 `backfill_generator`，待执行的补值里写作 `{"tag":"BackfillGenerator","name":名字}`。用过 `NamedGenerator` 的库，旧清单里那一列的默认值带 `NamedGenerator`，换成新写法之后第一次迁移会列出这一列的改动，不动数据。
+
+### 7.2 声明的类型是只读的
 
 行为与存进库里的格式都不变，写法要改；没有改的编译不过。
 
@@ -595,7 +623,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 ## 11. 前提与已知限度
 
-**编译好的 schema 不能再改动。** 「内核只写声明过的目标」以内核读到的那份 schema 为准。内核用的就是交给它的那一份，`ctx.schema()` 与 `storage.schema` 交出的也是它；它和声明里的列表现在都是 `ReadOnlyArray`，JSON 是只读的 `JsonLiteral`，构造函数收下普通数组与 JSON 时取副本。所以下表里的改动，直接改写的编译不过，改自己留着的数组、`Map`、JSON 或改自己的副本，内核都照声明的做（两库、native 与 js，`src/schema_handed_out_changed_test.mbt` 与 `src/schema_given_arrays_changed_test.mbt`）。声明的写法因此有几处要改，见第 7.1 节。
+**编译好的 schema 不能再改动。** 「内核只写声明过的目标」以内核读到的那份 schema 为准。内核用的就是交给它的那一份，`ctx.schema()` 与 `storage.schema` 交出的也是它；它和声明里的列表现在都是 `ReadOnlyArray`，JSON 是只读的 `JsonLiteral`，构造函数收下普通数组与 JSON 时取副本。所以下表里的改动，直接改写的编译不过，改自己留着的数组、`Map`、JSON 或改自己的副本，内核都照声明的做（两库、native 与 js，`src/schema_handed_out_changed_test.mbt` 与 `src/schema_given_arrays_changed_test.mbt`）。声明的写法因此有几处要改，见第 7.2 节。
 
 **管不到的是应用自己的函数。** schema 里只有数据，凡是写函数的地方，声明只写名字，函数另外登记：条件与策略的处理器、动作、副作用、计算的回调与工厂、异步定义的 `compute` 与 `async_return`、自定义属性类型的编解码。所以下面几件事，「编译之后不能再改」都不保证：
 
@@ -627,7 +655,6 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
 - 没有挂接计时器引擎时，`schedule_timer` 不做事，也不报错。`new_managed_controller` 只在 schema 声明了触发器、外部过程或 `RealTime` 时挂接它；只有别的计算设计时器时，要自己建 `ScheduledTriggerEngine` 并 `attach`。声明成异步、引擎里却没有定义的计算，任务同样悄悄丢掉（OOS-51、OOS-66）。
-- 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 两个声明得出同一个物理表名或索引名时，不一定报错，例如只差大小写的两个实体，或超过 63 字节的长名（OOS-24）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移要改一列的类型、可空性，或改表的 `CheckConstraint` 时，会重建整张表，新表只有 schema 里声明的列。**手工加在这张表上的列连同数据一起消失**，差异里不列，也不要求批准。PostgreSQL 上这些列还在。迁移之前核对有没有声明之外的列，要留的先声明进 schema，或搬到别的表（OOS-62）。

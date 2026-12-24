@@ -1,0 +1,31 @@
+# An event goes to an entity that cannot take it
+
+```escaped-defect
+issue: #31
+tier: full
+mechanism: compile-validation
+module: core
+lanes: compile
+status: closed
+fix-commit: 28bb3a51
+```
+
+证据目录：`docs/write-surface-closure/evidence/dead-declarations/`，下文写作 `E/`。升级时怎么改见 `docs/write-surface-closure/upgrade-notes.md` 第 7.1 节。
+
+## Escaped defect
+
+- 症状：`Interaction.event_entity_name` 与 `EventSource.entity_name` 可以指向装不下事件的实体，编译通过。缺列、`user_id` 不可空、另有必填列的，派发时失败；类型不合的，PostgreSQL 上失败，SQLite 上存成别的值，不报错；行或列由计算写的，派发与计算两边都写同一行。
+- 证据（测试输出）：`E/before.txt` 的 `Y`、`N`、`Z` 各行。
+- 层：core（`Schema::compile`）。
+- 根因：运行时按固定的四列写事件行（`interaction_name`、`user_id`、`payload_json`、`created_at`），这份约定只在写入的代码里，编译只核对实体存在。
+- 修法：编译按同一份约定核对名字、类型、可空、别的必填列，以及实体不是视图、不是合并实体、行与这几列不由别的声明写。事件源不要求有这四列，只核对它有的。交互报 `InvalidInteraction`，事件源报 `InvalidEventSource`，指明缺哪一列或哪一列不合。
+- 最近的现有测试：`src/core/core_test.mbt` 的 `namespaced identifiers accepted on EventSource/Interaction…`；行为一侧是 `src/dedicated_event_entity_erase_test.mbt`。
+- 逃逸证明：`bash scripts/escape-proof.sh src/core cb308808 'namespaced identifiers accepted on EventSource*'` → `ESCAPE-PROOF: green`（`E/proofs.txt`）。
+- 逃逸类别与子类：B1 缺维度。
+- 类别依据：用到专用事件实体的测试都照约定写齐四列，没有一处写错过。
+- 要补的覆盖：`src/core/declarations_without_effect_refused_test.mbt` 的两个 `the event entity of …`，native、js、wasm-gc。逐列换类型、去掉、改成不可空，与派发能写进去的类型对照。
+- 类别普查：由内核自己写行、而实体由应用声明的只有这两处。`_InteractionEvent_`、任务表、`_Outbox_`、`_ScheduledTrigger_` 由内核建表，不由应用声明。
+- red-first 证明：同 `2026-12-24-declarations-nothing-carries-out-compile.md`，其中 2 块。
+- 收窄的现有断言：`src/runtime/v2_runtime_contracts_test.mbt` 一处原来在派发时断言失败的，现在断言编译拒绝。
+- 最小 schema 复现（下游报告时必填）：不适用（普查发现）。
+- 依赖缺陷（仅 C2）：不适用。

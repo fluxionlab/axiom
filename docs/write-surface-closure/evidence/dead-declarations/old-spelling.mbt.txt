@@ -1,0 +1,112 @@
+// How an application wrote it before this change, with the result it should have
+// had. Put into `src/` of a checkout of cb308808 as `old_spelling_test.mbt` it compiles
+// and fails; after the change it does not compile.
+
+///|
+/// `Total.sum` adds up `Item.amount`; both have `scale` digits after the point.
+fn old_schema(scale : Int32) -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rfc",
+      entities=[
+        @core.Entity::new("Total", properties=[
+          @core.Property::string("name"),
+          @core.Property::decimal(
+            "sum",
+            precision=18,
+            scale~,
+            computation=Some(
+              Summation(
+                @core.SummationSpec::new(
+                  record_name="Item",
+                  property_name=Some("items"),
+                  value_field="amount",
+                ),
+              ),
+            ),
+          ),
+        ]),
+        @core.Entity::new("Item", properties=[
+          @core.Property::decimal("amount", precision=18, scale~),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          source="Item",
+          source_property="total",
+          target="Total",
+          target_property="items",
+          cardinality=ManyToOne,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// The sum of one item of 1.25, or of 1 where there are no digits after the point.
+async fn old_sum(
+  registry_scale : Int32,
+  scale : Int32,
+) -> String raise Error {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let registry = @computations.builtin_computation_registry(
+    old_schema(registry_scale),
+  )
+  let ctrl = @runtime.Controller::new(old_schema(scale), driver, registry~)
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let total = writer
+    .create_fact("Total", Map([("name", @driver.SqlValue::Text("t"))]))
+    .id()
+    .unwrap()
+  let amount = @core.DecimalValue::from_string(
+    if scale == 0 {
+      "1"
+    } else {
+      "1.25"
+    },
+  )
+  let item = writer
+    .create_fact("Item", Map([("amount", @driver.SqlValue::Decimal(amount))]))
+    .id()
+    .unwrap()
+  let relation = old_schema(scale).relations[0].name
+  let _ = writer.create_relation(relation, item, total)
+  let sum = match ctrl.find_records("Total")[0].get("sum") {
+    Some(Decimal(value)) => value.to_string()
+    other => @debug.to_string(other)
+  }
+  driver.close()
+  sum
+}
+
+///|
+async test "old spelling: a registry built from another schema than the controller's" {
+  assert_eq(old_sum(2, 2), "1.25")
+  assert_eq(old_sum(0, 2), "1.25")
+}
+
+///|
+async test "old spelling: a property whose default is a generator" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("old", entities=[
+      @core.Entity::new("Row", properties=[
+        @core.Property::string("name"),
+        @core.Property::string(
+          "tag",
+          nullable=true,
+          default_value=Some(@core.DefaultValueSpec::NamedGenerator("from_name")),
+        ),
+      ]),
+    ]),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Row", Map([("name", @driver.SqlValue::Text("b"))]))
+  let row = ctrl.find_records("Row")[0]
+  assert_true(row.get("tag") is Some(Text(_)), msg=@debug.to_string(row.get("tag")))
+}
