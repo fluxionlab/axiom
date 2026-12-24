@@ -107,8 +107,12 @@ pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
       Some(hash) => ", which is of the model '\{hash}',"
       None => ""
     }
+    let before = match model {
+      Some(hash) => ", '\{hash}',"
+      None => ""
+    }
     return if self.changed.is_empty() {
-      "\{refused}: the manifest of the database is gone, and \{run} has not finished. It has changed nothing that was there: discard it with `discard_unfinished_migration_run`, and record what the database has with `create_migration_baseline`."
+      "\{refused}: the manifest of the database is gone, and \{run} has not finished. It has changed nothing that was there: discard it with `discard_unfinished_migration_run`, record the model the database had before it\{before} with `create_migration_baseline`, and migrate again. The model it goes to is not to be recorded: what it adds is there and is empty."
     } else {
       "\{refused}: the manifest of the database is gone, and \{run} has not finished and has already changed \{changed}. So it can neither go on nor be discarded, and no other manifest can be recorded. There are two ways out: restore the backup made before it; or write the row that `\{manifest_table_name}` had\{of_model} back as it was, from a copy of the database, and run the migration again\{with_what}."
     }
@@ -116,7 +120,7 @@ pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
   if self.superseded {
     let whose = "\{refused}: the database has got another manifest since \{run} began, and not from the migration, which has not finished"
     return if self.changed.contains(not_written_down) {
-      "\{whose}. An earlier version of the framework has begun it, and has not written down what it changed: it cannot be discarded. Run the migration again first\{with_what}, which finishes it and keeps what the application has written since."
+      "\{whose}. An earlier version of the framework has begun it, and has not written down what it changed: it cannot be discarded. With that version of the framework, first record the model the database had before the migration with `create_migration_baseline`, and then run the migration again: that finishes it and keeps what the application has written since. Under the manifest there is now, it would say that it is done and leave empty what it has not come to. In rows the application has written since, a column with a default or a generator may stay empty: fill those with SQL."
     } else if self.changed.is_empty() {
       "\{whose} and does not go on. What it adds may be empty in some rows. Discard it with `discard_unfinished_migration_run`, which leaves what is there as it is; then compute what is missing by a migration that gives the computations another version, and fill what has a default or a generator, which no migration does for a column that is there, with SQL."
     } else {
