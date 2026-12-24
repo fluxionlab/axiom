@@ -287,7 +287,7 @@ async test "PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run by
         inner: drv_a,
         hooks: [
           LockProbeHook::{
-            sql_substring: "INSERT INTO \"_MigrationRunState_\"",
+            sql_substring: "CREATE TABLE IF NOT EXISTS \"_MigrationRunState_\"",
             fired: false,
             callback: async fn() {
               assert_eq(pg_a.active_advisory_lock_count(), 1)
@@ -579,7 +579,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     inner: drv_a,
     hooks: [
       LockProbeHook::{
-        sql_substring: "INSERT INTO \"_MigrationRunState_\"",
+        sql_substring: "CREATE TABLE IF NOT EXISTS \"_MigrationRunState_\"",
         fired: false,
         callback: async fn() {
           // Verify lease was taken over by pod-beta at t=40000 with TTL=5000
@@ -630,7 +630,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
         },
       },
       LockProbeHook::{
-        sql_substring: "UPDATE \"_MigrationRunState_\"",
+        sql_substring: "UPDATE \"_MigrationLock_\"",
         fired: false,
         callback: async fn() {
           let lease2 = load_migration_lock_lease(drv_b).unwrap()
@@ -770,7 +770,7 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     inner: drv_a,
     hooks: [
       LockProbeHook::{
-        sql_substring: "UPDATE \"_MigrationRunState_\"",
+        sql_substring: "UPDATE \"_MigrationLock_\"",
         fired: false,
         callback: async fn() {
           let _ = drv_b.execute(

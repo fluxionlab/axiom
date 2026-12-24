@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub async fn attach_version_before(&@driver.DatabaseDriver) -> ChangedByRun?
+pub async fn attach_version_before(&@driver.DatabaseDriver, accepted~ : String?) -> ChangedByRun?
 
 pub let attached_op_key : String
 
@@ -18,9 +18,19 @@ pub let changed_op_prefix : String
 
 pub let changes_logged_op_key : String
 
+pub let current_manifest_key : String
+
+pub async fn lock_run(&@driver.TransactionConn, id? : String) -> LockedRun? raise @driver.DriverError
+
+pub let manifest_table_name : String
+
+pub async fn model_hash_there(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> String? raise @driver.DriverError
+
 pub let op_log_table_name : String
 
 pub let run_state_table_name : String
+
+pub async fn touch_run(&@driver.TransactionConn, String) -> Unit raise @driver.DriverError
 
 // Errors
 
@@ -33,6 +43,20 @@ pub(all) struct ChangedByRun {
   changed : Array[String]
 }
 pub fn ChangedByRun::message(Self, String) -> String
+
+pub struct LockedRun {
+  row : @driver.SqlRow
+  id : String
+  target_model_hash : String
+  phase : String
+  status : String
+  updated_at : Int64
+  op_keys : Array[String]
+  model_hash : String?
+}
+pub fn LockedRun::changed(Self) -> ChangedByRun
+pub fn LockedRun::has_begun_without_saying(Self) -> Bool
+pub fn LockedRun::is_attached(Self) -> Bool
 
 // Type aliases
 

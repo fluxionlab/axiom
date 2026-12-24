@@ -10,6 +10,12 @@ pub let run_state_table_name : String = "_MigrationRunState_"
 pub let op_log_table_name : String = "_MigrationOpLog_"
 
 ///|
+pub let manifest_table_name : String = "_MigrationManifest_"
+
+///|
+pub let current_manifest_key : String = "current"
+
+///|
 /// In the log of every run whose steps say what they have changed.
 pub let changes_logged_op_key : String = "run:says-what-it-has-changed"
 
@@ -77,76 +83,161 @@ pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
 }
 
 ///|
-priv struct Found {
-  run : ChangedByRun
+/// A run as the transaction that has locked it reads it. Whatever changes the
+/// database by the state of a run goes by this, and by nothing read before: until
+/// that transaction ends nobody else changes the run, its log or the manifest.
+pub struct LockedRun {
+  row : @driver.SqlRow
+  id : String
+  target_model_hash : String
+  phase : String
+  status : String
   updated_at : Int64
+  op_keys : Array[String]
+  /// Of the model the database has, as its manifest says.
+  model_hash : String?
 }
 
 ///|
-/// With `lock` until the transaction ends: a step of the run that is on its way is
-/// waited for, and what it has logged is seen.
-async fn find_unfinished(
-  dialect : @driver.Dialect,
-  lock~ : Bool,
-  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
-) -> Found? raise @driver.DriverError {
-  let runs = dialect.quote_identifier(run_state_table_name)
+fn text_of(row : @driver.SqlRow, column : String) -> String {
+  row.get(column).bind(@driver.SqlValue::as_text).unwrap_or("")
+}
+
+///|
+/// Locks a run and reads it, its log and the manifest: the run `id`, or the last
+/// that has not succeeded. A step of the run that is on its way is waited for.
+///
+/// To be the first statement of its transaction. One that is `ReadCommitted` then
+/// sees what was committed before it was given the lock; one that is stricter
+/// fails on PostgreSQL if the run was changed while it waited.
+pub async fn lock_run(
+  tx : &@driver.TransactionConn,
+  id? : String,
+) -> LockedRun? raise @driver.DriverError {
+  let d = tx.dialect()
+  let (which, param) : (String, @driver.SqlValue) = match id {
+    Some(id) => ("\"id\" = \{d.placeholder(1)}", Text(id))
+    None => (unfinished_condition(d), Text("succeeded"))
+  }
   // Every column: a table made by an earlier version has no checkpoints.
-  let lock = if lock && dialect is Postgres { " FOR UPDATE" } else { "" }
-  let rows = query(
-    "SELECT * FROM \{runs} WHERE \"status\" <> \{dialect.placeholder(1)} ORDER BY \"updated_at\" DESC, \"id\" DESC LIMIT 1\{lock}",
-    [Text("succeeded")],
+  let rows = tx.query(
+    "SELECT * FROM \{d.quote_identifier(run_state_table_name)} WHERE \{which}\{if d is Postgres { " FOR UPDATE" } else { "" }}",
+    [param],
   )
   guard rows is [row, ..] else { return None }
-  let text = (column : String) => {
-    row.get(column).bind(@driver.SqlValue::as_text).unwrap_or("")
-  }
-  // Then the database is of the new version, and only the last mark is missing.
-  if text("phase") is ("manifest-written" | "succeeded") {
-    return None
-  }
-  let log = dialect.quote_identifier(op_log_table_name)
-  let op_keys = query(
-    "SELECT \"op_key\" FROM \{log} WHERE \"migration_id\" = \{dialect.placeholder(1)} ORDER BY \"op_key\"",
-    [Text(text("id"))],
-  ).filter_map(row => row.get_at(0).bind(@driver.SqlValue::as_text))
+  let id = text_of(row, "id")
   Some({
-    run: {
-      migration_id: text("id"),
-      target_model_hash: text("target_model_hash"),
-      phase: text("phase"),
-      status: text("status"),
-      changed: changed_by(
-        op_keys,
-        has_checkpoint=row.get("checkpoint_json") is Some(Text(_)),
-        phase=text("phase"),
-      ),
-    },
+    row,
+    id,
+    target_model_hash: text_of(row, "target_model_hash"),
+    phase: text_of(row, "phase"),
+    status: text_of(row, "status"),
     updated_at: match row.get("updated_at") {
       Some(Int(at)) => at
       _ => 0L
     },
+    op_keys: tx
+    .query(
+      "SELECT \"op_key\" FROM \{d.quote_identifier(op_log_table_name)} WHERE \"migration_id\" = \{d.placeholder(1)} ORDER BY \"op_key\"",
+      [Text(id)],
+    )
+    .filter_map(row => row.get_at(0).bind(@driver.SqlValue::as_text)),
+    model_hash: model_hash_there(d, (sql, params) => tx.query(sql, params)),
   })
 }
 
 ///|
-/// Whether the tables of runs are there: both are made together.
-async fn runs_are_kept(
+fn unfinished_condition(d : @driver.Dialect) -> String {
+  "\"status\" <> \{d.placeholder(1)} ORDER BY \"updated_at\" DESC, \"id\" DESC LIMIT 1"
+}
+
+///|
+/// The hash of the model the database has. Its manifest has to be there.
+pub async fn model_hash_there(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+) -> String? raise @driver.DriverError {
+  let rows = query(
+    "SELECT \"model_hash\" FROM \{dialect.quote_identifier(manifest_table_name)} WHERE \"key\" = \{dialect.placeholder(1)}",
+    [Text(current_manifest_key)],
+  )
+  rows.get(0).bind(row => row.get_at(0)).bind(@driver.SqlValue::as_text)
+}
+
+///|
+/// Whether the run has switched the manifest. Then the database is of the new
+/// version, and at most the last mark is missing.
+fn has_switched(phase : String) -> Bool {
+  phase is ("manifest-written" | "succeeded")
+}
+
+///|
+/// Whether the version before has attached since the run last began.
+pub fn LockedRun::is_attached(self : LockedRun) -> Bool {
+  self.op_keys.contains(attached_op_key)
+}
+
+///|
+/// What it has changed of what the version before it reads or writes.
+pub fn LockedRun::changed(self : LockedRun) -> ChangedByRun {
+  let changed = changed_by(
+    self.op_keys,
+    has_checkpoint=self.has_checkpoint(),
+    phase=self.phase,
+  )
+  if has_switched(self.phase) {
+    changed.push("the manifest")
+  }
+  {
+    migration_id: self.id,
+    target_model_hash: self.target_model_hash,
+    phase: self.phase,
+    status: self.status,
+    changed,
+  }
+}
+
+///|
+fn LockedRun::has_checkpoint(self : LockedRun) -> Bool {
+  self.row.get("checkpoint_json") is Some(Text(_))
+}
+
+///|
+/// `begun_without_saying` of this run.
+pub fn LockedRun::has_begun_without_saying(self : LockedRun) -> Bool {
+  begun_without_saying(
+    self.op_keys,
+    has_checkpoint=self.has_checkpoint(),
+    phase=self.phase,
+  )
+}
+
+///|
+/// Whether there is a run that has neither finished nor switched the manifest. A
+/// database without the tables of runs, or without a manifest, has none.
+async fn has_unfinished(
   driver : &@driver.DatabaseDriver,
 ) -> Bool raise @driver.DriverError {
-  let names = "('\{run_state_table_name}', '\{op_log_table_name}')"
-  driver
-  .query(
-    match driver.dialect() {
+  let d = driver.dialect()
+  let names = [run_state_table_name, op_log_table_name, manifest_table_name]
+  let list = names.map(name => "'\{name}'").join(", ")
+  let there = driver.query(
+    match d {
       Sqlite =>
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN \{names}"
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (\{list})"
       Postgres =>
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN \{names}"
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN (\{list})"
     },
     [],
   )
-  .length() ==
-  2
+  if there.length() < names.length() {
+    return false
+  }
+  let rows = driver.query(
+    "SELECT \"phase\" FROM \{d.quote_identifier(run_state_table_name)} WHERE \{unfinished_condition(d)}",
+    [Text("succeeded")],
+  )
+  rows is [row, ..] && !has_switched(text_of(row, "phase"))
 }
 
 ///|
@@ -157,50 +248,57 @@ async fn runs_are_kept(
 /// that it starts over when it is run again: it cannot tell which rows are other
 /// rows by then. If it is running, its next step finds out.
 ///
+/// `accepted` is the hash in the manifest by which the version was let in. When
+/// the manifest is another by now, nothing is done: the caller has to look at it
+/// again after this, which it does in any case.
+///
 /// A database without an unfinished run is only read.
 pub async fn attach_version_before(
   driver : &@driver.DatabaseDriver,
+  accepted~ : String?,
 ) -> ChangedByRun? {
-  guard runs_are_kept(driver) &&
-    find_unfinished(driver.dialect(), lock=false, (sql, params) => {
-      driver.query(sql, params)
-    })
-    is Some(found) else {
+  if !has_unfinished(driver) {
     return None
   }
-  if !found.run.changed.is_empty() {
-    return Some(found.run)
-  }
-  // Each statement is to see what was committed before the lock was given.
   @driver.with_transaction(
     @kernel.Cap::mint(),
     driver,
     isolation=ReadCommitted,
     async fn(tx) {
-      let dialect = tx.dialect()
-      guard find_unfinished(dialect, lock=true, (sql, params) => {
-          tx.query(sql, params)
-        })
-        is Some(found) else {
+      guard lock_run(tx) is Some(run) && !has_switched(run.phase) else {
         return None
       }
-      if !found.run.changed.is_empty() {
-        return Some(found.run)
+      if accepted is Some(_) && accepted != run.model_hash {
+        return None
       }
-      let log = dialect.quote_identifier(op_log_table_name)
+      let found = run.changed()
+      if !found.changed.is_empty() {
+        return Some(found)
+      }
+      let d = tx.dialect()
+      let log = d.quote_identifier(op_log_table_name)
       // It has changed nothing until here, whoever has begun it.
       for key in [changes_logged_op_key, attached_op_key] {
         let _ = tx.execute(
-          "INSERT INTO \{log} (\"migration_id\", \"op_key\", \"completed_at\") VALUES (\{dialect.placeholder(1)}, \{dialect.placeholder(2)}, \{dialect.placeholder(3)}) ON CONFLICT (\"migration_id\", \"op_key\") DO NOTHING",
-          [Text(found.run.migration_id), Text(key), Int(found.updated_at)],
+          "INSERT INTO \{log} (\"migration_id\", \"op_key\", \"completed_at\") VALUES (\{d.placeholder(1)}, \{d.placeholder(2)}, \{d.placeholder(3)}) ON CONFLICT (\"migration_id\", \"op_key\") DO NOTHING",
+          [Text(run.id), Text(key), Int(run.updated_at)],
         )
       }
-      let runs = dialect.quote_identifier(run_state_table_name)
-      let _ = tx.execute(
-        "UPDATE \{runs} SET \"updated_at\" = \"updated_at\" + 1 WHERE \"id\" = \{dialect.placeholder(1)}",
-        [Text(found.run.migration_id)],
-      )
+      touch_run(tx, run.id)
       None
     },
+  )
+}
+
+///|
+/// So that whoever goes on with the run finds that somebody was there.
+pub async fn touch_run(
+  tx : &@driver.TransactionConn,
+  id : String,
+) -> Unit raise @driver.DriverError {
+  let d = tx.dialect()
+  let _ = tx.execute(
+    "UPDATE \{d.quote_identifier(run_state_table_name)} SET \"updated_at\" = \"updated_at\" + 1 WHERE \"id\" = \{d.placeholder(1)}",
+    [Text(id)],
   )
 }

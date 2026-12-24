@@ -2380,7 +2380,7 @@ pub async fn Controller::setup_on(
 async fn refuse_between_two_versions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise RuntimeError {
-  let refused = @unfinished_run.attach_version_before(driver) catch {
+  let refused = @unfinished_run.attach_version_before(driver, accepted=None) catch {
     err => raise lift_runtime_error("setup", err)
   }
   if refused is Some(run) {

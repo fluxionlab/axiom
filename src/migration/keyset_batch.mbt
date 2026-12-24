@@ -575,7 +575,6 @@ async fn run_batched_short_tx_phase2(
   stats_tracker.mark_batched_short_tx()
   let run = own.run
   let steps : RunSteps = {
-    driver,
     storage: controller.storage(@kernel.Cap::mint()),
     previous: previous_manifest,
     sequences: next_manifest.sequences,

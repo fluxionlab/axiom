@@ -1275,7 +1275,24 @@ async fn accept_database(
     declared.model_hash,
     acceptance.accept_model_hashes,
   )
-  refuse_between_two_versions(driver)
+  refuse_between_two_versions(driver, stored.model_hash)
+  // A migration that finished since `stored` was read has written another manifest.
+  // One that has not finished has been told by now, and does not.
+  let there = @unfinished_run.model_hash_there(driver.dialect(), (sql, params) => {
+    driver.query(sql, params)
+  }) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if there != Some(stored.model_hash) {
+    return accept_database(
+      storage,
+      driver,
+      declared,
+      options,
+      acceptance,
+      ignore_unsupported_index_methods~,
+    )
+  }
   if mode is Exact {
     require_relation_rules_kept(storage, driver, declared)
     return Some((mode, stored.model_hash))

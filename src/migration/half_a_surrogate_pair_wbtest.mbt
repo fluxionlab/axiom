@@ -7,14 +7,13 @@ async test "a migration's failure told with half a surrogate pair or a NUL is re
   half.write_string("no such row\u{0} ")
   half.write_char((0xD83D).unsafe_to_char())
   let check = async fn(driver : &@driver.DatabaseDriver) {
-    let run = begin_or_resume_migration_run(driver, "target", "diff", 1L)
-    finish_migration_run(
-      driver,
-      run.id,
-      Failed,
-      2L,
-      error_message=Some(half.to_string()),
+    ensure_migration_manifest_table(driver)
+    let _ = driver.execute(
+      "INSERT INTO \"_MigrationManifest_\" (\"key\", \"model_hash\", \"generator_version\", \"manifest_json\", \"updated_at\") VALUES ('current', 'before', '1', '{}', 0)",
+      [],
     )
+    let own = begin_migration_run(driver, None, "before", "target", "diff", 1L)
+    own.record_failure(2L, half.to_string())
     let recorded = load_latest_migration_run(driver).unwrap()
     assert_eq(recorded.status, Failed)
     assert_eq(recorded.error_message, Some("no such row\u{FFFD} \u{FFFD}"))

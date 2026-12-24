@@ -585,6 +585,7 @@ async test "a migration that somebody meddles with while it runs stops at its ne
       let here = "\{what} before the transaction \{i + 1} on \{on}"
       btr_install(btr_controller(driver, btv_before), btv_before)
       let mut done = None
+      let elsewhere = roc_elsewhere(driver)
       let beside : BtvBeside = {
         inner: driver,
         begun: 0,
@@ -598,7 +599,8 @@ async test "a migration that somebody meddles with while it runs stops at its ne
             if what == "attached" {
               Some(btv_attach_by("plain", btr_controller(driver, btv_before)))
             } else {
-              Some(btv_discard(driver))
+              roc_expire(driver)
+              Some(btv_discard(elsewhere))
             }
           } catch {
             err => Some(@debug.to_string(err))
@@ -619,10 +621,13 @@ async test "a migration that somebody meddles with while it runs stops at its ne
         (here, done),
         (here, if what == "attached" { "ok" } else { "true" }),
       )
-      assert_true(
-        outcome.has_prefix("MigrationRunConflict"),
-        msg="\{here}: \{outcome}",
-      )
+      // It is discarded by one who has taken the lock over, and told so first.
+      let stopped = if what == "attached" {
+        "MigrationRunConflict"
+      } else {
+        "MigrationLockBusy"
+      }
+      assert_true(outcome.has_prefix(stopped), msg="\{here}: \{outcome}")
       let before = btr_controller(driver, btv_before)
       assert_eq((here, btv_attach(before)), (here, "Some(Exact)"))
       btr_write_on(before, btv_before)

@@ -1116,15 +1116,14 @@ fn compile_added_column(
 /// indexes, or after `ALTER TABLE ADD COLUMN` before `_MigrationOpLog_` write).
 async fn apply_pre_recompute_ddl_with_op_log(
   storage : @storage.ERStorage,
-  driver : &@driver.DatabaseDriver,
+  own : RunOwnership,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   schema_plan : MigrationSchemaPlan,
-  migration_id : String,
   now_ms : Int64,
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise MigrationError {
-  let pre_catalog = introspect_database_catalog(driver)
+  let pre_catalog = introspect_database_catalog(own.driver)
   let prev_tables : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {
     prev_tables.set(t.table_name, t)
@@ -1135,20 +1134,18 @@ async fn apply_pre_recompute_ddl_with_op_log(
     already_present : Bool,
     sql : String,
   ) -> Unit raise MigrationError {
-    if is_migration_op_complete(driver, migration_id, op_key) {
-      return
-    }
     // Together, so that a run that was interrupted knows what it made.
-    @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
+    own.step("pending", async fn(tx, run) -> Unit {
+      if run.op_keys.contains(op_key) {
+        return
+      }
       if !already_present {
         let _ = tx.execute(sql, []) catch {
           err => raise MigrationError::Driver(err)
         }
       }
-      mark_migration_op_complete_in_tx(tx, migration_id, op_key, now_ms)
-    }) catch {
-      err => raise normalize_migration_error(err, "pending")
-    }
+      mark_migration_op_complete_in_tx(tx, run.id, op_key, now_ms)
+    })
   }
 
   // 1. New entity tables in foreign-key topological order + deferred FKs + entity pre-indexes
