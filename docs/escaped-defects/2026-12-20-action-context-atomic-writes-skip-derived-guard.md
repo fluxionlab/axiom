@@ -95,6 +95,8 @@ fix-commit: babd6449f838ede619c2624b7ac4b467f70b81cf
 - 记录字段：就是 `update_fact` 的规则 `check_action_update`，不另写一份。条件是「`id` 等于这一行」；比较设置再加上「该列等于 `expected`」。
 - 全局键：有计算以它为目标的，拒绝；键以 `__axiom_` 开头的，也拒绝，内核把计算的状态、外部过程的结清记录存在这些键下。归属取自 `schema.resolved_bindings()` 里目标为 `Global` 的绑定，写在 `RealDictionary` 上的计算编译时已经化成这种绑定。报 `DerivedFieldWriteForbidden(entity="_RealDictionary_", field=键名)`。
 
+**键带 NUL 的旁路。** 守卫比的是完整的键，而 native 的 PostgreSQL 驱动曾在 NUL 处截断，`inline_key\u{0}x` 因此写到 `inline_key` 上。已在 `6c7b327e` 修复，见 `2026-12-24-text-with-a-nul-is-cut-short-on-postgres.md`。
+
 **一处随之改变的行为。** 合并实体的行，原子写以前只认合并实体的名字，而 `update_fact` 恰好拒绝这个名字、只认输入实体的名字。现在两者相同：用输入实体的名字；用合并实体的名字被拒；行不属于所写的输入时，增量报 `RecordNotFound`，比较设置返回 `false`；列不属于该输入时报 `UnknownProperty`。
 
 **测试**：`src/action_atomic_write_owned_target_test.mbt`，5 个，每个都在 SQLite 与 PostgreSQL 上跑。每一格同时跑 `update_fact` 作对照，并核对行没有变。

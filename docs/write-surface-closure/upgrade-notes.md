@@ -423,7 +423,12 @@ let _ = ctrl.dispatch("createItem", ctx)
 
 - **声明拥有的目标被拒绝。** 列归计算、状态机、外部过程或定时触发器写的，全局键是某个计算的目标或以 `__axiom_` 开头的，报 `DerivedFieldWriteForbidden`，规则与 `update_fact` 相同。以前会写进去，把计算出的值改错。外部过程共同拥有的列，在 `Protected` 交互里也不能用原子写，改用条件里写明围栏或版本的 `update_fact`；用比较设置写版本列本身，可以。
 - **合并实体的行，用输入实体的名字写。** `In1`、`In2` 合并成 `Both` 时，`AtomicTarget::RecordField` 的 `entity` 写 `In1`。以前只认 `Both`，现在 `Both` 被拒绝，与 `update_fact` 相同。行其实属于别的输入时，增量报 `RecordNotFound`，比较设置返回 `false`。
-- **每次改了值的原子写，各有一条变更事件**，读取那一列或那个全局键的计算随之更新，派发结果的 `mutations` 里也有。比较设置返回 `false` 的没有。以前没有事件，只在后面又用 `update_fact` 改同一行时，并进那一条事件里。为了补上这次更新而多写的一次 `update_fact`，可以去掉。
+- **每次成功的原子写，各有一条变更事件**，读取那一列或那个全局键的计算随之更新，派发结果的 `mutations` 里也有。比较设置返回 `false` 的没有。以前没有事件，只在后面又用 `update_fact` 改同一行时，并进那一条事件里。为了补上这次更新而多写的一次 `update_fact`，可以去掉。
+- **值没有变的写，列与全局键不同。** 列增量 0，或设成原来的值，仍有一条事件，`changed_keys` 为空，与 `update_fact` 相同；全局键没有事件。
+- **后面没有 `update_fact` 的原子写，现在也进发件箱、重排定时触发器、运行 `RecordMutationSideEffect`。** 以前这三样都不会发生。
+- **`ExternalBlobRef` 的列，比较设置现在会把长文本存到库外**，列里留下引用，与 `update_fact` 相同。再用原文去比较，得到 `false`；要用读回来的引用。
+- **全局键的增量看键里原来是什么。** 浮点数加整数，得浮点数；以前丢掉原值，4.5 加 4 得 4。存的是十进制数、文本、布尔值或字节的，报 `InvalidRecord`，以前会覆盖。自定义计算的 `atomic_increment_internal_state` 也一样。
+- **错误的类别变了几处。** SQLite 上十进制列的增量超出精度，现在报错，以前写进去。对不是数的列做增量，由 `InvalidRecord` 变为 `InvalidQuery`。用过滤视图的名字写，由 `UnknownEntity` 变为 `DerivedFieldWriteForbidden`。
 
 因为不再合并，「先原子写、再用 `update_fact` 改同一行」的动作有两处变化：
 
@@ -550,6 +555,8 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 ## 10. 新增、可以不管的
 
 - 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`StorageError::OlderInternalState(key~, message~)`。
+- 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
+- PostgreSQL 上，文本里有 NUL 的，一律报 `QueryFailed(sqlstate="22021")`，`native` 与 `js` 相同，事务仍然可用。以前 `native` 在 NUL 处截断，不报错。字典的键，数据库不能原样存下的，在访问时报 `InvalidRecord`。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 其余新增的公开类型与函数（`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key` 等）供 axiom 的各个包之间使用，应用不需要。
