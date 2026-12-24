@@ -485,6 +485,9 @@ async test "running read: left behind by a savepoint" {
     on_both_dbs("read_left", async fn(db, on) {
       let gate = ReadGate::new()
       let ctrl = read_controller(db, gate)
+      // The read was at the gate when the callback ended, and the callback ended as told
+      let reached = Ref(false)
+      let savepoint = Ref("")
       let left = Ref("")
       let beside = Ref("")
       let after = Ref("")
@@ -492,20 +495,24 @@ async test "running read: left behind by a savepoint" {
         bt,
       ) {
         @async.with_task_group(async fn(group) {
-          bt.with_savepoint(async fn(sp) {
-            let _ = sp.dispatch("Put", @runtime.InteractionContext::new())
-            gate.stop(1)
-            group.spawn_bg(async fn() {
-              left.val = kept_said(async fn() {
-                "found " + sp.count("ReadBox").to_string()
+          savepoint.val = try {
+            bt.with_savepoint(async fn(sp) {
+              let _ = sp.dispatch("Put", @runtime.InteractionContext::new())
+              gate.stop(1)
+              group.spawn_bg(async fn() {
+                left.val = kept_said(async fn() {
+                  "found " + sp.count("ReadBox").to_string()
+                })
               })
+              gate.until_waiting(1)
+              reached.val = true
+              if fails {
+                fail("the callback fails")
+              }
             })
-            gate.until_waiting(1)
-            if fails {
-              fail("the callback fails")
-            }
-          }) catch {
-            _ => ()
+            "kept"
+          } catch {
+            _ => "taken back"
           }
           beside.val = read_uses(bt)
           gate.go = true
@@ -513,9 +520,19 @@ async test "running read: left behind by a savepoint" {
         after.val = read_uses(bt)
       })
       assert_eq(
-        (on, fails, left.val, beside.val, after.val),
+        (on, fails, reached.val, savepoint.val, left.val, beside.val, after.val),
         (
-          on, fails, "closed", "dispatch re-entered, savepoint re-entered", "dispatch ok, savepoint ok",
+          on,
+          fails,
+          true,
+          if fails {
+            "taken back"
+          } else {
+            "kept"
+          },
+          "closed",
+          "dispatch re-entered, savepoint re-entered",
+          "dispatch ok, savepoint ok",
         ),
       )
     })
@@ -544,7 +561,9 @@ async test "running read: left behind by the body" {
               left.val = kept_said(async fn() {
                 read(bt)
                 "handed out"
-              })
+              }) catch {
+                err => err.to_string()
+              }
             })
             gate.until_waiting(1)
             gate.before_commit = async fn() raise @driver.DriverError {
@@ -562,6 +581,8 @@ async test "running read: left behind by the body" {
           })
           "committed"
         })
+        // Where nothing was committed, nothing has let the read go on yet
+        gate.go = true
       })
       assert_eq(
         (on, name, ended_in_time.val, left.val, ended.val),

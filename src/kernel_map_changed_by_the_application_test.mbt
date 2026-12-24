@@ -755,6 +755,9 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
     source_property="who",
   )
   let object = Json::object(Map([("a", Json::array([Json::number(1)]))]))
+  let one_of_arrays = (column : String) => {
+    @core.BoolExp::atom(column, In([Json::array([Json::string("a")]), object]))
+  }
   let constraints = (column : String) => {
     [
       @core.UniqueConstraint::new(
@@ -762,7 +765,7 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
         [column],
         where_clause=Some(
           Or(
-            Not(one_of(column)),
+            Not(Or(one_of(column), one_of_arrays(column))),
             And(
               Atom({ key: column, op: Ne(object), }),
               Atom({ key: column, op: NotIn([object, Json::string("c")]), }),
@@ -773,7 +776,10 @@ fn kmc_every_condition_schema() -> @core.Schema raise {
     ]
   }
   let checks = (column : String) => {
-    let read = @core.ScalarExpr::Coalesce([Column(column), StringLit("")])
+    let read = @core.ScalarExpr::Coalesce([
+      Coalesce([Column(column), StringLit("")]),
+      StringLit(""),
+    ])
     [
       @core.CheckConstraint::new(
         "ck_\{column}",
