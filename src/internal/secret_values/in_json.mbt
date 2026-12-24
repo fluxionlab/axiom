@@ -57,6 +57,8 @@ fn Cleaning::name(
   name : String,
   fields : Map[String, Json],
   to : Map[String, Json],
+  /// The number to go on with for each name that was given to more than one field.
+  numbers : Map[String, Int32],
 ) -> String {
   let clean = self.secrets.redact(name)
   if clean == name {
@@ -64,9 +66,13 @@ fn Cleaning::name(
   }
   self.changed = true
   let mut unused = clean
-  for n = 2; fields.contains(unused) || to.contains(unused); n = n + 1 {
+  let mut n = numbers.get(clean).unwrap_or(2)
+  while fields.contains(unused) || to.contains(unused) {
+    self.secrets.forms().steps.taken += 1L
     unused = "\{clean} \{n}"
+    n += 1
   }
+  numbers[clean] = n
   unused
 }
 
@@ -78,14 +84,16 @@ fn Cleaning::run(self : Cleaning) -> Unit {
         for item in items {
           to.push(self.of(item))
         }
-      Fields(fields, to~) =>
+      Fields(fields, to~) => {
+        let numbers = Map([])
         for name, item in fields {
           if self.names.contains(name) {
             self.changed = true
           } else {
-            to.set(self.name(name, fields, to), self.of(item))
+            to.set(self.name(name, fields, to, numbers), self.of(item))
           }
         }
+      }
     }
   }
 }

@@ -20,7 +20,38 @@ priv struct NearNumber {
 priv struct Numbers {
   /// By the digits without the zeros around them, and the places the point is moved to the right.
   exact : Map[(String, Int64), Stands]
+  /// By their value, once all are noted.
   near : Array[NearNumber]
+  steps : Steps
+}
+
+///|
+fn Numbers::new(steps : Steps) -> Numbers {
+  { exact: Map([]), near: [], steps, }
+}
+
+///|
+/// To be called when all are noted, and before `get`.
+fn Numbers::sort(self : Numbers) -> Unit {
+  self.near.sort_by((a, b) => {
+    let by_value = a.value.compare(b.value)
+    if by_value != 0 {
+      by_value
+    } else {
+      a.only_with_exponent.compare(b.only_with_exponent)
+    }
+  })
+  let mut kept = 0
+  for near in self.near.copy() {
+    if kept > 0 &&
+      self.near[kept - 1].value == near.value &&
+      self.near[kept - 1].only_with_exponent == near.only_with_exponent {
+      continue
+    }
+    self.near[kept] = near
+    kept += 1
+  }
+  self.near.truncate(kept)
 }
 
 ///|
@@ -91,9 +122,26 @@ fn Numbers::get(self : Numbers, text : String) -> Stands? {
   }
   let value = value.abs()
   let exponent = text.contains("e") || text.contains("E")
-  for near in self.near {
-    if (exponent || !near.only_with_exponent) &&
-      (value - near.value).abs() <= near.value * AS_ONE_IN_FIFTEEN_DIGITS {
+  // The first that is not too small.
+  let mut from = 0
+  let mut to = self.near.length()
+  while from < to {
+    self.steps.taken += 1L
+    let middle = from + (to - from) / 2
+    if value - self.near[middle].value >
+      self.near[middle].value * AS_ONE_IN_FIFTEEN_DIGITS {
+      from = middle + 1
+    } else {
+      to = middle
+    }
+  }
+  for at in from..<self.near.length() {
+    self.steps.taken += 1L
+    let near = self.near[at]
+    if near.value - value > near.value * AS_ONE_IN_FIFTEEN_DIGITS {
+      break
+    }
+    if exponent || !near.only_with_exponent {
       return Some(near.stands)
     }
   }

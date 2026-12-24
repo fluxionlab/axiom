@@ -283,3 +283,128 @@ test "a number in JSON is a secret however it is written" {
     ]),
   )
 }
+
+///|
+/// By how much more there is to do for texts that are ten times as long, whatever is in them: js does
+/// nothing else in the meantime.
+test "to take secrets out takes as long as the texts are, and not the square of it" {
+  let list = (count : Int32, item : (Int32) -> String) => {
+    "[" + Array::makei(count, item).join(",") + "]"
+  }
+  let nearly = (length : Int32) => {
+    "a".repeat(length - 1) + "b" + "a".repeat(length)
+  }
+  let digits = (i : Int32) => (100000 + i).to_string()
+  // So many texts, each one longer by a letter, are `n` letters together.
+  let texts_of = (n : Int32) => (2 * n).to_double().sqrt().to_int()
+  let shapes : Array[(String, (Int32) -> (Array[@driver.SqlValue], String))] = [
+    ("one letter", n => ([Text("a".repeat(n))], nearly(n))),
+    (
+      "one letter, bytes",
+      n => {
+        let zeros = Bytes::make(n / 5, 0)
+        let told = "0x00, ".repeat(n / 5 - 1) +
+          "0x01, " +
+          "0x00, ".repeat(n / 5)
+        ([Bytes(zeros)], told)
+      },
+    ),
+    (
+      "each in the next",
+      n => (Array::makei(texts_of(n), i => Text("a".repeat(i + 4))), nearly(n)),
+    ),
+    (
+      "numbers each in the next",
+      n => {
+        let numbers = Array::makei(n / 100, i => "1".repeat(i % 300 + 4))
+        (
+          [Text(list(n / 100, i => numbers[i]))],
+          "1".repeat(n) + " " + "1 ".repeat(n),
+        )
+      },
+    ),
+    (
+      "many texts",
+      n => {
+        let texts = list(n / 10, i => "\"v\{digits(i)}\"")
+        ([Text(texts)], "of " + texts)
+      },
+    ),
+    (
+      "many numbers",
+      n => {
+        (
+          [Text(list(n / 10, i => "0.\{digits(i)}7"))],
+          list(n / 10, i => "0.\{digits(i)}3"),
+        )
+      },
+    ),
+    (
+      "numbers each in the next, and none on its own",
+      n => {
+        let many = if texts_of(n) < 300 { texts_of(n) } else { 300 }
+        (
+          [Text(list(many, i => "1".repeat(i + 4)))],
+          ("1".repeat(many + 4) + ".").repeat(n / many),
+        )
+      },
+    ),
+    (
+      "bytes each in the next, and none on its own",
+      n => {
+        let many = texts_of(n / 5)
+        (
+          Array::makei(many, i => Bytes(Bytes::make(i + 1, 0))),
+          ("0x00, ".repeat(many) + "0x00a, ").repeat(n / many / 5),
+        )
+      },
+    ),
+    (
+      "one long number",
+      n => ([Text("[\"" + "9".repeat(n) + "\"]")], "9".repeat(n)),
+    ),
+  ]
+  let told = []
+  for shape in shapes {
+    let (name, of_length) = shape
+    let steps = (length : Int32) => {
+      let (values, error) = of_length(length)
+      let secrets = sv_of(values)
+      ignore(secrets.redact(error))
+      secrets.steps()
+    }
+    let (few, many) = (steps(10000), steps(100000))
+    // Steps are taken at all, and those in a sorted list are a few more where it is longer.
+    if few < 1000L || many > few * 13L {
+      told.push("\{name}: \{few}, then \{many}")
+    }
+  }
+  assert_eq(told.join("\n"), "")
+}
+
+///|
+test "many names that are secrets are told apart in as many steps" {
+  let steps = (count : Int32) => {
+    let names = Array::makei(count, i => "v\{100000 + i}")
+    let secrets = @secret_values.SecretValues::listed(names)
+    let fields : Map[String, Json] = Map([])
+    for name in names {
+      fields[name] = 1
+    }
+    let told = secrets.redact_fields(fields, Map([]))
+    assert_eq(told.length(), count)
+    assert_true(told.contains("[REDACTED] \{count}"))
+    secrets.steps()
+  }
+  let (few, many) = (steps(300), steps(3000))
+  assert_true(many <= few * 13L)
+}
+
+///|
+test "a long text is looked through for more than a short one before it" {
+  let long = Array::makei(700, i => (1000 + i).to_string()).join("-")
+  let secrets = sv_of([Text(long), Text("hunter22")])
+  assert_eq(secrets.redact("no hunter22"), "no [REDACTED]")
+  assert_eq(secrets.redact("a \{long} b hunter22"), "a [REDACTED] b [REDACTED]")
+  assert_eq(secrets.redact("no hunter22"), "no [REDACTED]")
+}

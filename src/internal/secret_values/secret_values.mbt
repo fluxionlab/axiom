@@ -32,6 +32,10 @@ priv enum Given {
 const LONGEST_CONTENT_IN_EVERY_FORM : Int32 = 65536
 
 ///|
+/// No column holds a decimal with more digits.
+const LONGEST_DECIMAL : Int32 = 1024
+
+///|
 /// The values of secret columns and secret payload items that an operation has come across, to be
 /// taken out of what it tells. This is the only place that says in which forms a value can be found
 /// in a text.
@@ -45,6 +49,37 @@ struct SecretValues {
 priv struct Forms {
   texts : Map[String, Stands]
   numbers : Numbers
+  /// Of `texts`, those that are `AsList` apart, made when a text is first looked through.
+  mut search : (Search, Search)?
+  steps : Steps
+}
+
+///|
+/// Those that are no longer than `length`, and maybe more. A search is made anew only for a text
+/// that is twice as long as those before, so that all of them take no longer than the last.
+fn Forms::searches(self : Forms, length : Int32) -> (Search, Search) {
+  if self.search is Some(made) && made.0.longest >= length {
+    return made
+  }
+  let mut longest = 1024
+  while longest < length {
+    longest = longest * 2
+  }
+  let texts : Map[String, Stands] = Map([])
+  let lists : Map[String, Stands] = Map([])
+  for text, stands in self.texts {
+    if stands is AsList {
+      lists[text] = stands
+    } else {
+      texts[text] = stands
+    }
+  }
+  let made = (
+    Search::new(texts, longest~, steps=self.steps),
+    Search::new(lists, longest~, steps=self.steps),
+  )
+  self.search = Some(made)
+  made
 }
 
 ///|
@@ -183,9 +218,11 @@ fn note_json(forms : Forms, value : Json) -> Unit {
             _ => ()
           }
         }
-        // Decimals are texts in JSON.
-        note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
-          _ => ()
+        // Decimals are texts in JSON. To read one takes the square of its length.
+        if text.length() <= LONGEST_DECIMAL {
+          note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
+            _ => ()
+          }
         }
       }
       Number(number, repr~) => {
@@ -266,9 +303,12 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
+  let steps : Steps = { taken: 0L, }
   let forms : Forms = {
     texts: Map([]),
-    numbers: { exact: Map([]), near: [], },
+    numbers: Numbers::new(steps),
+    search: None,
+    steps,
   }
   for given in self.given {
     match given {
@@ -288,6 +328,7 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
   for content in contents {
     note_content(forms, content)
   }
+  forms.numbers.sort()
   self.forms = Some(forms)
   forms
 }
@@ -300,29 +341,6 @@ fn is_digit(unit : UInt16) -> Bool {
 ///|
 fn is_of_word(unit : UInt16) -> Bool {
   unit is ('0'..<='9' | 'a'..<='z' | 'A'..<='Z' | '_')
-}
-
-///|
-/// Where `secret` ends in `text`, if it starts at `start`.
-fn Stands::end_of(
-  self : Stands,
-  secret : String,
-  text : String,
-  start : Int32,
-) -> Int32? {
-  let mut at = start
-  for unit in secret.code_units() {
-    if self is AsList {
-      while at < text.length() && text.code_unit_at(at) is (' ' | '\n') {
-        at += 1
-      }
-    }
-    if at == text.length() || text.code_unit_at(at) != unit {
-      return None
-    }
-    at += 1
-  }
-  Some(at)
 }
 
 ///|
@@ -352,18 +370,23 @@ pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
   let found : Array[(Int32, Int32)] = []
   let forms = self.forms()
   forms.numbers.find(text, found)
-  for secret, stands in forms.texts {
-    let first = secret.code_unit_at(0)
-    for start in 0..<=(text.length() - secret.length()) {
-      if text.code_unit_at(start) != first {
-        continue
-      }
-      if stands.end_of(secret, text, start) is Some(end) &&
-        stands.holds(text, start, end) {
-        found.push((start, end))
+  let (texts, lists) = forms.searches(text.length())
+  texts.find(text, None, found)
+  if !lists.ends.is_empty() {
+    let places = []
+    for at in 0..<text.length() {
+      if !(text.code_unit_at(at) is (' ' | '\n')) {
+        places.push(at)
       }
     }
+    lists.find(text, Some(places), found)
   }
+  without(text, found)
+}
+
+///|
+/// `text` with a placeholder for what stands at the places `found`.
+fn without(text : String, found : Array[(Int32, Int32)]) -> String {
   if found.is_empty() {
     return text
   }
@@ -392,6 +415,13 @@ pub fn SecretValues::redact(self : SecretValues, text : String) -> String {
   }
   out.write_string(text.unsafe_substring(start=told, end=text.length()))
   out.to_string()
+}
+
+///|
+/// How much has been done to find the secrets given until now, for tests that it does not grow
+/// faster than the texts do.
+pub fn SecretValues::steps(self : SecretValues) -> Int64 {
+  self.forms().steps.taken
 }
 
 ///|

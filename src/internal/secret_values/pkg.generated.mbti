@@ -33,6 +33,7 @@ pub fn SecretValues::listed(ArrayView[String]) -> Self
 pub fn SecretValues::new() -> Self
 pub fn SecretValues::redact(Self, String) -> String
 pub fn SecretValues::redact_fields(Self, Map[String, @json.Json], Map[String, Bool]) -> Map[String, @json.Json]
+pub fn SecretValues::steps(Self) -> Int64
 
 // Type aliases
 
