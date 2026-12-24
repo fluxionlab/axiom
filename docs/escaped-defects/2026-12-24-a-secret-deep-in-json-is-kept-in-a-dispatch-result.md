@@ -12,6 +12,8 @@ fix-commit: c538a69e
 
 给 JSON 规定层数上限时，查「读得太深时走别的分支」的地方查出的。
 
+**2026-12-25 更正：`result_json` 不再按键名去掉任何东西，下面的修复对它撤回。** 它是重放交回给调用方去办事的内容，要与第一次逐字相同；普通 JSON 列里碰巧叫 `pin` 的键不是机密，去掉了，重放交回的就少了一项。机密列照旧不存。按键名去到底的做法留在 `after_dispatch` 的上下文上（`context_json`）与拒绝的 `params` 上，`src/secret_deep_in_kept_result_test.mbt` 改为在那里查每一层，同时查 `result_json` 照原样。依据与红证明见 `2026-12-25-a-value-that-is-also-a-secret-is-taken-out-of-what-is-worked-with.md`。
+
 ## Escaped defect
 
 - 症状：带幂等键的派发，结果存进 `_DispatchIdempotency_`，机密的值要先抹去。JSON 列（或文本列里的 JSON）里与机密列同名的键，在第 9 层以下时原样存下，明文落库。

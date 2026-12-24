@@ -9,6 +9,7 @@ import {
   "fluxionlab/axiom/async_computations",
   "moonbitlang/core/async",
   "moonbitlang/core/debug",
+  "moonbitlang/core/string",
 }
 
 import {

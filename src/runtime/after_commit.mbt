@@ -29,7 +29,7 @@ async fn Controller::tell_committed(
   self : Controller,
   operation_id : String,
   events : @kept_events.KeptEvents,
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Array[PostCommitPhaseFailure] noraise {
   let failures : Array[PostCommitPhaseFailure] = []
   let told_row = self.told_row()
@@ -93,7 +93,7 @@ async fn Controller::delete_blobs_of_committed(
   self : Controller,
   blobs : Array[@storage.ExternalBlobDescriptor],
   asked~ : Map[String, Bool] = Map([]),
-  secret_values~ : Array[String] = [],
+  secret_values~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
 ) -> Array[PostCommitPhaseFailure] noraise {
   let failures : Array[PostCommitPhaseFailure] = []
   guard self.storage.blob_store(@kernel.Cap::mint()) is Some(store) else {
@@ -123,11 +123,11 @@ async fn Controller::delete_blobs_of_committed(
 /// The removal of expired rows that follows a dispatch (`run_retention_after_dispatch`).
 async fn Controller::retention_after_dispatch(
   self : Controller,
-  secret_values : Array[String],
+  secret_values : @secret_values.SecretValues,
 ) -> EntityRetentionHookOutcome noraise {
   try self.maintain_entity_retention() catch {
     err => {
-      let error = sanitize_runtime_error(err, secret_values)
+      let error = redact_runtime_error(err, secret_values)
       let cause = match error {
         RetentionIncomplete(error~, ..) => error
         _ => error
@@ -169,7 +169,10 @@ pub fn EntityRetentionHookOutcome::failures(
 
 ///|
 /// The text of an error of a handler or a hook that ran after the commit.
-fn post_commit_error_text(err : Error, secret_values : Array[String]) -> String {
+fn post_commit_error_text(
+  err : Error,
+  secret_values : @secret_values.SecretValues,
+) -> String {
   let text = match err {
     RuntimeError::ActionFailed(message~, ..)
     | RuntimeError::ActionRejected(message~, ..)
@@ -178,5 +181,5 @@ fn post_commit_error_text(err : Error, secret_values : Array[String]) -> String 
     RuntimeError::Unsupported(message) => message
     _ => err.to_string()
   }
-  @text.without_half_pairs(@storage.sanitize_secret_text(text, secret_values))
+  @text.without_half_pairs(secret_values.redact(text))
 }

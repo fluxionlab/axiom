@@ -275,8 +275,8 @@ fn encode_numeric_output(v : Double, output_is_int : Bool) -> @driver.SqlValue {
 ///|
 fn decimal_error_message(err : @core.DecimalError) -> String {
   match err {
-    @core.DecimalError::InvalidFormat(input~, detail~) =>
-      "invalid decimal format '" + input + "': " + detail
+    @core.DecimalError::InvalidFormat(detail~, ..) =>
+      "invalid decimal format: " + detail
     @core.DecimalError::InvalidScale(scale~, detail~) =>
       "invalid decimal scale " + scale.to_string() + ": " + detail
     @core.DecimalError::DivisionByZero => "decimal division by zero"
