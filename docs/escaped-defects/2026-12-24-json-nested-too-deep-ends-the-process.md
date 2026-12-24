@@ -7,7 +7,7 @@ mechanism: value-codec
 module: core, storage, runtime, async_computations, migration
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 07a101c6
+fix-commit: 2d518884
 ```
 
 检查半个代理项的修复时登记的 OOS-83。
@@ -37,6 +37,8 @@ fix-commit: 07a101c6
 
 ## 修复
 
+在 `07a101c6`；`2d518884` 补上没有声明类型的文本。
+
 **规定上限。** 交进来的 JSON，数组与对象最多套 256 层；`parse_json` 最多读 512 层。两个数的理由：框架把收下的值放进自己的对象里再存，读的时候要多几层余地，只有一个数就会收下了却读不回来。512 层最多用掉量出的最小栈（1181 层）的不到一半，256 层不到四分之一；SQLite 自己的 JSON 函数上限是 1000。
 
 **拒绝在哪里。** `parse_json` 是读 JSON 的唯一一处，超过就报错。`json_text` 不报错，这与原来的设想不同：它有 46 处调用在不能报错的地方，而且走到它之前，值已经被逐层复制过，在它那里拒绝挡不住退出。所以值在交进来时核对，用同一个函数、同一个上限，报各处自己的类型化错误：
@@ -48,6 +50,7 @@ fix-commit: 07a101c6
 | `decode_*_json` 四个函数（整个 JSON 按 512 层，其中的值写入时再按 256 层） | `InvalidRecord`，或包成 `InvalidPayload` |
 | 外部过程的 `Completed`；`ExternalProcessCommand::from_json` 的 `input` | `Storage(InvalidRecord)`；`InvalidConfiguration` |
 | 异步任务的参数；`complete_task_as_worker` 的结果；计时器的载荷 | `ComputationFailed`；`Storage(InvalidRecord)`；`ComputationFailed` |
+| 没有声明成 `Json` 的载荷项与事件源的载荷，按路径从里面取幂等键、要锁的 `id`、要擦除的主体时，按 512 层 | `InvalidPayload` |
 | `after_dispatch` 与提交之后的处理器交回的；`rerun_post_commit` 的上下文 | `ActionFailed`，提交之后的记成这个处理器失败；`PostCommitRerun(InvalidInput)` |
 | `MigrationManifest::from_json`；要存的清单（条件可以任意套） | `ManifestCorrupted`，按 512 层 |
 
@@ -55,9 +58,27 @@ fix-commit: 07a101c6
 
 **不能报错的不再逐层调用自己**：`JsonLiteral` 的复制、`canonical_json_stringify`、`sha256_canonical_json`，以及三个包里各写了一份的 `detached_json`，合成 `@text.copied_json` 一处。
 
-**读不出时走别的分支的地方**逐处看过（54 处）。会把太深的当成别的值的有一处：外部过程的补丁写 JSON 列，读不懂就当作普通字符串存；现在照样交给列，由列拒绝。其余的，或者只读框架自己写的固定形状，或者读的是列与载荷，在写入时已经挡住。按机密键名抹去的那一处另记一条：`2026-12-24-a-secret-deep-in-json-is-kept-in-a-dispatch-result.md`。
+**读不出时走别的分支的地方**逐处看过（54 处），有三处会把太深的当成别的：
 
-**测试**：`src/json_too_deep_test.mbt`：上表的每个入口，257、600 与 100000 层被拒绝、什么都没有写，256 层收下并原样读回；`src/internal/text/text_test.mbt` 的四条；`src/migration/half_a_surrogate_pair_wbtest.mbt` 重建的状态。上一条修复里「嵌套多深都行」的三条，按新的上限改了。
+- 外部过程的补丁写 JSON 列，读不懂就当作普通字符串存；现在照样交给列，由列拒绝；
+- 从载荷的文本里取幂等键、要锁的 `id`，读不懂就当作没有。没有键就不去重，没有 `id` 就不上锁，都不报错。事件源与没有声明的载荷不经过上面 `Json` 项的核对，所以第一稿（`07a101c6`）里超过 512 层的会悄悄失去幂等；现在取的时候报错；
+- 按机密键名抹去的那一处，另记一条：`2026-12-24-a-secret-deep-in-json-is-kept-in-a-dispatch-result.md`。
+
+其余的，或者只读框架自己写的固定形状，或者读的是 JSON 列，写入时已经挡住。声明成 `String` 的列里放着太深的 JSON、又按路径往里取的，当作取不到，与别的读不懂的文本相同。
+
+**入口与半个代理项的核对逐个对照。** 那次修复在写之前核对的位置，是现成的入口名单：
+
+| 核对半个代理项的位置 | 这里 |
+|---|---|
+| `storage/schema_codec.mbt`（解码的四个函数）、`migration/manifest.mbt`、`external_process.mbt`（回答） | 同一处 |
+| `storage/atomic.mbt` 的比较与设置，列与字典 | 新值核对：列在 `encode_value_for_column`，字典在 `refuse_deep_global`。期望值只拿来比较，太深的不可能等于库里的，返回 `false` |
+| `runtime/controller.mbt` 的载荷项 | 声明为 `Json` 的在 `validate_payload`；其余的是文本，存成 JSON 里的一个字符串，不增加层数，只在按路径取值时读，见上 |
+| 遥测的载荷 | 同一份载荷，文本不增加层数 |
+| 驱动的参数、环境变量的名字、内部状态的键、存到库外的大文本 | 不适用：不当作 JSON 走 |
+
+反过来，只有这里核对的：处理器交回的、任务的参数与结果、计时器的载荷、命令的 `input`、重跑的上下文、要存的清单。半个代理项在这些地方由驱动拒绝或替换，太深的到不了驱动就会退出。
+
+**测试**：`src/json_too_deep_test.mbt`：上表的每个入口，257、600 与 100000 层被拒绝、什么都没有写，256 层收下并原样读回；没有声明的载荷与事件源，513 与 100000 层被拒绝，512 层收下，再来一次认得出；后台进程的处理器一直这样回答，直到死信；`src/internal/text/text_test.mbt` 的四条；`src/migration/half_a_surrogate_pair_wbtest.mbt` 重建的状态。上一条修复里「嵌套多深都行」的三条，按新的上限改了。
 
 **red-first 证明**
 
@@ -71,6 +92,8 @@ fix-commit: 07a101c6
 | `too deep: why a process failed…` | red：`257 != 256` | green |
 | `too deep: what a handler gives` | red：`a result of 257 levels is taken` | green |
 | `too deep: what a task is given…` | red：`arguments of 257 levels: taken` | green |
+| `too deep: a text a key…` | red：`interaction of 513 levels: taken` | green |
+| `too deep: a handler that answers…` | red：收下了，没有算失败 | green |
 | `too deep: JSON in a schema…` | js red：`RangeError`；native 进程退出（SIGSEGV），没有计数 | green |
 
 除最后一条，修复前都停在第一个断言，也就是刚过上限的被收下了；会让进程退出的层数走不到。那些层数由上面的测量给出。
