@@ -568,3 +568,136 @@ async test "a check of a column that is computed anew is of the new values, or r
     assert_eq(btv_attach(next(driver, "2", true)), "Some(Exact)")
   })
 }
+
+///|
+/// `Bb` relies on `Made`, and `Cc` on `Bb`. In the version `later` no row of `Made`
+/// is made any more, and `u` is unique in the record `ruled`.
+fn rar_reliance_controller(
+  driver : &@driver.DatabaseDriver,
+  ruled : String,
+  later~ : Bool,
+) -> @runtime.Controller raise Error {
+  let with_u = (name : String) => {
+    @core.Entity::new(
+      name,
+      properties=[@core.Property::string("u")],
+      constraints=if later && ruled == name {
+        [@core.UniqueConstraint::new("once", ["u"])]
+      } else {
+        []
+      },
+    )
+  }
+  let relies = (name : String, on : String, by : String) => {
+    @core.Relation::new(
+      name=Some(name),
+      source=on,
+      source_property="of_\{by}",
+      target=by,
+      target_property="on_\{on}",
+      cardinality=OneToMany,
+      is_target_reliance=true,
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rar",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::float("v")]),
+        @core.Entity::new("Made", properties=[@core.Property::string("t")]),
+        with_u("Bb"),
+        with_u("Cc"),
+      ],
+      relations=[relies("Mb", "Made", "Bb"), relies("Bc", "Bb", "Cc")],
+      computation_bindings=[
+        crp_bind(
+          "made",
+          Entity("Made"),
+          crp_rows_of_src(),
+          version=if later { "2" } else { "1" },
+        ),
+      ],
+    ),
+  ])
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_transform_data("rows", (_, _) => {
+    if later {
+      []
+    } else {
+      [EntityRow(Map([("t", Text("made"))]))]
+    }
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+}
+
+///|
+/// Which rows go is known when the migration is tried, and not when the diff is
+/// made.
+async test "rows that go with those they rely on break no rule, and rows that stay do" {
+  for ruled in ["Bb", "Cc"] {
+    iskm_on_both("rar_reliance", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let before = rar_reliance_controller(driver, ruled, later=false)
+      let _ = engine.setup(before, options=SetupMigrationOptions::install())
+      let w = before.test_writer(@test_support.TestCap::mint())
+      for i in 0..<2 {
+        let _ = w.create_fact("Src", Map([("v", Float(i.to_double()))]))
+      }
+      for i, made in before.find_records("Made") {
+        for name in ["Bb", "Cc"] {
+          let _ = w.create_fact(
+            name,
+            Map([("id", Text("\{name}\{i}")), ("u", Text("goes"))]),
+          )
+          // Two that rely on nothing.
+          let _ = w.create_fact(
+            name,
+            Map([("id", Text("\{name}-stays\{i}")), ("u", Text("stays"))]),
+          )
+        }
+        guard made.get("id") is Some(Text(id)) else { fail("no id") }
+        let _ = w.create_relation("Mb", id, "Bb\{i}")
+        let _ = w.create_relation("Bc", "Bb\{i}", "Cc\{i}")
+      }
+      let next = rar_reliance_controller(driver, ruled, later=true)
+      let diff = engine.generate_migration_diff(next)
+      let options = MigrationOptions::new(
+        approved_diff=Some(
+          approve_migration_diff(diff, exec_test_build_decisions(diff)),
+        ),
+      )
+      let told = rar_told(driver, there=true, () => {
+        let _ = engine.migrate(next, options~)
+      })
+      let stay = ["\{ruled}-stays0", "\{ruled}-stays1"]
+      assert_eq(told.length(), 1)
+      assert_eq(told[0].0, "'once' of '\{ruled}'")
+      assert_true(stay.iter().all(id => told[0].1.contains(id)))
+      assert_true(load_unfinished_migration_run(driver) is None)
+      let before = rar_reliance_controller(driver, ruled, later=false)
+      assert_eq(btv_attach(before), "Some(Exact)")
+      let _ = before
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          ruled,
+          Eq("id", Text(stay[1])),
+          Map([("u", Text("other"))]),
+        )
+      let next = rar_reliance_controller(driver, ruled, later=true)
+      let _ = engine.migrate(next, options~)
+      for name in ["Bb", "Cc"] {
+        assert_eq(rar_ids(driver, "SELECT \"id\" FROM \"\{name}\""), [
+          "\{name}-stays0",
+          "\{name}-stays1",
+        ])
+      }
+    })
+  }
+}

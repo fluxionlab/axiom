@@ -754,6 +754,7 @@ async fn MigrationEngine::migrate_with_lock(
       (options.batch_size is Some(_) || run.checkpoint_json is Some(_))
 
     let tx_out = if use_batched_short_tx {
+      let own : RunOwnership = { run, left_at: None, }
       let inv_cnt = if !current_phase.reached(
           MigrationPhase::ComputationApplied,
         ) {
@@ -761,7 +762,7 @@ async fn MigrationEngine::migrate_with_lock(
           controller,
           driver,
           lock_guard,
-          run,
+          own,
           previous_manifest,
           next_manifest,
           approved_diff,
@@ -788,7 +789,7 @@ async fn MigrationEngine::migrate_with_lock(
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
-          refuse_if_attached_meanwhile_in_tx(tx, run)
+          let _ = own.enter_step(tx)
           // The version before counts on with the sequences until now.
           let seeded = seed_scoped_sequences_in_tx(
             controller,

@@ -107,6 +107,16 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// The database is between two versions: a migration that has not finished has
+  /// changed what the version before it reads or writes. `setup` does not start on
+  /// it. `changed` says what it has changed.
+  UnfinishedMigration(
+    migration_id~ : String,
+    target_model_hash~ : String,
+    phase~ : String,
+    changed~ : Array[String],
+    message~ : String,
+  )
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,

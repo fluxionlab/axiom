@@ -7,19 +7,6 @@
 // how far the migration has come.
 
 ///|
-/// In the log of every run whose steps say what they have changed.
-let changes_logged_op_key : String = "run:says-what-it-has-changed"
-
-///|
-/// The version before has attached since the run last began: rows may be new, or
-/// other than they were when a batch read them.
-let attached_op_key : String = "run:the-version-before-has-attached"
-
-///|
-/// What follows is what has changed, as an error says it.
-let changed_op_prefix : String = "changed:"
-
-///|
 /// What follows is a column, a key of the dictionary, or an id of a computation,
 /// that only the new version has, and that the run has given values.
 let filled_column_op_prefix : String = "filled:column:"
@@ -124,10 +111,64 @@ priv struct RunSteps {
   driver : &@driver.DatabaseDriver
   storage : @storage.ERStorage
   previous : MigrationManifest
-  run_id : String
   next_ts : () -> Int64
-  /// The keys that earlier steps have logged.
-  logged : Map[String, Bool]
+  own : RunOwnership
+}
+
+///|
+/// Tells whether the run is as its last step has left it. The version before can
+/// attach while it runs, or somebody can discard it or go on with it elsewhere.
+priv struct RunOwnership {
+  run : MigrationRunState
+  /// `updated_at` of the run, as the last step has committed it.
+  mut left_at : Int64?
+}
+
+///|
+/// At the beginning of the transaction of a step: keeps others from the run until
+/// it ends, and refuses to go on when one was there. Gives the keys in its log.
+async fn RunOwnership::enter_step(
+  self : RunOwnership,
+  tx : &@driver.TransactionConn,
+) -> Array[String] raise MigrationError {
+  let there = self.updated_at_in_tx(tx, lock=true)
+  let op_keys = op_keys_of_run(tx.dialect(), self.run.id, (sql, params) => {
+    tx.query(sql, params)
+  })
+  let what = if there is None {
+    "The migration '\{self.run.id}' was discarded while it ran. Generate the diff and run it again"
+  } else if op_keys.contains(@unfinished_run.attached_op_key) {
+    "The version before attached to the database while the migration '\{self.run.id}' ran, and may have written rows that the migration had done with. Stop it, and run the migration again: it computes everything anew"
+  } else if self.left_at is Some(_) && there != self.left_at {
+    "The migration '\{self.run.id}' was gone on with elsewhere while it ran here. Leave it to the other one, or run it again when that has stopped"
+  } else {
+    return op_keys
+  }
+  raise MigrationError::MigrationRunConflict(
+    active_run_id=self.run.id,
+    active_target_model_hash=self.run.target_model_hash,
+    active_phase=self.run.phase.as_str(),
+    requested_target_model_hash=self.run.target_model_hash,
+    message=what,
+  )
+}
+
+///|
+async fn RunOwnership::updated_at_in_tx(
+  self : RunOwnership,
+  tx : &@driver.TransactionConn,
+  lock~ : Bool,
+) -> Int64? raise MigrationError {
+  let d = tx.dialect()
+  let runs = d.quote_identifier(migration_run_state_table_name)
+  let lock = if lock && d is Postgres { " FOR UPDATE" } else { "" }
+  let rows = tx.query(
+    "SELECT \"updated_at\" FROM \{runs} WHERE \"id\" = \{d.placeholder(1)}\{lock}",
+    [Text(self.run.id)],
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  rows.get(0).bind(row => row.get_at(0)).map(sql_value_to_int64)
 }
 
 ///|
@@ -138,32 +179,31 @@ async fn[T] RunSteps::step(
   by~ : ComputationManifest? = None,
   body : async (&@driver.TransactionConn, StepWrites) -> T,
 ) -> T raise MigrationError {
-  let mut keys : Array[String] = []
+  let mut left_at = None
   let result = with_migration_tx(
     self.driver,
     @driver.IsolationLevel::ReadCommitted,
     "schema-applied",
     async fn(tx) {
+      let logged = self.own.enter_step(tx)
       let writes : StepWrites = { events: [], whole_columns: [], }
       let watched : WatchedTx = { inner: tx, written: Map([]), }
       let result = body(watched, writes)
-      keys = self.op_keys_of(by, watched.written, writes)
-      for key in keys {
-        if !self.logged.contains(key) {
+      for key in self.op_keys_of(by, watched.written, writes) {
+        if !logged.contains(key) {
           mark_migration_op_complete_in_tx(
             tx,
-            self.run_id,
+            self.own.run.id,
             key,
             (self.next_ts)(),
           )
         }
       }
+      left_at = self.own.updated_at_in_tx(tx, lock=false)
       result
     },
   )
-  for key in keys {
-    self.logged[key] = true
-  }
+  self.own.left_at = left_at
   result
 }
 
@@ -175,7 +215,9 @@ fn RunSteps::op_keys_of(
   writes : StepWrites,
 ) -> Array[String] {
   let keys : Map[String, Bool] = Map([])
-  let changed = (what : String) => keys[changed_op_prefix + what] = true
+  let changed = (what : String) => {
+    keys[@unfinished_run.changed_op_prefix + what] = true
+  }
   let column = (record : String, property : String) => {
     match self.column_of(record, property) {
       Some((table, column)) if !self.previous_has_column(table, column) =>
@@ -300,34 +342,21 @@ async fn op_keys_of_run(
 
 ///|
 /// What the unfinished run `run` has changed of what the version before it reads
-/// or writes, by the keys in its log. Tables and columns it has added are none of
-/// that, and neither are the values in them.
+/// or writes, by the keys in its log.
 fn changed_by_unfinished_run(
   run : MigrationRunState,
   op_keys : Array[String],
 ) -> Array[String] {
-  let out = op_keys.filter_map(key => {
-    key.strip_prefix(changed_op_prefix).map(what => what.to_owned())
-  })
-  if begun_without_saying(run, op_keys) {
-    out.push(
-      "what an earlier version of the framework, which has begun it, has not written down",
-    )
-  }
+  let out = @unfinished_run.changed_by(
+    op_keys,
+    has_checkpoint=run.checkpoint_json is Some(_),
+    phase=run.phase.as_str(),
+  )
   // Then the database is of the new version, and only the last mark is missing.
   if run.phase.reached(MigrationPhase::ManifestWritten) {
     out.push("the manifest")
   }
   out
-}
-
-///|
-fn begun_without_saying(
-  run : MigrationRunState,
-  op_keys : Array[String],
-) -> Bool {
-  !op_keys.contains(changes_logged_op_key) &&
-  (run.checkpoint_json is Some(_) || !op_keys.is_empty())
 }
 
 ///|
@@ -422,14 +451,18 @@ async fn prepare_to_resume(
   let op_keys = op_keys_of_run(driver.dialect(), run.id, (sql, params) => {
     driver.query(sql, params)
   })
-  if begun_without_saying(run, op_keys) {
+  if @unfinished_run.begun_without_saying(
+      op_keys,
+      has_checkpoint=run.checkpoint_json is Some(_),
+      phase=run.phase.as_str(),
+    ) {
     raise unfinished_migration_error(
       run,
       changed_by_unfinished_run(run, op_keys),
       "Cannot go on",
     )
   }
-  if !op_keys.contains(attached_op_key) {
+  if !op_keys.contains(@unfinished_run.attached_op_key) {
     return
   }
   with_migration_tx(driver, Serializable, "pre-run", async fn(tx) -> Unit {
@@ -443,29 +476,11 @@ async fn prepare_to_resume(
     let log = d.quote_identifier(migration_op_log_table_name)
     let _ = tx.execute(
       "DELETE FROM \{log} WHERE \"migration_id\" = \{d.placeholder(1)} AND \"op_key\" = \{d.placeholder(2)}",
-      [Text(run.id), Text(attached_op_key)],
+      [Text(run.id), Text(@unfinished_run.attached_op_key)],
     ) catch {
       err => raise MigrationError::Driver(err)
     }
   })
-}
-
-///|
-/// In the last step of a run: what the version before has written since the run
-/// began may be in rows that it had done with.
-async fn refuse_if_attached_meanwhile_in_tx(
-  tx : &@driver.TransactionConn,
-  run : MigrationRunState,
-) -> Unit raise MigrationError {
-  if is_migration_op_complete_in_tx(tx, run.id, attached_op_key) {
-    raise MigrationError::MigrationRunConflict(
-      active_run_id=run.id,
-      active_target_model_hash=run.target_model_hash,
-      active_phase=run.phase.as_str(),
-      requested_target_model_hash=run.target_model_hash,
-      message="The version before attached to the database while the migration '\{run.id}' ran, and may have written rows that the migration had done with. Stop it, and run the migration again: it computes everything anew",
-    )
-  }
 }
 
 ///|
@@ -474,23 +489,36 @@ fn unfinished_migration_error(
   changed : Array[String],
   refused : String,
 ) -> MigrationError {
+  changed_by_run_error(
+    {
+      migration_id: run.id,
+      target_model_hash: run.target_model_hash,
+      phase: run.phase.as_str(),
+      status: run.status.as_str(),
+      changed,
+    },
+    refused,
+  )
+}
+
+///|
+fn changed_by_run_error(
+  run : @unfinished_run.ChangedByRun,
+  refused : String,
+) -> MigrationError {
   UnfinishedMigration(
-    migration_id=run.id,
+    migration_id=run.migration_id,
     target_model_hash=run.target_model_hash,
-    phase=run.phase.as_str(),
-    changed~,
-    message="\{refused}: the unfinished migration '\{run.id}' to the model '\{run.target_model_hash}' (phase \{run.phase.as_str()}, status \{run.status.as_str()}) has already changed \{changed.join("; ")}. The version before it would read or write wrong values. Finish the migration by running it again with the version of the framework that began it, or restore the backup made before it.",
+    phase=run.phase,
+    changed=run.changed,
+    message=run.message(refused),
   )
 }
 
 ///|
 /// Raises `MigrationError::UnfinishedMigration` when a migration that has not
-/// finished has changed what the version before it reads or writes. Its manifest
-/// still is the one of that version, and says nothing of it. A run that has
-/// switched the manifest has all behind it but its last mark.
-///
-/// Otherwise the version before goes on, and the run starts over when it is run
-/// again: it cannot tell which rows are other rows by then.
+/// finished has changed what the version before it reads or writes. Otherwise the
+/// version before goes on, and the run starts over when it is run again.
 ///
 /// Asked when the manifest is accepted. The version the migration leads to is told
 /// `MigrationError::ManifestMismatch` before that, as at any other time, and
@@ -498,33 +526,10 @@ fn unfinished_migration_error(
 async fn refuse_between_two_versions(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  guard load_unfinished_migration_run(driver) is Some(run) &&
-    !run.phase.reached(MigrationPhase::ManifestWritten) else {
-    return
+  let refused = @unfinished_run.attach_version_before(driver) catch {
+    err => raise normalize_migration_error(err, "attach")
   }
-  let changed = changed_by_unfinished_run(
-    run,
-    op_keys_of_run(driver.dialect(), run.id, (sql, params) => {
-      driver.query(sql, params)
-    }),
-  )
-  if !changed.is_empty() {
-    raise unfinished_migration_error(run, changed, "Cannot attach")
+  if refused is Some(run) {
+    raise changed_by_run_error(run, "Cannot attach")
   }
-  with_migration_tx(driver, Serializable, "attach", async fn(tx) -> Unit {
-    let op_keys = op_keys_of_run(tx.dialect(), run.id, (sql, params) => {
-      tx.query(sql, params)
-    })
-    let changed = changed_by_unfinished_run(run, op_keys)
-    if !changed.is_empty() {
-      raise unfinished_migration_error(run, changed, "Cannot attach")
-    }
-    start_over_in_tx(tx, run.id, op_keys, changed=false)
-    mark_migration_op_complete_in_tx(
-      tx,
-      run.id,
-      attached_op_key,
-      run.updated_at,
-    )
-  })
 }

@@ -1695,6 +1695,8 @@ async fn MigrationEngine::run_validate_diff(
           })
         }),
         schema_plan.fact_property_backfills,
+        // Whether any row goes is known from the trial.
+        cascades=false,
       ),
     )
     let scope_res = get_cascade_aware_deletion_scope(
@@ -1746,7 +1748,7 @@ async fn MigrationEngine::run_validate_diff(
   require_account_of_replaced_rows(
     controller, previous_manifest, next_manifest, rebuild_plan,
   )
-  let written = tables_written_by(
+  let written = written_by_rows_of(
     controller.storage(@kernel.Cap::mint()),
     next_manifest.computations.filter(c => {
       c.writes_whole_rows() &&
@@ -1754,13 +1756,14 @@ async fn MigrationEngine::run_validate_diff(
       .iter()
       .any(item => item.computation_id == c.id && item.rebuild_output)
     }),
+    cascades=false,
   )
   require_relation_indexes_can_be_made(
     driver,
     controller.storage(@kernel.Cap::mint()),
     catalog,
     schema_plan.relation_index_changes,
-    table => !scope_entries.is_empty() || written.contains(table),
+    table => !scope_entries.is_empty() || written.has_links(table),
   )
   // Where rows go, the migration has been tried, and those that stay were asked then,
   // unless these rows are why it could not be.

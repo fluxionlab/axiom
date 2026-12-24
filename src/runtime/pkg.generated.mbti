@@ -90,6 +90,7 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)
   RequireSerializableRetry(reason~ : String)

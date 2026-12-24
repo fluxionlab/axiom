@@ -660,33 +660,80 @@ fn ComputationManifest::writes_whole_rows(self : ComputationManifest) -> Bool {
 }
 
 ///|
-/// The tables that have rows of what `computations` make or delete, and the
-/// tables of all relations of those rows, whose links go with them.
-fn tables_written_by(
+/// Where rows are that computations make or delete.
+priv struct WrittenByRows {
+  /// Tables that get or lose rows.
+  tables : Array[String]
+  /// Of the tables with the links of such rows in columns, those columns.
+  link_columns : Array[(String, String)]
+}
+
+///|
+/// What is written when `computations` make or delete rows: these, and the links
+/// they have, which go with them. With `cascades` also the rows that rely on them,
+/// through any number of relations.
+fn written_by_rows_of(
   storage : @storage.ERStorage,
   computations : Array[ComputationManifest],
-) -> Array[String] {
+  cascades~ : Bool,
+) -> WrittenByRows {
   let table_map = storage.table_map(@kernel.Cap::mint())
-  let bases : Array[String] = []
+  let relations : Array[String] = []
+  let entities : Array[String] = []
   for computation in computations {
     let name = computation.target_record
-    bases.push(table_map.resolve_base_entity_name(name))
-    bases.push(table_map.resolve_base_relation_name(name))
+    if table_map.is_relation_or_relation_view(name) {
+      relations.push(table_map.resolve_base_relation_name(name))
+    } else {
+      entities.push(table_map.resolve_base_entity_name(name))
+    }
   }
-  let out : Array[String] = []
+  let is_written = (entity : String) => {
+    entities.contains(table_map.resolve_base_entity_name(entity))
+  }
+  while cascades {
+    let reliant = table_map.relations
+      .values()
+      .filter(r => {
+        r.is_target_reliance &&
+        (is_written(r.source_entity) || relations.contains(r.source_entity)) &&
+        !is_written(r.target_entity)
+      })
+      .map(r => table_map.resolve_base_entity_name(r.target_entity))
+      .collect()
+    if reliant.is_empty() {
+      break
+    }
+    entities.append(reliant)
+  }
+  let out : WrittenByRows = { tables: [], link_columns: [], }
+  for entity in entities {
+    if table_map.get_entity(entity) is Some(entity) {
+      out.tables.push(entity.table_name)
+    }
+  }
   for name, relation in table_map.relations {
-    let touched = bases.contains(name) ||
-      bases.contains(relation.source_entity) ||
-      bases.contains(relation.target_entity)
-    if touched {
-      match relation.layout {
-        JoinTable(table_name~, ..) => out.push(table_name)
-        InlineForeignKey(host_entity~, ..) =>
-          if table_map.get_entity(host_entity) is Some(host) {
-            out.push(host.table_name)
+    if !relations.contains(name) &&
+      !is_written(relation.source_entity) &&
+      !is_written(relation.target_entity) {
+      continue
+    }
+    match relation.layout {
+      JoinTable(table_name~, ..) => out.tables.push(table_name)
+      InlineForeignKey(host_entity~, fk_column~, ..) =>
+        if table_map.get_entity(host_entity) is Some(host) {
+          out.link_columns.push((host.table_name, fk_column))
+          for column in relation.column_by_property.values() {
+            out.link_columns.push((host.table_name, column.column_name))
           }
-      }
+        }
     }
   }
   out
+}
+
+///|
+/// The tables that may get, lose or move links by that.
+fn WrittenByRows::has_links(self : WrittenByRows, table : String) -> Bool {
+  self.tables.contains(table) || self.link_columns.iter().any(c => c.0 == table)
 }

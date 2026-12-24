@@ -17,6 +17,20 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::ComputationFailed(computation~, message~)
     @runtime.RuntimeError::Unsupported(s) =>
       @runtime.RuntimeError::Unsupported(s)
+    @runtime.RuntimeError::UnfinishedMigration(
+      migration_id~,
+      target_model_hash~,
+      phase~,
+      changed~,
+      message~,
+    ) =>
+      @runtime.RuntimeError::UnfinishedMigration(
+        migration_id~,
+        target_model_hash~,
+        phase~,
+        changed~,
+        message~,
+      )
     @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
       @runtime.RuntimeError::KeeperMissing(computation~, work~)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)

@@ -324,26 +324,28 @@ fn check_condition(ddl : String, dialect : @driver.Dialect) -> String? {
 }
 
 ///|
-/// The table and the columns that a computation gives values, and whether it may
-/// make, take away or move whole rows of the table.
+/// Whether a column is one that computations or a backfill give values. Every
+/// column is, of a table in which computations make or take away rows; with
+/// `cascades` also of the tables of what relies on those.
 fn columns_written_by(
   storage : @storage.ERStorage,
   computations : Array[ComputationManifest],
   backfills : Array[FactPropertyBackfillPlan],
+  cascades~ : Bool,
 ) -> (String, String) -> Bool {
-  let columns : Map[String, Array[String]] = Map([])
-  let whole : Map[String, Bool] = Map([])
-  let of_table = (table : String) => columns.get_or_init(table, () => [])
+  let rows = written_by_rows_of(
+    storage,
+    computations.filter(c => c.writes_whole_rows()),
+    cascades~,
+  )
+  let columns = rows.link_columns.copy()
   for backfill in backfills {
-    of_table(backfill.table_name).push(backfill.column_name)
+    columns.push((backfill.table_name, backfill.column_name))
   }
   for computation in computations {
     guard resolve_host_table_and_columns(storage, computation.target_record)
       is Some((table, by_property)) else {
       continue
-    }
-    if computation.writes_whole_rows() {
-      whole[table] = true
     }
     let properties = computation.target_properties.copy()
     if computation.target_property is Some(property) {
@@ -351,20 +353,12 @@ fn columns_written_by(
     }
     for property in properties {
       if by_property.get(property) is Some(column) {
-        of_table(table).push(column.column_name)
+        columns.push((table, column.column_name))
       }
     }
   }
-  for
-    table in tables_written_by(
-      storage,
-      computations.filter(c => c.writes_whole_rows()),
-    ) {
-    whole[table] = true
-  }
   (table, column) => {
-    whole.contains(table) ||
-    columns.get(table).map_or(false, written => written.contains(column))
+    rows.tables.contains(table) || columns.contains((table, column))
   }
 }
 

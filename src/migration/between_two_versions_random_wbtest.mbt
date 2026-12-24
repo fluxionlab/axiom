@@ -472,7 +472,16 @@ async fn btr_run(
         }
       }
       let old = btr_controller(driver, first)
-      let attached = btv_attach(old)
+      // Only the engine and its hook look at the manifest.
+      let way = if load_migration_manifest(driver) is Some(there) &&
+        there.model_hash ==
+        MigrationEngine::new().build_manifest(old.schema).model_hash {
+        btv_ways[next(btv_ways.length())]
+      } else {
+        "engine"
+      }
+      let here = "\{here}, by the way '\{way}'"
+      let attached = btv_attach_by(way, old)
       if attached.has_prefix("unfinished") {
         let rows = btr_dump(btr_controller(driver, first), first)
         assert_true(rows != before.rows, msg="refused, values same: \{here}")
@@ -487,7 +496,7 @@ async fn btr_run(
         assert_eq((here, btr_dump(ctrl, second)), (here, goal.rows))
         count("done")
       } else {
-        assert_eq((here, attached), (here, "Some(Exact)"))
+        assert_eq((here, attached), (here, "ok"))
         assert_eq((here, btr_dump(old, first)), (here, before.rows))
         assert_eq((here, btr_missing_rules(old, driver)), (here, 0))
         match next(4) {

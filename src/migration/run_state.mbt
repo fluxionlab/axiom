@@ -1,10 +1,10 @@
 ///|
 /// Dedicated system table tracking phased migration execution runs.
-let migration_run_state_table_name : String = "_MigrationRunState_"
+let migration_run_state_table_name : String = @unfinished_run.run_state_table_name
 
 ///|
 /// Dedicated system table recording idempotent completed DDL/manifest operations per run.
-let migration_op_log_table_name : String = "_MigrationOpLog_"
+let migration_op_log_table_name : String = @unfinished_run.op_log_table_name
 
 ///|
 /// Strictly monotonic execution phase of an online schema migration run.
@@ -759,14 +759,23 @@ async fn begin_or_resume_migration_run(
         d.quote_identifier("id") +
         " = " +
         d.placeholder(4)
-      let _ = driver.execute(sql, [
-        @driver.SqlValue::Text(approved_diff_hash),
-        @driver.SqlValue::Text(MigrationRunStatus::Running.as_str()),
-        @driver.SqlValue::Int(next_ts),
-        @driver.SqlValue::Text(existing.id),
-      ]) catch {
-        err => raise MigrationError::Driver(err)
-      }
+      // What it has not logged it has not done: `prepare_to_resume` has seen to that.
+      with_migration_tx(driver, Serializable, "pending", async fn(tx) -> Unit {
+        let _ = tx.execute(sql, [
+          @driver.SqlValue::Text(approved_diff_hash),
+          @driver.SqlValue::Text(MigrationRunStatus::Running.as_str()),
+          @driver.SqlValue::Int(next_ts),
+          @driver.SqlValue::Text(existing.id),
+        ]) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        mark_migration_op_complete_in_tx(
+          tx,
+          existing.id,
+          @unfinished_run.changes_logged_op_key,
+          next_ts,
+        )
+      })
       {
         ..existing,
         approved_diff_hash,
@@ -824,7 +833,9 @@ async fn begin_or_resume_migration_run(
         ]) catch {
           err => raise MigrationError::Driver(err)
         }
-        mark_migration_op_complete_in_tx(tx, run_id, changes_logged_op_key, ts)
+        mark_migration_op_complete_in_tx(
+          tx, run_id, @unfinished_run.changes_logged_op_key, ts,
+        )
       })
       {
         id: run_id,
@@ -1105,7 +1116,9 @@ pub async fn discard_unfinished_migration_run(
         " WHERE " +
         d.quote_identifier("id") +
         " = " +
-        d.placeholder(1)
+        d.placeholder(1) +
+        // The steps of a run that is on its way take it first as well.
+        (if d is Postgres { " FOR UPDATE" } else { "" })
       let rows = tx.query(check_sql, [@driver.SqlValue::Text(migration_id)]) catch {
         err => raise MigrationError::Driver(err)
       }

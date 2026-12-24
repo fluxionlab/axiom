@@ -94,7 +94,7 @@ async fn btv_migrate(
 /// fail by what they find, not to compile.
 fn btv_error(err : Error) -> String {
   let text = @debug.to_string(err)
-  if text.has_prefix("UnfinishedMigration") {
+  if text.contains("has already changed ") {
     let between = text.split("has already changed ").collect()
     guard between is [_, rest, ..] else { return text }
     "unfinished, changed " + rest.split(". The version").collect()[0].to_owned()
@@ -112,6 +112,67 @@ async fn btv_attach(ctrl : @runtime.Controller) -> String {
   try {
     let outcome = MigrationEngine::new().setup(ctrl)
     @debug.to_string(outcome.mode)
+  } catch {
+    err => btv_error(err)
+  }
+}
+
+///|
+/// The ways an application starts on a database that is there: by the engine, by
+/// the controller with the hook of the engine, with none, or with one that knows
+/// nothing of migrations.
+let btv_ways : ReadOnlyArray[String] = [
+  "engine", "hook", "hook, attach", "plain", "plain, attach", "other hook", "other hook, attach",
+]
+
+///|
+priv struct BtvOtherHook {
+  action : @runtime.SetupAction
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for BtvOtherHook with fn before_setup(
+  self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+  self.action
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for BtvOtherHook with fn after_setup(
+  _self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+
+}
+
+///|
+async fn btv_attach_by(way : String, ctrl : @runtime.Controller) -> String {
+  if way == "engine" {
+    let attached = btv_attach(ctrl)
+    return if attached == "Some(Exact)" { "ok" } else { attached }
+  }
+  let attach = way.has_suffix("attach")
+  if way.has_prefix("hook") {
+    ctrl.register_setup_hook(MigrationEngine::new().as_setup_hook())
+  } else if way.has_prefix("other hook") {
+    ctrl.register_setup_hook(BtvOtherHook::{
+      action: if attach {
+        SkipInit
+      } else {
+        Proceed
+      },
+    })
+  }
+  try {
+    ctrl.setup_with_mode(if attach { Attach } else { Default })
+    "ok"
   } catch {
     err => btv_error(err)
   }
@@ -375,4 +436,265 @@ async test "a migration that has computed nothing, or all, leaves one version" {
       assert_true(btv_discard(driver).has_prefix("unfinished"))
     })
   }
+}
+
+///|
+/// Not only the engine looks for it.
+async test "the version before is refused in every way it can start" {
+  let int = @core.Property::int("n")
+  for way in btv_ways {
+    iskm_on_both("btv_ways", async fn(driver) {
+      let engine = MigrationEngine::new()
+      btv_install(btv_controller(driver, int), Int(7L), rows=3)
+      let next = btv_controller(driver, int, computed="2")
+      let fault = MigrationFaultInjector::at_recompute_batch(batch_index=2)
+      assert_eq(btv_migrate(engine, next, batch_size=1, fault~), "stopped")
+      assert_eq(
+        (way, btv_attach_by(way, btv_controller(driver, int))),
+        (way, "unfinished, changed what the computation 'c' has written"),
+      )
+    })
+  }
+}
+
+///|
+let btv_before : BtrModel = {
+  n: 0,
+  m: 0,
+  w: 0,
+  declared: 0,
+  one_to_one: false,
+  computed: "1",
+  added: 0,
+  check: 0,
+  relation: 0,
+}
+
+///|
+/// `added` of `Aa` when `btr_write_on` has been, by the version `computed`.
+fn btv_added_after_writing(computed : String) -> Array[String] {
+  ["10", "60", "70"].map(n => "version \{computed} of int \{n}")
+}
+
+///|
+async fn btv_added(
+  driver : &@driver.DatabaseDriver,
+) -> Array[String] raise Error {
+  rar_ids(driver, "SELECT \"added\" FROM \"Aa\"")
+}
+
+///|
+/// The rows it writes then are among those that a batch had done with.
+async test "what the version before writes is migrated, whatever way it has started" {
+  for way in btv_ways {
+    iskm_on_both("btv_ways_added", async fn(driver) {
+      let after = { ..btv_before, added: 3, }
+      btr_install(btr_controller(driver, btv_before), btv_before)
+      let next = btr_controller(driver, after)
+      let fault = MigrationFaultInjector::at_recompute_batch(batch_index=2)
+      let engine = MigrationEngine::new()
+      assert_eq(btv_migrate(engine, next, batch_size=1, fault~), "stopped")
+      let ctrl = btr_controller(driver, btv_before)
+      assert_eq((way, btv_attach_by(way, ctrl)), (way, "ok"))
+      btr_write_on(ctrl, btv_before)
+      let next = btr_controller(driver, after)
+      assert_eq((way, btv_migrate(engine, next, batch_size=1)), (way, "ok"))
+      assert_eq((way, btv_added(driver)), (way, btv_added_after_writing("1")))
+    })
+  }
+}
+
+///|
+/// Does `meanwhile` before the transaction `at` begins.
+priv struct BtvBeside {
+  inner : &@driver.DatabaseDriver
+  mut begun : Int32
+  at : Int32
+  meanwhile : async () -> Unit noraise
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.begun = self.begun + 1
+  if self.begun == self.at {
+    (self.meanwhile)()
+  }
+  self.inner.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn commit(self, tx) {
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn try_acquire_advisory_lock(
+  self,
+  key,
+) {
+  self.inner.try_acquire_advisory_lock(key)
+}
+
+///|
+impl @driver.DatabaseDriver for BtvBeside with fn close(self) {
+  self.inner.close()
+}
+
+///|
+/// The next step of the run finds that somebody was there. Nothing it has filled
+/// is left when it is discarded then, and another version can be migrated to.
+async test "a migration that somebody meddles with while it runs stops at its next step" {
+  let engine = MigrationEngine::new()
+  for what in ["attached", "discarded"] {
+    // How often on each kind of database, before each transaction in turn.
+    let met : Map[String, Int32] = Map([])
+    let ended : Map[String, Bool] = Map([])
+    rrk_on_each("btv_beside", 60, async fn(driver, i) {
+      let on = @debug.to_string(driver.dialect())
+      if ended.contains(on) {
+        return
+      }
+      let here = "\{what} before the transaction \{i + 1} on \{on}"
+      btr_install(btr_controller(driver, btv_before), btv_before)
+      let mut done = None
+      let beside : BtvBeside = {
+        inner: driver,
+        begun: 0,
+        at: i + 1,
+        meanwhile: () => {
+          done = try {
+            guard load_unfinished_migration_run(driver) is Some(run) &&
+              !run.phase.reached(ManifestWritten) else {
+              return
+            }
+            if what == "attached" {
+              Some(btv_attach_by("plain", btr_controller(driver, btv_before)))
+            } else {
+              Some(btv_discard(driver))
+            }
+          } catch {
+            err => Some(@debug.to_string(err))
+          }
+        },
+      }
+      let next = btr_controller(beside, { ..btv_before, added: 3, })
+      let outcome = btv_migrate(engine, next, batch_size=1)
+      if beside.begun < i + 1 {
+        ended[on] = true
+      }
+      guard done is Some(done) else {
+        assert_eq((here, outcome), (here, "ok"))
+        return
+      }
+      met[on] = met.get(on).unwrap_or(0) + 1
+      assert_eq(
+        (here, done),
+        (here, if what == "attached" { "ok" } else { "true" }),
+      )
+      assert_true(
+        outcome.has_prefix("MigrationRunConflict"),
+        msg="\{here}: \{outcome}",
+      )
+      let before = btr_controller(driver, btv_before)
+      assert_eq((here, btv_attach(before)), (here, "Some(Exact)"))
+      btr_write_on(before, btv_before)
+      let left = if what == "attached" { "true" } else { "no run" }
+      assert_eq((here, btv_discard(driver)), (here, left))
+      let other = { ..btv_before, added: 3, computed: "3", }
+      let next = btr_controller(driver, other)
+      assert_eq((here, btv_migrate(engine, next, batch_size=1)), (here, "ok"))
+      assert_eq((here, btv_added(driver)), (here, btv_added_after_writing("3")))
+    })
+    for on, times in met {
+      assert_true(
+        ended.contains(on) && times > 5,
+        msg="\{what}, \{on}: \{times}",
+      )
+    }
+    assert_true(!met.is_empty())
+  }
+}
+
+///|
+/// As the framework did before it wrote down what its steps change.
+async fn btv_forget_the_note(
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let _ = driver.execute(
+    "DELETE FROM \"_MigrationOpLog_\" WHERE \"op_key\" LIKE 'run:%'",
+    [],
+  )
+}
+
+///|
+/// It had been refused by its first statement, say.
+async test "a run of an earlier version of the framework that has done nothing leaves the database whole" {
+  let engine = MigrationEngine::new()
+  let after = { ..btv_before, added: 3, }
+  for goes_on in [false, true] {
+    iskm_on_both("btv_earlier_nothing", async fn(driver) {
+      btr_install(btr_controller(driver, btv_before), btv_before)
+      let fault = MigrationFaultInjector::at_point(AfterPending)
+      let next = btr_controller(driver, after)
+      assert_eq(btv_migrate(engine, next, fault~), "stopped")
+      btv_forget_the_note(driver)
+      if goes_on {
+        let fault = MigrationFaultInjector::at_recompute_batch(batch_index=2)
+        let next = btr_controller(driver, after)
+        assert_eq(btv_migrate(engine, next, batch_size=1, fault~), "stopped")
+      }
+      for _ in 0..<2 {
+        let ctrl = btr_controller(driver, btv_before)
+        assert_eq((goes_on, btv_attach(ctrl)), (goes_on, "Some(Exact)"))
+      }
+      btr_write_on(btr_controller(driver, btv_before), btv_before)
+      if goes_on {
+        assert_eq(btv_discard(driver), "true")
+      }
+      let next = btr_controller(driver, after)
+      assert_eq((goes_on, btv_migrate(engine, next)), (goes_on, "ok"))
+      assert_eq(btv_added(driver), btv_added_after_writing("1"))
+    })
+  }
+  // It has computed, and left nothing in the log for that.
+  iskm_on_both("btv_earlier_computed", async fn(driver) {
+    let int = @core.Property::int("n")
+    btv_install(btv_controller(driver, int), Int(7L), rows=3)
+    let next = btv_controller(driver, int, computed="2")
+    let fault = MigrationFaultInjector::at_point(AfterComputationApplied)
+    assert_eq(btv_migrate(engine, next, batch_size=1, fault~), "stopped")
+    let _ = driver.execute("DELETE FROM \"_MigrationOpLog_\"", [])
+    for _ in 0..<2 {
+      let attached = btv_attach(btv_controller(driver, int))
+      assert_true(attached.has_prefix("unfinished"), msg=attached)
+    }
+  })
 }

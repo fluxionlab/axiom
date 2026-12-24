@@ -1145,7 +1145,11 @@ async fn MigrationEngine::run_install(
     driver,
   )
   // `IF NOT EXISTS` takes whatever has the name for the index.
-  require_relation_rules_kept(controller, driver, declared)
+  require_relation_rules_kept(
+    controller.storage(@kernel.Cap::mint()),
+    driver,
+    declared,
+  )
   save_installed_manifest(driver, declared, controller.now_ms())
   {
     mode: None,
@@ -1202,28 +1206,99 @@ async fn MigrationEngine::run_setup(
 /// Refuses a database with the manifest of `declared` in which a relation is not
 /// held to its cardinality, as migrations of earlier versions have left them.
 async fn require_relation_rules_kept(
-  controller : @runtime.Controller,
+  storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   declared : MigrationManifest,
 ) -> Unit raise MigrationError {
-  let violations = relation_index_violations(
-    controller.storage(@kernel.Cap::mint()),
-    introspect_database_catalog(driver),
+  refuse_violations(
+    relation_index_violations(storage, introspect_database_catalog(driver)),
+    declared.model_hash,
+    declared.model_hash,
+    Exact,
   )
+}
+
+///|
+fn refuse_violations(
+  violations : Array[SchemaSupersetViolation],
+  declared_model_hash : String,
+  accepted_model_hash : String,
+  manifest_mode : SetupManifestMode,
+) -> Unit raise MigrationError {
   if !violations.is_empty() {
     raise MigrationError::SchemaSuperset(
-      declared_model_hash=declared.model_hash,
-      accepted_model_hash=declared.model_hash,
-      manifest_mode=SetupManifestMode::Exact,
+      declared_model_hash~,
+      accepted_model_hash~,
+      manifest_mode~,
       violations~,
       message=format_superset_error_message(
-        violations,
-        declared.model_hash,
-        declared.model_hash,
-        SetupManifestMode::Exact,
+        violations, declared_model_hash, accepted_model_hash, manifest_mode,
       ),
     )
   }
+}
+
+///|
+/// How `declared` is attached to the model that `driver` has, and the hash of that
+/// one; or refuses it. `None`: there is none, and `declared` is to be installed.
+///
+/// The engine and its hook both ask this, and nothing else.
+async fn accept_database(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+  declared : MigrationManifest,
+  options : SetupMigrationOptions,
+  acceptance : SetupAcceptance,
+  ignore_unsupported_index_methods~ : Bool,
+) -> (SetupManifestMode, String)? raise MigrationError {
+  guard load_migration_manifest(driver) is Some(stored) else {
+    if options.install {
+      return None
+    }
+    if has_existing_database_state(introspect_database_catalog(driver)) {
+      raise MigrationError::MigrationBaseline(
+        message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
+      )
+    }
+    if acceptance.accept_model_hashes.length() > 0 {
+      raise MigrationError::MigrationBaseline(
+        message="Cannot attach with accept_model_hashes on an empty database without an existing _MigrationManifest_.",
+      )
+    }
+    return None
+  }
+  if options.install && stored.model_hash != declared.model_hash {
+    refuse_install_over(stored, declared)
+  }
+  let mode = resolve_manifest_mode(
+    stored,
+    declared.model_hash,
+    acceptance.accept_model_hashes,
+  )
+  refuse_between_two_versions(driver)
+  if mode is Exact {
+    require_relation_rules_kept(storage, driver, declared)
+    return Some((mode, stored.model_hash))
+  }
+  let violations = if acceptance.require_schema_superset {
+    find_model_superset_violations(declared, stored)..append(
+      find_catalog_superset_violations(
+        storage,
+        driver,
+        declared,
+        ignore_unsupported_index_methods~,
+      ),
+    )
+  } else {
+    // Even when require_schema_superset is false, attach-time constraint
+    // reconciliation still runs to prevent silent write rejection by extra/drifted constraints.
+    let catalog = introspect_database_catalog(driver)
+    find_constraint_reconciliation_violations(storage, catalog)..append(
+      relation_index_violations(storage, catalog),
+    )
+  }
+  refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
+  Some((mode, stored.model_hash))
 }
 
 ///|
@@ -1237,134 +1312,26 @@ async fn MigrationEngine::attach_or_refuse(
   options : SetupMigrationOptions,
   acceptance : SetupAcceptance,
 ) -> SetupOutcome? raise MigrationError {
-  let existing_manifest = load_migration_manifest(driver)
-
-  if options.install {
-    match existing_manifest {
-      Some(stored) =>
-        if stored.model_hash == declared.model_hash {
-          refuse_between_two_versions(driver)
-          require_relation_rules_kept(controller, driver, declared)
-          let _ = controller.initialize_scheduler_only() catch {
-            err => raise MigrationError::Runtime(err)
-          }
-          return Some({
-            mode: Some(SetupManifestMode::Exact),
-            installed: false,
-            model_hash: declared.model_hash,
-            database_model_hash: stored.model_hash,
-          })
-        } else {
-          refuse_install_over(stored, declared)
-        }
-      None => return None
-    }
+  guard accept_database(
+      controller.storage(@kernel.Cap::mint()),
+      driver,
+      declared,
+      options,
+      acceptance,
+      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+    )
+    is Some((mode, database_model_hash)) else {
+    return None
   }
-
-  // Attach path
-  match existing_manifest {
-    None => {
-      let catalog = introspect_database_catalog(driver)
-      if has_existing_database_state(catalog) {
-        raise MigrationError::MigrationBaseline(
-          message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
-        )
-      }
-      if acceptance.accept_model_hashes.length() > 0 {
-        raise MigrationError::MigrationBaseline(
-          message="Cannot attach with accept_model_hashes on an empty database without an existing _MigrationManifest_.",
-        )
-      }
-      None
-    }
-    Some(stored) => {
-      let mode = resolve_manifest_mode(
-        stored,
-        declared.model_hash,
-        acceptance.accept_model_hashes,
-      )
-      refuse_between_two_versions(driver)
-      match mode {
-        SetupManifestMode::Exact => {
-          require_relation_rules_kept(controller, driver, declared)
-          let _ = controller.initialize_scheduler_only() catch {
-            err => raise MigrationError::Runtime(err)
-          }
-          Some({
-            mode: Some(SetupManifestMode::Exact),
-            installed: false,
-            model_hash: declared.model_hash,
-            database_model_hash: stored.model_hash,
-          })
-        }
-        SetupManifestMode::DeclaredCompatible | SetupManifestMode::Accepted => {
-          if acceptance.require_schema_superset {
-            let violations = find_model_superset_violations(declared, stored)
-            let cat_violations = find_catalog_superset_violations(
-              controller.storage(@kernel.Cap::mint()),
-              driver,
-              declared,
-              ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
-            )
-            for v in cat_violations {
-              violations.push(v)
-            }
-            if violations.length() > 0 {
-              raise MigrationError::SchemaSuperset(
-                declared_model_hash=declared.model_hash,
-                accepted_model_hash=stored.model_hash,
-                manifest_mode=mode,
-                violations~,
-                message=format_superset_error_message(
-                  violations,
-                  declared.model_hash,
-                  stored.model_hash,
-                  mode,
-                ),
-              )
-            }
-          } else {
-            // Even when require_schema_superset is false, attach-time constraint
-            // reconciliation still runs to prevent silent write rejection by extra/drifted constraints.
-            let catalog = introspect_database_catalog(driver)
-            let constraint_violations = find_constraint_reconciliation_violations(
-              controller.storage(@kernel.Cap::mint()),
-              catalog,
-            )
-            constraint_violations.append(
-              relation_index_violations(
-                controller.storage(@kernel.Cap::mint()),
-                catalog,
-              ),
-            )
-            if constraint_violations.length() > 0 {
-              raise MigrationError::SchemaSuperset(
-                declared_model_hash=declared.model_hash,
-                accepted_model_hash=stored.model_hash,
-                manifest_mode=mode,
-                violations=constraint_violations,
-                message=format_superset_error_message(
-                  constraint_violations,
-                  declared.model_hash,
-                  stored.model_hash,
-                  mode,
-                ),
-              )
-            }
-          }
-          let _ = controller.initialize_scheduler_only() catch {
-            err => raise MigrationError::Runtime(err)
-          }
-          Some({
-            mode: Some(mode),
-            installed: false,
-            model_hash: declared.model_hash,
-            database_model_hash: stored.model_hash,
-          })
-        }
-      }
-    }
+  let _ = controller.initialize_scheduler_only() catch {
+    err => raise MigrationError::Runtime(err)
   }
+  Some({
+    mode: Some(mode),
+    installed: false,
+    model_hash: declared.model_hash,
+    database_model_hash,
+  })
 }
 
 ///|
@@ -1442,104 +1409,22 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
     schema,
     function_versions=self.function_versions,
   )
-  let stored_opt = load_migration_manifest(driver) catch {
+  let accepted = accept_database(
+    storage,
+    driver,
+    declared,
+    effective_opts,
+    acceptance,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+  ) catch {
     err => raise self.refused(err)
   }
-  if effective_opts.install {
-    match stored_opt {
-      Some(stored) =>
-        if stored.model_hash == declared.model_hash {
-          self.last_mode = Some(SetupManifestMode::Exact)
-          return @runtime.SetupAction::SkipInit
-        } else {
-          let err = MigrationError::ManifestMismatch(
-            database_model_hash=stored.model_hash,
-            declared_model_hash=declared.model_hash,
-            compatible_from=stored.compatible_from,
-            accept_model_hashes=[],
-            incompatibility_reasons=[],
-            message="install=true cannot overwrite an existing manifest with a different modelHash",
-          )
-          raise self.refused(err)
-        }
-      None => return @runtime.SetupAction::Proceed
+  match accepted {
+    Some((mode, _)) => {
+      self.last_mode = Some(mode)
+      SkipInit
     }
-  }
-  match stored_opt {
-    None => {
-      let catalog = introspect_database_catalog(driver) catch {
-        err => raise self.refused(err)
-      }
-      if has_existing_database_state(catalog) {
-        let err = MigrationError::MigrationBaseline(
-          message="Database already contains tables/data without a _MigrationManifest_ baseline.",
-        )
-        raise self.refused(err)
-      }
-      if acceptance.accept_model_hashes.length() > 0 {
-        let err = MigrationError::MigrationBaseline(
-          message="Cannot attach with accept_model_hashes on an empty database without an existing _MigrationManifest_.",
-        )
-        raise self.refused(err)
-      }
-      @runtime.SetupAction::Proceed
-    }
-    Some(stored) => {
-      let mmode = resolve_manifest_mode(
-        stored,
-        declared.model_hash,
-        acceptance.accept_model_hashes,
-      ) catch {
-        err => raise self.refused(err)
-      }
-      match mmode {
-        SetupManifestMode::Exact => {
-          self.last_mode = Some(SetupManifestMode::Exact)
-          @runtime.SetupAction::SkipInit
-        }
-        SetupManifestMode::DeclaredCompatible | SetupManifestMode::Accepted => {
-          let violations : Array[SchemaSupersetViolation] = if acceptance.require_schema_superset {
-            let v1 = find_model_superset_violations(declared, stored)
-            let v2 = find_catalog_superset_violations(
-              storage,
-              driver,
-              declared,
-              ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
-            ) catch {
-              err => raise self.refused(err)
-            }
-            for v in v2 {
-              v1.push(v)
-            }
-            v1
-          } else {
-            let catalog = introspect_database_catalog(driver) catch {
-              err => raise self.refused(err)
-            }
-            find_constraint_reconciliation_violations(storage, catalog) catch {
-              err => raise self.refused(err)
-            }
-          }
-          if violations.length() > 0 {
-            let err = MigrationError::SchemaSuperset(
-              declared_model_hash=declared.model_hash,
-              accepted_model_hash=stored.model_hash,
-              manifest_mode=mmode,
-              violations~,
-              message=format_superset_error_message(
-                violations,
-                declared.model_hash,
-                stored.model_hash,
-                mmode,
-              ),
-            )
-            raise self.refused(err)
-          }
-          self.last_mode = Some(mmode)
-          @runtime.SetupAction::SkipInit
-        }
-      }
-    }
+    None => Proceed
   }
 }
 

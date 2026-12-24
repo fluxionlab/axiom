@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/unfinished_run"
+
+import {
+  "fluxionlab/axiom/driver",
+}
+
+// Values
+pub async fn attach_version_before(&@driver.DatabaseDriver) -> ChangedByRun?
+
+pub let attached_op_key : String
+
+pub fn begun_without_saying(Array[String], has_checkpoint~ : Bool, phase~ : String) -> Bool
+
+pub fn changed_by(Array[String], has_checkpoint~ : Bool, phase~ : String) -> Array[String]
+
+pub let changed_op_prefix : String
+
+pub let changes_logged_op_key : String
+
+pub let op_log_table_name : String
+
+pub let run_state_table_name : String
+
+// Errors
+
+// Types and methods
+pub(all) struct ChangedByRun {
+  migration_id : String
+  target_model_hash : String
+  phase : String
+  status : String
+  changed : Array[String]
+}
+pub fn ChangedByRun::message(Self, String) -> String
+
+// Type aliases
+
+// Traits

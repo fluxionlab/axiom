@@ -4159,17 +4159,19 @@ async fn MigrationEngine::run_generate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
-  // Which computations will write is not decided yet.
-  let written = tables_written_by(
+  // Which computations will write is not decided yet, nor which rows go. What is not
+  // asked for here is before the migration begins.
+  let written = written_by_rows_of(
     controller.storage(@kernel.Cap::mint()),
     next_manifest.computations.filter(c => c.writes_whole_rows()),
+    cascades=true,
   )
   require_relation_indexes_can_be_made(
     driver,
     controller.storage(@kernel.Cap::mint()),
     catalog,
     schema_plan.relation_index_changes,
-    table => written.contains(table),
+    table => written.has_links(table),
   )
   let broken = rows_there_against_rules(
     driver,
@@ -4181,6 +4183,7 @@ async fn MigrationEngine::run_generate_diff(
       controller.storage(@kernel.Cap::mint()),
       next_manifest.computations,
       schema_plan.fact_property_backfills,
+      cascades=true,
     ),
   )
   if !broken.is_empty() {

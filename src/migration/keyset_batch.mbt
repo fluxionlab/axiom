@@ -559,7 +559,7 @@ async fn run_batched_short_tx_phase2(
   controller : @runtime.Controller,
   driver : &@driver.DatabaseDriver,
   lock_guard : MigrationLockGuard?,
-  run : MigrationRunState,
+  own : RunOwnership,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   approved_diff : MigrationDiff,
@@ -572,13 +572,13 @@ async fn run_batched_short_tx_phase2(
   next_ts : () -> Int64,
 ) -> Int64 raise MigrationError {
   stats_tracker.mark_batched_short_tx()
+  let run = own.run
   let steps : RunSteps = {
     driver,
     storage: controller.storage(@kernel.Cap::mint()),
     previous: previous_manifest,
-    run_id: run.id,
     next_ts,
-    logged: Map([]),
+    own,
   }
   let mut invalidated_async_tasks : Int64 = 0L
 
