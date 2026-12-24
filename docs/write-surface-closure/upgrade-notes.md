@@ -626,7 +626,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 这样的派发放在 `ReadCommitted` 的业务事务里，报 `InsufficientIsolation`，以前照算。把业务事务开成 `Serializable`。
   - 已知限度：`Custom`、`RealDictionary`、`RealTime` 与数据轨道的 `Transform` 不看依赖里 `interaction_name` 的条件，别的交互留下事件行时也重算一遍。从头算的，值不变；用 `use_last_value` 从上一次的值接着算的，会多算一次，要在计算里自己判断。声明不声明 `requires_serializable` 都一样，以前也是这样。
   - 自己写计算的值、不经传播的框架扩展，写之前调用 `Controller::require_isolation_of`。应用用不到。
-  - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
+  - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，按绑定的 `id` 列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
   - 自己实现 `TransactionConn` 的（例如包一层记录语句），要加 `isolation()`，转发给里面那一个。
 - **目标是几列的自定义计算与异步计算，现在随依赖重算**，与一列的相同；以前只在建行时算一次。库里留着的旧值不会自己更新，照第 1.6 节处理。异步的，宿主删除后任务也按 `orphan_policy` 处置。
 - **异步定义没写 `data_dep_sources` 的，照绑定声明的依赖排任务**；以前只在建行时排一次。**任务会因此变多**：来源每变一次，就给受影响的每个宿主各排一个任务，宿主越多任务越多；升级前先估一下工人跟不跟得上。写了的照写的：写了较少的是有意收窄；写了 `[]` 的，只有新的宿主行才排一次。以前靠省略来表示「不要依赖」的，改成写 `[]`。绑定只声明了事件、定义又没写时，`attach` 报 `AsyncError::InvalidConfiguration`，在定义里写明即可。

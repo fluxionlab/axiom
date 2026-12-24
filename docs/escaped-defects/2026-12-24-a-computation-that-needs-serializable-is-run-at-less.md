@@ -7,7 +7,7 @@ mechanism: plan-inference
 module: core, runtime, async_computations, driver
 lanes: facade-e2e, compile, pg
 status: closed
-fix-commit: 985c6a2c
+fix-commit: ae0f8f1c
 ```
 
 登记行 `OOS-78`（`docs/write-surface-closure/write-surface-closure-review.md`）的第一部分。不另开 issue。其余部分（没有声明 `requires_serializable` 的计算在 `ReadCommitted` 下漏算）不在本条。与 `2026-12-20-handler-dispatch-isolation.md` 是相邻的一条：那里补的是登记了处理器的派发。
@@ -26,7 +26,7 @@ fix-commit: 985c6a2c
 
 ## 修复
 
-`e5c0d949`，985c6a2c。中间试过两种别的做法，都退了，见「不凭计划跳过，也不核对声明」。
+`e5c0d949`、`985c6a2c`、`ae0f8f1c`。中间试过两种别的做法，都退了，见「不凭计划跳过，也不核对声明」。
 
 - 核对放在调度器里：要 `Serializable` 的计算，在它读任何东西之前核对事务的级别，不够就报 `RuntimeError::RequireSerializableRetry`，点名是哪个计算。这样新增入口不必各自记得。
   - 只在真要算的时候核对：计算说这个事件与它无关的，不核对。
@@ -35,6 +35,8 @@ fix-commit: 985c6a2c
 - 框架自己开事务的入口都经 `run_with_transaction_retry`，收到这个错误就从头以 `Serializable` 重跑。`setup`、`recompute_time_dependent`、测试写入以前不重试，按期清理有自己的一份、不升级，都改用同一份。
   - 为抬级而重跑的那一次不占 `max_retries`，一次调用最多抬一次：它没有输给别的事务。所以 `max_retries` 为 0 的派发仍然成功。已经在 `Serializable` 下还要求抬级的（只有回调自己抛出才会），照普通的重试算。
   - 重跑只在提交之前。提交之后运行的（`postCommit`、记录变更的副作用）只运行一次，它们自己抛出这个错误也不重跑。
+- 计划按绑定的 `id` 点名，计算运行时用的是 `ComputationBinding::computation_id`。绑定没写 `id`、目标是一列时，两者不同（`property:Page.no` 与 `Page.no`）。`e5c0d949` 直接拿计划的名字去认计算，这一种声明了也从来不核对；调度器与 `Controller::require_isolation_of` 现在都先换成计算自己的 `id`。
+- 序列在给号之前先看已经带着编号的行，把计数移到它们之后（`take_in_rows`，`setup` 时与传播中计算建出的行各一处）。它读写计数，同样先核对。
 - 异步结果不经传播就写下计算的值，所以送达时另外核对它自己的那个计算。
 - 业务事务是应用的，不能重跑：报 `InsufficientIsolation`，这次派发退回到它的保存点。
 - 调用者用 `DispatchOptions` 要了更低的级别，也不能低于计算所需：以前照要的跑，现在重跑一次。
@@ -117,6 +119,7 @@ SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 | `a computation gives the same whether it is declared to need Serializable or not` | red | `Exists` 三例，关系与合并实体的例子，依赖别的行的例子；声明与不声明的值要相同，提交时的级别要对 |
 | `however a computation listens, it runs once and at Serializable` | red | 五种收听方式：事件行、带 `interaction_name` 条件、事件行的一列、异步定义自己写的、工厂自己写的；`max_retries` 为 0 也成功，`ReadCommitted` 的业务事务里报 `InsufficientIsolation` |
 | `what is told after a commit is told once, and does not have it run again` | red | 被排除的交互要重跑一次，提交之后的只运行一次 |
-| `a new row and the end of an external process are run again at Serializable` | green | 对照：这两条路 `e5c0d949` 已经改好，这里补上各自的测试 |
+| `a new row and the end of an external process are run again at Serializable` | red | 新行的那一列，绑定没写 `id`，从来不核对 |
+| `a sequence is told of the rows that have a number at Serializable` | red | 绑定没写 `id`；写了 `id` 的，看已有编号的那一步也不核对 |
 
 `src/async_computations/async_concurrency_and_retry_test.mbt` 原来断言 `max_retries` 为 0 时抬级报 `TransactionRetryExhausted`，改成断言它成功、只提交一次。
