@@ -409,7 +409,7 @@ async fn run_dispatch_idempotency_replay_suite(
   assert_eq(rec.get("national_id"), None)
   let entry_id = ledger_ev.record_id
 
-  // 2. Update dispatch (tests BOTH `record` and `old_record` redaction, `Int64::min`, empty `Bytes`, nested JSON secret scrubbing)
+  // 2. Update dispatch (tests BOTH `record` and `old_record` redaction, `Int64::min`, empty `Bytes`, JSON with a field called as a secret column)
   let update_ctx = @runtime.InteractionContext::new(
     user_id=Some("actor-idem-1"),
     payload=Map([
@@ -465,8 +465,9 @@ async fn run_dispatch_idempotency_replay_suite(
   assert_eq(upd_rec.get("api_secret"), None)
   assert_eq(upd_rec.get("national_id"), None)
   let upd_meta = upd_rec.get("meta_json").unwrap().as_text().unwrap()
-  assert_false(upd_meta.contains(nested_sec))
-  assert_false(upd_meta.contains("api_secret"))
+  // The column is not secret, and a replay gives back what is in it
+  assert_true(upd_meta.contains(nested_sec))
+  assert_true(upd_meta.contains("api_secret"))
   assert_true(upd_meta.contains("rotated"))
   let upd_old = upd_ev.old_record.unwrap()
   assert_eq(upd_old.get("amount"), Some(@driver.SqlValue::Decimal(dec_amount)))
@@ -521,7 +522,7 @@ async fn run_dispatch_idempotency_replay_suite(
   assert_eq(raw_rows.length(), 3)
   let forbidden_keys = ["api_secret", "national_id"]
   let forbidden_tokens = [
-    sec_v1, nid_v1, sec_v2, nid_v2, nested_sec, "sk-after-dispatch-should-redact",
+    sec_v1, nid_v1, sec_v2, nid_v2, "sk-after-dispatch-should-redact",
   ]
   for row in raw_rows {
     match row.get("result_json") {

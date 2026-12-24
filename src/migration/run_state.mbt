@@ -984,13 +984,13 @@ async fn update_migration_run_checkpoint_in_tx(
 ///|
 /// Marks a migration run as `Succeeded` (advancing `phase` to `succeeded` and clearing
 /// `checkpoint_json`) or `Failed` (preserving the furthest durable `phase` and `checkpoint_json`
-/// so resume knows what committed prior to failure).
+/// so resume knows what committed prior to failure). `failure` is noted in `error_message`.
 async fn finish_migration_run(
   driver : &@driver.DatabaseDriver,
   migration_id : String,
   status : MigrationRunStatus,
   updated_at : Int64,
-  error_message~ : String? = None,
+  failure~ : @async_computations.StoredFailure? = None,
 ) -> Unit raise MigrationError {
   let d = driver.dialect()
   match status {
@@ -1027,12 +1027,15 @@ async fn finish_migration_run(
       }
     }
     _ => {
-      let err_val = match error_message {
+      let err_val = match failure {
         // What the database cannot hold is refused, and the run would stay as
         // it was: the text says what happened, and is no value.
-        Some(m) =>
+        Some(failure) =>
           @driver.SqlValue::Text(
-            @text.without_half_pairs(m).replace_all(old="\u{0}", new="\u{FFFD}"),
+            @text.without_half_pairs(failure.to_json_text()).replace_all(
+              old="\u{0}",
+              new="\u{FFFD}",
+            ),
           )
         None => @driver.SqlValue::Null
       }

@@ -1,12 +1,14 @@
 ///|
 /// What an `after_dispatch` handler gives back is returned to the caller, and kept for the
 /// replays of the idempotency key in `_DispatchIdempotency_.context_json`. A handler given the
-/// events of the dispatch can put a secret value in it that nothing but those events holds: no
-/// payload carries it, no read returns it, and no write is given it. The value is redacted
-/// from the context returned, from the one kept, and from the one a replay gives back.
+/// events of the dispatch can put a secret value in it. What it gives under the name of the secret
+/// column is left out. What it gives under another name is what the application says it is, and is
+/// the same in the context returned, in the one kept, and in the one a replay gives back.
 
 ///|
-let told_and_redacted : Json = { "held": "told [REDACTED]" }
+fn told_by_name(value : String) -> Json {
+  { "held": Json::string("told " + value) }
+}
 
 ///|
 fn telling_schema() -> @core.Schema raise @core.SchemaError {
@@ -51,7 +53,7 @@ fn telling_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 /// A controller whose `after_dispatch` handlers give back the secret value they find in the
-/// events. `staged.origin` is how the value comes to be there, `staged.seen` what they found.
+/// events, under the name of the secret column and under another. `staged.origin` is how the value comes to be there, `staged.seen` what they found.
 async fn open_telling(
   driver : &@driver.DatabaseDriver,
 ) -> (@runtime.Controller, Staged) {
@@ -77,7 +79,10 @@ async fn open_telling(
     ctrl.register_after_dispatch(name, actx => {
       staged.seen = ""
       staged.look(actx.mutations)
-      Map([("held", Json::string("told " + staged.seen))])
+      Map([
+        ("held", Json::string("told " + staged.seen)),
+        ("token", Json::string(staged.seen)),
+      ])
     })
   }
   ctrl.setup()
@@ -116,7 +121,7 @@ async fn run_telling_dispatches(driver : &@driver.DatabaseDriver) -> Unit {
     Map([("id", @driver.SqlValue::Text("b1")), ("token", token)]),
   )
   let wrong : Array[String] = []
-  let mut dispatched = 0
+  let expected : Array[String] = []
   for
     row in [
       (InEvents::ReplacedValue, "box-90d2c7"),
@@ -126,8 +131,8 @@ async fn run_telling_dispatches(driver : &@driver.DatabaseDriver) -> Unit {
     for in_transaction in [false, true] {
       let _ = seed.update_fact("StagedBox", b1, Map([("token", token)]))
       staged.origin = origin
-      dispatched = dispatched + 1
-      let ictx = telling_context("k\{dispatched}")
+      expected.push(told_by_name(value).stringify())
+      let ictx = telling_context("k\{expected.length()}")
       let results = if in_transaction {
         ctrl.run_in_business_transaction(
           @runtime.BusinessTransactionOptions::new(name="telling"),
@@ -144,7 +149,7 @@ async fn run_telling_dispatches(driver : &@driver.DatabaseDriver) -> Unit {
       assert_eq(results[1].outcome, Some(Replayed))
       for i, res in results {
         let given = Json::object(res.after_dispatch_context)
-        if given != told_and_redacted {
+        if given != told_by_name(value) {
           wrong.push(
             "\{origin.text()} | in a transaction: \{in_transaction} | dispatch \{i} | \{given.stringify()}",
           )
@@ -153,13 +158,10 @@ async fn run_telling_dispatches(driver : &@driver.DatabaseDriver) -> Unit {
     }
   }
   let kept = kept_contexts(driver)
-  assert_eq(kept.length(), dispatched)
-  for text in kept {
-    if text != told_and_redacted.stringify() {
-      wrong.push("kept | " + text)
-    }
-  }
   assert_eq(wrong, [])
+  kept.sort()
+  expected.sort()
+  assert_eq(kept, expected)
 }
 
 ///|
@@ -176,33 +178,34 @@ async fn run_telling_source(driver : &@driver.DatabaseDriver) -> Unit {
     )
   }
   assert_eq(staged.seen, "hook-61b0e4")
-  assert_eq(given, [told_and_redacted, told_and_redacted])
-  assert_eq(kept_contexts(driver), [told_and_redacted.stringify()])
+  let expected = told_by_name("hook-61b0e4")
+  assert_eq(given, [expected, expected])
+  assert_eq(kept_contexts(driver), [expected.stringify()])
 }
 
 ///|
-async test "known secret values: the after_dispatch context of a dispatch keeps none of its events (SQLite)" {
+async test "the after_dispatch context of a dispatch is without what is called as a secret, and the same each time (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_telling_dispatches(db)
   db.close()
 }
 
 ///|
-async test "known secret values: the after_dispatch context of a dispatch keeps none of its events (PostgreSQL)" {
+async test "the after_dispatch context of a dispatch is without what is called as a secret, and the same each time (PostgreSQL)" {
   @driver.with_isolated_pg_db("after_dispatch_context", async fn(pg) {
     run_telling_dispatches(pg)
   })
 }
 
 ///|
-async test "known secret values: the after_dispatch context of an event source keeps none of its events (SQLite)" {
+async test "the after_dispatch context of an event source is without what is called as a secret, and the same each time (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_telling_source(db)
   db.close()
 }
 
 ///|
-async test "known secret values: the after_dispatch context of an event source keeps none of its events (PostgreSQL)" {
+async test "the after_dispatch context of an event source is without what is called as a secret, and the same each time (PostgreSQL)" {
   @driver.with_isolated_pg_db("after_dispatch_source", async fn(pg) {
     run_telling_source(pg)
   })

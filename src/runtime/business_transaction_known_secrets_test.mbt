@@ -1,9 +1,9 @@
 ///|
 /// Every secret value the kernel has come to know in a business transaction is redacted from
 /// the errors the transaction and its savepoints hand to their caller, whatever became of the
-/// savepoint or the dispatch it came from, and from what the `after_dispatch` and `post_commit`
-/// handlers give back. The values are those the scope's read methods
-/// return, those in the payload of a dispatch, and those a dispatch reads or writes, for its
+/// savepoint or the dispatch it came from. What the `after_dispatch` and `post_commit` handlers
+/// give back is no error: it is without what is called as a secret, and otherwise as they gave it.
+/// The values are those the scope's read methods return, those in the payload of a dispatch, and those a dispatch reads or writes, for its
 /// admission or in its handler.
 
 ///|
@@ -676,10 +676,16 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
       None => phase.failures[0].message
     },
   )
-  let given = run(fn(t) { env.post_commit_gives.val = t }).dispatch_results[0].side_effect_results
+  let mut given_back : String? = None
+  let given = run(fn(t) {
+      env.post_commit_gives.val = t
+      if t is Some(_) {
+        given_back = t
+      }
+    }).dispatch_results[0].side_effect_results
   match given[0].outcome {
     @runtime.SideEffectExecutionOutcome::Succeeded(Some(String(text))) =>
-      check("what the post_commit handler returns", "leaked " + text)
+      assert_eq(Some(text), given_back)
     _ => fail("the post_commit handler was expected to give back a text")
   }
   // By default a dispatch that fails raises to the body, and the transaction is aborted
@@ -756,15 +762,19 @@ async fn leaking_callbacks(env : KnownSecrets) -> Array[String] {
 
 ///|
 /// What a read-only Get hands back from its `after_dispatch` handler, dispatched alone and
-/// inside a transaction: the value in its payload, the value its condition read, and one that
-/// only its name tells to be secret, which is left out altogether.
-async fn check_get_hands_back_no_secret(env : KnownSecrets) -> Unit {
+/// inside a transaction: the value in its payload and the value its condition read, which it gives
+/// another name, as they are, and nothing under the name of a secret.
+async fn check_get_hands_back_nothing_called_as_a_secret(
+  env : KnownSecrets,
+) -> Unit {
   let ctx = @runtime.InteractionContext::new(
     payload=Map([("token", @driver.SqlValue::Text("paid-in-88"))]),
   )
-  let redacted = Json::string("[REDACTED]")
-  let expected = Map([("given", redacted), ("read", redacted)])
   let alone = env.ctrl.dispatch("ListReaders", ctx)
+  let expected = Map([
+    ("given", Json::string("paid-in-88")),
+    ("read", Json::string(env.seen.val)),
+  ])
   assert_true(alone.read_only)
   assert_eq(alone.after_dispatch_context, expected)
   let _ = env.ctrl.run_in_business_transaction(
@@ -778,13 +788,14 @@ async fn check_get_hands_back_no_secret(env : KnownSecrets) -> Unit {
 }
 
 ///|
-/// What a dispatch hands back, and what it keeps for a replay, of a value that only the
-/// transaction knows to be secret: read by its body before the dispatch.
-async fn check_later_dispatch_gives_back_no_secret(
+/// What a dispatch hands back, and what it keeps for a replay, of a value its action has written
+/// to a column that is not secret and its handler has given back under a name that is not: the same
+/// as was written and given. The transaction knows the value to be secret.
+async fn check_later_dispatch_gives_back_what_was_given(
   env : KnownSecrets,
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
-  let expected = Map([("held", Json::string("[REDACTED]"))])
+  let expected = Map([("held", Json::string("phrase-55c0de"))])
   let once = @runtime.InteractionContext::new(
     payload=Map([("key", @driver.SqlValue::Text("k1"))]),
   )
@@ -815,7 +826,7 @@ async fn check_later_dispatch_gives_back_no_secret(
     },
   )
   assert_eq(given, [expected, expected])
-  assert_eq(from_get.val.get("held"), Some(Json::string("[REDACTED]")))
+  assert_eq(from_get.val.get("held"), Some(Json::string("phrase-55c0de")))
   let kept = driver.query(
     "SELECT \"result_json\", \"context_json\" FROM \"_DispatchIdempotency_\"",
     [],
@@ -825,8 +836,7 @@ async fn check_later_dispatch_gives_back_no_secret(
     guard kept[0].get(column) is Some(@driver.SqlValue::Text(text)) else {
       fail("no " + column)
     }
-    assert_false(text.contains("phrase-55c0de"))
-    assert_true(text.contains("[REDACTED]"))
+    assert_true(text.contains("phrase-55c0de"))
   }
 }
 
@@ -836,12 +846,15 @@ async fn run_known_secrets_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let leaks = leaking_cells(env, known_secret_sources(env))
   leaks.append(leaking_callbacks(env))
   assert_eq(leaks, [])
-  check_get_hands_back_no_secret(env)
+  check_get_hands_back_nothing_called_as_a_secret(env)
 }
 
 ///|
 async fn run_later_dispatch_suite(driver : &@driver.DatabaseDriver) -> Unit {
-  check_later_dispatch_gives_back_no_secret(open_known_secrets(driver), driver)
+  check_later_dispatch_gives_back_what_was_given(
+    open_known_secrets(driver),
+    driver,
+  )
 }
 
 ///|
@@ -859,14 +872,14 @@ async test "known secret values: no error of a business transaction carries one 
 }
 
 ///|
-async test "known secret values: a later dispatch gives back and keeps none (SQLite)" {
+async test "known secret values: a later dispatch gives back what was given (SQLite)" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   run_later_dispatch_suite(db)
   db.close()
 }
 
 ///|
-async test "known secret values: a later dispatch gives back and keeps none (PostgreSQL)" {
+async test "known secret values: a later dispatch gives back what was given (PostgreSQL)" {
   @driver.with_isolated_pg_db("bt_later_dispatch_secrets", async fn(pg) {
     run_later_dispatch_suite(pg)
   })

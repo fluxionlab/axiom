@@ -177,10 +177,11 @@ async test "the failure of a write that the settling of an external process hand
 }
 
 ///|
-/// The report of a failed message goes on without the secret values of the record where it cannot
-/// read them. That is a read: the report is whole all the same, or is not made.
-async test "the failure of a read that the report of a failed message handles: the report is whole" {
+/// The report of a failed message needs nothing but the entry: whichever statement of it fails, it
+/// is not made, and never made without what that statement was for.
+async test "the failure of a statement of the report of a failed message: the report is not made" {
   let handled : Array[String] = []
+  let not_made : Map[String, Int32] = Map([])
   for at in 1..<8 {
     fhw_on_both("fhw_report", async fn(on, rt, db, stop) {
       ignore(rt.dispatch("Start", @runtime.InteractionContext::new()))
@@ -189,7 +190,12 @@ async test "the failure of a read that the report of a failed message handles: t
       let before = fhw_state(rt, db)
       stop.set(at, FailsAfter)
       let reported = try {
-        let outcome = outbox.fail_outbox(db, entry.id, "worker", "no answer")
+        let outcome = outbox.fail_outbox(
+          db,
+          entry.id,
+          "worker",
+          Failure::Failure("no answer"),
+        )
         outcome is @async_computations.OutboxFailOutcome::ScheduledRetry(..)
       } catch {
         _ => false
@@ -213,8 +219,12 @@ async test "the failure of a read that the report of a failed message handles: t
         )
       } else {
         assert_eq((on, at, fhw_state(rt, db)), (on, at, before))
+        not_made[on] = not_made.get(on).unwrap_or(0) + 1
       }
     })
   }
-  assert_eq(handled, ["SQLite", "PostgreSQL"])
+  assert_eq(handled, [])
+  // The entry is read and written: a statement was stopped on both databases.
+  assert_true(not_made.get("SQLite").unwrap_or(0) >= 2)
+  assert_true(not_made.get("PostgreSQL").unwrap_or(0) >= 2)
 }

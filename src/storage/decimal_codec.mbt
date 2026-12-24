@@ -34,9 +34,7 @@ fn bigint_to_int64_checked(v : @bigint.BigInt) -> Int64 raise StorageError {
   let min_bi = @bigint.BigInt::from_int64(min_i64)
   if v > max_bi || v < min_bi {
     raise StorageError::InvalidRecord(
-      "scaled decimal integer '" +
-      v.to_string() +
-      "' overflows 64-bit signed integer range",
+      "a scaled decimal integer overflows 64-bit signed integer range",
     )
   }
   if v == min_bi {
@@ -82,10 +80,9 @@ fn int64_pow10_checked(exp : Int32) -> Int64 raise StorageError {
 ///|
 fn decimal_from_decimal_err(err : @core.DecimalError) -> StorageError {
   match err {
-    @core.DecimalError::InvalidFormat(input~, detail~) =>
-      StorageError::InvalidRecord(
-        "invalid decimal literal '" + input + "': " + detail,
-      )
+    // Not `input`: it can be a value of any column
+    @core.DecimalError::InvalidFormat(detail~, ..) =>
+      StorageError::InvalidRecord("invalid decimal literal: " + detail)
     @core.DecimalError::InvalidScale(scale~, detail~) =>
       StorageError::InvalidRecord(
         "invalid decimal scale " + scale.to_string() + ": " + detail,
@@ -158,10 +155,7 @@ fn decimal_to_scaled_int64(
   let norm = val.normalize()
   if norm.scale > target_scale {
     raise StorageError::InvalidRecord(
-      "decimal value '" +
-      val.to_string() +
-      "' exceeds target scale " +
-      target_scale.to_string(),
+      "a decimal value exceeds target scale " + target_scale.to_string(),
     )
   }
   let rescaled = norm.rescale(target_scale) catch {

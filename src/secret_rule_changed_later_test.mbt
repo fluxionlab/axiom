@@ -132,9 +132,10 @@ async test "lookups an action changes after handing them over do not bring a sec
 
 ///|
 /// An application asks for the handlers after a commit to run again and hands
-/// over an event of a row with a secret, and a text with that secret. The first
+/// over an event of a row with a secret, and a context with a field called as the
+/// secret and one that is not. The first
 /// handler, which is the application's too, changes what was handed over. Shown
-/// is what the second handler is given: the columns of the row, and the text.
+/// is what the second handler is given: the columns of the row, and the context.
 async test "events handed over to run the handlers after a commit again stay as given and without secrets" {
   let actual = rcl_on_both("scl_rerun", async fn(db) {
     let ctrl = @runtime.Controller::new(scl_schema(), db)
@@ -151,7 +152,10 @@ async test "events handed over to run the handlers after a commit again stay as 
         changed_keys=["code", "token"],
       ),
     ]
-    let said : Map[String, Json] = Map([("said", Json::string("TOKEN-1"))])
+    let said : Map[String, Json] = Map([
+      ("said", Json::string("TOKEN-1")),
+      ("token", Json::string("TOKEN-1")),
+    ])
     let seen : Array[String] = []
     ctrl.register_post_commit("Act", _ctx => {
       row.fields["code"] = rcl_text("changed")
@@ -178,7 +182,7 @@ async test "events handed over to run the handlers after a commit again stay as 
     )
     seen.join(", ")
   })
-  assert_eq(actual, "1 column, code c1, {\"said\":\"[REDACTED]\"}")
+  assert_eq(actual, "1 column, code c1, {\"said\":\"TOKEN-1\"}")
 }
 
 ///|

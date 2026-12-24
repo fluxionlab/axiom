@@ -729,7 +729,7 @@ fn build_render_lifecycle_schema(
     state_property=Some("status"),
     trigger_state=Some("queued"),
     trigger_interaction_names=["RetryRender"],
-    input_projection=["prompt", "account_id", "api_key"],
+    input_projection=["prompt", "account_id"],
     timeout_ms=Some(10000L),
     on_started=[
       @core.FieldPatchSpec::new(
