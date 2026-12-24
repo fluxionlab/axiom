@@ -8,7 +8,7 @@
 bash docs/write-surface-closure/evidence/cycle-56/contract-3/contract3.sh <暂存目录> [<提交>]
 ```
 
-在仓库根目录跑，缺省核对 `HEAD`，本机 4 秒；不要数据库，除 `moon fmt` 外不调用 `moon`。全部符合时以 0 退出，否则逐条打印 `FAIL` 并以 1 退出。`<提交>` 是 `HEAD` 时 `test-changes.md` 取工作区的，否则取那个提交的。输出：`contract3.txt`，在提交 `@@` 上取；`mutants.txt` 与第 6 节的试合也在它上面跑。它之后的一次提交只改本目录的记录。
+在仓库根目录跑，缺省核对 `HEAD`，本机 4 秒；不要数据库，除 `moon fmt` 外不调用 `moon`。全部符合时以 0 退出，否则逐条打印 `FAIL` 并以 1 退出。`<提交>` 是 `HEAD` 时 `test-changes.md` 取工作区的，否则取那个提交的。输出：`contract3.txt`，在提交 `f7676b23` 上取；`mutants.txt` 与第 6 节的试合也在它上面跑。它之后的一次提交只改本目录的记录。
 
 | 文件 | 内容 |
 |---|---|

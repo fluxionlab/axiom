@@ -1,4 +1,4 @@
-revision 990ea801, baseline e225a67
+revision f7676b23, baseline e225a67
 
 == class B: files
 test files and executable documents: 213 at the baseline, 319 now; the same text 66, changed 147, new 106
