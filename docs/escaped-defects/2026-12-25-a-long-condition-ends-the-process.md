@@ -88,7 +88,7 @@ fix-commit: 6c4899cb
 | `nested conditions: too many in a query…` | red：`Get, 65: taken` | green |
 | `nested conditions: too many in a declaration…` | red：`33 unique: taken` | green |
 | `nested conditions: how often from record to record` | red：17 次没有报 `InvalidQuery` | green |
-| `long conditions: what a declaration has of them` | green | green；守住结果与逐项判断的相同 |
+| `long conditions: what a declaration has of them` | SQLite 与 native green；js 连 PostgreSQL 时进程退出：`RangeError` | green；守住结果与逐项判断的相同 |
 | `nested conditions: what is taken…` | green | green；守住刚好到上限的能用 |
 
 ## 没有管到的

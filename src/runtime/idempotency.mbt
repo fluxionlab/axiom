@@ -1201,7 +1201,8 @@ async fn Controller::keep_for_replay(
 
 ///|
 /// Loads the entry of `idempotency_key` from `_DispatchIdempotency_` inside an active transaction:
-/// that of the dispatch `user_id` made, or of one made without a user.
+/// that of the interaction `user_id` dispatched, or somebody without a name. What a part of the
+/// system or an event source has dispatched is not found.
 pub async fn Controller::load_idempotency_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,

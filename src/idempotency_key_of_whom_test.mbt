@@ -569,10 +569,15 @@ async test "idempotency key: no two kinds of dispatch have a key in common" {
       ),
     ]
     for word in ["applied 1", "replayed 1"] {
+      let others : Array[String] = []
       for kind in kinds {
         let (name, send) = kind
-        assert_eq((name, ikw_said(send)), (name, word))
+        let said = ikw_said(send)
+        if said != word {
+          others.push("\{name}: \{said}")
+        }
       }
+      assert_eq(others, [])
     }
     assert_eq(ctrl.find_records("Report").length(), 2)
     assert_eq(
