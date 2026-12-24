@@ -186,7 +186,7 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
   // 1. SQLite runtime contract: iterative_scan safely ignored when no OrderBy::distance;
   //    OrderBy::distance raises RuntimeError::Storage(Unsupported).
   let sq_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let sq_ctrl = @runtime.Controller::new(schema, sq_drv)
+  let sq_ctrl = @runtime.Controller::new(schema, sq_drv, @kernel.Cap::mint())
   sq_ctrl.setup()
   let _ = sq_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -261,7 +261,7 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
   ) {
     let drv : &@driver.DatabaseDriver = pg_drv
     let _ = drv.execute("CREATE EXTENSION IF NOT EXISTS vector", [])
-    let ctrl = @runtime.Controller::new(schema, drv)
+    let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
     ctrl.setup()
 
     let _ = ctrl
@@ -601,7 +601,7 @@ fn build_rt_hydrate_schema() -> @core.Schema raise {
 async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_rt_hydrate_schema()
   let counting_drv = RtCountingDriver::wrap(driver)
-  let ctrl = @runtime.Controller::new(schema, counting_drv)
+  let ctrl = @runtime.Controller::new(schema, counting_drv, @kernel.Cap::mint())
   let lookups_k3 : Array[@storage.EquiJoinLookupSpec] = [
     @storage.EquiJoinLookupSpec::new(
       alias_name="customer",

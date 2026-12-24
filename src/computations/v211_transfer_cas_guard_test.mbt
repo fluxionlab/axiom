@@ -242,8 +242,7 @@ async fn run_transfer_cas_guard_matrix(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   for a in acts {
     ctrl.register_action(a.name, fn(_wctx, _ictx) { () })
   }
@@ -820,8 +819,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   for a in acts {
     ctrl.register_action(a.name, fn(_wctx, _ictx) { () })
   }

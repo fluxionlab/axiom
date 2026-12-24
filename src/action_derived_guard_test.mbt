@@ -91,11 +91,7 @@ async fn adg_controller(
     let source_id = row.id().unwrap_or("")
     [RelationLink(source_id~, target_id="one", properties=Map([]))]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   for id in ["one", "two"] {

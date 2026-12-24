@@ -416,15 +416,12 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
       ),
     ]
   })
-  let registry = @axiom.builtin_computation_registry(
-    tracer=Some(trace_book),
-    callbacks=Some(callbacks),
-  )
-  let ctrl_v1 = @axiom.Controller::new(
+  let ctrl_v1 = @axiom.new_controller(
     schema_v1,
     sqlite,
     clock~,
-    registry~,
+    tracer=Some(trace_book),
+    callbacks=Some(callbacks),
     config=@axiom.ControllerConfig::default(),
   )
   let outbox_engine = @axiom.OutboxEngine::new(schema_v1, clock~)
@@ -860,11 +857,11 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
       external_processes=[approval_ep],
     ),
   ])
-  let ctrl_v2 = @axiom.Controller::new(
+  let ctrl_v2 = @axiom.new_controller(
     schema_v2,
     sqlite,
     clock~,
-    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
+    callbacks=Some(callbacks),
   )
   async_engine.attach(ctrl_v2)
 
@@ -1147,11 +1144,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   )
 
   let drv = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(
-    schema,
-    drv,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl = @axiom.new_controller(schema, drv)
   let pii_spy : FacadePiiSpyHook = { calls: 0, }
   ctrl.register_pii_erasure_hook(pii_spy)
   ctrl.setup()
@@ -1270,7 +1263,7 @@ async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and 
   lock.release()
   assert_false(lock.is_held())
 
-  let ctrl = @axiom.Controller::new(
+  let ctrl = @axiom.new_controller(
     schema,
     primary,
     read_replica_driver=Some(replica),

@@ -63,11 +63,7 @@ async fn ltm_link(
   name : String,
 ) -> (String, Int32) raise Error {
   let schema = ltm_schema(on, at_source, cardinality)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let other = tw.create_fact("Other", Map([])).id().unwrap()

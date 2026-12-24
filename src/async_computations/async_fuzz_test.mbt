@@ -908,7 +908,7 @@ async fn run_async_fuzz_seed(
   let schema = @core.Schema::new(entities=[host_entity], dictionaries=[
     global_dict,
   ])
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
 
   let prop_def = @async_computations.AsyncComputationDef::new(

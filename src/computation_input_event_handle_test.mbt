@@ -143,7 +143,12 @@ async fn cwe_input_run(
     }
     handle
   })
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let spy = CweSpy::new([])
   ctrl.register_hook(spy)
   ctrl.setup()

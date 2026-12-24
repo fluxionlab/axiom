@@ -236,12 +236,10 @@ async fn aao_controller(
   driver : &@driver.DatabaseDriver,
 ) -> @runtime.Controller raise Error {
   let schema = aao_schema()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(rcl_callbacks()),
-    ),
+    callbacks=Some(rcl_callbacks()),
   )
   @async_computations.ScheduledTriggerEngine::new(schema).attach(ctrl)
   ctrl.register_condition("ok", _ => true)

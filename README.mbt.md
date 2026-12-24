@@ -214,11 +214,7 @@ async test "readme: open schema modules, decimal check constraint, and relationa
       ),
     ]
   })
-  let ctrl = @axiom.Controller::new(
-    schema,
-    db,
-    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
-  )
+  let ctrl = @axiom.new_controller(schema, db, callbacks=Some(callbacks))
   ctrl.register_condition("pos_size", fn(cctx) {
     match cctx.interaction_ctx.payload.get("size_bytes") {
       Some(@axiom.SqlValue::Int(n)) => n > 0L
@@ -439,7 +435,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
   let primary_db = @axiom.SqliteDriver::open_memory()
   let replica_db = @axiom.SqliteDriver::open_memory()
   let blob_store = @axiom.InMemoryBlobStore::new()
-  let ctrl = @axiom.Controller::new(
+  let ctrl = @axiom.new_controller(
     schema,
     primary_db,
     read_replica_driver=Some(replica_db),
@@ -456,7 +452,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
   })
   ctrl.setup()
   // Mirror schema & seed row on read replica to verify replica routing
-  let replica_ctrl = @axiom.Controller::new(
+  let replica_ctrl = @axiom.new_controller(
     schema,
     replica_db,
     blob_store=Some(blob_store),
@@ -816,11 +812,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
 
   let db = @axiom.SqliteDriver::open_memory()
   let engine = @axiom.MigrationEngine::new()
-  let ctrl_v1 = @axiom.Controller::new(
-    schema_v1,
-    db,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl_v1 = @axiom.new_controller(schema_v1, db)
   register_studio_actions(ctrl_v1)
   assert_true(
     engine.setup(ctrl_v1, options=@axiom.SetupMigrationOptions::install()).installed,
@@ -886,11 +878,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   ])
   assert_true(schema_v2.plan().inferred_indexes.length() >= 1)
 
-  let ctrl_v2 = @axiom.Controller::new(
-    schema_v2,
-    db,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl_v2 = @axiom.new_controller(schema_v2, db)
   register_studio_actions(ctrl_v2)
   let diff = engine.generate_migration_diff(ctrl_v2)
   let decisions : Array[@axiom.MigrationDecision] = []
@@ -1382,7 +1370,7 @@ async test "readme: application-supplied record ids" {
     ],
   )
   let drv : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(schema, drv)
+  let ctrl = @axiom.new_controller(schema, drv)
   // The handler passes the payload, including an optional `id`, as the create data
   ctrl.register_action("CreateInvoice", async fn(wctx, ictx) {
     let _ = wctx.create_fact("Invoice", ictx.payload)

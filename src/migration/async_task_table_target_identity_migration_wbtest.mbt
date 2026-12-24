@@ -186,7 +186,7 @@ async fn tidm_run(
   let declared = between_migrate(between_controller(v1, driver))
   let built = tidm_pp_tables(driver)
   let recorded = tidm_manifest_table(driver)
-  let ctrl = @runtime.Controller::new(v1, driver)
+  let ctrl = @computations.new_controller(v1, driver)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     tidm_def(

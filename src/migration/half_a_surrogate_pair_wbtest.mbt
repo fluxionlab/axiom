@@ -57,7 +57,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
   ]
   for error in errors {
     iskm_on_both("migration_half_error", async fn(driver) {
-      let earlier = @runtime.Controller::new(schema(false), driver)
+      let earlier = @computations.new_controller(schema(false), driver)
       let engine = MigrationEngine::new()
       ignore(engine.setup(earlier, options=SetupMigrationOptions::install()))
       ignore(
@@ -66,7 +66,7 @@ async test "an error a migration ends with has no half of a surrogate pair" {
           [],
         ),
       )
-      let later = @runtime.Controller::new(schema(true), driver)
+      let later = @computations.new_controller(schema(true), driver)
       let diff = engine.generate_migration_diff(later)
       let approved = approve_migration_diff(
         diff,

@@ -222,7 +222,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
   ])
 
   let counting = RtExistsCountingDriver::wrap(raw_driver)
-  let ctrl = @runtime.Controller::new(schema, counting)
+  let ctrl = @runtime.Controller::new(schema, counting, @kernel.Cap::mint())
 
   let locked_ids_seen : Array[String] = []
   ctrl.register_policy_condition("check_ungranted_snapshot", fn(cctx) {

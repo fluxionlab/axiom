@@ -489,7 +489,7 @@ async fn run_c02_07_fact_defaults_on_driver(
   // 1. Setup V1 on migrated DB and seed rows
   let spy = C0207SqlSpyDriver::wrap(mig_raw)
   let s_v1 = c0207_build_defaults_v1_schema()
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -544,12 +544,11 @@ async fn run_c02_07_fact_defaults_on_driver(
 
   // 2. Migrate V1 -> V2 under SQL spy capture
   let s_v2 = c0207_build_defaults_v2_schema()
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v2)
   let diff = engine.generate_migration_diff(c_v2)
   let approved = c0207_approve_all(diff)
 
@@ -572,12 +571,11 @@ async fn run_c02_07_fact_defaults_on_driver(
   assert_eq(spy.count_updates_on_table("Account"), 2)
 
   // 3. Build independent fresh-DB V2 oracle with identical fact rows
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   let _ = c_fresh
     .test_writer(@test_support.TestCap::mint())
@@ -1576,7 +1574,7 @@ async fn run_c02_07_whitebox_matrix_on_driver(
   // 1. Setup V1 and seed data
   let spy = C0207SqlSpyDriver::wrap(mig_raw)
   let s_v1 = c0207_build_whitebox_matrix_v1_schema()
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -1586,12 +1584,11 @@ async fn run_c02_07_whitebox_matrix_on_driver(
 
   // 2. Migrate V1 -> V2 under SQL spy capture
   let s_v2 = c0207_build_whitebox_matrix_v2_schema()
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v2)
   let diff = engine.generate_migration_diff(c_v2)
   let approved = c0207_approve_all(diff)
 
@@ -1610,12 +1607,11 @@ async fn run_c02_07_whitebox_matrix_on_driver(
   assert_eq(spy.count_updates_on_table("Account"), 13)
 
   // 3. Build independent fresh-DB V2 oracle
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   c0207_seed_whitebox_matrix_data(c_fresh)
 
@@ -1966,7 +1962,7 @@ async fn run_c02_07_fallback_safety_on_driver(
 
   // 1. Setup V1 and seed data
   let s_v1 = c0207_build_fallback_v1_schema()
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     mig_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -2050,13 +2046,10 @@ async fn run_c02_07_fallback_safety_on_driver(
 
   // 2. Migrate V1 -> V2 with backfill generator handler
   let s_v2 = c0207_build_fallback_v2_schema()
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     mig_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_v2,
     callbacks=Some(cbs),
   )
   let handlers = MigrationHandlers::new(
@@ -2082,13 +2075,10 @@ async fn run_c02_07_fallback_safety_on_driver(
   assert_eq(plan.execution_stats.set_based_sql_backfills, 1)
 
   // 3. Compare byte-for-byte against fresh V2 oracle
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_fresh,
     callbacks=Some(cbs),
   )
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
@@ -2371,7 +2361,7 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
 
   // 1. Seed V1 with stale fact values in pro_tag_count and case-sensitive / NULL tags
   let s_v1 = c0207_build_m2m_takeover_v1_schema()
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -2458,12 +2448,11 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
 
   // 2. Migrate V1 -> V2 approving TakeoverWithBackfill on Project.pro_tag_count
   let s_v2 = c0207_build_m2m_takeover_v2_schema()
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v2)
   let diff = engine.generate_migration_diff(c_v2)
   let decisions : Array[MigrationDecision] = []
   for req in diff.required_decisions {
@@ -2524,12 +2513,11 @@ async fn run_c02_07_m2m_and_takeover_on_driver(
   assert_eq(spy.count_updates_on_table("Project"), 4)
 
   // 3. Compare byte-for-byte against fresh V2 oracle
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   seed_tags_and_projects(c_fresh, false)
 
@@ -2796,7 +2784,7 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
       )
   }
 
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -2804,12 +2792,11 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
   seed(c_v1)
 
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     spy,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v2)
   let diff = engine.generate_migration_diff(c_v2)
   let approved = c0207_approve_all(diff)
   spy.start_capture()
@@ -2822,12 +2809,11 @@ async fn run_c02_07_def03_large_dec_avg_on_driver(
   assert_eq(plan.execution_stats.set_based_sql_backfills, 1)
   assert_eq(spy.count_selects_on_table("Bucket"), 0)
 
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   seed(c_fresh)
 
@@ -3094,7 +3080,7 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
           )
       }
 
-      let c_v1 = @runtime.Controller::new(
+      let c_v1 = @computations.new_controller(
         s_v1,
         spy,
         clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3102,12 +3088,11 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
       let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
       seed(c_v1)
 
-      let c_v2 = @runtime.Controller::new(
+      let c_v2 = @computations.new_controller(
         s_v2,
         spy,
         clock=@runtime.ManualClock::new(initial_ms=fixed_now),
       )
-      @computations.register_builtin_computations_on_controller(c_v2)
       let diff = engine.generate_migration_diff(c_v2)
       let approved = c0207_approve_all(diff)
       spy.start_capture()
@@ -3120,12 +3105,11 @@ async test "PG Average Decimal exact div_trunc on large Decimal(18,4) & high-sca
       assert_eq(plan.execution_stats.set_based_sql_backfills, 3)
       assert_eq(spy.count_selects_on_table("HiBucket"), 0)
 
-      let c_fresh = @runtime.Controller::new(
+      let c_fresh = @computations.new_controller(
         s_v2,
         pg_fresh,
         clock=@runtime.ManualClock::new(initial_ms=fixed_now),
       )
-      @computations.register_builtin_computations_on_controller(c_fresh)
       let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
       seed(c_fresh)
 
@@ -3258,7 +3242,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
 
   // 1a. Overflow case: Int(2000000) into Decimal(10, 4) -> MUST fail (not silently write!)
   let sq_avg_ov : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let c1_ov = @runtime.Controller::new(
+  let c1_ov = @computations.new_controller(
     avg_v1,
     sq_avg_ov,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3283,12 +3267,11 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
         ("raw_int", @driver.SqlValue::Int(2000000L)),
       ]),
     )
-  let c2_ov = @runtime.Controller::new(
+  let c2_ov = @computations.new_controller(
     avg_v2,
     sq_avg_ov,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c2_ov)
   let diff_ov = engine.generate_migration_diff(c2_ov)
   let approved_ov = c0207_approve_all(diff_ov)
   let mut avg_ov_rejected = false
@@ -3304,7 +3287,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
 
   // 1b. In-bounds case: Int(500) into Decimal(10, 4) -> MUST succeed via set-based SQL!
   let sq_avg_ok : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let c1_ok = @runtime.Controller::new(
+  let c1_ok = @computations.new_controller(
     avg_v1,
     sq_avg_ok,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3329,12 +3312,11 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
         ("raw_int", @driver.SqlValue::Int(500L)),
       ]),
     )
-  let c2_ok = @runtime.Controller::new(
+  let c2_ok = @computations.new_controller(
     avg_v2,
     sq_avg_ok,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c2_ok)
   let diff_ok = engine.generate_migration_diff(c2_ok)
   let approved_ok = c0207_approve_all(diff_ok)
   let plan_ok = engine.migrate(
@@ -3488,7 +3470,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
     let s2 = build_scale0_v2(op_kind)
     // 2a. Overflowing Int(9999999) into Decimal(6, 0) MUST reject!
     let sq_ov : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let c1 = @runtime.Controller::new(
+    let c1 = @computations.new_controller(
       s1,
       sq_ov,
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3514,12 +3496,11 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
           ("ref_id", @driver.SqlValue::Text("s1")),
         ]),
       )
-    let c2 = @runtime.Controller::new(
+    let c2 = @computations.new_controller(
       s2,
       sq_ov,
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
     )
-    @computations.register_builtin_computations_on_controller(c2)
     let d = engine.generate_migration_diff(c2)
     let app = c0207_approve_all(d)
     let mut rejected = false
@@ -3535,7 +3516,7 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
 
     // 2b. In-bounds Int(123456) into Decimal(6, 0) MUST succeed via set-based SQL!
     let sq_ok : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    let c1b = @runtime.Controller::new(
+    let c1b = @computations.new_controller(
       s1,
       sq_ok,
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3561,12 +3542,11 @@ async test "SQLite Decimal(hp,hs) precision overflow guard across Average, Looku
           ("ref_id", @driver.SqlValue::Text("s1")),
         ]),
       )
-    let c2b = @runtime.Controller::new(
+    let c2b = @computations.new_controller(
       s2,
       sq_ok,
       clock=@runtime.ManualClock::new(initial_ms=fixed_now),
     )
-    @computations.register_builtin_computations_on_controller(c2b)
     let d2 = engine.generate_migration_diff(c2b)
     let app2 = c0207_approve_all(d2)
     let plan2 = engine.migrate(
@@ -3726,7 +3706,7 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
       .create_relation("ItemTags", "i_active_min", "tag_2")
   }
 
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     mig_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -3734,12 +3714,11 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
   seed(c_v1)
 
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     mig_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v2)
   let diff = engine.generate_migration_diff(c_v2)
   let approved = c0207_approve_all(diff)
   let plan = engine.migrate(
@@ -3749,12 +3728,11 @@ async fn run_c02_07_def05_lookup_jt_filtered_on_driver(
   // Must explicitly fall back (0 set-based SQL pushdown) to stay 100% faithful to LookupHandle!
   assert_eq(plan.execution_stats.set_based_sql_backfills, 0)
 
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   seed(c_fresh)
 
@@ -3965,7 +3943,7 @@ fn c0208_build_v2_schema() -> @core.Schema {
 }
 
 ///|
-fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit raise {
+fn c0208_register_custom() -> @computations.ComputationCallbacks {
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers(
     "c0208_sig_cb",
@@ -4003,10 +3981,7 @@ fn c0208_register_custom(ctrl : @runtime.Controller) -> Unit raise {
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  cbs
 }
 
 ///|
@@ -4123,23 +4098,22 @@ async fn run_c02_08_keyset_bound_on_driver(
   let s_v2 = c0208_build_v2_schema()
   let ids = c0208_generate_mixed_utf8_ids(205)
 
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     mig_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v1)
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
   c0208_seed_data(c_v1, ids, false)
 
   let spy = C0207SqlSpyDriver::wrap(mig_raw)
   let spy_drv : &@driver.DatabaseDriver = spy
-  let c_v2 = @runtime.Controller::new(
+  let c_v2 = @computations.new_controller(
     s_v2,
     spy_drv,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    callbacks=Some(c0208_register_custom()),
   )
-  c0208_register_custom(c_v2)
   let handlers = c0208_handlers()
   let diff = engine.generate_migration_diff(c_v2, handlers~)
   let approved = c0207_approve_all(diff)
@@ -4213,12 +4187,12 @@ async fn run_c02_08_keyset_bound_on_driver(
   assert_true(spy.tx_begins() >= 29)
 
   // Fresh-DB V2 oracle parity
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_raw,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    callbacks=Some(c0208_register_custom()),
   )
-  c0208_register_custom(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   c0208_seed_data(c_fresh, ids, true)
 
@@ -4432,7 +4406,7 @@ fn c0209_build_v2_schema() -> @core.Schema {
 }
 
 ///|
-fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit raise {
+fn c0209_register_custom() -> @computations.ComputationCallbacks {
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_custom_handlers(
     "c0209_score_label_cb",
@@ -4466,10 +4440,7 @@ fn c0209_register_custom(ctrl : @runtime.Controller) -> Unit raise {
       }),
     ),
   )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  cbs
 }
 
 ///|
@@ -4607,12 +4578,11 @@ async fn run_c02_09_batched_kill_resume(
 
   // 1. Install V1 + seed 120 rows + pre-create a LEGACY `_MigrationRunState_` WITHOUT `checkpoint_json`
   let drv0 = open_fresh_driver()
-  let c_v1 = @runtime.Controller::new(
+  let c_v1 = @computations.new_controller(
     s_v1,
     drv0,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_v1)
   let _ = engine.setup(c_v1, options=SetupMigrationOptions::install())
   c0209_seed_jobs(c_v1, ids, false)
   let d0 = drv0.dialect()
@@ -4646,12 +4616,12 @@ async fn run_c02_09_batched_kill_resume(
 
   // 2. Attempt 1: crash after batch #3 (51 rows of 120 committed in Item 0)
   let drv1 = open_fresh_driver()
-  let c1 = @runtime.Controller::new(
+  let c1 = @computations.new_controller(
     s_v2,
     drv1,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 1000L),
+    callbacks=Some(c0209_register_custom()),
   )
-  c0209_register_custom(c1)
   let diff1 = engine.generate_migration_diff(c1, handlers~)
   let appr1 = c0209_approve_diff(diff1)
   let inj1 = MigrationFaultInjector::at_recompute_batch(batch_index=3)
@@ -4700,12 +4670,12 @@ async fn run_c02_09_batched_kill_resume(
 
   // 3. Attempt 2: reopen fresh driver + Controller, resume from batch 3, crash again at batch #10 (mid Item 1!)
   let drv2 = open_fresh_driver()
-  let c2 = @runtime.Controller::new(
+  let c2 = @computations.new_controller(
     s_v2,
     drv2,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 2000L),
+    callbacks=Some(c0209_register_custom()),
   )
-  c0209_register_custom(c2)
   let inj2 = MigrationFaultInjector::at_recompute_batch(batch_index=10)
   let mut caught2 = false
   try {
@@ -4747,12 +4717,12 @@ async fn run_c02_09_batched_kill_resume(
 
   // 4. Attempt 3: reopen brand-new driver + Controller, finish remaining batches without re-running 1..10!
   let drv3 = open_fresh_driver()
-  let c3 = @runtime.Controller::new(
+  let c3 = @computations.new_controller(
     s_v2,
     drv3,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 3000L),
+    callbacks=Some(c0209_register_custom()),
   )
-  c0209_register_custom(c3)
   let resumed_plan = engine.migrate(
     c3,
     options=MigrationOptions::new(
@@ -4778,12 +4748,12 @@ async fn run_c02_09_batched_kill_resume(
   assert_eq(load_migration_manifest(drv3).unwrap().model_hash, v2_hash)
 
   // 5. Compare migrated DB against brand-new fresh-DB V2 oracle BYTE-FOR-BYTE
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_oracle_drv,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    callbacks=Some(c0209_register_custom()),
   )
-  c0209_register_custom(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   c0209_seed_jobs(c_fresh, ids, true)
 
@@ -4980,7 +4950,7 @@ async fn run_c02_09_exact_multiple_takeover_resume(
     err => abort("s_v2 failed: " + @debug.to_string(err))
   }
 
-  let reg_cb = fn(ctrl : @runtime.Controller) raise {
+  let reg_cb = fn() -> @computations.ComputationCallbacks {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0209_tk_cb",
@@ -5010,21 +4980,17 @@ async fn run_c02_09_exact_multiple_takeover_resume(
         }),
       ),
     )
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      callbacks=Some(cbs),
-    )
+    cbs
   }
 
   // Seed 34 rows where only 20 initially have non-null legacy `summary` (testing takeover count
   // drift resilience on resume after batch 1 commits non-null values into previously-null rows!)
   let drv0 = open_fresh_driver()
-  let c0 = @runtime.Controller::new(
+  let c0 = @computations.new_controller(
     s_v1,
     drv0,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c0)
   let _ = engine.setup(c0, options=SetupMigrationOptions::install())
   for i = 0; i < ids.length(); i = i + 1 {
     let fields : Map[String, @driver.SqlValue] = Map([
@@ -5042,12 +5008,12 @@ async fn run_c02_09_exact_multiple_takeover_resume(
 
   // Attempt 1: crash right after batch #1 (17 rows committed)
   let drv1 = open_fresh_driver()
-  let c1 = @runtime.Controller::new(
+  let c1 = @computations.new_controller(
     s_v2,
     drv1,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+    callbacks=Some(reg_cb()),
   )
-  reg_cb(c1)
   let diff = engine.generate_migration_diff(c1)
   let appr = c0209_approve_all_with_takeover_and_destructive(diff)
   let inj1 = MigrationFaultInjector::at_recompute_batch(batch_index=1)
@@ -5081,12 +5047,12 @@ async fn run_c02_09_exact_multiple_takeover_resume(
     intercept_commits=true,
   )
   let drv1b : &@driver.DatabaseDriver = drv1b_fault
-  let c1b = @runtime.Controller::new(
+  let c1b = @computations.new_controller(
     s_v2,
     drv1b,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 150L),
+    callbacks=Some(reg_cb()),
   )
-  reg_cb(c1b)
   let mut caught1b = false
   try {
     let _ = engine.migrate(
@@ -5115,12 +5081,12 @@ async fn run_c02_09_exact_multiple_takeover_resume(
 
   // Attempt 2: resume, crash right after batch #2 (exact multiple boundary: all 34 rows committed!)
   let drv2 = open_fresh_driver()
-  let c2 = @runtime.Controller::new(
+  let c2 = @computations.new_controller(
     s_v2,
     drv2,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 200L),
+    callbacks=Some(reg_cb()),
   )
-  reg_cb(c2)
   let inj2 = MigrationFaultInjector::at_recompute_batch(batch_index=2)
   let mut caught2 = false
   try {
@@ -5147,12 +5113,12 @@ async fn run_c02_09_exact_multiple_takeover_resume(
 
   // Attempt 3: final resume hits 0-row termination probe and finalizes cleanly!
   let drv3 = open_fresh_driver()
-  let c3 = @runtime.Controller::new(
+  let c3 = @computations.new_controller(
     s_v2,
     drv3,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 300L),
+    callbacks=Some(reg_cb()),
   )
-  reg_cb(c3)
   let final_plan = engine.migrate(
     c3,
     options=MigrationOptions::new(approved_diff=Some(appr), batch_size=Some(17)),
@@ -5165,12 +5131,12 @@ async fn run_c02_09_exact_multiple_takeover_resume(
   )
 
   // Compare against fresh V2 oracle
-  let c_fresh = @runtime.Controller::new(
+  let c_fresh = @computations.new_controller(
     s_v2,
     fresh_oracle_drv,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
+    callbacks=Some(reg_cb()),
   )
-  reg_cb(c_fresh)
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   for i = 0; i < ids.length(); i = i + 1 {
     let _ = c_fresh
@@ -5279,7 +5245,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_del_v2 failed: " + @debug.to_string(err))
   }
-  let reg_del = fn(ctrl : @runtime.Controller) raise {
+  let reg_del = fn() -> @computations.ComputationCallbacks {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_hard_del_cb",
@@ -5311,17 +5277,13 @@ async fn run_c02_10_atomic_guards_on_driver(
         }),
       ),
     )
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      callbacks=Some(cbs),
-    )
+    cbs
   }
-  let c_del_v1 = @runtime.Controller::new(
+  let c_del_v1 = @computations.new_controller(
     s_del_v1,
     drv_del,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_del_v1)
   let _ = engine.setup(c_del_v1, options=SetupMigrationOptions::install())
   for i = 0; i < 40; i = i + 1 {
     let sc : Int64 = if i < 5 { -1L } else { (i + 1).to_int64() }
@@ -5336,12 +5298,12 @@ async fn run_c02_10_atomic_guards_on_driver(
       )
   }
 
-  let c_del_v2 = @runtime.Controller::new(
+  let c_del_v2 = @computations.new_controller(
     s_del_v2,
     drv_del,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+    callbacks=Some(reg_del()),
   )
-  reg_del(c_del_v2)
   let del_diff = engine.generate_migration_diff(c_del_v2)
   // Approve exact diff first, then mutate 1 extra row to score=-1 right before migrate -> TOCTOU!
   let del_appr_stale = c0209_approve_all_with_takeover_and_destructive(del_diff)
@@ -5436,7 +5398,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_uq_v2 failed: " + @debug.to_string(err))
   }
-  let reg_uq = fn(ctrl : @runtime.Controller) raise {
+  let reg_uq = fn() -> @computations.ComputationCallbacks {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_norm_cb",
@@ -5464,17 +5426,13 @@ async fn run_c02_10_atomic_guards_on_driver(
         }),
       ),
     )
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      callbacks=Some(cbs),
-    )
+    cbs
   }
-  let c_uq_v1 = @runtime.Controller::new(
+  let c_uq_v1 = @computations.new_controller(
     s_uq_v1,
     drv_uq,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_uq_v1)
   let _ = engine.setup(c_uq_v1, options=SetupMigrationOptions::install())
   for i = 0; i < 40; i = i + 1 {
     // Rows 38 and 39 share duplicate email -> UniqueConstraint tightening MUST fail and rollback!
@@ -5494,12 +5452,12 @@ async fn run_c02_10_atomic_guards_on_driver(
         ]),
       )
   }
-  let c_uq_v2 = @runtime.Controller::new(
+  let c_uq_v2 = @computations.new_controller(
     s_uq_v2,
     drv_uq,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+    callbacks=Some(reg_uq()),
   )
-  reg_uq(c_uq_v2)
   let uq_diff = engine.generate_migration_diff(c_uq_v2)
   let uq_appr = c0207_approve_all(uq_diff)
   let mut caught_uq = false
@@ -5607,7 +5565,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   ]) catch {
     err => abort("s_def_v2 failed: " + @debug.to_string(err))
   }
-  let reg_note = fn(ctrl : @runtime.Controller) raise {
+  let reg_note = fn() -> @computations.ComputationCallbacks {
     let cbs = @computations.ComputationCallbacks::new()
     cbs.register_custom_handlers(
       "c0210_note_cb",
@@ -5635,17 +5593,13 @@ async fn run_c02_10_atomic_guards_on_driver(
         }),
       ),
     )
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      callbacks=Some(cbs),
-    )
+    cbs
   }
-  let c_def_v1 = @runtime.Controller::new(
+  let c_def_v1 = @computations.new_controller(
     s_def_v1,
     drv_def,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
   )
-  @computations.register_builtin_computations_on_controller(c_def_v1)
   let _ = engine.setup(c_def_v1, options=SetupMigrationOptions::install())
   for i = 0; i < 30; i = i + 1 {
     let _ = c_def_v1
@@ -5658,12 +5612,12 @@ async fn run_c02_10_atomic_guards_on_driver(
         ]),
       )
   }
-  let c_def_v2 = @runtime.Controller::new(
+  let c_def_v2 = @computations.new_controller(
     s_def_v2,
     drv_def,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now + 100L),
+    callbacks=Some(reg_note()),
   )
-  reg_note(c_def_v2)
   let def_diff = engine.generate_migration_diff(c_def_v2)
   let def_appr = c0207_approve_all(def_diff)
   let inj_bm = MigrationFaultInjector::at_point(

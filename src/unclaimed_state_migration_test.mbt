@@ -69,13 +69,7 @@ fn ucs_controller(
       }),
     ),
   )
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

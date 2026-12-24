@@ -121,8 +121,7 @@ async fn rsm_renew(
 }
 
 ///|
-/// Test 1: Factory registration (`register_builtin_computations`,
-/// `register_builtin_computations_on_controller`, `build_computation_handle_from_binding`,
+/// Test 1: Factory registration (`register_builtin_computations`, `new_controller`, `build_computation_handle_from_binding`,
 /// `build_computation_handle`), multi-column `Properties` + single-column `Property`
 /// mounts, and coexistence with legacy `StateMachineHandle`.
 async test "v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)" {
@@ -291,9 +290,8 @@ async test "v2 RecordStateMachine: factory registration, Properties + single Pro
     )
     assert_eq(h_legacy.id(), "direct_rsm_l")
 
-    // Also test register_builtin_computations_on_controller end-to-end
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    // The same, by a controller
+    let ctrl = @computations.new_controller(schema, drv)
     ctrl.register_action("activate_job", fn(_wctx, _ictx) { () })
     ctrl.register_action("close_ticket", fn(_wctx, _ictx) { () })
     ctrl.register_action("finish_legacy", fn(_wctx, _ictx) { () })
@@ -618,12 +616,11 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1712345678900L)
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       drv,
       clock=(clock : &@runtime.Clock),
     )
-    @computations.register_builtin_computations_on_controller(ctrl)
     ctrl.register_action("settle_ledger", fn(_wctx, _ictx) { () })
     ctrl.setup()
 
@@ -742,8 +739,7 @@ async test "v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + ex
         ],
       ),
     ])
-    let ctrl2 = @runtime.Controller::new(schema2, drv)
-    @computations.register_builtin_computations_on_controller(ctrl2)
+    let ctrl2 = @computations.new_controller(schema2, drv)
     ctrl2.setup()
     let dj = ctrl2
       .test_writer(@test_support.TestCap::mint())
@@ -934,11 +930,7 @@ async test "v2 RecordStateMachine: single target resolution, compute_patch_name,
       Map([("attempt_fence", @driver.SqlValue::Int(999L))])
     })
 
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      callbacks=Some(cbs),
-    )
+    let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
     ctrl.register_action("renew_job", fn(_wctx, _ictx) { () })
     ctrl.register_action("enqueue_job", fn(_wctx, _ictx) { () })
     ctrl.register_action("bulk_cancel", fn(_wctx, _ictx) { () })
@@ -1245,11 +1237,7 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       ),
     ])
     let tracer = @computations.ExecutionTraceBook::new()
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      tracer=Some(tracer),
-    )
+    let ctrl = @computations.new_controller(schema, drv, tracer=Some(tracer))
     ctrl.register_action("start_job", async fn(wctx, ictx) {
       match ictx.payload.get("tentative_tag") {
         Some(tag) => {
@@ -1602,12 +1590,11 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1720000000000L)
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       drv,
       clock=(clock : &@runtime.Clock),
     )
-    @computations.register_builtin_computations_on_controller(ctrl)
     ctrl.register_action("renew_assignment", fn(_wctx, _ictx) { () })
     ctrl.register_action("begin_assignment", fn(_wctx, _ictx) { () })
     ctrl.register_action("complete_assignment", fn(_wctx, _ictx) { () })
@@ -1970,13 +1957,10 @@ async test "v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update
 
     let tracer = @computations.ExecutionTraceBook::new()
     let clock = @runtime.ManualClock::new(initial_ms=1730000000000L)
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       drv,
       clock=(clock : &@runtime.Clock),
-    )
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
       tracer=Some(tracer),
       callbacks=Some(cbs),
     )
@@ -2325,8 +2309,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    let ctrl = @computations.new_controller(schema, drv)
     ctrl.register_action("renew", fn(_wctx, _ictx) { () })
     ctrl.register_action("start", fn(_wctx, _ictx) { () })
     ctrl.register_action("retry", fn(_wctx, _ictx) { () })
@@ -2709,11 +2692,7 @@ async test "v2 RecordStateMachine: domain Update trigger_keys, Delete old_record
       ),
     ])
     let tracer = @computations.ExecutionTraceBook::new()
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(
-      ctrl,
-      tracer=Some(tracer),
-    )
+    let ctrl = @computations.new_controller(schema, drv, tracer=Some(tracer))
     ctrl.setup()
 
     let t = ctrl

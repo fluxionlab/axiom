@@ -131,8 +131,7 @@ async fn build_fresh_oracle_controller(
       )
     }
   }
-  let ora_reg = @computations.builtin_computation_registry()
-  let ora_ctrl = @runtime.Controller::new(schema, fresh_drv, registry=ora_reg)
+  let ora_ctrl = @computations.new_controller(schema, fresh_drv)
   ora_ctrl.setup()
   ora_ctrl
 }
@@ -349,8 +348,7 @@ async fn replay_raw_ops_to_oracle(
       }
     }
   }
-  let ora_reg = @computations.builtin_computation_registry()
-  let ora_ctrl = @runtime.Controller::new(schema, fresh_drv, registry=ora_reg)
+  let ora_ctrl = @computations.new_controller(schema, fresh_drv)
   ora_ctrl.setup()
   ora_ctrl
 }
@@ -706,8 +704,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     ],
     dictionaries=dicts,
   )
-  let reg = @computations.builtin_computation_registry()
-  let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let dict_names = [
@@ -2025,8 +2022,7 @@ async fn run_m01_agg_diff_oracle_seed(
   let rng = AggDiffRng::new(seed)
   let schema = build_m01_differential_oracle_schema()
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
-  let ctrl = @runtime.Controller::new(schema, main_drv, registry=reg)
+  let ctrl = @computations.new_controller(schema, main_drv, tracer=Some(traces))
   ctrl.register_action("DiffAbortTx", async fn(wctx, _ictx) {
     // Perform real writes that fire aggregations and mutate internal _RealDictionary_ states,
     // then abort so the transaction rolls back completely!
@@ -3202,8 +3198,7 @@ async fn run_c10_n04_2_local_json_scenario(
     dictionaries=dicts,
   )
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
-  let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
+  let ctrl = @computations.new_controller(schema, drv, tracer=Some(traces))
   ctrl.setup()
 
   let dict_names = ["g_cnt_json", "g_wsum_json", "g_every_json", "g_any_json"]
@@ -3719,8 +3714,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     dictionaries=dicts,
   )
   let traces = @computations.ExecutionTraceBook::new()
-  let reg = @computations.builtin_computation_registry(tracer=Some(traces))
-  let ctrl = @runtime.Controller::new(schema, drv, registry=reg)
+  let ctrl = @computations.new_controller(schema, drv, tracer=Some(traces))
   ctrl.setup()
 
   let dict_names = [

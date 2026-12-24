@@ -930,13 +930,11 @@ fn cck_controller(
   schema : @core.Schema,
   notes : CckNotes,
 ) -> @runtime.Controller raise Error {
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(cck_callbacks(notes)),
-    ),
+    callbacks=Some(cck_callbacks(notes)),
   )
   let declared = schema
     .resolved_bindings()

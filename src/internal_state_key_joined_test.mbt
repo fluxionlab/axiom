@@ -95,13 +95,7 @@ async fn iskj_scenario(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let schema = iskj_schema()
-  let controller = fn() {
-    @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(),
-    )
-  }
+  let controller = fn() { @computations.new_controller(schema, driver) }
   let first = controller()
   first.setup()
   let tw = first.test_writer(@test_support.TestCap::mint())

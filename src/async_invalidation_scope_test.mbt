@@ -100,11 +100,7 @@ async fn ais_run(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(

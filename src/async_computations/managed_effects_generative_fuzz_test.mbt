@@ -2399,7 +2399,13 @@ async fn run_managed_effects_fuzz_seed(
       _ => raise @runtime.RuntimeError::Unsupported("not rsm " + id)
     }
   })
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let triggers = @async_computations.ScheduledTriggerEngine::new(
     schema,

@@ -194,7 +194,7 @@ async fn htc_with_engine(
   engine_first~ : Bool,
 ) -> String raise Error {
   let config = @core.AsyncConfig::new()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     htc_schema(["one"], ["two"], Some(config)),
     db,
   )
@@ -434,7 +434,12 @@ async fn htc_two_hooks(
       handle
     })
   }
-  let ctrl = @runtime.Controller::new(schema, db, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let seen : Array[String] = []
   let see = (who, method_, target) => {
     if target is @runtime.ComputationTarget::Properties(properties~, ..) {

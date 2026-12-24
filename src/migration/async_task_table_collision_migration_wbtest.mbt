@@ -79,7 +79,10 @@ async fn run_migration_collision(
   task_table : String,
 ) -> (String, Array[(String, String)]) raise Error {
   let engine = MigrationEngine::new()
-  let ctrl1 = @runtime.Controller::new(migration_collision_schema(None), driver)
+  let ctrl1 = @computations.new_controller(
+    migration_collision_schema(None),
+    driver,
+  )
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
   let writer = ctrl1.test_writer(@test_support.TestCap::mint())
   for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {

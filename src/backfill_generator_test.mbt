@@ -30,13 +30,13 @@ async fn bfg_run(
       .test_writer(@test_support.TestCap::mint())
       .create_fact("Row", Map([("name", @driver.SqlValue::Text(name))]))
   }
-  let before = @runtime.Controller::new(bfg_schema(None), driver)
+  let before = @computations.new_controller(bfg_schema(None), driver)
   let _ = engine.setup(
     before,
     options=@migration.SetupMigrationOptions::install(),
   )
   create(before, "a")
-  let after = @runtime.Controller::new(bfg_schema(Some(added)), driver)
+  let after = @computations.new_controller(bfg_schema(Some(added)), driver)
   let handlers = @migration.MigrationHandlers::new(
     default_generators=Map([
       (

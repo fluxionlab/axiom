@@ -111,7 +111,7 @@ async fn hn_with(
   body : async (@runtime.Controller, &@driver.DatabaseDriver) -> Unit,
 ) -> Unit {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  body(@runtime.Controller::new(schema, db, registry~), db)
+  body(@runtime.Controller::new(schema, db, @kernel.Cap::mint(), registry~), db)
   db.close()
 }
 
@@ -333,11 +333,17 @@ async test "handler names: setup names all that is missing, and makes nothing" {
 ///|
 async test "handler names: a controller that was not set up looks before its first write" {
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let whole = @runtime.Controller::new(hn_schema(), db, registry=hn_builtin())
+  let whole = @runtime.Controller::new(
+    hn_schema(),
+    db,
+    @kernel.Cap::mint(),
+    registry=hn_builtin(),
+  )
   whole.setup()
   let ctrl = @runtime.Controller::new(
     hn_schema(bindings=[hn_label_by("label_of")]),
     db,
+    @kernel.Cap::mint(),
     registry=hn_builtin(),
   )
   let said = hn_said_later(async fn() {

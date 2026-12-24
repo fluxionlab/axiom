@@ -122,9 +122,14 @@ async fn dlr_run(
   let registry = pin_registry("note_async", mode)
   let skips_init = path.has_prefix("registered between attach and")
   if skips_init {
-    @runtime.Controller::new(schema, driver, registry~).setup()
+    @runtime.Controller::new(schema, driver, @kernel.Cap::mint(), registry~).setup()
   }
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
   let late = dlr_late_def(task_table)
   match path {
@@ -135,7 +140,7 @@ async fn dlr_run(
           @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
         ]),
       ])
-      let other_ctrl = @runtime.Controller::new(other_schema, other)
+      let other_ctrl = @computations.new_controller(other_schema, other)
       engine.attach(other_ctrl)
       other_ctrl.setup()
       ctrl.setup()
@@ -297,12 +302,14 @@ async fn dlr_two_controllers(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let schema_b = dlr_schema("Tk")
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()

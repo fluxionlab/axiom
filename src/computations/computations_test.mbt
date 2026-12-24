@@ -69,7 +69,7 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
     sm_spec,
   )
   assert_eq(sm_handle.initial_state(), "draft")
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @computations.new_controller(schema, driver)
   controller.register_computation(@kernel.Cap::mint(), count_handle)
   controller.register_computation(@kernel.Cap::mint(), sm_handle)
   assert_eq(controller.computation_count(), 2)
@@ -251,7 +251,12 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
 
   controller.register_action("CreatePost", async fn(wctx, ictx) {
     let data : Map[String, @driver.SqlValue] = Map([])
@@ -587,10 +592,10 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
     interactions=[add_post_ix],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(schema, driver)
   let tracer = @computations.ExecutionTraceBook::new()
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
   )
 
@@ -1019,8 +1024,11 @@ async test "Property Count on ManyToMany join-table relations: incremental links
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    tracer=Some(tracer),
+  )
   controller.setup()
 
   let u1 = controller
@@ -1285,11 +1293,12 @@ async test "Count nested relation filter and custom callback fall back to FullRe
       _ => false
     }
   })
-  let registry = @computations.builtin_computation_registry(
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
-  let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
   let u1 = controller
@@ -1574,8 +1583,11 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    tracer=Some(tracer),
+  )
 
   controller.register_action("CreatePost", async fn(wctx, ictx) {
     let _ = wctx.create_fact(
@@ -2015,10 +2027,11 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
       None => []
     }
   })
-  let registry = @computations.builtin_computation_registry(
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     callbacks=Some(callbacks),
   )
-  let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
   // Global StateMachine initializes to "normal", rejects ExitMaintenance, allows EnterMaintenance -> ExitMaintenance
@@ -2193,8 +2206,11 @@ async test "Same-transaction host+child creation avoids double counting and Stat
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    tracer=Some(tracer),
+  )
 
   controller.register_action("OnboardWithPost", async fn(wctx, ictx) {
     let u = wctx.create_fact(
@@ -2369,7 +2385,12 @@ async test "StateMachine declared before sibling derived Count builds topologica
   let schema = @core.Schema::new(entities=[post, approval], relations=[rel])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let registry = @computations.builtin_computation_registry()
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   controller.setup()
 
   let p = controller
@@ -2438,12 +2459,7 @@ async test "StateMachine declared before sibling derived Count builds topologica
     rel,
   ])
   let cyclic_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let cyclic_reg = @computations.builtin_computation_registry()
-  let cyclic_ctrl = @runtime.Controller::new(
-    cyclic_schema,
-    cyclic_driver,
-    registry=cyclic_reg,
-  )
+  let cyclic_ctrl = @computations.new_controller(cyclic_schema, cyclic_driver)
   let mut saw_cycle = false
   try {
     let _ = cyclic_ctrl.build_source_map()
@@ -2494,8 +2510,7 @@ async test "Global Count with ManyToMany nested filter tracks join-table link mu
     active_tagged_posts,
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let registry = @computations.builtin_computation_registry()
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(schema, driver)
   controller.setup()
 
   let p1 = controller
@@ -2601,8 +2616,11 @@ async test "Global Count with OneToMany inverse nested filter tracks child FK bi
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    tracer=Some(tracer),
+  )
   controller.setup()
 
   let u1 = controller
@@ -2779,8 +2797,7 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
     interactions=[activate_ix],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let registry = @computations.builtin_computation_registry()
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(schema, driver)
   controller.setup()
 
   let mgr = controller

@@ -375,7 +375,11 @@ fn staged_schema() -> @core.Schema raise @core.SchemaError {
 async fn open_staged(
   driver : &@driver.DatabaseDriver,
 ) -> (@runtime.Controller, Staged) {
-  let ctrl = @runtime.Controller::new(staged_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    staged_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   let staged : Staged = {
     origin: UpdatedRow,
     fails_at: Nowhere,

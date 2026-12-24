@@ -102,7 +102,12 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
   let schema = @core.Schema::new(entities=[log_entity], interactions=[
     write_log, drop_log,
   ])
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let hook : RecordingAsyncHook = { setup_calls: 0, propagated_events: [], }
   controller.register_async_hook(hook)
   let last_written : Ref[String] = Ref("")

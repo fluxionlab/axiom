@@ -125,11 +125,7 @@ async fn batch_notice_run(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let hook = BatchNoticeHook::{ log: [], }
   ctrl.register_async_hook(hook)
   ctrl.setup()

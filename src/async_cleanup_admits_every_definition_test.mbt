@@ -8,11 +8,7 @@
 async test "a cleanup is refused for the second definition before it deletes tasks of the first" {
   css_on_both("aca", async fn(driver) {
     let schema = ltr_schema(true)
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, driver)
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(
       ltr_def(ltr_summary_id, Property(entity="Hst", property="summary"), ""),

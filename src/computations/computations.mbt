@@ -294,14 +294,30 @@ pub fn builtin_computation_registry(
 }
 
 ///|
-/// Registers the built-in computations with an existing `@runtime.Controller`.
-pub fn register_builtin_computations_on_controller(
-  controller : @runtime.Controller,
-  tracer~ : ExecutionTraceBook? = None,
+/// Constructs a `Controller` that computes what `schema` declares: the built-in computations are
+/// built from that very schema, with the application's `callbacks`. A computation the
+/// application builds by itself is registered on the controller
+/// (`Controller::register_custom_computation_factory` and its neighbours).
+pub fn new_controller(
+  schema : @core.Schema,
+  driver : &@driver.DatabaseDriver,
+  clock~ : &@runtime.Clock = @runtime.ManualClock::new(),
   callbacks~ : ComputationCallbacks? = None,
-) -> Unit raise @runtime.RuntimeError {
-  controller.register_computation_schema_factory(
-    registered_builtin_operator_keys,
-    builtin_computation_factory(tracer, callbacks),
+  tracer~ : ExecutionTraceBook? = None,
+  config~ : @runtime.ControllerConfig = @runtime.ControllerConfig::default(),
+  read_replica_driver~ : &@driver.DatabaseDriver? = None,
+  telemetry_sink~ : &@runtime.TelemetrySink? = None,
+  blob_store~ : &@storage.ExternalBlobStore? = None,
+) -> @runtime.Controller {
+  @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry=builtin_computation_registry(tracer~, callbacks~),
+    config~,
+    read_replica_driver~,
+    telemetry_sink~,
+    blob_store~,
   )
 }

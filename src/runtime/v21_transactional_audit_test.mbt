@@ -170,7 +170,12 @@ async fn run_tx_audit_single_dispatch_suite(
 ) -> Unit raise Error {
   let schema = build_tx_audit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1720000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   ctrl.register_action("EphemeralUpdate", async fn(wctx, _ictx) {
     let _ = wctx.update_fact(
       "AuditAccount",
@@ -540,7 +545,12 @@ async fn run_tx_audit_business_tx_suite(
 ) -> Unit raise Error {
   let schema = build_tx_audit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1720000010000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   ctrl.register_action("EphemeralUpdate", fn(_wctx, _ictx) { () })
   ctrl.setup()
 

@@ -1205,9 +1205,13 @@ pub struct Controller {
 ///|
 /// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`,
 /// with optional `read_replica_driver`, `telemetry_sink`, and `blob_store`.
+///
+/// What a controller computes by goes by its schema, so an application does not bring it:
+/// `@computations.new_controller` makes a controller that has the built-in computations.
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
+  _cap : @kernel.Cap,
   clock~ : &Clock = ManualClock::new(),
   registry~ : ComputationRegistry = ComputationRegistry::new(),
   config~ : ControllerConfig = ControllerConfig::default(),

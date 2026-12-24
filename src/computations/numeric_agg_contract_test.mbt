@@ -316,7 +316,12 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let schema = build_c1_a1_count_schema()
   let tracer = @computations.ExecutionTraceBook::new()
   let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.setup()
 
   let tr_actors = tracer.get("global:total_actors").unwrap()
@@ -798,11 +803,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     ]),
     evs,
   )
-  let oracle_ctrl = @runtime.Controller::new(
-    oracle_schema,
-    oracle_db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let oracle_ctrl = @computations.new_controller(oracle_schema, oracle_db)
   oracle_ctrl.setup()
   assert_eq(
     ctrl.get_global_value("total_actors"),
@@ -1104,9 +1105,9 @@ async fn verify_q04_c1_a2_summation_suite(
     }
     (w, v)
   })
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
     callbacks=Some(callbacks),
   )
@@ -1694,11 +1695,7 @@ async fn verify_q04_c1_a2_summation_suite(
     ],
   )
   let tmp_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let tmp_ctrl = @runtime.Controller::new(
-    missing_cb_schema,
-    tmp_db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let tmp_ctrl = @computations.new_controller(missing_cb_schema, tmp_db)
   let mut missing_cb_failed = false
   tmp_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
@@ -1885,7 +1882,12 @@ async fn verify_q04_c1_a3_average_suite(
     callbacks=Some(callbacks),
   )
   reg.register_handle(@kernel.Cap::mint(), active_avg_handle)
-  let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg,
+  )
 
   ctrl.register_action("SubmitAndMaybeAbort", async fn(wctx, ictx) {
     let cid = match ictx.payload.get("course_id") {
@@ -2726,13 +2728,11 @@ async fn verify_join_table_filter_regression(
   let schema = build_join_table_filter_regression_schema()
   let tracer = @computations.ExecutionTraceBook::new()
   let cbs = make_join_table_regression_callbacks()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(tracer),
-      callbacks=Some(cbs),
-    ),
+    tracer=Some(tracer),
+    callbacks=Some(cbs),
   )
   ctrl.setup()
 
@@ -3347,12 +3347,10 @@ async fn verify_join_table_filter_regression(
       ("enabled", @driver.SqlValue::Bool(true)),
     ]),
   )
-  let oracle_ctrl = @runtime.Controller::new(
+  let oracle_ctrl = @computations.new_controller(
     oracle_schema,
     oracle_db,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(make_join_table_regression_callbacks()),
-    ),
+    callbacks=Some(make_join_table_regression_callbacks()),
   )
   oracle_ctrl.setup()
 
@@ -3463,11 +3461,7 @@ async fn verify_int_target_fractional_sum_regression(
 
   let schema = build_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(tracer=Some(tracer)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, tracer=Some(tracer))
   ctrl.register_action("AddParcelMaybeAbort", async fn(wctx, ictx) {
     let bid = match ictx.payload.get("box_id") {
       Some(@driver.SqlValue::Text(s)) => s
@@ -3751,11 +3745,7 @@ async fn verify_int_target_fractional_sum_regression(
     ]),
     evs,
   )
-  let oracle_ctrl = @runtime.Controller::new(
-    oracle_schema,
-    oracle_db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let oracle_ctrl = @computations.new_controller(oracle_schema, oracle_db)
   oracle_ctrl.setup()
   assert_eq(
     ctrl
@@ -4083,11 +4073,7 @@ async fn verify_d_c2_01_colliding_view_fields(
 ) -> Unit {
   let schema = build_d_c2_01_colliding_view_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(tracer=Some(tracer)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, tracer=Some(tracer))
   ctrl.setup()
 
   let tr_fwd_cnt = tracer.get("CollCart.link_inactive_count").unwrap()
@@ -4469,11 +4455,7 @@ async fn verify_d_c2_01_colliding_view_fields(
       ("score", @driver.SqlValue::Float(4.0)),
     ]),
   )
-  let oracle_ctrl = @runtime.Controller::new(
-    oracle_schema,
-    oracle_db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let oracle_ctrl = @computations.new_controller(oracle_schema, oracle_db)
   oracle_ctrl.setup()
   let oc_fin = oracle_ctrl
     .find_one(

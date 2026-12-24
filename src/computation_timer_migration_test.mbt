@@ -97,13 +97,11 @@ fn ctm_controller(
       None
     }
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   ctrl.register_custom_computation_binding_factory("timed", fn(
     id,

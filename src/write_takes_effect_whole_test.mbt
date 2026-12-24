@@ -549,12 +549,10 @@ async fn WtwApp::new(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     WtwDriver::{ inner: db, stop, },
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   let app : WtwApp = { ctrl, stop, action: _ => (), compute, timer, }
   hooks(ctrl, { code: timer, })

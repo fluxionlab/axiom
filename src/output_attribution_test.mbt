@@ -230,11 +230,7 @@ async fn oat_run(
     _ => ()
   }
   let controller = fn() {
-    @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-    )
+    @computations.new_controller(schema, driver, callbacks=Some(cbs))
   }
   let ctrl = controller()
   let engine = @async_computations.AsyncComputationEngine::new()

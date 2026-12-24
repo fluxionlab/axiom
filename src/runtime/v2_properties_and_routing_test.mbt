@@ -356,7 +356,12 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
   let schema = @core.Schema::compile([vocab_mod, rules_mod])
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000100L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   // 1. DerivedFieldGuard precision: Properties only guards owned columns, never host entity
   assert_false(ctrl.derived_guard.is_derived_entity("FileNode"))
@@ -924,7 +929,7 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   // Relation Properties guard: sync_label/sync_rank guarded, ordinary `role` allowed
   assert_false(ctrl.derived_guard.is_derived_relation("OwnerTask"))
@@ -1407,7 +1412,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with 
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   // Register 220 narrowed handles: each subscribes to its own interaction `act_<i>`
   // and its own watched field `field_<i>` (with handle #105 watching `target_col`).
@@ -1535,7 +1540,7 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   let summary_handle : MockPropertiesHandle = {
     hid: "Note.summary_props",
@@ -1764,6 +1769,7 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=idle_computations(),
   )
   ctrl.setup()
@@ -2075,7 +2081,7 @@ async fn run_d_c7_01_invariant_c_on_driver(
   assert_false(schema.is_derived_field("Order", "title"))
   assert_false(schema.is_derived_field("BugItem", "title"))
 
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let badge_h : MockPropertiesHandle = {
     hid: "Order.badge",
     target_scope: @runtime.ComputationTarget::Property(

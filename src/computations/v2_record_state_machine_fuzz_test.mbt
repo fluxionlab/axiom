@@ -974,13 +974,10 @@ async fn run_v2_rsm_fuzz_seed(
   let spy = V2RsmFuzzEventSpy::new()
   let clock : V2RsmFuzzClock = { current_ms: 1700000000000L, }
 
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock=(clock : &@runtime.Clock),
-  )
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
     callbacks=Some(callbacks),
   )
   ctrl.register_hook((spy : &@runtime.RuntimeHook))

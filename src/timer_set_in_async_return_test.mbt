@@ -70,11 +70,10 @@ async fn tar_run(
   @axiom.ScheduledTriggerEngine?,
 ) raise Error {
   let schema = tar_schema(case.target)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
-    registry=@computations.builtin_computation_registry(),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   let ticking = Ref(false)

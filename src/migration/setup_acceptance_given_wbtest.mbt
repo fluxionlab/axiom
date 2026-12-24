@@ -25,7 +25,7 @@ async test "hashes changed after setup was given them do not change what it acce
   let actual : Array[String] = []
   iskm_on_both("sag_setup", async fn(inner) {
     let _ = engine.setup(
-      @runtime.Controller::new(database, inner),
+      @computations.new_controller(database, inner),
       options=SetupMigrationOptions::install(),
     )
     for
@@ -48,7 +48,7 @@ async test "hashes changed after setup was given them do not change what it acce
       later.change = Some(() => change(hashes))
       let outcome = try {
         let result = engine.setup(
-          @runtime.Controller::new(code, driver),
+          @computations.new_controller(code, driver),
           options=SetupMigrationOptions::attach(accept_model_hashes=hashes),
         )
         @debug.to_string(result.mode)

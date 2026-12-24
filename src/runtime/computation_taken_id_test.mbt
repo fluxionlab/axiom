@@ -26,7 +26,7 @@ async fn taken_id_run(
   @storage.ERStorage::new(schema, driver.dialect()).setup(driver)
   let out = []
   for with_setup in [false, true] {
-    let ctrl = @runtime.Controller::new(schema, driver)
+    let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
     ctrl.register_custom_computation_factory("probe", fn(id, _target, _spec) {
       taken_id_handle(id, "Shadow")
     })

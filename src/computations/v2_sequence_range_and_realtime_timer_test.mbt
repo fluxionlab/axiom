@@ -549,8 +549,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     entities=[org, order, legacy_inv, invoice, filtered_inv, tag, misc],
     relations=[order_org_rel, inv_order_rel, org_tag_rel],
   )
-  let ctrl = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.setup()
 
   // Seed legacy data before any SrInvoice or reservation touches sr_seeded_seq
@@ -1139,10 +1138,8 @@ async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connect
       ),
     ])
     let schema = @core.Schema::new(entities=[ticket])
-    let ctrl_a = @runtime.Controller::new(schema, drv_a)
-    let ctrl_b = @runtime.Controller::new(schema, drv_b)
-    @computations.register_builtin_computations_on_controller(ctrl_a)
-    @computations.register_builtin_computations_on_controller(ctrl_b)
+    let ctrl_a = @computations.new_controller(schema, drv_a)
+    let ctrl_b = @computations.new_controller(schema, drv_b)
     ctrl_a.setup()
 
     // 8 concurrent callers across 2 independent PostgresDriver pools on a brand-new scope
@@ -1393,11 +1390,11 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let hook = V2RtTimerHookSpy::new(persist_prefix=Some("timer:"))
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
+    callbacks=Some(cbs),
   )
   ctrl.register_hook(hook)
   let abort_task_id : Array[String] = [""]
@@ -1751,13 +1748,11 @@ async fn verify_m032_realtime_schedule_timer_suite(
   })
   let open_hook = V2RtTimerHookSpy::new()
   let open_clock = @runtime.ManualClock::new(initial_ms=5000L)
-  let open_ctrl = @runtime.Controller::new(
+  let open_ctrl = @computations.new_controller(
     open_schema,
     driver,
     clock=open_clock,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(open_cbs),
-    ),
+    callbacks=Some(open_cbs),
   )
   open_ctrl.register_hook(open_hook)
   open_ctrl.setup()
@@ -1828,11 +1823,11 @@ async fn verify_m032_realtime_polled(
     }
   })
   let clock = @runtime.ManualClock::new(initial_ms=100L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
+    callbacks=Some(cbs),
   )
   // Nothing keeps the timers, and nobody has said that they need no keeping.
   let refused = try {

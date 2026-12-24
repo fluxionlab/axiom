@@ -242,6 +242,7 @@ async fn verify_controller_long_idempotency(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=50_000L),
   )
   ctrl.setup()
@@ -429,6 +430,7 @@ async fn verify_read_replica_routing(
   let ctrl = @runtime.Controller::new(
     schema,
     primary_proxy,
+    @kernel.Cap::mint(),
     read_replica_driver=Some(replica_proxy),
     telemetry_sink=Some(rep_sink),
   )
@@ -621,6 +623,7 @@ async fn verify_telemetry_sink_contract(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=70_000L),
     telemetry_sink=Some(sink),
   )
@@ -851,7 +854,11 @@ async fn verify_controller_blob_offloading(
   )
 
   // 1. Default auto-provisioned InMemoryBlobStore when blob_store is omitted
-  let default_ctrl = @runtime.Controller::new(schema, driver)
+  let default_ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+  )
   assert_true(default_ctrl.blob_store(@kernel.Cap::mint()) is Some(_))
 
   // 2. Explicit InMemoryBlobStore wired through Controller::new
@@ -859,6 +866,7 @@ async fn verify_controller_blob_offloading(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=80_000L),
     blob_store=Some(store),
   )

@@ -166,7 +166,12 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     max_retries~,
     retry_backoff_ms=500L,
   )
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(ctrl)
   ctrl.setup()
 

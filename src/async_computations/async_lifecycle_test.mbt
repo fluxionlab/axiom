@@ -527,7 +527,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
     relations=[membership_rel],
     interactions=[submit_url_interaction],
   )
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   controller.register_action("submit_url", async fn(wctx, ictx) {
     let f : Map[String, @driver.SqlValue] = Map([])
     f.set("url", ictx.payload.get("url").unwrap())
@@ -997,7 +997,7 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = @core.Schema::new(entities=[product_entity], dictionaries=[
     stats_dict, banner_dict,
   ])
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
 
   let compute_calls : Ref[Int32] = Ref(0)
@@ -1352,7 +1352,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
     relations=[user_item_rel],
     dictionaries=[rec_count_dict, rel_count_dict],
   )
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
 
   let entity_compute_calls : Ref[Int32] = Ref(0)

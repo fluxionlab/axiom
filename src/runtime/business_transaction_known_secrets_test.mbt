@@ -227,6 +227,7 @@ async fn open_known_secrets(driver : &@driver.DatabaseDriver) -> KnownSecrets {
   let ctrl = @runtime.Controller::new(
     known_secrets_schema(),
     driver,
+    @kernel.Cap::mint(),
     clock~,
     config=@runtime.ControllerConfig::new(run_retention_after_dispatch=true),
   )

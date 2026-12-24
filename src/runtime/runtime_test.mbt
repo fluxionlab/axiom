@@ -820,6 +820,7 @@ async test "Controller dispatch commits atomically, escapes payload_json legally
   let controller = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock~,
     registry=idle_computations(),
   )
@@ -1030,6 +1031,7 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   let controller = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=idle_computations(),
   )
   controller.setup()
@@ -1338,7 +1340,11 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
     @core.Entity::new("Post", properties=[@core.Property::string("title")]),
   ])
   let cyc_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let cyc_ctrl = @runtime.Controller::new(dummy_schema, cyc_driver)
+  let cyc_ctrl = @runtime.Controller::new(
+    dummy_schema,
+    cyc_driver,
+    @kernel.Cap::mint(),
+  )
   cyc_ctrl.register_computation(@kernel.Cap::mint(), g_a)
   cyc_ctrl.register_computation(@kernel.Cap::mint(), g_b)
   let mut saw_setup_cycle = false
@@ -1400,7 +1406,7 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
     create_post, publish_post,
   ])
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   let exec_log : Array[String] = []
   let h_score : MockPublishedScoreHandle = {
@@ -1599,7 +1605,13 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
 
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=5000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let hook = MockLifecycleHook::new()
   controller.register_hook(hook)
 
@@ -1894,6 +1906,7 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   let controller = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=idle_computations(),
   )
   controller.setup()
@@ -2683,7 +2696,7 @@ async test "Entity and Relation computation handles propagate Mutations downstre
     interactions=[create_post],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let default_tag_id = "auto_tag"
 
   // Register handles deliberately in REVERSE topological order

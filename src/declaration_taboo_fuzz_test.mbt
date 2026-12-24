@@ -1568,8 +1568,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return TabooOutcome::RejectedUnexpected(@debug.to_string(err))
         }
-        let reg = @axiom.builtin_computation_registry()
-        let ctrl = @axiom.Controller::new(schema, db, registry=reg)
+        let ctrl = @axiom.new_controller(schema, db)
         let outcome = try {
           let _ = ctrl.build_source_map()
           TabooOutcome::SilentlyAccepted
@@ -1632,8 +1631,7 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return TabooOutcome::RejectedUnexpected(@debug.to_string(err))
         }
-        let reg = @axiom.builtin_computation_registry()
-        let ctrl = @axiom.Controller::new(schema, db, registry=reg)
+        let ctrl = @axiom.new_controller(schema, db)
         let outcome = try {
           ctrl.setup()
           let row = ctrl
@@ -3983,11 +3981,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         let res : Result[Unit, String] = try {
           ctrl.setup()
           let _ = ctrl
@@ -4075,11 +4069,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         let res : Result[Unit, String] = try {
           ctrl.setup()
           let created = ctrl
@@ -4242,11 +4232,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         let outbox = @axiom.OutboxEngine::new(schema)
         let ep_engine = @axiom.ExternalProcessEngine::new(schema)
         outbox.attach(ctrl)
@@ -4334,11 +4320,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         let res : Result[Unit, String] = try {
           ctrl.setup()
           let first = ctrl
@@ -4432,11 +4414,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         let res : Result[Unit, String] = try {
           ctrl.setup()
           let _ = ctrl
@@ -4594,11 +4572,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         ctrl.register_action(add_inter.name, async fn(wctx, ictx) {
           let pid = ictx.payload.get("pid").unwrap().as_text().unwrap()
           let sc = ictx.payload.get("score").unwrap().as_int().unwrap()
@@ -4816,11 +4790,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         let db = @axiom.SqliteDriver::open_memory() catch {
           err => return Err("open_memory failed: " + @debug.to_string(err))
         }
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(),
-        )
+        let ctrl = @axiom.new_controller(schema, db)
         ctrl.register_condition("allow_member", fn(ctx) {
           ctx.interaction_ctx.payload.get("role") ==
           Some(@axiom.SqlValue::Text("member"))
@@ -5026,11 +4996,7 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
             ),
           ]
         })
-        let ctrl = @axiom.Controller::new(
-          schema,
-          db,
-          registry=@axiom.builtin_computation_registry(callbacks=Some(cbs)),
-        )
+        let ctrl = @axiom.new_controller(schema, db, callbacks=Some(cbs))
         let res : Result[Unit, String] = try {
           ctrl.setup()
           let v1 = ctrl

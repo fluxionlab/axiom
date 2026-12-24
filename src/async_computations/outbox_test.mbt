@@ -433,7 +433,12 @@ async fn run_outbox_capture_and_rollback_suite(
   let schema = build_outbox_capture_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
 
   let fail_after_dispatch = Ref(false)
@@ -736,7 +741,12 @@ async test "OutboxEngine requires_full_old_record=false preserves PlanDriven bli
   let spy_ref : &@driver.DatabaseDriver = spy
   let clock = @runtime.ManualClock::new(initial_ms=2000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, spy_ref, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    spy_ref,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
   controller.setup()
 
@@ -823,7 +833,12 @@ async test "OutboxEngine requires_full_old_record=false preserves PlanDriven bli
       schema,
       clock=pg_clock,
     )
-    let pg_ctrl = @runtime.Controller::new(schema, pg_ref, clock=pg_clock)
+    let pg_ctrl = @runtime.Controller::new(
+      schema,
+      pg_ref,
+      @kernel.Cap::mint(),
+      clock=pg_clock,
+    )
     pg_outbox.attach(pg_ctrl)
     pg_ctrl.setup()
     assert_eq(
@@ -893,7 +908,12 @@ async fn run_outbox_consumer_lifecycle_suite(
   let schema = build_outbox_lifecycle_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
   controller.setup()
 
@@ -1235,7 +1255,12 @@ async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplica
     let schema = @core.Schema::compile([mod])
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
     let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-    let controller = @runtime.Controller::new(schema, driver, clock~)
+    let controller = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     outbox.attach(controller)
     controller.setup()
 
@@ -1481,7 +1506,12 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   let schema = build_pii_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=5000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
   controller.register_action("UpdateUserEmail", async fn(wctx, ictx) {
     let uid = ictx.payload.get("user_id").unwrap().as_text().unwrap()
@@ -1730,7 +1760,12 @@ async fn run_outbox_savepoint_and_multihop_pii_suite(
   let order_schema = build_outbox_capture_schema()
   let clock = @runtime.ManualClock::new(initial_ms=8000L)
   let outbox = @async_computations.OutboxEngine::new(order_schema, clock~)
-  let controller = @runtime.Controller::new(order_schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    order_schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
   controller.register_action("PlaceOrder", async fn(wctx, ictx) {
     let code = ictx.payload.get("code").unwrap()
@@ -1875,7 +1910,12 @@ async fn run_multihop_pii_outbox_suite(
   let schema = @core.Schema::compile([mod])
   let clock = @runtime.ManualClock::new(initial_ms=9000L)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   outbox.attach(controller)
   controller.setup()
 

@@ -18,9 +18,9 @@ pub fn builtin_computation_registry(tracer? : ExecutionTraceBook?, callbacks? : 
 
 pub fn encode_scoped_sequence_key(@core.ScopedSequenceSpec, Map[String, @driver.SqlValue]) -> String raise @runtime.RuntimeError
 
-pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
+pub fn new_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : ComputationCallbacks?, tracer? : ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> @runtime.Controller
 
-pub fn register_builtin_computations_on_controller(@runtime.Controller, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit raise @runtime.RuntimeError
+pub fn register_builtin_computations(@runtime.ComputationRegistry, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> Unit
 
 pub async fn reserve_sequence_range(@runtime.Controller, @core.ScopedSequenceSpec, String, Int32) -> ReservedSequenceRange raise @runtime.RuntimeError
 

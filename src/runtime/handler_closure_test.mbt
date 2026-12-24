@@ -25,7 +25,7 @@ fn handler_closure_baseline_schema() -> @core.Schema raise @core.SchemaError {
 async fn run_handler_closure_baseline(drv : &@driver.DatabaseDriver) -> Unit {
   let schema = handler_closure_baseline_schema()
   assert_eq(schema.plan.subscribers_for_interaction("HcGhost"), [])
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
   ctrl.setup()
   let refused = try {
     ctrl.register_action("HcGohst", (_wctx, _ctx) => ())
@@ -149,7 +149,7 @@ fn hc_violation(
 /// exercised against both drivers without `setup` (no SQL is issued).
 fn run_handler_closure_matrix(drv : &@driver.DatabaseDriver) -> Unit raise {
   let schema = handler_closure_matrix_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
   ctrl.register_action("HcHandled", fn(_wctx, _ctx) { () })
 
   // Missing handler (unsubscribed / wildcard-only Custom).
@@ -200,7 +200,11 @@ async test "issue 19: handler_closure_violations reports missing handlers (sqlit
 /// The check is opt-in: `setup` and `dispatch` keep succeeding for a schema with
 /// violations until `verify_handler_closure` is called explicitly.
 async fn run_handler_closure_opt_in(drv : &@driver.DatabaseDriver) -> Unit {
-  let ctrl = @runtime.Controller::new(handler_closure_baseline_schema(), drv)
+  let ctrl = @runtime.Controller::new(
+    handler_closure_baseline_schema(),
+    drv,
+    @kernel.Cap::mint(),
+  )
   ctrl.setup()
   let _ = ctrl.dispatch("HcGhost", @runtime.InteractionContext::new())
   assert_eq(ctrl.handler_closure_violations(), [
@@ -302,7 +306,11 @@ fn handler_closure_review_schema() -> @core.Schema raise @core.SchemaError {
 fn run_handler_closure_review_matrix(
   drv : &@driver.DatabaseDriver,
 ) -> Unit raise {
-  let ctrl = @runtime.Controller::new(handler_closure_review_schema(), drv)
+  let ctrl = @runtime.Controller::new(
+    handler_closure_review_schema(),
+    drv,
+    @kernel.Cap::mint(),
+  )
   // Hook-only interactions count as handled.
   ctrl.register_post_commit("HcPostCommitOnly", fn(_pc) { None })
   ctrl.register_after_dispatch("HcAfterDispatchOnly", fn(_ad) { Map([]) })

@@ -32,6 +32,7 @@ async test "test-support writer forwards all seven writes and keeps the derived-
   let controller = @runtime.Controller::new(
     test_writer_schema(),
     driver,
+    @kernel.Cap::mint(),
     registry=idle_computations(),
   )
   controller.setup()

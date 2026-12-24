@@ -109,7 +109,11 @@ async fn run_task_table_collision(
   driver : &@driver.DatabaseDriver,
   task_table : String,
 ) -> (String, String, String, String, Array[(String, String)]) raise Error {
-  let seeding = @runtime.Controller::new(collision_schema(None), driver)
+  let seeding = @runtime.Controller::new(
+    collision_schema(None),
+    driver,
+    @kernel.Cap::mint(),
+  )
   seeding.setup()
   let writer = seeding.test_writer(@test_support.TestCap::mint())
   for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
@@ -124,6 +128,7 @@ async fn run_task_table_collision(
   let ctrl = @runtime.Controller::new(
     collision_schema(Some(task_table)),
     driver,
+    @kernel.Cap::mint(),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(task_table))
@@ -221,7 +226,7 @@ async test "async task table collision control: the default task table name is a
 async fn attach_with_task_table(task_table : String) -> String raise Error {
   let schema = collision_schema(Some(task_table))
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(task_table))
   let outcome = collision_step(async fn() raise Error {
@@ -265,7 +270,7 @@ async test "async task table collision: names of a relation's join table, of fra
 async fn register_after_attach_outcome() -> (Bool, Array[String]) raise Error {
   let schema = collision_schema(Some(""))
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(collision_def(""))
   engine.attach(ctrl)

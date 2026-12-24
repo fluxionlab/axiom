@@ -71,7 +71,7 @@ async test "lookups an action changes after handing them over do not bring a sec
       rcl_on_both("scl_lookups", async fn(inner) {
         let later : RclLater = { change: None, }
         let driver : RclDriver = { inner, later, }
-        let ctrl = @runtime.Controller::new(scl_schema(), driver)
+        let ctrl = @computations.new_controller(scl_schema(), driver)
         ctrl.setup()
         let tw = ctrl.test_writer(@test_support.TestCap::mint())
         let _ = tw.create_fact(
@@ -137,7 +137,7 @@ async test "lookups an action changes after handing them over do not bring a sec
 /// is what the second handler is given: the columns of the row, and the text.
 async test "events handed over to run the handlers after a commit again stay as given and without secrets" {
   let actual = rcl_on_both("scl_rerun", async fn(db) {
-    let ctrl = @runtime.Controller::new(scl_schema(), db)
+    let ctrl = @computations.new_controller(scl_schema(), db)
     let row = @storage.Record::new(
       fields=Map([("code", rcl_text("c1")), ("token", rcl_text("TOKEN-1"))]),
     )
@@ -360,7 +360,7 @@ async test "an order a Get query changes after handing it over does not return t
           ],
           custom_property_types=[vec3],
         )
-        let ctrl = @runtime.Controller::new(schema, driver)
+        let ctrl = @computations.new_controller(schema, driver)
         ctrl.setup()
         let _ = ctrl
           .test_writer(@test_support.TestCap::mint())

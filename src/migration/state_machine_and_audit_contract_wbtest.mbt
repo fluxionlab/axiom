@@ -446,8 +446,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ("in_review", "done", "finish"),
     ],
   )
-  let c1 = @runtime.Controller::new(s1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(c1)
+  let c1 = @computations.new_controller(s1, driver, clock~)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   let t_pending = c1
@@ -528,8 +527,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     rel_initial="waiting",
     rel_transfers=[("waiting", "active", "start"), ("active", "done", "finish")],
   )
-  let c2 = @runtime.Controller::new(s2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(c2)
+  let c2 = @computations.new_controller(s2, driver, clock~)
   let diff12 = engine.generate_migration_diff(c2)
   let seen_handler_states : Array[String] = []
   let er_map : Map[String, EventRebuildHandlerFn] = Map([
@@ -696,8 +694,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     rel_initial="waiting",
     rel_transfers=[("waiting", "active", "start"), ("active", "done", "finish")],
   )
-  let c3 = @runtime.Controller::new(s3, driver, clock~)
-  @computations.register_builtin_computations_on_controller(c3)
+  let c3 = @computations.new_controller(s3, driver, clock~)
   let diff23 = engine.generate_migration_diff(c3)
   let appr23 = approve_migration_diff(
     diff23,
@@ -825,9 +822,10 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     "draft",
     [("draft", "review", "submit"), ("review", "done", "complete")],
   )
-  let c_cv1 = @runtime.Controller::new(scv1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_cv1,
+  let c_cv1 = @computations.new_controller(
+    scv1,
+    driver,
+    clock~,
     callbacks=Some(cbs_cv1),
   )
   let _ = engine.setup(c_cv1, options=SetupMigrationOptions::install())
@@ -895,9 +893,10 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     "draft",
     [("draft", "vetting", "submit"), ("vetting", "done", "complete")],
   )
-  let c_cv2 = @runtime.Controller::new(scv2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_cv2,
+  let c_cv2 = @computations.new_controller(
+    scv2,
+    driver,
+    clock~,
     callbacks=Some(cbs_cv2),
   )
   let diff_cv = engine.generate_migration_diff(c_cv2)
@@ -1017,9 +1016,10 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     "draft",
     [("draft", "verified", "submit"), ("verified", "done", "complete")],
   )
-  let c_cv3 = @runtime.Controller::new(scv3, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_cv3,
+  let c_cv3 = @computations.new_controller(
+    scv3,
+    driver,
+    clock~,
     callbacks=Some(cbs_cv2),
   )
   let diff_cv3 = engine.generate_migration_diff(c_cv3)
@@ -1227,9 +1227,10 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
     "draft",
     [("draft", "verified", "submit"), ("verified", "done", "complete")],
   )
-  let c_cv4 = @runtime.Controller::new(scv4, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_cv4,
+  let c_cv4 = @computations.new_controller(
+    scv4,
+    driver,
+    clock~,
     callbacks=Some(cbs_cv2),
   )
   let diff_cv4 = engine.generate_migration_diff(c_cv4)
@@ -1274,8 +1275,7 @@ async fn run_c2_e3_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // (5) Fresh-install twin equivalence check: fresh v2 DB produces identical post-transition states
   let twin_drv = @driver.SqliteDriver::open_memory()
-  let twin_ctrl = @runtime.Controller::new(s2, twin_drv, clock~)
-  @computations.register_builtin_computations_on_controller(twin_ctrl)
+  let twin_ctrl = @computations.new_controller(s2, twin_drv, clock~)
   let _ = engine.setup(twin_ctrl, options=SetupMigrationOptions::install())
   let twin_t1 = twin_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1438,9 +1438,10 @@ async fn run_c2_e3_def_c7_02_regressions(
       ("pending", "archived", "archive"),
     ],
   )
-  let c_task1 = @runtime.Controller::new(s_task_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_task1,
+  let c_task1 = @computations.new_controller(
+    s_task_v1,
+    driver,
+    clock~,
     callbacks=Some(make_card_cbs()),
   )
   let _ = engine.setup(c_task1, options=SetupMigrationOptions::install())
@@ -1475,9 +1476,10 @@ async fn run_c2_e3_def_c7_02_regressions(
     "pending",
     [("draft", "pending", "pend"), ("pending", "archived", "archive")],
   )
-  let c_task2 = @runtime.Controller::new(s_task_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_task2,
+  let c_task2 = @computations.new_controller(
+    s_task_v2,
+    driver,
+    clock~,
     callbacks=Some(make_card_cbs()),
   )
   let diff_task = engine.generate_migration_diff(c_task2)
@@ -1654,9 +1656,10 @@ async fn run_c2_e3_def_c7_02_regressions(
 
   // Fresh-install twin equivalence check for Case (a)
   let twin_drv = @driver.SqliteDriver::open_memory()
-  let twin_c = @runtime.Controller::new(s_task_v2, twin_drv, clock~)
-  @computations.register_builtin_computations_on_controller(
-    twin_c,
+  let twin_c = @computations.new_controller(
+    s_task_v2,
+    twin_drv,
+    clock~,
     callbacks=Some(make_card_cbs()),
   )
   let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
@@ -1784,9 +1787,10 @@ async fn run_c2_e3_def_c7_02_regressions(
     ("active", "legacy_bad", "flag"),
     ("active", "doomed", "doom"),
   ])
-  let c_del1 = @runtime.Controller::new(s_del_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_del1,
+  let c_del1 = @computations.new_controller(
+    s_del_v1,
+    driver,
+    clock~,
     callbacks=Some(make_del_job_cbs()),
   )
   let _ = engine.setup(c_del1, options=SetupMigrationOptions::install())
@@ -1829,9 +1833,10 @@ async fn run_c2_e3_def_c7_02_regressions(
   let s_del_v2 = build_del_sm_schema(["active", "doomed"], [
     ("active", "doomed", "doom"),
   ])
-  let c_del2 = @runtime.Controller::new(s_del_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_del2,
+  let c_del2 = @computations.new_controller(
+    s_del_v2,
+    driver,
+    clock~,
     callbacks=Some(make_del_job_cbs()),
   )
   let diff_del = engine.generate_migration_diff(c_del2)
@@ -2084,9 +2089,10 @@ async fn run_c2_e3_def_c7_02_regressions(
     "v1_beta",
     [("v1_beta", "prod", "go_prod")],
   )
-  let c_rg1 = @runtime.Controller::new(s_rg_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rg1,
+  let c_rg1 = @computations.new_controller(
+    s_rg_v1,
+    driver,
+    clock~,
     callbacks=Some(make_banner_cbs()),
   )
   let _ = engine.setup(c_rg1, options=SetupMigrationOptions::install())
@@ -2129,9 +2135,10 @@ async fn run_c2_e3_def_c7_02_regressions(
     "prod",
     [("prod", "maintenance", "maint")],
   )
-  let c_rg2 = @runtime.Controller::new(s_rg_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rg2,
+  let c_rg2 = @computations.new_controller(
+    s_rg_v2,
+    driver,
+    clock~,
     callbacks=Some(make_banner_cbs()),
   )
   let diff_rg = engine.generate_migration_diff(c_rg2)
@@ -2173,9 +2180,10 @@ async fn run_c2_e3_def_c7_02_regressions(
     "prod",
     [("prod", "maintenance", "maint"), ("maintenance", "drain", "drain")],
   )
-  let c_rg3 = @runtime.Controller::new(s_rg_v3, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rg3,
+  let c_rg3 = @computations.new_controller(
+    s_rg_v3,
+    driver,
+    clock~,
     callbacks=Some(make_banner_cbs()),
   )
   let diff_rg3 = engine.generate_migration_diff(c_rg3)
@@ -2332,13 +2340,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let engine_ch_v1 = MigrationEngine::new(
     function_versions=Map([("entity:Bonus", "v1"), ("entity:VipReward", "v1")]),
   )
-  let c_ch1 = @runtime.Controller::new(
+  let c_ch1 = @computations.new_controller(
     build_chain_schema(false),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_ch1,
     callbacks=Some(cbs_ch_v1),
   )
   let _ = engine_ch_v1.setup(c_ch1, options=SetupMigrationOptions::install())
@@ -2420,9 +2425,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let engine_ch_v2 = MigrationEngine::new(
     function_versions=Map([("entity:Bonus", "v2"), ("entity:VipReward", "v1")]),
   )
-  let c_ch2 = @runtime.Controller::new(build_chain_schema(true), driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_ch2,
+  let c_ch2 = @computations.new_controller(
+    build_chain_schema(true),
+    driver,
+    clock~,
     callbacks=Some(cbs_ch_v2),
   )
   let spy_hook : SimSpyHook = { before_commit_calls: 0, after_commit_calls: 0, }
@@ -2520,13 +2526,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   // Fresh-install v2 twin equivalence verification (field-by-field Bonus, HighBonus, VipReward, Count)
   let twin_ch_drv = @driver.SqliteDriver::open_memory()
-  let twin_ch = @runtime.Controller::new(
+  let twin_ch = @computations.new_controller(
     build_chain_schema(true),
     twin_ch_drv,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    twin_ch,
     callbacks=Some(cbs_ch_v2),
   )
   let _ = engine_ch_v2.setup(twin_ch, options=SetupMigrationOptions::install())
@@ -2627,8 +2630,7 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     dictionaries=[task_cnt, mem_cnt],
   )
   let engine = MigrationEngine::new()
-  let c_r1 = @runtime.Controller::new(s_rel_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(c_r1)
+  let c_r1 = @computations.new_controller(s_rel_v1, driver, clock~)
   let _ = engine.setup(c_r1, options=SetupMigrationOptions::install())
 
   let p_arch = c_r1
@@ -2769,9 +2771,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     relations=[rel_pt, rel_pm_v2],
     dictionaries=[task_cnt, mem_cnt],
   )
-  let c_r2 = @runtime.Controller::new(s_rel_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_r2,
+  let c_r2 = @computations.new_controller(
+    s_rel_v2,
+    driver,
+    clock~,
     callbacks=Some(cbs_r2),
   )
   let diff_r2 = engine.generate_migration_diff(c_r2)
@@ -2835,12 +2838,11 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mirror_src_v1 = @core.Entity::new("MirrorSrc", properties=[
     @core.Property::string("label"),
   ])
-  let c_m1 = @runtime.Controller::new(
+  let c_m1 = @computations.new_controller(
     @core.Schema::new(entities=[mirror_src_v1]),
     driver,
     clock~,
   )
-  @computations.register_builtin_computations_on_controller(c_m1)
   let _ = engine.setup(c_m1, options=SetupMigrationOptions::install())
   for lbl in ["keep-1", "gone-1", "keep-2", "gone-2"] {
     let _ = c_m1
@@ -2895,13 +2897,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       None => Some(@driver.SqlValue::Bool(false))
     }
   })
-  let c_m2 = @runtime.Controller::new(
+  let c_m2 = @computations.new_controller(
     @core.Schema::new(entities=[mirror_src_v1, mirror_ent]),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_m2,
     callbacks=Some(cbs_m2),
   )
   let diff_m2 = engine.generate_migration_diff(c_m2)
@@ -2968,13 +2967,10 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     ),
   ])
-  let c_m3 = @runtime.Controller::new(
+  let c_m3 = @computations.new_controller(
     @core.Schema::new(entities=[mirror_src_v3, mirror_ent]),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_m3,
     callbacks=Some(cbs_m2),
   )
   let diff_m3 = engine.generate_migration_diff(c_m3)
@@ -3066,12 +3062,11 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let h_v1 = @core.Entity::new("GuardHost", properties=[
     @core.Property::string("name"),
   ])
-  let c_g1 = @runtime.Controller::new(
+  let c_g1 = @computations.new_controller(
     @core.Schema::new(entities=[h_v1]),
     driver,
     clock~,
   )
-  @computations.register_builtin_computations_on_controller(c_g1)
   let _ = engine.setup(c_g1, options=SetupMigrationOptions::install())
   let ga = c_g1
     .test_writer(@test_support.TestCap::mint())
@@ -3108,12 +3103,11 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     ),
   ])
-  let c_g2 = @runtime.Controller::new(
+  let c_g2 = @computations.new_controller(
     @core.Schema::new(entities=[h_v2]),
     driver,
     clock~,
   )
-  @computations.register_builtin_computations_on_controller(c_g2)
 
   // (4a) generate_migration_diff WITHOUT handlers -> analytic fallback (ids=[], count=2)
   let diff_g2 = engine.generate_migration_diff(c_g2)
@@ -3399,14 +3393,13 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
     target_property="srcs",
     cardinality=@core.Cardinality::ManyToMany,
   )
-  let c_tk1 = @runtime.Controller::new(
+  let c_tk1 = @computations.new_controller(
     @core.Schema::new(entities=[tk_src, tk_ent_v1, tk_tag], relations=[
       tk_rel_v1,
     ]),
     driver,
     clock~,
   )
-  @computations.register_builtin_computations_on_controller(c_tk1)
   let _ = engine.setup(c_tk1, options=SetupMigrationOptions::install())
   let s1 = c_tk1
     .test_writer(@test_support.TestCap::mint())
@@ -3479,15 +3472,12 @@ async fn run_c2_e4_suite(driver : &@driver.DatabaseDriver) -> Unit {
       ),
     ]
   })
-  let c_tk2 = @runtime.Controller::new(
+  let c_tk2 = @computations.new_controller(
     @core.Schema::new(entities=[tk_src, tk_ent_v2, tk_tag], relations=[
       tk_rel_v2,
     ]),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_tk2,
     callbacks=Some(cbs_tk2),
   )
   let diff_tk = engine.generate_migration_diff(c_tk2)
@@ -3677,13 +3667,10 @@ async fn run_c2_e4_def_c7_01_regressions(
     cbs
   }
 
-  let c_rv1 = @runtime.Controller::new(
+  let c_rv1 = @computations.new_controller(
     build_rel_view_schema("rel_parent_all"),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_rv1,
     callbacks=Some(make_rel_view_cbs()),
   )
   let _ = engine.setup(c_rv1, options=SetupMigrationOptions::install())
@@ -3715,9 +3702,10 @@ async fn run_c2_e4_def_c7_01_regressions(
   )
 
   let s_rv2 = build_rel_view_schema("rel_parent_keep")
-  let c_rv2 = @runtime.Controller::new(s_rv2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rv2,
+  let c_rv2 = @computations.new_controller(
+    s_rv2,
+    driver,
+    clock~,
     callbacks=Some(make_rel_view_cbs()),
   )
   let diff_rv = engine.generate_migration_diff(c_rv2)
@@ -3828,12 +3816,11 @@ async fn run_c2_e4_def_c7_01_regressions(
     cbs
   }
 
-  let c_hd1 = @runtime.Controller::new(
+  let c_hd1 = @computations.new_controller(
     build_hard_del_rel_schema(false),
     driver,
     clock~,
   )
-  @computations.register_builtin_computations_on_controller(c_hd1)
   let _ = engine.setup(c_hd1, options=SetupMigrationOptions::install())
   let hp_keep = c_hd1
     .test_writer(@test_support.TestCap::mint())
@@ -3863,13 +3850,10 @@ async fn run_c2_e4_def_c7_01_regressions(
     Some(@driver.SqlValue::Int(2L)),
   )
 
-  let c_hd2 = @runtime.Controller::new(
+  let c_hd2 = @computations.new_controller(
     build_hard_del_rel_schema(true),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_hd2,
     callbacks=Some(make_hd_cbs()),
   )
   let diff_hd = engine.generate_migration_diff(c_hd2)
@@ -4029,13 +4013,10 @@ async fn run_c2_e4_def_c7_01_regressions(
     cbs
   }
 
-  let c_1d_v1 = @runtime.Controller::new(
+  let c_1d_v1 = @computations.new_controller(
     build_rev_chain_schema("mid_to_zparent_all"),
     driver,
     clock~,
-  )
-  @computations.register_builtin_computations_on_controller(
-    c_1d_v1,
     callbacks=Some(make_rev_chain_cbs()),
   )
   let _ = engine.setup(c_1d_v1, options=SetupMigrationOptions::install())
@@ -4077,9 +4058,10 @@ async fn run_c2_e4_def_c7_01_regressions(
   )
 
   let s_1d_v2 = build_rev_chain_schema("mid_to_zparent_keep")
-  let c_1d_v2 = @runtime.Controller::new(s_1d_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_1d_v2,
+  let c_1d_v2 = @computations.new_controller(
+    s_1d_v2,
+    driver,
+    clock~,
     callbacks=Some(make_rev_chain_cbs()),
   )
   let diff_1d = engine.generate_migration_diff(c_1d_v2)
@@ -4127,9 +4109,10 @@ async fn run_c2_e4_def_c7_01_regressions(
 
   // Fresh-install twin equivalence check for reliance case (b)
   let twin_drv = @driver.SqliteDriver::open_memory()
-  let twin_c = @runtime.Controller::new(s_1d_v2, twin_drv, clock~)
-  @computations.register_builtin_computations_on_controller(
-    twin_c,
+  let twin_c = @computations.new_controller(
+    s_1d_v2,
+    twin_drv,
+    clock~,
     callbacks=Some(make_rev_chain_cbs()),
   )
   let _ = engine.setup(twin_c, options=SetupMigrationOptions::install())
@@ -4269,9 +4252,10 @@ async fn run_c2_e3_def_c8_01_regressions(
   }
 
   let s_d1 = build_probe_d_schema(true)
-  let c_d1 = @runtime.Controller::new(s_d1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d1,
+  let c_d1 = @computations.new_controller(
+    s_d1,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d1, options=SetupMigrationOptions::install())
@@ -4304,9 +4288,10 @@ async fn run_c2_e3_def_c8_01_regressions(
   let hash_d1 = load_migration_manifest(driver).unwrap().model_hash
 
   let s_d2 = build_probe_d_schema(false)
-  let c_d2 = @runtime.Controller::new(s_d2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d2,
+  let c_d2 = @computations.new_controller(
+    s_d2,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let diff_d = engine.generate_migration_diff(c_d2)
@@ -4382,9 +4367,10 @@ async fn run_c2_e3_def_c8_01_regressions(
   // =========================================================================
   sm_reset_driver_tables(driver)
   let s_d2_v1 = build_probe_d_schema(true)
-  let c_d2_v1 = @runtime.Controller::new(s_d2_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d2_v1,
+  let c_d2_v1 = @computations.new_controller(
+    s_d2_v1,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d2_v1, options=SetupMigrationOptions::install())
@@ -4407,9 +4393,10 @@ async fn run_c2_e3_def_c8_01_regressions(
     )
 
   let s_d2_v2 = build_probe_d_schema(false)
-  let c_d2_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d2_v2,
+  let c_d2_v2 = @computations.new_controller(
+    s_d2_v2,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let diff_d2 = engine.generate_migration_diff(c_d2_v2)
@@ -4518,9 +4505,10 @@ async fn run_c2_e3_def_c8_01_regressions(
 
   // (D2-3): Fresh v1 -> v2 with approved DestructiveScope(ids=[r1]) and handler deleting "purged"
   sm_reset_driver_tables(driver)
-  let c_d2b_v1 = @runtime.Controller::new(s_d2_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d2b_v1,
+  let c_d2b_v1 = @computations.new_controller(
+    s_d2_v1,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_d2b_v1, options=SetupMigrationOptions::install())
@@ -4541,9 +4529,10 @@ async fn run_c2_e3_def_c8_01_regressions(
         ("action", @driver.SqlValue::Text("hold")),
       ]),
     )
-  let c_d2b_v2 = @runtime.Controller::new(s_d2_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_d2b_v2,
+  let c_d2b_v2 = @computations.new_controller(
+    s_d2_v2,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let diff_d2b = engine.generate_migration_diff(c_d2b_v2)
@@ -4699,9 +4688,10 @@ async fn run_c2_e3_def_c8_01_regressions(
   }
 
   let s_rd1 = build_rel_del_sm_schema(true)
-  let c_rd1 = @runtime.Controller::new(s_rd1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rd1,
+  let c_rd1 = @computations.new_controller(
+    s_rd1,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let _ = engine.setup(c_rd1, options=SetupMigrationOptions::install())
@@ -4745,9 +4735,10 @@ async fn run_c2_e3_def_c8_01_regressions(
   )
 
   let s_rd2 = build_rel_del_sm_schema(false)
-  let c_rd2 = @runtime.Controller::new(s_rd2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_rd2,
+  let c_rd2 = @computations.new_controller(
+    s_rd2,
+    driver,
+    clock~,
     callbacks=Some(make_del_sm_callbacks()),
   )
   let diff_rd = engine.generate_migration_diff(c_rd2)
@@ -4946,9 +4937,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   }
 
   let s_e1 = build_probe_e_schema("parent_v1")
-  let c_e1 = @runtime.Controller::new(s_e1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_e1,
+  let c_e1 = @computations.new_controller(
+    s_e1,
+    driver,
+    clock~,
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(c_e1, options=SetupMigrationOptions::install())
@@ -5000,9 +4992,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   )
 
   let s_e2 = build_probe_e_schema("parent_v2")
-  let c_e2 = @runtime.Controller::new(s_e2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_e2,
+  let c_e2 = @computations.new_controller(
+    s_e2,
+    driver,
+    clock~,
     callbacks=Some(make_probe_e_cbs()),
   )
   let diff_e = engine.generate_migration_diff(c_e2)
@@ -5026,9 +5019,10 @@ async fn run_c2_e4_def_c8_02_regressions(
 
   // Fresh-install twin equivalence for Probe E
   let twin_e_drv = @driver.SqliteDriver::open_memory()
-  let twin_e = @runtime.Controller::new(s_e2, twin_e_drv, clock~)
-  @computations.register_builtin_computations_on_controller(
-    twin_e,
+  let twin_e = @computations.new_controller(
+    s_e2,
+    twin_e_drv,
+    clock~,
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(twin_e, options=SetupMigrationOptions::install())
@@ -5238,9 +5232,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   }
 
   let s_2h1 = build_2hop_star_schema("parent_v1", true)
-  let c_2h1 = @runtime.Controller::new(s_2h1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_2h1,
+  let c_2h1 = @computations.new_controller(
+    s_2h1,
+    driver,
+    clock~,
     callbacks=Some(make_probe_e_cbs()),
   )
   let _ = engine.setup(c_2h1, options=SetupMigrationOptions::install())
@@ -5369,9 +5364,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   // v2: ZParent2 drops "drop" (2-hop reliance deletes g2 & g3) AND GrandNode2.tier remaps legacy_vip -> gold (StateOnly)!
   // Surviving g1 becomes gold, g2 & g3 deleted => goldGrandCount MUST converge 2 -> 1, aGlobalGoldCount MUST converge 2 -> 1!
   let s_2h2 = build_2hop_star_schema("parent_v2", false)
-  let c_2h2 = @runtime.Controller::new(s_2h2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_2h2,
+  let c_2h2 = @computations.new_controller(
+    s_2h2,
+    driver,
+    clock~,
     callbacks=Some(make_probe_e_cbs()),
   )
   let diff_2h = engine.generate_migration_diff(c_2h2)
@@ -5539,9 +5535,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   }
 
   let s_w1 = build_wildcard_schema("badge_v1")
-  let c_w1 = @runtime.Controller::new(s_w1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_w1,
+  let c_w1 = @computations.new_controller(
+    s_w1,
+    driver,
+    clock~,
     callbacks=Some(make_wildcard_cbs()),
   )
   let _ = engine.setup(c_w1, options=SetupMigrationOptions::install())
@@ -5556,9 +5553,10 @@ async fn run_c2_e4_def_c8_02_regressions(
   )
 
   let s_w2 = build_wildcard_schema("badge_v2")
-  let c_w2 = @runtime.Controller::new(s_w2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_w2,
+  let c_w2 = @computations.new_controller(
+    s_w2,
+    driver,
+    clock~,
     callbacks=Some(make_wildcard_cbs()),
   )
   let diff_w = engine.generate_migration_diff(c_w2)
@@ -5683,9 +5681,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   }
 
   let s_v1a_1 = build_v1a_schema("v1a_parent_v1")
-  let c_v1a_1 = @runtime.Controller::new(s_v1a_1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_v1a_1,
+  let c_v1a_1 = @computations.new_controller(
+    s_v1a_1,
+    driver,
+    clock~,
     callbacks=Some(make_v1a_cbs()),
   )
   let _ = engine.setup(c_v1a_1, options=SetupMigrationOptions::install())
@@ -5750,9 +5749,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   )
 
   let s_v1a_2 = build_v1a_schema("v1a_parent_v2")
-  let c_v1a_2 = @runtime.Controller::new(s_v1a_2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_v1a_2,
+  let c_v1a_2 = @computations.new_controller(
+    s_v1a_2,
+    driver,
+    clock~,
     callbacks=Some(make_v1a_cbs()),
   )
   let diff_v1a = engine.generate_migration_diff(c_v1a_2)
@@ -5779,9 +5779,10 @@ async fn run_c2_e4_def_c10_01_regressions(
 
   // Fresh-install twin equivalence for Probe V1a
   let twin_v1a_drv = @driver.SqliteDriver::open_memory()
-  let twin_v1a = @runtime.Controller::new(s_v1a_2, twin_v1a_drv, clock~)
-  @computations.register_builtin_computations_on_controller(
-    twin_v1a,
+  let twin_v1a = @computations.new_controller(
+    s_v1a_2,
+    twin_v1a_drv,
+    clock~,
     callbacks=Some(make_v1a_cbs()),
   )
   let _ = engine.setup(twin_v1a, options=SetupMigrationOptions::install())
@@ -5950,9 +5951,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   }
 
   let s_v1b_1 = build_v1b_schema("side_a_v1")
-  let c_v1b_1 = @runtime.Controller::new(s_v1b_1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_v1b_1,
+  let c_v1b_1 = @computations.new_controller(
+    s_v1b_1,
+    driver,
+    clock~,
     callbacks=Some(make_v1b_cbs()),
   )
   let _ = engine.setup(c_v1b_1, options=SetupMigrationOptions::install())
@@ -5973,9 +5975,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   )
 
   let s_v1b_2 = build_v1b_schema("side_a_v2")
-  let c_v1b_2 = @runtime.Controller::new(s_v1b_2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_v1b_2,
+  let c_v1b_2 = @computations.new_controller(
+    s_v1b_2,
+    driver,
+    clock~,
     callbacks=Some(make_v1b_cbs()),
   )
   let diff_v1b = engine.generate_migration_diff(c_v1b_2)
@@ -6182,9 +6185,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   }
 
   let s_mr1 = build_merged_rel_schema("rel_a_w1")
-  let c_mr1 = @runtime.Controller::new(s_mr1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_mr1,
+  let c_mr1 = @computations.new_controller(
+    s_mr1,
+    driver,
+    clock~,
     callbacks=Some(make_mr_cbs()),
   )
   let _ = engine.setup(c_mr1, options=SetupMigrationOptions::install())
@@ -6218,9 +6222,10 @@ async fn run_c2_e4_def_c10_01_regressions(
   )
 
   let s_mr2 = build_merged_rel_schema("rel_a_w2")
-  let c_mr2 = @runtime.Controller::new(s_mr2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    c_mr2,
+  let c_mr2 = @computations.new_controller(
+    s_mr2,
+    driver,
+    clock~,
     callbacks=Some(make_mr_cbs()),
   )
   let diff_mr = engine.generate_migration_diff(c_mr2)

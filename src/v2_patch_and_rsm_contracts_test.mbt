@@ -422,12 +422,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
   ])
 
   let clock = @axiom.ManualClock::new(initial_ms=1000L)
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    clock~,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl = @axiom.new_controller(schema, driver, clock~)
   let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
   let trig_engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   ep_engine.attach(ctrl)
@@ -818,11 +813,7 @@ async fn run_target_lookup_key_rsm_suite(
     ),
   ])
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl = @axiom.new_controller(schema, driver)
   ctrl.register_action("ReserveByWorkspace", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
@@ -1094,11 +1085,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
     ),
   ])
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(),
-  )
+  let ctrl = @axiom.new_controller(schema, driver)
   ctrl.register_action("ApproveMembership", fn(_wctx, _ictx) { () })
   ctrl.register_action("PromoteMembership", fn(_wctx, _ictx) { () })
   ctrl.register_action("ResendInvite", fn(_wctx, _ictx) { () })
@@ -1568,11 +1555,7 @@ async fn run_computation_context_encapsulation_negative_suite(
     ),
   )
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @axiom.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
 
   let seed_tgt = ctrl

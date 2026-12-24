@@ -243,14 +243,12 @@ async fn verify_q04_c1_r1_realtime_suite(
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock~,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(tracer),
-      callbacks=Some(cbs),
-    ),
+    tracer=Some(tracer),
+    callbacks=Some(cbs),
   )
   ctrl.register_hook(PolledTimers::{ })
   let abort_task_id : Array[String] = [""]
@@ -1178,13 +1176,11 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
 
   let tracer = @computations.ExecutionTraceBook::new()
   let async_spy : RtdcAsyncHookSpy = { scheduled: [], }
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(tracer),
-      callbacks=Some(cbs),
-    ),
+    tracer=Some(tracer),
+    callbacks=Some(cbs),
   )
   ctrl.register_hook(async_spy)
   ctrl.register_action("DcAbortCreate", async fn(wctx, _ictx) {
@@ -1552,11 +1548,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
     ],
   )
   let mdb : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let mctrl = @runtime.Controller::new(
-    missing_schema,
-    mdb,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let mctrl = @computations.new_controller(missing_schema, mdb)
   let mut missing_custom_failed = false
   mctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
@@ -2005,11 +1997,11 @@ async fn verify_d_c11_realtime_regressions(
   })
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock~,
+    callbacks=Some(cbs),
   )
   ctrl.register_hook(PolledTimers::{ })
   ctrl.setup()
@@ -2880,13 +2872,11 @@ async fn verify_d_c11_deps_and_custom_regressions(
   )
 
   let traces = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     db,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(traces),
-      callbacks=Some(cbs),
-    ),
+    tracer=Some(traces),
+    callbacks=Some(cbs),
   )
   // Must not raise UnknownRelation or InvalidQuery during setup!
   ctrl.setup()
@@ -3748,11 +3738,7 @@ async fn verify_d_c12_01_qualified_property_dep_lifecycle(
     ),
   )
 
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, db, callbacks=Some(cbs))
   let _ = ctrl.build_source_map()
   ctrl.setup()
 
@@ -4242,11 +4228,7 @@ async fn verify_d_c12_01_qualified_property_dep_acyclicity(
   cbs.register_custom_handlers("c13_mirror_rel", mirror_handler)
   cbs.register_custom_handlers("c13_mirror_prof_rel", mirror_handler)
 
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, db, callbacks=Some(cbs))
   // Must build acyclic ComputationSourceMap and setup without CyclicComputationDependency!
   let _ = ctrl.build_source_map()
   ctrl.setup()

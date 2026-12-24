@@ -130,13 +130,11 @@ fn tsm_controller(
       }),
     ),
   )
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=100L),
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
 }
 

@@ -81,12 +81,7 @@ async test "an integer of a row is the same after the payload of a trigger" {
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      clock~,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db, clock~)
     let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     engine.attach(ctrl)
     ctrl.register_action("expire", async fn(writer, ctx) {
@@ -185,11 +180,7 @@ async test "an integer is the same after the payload of an interaction" {
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.register_action("set", (_writer, _ctx) => ())
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
@@ -327,12 +318,7 @@ async fn nkj_three_ways(
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    clock~,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, db, clock~)
   let triggers = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   triggers.attach(ctrl)
   let processes = @async_computations.ExternalProcessEngine::new(schema, clock~)
@@ -515,12 +501,7 @@ async test "a number of a trigger that no Float is reaches its target with its d
       ),
     ])
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      clock~,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db, clock~)
     let engine = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     engine.attach(ctrl)
     let seen : Array[@driver.SqlValue?] = []
@@ -579,11 +560,7 @@ async test "an integer has its digits in an outbox message, also after a subject
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let outbox = @async_computations.OutboxEngine::new(schema)
     outbox.attach(ctrl)
     ctrl.setup()

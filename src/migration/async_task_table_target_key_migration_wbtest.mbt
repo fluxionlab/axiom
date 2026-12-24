@@ -110,7 +110,7 @@ async fn ttkm_run(
       [@driver.SqlValue::Text(status)],
     )
   }
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     tidm_def(

@@ -334,12 +334,7 @@ async fn tro_app(
   let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    clock~,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)
   @axiom.OutboxEngine::new(schema, clock~).attach(ctrl)
@@ -791,7 +786,7 @@ async test "a trigger whose targets write nothing is fired once and not after it
       let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
       let driver : TroDriver = { inner: db, meanwhile, }
       let clock = @runtime.ManualClock::new(initial_ms=1000L)
-      let ctrl = @runtime.Controller::new(schema, driver, clock~)
+      let ctrl = @computations.new_controller(schema, driver, clock~)
       let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
       engine.attach(ctrl)
       ctrl.setup()

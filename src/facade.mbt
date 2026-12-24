@@ -289,7 +289,6 @@ pub using @runtime {
   type ComputationKind,
   type ComputationNode,
   type ComputationOutput,
-  type ComputationRegistry,
   type ComputationSourceMap,
   type ComputationTarget,
   type ConcurrencyConflictKind,
@@ -418,10 +417,8 @@ pub using @computations {
   type WeightedValueFn,
   build_computation_handle,
   build_computation_handle_from_binding,
-  builtin_computation_registry,
+  new_controller,
   encode_scoped_sequence_key,
-  register_builtin_computations,
-  register_builtin_computations_on_controller,
   reserve_sequence_range,
 }
 
@@ -656,12 +653,12 @@ pub fn new_managed_controller(
   telemetry_sink~ : &TelemetrySink? = None,
   blob_store~ : &ExternalBlobStore? = None,
 ) -> ManagedRuntime {
-  let registry = builtin_computation_registry(tracer~, callbacks~)
-  let controller = Controller::new(
+  let controller = new_controller(
     schema,
     driver,
     clock~,
-    registry~,
+    callbacks~,
+    tracer~,
     config~,
     read_replica_driver~,
     telemetry_sink~,

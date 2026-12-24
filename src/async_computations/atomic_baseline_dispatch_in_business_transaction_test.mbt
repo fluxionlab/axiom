@@ -136,7 +136,12 @@ async fn run_atomic_baseline_dispatch_suite(
     false,
   )
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(
     schema,

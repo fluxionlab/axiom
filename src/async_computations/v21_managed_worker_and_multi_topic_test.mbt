@@ -420,7 +420,7 @@ async fn run_multi_topic_sql_interception_suite(
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_multi_topic_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1721000000000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(ctrl)
   let ep_eng = @async_computations.ExternalProcessEngine::new(schema, clock~)
@@ -622,7 +622,7 @@ async fn run_managed_worker_closure_and_ep_suite(
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_multi_topic_outbox_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1722000000000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   outbox.attach(ctrl)
   let ep_eng = @async_computations.ExternalProcessEngine::new(schema, clock~)
@@ -950,7 +950,7 @@ async test "ManagedWorker poll_triggers_once deterministic mutex and error lock 
   let db : &@driver.DatabaseDriver = rec_driver
   let schema = build_trigger_mutex_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   let trig = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
   trig.attach(ctrl)
   ctrl.setup()
@@ -1081,12 +1081,22 @@ async test "ManagedWorker poll_triggers_once PG Advisory Lock dual-pool determin
 
     let schema = build_trigger_mutex_schema()
     let clock = @runtime.ManualClock::new(initial_ms=20000L)
-    let ctrl_a = @runtime.Controller::new(schema, db_a, clock~)
+    let ctrl_a = @runtime.Controller::new(
+      schema,
+      db_a,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let trig_a = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     trig_a.attach(ctrl_a)
     ctrl_a.setup()
 
-    let ctrl_b = @runtime.Controller::new(schema, db_b, clock~)
+    let ctrl_b = @runtime.Controller::new(
+      schema,
+      db_b,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let trig_b = @async_computations.ScheduledTriggerEngine::new(schema, clock~)
     trig_b.attach(ctrl_b)
 

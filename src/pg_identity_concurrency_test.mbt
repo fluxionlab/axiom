@@ -91,7 +91,6 @@ fn build_pg_identity_race_schema() -> @core.Schema raise @core.SchemaError {
 fn configure_identity_controller(
   controller : @runtime.Controller,
 ) -> Unit raise {
-  @computations.register_builtin_computations_on_controller(controller)
   controller.register_action("CreateNamespace", async fn(write_ctx, ictx) {
     let name = ictx.payload.get("name").unwrap()
     let _ = write_ctx.create_fact("Namespace", Map([("name", name)]))
@@ -141,7 +140,7 @@ async test "real PostgreSQL two-connection concurrent Entity.identity race (sing
     pg,
   ) {
     let db : &@driver.DatabaseDriver = pg
-    let ctrl = @runtime.Controller::new(schema, db)
+    let ctrl = @computations.new_controller(schema, db)
     configure_identity_controller(ctrl)
     ctrl.setup()
 
@@ -280,8 +279,8 @@ async test "real PostgreSQL two-connection concurrent Entity.identity race (sing
 
       let db_a : &@driver.DatabaseDriver = drv_a
       let db_b : &@driver.DatabaseDriver = drv_b
-      let ctrl_a = @runtime.Controller::new(schema, db_a)
-      let ctrl_b = @runtime.Controller::new(schema, db_b)
+      let ctrl_a = @computations.new_controller(schema, db_a)
+      let ctrl_b = @computations.new_controller(schema, db_b)
       configure_identity_controller(ctrl_a)
       configure_identity_controller(ctrl_b)
 

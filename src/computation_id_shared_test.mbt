@@ -98,11 +98,7 @@ async fn cis_average_after_return(
   }
   // The database and the task come from a schema whose ids are distinct.
   let first_schema = cis_average_schema("average")
-  let first = @runtime.Controller::new(
-    first_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let first = @computations.new_controller(first_schema, driver)
   let engine = cis_engine([])
   engine.attach(first)
   first.setup()
@@ -115,6 +111,7 @@ async fn cis_average_after_return(
   let second = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=pin_registry("name_async", Ref("skip")),
   )
   let writer = second.test_writer(@test_support.TestCap::mint())
@@ -204,7 +201,7 @@ async fn cis_counts_and_timers(
   for item in [("made", 1000L), ("name", 2000L)] {
     let (which, due_at_ms) = item
     let clock = @runtime.ManualClock::new(initial_ms=100L)
-    let ctrl = @runtime.Controller::new(schema, driver, clock~)
+    let ctrl = @computations.new_controller(schema, driver, clock~)
     for name in ["made", "name"] {
       ctrl.register_custom_computation_binding_factory(name, (
         _id,

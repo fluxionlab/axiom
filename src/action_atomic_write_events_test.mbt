@@ -156,11 +156,7 @@ async fn aae_controller(
   cbs.register_dictionary_compute("mirror", (_ctx, deps) => {
     deps.get_value("base").unwrap_or(Null)
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   for id in ["t1", "t2"] {

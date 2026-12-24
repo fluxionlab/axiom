@@ -518,8 +518,7 @@ async fn run_c1_a4_core_scenario(
     ],
   )
   let bad_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let bad_ctrl = @runtime.Controller::new(bad_cb_schema, bad_drv)
-  @computations.register_builtin_computations_on_controller(bad_ctrl)
+  let bad_ctrl = @computations.new_controller(bad_cb_schema, bad_drv)
   let mut saw_missing_cb_err = false
   bad_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
@@ -532,9 +531,9 @@ async fn run_c1_a4_core_scenario(
 
   // 2. Full Controller setup with ExecutionTraceBook
   let tracer = @computations.ExecutionTraceBook::new()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )
@@ -1361,9 +1360,9 @@ async fn run_c1_a4_core_scenario(
     )
   }
 
-  let oracle_ctrl = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(
-    oracle_ctrl,
+  let oracle_ctrl = @computations.new_controller(
+    schema,
+    fresh_driver,
     callbacks=Some(make_c1_a4_core_callbacks()),
   )
   oracle_ctrl.setup()
@@ -1886,9 +1885,9 @@ async fn run_c1_a4_advanced_scenario(
 ) -> Unit raise Error {
   let schema = build_c1_a4_advanced_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
   )
   controller.setup()
@@ -2629,8 +2628,7 @@ async fn run_c1_a4_advanced_scenario(
     )
   }
 
-  let oracle = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(oracle)
+  let oracle = @computations.new_controller(schema, fresh_driver)
   oracle.setup()
 
   for
@@ -3050,9 +3048,9 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
 ) -> Unit raise Error {
   let schema = build_c1_a4_d_c4_01_dual_update_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
   )
 
@@ -4041,8 +4039,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     )
   }
 
-  let oracle = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(oracle)
+  let oracle = @computations.new_controller(schema, fresh_driver)
   oracle.setup()
 
   for pid in [p1_id, p2_id] {
@@ -4278,9 +4275,9 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
 ) -> Unit raise Error {
   let schema = build_c1_a4_d_c6_01_self_inline_host_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
   )
 
@@ -4798,8 +4795,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
       _ => ()
     }
   }
-  let oracle = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(oracle)
+  let oracle = @computations.new_controller(schema, fresh_driver)
   oracle.setup()
 
   for eid in [ceo_id, boss_id, emp1_id, jr_id, inact_id, jr2_id, solo_id] {
@@ -5023,8 +5019,7 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
   ]
 
   let schema = @core.Schema::new(entities=[item], dictionaries~)
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(controller)
+  let controller = @computations.new_controller(schema, driver)
   controller.setup()
 
   // Step 1: Insert score = NULL -> NULL IN (10, NULL) is UNKNOWN, NOT(UNKNOWN) is UNKNOWN!
@@ -5233,8 +5228,7 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
       mut_sink,
     )
   }
-  let oracle = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(oracle)
+  let oracle = @computations.new_controller(schema, fresh_driver)
   oracle.setup()
 
   for
@@ -5916,8 +5910,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     dictionaries~,
   )
 
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(controller)
+  let controller = @computations.new_controller(schema, driver)
   controller.setup()
 
   // --- Seed entities covering %, _, \ literal escape, case sensitivity, Null tier/FK ---
@@ -6648,8 +6641,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     )
   }
 
-  let oracle = @runtime.Controller::new(schema, fresh_driver)
-  @computations.register_builtin_computations_on_controller(oracle)
+  let oracle = @computations.new_controller(schema, fresh_driver)
   oracle.setup()
 
   for

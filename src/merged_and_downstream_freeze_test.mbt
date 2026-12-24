@@ -378,7 +378,12 @@ async fn verify_m1_controller_and_counts_suite(
   )
   let registry = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(registry)
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.register_action("registerVendor", async fn(wctx, ictx) {
     let _ = wctx.create_fact(
       "Vendor",
@@ -671,7 +676,13 @@ async fn verify_d1_downstream_freeze_suite(
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let registry = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(registry)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let rel_score_handle : RelScoreHandle = {
     handle_id: "Membership.effectiveScore",
     relation_name: "Membership",
@@ -1046,7 +1057,12 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
   )
   let registry = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(registry)
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let follow_score : RelScoreHandle = {
     handle_id: "Follow.effectiveScore",
     relation_name: "Follow",
@@ -1431,7 +1447,12 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   assert_eq(resolved_handles.length(), 1)
   assert_eq(resolved_handles[0].id(), "AllLinks.doubledWeight")
 
-  let ctrl_a = @runtime.Controller::new(schema_a, driver, registry=reg_a)
+  let ctrl_a = @runtime.Controller::new(
+    schema_a,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg_a,
+  )
   ctrl_a.setup()
   let n1 = ctrl_a
     .test_writer(@test_support.TestCap::mint())
@@ -1629,7 +1650,12 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     schema=Some(schema_b),
   )
   reg_b.register_handle(@kernel.Cap::mint(), active_user_team_count)
-  let ctrl_b = @runtime.Controller::new(schema_b, driver, registry=reg_b)
+  let ctrl_b = @runtime.Controller::new(
+    schema_b,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg_b,
+  )
   ctrl_b.setup()
 
   let d1 = ctrl_b
@@ -1831,7 +1857,12 @@ async fn verify_c5_runtime_and_count_regressions_suite(
   )
   let reg_c = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(reg_c)
-  let ctrl_c = @runtime.Controller::new(schema_c, driver, registry=reg_c)
+  let ctrl_c = @runtime.Controller::new(
+    schema_c,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg_c,
+  )
   ctrl_c.register_action("createFiOrg", async fn(wctx, ictx) {
     let _ = wctx.create_fact(
       "C5FiOrg",
@@ -2121,7 +2152,12 @@ async fn verify_c6_view_reentry_regressions_suite(
     ),
   )
 
-  let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg,
+  )
   ctrl.register_action("c6Publish", async fn(wctx, _ictx) {
     let _ = wctx.find_records("C6Team")
   })

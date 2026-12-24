@@ -163,7 +163,7 @@ async fn run_ep_settle_host_match_case(
   ])
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint(), clock~)
   let ep_engine = @async_computations.ExternalProcessEngine::new(schema, clock~)
   let trig_engine = @async_computations.ScheduledTriggerEngine::new(
     schema,

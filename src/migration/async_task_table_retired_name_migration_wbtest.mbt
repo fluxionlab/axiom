@@ -121,7 +121,7 @@ async fn retired_name_e1_start(
     between_controller(v1, driver),
     options=SetupMigrationOptions::install(),
   )
-  let ctrl1 = @runtime.Controller::new(v1, driver)
+  let ctrl1 = @computations.new_controller(v1, driver)
   let async_engine = @async_computations.AsyncComputationEngine::new()
   async_engine.register(
     @async_computations.AsyncComputationDef::new(
@@ -162,7 +162,7 @@ async fn run_retired_name_e1(
 ) -> (String, Array[String]) raise Error {
   retired_name_e1_start(driver)
   let outcome = retired_name_migrate(
-    @runtime.Controller::new(retired_name_v2(), driver),
+    @computations.new_controller(retired_name_v2(), driver),
   )
   (outcome, retired_name_statuses(driver))
 }
@@ -192,7 +192,7 @@ async fn run_retired_name_e2(
     )
   }
   let outcome = retired_name_migrate(
-    @runtime.Controller::new(migration_collision_schema(None), driver),
+    @computations.new_controller(migration_collision_schema(None), driver),
   )
   (outcome, migration_collision_rows(ctrl1))
 }
@@ -253,7 +253,7 @@ async fn run_retired_name_control(
       ]),
     ]),
   ])
-  let outcome = retired_name_migrate(@runtime.Controller::new(v2, driver))
+  let outcome = retired_name_migrate(@computations.new_controller(v2, driver))
   (outcome, retired_name_statuses(driver))
 }
 

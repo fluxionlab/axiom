@@ -104,7 +104,12 @@ async fn run_secret_pii_runtime_channels_and_erasure(
     options=@core.CompileOptions::strict(),
   )
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let seen_post_commit : Array[String] = []
   ctrl.register_post_commit("create_customer", pctx => {
     for ev in pctx.mutations {

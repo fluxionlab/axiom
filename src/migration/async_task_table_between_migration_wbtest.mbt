@@ -72,13 +72,7 @@ fn between_controller(
       )
     }
   }
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|
@@ -137,7 +131,7 @@ async fn run_between_migration(
   memo_table : String?,
   entity~ : String = "Tk",
 ) -> (String, Array[String]) raise Error {
-  let ctrl1 = @runtime.Controller::new(
+  let ctrl1 = @computations.new_controller(
     between_schema(None, None, entity~),
     driver,
   )
@@ -312,7 +306,7 @@ async fn run_between_previous(
     between_controller(v1, driver),
     options=SetupMigrationOptions::install(),
   )
-  let ctrl1 = @runtime.Controller::new(v1, driver)
+  let ctrl1 = @computations.new_controller(v1, driver)
   let async_engine = @async_computations.AsyncComputationEngine::new()
   async_engine.register(
     @async_computations.AsyncComputationDef::new(

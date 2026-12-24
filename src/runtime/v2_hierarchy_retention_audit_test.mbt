@@ -434,7 +434,11 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
   // 1. Functional parity on SQLite: AdmissionSnapshotView captures exact locked subtree and excludes siblings
   let sqlite_drv = @driver.SqliteDriver::open(":memory:")
   let sq_schema = build_subtree_schema("root_a")
-  let sq_ctrl = @runtime.Controller::new(sq_schema, sqlite_drv)
+  let sq_ctrl = @runtime.Controller::new(
+    sq_schema,
+    sqlite_drv,
+    @kernel.Cap::mint(),
+  )
   let locked_ids : Array[String] = []
   sq_ctrl.register_condition("check_subtree_snapshot", cctx => {
     assert_true(cctx.snapshot().is_sealed())
@@ -505,7 +509,7 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
   // 2. Real PostgreSQL 18.4 concurrent two-connection subtree FOR UPDATE blocking serialization
   let _ : Unit = @driver.with_isolated_pg_db("m022_sublock", async fn(pg_drv) {
     let pg_schema = build_subtree_schema("root_a")
-    let ctrl1 = @runtime.Controller::new(pg_schema, pg_drv)
+    let ctrl1 = @runtime.Controller::new(pg_schema, pg_drv, @kernel.Cap::mint())
     let timeline : Array[String] = []
     let mut tx1_locked_leaf = false
     let mut tx1_lock_acquired = false
@@ -766,7 +770,12 @@ async test "Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0
           field_name: "amount",
         } : Rt22FieldScopedSumHandle),
     )
-    let ctrl = @runtime.Controller::new(schema, spy, registry=reg)
+    let ctrl = @runtime.Controller::new(
+      schema,
+      spy,
+      @kernel.Cap::mint(),
+      registry=reg,
+    )
     ctrl.setup()
 
     // Seed 30 rows into UnsubCapLog (3 tenants x 10 rows) and 30 rows into SubCapLog (3 tenants x 10 rows)
@@ -972,7 +981,12 @@ async test "Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_id
     let schema = @core.Schema::new(entities=[doc], interactions=[
       ro_get, audited_get, long_audit_get, nocap_audit_get, audited_create,
     ])
-    let ctrl = @runtime.Controller::new(schema, spy, clock~)
+    let ctrl = @runtime.Controller::new(
+      schema,
+      spy,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let mut cond_saw_count = 0L
     let mut cond_saw_sum : @driver.SqlValue = @driver.SqlValue::Null
     let mut cond_saw_page_total : Int64? = None
@@ -1284,7 +1298,7 @@ async test "regression: TransactionalAudit(capture_result_ids=true) captures ord
     let schema = @core.Schema::new(entities=[doc, note], relations=[rel], interactions=[
       policy_no_id_get, caller_no_id_get,
     ])
-    let ctrl = @runtime.Controller::new(schema, raw_driver)
+    let ctrl = @runtime.Controller::new(schema, raw_driver, @kernel.Cap::mint())
     ctrl.setup()
 
     let _ = ctrl
@@ -1629,6 +1643,7 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
   let sq_ctrl = @runtime.Controller::new(
     schema,
     (sq_spy : &@driver.DatabaseDriver),
+    @kernel.Cap::mint(),
   )
   let captured_ids : Array[String] = []
   sq_ctrl.register_condition("check_dynamic_subtree", cctx => {
@@ -1716,8 +1731,9 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
     let ctrl_a = @runtime.Controller::new(
       schema,
       (pg_spy_a : &@driver.DatabaseDriver),
+      @kernel.Cap::mint(),
     )
-    let ctrl_b = @runtime.Controller::new(schema, drv_b)
+    let ctrl_b = @runtime.Controller::new(schema, drv_b, @kernel.Cap::mint())
     let timeline : Array[String] = []
     let mut tx_a_locked = false
     let mut sibling_b_done = false

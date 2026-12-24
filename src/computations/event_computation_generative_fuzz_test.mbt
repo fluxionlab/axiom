@@ -1724,10 +1724,11 @@ async fn run_event_fuzz_seed(
   let ops_count = 30 + rng.next_int(16)
   let schema = build_event_fuzz_schema(decls)
   let callbacks = build_event_fuzz_callbacks(decls)
-  let registry = @computations.builtin_computation_registry(
+  let ctrl = @computations.new_controller(
+    schema,
+    drv,
     callbacks=Some(callbacks),
   )
-  let ctrl = @runtime.Controller::new(schema, drv, registry~)
 
   // Register payload-existence admission guard Conditions for EvIxA0/EvIxA1/EvIxB0
   ctrl.register_condition("check_eva_exists", async fn(cctx) {

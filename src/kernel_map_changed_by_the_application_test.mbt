@@ -135,12 +135,10 @@ async fn KmcApp::new(driver : &@driver.DatabaseDriver) -> KmcApp {
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   ctrl.register_action("touch", async fn(write, _ctx) {
     ignore(write.create_fact("Src", Map([("text", kmc_text("s"))])))
@@ -334,11 +332,7 @@ async test "the mapping the hook of a cleanup has: changed, the kernel writes as
   ])
   let seen : Array[String] = []
   kmc_on_both("kmc_cleanup", async fn(driver, on) {
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, driver)
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(
       @async_computations.AsyncComputationDef::new(
@@ -553,12 +547,10 @@ async fn kmc_conditions_kept(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   let act : Ref[async (@runtime.ActionWriteContext) -> Unit] = Ref(_ => ())
   ctrl.register_action("act", async fn(write, _ctx) { (act.val)(write) })

@@ -267,11 +267,11 @@ fn gcl_controller(
       @driver.SqlValue::Text(state)
     })
   }
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 

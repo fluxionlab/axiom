@@ -512,7 +512,12 @@ async fn verify_q04_c1_t1_data_track_suite(
     tracer=Some(tracer),
     callbacks=Some(cbs),
   )
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.register_action("RollbackMutateOrder", async fn(wctx, _ictx) {
     let _ = wctx.update_fact(
       "Order",
@@ -921,11 +926,7 @@ async fn verify_q04_c1_t1_data_track_suite(
     ),
   ])
   let bad_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let bad_ctrl = @runtime.Controller::new(
-    bad_schema,
-    bad_db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let bad_ctrl = @computations.new_controller(bad_schema, bad_db)
   let mut missing_cb_failed = false
   bad_ctrl.setup() catch {
     @runtime.RuntimeError::HandlersMissing(
@@ -940,12 +941,10 @@ async fn verify_q04_c1_t1_data_track_suite(
     [@computations.TransformRowOutput::relation(source_id="1", target_id="2")]
   })
   let wrong_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let wrong_ctrl = @runtime.Controller::new(
+  let wrong_ctrl = @computations.new_controller(
     bad_schema,
     wrong_db,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(wrong_out_cbs),
-    ),
+    callbacks=Some(wrong_out_cbs),
   )
   wrong_ctrl.setup()
   let mut wrong_variant_failed = false
@@ -1056,10 +1055,10 @@ async fn verify_q04_c1_t1_data_track_suite(
         )
     }
   })
-  let fr_ctrl = @runtime.Controller::new(
+  let fr_ctrl = @computations.new_controller(
     fr_schema,
     driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(fr_cbs)),
+    callbacks=Some(fr_cbs),
   )
   fr_ctrl.setup()
   let tm1 = fr_ctrl
@@ -1429,10 +1428,10 @@ async fn run_transform_data_track_reference_sweep(
     }
 
     let cbs = make_callbacks()
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       active_driver,
-      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
+      callbacks=Some(cbs),
     )
     ctrl.register_action("SwMultiTx", async fn(wctx, ictx) {
       let mode = tf_sql_int(ictx.payload.get("mode"))
@@ -1736,12 +1735,10 @@ async fn run_transform_data_track_reference_sweep(
         [],
       )
     }
-    let ora_ctrl = @runtime.Controller::new(
+    let ora_ctrl = @computations.new_controller(
       schema,
       ora_db,
-      registry=@computations.builtin_computation_registry(
-        callbacks=Some(make_callbacks()),
-      ),
+      callbacks=Some(make_callbacks()),
     )
     ora_ctrl.setup()
     assert_sql_val_eq(
@@ -2038,13 +2035,11 @@ async fn verify_q04_c2_t2_event_track_suite(
   })
 
   let tracer = @computations.ExecutionTraceBook::new()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(tracer),
-      callbacks=Some(cbs),
-    ),
+    tracer=Some(tracer),
+    callbacks=Some(cbs),
   )
   ctrl.register_action("EvAbortCreate", async fn(wctx, _ictx) {
     let _ = wctx.create_fact(
@@ -2398,10 +2393,10 @@ async fn verify_q04_c2_t2_event_track_suite(
     }
   })
   let x_db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let x_ctrl = @runtime.Controller::new(
+  let x_ctrl = @computations.new_controller(
     x_schema,
     x_db,
-    registry=@computations.builtin_computation_registry(callbacks=Some(x_cbs)),
+    callbacks=Some(x_cbs),
   )
   x_ctrl.setup()
   let a1 = x_ctrl
@@ -2717,11 +2712,7 @@ async fn verify_d_c11_transform_regressions(
     ]
   })
 
-  let ctrl_a = @runtime.Controller::new(
-    schema_a,
-    db,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs_a)),
-  )
+  let ctrl_a = @computations.new_controller(schema_a, db, callbacks=Some(cbs_a))
   ctrl_a.setup()
 
   let r_us = ctrl_a
@@ -3093,13 +3084,11 @@ async fn verify_d_c11_transform_regressions(
   })
 
   let traces_b = @computations.ExecutionTraceBook::new()
-  let ctrl_b = @runtime.Controller::new(
+  let ctrl_b = @computations.new_controller(
     schema_b,
     db,
-    registry=@computations.builtin_computation_registry(
-      tracer=Some(traces_b),
-      callbacks=Some(cbs_b),
-    ),
+    tracer=Some(traces_b),
+    callbacks=Some(cbs_b),
   )
   ctrl_b.setup()
 

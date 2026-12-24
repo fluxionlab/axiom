@@ -50,7 +50,12 @@ async fn rfc_sum(
   scale : Int32,
 ) -> String raise Error {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(rfc_schema(scale), driver, registry~)
+  let ctrl = @runtime.Controller::new(
+    rfc_schema(scale),
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
   let total = writer

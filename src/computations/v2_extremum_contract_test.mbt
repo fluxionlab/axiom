@@ -309,9 +309,9 @@ async fn run_v2_extremum_spy_suite(
   // --- Part A: Isolated `Max` exact SQL spy counts ---
   let max_schema = build_v2_single_max_spy_schema()
   let max_tracer = @computations.ExecutionTraceBook::new()
-  let max_ctrl = @runtime.Controller::new(max_schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    max_ctrl,
+  let max_ctrl = @computations.new_controller(
+    max_schema,
+    drv,
     tracer=Some(max_tracer),
   )
   max_ctrl.setup()
@@ -608,8 +608,7 @@ async fn run_v2_extremum_spy_suite(
 
   // --- Part B: Isolated `LatestBy` value-only update (0 source SELECT) & winner delete (1 LIMIT 1) ---
   let lb_schema = build_v2_single_latest_by_spy_schema()
-  let lb_ctrl = @runtime.Controller::new(lb_schema, drv)
-  @computations.register_builtin_computations_on_controller(lb_ctrl)
+  let lb_ctrl = @computations.new_controller(lb_schema, drv)
   lb_ctrl.setup()
 
   let d1 = lb_ctrl
@@ -731,8 +730,7 @@ async fn run_v2_extremum_spy_suite(
 
   // --- Part C: Isolated `Min` spy (0-SELECT insert/non-winner delete, 1-LIMIT-1 on winner delete / Null / match_exp false) ---
   let min_schema = build_v2_single_min_spy_schema()
-  let min_ctrl = @runtime.Controller::new(min_schema, drv)
-  @computations.register_builtin_computations_on_controller(min_ctrl)
+  let min_ctrl = @computations.new_controller(min_schema, drv)
   min_ctrl.setup()
   let p1 = min_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1102,8 +1100,7 @@ async fn run_v2_extremum_bindings_and_types_suite(
   )
   assert_eq(direct_lb.id(), "direct_lb")
 
-  let registry = @computations.builtin_computation_registry()
-  let ctrl = @runtime.Controller::new(schema, drv, registry~)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   // Initial Global values: default `"0.000000"` and `Null`
@@ -1604,8 +1601,7 @@ async fn run_v2_extremum_oracle_seed(
   steps : Int32,
 ) -> Unit raise Error {
   let schema = build_v2_extremum_spy_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let rng = CompFuzzRng::new(seed)
@@ -2045,8 +2041,7 @@ async fn run_v2_extremum_oracle_seed(
       dummy_events,
     )
   }
-  let fresh_ctrl = @runtime.Controller::new(schema, fresh_drv)
-  @computations.register_builtin_computations_on_controller(fresh_ctrl)
+  let fresh_ctrl = @computations.new_controller(schema, fresh_drv)
   fresh_ctrl.setup()
   let fresh_rows = fresh_ctrl.find_records("Portfolio")
   let final_expected = eval_v2_extremum_oracle(hosts, quotes)
@@ -2127,8 +2122,7 @@ async test "v2 Extremum: bad-truth injection self-check (stale delete, spurious 
   let spy = CompSqlSpyDriver::new(raw)
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_single_max_spy_schema()
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
   let b = ctrl
     .test_writer(@test_support.TestCap::mint())

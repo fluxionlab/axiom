@@ -187,13 +187,12 @@ async test "realtime_targeted_wakeup_no_full_scan" {
         None
       }
     })
-    let reg = @axiom.builtin_computation_registry(callbacks=Some(callbacks))
     let trig_engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
-    let ctrl = @axiom.Controller::new(
+    let ctrl = @axiom.new_controller(
       schema,
       spy_drv,
-      registry=reg,
       clock=(clock : &@axiom.Clock),
+      callbacks=Some(callbacks),
     )
     trig_engine.attach(ctrl)
     ctrl.setup()

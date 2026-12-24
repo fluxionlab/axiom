@@ -201,8 +201,7 @@ async fn run_mealy_rsm_case(
       ),
     ]),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   // 1. Multi-source cancel from pending, running (non-first source state!), and retrying
@@ -597,8 +596,7 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
         ),
       ]),
     ])
-    let ctrl = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    let ctrl = @computations.new_controller(schema, drv)
     ctrl.setup()
 
     // A. Concurrent multi-source self-loop increments (8 parallel workers): zero lost updates
@@ -862,10 +860,10 @@ async fn run_atomic_init_rules_case(
   cbs.register_state_value("fmt_vip_state", fn(_prev, _ev) {
     @driver.SqlValue::Text("VIP_COMPUTED")
   })
-  let ctrl = @runtime.Controller::new(schema, drv)
   let tracer = @computations.ExecutionTraceBook::new()
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
+  let ctrl = @computations.new_controller(
+    schema,
+    drv,
     callbacks=Some(cbs),
     tracer=Some(tracer),
   )
@@ -1267,8 +1265,7 @@ async fn run_field_ref_e2e_case(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   let locked_count : Ref[Int32] = Ref(0)
   ctrl.register_condition("check_over_quota_snap", async fn(cctx) {
     let _ = cctx.count("FrItem")
@@ -1484,8 +1481,7 @@ async fn run_shared_event_host_match_truth_table_case(
       ),
     ]),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   // Case 3 (host_match guard priority): cur_state='running' has T1/T3 whose host_match are ALL false,
@@ -2003,11 +1999,7 @@ async fn run_real_db_not_null_ddl_parity_case(
   cbs.register_state_value("fmt_nn_vip", fn(_prev, _ev) {
     @driver.SqlValue::Text("VIP_CUSTOM_VAL")
   })
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(
-    ctrl,
-    callbacks=Some(cbs),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   ctrl.setup()
 
   // A. Verify real DB column metadata on ALL 4 table types + negative controls

@@ -916,7 +916,12 @@ async fn run_c02_01_ddl_status_and_plan_driven_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, spy_drv, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    spy_drv,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_action("UpdateHoldNote", async fn(wctx, ictx) {
@@ -1044,7 +1049,12 @@ async fn run_c02_02_tx_lifecycle_redaction_and_rollback_suite(
     clock~,
   )
   let fail_once_hook : FailingOnceBeforeCommitHook = { remaining_failures: 0, }
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.register_hook(fail_once_hook)
@@ -1312,7 +1322,12 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
   let sum_handle = HoldTotalSummationHandle::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   controller.register_computation(@kernel.Cap::mint(), sum_handle)
   trig_engine.attach(controller)
@@ -1629,7 +1644,12 @@ async fn run_c02_04_target_interaction_and_event_source_suite(
     retry_backoff_ms=250L,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
 
@@ -1834,7 +1854,12 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     clock~,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
@@ -2040,7 +2065,12 @@ async fn run_c02_06_concurrent_drain_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   register_hold_rsm_factory(controller)
   trig_engine.attach(controller)
   controller.setup()
@@ -2434,7 +2464,12 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
     clock~,
   )
   let rt_handle = SubscriptionRealTimeHandle::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   controller.register_computation(@kernel.Cap::mint(), rt_handle)
   trig_engine.attach(controller)
   controller.setup()
@@ -2703,7 +2738,12 @@ async fn run_c02_bug_m02_01_combined_dispatch_retry_suite(
     max_retries=2,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let mut fail_notify = true
@@ -2950,7 +2990,12 @@ async fn run_c02_bug_m02_03_relation_match_exp_suite(
     schema,
     clock~,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   controller.setup()
 
@@ -3170,7 +3215,12 @@ async fn run_c02_external_process_timeout_suite(
     clock~,
   )
   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   outbox_engine.attach(controller)
   controller.setup()
@@ -3578,7 +3628,12 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     max_retries=2,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let downgrade_calls_by_record : Map[String, Int32] = Map([])
@@ -3948,7 +4003,12 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     max_retries=3,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
   let post_commit_cancel_hook : PostCommitCancelTriggerHook = {
     driver,
@@ -4404,7 +4464,12 @@ async fn run_c02_bug_m02_06_progress_isolation_suite(
     max_retries=3,
     retry_backoff_ms=500L,
   )
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   trig_engine.attach(controller)
 
   let fail_before_commit_hook : FailingOnceBeforeCommitHook = {

@@ -169,7 +169,12 @@ async fn run_post_commit_borrow_suite(driver : &@driver.DatabaseDriver) -> Unit 
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let mut cond_nested_rejected = false
   ctrl.register_condition("nested_cond", fn(cctx) {
     try {
@@ -397,6 +402,7 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock~,
     blob_store=Some(blob_store),
   )
@@ -872,7 +878,7 @@ async fn run_internal_visibility_suite(
       external_processes=[ep],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let mut allow_flag = false
   ctrl.register_condition("check_allow_flag", fn(_cctx) { allow_flag })
   ctrl.setup()

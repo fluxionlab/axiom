@@ -219,8 +219,7 @@ async fn run_v21_def_init_case(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let ref1 = ctrl
@@ -639,8 +638,7 @@ async fn run_v21_auto_create_host_matrix(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.register_action("add_ac_mat_event", async fn(wctx, ictx) {
     let _ = wctx.create_fact("AcMatEvent", ictx.payload.copy())
   })
@@ -1059,8 +1057,7 @@ async test "v2.1 PG dual-connection concurrent auto_create_host converges to sin
     let bind_ctrl = fn(
       drv : &@driver.DatabaseDriver,
     ) -> @runtime.Controller raise @runtime.RuntimeError {
-      let c = @runtime.Controller::new(schema, drv)
-      @computations.register_builtin_computations_on_controller(c)
+      let c = @computations.new_controller(schema, drv)
       c.register_action("add_pg_ac_src", async fn(wctx, ictx) {
         let _ = wctx.create_fact(
           "PgAcSrc",
@@ -1280,8 +1277,7 @@ async fn run_v21_rsm_cas_guard_case(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.register_action("step_fail_job", fn(_wctx, _ictx) { () })
   ctrl.register_action("step_ignore_job", fn(_wctx, _ictx) { () })
   ctrl.register_action("step_implicit_job", fn(_wctx, _ictx) { () })

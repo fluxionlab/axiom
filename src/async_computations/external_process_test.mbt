@@ -1088,7 +1088,13 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let schema = build_render_lifecycle_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let registry = @runtime.ComputationRegistry::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   let (_sum_handle, mirror_handle) = register_render_lifecycle_handlers(
     schema, registry, controller,
   )
@@ -1977,7 +1983,12 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   controller.register_action("RedeliverWebhook", async fn(actx, ictx) {
     let jid = match ictx.payload.get("job_id") {
       Some(@driver.SqlValue::Text(s)) => s
@@ -2323,6 +2334,7 @@ async fn run_c03_rollback_and_savepoint_suite(
   let controller = @runtime.Controller::new(
     full_schema,
     driver,
+    @kernel.Cap::mint(),
     clock~,
     registry~,
   )
@@ -2616,7 +2628,12 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     ]),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   // Standalone ExternalProcessEngine without OutboxEngine/ScheduledTriggerEngine attached:
   // `on_setup` MUST create both `_Outbox_` and `_ScheduledTrigger_` idempotently!
   let ep_engine = @async_computations.ExternalProcessEngine::new(schema, clock~)
@@ -3229,7 +3246,13 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let registry = @runtime.ComputationRegistry::new()
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry~,
+  )
   registry.register_factory("RecordStateMachine", fn(
     id,
     _target,

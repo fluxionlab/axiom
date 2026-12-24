@@ -909,7 +909,12 @@ async fn verify_r1_allowed_host_topologies(
 
   // Process 1: `Controller::setup()` initializes all pre-populated rows (tx_id starts at 1L)
   reset_drv.simulate_process_restart()
-  let ctrl1 = @runtime.Controller::new(schema, driver, registry=reg1)
+  let ctrl1 = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=reg1,
+  )
   register_actions(ctrl1)
   ctrl1.setup()
 
@@ -1771,10 +1776,11 @@ async fn verify_r1_allowed_host_topologies(
     }
     None => driver
   }
-  let reg2 = @computations.builtin_computation_registry(
+  let ctrl2 = @computations.new_controller(
+    schema,
+    driver2,
     callbacks=Some(build_callbacks()),
   )
-  let ctrl2 = @runtime.Controller::new(schema, driver2, registry=reg2)
   register_actions(ctrl2)
   ctrl2.setup()
 
@@ -3033,7 +3039,12 @@ async fn verify_r1_allowed_host_reference_sweeper(
     }
     reset_drv.simulate_process_restart()
     let reg = @computations.builtin_computation_registry()
-    let mut ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+    let mut ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      registry=reg,
+    )
     let register_x1 = fn(c : @runtime.Controller) -> Unit raise {
       c.register_action("SwCaseX1", async fn(act, ctx) {
         let ent = match ctx.payload.get("entity") {
@@ -3367,7 +3378,12 @@ async fn verify_r1_allowed_host_reference_sweeper(
         // Simulate process restart (`tx_id` reset to `1L`) + fresh Controller + idempotent setup()!
         reset_drv.simulate_process_restart()
         let reg_r = @computations.builtin_computation_registry()
-        ctrl = @runtime.Controller::new(schema, driver, registry=reg_r)
+        ctrl = @runtime.Controller::new(
+          schema,
+          driver,
+          @kernel.Cap::mint(),
+          registry=reg_r,
+        )
         register_x1(ctrl)
         ctrl.setup()
         sched = @runtime.Scheduler::new_with_schema(

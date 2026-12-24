@@ -381,9 +381,9 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   let driver : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
   let schema = build_v2_leaf_pushdown_schema()
   let tracer = @computations.ExecutionTraceBook::new()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(
-    controller,
+  let controller = @computations.new_controller(
+    schema,
+    driver,
     tracer=Some(tracer),
   )
   controller.setup()
@@ -630,8 +630,7 @@ async fn run_v2_r03_dynamic_downstream_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let schema = build_v2_leaf_pushdown_schema()
-  let controller = @runtime.Controller::new(schema, driver)
-  @computations.register_builtin_computations_on_controller(controller)
+  let controller = @computations.new_controller(schema, driver)
   let dyn_sum_handle = @computations.SummationHandle::new(
     "dyn_global_wallet_balance",
     @runtime.ComputationTarget::Global("dyn_wallet_balance"),
@@ -703,9 +702,9 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     let spy = CompSqlSpyDriver::new(raw_driver)
     let driver : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
     let tracer = @computations.ExecutionTraceBook::new()
-    let controller = @runtime.Controller::new(schema, driver)
-    @computations.register_builtin_computations_on_controller(
-      controller,
+    let controller = @computations.new_controller(
+      schema,
+      driver,
       tracer=Some(tracer),
     )
     controller.setup()
@@ -934,8 +933,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     } else {
       (@driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
     }
-    let controller = @runtime.Controller::new(schema, drv)
-    @computations.register_builtin_computations_on_controller(controller)
+    let controller = @computations.new_controller(schema, drv)
     controller.setup()
 
     let rng = CompFuzzRng::new(seed)
@@ -1263,8 +1261,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
         )
       }
     })
-    let fresh_ctrl = @runtime.Controller::new(schema, fresh_drv)
-    @computations.register_builtin_computations_on_controller(fresh_ctrl)
+    let fresh_ctrl = @computations.new_controller(schema, fresh_drv)
     fresh_ctrl.setup()
     let (exp_accounts, exp_global) = eval_v2_m01_relational_oracle(
       accounts, entries,
@@ -1367,8 +1364,7 @@ async test "v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & F
 
   let driver : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let registry = @computations.builtin_computation_registry()
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(schema, driver)
   controller.setup()
 
   let t1 = controller
@@ -1501,8 +1497,7 @@ async test "v2: bad-truth injection self-check (oracle & SQL spy discrimination)
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   let spy = CompSqlSpyDriver::new(base_drv)
   let drv : &@driver.DatabaseDriver = (spy : &@driver.DatabaseDriver)
-  let controller = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(controller)
+  let controller = @computations.new_controller(schema, drv)
   controller.setup()
 
   let a1 = controller
@@ -1626,8 +1621,7 @@ async test "v2: bad-truth injection self-check (oracle & SQL spy discrimination)
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
   let leaf_spy = CompSqlSpyDriver::new(leaf_raw)
   let leaf_drv : &@driver.DatabaseDriver = (leaf_spy : &@driver.DatabaseDriver)
-  let leaf_ctrl = @runtime.Controller::new(leaf_schema, leaf_drv)
-  @computations.register_builtin_computations_on_controller(leaf_ctrl)
+  let leaf_ctrl = @computations.new_controller(leaf_schema, leaf_drv)
   leaf_ctrl.setup()
   let lw1 = leaf_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -1750,8 +1744,7 @@ async test "v2: adversarial edge cases (inline join_key, fine-scale decimal shad
   let schema = @core.Schema::new(entities=[org, charge])
   let drv : &@driver.DatabaseDriver = (
     @driver.SqliteDriver::open_memory() : &@driver.DatabaseDriver)
-  let ctrl = @runtime.Controller::new(schema, drv)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, drv)
   ctrl.setup()
 
   let root = ctrl

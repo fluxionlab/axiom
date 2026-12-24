@@ -121,11 +121,7 @@ async fn isk_shared_key_scenario(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
   let schema = isk_shared_key_schema()
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   for h in hosts {
@@ -380,11 +376,11 @@ fn isk_kinds_controller(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
+    callbacks=Some(cbs),
   )
   @async_computations.ScheduledTriggerEngine::new(schema).attach(ctrl)
   ctrl

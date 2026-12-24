@@ -41,11 +41,10 @@ async test "migration public API black-box lifecycle (V1->V2)" {
   let driver = @driver.SqliteDriver::open_memory()
   let engine = @migration.MigrationEngine::new()
 
-  let ctrl_v1 = @runtime.Controller::new(
+  let ctrl_v1 = @computations.new_controller(
     schema_v1,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),
-    registry=@computations.builtin_computation_registry(),
   )
   ctrl_v1.setup()
   let baseline = engine.create_migration_baseline(ctrl_v1)
@@ -58,11 +57,10 @@ async test "migration public API black-box lifecycle (V1->V2)" {
     .test_writer(@test_support.TestCap::mint())
     .create_fact("PubItem", Map([("name", @driver.SqlValue::Text("alpha"))]))
 
-  let ctrl_v2 = @runtime.Controller::new(
+  let ctrl_v2 = @computations.new_controller(
     schema_v2,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=2000L),
-    registry=@computations.builtin_computation_registry(),
   )
   let diff = engine.generate_migration_diff(ctrl_v2)
   assert_eq(@migration.compute_migration_diff_hash(diff), diff.diff_hash)

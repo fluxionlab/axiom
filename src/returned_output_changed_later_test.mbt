@@ -481,11 +481,7 @@ async fn rcl_rows_run(
       })
     AsyncAtOnce | AsyncResolved | AsyncDelivered => ()
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let engine = @async_computations.AsyncComputationEngine::new()
   let is_async = via is (AsyncAtOnce | AsyncResolved | AsyncDelivered)
   if is_async {
@@ -743,12 +739,10 @@ async test "returned output: arguments changed after a definition scheduled a ta
     let driver : RclDriver = { inner, later, }
     let config = @core.AsyncConfig::new()
     let schema = rcl_schema(AsyncDelivered, false, config)
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       driver,
-      registry=@computations.builtin_computation_registry(
-        callbacks=Some(rcl_callbacks()),
-      ),
+      callbacks=Some(rcl_callbacks()),
     )
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(
@@ -808,11 +802,7 @@ async fn rcl_hook_run(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   let outbox = @async_computations.OutboxEngine::new(schema)
   outbox.attach(ctrl)
   let hook : RclHook = { later, event: None, }
@@ -903,11 +893,7 @@ async fn rcl_context_run(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   rcl_facts(ctrl.test_writer(@test_support.TestCap::mint()), via, relation)
   let changed = if later.change is None { "" } else { "NOT CHANGED " }
@@ -1088,11 +1074,7 @@ async test "returned output: a host row changed by the callback of a state machi
       host.fields["ver"] = @driver.SqlValue::Int(70L)
       Map([("remark", rcl_text("patched"))])
     })
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     ctrl.setup()
     let tw = ctrl.test_writer(@test_support.TestCap::mint())
     let _ = tw.create_fact("Item", Map([("id", rcl_text("i"))]))
@@ -1227,12 +1209,10 @@ async fn rcl_meddler_run(
 ) -> String raise Error {
   let config = @core.AsyncConfig::new()
   let schema = rcl_schema(AsyncDelivered, false, config)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(rcl_callbacks()),
-    ),
+    callbacks=Some(rcl_callbacks()),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
@@ -1381,11 +1361,7 @@ async test "returned output: a payload changed after a plan returned it is annou
         resolve_target_ids=Some(fn(_ctx, _ev) { ["h"] }),
       ),
     )
-    let ctrl = @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-    )
+    let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
     let noter : RclNoter = { noted: [], keeper: true, }
     ctrl.register_hook(noter)
     ctrl.register_hook(RclNoter::{ ..noter, keeper: false, })

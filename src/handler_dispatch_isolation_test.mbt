@@ -151,11 +151,7 @@ async fn hdi_harness(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    drv,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
-  )
+  let ctrl = @computations.new_controller(schema, drv, callbacks=Some(cbs))
   let seen : Ref[@driver.IsolationLevel?] = Ref(None)
   for name in ["WriteBNoData", "WriteBDataA", "WriteBUpdateDataB"] {
     ctrl.register_action(name, async fn(wctx, _ictx) {

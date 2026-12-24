@@ -249,7 +249,12 @@ fn build_bt_direct_hooks_schema() -> @core.Schema raise @core.SchemaError {
 async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_bt_direct_hooks_schema()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let ep = @async_computations.ExternalProcessEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(
@@ -772,7 +777,12 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     false,
   )
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(
     schema,
@@ -1161,7 +1171,12 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let outbox = @async_computations.OutboxEngine::new(schema, clock~)
   let ep = @async_computations.ExternalProcessEngine::new(schema, clock~)
   let sched_eng = @async_computations.ScheduledTriggerEngine::new(

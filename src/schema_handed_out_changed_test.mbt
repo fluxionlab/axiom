@@ -153,13 +153,11 @@ fn sho_app(
       }),
     ),
   )
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
+    callbacks=Some(callbacks),
   )
   let told = Ref(0)
   ctrl.register_side_effect_handler("told", (_ctx, _event) => {
@@ -545,7 +543,7 @@ async fn sho_tasks(
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(definition)
   change(definition)
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   engine.attach(ctrl)
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())

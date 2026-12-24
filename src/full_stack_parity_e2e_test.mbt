@@ -962,12 +962,12 @@ async fn run_fulfillment_parity_scenario(
   let async_engine = build_fulfillment_async_engine()
   let migration_engine = @axiom.MigrationEngine::new()
 
-  let ctrl_v1 = @axiom.Controller::new(
+  let ctrl_v1 = @axiom.new_controller(
     schema_v1,
     driver,
     clock~,
-    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
     config=@axiom.ControllerConfig::default(),
+    callbacks=Some(callbacks),
   )
   let outbox_v1 = @axiom.OutboxEngine::new(schema_v1, clock~)
   let trigger_v1 = @axiom.ScheduledTriggerEngine::new(schema_v1, clock~)
@@ -1639,12 +1639,12 @@ async fn run_fulfillment_parity_scenario(
   //     + Merchant.high_value_order_count + v2_high_value_count dictionary
   clock.advance(10000L) // t = 1700000025000L (> ORD-B1 deadline 1700000020000L)
   let schema_v2 = build_fulfillment_schema(is_v2=true)
-  let ctrl_v2 = @axiom.Controller::new(
+  let ctrl_v2 = @axiom.new_controller(
     schema_v2,
     driver,
     clock~,
-    registry=@axiom.builtin_computation_registry(callbacks=Some(callbacks)),
     config=@axiom.ControllerConfig::default(),
+    callbacks=Some(callbacks),
   )
   let outbox_v2 = @axiom.OutboxEngine::new(schema_v2, clock~)
   let trigger_v2 = @axiom.ScheduledTriggerEngine::new(schema_v2, clock~)

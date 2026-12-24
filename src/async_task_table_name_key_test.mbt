@@ -165,8 +165,18 @@ async fn tnk_entity_run(
   let registry = tnk_registry()
   let before_attach = path == "registered before attach"
   // A first controller creates the entity tables and writes the rows.
-  let seed = @runtime.Controller::new(schema, driver, registry~)
-  let ctrl = @runtime.Controller::new(schema, driver, registry~)
+  let seed = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
   if before_attach {
     seed.setup()
@@ -409,7 +419,12 @@ async fn tnk_two_computations(
       ]),
     ]),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver, registry=tnk_registry())
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=tnk_registry(),
+  )
   let engine_a = @async_computations.AsyncComputationEngine::new()
   let engine_b = @async_computations.AsyncComputationEngine::new()
   let log : Array[String] = []

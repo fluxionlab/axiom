@@ -1123,14 +1123,10 @@ async test "AST + explicit semantic version stability across inline <-> external
   // Live diff between Schema A (installed) and Schema B (refactored) must have 0 changes & 0 decisions
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let engine = MigrationEngine::new()
-  let ctrl_a = @runtime.Controller::new(
-    schema_a,
-    drv,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl_a = @computations.new_controller(schema_a, drv)
   let _ = engine.setup(ctrl_a, options=SetupMigrationOptions::install())
 
-  let ctrl_b = @runtime.Controller::new(schema_b, drv)
+  let ctrl_b = @computations.new_controller(schema_b, drv)
   let diff_ab = engine.generate_migration_diff(ctrl_b)
   assert_eq(diff_ab.from_model_hash, diff_ab.to_model_hash)
   for ch in diff_ab.changes {
@@ -1190,7 +1186,7 @@ async test "AST + explicit semantic version stability across inline <-> external
   let m_c = build_migration_manifest(schema_c)
   assert_true(m_c.model_hash != m_a.model_hash)
 
-  let ctrl_c = @runtime.Controller::new(schema_c, drv)
+  let ctrl_c = @computations.new_controller(schema_c, drv)
   let diff_ac = engine.generate_migration_diff(ctrl_c)
   let mut saw_version_bump = false
   for ch in diff_ac.changes {
@@ -1307,7 +1303,7 @@ async fn run_c01_04_ddl_and_catalog_suite(
     include_extra_idx=false,
     include_gin=false,
   )
-  let c1 = @runtime.Controller::new(s_v1, driver)
+  let c1 = @computations.new_controller(s_v1, driver)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
   let cat_v1 = introspect_database_catalog(driver)
   assert_false(cat_v1.tables.contains(@async_computations.outbox_table_name))
@@ -1320,7 +1316,7 @@ async fn run_c01_04_ddl_and_catalog_suite(
     include_extra_idx=true,
     include_gin=is_pg,
   )
-  let c2 = @runtime.Controller::new(s_v2, driver)
+  let c2 = @computations.new_controller(s_v2, driver)
   let diff_12 = engine.generate_migration_diff(c2)
   assert_true(diff_12.compatibility.compatible)
   let approved_12 = approve_migration_diff(
@@ -1394,7 +1390,7 @@ async fn run_c01_04_ddl_and_catalog_suite(
       include_extra_idx=true,
       include_gin=true,
     )
-    let c_gin_sq = @runtime.Controller::new(s_gin_sq, driver)
+    let c_gin_sq = @computations.new_controller(s_gin_sq, driver)
     let diff_gin = engine.generate_migration_diff(c_gin_sq)
     let approved_gin = approve_migration_diff(
       diff_gin,
@@ -1452,7 +1448,7 @@ async test "PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary index & Outbox
   // 1. Fresh install on SQLite with ports (without attaching OutboxEngine/ScheduledTriggerEngine hooks)
   let sq_fresh : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let s_ports = build_c01_04_ledger_schema(include_ports=true)
-  let c_fresh = @runtime.Controller::new(s_ports, sq_fresh)
+  let c_fresh = @computations.new_controller(s_ports, sq_fresh)
   let engine = MigrationEngine::new()
   let _ = engine.setup(c_fresh, options=SetupMigrationOptions::install())
   let cat_fresh = introspect_database_catalog(sq_fresh)
@@ -1586,7 +1582,7 @@ async fn run_c01_07_08_rolling_compat_suite(
       create_order,
     ]),
   ])
-  let c_v1 = @runtime.Controller::new(s_v1, driver)
+  let c_v1 = @computations.new_controller(s_v1, driver)
   let install_out = engine.setup(c_v1, options=SetupMigrationOptions::install())
   let v1_hash = install_out.model_hash
   let _ = c_v1
@@ -1678,7 +1674,7 @@ async fn run_c01_07_08_rolling_compat_suite(
       ],
     ),
   ])
-  let c_v2 = @runtime.Controller::new(s_v2_compat, driver)
+  let c_v2 = @computations.new_controller(s_v2_compat, driver)
   let diff_compat = engine.generate_migration_diff(c_v2)
   assert_true(diff_compat.compatibility.compatible)
   assert_eq(diff_compat.compatibility.reasons, [])
@@ -1696,7 +1692,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   assert_eq(stored_v2.compatible_from, Some([v1_hash]))
 
   // Real N-1 old replica running v1 attaches cleanly to v2 DB in DeclaredCompatible mode!
-  let c_v1_replica = @runtime.Controller::new(s_v1, driver)
+  let c_v1_replica = @computations.new_controller(s_v1, driver)
   let attach_out = engine.setup(
     c_v1_replica,
     options=SetupMigrationOptions::attach(),
@@ -1733,7 +1729,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     ]),
   ])
   let diff_drop = engine.generate_migration_diff(
-    @runtime.Controller::new(s_drop_col, driver),
+    @computations.new_controller(s_drop_col, driver),
   )
   assert_false(diff_drop.compatibility.compatible)
 
@@ -1753,7 +1749,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     ]),
   ])
   let diff_narrow = engine.generate_migration_diff(
-    @runtime.Controller::new(s_narrow, driver),
+    @computations.new_controller(s_narrow, driver),
   )
   assert_false(diff_narrow.compatibility.compatible)
 
@@ -1773,7 +1769,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     ]),
   ])
   let diff_nn = engine.generate_migration_diff(
-    @runtime.Controller::new(s_not_null, driver),
+    @computations.new_controller(s_not_null, driver),
   )
   assert_false(diff_nn.compatibility.compatible)
 
@@ -1799,7 +1795,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     ]),
   ])
   let diff_chk = engine.generate_migration_diff(
-    @runtime.Controller::new(s_add_chk, driver),
+    @computations.new_controller(s_add_chk, driver),
   )
   assert_false(diff_chk.compatibility.compatible)
 
@@ -1819,7 +1815,7 @@ async fn run_c01_07_08_rolling_compat_suite(
     ),
   ])
   let diff_takeover = engine.generate_migration_diff(
-    @runtime.Controller::new(s_takeover, driver),
+    @computations.new_controller(s_takeover, driver),
   )
   assert_false(diff_takeover.compatibility.compatible)
 
@@ -1881,7 +1877,7 @@ async fn run_c01_07_08_rolling_compat_suite(
       audit_v2,
     ]),
   ])
-  let c_v3 = @runtime.Controller::new(s_add_uniq_idx, driver)
+  let c_v3 = @computations.new_controller(s_add_uniq_idx, driver)
   let diff_v3 = engine.generate_migration_diff(c_v3)
   assert_false(diff_v3.compatibility.compatible)
   let approved_v3 = approve_migration_diff(
@@ -1900,7 +1896,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   // Old v2 replica default attach must be rejected with ManifestMismatch
   let mut saw_mismatch = false
   let _ = engine.setup(
-    @runtime.Controller::new(s_v2_compat, driver),
+    @computations.new_controller(s_v2_compat, driver),
     options=SetupMigrationOptions::attach(),
   ) catch {
     MigrationError::ManifestMismatch(..) => {
@@ -1914,7 +1910,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   // Even forced accept_model_hashes=[v3_hash] must be rejected with SchemaSuperset due to extra UNIQUE secondary index
   let mut saw_superset = false
   let _ = engine.setup(
-    @runtime.Controller::new(s_v2_compat, driver),
+    @computations.new_controller(s_v2_compat, driver),
     options=SetupMigrationOptions::attach(accept_model_hashes=[
       stored_v3.model_hash,
     ]),

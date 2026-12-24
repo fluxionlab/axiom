@@ -130,12 +130,7 @@ async fn tlo_app(
   let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    clock~,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   if timed {
     ctrl.register_custom_computation_binding_factory("tlo_timed", fn(
       _id,

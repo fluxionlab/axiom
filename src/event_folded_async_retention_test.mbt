@@ -131,11 +131,11 @@ fn efa_controller(
       ),
     ]
   })
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     clock~,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
+    callbacks=Some(cbs),
   )
   ctrl.register_action("CreateFactDoc", async fn(wctx, ictx) {
     let _ = wctx.create_fact(

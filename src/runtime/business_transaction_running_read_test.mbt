@@ -280,7 +280,7 @@ async fn read_controller(
   gate : ReadGate,
 ) -> @runtime.Controller {
   let gated : ReadGateDriver = { inner: db, gate, }
-  let ctrl = @runtime.Controller::new(read_schema(), gated)
+  let ctrl = @runtime.Controller::new(read_schema(), gated, @kernel.Cap::mint())
   ctrl.register_action("Put", async fn(write, _ctx) {
     for entity in ["ReadBox", "ReadLid"] {
       let _ = write.create_fact(

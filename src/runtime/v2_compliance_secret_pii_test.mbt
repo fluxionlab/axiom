@@ -659,6 +659,7 @@ async fn verify_secret_full_channel_redaction(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=10_000L),
     telemetry_sink=Some(tel_sink),
     blob_store=Some(blob_store),
@@ -1838,6 +1839,7 @@ async fn verify_erase_subject_end_to_end(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=20_000L),
   )
   let count_handle : PiiUserCountHandle = { id_: "count_pii_users", }

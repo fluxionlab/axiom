@@ -77,11 +77,11 @@ fn rwa_controller(
       compute_full=Some(fn(_ctx, host, _deps) { output(host.unwrap_or("")) }),
     ),
   )
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(callbacks=Some(cbs)),
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    callbacks=Some(cbs),
   )
 }
 
@@ -377,6 +377,7 @@ fn rwa_jobs_controller(
   @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry~,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
@@ -659,6 +660,7 @@ async test "a migration to a machine nobody builds is refused, and no job change
       let c2 = @runtime.Controller::new(
         rwa_jobs_schema(true, "phase", target),
         driver,
+        @kernel.Cap::mint(),
       )
       let mapping = Map([("stuck", Some("over"))])
       let ctx = manifest_data_context_for_target(
@@ -1186,6 +1188,7 @@ async test "every write a rebuild makes itself is refused to a computation that 
     let ctrl = @runtime.Controller::new(
       schema,
       driver,
+      @kernel.Cap::mint(),
       registry=@runtime.ComputationRegistry::new(),
       clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
     )

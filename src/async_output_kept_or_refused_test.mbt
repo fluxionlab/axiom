@@ -66,11 +66,7 @@ fn aok_controller(
   db : &@driver.DatabaseDriver,
   schema : @core.Schema,
 ) -> @runtime.Controller raise {
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   ctrl.register_custom_computation_factory("answer", (_id, _target, _spec) => {
     @async_computations.AsyncComputationHandle::new(aok_def(), schema)
   })
@@ -115,13 +111,7 @@ fn aok_custom_controller(
   let schema = aok_schema(false)
   let callbacks = @computations.ComputationCallbacks::new()
   callbacks.register_custom_handlers("answer", handlers)
-  @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, db, callbacks=Some(callbacks))
 }
 
 ///|
@@ -173,12 +163,10 @@ async test "a declared asynchronous computation that nothing defines is refused 
   css_on_both("aok_builtin", async fn(db) {
     let schema = aok_schema(true)
     let callbacks = @computations.ComputationCallbacks::new()
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       schema,
       db,
-      registry=@computations.builtin_computation_registry(
-        callbacks=Some(callbacks),
-      ),
+      callbacks=Some(callbacks),
     )
     let refused : @runtime.RuntimeError? = try {
       ctrl.setup()
@@ -210,11 +198,7 @@ async test "a declared asynchronous computation that nothing defines is refused 
 async test "a declared asynchronous computation is the engine's with the built-in registry too" {
   css_on_both("aok_engine", async fn(db) {
     let schema = aok_schema(true)
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     let engine = @async_computations.AsyncComputationEngine::new()
     engine.register(aok_def())
     engine.attach(ctrl)

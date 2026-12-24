@@ -56,7 +56,7 @@ fn cgd_controller(
   driver : &@driver.DatabaseDriver,
   owner : String,
 ) -> @runtime.Controller raise Error {
-  @runtime.Controller::new(cgd_schema(owner), driver)
+  @computations.new_controller(cgd_schema(owner), driver)
 }
 
 ///|

@@ -251,6 +251,7 @@ async fn pin_run(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()
@@ -541,6 +542,7 @@ async fn pin_two_definitions(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let one_engine = shape == "one engine"
@@ -739,12 +741,14 @@ async fn pin_driver_only_two_controllers(
   let ctrl_a = @runtime.Controller::new(
     schema_a,
     a,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let schema_b = pin_schema(second)
   let ctrl_b = @runtime.Controller::new(
     schema_b,
     b,
+    @kernel.Cap::mint(),
     registry=pin_registry("note_async", mode),
   )
   let engine = @async_computations.AsyncComputationEngine::new()

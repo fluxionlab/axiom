@@ -260,7 +260,12 @@ async fn run_q02_c3_r4_suite(
 ) -> Unit {
   let schema = build_bt_and_post_commit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=5000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let count_comp : BtCountComputation = {
     id_str: "global:total_work_items",
     target_val: @runtime.ComputationTarget::Global("total_work_items"),
@@ -888,7 +893,12 @@ async fn run_q02_c3_r4_suite(
     inner: driver,
     caps: { ..driver.capabilities(), supports_transactions: false, },
   }
-  let no_tx_ctrl = @runtime.Controller::new(schema, no_tx_driver, clock~)
+  let no_tx_ctrl = @runtime.Controller::new(
+    schema,
+    no_tx_driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let no_tx_err : String = try {
     let _ = no_tx_ctrl.run_in_business_transaction(
       @runtime.BusinessTransactionOptions::new(name="bt_no_tx"),
@@ -908,7 +918,12 @@ async fn run_q02_c3_r4_suite(
     inner: driver,
     caps: { ..driver.capabilities(), supports_savepoints: false, },
   }
-  let no_sp_ctrl = @runtime.Controller::new(schema, no_sp_driver, clock~)
+  let no_sp_ctrl = @runtime.Controller::new(
+    schema,
+    no_sp_driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let no_sp_err : String = try {
     let _ = no_sp_ctrl.run_in_business_transaction(
       @runtime.BusinessTransactionOptions::new(name="bt_no_sp"),
@@ -1003,7 +1018,12 @@ async fn run_q02_c3_r4_suite(
 async fn run_q02_c3_r5_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_bt_and_post_commit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=6000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let count_comp : BtCountComputation = {
     id_str: "global:total_work_items",
     target_val: @runtime.ComputationTarget::Global("total_work_items"),
@@ -1286,7 +1306,12 @@ async fn run_q02_c3_r5_suite(driver : &@driver.DatabaseDriver) -> Unit {
 async fn run_q02_c3_r6_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_bt_and_post_commit_schema()
   let clock = @runtime.ManualClock::new(initial_ms=7000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   let fail_pc : Ref[Bool] = { val: true, }
   let fail_se_item : Ref[Bool] = { val: true, }

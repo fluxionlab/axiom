@@ -137,7 +137,7 @@ async fn run_owner_probe_setup(
 ) -> (Bool, Int32, Int32) raise Error {
   let schema = owner_probe_entity_schema()
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   ctrl.register_custom_computation_factory("probe", fn(_id, _target, _spec) {
     handle
   })

@@ -273,7 +273,7 @@ fn em_rig(
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
   let r = {
     db,
-    ctrl: @runtime.Controller::new(a, db, clock~),
+    ctrl: @runtime.Controller::new(a, db, @kernel.Cap::mint(), clock~),
     outbox: @async_computations.OutboxEngine::new(outbox, clock~),
     triggers: @async_computations.ScheduledTriggerEngine::new(triggers, clock~),
     processes: @async_computations.ExternalProcessEngine::new(processes, clock~),
@@ -631,7 +631,7 @@ async test "engine schema: setup with an engine of another schema is refused bef
   for attached in [true, false] {
     for engine in em_engines {
       all.both("", async fn(db, wrong) {
-        let ctrl = @runtime.Controller::new(a, db, clock~)
+        let ctrl = @runtime.Controller::new(a, db, @kernel.Cap::mint(), clock~)
         let how = if attached { "attached" } else { "registered" }
         match engine {
           "OutboxEngine" if attached =>
@@ -714,7 +714,7 @@ async test "engine schema: an engine only registered, of the controller's schema
     all.both("", async fn(db, wrong) {
       let _ = em_installed(db, a)
       let clock = @runtime.ManualClock::new(initial_ms=1000L)
-      let ctrl = @runtime.Controller::new(a, db, clock~)
+      let ctrl = @runtime.Controller::new(a, db, @kernel.Cap::mint(), clock~)
       // Of the controller's own schema, but neither `attach` nor `on_setup`
       // has said so.
       ctrl.register_hook(em_hook(engine, a, clock))
@@ -750,7 +750,7 @@ async test "engine schema: an erasure hook only registered, of the controller's 
       "before: _Outbox_ holds " + em_dbg(payloads),
     )
     // Only the erasure hook, so that no other hook of the engine speaks first.
-    let ctrl = @runtime.Controller::new(a, db)
+    let ctrl = @runtime.Controller::new(a, db, @kernel.Cap::mint())
     ctrl.register_pii_erasure_hook(@async_computations.OutboxEngine::new(a))
     let r = { ..first, ctrl, }.joins()
     let report = r.ctrl.erase_subject(
@@ -914,7 +914,12 @@ async test "engine schema: a worker with an engine of another schema claims noth
       all.both(", attached=\{attached}", async fn(db, wrong) {
         let r = em_installed(db, a)
         r.send("make_card", [("id", em_t("c1")), ("token", em_t("PLAIN-TOKEN"))])
-        let elsewhere = @runtime.Controller::new(b, db, clock~)
+        let elsewhere = @runtime.Controller::new(
+          b,
+          db,
+          @kernel.Cap::mint(),
+          clock~,
+        )
         let worker = match engine {
           "OutboxEngine" => {
             let other = @async_computations.OutboxEngine::new(b, clock~)
@@ -997,7 +1002,9 @@ async test "engine schema: an engine refused by a controller scrubs no error tex
     // of its own schema afterwards does not lift the refusal.
     for since in [false, true] {
       if since {
-        refused.outbox.attach(@runtime.Controller::new(b, db))
+        refused.outbox.attach(
+          @runtime.Controller::new(b, db, @kernel.Cap::mint()),
+        )
       }
       let name = "fail_outbox, attached to its own since=\{since}"
       wrong.refused(name, ["OutboxEngine"], async fn() {
@@ -1038,7 +1045,12 @@ async test "engine schema: the methods that take a controller refuse another sch
     all.both(", attached=\{attached}", async fn(db, wrong) {
       let r = em_installed(db, a)
       r.send("make_job", em_queued_job)
-      let elsewhere = @runtime.Controller::new(b, db, clock~)
+      let elsewhere = @runtime.Controller::new(
+        b,
+        db,
+        @kernel.Cap::mint(),
+        clock~,
+      )
       let triggers = @async_computations.ScheduledTriggerEngine::new(b, clock~)
       let processes = @async_computations.ExternalProcessEngine::new(b, clock~)
       if attached {
@@ -1096,7 +1108,7 @@ fn EmRig::also_on(
   schema : @core.Schema,
 ) -> EmRig raise {
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, db, clock~)
+  let ctrl = @runtime.Controller::new(schema, db, @kernel.Cap::mint(), clock~)
   self.outbox.attach(ctrl)
   self.triggers.attach(ctrl)
   self.processes.attach(ctrl)
@@ -1178,7 +1190,7 @@ async test "engine schema: an engine registered on two controllers is refused on
         db : &@driver.DatabaseDriver,
         s : @core.Schema,
       ) -> EmRig raise {
-        let ctrl = @runtime.Controller::new(s, db, clock~)
+        let ctrl = @runtime.Controller::new(s, db, @kernel.Cap::mint(), clock~)
         ctrl.register_hook(hook)
         em_actions(ctrl)
         { ..em_rig(db, s), ctrl, }
@@ -1240,7 +1252,7 @@ async test "engine schema: an engine that was never attached stores no error tex
       wrong.rows(r, "_Outbox_", columns, claimed)
     }
     // The same holder, with the same claim.
-    own.attach(@runtime.Controller::new(a, db))
+    own.attach(@runtime.Controller::new(a, db, @kernel.Cap::mint()))
     let told = report(own)
     wrong.unless(told is ScheduledRetry(..), "attached: " + em_dbg(told))
     let errors = r.rows("_Outbox_", ["last_error"])
@@ -1325,13 +1337,13 @@ async test "engine schema: a computation's timer is not stored by an engine of a
     })
     // Compared, with a controller of its own schema and not of this one.
     let elsewhere = @async_computations.ScheduledTriggerEngine::new(b)
-    elsewhere.attach(@runtime.Controller::new(b, db))
+    elsewhere.attach(@runtime.Controller::new(b, db, @kernel.Cap::mint()))
     wrong.refused("of another schema", ["ScheduledTriggerEngine"], async fn() {
       ask(elsewhere)
     })
     wrong.rows(r, "_ScheduledTrigger_", ["trigger_key"], [])
     let own = @async_computations.ScheduledTriggerEngine::new(a)
-    own.attach(@runtime.Controller::new(a, db))
+    own.attach(@runtime.Controller::new(a, db, @kernel.Cap::mint()))
     ask(own)
     wrong.unless(
       r.rows("_ScheduledTrigger_", ["id"]).length() == 1,

@@ -1460,14 +1460,13 @@ fn wire_mesh_controller(
       }),
     ),
   )
-  let registry = @axiom.builtin_computation_registry(callbacks=Some(callbacks))
-  let ctrl = @axiom.Controller::new(
+  let ctrl = @axiom.new_controller(
     schema,
     drv,
     clock~,
-    registry~,
     read_replica_driver~,
     blob_store~,
+    callbacks=Some(callbacks),
   )
 
   // Account actions

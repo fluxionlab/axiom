@@ -270,7 +270,11 @@ async fn leaking_steps(
   let leaks : Array[String] = []
   let mut cells = 0
   for columns in [["sealed"], ["sealed", "note"]] {
-    let ctrl = @runtime.Controller::new(sealing_schema(), open())
+    let ctrl = @runtime.Controller::new(
+      sealing_schema(),
+      open(),
+      @kernel.Cap::mint(),
+    )
     let sealing : Sealing = { columns, fails: NextRow, wrote: "", }
     // Each interaction creates two rows of the entity of its name
     for name in ["SealPing", "SealBox"] {
@@ -538,7 +542,11 @@ fn host_making_schema() -> @core.Schema raise @core.SchemaError {
 
 ///|
 async fn run_host_making(driver : &@driver.DatabaseDriver) -> Unit {
-  let ctrl = @runtime.Controller::new(host_making_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    host_making_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   ctrl.register_action("AddItem", async fn(wctx, _ictx) {
     let _ = wctx.create_fact(
       "MadeItem",

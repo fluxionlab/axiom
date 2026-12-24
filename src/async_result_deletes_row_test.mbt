@@ -51,11 +51,7 @@ async fn adr_run(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(
     @async_computations.AsyncComputationDef::new(
@@ -197,11 +193,7 @@ async test "a state machine that owns _isDeleted_ deletes the row by its patch" 
         ],
       ),
     ])
-    let ctrl = @runtime.Controller::new(
-      schema,
-      db,
-      registry=@computations.builtin_computation_registry(),
-    )
+    let ctrl = @computations.new_controller(schema, db)
     ctrl.setup()
     let writer = ctrl.test_writer(@test_support.TestCap::mint())
     for id in ["stays", "goes"] {
@@ -292,13 +284,7 @@ async fn adr_own(
       resolve_target_ids=Some((_ctx, _event) => [row.val]),
     ),
   )
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, db, callbacks=Some(callbacks))
   ctrl.setup()
   let writer = ctrl.test_writer(@test_support.TestCap::mint())
   let _ = writer.create_fact("Host", Map([("id", css_text("h"))]))
@@ -807,12 +793,10 @@ async test "a row made of another is there as long as it is not given as deleted
       callbacks.register_keyed_projection("link", (_ctx, _alias, src, _deps) => {
         [link_row(src)]
       })
-      let ctrl = @runtime.Controller::new(
+      let ctrl = @computations.new_controller(
         schema,
         db,
-        registry=@computations.builtin_computation_registry(
-          callbacks=Some(callbacks),
-        ),
+        callbacks=Some(callbacks),
       )
       ctrl.setup()
       let writer = ctrl.test_writer(@test_support.TestCap::mint())
@@ -862,11 +846,7 @@ async test "rows of an asynchronous result that are given as deleted are not the
         )
       }
       let schema = adr_makers_schema(config)
-      let ctrl = @runtime.Controller::new(
-        schema,
-        db,
-        registry=@computations.builtin_computation_registry(),
-      )
+      let ctrl = @computations.new_controller(schema, db)
       let rows = () => {
         [(true, "a"), (false, "b")].map(row => {
           Map([("text", css_text(row.1)), (gone, @driver.SqlValue::Bool(row.0))])

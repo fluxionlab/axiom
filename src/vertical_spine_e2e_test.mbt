@@ -1190,8 +1190,12 @@ async test "e2e vertical spine: multi-step editorial workflow (Interaction -> Ev
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000000000L)
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    clock~,
+    tracer=Some(tracer),
+  )
   let hook = E2eLifecycleHook::new()
   controller.register_hook(hook)
   register_editorial_handlers(controller)
@@ -1731,8 +1735,12 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700001000000L)
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    clock~,
+    tracer=Some(tracer),
+  )
   let audit_handle = FaultInjectingAuditHandle::new(
     "global:audit_mirror",
     @runtime.ComputationTarget::Global("audit_mirror"),
@@ -2221,8 +2229,7 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
     interactions=[tamper_prop_action, tamper_fk_action, publish_post],
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let registry = @computations.builtin_computation_registry()
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(schema, driver)
   // Provide explicit no-op handles for the mock Transform relations declared solely
   // to test DerivedFieldGuard on inline FKs (preventing unregistered-callback fail-fast
   // once built-in Transform factories are registered).
@@ -2477,8 +2484,11 @@ async test "e2e vertical spine: StateMachine illegal transition rejection, non-m
   let schema = build_editorial_schema()
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let tracer = @computations.ExecutionTraceBook::new()
-  let registry = @computations.builtin_computation_registry(tracer=Some(tracer))
-  let controller = @runtime.Controller::new(schema, driver, registry~)
+  let controller = @computations.new_controller(
+    schema,
+    driver,
+    tracer=Some(tracer),
+  )
   register_editorial_handlers(controller)
 
   controller.setup()
@@ -2888,7 +2898,12 @@ async test "e2e vertical spine: scope boundary typed errors for reserved unimple
   )
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let registry = @runtime.ComputationRegistry::new()
-  let controller = @runtime.Controller::new(sum_schema, driver, registry~)
+  let controller = @runtime.Controller::new(
+    sum_schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry~,
+  )
   let mut saw_missing_factory = false
   try {
     let _ = controller.build_source_map()

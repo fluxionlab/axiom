@@ -163,13 +163,7 @@ fn trt_dropping_controller(
   callbacks.register_transform_event_property("dropped", (_, _, _, _) => {
     Some(Bool(true))
   })
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|
@@ -277,13 +271,7 @@ fn trt_keyed_controller(
       )
     })
   })
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

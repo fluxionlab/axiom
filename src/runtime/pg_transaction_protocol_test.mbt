@@ -198,7 +198,12 @@ async fn run_retry_contract_on_driver(
 ) -> Unit {
   let schema = build_retry_test_schema()
   let clock = @runtime.ManualClock::new(initial_ms=10_000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let hook = TestCommitHook::new()
   ctrl.register_hook(hook)
 
@@ -277,7 +282,12 @@ async fn run_retry_contract_on_driver(
       inner: driver,
       caps: { ..driver.capabilities(), supports_serializable: false, },
     }
-    let no_ser_ctrl = @runtime.Controller::new(schema, no_ser_driver, clock~)
+    let no_ser_ctrl = @runtime.Controller::new(
+      schema,
+      no_ser_driver,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let no_ser_runs : Ref[Int32] = Ref(0)
     no_ser_ctrl.register_action("record_audit", async fn(wctx, ictx) {
       no_ser_runs.val = no_ser_runs.val + 1
@@ -350,7 +360,12 @@ async fn run_retry_contract_on_driver(
       inner: driver,
       caps: { ..driver.capabilities(), supports_transactions: false, },
     }
-    let no_tx_ctrl = @runtime.Controller::new(schema, no_tx_driver, clock~)
+    let no_tx_ctrl = @runtime.Controller::new(
+      schema,
+      no_tx_driver,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let mut got_tx_cap_err = false
     try {
       let _ = no_tx_ctrl.dispatch(
@@ -530,7 +545,7 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
     // Real PostgreSQL SERIALIZABLE write-skew automatic retry convergence (6 rounds)
     let schema = build_retry_test_schema()
     let clock = @runtime.ManualClock::new(initial_ms=20_000L)
-    let ctrl = @runtime.Controller::new(schema, pg, clock~)
+    let ctrl = @runtime.Controller::new(schema, pg, @kernel.Cap::mint(), clock~)
     let hook = TestCommitHook::new()
     ctrl.register_hook(hook)
 
@@ -917,7 +932,7 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   // Part 1: SQLite sequential snapshot locking, sealing, defensive copy, and admission denial
   let sqlite = @driver.SqliteDriver::open_memory()
   let schema = build_admission_snapshot_schema()
-  let s_ctrl = @runtime.Controller::new(schema, sqlite)
+  let s_ctrl = @runtime.Controller::new(schema, sqlite, @kernel.Cap::mint())
   register_admission_handlers(s_ctrl, 0)
   s_ctrl.setup()
 
@@ -1002,7 +1017,7 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   @driver.with_isolated_pg_db("c3_r2_admission", max_connections=10, async fn(
     pg,
   ) {
-    let pg_ctrl = @runtime.Controller::new(schema, pg)
+    let pg_ctrl = @runtime.Controller::new(schema, pg, @kernel.Cap::mint())
     register_admission_handlers(pg_ctrl, 20)
     pg_ctrl.setup()
 
@@ -1277,6 +1292,7 @@ async fn run_idempotency_contract_on_driver(
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
+    @kernel.Cap::mint(),
     clock~,
     config=@runtime.ControllerConfig::new(run_retention_after_dispatch=true),
   )
@@ -1588,7 +1604,7 @@ async test "Dispatch idempotency protocol (EventSource/Interaction/Custom scopes
     // Real PG concurrent same-key race: 5 rounds READ COMMITTED + 2 rounds SERIALIZABLE
     let schema = build_idempotency_test_schema()
     let clock = @runtime.ManualClock::new(initial_ms=60_000L)
-    let ctrl = @runtime.Controller::new(schema, pg, clock~)
+    let ctrl = @runtime.Controller::new(schema, pg, @kernel.Cap::mint(), clock~)
     let hook = TestCommitHook::new()
     ctrl.register_hook(hook)
 
