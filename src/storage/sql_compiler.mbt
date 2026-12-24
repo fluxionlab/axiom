@@ -1,11 +1,19 @@
 ///|
-fn col_type_for_dialect(
-  col : ColumnMapping,
+/// The type of the column in the statement that makes it. A `Text` of PostgreSQL
+/// has the collation that text is ordered and compared by, `"C"`, whatever that
+/// of the database is: a statement can use an index only if both have the same.
+pub fn ColumnMapping::column_type(
+  self : ColumnMapping,
   dialect : @driver.Dialect,
 ) -> String {
   match dialect {
-    @driver.Dialect::Sqlite => col.sqlite_type
-    @driver.Dialect::Postgres => col.postgres_type
+    Sqlite => self.sqlite_type
+    Postgres =>
+      if self.logical_kind == Text {
+        self.postgres_type + " COLLATE \"C\""
+      } else {
+        self.postgres_type
+      }
   }
 }
 
@@ -264,7 +272,7 @@ fn ERStorage::compile_create_table_sql(
       _ => ()
     }
     let qcol = self.dialect.quote_identifier(col.column_name)
-    let typ = col_type_for_dialect(col, self.dialect)
+    let typ = col.column_type(self.dialect)
     let mut def = qcol + " " + typ
     if col.is_primary_key {
       def = def + " PRIMARY KEY"
@@ -392,7 +400,7 @@ fn ERStorage::compile_join_table_sql(
           _ => ()
         }
         let qcol = self.dialect.quote_identifier(col.column_name)
-        let typ = col_type_for_dialect(col, self.dialect)
+        let typ = col.column_type(self.dialect)
         let mut def = qcol + " " + typ
         if col.is_primary_key {
           def = def + " PRIMARY KEY"

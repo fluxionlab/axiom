@@ -1,15 +1,4 @@
 ///|
-fn ddl_col_type_for_dialect(
-  col : @storage.ColumnMapping,
-  dialect : @driver.Dialect,
-) -> String {
-  match dialect {
-    @driver.Dialect::Sqlite => col.sqlite_type
-    @driver.Dialect::Postgres => col.postgres_type
-  }
-}
-
-///|
 fn ddl_utf8_byte_length(s : String) -> Int32 {
   let mut total : Int32 = 0
   for c in s.to_array() {
@@ -145,7 +134,7 @@ fn compile_migration_create_entity_table_sql(
       err => raise MigrationError::Storage(err)
     }
     let qcol = storage.dialect.quote_identifier(col.column_name)
-    let typ = ddl_col_type_for_dialect(col, storage.dialect)
+    let typ = col.column_type(storage.dialect)
     let mut def = qcol + " " + typ
     if col.is_primary_key {
       def = def + " PRIMARY KEY"
@@ -343,7 +332,7 @@ fn compile_migration_join_table_sql(
           err => raise MigrationError::Storage(err)
         }
         let qcol = storage.dialect.quote_identifier(col.column_name)
-        let typ = ddl_col_type_for_dialect(col, storage.dialect)
+        let typ = col.column_type(storage.dialect)
         let mut def = qcol + " " + typ
         if col.is_primary_key {
           def = def + " PRIMARY KEY"
@@ -1120,15 +1109,16 @@ async fn apply_pre_recompute_ddl_with_exec(
         storage.schema_dialect.validate_identifier_length("column", column_name) catch {
           err => raise MigrationError::Storage(err)
         }
-        let col_type = match storage.dialect {
-          @driver.Dialect::Sqlite => sqlite_type
-          @driver.Dialect::Postgres => postgres_type
-        }
         let col_opt = find_column_mapping_on_table(
           storage.table_map(@kernel.Cap::mint()),
           table_name,
           column_name,
         )
+        let col_type = match (col_opt, storage.dialect) {
+          (Some(col), dialect) => col.column_type(dialect)
+          (None, Sqlite) => sqlite_type
+          (None, Postgres) => postgres_type
+        }
         let ref_clause = match col_opt {
           Some(cm) =>
             match cm.references_table {
@@ -1345,7 +1335,12 @@ fn compile_added_column(
 ) -> AddedColumn {
   let quote = name => storage.dialect.quote_identifier(name)
   let table_map = storage.table_map(@kernel.Cap::mint())
-  let refers = match find_column_mapping_on_table(table_map, table, column) {
+  let mapping = find_column_mapping_on_table(table_map, table, column)
+  let column_type = match mapping {
+    Some(mapping) => mapping.column_type(storage.dialect)
+    None => column_type
+  }
+  let refers = match mapping {
     Some({ references_table: Some(other), .. }) =>
       " REFERENCES \{quote(other)}(\{quote("id")})"
     _ => ""
