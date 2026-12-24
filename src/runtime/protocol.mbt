@@ -2463,12 +2463,14 @@ impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
 
 ///|
 /// Immutable write guard enforcing unidirectional data flow: derived entities,
-/// derived relations, and derived properties cannot be directly written by external fact writes.
+/// derived relations, derived properties, and derived dictionary entries cannot be directly
+/// written by external fact writes.
 pub struct DerivedFieldGuard {
   priv derived_entities : Map[String, Bool]
   priv derived_relations : Map[String, Bool]
   priv derived_fields : Map[String, Map[String, Bool]]
   priv co_owned_guard_cols : Map[String, Map[String, Array[String]]]
+  priv derived_globals : Map[String, Bool]
 }
 
 ///|
@@ -2623,7 +2625,19 @@ pub fn DerivedFieldGuard::from_schema(
       }
     }
   }
-  { derived_entities, derived_relations, derived_fields, co_owned_guard_cols, }
+  let derived_globals : Map[String, Bool] = Map([])
+  for binding in schema.resolved_bindings() {
+    if binding.target is @core.BindingTarget::Global(key) {
+      derived_globals.set(key, true)
+    }
+  }
+  {
+    derived_entities,
+    derived_relations,
+    derived_fields,
+    co_owned_guard_cols,
+    derived_globals,
+  }
 }
 
 ///|
@@ -2791,6 +2805,42 @@ pub fn DerivedFieldGuard::check_action_update(
       }
     }
     None => ()
+  }
+}
+
+///|
+/// Validates an atomic write executed inside an interaction action handler. A column is held
+/// to `check_action_update`: the write is an update of the one row under the condition that
+/// it has the id and, for a compare-and-set, that the column holds `expected`. A dictionary
+/// entry is refused when a computation has it as its target, or when its key begins with
+/// `__axiom_`: there the kernel keeps the state of computations and of external processes.
+fn DerivedFieldGuard::check_action_atomic(
+  self : DerivedFieldGuard,
+  target : @storage.AtomicTarget,
+  expected : @driver.SqlValue?,
+  visibility : @core.InteractionVisibility,
+) -> Unit raise RuntimeError {
+  match target {
+    RecordField(entity~, record_id~, property~) => {
+      let of_row = @storage.MatchExp::Eq("id", Text(record_id))
+      let condition = match expected {
+        Some(value) => @storage.MatchExp::And(of_row, Eq(property, value))
+        None => of_row
+      }
+      self.check_action_update(
+        entity,
+        condition,
+        Map([(property, expected.unwrap_or(Null))]),
+        visibility,
+      )
+    }
+    GlobalKey(key) =>
+      if self.derived_globals.contains(key) || key.has_prefix("__axiom_") {
+        raise RuntimeError::DerivedFieldWriteForbidden(
+          entity=real_dictionary_table_name,
+          field=key,
+        )
+      }
   }
 }
 

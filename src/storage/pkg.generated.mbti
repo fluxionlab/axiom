@@ -263,13 +263,13 @@ pub async fn ERStorage::aggregate_in_tx(Self, &@driver.TransactionConn, String, 
 pub async fn ERStorage::atomic_compare_and_set(Self, @kernel.Cap, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_global(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
-pub async fn ERStorage::atomic_compare_and_set_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
+pub async fn ERStorage::atomic_compare_and_set_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue, @driver.SqlValue, Array[RecordMutationEvent], default_value? : @driver.SqlValue?, supports_for_update? : Bool?, old_record_policy? : UpdateOldRecordPolicy) -> Bool raise StorageError
 pub async fn ERStorage::atomic_delta(Self, @kernel.Cap, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::atomic_delta_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::atomic_increment(Self, @kernel.Cap, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
-pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue, Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> @driver.SqlValue raise StorageError
 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
 pub async fn ERStorage::change_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> RecordMutationEvent? raise StorageError
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError

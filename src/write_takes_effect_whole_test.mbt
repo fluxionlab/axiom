@@ -1187,9 +1187,9 @@ async test "a write of an action: cut off at the beginning or at the end of it" 
 }
 
 ///|
-/// An atomic write has no event; the next update of the row has it in its own. What is kept for
-/// that is of the writes that took effect.
-async test "a write of an action: what an atomic write keeps for the next update goes with it" {
+/// An atomic write has its own event, where it took effect; the next update of the row has that of
+/// its own change only.
+async test "a write of an action: an atomic write has an event if it took effect, and only then" {
   wtw_on_both("wtw_atomic", async fn(db, on) {
     let app = WtwApp::new(db)
     ignore(app.fill())
@@ -1199,12 +1199,13 @@ async test "a write of an action: what an atomic write keeps for the next update
     let a = @storage.MatchExp::Eq("id", wtw_text("a"))
     let patch = (n : Int64) => Map([("uses", wtw_int(n))])
     app.action = async fn(w) {
-      // The second statement is the UPDATE; the first reads the row.
+      // The first statements read the row, the last is the UPDATE: the second of an increment,
+      // the third of a compare-and-set, which reads the value to compare it.
       app.stop.set(2, FailsAfter)
       ignore(w.atomic_increment(column("hits"), wtw_int(5L))) catch {
         _ => ()
       }
-      app.stop.set(2, FailsAfter)
+      app.stop.set(3, FailsAfter)
       ignore(w.atomic_compare_and_set(column("hits"), wtw_int(1L), wtw_int(9L))) catch {
         _ => ()
       }
@@ -1226,8 +1227,8 @@ async test "a write of an action: what an atomic write keeps for the next update
         ev.changed_keys
       })
     }
-    assert_eq((on, changed(), app.astray()), (on, [["uses"]], ""))
-    // It is still kept after an update and a deletion that failed at the very end.
+    assert_eq((on, changed(), app.astray()), (on, [["uses"], ["uses"]], ""))
+    // It is still there after an update and a deletion that failed at the very end.
     app.action = async fn(w) {
       ignore(w.atomic_increment(column("hits"), wtw_int(5L)))
       app.stop.no_release = true
@@ -1240,9 +1241,9 @@ async test "a write of an action: what an atomic write keeps for the next update
       }
       ignore(w.update_fact("Box", a, patch(10L)))
     }
-    assert_eq((on, changed(), app.astray()), (on, [["hits", "uses"]], ""))
+    assert_eq((on, changed(), app.astray()), (on, [["hits"], ["uses"]], ""))
     assert_true(!app.stop.no_release)
-    // It is not kept for another row that gets the id of one that was deleted.
+    // The update of another row that gets the id of one that was deleted has its own change only.
     app.action = async fn(w) {
       ignore(w.atomic_increment(column("hits"), wtw_int(5L)))
       ignore(w.delete_fact("Box", a))
