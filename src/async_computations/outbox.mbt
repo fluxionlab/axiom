@@ -3273,7 +3273,7 @@ pub async fn OutboxEngine::fail_outbox(
         _ => 1000L
       }
       let new_attempts = cur_attempts + 1
-      let structured_err = failure.to_json_text(
+      let structured_err = failure.of_attempt(
         new_attempts, effective_now, lease_owner,
       )
 

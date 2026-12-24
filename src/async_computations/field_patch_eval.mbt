@@ -106,8 +106,7 @@ fn parse_double_str_checked(raw : String) -> Double raise AsyncError {
 ///|
 fn decimal_error_message(err : @core.DecimalError) -> String {
   match err {
-    @core.DecimalError::InvalidFormat(input~, detail~) =>
-      "InvalidFormat(" + input + "): " + detail
+    @core.DecimalError::InvalidFormat(detail~, ..) => "InvalidFormat: " + detail
     @core.DecimalError::InvalidScale(scale~, detail~) =>
       "InvalidScale(" + scale.to_string() + "): " + detail
     @core.DecimalError::DivisionByZero => "DivisionByZero"
@@ -153,9 +152,7 @@ fn normalize_scientific_decimal_string(raw : String) -> String raise AsyncError 
     idx = 1
   }
   if idx >= len {
-    raise AsyncError::InvalidConfiguration(
-      "invalid decimal literal '" + raw + "'",
-    )
+    raise AsyncError::InvalidConfiguration("invalid decimal literal")
   }
   let digits : Array[Char] = []
   let mut seen_dot = false

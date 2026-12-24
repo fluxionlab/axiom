@@ -570,7 +570,7 @@ async fn MigrationEngine::migrate_with_lock(
               existing_run.id,
               MigrationRunStatus::Failed,
               finish_ts + 1L,
-              error_message=Some(norm.message()),
+              failure=Some(stored_migration_failure(controller.schema, norm)),
             ) catch {
               _ => ()
             }
@@ -1041,7 +1041,7 @@ async fn MigrationEngine::migrate_with_lock(
         run.id,
         MigrationRunStatus::Failed,
         next_ts(),
-        error_message=Some(norm.message()),
+        failure=Some(stored_migration_failure(controller.schema, norm)),
       ) catch {
         _ => ()
       }

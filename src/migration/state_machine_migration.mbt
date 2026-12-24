@@ -278,9 +278,19 @@ async fn assert_persisted_states_legal_in_tx(
 
   let check_state = fn(
     host_id : String,
-    persisted_state : String,
+    state : String,
   ) -> Unit raise MigrationError {
-    if !allowed_set.contains(persisted_state) {
+    if !allowed_set.contains(state) {
+      let persisted_state = match owner.target {
+        Property(entity~, property~) =>
+          describe_sql_value_for_error(
+            storage,
+            entity,
+            property,
+            Some(Text(state)),
+          )
+        _ => state
+      }
       raise MigrationError::InvalidPersistedState(
         data_context~,
         host_id~,
@@ -552,17 +562,23 @@ async fn assert_rsm_persisted_states_legal_in_tx(
           }
         Some(@driver.SqlValue::Text(s)) =>
           if !allowed_set.contains(s) {
+            let actual = describe_sql_value_for_error(
+              storage,
+              host_record,
+              state_prop,
+              Some(Text(s)),
+            )
             raise MigrationError::InvalidPersistedState(
               data_context~,
               host_id=rid,
-              persisted_state=s,
+              persisted_state=actual,
               allowed_states~,
               message="RecordStateMachine " +
                 data_context +
                 " (host '" +
                 rid +
                 "') has persisted state '" +
-                s +
+                actual +
                 "' in '" +
                 state_prop +
                 "' outside the target state graph [" +
@@ -571,7 +587,12 @@ async fn assert_rsm_persisted_states_legal_in_tx(
             )
           }
         Some(other) => {
-          let actual = describe_sql_value_for_error(Some(other))
+          let actual = describe_sql_value_for_error(
+            storage,
+            host_record,
+            state_prop,
+            Some(other),
+          )
           raise MigrationError::InvalidPersistedState(
             data_context~,
             host_id=rid,

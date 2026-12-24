@@ -271,6 +271,38 @@ fn redact_single_record_secrets(
 }
 
 ///|
+/// A copy of `row` without the columns of `record` that are secret, for a function of the application
+/// outside a dispatch.
+pub fn row_without_secrets(
+  _cap : @kernel.Cap,
+  storage : @storage.ERStorage,
+  record : String,
+  row : @storage.Record,
+) -> @storage.Record {
+  redact_single_record_secrets(
+    storage.schema.plan(),
+    storage.table_map(@kernel.Cap::mint()),
+    record,
+    row,
+  )
+}
+
+///|
+/// Whether column `property` of `record` is secret.
+pub fn is_secret_column(
+  _cap : @kernel.Cap,
+  storage : @storage.ERStorage,
+  record : String,
+  property : String,
+) -> Bool {
+  collect_secret_columns(
+    storage.schema.plan(),
+    storage.table_map(@kernel.Cap::mint()),
+    record,
+  ).contains(property)
+}
+
+///|
 /// Copies of `events` without the columns that are secret.
 fn Controller::redact_mutation_events(
   self : Controller,

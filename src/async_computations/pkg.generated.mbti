@@ -409,6 +409,13 @@ pub(all) enum SettleOutcome {
   HostConditionUnsatisfied(process_name~ : String, host_entity~ : String, record_id~ : String, attempt_fence~ : Int64)
 }
 
+pub struct StoredFailure {
+  // private fields
+}
+pub fn StoredFailure::named(String) -> Self
+pub fn StoredFailure::of(@core.Schema, Error) -> Self
+pub fn StoredFailure::to_json_text(Self, beside? : Map[String, @json.Json]) -> String
+
 // Type aliases
 
 // Traits

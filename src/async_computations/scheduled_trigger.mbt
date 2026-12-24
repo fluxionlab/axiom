@@ -2847,9 +2847,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
         }
       }
 
-      let stored = failure.to_json_text(
-        new_attempts, effective_now, lease_owner,
-      )
+      let stored = failure.of_attempt(new_attempts, effective_now, lease_owner)
 
       let d = tx.dialect()
       let qtable = d.quote_identifier(scheduled_trigger_table_name)

@@ -41,10 +41,7 @@ fn patch_decimal_from_string(
     err =>
       raise @runtime.RuntimeError::ComputationFailed(
         computation=handle_id,
-        message="invalid decimal literal '" +
-          trimmed +
-          "': " +
-          decimal_error_message(err),
+        message="invalid decimal literal: " + decimal_error_message(err),
       )
   }
 }

@@ -4,9 +4,11 @@
 /// neither is a code that was made up where the error was raised: either may repeat a value of a
 /// secret column, and there need not be a row left to tell by. The error itself goes to whoever is
 /// there when it happens.
-priv struct StoredFailure {
-  kind : String
-  code : StoredCode
+///
+/// Shared with the migration, whose failed runs are noted in the same way.
+pub struct StoredFailure {
+  priv kind : String
+  priv code : StoredCode
 }
 
 ///|
@@ -29,8 +31,14 @@ fn StoredCode::made_up(code : String?) -> StoredCode {
 }
 
 ///|
-fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
-  let named = kind => StoredFailure::{ kind, code: NoCode, }
+/// A failure that is known by its kind alone.
+pub fn StoredFailure::named(kind : String) -> StoredFailure {
+  { kind, code: NoCode, }
+}
+
+///|
+pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
+  let named = StoredFailure::named
   match err {
     AsyncError::Runtime(err) => StoredFailure::of(schema, err)
     AsyncError::Storage(err) => StoredFailure::of(schema, err)
@@ -191,18 +199,29 @@ fn declared_violation_code(schema : @core.Schema, code : String?) -> StoredCode 
 
 ///|
 /// The JSON text of `_Outbox_.last_error` and `_ScheduledTrigger_.last_error`.
-fn StoredFailure::to_json_text(
+fn StoredFailure::of_attempt(
   self : StoredFailure,
   attempts : Int32,
   failed_at_ms : Int64,
   lease_owner : String,
 ) -> String {
-  let told : Map[String, Json] = Map([
-    ("attempt", Json::number(attempts.to_double())),
-    ("kind", Json::string(self.kind)),
-    ("failed_at_ms", @text.json_of_int(failed_at_ms)),
-    ("lease_owner", Json::string(lease_owner)),
-  ])
+  self.to_json_text(
+    beside=Map([
+      ("attempt", Json::number(attempts.to_double())),
+      ("failed_at_ms", @text.json_of_int(failed_at_ms)),
+      ("lease_owner", Json::string(lease_owner)),
+    ]),
+  )
+}
+
+///|
+/// The failure as JSON text, with the entries of `beside`.
+pub fn StoredFailure::to_json_text(
+  self : StoredFailure,
+  beside~ : Map[String, Json] = Map([]),
+) -> String {
+  let told = beside.copy()
+  told.set("kind", Json::string(self.kind))
   match self.code {
     NoCode => ()
     Code(code) => told.set("code", Json::string(code))

@@ -40,6 +40,8 @@ pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub fn is_qualified_property_dep(@storage.EntityToTableMap?, String?, String) -> Bool
 
+pub fn is_secret_column(@kernel.Cap, @storage.ERStorage, String, String) -> Bool
+
 pub fn join_segments_from(Array[String], Int32) -> String
 
 pub fn kp_source_watched_paths(@core.KeyedProjectionSourceSpec) -> Array[String]
@@ -63,6 +65,8 @@ pub async fn[R : RecordReader] read_relations(R, String, source_id? : String?, t
 pub let real_dictionary_table_name : String
 
 pub fn resolve_relation_logical_endpoints(@storage.EntityToTableMap, String) -> (String, String)
+
+pub fn row_without_secrets(@kernel.Cap, @storage.ERStorage, String, @storage.Record) -> @storage.Record
 
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
