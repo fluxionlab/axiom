@@ -286,3 +286,92 @@ test "a view of links that are a foreign key does not ask for their id" {
     "no FilteredRelation AuthorView", "compiles",
   ])
 }
+
+///|
+/// `Vip` is a view of `Member` and an input of `Reader`, whose table is then
+/// that of `Member` too; `Fan` and `Follow` are the same for relations.
+test "a view that is merged is asked for the columns of what it is a view of" {
+  let is_set = fn(key : String) { @core.BoolExp::atom(key, IsNotNull) }
+  let relation = fn(name : String, property : String) {
+    @core.Relation::new(
+      name=Some(name),
+      source="Member",
+      source_property=name.to_lower(),
+      target="Partner",
+      target_property=name.to_lower() + "_of",
+      cardinality=ManyToMany,
+      properties=[@core.Property::string(property)],
+    )
+  }
+  let compiles = fn(tier : String, since : String, policy : (String, String)) {
+    try {
+      let _ = @core.Schema::new(
+        entities=[
+          @core.Entity::new("Member", properties=[
+            @core.Property::string("tier"),
+          ]),
+          @core.Entity::new("Partner", properties=[
+            @core.Property::string("code"),
+          ]),
+          @core.Entity::filtered(
+            "Vip",
+            base_entity="Member",
+            match_exp=is_set(tier),
+          ),
+          @core.Entity::merged("Reader", input_entities=["Vip", "Partner"]),
+        ],
+        relations=[
+          relation("Fan", "since"),
+          relation("Critic", "score"),
+          @core.Relation::filtered(
+            name="OldFan",
+            base_relation="Fan",
+            source="Member",
+            source_property="old_fan",
+            target="Partner",
+            target_property="old_fan_of",
+            cardinality=ManyToMany,
+            match_exp=is_set(since),
+          ),
+          @core.Relation::merged(
+            name="Follow",
+            input_relations=["OldFan", "Critic"],
+            source="Member",
+            source_property="follow",
+            target="Partner",
+            target_property="follow_of",
+            cardinality=ManyToMany,
+          ),
+        ],
+        interactions=[
+          @core.Interaction::new(
+            name="List",
+            action=@core.Action::new("List", kind=Get),
+            data=Some(
+              @core.Data::new(
+                policy.0,
+                policy=Some(
+                  @core.DataPolicy::new(match_exp=Some(is_set(policy.1))),
+                ),
+              ),
+            ),
+            visibility=Public,
+          ),
+        ],
+      )
+      true
+    } catch {
+      _ => false
+    }
+  }
+  assert_eq(
+    [
+      compiles("tier", "since", ("Vip", "tier")),
+      compiles("tier", "since", ("OldFan", "since")),
+      compiles("nope", "since", ("Vip", "tier")),
+      compiles("tier", "nope", ("Vip", "tier")),
+      compiles("tier", "since", ("OldFan", "nope")),
+    ],
+    [true, true, false, false, false],
+  )
+}

@@ -144,21 +144,30 @@ priv struct RecordPaths {
 }
 
 ///|
-/// The record whose table each record is in. `parent` gives the one that a view
-/// is of, or that merges an input.
+/// The record whose table each record is in. `bases` gives what each view is a
+/// view of, `inputs` pairs what is merged with what merges it. A view that is
+/// merged brings in the table of what it is a view of.
 fn record_roots(
   names : Iter[String],
-  parents : Map[String, String],
+  bases : Map[String, String],
+  inputs : Array[(String, String)],
 ) -> Map[String, String] {
+  let climb = fn(name : String, parents : Map[String, String]) {
+    let seen : Map[String, Bool] = Map([])
+    let mut at = name
+    while parents.get(at) is Some(parent) && !seen.contains(at) {
+      seen[at] = true
+      at = parent
+    }
+    at
+  }
+  let parents = bases.copy()
+  for pair in inputs {
+    parents[climb(pair.0, bases)] = pair.1
+  }
   let roots : Map[String, String] = Map([])
   for name in names {
-    let seen : Map[String, Bool] = Map([])
-    let mut root = name
-    while parents.get(root) is Some(parent) && !seen.contains(root) {
-      seen[root] = true
-      root = parent
-    }
-    roots[name] = root
+    roots[name] = climb(name, parents)
   }
   roots
 }
@@ -168,30 +177,32 @@ fn RecordPaths::new(
   entities : Map[String, Entity],
   relations : Map[String, Relation],
 ) -> RecordPaths {
-  let parents : Map[String, String] = Map([])
+  let bases : Map[String, String] = Map([])
+  let inputs : Array[(String, String)] = []
   for name, entity in entities {
     if entity.filtered is Some(view) {
-      parents[name] = view.base_entity
+      bases[name] = view.base_entity
     }
     if entity.merged is Some(merged) {
       for input in merged.input_entities {
-        parents[input] = name
+        inputs.push((input, name))
       }
     }
   }
-  let entity_roots = record_roots(entities.keys(), parents)
-  let parents : Map[String, String] = Map([])
+  let entity_roots = record_roots(entities.keys(), bases, inputs)
+  let bases : Map[String, String] = Map([])
+  let inputs : Array[(String, String)] = []
   for name, relation in relations {
     if relation.filtered is Some(view) {
-      parents[name] = view.base_relation
+      bases[name] = view.base_relation
     }
     if relation.merged is Some(merged) {
       for input in merged.input_relations {
-        parents[input] = name
+        inputs.push((input, name))
       }
     }
   }
-  let relation_roots = record_roots(relations.keys(), parents)
+  let relation_roots = record_roots(relations.keys(), bases, inputs)
   let columns : Map[String, Map[String, PropertyKind]] = Map([])
   let hops : Map[String, Map[String, (String, Bool)]] = Map([])
   for name, entity in entities {
