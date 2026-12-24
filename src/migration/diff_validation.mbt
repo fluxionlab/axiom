@@ -476,6 +476,23 @@ fn get_recompute_blocking_changes(
 }
 
 ///|
+/// The changes to the storage that no decision of `approved_diff` makes possible.
+fn blocking_whatever_is_decided(
+  expected_diff : MigrationDiff,
+  approved_diff : MigrationDiff,
+) -> Array[StorageBlockingChange] {
+  expected_diff.safety.blocking_changes.filter(b => {
+    !(is_removed_fact_record_blocking(b) &&
+    approved_diff.decisions
+    .iter()
+    .any(d => {
+      d is EmptyFactRecordRemoval(record_name~, ..) &&
+      record_name == b.logical_path
+    }))
+  })
+}
+
+///|
 fn raise_on_blocking_changes(
   blocking : Array[StorageBlockingChange],
 ) -> Unit raise MigrationError {
@@ -770,6 +787,10 @@ fn validate_approved_diff_pure(
     req_map.set(requirement_key(req), req)
   }
 
+  // Nothing is asked for that would be decided on in vain.
+  raise_on_blocking_changes(
+    blocking_whatever_is_decided(expected_diff, approved_diff),
+  )
   require_unfinished_work_decided(
     expected_diff.required_decisions,
     decision_keys,
@@ -1447,22 +1468,7 @@ fn validate_approved_diff_pure(
   }
 
   // Check remaining blocking changes (storage + recompute)
-  let approved_empty_recs : Map[String, Bool] = Map([])
-  for d in approved_diff.decisions {
-    match d {
-      MigrationDecision::EmptyFactRecordRemoval(record_name~, ..) =>
-        approved_empty_recs.set(record_name, true)
-      _ => ()
-    }
-  }
-  let all_blocking : Array[StorageBlockingChange] = []
-  for b in expected_diff.safety.blocking_changes {
-    if is_removed_fact_record_blocking(b) &&
-      approved_empty_recs.contains(b.logical_path) {
-      continue
-    }
-    all_blocking.push(b)
-  }
+  let all_blocking = blocking_whatever_is_decided(expected_diff, approved_diff)
   let recompute_blocking = get_recompute_blocking_changes(
     previous_manifest, next_manifest, approved_diff, handlers, rebuild_plan,
   )
@@ -1718,6 +1724,7 @@ async fn MigrationEngine::run_validate_diff(
 
   let (scope_entries, infeasible, use_sim, broken) = if can_simulate {
     let d = approved_diff.unwrap()
+    raise_on_blocking_changes(blocking_whatever_is_decided(expected_diff, d))
     let planned = build_approved_rebuild_plan(
       previous_manifest, next_manifest, d,
     )

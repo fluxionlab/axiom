@@ -730,7 +730,7 @@ fn ucl_other_kinds() -> Array[(String, (Bool) -> Array[@core.Relation], String)]
     (
       "a plain one that is merged",
       new => [..three, if new { merged } else { plain }],
-      "RelA 2; RelB 2",
+      "PhysicalLayoutChange",
     ),
     (
       "n:n that is n:1",
