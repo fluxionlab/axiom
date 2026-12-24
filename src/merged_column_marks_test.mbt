@@ -28,6 +28,7 @@ fn mcm_schema(
   marks : McmMarks,
   relations~ : Bool,
   with_view~ : Bool,
+  more~ : Array[@core.Interaction] = [],
 ) -> @core.Schema raise Error {
   let marked = [
     @core.Property::string("who", nullable=true),
@@ -131,7 +132,7 @@ fn mcm_schema(
       "mcm",
       entities~,
       relations=links,
-      interactions=["One", "OneSeen", "Two", "Any"].map(get),
+      interactions=[..["One", "OneSeen", "Two", "Any"].map(get), ..more],
       outboxes=[
         @core.OutboxSpec::new(name="tell", topic="t", source_record="One"),
       ],
