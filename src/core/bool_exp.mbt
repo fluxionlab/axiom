@@ -81,7 +81,7 @@ pub(all) enum HierarchyDirection {
 ///|
 /// Pure immutable boolean expression tree used by conditions, constraints,
 /// filtered views, scoped sequences, and storage queries.
-#derive(Eq, Debug)
+#derive(Debug)
 pub(all) enum BoolExp {
   True
   False
@@ -107,6 +107,49 @@ pub(all) enum BoolExp {
     join_pairs~ : ReadOnlyArray[KeyEquiJoinPair],
     filter~ : BoolExp,
   )
+}
+
+///|
+/// Lists of any length are compared, so not by going into both sides.
+pub impl Eq for BoolExp with fn equal(self, other) {
+  @joined.same(self, other, (left, right) => {
+    match (left, right) {
+      (True, True) => Some([])
+      (False, False) => Some([])
+      (Atom(a), Atom(b)) if a == b => Some([])
+      (FieldRef(lhs=a, op=b, rhs=c), FieldRef(lhs=d, op=e, rhs=f)) if a == d &&
+        b == e &&
+        c == f => Some([])
+      (
+        HierarchyMatch(
+          parent_key=a,
+          root_id=b,
+          direction=c,
+          include_self=d,
+          max_depth=e,
+        ),
+        HierarchyMatch(
+          parent_key=f,
+          root_id=g,
+          direction=h,
+          include_self=i,
+          max_depth=j,
+        ),
+      ) if a == f && b == g && c == h && d == i && e == j => Some([])
+      (And(a, b), And(c, d)) => Some([(b, d), (a, c)])
+      (Or(a, b), Or(c, d)) => Some([(b, d), (a, c)])
+      (Not(a), Not(b)) => Some([(a, b)])
+      (
+        Exists(target_entity=a, join_pairs=b, filter=c),
+        Exists(target_entity=d, join_pairs=e, filter=f),
+      ) if a == d && b == e => Some([(c, f)])
+      (
+        NotExists(target_entity=a, join_pairs=b, filter=c),
+        NotExists(target_entity=d, join_pairs=e, filter=f),
+      ) if a == d && b == e => Some([(c, f)])
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -220,10 +263,10 @@ pub fn BoolExp::referenced_keys(self : BoolExp) -> Array[String] {
           seen[a.key] = true
           out.push(a.key)
         }
-      And(l, r) | Or(l, r) => {
-        visit(l)
-        visit(r)
-      }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          visit(term)
+        }
       Not(inner) => visit(inner)
       FieldRef(lhs~, rhs~, ..) => {
         if !seen.contains(lhs) {
@@ -251,4 +294,47 @@ pub fn BoolExp::referenced_keys(self : BoolExp) -> Array[String] {
   }
   visit(self)
   out
+}
+
+///|
+/// The two sides of what is joined as `self` is, by `And` or by `Or`.
+fn BoolExp::sides(self : BoolExp) -> (BoolExp) -> (BoolExp, BoolExp)? {
+  match self {
+    And(_, _) =>
+      exp => if exp is And(left, right) { Some((left, right)) } else { None }
+    Or(_, _) =>
+      exp => if exp is Or(left, right) { Some((left, right)) } else { None }
+    _ => _ => None
+  }
+}
+
+///|
+/// The conditions that `self` joins by its `And` or its `Or`, from the first to the
+/// last, however long they are: a walk goes over them instead of into both sides.
+/// Of any other it is `self` alone.
+pub fn BoolExp::terms(self : BoolExp) -> Array[BoolExp] {
+  @joined.terms(self, self.sides())
+}
+
+///|
+/// What `term` makes of each of `terms`, put together by `join` in the shape
+/// `self` has.
+pub fn[T] BoolExp::fold_terms(
+  self : BoolExp,
+  term : (BoolExp) -> T raise?,
+  join : (T, T) -> T raise?,
+) -> T raise? {
+  @joined.fold(self, self.sides(), term, join)
+}
+
+///|
+/// `self`, with `terms` put together by halves if they are more than a database
+/// goes into. It means the same.
+pub fn BoolExp::leveled(self : BoolExp) -> BoolExp {
+  let join = if self is And(_, _) {
+    (left, right) => BoolExp::And(left, right)
+  } else {
+    (left, right) => BoolExp::Or(left, right)
+  }
+  @joined.leveled(self, self.sides(), join)
 }

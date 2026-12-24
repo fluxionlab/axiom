@@ -253,6 +253,17 @@ pub fn JsonTextError::to_string(self : JsonTextError) -> String {
 /// text with it where a `Double` does not hold it. Text beyond
 /// `MAX_READ_JSON_DEPTH` is refused; `@json.parse` itself reads any depth.
 pub fn parse_json(text : String) -> Json raise JsonTextError {
+  let value = parse_json_of_any_depth(text)
+  if text.length() > 2 * MAX_READ_JSON_DEPTH &&
+    json_is_too_deep(value, limit=MAX_READ_JSON_DEPTH) {
+    raise TooDeep
+  }
+  value
+}
+
+///|
+/// The same without the limit, for a reader that has its own.
+pub fn parse_json_of_any_depth(text : String) -> Json raise JsonTextError {
   if has_half_pair(text) && has_half_pair_outside_strings(text) {
     // As malformed with U+FFFD in its place, and reported where it stands.
     return @json.parse(without_half_pairs(text)) catch {
@@ -261,10 +272,6 @@ pub fn parse_json(text : String) -> Json raise JsonTextError {
   }
   let value = @json.parse(text, preserve_number_repr=true) catch {
     err => raise NotJson(err)
-  }
-  if text.length() > 2 * MAX_READ_JSON_DEPTH &&
-    json_is_too_deep(value, limit=MAX_READ_JSON_DEPTH) {
-    raise TooDeep
   }
   with_one_text_each(value)
 }

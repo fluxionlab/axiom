@@ -1703,7 +1703,8 @@ pub(open) trait ComputationHandle {
   fn applies_creations_first(Self) -> Bool = _
   /// Tells the computation of rows of its target that have a value already.
   /// `Controller::setup` and a migration do, of all such rows, in parts, before
-  /// the first row without a value is given one.
+  /// the first row without a value is given one. A dispatch does of a row another
+  /// computation has made the host of.
   async fn take_in_rows(Self, ComputationContext, Array[@storage.Record]) -> Unit raise RuntimeError = _
   async fn apply_event(
     Self,
@@ -2923,12 +2924,14 @@ fn match_exp_constrains_any_column(
   match expr {
     @storage.MatchExp::Eq(col, _) => guard_cols.contains(col)
     @storage.MatchExp::IsNull(col) => guard_cols.contains(col)
-    @storage.MatchExp::And(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) ||
-      match_exp_constrains_any_column(rhs, guard_cols)
-    @storage.MatchExp::Or(lhs, rhs) =>
-      match_exp_constrains_any_column(lhs, guard_cols) &&
-      match_exp_constrains_any_column(rhs, guard_cols)
+    @storage.MatchExp::And(_, _) =>
+      expr
+      .terms()
+      .any(term => match_exp_constrains_any_column(term, guard_cols))
+    @storage.MatchExp::Or(_, _) =>
+      expr
+      .terms()
+      .all(term => match_exp_constrains_any_column(term, guard_cols))
     _ => false
   }
 }

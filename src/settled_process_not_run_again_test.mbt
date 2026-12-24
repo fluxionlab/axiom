@@ -319,3 +319,14 @@ async test "settled process: not run while it cannot be read whether it is settl
     ),
   )
 }
+
+///|
+/// It is the fence of the attempt that lets it be settled once.
+async test "settled process: it neither looks for an idempotency key nor leaves one" {
+  let told = rcl_on_both("spn_key", async fn(db) {
+    let end = spn_again(db, Completed(Map([])))
+    let kept = db.query("SELECT * FROM \"_DispatchIdempotency_\"", [])
+    "\{end}; kept \{kept.length()}"
+  })
+  assert_eq(told, "called for 1; job paid; entries acked; kept 0")
+}

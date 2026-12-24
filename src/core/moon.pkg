@@ -1,6 +1,7 @@
 // Pure FFI-free immutable declarative concept model for fluxionlab/axiom.
 // Supports native, js, and wasm-gc targets without restriction.
 import {
+  "fluxionlab/axiom/internal/joined",
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/bigint",
 }
