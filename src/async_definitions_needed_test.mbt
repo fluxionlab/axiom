@@ -297,3 +297,21 @@ async test "async definitions: a program that has them queues the tasks, and doe
     assert_eq(program.rt.count("Card"), 0L)
   })
 }
+
+///|
+/// An application that keeps the tasks itself has no definition: what its computations compute by
+/// is then the factory's, and is asked for like that of any other.
+async test "async definitions: who keeps the tasks itself is told of the callbacks that are not there" {
+  css_on_both("adne_kept", async fn(db) {
+    let lacking = adne_program(db, [])
+    let _ = tasks_kept(lacking.rt.controller)
+    let said = hn_said_later(() => lacking.rt.setup())
+    hn_names("setup", said, ["setup", "note_of", "title_of", "cards_of"])
+    assert_true(said.contains("ComputationCallback"), msg=said)
+    let whole = adne_program(db, [], callbacks=true)
+    let _ = tasks_kept(whole.rt.controller)
+    whole.rt.setup()
+    let _ = whole.rt.dispatch("Make", @axiom.InteractionContext::new())
+    assert_eq(whole.rt.count("Item"), 1L)
+  })
+}
