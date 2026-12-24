@@ -8,7 +8,7 @@
 bash docs/write-surface-closure/evidence/cycle-56/contract-3/contract3.sh <暂存目录> [<提交>]
 ```
 
-在仓库根目录跑，缺省核对 `HEAD`，本机 4 秒；不要数据库，除 `moon fmt` 外不调用 `moon`。全部符合时以 0 退出，否则逐条打印 `FAIL` 并以 1 退出。`<提交>` 是 `HEAD` 时 `test-changes.md` 取工作区的，否则取那个提交的。输出：`contract3.txt`。
+在仓库根目录跑，缺省核对 `HEAD`，本机 4 秒；不要数据库，除 `moon fmt` 外不调用 `moon`。全部符合时以 0 退出，否则逐条打印 `FAIL` 并以 1 退出。`<提交>` 是 `HEAD` 时 `test-changes.md` 取工作区的，否则取那个提交的。输出：`contract3.txt`，在提交 `@@` 上取；`mutants.txt` 与第 6 节的试合也在它上面跑。它之后的一次提交只改本目录的记录。
 
 | 文件 | 内容 |
 |---|---|
@@ -39,7 +39,7 @@ bash docs/write-surface-closure/evidence/cycle-56/contract-3/contract3.sh <暂�
 | M | `.table_map(@kernel.Cap::mint())` → `.table_map` | 22 / 59 | 换成别的访问器 |
 | K | `@storage.internal_state_key(属主, 槽)` → 写开的 `"__axiom_…"` 键 | 11 / 72 | 属主多一个字 |
 | N | `LIKE` 里的 `internal_state_namespace(…)` → 写开的前缀 | 1 / 2 | 命名空间多一个字 |
-| E | 穷尽匹配里 `OlderInternalState` 的分支 → 无 | 2 / 6 | 分支的返回改字 |
+| E | 穷尽匹配里 `OlderInternalState` 的分支 → 无 | 2 / 3（脚本打印的 6 是这个词出现的次数） | 分支的返回改字 |
 | T | 计时器请求的三种新写法 → `TimerScheduleRequest::new(trigger_key=…, record_name=…, record_id=…)` | 2 / 22 | 宿主由 `None` 换成一条记录 |
 | A | `retry_state_key(名)` → `"__axiom_test_retry_audit:"`、`"__axiom_test_ssi_budget:"` 开头的键 | 1 / 13 | 换一个名 |
 | S | `sub_rt_next(rid)` → `sub_rt_next_key(rid)` | 1 / 6 | 换一条记录 |
@@ -71,8 +71,8 @@ M 类有一处例外写在规则里：`driver_differential_fuzz_test.mbt` 的 `s
 
 | 去向 | 数 | 说明 |
 |---|---|---|
-| 逐字搬到别的文件 | 16 | W2-A 的 A2 至 A5，在 `atomic_baseline_dispatch_in_business_transaction_test.mbt`；脚本核对它们在那里 |
-| 改写 | 40 | 同一个块里换了写法或换了期望值，理由在所列的节 |
+| 逐字搬到别的文件 | 16 | W2-A，在 `atomic_baseline_dispatch_in_business_transaction_test.mbt`；脚本核对它们在那里 |
+| 改写 | 40 | 换了写法或期望值，理由在所列的节。38 条在原来的块里；2 条是 W2-A 的比较并设置（A1 成功、A4 不成功），在上一行那个文件里写成 `cas_results` 为 `[true]`、`[true, false]` |
 | 删去 | 31 | 21 条随被删的写入口；10 条是空作用域的序列，schema 不收这样的序列（`src/core/schema.mbt:2541`） |
 
 「改写」与「删去」由我读后标定，脚本只核对每条都有标定、节存在、名单与数目不多不少。没有查到变弱而无理由的断言。
@@ -107,7 +107,8 @@ M 类有一处例外写在规则里：`driver_differential_fuzz_test.mbt` 的 `s
 | 现在 | 103 | 1372 | 1340 |
 
 - 按测试块的文字数，没有运行。校准：基线三个数与任务所给的相同；在试合的两个提交上，`22584916` 数得 1372 / 1340，`a6c1d09c` 相对两者的合并基多 7 个块，合计 1379 / 1347，与那次 `ci.sh` 报的相同。
-- 基线的块名有 18 个不在了：12 个改名，6 个删除。块数减少的既有文件只有 `now_ms_default_insert_paths_test.mbt`，少的正是这 6 个：M-06 第 (1) 步 2 个、第 (2) 步 4 个，各对一条「随写面删除」。
+- 基线的块名有 18 个不在了：12 个改名，6 个删除。块数减少的既有文件只有 `now_ms_default_insert_paths_test.mbt`，少的正是这 6 个：M-06 第 (1) 步 2 个、第 (2) 步 4 个，各对一条「随写面删除」：审计一对（SQLite、PostgreSQL）是 M6-12 的「单次派发」，业务事务一对是 M6-13，存储事务一对是 M6-14。
+- 基线上测试块只在 `_test.mbt`、`_wbtest.mbt` 与 README 里（`git grep` 查过，别的 `.mbt` 文件 0 个）；现在另有的只在 `docs/` 的证据目录里，不属于任何包。
 
 ## 6. 反对照与合入之后
 
@@ -118,13 +119,15 @@ M 类有一处例外写在规则里：`driver_differential_fuzz_test.mbt` 的 `s
 ## 7. 查出的问题
 
 - 没有查到变弱而无正当理由的断言，没有需要改测试的提议。
+- 请验收者裁定一处：`runtime_test.mbt` 的三处计数范围变窄（3.4 第 4 条），我读到的理由是 `events_log` 的整条比较补上了它。
 - 说明上的缺漏即 3.4 与 3.5 所列，已补。
 
 ## 8. 没有验证的
 
 - 没有编译，没有运行任何测试，没有跑 `ci.sh`；PostgreSQL 停着。计数是数出来的，不是跑出来的。
 - `restore_payloads.py` 与 `reverse.py` 的单射沿用它们各自的证明，没有重证。
-- 差异落在改写过的单元里时，脚本只核对它在单元内、并与 `residual.diff` 逐行相同；内容与处置行相符靠读，不靠脚本。
+- 脚本不判断一处差异与它的说明是否相符：落在改写过的单元里的，只核对在单元内；`places.tsv` 有的行跨几百行，也只核对范围。相符靠读，读过之后由 `residual.diff` 的逐行比较守住。
+- 整体核对的十一项没有在 8 行删字之后重跑，只重跑了人口的生成与第 2 节的三份输入。
 - C 类没有重做原来各步的变体实验，只核对所引的断言还在。
 - 新增文件只核对登记，没有逐个重读断言。
 - A 路在 `a4d2a16e` 之后的改动没有试合。它若再新增测试文件，要先在 `test-changes.md` 登记，否则脚本报 `FAIL`。
