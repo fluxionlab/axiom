@@ -3256,10 +3256,28 @@ fn Controller::serialize_payload_json(
     if !secrets.items.contains(name) &&
       self.payload_item_kept(name, value, secrets) is Some(value) {
       refuse_item_with_half_pair(interaction_name, name, value)
+      self.refuse_blob_in_item(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
   }
   @text.json_text(Json::object(obj))
+}
+
+///|
+/// Refuses an item that is not declared `ExternalBlobRef` and refers to an external content.
+fn Controller::refuse_blob_in_item(
+  self : Controller,
+  interaction_name : String,
+  item : String,
+  value : @driver.SqlValue,
+) -> Unit raise RuntimeError {
+  self.storage.refuse_external_blob_reference(
+    @kernel.Cap::mint(),
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
 }
 
 ///|
@@ -3310,6 +3328,7 @@ async fn Controller::telemetry_payload_json(
       value,
       blob_thresholds.get(item),
       refer=_ => (),
+      refuse=_ => (),
       keep=content => {
         Json::object(
           Map([
@@ -3427,7 +3446,7 @@ fn payload_blob_thresholds(
 ///|
 /// The JSON of one payload item. One that has a threshold and is beyond it goes
 /// to `keep`, and what that gives stands in its place; `refer` is told of one that stands for a
-/// content that is kept already.
+/// content that is kept already. `refuse` is asked of one that has no threshold.
 async fn payload_item_json(
   interaction_name : String,
   item : String,
@@ -3435,22 +3454,26 @@ async fn payload_item_json(
   max_inline_bytes : Int32?,
   keep~ : async (Bytes) -> Json raise RuntimeError,
   refer~ : async (@storage.ExternalBlobDescriptor) -> Unit raise RuntimeError,
+  refuse~ : (@driver.SqlValue) -> Unit raise RuntimeError,
 ) -> Json raise RuntimeError {
   refuse_item_with_half_pair(interaction_name, item, value)
   guard max_inline_bytes is Some(max_inline_bytes) else {
+    refuse(value)
     return sql_value_to_json(value)
   }
-  let json = match value {
-    @driver.SqlValue::Null => return Json::null()
-    @driver.SqlValue::Text(s) =>
-      match @storage.ExternalBlobDescriptor::parse(s) {
-        Some(desc) => {
-          refer(desc)
-          return desc.to_json()
-        }
-        None => sql_value_to_json(value)
-      }
-    _ => sql_value_to_json(value)
+  let referred_to = @storage.external_blob_reference(
+    "\{interaction_name}.\{item}",
+    value,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if referred_to is Some(descriptor) {
+    refer(descriptor)
+    return descriptor.to_json()
+  }
+  let json = sql_value_to_json(value)
+  if value is Null {
+    return json
   }
   let raw = match value {
     @driver.SqlValue::Text(s) => @storage.utf8_encode_string(s)
@@ -3497,6 +3520,7 @@ async fn Controller::serialize_interaction_payload_json(
             err => raise RuntimeError::Storage(err)
           }
         },
+        refuse=value => self.refuse_blob_in_item(interaction.name, item, value),
         keep=async fn(content) raise RuntimeError {
           let kept = self.storage.keep_external_blob_in_tx(
             @kernel.Cap::mint(),

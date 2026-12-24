@@ -265,7 +265,7 @@ async fn ERStorage::upsert_global_row(
 }
 
 ///|
-/// As `ERStorage::refuse_blob_uri`, for an entry of the dictionary. The state a computation keeps for
+/// As `ERStorage::refuse_external_blob_reference`, for an entry of the dictionary. The state a computation keeps for
 /// itself may have copies of rows: what it writes from them into a row is looked at there.
 fn ERStorage::refuse_blob_uri_in_global(
   self : ERStorage,
@@ -273,7 +273,7 @@ fn ERStorage::refuse_blob_uri_in_global(
   value : @driver.SqlValue,
 ) -> Unit raise StorageError {
   if !key.has_prefix("__axiom_") {
-    self.refuse_blob_uri(key, value)
+    self.refuse_external_blob_reference(@kernel.Cap::mint(), key, value)
   }
 }
 

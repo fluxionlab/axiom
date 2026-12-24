@@ -591,8 +591,8 @@ async fn ERStorage::kept_external_blob(
 ///|
 /// Offloads any field marked `@storageMode(ExternalBlobRef)` in Pass 4 whose UTF-8 or raw
 /// byte length strictly exceeds `max_inline_bytes`, replacing it with its canonical JSON
-/// `ExternalBlobDescriptor` while leaving values within threshold (or already-offloaded
-/// descriptors) untouched.
+/// `ExternalBlobDescriptor` while leaving values within threshold untouched. A value that stands for
+/// a content that is kept already is written canonically too (`external_blob_reference`).
 async fn ERStorage::offload_external_blob_fields(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -623,84 +623,61 @@ async fn ERStorage::offload_external_blob_fields(
     match thresholds.get(k) {
       None => {
         if !(of_events && k == event_payload_property) {
-          self.refuse_blob_uri("\{record_name}.\{k}", v)
+          self.refuse_external_blob_reference(
+            @kernel.Cap::mint(),
+            "\{record_name}.\{k}",
+            v,
+          )
+        } else if v is Text(payload) {
+          refuse_blob_uri_written_otherwise(
+            "the payload in '\{record_name}'",
+            payload,
+          )
         }
         out.set(k, v)
       }
       Some(max_inline_bytes) => {
-        let is_bytes_col = match col_kind_by_prop.get(k) {
-          Some(ColumnLogicalKind::Bytes) => true
-          _ => false
-        }
-        match v {
-          @driver.SqlValue::Text(s) =>
-            if ExternalBlobDescriptor::parse(s) is Some(descriptor) {
-              self.refer_to_external_blob_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                descriptor,
+        let descriptor = match
+          external_blob_reference("\{record_name}.\{k}", v) {
+          Some(descriptor) => {
+            self.refer_to_external_blob_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              descriptor,
+            )
+            Some(descriptor)
+          }
+          None => {
+            // The text would go to the store, past the driver that refuses it.
+            if v is Text(s) && @text.has_half_pair(s) {
+              raise StorageError::InvalidRecord(
+                "field '\{k}' has half a surrogate pair, which cannot be stored",
               )
-              out.set(k, v)
-            } else {
-              // The text would go to the store, past the driver that refuses it.
-              if @text.has_half_pair(s) {
-                raise StorageError::InvalidRecord(
-                  "field '\{k}' has half a surrogate pair, which cannot be stored",
-                )
-              }
-              let raw = utf8_encode_string(s)
-              if raw.length() > max_inline_bytes {
-                let desc = self.keep_external_blob_in_tx(
-                  @kernel.Cap::mint(),
-                  tx,
-                  raw,
-                )
-                let desc_str = desc.to_json_string()
-                if is_bytes_col {
-                  out.set(
-                    k,
-                    @driver.SqlValue::Bytes(utf8_encode_string(desc_str)),
-                  )
-                } else {
-                  out.set(k, @driver.SqlValue::Text(desc_str))
-                }
-              } else {
-                out.set(k, v)
-              }
             }
-          @driver.SqlValue::Bytes(b) => {
-            let already_desc = match utf8_decode_bytes(b) {
-              Some(s) => ExternalBlobDescriptor::parse(s)
-              None => None
+            let raw = match v {
+              Text(s) => Some(utf8_encode_string(s))
+              Bytes(bytes) => Some(bytes)
+              _ => None
             }
-            if already_desc is Some(descriptor) {
-              self.refer_to_external_blob_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                descriptor,
-              )
-              out.set(k, v)
-            } else if b.length() > max_inline_bytes {
-              let desc = self.keep_external_blob_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                b,
-              )
-              let desc_str = desc.to_json_string()
-              if is_bytes_col {
-                out.set(
-                  k,
-                  @driver.SqlValue::Bytes(utf8_encode_string(desc_str)),
-                )
-              } else {
-                out.set(k, @driver.SqlValue::Text(desc_str))
-              }
+            if raw is Some(raw) && raw.length() > max_inline_bytes {
+              Some(self.keep_external_blob_in_tx(@kernel.Cap::mint(), tx, raw))
             } else {
-              out.set(k, v)
+              None
             }
           }
-          _ => out.set(k, v)
         }
+        let value = match descriptor {
+          Some(descriptor) => {
+            let text = descriptor.to_json_string()
+            if col_kind_by_prop.get(k) is Some(Bytes) {
+              @driver.SqlValue::Bytes(utf8_encode_string(text))
+            } else {
+              Text(text)
+            }
+          }
+          None => v
+        }
+        out.set(k, value)
       }
     }
   }

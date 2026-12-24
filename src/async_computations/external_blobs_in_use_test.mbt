@@ -2,13 +2,16 @@
 /// A task of an asynchronous computation has in its arguments what stands for a text outside the
 /// database, and the row it was read from is deleted: how many texts the store has at each step. The
 /// work on the texts is done by a process that has the engine of the tasks (`attached`), or by one
-/// that has not.
+/// that has not. The tasks are in `table`. One of an earlier version is not noted in the database
+/// (`earlier`), until the engine is set up again.
 async fn blob_of_a_task(
   driver : &@driver.DatabaseDriver,
   attached : Bool,
+  table : String,
+  earlier~ : Bool = false,
 ) -> String raise Error {
   let store = @storage.InMemoryBlobStore::new()
-  let config = @core.AsyncConfig::new(task_record_name="_AsyncTask_seen")
+  let config = @core.AsyncConfig::new(task_record_name=table)
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
       "blob_of_a_task",
@@ -68,16 +71,32 @@ async fn blob_of_a_task(
   )
   engine.attach(ctrl)
   ctrl.setup()
+  if earlier {
+    ignore(
+      driver.execute(
+        "DELETE FROM \"_ExternalBlobPlace_\" WHERE \"table_name\" = '\{table}'",
+        [],
+      ),
+    )
+  }
   let worker = if attached { ctrl } else { before }
   let seen : Array[String] = []
   let mut now_ms = 1000L
   let look = async fn(what : String) {
+    let mut told = ""
     for _ in 0..<4 {
       let report = worker.maintain_external_blobs(now_ms=Some(now_ms))
       assert_true(report.errors.is_empty())
+      told = if @debug.to_string(report).contains(
+          "queue in the table '\{table}'",
+        ) {
+        " (the queue is not known)"
+      } else {
+        ""
+      }
       now_ms += 10_000_000L
     }
-    seen.push("\{what}: \{store.len()}")
+    seen.push("\{what}: \{store.len()}\{told}")
   }
   look("written")
   ignore(writer.delete_fact("Doc", Eq("id", Text("d"))))
@@ -89,21 +108,39 @@ async fn blob_of_a_task(
   look("worked on")
   ignore(engine.handle_async_return(ctrl, "seen", task))
   look("applied")
+  if earlier {
+    ctrl.setup()
+    look("set up")
+  }
   seen.join(", ")
 }
 
 ///|
 async test "an external content that a task refers to stays until the task is done" {
   let wanted = "written: 1, deleted: 1, worked on: 1, applied: 0"
-  for attached in [true, false] {
-    let sqlite = @driver.SqliteDriver::open_memory()
-    assert_eq(blob_of_a_task(sqlite, attached), wanted)
-    @driver.DatabaseDriver::close(sqlite)
+  // The last is longer than PostgreSQL lets a name be, which cuts it: there it is refused.
+  let long = "tasks_\{"of_the_application_".repeat(5)}"
+  for table in ["_AsyncTask_seen", "TasksOfTheApp", long] {
+    for attached in [true, false] {
+      let sqlite = @driver.SqliteDriver::open_memory()
+      assert_eq(blob_of_a_task(sqlite, attached, table), wanted)
+      @driver.DatabaseDriver::close(sqlite)
+    }
   }
-  for attached in [true, false] {
-    @driver.with_isolated_pg_db("blob_of_a_task", async fn(pg) {
-      assert_eq(blob_of_a_task(pg, attached), wanted)
-    })
+  for table in ["_AsyncTask_seen", "TasksOfTheApp", long] {
+    for attached in [true, false] {
+      @driver.with_isolated_pg_db("blob_of_a_task", async fn(pg) {
+        let end = blob_of_a_task(pg, attached, table) catch {
+          err =>
+            if @debug.to_string(err).contains("exceeds dialect max length") {
+              "too long"
+            } else {
+              @debug.to_string(err)
+            }
+        }
+        assert_eq(end, if table == long { "too long" } else { wanted })
+      })
+    }
   }
 }
 
@@ -205,9 +242,29 @@ async test "external contents: which columns of the framework's tables may refer
       #|_Outbox_: payload_json until acked; old_record_json until acked
       #|  not id, spec_name, topic, source_record, record_id, mutation_kind, interaction_name, subject_refs_json, status, attempts, max_retries, retry_backoff_ms, lease_timeout_ms, available_at_ms, lease_owner, lease_expires_at_ms, last_error, created_at_ms, updated_at_ms, acked_at_ms
       #|_RealDictionary_: no queue
-      #|_ScheduledTrigger_: payload_json until fired,cancelled,stale_fence_skipped; dispatch_progress_json until fired,cancelled,stale_fence_skipped
-      #|  not id, trigger_key, trigger_kind, spec_name, host_entity, record_id, generation_fence, due_at_ms, status, attempts, lease_owner, lease_expires_at_ms, last_error, created_at_ms, updated_at_ms, fired_at_ms
+      #|_ScheduledTrigger_: payload_json until fired,cancelled,stale_fence_skipped
+      #|  not id, trigger_key, trigger_kind, spec_name, host_entity, record_id, generation_fence, due_at_ms, status, attempts, lease_owner, lease_expires_at_ms, last_error, dispatch_progress_json, created_at_ms, updated_at_ms, fired_at_ms
       #|_axiom_id_seq: no queue
     ),
   )
+}
+
+///|
+/// The table of an earlier version is known by its columns, whatever its name is. Nothing that a task
+/// may refer to is deleted, and the report says which table it is.
+async test "external contents: a table of tasks that is not noted is told, whatever its name" {
+  let ends : Array[String] = []
+  for table in ["_AsyncTask_seen", "TasksOfTheApp"] {
+    let sqlite = @driver.SqliteDriver::open_memory()
+    ends.push(blob_of_a_task(sqlite, false, table, earlier=true))
+    @driver.DatabaseDriver::close(sqlite)
+  }
+  for table in ["_AsyncTask_seen", "TasksOfTheApp"] {
+    @driver.with_isolated_pg_db("blob_of_an_earlier_task", async fn(pg) {
+      ends.push(blob_of_a_task(pg, false, table, earlier=true))
+    })
+  }
+  let known = " (the queue is not known)"
+  let wanted = "written: 1, deleted: 1\{known}, worked on: 1\{known}, applied: 1\{known}, set up: 0"
+  assert_eq(ends, [wanted, wanted, wanted, wanted])
 }

@@ -427,6 +427,7 @@ async fn upsert_scheduled_trigger_in_tx(
   payload_json~ : String,
   now_ms~ : Int64,
 ) -> Unit raise @runtime.RuntimeError {
+  refuse_blob_uri_not_found("the payload of a trigger", payload_json)
   let d = tx.dialect()
   let qtable = d.quote_identifier(scheduled_trigger_table_name)
   let pending_str = ScheduledTriggerStatus::Pending.to_db_string()
@@ -613,6 +614,7 @@ async fn refresh_pending_trigger_payload_in_tx(
   payload_json : String,
   now_ms : Int64,
 ) -> Unit raise @runtime.RuntimeError {
+  refuse_blob_uri_not_found("the payload of a trigger", payload_json)
   let d = tx.dialect()
   let qtable = d.quote_identifier(scheduled_trigger_table_name)
   let sql = "UPDATE " +

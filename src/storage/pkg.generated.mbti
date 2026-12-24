@@ -41,6 +41,8 @@ pub fn external_blob_queue_statements(@driver.Dialect, String, ArrayView[String]
 
 pub let external_blob_ref_marker_key : String
 
+pub fn external_blob_reference(String, @driver.SqlValue) -> ExternalBlobDescriptor? raise StorageError
+
 pub let external_blob_uri_prefix : String
 
 pub fn external_blob_uris_held_sql(@driver.Dialect, String, String, String) -> String
@@ -92,6 +94,8 @@ pub fn redact_driver_error(@driver.DriverError, @secret_values.SecretValues) -> 
 pub fn redact_storage_error(StorageError, @secret_values.SecretValues) -> StorageError
 
 pub let redacted_secret_placeholder : String
+
+pub fn refuse_blob_uri_written_otherwise(String, String) -> Unit raise StorageError
 
 pub fn sanitize_driver_error(@driver.DriverError, Array[String]) -> @driver.DriverError
 
@@ -351,6 +355,7 @@ pub async fn ERStorage::note_external_blobs_erased_in_tx(Self, @kernel.Cap, &@dr
 pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
 pub async fn ERStorage::read_external_blob(Self, &@driver.DatabaseDriver, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::refer_to_external_blob_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, ExternalBlobDescriptor) -> Unit raise StorageError
+pub fn ERStorage::refuse_external_blob_reference(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
@@ -460,6 +465,7 @@ pub(all) struct ExternalBlobReport {
   deleted : Int32
   left : Int64
   errors : Array[ExternalBlobFailure]
+  queues_not_known : Array[String]
 }
 pub fn ExternalBlobReport::empty() -> Self
 

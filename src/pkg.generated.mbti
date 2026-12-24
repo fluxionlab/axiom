@@ -17,6 +17,8 @@ pub fn all_migration_fault_points() -> Array[@migration.MigrationFaultPoint]
 
 pub fn approve_migration_diff(@migration.MigrationDiff, Array[@migration.MigrationDecision]) -> @migration.MigrationDiff
 
+pub fn async_task_note_statements(@driver.Dialect, String) -> Array[String]
+
 pub fn bool_exp_to_match_exp(@core.BoolExp) -> @storage.MatchExp
 
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String

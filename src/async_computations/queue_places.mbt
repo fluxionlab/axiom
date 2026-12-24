@@ -68,7 +68,7 @@ pub fn scheduled_trigger_setup_statements(
     ..@storage.external_blob_queue_statements(
       schema_dialect.dialect,
       scheduled_trigger_table_name,
-      ["payload_json", "dispatch_progress_json"],
+      ["payload_json"],
       finished=statuses
         .filter(ScheduledTriggerStatus::is_finished)
         .map(ScheduledTriggerStatus::to_db_string),
@@ -92,4 +92,15 @@ pub fn async_task_note_statements(
       .filter(AsyncTaskStatus::is_finished)
       .map(AsyncTaskStatus::to_db_string),
   )
+}
+
+///|
+/// Refuses the text `what` of an entry if a reference in it would not be found.
+fn refuse_blob_uri_not_found(
+  what : String,
+  text : String,
+) -> Unit raise @runtime.RuntimeError {
+  @storage.refuse_blob_uri_written_otherwise(what, text) catch {
+    err => raise @runtime.RuntimeError::Storage(err)
+  }
 }

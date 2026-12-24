@@ -138,3 +138,143 @@ async test "in a queue: an erasure does not wait for it, and tells what is left"
     content="1 left, 1 failure, 1 in the store, then 0",
   )
 }
+
+///|
+/// The rounds of `ctrl` on a letter and a part that have gone, whose content an entry of each queue
+/// refers to, and on a text that is still to be given to the store: how many contents the store has,
+/// and what the report says of the queues.
+async fn lob_queues_told(
+  ctrl : @runtime.Controller,
+  db : &@driver.DatabaseDriver,
+  store : LobStore,
+) -> String {
+  store.away = true
+  lob_write(ctrl, db, t => {
+    t.delete("Part", "a")
+    t.delete("Letter", "l")
+    ignore(
+      t.create("Letter", "other", {
+        "about": Text("q"),
+        "text": Text(lob_long + " and more"),
+      }),
+    )
+  })
+  store.now += 10_000_000L
+  ignore(ctrl.maintain_external_blobs(now_ms=Some(store.now)))
+  store.away = false
+  let mut report = ""
+  for _ in 0..<5 {
+    store.now += 10_000_000L
+    report = @debug.to_string(
+      ctrl.maintain_external_blobs(now_ms=Some(store.now)),
+    )
+  }
+  let told = ["_Outbox_", "_ScheduledTrigger_"].filter(table => {
+    report.contains("the queue in the table '\{table}'")
+  })
+  "\{store.kept.length()} in the store, not known: \{told.join(" ")}"
+}
+
+///|
+/// The tables of the queues are there from an earlier version, which noted nothing of them, and the
+/// first process of this version has no engine. It deletes nothing that they may refer to, says so,
+/// and does the rest. Once an engine has been set up, it is known.
+async test "in a queue: the queues of an earlier version" {
+  inspect(
+    rcl_on_both("lob_known_upgraded", async fn(db) {
+      let store = LobStore::new()
+      let (earlier, _) = lob_with_queues(db, store)
+      earlier.setup()
+      for table in ["_ExternalBlob_", "_ExternalBlobPlace_"] {
+        ignore(db.execute("DROP TABLE \"\{table}\"", []))
+      }
+      let ctrl = lob_app(lob_schema(), db, store)
+      ctrl.setup()
+      // It writes the entries, and has not been set up.
+      let (writer, _) = lob_with_queues(db, store)
+      lob_write(writer, db, lob_letter)
+      ignore(
+        db.execute("UPDATE \"_ScheduledTrigger_\" SET \"status\" = 'leased'", []),
+      )
+      let before = lob_queues_told(ctrl, db, store)
+      writer.setup()
+      lob_rounds(ctrl, store)
+      let known = store.kept.length()
+      for entry in [("_Outbox_", "acked"), ("_ScheduledTrigger_", "fired")] {
+        let (table, status) = entry
+        ignore(
+          db.execute("UPDATE \"\{table}\" SET \"status\" = '\{status}'", []),
+        )
+      }
+      lob_rounds(ctrl, store)
+      "\{before}; set up: \{known}; finished: \{store.kept.length()}"
+    }),
+    content="2 in the store, not known: _Outbox_ _ScheduledTrigger_; set up: 2; finished: 1",
+  )
+}
+
+///|
+/// What is noted of a queue is not what its table is: it lacks a column, as one of another version
+/// may, or it is gone.
+async test "in a queue: a table that is not as it is noted" {
+  let told : Array[String] = []
+  for
+    change in [
+      "ALTER TABLE \"_Outbox_\" RENAME COLUMN \"old_record_json\" TO \"before_json\"",
+      "DROP TABLE \"_Outbox_\"",
+    ] {
+    told.push(
+      rcl_on_both("lob_known_changed_\{told.length()}", async fn(db) {
+        let store = LobStore::new()
+        let (writer, _) = lob_with_queues(db, store)
+        writer.setup()
+        lob_write(writer, db, lob_letter)
+        ignore(db.execute("DELETE FROM \"_ScheduledTrigger_\"", []))
+        ignore(db.execute(change, []))
+        lob_queues_told(lob_app(lob_schema(), db, store), db, store)
+      }),
+    )
+  }
+  inspect(
+    told.join("\n"),
+    content=(
+      #|2 in the store, not known: _Outbox_
+      #|1 in the store, not known: 
+    ),
+  )
+}
+
+///|
+/// The tables are in a schema of their own, which the sessions of the application look in, and there
+/// is a table of the same name in another one.
+async test "in a queue: tables in a schema of their own (PostgreSQL)" {
+  @driver.with_isolated_pg_db("lob_known_schema", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    guard db.query("SELECT current_database() AS n", [])[0].get("n")
+      is Some(Text(name)) else {
+      fail("no name")
+    }
+    for
+      sql in [
+        "CREATE TABLE \"_Outbox_\" (\"status\" TEXT)",
+        "CREATE SCHEMA app",
+        "ALTER DATABASE \"\{name}\" SET search_path = app",
+        "SET search_path = app",
+      ] {
+      ignore(db.execute(sql, []))
+    }
+    let store = LobStore::new()
+    let (writer, _) = lob_with_queues(db, store)
+    writer.setup()
+    lob_write(writer, db, lob_letter)
+    ignore(db.execute("DELETE FROM \"_ScheduledTrigger_\"", []))
+    let ctrl = lob_app(lob_schema(), db, store)
+    let queued = lob_queues_told(ctrl, db, store)
+    ignore(db.execute("UPDATE app.\"_Outbox_\" SET \"status\" = 'acked'", []))
+    lob_rounds(ctrl, store)
+    inspect(
+      "\{queued}; acknowledged: \{store.kept.length()}",
+      content="2 in the store, not known: ; acknowledged: 1",
+    )
+  })
+}
