@@ -403,9 +403,10 @@
 | OOS-88 | c56 | out-of-scope | 没有放行的普通列仍能用来筛选、排序 | 策略的 attribute_query 只放行几列时，调用方仍能按没有放行的普通列筛选、排序，从交回哪些行推断出它的值。修 OOS-85 时定下不改：已有「只放行 title，按向量排序」的用法。升级说明与接口注释写明：attribute_query 只管交回哪些列，不想被推断的列标 Secret。留待以后定：要不要让策略另写一份可以筛选、排序的列。 | note | |
 | OOS-101 | c56 | out-of-scope | 调用方写的 Exists 能探到没有 Get 的实体 | 调用方在实体的 `Get` 里写 `Exists`、`NotExists`，目标可以是任何实体，包括没有任何 `Get` 交互读它的；从交回哪些行就知道那边有没有符合条件的行，也能逐字猜出 `_InteractionEvent_.payload_json`。机密列已经拦下（OOS-85），普通列没有。由读侧重做关闭。 | note | |
 | OOS-102 | c56 | out-of-scope | Tree 绕一圈能读到策略藏起的行 | 策略的 match_exp 只管 `Get` 的 `data` 的行。调用方用 `AttributeQuery::Tree` 经关系走到别的记录、再走回同一种记录，读到的行不受它约束。同类：策略的 offset、orderBy 会被调用方的盖过，它们不是权限。行为原来就有，OOS-85 只在接口注释与升级说明第 7.2 节写明。与 OOS-88 是同一件事的两面：策略管交回哪些行与列，不管调用方能问什么、能走到哪里。由读侧重做关闭。 | note | |
-| OOS-103 | c56 | out-of-scope | 合并实体的输入是过滤实体时，共用列的 Secret 不生效 | 合并实体的输入是过滤实体时，共用列上标的 `Secret` 对这个输入不生效。 | note | |
+| OOS-103 | c56 | out-of-scope | 合并实体的输入是过滤实体时，共用列的 Secret 不生效 | 合并实体的输入是过滤实体时，共用列上标的 `Secret` 对这个输入不生效。修的时候查出范围更大：`Pii`、`ExternalBlobRef` 与合并关系也一样；标在合并者上时，没有过滤输入，发件箱也带出机密、擦除也不擦。 | closed | 2026-12-25：已修，见 docs/escaped-defects/2026-12-25-a-mark-on-a-merged-column-holds-for-some-inputs.md；应用要做什么见升级说明第 9 节 |
 | OOS-104 | c56 | out-of-scope | 合并实体两个输入共用的列，一个是外键、一个是普通列时 SQL 报错 | 合并实体的两个输入共用一列，它在一个输入上是关系的外键，在另一个上是普通列时，SQL 报 `no such column`。 | note | |
 | OOS-105 | c56 | out-of-scope | 关系的端点声明为视图，端点离开视图后仍交回连接 | 关系的 source 或 target 声明为过滤实体，端点的记录不再符合视图的条件之后，读这条关系仍交回它的连接。 | note | |
+| OOS-109 | c56 | out-of-scope | 视图与策略之外的条件，存储执行不了时编译放过 | 聚合、`KeyedProjection`、`RecordDep`、`ScopedSequence`、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`IndexSpec`、`MatchLock` 的条件，没有一行能拿来问时编译放过，`setup`、写入、结算或派发时才报错；计算的条件里有 JSON 路径、与 null 比大小或来源是关系时，`Exists`、层级、经关系的 `FieldRef` 悄悄恒不成立。OOS-85 普查时查出。 | closed | 2026-12-25：已修，见 docs/escaped-defects/2026-12-25-a-condition-is-refused-only-when-it-is-run.md；应用要改什么见升级说明第 7.4 节 |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 
