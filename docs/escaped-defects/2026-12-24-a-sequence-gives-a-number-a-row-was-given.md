@@ -4,10 +4,10 @@
 issue: #23
 tier: full
 mechanism: event-folding
-module: computations, runtime
+module: computations, runtime, migration
 lanes: contract, pg, facade-e2e
 status: closed
-fix-commit: 31a05117
+fix-commit: 2b9c2567
 ```
 
 写面关闭那一项登记的 OOS-21。
@@ -26,7 +26,7 @@ fix-commit: 31a05117
 
 ## 修复
 
-在 `71d66c87`；`31a05117` 改正了它的一处过头。
+在 `71d66c87`；`31a05117` 改正了它的一处过头；`2b9c2567` 补上 `setup()` 与迁移。
 
 - 收下给定的号时，把那个作用域的计数器推到不小于它，在计数器的行锁之下，与发号用同一把锁；计数器只升不降。还没有计数器的作用域，起点与发号时相同（`initial_value`、`initialize_from`）。
 - `ComputationHandle` 多一个有默认实现的 `applies_creations_first`；序列答「是」，调度器就先处理这次的建行事件，再给没有号的行发号。于是空、2、空得到 3、2、4：给定的号不变，发出的号都在它之后。
@@ -34,7 +34,17 @@ fix-commit: 31a05117
 - 行自己带号而作用域是空的，照旧收下：它不属于任何作用域，没有计数器要动。作用域之后才补上的（例如之后才连上关系），计数器不知道这个号，与以前相同。作用域有值而编不成的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。
 - 事后更新行上的号本来就不允许（`accepts_manual_value` 只管建行），所以只有建行一处。
 
-**测试**：`src/given_sequence_number_test.mbt`：19 次写依次进行，给定的号高于、低于计数器，先于计数器，低于 `initial_value`，与 `initialize_from` 一起，不是整数；同一次里带号与不带号的四种排法；PostgreSQL 上 12 个派发同时写同一个作用域，四轮，没有重号，之后的号大于全部；放不下的号；没有作用域的行。两份参照模型与旧预期改成新规则。
+**`setup()` 与迁移。** 第一稿只管派发时建的行。给已有的行发号的另外两条路，检查时证实也会给出重号。规则只有一条，不管从哪条路进来：给出的号大于这个作用域里已有的全部号，包括同一批里自带的。
+
+- `ComputationHandle` 多一个有默认实现的 `take_in_rows`：序列把这些行自带的号按作用域取最大的，推动计数器。先对整批做这一步，再给空的发号；发号仍是派发用的那个函数。`setup()`、聚合自动建出的宿主行、迁移（一次事务与分批）都走这两步。
+- 迁移里，序列排在产出它的宿主行的计算之后，与作用域所依赖的列之后。分批时，一个序列的收号与发号在同一个事务里，中断后重跑不会只做一半。
+- 迁移中没有号的行现在得到号；没有起算决定的核对，提前到迁移自己写行之前。
+- `allow_manual_value=false` 的宿主里已有的号也算在内，不因为它们报错：它们可能是声明改之前留下的。
+- 号用尽了报 `SequenceExhausted(sequence~, scope~)`，不再是只有一句话的 `ComputationFailed`。
+
+**测试**：`src/migration/numbers_of_rows_there_wbtest.mbt`：自带、空、删掉随机混合的历史，与精确的模型比，不重复、不倒退；宿主是 `Transform` 产出的实体、关系与应用写的事实；`setup()`、迁移（一次事务与每批 2 行）、分批迁移中断后接着跑；按作用域，两种库。
+
+`src/given_sequence_number_test.mbt`：19 次写依次进行，给定的号高于、低于计数器，先于计数器，低于 `initial_value`，与 `initialize_from` 一起，不是整数；同一次里带号与不带号的四种排法；PostgreSQL 上 12 个派发同时写同一个作用域，四轮，没有重号，之后的号大于全部；放不下的号；没有作用域的行。两份参照模型与旧预期改成新规则。
 
 **red-first 证明**
 
@@ -57,5 +67,7 @@ fix-commit: 31a05117
 | 发号、批量发号 `reserve_sequence_range` | 原来就对 |
 | 收下给定的号 | covered |
 | `initialize_from` 起算 | 原来就对，两条路现在用同一个函数 |
-| 迁移的 `ScopedSequenceSeed` | 取现有行里最大的，原来就对 |
-| 迁移重建 `Transform` 的行，行里带着给定的号，而序列自己没有变 | **没有改**：读代码所见，迁移写行不经过调度器，这次审批里也没有 `ScopedSequenceSeed`，计数器不动；没有运行验证 |
+| 迁移的 `ScopedSequenceSeed` | covered：原来只取最大的，没有号的行留空 |
+| `setup()` 给已有的行补号 | covered：原来依行的次序发，后面自带的号会重复 |
+| 聚合自动建出的宿主行 | covered |
+| 迁移重建 `Transform` 的行，行里带着给定的号，而序列自己没有变 | covered：原来计数器不动，已由运行证实 |
