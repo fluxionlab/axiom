@@ -139,6 +139,30 @@ fn validate_mutable_record_atomic_column(
 }
 
 ///|
+/// The table an atomic write to a row of `entity` goes to, and whether the row
+/// is one of that name. As for an update, the name may be that of an entity, of
+/// a view, or of an input of a merged entity; a row of the table that is not in
+/// the view, or is of another input, is not a row of that name. Where that has
+/// to be asked, the row is locked, so the answer holds until the write.
+async fn ERStorage::resolve_atomic_row(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  record_id : String,
+) -> (EntityMapping, Bool) raise StorageError {
+  let (mapping, view) = self.resolve_entity_target(entity)
+  guard view is Some(_) else { return (mapping, true) }
+  let row = self.find_one_in_tx(
+    tx,
+    entity,
+    Eq("id", Text(record_id)),
+    query=Fields(["id"]),
+    for_update=tx.dialect() == Postgres,
+  )
+  (mapping, row is Some(_))
+}
+
+///|
 /// Atomically increments a numeric record field or `_RealDictionary_` global key
 /// inside an active transaction, returning the new persisted value.
 pub async fn ERStorage::atomic_increment_in_tx(
@@ -151,8 +175,11 @@ pub async fn ERStorage::atomic_increment_in_tx(
   let d = tx.dialect()
   match target {
     AtomicTarget::RecordField(entity~, record_id~, property~) => {
-      let mapping = self.require_entity(entity)
+      let (mapping, found) = self.resolve_atomic_row(tx, entity, record_id)
       let col = validate_mutable_record_atomic_column(mapping, property)
+      guard found else {
+        raise StorageError::RecordNotFound(entity~, id=record_id)
+      }
       let (delta_param, delta_expr) = match (col.logical_kind, delta) {
         (ColumnLogicalKind::Int, @driver.SqlValue::Int(n)) => {
           let ph = d.placeholder(1)
@@ -491,8 +518,9 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
   }
   match target {
     AtomicTarget::RecordField(entity~, record_id~, property~) => {
-      let mapping = self.require_entity(entity)
+      let (mapping, found) = self.resolve_atomic_row(tx, entity, record_id)
       let col = validate_mutable_record_atomic_column(mapping, property)
+      guard found else { return false }
       let norm_expected = self.encode_value_for_column(col, expected)
       let norm_next = self.encode_value_for_column(col, next)
       let eff_default = match default_value {

@@ -23,6 +23,29 @@ fn aao_schema() -> @core.Schema raise Error {
   let set = fn(property : String, value : Json) {
     @core.FieldPatchSpec::new(property~, expr=Literal(value))
   }
+  let machine = fn(record : String, owned_properties : Array[String]) {
+    @core.ComputationBinding::new(
+      id=Some(record + "_phase"),
+      target=Property(record~, property="phase"),
+      spec=RecordStateMachine(
+        @core.RecordStateMachineSpec::new(
+          state_property="phase",
+          version_property=Some("ver"),
+          owned_properties~,
+          states=["wait", "run", "end"].map(s => @core.StateNodeSpec::new(s)),
+          initial_state="wait",
+          transfers=[
+            @core.RecordStateTransferSpec::new(
+              current="wait",
+              next="run",
+              trigger_record="Cmd",
+              target_id_path="of",
+            ),
+          ],
+        ),
+      ),
+    )
+  }
   let interaction = fn(
     name : String,
     visibility : @core.InteractionVisibility,
@@ -84,6 +107,11 @@ fn aao_schema() -> @core.Schema raise Error {
           counter("shared"),
           int("done_at"),
         ]),
+        @core.Entity::new("Doc", properties=[
+          @core.Property::string("phase", nullable=false),
+          @core.Property::int("ver", nullable=false),
+          counter("fence"),
+        ]),
         @core.Entity::new("In1", properties=[int("p"), counter("q")]),
         @core.Entity::new("In2", properties=[int("p")]),
         @core.Entity::merged("Both", input_entities=["In1", "In2"], common_properties=[
@@ -136,6 +164,13 @@ fn aao_schema() -> @core.Schema raise Error {
           ],
           co_owned_properties=["shared"],
         ),
+        @core.ExternalProcessSpec::new(
+          name="doc",
+          host_entity="Doc",
+          attempt_fence_property="fence",
+          outbox_topic="doc",
+          co_owned_properties=["ver"],
+        ),
       ],
       scheduled_triggers=[
         @core.ScheduledTriggerSpec::new(
@@ -177,27 +212,8 @@ fn aao_schema() -> @core.Schema raise Error {
             ]),
           ),
         ),
-        @core.ComputationBinding::new(
-          id=Some("job_phase"),
-          target=Property(record="Job", property="phase"),
-          spec=RecordStateMachine(
-            @core.RecordStateMachineSpec::new(
-              state_property="phase",
-              version_property=Some("ver"),
-              owned_properties=["tries"],
-              states=["wait", "run", "end"].map(s => @core.StateNodeSpec::new(s)),
-              initial_state="wait",
-              transfers=[
-                @core.RecordStateTransferSpec::new(
-                  current="wait",
-                  next="run",
-                  trigger_record="Cmd",
-                  target_id_path="of",
-                ),
-              ],
-            ),
-          ),
-        ),
+        machine("Job", ["tries"]),
+        machine("Doc", []),
         bind("both_p", Property(record="Both", property="p")),
         bind("made", Entity("Made")),
         bind("own_peer", Relation("OwnPeer")),
@@ -224,7 +240,7 @@ async fn aao_controller(
   ctrl.register_condition("ok", _ => true)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
-  for entity in ["Peer", "Own", "Job", "In1"] {
+  for entity in ["Peer", "Own", "Job", "Doc", "In1"] {
     let row = Map([("id", rcl_text("r"))])
     match entity {
       "Peer" => row["size"] = Int(1L)
@@ -350,8 +366,9 @@ async test "an atomic write of an action to a column that a declaration owns is 
 ///|
 /// A protected action may change a column it shares with an external process
 /// where it names the attempt or the version it has seen. An atomic write names
-/// the row only.
-async test "an atomic write of a protected action to a column shared with an external process is refused, for it cannot name the attempt" {
+/// the row and, when it compares, the column itself: that is enough only where
+/// the column is the version.
+async test "an atomic write of a protected action to a column shared with an external process is refused unless it names the version" {
   let actual = rcl_on_both("aao_shared", async fn(driver) {
     let ctrl = aao_controller(driver)
     let writes = aao_atomic_writes(
@@ -368,11 +385,21 @@ async test "an atomic write of a protected action to a column shared with an ext
       let rows = w.update_fact("Job", seen, Map([("shared", Int(9L))]))
       "wrote \{rows.length()}"
     })
-    let stored = ctrl.find_records("Job")[0].get("shared")
-    [..writes, fenced, @debug.to_string(stored)].join(" | ")
+    let version = ctrl.find_records("Doc")[0].get("ver").unwrap()
+    let versions = aao_atomic_writes(
+      ctrl,
+      "ProtectedAct",
+      RecordField(entity="Doc", record_id="r", property="ver"),
+      version,
+    )
+    let stored = [
+      ctrl.find_records("Job")[0].get("shared"),
+      ctrl.find_records("Doc")[0].get("ver"),
+    ]
+    [..writes, fenced, ..versions, @debug.to_string(stored)].join(" | ")
   })
   assert_eq(
-    actual, "refused Job.shared | refused Job.shared | wrote 1 | Some(Int(9))",
+    actual, "refused Job.shared | refused Job.shared | wrote 1 | refused Doc.ver | true | [Some(Int(9)), Some(Int(7))]",
   )
 }
 

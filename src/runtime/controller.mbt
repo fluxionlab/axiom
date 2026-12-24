@@ -1001,9 +1001,11 @@ pub async fn ActionWriteContext::hydrate_lookups(
 ///|
 /// Atomically increments a record field or `_RealDictionary_` key inside the active dispatch transaction.
 ///
-/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
-/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
-/// the event of that update covers this change too.
+/// A target that a declaration owns is refused as `update_fact` refuses it.
+///
+/// It records no event: computations that read the target are not run for this change. If the
+/// action changes the same row with `update_fact` afterwards, the event of that update covers
+/// this change too.
 pub async fn ActionWriteContext::atomic_increment(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -1018,6 +1020,11 @@ pub async fn ActionWriteContext::atomic_increment(
     )
   }
   self.write(settle~, async fn(tx, _) raise RuntimeError {
+    self.derived_guard.check_action_atomic(
+      target,
+      None,
+      self.interaction_visibility,
+    )
     let pre_read = pre_read_tx_baseline_if_needed(
       self.storage,
       tx,
@@ -1040,9 +1047,11 @@ pub async fn ActionWriteContext::atomic_increment(
 ///|
 /// Atomically compares and sets a record field or `_RealDictionary_` key inside the active dispatch transaction.
 ///
-/// It does not ask `DerivedFieldGuard`, and records no event: computations that read the target
-/// are not run for this change. If the action changes the same row with `update_fact` afterwards,
-/// the event of that update covers this change too.
+/// A target that a declaration owns is refused as `update_fact` refuses it.
+///
+/// It records no event: computations that read the target are not run for this change. If the
+/// action changes the same row with `update_fact` afterwards, the event of that update covers
+/// this change too.
 pub async fn ActionWriteContext::atomic_compare_and_set(
   self : ActionWriteContext,
   target : @storage.AtomicTarget,
@@ -1061,6 +1070,11 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
     }
   }
   self.write(settle~, async fn(tx, _) raise RuntimeError {
+    self.derived_guard.check_action_atomic(
+      target,
+      Some(expected),
+      self.interaction_visibility,
+    )
     let pre_read = pre_read_tx_baseline_if_needed(
       self.storage,
       tx,
