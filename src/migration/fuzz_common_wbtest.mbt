@@ -603,7 +603,12 @@ fn mig_fuzz_constraint_catalog_signature(
     match catalog.tables.get(tname) {
       Some(tbl) => {
         for idx_name, idx in tbl.indexes {
-          match classify_managed_index_name(tname, idx_name) {
+          match
+            classify_managed_index_name(
+              idx_name,
+              idx.definition,
+              catalog.dialect,
+            ) {
             Some(_) =>
               sigs.push(
                 "IDX|" +

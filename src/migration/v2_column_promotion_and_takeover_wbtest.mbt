@@ -2440,6 +2440,20 @@ fn c02_takeover_decisions(
           ),
         )
       }
+      MigrationDecisionRequirement::UnclaimedComputationState(
+        computation_id~,
+        data_context~,
+        reason~,
+        ..
+      ) =>
+        out.push(
+          MigrationDecision::UnclaimedComputationState(
+            computation_id~,
+            data_context~,
+            decision=Discard,
+            reason~,
+          ),
+        )
       MigrationDecisionRequirement::EventRebuildHandler(data_context~, reason~) =>
         if event_handler_ctxs.contains(data_context) {
           out.push(
@@ -4284,7 +4298,7 @@ async fn run_c02_06_takeover_negative_guards_on_driver(
       let _ = engine.validate_approved_diff(c2, Some(bad_entity_preserve))
     } catch {
       MigrationError::InvalidApprovedDiff(message~) if message.contains(
-          "only supported for property/properties",
+          "would not know those there are for its own",
         ) => got_ent_err = true
       other =>
         fail(

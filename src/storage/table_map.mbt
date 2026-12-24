@@ -2441,8 +2441,7 @@ pub fn EntityToTableMap::from_schema(schema : @core.Schema) -> EntityToTableMap 
     }
     let phys_src = entity_base_of.get(rel.source).unwrap_or(rel.source)
     let phys_tgt = entity_base_of.get(rel.target).unwrap_or(rel.target)
-    let use_join_table = rel.cardinality == @core.Cardinality::ManyToMany ||
-      rel.properties.length() > 0
+    let use_join_table = rel.has_join_table()
     let layout = if use_join_table {
       RelationLayout::JoinTable(
         table_name=readable_physical_identifier("rel", rel.name),
