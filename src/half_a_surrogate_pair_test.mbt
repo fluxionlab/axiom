@@ -564,6 +564,163 @@ async test "no error that leaves the kernel has half a surrogate pair" {
         },
       ),
     ]
+    let in_tx : Array[
+      (String, async (&@driver.TransactionConn) -> Unit raise Error),
+    ] = [
+      ("savepoint", async fn(tx) { tx.savepoint(half) }),
+      ("savepoint released", async fn(tx) { tx.release_savepoint(half) }),
+      ("savepoint undone", async fn(tx) { tx.rollback_to_savepoint(half) }),
+      (
+        "rows beyond a cap, entity",
+        async fn(tx) {
+          ignore(storage.find_beyond_cap_ids_in_tx(tx, half, ["name"], 1, []))
+        },
+      ),
+      (
+        "rows beyond a cap, group",
+        async fn(tx) {
+          ignore(storage.find_beyond_cap_ids_in_tx(tx, "Item", [half], 1, []))
+        },
+      ),
+      (
+        "rows beyond a cap, order",
+        async fn(tx) {
+          ignore(
+            storage.find_beyond_cap_ids_in_tx(tx, "Item", ["name"], 1, [half]),
+          )
+        },
+      ),
+      (
+        "first link, relation",
+        async fn(tx) {
+          let by = [("source", value)]
+          ignore(storage.find_first_relation_by_fields_in_tx(tx, half, by))
+        },
+      ),
+      (
+        "first link, field",
+        async fn(tx) {
+          let by = [(half, value)]
+          ignore(storage.find_first_relation_by_fields_in_tx(tx, "Next", by))
+        },
+      ),
+    ]
+    for ask in in_tx {
+      let (name, run) = ask
+      asked.push(
+        (
+          name,
+          async fn() {
+            let tx = db.begin_transaction(ReadCommitted)
+            let failure : Error? = try {
+              run(tx)
+              None
+            } catch {
+              err => Some(err)
+            }
+            db.rollback(tx)
+            if failure is Some(err) {
+              raise err
+            }
+          },
+        ),
+      )
+    }
+    let violation = fn(entity : String) -> @storage.StorageError {
+      UniqueConstraintViolation(
+        entity~,
+        constraint=half,
+        violation_code=Some(half),
+        message=half,
+      )
+    }
+    let own : Array[(String, Error)] = [
+      (
+        "own, not found",
+        @storage.StorageError::RecordNotFound(entity=half, id=half),
+      ),
+      ("own, unique", violation(half)),
+      (
+        "own, driver",
+        @driver.DriverError::UniqueViolation(
+          constraint=Some(half),
+          message=half,
+        ),
+      ),
+      ("own, computation", @runtime.RuntimeError::DuplicateComputation(half)),
+      (
+        "own, computation failed",
+        @runtime.RuntimeError::ComputationFailed(computation=half, message=half),
+      ),
+      (
+        "own, derived field",
+        @runtime.RuntimeError::DerivedFieldWriteForbidden(
+          entity=half,
+          field=half,
+        ),
+      ),
+      (
+        "own, refusal",
+        @runtime.RuntimeError::action_rejected(
+          interaction=half,
+          code=half,
+          message=half,
+        ),
+      ),
+    ]
+    for case in own {
+      let (name, err) = case
+      asked.push((name, async fn() { hsp_act(rt, fn(_w) raise { raise err }) }))
+    }
+    asked.append([
+      (
+        "sql of an entity",
+        fn() raise { ignore(storage.compile_find_sql(half)) },
+      ),
+      (
+        "sql of a property",
+        fn() raise {
+          ignore(storage.compile_find_sql("Item", match_exp=Eq(half, value)))
+        },
+      ),
+      (
+        "sql of a distance",
+        fn() raise {
+          ignore(
+            storage.compile_find_sql("Item", include_distance_as=Some(half)),
+          )
+        },
+      ),
+      (
+        "handler of a process",
+        fn() raise {
+          rt
+          .new_worker()
+          .register_external_process_handler(half, _command => Started)
+        },
+      ),
+      (
+        "topic left out",
+        fn() raise {
+          let worker = rt.new_worker()
+          worker.register_outbox_handler(half, _entry => ())
+          worker.ignore_topic(half)
+        },
+      ),
+      (
+        "phase of a migration",
+        fn() raise {
+          ignore(@migration.MigrationFaultInjector::at_phase_name(half))
+        },
+      ),
+      (
+        "manifest",
+        fn() raise {
+          let json = "{\"generator_version\":\"\{half}\"}"
+          ignore(@migration.MigrationManifest::from_json_string(json))
+        },
+      ),
+    ])
     let left = []
     for ask in asked {
       let (name, run) = ask
@@ -615,8 +772,8 @@ async test "an outbox handler's error with half a surrogate pair is recorded and
 }
 
 ///|
-/// What an external process answers is read by the declared patches, and quoted
-/// by the error when it cannot be.
+/// What an external process answers is refused before the declared patches read
+/// it, one of which would quote it.
 async test "an answer with half a surrogate pair that cannot be read is told without it" {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
@@ -673,6 +830,6 @@ async test "an answer with half a surrogate pair that cannot be read is told wit
     let told = hsp_told(async fn() {
       ignore(rt.settle_external_process("rate", "j", 1L, Completed(answer)))
     })
-    assert_eq((on, told), (on, "another error, whole: true"))
+    assert_eq((on, told), (on, "refused, whole: true"))
   })
 }
