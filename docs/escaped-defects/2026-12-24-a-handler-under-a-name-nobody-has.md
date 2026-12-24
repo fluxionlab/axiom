@@ -61,5 +61,9 @@ fix-commit: 455ecc66
   6. 漏掉的原因：改动只看了「派发」这一个入口的结果，没有列出谁会替别人调它、那时手里已经有什么。
 - red-first 证明：`bash scripts/escape-proof.sh src 2df2fd0f 'handler names: *'` → `ESCAPE-PROOF: red [test-failure]`，10 个全部失败，native 与 js（`--target js`）；在修复提交 `455ecc66` 上跑。以后的测试用 `new_controller`，在修复前编译不过。
 - 改写的现有测试：约 40 个文件原来依赖不报错：处理器登记在 `setup` 之后、声明了计算却没有给登记表。改成登记完整，断言不变；断言旧错误的改为新错误。构造控制器的约 900 处由脚本改写。
+- 修复引出的缺陷（检查时发现，合入之前改正，`30377f73`）：存下的错误按种类归类（`src/async_computations/stored_failure.mbt`），新加的 `HandlersMissing` 与 `UnknownHandlerName` 没有列进去，应用自己把它交给 `fail_outbox` 时存成 `ApplicationError`。同查，原来就有的 `SequenceExhausted` 也漏了。
+  1. 根因：`StoredFailure::of` 收的是 `Error`，末尾必须有兜底；语言不能把 `Error` 收窄成某一种错误类型，漏一种编译器不说。
+  2. 改法：补上三种。`src/async_computations/stored_failure_wbtest.mbt` 对四种错误类型各有一个不带兜底的匹配，新增一种而没有写进去，测试编译不过。
+  3. red-first：在 `f469efb2` 上这条测试报出三种都存成 `ApplicationError`；修复后 native 与 js 都通过。从匹配里删去一种，报 `partial_match`。
 - 最小 schema 复现（下游报告时必填）：`src/handler_names_test.mbt` 的 `hn_schema`。
 - 依赖缺陷（仅 C2）：不适用。
