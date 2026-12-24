@@ -530,7 +530,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Doc.output", t2_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -718,7 +718,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Doc.output", t5_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -774,7 +774,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Doc.output", t7_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   // T6 is still Pending, but T7 (Applied) has higher ID in pool-2 -> StaleTask + marked Skipped
   assert_eq(
@@ -908,7 +908,7 @@ async fn run_c1_s4_freshness_and_invalidation_decoupling(
   )
   assert_eq(
     engine.handle_async_return(controller, "global:g_summary", gt0_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller.get_global_value("g_summary"),
@@ -1688,7 +1688,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Job.output", t3_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -1957,7 +1957,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Job.output", tr_fresh_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -2041,7 +2041,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Job.output", tsp_keep_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller
@@ -2136,7 +2136,7 @@ async fn run_c1_s5_orphan_parking_and_displacement(
   )
   assert_eq(
     engine.handle_async_return(controller, "prop:Job.ephemeral_out", e_app_id),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
 
   // j_del_pend: ephemeral_out task is Pending -> physically deleted on host delete

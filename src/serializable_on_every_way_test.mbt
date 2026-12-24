@@ -232,7 +232,7 @@ fn scn_app(
     callbacks=Some(callbacks),
   )
   ctrl.register_action("add", async fn(writer, ctx) {
-    let _ = writer.create_fact("Acc", ctx.payload)
+    let _ = writer.create_fact("Acc", ctx.payload.to_map())
   })
   ctrl.register_action("remove", async fn(writer, ctx) {
     let id = ctx.payload.get("id").bind(@driver.SqlValue::as_text).unwrap()
@@ -285,7 +285,7 @@ async fn ScnApp::step(self : ScnApp, step : ScnStep, i : Int32) -> Unit {
         "later",
         i.to_int64() + 1L,
       )
-      assert_true(done is Applied)
+      assert_true(done is Applied(..))
     }
     Timer => {
       let fired = self.timers.drain_due_triggers(
@@ -666,7 +666,9 @@ async fn scn_own_result(db : &@driver.DatabaseDriver) -> Unit {
   app.add("a1", 1L)
   let _ = app.tasks.complete_task_as_worker(db, "later", 1L, Json::null())
   app.hook.committed.clear()
-  assert_true(app.tasks.handle_async_return(app.ctrl, "later", 1L) is Applied)
+  assert_true(
+    app.tasks.handle_async_return(app.ctrl, "later", 1L) is Applied(..),
+  )
   assert_eq(app.hook.committed.map(l => l is Serializable), [true])
   assert_eq(app.ctrl.find_records("Acc").map(r => scn_int(r.get("out"))), [10L])
 }

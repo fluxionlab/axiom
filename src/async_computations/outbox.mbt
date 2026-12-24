@@ -3105,6 +3105,8 @@ pub async fn OutboxEngine::claim_outbox_batch(
   lease_timeout_ms~ : Int64? = None,
   now_ms~ : Int64? = None,
 ) -> Array[OutboxEntry] raise AsyncError {
+  // The claim runs later, in a transaction of its own
+  let topics = topics.map(named => named.copy())
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "claim_outbox_batch requires a non-empty lease_owner",
@@ -3780,6 +3782,8 @@ pub async fn OutboxEngine::cleanup_terminal_entries(
   topic~ : String? = None,
   now_ms~ : Int64? = None,
 ) -> Int64 raise AsyncError {
+  // What is looked at is what is deleted
+  let statuses = statuses.copy()
   if statuses.length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "cleanup_terminal_entries requires at least one terminal status",

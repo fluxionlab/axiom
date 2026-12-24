@@ -163,6 +163,16 @@ pub(all) suberror RuntimeError {
     business_transaction_name~ : String?,
     message~ : String,
   )
+  /// `operation` has committed, and nothing of it is undone. `failures` are the errors of the hooks
+  /// that were told so. Not raised by a dispatch, which gives them in
+  /// `DispatchResult.post_commit_phase`.
+  AfterCommitFailed(
+    operation~ : String,
+    failures~ : Array[PostCommitPhaseFailure],
+  )
+  /// A retention run stopped at `error`. What `report` counts has committed before, and is not
+  /// undone; its `post_commit_failures` are those of the hooks that were told of it.
+  RetentionIncomplete(report~ : RetentionReport, error~ : RuntimeError)
 }
 
 ///|

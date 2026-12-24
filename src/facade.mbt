@@ -308,6 +308,7 @@ pub using @runtime {
   type InMemoryTelemetrySink,
   type IncrementalPlan,
   type InteractionContext,
+  type InteractionFields,
   type KeptWork,
   type InternalDispatchCredential,
   type LockRecordTarget,
@@ -351,7 +352,6 @@ pub using @runtime {
   computation_spec_kind_key,
   decode_entity_patch_json,
   decode_interaction_payload_json,
-  extract_deferred_trigger_due_at_ms,
   is_post_commit_phase_complete,
   max_post_commit_dispatch_depth,
   read_count,
@@ -360,7 +360,6 @@ pub using @runtime {
   read_records,
   read_relations,
   sanitize_runtime_error,
-  scheduled_trigger_defer_due_at_key,
 }
 
 ///|

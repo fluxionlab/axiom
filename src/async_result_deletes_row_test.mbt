@@ -107,7 +107,10 @@ async fn adr_run(
     "Applied"
   } else {
     let _ = engine.complete_task_as_worker(db, "gone", 1L, Json::null())
-    @debug.to_string(engine.handle_async_return(ctrl, "gone", 1L))
+    match engine.handle_async_return(ctrl, "gone", 1L) {
+      Applied(post_commit_failures=[]) => "Applied"
+      other => @debug.to_string(other)
+    }
   }
   let again = if way is AtOnce {
     0L

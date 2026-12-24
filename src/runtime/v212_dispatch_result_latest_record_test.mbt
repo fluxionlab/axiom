@@ -20,6 +20,7 @@ fn mk_v212_dispatch_result(
     post_commit_phase: @runtime.PostCommitPhase::complete(),
     side_effect_results: [],
     after_dispatch_context: Map([]),
+    scheduled_trigger_deferred_to_ms: None,
     error: None,
   }
 }

@@ -744,7 +744,10 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   )
   assert_eq(affected, 1L)
   let ret1 = engine.handle_async_return(controller, "URL.content", 1L)
-  assert_eq(ret1, @async_computations.AsyncReturnOutcome::Applied)
+  assert_eq(
+    ret1,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+  )
   assert_true(audit.before_commit_saw_applied)
   assert_true(audit.after_commit_calls > 0)
 
@@ -907,7 +910,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   )
   assert_eq(
     engine.handle_async_return(controller, "Membership.badge", 1L),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let rel_rows = controller.find_relations("Membership")
   assert_eq(rel_rows.length(), 1)
@@ -1170,7 +1173,7 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(
     engine.handle_async_return(controller, "global:productStats", 1L),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(
     controller.get_global_value("productStats"),
@@ -1665,7 +1668,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   )
   assert_eq(
     engine.handle_async_return(controller, "entity:Recommendation", 2L),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let recs = controller.find_records("Recommendation")
   assert_eq(recs.length(), 2)
@@ -1696,7 +1699,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   )
   assert_eq(
     engine.handle_async_return(controller, "entity:Recommendation", 3L),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   assert_eq(controller.find_records("Recommendation").length(), 3)
   assert_eq(
@@ -1810,7 +1813,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   )
   assert_eq(
     engine.handle_async_return(controller, "relation:UserItem", 2L),
-    @async_computations.AsyncReturnOutcome::Applied,
+    @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
   )
   let links = controller.find_relations("UserItem")
   assert_eq(links.length(), 2)

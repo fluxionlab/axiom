@@ -66,7 +66,7 @@ async fn ERStorage::hydrate_equi_joins_with_query_fn(
   // 1. Fail-fast validation of every lookup specification even when `records` is empty.
   let seen_aliases : Map[String, Bool] = Map([])
   let validated : Array[ValidatedEquiJoinLookup] = []
-  for lookup in lookups {
+  for lookup in lookups.map(EquiJoinLookupSpec::detached) {
     if !@core.is_valid_identifier(lookup.alias_name) {
       raise StorageError::InvalidQuery(
         "EquiJoinLookupSpec alias_name '" +

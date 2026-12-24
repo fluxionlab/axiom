@@ -2124,6 +2124,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       record_id="wh_pro",
       attempt_fence=1L,
       mutation_count=0,
+      post_commit_failures=[],
     ),
   )
   let st1_dup = @async_computations.settle_external_process(
@@ -2208,6 +2209,7 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       record_id="wh_pro",
       attempt_fence=2L,
       mutation_count=0,
+      post_commit_failures=[],
     ),
   )
   assert_eq(

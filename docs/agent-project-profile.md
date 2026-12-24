@@ -85,6 +85,8 @@
 | `src/migration/` | `fluxionlab/axiom/migration` | 云原生模块化在线 Schema 迁移引擎：覆盖全部 v2 原语与索引/约束的 `_MigrationManifest_`、剥离源码文本的语义 `version` + AST 结构签名、PostgreSQL 会话级 `pg_try_advisory_lock`、安全 `ALTER COLUMN` 类型升格与受审计 `Computation Takeover`、集合级 SQL 回填与 Keyset 分批游标重算、N-1 滚动升级兼容门禁、故障注入 kill-resume 及模糊测试 | `core`, `driver`, `storage`, `runtime`, `computations`, `async_computations` |
 | `src/internal/kernel/` | 模块之外不能导入 | 能力类型 `Cap`：参数里有它的公开函数只有本模块调用得到。`src/core` 之外的各子包与根包都导入它，本表的依赖一栏不另列 | 无 |
 | `src/internal/test_support/` | 模块之外不能导入 | 能力类型 `TestCap`：本仓库的测试用它取得 `Controller::test_writer`，直接写测试数据。`src/runtime` 为写出这个签名而导入它，其余子包只在测试的导入块里导入 | 无 |
+| `src/internal/kept_events/` | 模块之外不能导入 | 事务写了什么，由内核留着（`KeptEvents`）；应用的函数包在 `Receiver` 里，只能收到去掉机密列的副本，内核自己那份交不出去。由 `src/runtime` 与 `src/async_computations` 使用 | `core`、`storage` |
+| `src/internal/committed/` | 模块之外不能导入 | 已经提交的事务的结果 `Committed[T]`：只能经 `then` 交给一个 `noraise` 的步骤，提交之后的步骤因此抛不出错误。由 `src/runtime` 与 `src/async_computations` 使用 | 无 |
 | `src/`（根包） | `fluxionlab/axiom` | 面向外部用户的统一 `@axiom` v2 门面重导出（完整覆盖全部 7 个活跃子包；旧 `src/activity/` 子包已正式退役移除）、v2 声明期禁忌防御矩阵、`Mesh` 6 模块全景参考原型四象限验收测试、Perceus 原生零环内存稳定性压测与 `README.mbt.md` 可执行文档 | 上述全部 7 个活跃子包 |
 
 **严禁违反的依赖与放置规则**：

@@ -150,6 +150,7 @@ pub(all) struct AggregateRequest {
   limit : Int32?
   offset : Int32?
 }
+pub fn AggregateRequest::detached(Self) -> Self
 pub fn AggregateRequest::new(match_exp? : MatchExp, group_by? : Array[String], metrics~ : Array[AggregateMetric], having? : HavingExp?, order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -170,6 +171,7 @@ pub(all) enum AttributeQuery {
   Fields(Array[String])
   Tree(fields~ : Array[String], relations~ : Array[RelationQuery])
 }
+pub fn AttributeQuery::detached(Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CasUpdateOutcome {
@@ -407,6 +409,7 @@ pub(all) struct EquiJoinLookupSpec {
   many : Bool
   order_by : Array[OrderBy]
 }
+pub fn EquiJoinLookupSpec::detached(Self) -> Self
 pub fn EquiJoinLookupSpec::new(alias_name~ : String, target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], fields? : Array[String], filter? : MatchExp, many? : Bool, order_by? : Array[OrderBy]) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -626,6 +629,7 @@ pub(all) enum MatchExp {
   Or(MatchExp, MatchExp)
   Not(MatchExp)
 }
+pub fn MatchExp::detached(Self) -> Self
 pub fn MatchExp::exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
 pub fn MatchExp::hierarchy(parent_key~ : String, root_id~ : @driver.SqlValue, direction? : @core.HierarchyDirection, include_self? : Bool, max_depth? : Int32) -> Self
 pub fn MatchExp::not_exists(target_entity~ : String, join_pairs~ : Array[@core.KeyEquiJoinPair], filter? : Self) -> Self
@@ -648,6 +652,7 @@ pub(all) struct Modifier {
   limit : Int32?
   offset : Int32?
 }
+pub fn Modifier::detached(Self) -> Self
 pub fn Modifier::new(order_by? : Array[OrderBy], limit? : Int32?, offset? : Int32?) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -683,6 +688,7 @@ pub(all) struct OrderBy {
 pub fn OrderBy::asc(String, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::by_expr(OrderByExpr, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 pub fn OrderBy::desc(String, nulls? : NullsOrder?) -> Self
+pub fn OrderBy::detached(Self) -> Self
 pub fn OrderBy::distance(String, Array[Double], metric? : @core.VectorMetric, direction? : SortDirection, nulls? : NullsOrder?) -> Self
 
 #derive(Eq, @debug.Debug)
