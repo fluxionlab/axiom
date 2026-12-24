@@ -1,0 +1,125 @@
+units 98 with a dated disposition 78
+C2-05 0de75236 README.mbt.md differs IN CONTENT
+C2-07 55b790e3 src/async_computations/async_concurrency_and_retry_test.mbt differs IN CONTENT
+C2-08 no commit found src/async_computations/async_freshness_and_orphan_test.mbt
+C2-10 no commit found src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+C2-11 no commit found src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+C2-12 no commit found src/computations/agg_differential_oracle_test.mbt
+C2-16 55b790e3 src/computations/transform_contract_test.mbt differs IN CONTENT
+C2-17 no commit found src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+C2-19 no commit found src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+C2-21 55b790e3 src/computations/v2_keyed_projection_contract_test.mbt differs IN CONTENT
+C2-24 no commit found src/facade_test.mbt
+C2-25 no commit found src/filtered_views_cascade_test.mbt
+C2-26 no commit found src/insert_time_rsm_initial_state_write_api_test.mbt
+C2-28 no commit found src/merged_and_downstream_freeze_test.mbt
+C2-31 55b790e3 src/mesh_reference_archetype_test.mbt differs (only capability arguments)
+C2-32 55b790e3 src/migration/execution_contract_wbtest.mbt differs (only capability arguments)
+C2-34 55b790e3 src/migration/migration_generative_fuzz_wbtest.mbt differs (only capability arguments)
+C2-44 no commit found src/pg_full_stack_transactions_e2e_test.mbt
+C2-45 no commit found src/runtime/async_hook_test.mbt
+C2-46 no commit found src/runtime/external_process_coownership_guard_test.mbt
+C2-50 no commit found src/runtime/v21_transactional_audit_test.mbt
+C2-51 no commit found src/runtime/v21_transactional_audit_test.mbt
+C2-57 no commit found src/runtime/v2_update_policy_pushdown_test.mbt
+C2-58 no commit found src/v21_batch_create_and_facade_test.mbt
+C2-60 df15ea4f src/v21_batch_create_and_facade_test.mbt differs (only capability arguments)
+C2-61 no commit found src/v21_record_reader_and_policy_test.mbt
+C2-62 no commit found src/v21_record_reader_and_policy_test.mbt
+C2-63 no commit found src/v21_related_record_lock_test.mbt
+C2-65 2561ba4b src/v2_patch_and_rsm_contracts_test.mbt differs IN CONTENT
+M6-04 a0db3443 src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 测试块 `BusinessTransactionScope::with_savepoint truncates roll name not found True True
+M6-07 d4c90496 src/computations/v21_mealy_rsm_and_atomic_init_test.mbt differs (only capability arguments)
+M6-08 f314d2f0 src/facade_test.mbt differs IN CONTENT
+M6-10 da27db38 src/insert_time_rsm_initial_state_write_api_test.mbt differs IN CONTENT
+M6-13 f314d2f0 src/now_ms_default_insert_paths_test.mbt nmd_business_tx_run name not found True True
+M6-14 f314d2f0 src/now_ms_default_insert_paths_test.mbt nmd_storage_tx_run name not found True True
+M6-16 f314d2f0 src/now_ms_default_insert_paths_test.mbt differs IN CONTENT
+M6-19 f314d2f0 src/runtime/async_hook_test.mbt AsyncTaskLifecycleHook receives on_mutations_propagated even name not found True True
+M6-25 da27db38 src/runtime/v21_transactional_audit_test.mbt differs IN CONTENT
+M6-32 3c950251 src/v21_related_record_lock_test.mbt differs (only capability arguments)
+===== C2-05 readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration
+@@ -374 +374 @@
+-For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `Controller::create_fact`, `ActionWriteContext::create_fact` / `create_facts_batch`, `ERStorage::create*`, and `KeyedProjection` / `Transform` output rows all store the record under that ID.
++For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `ActionWriteContext::create_fact` / `create_facts_batch` and `KeyedProjection` / `Transform` output rows all store the record under that ID.
+===== C2-16 verify_q04_c1_t1_data_track_suite
+@@ -733 +733,4 @@
+-    "__axiom_tf__:entity:InvoiceLine:" + seed_order_id,
++    @storage.internal_state_key(
++      "entity:InvoiceLine",
++      TransformSource(source_id=seed_order_id),
++    ),
+@@ -736 +739,4 @@
+-    "__axiom_tf__:relation:OrderAutoTag:" + seed_order_id,
++    @storage.internal_state_key(
++      "relation:OrderAutoTag",
++      TransformSource(source_id=seed_order_id),
++    ),
+@@ -739 +745,4 @@
+-    "__axiom_tf__:relation:OrderBucket:" + seed_order_id,
++    @storage.internal_state_key(
++      "relation:OrderBucket",
++      TransformSource(source_id=seed_order_id),
++    ),
+@@ -766 +775,6 @@
+-    ctrl.get_global_value("__axiom_tf__:entity:InvoiceLine:" + seed_order_id),
++    ctrl.get_global_value(
++      @storage.internal_state_key(
++        "entity:InvoiceLine",
++        TransformSource(source_id=seed_order_id),
++      ),
++    ),
+@@ -770 +784,6 @@
+-    ctrl.get_global_value("__axiom_tf__:relation:OrderAutoTag:" + seed_order_id),
++    ctrl.get_global_value(
++      @storage.internal_state_key(
++        "relation:OrderAutoTag",
++        TransformSource(source_id=seed_order_id),
++      ),
++    ),
+@@ -774 +793,6 @@
+-    ctrl.get_global_value("__axiom_tf__:relation:OrderBucket:" + seed_order_id),
++    ctrl.get_global_value(
++      @storage.internal_state_key(
++        "relation:OrderBucket",
++        TransformSource(source_id=seed_order_id),
++      ),
++    ),
+@@ -806 +830,6 @@
+-    ctrl.get_global_value("__axiom_tf__:entity:InvoiceLine:" + seed_order_id),
++    ctrl.get_global_value(
++      @storage.internal_state_key(
++        "entity:InvoiceLine",
++        TransformSource(source_id=seed_order_id),
++      ),
++    ),
+===== C2-21 v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation
+@@ -255 +255 @@
+-        active_owner=Some(h_bind.target()),
++        active_owner=Some(@runtime.ComputationOwner::of_handle(h_bind)),
+===== C2-65 run_computation_context_encapsulation_negative_suite
+@@ -188,2 +188 @@
+-            ctx.set_internal_state(
+-              @kernel.Cap::mint(),
++            ctx.set_owned_global_value(
+@@ -197 +196,5 @@
+-              "encap_ep", hid, 42L, emitted,
++              @kernel.Cap::mint(),
++              "encap_ep",
++              hid,
++              42L,
++              emitted,
+@@ -230 +233 @@
+-          return @axiom.ComputationOutput::Mutations(emitted)
++          return @axiom.ComputationOutput::Mutations
+@@ -240 +243 @@
+-        @axiom.ComputationOutput::Mutations(emitted)
++        @axiom.ComputationOutput::Mutations
+===== M6-08 facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation
+@@ -147 +147 @@
+-  let managed_idx_skip = st_with_blob.table_map
++  let managed_idx_skip = @axiom.EntityToTableMap::from_schema(schema)
+===== M6-16 nmd_phase1_run
+@@ -81,0 +82,2 @@
++      // The rows of that wave are reported with the dispatch's own
++      assert_true(res.mutations.iter().any(ev => ev.record_name == "NmdFolded"))

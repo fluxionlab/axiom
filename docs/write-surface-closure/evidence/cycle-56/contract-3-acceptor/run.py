@@ -1,6 +1,6 @@
 import sys,os; sys.argv=[sys.argv[0]]
 sys.path.insert(0,os.path.dirname(__file__)); from canon import *
-out=os.path.join(os.path.dirname(__file__),'res'); os.makedirs(out,exist_ok=True)
+out=os.environ['OUT']; os.makedirs(out,exist_ok=True)   # where the differences to read are written
 fs=[l.split('\t') for l in git('diff','--name-status',BASE,HEAD,'--','*_test.mbt','*_wbtest.mbt',':!docs/**').splitlines()]
 tot=collections.Counter(); same=0; hits=collections.Counter()
 idx=[]
