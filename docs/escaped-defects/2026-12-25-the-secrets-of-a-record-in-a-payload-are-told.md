@@ -58,7 +58,7 @@ fix-commit: 4b369a86
   - red-first：在 `cee0c5d4` 上只换上这三个测试文件，SQLite，native 与 js 相同：`src` 的 9 条里失败的正是上面两条，`src/core` 的 2 条里失败的是 `a computation can read in an event what is no secret`，都红在断言上。
   - `bash scripts/escape-proof.sh --target native|js src/core cee0c5d4 'a computation can*in an event*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，2 条里失败 1 条（测试取自 `2f0e4b8b`）。
   - `bash scripts/escape-proof.sh --target native|js src cee0c5d4 'what is no secret in a*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，两种库，2 条全部失败（测试取自 `2f0e4b8b`）。
-- 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103；关系以另一个关系作端点的，归 OOS-146。
+- 不在本条：机密标记只写在合并实体或视图上的，归 OOS-103；关系以另一个关系作端点的，归 OOS-146，也就是 OOS-16。
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native|js src 2c04b0d6 '*a record of*payload*'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，3 条全部失败（测试取自 `887d8ceb`）。
   - `bash scripts/escape-proof.sh --target native|js src/core 2c04b0d6 'a computation cannot read a secret in an event'` → native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`，1 条，失败（测试取自 `4b369a86`）。
