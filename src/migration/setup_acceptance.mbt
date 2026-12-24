@@ -992,6 +992,9 @@ async fn find_catalog_superset_violations(
     }
   }
 
+  // A column whose type is another one is told of above
+  violations.append(text_collation_violations(storage, catalog))
+
   // 3. Reconcile managed constraints against live catalog
   let constraint_violations = find_constraint_reconciliation_violations(
     storage, catalog,
@@ -1029,7 +1032,8 @@ fn format_superset_error_message(
   ", violations=" +
   violations.length().to_string() +
   "): " +
-  reasons.join("; ")
+  reasons.join("; ") +
+  text_collation_remedy(violations)
 }
 
 ///|
@@ -1256,6 +1260,11 @@ async fn MigrationEngine::attach_or_refuse(
     match existing_manifest {
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
+          require_text_collation(
+            controller.storage(@kernel.Cap::mint()),
+            driver,
+            declared.model_hash,
+          )
           let _ = controller.initialize_scheduler_only() catch {
             err => raise MigrationError::Runtime(err)
           }
@@ -1296,6 +1305,11 @@ async fn MigrationEngine::attach_or_refuse(
       )
       match mode {
         SetupManifestMode::Exact => {
+          require_text_collation(
+            controller.storage(@kernel.Cap::mint()),
+            driver,
+            declared.model_hash,
+          )
           let _ = controller.initialize_scheduler_only() catch {
             err => raise MigrationError::Runtime(err)
           }
@@ -1339,6 +1353,12 @@ async fn MigrationEngine::attach_or_refuse(
             let constraint_violations = find_constraint_reconciliation_violations(
               controller.storage(@kernel.Cap::mint()),
               catalog,
+            )
+            constraint_violations.append(
+              text_collation_violations(
+                controller.storage(@kernel.Cap::mint()),
+                catalog,
+              ),
             )
             if constraint_violations.length() > 0 {
               raise MigrationError::SchemaSuperset(
@@ -1452,6 +1472,9 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
     match stored_opt {
       Some(stored) =>
         if stored.model_hash == declared.model_hash {
+          require_text_collation(storage, driver, declared.model_hash) catch {
+            err => raise self.refused(err)
+          }
           self.last_mode = Some(SetupManifestMode::Exact)
           return @runtime.SetupAction::SkipInit
         } else {
@@ -1497,6 +1520,9 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
       }
       match mmode {
         SetupManifestMode::Exact => {
+          require_text_collation(storage, driver, declared.model_hash) catch {
+            err => raise self.refused(err)
+          }
           self.last_mode = Some(SetupManifestMode::Exact)
           @runtime.SetupAction::SkipInit
         }
@@ -1519,9 +1545,13 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
             let catalog = introspect_database_catalog(driver) catch {
               err => raise self.refused(err)
             }
-            find_constraint_reconciliation_violations(storage, catalog) catch {
+            let violations = find_constraint_reconciliation_violations(
+              storage, catalog,
+            ) catch {
               err => raise self.refused(err)
             }
+            violations.append(text_collation_violations(storage, catalog))
+            violations
           }
           if violations.length() > 0 {
             let err = MigrationError::SchemaSuperset(

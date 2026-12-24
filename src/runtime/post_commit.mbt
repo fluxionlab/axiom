@@ -659,6 +659,8 @@ pub fn Controller::register_side_effect_handler(
 
 ///|
 /// Registers an additional `RecordMutationSideEffect` descriptor and its handler directly on the controller.
+/// Like `Schema::compile`, raises `Unsupported` if other rows decide which rows are of its record,
+/// because nothing would tell it of those that they let in or out.
 pub fn Controller::register_record_mutation_side_effect(
   self : Controller,
   spec : @core.RecordMutationSideEffect,
@@ -670,6 +672,9 @@ pub fn Controller::register_record_mutation_side_effect(
     @core.interaction_event_entity_name,
   ]
   require_name_in(WatchedRecord, spec.record_name, records)
+  if self.schema.untold_changes_of(spec.record_name) is Some(detail) {
+    raise Unsupported("the side effect '\{spec.name}': \{detail}")
+  }
   if self.collect_side_effect_specs().iter().any(it => it.name == spec.name) {
     raise RuntimeError::Unsupported(
       "there is a side effect named '" +

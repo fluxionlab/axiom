@@ -21,8 +21,14 @@
 3. **把代码改到新版本**（第 2 至 10 节），能编译，先不启动。第 4 步要用新版本的 schema。
 4. **改写旧键**：计算的状态与计时器（第 1.3 节）。做完之后，那里的两句查询都应当没有结果。有序列的，另看第 1.3 节末尾：作用域里很大的数，那两句查不出来。
 5. **给任务表改名**（第 1.4 节）。必须在下一步之前。
-6. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
-7. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
+   关系的端点改了名的（例如原来叫 `link` 的，第 7.6 节），外键列与连接表也在这时改名。
+6. **PostgreSQL：把文字列改成 `COLLATE "C"`**（第 8 节）。每个库都要；没有改的，下面两步里补基线与 `setup` 都会拒绝。语句由新版本给出，照它执行：
+   - 用新版本的 schema 建一个**不挂迁移钩子**的控制器，调 `controller.setup_with_mode(Attach)`。它只查、不写，报错里有全部语句；执行完再调一次，不报错就是改完了。用不用 `MigrationEngine` 都可以这样做。
+   - 不用 `MigrationEngine` 的，直接启动新版本也一样：`setup()` 在建表之前拒绝，给出同样的语句。
+   - 用 `MigrationEngine` 的，**直接启动不一定给语句**：清单里的模型与新版本的不同，先报 `ManifestMismatch`；有表而没有清单，先报缺基线（`MigrationBaseline`）。这两种报错里都没有语句。模型相同的才给。
+   - 库里已有清单、下一步又不必补基线的，可以跳过这一步：迁移会自己改（第 8 节）。要补基线的不能跳过。
+7. **补基线，再迁移**（第 1.5 节）。只有用 `MigrationEngine` 的库，或有派生值要重算（第 1.6 节）的库，有这一步。**旧版本上没有声明的计算，不先补基线，迁移会逐个要求裁定它名下的状态。**
+8. **启动新版本。** 用 `MigrationEngine` 的，`setup` 应当返回 `Exact`；不用的，`setup()` 会建出缺的表。
 
 ### 1.2 每种旧数据的去处
 
@@ -355,6 +361,7 @@ let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
 
 - 旧版本上没有声明的计算，补上声明；
 - 同名的序列改了名（第 7 节）；
+- 关系的端点改了名，库里已经照第 7.6 节改过；
 - 新版本不接受的声明，去掉了。
 
 **`version` 都不变，别的改动先不放。** 库里没有的列与换了类型的列，它报 `SchemaSuperset`；换了的 `version` 它不报错，照样记下，那个计算以后就不会重算了。
@@ -381,6 +388,11 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 几列一组的异步计算，为一行当场得出结果时，删掉了其它行还没有应用的任务。
 - 过滤关系的定义里写了层级条件，视图里却是全部连接；以这种视图为来源的计算都算多了（第 7.4 节）。
 - SQLite 上，过滤关系的定义比较小数位不同的两个十进制列，比的是存储的整数，成员是错的（第 7.4 节）。
+- 关系的端点声明在视图上，而且是一对一或多对一，对面那一侧的聚合（计数、求和等）：来源离开视图时没有减，回来时又加了一次。只有同时有别的声明要读来源的这一列时才对。关系声明在合并实体（或它的视图）上、聚合的是一个视图时也一样。
+- 聚合的字段写了别的记录的列（`value_field="owner.points"`）：`Summation`、`WeightedSummation`、`Average` 一直是 0，`Min`、`Max`、`LatestBy` 一直是 null（第 7.5 节）。
+- 聚合的条件里写了 `Exists`、`HierarchyMatch`，或在内存里求值时写了一边在别的记录上的 `FieldRef`（第 7.5 节）。
+- 依赖了由别的行决定的视图（条件里有 `HierarchyMatch`、`Exists`、`NotExists`）的计算、发件箱与副作用（第 7.6 节）。
+- 合并实体的两个输入有同名的关系端点，或一个输入的关系端点与另一个输入的属性同名：以这条关系为来源的 `Transform` 多产出行，经这个名字筛选的计数是 0（第 7.6 节）。
 - 目标是几列的自定义计算与异步计算、没写依赖的异步定义，建行之后没有随依赖重算（第 5.7 节）。
 - 到期触发器的目标执行了两次，或在取消之后执行（第 6 节）。这不是派生值，要按业务核对。
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
@@ -1003,7 +1015,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 `Schema::compile` 与 `Schema::new` 都查。
 
-- **一个存储列有两个属主**：报 `DuplicateDerivedOwner`。合并实体与它的输入、视图与它的基表、同一基表的两个视图，所指的同一列算一列；两个视图的条件互斥也不行。关系存成外键时，外键列属于这条关系，不能再有计算、状态机、外部过程或触发器写它；由计算产出的关系，外键列也不能同时是一个普通属性或另一条关系。改法：声明成两列，或去掉一个声明。
+- **一个存储列有两个属主**：报 `DuplicateDerivedOwner`。合并实体与它的输入、视图与它的基表、同一基表的两个视图，所指的同一列算一列；两个视图的条件互斥也不行。关系存成外键时，外键列属于这条关系，不能再有计算、状态机、外部过程或触发器写它；外键列也不能同时是一个属性或另一条关系，不管由谁写（第 7.6 节）。改法：声明成两列，或去掉一个声明。
 - **计算写不进去的键列**：`KeyedProjection` 的键列、`auto_create_host` 的宿主键列归别的声明所有时，报错。以前编译通过，每次写都失败。
 - **重名**：同名的两个 `ScopedSequence`（旧版本上它们共用一个计数器。改了名的那个，要在第 1.3 节之后把 `internal_state_key(旧名, SequenceCounter(scope_json~))` 的每一行按新名字的键复制一份，否则从起始值重新起号，会与发过的号重复）；两条计算声明换算之后 id 相同，例如一条显式写 `X.name`，另一条在 `X.name` 上而没有写 id；`Properties` 里重复的列。
 - 名字以 `__axiom_` 开头的字典。
@@ -1013,7 +1025,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
-- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.5 节）。
+- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.7 节）。
 
 - **声明里可能已经不是所写的那个数**：`let n : Json = 9007199254740993` 编译之后就是 `9007199254740992`，不留痕迹。绝对值超过 2^53-1 而没有原文的数，用作 `Int`、`Timestamp`、`Decimal`、文本列与自定义类型的列的默认值，或在条件里与它们比较，报错。schema 里能写数的地方都查：默认值（列、字典、`Lookup`），索引、约束与视图的条件，交互、策略、锁、outbox、计时器、外部过程、各种计算与状态机的条件，以及补丁里的数（以前写入时才报错）。条件的路径指向事件、载荷里面，看不出是哪种列的，也要原文。改用 `Json::number(9007199254740992.0, repr="9007199254740993")` 或 `@json.parse(text, preserve_number_repr=true)`。`Json` 列的默认值，里层的数也查。只有 `Float` 列不受影响：那里的数处处先读成浮点数；交给回调或编解码器的 `config`、`args` 原样给，不查。
 - **自定义类型的列的默认值，既不是 64 位整数、浮点数也不能精确表示的**（`0.12345678901234567890`）：报错，写成字符串。以前先舍入。
@@ -1107,7 +1119,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 没有写策略的 `Get` 也有三处变化：
 
 - 调用方给的条件、列、排序、行数现在生效，以前写了也没有用。
-- 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键时，别的输入的行不再当作连接交回。
+- 合并实体的两个输入共用一列，而它在其中一个输入上是这条关系的外键：以前别的输入的行也当作连接交回，现在这样的声明编译不过（第 7.6 节）。
 - 没有给排序时，连接按 id 的字节次序排，与实体相同。以前在 PostgreSQL 上按库的排序规则。
 
 **关系上能写什么。** 条件与排序的路径是关系自己的列、`source_id`、`target_id`，或两端记录的 `source.…`、`target.…`，可以多跳。自对称的关系按存下的方向分 `source` 与 `target`。以外键存储的关系没有自己的 id，审计记的是 `<源 id>-><目标 id>`，以前是空的。下面几样关系上做不到，报 `InvalidQuery`：`Exists`、`NotExists`、关系自己的列上的层级条件、`Tree` 的 `relations`、`include_distance_as`、`iterative_scan`。例外：策略限了列时，`Tree` 的 `relations` 因为不在放行的列里而去掉，不报错。
@@ -1149,9 +1161,99 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 **SQLite 上，过滤关系的 `FieldRef` 比较小数位不同的两个十进制列，结果由错变对。** 以前 `Decimal(10, 2)` 的 1.50 与 `Decimal(10, 4)` 的 1.5000 不相等，2.00 小于 1.5000。过滤实体与 PostgreSQL 一直是对的。已有的库上，这种视图的成员会变，以它为来源的计算要重算（第 1.6 节）。
 
-**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
+**过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样；依赖这种视图的计算现在编译不过，见第 7.6 节。
 
-### 7.5 条件可以多长，可以套多深
+### 7.5 别处的条件：在声明的地方问不了的，也编译不过
+
+`Schema::compile` 对下面这些位置也检查条件。以前编译通过，之后 `setup` 报错，或者有关的记录每次写入、结算、派发都报错，或者条件悄悄恒不成立。报的错写明是哪一个声明。第 7.4 节表里的写法，除下面注明的以外，这些位置都拒绝：
+
+| 位置 | 与第 7.4 节的表不同的地方 | 报错 |
+|---|---|---|
+| `KeyedProjection` 的来源，`RecordDep`，`ScopedSequence` 与 `ScopedSequenceInitializer` | 路径可以走进 JSON 列（`meta.tag`），也可以与 null 比大小（没有一行符合） | `InvalidComputation` |
+| `Count`、`Summation`、`WeightedSummation`、`Average`、`Min`、`Max`、`LatestBy`、`Any`、`Every` | 同上 | `InvalidComputation` |
+| `ScheduledTriggerSpec` 的条件，`ExternalProcessSpec` 的 `trigger_match`、`settle_host_match` | 没有不同；路径不能走进 JSON 列 | `InvalidScheduledTrigger`、`InvalidExternalProcess` |
+| `OutboxSpec`、`RecordMutationSideEffect` | 只查第 7.6 节的，别的不查 | `InvalidOutbox`、`ConflictingDeclaration` |
+| `MatchLock`、`HierarchyLock`，写在交互上或条件里 | 还不能用 `Contains`、`StartsWith`、`EndsWith` | `InvalidInteraction` |
+| `IndexSpec`、`UniqueConstraint` 的 `where_clause` | 只能用这一行自己的列，不能经过关系，也不能走进 JSON 列；自定义类型的列可以用 `In`，也可以与列比较 | `InvalidIndex`、`InvalidConstraint` |
+
+**计算与序列的条件，有时不交给数据库，在内存里求值。** 这时自己的列什么都能问，自定义类型的 `In` 也行；但一边在别的记录上的 `FieldRef`（例如 `title` 与 `author.team` 比较）恒不成立，计数是 0，也不报错。现在编译不过。是下面这几种情形：
+
+- 条件里有一条路径走进 JSON 列，或有一处与 null 比大小；
+- 来源是关系。两端自己的列可以比（`source.title` 与 `target.title`），再走一步的不行；
+- 聚合按关系找它的行（`property_name` 或 `RelationPath`），而连接有自己的表（多对多，或关系有自己的属性），或者那条关系是过滤关系、合并关系的输入；
+- `Min`、`Max`、`LatestBy` 按关系找它的行，而外键在宿主这一侧。
+
+改法：把要比较的值另存成这一行的列，或者把条件写成过滤实体，以它为来源。
+
+**聚合的字段不能是别的记录的列。** `Summation`、`WeightedSummation`、`Average` 的 `value_field`、`weight_field`，`Min`、`Max`、`LatestBy` 的 `value_field`、`order_field`、`tie_breaker_field`，以及带回调的聚合的 `attribute_query`，写 `owner.points` 这样经过关系的路径，现在编译不过，报 `InvalidComputation`，写明是哪一个字段。以前编译通过，却读不到值：和与平均一直是 0，最大、最小一直是 null，回调看不到这个值。只要那条记录的 id 的，不用另写属性：写 `owner`，不写 `owner.id`，外键就在这一行上（对多的关系、外键在另一头的一对一没有这种写法）。`attribute_query` 里写了 `owner.id` 的，以前会顺带把 `owner` 读出来，回调读得到；现在改写成 `owner`，回调不用改。要别的列的改法：在来源上写一个派生属性，再聚合它。例如给 `Doc` 加 `owner_points`，由 `Max` 经 `owner` 从 `User.points` 算出，`value_field` 写 `owner_points`；用户的分数改了、换了用户、删了文档，和都跟着变，写法见 `src/value_of_another_record_test.mbt`。迁移后要重算（第 1.6 节）。仍然可以写的：这一行自己的列，走进 JSON 列的路径（`meta.score`；列名恰好是 `source`、`target` 的也行），来源是关系时连接两端自己的列（`source.size`）。但编译放过不等于读得到：来源是以外键存储的关系、又写了 `property_name` 的，`source.size` 仍一直是 0 或 null；求和与平均写了来源没有的属性也不报错，一直是 0；写成 `record.size` 的，那一列改了不跟着变。这几种没有改，用到的改成来源自己的属性名。
+
+**聚合的条件里写 `Exists` 或 `HierarchyMatch`，以前只有宿主在来源之后才建时，第一次算的数是对的**，此后来源的每次改动都当作不符合。用到的，值多半已经错了，改过之后要重算（第 1.6 节）。改法见第 7.6 节：写成过滤实体、再以它为来源，也编译不过。
+
+还有几种写法以前不报错，现在也拒绝，因为问的不是写的那件事：
+
+- 路径走进一列，而那一列不是 JSON，例如 `title.a`：当作没有值。
+- 条件里写对多的关系的名字，例如 `readers`：在内存里求值时当作没有值，`IsNull` 总成立。
+- `ExternalProcessSpec` 与 `ScheduledTriggerSpec` 的条件与 null 比大小：以前比这一行自己的列时没有一行符合，比别的记录的列时报错；在 `ExternalProcessSpec` 里外面再加 `Not` 时却成立，与计算里相反。
+- `ExternalProcessSpec` 的条件拿十进制列与不是十进制数的值比较：从来不成立。
+- `HierarchyLock`、`HierarchyMatch` 的 `parent_key` 写指向别的记录的关系：拿别的记录的 id 当上级。
+
+状态机的 `trigger_match`、`host_match`、`initial_state_rules` 与 `OutboxSpec` 的条件求值的办法没有变：在内存里对事件求值，路径不通的当作没有值。
+
+编译仍然看不到的：`IndexSpec`、`UniqueConstraint` 的 `where_clause` 用 `Contains`、`StartsWith`、`EndsWith`，在 SQLite 上 `setup` 报错；自定义类型的列与一个值比较，而编解码器没有给出这个运算。
+
+### 7.6 三类声明不再能编译：怎样找出来，怎样改
+
+用新版本编译一次 schema 就能找出来，不用连库：每次报一个，写明两个声明或那个视图，改好再编译，直到通过。经 `Controller::register_record_mutation_side_effect` 登记的副作用不在 schema 里，启动时才报。
+
+**一、靠事件更新的东西，不能依赖由别的行决定的条件。** 条件里有 `HierarchyMatch`、`Exists`、`NotExists` 时，别的行一改，这一行就进出视图，而它自己没有事件。计算、发件箱、副作用、外部过程、计时器因此会悄悄留着旧值。报错里有 `depends on other rows`，写明是哪个视图的哪一段条件。
+
+| 受影响的 | 不受影响的 |
+|---|---|
+| 来源、依赖或条件用到这种视图的计算、`ScheduledTriggerSpec`、`ExternalProcessSpec`、`OutboxSpec`、`RecordMutationSideEffect`；隔着别的视图、合并的输入、关系的端点或路径用到的也算 | 只读这种视图的：`Get`、策略、锁、代码里的查询 |
+| 把 `Exists`、层级直接写在自己条件里的计算、外部过程、发件箱 | 直接写在 `ScheduledTriggerSpec` 自己的条件里（相关记录每变一次，会重查全部宿主，宿主行多的不要这样用）；`ScopedSequenceInitializer` |
+
+- `Exists`、`NotExists` 的改法：把答案算成这一行的一列，再按这一列筛选。例如用户有没有有效的授权，给 `User` 加一列 `grant_level`，由 `Max` 从 `Grant` 按键相等算出，视图的条件写 `grant_level` 不是 null。两边有关系的，用经关系的 `Count`。授权建立、改走、改回、删除，这一列与视图都跟着变，写法见 `src/answer_of_other_rows_test.mbt`。
+- 层级**没有**等价的计算：一行的答案要用上一行的同一列，计算会依赖自己，报 `CyclicDependency`。把根的 id 或路径存成一列，由移动行的交互连同它的后代一起写。
+- `Controller::register_record_mutation_side_effect` 现在会报错（`RuntimeError::Unsupported`），调用的地方要接住或往上传。
+
+**二、同一张表里，关系的端点名不能再是别的东西。** 合并实体的各个输入，实体与它的视图，行在同一张表里。关系的端点名若又是另一条关系的端点、或一个属性，就编译不过，报 `ConflictingDeclaration`，里面有 `their rows are in one table`。合并关系、过滤关系也一样，包括与自己的输入或基同名。两个输入各有同名的属性仍然可以。
+
+- 意思是同一条关系的（卡片与笔记都有 `owner`）：只声明一次，写在合并实体上。视图与输入都认得它：`Card` 的条件里可以写 `owner.name`，计算的宿主可以是 `Card`，也可以只数一个人的卡片。只属于一个输入的行，建连接时仍用那一行的 id。
+- 意思不同的：改一个名字。
+- 已有的库：把关系从一个输入搬到合并实体上，关系的名字不变，迁移后原有的连接都在，试过。把两条关系并成一条，没有试，先在一份副本上迁移，核对连接的条数。端点或关系改名的，见下一条。
+
+**三、关系的端点不能叫 `link`。** 声明在哪个实体、视图或合并实体上都一样，过滤关系、合并关系也一样。编译报 `InvalidIdentifier`，写明是哪条关系的 `source_property` 还是 `target_property`。沿关系走到一条记录时，`link` 指的是这条关系自己和它的列；端点也叫这个名字，载荷里连接的机密列就可能原样存进事件行。实体的普通属性叫 `link` 不受影响。
+
+改法是给这一端换个名字，条件、路径、计算、调用方载荷里用到它的地方一起改。**关系没有写 `name` 的，同时把旧名字写上**：默认名是 `<source>_<source_property>_<target_property>_<target>`，端点换了名字，关系也就换了名字。
+
+端点改名，不论是不是因为 `link`，库里可能也要改。下面以 `Doc.link` 改成 `Doc.owner`、另一端是 `Person.docs` 为例：
+
+| 关系 | 库里要改的 |
+|---|---|
+| 多对多、有自己的属性的：连接在自己的表 `rel_<关系名>` 里 | 关系的名字不变就不用改。名字变了的：`ALTER TABLE "rel_Doc_link_docs_Person" RENAME TO "rel_<新的关系名>"` |
+| 合并关系与它的输入：连接在合并关系的表里，每一行记着它是哪个输入的，记的是那条关系的名字 | 不用改，但**原来没写 `name` 的，必须写上旧名字**。没有写的，迁移与 `setup()` 都不报错，经这个输入去读，原有的连接一条也没有（OOS-157，没有修） |
+| 其余的：连接是一列外键，多对一、一对一的在 source 的表里，用 `source_property` 作列名；一对多的在 target 的表里，用 `target_property` | 改的是作列名的这一端：`ALTER TABLE "Doc" RENAME COLUMN "fk_link_id" TO "fk_owner_id"`。改的是另一端：不用改。关系声明在视图、或合并实体的输入上的，列在它们共用的那张表里 |
+
+- **不用 `MigrationEngine` 的，忘了改库不一定报错。** 连接在自己的表里的，`setup()` 会另建一张空表，原有的连接看上去一条也没有，旧表还在；是外键的，报没有这一列，但在系统自带的 SQLite 上 `setup()` 照样通过，读这条关系时才报错。先改库，再启动。
+- 用 `MigrationEngine` 的，直接迁移会拒绝，报 `PhysicalLayoutChange`，什么也不动；改了库、没有补基线，也还是拒绝。合并关系的输入改了名是例外，见上表。改库之后按第 1.5 节补基线，再迁移或启动。只有库里不用改、关系的名字也没有变的，可以直接迁移。
+- 这几句放在第 1.1 节第 6 步之前执行。索引与约束留着旧名字，不影响结果；第 1.5 节的 `setup(db)` 会按新名字再建一份外键的索引。
+- 名字超过 63 个字节的，库里是截短并带摘要的名字，以旧库里实际的为准。
+
+五种关系（多对一、一对一、一对多、多对多、有属性的）× 名字写不写 × 改哪一端，按上面做了之后连接都在，也照样能写；合并关系只试了一个多对多的输入。见 `src/migration/relation_end_renamed_wbtest.mbt`。声明在视图或合并实体的输入上的关系，以及作计算来源的关系，在 SQLite 上照上面改库也都对，没有留成测试。过滤关系，以及是计算的宿主或产物的，没有试。
+
+还有两处经引用的路径（OOS-123，没有修），编译通过，但路径那一头改了并不会重新判断，要自己避开：
+
+- `OutboxSpec` 的 `match_exp` 对事件求值，事件里没有别的记录的列，当作没有值。写 `owner.active` 等于真的，**一次都不会发**；外面加 `Not` 的，不管那一头是什么，每次都发。改法：以过滤实体为 `source_record`，把条件写在视图里。这时：
+  - 行进入视图，发 `create`，载荷是进入时的行；在视图里改这一行，发 `update`。进入与离开，不论写的是这一行还是 `owner` 那一行，都发。
+  - 行离开视图，发 `delete`，载荷是**离开之前**的行。`mutation_types` 默认只有 `Create`，要知道离开，得写上 `Delete` 或 `Any`。
+  - `RecordMutationSideEffect` 以视图为 `record_name` 时相同：离开收到 `Delete`，`old_record` 是离开之前的行，`record` 是 `None`。所以收到 `delete` 不等于这一行被删了。
+
+  以上由 `src/told_of_a_view_test.mbt` 核对，两库都跑。
+- `ExternalProcessSpec` 的 `trigger_match` 只在宿主自己写入时判断，`owner` 后来改了不会启动过程。
+
+计算、过滤实体与计时器里的引用路径没有这个问题，那一头改了会跟着变。
+
+### 7.7 条件可以多长，可以套多深
 
 **一张名单多长都行。** 用同一个 `And` 或同一个 `Or` 连着的算一层，不论怎样连。以前在 `js` 上一百多项就使进程退出，几百项的声明还会让 `setup` 与迁移报 `InstallFailed(phase="manifest")`；为此拆短的可以改回来。同一列的许多个相等，仍以 `In`（声明里是 `MatchOp::in_`）为好：长的 `Or` 要数据库逐项判断，SQLite 上几千项的一条语句要几秒。
 
@@ -1217,6 +1319,16 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 重建表之后外键打不开时，迁移报错，这个 driver 已经关闭，要重新打开；以前不报。
 - 迁移里别的驱动、存储与运行时错误，以前有些变成 `MigrationError::Driver(QueryFailed(_))` 里的一段文字，现在保留原来的种类，两种库相同。按那段文字判断的要改。
 - 两个不同的模型同时 `setup`（`install=true`）同一个库：同一个 SQLite driver 上只有一个装好，另一个报 `ManifestMismatch`，一张表也没有建；以前两个都报装好，表可能是对方的。没有挂迁移钩子的 `Controller::setup` 不看清单，分不出来，不要这样做。PostgreSQL 上写清单之前也多核对一次，但核对与写入之间仍有空档，两个都装好的可能还在，不要这样做。
+- **PostgreSQL 上，文字列一律是 `text COLLATE "C"`，要在列上明写。** 查询一直按字节次序比较与排序，以前列与索引却是库的默认规则；默认不是 C 的库（例如 `en_US.utf8`），文字的范围、排序与按 id 翻页都用不上索引，要读整张表。结果没有错。规则只有一条：声明里的文字列、连接表的列，与框架自己的表（发件箱、计时器、任务表、迁移的几张控制表等）全都算；库的默认恰好是 C 的，也要明写。应用自己另建的表与列不管。
+
+  **自定义类型的列由应用自己负责。** 类型（`postgres_type`）是应用写的，框架照写的建，不核对、也不改它的排序规则。`postgres_type` 是 `TEXT` 的，在 PostgreSQL 上按库的默认规则排序与比大小，在 SQLite 上按字节次序，**两种库的次序可能不同**。
+
+  **已有的库都不合这条规则，要先改。** 没有改的，`setup`（包括只接上库的、不挂迁移钩子的、`install=true` 遇到同一个模型的）与 `create_migration_baseline` 都会拒绝，什么也不动，错误里一次列出全部不符的列与要执行的语句。挂了迁移钩子或经 `MigrationEngine::setup` 的，模型与清单不同、或没有清单时，先报 `ManifestMismatch`、`MigrationBaseline`，里面没有语句。改法有两种，任选一种：
+
+  - **执行语句。** 停掉写入，照第 1.1 节第 6 步取得语句，执行，再启动。
+  - **经迁移。** 库里已有清单的，`generate_migration_diff` 把它列成 `MigrationChange::TextCollation`，每张表一步，写明是哪几列；模型没有别的改动也列。批准之后由 `migrate` 在最前面执行，每张表一个事务，中断了从没有做完的表接着做。批准之后、迁移之前手工执行过语句的，同一份批准仍然有效。
+
+  两种做法都会**锁住那张表，并重建有这些列的索引**，外键与检查约束也重新核对，大表要算好时间。有视图或写明了列的触发器用到这些列时，PostgreSQL 不让改，先去掉，改完再建。清单里多了 `text_collation` 一项，不算在 `modelHash` 里；逐项匹配 `MigrationChange` 的代码要加 `TextCollation`，直接写出 `CatalogColumn`、`MigrationManifest` 或 `MigrationSchemaPlan` 的值的代码，要补上新字段。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
 - **默认值生成器收到的行没有机密列**（声明为 `Secret` 的）。靠它们算出新列的，改由应用在迁移之后写进去。重算计算的处理器收到的行没有变，仍带机密列。
 - **生成器与处理器交回的值，要是那一列的类别**，否则迁移报 `MigrationError::Storage(InvalidRecord(_))`，只写哪一列、要什么类别，不带值。以前 SQLite 上给整数、时间、小数以外的数、布尔或 JSON 列一段别的文字，照收并报成功，列里就是那段文字；PostgreSQL 报数据库的错误。以前在 SQLite 上这样迁移过的库，要自己查那些列。照收的写法：
@@ -1234,6 +1346,28 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 状态机的状态列是机密时，迁移报的非法状态写成 `[REDACTED]`；处理器交回的坏 JSON 与坏小数，错误里不再引原文。
 
 ## 9. 大对象与擦除
+
+**合并实体与合并关系：`Secret`、`Pii`、`ExternalBlobRef` 标在哪里都对每个输入的行生效。** 几个输入共用一张表，标在合并者自己的属性或 `common_properties` 上的，以前有几处不认：
+
+| 标的 | 以前 | 现在 |
+|---|---|---|
+| `Secret` | 发件箱的载荷带出原值；有一个输入是视图时，`Get` 读输入也交回原值，还能按它筛选。标在一个输入上、合并者有视图作输入时，别的输入的同名列也交回。载荷里的记录（`EntityRef`、`RelationRef`）是没有标的那个输入时，这一列照样存进事件行、写进错误 | 都抹去，都不能用来筛选；载荷里的也去掉，幂等键不比较它（第 3.3、6.4 节）。发件箱、计时器、外部过程的字段与幂等键指名这一列的，编译不过，哪怕自己的实体没有标：错误里写的是自己的名字，例如 `'Note.token' is secret`，标记在同一张表的另一个记录上 |
+| `Pii` | `erase_subject` 一行也不擦，报告里是 0 行 | 每个输入的行都擦。标在一个输入上的，仍只管那个输入的行 |
+| `ExternalBlobRef` | 有一个输入是视图时，大的值留在行里，没有外存 | 都外存；几处上限不同时取最小的 |
+
+**只标在过滤视图上的，不再能编译**（第 7.1 节：视图的列要与基声明得相同，标记也算）。`Secret`、`ExternalBlobRef` 以前这样标，只管经这个视图读的。改法是标在基的属性上，视图不必再写这一列，写就写成相同的。这样对基实体也生效：`Get` 基实体不再交回机密列，按它筛选报 `AdmissionDenied`；大的值写入时外存，读到的是它的描述，用 `Controller::read_external_blob` 取原文。只在视图里藏起一列，没有这种写法。
+
+**`Pii`、`SecretPii` 标在视图上、而基上没有完全相同的标记，编译不过**，报 `ConflictingDeclaration`，写明两边各标了什么：擦除按基的行、照基上的标记进行。改成标在基的属性上；视图再写这一列的，要与基完全相同。
+
+- 基上没有标、或标的是另一个主体的，以前 `erase_subject` 不照视图上的标记擦，也不报错：**执行过的擦除要重做一遍**。
+- 基标 `SecretPii` 而视图标 `Pii`（或反过来），主体相同的；视图的基是合并实体，标记写在它的各个输入上、没有写在它自己上的：以前擦得到，现在也编译不过，因为两边写得不一样。把两边改成相同，或从视图里去掉这一列；擦除不用重做。只标了一部分输入的，没有标的那些输入的行以前没有擦。
+
+升级之后：
+
+- 用过合并者上的 `Pii` 的，**以前执行过的擦除要重做一遍**，那些行没有擦。
+- 发件箱里已有的载荷、已经投递出去的，带着原值的要自己处理。
+- 已经留在行里的大值不会自动搬走，读出来照旧；下一次写这一列时才外存。
+- `Secret` 与 `ExternalBlobRef` 按列算：输入 `One` 上标了，输入 `Two` 的同名列也算。
 
 | 原来 | 现在 |
 |---|---|
@@ -1253,7 +1387,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
 - 读取策略用：`DataPolicy::read_modifier` 把 `modifier` 解成 `DataPolicyModifier`（排序是 `DataPolicyOrder`），写错时说明原因。
 - 读关系用：`ERStorage::find_relations`、`find_relations_in_tx` 多了可选参数 `match_exp`、`query`、`modifier`，不给时与以前相同；`@storage.inline_link_key` 给出以外键存储的一条连接的键。
-- 查询声明用：`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
+- 查询声明用：`Schema::untold_changes_of(名字)` 说明一个记录为什么不能被依赖（第 7.6 节），可以依赖时是 `None`；`ComputationBinding::computation_id`、`Schema::accepts_manual_value`、`canonical_target_properties`、`ComputationContext::declared_sequence`。
 - 读方法的参数类型多了取副本的方法 `detached`：`MatchExp`、`AttributeQuery`、`Modifier`、`OrderBy`、`AggregateRequest`、`EquiJoinLookupSpec` 与 `DispatchOptions`。内核在调用开始时用它，应用不必自己调用。
 - 其余新增的公开类型与函数（`Schema::entity_tables`、`Relation::ends`、`RelationEnd`、`ComputationOwner`、`ComputationWriteRequest`、`InternalStateFamily`、`task_table_collision`、`table_name_key`、`Relation::has_join_table` 等）供 axiom 的各个包之间使用，应用不需要。
 - `DatabaseCatalog` 多了一个私有字段，不能再直接写出它的值；用 `introspect_database_catalog` 取得。
@@ -1294,6 +1428,10 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 还有几种写了不起作用而编译通过的（OOS-133）：不是 `Get` 的交互上的 `Data.policy`；既没有目标又没有补丁的 `ScheduledTriggerSpec`；`trigger_match` 里拿不存在的交互名来比较；没有任何依赖的 `Custom`；目标是实体或关系、没有一个状态给出 `compute_value_name` 的 `StateMachine`。
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
 - `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）；只拒绝读不懂的实体与关系（第 6.4 节）。
+- 发件箱与外部过程的条件里写引用路径（`owner.active`），那一行改了不会重新判断，也不报错（OOS-123，第 7.6 节）。
+- 关系的一端声明为过滤实体时，那一端离开视图之后，读这条关系仍交回它的连接（OOS-105）。
+- **迁移给合并实体的 `common_properties` 加一个带默认值的属性，已有的行不补值，也不报错**（OOS-156）：读出来是空，声明为 `nullable=false` 的也一样；新建的行有默认值。改成把这个属性写在**每个输入**上，类型与默认值相同，已有的行就都有值；`common_properties` 上同时写着也可以。只写在一个输入上的，别的输入的行仍是空。见 `src/migration/default_on_each_input_wbtest.mbt`。以前也是这样。
+- **合并关系的输入改了名，原有的连接经它读不到，也不报错**（OOS-157）：行里记着的还是旧名字，迁移与 `setup()` 都不改它，也不拒绝。没有写 `name` 的关系，端点改名就是关系改名。改之前把旧名字写在 `name` 上，见第 7.6 节。以前也是这样。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。

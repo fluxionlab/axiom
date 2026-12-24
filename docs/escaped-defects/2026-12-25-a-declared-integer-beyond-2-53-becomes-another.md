@@ -69,7 +69,7 @@ fix-commit: 00e90b49
 | `lookup.mbt`、`set_backfill.mbt`：`Lookup` 的缺省值，建行与迁移 | covered |
 | `extremum.mbt` 读字典缺省值的一处 | covered（`00e90b49`）：字典自己的 `computation` 不能与缺省值并存，由 `computation_bindings` 绑的可以；整数、时间、文本、JSON、十进制五种都曾算错 |
 | 交互条件取载荷 JSON 里面的（`payload.doc.n`） | 没有改：求值只按整个键取，从来取不到，`eq` 总不成立、`ne` 总成立。`c12b4831` 上相同 |
-| 计时器、外部过程条件取本行 `Json` 列里面的（`j.n`） | 没有改：交给库的条件把 `j` 当关系，写行时报 `UnknownRelation`。`c12b4831` 上相同 |
+| 计时器、外部过程条件取本行 `Json` 列里面的（`j.n`） | 没有改：交给库的条件把 `j` 当关系，写行时报 `UnknownRelation`（OOS-109 之后这样的声明编译不过）。`c12b4831` 上相同 |
 | `RealDictionary.default_value`，没有计算的字典 | 没有改：没有一处读它，`get_global_value` 是空。`c12b4831` 上相同 |
 | `ddl.mbt` 的 `json_value_as_freshness_key`、`expr_eval.mbt` 的 `json_to_id_strings`、`recompute_executor.mbt` 里读重建处理器结果的一处、`scoped_sequence.mbt` 按数据里的 JSON 分组的两处（引用里的 `id`、十进制的小数） | 没有改：不是声明里的数，属于异步计算与状态机，随这些机制收回 |
 | 旧的求和，JSON 里的数比较并写入 | 不在本项：`OOS-116`、`OOS-91` |

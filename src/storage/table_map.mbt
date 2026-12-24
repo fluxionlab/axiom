@@ -3714,6 +3714,63 @@ pub fn EntityToTableMap::is_synthetic_record(
 }
 
 ///|
+/// The plan of the record `name`. The table of what is merged with a view has a
+/// name that no record is declared by, and then it is that of a record in it.
+fn EntityToTableMap::record_plan(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> @core.RecordAnalysisPlan? {
+  if self.is_synthetic_record(name) {
+    for inputs in [self.merged_entity_inputs, self.merged_relation_inputs] {
+      for input, mapping in inputs {
+        if mapping.physical_base_name == name {
+          return plan.find_record_plan(input)
+        }
+      }
+    }
+  }
+  plan.find_record_plan(name)
+}
+
+///|
+/// The secret columns of the record `name`: those that any record in its table
+/// declares secret.
+pub fn EntityToTableMap::secret_columns(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> Map[String, Bool] {
+  match self.record_plan(plan, name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.redacted_secret_columns].map(column => (column, true)),
+      )
+    None => Map([])
+  }
+}
+
+///|
+/// The columns of the record `name` whose large values are kept outside of its
+/// table, and how many bytes stay in it: those that any record in the table
+/// declares so.
+pub fn EntityToTableMap::external_blob_columns(
+  self : EntityToTableMap,
+  plan : @core.CompiledSchemaPlan,
+  name : String,
+) -> Map[String, Int32] {
+  match self.record_plan(plan, name) {
+    Some(record) =>
+      Map::from_array(
+        [..record.external_blob_columns].map(blob => {
+          (blob.column, blob.max_inline_bytes)
+        }),
+      )
+    None => Map([])
+  }
+}
+
+///|
 /// Returns the `MergedInputMapping` if `name` is a concrete input entity of a `MergedEntity`.
 pub fn EntityToTableMap::get_merged_entity_input(
   self : EntityToTableMap,

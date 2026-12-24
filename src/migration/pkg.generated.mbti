@@ -116,6 +116,7 @@ pub(all) struct CatalogColumn {
   raw_type : String
   normalized_type : String
   not_null : Bool
+  collation : String?
 }
 
 #derive(Eq, @debug.Debug)
@@ -442,6 +443,7 @@ pub(all) enum MigrationChange {
   EmptyFactRecordRemoval(id~ : String, record_name~ : String, table_name~ : String, expected_count~ : Int32, reason~ : String)
   Storage(id~ : String, change_type~ : ChangeType, data_context~ : String, reason~ : String)
   ColumnPromotion(id~ : String, table_name~ : String, column_name~ : String, data_context~ : String, evolution_kind~ : ColumnEvolutionKind, old_logical_kind~ : String, new_logical_kind~ : String, old_nullable~ : Bool, new_nullable~ : Bool, reason~ : String)
+  TextCollation(id~ : String, table_name~ : String, columns~ : Array[String], data_context~ : String, reason~ : String)
   Constraint(id~ : String, change_type~ : ChangeType, data_context~ : String, constraint_kind~ : @storage.ManagedConstraintKind, table_name~ : String, physical_name~ : String, previous_definition~ : String?, next_definition~ : String?, reason~ : String)
 }
 
@@ -621,6 +623,7 @@ pub(all) struct MigrationManifest {
   model_hash : String
   compatible_from : Array[String]?
   compatibility : MigrationCompatibility?
+  text_collation : String?
   entities : Array[EntityManifest]
   relations : Array[RelationManifest]
   dictionaries : Array[DictionaryManifest]
@@ -721,6 +724,7 @@ pub(all) struct MigrationSafetyReview {
 #derive(Eq, @debug.Debug)
 pub(all) struct MigrationSchemaPlan {
   pre_recompute_ddl : Array[AdditiveDDLOp]
+  text_collations : Array[TextCollationOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
   blocking_changes : Array[StorageBlockingChange]
@@ -992,6 +996,13 @@ pub(all) enum TakeoverTargetType {
   Relation
 }
 pub fn TakeoverTargetType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextCollationOp {
+  table_name : String
+  columns : Array[String]
+  description : String
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UnclaimedStateDecision {

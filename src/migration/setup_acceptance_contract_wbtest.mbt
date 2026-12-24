@@ -337,7 +337,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     d.quote_identifier("User") +
     " ADD COLUMN " +
     d.quote_identifier("nickname") +
-    " TEXT",
+    " \{@storage.text_column_type(d)}",
     [],
   )
   let m3_decl = declare_migration_compatibility(m3, m2_decl, {
@@ -701,7 +701,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       custom_property_types=[syn_type],
     )
     let _ = driver.execute(
-      "CREATE TABLE \"SynonymProbe\" (\"id\" TEXT PRIMARY KEY, \"n\" INT4)",
+      "CREATE TABLE \"SynonymProbe\" (\"id\" TEXT COLLATE \"C\" PRIMARY KEY, \"n\" INT4)",
       [],
     )
     let syn_ctrl = @computations.new_controller(syn_schema, driver)

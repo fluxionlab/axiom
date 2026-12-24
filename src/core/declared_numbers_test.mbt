@@ -777,11 +777,6 @@ fn dnt_everywhere(json : Json) -> Array[(String, @core.SchemaModule)] {
     )
   }
   add("timer", dnt_module(interactions=[ring], timers=[timer(exp, [])]))
-  let inside = Some(@core.BoolExp::atom("j.n", @core.MatchOp::eq(json)))
-  add(
-    "timer, by JSON of the row",
-    dnt_module(interactions=[ring], timers=[timer(inside, [])]),
-  )
   let literal = @core.FieldPatchExpr::literal(json)
   let never = @core.ScalarExpr::BoolLit(false)
   let patches : Array[(String, @core.FieldPatchSpec)] = [
@@ -871,7 +866,12 @@ fn dnt_everywhere(json : Json) -> Array[(String, @core.SchemaModule)] {
       RecordDep(record_name="Row", attribute_query=["n"], match_exp=exp),
     ),
   ]
+  let inside = Some(@core.BoolExp::atom("j.n", @core.MatchOp::eq(json)))
   let totals : Array[(String, @core.ComputationSpec)] = [
+    (
+      "Count, by JSON of the row",
+      Count(@core.CountSpec::new(record_name="Row", match_exp=inside)),
+    ),
     ("Count", Count(@core.CountSpec::new(record_name="Row", match_exp=exp))),
     (
       "Summation",

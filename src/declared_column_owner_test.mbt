@@ -533,36 +533,48 @@ fn dco_links_schema(
 }
 
 ///|
-test "declared column owner: the foreign key of a computed relation has no second owner" {
+test "declared column owner: two relations of one table have no foreign key of one name" {
   let cases : Array[(String, Array[(String, String)], Array[String], String)] = [
     (
       "a computed relation of the base, a plain one of a view",
       [("A", "Out"), ("B", "Va")],
       ["A"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "a plain relation of the base, a computed one of a view",
       [("A", "Out"), ("B", "Va")],
       ["B"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "computed relations of two views",
       [("A", "Va"), ("B", "Vb")],
       ["A", "B"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "a computed relation of a merged entity, a plain one of an input",
       [("A", "Both"), ("B", "In1")],
       ["A"],
-      "two owners(property:In1.peer)",
+      "one table",
     ),
     (
       "computed relations of two inputs",
       [("A", "In1"), ("B", "In2")],
       ["A", "B"],
+      "one table",
+    ),
+    (
+      "plain relations of two inputs",
+      [("A", "In1"), ("B", "In2")],
+      [],
+      "one table",
+    ),
+    (
+      "a computed relation of a merged entity",
+      [("A", "Both")],
+      ["A"],
       "accepted",
     ),
     ("a computed relation of a view", [("A", "Va")], ["A"], "accepted"),
@@ -575,6 +587,8 @@ test "declared column owner: the foreign key of a computed relation has no secon
       ignore(dco_links_schema(links, computed))
       "accepted"
     } catch {
+      ConflictingDeclaration(detail~, ..) if detail.contains("in one table") =>
+        "one table"
       err => dco_schema_error(err)
     }
     actual.push(label + ": " + result)

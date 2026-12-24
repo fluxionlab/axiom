@@ -1,15 +1,4 @@
 ///|
-fn ddl_col_type_for_dialect(
-  col : @storage.ColumnMapping,
-  dialect : @driver.Dialect,
-) -> String {
-  match dialect {
-    @driver.Dialect::Sqlite => col.sqlite_type
-    @driver.Dialect::Postgres => col.postgres_type
-  }
-}
-
-///|
 fn ddl_utf8_byte_length(s : String) -> Int32 {
   let mut total : Int32 = 0
   for c in s.to_array() {
@@ -145,7 +134,7 @@ fn compile_migration_create_entity_table_sql(
       err => raise MigrationError::Storage(err)
     }
     let qcol = storage.dialect.quote_identifier(col.column_name)
-    let typ = ddl_col_type_for_dialect(col, storage.dialect)
+    let typ = col.column_type(storage.dialect)
     let mut def = qcol + " " + typ
     if col.is_primary_key {
       def = def + " PRIMARY KEY"
@@ -343,7 +332,7 @@ fn compile_migration_join_table_sql(
           err => raise MigrationError::Storage(err)
         }
         let qcol = storage.dialect.quote_identifier(col.column_name)
-        let typ = ddl_col_type_for_dialect(col, storage.dialect)
+        let typ = col.column_type(storage.dialect)
         let mut def = qcol + " " + typ
         if col.is_primary_key {
           def = def + " PRIMARY KEY"
@@ -920,16 +909,17 @@ fn compile_migration_async_task_table_ddl(
     @driver.Dialect::Postgres =>
       dialect.quote_identifier("id") + " BIGSERIAL PRIMARY KEY"
   }
+  let text = @storage.text_column_type(dialect)
   let scope_col_ddl = match target {
     @runtime.ComputationTarget::Property(..)
     | @runtime.ComputationTarget::Properties(..) =>
-      dialect.quote_identifier("host_record_id") + " TEXT"
+      dialect.quote_identifier("host_record_id") + " \{text}"
     @runtime.ComputationTarget::Global(_) =>
-      dialect.quote_identifier("global_key") + " TEXT NOT NULL"
+      dialect.quote_identifier("global_key") + " \{text} NOT NULL"
     @runtime.ComputationTarget::Entity(_) =>
-      dialect.quote_identifier("entity_name") + " TEXT NOT NULL"
+      dialect.quote_identifier("entity_name") + " \{text} NOT NULL"
     @runtime.ComputationTarget::Relation(_) =>
-      dialect.quote_identifier("relation_name") + " TEXT NOT NULL"
+      dialect.quote_identifier("relation_name") + " \{text} NOT NULL"
   }
   let create_sql = "CREATE TABLE IF NOT EXISTS " +
     qtable +
@@ -937,13 +927,13 @@ fn compile_migration_async_task_table_ddl(
     id_col_ddl +
     ", " +
     dialect.quote_identifier("status") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     dialect.quote_identifier("args") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     dialect.quote_identifier("result") +
-    " TEXT, " +
+    " \{text}, " +
     dialect.quote_identifier("freshness_key") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     scope_col_ddl +
     ")"
   let ddls : Array[String] = [create_sql]
@@ -1120,15 +1110,16 @@ async fn apply_pre_recompute_ddl_with_exec(
         storage.schema_dialect.validate_identifier_length("column", column_name) catch {
           err => raise MigrationError::Storage(err)
         }
-        let col_type = match storage.dialect {
-          @driver.Dialect::Sqlite => sqlite_type
-          @driver.Dialect::Postgres => postgres_type
-        }
         let col_opt = find_column_mapping_on_table(
           storage.table_map(@kernel.Cap::mint()),
           table_name,
           column_name,
         )
+        let col_type = match (col_opt, storage.dialect) {
+          (Some(col), dialect) => col.column_type(dialect)
+          (None, Sqlite) => sqlite_type
+          (None, Postgres) => postgres_type
+        }
         let ref_clause = match col_opt {
           Some(cm) =>
             match cm.references_table {
@@ -1213,15 +1204,16 @@ async fn apply_pre_recompute_ddl_with_exec(
   let qdict = storage.dialect.quote_identifier(
     @storage.real_dictionary_table_name,
   )
+  let text = @storage.text_column_type(storage.dialect)
   let dict_sql = "CREATE TABLE IF NOT EXISTS " +
     qdict +
     " (" +
     storage.dialect.quote_identifier("key") +
-    " TEXT PRIMARY KEY, " +
+    " \{text} PRIMARY KEY, " +
     storage.dialect.quote_identifier("value_type") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     storage.dialect.quote_identifier("value_text") +
-    " TEXT)"
+    " \{text})"
   execute_ddl_stmt(exec, dict_sql)
 
   if storage.dialect == @driver.Dialect::Postgres {
@@ -1345,7 +1337,12 @@ fn compile_added_column(
 ) -> AddedColumn {
   let quote = name => storage.dialect.quote_identifier(name)
   let table_map = storage.table_map(@kernel.Cap::mint())
-  let refers = match find_column_mapping_on_table(table_map, table, column) {
+  let mapping = find_column_mapping_on_table(table_map, table, column)
+  let column_type = match mapping {
+    Some(mapping) => mapping.column_type(storage.dialect)
+    None => column_type
+  }
+  let refers = match mapping {
     Some({ references_table: Some(other), .. }) =>
       " REFERENCES \{quote(other)}(\{quote("id")})"
     _ => ""
@@ -1430,6 +1427,16 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }) catch {
       err => raise normalize_migration_error(err, "pending")
     }
+  }
+
+  // First, so that whatever is made below refers to columns that have it. The
+  // simulation leaves it out: no answer depends on it.
+  for op in schema_plan.text_collations {
+    run_logged_ddl(
+      text_collation_op_key(op),
+      false,
+      @storage.text_collation_statement(op.table_name, op.columns),
+    )
   }
 
   // 1. New entity tables in foreign-key topological order + deferred FKs + entity pre-indexes
@@ -1602,15 +1609,16 @@ async fn apply_pre_recompute_ddl_with_op_log(
   let qdict = storage.dialect.quote_identifier(
     @storage.real_dictionary_table_name,
   )
+  let text = @storage.text_column_type(storage.dialect)
   let dict_sql = "CREATE TABLE IF NOT EXISTS " +
     qdict +
     " (" +
     storage.dialect.quote_identifier("key") +
-    " TEXT PRIMARY KEY, " +
+    " \{text} PRIMARY KEY, " +
     storage.dialect.quote_identifier("value_type") +
-    " TEXT NOT NULL, " +
+    " \{text} NOT NULL, " +
     storage.dialect.quote_identifier("value_text") +
-    " TEXT)"
+    " \{text})"
   run_logged_ddl(
     "pre-ddl:sys-table:" + @storage.real_dictionary_table_name,
     pre_catalog.tables.contains(@storage.real_dictionary_table_name),

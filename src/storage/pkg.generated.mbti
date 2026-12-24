@@ -95,6 +95,16 @@ pub fn sha256_bytes_hex(Bytes) -> String
 
 pub fn should_skip_managed_index(@driver.Dialect, ManagedIndexSpec, Bool) -> Bool
 
+pub let text_collation : String
+
+pub fn text_collation_advice(ArrayView[String]) -> String
+
+pub fn text_collation_statement(String, ArrayView[String]) -> String
+
+pub fn text_collation_statements(ArrayView[LiveTextColumn]) -> Array[String]
+
+pub fn text_column_type(@driver.Dialect) -> String
+
 pub fn utf8_decode_bytes(Bytes) -> String?
 
 pub fn utf8_encode_string(String) -> Bytes
@@ -215,6 +225,7 @@ pub(all) struct ColumnMapping {
   references_table : String?
   default_value : @driver.SqlValue?
 }
+pub fn ColumnMapping::column_type(Self, @driver.Dialect) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CompiledCustomMatch {
@@ -336,10 +347,12 @@ pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyT
 pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
 pub async fn ERStorage::put_external_blob(Self, @kernel.Cap, Bytes) -> ExternalBlobDescriptor raise StorageError
 pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+pub async fn ERStorage::require_text_collation(Self, &@driver.DatabaseDriver) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
 pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap
+pub fn ERStorage::text_columns_of_other_collation(Self, ArrayView[LiveTextColumn]) -> Array[LiveTextColumn]
 pub async fn ERStorage::update(Self, @kernel.Cap, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_relation(Self, @kernel.Cap, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> Array[Record] raise StorageError
@@ -385,6 +398,7 @@ pub(all) struct EntityToTableMap {
   merged_entity_members : Map[String, Array[String]]
   merged_relation_members : Map[String, Array[String]]
 }
+pub fn EntityToTableMap::external_blob_columns(Self, @core.CompiledSchemaPlan, String) -> Map[String, Int32]
 pub fn EntityToTableMap::from_schema(@core.Schema) -> Self
 pub fn EntityToTableMap::get_entity(Self, String) -> EntityMapping?
 pub fn EntityToTableMap::get_merged_entity_input(Self, String) -> MergedInputMapping?
@@ -405,6 +419,7 @@ pub fn EntityToTableMap::resolve_base_entity_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_base_relation_name(Self, String) -> String
 pub fn EntityToTableMap::resolve_merged_entity_input(Self, String) -> MergedInputMapping?
 pub fn EntityToTableMap::resolve_merged_relation_input(Self, String) -> MergedInputMapping?
+pub fn EntityToTableMap::secret_columns(Self, @core.CompiledSchemaPlan, String) -> Map[String, Bool]
 pub fn EntityToTableMap::view_transitive_dependencies(Self, String) -> (Array[String], Array[String], Array[(String, String)])?
 
 #derive(Eq, @debug.Debug)
@@ -555,6 +570,13 @@ pub(all) struct JsonDecodeOptions {
 }
 pub fn JsonDecodeOptions::default() -> Self
 pub fn JsonDecodeOptions::new(allow_unknown_fields? : Bool, require_non_null_fields? : Bool, allow_id_field? : Bool, accept_int64_strings? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LiveTextColumn {
+  table_name : String
+  column_name : String
+  collation : String?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ManagedConstraintKind {

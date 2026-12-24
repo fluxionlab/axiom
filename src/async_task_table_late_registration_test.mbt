@@ -211,16 +211,18 @@ async fn ltr_create_own_task_table(
   driver : &@driver.DatabaseDriver,
   name~ : String = "TkTasks",
 ) -> Unit raise Error {
-  let id_col = match driver.dialect() {
-    @driver.Dialect::Sqlite => "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT"
-    @driver.Dialect::Postgres => "\"id\" BIGSERIAL PRIMARY KEY"
+  let (id_col, text) = match driver.dialect() {
+    @driver.Dialect::Sqlite =>
+      ("\"id\" INTEGER PRIMARY KEY AUTOINCREMENT", "TEXT")
+    @driver.Dialect::Postgres =>
+      ("\"id\" BIGSERIAL PRIMARY KEY", "TEXT COLLATE \"C\"")
   }
   let _ = driver.execute(
     "CREATE TABLE IF NOT EXISTS " +
     driver.dialect().quote_identifier(name) +
     " (" +
     id_col +
-    ", \"status\" TEXT NOT NULL, \"args\" TEXT NOT NULL, \"result\" TEXT, \"freshness_key\" TEXT NOT NULL, \"host_record_id\" TEXT, \"global_key\" TEXT)",
+    ", \"status\" \{text} NOT NULL, \"args\" \{text} NOT NULL, \"result\" \{text}, \"freshness_key\" \{text} NOT NULL, \"host_record_id\" \{text}, \"global_key\" \{text})",
     [],
   )
 }
