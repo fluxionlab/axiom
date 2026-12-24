@@ -359,8 +359,9 @@ async test "a secret behind a relation is read in an event under no name of the 
 }
 
 ///|
-/// Two names of a table may each have a relation of the same property. What is sent there is either.
-async test "a secret behind either of two relations with one property is not stored" {
+/// Two names of a table may not each have a relation of the same property, so what is sent there is
+/// of one relation.
+test "two relations with one property in a table do not compile" {
   let relation = (name : String, source : String, target : String) => {
     @core.Relation::new(
       name=Some(name),
@@ -371,49 +372,18 @@ async test "a secret behind either of two relations with one property is not sto
       cardinality=ManyToOne,
     )
   }
-  let told : Array[String] = []
   for ends in [("Vault", "XY"), ("XY", "Vault")] {
-    let schema = snt_schema(relations=[
-      relation("A", "OpenCard", ends.0),
-      relation("B", "OtherCard", ends.1),
-      @core.Relation::new(
-        name=Some("Behind"),
-        source="Y",
-        source_property="behind",
-        target="Vault",
-        target_property="before",
-        cardinality=ManyToOne,
-      ),
-    ])
-    let of_one = rcl_on_both("snt_either_\{ends.0}", async fn(db) {
-      let app = SrpApp::new(db, schema~)
-      let told : Array[String] = []
-      for item in ["Card", "OpenCard", "OtherCard", "FirstCard"] {
-        app.handed.clear()
-        let _ = app.ctrl.dispatch_event_source(
-          "Send",
-          @runtime.InteractionContext::new(
-            payload=Map([
-              (
-                item,
-                rcl_text(
-                  "{\"kept_in\":{\"pin\":\"<1>\",\"behind\":{\"pin\":\"<2>\",\"open\":\"<3>\"}}}",
-                ),
-              ),
-            ]),
-          ),
-        )
-        told.push("\{item}: \{snt_told(app.handed[0].1).join(", ")}")
-      }
-      told.join("; ")
-    })
-    told.push(of_one)
+    let told = try
+      snt_schema(relations=[
+        relation("A", "OpenCard", ends.0),
+        relation("B", "OtherCard", ends.1),
+      ])
+    catch {
+      @core.SchemaError::ConflictingDeclaration(detail~, ..) => detail
+      err => raise err
+    } noraise {
+      _ => "compiles"
+    }
+    assert_true(told.contains("their rows are in one table"))
   }
-  inspect(
-    told.join("\n"),
-    content=(
-      #|Card: 3; OpenCard: 3; OtherCard: 3; FirstCard: 3
-      #|Card: 3; OpenCard: 3; OtherCard: 3; FirstCard: 3
-    ),
-  )
 }

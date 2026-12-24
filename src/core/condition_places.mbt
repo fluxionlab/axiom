@@ -114,8 +114,8 @@ fn RecordPaths::needs_rows(
         literal.is_null()
       )
     FieldRef(lhs~, rhs~, ..) => goes_into_json(lhs) || goes_into_json(rhs)
-    And(left, right) | Or(left, right) =>
-      self.needs_rows(record_name, left) || self.needs_rows(record_name, right)
+    And(_, _) | Or(_, _) =>
+      exp.terms().any(term => self.needs_rows(record_name, term))
     Not(inner) => self.needs_rows(record_name, inner)
     True | False | HierarchyMatch(..) | Exists(..) | NotExists(..) => false
   }
@@ -363,10 +363,10 @@ fn RecordPaths::validate_locks_of_conditions(
   match conditions {
     Single(condition) =>
       self.validate_lock_conditions(interaction, condition.admission_snapshot)
-    And(left, right) | Or(left, right) => {
-      self.validate_locks_of_conditions(interaction, left)
-      self.validate_locks_of_conditions(interaction, right)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conditions.terms() {
+        self.validate_locks_of_conditions(interaction, term)
+      }
     Not(inner) => self.validate_locks_of_conditions(interaction, inner)
   }
 }

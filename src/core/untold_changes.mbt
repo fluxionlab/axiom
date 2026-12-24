@@ -92,11 +92,12 @@ fn RecordPaths::asks_other_rows(
     HierarchyMatch(parent_key~, ..) => Some("HierarchyMatch by '\{parent_key}'")
     Exists(target_entity~, ..) => Some("Exists of '\{target_entity}'")
     NotExists(target_entity~, ..) => Some("NotExists of '\{target_entity}'")
-    And(left, right) | Or(left, right) =>
-      match self.asks_other_rows(record_name, left, seen) {
-        None => self.asks_other_rows(record_name, right, seen)
-        cause => cause
-      }
+    And(_, _) | Or(_, _) =>
+      exp
+      .terms()
+      .iter()
+      .filter_map(term => self.asks_other_rows(record_name, term, seen))
+      .head()
     Not(inner) => self.asks_other_rows(record_name, inner, seen)
     Atom(atom) => self.path_decided_by_others(record_name, atom.key, seen)
     FieldRef(lhs~, rhs~, ..) =>
@@ -148,11 +149,12 @@ fn RecordPaths::views_decided_by_others(
           }),
         ],
       )
-    And(left, right) | Or(left, right) =>
-      first([
-        () => self.views_decided_by_others(record_name, left, seen),
-        () => self.views_decided_by_others(record_name, right, seen),
-      ])
+    And(_, _) | Or(_, _) =>
+      exp
+      .terms()
+      .iter()
+      .filter_map(term => self.views_decided_by_others(record_name, term, seen))
+      .head()
     Not(inner) => self.views_decided_by_others(record_name, inner, seen)
     Atom(_) | FieldRef(_) | True | False =>
       self.asks_other_rows(record_name, exp, seen)
