@@ -3639,7 +3639,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   plan_opt : @core.InteractionExecutionPlan?,
   ctx : InteractionContext,
   query_opt : GetQueryOptions?,
-  participation : (String, String)?,
+  idem : IdempotentDispatch?,
   sched : Scheduler,
   now_ms : Int64,
   attempt_isolation : @driver.IsolationLevel,
@@ -3660,7 +3660,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
       plan_opt,
       ctx,
       query_opt,
-      participation,
+      idem,
       sched,
       now_ms,
       attempt_isolation,
@@ -3701,132 +3701,19 @@ async fn[T] Controller::with_attempt_events(
 }
 
 ///|
-async fn Controller::execute_dispatch_attempt_in_tx_inner(
+/// Locks what the conditions of `interaction` are to look at, and raises `AdmissionDenied` where
+/// they do not hold.
+async fn Controller::admit_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   interaction : @core.Interaction,
-  plan_opt : @core.InteractionExecutionPlan?,
   ctx : InteractionContext,
-  query_opt : GetQueryOptions?,
-  participation : (String, String)?,
-  sched : Scheduler,
   now_ms : Int64,
   attempt_isolation : @driver.IsolationLevel,
   use_for_update : Bool,
-  secret_keys : Map[String, Bool],
   secret_values : Array[String],
-  events : Array[@storage.RecordMutationEvent],
-  defer_transactional_audit~ : Bool = false,
-  force_audit_full_snapshot~ : Bool = false,
-  left_running~ : Ref[Bool],
-) -> DispatchAttemptOutput raise RuntimeError {
+) -> Unit raise RuntimeError {
   let interaction_name = interaction.name
-  let is_get = interaction.action.kind == @core.ActionKind::Get
-  let persist_event = match plan_opt {
-    Some(p) => p.persist_interaction_event
-    None => !is_get
-  }
-  let skip_scheduler = match plan_opt {
-    Some(p) => p.skip_scheduler_wakeup
-    None => false
-  }
-  let capture_result_ids = match plan_opt {
-    Some(p) => p.capture_result_ids
-    None => false
-  }
-  match participation {
-    Some((ns, key)) => {
-      let stored = self.storage.load_dispatch_idempotency_in_tx(
-        tx,
-        ns,
-        key,
-        supports_for_update=Some(use_for_update),
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      match stored {
-        Some(row) =>
-          match row.state {
-            @storage.DispatchIdempotencyState::Succeeded => {
-              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                row.result_json,
-              )
-              return {
-                event_id: replayed_event_id,
-                events: self.redact_mutation_events(raw_replayed_events),
-                data: [],
-                outcome: Some(DispatchOutcome::Replayed),
-                after_dispatch_context: redact_json_map_secrets(
-                  decode_idempotency_after_context(row.context_json),
-                  secret_keys,
-                  secret_values,
-                ),
-                persisted_payload_json: None,
-                blobs_to_delete: [],
-              }
-            }
-            @storage.DispatchIdempotencyState::InFlight =>
-              raise RuntimeError::Idempotency(
-                code=IdempotencyErrorCode::InFlight,
-                scope_namespace=ns,
-                idempotency_key=key,
-                interaction=interaction_name,
-                message="An attempt with the same idempotency key is already in flight (" +
-                  ns +
-                  "/" +
-                  key +
-                  ")",
-              )
-          }
-        None => ()
-      }
-      let claim = self.storage.claim_dispatch_idempotency_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        ns,
-        key,
-        now_ms,
-        supports_for_update=Some(use_for_update),
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      match claim {
-        @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
-          let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-            row.result_json,
-          )
-          return {
-            event_id: replayed_event_id,
-            events: self.redact_mutation_events(raw_replayed_events),
-            data: [],
-            outcome: Some(DispatchOutcome::Replayed),
-            after_dispatch_context: redact_json_map_secrets(
-              decode_idempotency_after_context(row.context_json),
-              secret_keys,
-              secret_values,
-            ),
-            persisted_payload_json: None,
-            blobs_to_delete: [],
-          }
-        }
-        @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
-          raise RuntimeError::Idempotency(
-            code=IdempotencyErrorCode::InFlight,
-            scope_namespace=ns,
-            idempotency_key=key,
-            interaction=interaction_name,
-            message="An attempt with the same idempotency key is already in flight (" +
-              ns +
-              "/" +
-              key +
-              ")",
-          )
-      }
-    }
-    None => ()
-  }
-
   let snapshot = acquire_admission_snapshot(
     self.storage,
     tx,
@@ -3867,6 +3754,76 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       }
     }
     None => ()
+  }
+}
+
+///|
+async fn Controller::execute_dispatch_attempt_in_tx_inner(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  ctx : InteractionContext,
+  query_opt : GetQueryOptions?,
+  idem : IdempotentDispatch?,
+  sched : Scheduler,
+  now_ms : Int64,
+  attempt_isolation : @driver.IsolationLevel,
+  use_for_update : Bool,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+  events : Array[@storage.RecordMutationEvent],
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
+  left_running~ : Ref[Bool],
+) -> DispatchAttemptOutput raise RuntimeError {
+  let interaction_name = interaction.name
+  let is_get = interaction.action.kind == @core.ActionKind::Get
+  let persist_event = match plan_opt {
+    Some(p) => p.persist_interaction_event
+    None => !is_get
+  }
+  let skip_scheduler = match plan_opt {
+    Some(p) => p.skip_scheduler_wakeup
+    None => false
+  }
+  let capture_result_ids = match plan_opt {
+    Some(p) => p.capture_result_ids
+    None => false
+  }
+  self.admit_in_tx(
+    tx, interaction, ctx, now_ms, attempt_isolation, use_for_update, secret_values,
+  ) catch {
+    // The dispatch may itself have changed what admitted it. Made again, it is told that it is
+    // done, but no longer what came of it.
+    AdmissionDenied(..) as denied => {
+      if idem is Some(idem) &&
+        self.earlier_dispatch(tx, idem) is Some(row) &&
+        idem.made(row) {
+        raise idem.error(
+          AlreadyDone,
+          interaction_name,
+          "The dispatch is done and is no longer admitted",
+        )
+      }
+      raise denied
+    }
+    err => raise err
+  }
+  if idem is Some(idem) &&
+    self.replay_or_claim(
+      tx, idem, interaction_name, now_ms, secret_keys, secret_values,
+    )
+    is Some(replayed) {
+    return {
+      event_id: replayed.event_id,
+      events: replayed.events,
+      data: [],
+      outcome: Some(DispatchOutcome::Replayed),
+      after_dispatch_context: replayed.after_dispatch_context,
+      persisted_payload_json: None,
+      blobs_to_delete: [],
+    }
   }
 
   let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
@@ -4021,10 +3978,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     } else {
       None
     }
-    let skip_idem_pair : (String, String)? = match participation {
-      Some((ns, key)) => Some((ns, @storage.dispatch_idempotency_key_hash(key)))
-      None => None
-    }
+    let skip_idem_pair = idem.map(idem => {
+      (
+        idem.scope_namespace,
+        @storage.dispatch_idempotency_key_hash(idem.stored_key),
+      )
+    })
     for req in scheduled_erasures {
       let erase_events : Array[@storage.RecordMutationEvent] = []
       let (_rep, erase_blobs) = {
@@ -4171,49 +4130,16 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     )
   }
 
-  match participation {
-    Some((ns, key)) => {
-      let redacted_for_idempotency = self.redact_mutation_events(events)
-      let res_json = encode_idempotency_result_json(
-        ev_id, interaction_name, redacted_for_idempotency, secret_keys, secret_values,
-      )
-      let ctx_json = encode_idempotency_after_context(
-        clean_after_dispatch_context,
-      )
-      let ok = self.storage.finish_dispatch_idempotency_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        ns,
-        key,
-        Some(res_json),
-        Some(ctx_json),
-        now_ms,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      if !ok {
-        raise RuntimeError::Idempotency(
-          code=IdempotencyErrorCode::Conflict,
-          scope_namespace=ns,
-          idempotency_key=key,
-          interaction=interaction_name,
-          message="Failed to finalize in-flight idempotency key (" +
-            ns +
-            "/" +
-            key +
-            ")",
-        )
-      }
-    }
-    None => ()
+  if idem is Some(idem) {
+    self.keep_for_replay(
+      tx, idem, interaction_name, ev_id, events, clean_after_dispatch_context, now_ms,
+      secret_keys, secret_values,
+    )
   }
 
   // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT.
   self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-  let outcome = match participation {
-    Some(_) => Some(DispatchOutcome::Applied)
-    None => None
-  }
+  let outcome = idem.map(_ => DispatchOutcome::Applied)
   {
     event_id: ev_id,
     events,
@@ -4326,7 +4252,7 @@ pub async fn Controller::dispatch_internal(
 ///   runs inside a retryable atomic transaction at Pass 6 static isolation, raised before BEGIN to
 ///   `CompiledSchemaPlan::max_binding_isolation` when a write action handler is registered
 ///   (unless `options.isolation_override` is set):
-///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
+///   `AdmissionSnapshot` locking -> effective admission conditions -> idempotency check/claim ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
 ///   optional tail-phase same-tx subject erasure -> optional `Get` data query ->
@@ -4560,11 +4486,16 @@ async fn Controller::dispatch_claimed(
       Some(plan) => plan.run_retention_hook
       None => true
     }
-    let participation = resolve_idempotency_participation(
-      self.schema,
+    let idem = self.idempotent_dispatch(
       interaction,
+      plan_opt,
       ctx,
+      options.internal_credential,
+      secret_keys,
     )
+    // A claim lets a dispatch through once, and each firing of a trigger is another dispatch,
+    // whatever key its row gives it.
+    let idem = if claim is Some(_) { None } else { idem }
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -4586,7 +4517,7 @@ async fn Controller::dispatch_claimed(
           plan_opt,
           ctx,
           options.query,
-          participation,
+          idem,
           sched,
           now_ms,
           attempt_isolation,
@@ -4871,7 +4802,7 @@ async fn Controller::dispatch_event_source_claimed(
       Some(p) => resolve_plan_isolation(p.isolation, options)
       None => options
     }
-    let participation = resolve_event_source_idempotency_participation(es, ctx)
+    let idem = self.idempotent_event_source_dispatch(es, ctx, secret_keys)
     let now_ms = self.clock.now_ms()
 
     let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {
@@ -4882,7 +4813,7 @@ async fn Controller::dispatch_event_source_claimed(
       None
     }
 
-    if !persist_event && participation is None {
+    if !persist_event && idem is None {
       if !self.take_claim(claim, event_source_name, options, takes_effect=false) {
         return None
       }
@@ -4922,8 +4853,9 @@ async fn Controller::dispatch_event_source_claimed(
       })
     }
 
+    // As for an interaction, a claim is enough.
+    let idem = if claim is Some(_) { None } else { idem }
     let sched = self.ensure_scheduler()
-    let use_for_update = self.driver.capabilities().supports_for_update
 
     let (attempt_out, attempts, committed_isolation) : (
       (
@@ -4945,91 +4877,17 @@ async fn Controller::dispatch_event_source_claimed(
         let out = self.with_attempt_events(secret_keys, secret_values, async fn(
           events,
         ) raise RuntimeError {
-          match participation {
-            Some((ns, key)) => {
-              let stored = self.storage.load_dispatch_idempotency_in_tx(
-                tx,
-                ns,
-                key,
-                supports_for_update=Some(use_for_update),
-              ) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              match stored {
-                Some(row) =>
-                  match row.state {
-                    @storage.DispatchIdempotencyState::Succeeded => {
-                      let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                        row.result_json,
-                      )
-                      return (
-                        replayed_event_id,
-                        self.redact_mutation_events(raw_replayed_events),
-                        Some(DispatchOutcome::Replayed),
-                        redact_json_map_secrets(
-                          decode_idempotency_after_context(row.context_json),
-                          secret_keys,
-                          secret_values,
-                        ),
-                      )
-                    }
-                    @storage.DispatchIdempotencyState::InFlight =>
-                      raise RuntimeError::Idempotency(
-                        code=IdempotencyErrorCode::InFlight,
-                        scope_namespace=ns,
-                        idempotency_key=key,
-                        interaction=event_source_name,
-                        message="An attempt with the same idempotency key is already in flight (" +
-                          ns +
-                          "/" +
-                          key +
-                          ")",
-                      )
-                  }
-                None => ()
-              }
-              let claim = self.storage.claim_dispatch_idempotency_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                ns,
-                key,
-                now_ms,
-                supports_for_update=Some(use_for_update),
-              ) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              match claim {
-                @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-                @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
-                  let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(
-                    row.result_json,
-                  )
-                  return (
-                    replayed_event_id,
-                    self.redact_mutation_events(raw_replayed_events),
-                    Some(DispatchOutcome::Replayed),
-                    redact_json_map_secrets(
-                      decode_idempotency_after_context(row.context_json),
-                      secret_keys,
-                      secret_values,
-                    ),
-                  )
-                }
-                @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
-                  raise RuntimeError::Idempotency(
-                    code=IdempotencyErrorCode::InFlight,
-                    scope_namespace=ns,
-                    idempotency_key=key,
-                    interaction=event_source_name,
-                    message="An attempt with the same idempotency key is already in flight (" +
-                      ns +
-                      "/" +
-                      key +
-                      ")",
-                  )
-              }
-            }
-            None => ()
+          if idem is Some(idem) &&
+            self.replay_or_claim(
+              tx, idem, event_source_name, now_ms, secret_keys, secret_values,
+            )
+            is Some(replayed) {
+            return (
+              replayed.event_id,
+              replayed.events,
+              Some(DispatchOutcome::Replayed),
+              replayed.after_dispatch_context,
+            )
           }
 
           let ev_id = match prepared_event_data {
@@ -5104,49 +4962,15 @@ async fn Controller::dispatch_event_source_claimed(
             after_dispatch_context, secret_keys, secret_values,
           )
 
-          match participation {
-            Some((ns, key)) => {
-              let redacted_for_idempotency = self.redact_mutation_events(events)
-              let res_json = encode_idempotency_result_json(
-                ev_id, event_source_name, redacted_for_idempotency, secret_keys,
-                secret_values,
-              )
-              let ctx_json = encode_idempotency_after_context(
-                clean_after_dispatch_context,
-              )
-              let ok = self.storage.finish_dispatch_idempotency_in_tx(
-                @kernel.Cap::mint(),
-                tx,
-                ns,
-                key,
-                Some(res_json),
-                Some(ctx_json),
-                now_ms,
-              ) catch {
-                err => raise RuntimeError::Storage(err)
-              }
-              if !ok {
-                raise RuntimeError::Idempotency(
-                  code=IdempotencyErrorCode::Conflict,
-                  scope_namespace=ns,
-                  idempotency_key=key,
-                  interaction=event_source_name,
-                  message="Failed to finalize in-flight idempotency key (" +
-                    ns +
-                    "/" +
-                    key +
-                    ")",
-                )
-              }
-            }
-            None => ()
+          if idem is Some(idem) {
+            self.keep_for_replay(
+              tx, idem, event_source_name, ev_id, events, clean_after_dispatch_context,
+              now_ms, secret_keys, secret_values,
+            )
           }
 
           self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-          let outcome = match participation {
-            Some(_) => Some(DispatchOutcome::Applied)
-            None => None
-          }
+          let outcome = idem.map(_ => DispatchOutcome::Applied)
           (ev_id, events, outcome, clean_after_dispatch_context)
         })
         if claim is Some(claim) {

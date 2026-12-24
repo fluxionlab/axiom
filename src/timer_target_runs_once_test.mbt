@@ -183,8 +183,8 @@ priv struct TroApp {
 }
 
 ///|
-/// One open `Job`, due. Where `keyed`, both targets are idempotent by the id of the row, and what
-/// they record is also written to the outbox. `patched` adds a patch to what the trigger does.
+/// One open `Job`, due. Where `keyed`, both targets are idempotent by the id of the row, which their
+/// firings have no need of, and what they record is also written to the outbox. `patched` adds a patch to what the trigger does.
 /// Without `job` the application is another version that comes to the database of an earlier one.
 async fn tro_app(
   db : &@driver.DatabaseDriver,
@@ -549,7 +549,7 @@ async test "a trigger that is refused at the last moment leaves nothing and is n
 
 ///|
 /// The same trigger when nobody comes in between: each of the things counted above is there.
-async test "a trigger that is fired leaves its events, its idempotency records and its outbox entries" {
+async test "a trigger that is fired leaves its events and its outbox entries, and no idempotency record" {
   css_on_both("tro_fired", async fn(db) {
     let app = tro_app(
       db,
@@ -563,7 +563,7 @@ async test "a trigger that is fired leaves its events, its idempotency records a
         ("Note", 1),
         ("Ring", 1),
         ("_InteractionEvent_", 1),
-        ("_DispatchIdempotency_", 2),
+        ("_DispatchIdempotency_", 0),
         ("_Outbox_", 2),
       ] {
       assert_eq((expected.0, app.rows(expected.0)), expected)
@@ -922,5 +922,41 @@ async test "a firing that a target arms again and then cancels is reported as sk
     )
     assert_eq(app.trigger(), ("cancelled", false))
     assert_eq((app.rows("Note"), app.rows("Ring")), (1, 0))
+  })
+}
+
+///|
+/// The key is the id of the row, which is the same at every firing. Each firing takes effect once
+/// for what it holds, so the key of an earlier one does not keep it from running.
+async test "a target with a key runs at the time it was put off to, and when its row is due again" {
+  css_on_both("tro_put_off", async fn(db) {
+    let app = tro_app(
+      db,
+      { interaction: true, event_source: true, },
+      keyed=true,
+    )
+    app.expire.also = Some(writer => {
+      if app.expire.calls == 1 {
+        writer.defer_scheduled_trigger(2000L)
+      }
+    })
+    let drain = async fn(now_ms : Int64) {
+      app.engine.drain_due_triggers(app.ctrl, now_ms=Some(now_ms))
+    }
+    assert_true(drain(1000L) is [Rescheduled(next_due_at_ms=2000L, ..)])
+    assert_eq(drain(1500L).length(), 0)
+    assert_true(drain(2500L) is [Fired(..)])
+    assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (2, 2, 1))
+    assert_eq(app.trigger().0, "fired")
+    let _ = app.ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Job",
+        Eq("id", css_text("j1")),
+        Map([("due_at", css_int(3000L)), ("fence", css_int(2L))]),
+      )
+    assert_true(drain(3500L) is [Fired(..)])
+    assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (3, 3, 2))
+    assert_eq(drain(4000L).length(), 0)
   })
 }

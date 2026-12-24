@@ -1,0 +1,381 @@
+// An idempotency key stands for one dispatch of one caller: it is no way around the conditions of
+// an interaction, it is not that of another caller, and with another payload it is refused.
+//
+// Every scenario runs on SQLite and on PostgreSQL.
+
+///|
+/// `cancel` is admitted only while an order is open, which it itself may change, and never for
+/// `stranger`. `report` is an event source, and `hush` has a secret in its payload.
+async fn ikw_app(
+  db : &@driver.DatabaseDriver,
+) -> @runtime.Controller raise Error {
+  let idempotency = Some(@core.IdempotencySpec::new("payload.key"))
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ikw",
+      entities=[
+        @core.Entity::new("Order", properties=[
+          @core.Property::string("status"),
+          @core.Property::string("by", nullable=true),
+        ]),
+        @core.Entity::new("Report", properties=[
+          @core.Property::string("key"),
+          @core.Property::string("text"),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::new(
+          name="cancel",
+          visibility=Public,
+          action=@core.Action::new("cancel"),
+          conditions=Some(
+            @core.Conditions::single(
+              @core.Condition::new("may", handler_name=Some("may")),
+            ),
+          ),
+          idempotency~,
+        ),
+        @core.Interaction::public(
+          name="hush",
+          action=@core.Action::new("hush"),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new(
+                "key",
+                @core.PayloadItemType::Scalar(String),
+              ),
+              @core.PayloadItem::new(
+                "text",
+                @core.PayloadItemType::Scalar(String),
+              ),
+              @core.PayloadItem::new(
+                "pin",
+                @core.PayloadItemType::Scalar(String),
+                sensitivity=Secret,
+              ),
+            ]),
+          ),
+          idempotency~,
+        ),
+      ],
+      event_sources=[@core.EventSource::new("report", "Report", idempotency~)],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, db)
+  ctrl.register_condition("may", async fn(ctx) {
+    ctx.interaction_ctx.user_id != Some("stranger") &&
+    ctx.count("Order", match_exp=Eq("status", css_text("open"))) > 0L
+  })
+  ctrl.register_action("cancel", async fn(writer, ctx) {
+    let _ = writer.update_fact(
+      "Order",
+      Eq("id", ctx.payload.get("order").unwrap()),
+      Map([
+        ("status", css_text("cancelled")),
+        ("by", css_text(ctx.user_id.unwrap_or("none"))),
+      ]),
+    )
+  })
+  ctrl.register_action("hush", fn(_writer, _ctx) {  })
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  for id in ["o1", "o2"] {
+    let _ = writer.create_fact(
+      "Order",
+      Map([("id", css_text(id)), ("status", css_text("open"))]),
+    )
+  }
+  ctrl
+}
+
+///|
+/// What became of a dispatch, in one word, and how many mutations it tells of.
+async fn ikw_said(dispatch : async () -> @runtime.DispatchResult) -> String {
+  try {
+    let res = dispatch()
+    let word = match res.outcome {
+      Some(Applied) => "applied"
+      Some(Replayed) => "replayed"
+      None => "no key"
+    }
+    "\{word} \{res.mutations.length()}"
+  } catch {
+    @runtime.RuntimeError::Idempotency(code~, ..) =>
+      Debug::to_repr(code).to_string()
+    @runtime.RuntimeError::AdmissionDenied(..) => "denied"
+    err => err.to_string()
+  }
+}
+
+///|
+async fn ikw_cancel(
+  ctrl : @runtime.Controller,
+  who : String?,
+  order : String,
+) -> String {
+  ikw_said(() => {
+    ctrl.dispatch(
+      "cancel",
+      @runtime.InteractionContext::new(
+        user_id=who,
+        payload=Map([("key", css_text("k")), ("order", css_text(order))]),
+      ),
+    )
+  })
+}
+
+///|
+/// The orders and who has cancelled them.
+async fn ikw_orders(ctrl : @runtime.Controller) -> Array[String] {
+  let orders = ctrl
+    .find_records("Order")
+    .map(row => {
+      let text = name => {
+        row.get(name).bind(@driver.SqlValue::as_text).unwrap_or("nobody")
+      }
+      "\{text("id")} \{text("by")}"
+    })
+  orders.sort()
+  orders
+}
+
+///|
+async test "a key another caller has used is not that of this one" {
+  css_on_both("ikw_whose", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
+    assert_eq(ikw_cancel(ctrl, Some("stranger"), "o1"), "denied")
+    assert_eq(ikw_cancel(ctrl, Some("bob"), "o2"), "applied 2")
+    assert_eq(ikw_orders(ctrl), ["o1 ann", "o2 bob"])
+  })
+}
+
+///|
+/// Names and keys that would be one text if they were only joined.
+async test "no two callers have a key in common, whatever their names and keys are" {
+  css_on_both("ikw_names", async fn(db) {
+    let ctrl = ikw_app(db)
+    let send = async fn(who : String?, key : String) {
+      ikw_said(() => {
+        ctrl.dispatch(
+          "hush",
+          @runtime.InteractionContext::new(
+            user_id=who,
+            payload=Map([
+              ("key", css_text(key)),
+              ("text", css_text("t")),
+              ("pin", css_text("1")),
+            ]),
+          ),
+        )
+      })
+    }
+    for
+      it in [
+        (Some("a"), "b/c"),
+        (Some("a/b"), "c"),
+        (None, "b/c"),
+        (None, "{\"key\":\"b/c\",\"user\":\"a\"}"),
+        (Some(""), "b/c"),
+        (Some("a\",\"x\":\""), "c"),
+      ] {
+      assert_eq((it, send(it.0, it.1)), (it, "applied 1"))
+      assert_eq((it, send(it.0, it.1)), (it, "replayed 1"))
+    }
+  })
+}
+
+///|
+async test "a key used with another payload is refused and nothing is done" {
+  css_on_both("ikw_payload", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o2"), "PayloadMismatch")
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "replayed 2")
+    assert_eq(ikw_orders(ctrl), ["o1 ann", "o2 nobody"])
+  })
+}
+
+///|
+async test "a dispatch made again is admitted again, and told that it is done where it is not" {
+  css_on_both("ikw_admitted", async fn(db) {
+    let ctrl = ikw_app(db)
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
+    assert_eq(ikw_cancel(ctrl, Some("bob"), "o2"), "applied 2")
+    // Nothing is open any more.
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "AlreadyDone")
+    assert_eq(ikw_cancel(ctrl, Some("ann"), "o2"), "denied")
+    assert_eq(ikw_cancel(ctrl, Some("eve"), "o1"), "denied")
+    assert_eq(ikw_orders(ctrl), ["o1 ann", "o2 bob"])
+  })
+}
+
+///|
+async test "the key of a report belongs to its source" {
+  css_on_both("ikw_report", async fn(db) {
+    let ctrl = ikw_app(db)
+    let send = async fn(key : String, text : String) {
+      ikw_said(() => {
+        ctrl.dispatch_event_source(
+          "report",
+          @runtime.InteractionContext::new(
+            payload=Map([("key", css_text(key)), ("text", css_text(text))]),
+          ),
+        )
+      })
+    }
+    assert_eq(send("k", "paid"), "applied 1")
+    assert_eq(send("k", "paid"), "replayed 1")
+    assert_eq(send("k", "refunded"), "PayloadMismatch")
+    assert_eq(send("l", "refunded"), "applied 1")
+    assert_eq(ctrl.find_records("Report").length(), 2)
+  })
+}
+
+///|
+/// A pin has few values: whoever reads the digest could try them all if it were in it.
+async test "a secret of the payload is not in what is kept of it" {
+  css_on_both("ikw_secret", async fn(db) {
+    let ctrl = ikw_app(db)
+    let digests : Array[String] = []
+    for pin in ["1234", "9876"] {
+      let ctx = @runtime.InteractionContext::new(
+        user_id=Some("ann"),
+        payload=Map([
+          ("key", css_text("k")),
+          ("text", css_text("t")),
+          ("pin", css_text(pin)),
+        ]),
+      )
+      assert_true(
+        ikw_said(() => ctrl.dispatch("hush", ctx)) != "PayloadMismatch",
+      )
+      let rows = db.query("SELECT * FROM \"_DispatchIdempotency_\"", [])
+      assert_eq(rows.length(), 1)
+      guard rows[0].get("result_json") is Some(Text(kept)) else {
+        fail("nothing is kept")
+      }
+      assert_true(!kept.contains(pin))
+      guard @json.parse(kept) is Object(fields) &&
+        fields.get("payload_sha256") is Some(String(digest)) else {
+        fail(kept)
+      }
+      digests.push(digest)
+      let _ = db.execute("DELETE FROM \"_DispatchIdempotency_\"", [])
+    }
+    assert_eq(digests[0], digests[1])
+    // The same on native and on js.
+    assert_eq(
+      digests[0],
+      "2e8aaabbaff66f59577a3e87e108ab9ca97653b9f689983902dbca251514ef60",
+    )
+  })
+}
+
+///|
+/// Two at once with one key: `ann` twice, or `ann` and `bob`, or `ann` for two orders.
+async test "of two at once with one key only the same dispatch is made once" {
+  for
+    it in [
+      (Some("ann"), "o1", ["applied 2", "replayed 2"], ["o1 ann", "o2 nobody"]),
+      (Some("bob"), "o2", ["applied 2", "applied 2"], ["o1 ann", "o2 bob"]),
+      (
+        Some("ann"),
+        "o2",
+        ["PayloadMismatch", "applied 2"],
+        ["o1 ann", "o2 nobody"],
+      ),
+    ] {
+    let (who, order, expected, orders) = it
+    css_on_both("ikw_at_once", async fn(db) {
+      let ctrl = ikw_app(db)
+      // One that stays open, so that both are admitted whatever comes first.
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Order",
+          Map([("id", css_text("o3")), ("status", css_text("open"))]),
+        )
+      let said : Array[String] = []
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          said.push(ikw_cancel(ctrl, Some("ann"), "o1"))
+        })
+        group.spawn_bg(async fn() { said.push(ikw_cancel(ctrl, who, order)) })
+      })
+      said.sort()
+      let now = ikw_orders(ctrl)
+      assert_eq(said, expected)
+      assert_eq(
+        now[:2].to_owned(),
+        if now[0] == orders[0] {
+          orders
+        } else {
+          // The other of the two payloads was first.
+          ["o1 nobody", "o2 ann"]
+        },
+      )
+    })
+  }
+}
+
+///|
+async fn ikw_hush(
+  dispatch : async (String, @runtime.InteractionContext) -> @runtime.DispatchResult,
+  who : String,
+  key : String,
+  text : String,
+  pin : String,
+) -> String {
+  ikw_said(() => {
+    dispatch(
+      "hush",
+      @runtime.InteractionContext::new(
+        user_id=Some(who),
+        payload=Map([
+          ("key", css_text(key)),
+          ("text", css_text(text)),
+          ("pin", css_text(pin)),
+        ]),
+      ),
+    )
+  })
+}
+
+///|
+/// The secrets of all it has dispatched are redacted from what a business transaction tells.
+async test "a secret of another dispatch does not make a payload another one" {
+  css_on_both("ikw_known", async fn(db) {
+    let ctrl = ikw_app(db)
+    let _ = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(),
+      async fn(scope) {
+        let send = async fn(name, ctx) { scope.dispatch(name, ctx) }
+        assert_eq(ikw_hush(send, "ann", "k", "call 1234", "0000"), "applied 1")
+        assert_eq(ikw_hush(send, "ann", "l", "t", "1234"), "applied 1")
+        assert_eq(ikw_hush(send, "ann", "k", "call 1234", "0000"), "replayed 1")
+      },
+    )
+  })
+}
+
+///|
+async test "what a person dispatched is not kept when the person is erased, however the name is written" {
+  css_on_both("ikw_erased", async fn(db) {
+    let ctrl = ikw_app(db)
+    let send = async fn(name, ctx) { ctrl.dispatch(name, ctx) }
+    for who in ["ann", "o\"neil\\1", "zoë"] {
+      assert_eq(ikw_hush(send, who, "k", "t", "1"), "applied 1")
+      // The event is another way to find the record by.
+      let _ = db.execute(
+        "UPDATE \"_DispatchIdempotency_\" SET \"result_json\" = '{}'",
+        [],
+      )
+      let _ = ctrl.erase_subject("Person", who, Erase)
+      assert_eq(
+        (who, db.query("SELECT * FROM \"_DispatchIdempotency_\"", []).length()),
+        (who, 0),
+      )
+    }
+  })
+}

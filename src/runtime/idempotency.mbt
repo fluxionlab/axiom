@@ -40,51 +40,139 @@ fn resolve_idempotency_spec_participation(
 }
 
 ///|
-/// Resolves `(scope_namespace, idempotency_key)` for a dispatch if the interaction (or its matching
-/// declared `EventSource`) participates in idempotency and the context carries a non-empty key.
-fn resolve_idempotency_participation(
-  schema : @core.Schema,
-  interaction : @core.Interaction,
+/// What a dispatch with an idempotency key is told apart by. A dispatch with the same namespace
+/// and the same `stored_key` is taken for this one made again, and is this one only where
+/// `payload_digest` is the same too.
+priv struct IdempotentDispatch {
+  scope_namespace : String
+  /// The key as it was given, which errors tell.
+  key : String
+  /// The key together with who dispatches: `_DispatchIdempotency_.idempotency_key`.
+  stored_key : String
+  payload_digest : String
+}
+
+///|
+/// The key `key` of a dispatch by `user_id` or, where no person is known, by the part of the
+/// system `system`, as `_DispatchIdempotency_` holds it. The key of one caller is never that of
+/// another. What an outside system reports has no caller: its keys belong to the source.
+fn idempotency_key_of_caller(
+  key : String,
+  user_id : String?,
+  system : String?,
+) -> String {
+  let fields : Map[String, Json] = Map([("key", Json::string(key))])
+  match (user_id, system) {
+    (Some(user), _) => fields.set("user", Json::string(user))
+    (None, Some(name)) => fields.set("system", Json::string(name))
+    (None, None) => ()
+  }
+  @core.canonical_json_stringify(Json::object(fields))
+}
+
+///|
+/// The digest two dispatches with one key are compared by. An item kept secret is not in it, and
+/// neither is a secret within another item: a short one could be found out from the digest. Two
+/// payloads that differ in nothing else have the same. It depends on the context alone, not on
+/// what secrets the caller happens to know of by now.
+fn idempotency_payload_digest(
   ctx : InteractionContext,
-) -> (String, String)? raise RuntimeError {
-  let matching_es = schema.find_event_source(interaction.name)
-  let spec = match interaction.idempotency {
-    Some(s) => Some(s)
-    None =>
-      match matching_es {
-        Some(es) => es.idempotency
-        None => None
-      }
+  withheld : Map[String, Bool],
+  secret_keys : Map[String, Bool],
+) -> String {
+  let told : Map[String, @driver.SqlValue] = Map([])
+  for name, value in ctx.payload {
+    if !withheld.contains(name) {
+      told.set(name, value)
+    }
   }
-  let es_name = match matching_es {
-    Some(es) => es.name
-    None => interaction.name
-  }
-  let interaction_key_override = match matching_es {
-    Some(es) => es.idempotency_interaction_key
-    None => None
-  }
-  resolve_idempotency_spec_participation(
-    spec,
-    interaction.name,
-    es_name,
-    interaction_key_override,
-    ctx,
+  @core.sha256_canonical_json(
+    encode_idempotency_fields_map(
+      told,
+      secret_keys,
+      collect_secret_values_from_context(ctx, secret_keys),
+    ),
   )
 }
 
 ///|
-/// Resolves `(scope_namespace, idempotency_key)` for `Controller::dispatch_event_source`.
-fn resolve_event_source_idempotency_participation(
+/// How the dispatch of `interaction` is told apart, if the interaction (or the `EventSource`
+/// declared with its name) is idempotent and the context has a key.
+fn Controller::idempotent_dispatch(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  ctx : InteractionContext,
+  internal_credential : InternalDispatchCredential?,
+  secret_keys : Map[String, Bool],
+) -> IdempotentDispatch? raise RuntimeError {
+  let matching_es = self.schema.find_event_source(interaction.name)
+  let spec = match (interaction.idempotency, matching_es) {
+    (Some(s), _) => Some(s)
+    (None, Some(es)) => es.idempotency
+    (None, None) => None
+  }
+  let participation = resolve_idempotency_spec_participation(
+    spec,
+    interaction.name,
+    interaction.name,
+    matching_es.bind(es => es.idempotency_interaction_key),
+    ctx,
+  )
+  guard participation is Some((scope_namespace, key)) else { return None }
+  Some({
+    scope_namespace,
+    key,
+    stored_key: idempotency_key_of_caller(
+      key,
+      ctx.user_id,
+      internal_credential.map(InternalDispatchCredential::caller),
+    ),
+    payload_digest: idempotency_payload_digest(
+      ctx,
+      self.withheld_payload_items(interaction, plan_opt),
+      secret_keys,
+    ),
+  })
+}
+
+///|
+/// How the dispatch of an event source is told apart. Without a user its key is that of the source.
+fn Controller::idempotent_event_source_dispatch(
+  _self : Controller,
   es : @core.EventSource,
   ctx : InteractionContext,
-) -> (String, String)? raise RuntimeError {
-  resolve_idempotency_spec_participation(
+  secret_keys : Map[String, Bool],
+) -> IdempotentDispatch? raise RuntimeError {
+  let participation = resolve_idempotency_spec_participation(
     es.idempotency,
     es.name,
     es.name,
     es.idempotency_interaction_key,
     ctx,
+  )
+  guard participation is Some((scope_namespace, key)) else { return None }
+  Some({
+    scope_namespace,
+    key,
+    stored_key: idempotency_key_of_caller(key, ctx.user_id, None),
+    payload_digest: idempotency_payload_digest(ctx, secret_keys, secret_keys),
+  })
+}
+
+///|
+fn IdempotentDispatch::error(
+  self : IdempotentDispatch,
+  code : IdempotencyErrorCode,
+  name : String,
+  message : String,
+) -> RuntimeError {
+  RuntimeError::Idempotency(
+    code~,
+    scope_namespace=self.scope_namespace,
+    idempotency_key=self.key,
+    interaction=name,
+    message=message + " (" + self.scope_namespace + "/" + self.key + ")",
   )
 }
 
@@ -848,9 +936,14 @@ fn decode_idempotency_mutation_event(
 }
 
 ///|
+/// Where `_DispatchIdempotency_.result_json` has the digest of the payload.
+let idempotency_payload_digest_key : String = "payload_sha256"
+
+///|
 fn encode_idempotency_result_json(
   event_id : String,
   interaction_name : String,
+  payload_digest : String,
   mutations : Array[@storage.RecordMutationEvent],
   secret_keys : Map[String, Bool],
   secret_values : Array[String],
@@ -861,6 +954,7 @@ fn encode_idempotency_result_json(
     Json::string(@storage.sanitize_secret_text(event_id, secret_values)),
   )
   obj.set("interaction_name", Json::string(interaction_name))
+  obj.set(idempotency_payload_digest_key, Json::string(payload_digest))
   let encoded_mutations = mutations.map(fn(ev) {
     encode_idempotency_mutation_event(ev, secret_keys, secret_values)
   })
@@ -870,8 +964,6 @@ fn encode_idempotency_result_json(
 
 ///|
 /// Decodes `(event_id, mutations)` from `_DispatchIdempotency_.result_json`.
-/// Backward-compatible with historical rows that only store `event_id` and `interaction_name`
-/// without a `mutations` array (returns `[]` for `mutations`).
 fn decode_idempotency_result(
   result_json : String?,
 ) -> (String, Array[@storage.RecordMutationEvent]) {
@@ -930,18 +1022,172 @@ fn decode_idempotency_after_context(
 }
 
 ///|
-/// Loads an entry from `_DispatchIdempotency_` inside an active transaction.
+/// What an earlier dispatch with the same key left for a replay.
+priv struct ReplayedDispatch {
+  event_id : String
+  events : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, Json]
+}
+
+///|
+/// Whether `row` is of `idem` itself and not of another dispatch with its key.
+fn IdempotentDispatch::made(
+  self : IdempotentDispatch,
+  row : @storage.DispatchIdempotencyRow,
+) -> Bool {
+  guard row.result_json is Some(raw) else { return false }
+  let stored = @text.parse_json(raw) catch { _ => return false }
+  stored is Object(fields) &&
+  fields.get(idempotency_payload_digest_key) is Some(String(digest)) &&
+  digest == self.payload_digest
+}
+
+///|
+/// What `row` has for `idem`, which has its key. One whose payload was another is refused, and
+/// told nothing of what the first one did.
+fn Controller::replay_of(
+  self : Controller,
+  idem : IdempotentDispatch,
+  row : @storage.DispatchIdempotencyRow,
+  name : String,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+) -> ReplayedDispatch raise RuntimeError {
+  if row.state is InFlight {
+    raise idem.error(
+      InFlight,
+      name,
+      "An attempt with the same idempotency key is already in flight",
+    )
+  }
+  if !idem.made(row) {
+    raise idem.error(
+      PayloadMismatch,
+      name,
+      "The idempotency key was used with another payload",
+    )
+  }
+  let (event_id, events) = decode_idempotency_result(row.result_json)
+  {
+    event_id,
+    events: self.redact_mutation_events(events),
+    after_dispatch_context: redact_json_map_secrets(
+      decode_idempotency_after_context(row.context_json),
+      secret_keys,
+      secret_values,
+    ),
+  }
+}
+
+///|
+/// The row an earlier dispatch with the key of `idem` has left.
+async fn Controller::earlier_dispatch(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  idem : IdempotentDispatch,
+) -> @storage.DispatchIdempotencyRow? raise RuntimeError {
+  self.storage.load_dispatch_idempotency_in_tx(
+    tx,
+    idem.scope_namespace,
+    idem.stored_key,
+    supports_for_update=Some(self.driver.capabilities().supports_for_update),
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
+/// Takes the key of `idem` for this attempt, and gives what is left for a replay where an earlier
+/// dispatch has it. The attempt goes on only with `None`.
+async fn Controller::replay_or_claim(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  idem : IdempotentDispatch,
+  name : String,
+  now_ms : Int64,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+) -> ReplayedDispatch? raise RuntimeError {
+  let replay = row => {
+    self.replay_of(idem, row, name, secret_keys, secret_values)
+  }
+  if self.earlier_dispatch(tx, idem) is Some(row) {
+    return Some(replay(row))
+  }
+  let claim = self.storage.claim_dispatch_idempotency_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    idem.scope_namespace,
+    idem.stored_key,
+    now_ms,
+    supports_for_update=Some(self.driver.capabilities().supports_for_update),
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  match claim {
+    Claimed => None
+    AlreadySucceeded(row) | AlreadyInFlight(row) => Some(replay(row))
+  }
+}
+
+///|
+/// Keeps what the attempt that has the key of `idem` did, for a replay.
+async fn Controller::keep_for_replay(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  idem : IdempotentDispatch,
+  name : String,
+  event_id : String,
+  events : Array[@storage.RecordMutationEvent],
+  after_dispatch_context : Map[String, Json],
+  now_ms : Int64,
+  secret_keys : Map[String, Bool],
+  secret_values : Array[String],
+) -> Unit raise RuntimeError {
+  let kept = self.storage.finish_dispatch_idempotency_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    idem.scope_namespace,
+    idem.stored_key,
+    Some(
+      encode_idempotency_result_json(
+        event_id,
+        name,
+        idem.payload_digest,
+        self.redact_mutation_events(events),
+        secret_keys,
+        secret_values,
+      ),
+    ),
+    Some(encode_idempotency_after_context(after_dispatch_context)),
+    now_ms,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  if !kept {
+    raise idem.error(
+      Conflict,
+      name,
+      "Failed to finalize in-flight idempotency key",
+    )
+  }
+}
+
+///|
+/// Loads the entry of `idempotency_key` from `_DispatchIdempotency_` inside an active transaction:
+/// that of the dispatch `user_id` made, or of one made without a user.
 pub async fn Controller::load_idempotency_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
+  user_id? : String,
 ) -> @storage.DispatchIdempotencyRow? raise RuntimeError {
   let use_for_update = self.driver.capabilities().supports_for_update
   self.storage.load_dispatch_idempotency_in_tx(
     tx,
     scope_namespace,
-    idempotency_key,
+    idempotency_key_of_caller(idempotency_key, user_id, None),
     supports_for_update=Some(use_for_update),
   ) catch {
     err => raise RuntimeError::Storage(err)
@@ -959,6 +1205,7 @@ pub async fn Controller::claim_idempotency_in_tx(
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
+  user_id? : String,
   created_at~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   let ts = match created_at {
@@ -970,7 +1217,7 @@ pub async fn Controller::claim_idempotency_in_tx(
     @kernel.Cap::mint(),
     tx,
     scope_namespace,
-    idempotency_key,
+    idempotency_key_of_caller(idempotency_key, user_id, None),
     ts,
     supports_for_update=Some(use_for_update),
   ) catch {
@@ -1015,6 +1262,7 @@ pub async fn Controller::finish_idempotency_in_tx(
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
+  user_id? : String,
   result_json~ : String? = None,
   context_json~ : String? = None,
   created_at~ : Int64? = None,
@@ -1036,7 +1284,7 @@ pub async fn Controller::finish_idempotency_in_tx(
     @kernel.Cap::mint(),
     tx,
     scope_namespace,
-    idempotency_key,
+    idempotency_key_of_caller(idempotency_key, user_id, None),
     clean_result_json,
     clean_context_json,
     ts,
