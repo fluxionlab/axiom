@@ -578,7 +578,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 用到要换算的列（换成 `Float`、`Decimal`，或改了小数位数）的：别的列与约束，手工建的索引，触发器与视图，别的表指向它的外键，虚拟表。`SELECT *`、`NATURAL JOIN`、不列出列名的 `INSERT` 都算用到。
   - 要改的列上，除了类型、`NOT NULL` 与 `REFERENCES 表(列)`，还手工写了别的，例如 `DEFAULT`、`CHECK`、`COLLATE`。
   - 表里有 `AUTOINCREMENT`；定义里用表自己的名字限定列（`"Item".q`）；三个行号名字（`rowid`、`_rowid_`、`oid`）都被列占了；定义不是普通的 `CREATE TABLE`。这几种不管改的是哪一列都拒绝。
-- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、约束、外键、索引），而且没有行，才接着用，否则拒绝，先把它删掉。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
+- 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、约束、外键、索引），而且没有行，才接着用，否则拒绝，先把它删掉。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝，不管是谁加的；是放弃了的迁移加的，外键与索引还要相同，而且列里没有值。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
 - 旧版本没有做完的迁移，用旧版本做完再升级。新版本认不出它建的表，会拒绝。
 - SQLite 重建表用的影子表 `__axiom_shadow_<表>`，库里已经有的，迁移拒绝；以前把它删掉。
 - 两个 `RealTime` 互换目标，选 `state-only` 或 `unchanged` 时计时不会接着走，选 `changed`。
@@ -639,6 +639,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
+- SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-85）。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - SQLite 上，别的任务直接在 driver 上执行的语句会落进正开着的事务，随它回滚（OOS-56）。
 - 异步送达的结果把 `_isDeleted_` 写成真时，只写这一列，不删行（OOS-60）。
