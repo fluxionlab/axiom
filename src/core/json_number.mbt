@@ -124,7 +124,8 @@ pub fn json_of_int(value : Int64) -> Json {
 ///|
 /// The integer a `Double` beyond 2^53 is, up to 2^65, which is beyond every sum with an `Int64`
 /// that fits. The shortest text of one there may be that of another integer: 2^60 is written
-/// 1152921504606847000.
+/// 1152921504606847000. A `Double` beyond 2^65 is written in its shortest text, which reads back as
+/// the same `Double` but is not all the digits of the integer it is.
 fn whole_double_text(value : Double) -> String? {
   // NaN is in neither range.
   guard value.abs() > max_safe_integer.to_double() &&

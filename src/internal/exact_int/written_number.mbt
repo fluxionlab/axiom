@@ -182,14 +182,12 @@ pub fn text_from_json_number(number : Double, repr : String?) -> String {
   match (value_from_json_number(number, repr), repr) {
     (Int(n), _) => n.to_string()
     (_, Some(text)) => {
-      let written = @core.canonical_json_stringify(
-        Json::number(number, repr=text),
-      )
-      // Written as a string of JSON, it is a number nothing holds.
-      if written.has_prefix("\"") {
-        text.trim().to_owned()
+      let text = text.trim().to_owned()
+      // An exponent no one can compute with: the text is all there is.
+      if @core.split_written_number(text) is None {
+        text
       } else {
-        written
+        @core.canonical_json_stringify(Json::number(number, repr=text))
       }
     }
     _ => number.to_string()

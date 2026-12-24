@@ -195,6 +195,8 @@ test "a JSON number for a column of text is the same number, in one way" {
       ("1e+300", "1e+300"),
       ("1e400", "1e400"),
       ("1e-400", "1e-400"),
+      ("1e99999999999999999999", "1e99999999999999999999"),
+      ("1e-99999999999999999999", "1e-99999999999999999999"),
     ] {
     let (text, expected) = item
     guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {
