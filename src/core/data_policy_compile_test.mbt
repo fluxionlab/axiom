@@ -255,3 +255,72 @@ test "a policy matches only what a read of its record can match" {
     "List: DataPolicy.match_exp",
   )
 }
+
+///|
+/// The answer of `Schema::compile` to a view of the links from `Item` to
+/// `Folder` that holds those below a root by `parent_key`.
+fn dpc_view_answer(parent_key : String) -> String {
+  let relation = fn(
+    name : String,
+    source : (String, String),
+    target_property : String,
+  ) {
+    @core.Relation::new(
+      name=Some(name),
+      source=source.0,
+      source_property=source.1,
+      target="Folder",
+      target_property~,
+      cardinality=ManyToOne,
+      properties=if name == "Pin" {
+        [@core.Property::string("role")]
+      } else {
+        []
+      },
+    )
+  }
+  let below = @core.BoolExp::hierarchy_match(
+    parent_key~,
+    root_id=Json::string("r"),
+  )
+  let module_ = @core.SchemaModule::new(
+    "dpc_view",
+    entities=[
+      @core.Entity::new("Folder", properties=[@core.Property::string("name")]),
+      @core.Entity::new("Item", properties=[@core.Property::string("label")]),
+    ],
+    relations=[
+      relation("Parent", ("Folder", "parent"), "children"),
+      relation("Pin", ("Item", "pinned_to"), "pins"),
+      @core.Relation::filtered(
+        name="PinBelow",
+        base_relation="Pin",
+        source="Item",
+        source_property="pinned_below",
+        target="Folder",
+        target_property="pins_below",
+        cardinality=ManyToOne,
+        match_exp=@core.BoolExp::and_(dpc_text("role"), below),
+      ),
+    ],
+  )
+  try {
+    let _ = @core.Schema::compile([module_])
+    "compiles"
+  } catch {
+    @core.SchemaError::ConflictingDeclaration(kind~, name~, ..) =>
+      "\{kind} \{name}"
+    _ => "another error"
+  }
+}
+
+///|
+test "a view of a relation by a hierarchy names the parent of an end" {
+  let answers = [
+    "target.parent", "role", "target.nope", "source.label", "source.nope", "target.pins",
+  ].map(key => "\{key}: \{dpc_view_answer(key)}")
+  assert_eq(answers, [
+    "target.parent: compiles", "role: FilteredRelation PinBelow", "target.nope: FilteredRelation PinBelow",
+    "source.label: compiles", "source.nope: FilteredRelation PinBelow", "target.pins: FilteredRelation PinBelow",
+  ])
+}

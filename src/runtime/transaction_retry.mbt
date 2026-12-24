@@ -3,6 +3,9 @@
 /// virtual vector distance projection (`include_distance_as`), and PostgreSQL HNSW
 /// iterative scan mode (`iterative_scan`) for `ActionKind::Get` interactions.
 /// Merged monotonically with the interaction's declarative `DataPolicy`.
+/// One that names a `Secret` column in a condition or an order, wherever in the
+/// query it is, is refused with `AdmissionDenied`. On a relation the last two
+/// are refused with `InvalidQuery`.
 #derive(Eq, Debug)
 pub(all) struct GetQueryOptions {
   match_exp : @storage.MatchExp?
