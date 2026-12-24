@@ -1,0 +1,78 @@
+///|
+/// A small stock list. `with`: what is declared besides what the older version declared.
+/// own, max, seq, cnt: the older version ran these as registered handles only.
+/// +col, +entity, +nullable, +type, +check, cards2, stage2, all2: ordinary changes.
+fn small(with_ : Array[String]) -> @axiom.Schema raise {
+  let on = (x : String) => with_.contains(x)
+  let text = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String)
+  let int = @axiom.PayloadItemType::Scalar(@axiom.ScalarType::Int)
+  let ix = (name : String, items : Array[(String, @axiom.PayloadItemType)]) => @axiom.Interaction::public(name~, action=@axiom.Action::new(name, kind=@axiom.ActionKind::Custom(name)), payload=Some(@axiom.Payload::new(items.map(i => @axiom.PayloadItem::new(i.0, i.1)))))
+  let bs : Array[@axiom.ComputationBinding] = []
+  let b = (id : String, target : @axiom.BindingTarget, spec : @axiom.ComputationSpec) => if on(id) { bs.push(@axiom.ComputationBinding::new(id=Some(id), target~, spec~)) }
+  b("own", Property(record="Item", property="seen"), Custom(@core.CustomComputationSpec::new(name="own")))
+  b("max", Global("best"), Max(small_max()))
+  b("cnt", Global("many"), Count(small_cnt()))
+  b("seq", Property(record="Item", property="no"), ScopedSequence(small_seq()))
+  let v = (x : String) => if on(x) { Some("2") } else { None }
+  let extra : Array[@axiom.Property] = if on("+col") { [@axiom.Property::string("note", nullable=true)] } else { [] }
+  @axiom.Schema::compile([@axiom.SchemaModule::new("stock",
+    entities=[
+      @axiom.Entity::new("Item", properties=[
+        @axiom.Property::string("name"), @axiom.Property::string("kind", nullable=on("+nullable")),
+        if on("+type") { @axiom.Property::string("amount") } else { @axiom.Property::int("amount") },
+        @axiom.Property::int("seen", nullable=true), @axiom.Property::int("no", nullable=true),
+        @axiom.Property::new("stage", @axiom.PropertyKind::Scalar(@axiom.ScalarType::String), computation_version=v("stage2"), computation=Some(StateMachine(small_stage()))),
+      ] + extra),
+      @axiom.Entity::new("Card", properties=[@axiom.Property::string("face")], computation_version=v("cards2"), computation=Some(Transform(@core.TransformSpec::new(track=DataTrack(record_name="Item", attribute_query=["amount"]), callback_name="cards")))),
+    ] + (if on("+entity") { [@axiom.Entity::new("Extra", properties=[@axiom.Property::string("name")])] } else { [] }),
+    dictionaries=[@axiom.RealDictionary::new("best", Int), @axiom.RealDictionary::new("many", Int), @axiom.RealDictionary::new("all", Int, computation_version=v("all2"), computation=Some(Count(@core.CountSpec::new(record_name="Item"))))],
+    interactions=[ix("AddItem", [("id", text), ("kind", text), ("amount", int)]), ix("Touch", [("id", text), ("name", text)]), ix("Step", [("id", text)])],
+    computation_bindings=bs,
+  )])
+}
+
+///|
+fn small_max() -> @core.MaxSpec raise { @core.MaxSpec::new(record_name="Item", value_field="amount") }
+
+///|
+fn small_cnt() -> @core.CountSpec raise { @core.CountSpec::new(record_name="Item", match_exp=Some(@core.BoolExp::atom("amount", Gt(Json::number(5.0))))) }
+
+///|
+fn small_seq() -> @axiom.ScopedSequenceSpec raise { @axiom.ScopedSequenceSpec::new(name="item_no", initial_value=1L, scope=[ScalarScope(name="kind", scalar_type=@axiom.ScalarType::String, path="kind")]) }
+
+///|
+fn small_stage() -> @core.StateMachineSpec raise {
+  let step = (current : String, next : String) => @core.StateTransferSpec::new(current~, next~, trigger_record=@axiom.interaction_event_entity_name, target_id_path="payload.id", trigger_match=Some(@core.BoolExp::atom("interaction_name", Eq(Json::string("Step")))))
+  @core.StateMachineSpec::new(states=["one", "two"].map(s => @core.StateNodeSpec::new(s)), initial_state="one", transfers=[step("one", "two"), step("two", "one")])
+}
+
+///|
+/// `timed`: the application's own computation sets a timer too. `faces`: cards made for each item.
+fn stock(with_ : Array[String], db : &@axiom.DatabaseDriver, clock : @runtime.ManualClock, timed? : Bool = false, engine_on? : Bool = true, faces? : Array[String] = ["front", "back"]) -> App raise {
+  let cb = @axiom.ComputationCallbacks::new()
+  cb.register_transform_data("cards", fn(_, _) { faces.map(f => @axiom.TransformRowOutput::entity(Map([("face", @axiom.SqlValue::Text(f))]))) })
+  let s = small(with_)
+  let rt = @axiom.new_managed_controller(s, db, callbacks=Some(cb), clock~)
+  let engine = @axiom.AsyncComputationEngine::new()
+  let timers = @async_computations.ScheduledTriggerEngine::new(s, clock~)
+  if engine_on { timers.attach(rt.controller) }
+  let own : Own = { reported: "my-own", target: Property(entity="Item", property="seen"), on: "Item", timers: false, run: async fn(ctx, _, h) raise @runtime.RuntimeError {
+    let n = bump(ctx, "own:" + h, 1L)
+    if timed { nag(ctx, h, 9000L) }
+    Value(Int(n))
+  } }
+  stock_own(rt.controller, with_, own, s, cb)
+  rt.controller.register_action("AddItem", async fn(w, i) { let m = i.payload.copy(); m["name"] = Text("n"); let _ = w.create_fact("Item", m) })
+  rt.controller.register_action("Touch", async fn(w, i) { let _ = w.update_fact("Item", Eq("id", i.payload.get("id").unwrap()), Map([("name", i.payload.get("name").unwrap())])) })
+  { rt, engine, timers }
+}
+
+///|
+async fn item(a : App, id : String, kind : String, amount : Int64) -> Unit { call(a.rt, "AddItem", [("id", Text(id)), ("kind", Text(kind)), ("amount", Int(amount))]) }
+
+///|
+async fn items(db : &@axiom.DatabaseDriver) -> Unit raise {
+  for t in ["Item", "_RealDictionary_"] { for row in db.query("SELECT * FROM \"" + t + "\" ORDER BY 1", []) { println("  R \{t}: " + row.columns.mapi((i, k) => k + "=" + show(row.values[i])).join(" ")) } }
+  println("  tables: " + db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite%' ORDER BY 1", []).map(r => show(r.get("name").unwrap())).join(" "))
+  println("  cards: " + db.query("SELECT \"id\" FROM \"Card\"", []).length().to_string())
+}

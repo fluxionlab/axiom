@@ -1,0 +1,317 @@
+######## own: declared with the upgrade
+  baseline made
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=1 no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i1 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i2 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i3 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i4 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## cnt: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_amount"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_physical_path: Some("Item.idx_inf_Item_amount"),       database_physical_path: Some("Item.idx_inf_Item_amount"),       constraint_status: None,       constraint_kind: None,       physical_name: Some("idx_inf_Item_amount"),       constraint_name: None,       record_name: Some("Item"),       reason: "declared secondary index 'idx_inf_Item_amount' is missing from table 'Item'",     },   ],   message="Database schema is not a superset of the declared model (declared=01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2, database=<no-manifest>, manifestMode=exact, violations=1): declared secondary index 'idx_inf_Item_amount' is missing from table 'Item'", )
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=01898ddeb32934d464e2c0e55e90830ee12019d7008910405ffc46c8d04522b2). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=- no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=3 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## max: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_amount"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_physical_path: Some("Item.idx_inf_Item_amount"),       database_physical_path: Some("Item.idx_inf_Item_amount"),       constraint_status: None,       constraint_kind: None,       physical_name: Some("idx_inf_Item_amount"),       constraint_name: None,       record_name: Some("Item"),       reason: "declared secondary index 'idx_inf_Item_amount' is missing from table 'Item'",     },   ],   message="Database schema is not a superset of the declared model (declared=5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39, database=<no-manifest>, manifestMode=exact, violations=1): declared secondary index 'idx_inf_Item_amount' is missing from table 'Item'", )
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=5863a80e86fcd7d8a198d29604b9a2c1a3474df80e3f795965a38836439b0d39). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=- no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:ext:3:max:0: value_type=text value_int=- value_float=- value_text={"s":"winner","id":"i4","o":{"t":"int","v":"11"},"t":null,"v":{"t":"int","v":"11"}} value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=11 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## seq: declared with the upgrade
+  !! baseline: SchemaSuperset(   declared_model_hash="3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: ModelDifference,       table_name: Some("Item"),       column_name: None,       logical_path: Some("Item.idx_inf_Item_kind"),       record_names: [],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: Some("missing-managed-index"),       declared_physical_path: Some("Item.idx_inf_Item_kind"),       database_physical_path: Some("Item.idx_inf_Item_kind"),       constraint_status: None,       constraint_kind: None,       physical_name: Some("idx_inf_Item_kind"),       constraint_name: None,       record_name: Some("Item"),       reason: "declared secondary index 'idx_inf_Item_kind' is missing from table 'Item'",     },   ],   message="Database schema is not a superset of the declared model (declared=3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b, database=<no-manifest>, manifestMode=exact, violations=1): declared secondary index 'idx_inf_Item_kind' is missing from table 'Item'", )
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=3a8a7809947bcfad21d081022536a84dc1c690c33f34f2a3faa47340b26a3a1b). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=- no=3 stage=one
+  R _RealDictionary_: key=__axiom_state__:seq:7:item_no:1:[["kind","string","p"]] value_type=int value_int=3 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:seq:7:item_no:1:[["kind","string","q"]] value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 8
+######## max: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=- no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:ext:3:max:0: value_type=text value_int=- value_float=- value_text={"s":"winner","id":"i4","o":{"t":"int","v":"11"},"t":null,"v":{"t":"int","v":"11"}} value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=11 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## seq: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=- no=3 stage=one
+  R _RealDictionary_: key=__axiom_state__:seq:7:item_no:1:[["kind","string","p"]] value_type=int value_int=3 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:seq:7:item_no:1:[["kind","string","q"]] value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## own: setup() before the baseline
+  baseline made
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=n kind=p amount=11 seen=1 no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i1 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i2 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i3 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i4 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## timers: baseline only
+  baseline made
+  start: Some(Exact)
+  !! AddItem [("id", Text("i4")), ("kind", Text("p")), ("amount", Int(11))]: Driver(   QueryFailed(     sqlstate=Some("SQLITE_1"),     message="no such table: _ScheduledTrigger_",   ), )
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i1 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i2 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i3 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=3 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_
+  cards: 6
+######## timers: baseline and migration
+  baseline made
+  migrated
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one note=-
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two note=-
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one note=-
+  R Item: id=i4 name=t kind=p amount=11 seen=2 no=- stage=one note=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i1 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i2 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i3 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i4 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationLock_ _MigrationManifest_ _MigrationOpLog_ _MigrationRunState_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## timers: new database
+  start: Some(Exact)
+  R Item: id=i4 name=t kind=p amount=11 seen=2 no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i4 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 2
+######## timers: baseline and the table by hand
+  baseline made
+  start: Some(Exact)
+  R Item: id=i1 name=t kind=p amount=3 seen=2 no=1 stage=one
+  R Item: id=i2 name=n kind=p amount=9 seen=1 no=2 stage=two
+  R Item: id=i3 name=n kind=q amount=7 seen=1 no=1 stage=one
+  R Item: id=i4 name=t kind=p amount=11 seen=2 no=- stage=one
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i1 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i2 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i3 value_type=int value_int=1 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:app:3:own:1:own:i4 value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i1 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i2 value_type=text value_int=- value_float=- value_text=two value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i3 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:sm:10:Item.stage:1:i4 value_type=text value_int=- value_float=- value_text=one value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i1 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_2"},{"index":1,"id":"rec_3"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i2 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_5"},{"index":1,"id":"rec_6"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i3 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_8"},{"index":1,"id":"rec_9"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf:11:entity:Card:1:i4 value_type=text value_int=- value_float=- value_text=[{"index":0,"id":"rec_13"},{"index":1,"id":"rec_14"}] value_bytes=-
+  R _RealDictionary_: key=__axiom_state__:tf_idx:11:entity:Card:0: value_type=text value_int=- value_float=- value_text=["i1","i2","i3","i4"] value_bytes=-
+  R _RealDictionary_: key=all value_type=int value_int=4 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=best value_type=int value_int=9 value_float=- value_text=- value_bytes=-
+  R _RealDictionary_: key=many value_type=int value_int=2 value_float=- value_text=- value_bytes=-
+  tables: Card Item _DispatchIdempotency_ _InteractionEvent_ _MigrationManifest_ _RealDictionary_ _ScheduledTrigger_
+  cards: 8
+######## in the baseline: +col
+  !! baseline: SchemaSuperset(   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingColumn,       table_name: Some("Item"),       column_name: Some("note"),       logical_path: Some("Item.note"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: None,       actual_type: None,       change_kind: None,       declared_physical_path: None,       database_physical_path: None,       constraint_status: None,       constraint_kind: None,       physical_name: None,       constraint_name: None,       record_name: None,       reason: "missing column \"Item\".\"note\" (Item.note), declared TEXT",     },   ],   message="Database schema is not a superset of the declared model (declared=00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694, database=<no-manifest>, manifestMode=exact, violations=1): missing column \"Item\".\"note\" (Item.note), declared TEXT", )
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=00cb85a6ccde1dc144a2355813d936f93b4d9a0716df5fc348a04b1175834694). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  all: 77
+######## in the baseline: +entity
+  !! baseline: SchemaSuperset(   declared_model_hash="07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: MissingTable,       table_name: Some("Extra"),       column_name: None,       logical_path: None,       record_names: ["Extra"],       declared_type: None,       expected_type: None,       actual_type: None,       change_kind: None,       declared_physical_path: None,       database_physical_path: None,       constraint_status: None,       constraint_kind: None,       physical_name: None,       constraint_name: None,       record_name: None,       reason: "missing table \"Extra\" (records: Extra)",     },   ],   message="Database schema is not a superset of the declared model (declared=07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03, database=<no-manifest>, manifestMode=exact, violations=1): missing table \"Extra\" (records: Extra)", )
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=07f3ce75d945e45de9f0ca84805e7613ccc84acf52467fbb4758c69dbade4d03). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  all: 77
+######## in the baseline: +nullable
+  baseline made
+  tables changed: false
+  start: Some(Exact)
+  all: 77
+######## in the baseline: +type
+  !! baseline: SchemaSuperset(   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   accepted_model_hash="",   manifest_mode=Exact,   violations=[     {       kind: IncompatibleColumnType,       table_name: Some("Item"),       column_name: Some("amount"),       logical_path: Some("Item.amount"),       record_names: [],       declared_type: Some("TEXT"),       expected_type: Some("TEXT"),       actual_type: Some("INTEGER"),       change_kind: None,       declared_physical_path: None,       database_physical_path: None,       constraint_status: None,       constraint_kind: None,       physical_name: None,       constraint_name: None,       record_name: None,       reason: "column \"Item\".\"amount\" (Item.amount) has catalog type INTEGER; declared TEXT (expected catalog form TEXT)",     },   ],   message="Database schema is not a superset of the declared model (declared=47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03, database=<no-manifest>, manifestMode=exact, violations=1): column \"Item\".\"amount\" (Item.amount) has catalog type INTEGER; declared TEXT (expected catalog form TEXT)", )
+  tables changed: false
+  start: !! ManifestMismatch(   database_model_hash="d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee",   declared_model_hash="47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03",   compatible_from=None,   accept_model_hashes=[],   incompatibility_reasons=[],   message="Model manifest mismatch (database modelHash=d7a898024c5a5bb634eac490ce1e869eddafac48227a1c6de2aed4709090cdee, declared modelHash=47074cab54f556ad7491a2f0754d6c17a090568e649eca13475d2ef44dd21a03). Call generate_migration_diff(), review it, then call migrate(approved_diff).", )
+  all: 77
+######## in the baseline: all2
+  baseline made
+  tables changed: false
+  start: Some(Exact)
+  all: 77
+######## cards alone, same rows
+  baseline made
+  data_context: 
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  migrated as listed
+  cards: 6
+######## cards alone, half the rows
+  baseline made
+  data_context: 
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_3", "rec_6", "rec_9"],   reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated as listed
+  cards: 3
+######## cards and stage, handler named otherwise
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   reason="computed record output 'entity:Card' may delete existing records in 'Card' (analytic fallback)", )
+  !! DestructiveComputedOutput(   data_context="entity:Card",   record_name=Some("Card"),   unexpected_ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   missing_ids=[],   reason="Destructive-scope decision approves deletions that will not execute for entity:Card", )
+  cards: 6
+######## cards and stage, handler named by data_context
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  migrated as listed
+  cards: 6
+######## cards and stage, by data_context, half the rows
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_3", "rec_6", "rec_9"],   reason="cascade-aware deletion scope (collected by executing the rebuild plan in a rolled-back transaction)", )
+  migrated as listed
+  cards: 3
+######## cards and stage, by data_context, only when migrating
+  baseline made
+  data_context: Item.stage
+  asks: Computation(   id="Item.stage",   data_context="Item.stage",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: Computation(   id="entity:Card",   data_context="entity:Card",   recommended_decision=Changed,   reason="computation function version or callback changed and requires semantic review", )
+  asks: EventRebuildHandler(   data_context="Item.stage",   reason="event-based computation needs an external migration rebuild handler", )
+  asks: DestructiveScope(   data_context="entity:Card",   record_name=Some("Card"),   ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   reason="computed record output 'entity:Card' may delete existing records in 'Card' (analytic fallback)", )
+  !! DestructiveComputedOutput(   data_context="entity:Card",   record_name=Some("Card"),   unexpected_ids=["rec_2", "rec_3", "rec_5", "rec_6", "rec_8", "rec_9"],   missing_ids=[],   reason="Destructive-scope decision approves deletions that will not execute for entity:Card", )
+  cards: 6
