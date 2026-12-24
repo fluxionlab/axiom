@@ -1,6 +1,5 @@
 import {
   "fluxionlab/axiom/driver",
-  "fluxionlab/axiom/manifest",
 }
 
 supported_targets = "native+js"

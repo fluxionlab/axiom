@@ -3,7 +3,6 @@ package "fluxionlab/axiom/internal/unfinished_work"
 
 import {
   "fluxionlab/axiom/driver",
-  "fluxionlab/axiom/manifest",
 }
 
 // Values
@@ -11,19 +10,26 @@ pub fn by_declaration(Array[Rows]) -> Array[Work]
 
 pub let external_process_prefix : String
 
-pub fn is_declared(@manifest.MigrationManifest, Kind, String, String, String?) -> Bool
-
-pub fn message(String, String, Array[Work]) -> String
+pub fn message(String, String, Array[Work], String) -> String
 
 pub let outbox_table_name : String
 
-pub async fn rows_not_declared(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, @manifest.MigrationManifest, all? : Bool) -> Array[Rows] raise @driver.DriverError
+pub async fn rows_not_declared(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Declared, all? : Bool) -> Array[Rows] raise @driver.DriverError
 
 pub let scheduled_trigger_table_name : String
+
+pub let way_for_setup : String
 
 // Errors
 
 // Types and methods
+pub(all) struct Declared {
+  topics : Array[String]
+  timers : Array[(String, String)]
+  processes : Array[(String, String, String)]
+}
+pub fn Declared::has(Self, Kind, String, String, String?) -> Bool
+
 #derive(Eq, Hash)
 pub(all) enum Kind {
   Outbox

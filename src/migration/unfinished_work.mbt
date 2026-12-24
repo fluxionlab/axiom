@@ -100,11 +100,27 @@ fn unfinished_work_error(
   refused : String,
   model : String,
   found : Array[@unfinished_work.Work],
+  way : String,
 ) -> MigrationError {
   UnfinishedWork(
     found=found.map(UnfinishedWork::of),
-    message=@unfinished_work.message(refused, model, found),
+    message=@unfinished_work.message(refused, model, found, way),
   )
+}
+
+///|
+/// Of a migration that has stopped between its batches the version before may be shut out.
+let way_for_migration : String = "Nothing of it was changed. Generate the diff again and decide on each with `UnfinishedWork`: discard it, or hand it over to a declaration that has taken the place. As long as no migration has begun, the version there is can also finish it first"
+
+///|
+fn declared_by(model : MigrationManifest) -> @unfinished_work.Declared {
+  {
+    topics: model.outboxes.map(o => o.topic),
+    timers: model.scheduled_triggers.map(t => (t.name, t.host_entity)),
+    processes: model.external_processes.map(p => {
+      (p.name, p.host_entity, p.outbox_topic)
+    }),
+  }
 }
 
 ///|
@@ -153,8 +169,9 @@ fn retired_declarations(
   next : MigrationManifest,
 ) -> Array[(UnfinishedWorkKind, String, String)] {
   let out : Array[(UnfinishedWorkKind, String, String)] = []
+  let declared = declared_by(next)
   let add = (kind : UnfinishedWorkKind, name, host, topic) => {
-    if !@unfinished_work.is_declared(next, kind.found(), name, host, topic) {
+    if !declared.has(kind.found(), name, host, topic) {
       out.push((kind, name, host))
     }
   }
@@ -178,18 +195,12 @@ async fn find_unfinished_work(
   previous : MigrationManifest,
   next : MigrationManifest,
 ) -> Array[@unfinished_work.Work] raise MigrationError {
-  let next = next.taking_up(previous)
+  let next = declared_by(next.taking_up(previous))
   let rows = @unfinished_work.rows_not_declared(dialect, query, next) catch {
     err => raise MigrationError::Driver(err)
   }
   for p in previous.external_processes {
-    if @unfinished_work.is_declared(
-        next,
-        ExternalProcess,
-        p.name,
-        p.host_entity,
-        None,
-      ) {
+    if next.has(ExternalProcess, p.name, p.host_entity, None) {
       continue
     }
     let count = count_open_attempts(dialect, query, previous, p) catch {
@@ -306,7 +317,7 @@ async fn require_unfinished_work_decisions(
       host_record=work.host,
       topics=work.topics,
       entries=work.entries,
-      reason="not finished: \{work.text()}. The next version has no declaration that would take it up: let the version there is finish it, discard it, or hand it over to the declaration that takes its place",
+      reason="not finished: \{work.text()}. The next version has no declaration that would take it up: discard it, or hand it over to the declaration that takes its place; as long as no migration has begun, the version there is can also finish it",
     )
   })
 }
@@ -333,7 +344,9 @@ fn require_unfinished_work_decided(
     }
   }
   if !left.is_empty() {
-    raise unfinished_work_error("Cannot migrate", "the next version", left)
+    raise unfinished_work_error(
+      "Cannot migrate", "the next version", left, way_for_migration,
+    )
   }
 }
 
@@ -462,7 +475,9 @@ async fn settle_unfinished_work_in_tx(
     })
   })
   if !left.is_empty() {
-    raise unfinished_work_error("Cannot migrate", "the next version", left)
+    raise unfinished_work_error(
+      "Cannot migrate", "the next version", left, way_for_migration,
+    )
   }
   if decided.is_empty() {
     return []
@@ -470,7 +485,7 @@ async fn settle_unfinished_work_in_tx(
   let rows = @unfinished_work.rows_not_declared(
     d,
     query,
-    next.taking_up(previous),
+    declared_by(next.taking_up(previous)),
     all=true,
   ) catch {
     err => raise MigrationError::Driver(err)
@@ -648,6 +663,10 @@ async fn hand_over_work_in_tx(
         "trigger_key",
         begins + name + ":",
         begins + to + ":",
+        its=(of, first) => {
+          " AND \{of}\"spec_name\" = \{d.placeholder(first)} AND \{of}\"host_entity\" = \{d.placeholder(first + 1)} AND \{of}\"trigger_kind\" = '\{timer_kind(r.kind)}'"
+        },
+        its_params=params,
       )
       execute_on_work(
         tx,
@@ -669,14 +688,16 @@ async fn hand_over_work_in_tx(
 }
 
 ///|
-/// Gives every key in `column` that begins with `from` the beginning `to`. Names have no
-/// colon, so that no other declaration has keys that begin so.
+/// Gives every key in `column` that begins with `from` the beginning `to`, of the rows for
+/// which `its` holds: a condition on the table under a prefix, with its first placeholder.
 async fn rename_keys_in_tx(
   tx : &@driver.TransactionConn,
   table : String,
   column : String,
   from : String,
   to : String,
+  its~ : (String, Int32) -> String = (_, _) => "",
+  its_params~ : Array[@driver.SqlValue] = [],
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let begins = (key, n) => {
@@ -688,9 +709,9 @@ async fn rename_keys_in_tx(
   let renamed = key => {
     "CAST(\{d.placeholder(1)} AS TEXT) || substr(\{key}, \{from.char_length() + 1})"
   }
-  let params : Array[@driver.SqlValue] = [Text(to), Text(from)]
+  let params : Array[@driver.SqlValue] = [Text(to), Text(from), ..its_params]
   let taken = tx.query(
-    "SELECT o.\"\{column}\" FROM \"\{table}\" o JOIN \"\{table}\" t ON t.\"\{column}\" = \{renamed("o.\"\{column}\"")} WHERE \{begins("o.\"\{column}\"", 2)} LIMIT 1",
+    "SELECT o.\"\{column}\" FROM \"\{table}\" o JOIN \"\{table}\" t ON t.\"\{column}\" = \{renamed("o.\"\{column}\"")} WHERE \{begins("o.\"\{column}\"", 2)}\{its("o.", 3)} LIMIT 1",
     params,
   ) catch {
     err => raise MigrationError::Driver(err)
@@ -698,12 +719,12 @@ async fn rename_keys_in_tx(
   if taken is [row, ..] {
     let key = row.get_at(0).bind(@driver.SqlValue::as_text).unwrap_or("")
     raise MigrationError::InvalidApprovedDiff(
-      message="The unfinished work cannot be handed over: the row of '\{table}' with the \{column} '\{key}' would get the \{column} of another row, which the declaration that is to take it up has already",
+      message="The unfinished work cannot be handed over: the row of '\{table}' with the \{column} '\{key}' would get the \{column} of another row, which the declaration that is to take it up has already. Discard the work, or let it be finished first",
     )
   }
   execute_on_work(
     tx,
-    "UPDATE \"\{table}\" SET \"\{column}\" = \{renamed("\"\{column}\"")} WHERE \{begins("\"\{column}\"", 2)}",
+    "UPDATE \"\{table}\" SET \"\{column}\" = \{renamed("\"\{column}\"")} WHERE \{begins("\"\{column}\"", 2)}\{its("", 3)}",
     params,
   )
 }
@@ -774,12 +795,14 @@ async fn refuse_unfinished_work(
     @unfinished_work.rows_not_declared(
       driver.dialect(),
       (sql, params) => driver.query(sql, params),
-      model,
+      declared_by(model),
     ),
   ) catch {
     err => raise MigrationError::Driver(err)
   }
   if !found.is_empty() {
-    raise unfinished_work_error("Cannot set up", "its model", found)
+    raise unfinished_work_error(
+      "Cannot set up", "its model", found, @unfinished_work.way_for_setup,
+    )
   }
 }

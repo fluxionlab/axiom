@@ -194,6 +194,22 @@ async fn unw_with_work(
 }
 
 ///|
+/// Writes a timer as it is, of the row `a`.
+async fn unw_timer(
+  driver : &@driver.DatabaseDriver,
+  key : String,
+  kind : String,
+  name : String,
+  host : String,
+  status : String,
+) -> Unit raise Error {
+  let _ = driver.execute(
+    "INSERT INTO \"_ScheduledTrigger_\" (\"trigger_key\", \"trigger_kind\", \"spec_name\", \"host_entity\", \"record_id\", \"generation_fence\", \"due_at_ms\", \"payload_json\", \"status\", \"attempts\", \"created_at_ms\", \"updated_at_ms\") VALUES ('\{key}', '\{kind}', '\{name}', '\{host}', 'a', 0, 1000, '{}', '\{status}', 0, 1, 1)",
+    [],
+  )
+}
+
+///|
 /// Every row of the outbox and of the timers, by the names it goes by.
 async fn unw_rows(
   driver : &@driver.DatabaseDriver,
@@ -639,10 +655,7 @@ async test "a setup is refused beside work without a declaration, and a migratio
   iskm_on_both("unw_setup", async fn(driver) {
     let _ = unw_installed(driver, unw_nothing)
     // Left by a version before it.
-    let _ = driver.execute(
-      "INSERT INTO \"_ScheduledTrigger_\" (\"trigger_key\", \"trigger_kind\", \"spec_name\", \"host_entity\", \"record_id\", \"generation_fence\", \"due_at_ms\", \"payload_json\", \"status\", \"attempts\", \"created_at_ms\", \"updated_at_ms\") VALUES ('spec:gone:a', 'spec', 'gone', 'Job', 'a', 0, 1000, '{}', 'pending', 0, 1, 1)",
-      [],
-    )
+    unw_timer(driver, "spec:gone:a", "spec", "gone", "Job", "pending")
     let engine = MigrationEngine::new()
     let left = "unfinished: timer gone Job [] 1"
     let ctrl = unw_controller(driver, unw_nothing)
@@ -710,5 +723,68 @@ async test "work of a transaction that ends while the migration waits is not los
       })
       assert_eq(outcome.val, "unfinished: timer old_remind Job [] 1")
     }
+  })
+}
+
+///|
+async test "what is handed over is the declaration's own, and takes no key from another row" {
+  iskm_on_both("unw_its_own", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let old = { ..unw_nothing, remind: unw_before.remind, }
+    let renamed = { ..unw_nothing, remind: unw_renamed.remind, }
+    let to_new = _ => Some(UnfinishedWorkDecision::HandOver(to="new_remind"))
+    unw_do(unw_installed(driver, old), "Create", "b")
+    // A trigger of the same name was on another entity once, and has fired.
+    unw_timer(
+      driver, "spec:old_remind:a", "spec", "old_remind", "Gone", "fired",
+    )
+    // A computation may have a timer with any key.
+    unw_timer(
+      driver, "spec:old_remind:x", "realtime", "old_remind", "Job", "fired",
+    )
+    let next = unw_controller(driver, renamed)
+    let diff = engine.generate_migration_diff(next)
+    assert_eq(unw_migrate(next, unw_approve(diff, to_new)), "ok")
+    assert_eq(unw_rows(driver), [
+      "new_remind spec:new_remind:b b pending", "old_remind spec:old_remind:a a fired",
+      "old_remind spec:old_remind:x a fired",
+    ])
+    // The key the timer would get is that of another row.
+    unw_do(unw_installed(driver, old), "Create", "a")
+    unw_timer(driver, "spec:new_remind:a", "spec", "new_remind", "Job", "fired")
+    let rows = unw_rows(driver)
+    let next = unw_controller(driver, renamed)
+    let diff = engine.generate_migration_diff(next)
+    let told = unw_migrate(next, unw_approve(diff, to_new))
+    assert_true(
+      told.has_prefix("invalid: ") && told.contains("'spec:old_remind:a'"),
+      msg=told,
+    )
+    assert_eq(unw_rows(driver), rows)
+    let diff = engine.generate_migration_diff(next)
+    assert_eq(unw_migrate(next, unw_approve(diff, _ => Some(Discard))), "ok")
+  })
+}
+
+///|
+async test "a database without a manifest gets one, and then a migration that decides on the work" {
+  iskm_on_both("unw_no_manifest", async fn(driver) {
+    let _ = unw_installed(driver, unw_nothing)
+    unw_timer(driver, "spec:gone:a", "spec", "gone", "Job", "pending")
+    let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
+    let ctrl = unw_controller(driver, unw_nothing)
+    let told = try {
+      ctrl.setup()
+      "ok"
+    } catch {
+      @runtime.RuntimeError::UnfinishedWork(message~, ..) => message
+      err => @debug.to_string(err)
+    }
+    assert_true(told.contains("create_migration_baseline"), msg=told)
+    let engine = MigrationEngine::new()
+    let _ = engine.create_migration_baseline(ctrl)
+    let diff = engine.generate_migration_diff(ctrl)
+    assert_eq(unw_migrate(ctrl, unw_approve(diff, _ => Some(Discard))), "ok")
+    unw_controller(driver, unw_nothing).setup()
   })
 }

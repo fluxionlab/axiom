@@ -67,41 +67,47 @@ pub fn Work::text(self : Work) -> String {
 }
 
 ///|
-/// Whether `model` has what takes up rows of the declaration. An entry of the outbox goes
-/// by its topic, whichever outbox of the model has it.
-pub fn is_declared(
-  model : @manifest.MigrationManifest,
+/// The declarations of a version that take up rows.
+pub(all) struct Declared {
+  /// The topics of its outboxes.
+  topics : Array[String]
+  /// The names of its scheduled triggers, each with the host.
+  timers : Array[(String, String)]
+  /// The names of its external processes, each with the host and the topic.
+  processes : Array[(String, String, String)]
+}
+
+///|
+/// Whether something of `self` takes up rows of the declaration. An entry of the outbox
+/// goes by its topic, whichever outbox has it.
+pub fn Declared::has(
+  self : Declared,
   kind : Kind,
   name : String,
   host : String,
   topic : String?,
 ) -> Bool {
   match kind {
-    Outbox => model.outboxes.iter().any(o => Some(o.topic) == topic)
-    Timer =>
-      model.scheduled_triggers
-      .iter()
-      .any(t => t.name == name && t.host_entity == host)
+    Outbox => topic is Some(topic) && self.topics.contains(topic)
+    Timer => self.timers.contains((name, host))
     ExternalProcess =>
-      model.external_processes
+      self.processes
       .iter()
       .any(p => {
-        p.name == name &&
-        p.host_entity == host &&
-        (topic is None || topic == Some(p.outbox_topic))
+        p.0 == name && p.1 == host && (topic is None || topic == Some(p.2))
       })
   }
 }
 
 ///|
-/// The rows of the declarations `model` does not have, by declaration: those that wait or
+/// The rows of the declarations `declared` does not have, by declaration: those that wait or
 /// that a worker has leased, as a lease can end without an outcome; or, with `all`, also
 /// those that are done with. The timers of computations are not among them: a migration
 /// clears them, and computes anew. Neither are entries that were given up.
 pub async fn rows_not_declared(
   dialect : @driver.Dialect,
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
-  model : @manifest.MigrationManifest,
+  declared : Declared,
   all~ : Bool = false,
 ) -> Array[Rows] raise @driver.DriverError {
   let names = query(
@@ -120,7 +126,7 @@ pub async fn rows_not_declared(
   }
   let out : Array[Rows] = []
   let add = (kind, name, host, topic, row : @driver.SqlRow) => {
-    if !is_declared(model, kind, name, host, topic) {
+    if !declared.has(kind, name, host, topic) {
       out.push({
         kind,
         name,
@@ -224,7 +230,17 @@ pub fn by_declaration(rows : Array[Rows]) -> Array[Work] {
 }
 
 ///|
-/// `refused` is what cannot be done, and `model` whose declarations were looked at.
-pub fn message(refused : String, model : String, found : Array[Work]) -> String {
-  "\{refused}: the database has work that is not finished, and \{model} has no declaration that would take it up: \{found.map(Work::text).join("; ")}. Nothing was changed. Let the version that declares it finish it; or decide on each in a migration, which can also be to the model the database has: `generate_migration_diff` asks for it, and the decision `UnfinishedWork` discards it or hands it over to a declaration that has taken the place"
+/// `refused` is what cannot be done, `model` whose declarations were looked at, and `way`
+/// what can be done: only ways that are open to who is refused.
+pub fn message(
+  refused : String,
+  model : String,
+  found : Array[Work],
+  way : String,
+) -> String {
+  "\{refused}: the database has work that is not finished, and \{model} has no declaration that would take it up: \{found.map(Work::text).join("; ")}. \{way}"
 }
+
+///|
+/// The way for a setup. The version that declares the work does not get in either.
+pub let way_for_setup : String = "Nothing was changed. Decide on each in a migration to the model the database has: `generate_migration_diff` asks for it, and the decision `UnfinishedWork` discards it or hands it over to a declaration that has taken the place. A database without a manifest gets one before that, with `create_migration_baseline`"

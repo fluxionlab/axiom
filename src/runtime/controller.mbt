@@ -2508,7 +2508,17 @@ async fn Controller::refuse_unfinished_work(
     @unfinished_work.rows_not_declared(
       driver.dialect(),
       (sql, params) => driver.query(sql, params),
-      @manifest.build_migration_manifest(self.schema),
+      {
+        topics: [..self.schema.outboxes.map(o => o.topic)],
+        timers: [
+          ..self.schema.scheduled_triggers.map(t => (t.name, t.host_entity)),
+        ],
+        processes: [
+          ..self.schema.external_processes.map(p => {
+            (p.name, p.host_entity, p.outbox_topic)
+          }),
+        ],
+      },
     ),
   ) catch {
     err => raise lift_runtime_error("setup", err)
@@ -2517,7 +2527,7 @@ async fn Controller::refuse_unfinished_work(
     raise UnfinishedWork(
       found=found.map(work => work.text()),
       message=@unfinished_work.message(
-        "Cannot set up", "the controller's schema", found,
+        "Cannot set up", "the controller's schema", found, @unfinished_work.way_for_setup,
       ),
     )
   }
