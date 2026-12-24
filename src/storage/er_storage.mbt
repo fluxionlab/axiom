@@ -861,7 +861,12 @@ async fn ERStorage::create_in_tx_with_ledger(
           }
       }
     }
-    let db_val = self.encode_value_for_column(col, raw_value)
+    let db_val = self.encode_value_for_column(
+      col,
+      raw_value,
+      of=entity_name,
+      id=record_id,
+    )
     let logical_val = self.decode_value_for_column(col, db_val)
     insert_cols.push(self.dialect.quote_identifier(col.column_name))
     params.push(db_val)
@@ -1263,7 +1268,12 @@ async fn ERStorage::create_batch_in_tx_with_ledger(
             }
         }
       }
-      let db_val = self.encode_value_for_column(col, raw_value)
+      let db_val = self.encode_value_for_column(
+        col,
+        raw_value,
+        of=entity_name,
+        id=record_id,
+      )
       let logical_val = self.decode_value_for_column(col, db_val)
       db_values.push(db_val)
       stored_fields.set(col.property_name, logical_val)
@@ -2956,7 +2966,12 @@ async fn ERStorage::update_in_tx_with_ledger(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=id_asked_for(match_exp),
+            )
             let logical_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -3112,7 +3127,12 @@ async fn ERStorage::update_in_tx_with_ledger(
       let k = col.property_name
       match patch.get(k) {
         Some(raw_val) => {
-          let db_val = self.encode_value_for_column(col, raw_val)
+          let db_val = self.encode_value_for_column(
+            col,
+            raw_val,
+            of=entity_name,
+            id=rec_id,
+          )
           let new_val = self.decode_value_for_column(col, db_val)
           params.push(db_val)
           set_clauses.push(
@@ -4483,7 +4503,12 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
               }
           }
         }
-        let db_val = self.encode_value_for_column(col, raw_value)
+        let db_val = self.encode_value_for_column(
+          col,
+          raw_value,
+          of=relation_name,
+          id=link_id,
+        )
         let logical_val = self.decode_value_for_column(col, db_val)
         insert_cols.push(self.dialect.quote_identifier(col.column_name))
         params.push(db_val)

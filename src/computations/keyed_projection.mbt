@@ -116,6 +116,22 @@ fn kp_source_token(source_alias : String, source_id : String) -> String {
 }
 
 ///|
+/// `err` of writing what the source `token` gave.
+fn KeyedProjectionHandle::made_of(
+  self : KeyedProjectionHandle,
+  err : @runtime.RuntimeError,
+  token : String,
+) -> @runtime.RuntimeError {
+  guard kp_split_source_token(token) is Some((alias_name, id)) else {
+    return err
+  }
+  let source = self.spec.sources
+    .iter()
+    .find_first(source => source.alias_name == alias_name)
+  made_of(err, source.map_or(alias_name, source => source.record_name), id)
+}
+
+///|
 fn kp_split_source_token(token : String) -> (String, String)? {
   let mut colon_idx : Int32 = -1
   let mut idx : Int32 = 0
@@ -2086,7 +2102,9 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
       Some(entry) => {
         self.upsert_entity_key_for_source(
           ctx, target_entity, cur_token, entry, deps_cache, emitted,
-        )
+        ) catch {
+          err => raise self.made_of(err, cur_token)
+        }
         new_keys_sorted.push(entry.key)
       }
       None =>
@@ -2151,7 +2169,9 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
       Some(entry) => {
         self.upsert_relation_key_for_source(
           ctx, target_relation, cur_token, entry, deps_cache, emitted,
-        )
+        ) catch {
+          err => raise self.made_of(err, cur_token)
+        }
         new_keys_sorted.push(entry.key)
       }
       None =>
@@ -2249,7 +2269,9 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     let (_kid, cur_token, entry) = u
     self.upsert_entity_key_for_source(
       ctx, target_entity, cur_token, entry, deps_cache, emitted,
-    )
+    ) catch {
+      err => raise self.made_of(err, cur_token)
+    }
   }
   // Phase 2: apply all withdrawals across all aliases in sorted key order.
   let withdrawals : Array[(String, String, KpNormalizedKey)] = []
@@ -2367,7 +2389,9 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     let (_kid, cur_token, entry) = u
     self.upsert_relation_key_for_source(
       ctx, target_relation, cur_token, entry, deps_cache, emitted,
-    )
+    ) catch {
+      err => raise self.made_of(err, cur_token)
+    }
   }
   let withdrawals : Array[(String, String, KpNormalizedKey)] = []
   for plan in plans {
@@ -2540,6 +2564,11 @@ async fn KeyedProjectionHandle::compute_full_entity(
   for kid in desired_key_ids {
     match desired_by_key.get(kid) {
       Some(entry) => {
+        // The last of them is the one the row is made of.
+        let writer = contributors_by_key
+          .get(kid)
+          .bind(tokens => tokens.last())
+          .unwrap_or("")
         match existing_by_key.get(kid) {
           Some(existing) => {
             let _ = self.update_locked_entity_if_changed(
@@ -2548,7 +2577,9 @@ async fn KeyedProjectionHandle::compute_full_entity(
               existing,
               entry.fields,
               emitted,
-            )
+            ) catch {
+              err => raise self.made_of(err, writer)
+            }
           }
           None => {
             let _ = self.upsert_entity_with_retry(
@@ -2556,7 +2587,9 @@ async fn KeyedProjectionHandle::compute_full_entity(
               target_entity,
               entry.fields,
               emitted,
-            )
+            ) catch {
+              err => raise self.made_of(err, writer)
+            }
           }
         }
         let contribs = contributors_by_key.get(kid).unwrap_or([])
@@ -2729,10 +2762,17 @@ async fn KeyedProjectionHandle::compute_full_relation(
   for kid in desired_key_ids {
     match desired_by_key.get(kid) {
       Some(entry) => {
+        // The last of them is the one the row is made of.
+        let writer = contributors_by_key
+          .get(kid)
+          .bind(tokens => tokens.last())
+          .unwrap_or("")
         let existing_opt = existing_by_key.get(kid)
         let lid = self.apply_relation_entry(
           ctx, target_relation, existing_opt, entry, emitted,
-        )
+        ) catch {
+          err => raise self.made_of(err, writer)
+        }
         let contribs = contributors_by_key.get(kid).unwrap_or([])
         kp_write_key_state(
           ctx,

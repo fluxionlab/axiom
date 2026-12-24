@@ -216,7 +216,12 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=record_id,
+            )
             let logical_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -336,7 +341,12 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=record_id,
+            )
             let new_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -658,7 +668,12 @@ async fn ERStorage::compare_and_set_relation_in_tx_inner(
     let k = col.property_name
     match patch.get(k) {
       Some(raw_val) => {
-        let db_val = self.encode_value_for_column(col, raw_val)
+        let db_val = self.encode_value_for_column(
+          col,
+          raw_val,
+          of=relation_name,
+          id=link_id,
+        )
         let new_val = self.decode_value_for_column(col, db_val)
         params.push(db_val)
         set_clauses.push(
@@ -984,7 +999,12 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
           }
       }
     }
-    let db_val = self.encode_value_for_column(col, raw_value)
+    let db_val = self.encode_value_for_column(
+      col,
+      raw_value,
+      of=entity_name,
+      id=record_id,
+    )
     let logical_val = self.decode_value_for_column(col, db_val)
     insert_cols.push(self.dialect.quote_identifier(col.column_name))
     params.push(db_val)
@@ -1149,7 +1169,12 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
           // The inserted row carried the insert-only value for this key.
           self.decode_value_for_column(
             col,
-            self.encode_value_for_column(col, raw_val),
+            self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=existing_id,
+            ),
           )
         } else {
           stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
@@ -1332,7 +1357,12 @@ async fn ERStorage::ensure_record_by_key_in_tx_inner(
             }
         }
       }
-      let db_val = self.encode_value_for_column(col, raw_value)
+      let db_val = self.encode_value_for_column(
+        col,
+        raw_value,
+        of=entity_name,
+        id=record_id,
+      )
       let logical_val = self.decode_value_for_column(col, db_val)
       insert_cols.push(self.dialect.quote_identifier(col.column_name))
       params.push(db_val)

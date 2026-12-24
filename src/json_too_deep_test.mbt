@@ -808,3 +808,188 @@ async test "too deep: a value that was taken goes wherever the framework takes i
     }
   })
 }
+
+///|
+/// A source with a document; `with_copy`: a row is made of it that has it too.
+fn jto_runtime(
+  driver : &@driver.DatabaseDriver,
+  with_copy : Bool,
+) -> @axiom.ManagedRuntime raise Error {
+  let properties = () => {
+    [
+      @core.Property::string("name", nullable=true),
+      @core.Property::json("doc", nullable=true),
+    ]
+  }
+  let copy = fn(id : String, target : @core.BindingTarget, spec) {
+    @core.ComputationBinding::new(id=Some(id), target~, spec~)
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "jto",
+      entities=[
+        @core.Entity::new("Src", properties=properties()),
+        @core.Entity::new("Copy", properties=properties()),
+        @core.Entity::new("ByName", properties=properties()),
+      ],
+      computation_bindings=if with_copy {
+        [
+          copy(
+            "copy",
+            Entity("Copy"),
+            Transform(
+              @core.TransformSpec::new(
+                track=DataTrack(record_name="Src", attribute_query=[
+                  "name", "doc",
+                ]),
+                callback_name="copy",
+              ),
+            ),
+          ),
+          copy(
+            "by_name",
+            Entity("ByName"),
+            KeyedProjection(
+              @core.KeyedProjectionSpec::single_source(
+                record_name="Src",
+                key_properties=["name"],
+                callback_name="by_name",
+              ),
+            ),
+          ),
+        ]
+      } else {
+        []
+      },
+    ),
+  ])
+  let fields_of = fn(src : @storage.Record) {
+    let fields : Map[String, @driver.SqlValue] = Map([])
+    for name in ["name", "doc"] {
+      if src.get(name) is Some(value) && !value.is_null() {
+        fields[name] = value
+      }
+    }
+    fields
+  }
+  let callbacks = @computations.ComputationCallbacks::new()
+  callbacks.register_transform_data("copy", (_ctx, src) => {
+    [@computations.TransformRowOutput::entity(fields_of(src))]
+  })
+  callbacks.register_keyed_projection("by_name", (_ctx, _alias, src, _deps) => {
+    [@computations.TransformRowOutput::entity(fields_of(src))]
+  })
+  @axiom.new_managed_controller(schema, driver, callbacks=Some(callbacks))
+}
+
+///|
+/// The statements of the upgrade notes that find the rows whose JSON in a column
+/// has more than 256 levels.
+fn jto_rows_too_deep(dialect : @driver.Dialect) -> String {
+  match dialect {
+    Sqlite =>
+      (
+        #|WITH RECURSIVE nested(id, value, depth) AS (
+        #|  SELECT "id", "doc", 1 FROM "Src"
+        #|  WHERE json_valid("doc") AND json_type("doc") IN ('array', 'object')
+        #|  UNION ALL
+        #|  SELECT nested.id, item.value, nested.depth + 1
+        #|  FROM nested, json_each(nested.value) AS item
+        #|  WHERE nested.depth < 257 AND item.type IN ('array', 'object')
+        #|)
+        #|SELECT DISTINCT id FROM nested WHERE depth = 257
+        #|UNION
+        #|SELECT "id" FROM "Src" WHERE "doc" IS NOT NULL AND NOT json_valid("doc")
+      )
+    Postgres =>
+      (
+        #|WITH RECURSIVE nested(id, value, depth) AS (
+        #|  SELECT "id", "doc"::jsonb, 1 FROM "Src"
+        #|  WHERE jsonb_typeof("doc"::jsonb) IN ('array', 'object')
+        #|  UNION ALL
+        #|  SELECT nested.id, item.value, nested.depth + 1
+        #|  FROM nested CROSS JOIN LATERAL (
+        #|    SELECT value FROM jsonb_array_elements(
+        #|      CASE jsonb_typeof(nested.value) WHEN 'array' THEN nested.value ELSE '[]' END)
+        #|    UNION ALL
+        #|    SELECT value FROM jsonb_each(
+        #|      CASE jsonb_typeof(nested.value) WHEN 'object' THEN nested.value ELSE '{}' END)
+        #|  ) AS item
+        #|  WHERE nested.depth < 257 AND jsonb_typeof(item.value) IN ('array', 'object')
+        #|)
+        #|SELECT DISTINCT id FROM nested WHERE depth = 257
+      )
+  }
+}
+
+///|
+async test "too deep: JSON that is there from before is told with the row it is in" {
+  css_on_both("jto", async fn(driver) {
+    let before = jto_runtime(driver, false)
+    before.setup()
+    let w = before.controller.test_writer(@test_support.TestCap::mint())
+    let plant = async fn(id : String, doc : Json) raise Error {
+      ignore(
+        driver.execute(
+          "UPDATE \"Src\" SET \"doc\" = '\{doc.stringify()}' WHERE \"id\" = '\{id}'",
+          [],
+        ),
+      )
+    }
+    for id in ["flat", "taken", "deep", "deeper"] {
+      ignore(w.create_fact("Src", Map([("id", Text(id)), ("name", Text(id))])))
+    }
+    plant("flat", Json::array(Array::make(300, Json::array([]))))
+    plant("taken", jtd_nested(256, Json::null()))
+    plant("deep", { "a": jtd_nested(256, Json::null()), "b": [1] })
+    plant("deeper", jtd_nested(2000, Json::null()))
+    let found = driver
+      .query(jto_rows_too_deep(driver.dialect()), [])
+      .map(row => row.get("id").bind(@driver.SqlValue::as_text).unwrap_or(""))
+    found.sort()
+    assert_eq(found, ["deep", "deeper"])
+    plant("deeper", Json::null())
+    let after = jto_runtime(driver, true)
+    let told = async fn(run : async () -> Unit raise Error) -> String {
+      try {
+        run()
+        "ok"
+      } catch {
+        @runtime.RuntimeError::Storage(InvalidRecord(message)) => message
+        _ => "another error"
+      }
+    }
+    let too_deep = "has more than 256 arrays and objects in one another"
+    let refused = told(() => after.setup())
+    // Which of the two computations comes first is not said.
+    guard refused is [.. "the JSON given for 'doc' of the row '", ..] &&
+      refused.contains(too_deep) &&
+      refused.has_suffix("; it is made of the row 'deep' of 'Src'") else {
+      fail(refused)
+    }
+    plant("deep", [])
+    assert_eq(told(() => after.setup()), "ok")
+    assert_eq(after.controller.find_records("Copy").length(), 4)
+    assert_eq(after.controller.find_records("ByName").length(), 4)
+    plant("deep", jtd_nested(257, Json::null()))
+    let w = after.controller.test_writer(@test_support.TestCap::mint())
+    let row = @storage.MatchExp::Eq("id", Text("deep"))
+    let update = async fn(patch : Map[String, @driver.SqlValue]) raise Error {
+      ignore(w.update_fact("Src", row, patch))
+    }
+    let refused = told(() => update(Map([("name", Text("other"))])))
+    assert_true(refused.contains("'deep' of 'Src'"))
+    // Given by the application, it is the row itself.
+    let refused = told(() => update(Map([("doc", Text(jtd_text(257)))])))
+    assert_eq(
+      refused,
+      "the JSON given for 'doc' of the row 'deep' of 'Src' " + too_deep,
+    )
+    assert_eq(
+      told(() => update(Map([("name", Text("other")), ("doc", Text("[]"))]))),
+      "ok",
+    )
+    plant("deep", jtd_nested(257, Json::null()))
+    assert_eq(told(() => ignore(w.delete_fact("Src", row))), "ok")
+  })
+}
