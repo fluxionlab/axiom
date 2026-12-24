@@ -136,7 +136,8 @@ pub fn AsyncComputationEngine::register(
 /// another target (`collision_refusal`): the engine's statements on its task
 /// table would otherwise act on that table. So it does when the name is that of
 /// something else in events, a view or a relation for example: the events of a
-/// cleanup would otherwise be taken for changes of that. Nothing is registered and no DDL has
+/// cleanup would otherwise be taken for changes of that. So it does, last, when a definition leaves
+/// out `data_dep_sources` and its binding does not tell them. Nothing is registered and no DDL has
 /// run when it raises. `attach` itself executes no statement on a task table.
 /// Every statement the engine later executes on a definition's task table,
 /// whichever path reaches it and whenever the definition was registered, is
@@ -154,16 +155,23 @@ pub fn AsyncComputationEngine::attach(
       None => ()
     }
   }
+  let handles : Array[AsyncComputationHandle] = []
+  for entry in self.entries {
+    let id = declared.computation_id(entry)
+    handles.push(
+      AsyncComputationHandle::new({ ..entry.def, id, }, controller.schema) catch {
+        Unsupported(message) => raise AsyncError::InvalidConfiguration(message)
+        err => raise AsyncError::Runtime(err)
+      },
+    )
+  }
   controller.register_async_hook(ControllerBoundHook::{
     engine: self,
     declared,
   })
   self.bound.push(declared)
-  for entry in self.entries {
-    let id = declared.computation_id(entry)
-    controller.register_declared_computation(
-      AsyncComputationHandle::new({ ..entry.def, id, }),
-    )
+  for handle in handles {
+    controller.register_declared_computation(handle)
   }
 }
 

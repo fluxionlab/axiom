@@ -885,10 +885,3 @@ fn keys_intersect(a : Array[String], b : Array[String]) -> Bool {
   }
   false
 }
-
-///|
-fn push_unique_str(list : Array[String], item : String) -> Unit {
-  if item.length() > 0 && !list.contains(item) {
-    list.push(item)
-  }
-}

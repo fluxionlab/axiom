@@ -1982,7 +1982,7 @@ pub fn ComputationRegistry::build_handle_from_binding(
       "'",
     )
   }
-  PinnedHandle::{ inner: handle, pinned, pinned_id: id, declared_sources: [], }
+  PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
 }
 
 ///|
@@ -2029,8 +2029,6 @@ priv struct PinnedHandle {
   inner : &ComputationHandle
   pinned : ComputationTarget
   pinned_id : String
-  /// The sources the binding declares, for a wrapped handle that names none.
-  declared_sources : Array[String]
 }
 
 ///|
@@ -2059,11 +2057,7 @@ impl ComputationHandle for PinnedHandle with fn kind(self) {
 
 ///|
 impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
-  if self.declared_sources.is_empty() {
-    self.inner.data_dep_sources()
-  } else {
-    self.declared_sources.copy()
-  }
+  self.inner.data_dep_sources()
 }
 
 ///|
@@ -2204,54 +2198,6 @@ fn ComputationRegistry::build_handle_from_binding_unchecked(
 }
 
 ///|
-/// Whether the declaration says that something changes the result of the computation.
-fn declares_dependencies(spec : @core.ComputationSpec) -> Bool {
-  match spec {
-    Custom(custom) =>
-      !custom.data_deps.is_empty() ||
-      !custom.event_deps.is_empty() ||
-      !custom.attribute_query.is_empty()
-    _ => true
-  }
-}
-
-///|
-/// The sources that the binding of an asynchronous computation declares, for a definition that
-/// names none: what the handle built from the binding depends on. Raises `Unsupported` when the
-/// binding declares dependencies that cannot be told from it, so that the computation is not
-/// taken for one that depends on nothing.
-fn ComputationRegistry::sources_declared_on(
-  self : ComputationRegistry,
-  schema : @core.Schema,
-  declared : ComputationOwner,
-) -> Array[String] raise RuntimeError {
-  let key = declared.target.source_key()
-  guard schema
-    .resolved_bindings()
-    .iter()
-    .find_first(binding => binding.target.canonical_key() == key)
-    is Some(binding) &&
-    declares_dependencies(binding.spec) else {
-    return []
-  }
-  let sources = if self.has_factory(binding.spec) {
-    self
-    .build_handle_from_binding(declared.id, declared.target, binding)
-    .data_dep_sources()
-  } else {
-    []
-  }
-  if sources.is_empty() {
-    raise RuntimeError::Unsupported(
-      "the definition of asynchronous computation '" +
-      declared.id +
-      "' names no data_dep_sources, and they cannot be told from its binding, which declares events or has no factory registered; name them in the definition",
-    )
-  }
-  sources
-}
-
-///|
 /// Returns a copy of the list of handles registered directly or offered through
 /// `register_declared_handle`.
 pub fn ComputationRegistry::registered_handles(
@@ -2309,11 +2255,6 @@ pub fn ComputationRegistry::resolve_schema_handles(
         inner: h,
         pinned: declared.target,
         pinned_id: declared.id,
-        declared_sources: if h.data_dep_sources().is_empty() {
-          self.sources_declared_on(schema, declared)
-        } else {
-          []
-        },
       })
     } else {
       let pinned_id = match declared_ids.get(key) {
@@ -2326,12 +2267,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
           id
         }
       }
-      out.push(PinnedHandle::{
-        inner: h,
-        pinned: reported,
-        pinned_id,
-        declared_sources: [],
-      })
+      out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
     }
     covered_targets.set(key, true)
   }

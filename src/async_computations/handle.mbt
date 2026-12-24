@@ -374,13 +374,58 @@ async fn execute_compute_outcome_in_tx(
 /// (strictly cycle-free under Perceus RC).
 pub struct AsyncComputationHandle {
   priv def : AsyncComputationDef
+  /// Those of the definition, or, where it names none, those its binding declares.
+  priv sources : ReadOnlyArray[String]
 }
 
 ///|
+/// The handle of `def` for a controller of `schema`, whose binding on the target of `def` says what
+/// the computation depends on when `def` does not. Raises `RuntimeError::Unsupported` when
+/// neither says it: `def` leaves its sources out and the binding declares events only, which an
+/// asynchronous computation does not follow.
 pub fn AsyncComputationHandle::new(
   def : AsyncComputationDef,
-) -> AsyncComputationHandle {
-  { def, }
+  schema : @core.Schema,
+) -> AsyncComputationHandle raise @runtime.RuntimeError {
+  { def, sources: effective_data_dep_sources(def, schema), }
+}
+
+///|
+fn effective_data_dep_sources(
+  def : AsyncComputationDef,
+  schema : @core.Schema,
+) -> ReadOnlyArray[String] raise @runtime.RuntimeError {
+  if def.data_dep_sources is Some(named) {
+    return named
+  }
+  let key = def.target.source_key()
+  guard schema
+    .resolved_bindings()
+    .iter()
+    .find_first(binding => {
+      binding.spec.async_config() is Some(_) &&
+      binding.target.canonical_key() == key
+    })
+    is Some(binding) else {
+    // Every use of such a definition is refused (`pin_refusal`).
+    return []
+  }
+  match
+    @runtime.declared_data_dep_sources(
+      @runtime.ComputationTarget::of_binding_target(binding.target),
+      binding.spec,
+      Some(@storage.EntityToTableMap::from_schema(schema)),
+    ) {
+    Some(declared) => ReadOnlyArray::from_array(declared)
+    None =>
+      raise @runtime.RuntimeError::Unsupported(
+        "asynchronous computation '" +
+        def.id +
+        "' leaves out data_dep_sources, and its binding on '" +
+        key +
+        "' declares events only: name in the definition what a change of runs it again",
+      )
+  }
 }
 
 ///|
@@ -406,7 +451,7 @@ pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn kind(
 pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn data_dep_sources(
   self,
 ) {
-  [..self.def.data_dep_sources]
+  [..self.sources]
 }
 
 ///|

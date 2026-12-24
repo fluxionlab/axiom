@@ -2786,24 +2786,6 @@ async fn KeyedProjectionHandle::compute_full_relation(
 }
 
 ///|
-fn kp_source_watched_paths(
-  src : @core.KeyedProjectionSourceSpec,
-) -> Array[String] {
-  let out : Array[String] = []
-  for aq in src.attribute_query {
-    push_unique_str(out, aq)
-  }
-  match src.match_exp {
-    Some(expr) =>
-      for rk in expr.referenced_keys() {
-        push_unique_str(out, rk)
-      }
-    None => ()
-  }
-  out
-}
-
-///|
 pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn id(self) {
   self.handle_id
 }
@@ -2826,30 +2808,11 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn kind(
 pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn data_dep_sources(
   self,
 ) {
-  let out : Array[String] = []
-  for src in self.spec.sources {
-    let paths = kp_source_watched_paths(src)
-    collect_record_path_dep_sources(
-      self.target_scope,
-      self.table_map,
-      src.record_name,
-      paths,
-      RootSubMode::FullRecord,
-      out,
-    )
-  }
-  if self.spec.data_deps.length() > 0 {
-    let dep_sources = collect_data_dep_sources(
-      self.target_scope,
-      self.table_map,
-      self.spec.data_deps,
-      [],
-    )
-    for ds in dep_sources {
-      push_unique_str(out, ds)
-    }
-  }
-  out
+  @runtime.declared_data_dep_sources(
+    self.target_scope,
+    KeyedProjection(self.spec),
+    self.table_map,
+  ).unwrap_or([])
 }
 
 ///|

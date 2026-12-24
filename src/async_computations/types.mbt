@@ -213,7 +213,10 @@ pub struct AsyncComputationDef {
   id : String
   target : @runtime.ComputationTarget
   config : @core.AsyncConfig
-  data_dep_sources : ReadOnlyArray[String]
+  /// What a change of runs `compute` again. `None`, not written: everything the binding declares.
+  /// An array is taken as it is, also where it has less than the binding declares, which narrows
+  /// the computation on purpose; the empty one says that nothing but a new host row runs it.
+  data_dep_sources : ReadOnlyArray[String]?
   watched_properties : @sorted_map.SortedMap[String, ReadOnlyArray[String]]
   skip_setup_init : Bool
   resolve_target_ids : (async (
@@ -227,10 +230,12 @@ pub struct AsyncComputationDef {
 ///|
 /// Constructs an `AsyncComputationDef` with sensible scope-aware defaults:
 /// - `skip_setup_init` defaults to `false` for `Property` and `true` for `Global`/`Entity`/`Relation`.
+/// - `data_dep_sources`, left out, are those the binding declares on the target. Writing fewer, or
+///   none (`[]`), narrows the computation on purpose.
 pub fn AsyncComputationDef::new(
   id : String,
   target : @runtime.ComputationTarget,
-  data_dep_sources~ : ArrayView[String] = [],
+  data_dep_sources? : ArrayView[String],
   watched_properties~ : Map[String, Array[String]] = Map([]),
   config~ : @core.AsyncConfig = @core.AsyncConfig::new(),
   skip_setup_init~ : Bool? = None,
@@ -256,7 +261,9 @@ pub fn AsyncComputationDef::new(
     id,
     target,
     config,
-    data_dep_sources: ReadOnlyArray::from_array(data_dep_sources),
+    data_dep_sources: data_dep_sources.map(sources => {
+      ReadOnlyArray::from_array(sources)
+    }),
     watched_properties: @sorted_map.from_iter(
       watched_properties
       .iter()

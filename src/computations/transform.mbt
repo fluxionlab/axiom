@@ -769,21 +769,11 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn kind(self) {
 pub impl @runtime.ComputationHandle for TransformHandle with fn data_dep_sources(
   self,
 ) {
-  match self.spec.track {
-    @core.TransformTrack::EventTrack(..) => []
-    @core.TransformTrack::DataTrack(record_name~, attribute_query~) => {
-      let out : Array[String] = []
-      collect_record_path_dep_sources(
-        self.target_scope,
-        self.table_map,
-        record_name,
-        attribute_query,
-        RootSubMode::FullRecord,
-        out,
-      )
-      out
-    }
-  }
+  @runtime.declared_data_dep_sources(
+    self.target_scope,
+    Transform(self.spec),
+    self.table_map,
+  ).unwrap_or([])
 }
 
 ///|

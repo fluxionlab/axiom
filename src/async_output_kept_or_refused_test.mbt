@@ -72,7 +72,7 @@ fn aok_controller(
     registry=@computations.builtin_computation_registry(schema),
   )
   ctrl.register_custom_computation_factory("answer", (_id, _target, _spec) => {
-    @async_computations.AsyncComputationHandle::new(aok_def())
+    @async_computations.AsyncComputationHandle::new(aok_def(), schema)
   })
   ctrl
 }

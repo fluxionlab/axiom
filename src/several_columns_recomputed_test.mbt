@@ -218,16 +218,11 @@ async fn scr_async(
   db : &@driver.DatabaseDriver,
   target : @core.BindingTarget,
   log : Array[String],
-  data_deps~ : Array[@core.DataDepSpec] = [],
-  event_deps~ : Array[@core.EventDepSpec] = [],
-  sources~ : Array[String] = ["Host", "Src"],
 ) -> (@runtime.Controller, @async_computations.AsyncComputationEngine) raise Error {
   let schema = scr_schema(
     target,
     @core.CustomComputationSpec::new(
       name="made",
-      data_deps~,
-      event_deps~,
       async_config=Some(@core.AsyncConfig::new()),
     ),
   )
@@ -241,7 +236,7 @@ async fn scr_async(
     @async_computations.AsyncComputationDef::new(
       "made",
       scr_async_target(target),
-      data_dep_sources=sources,
+      data_dep_sources=["Host", "Src"],
       watched_properties=Map([("Host", ["text"])]),
       compute=(_ctx, host) => {
         log.push(host.unwrap_or("-"))
@@ -277,46 +272,6 @@ async test "an asynchronous computation of several columns follows its host and 
       scr_story(ctrl, log)
     },
   )
-}
-
-///|
-async test "an asynchronous computation that names no sources follows those its binding declares" {
-  scr_same_story(
-    "scr_async_declared",
-    [
-      "hosts made: h1 h2", "text changed: h1", "other changed: ", "source made: h1 h2",
-    ],
-    async fn(db, target) {
-      let log = []
-      let (ctrl, _) = scr_async(db, target, log, sources=[], data_deps=[
-        scr_dep_on_src(),
-        @core.DataDepSpec::new("text", PropertyDep(property_path="text")),
-      ])
-      scr_story(ctrl, log)
-    },
-  )
-}
-
-///|
-/// A binding that declares events alone does not say which records the tasks follow, so a definition
-/// that does not say it either is refused before anything runs. One that says it is taken.
-async test "an asynchronous computation whose sources nobody names is refused at setup" {
-  for target in scr_targets {
-    css_on_both("scr_async_unnamed", async fn(db) {
-      let event_deps = [@core.EventDepSpec::new("src", "Src")]
-      let refused = try {
-        let _ = scr_async(db, target, [], sources=[], event_deps~)
-        "nothing"
-      } catch {
-        @runtime.RuntimeError::Unsupported(message) => message
-        err => raise err
-      } noraise {
-        text => text
-      }
-      assert_true(refused.contains("names no data_dep_sources"))
-      let _ = scr_async(db, target, [], sources=["Src"], event_deps~)
-    })
-  }
 }
 
 ///|

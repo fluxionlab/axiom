@@ -131,16 +131,11 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn kind(self) {
 pub impl @runtime.ComputationHandle for CustomHandle with fn data_dep_sources(
   self,
 ) {
-  if self.is_event_track {
-    []
-  } else {
-    collect_data_dep_sources(
-      self.target_scope,
-      self.table_map,
-      self.spec.data_deps,
-      self.spec.attribute_query,
-    )
-  }
+  @runtime.declared_data_dep_sources(
+    self.target_scope,
+    Custom(self.spec),
+    self.table_map,
+  ).unwrap_or([])
 }
 
 ///|
