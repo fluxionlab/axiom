@@ -497,6 +497,29 @@ pub(all) suberror ExternalBlobReadError {
   NotFound(uri~ : String)
   /// The bound `ExternalBlobStore` raised while reading; carries its error.
   Store(StorageError)
+  /// What the store holds at the URI of `descriptor` is not the content the
+  /// descriptor was made of; tells what it is instead.
+  ContentMismatch(
+    descriptor~ : ExternalBlobDescriptor,
+    actual_sha256~ : String,
+    actual_byte_length~ : Int32,
+  )
+}
+
+///|
+/// The digest of `content` where it is not the content `self` describes. A
+/// length that differs says so as well, but the digest is told either way.
+fn ExternalBlobDescriptor::digest_unless_of(
+  self : ExternalBlobDescriptor,
+  content : Bytes,
+) -> String? {
+  let actual = sha256_bytes_hex(content)
+  // A descriptor may have been written with upper-case digits.
+  if self.byte_length == content.length() && self.sha256.to_lower() == actual {
+    None
+  } else {
+    Some(actual)
+  }
 }
 
 ///|
@@ -505,11 +528,12 @@ pub(all) suberror ExternalBlobReadError {
 /// database, which has them until the store has taken them.
 ///
 /// This is a read-only entry: it never binds a store (unlike the internal
-/// store provisioning used when offloading), never hands the store out, and
-/// does not verify `descriptor.sha256` or `descriptor.byte_length` against the
-/// returned bytes. Raises `ExternalBlobReadError::NotFound` when no store is
-/// bound or nothing is kept for the URI, and `ExternalBlobReadError::Store`
-/// when the store fails and the database does not have it either.
+/// store provisioning used when offloading) and never hands the store out.
+/// Raises `ExternalBlobReadError::NotFound` when no store is bound or nothing
+/// is kept for the URI, `ExternalBlobReadError::Store` when the store fails and
+/// the database does not have it either, and
+/// `ExternalBlobReadError::ContentMismatch` when what is kept is something else
+/// than what the descriptor was made of.
 ///
 /// It reads the database outside any transaction, so what a transaction that is
 /// still open has written is not found.
@@ -518,7 +542,24 @@ pub async fn ERStorage::read_external_blob(
   driver : &@driver.DatabaseDriver,
   descriptor : ExternalBlobDescriptor,
 ) -> Bytes raise ExternalBlobReadError {
-  let uri = descriptor.uri
+  let bytes = self.kept_external_blob(driver, descriptor.uri)
+  if descriptor.digest_unless_of(bytes) is Some(actual_sha256) {
+    raise ExternalBlobReadError::ContentMismatch(
+      descriptor~,
+      actual_sha256~,
+      actual_byte_length=bytes.length(),
+    )
+  }
+  bytes
+}
+
+///|
+/// The bytes that are kept for `uri`, whatever they are.
+async fn ERStorage::kept_external_blob(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  uri : String,
+) -> Bytes raise ExternalBlobReadError {
   guard self.blob_store is Some(store) else {
     raise ExternalBlobReadError::NotFound(uri~)
   }

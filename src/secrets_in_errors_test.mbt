@@ -8,6 +8,7 @@ let sie_row : Map[String, @driver.SqlValue] = Map([
     @driver.SqlValue::Text("{\"word\":\"DOC-SECRET-2\",\"list\":[564738291]}"),
   ),
   ("key", @driver.SqlValue::Bytes(b"KEY-SECRET-3")),
+  ("amount", @driver.SqlValue::Decimal({ unscaled: 9876540, scale: 2, })),
 ])
 
 ///|
@@ -21,6 +22,11 @@ fn sie_told(text : String?) -> String {
       ("doc list", "564738291"),
       ("key", "KEY-SECRET-3"),
       ("key byte by byte", "0x4b"),
+      ("token of a group", "TOK-SECRET-4"),
+      ("pin of a group", "192837465"),
+      ("amount of a group", "135791"),
+      ("amount", "98765.4"),
+      ("amount without its point", "987654"),
     ]
     .filter(one => text.contains(one.1))
     .map(one => one.0)
@@ -38,6 +44,13 @@ fn sie_secrets(sensitivity : @core.FieldSensitivity) -> Array[@core.Property] {
     @core.Property::int("pin", nullable=true, sensitivity~),
     @core.Property::json("doc", nullable=true, sensitivity~),
     @core.Property::bytes("key", nullable=true, sensitivity~),
+    @core.Property::decimal(
+      "amount",
+      precision=10,
+      scale=2,
+      nullable=true,
+      sensitivity~,
+    ),
   ]
 }
 
@@ -235,7 +248,8 @@ priv struct SieApp {
   triggers : @async_computations.ScheduledTriggerEngine
   processes : @async_computations.ExternalProcessEngine
   refusal : SieRefusal
-  /// The callback that raises the text of all vaults: one of `compute`, `return` and `seen`.
+  /// The callback that raises the text of all vaults: one of `compute`, `return` and `seen`,
+  /// or `groups` for that of an aggregate of them.
   raising : Ref[String]
   clock : @runtime.ManualClock
   told : Array[String]
@@ -257,6 +271,20 @@ async fn SieApp::new(db : &@driver.DatabaseDriver) -> SieApp {
       raise @runtime.RuntimeError::ActionFailed(
         interaction="seen",
         message=@debug.to_string(ctx.find_records("Vault")),
+      )
+    }
+    if raising.val == "groups" {
+      raise @runtime.RuntimeError::ActionFailed(
+        interaction="groups",
+        message=@debug.to_string(
+          ctx.aggregate(
+            "Temp",
+            @storage.AggregateRequest::new(group_by=["group", "token"], metrics=[
+              @storage.AggregateMetric::max("highest", "pin"),
+              @storage.AggregateMetric::sum("all", "amount"),
+            ]),
+          ),
+        ),
       )
     }
     @driver.SqlValue::Text(now.to_string())
@@ -407,6 +435,18 @@ async test "secrets in errors: what an application raises in any entry point is 
     app.tells("a computation of the time", "seen", () => {
       ignore(app.ctrl.recompute_time_dependent())
     })
+    // Values that nothing else has read.
+    app.make("Temp", "t0", more=[
+      ("group", Text("PLAIN-LABEL")),
+      ("at", Int(0L)),
+      ("token", Text("TOK-SECRET-4")),
+      ("pin", Int(192837465L)),
+      ("amount", Decimal({ unscaled: 135791, scale: 2, })),
+    ])
+    app.raising.val = "groups"
+    app.tells("a computation that groups rows", "groups", () => {
+      ignore(app.ctrl.recompute_time_dependent())
+    })
     app.raising.val = ""
     // The hook, which is given what the transaction has written.
     app.refusal.on = true
@@ -438,6 +478,7 @@ async test "secrets in errors: what an application raises in any entry point is 
       #|the result of a task: nothing
       #|a computation of a new row: nothing
       #|a computation of the time: nothing
+      #|a computation that groups rows: nothing
       #|a refused row: nothing
       #|a refused erasure: nothing
       #|a failed erasure: nothing

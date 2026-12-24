@@ -511,15 +511,13 @@ fn encode_bool_exp(exp : @core.BoolExp) -> Json {
       obj.set("key", Json::string(atom.key))
       obj.set("op", encode_match_op(atom.op))
     }
-    @core.BoolExp::And(left, right) => {
-      obj.set("tag", Json::string("And"))
-      obj.set("left", encode_bool_exp(left))
-      obj.set("right", encode_bool_exp(right))
-    }
-    @core.BoolExp::Or(left, right) => {
-      obj.set("tag", Json::string("Or"))
-      obj.set("left", encode_bool_exp(left))
-      obj.set("right", encode_bool_exp(right))
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) => {
+      let joined = JoinedJson::new(if exp is And(_, _) { "And" } else { "Or" })
+      let levels = exp.fold_terms(term => joined.term(encode_bool_exp(term)), (
+        left,
+        right,
+      ) => joined.join(left, right))
+      return joined.to_json(levels)
     }
     @core.BoolExp::Not(inner) => {
       obj.set("tag", Json::string("Not"))
@@ -691,7 +689,7 @@ fn encode_data_dep_spec(dep : @core.DataDepSpec) -> Json {
 fn encode_data_deps_sorted(deps : ArrayView[@core.DataDepSpec]) -> Json {
   let encoded : Array[(String, Json)] = deps.map(fn(d) {
     let j = encode_data_dep_spec(d)
-    (d.alias_name + "|" + canonical_json_stringify(j), j)
+    (d.alias_name + "|" + signed_text(j), j)
   })
   encoded.sort_by(fn(a, b) { a.0.compare(b.0) })
   Json::array(encoded.map(fn(p) { p.1 }))
@@ -721,7 +719,7 @@ fn encode_event_dep_spec(dep : @core.EventDepSpec) -> Json {
 fn encode_event_deps_sorted(deps : ArrayView[@core.EventDepSpec]) -> Json {
   let encoded : Array[(String, Json)] = deps.map(fn(d) {
     let j = encode_event_dep_spec(d)
-    (d.alias_name + "|" + canonical_json_stringify(j), j)
+    (d.alias_name + "|" + signed_text(j), j)
   })
   encoded.sort_by(fn(a, b) { a.0.compare(b.0) })
   Json::array(encoded.map(fn(p) { p.1 }))
@@ -875,15 +873,13 @@ fn encode_scalar_expr(expr : @core.ScalarExpr) -> Json {
       obj.set("lhs", encode_scalar_expr(lhs))
       obj.set("rhs", encode_scalar_expr(rhs))
     }
-    @core.ScalarExpr::And(l, r) => {
-      obj.set("tag", Json::string("And"))
-      obj.set("left", encode_scalar_expr(l))
-      obj.set("right", encode_scalar_expr(r))
-    }
-    @core.ScalarExpr::Or(l, r) => {
-      obj.set("tag", Json::string("Or"))
-      obj.set("left", encode_scalar_expr(l))
-      obj.set("right", encode_scalar_expr(r))
+    @core.ScalarExpr::And(_, _) | @core.ScalarExpr::Or(_, _) => {
+      let joined = JoinedJson::new(if expr is And(_, _) { "And" } else { "Or" })
+      let levels = expr.fold_terms(
+        term => joined.term(encode_scalar_expr(term)),
+        (left, right) => joined.join(left, right),
+      )
+      return joined.to_json(levels)
     }
     @core.ScalarExpr::Not(inner) => {
       obj.set("tag", Json::string("Not"))
@@ -1054,7 +1050,7 @@ fn encode_field_patches_sorted(
 ) -> Json {
   let encoded : Array[(String, Json)] = patches.map(fn(p) {
     let j = encode_field_patch_spec(p)
-    (p.property + "|" + canonical_json_stringify(j), j)
+    (p.property + "|" + signed_text(j), j)
   })
   encoded.sort_by(fn(a, b) { a.0.compare(b.0) })
   Json::array(encoded.map(fn(p) { p.1 }))
@@ -1147,7 +1143,7 @@ fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
         }
       }
       let lj = Json::object(lobj)
-      (canonical_json_stringify(lj), lj)
+      (signed_text(lj), lj)
     }),
   ]
   locks.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -1201,15 +1197,19 @@ fn encode_conditions(conds : @core.Conditions) -> Json {
         None => ()
       }
     }
-    @core.Conditions::And(l, r) => {
-      obj.set("tag", Json::string("And"))
-      obj.set("left", encode_conditions(l))
-      obj.set("right", encode_conditions(r))
-    }
-    @core.Conditions::Or(l, r) => {
-      obj.set("tag", Json::string("Or"))
-      obj.set("left", encode_conditions(l))
-      obj.set("right", encode_conditions(r))
+    @core.Conditions::And(_, _) | @core.Conditions::Or(_, _) => {
+      let joined = JoinedJson::new(
+        if conds is And(_, _) {
+          "And"
+        } else {
+          "Or"
+        },
+      )
+      let levels = conds.fold_terms(
+        term => joined.term(encode_conditions(term)),
+        (left, right) => joined.join(left, right),
+      )
+      return joined.to_json(levels)
     }
     @core.Conditions::Not(inner) => {
       obj.set("tag", Json::string("Not"))
@@ -1860,7 +1860,7 @@ fn build_computation_manifest(
             opt_string_to_json(tr.compute_target_name),
           )
           let tj = Json::object(tobj)
-          (canonical_json_stringify(tj), tj)
+          (signed_text(tj), tj)
         }),
       ]
       encoded_transfers.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -1911,7 +1911,7 @@ fn build_computation_manifest(
             tc.set("target_id_path", Json::string(tr.target_id_path))
             tc.set("compute_target_name", Json::string(ct))
             let tcj = Json::object(tc)
-            transfer_cbs.push((canonical_json_stringify(tcj), tcj))
+            transfer_cbs.push((signed_text(tcj), tcj))
           }
           None => ()
         }
@@ -2112,14 +2112,7 @@ fn build_computation_manifest(
             },
           )
           let sj = Json::object(sobj)
-          (
-            src.alias_name +
-            "|" +
-            src.record_name +
-            "|" +
-            canonical_json_stringify(sj),
-            sj,
-          )
+          (src.alias_name + "|" + src.record_name + "|" + signed_text(sj), sj)
         }),
       ]
       encoded_sources.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -2205,7 +2198,7 @@ fn build_computation_manifest(
             tobj.set("fence_guard", encode_transfer_cas_guard(tr.fence_guard))
           }
           let tj = Json::object(tobj)
-          (canonical_json_stringify(tj), tj)
+          (signed_text(tj), tj)
         }),
       ]
       encoded_transfers.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -2297,7 +2290,7 @@ fn build_computation_manifest(
             opt_string_to_json(tr.compute_patch_name),
           )
           let tcj = Json::object(tc)
-          transfer_cbs.push((canonical_json_stringify(tcj), tcj))
+          transfer_cbs.push((signed_text(tcj), tcj))
         }
       }
       transfer_cbs.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -4170,6 +4163,15 @@ fn compatibility_from_json(
 }
 
 ///|
+/// Nothing is wrong with such a manifest: it is what the schema declares.
+fn manifest_too_deep(what : String) -> MigrationError {
+  InstallFailed(
+    phase="manifest",
+    message="the manifest of the schema \{what}: it \{@text.too_deep_to_read}. Declare what is nested less deep",
+  )
+}
+
+///|
 /// Parses a `MigrationManifest` from JSON and validates `generator_version == "1"`.
 pub fn MigrationManifest::from_json(
   j : Json,
@@ -4180,6 +4182,10 @@ pub fn MigrationManifest::from_json(
       message="MigrationManifest: the JSON has half a surrogate pair",
     )
   }
+  if is_nested_too_deep(j) {
+    raise manifest_too_deep("cannot be read")
+  }
+  let j = flat_where_deep(j)
   let m = req_obj(j, "MigrationManifest")
   let gen_ver = req_str(m, "generator_version", "MigrationManifest")
   if gen_ver != migration_manifest_generator_version {
@@ -4295,7 +4301,7 @@ pub fn MigrationManifest::from_json(
 pub fn MigrationManifest::from_json_string(
   raw : String,
 ) -> MigrationManifest raise MigrationError {
-  let parsed : Json = @text.parse_json(raw) catch {
+  let parsed : Json = @text.parse_json_of_any_depth(raw) catch {
     err =>
       raise MigrationError::ManifestCorrupted(
         message="Failed to parse _MigrationManifest_ JSON: " + err.to_string(),
@@ -4402,6 +4408,18 @@ fn compile_manifest_upsert_sql(dialect : @driver.Dialect) -> String {
 }
 
 ///|
+/// The text `manifest` is saved as. One that could not be read back is refused.
+fn manifest_text_to_save(
+  manifest : MigrationManifest,
+) -> String raise MigrationError {
+  let json = manifest.to_json()
+  if is_nested_too_deep(json) {
+    raise manifest_too_deep("cannot be saved")
+  }
+  canonical_json_stringify(json)
+}
+
+///|
 /// Persists `manifest` under key `"current"` in `_MigrationManifest_` (creating the table if absent).
 pub async fn save_migration_manifest(
   driver : &@driver.DatabaseDriver,
@@ -4410,7 +4428,7 @@ pub async fn save_migration_manifest(
 ) -> Unit raise MigrationError {
   // Before the first statement: the caller can still change the arrays of its
   // manifest, whose hash is stored next to the content.
-  let json_str = manifest.to_canonical_json_string()
+  let json_str = manifest_text_to_save(manifest)
   ensure_migration_manifest_table(driver)
   let sql = compile_manifest_upsert_sql(driver.dialect())
   let _ = driver.execute(sql, [
@@ -4433,7 +4451,7 @@ async fn save_migration_manifest_in_tx(
 ) -> Unit raise MigrationError {
   ensure_migration_manifest_table_in_tx(tx)
   let sql = compile_manifest_upsert_sql(tx.dialect())
-  let json_str = manifest.to_canonical_json_string()
+  let json_str = manifest_text_to_save(manifest)
   let _ = tx.execute(sql, [
     @driver.SqlValue::Text(migration_manifest_current_key),
     @driver.SqlValue::Text(manifest.model_hash),

@@ -251,6 +251,7 @@ async fn ERStorage::increment_global_row(
   let params : Array[@driver.SqlValue] = []
   let sql = build_increment_global_sql(d, delta, key_params, params)
   let rows = tx.query(sql, params) catch {
+    err if is_sum_out_of_range(err) => raise sum_out_of_range(key)
     err => raise StorageError::Driver(err)
   }
   guard rows is [row, ..] else {
@@ -281,9 +282,68 @@ async fn ERStorage::increment_global_row(
 }
 
 ///|
+/// What a sum is.
+priv enum SumKind {
+  Int
+  Float
+}
+
+///|
+/// SQL that adds `delta` to `held`, which is a number; `params` gets what it
+/// takes. A sum that is out of range fails the statement, so that no row is
+/// written: PostgreSQL does so itself, where SQLite makes a float of an integer
+/// and an infinity of a float. `is_sum_out_of_range` knows the error.
+fn sum_sql(
+  d : @driver.Dialect,
+  held : String,
+  delta : @driver.SqlValue,
+  params : Array[@driver.SqlValue],
+  pg_type~ : String,
+  gives~ : SumKind,
+) -> String {
+  let sum = () => {
+    params.push(delta)
+    held + " + " + d.placeholder(params.length())
+  }
+  match d {
+    Postgres => sum() + "::" + pg_type
+    Sqlite => {
+      // Each time with a parameter of its own: SQLite numbers them by place.
+      let is_out_of_range = match gives {
+        Int => "typeof(" + sum() + ") = 'real'"
+        Float => "abs(" + sum() + ") = 9e999"
+      }
+      // The least integer has no absolute value, which is an error.
+      "CASE WHEN " +
+      is_out_of_range +
+      " THEN abs(-9223372036854775807 - 1) ELSE " +
+      sum() +
+      " END"
+    }
+  }
+}
+
+///|
+/// Whether a statement failed because a sum in it is out of range.
+fn is_sum_out_of_range(err : @driver.DriverError) -> Bool {
+  match err {
+    QueryFailed(sqlstate=Some("22003"), ..) => true
+    QueryFailed(sqlstate=Some("SQLITE_1"), message~) =>
+      message.contains("integer overflow")
+    _ => false
+  }
+}
+
+///|
+/// The sum is not told, nor what was held: it may be secret.
+fn sum_out_of_range(of : String) -> StorageError {
+  InvalidRecord("the sum overflows '" + of + "'")
+}
+
+///|
 /// Adds `delta` to the row of a key, and gives the row after it. No row when
-/// there is none that holds an integer, a float or a null. A parameter is used
-/// once, as SQLite numbers them by place; `params` gets them.
+/// there is none that holds an integer, a float or a null. `params` gets
+/// the parameters, in the order they stand in.
 fn build_increment_global_sql(
   d : @driver.Dialect,
   delta : @driver.SqlValue,
@@ -300,24 +360,28 @@ fn build_increment_global_sql(
   }
   let is_float = "CASE " + ty + " WHEN 'float' THEN "
   let assignments = if delta is Int(_) {
+    let add = (held, gives) => {
+      sum_sql(d, held, delta, params, pg_type="BIGINT", gives~)
+    }
     [
       ty + " = " + is_float + "'float' ELSE 'int' END",
       int +
-      (" = " + is_float + "NULL ELSE COALESCE(" + int + ", 0) + ") +
-      param(delta, "BIGINT") +
+      (" = " + is_float + "NULL ELSE ") +
+      add("COALESCE(" + int + ", 0)", Int) +
       " END",
       float +
-      (" = " + is_float + "COALESCE(" + float + ", 0.0) + ") +
-      param(delta, "BIGINT") +
+      (" = " + is_float) +
+      add("COALESCE(" + float + ", 0.0)", Float) +
       " END",
     ]
   } else {
+    let held = "COALESCE(" + float + ", " + int + ", 0.0)"
     [
       ty + " = 'float'",
       int + " = NULL",
       float +
-      (" = COALESCE(" + float + ", " + int + ", 0.0) + ") +
-      param(delta, "DOUBLE PRECISION"),
+      " = " +
+      sum_sql(d, held, delta, params, pg_type="DOUBLE PRECISION", gives=Float),
     ]
   }
   let keys = key_params.map(key => param(key, "TEXT"))
@@ -390,13 +454,19 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         !input.writable_properties.contains(property) {
         raise StorageError::UnknownProperty(entity~, property~)
       }
-      let expected = self.encode_value_for_column(col, expected)
+      let expected = self.encode_value_for_column(
+        col,
+        expected,
+        of=entity,
+        id=record_id,
+      )
       let default_value = match default_value {
-        Some(value) => self.encode_value_for_column(col, value)
+        Some(value) =>
+          self.encode_value_for_column(col, value, of=entity, id=record_id)
         None => Null
       }
       // A `next` the column cannot hold is an error whether or not it is set.
-      let _ = self.encode_value_for_column(col, next)
+      let _ = self.encode_value_for_column(col, next, of=entity, id=record_id)
       let of_row : MatchExp = Eq("id", Text(record_id))
       // A row of the table that is not in the view, or is of another input of
       // a merged entity, is not a row of that name.
@@ -541,6 +611,7 @@ async fn ERStorage::compare_and_set_global_row(
   }
   refuse_half_pairs([expected, next, eff_default])
   self.refuse_blob_uri_in_global(key, next)
+  self.refuse_deep_global(key, next)
   let row = self.select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     d,

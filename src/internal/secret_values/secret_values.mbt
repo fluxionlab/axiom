@@ -132,13 +132,16 @@ fn note_number(forms : Map[String, Stands], text : String) -> Unit {
 }
 
 ///|
-/// A decimal number as it is written, and as it is written without the zeros at its end.
+/// A decimal number as it is written, and as `Debug` writes it, which is without its point. Both also
+/// without the zeros at its end.
 fn note_decimal(
   forms : Map[String, Stands],
   number : @core.DecimalValue,
 ) -> Unit {
-  note_number(forms, number.to_string())
-  note_number(forms, number.normalize().to_string())
+  for number in [number, number.normalize()] {
+    note_number(forms, number.to_string())
+    note_number(forms, number.unscaled.to_string())
+  }
 }
 
 ///|
@@ -156,6 +159,12 @@ fn note_json(forms : Map[String, Stands], value : Json) -> Unit {
             Anywhere
           },
         )
+        // JSON may stand in a text, as that of a JSON column does.
+        if text.trim_start() is ['{' | '[' | '"', ..] {
+          left.push(@text.parse_json(text)) catch {
+            _ => ()
+          }
+        }
         // Decimals are texts in JSON.
         note_decimal(forms, @core.DecimalValue::from_string(text)) catch {
           _ => ()

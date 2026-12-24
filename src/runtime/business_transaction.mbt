@@ -158,8 +158,8 @@ pub struct BusinessTransactionScope {
   /// registered: what `aggregate` returns, what `after_dispatch` handlers, audit callbacks and
   /// `ComputationContext` read, and the existing row an insert meets under its natural key.
   /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch, and from
-  /// the `after_dispatch` context a dispatch returns or keeps for a replay. Only grows while the
-  /// transaction runs: rolling back a savepoint does not take back what the application has seen.
+  /// nothing else. Only grows while the transaction runs: rolling back a savepoint does not take
+  /// back what the application has seen.
   priv known_secret_values : @secret_values.SecretValues
   /// Of the whole transaction, as are the lists above: the scope of a savepoint has the same ones
   priv state : BusinessTransactionState
@@ -504,7 +504,14 @@ pub async fn BusinessTransactionScope::dispatch(
   // may hold what was known before it, and however it ends, the application may hold what it
   // was given, read, or wrote
   let secret_values = self.known_secret_values
-  secret_values.append(collect_secret_values_from_context(ctx, secret_keys))
+  let payload_secrets = self.controller.interaction_payload_secrets(
+    interaction_name,
+  )
+  secret_values.append(
+    self.controller.collect_secret_values_from_context(
+      ctx, secret_keys, payload_secrets,
+    ),
+  )
   let mut attempts_done = 0
   try {
     if effective_max_retries < 0 {
@@ -521,6 +528,11 @@ pub async fn BusinessTransactionScope::dispatch(
     }
     enforce_internal_visibility_gate(interaction, internal_credential)
     validate_payload(interaction, ctx)
+    self.controller.refuse_unreadable_records(
+      interaction_name,
+      ctx.payload,
+      payload_secrets,
+    )
     let plan_opt = self.controller.schema
       .plan()
       .find_interaction_plan(interaction_name)
@@ -588,10 +600,8 @@ pub async fn BusinessTransactionScope::dispatch(
       )
     }
 
-    let participation = resolve_idempotency_participation(
-      self.controller.schema,
-      interaction,
-      ctx,
+    let idem = self.controller.idempotent_dispatch(
+      interaction, plan_opt, ctx, internal_credential,
     )
     let sched = self.controller.ensure_scheduler()
     let use_for_update = self.controller.driver.capabilities().supports_for_update
@@ -629,7 +639,7 @@ pub async fn BusinessTransactionScope::dispatch(
           plan_opt,
           ctx,
           query,
-          participation,
+          idem,
           sched,
           now_ms,
           self.isolation,
@@ -680,9 +690,8 @@ pub async fn BusinessTransactionScope::dispatch(
     }
 
     let events = @kept_events.KeptEvents::new(final_events)
-    let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-    let redacted_after_ctx = secret_values.redact_fields(
-      final_after_ctx, secret_keys,
+    let redacted_ctx = self.controller.redact_interaction_context_secrets(
+      ctx, secret_keys, payload_secrets,
     )
 
     if final_outcome != Some(DispatchOutcome::Replayed) {
@@ -731,7 +740,7 @@ pub async fn BusinessTransactionScope::dispatch(
         event_id: final_ev_id,
         events,
         data: final_data.map(row => row.clone()),
-        after_dispatch_context: detached_fields(redacted_after_ctx),
+        after_dispatch_context: detached_fields(final_after_ctx),
         deferred_to_ms: final_deferred_to_ms,
         outcome: final_outcome,
         attempts: attempts_done,
@@ -752,7 +761,7 @@ pub async fn BusinessTransactionScope::dispatch(
       isolation: self.isolation,
       post_commit_phase: PostCommitPhase::not_run(),
       side_effect_results: [],
-      after_dispatch_context: redacted_after_ctx,
+      after_dispatch_context: final_after_ctx,
       scheduled_trigger_deferred_to_ms: final_deferred_to_ms,
       error: None,
     }

@@ -17,11 +17,12 @@
 ///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
 ///   under the `SequenceCounter` key of the sequence name and scope (the ONLY persisted state
 ///   for `ScopedSequence` in `_RealDictionary_`).
-/// - Phase B (`resolve_target_ids` + `apply_event`): inspects the original `Create`
-///   event snapshot to enforce `allow_manual_value` (rejecting manual values when false
-///   and validating finite numeric manual values without consuming the sequence counter
-///   when true) while strictly skipping normal empty-value creates so no double allocation
-///   ever occurs.
+/// - Phase B (`resolve_target_ids` + `apply_event`), which comes before Phase A
+///   (`applies_creations_first`): inspects the original `Create` event snapshot to enforce
+///   `allow_manual_value` (rejecting manual values when false; when true, validating finite
+///   numeric manual values and moving the sequence counter up to them, so that no number is
+///   allocated that a row was given before or is given in the same propagation) while strictly
+///   skipping normal empty-value creates so no double allocation ever occurs.
 
 ///|
 /// Returns true iff `expr` is composed exclusively of immutable Single Table
@@ -39,8 +40,8 @@ fn match_exp_is_pure_discriminator(expr : @storage.MatchExp) -> Bool {
   match expr {
     @storage.MatchExp::Eq(field, _) => field == @storage.merged_type_column_name
     @storage.MatchExp::In(field, _) => field == @storage.merged_type_column_name
-    @storage.MatchExp::Or(a, b) =>
-      match_exp_is_pure_discriminator(a) && match_exp_is_pure_discriminator(b)
+    @storage.MatchExp::Or(_, _) =>
+      expr.terms().all(match_exp_is_pure_discriminator)
     _ => false
   }
 }
@@ -715,6 +716,22 @@ fn encode_scope_item_json(
       )
     }
   }
+}
+
+///|
+/// Whether `rec` has something for every item of the scope. A row that has not
+/// is counted in no scope.
+fn has_scope(
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
+  rec : @storage.Record,
+) -> Bool {
+  scope.all(item => {
+    let raw = match item {
+      ScalarScope(path~, ..) => extract_value_from_hydrated_record(rec, path)
+      RefScope(path~, ..) => extract_ref_scope_value(rec, path)
+    }
+    !(raw is (None | Some(Null)))
+  })
 }
 
 ///|
@@ -1886,14 +1903,16 @@ async fn record_matches_bool_exp_in_tx(
 }
 
 ///|
+/// The number a row was given, as the counter counts it: the whole number that
+/// is not greater.
 fn validate_manual_sequence_value(
   handle_id : String,
   host_entity : String,
   host_property : String,
   val : @driver.SqlValue,
-) -> Unit raise @runtime.RuntimeError {
+) -> Int64 raise @runtime.RuntimeError {
   match val {
-    @driver.SqlValue::Int(_) => ()
+    @driver.SqlValue::Int(n) => n
     @driver.SqlValue::Float(f) =>
       if f.is_nan() || f.is_inf() {
         raise @runtime.RuntimeError::ComputationFailed(
@@ -1904,6 +1923,20 @@ fn validate_manual_sequence_value(
             host_property +
             " manual value must be a finite number",
         )
+      } else if f >= 9223372036854775808.0 {
+        // 2^63: no number of the sequence would be beyond it.
+        raise @runtime.RuntimeError::ComputationFailed(
+          computation=handle_id,
+          message="ScopedSequence property " +
+            host_entity +
+            "." +
+            host_property +
+            " manual value is beyond the numbers a sequence counts",
+        )
+      } else if f < -9223372036854775808.0 {
+        -9223372036854775807L - 1L
+      } else {
+        f.floor().to_int64()
       }
     _ =>
       raise @runtime.RuntimeError::ComputationFailed(
@@ -1914,6 +1947,21 @@ fn validate_manual_sequence_value(
           host_property +
           " manual value must be a finite number",
       )
+  }
+}
+
+///|
+/// The number of a row that is there already, as the counter counts it. `None`:
+/// it is no number. One beyond all numbers of a sequence is the last of them:
+/// the row was not refused when it was written, and is not now.
+fn number_there(value : @driver.SqlValue) -> Int64? {
+  match value {
+    Int(n) => Some(n)
+    Float(f) if f.is_nan() || f.is_inf() => None
+    Float(f) if f >= 9223372036854775808.0 => Some(9223372036854775807L)
+    Float(f) if f < -9223372036854775808.0 => Some(-9223372036854775807L - 1L)
+    Float(f) => Some(f.floor().to_int64())
+    _ => None
   }
 }
 
@@ -1963,10 +2011,8 @@ async fn compute_seed_from_initializer_for_spec(
       Some(row_scope) if row_scope == target_scope_json => {
         let num_opt : Int64? = match
           extract_value_from_hydrated_record(row, init.value_path) {
-          Some(@driver.SqlValue::Int(i)) => Some(i)
-          Some(@driver.SqlValue::Float(f)) if !f.is_nan() && !f.is_inf() =>
-            Some(f.floor().to_int64())
-          _ => None
+          Some(value) => number_there(value)
+          None => None
         }
         match num_opt {
           Some(v) =>
@@ -2040,6 +2086,78 @@ fn validate_sequence_reserve_params(
 }
 
 ///|
+/// The sequence `ctx` runs for, which has to be `given`.
+fn declared_sequence_of(
+  ctx : @runtime.ComputationContext,
+  given : @core.ScopedSequenceSpec,
+) -> @core.ScopedSequenceSpec raise @runtime.RuntimeError {
+  let declared = ctx.declared_sequence()
+  guard declared is Some(spec) && declared == Some(given) else {
+    raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity=@storage.real_dictionary_table_name,
+      field=@storage.internal_state_namespace(SequenceCounter, given.name),
+    )
+  }
+  spec
+}
+
+///|
+/// What the counter of a scope that has none yet stands at.
+async fn seed_of_new_scope(
+  handle_id : String,
+  spec : @core.ScopedSequenceSpec,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+) -> Int64 raise @runtime.RuntimeError {
+  let before_first = spec.initial_value - spec.step
+  guard spec.initialize_from is Some(init) &&
+    compute_seed_from_initializer_for_spec(
+      handle_id, spec, ctx, init, canonical_scope_json,
+    )
+    is Some(max_existing) &&
+    max_existing > before_first else {
+    return before_first
+  }
+  max_existing
+}
+
+///|
+/// Moves the counter of a scope up to `number`, which a row was given, so that
+/// the numbers allocated from then on are beyond it. A counter that is there
+/// already stays; it never goes down.
+async fn pass_number_in_tx(
+  handle_id : String,
+  given : @core.ScopedSequenceSpec,
+  ctx : @runtime.ComputationContext,
+  canonical_scope_json : String,
+  number : Int64,
+) -> Unit raise @runtime.RuntimeError {
+  let spec = declared_sequence_of(ctx, given)
+  ignore(validate_sequence_reserve_params(handle_id, spec, 1))
+  let counter = @storage.InternalStateSlot::SequenceCounter(
+    scope_json=canonical_scope_json,
+  )
+  if ctx.get_internal_state(counter) is Some(Int(at)) && at >= number {
+    return
+  }
+  // Another transaction may have moved it since: it is looked at again, and kept
+  // from the others until this one ends.
+  let next = match ctx.lock_internal_state(counter) {
+    Some(Int(at)) if at >= number => return
+    Some(Int(_)) => number
+    _ => {
+      let seed = seed_of_new_scope(handle_id, spec, ctx, canonical_scope_json)
+      if seed > number {
+        seed
+      } else {
+        number
+      }
+    }
+  }
+  ctx.set_internal_state(@kernel.Cap::mint(), counter, Int(next))
+}
+
+///|
 /// Shared transactional sequence allocator used identically by single-record creation
 /// (`count = 1`) and batch range reservation (`count >= 1`).
 /// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
@@ -2057,13 +2175,7 @@ async fn allocate_steps_in_tx_for_spec(
   canonical_scope_json : String,
   count : Int32,
 ) -> (Int64, Int64) raise @runtime.RuntimeError {
-  let declared = ctx.declared_sequence()
-  guard declared is Some(spec) && declared == Some(given) else {
-    raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
-      entity=@storage.real_dictionary_table_name,
-      field=@storage.internal_state_namespace(SequenceCounter, given.name),
-    )
-  }
+  let spec = declared_sequence_of(ctx, given)
   let total_delta = validate_sequence_reserve_params(handle_id, spec, count)
   let int64_max : Int64 = 9223372036854775807L
   let counter = @storage.InternalStateSlot::SequenceCounter(
@@ -2074,35 +2186,19 @@ async fn allocate_steps_in_tx_for_spec(
   match existing {
     Some(@driver.SqlValue::Int(cur)) =>
       if cur > int64_max - total_delta {
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=handle_id,
-          message="ScopedSequence '" +
-            spec.name +
-            "' range reservation overflows Int64 counter",
+        raise @runtime.RuntimeError::SequenceExhausted(
+          sequence=spec.name,
+          scope=canonical_scope_json,
         )
       }
     _ => {
-      let mut seed_before_first = spec.initial_value - spec.step
-      match spec.initialize_from {
-        Some(init) =>
-          match
-            compute_seed_from_initializer_for_spec(
-              handle_id, spec, ctx, init, canonical_scope_json,
-            ) {
-            Some(max_existing) =>
-              if max_existing > seed_before_first {
-                seed_before_first = max_existing
-              }
-            None => ()
-          }
-        None => ()
-      }
+      let seed_before_first = seed_of_new_scope(
+        handle_id, spec, ctx, canonical_scope_json,
+      )
       if seed_before_first > int64_max - total_delta {
-        raise @runtime.RuntimeError::ComputationFailed(
-          computation=handle_id,
-          message="ScopedSequence '" +
-            spec.name +
-            "' range reservation overflows Int64 counter from seed",
+        raise @runtime.RuntimeError::SequenceExhausted(
+          sequence=spec.name,
+          scope=canonical_scope_json,
         )
       }
       // Step A: Atomic first-write seed via INSERT ... ON CONFLICT ("key") DO NOTHING.
@@ -2500,11 +2596,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
     }
     None => ()
   }
-  let canonical_scope_json = resolve_canonical_scope_json(
-    self.handle_id,
-    self.spec.scope,
-    host_rec,
-  )
+  let canonical_scope_json = self.scope_of_row(host_rec, rid)
   let allocated = self.allocate_next_in_tx(ctx, canonical_scope_json)
   self.trace.record_full_recompute()
   @runtime.ComputationOutput::Value(@driver.SqlValue::Int(allocated))
@@ -2564,6 +2656,114 @@ async fn ScopedSequenceHandle::matches_spec_for_event(
 }
 
 ///|
+/// The numbers rows were given are passed before any is allocated.
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn applies_creations_first(
+  _self,
+) {
+  true
+}
+
+///|
+/// `rows` with what `paths` names of other rows, those that match the condition
+/// of the sequence only.
+async fn ScopedSequenceHandle::numbered_rows_of(
+  self : ScopedSequenceHandle,
+  ctx : @runtime.ComputationContext,
+  rows : Array[@storage.Record],
+) -> Array[@storage.Record] raise @runtime.RuntimeError {
+  let paths = collect_scope_hydrate_paths(self.spec.scope, self.spec.match_exp)
+  let host = self.host_entity
+  let tm = ctx.table_map(@kernel.Cap::mint())
+  let is_relation = tm.is_relation_or_relation_view(host)
+  let mut unasked = self.spec.match_exp
+  let found = if is_relation {
+    hydrate_relation_records_in_tx(ctx, host, rows, paths)
+  } else {
+    let ids = rows.filter_map(row => {
+      row.id().map(id => @driver.SqlValue::Text(id))
+    })
+    let mut match_exp = @storage.MatchExp::In("id", ids)
+    if unasked is Some(condition) &&
+      bool_exp_all_atoms_sql_compilable(tm, host, condition) {
+      match_exp = And(match_exp, @storage.bool_exp_to_match_exp(condition))
+      unasked = None
+    }
+    let query = build_entity_attribute_query(tm, host, paths)
+    ctx.find_records(host, match_exp~, query~)
+  }
+  guard unasked is Some(condition) else { return found }
+  let matching : Array[@storage.Record] = []
+  for row in found {
+    if row.id() is Some(id) &&
+      record_matches_bool_exp_in_tx(ctx, host, row, id, condition) {
+      matching.push(row)
+    }
+  }
+  matching
+}
+
+///|
+/// The scope of a row of the host. What is wrong with it is told with the row.
+fn ScopedSequenceHandle::scope_of_row(
+  self : ScopedSequenceHandle,
+  row : @storage.Record,
+  id : String,
+) -> String raise @runtime.RuntimeError {
+  resolve_canonical_scope_json(self.handle_id, self.spec.scope, row) catch {
+    ComputationFailed(computation~, message~) =>
+      raise ComputationFailed(
+        computation~,
+        message="\{message}, in the row '\{id}' of '\{self.host_entity}'",
+      )
+    err => raise err
+  }
+}
+
+///|
+/// The counter of each scope goes on from the greatest number in it, whoever
+/// gave it: `allow_manual_value` is asked when a row is written. A row in no
+/// scope moves no counter.
+pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn take_in_rows(
+  self,
+  ctx,
+  rows,
+) {
+  let greatest : Map[String, Int64] = Map([])
+  let number_of = Map::from_array(
+    rows.filter_map(row => {
+      guard row.id() is Some(id) &&
+        row.get(self.host_property) is Some(value) &&
+        number_there(value) is Some(number) else {
+        return None
+      }
+      Some((id, number))
+    }),
+  )
+  for row in self.numbered_rows_of(ctx, rows) {
+    guard row.id() is Some(id) &&
+      number_of.get(id) is Some(number) &&
+      has_scope(self.spec.scope, row) else {
+      continue
+    }
+    // A scope no counter is kept for.
+    let scope = resolve_canonical_scope_json(
+      self.handle_id,
+      self.spec.scope,
+      row,
+    ) catch {
+      _ => continue
+    }
+    if greatest.get(scope) is Some(other) && other >= number {
+      continue
+    }
+    greatest[scope] = number
+  }
+  for scope, number in greatest {
+    pass_number_in_tx(self.handle_id, self.spec, ctx, scope, number)
+  }
+}
+
+///|
 pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
   self,
   ctx,
@@ -2589,8 +2789,8 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
     return @runtime.ComputationOutput::Skip
   }
 
-  // Inspect the original Create event snapshot (not `current_value`, which Phase A
-  // already populated for normal empty creates) per the Phase B initialization protocol.
+  // Inspect the original Create event snapshot, not `current_value`: only it tells what
+  // the writer of the row gave.
   let manual_val_opt = event_record_non_null_prop(
     event.record,
     self.host_property,
@@ -2615,13 +2815,20 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
             " cannot be set manually (allow_manual_value=false)",
         )
       }
-      validate_manual_sequence_value(
+      let number = validate_manual_sequence_value(
         self.handle_id,
         self.host_entity,
         self.host_property,
         manual_val,
       )
-      // Valid finite numeric manual value preserved as written without consuming counter.
+      // The value stays as written; the counter goes on from there.
+      let paths = collect_scope_hydrate_paths(self.spec.scope, None)
+      if load_property_host_record(ctx, self.host_entity, rid, paths)
+        is Some(host_rec) &&
+        has_scope(self.spec.scope, host_rec) {
+        let scope = self.scope_of_row(host_rec, rid)
+        pass_number_in_tx(self.handle_id, self.spec, ctx, scope, number)
+      }
       self.trace.record_skip()
       @runtime.ComputationOutput::Skip
     }

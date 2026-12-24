@@ -220,6 +220,22 @@ async fn ERStorage::select_global_row(
 }
 
 ///|
+/// What `encode_value_for_column` refuses for a column of JSON.
+fn ERStorage::refuse_deep_global(
+  self : ERStorage,
+  key : String,
+  value : @driver.SqlValue,
+) -> Unit raise StorageError {
+  if value is Text(text) &&
+    self.schema.find_dictionary(key) is Some({ scalar_type: Json, .. }) &&
+    @text.json_text_is_too_deep(text) {
+    raise StorageError::InvalidRecord(
+      "the JSON given for '\{key}' \{@text.too_deep}",
+    )
+  }
+}
+
+///|
 /// Stores `val` under `key`. Refuses, storing nothing, when the older key
 /// format holds a row for the same state.
 async fn ERStorage::upsert_global_row(
@@ -230,6 +246,7 @@ async fn ERStorage::upsert_global_row(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
+  self.refuse_deep_global(key, val)
   let older = self.admit_key(query, d, key)
   self.refuse_blob_uri_in_global(key, val)
   let params = encode_global_params(key, val)

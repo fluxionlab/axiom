@@ -462,7 +462,7 @@ async test "settled sequence value: a computation gives the number of its row wh
       #|upsert c with 50: written | a=1/1 b=41/2 c=50/3 | 6
       #|upsert c with 50 again: written | a=1/1 b=41/2 c=50/3 | 6
       #|upsert c with 50 given as a decimal fraction: written | a=1/1 b=41/2 c=50/3 | 6
-      #|upsert d: written | a=1/1 b=41/2 c=50/3 d=2/4 | 8
+      #|upsert d: written | a=1/1 b=41/2 c=50/3 d=51/4 | 8
     ),
   )
 }
@@ -596,11 +596,11 @@ async test "settled sequence value: a transform passes the number of its source 
   assert_eq(
     ssv_on_both("transform", run),
     (
-      #|created: written | given=41/1 numbered=1/2 | given=41/1 numbered=1/2
-      #|given: note: written | given2=41/1 numbered=1/2 | given2=41/1 numbered=1/2
-      #|numbered: note: written | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
-      #|given: 41 to 42: failed(te) | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
-      #|numbered: none to 7: failed(te) | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
+      #|created: written | given=41/1 numbered=42/2 | given=41/1 numbered=42/2
+      #|given: note: written | given2=41/1 numbered=42/2 | given2=41/1 numbered=42/2
+      #|numbered: note: written | given2=41/1 numbered2=42/2 | given2=41/1 numbered2=42/2
+      #|given: 41 to 42: failed(te) | given2=41/1 numbered2=42/2 | given2=41/1 numbered2=42/2
+      #|numbered: none to 7: failed(te) | given2=41/1 numbered2=42/2 | given2=41/1 numbered2=42/2
     ),
   )
 }

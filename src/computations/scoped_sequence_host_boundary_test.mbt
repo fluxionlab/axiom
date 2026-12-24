@@ -1548,7 +1548,7 @@ async fn verify_r1_allowed_host_topologies(
   }
   assert_true(rejected_mid_rel_strict)
 
-  // h3: allow_manual_value=true preserves valid finite numeric manual value WITHOUT burning counter
+  // h3: allow_manual_value=true preserves valid finite numeric manual value
   //     on `R1PureMid.mid_manual_seq`, `R1TopPureAll.top_manual_seq`, and `R1PureMidRel.mid_rel_manual`!
   let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
     tx,
@@ -3145,7 +3145,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
           }
         }
       } else if op == 4 {
-        // ERStorage + Scheduler: manual value on allow_manual_value=true (accepted without burning counter)
+        // ERStorage + Scheduler: manual value on allow_manual_value=true (accepted, and the counter goes on from there)
         let rid = "om_" + next_id_num.to_string()
         next_id_num = next_id_num + 1
         let man_val = (1000 + step).to_int64()
@@ -3168,6 +3168,9 @@ async fn verify_r1_allowed_host_reference_sweeper(
           sched.propagate(@kernel.Cap::mint(), storage, tx, 300L, evs, no_hooks)
         })
         let s_val = Some(next_counter(ord_strict_cnt, t))
+        if ord_manual_cnt.get(t).unwrap_or(0L) < man_val {
+          ord_manual_cnt.set(t, man_val)
+        }
         ord_rows.set(rid, {
           entity: "SwOrd",
           strict_seq: s_val,

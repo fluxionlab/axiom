@@ -32,6 +32,9 @@ pub(all) suberror SchemaError {
   InvalidIndex(owner~ : String, index~ : String, detail~ : String)
   InvalidOutbox(outbox~ : String, detail~ : String)
   InvalidScheduledTrigger(trigger~ : String, detail~ : String)
+  /// `part` of `owner` has more than `limit` conditions or expressions nested in
+  /// one another. The terms of one `And` or one `Or` are on one level, however many.
+  NestedTooDeep(owner~ : String, part~ : String, limit~ : Int32)
 }
 
 ///|

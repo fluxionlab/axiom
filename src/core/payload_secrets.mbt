@@ -1,8 +1,9 @@
 ///|
-/// What of the payload of an operation is neither stored in the row of its event nor told in
-/// telemetry. A field inside an item is taken out only where the item is declared as an entity or
-/// a relation, and that column of it is secret: JSON of no declared shape is kept as it is, as a
-/// field in it that has the name of a secret column may be anything.
+/// What of the payload of an operation is neither stored in the row of its event nor told, in
+/// telemetry or to a handler after the commit. A field inside an item is taken out only where the
+/// item is declared as an entity or a relation, and that column of it, or of a record that its
+/// declared relations lead to, is secret: JSON of no declared shape is kept as it is, as a field in
+/// it that has the name of a secret column may be anything.
 #derive(Eq, Debug)
 pub(all) struct PayloadSecrets {
   /// The items left out as a whole.
@@ -12,11 +13,14 @@ pub(all) struct PayloadSecrets {
 }
 
 ///|
-/// The fields that are taken out of one item of a payload, of each element where it is a list.
+/// An item of a payload that is a record with secrets, or a list of such.
 #derive(Eq, Debug)
 pub(all) struct PayloadItemSecrets {
   item : String
-  fields : ReadOnlyArray[String]
+  /// The number of the record in `CompiledSchemaPlan.secret_records`.
+  record : Int32
+  /// Whether it is declared to be the id only. It may have been sent as a whole all the same.
+  is_ref : Bool
 }
 
 ///|
@@ -56,26 +60,20 @@ fn secret_names_of(schema : Schema) -> Map[String, Bool] {
 }
 
 ///|
-fn secret_parts(
+fn SchemaSecrets::parts(
+  self : SchemaSecrets,
   payload : Payload?,
-  idx : SchemaIndex,
 ) -> ReadOnlyArray[PayloadItemSecrets] {
   let parts : Array[PayloadItemSecrets] = []
   if payload is Some(payload) {
     for item in payload.items {
-      let (record, is_relation) = match item.item_type {
-        EntityRef(name) if !item.is_ref => (name, false)
-        RelationRef(name) if !item.is_ref => (name, true)
-        _ => continue
+      let record = match item.item_type {
+        EntityRef(name) => self.entities.get(name)
+        RelationRef(name) => self.relations.get(name)
+        Scalar(_) => None
       }
-      let (fields, _, _) = collect_pass4_annotations_for_record(
-        record, is_relation, idx,
-      )
-      if !fields.is_empty() {
-        parts.push({
-          item: item.name,
-          fields: ReadOnlyArray::from_array(fields),
-        })
+      if record is Some(record) {
+        parts.push({ item: item.name, record, is_ref: item.is_ref, })
       }
     }
   }
@@ -83,14 +81,12 @@ fn secret_parts(
 }
 
 ///|
-/// `secret_columns` are those of the schema. An item that is called as one of them is left out
-/// unless it is declared public.
+/// An item that is called as a secret column is left out unless it is declared public.
 fn PayloadSecrets::of_interaction(
   interaction : Interaction,
-  secret_columns : Map[String, Bool],
-  idx : SchemaIndex,
+  secrets : SchemaSecrets,
 ) -> PayloadSecrets {
-  let left_out = secret_columns.copy()
+  let left_out = secrets.columns.copy()
   if interaction.payload is Some(payload) {
     for item in payload.items {
       match item.sensitivity {
@@ -102,16 +98,16 @@ fn PayloadSecrets::of_interaction(
   }
   {
     items: ReadOnlyArray::from_array(sort_dedup_strings([..left_out.keys()])),
-    parts: secret_parts(interaction.payload, idx),
+    parts: secrets.parts(interaction.payload),
   }
 }
 
 ///|
 /// An event source declares no payload but that of the interaction of its name, if there is one.
-/// `secret_names` are those of the schema, and an item that is called as one of them is left out.
+/// An item that is called as a secret of the schema is left out.
 fn PayloadSecrets::of_event_source(
   source : EventSource,
-  secret_names : Map[String, Bool],
+  secrets : SchemaSecrets,
   idx : SchemaIndex,
 ) -> PayloadSecrets {
   let payload = match idx.interaction_map.get(source.name) {
@@ -120,9 +116,9 @@ fn PayloadSecrets::of_event_source(
   }
   {
     items: ReadOnlyArray::from_array(
-      sort_dedup_strings([..secret_names.keys()]),
+      sort_dedup_strings([..secrets.names.keys()]),
     ),
-    parts: secret_parts(payload, idx),
+    parts: secrets.parts(payload),
   }
 }
 
@@ -132,23 +128,35 @@ fn PayloadSecrets::of_event_source(
 fn PayloadSecrets::hides(
   self : PayloadSecrets,
   steps : ArrayView[String],
+  records : ReadOnlyArray[SecretRecord],
   whole~ : Bool,
 ) -> String? {
   guard steps is [item, .. rest] else { return None }
   if self.items.contains(item) {
     return Some("'\{item}' is secret, or has the name of a secret")
   }
-  for part in self.parts {
-    if part.item == item {
-      match rest {
-        [] if whole => return Some("'\{item}.\{part.fields[0]}' is secret")
-        [field, ..] if part.fields.contains(field) =>
-          return Some("'\{item}.\{field}' is secret")
-        _ => ()
-      }
-    }
+  guard self.parts.iter().find_first(part => part.item == item) is Some(part) else {
+    return None
   }
-  None
+  let mut record = part.record
+  for i, step in rest {
+    if records[record].fields.contains(step) {
+      return Some("'\{[item, ..rest[:i + 1]].join(".")}' is secret")
+    }
+    guard records[record].relations
+      .iter()
+      .find_first(one => one.property == step)
+      is Some(related) else {
+      return None
+    }
+    record = related.record
+  }
+  // An item that is declared to be an id is one, but for those who send more than they should.
+  if whole && !(part.is_ref && rest.is_empty()) {
+    Some("'\{steps.join(".")}.\{path_to_secret(records, record)}' is secret")
+  } else {
+    None
+  }
 }
 
 ///|
@@ -364,8 +372,7 @@ fn payload_read_refused(
   read : RowRead,
   schema : Schema,
   idx : SchemaIndex,
-  secret_columns : Map[String, Bool],
-  secret_names : Map[String, Bool],
+  secrets : SchemaSecrets,
 ) -> String? {
   let steps = match
     split_dotted_segments(strip_event_record_prefix(read.path)) {
@@ -387,8 +394,9 @@ fn payload_read_refused(
     guard is_read(interaction.event_entity_name, interaction.name) else {
       continue
     }
-    let why = PayloadSecrets::of_interaction(interaction, secret_columns, idx).hides(
+    let why = PayloadSecrets::of_interaction(interaction, secrets).hides(
       steps,
+      secrets.records,
       whole=read.whole,
     )
     if interaction.payload is Some(payload) &&
@@ -403,8 +411,9 @@ fn payload_read_refused(
   }
   for source in schema.event_sources {
     if is_read(source.entity_name, source.name) &&
-      PayloadSecrets::of_event_source(source, secret_names, idx).hides(
+      PayloadSecrets::of_event_source(source, secrets, idx).hides(
         steps,
+        secrets.records,
         whole=read.whole,
       )
       is Some(why) {
@@ -427,14 +436,13 @@ fn payload_read_refused(
 fn validate_payload_reads(
   schema : Schema,
   idx : SchemaIndex,
+  secrets : SchemaSecrets,
 ) -> Unit raise SchemaError {
-  let secret_columns = secret_columns_of(schema)
-  let secret_names = secret_names_of(schema)
-  if secret_names.is_empty() {
+  if secrets.names.is_empty() {
     return
   }
   let refused = (read : RowRead) => {
-    payload_read_refused(read, schema, idx, secret_columns, secret_names)
+    payload_read_refused(read, schema, idx, secrets)
   }
   for binding in schema.computation_bindings {
     for read in row_reads_of(binding) {

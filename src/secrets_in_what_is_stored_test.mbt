@@ -1,8 +1,9 @@
-// What the framework keeps of a dispatch beside the rows of the application. What is for people to
-// read, the context after a dispatch, its result and the parameters of a refusal, has nowhere in its
-// JSON a field that is called as a secret column is, also where the JSON stands in a string. What is
-// worked with, the payload of an event, an entry of the outbox or of a timer and the key of
-// idempotency, is without what is declared secret, and otherwise as it was sent.
+// What the framework keeps of a dispatch beside the rows of the application. The context after a
+// dispatch and the parameters of a refusal have nowhere in their JSON a field that is called as a
+// secret column is, also where the JSON stands in a string. What is worked with, the payload of an
+// event, an entry of the outbox or of a timer, the key of idempotency and what a replay gives back of
+// the rows, is without what is declared secret, and otherwise as it was sent or written. Only an
+// error is also without the values of the secrets: elsewhere the same value may be nobody's secret.
 
 ///|
 let sst_secret = "s3cret-41c7"
@@ -246,9 +247,9 @@ async test "secrets in what is stored: the rest of the JSON is kept" {
 }
 
 ///|
-/// The application gives back a secret as the name of a field, twice at one place, and refuses
-/// with it.
-async test "secrets in what is stored: a secret that is the name of a field" {
+/// The application gives back a secret as the name of a field, and refuses with it. What it gives
+/// back is as it gave it; what is told of the refusal is without the secret.
+async test "secrets in what is stored: a secret that the application puts elsewhere" {
   let actual = rcl_on_both("sst_names", async fn(db) {
     let managed = sst_app(db)
     let ctrl = managed.controller
@@ -290,7 +291,8 @@ async test "secrets in what is stored: a secret that is the name of a field" {
     "\{Json::object(first).stringify()}, again \{same}, stored in '\{stored}', refusal tells \{refused}"
   })
   assert_eq(
-    actual, "{\"more\":{\"a [REDACTED] 2\":1,\"a [REDACTED]\":2,\"in\":{\"[REDACTED]\":3},\"text\":\"{\\\"[REDACTED]\\\":4}\"}}, again true, stored in '', refusal tells false",
+    actual,
+    "{\"more\":{\"a \{sst_secret}\":1,\"a [REDACTED]\":2,\"in\":{\"\{sst_secret}\":3},\"text\":\"{\\\"\{sst_secret}\\\":4}\"}}, again true, stored in '_DispatchIdempotency_.context_json', refusal tells false",
   )
 }
 
@@ -368,20 +370,25 @@ async test "what is worked with is stored as it was sent, whatever its fields ar
       ),
     )
     let places = sst_found(db, "front door").join(" ")
-    let key = db.query(
-      "SELECT 1 AS n FROM \"_DispatchIdempotency_\" WHERE \"idempotency_key\" = '\{text}'",
+    let rows = db.query(
+      "SELECT \"idempotency_key\" FROM \"_DispatchIdempotency_\"",
       [],
     )
-    "\{places}; \{key.length()} key"
+    let whole = match rows[0].get("idempotency_key") {
+      Some(Text(kept)) =>
+        @json.parse(kept) is { "key": String(key), .. } && key == text
+      _ => false
+    }
+    "\{places}; the key is whole \{whole}"
   })
   assert_eq(
-    actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.idempotency_key; 1 key",
+    actual, "_Outbox_.payload_json _InteractionEvent_.payload_json _ScheduledTrigger_.payload_json _DispatchIdempotency_.result_json _DispatchIdempotency_.idempotency_key; the key is whole true",
   )
 }
 
 ///|
 /// What is sent and stored of a `Card` whose JSON has a field called as the secret column is, and
-/// the value of that column in another.
+/// the value of that column in another: the application has put both there.
 async fn sst_sent(label : String, fields : Array[String]) -> String {
   rcl_on_both(label, async fn(db) {
     let managed = sst_app(db, fields~)
@@ -434,21 +441,22 @@ async fn sst_sent(label : String, fields : Array[String]) -> String {
       "\{t}: \{doc} \{inside} \{fields.contains("pin")}"
     })
     sent.sort()
-    let found = sst_found(db, sst_secret).join(" ")
-    "\{sent.join("\n")}\nin '\{found}'"
+    sent.join("\n")
   })
 }
 
 ///|
-/// The secret column itself is not sent, and its value is taken out where another column has it.
+/// The secret column itself is not sent.
 async test "sent as it is: the JSON of a row, without the secrets of the row" {
   let actual = sst_sent("sst_sent", ["doc", "text"])
   assert_eq(
     actual,
     [
-      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
-      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "timer: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
-      "render: {\"pin\":\"front door\",\"note\":\"a [REDACTED]\"} - false", "in ''",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "timer: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "render: {\"pin\":\"front door\",\"note\":\"a \{sst_secret}\"} - false",
     ].join("\n"),
   )
 }
@@ -459,10 +467,405 @@ async test "sent as it is: what a path leads to in the JSON of a row" {
   assert_eq(
     actual,
     [
-      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
-      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "timer: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} \"front door\" false",
-      "render: {\"pin\":\"front door\",\"note\":\"a [REDACTED]\"} \"front door\" false",
-      "in ''",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} - false",
+      "timer: {\"note\":\"a \{sst_secret}\",\"pin\":\"front door\"} \"front door\" false",
+      "render: {\"pin\":\"front door\",\"note\":\"a \{sst_secret}\"} \"front door\" false",
+    ].join("\n"),
+  )
+}
+
+///|
+/// The number, the word and the words in JSON that the secret columns hold are also in the others,
+/// where they are nobody's secret.
+async test "sent as it is: a column that holds the same as a secret one" {
+  let columns = ["doc", "text", "kind", "n", "amount"]
+  let row : Map[String, Json] = {
+    "doc": {
+      "year": 2026,
+      "via": "stripe",
+      "stripe": true,
+      "title": "Report 2026",
+      "pin": [2026, "eu"],
+    },
+    "text": "Report 2026 for eu",
+    "kind": "stripe",
+    "n": 2026,
+    "amount": "20.26",
+  }
+  let secret = @core.FieldSensitivity::Secret
+  let internal = (name : String) => {
+    @core.Interaction::internal(
+      name~,
+      action=@core.Action::new(name, kind=Custom(name)),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "sst_same",
+      entities=[
+        @core.Entity::new("Card", properties=[
+          @core.Property::int("pin", nullable=true, sensitivity=secret),
+          @core.Property::json("conf", nullable=true, sensitivity=secret),
+          @core.Property::decimal(
+            "limit",
+            precision=10,
+            scale=2,
+            nullable=true,
+            sensitivity=secret,
+          ),
+          @core.Property::json("doc", nullable=true),
+          @core.Property::string("text", nullable=true),
+          @core.Property::string("kind", nullable=true),
+          @core.Property::int("n", nullable=true),
+          @core.Property::decimal(
+            "amount",
+            precision=10,
+            scale=2,
+            nullable=true,
+          ),
+          @core.Property::int("due_at", nullable=true),
+          @core.Property::string("status", nullable=true),
+          @core.Property::int(
+            "fence",
+            default_value=Some(@core.DefaultValueSpec::literal(Json::number(0))),
+          ),
+        ]),
+      ],
+      interactions=[internal("Put"), internal("Ring")],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="all",
+          topic="all",
+          source_record="Card",
+          mutation_types=[Create, Update],
+          include_old_record=true,
+        ),
+        @core.OutboxSpec::new(
+          name="some",
+          topic="some",
+          source_record="Card",
+          mutation_types=[Create, Update],
+          payload_fields=columns,
+          include_old_record=true,
+        ),
+      ],
+      scheduled_triggers=[
+        @core.ScheduledTriggerSpec::new(
+          name="due",
+          host_entity="Card",
+          due_at_property="due_at",
+          fence_property=None,
+          payload_fields=columns,
+          target_interaction=Some("Ring"),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="render",
+          host_entity="Card",
+          attempt_fence_property="fence",
+          outbox_topic="render",
+          state_property=Some("status"),
+          trigger_state=Some("queued"),
+          co_owned_properties=["status"],
+          input_projection=columns,
+        ),
+      ],
+    ),
+  ])
+  let actual = rcl_on_both("sst_same", async fn(db) {
+    let clock = @runtime.ManualClock::new(initial_ms=1000L)
+    let managed = @axiom.new_managed_controller(schema, db, clock~)
+    managed.setup()
+    managed.controller.register_action("Put", async fn(writer, _ctx) {
+      let id = rcl_text("c")
+      let _ = writer.create_fact(
+        "Card",
+        Map([
+          ("id", id),
+          ("pin", Int(2026L)),
+          ("conf", rcl_text("{\"provider\":\"stripe\",\"region\":\"eu\"}")),
+          ("limit", Decimal(@core.DecimalValue::from_string("20.26"))),
+          ("doc", rcl_text(row["doc"].stringify())),
+          ("text", rcl_text("Report 2026 for eu")),
+          ("kind", rcl_text("stripe")),
+          ("n", Int(2026L)),
+          ("amount", Decimal(@core.DecimalValue::from_string("20.26"))),
+          ("due_at", Int(1500L)),
+        ]),
+      )
+      let _ = writer.update_fact(
+        "Card",
+        And(Eq("id", id), Eq("fence", Int(0L))),
+        Map([("status", rcl_text("queued"))]),
+      )
+    })
+    let mut rung = ""
+    managed.controller.register_action("Ring", (_writer, ctx) => {
+      rung = columns
+        .map(name => @debug.to_string(ctx.payload.get(name)))
+        .join(" ")
+    })
+    let _ = managed.dispatch_internal("Put", @runtime.InteractionContext::new())
+    let sent : Array[(String, String)] = []
+    let note = async fn(what : String, sql : String) {
+      for i, kept in db.query(sql, []) {
+        if kept.get("p") is Some(Text(text)) {
+          sent.push(("\{what} \{i + 1}", text))
+        }
+      }
+    }
+    note(
+      "outbox", "SELECT \"payload_json\" AS p FROM \"_Outbox_\" WHERE \"topic\" <> 'render'",
+    )
+    note(
+      "old row", "SELECT \"old_record_json\" AS p FROM \"_Outbox_\" WHERE \"old_record_json\" IS NOT NULL",
+    )
+    note(
+      "command", "SELECT \"payload_json\" AS p FROM \"_Outbox_\" WHERE \"topic\" = 'render'",
+    )
+    note("timer", "SELECT \"payload_json\" AS p FROM \"_ScheduledTrigger_\"")
+    clock.set(2000L)
+    let _ = managed.triggers
+      .unwrap()
+      .drain_due_triggers(managed.controller, lease_owner="t")
+    note(
+      "event", "SELECT \"payload_json\" AS p FROM \"_InteractionEvent_\" WHERE \"interaction_name\" = 'Ring'",
+    )
+    let told = sent.map(one => {
+      let (what, text) = one
+      let json = @json.parse(text) catch { _ => return "\{what}: no JSON" }
+      let of = match json {
+        { "input": input, .. } => input
+        other => other
+      }
+      guard of is Object(fields) else { return "\{what}: no object" }
+      let changed = columns.filter(name => {
+        let kept = match fields.get(name) {
+          Some(String(text)) if name == "doc" =>
+            Some(@json.parse(text)) catch {
+              _ => None
+            }
+          other => other
+        }
+        kept != row.get(name)
+      })
+      let secrets = ["pin", "conf", "limit"].filter(name => {
+        fields.contains(name)
+      })
+      "\{what}: changed \{changed.join(" ")}, secrets \{secrets.join(" ")}"
+    })
+    "\{told.join("\n")}\nrung with \{rung.contains("REDACTED")} \{rung.contains("Report 2026 for eu")}"
+  })
+  let names = [
+    "outbox 1", "outbox 2", "outbox 3", "outbox 4", "outbox 5", "outbox 6", "old row 1",
+    "old row 2", "old row 3", "old row 4", "command 1", "timer 1", "event 1",
+  ]
+  assert_eq(
+    actual,
+    names.map(name => "\{name}: changed , secrets ").join("\n") +
+    "\nrung with false true",
+  )
+}
+
+///|
+/// The number, the words and the name of a field that a secret column holds are also in the ids, the
+/// columns and the context of the dispatch, where they are nobody's secret.
+async test "a replay gives back what the first dispatch did" {
+  let secret = @core.FieldSensitivity::Secret
+  let idempotency = Some(@core.IdempotencySpec::new("payload.key"))
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "sst_replay",
+      entities=[
+        @core.Entity::new("Card", properties=[
+          @core.Property::int("pin", nullable=true, sensitivity=secret),
+          @core.Property::json("conf", nullable=true, sensitivity=secret),
+        ]),
+        @core.Entity::new("Order", properties=[
+          @core.Property::string("kind", nullable=true),
+          @core.Property::int("year", nullable=true),
+          @core.Property::float("rate", nullable=true),
+          @core.Property::decimal(
+            "amount",
+            precision=10,
+            scale=2,
+            nullable=true,
+          ),
+          @core.Property::json("doc", nullable=true),
+          @core.Property::string("note", nullable=true),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Pays"),
+          source="Order",
+          source_property="card",
+          target="Card",
+          target_property="orders",
+          cardinality=ManyToOne,
+        ),
+      ],
+      interactions=[
+        @core.Interaction::internal(
+          name="Buy",
+          action=@core.Action::new("Buy", kind=Custom("Buy")),
+          payload=Some(
+            @core.Payload::new([
+              @core.PayloadItem::new("key", Scalar(String)),
+              @core.PayloadItem::new("doc", Scalar(Json), required=false),
+            ]),
+          ),
+          idempotency~,
+        ),
+      ],
+      event_sources=[
+        @core.EventSource::new(
+          "bought",
+          @core.interaction_event_entity_name,
+          idempotency~,
+        ),
+      ],
+    ),
+  ])
+  let doc = "{\"pin\":[2026,{\"pin\":\"stripe\"}],\"stripe\":{\"conf\":2026},\"text\":\"{\\\"pin\\\":2026}\"}"
+  let given : Map[String, Json] = {
+    "order": "order-2026",
+    "year": 2026,
+    "via": { "stripe": "stripe" },
+    "text": "{ \"year\" : 2026 }",
+  }
+  let actual = rcl_on_both("sst_replay", async fn(db) {
+    let ctrl = @axiom.new_managed_controller(schema, db).controller
+    ctrl.setup()
+    ctrl.register_action("Buy", async fn(writer, _ctx) {
+      let _ = writer.delete_fact("Order", All)
+      let _ = writer.delete_fact("Card", All)
+      let _ = writer.create_fact(
+        "Card",
+        Map([
+          ("id", rcl_text("card-2026")),
+          ("pin", Int(2026L)),
+          ("conf", rcl_text("{\"provider\":\"stripe\"}")),
+        ]),
+      )
+      let order = rcl_text("order-2026")
+      let _ = writer.create_fact(
+        "Order",
+        Map([
+          ("id", order),
+          ("kind", rcl_text("stripe")),
+          ("year", Int(2026L)),
+          ("rate", Float(2026.5)),
+          ("amount", Decimal(@core.DecimalValue::from_string("20.26"))),
+          ("doc", rcl_text(doc)),
+          ("note", rcl_text(doc)),
+        ]),
+      )
+      let _ = writer.create_relation("Pays", "order-2026", "card-2026")
+      let _ = writer.update_fact(
+        "Order",
+        Eq("id", order),
+        Map([("year", Int(2027L))]),
+      )
+    })
+    let handed : Array[Map[String, Json]] = []
+    for name in ["Buy", "bought"] {
+      ctrl.register_after_dispatch(name, _ctx => {
+        let more = given.copy()
+        more.set("pin", 2026)
+        more.set("deep", [{ "conf": 1 }])
+        more
+      })
+      ctrl.register_post_commit(name, ctx => {
+        handed.push(ctx.after_dispatch_context)
+        Some(Json::object(ctx.after_dispatch_context))
+      })
+    }
+    let with_key = (key : String) => {
+      @runtime.InteractionContext::new(
+        payload=Map([("key", rcl_text(key)), ("doc", rcl_text(doc))]),
+      )
+    }
+    let options = @runtime.DispatchOptions::new(
+      internal_credential=Some(
+        @runtime.InternalDispatchCredential::system("sst"),
+      ),
+    )
+    let ways : Array[(String, async () -> @runtime.DispatchResult)] = [
+      ("alone", () => ctrl.dispatch("Buy", with_key("a"), options~)),
+      (
+        "in a transaction",
+        async fn() {
+          ctrl.run_in_business_transaction(
+            @runtime.BusinessTransactionOptions::new(name="buy"),
+            async fn(scope) {
+              scope.dispatch(
+                "Buy",
+                with_key("b"),
+                internal_credential=options.internal_credential,
+              )
+            },
+          ).value
+        },
+      ),
+      (
+        "event source",
+        () => ctrl.dispatch_event_source("bought", with_key("c")),
+      ),
+    ]
+    let expected = given.copy()
+    expected.set("deep", [{}])
+    let told : Array[String] = []
+    for way in ways {
+      let (name, dispatch) = way
+      let first = dispatch()
+      let again = dispatch()
+      let orders = again.mutations.filter(event => event.record_name == "Order")
+      let whole = orders.iter().all(event => event.record_id == "order-2026") &&
+        (
+          orders.is_empty() ||
+          (
+            orders[orders.length() - 1].record
+            is Some(
+              { fields: { "kind": Text("stripe"), "note": Text(note), .. }, .. },
+            ) &&
+            note == doc
+          )
+        )
+      let without = !@debug.to_string(again.mutations).contains("provider")
+      told.push(
+        "\{name}: \{again.outcome is Some(Replayed)} mutations \{again.mutations == first.mutations} \{whole} \{without}, context \{first.after_dispatch_context == expected} \{again.after_dispatch_context == expected}, id \{again.event_id == first.event_id}",
+      )
+    }
+    told.push(
+      "handed \{handed.length()} \{handed.iter().all(one => one == expected)}",
+    )
+    let kept = db.query(
+      "SELECT \"context_json\" FROM \"_DispatchIdempotency_\"",
+      [],
+    )
+    let same = kept
+      .iter()
+      .all(row => {
+        guard row.get_at(0) is Some(Text(text)) else { return false }
+        let context = @json.parse(text) catch { _ => return false }
+        context == Json::object(expected)
+      })
+    told.push("kept \{kept.length()} \{same}")
+    told.join("\n")
+  })
+  let same = "true mutations true true true, context true true, id true"
+  assert_eq(
+    actual,
+    [
+      "alone: \{same}",
+      "in a transaction: \{same}",
+      "event source: \{same}",
+      "handed 3 true",
+      "kept 3 true",
     ].join("\n"),
   )
 }

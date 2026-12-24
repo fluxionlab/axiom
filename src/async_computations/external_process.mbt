@@ -25,20 +25,6 @@ pub fn ExternalProcessOutcome::to_kind_string(
 }
 
 ///|
-/// A copy of `json` that shares no object and no array with it, at any depth.
-fn detached_json(json : Json) -> Json {
-  match json {
-    Object(fields) => {
-      let copied : Map[String, Json] = Map([])
-      fields.each((key, value) => copied.set(key, detached_json(value)))
-      Json::object(copied)
-    }
-    Array(items) => Json::array(items.map(detached_json))
-    _ => json
-  }
-}
-
-///|
 /// What the outcome is when it is handed over to be settled. The application
 /// can keep the fields it gave; from here on it cannot change what is settled.
 /// Why a process failed is told with U+FFFD for half a surrogate pair, as any
@@ -48,12 +34,12 @@ fn ExternalProcessOutcome::handed_over(
 ) -> ExternalProcessOutcome {
   let own = fn(fields : Map[String, Json]) -> Map[String, Json] {
     let copied : Map[String, Json] = Map([])
-    fields.each((key, value) => copied.set(key, detached_json(value)))
+    fields.each((key, value) => copied.set(key, @text.copied_json(value)))
     copied
   }
   match self {
     Completed(fields) => Completed(own(fields))
-    Failed(fields) => Failed(@text.fields_without_half_pairs(own(fields)))
+    Failed(fields) => Failed(@text.fields_to_tell(own(fields)))
     Started | Cancelled | Expired => self
   }
 }
@@ -307,6 +293,11 @@ pub fn ExternalProcessCommand::from_json(
       )
   }
   let input = match obj.get("input") {
+    // The framework made it of the columns of a record.
+    Some(v) if @text.json_is_too_deep(v, limit=@text.MAX_READ_JSON_DEPTH) =>
+      raise AsyncError::InvalidConfiguration(
+        "ExternalProcessCommand field 'input' \{@text.too_deep_to_read}",
+      )
     Some(v) => v
     None =>
       raise AsyncError::InvalidConfiguration(
@@ -993,7 +984,8 @@ fn external_process_outbox_spec_name(process_name : String) -> String {
 }
 
 ///|
-/// Builds the redacted `_Outbox_` command JSON payload for an `ExternalProcess` dispatch.
+/// Builds the `_Outbox_` command JSON payload for an `ExternalProcess` dispatch, without the
+/// secret columns of the row.
 fn build_external_process_command_payload_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,
@@ -1002,13 +994,12 @@ fn build_external_process_command_payload_json(
   attempt_fence : Int64,
   host_fields : Map[String, @driver.SqlValue],
 ) -> String {
-  let input_json = build_redacted_record_json(
+  let input_json = sent_record_json(
     schema,
     table_map,
     proc.host_entity,
     host_fields,
     proc.input_projection,
-    @secret_values.SecretValues::new(),
   )
   @text.json_text(
     ExternalProcessCommand::new(
@@ -1734,6 +1725,17 @@ async fn settle_external_process_impl(
       )
   }
   // Refused as a whole, also where no declared patch reads it.
+  if outcome is Completed(fields) {
+    for name, value in fields {
+      if @text.json_is_too_deep(value) {
+        raise AsyncError::Storage(
+          InvalidRecord(
+            "'\{@text.without_half_pairs(name)}' in the answer of ExternalProcess '\{proc.name}' \{@text.too_deep}",
+          ),
+        )
+      }
+    }
+  }
   if outcome is Completed(fields) &&
     @text.json_has_half_pair(Json::object(fields)) {
     raise AsyncError::Driver(

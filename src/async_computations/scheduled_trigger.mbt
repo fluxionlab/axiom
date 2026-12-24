@@ -672,10 +672,10 @@ fn collect_bool_exp_root_keys(
 ) -> Unit {
   match expr {
     @core.BoolExp::True | @core.BoolExp::False => ()
-    @core.BoolExp::And(a, b) | @core.BoolExp::Or(a, b) => {
-      collect_bool_exp_root_keys(a, out)
-      collect_bool_exp_root_keys(b, out)
-    }
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      for term in expr.terms() {
+        collect_bool_exp_root_keys(term, out)
+      }
     @core.BoolExp::Not(inner) => collect_bool_exp_root_keys(inner, out)
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
@@ -750,10 +750,10 @@ fn collect_bool_exp_related_entities(
 ) -> Unit {
   match expr {
     @core.BoolExp::True | @core.BoolExp::False => ()
-    @core.BoolExp::And(a, b) | @core.BoolExp::Or(a, b) => {
-      collect_bool_exp_related_entities(table_map, host_entity, a, out)
-      collect_bool_exp_related_entities(table_map, host_entity, b, out)
-    }
+    @core.BoolExp::And(_, _) | @core.BoolExp::Or(_, _) =>
+      for term in expr.terms() {
+        collect_bool_exp_related_entities(table_map, host_entity, term, out)
+      }
     @core.BoolExp::Not(inner) =>
       collect_bool_exp_related_entities(table_map, host_entity, inner, out)
     @core.BoolExp::HierarchyMatch(..) => {
@@ -944,22 +944,21 @@ fn build_scheduled_trigger_payload_json(
   if spec.payload_fields.length() == 0 {
     return "{}"
   }
-  let rec_secrets = collect_record_secret_columns(schema, spec.host_entity)
-  let secret_values = @secret_values.SecretValues::new()
-  collect_secret_plaintext_values(fields, rec_secrets, secret_values)
-  let val = build_redacted_record_json(
+  let val = sent_record_json(
     schema,
     table_map,
     spec.host_entity,
     fields,
     spec.payload_fields,
-    secret_values,
   )
   @core.canonical_json_stringify(val)
 }
 
 ///|
-fn normalize_json_text_or_empty_obj(raw : String?) -> String {
+fn normalize_json_text_or_empty_obj(
+  computation : String,
+  raw : String?,
+) -> String raise @runtime.RuntimeError {
   match raw {
     None => "{}"
     Some(s) => {
@@ -967,6 +966,12 @@ fn normalize_json_text_or_empty_obj(raw : String?) -> String {
       if trimmed.length() == 0 {
         "{}"
       } else {
+        if @text.json_text_is_too_deep(trimmed) {
+          raise ComputationFailed(
+            computation~,
+            message="the payload of the timer \{@text.too_deep}",
+          )
+        }
         let parsed = @text.parse_json(trimmed) catch {
           _ => return @core.canonical_json_stringify(Json::string(s))
         }
@@ -1122,7 +1127,10 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
     )
     return
   }
-  let payload_json = normalize_json_text_or_empty_obj(request.payload_json)
+  let payload_json = normalize_json_text_or_empty_obj(
+    request.computation_id,
+    request.payload_json,
+  )
   upsert_scheduled_trigger_in_tx(
     tx,
     trigger_key=request.trigger_key,

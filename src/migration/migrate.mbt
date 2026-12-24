@@ -904,6 +904,11 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff,
           )
 
+          // 4b. No row where the approved diff says a sequence starts without any
+          assert_unseeded_sequence_hosts_empty_in_tx(
+            controller, tx, approved_diff,
+          )
+
           // 5. Execute topological recomputation of affected computations with bidirectional deletion audit
           let enforce_audit = MigrationDeletionAudit::new(
             MigrationAuditMode::Enforce,
@@ -925,14 +930,6 @@ async fn MigrationEngine::migrate_with_lock(
 
           // 5b. Bidirectional execution-time deletion audit before commit
           assert_executed_deletions_approved(approved_diff, enforce_audit)
-
-          // 6. Seed ScopedSequence initializers (Max / Replace) and enforce no-seed assertions
-          let seeded = seed_scoped_sequences_in_tx(
-            controller,
-            tx,
-            approved_diff,
-            batch_size=effective_batch_size,
-          )
 
           check_fault_opt(
             options.fault_injector,
@@ -1026,7 +1023,11 @@ async fn MigrationEngine::migrate_with_lock(
             MigrationFaultPoint::AfterManifestWrittenInTx,
           )
 
-          (dropped, recompute_out.invalidated_async_task_count, seeded)
+          (
+            dropped,
+            recompute_out.invalidated_async_task_count,
+            recompute_out.seeded_sequence_scopes,
+          )
         },
       )
     }

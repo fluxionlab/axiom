@@ -1,5 +1,6 @@
 ///|
-/// PostgreSQL sequence name used for concurrent-safe automatic record ID allocation (`rec_<n>`).
+/// What automatic record ids (`rec_<n>`) are counted with: a sequence on PostgreSQL, a table with
+/// one row on SQLite.
 pub let postgres_id_sequence_name : String = "_axiom_id_seq"
 
 ///|
@@ -12,11 +13,17 @@ pub struct ERStorage {
   property_types : PropertyTypeRegistry
   ignore_unsupported_index_methods : Bool
   priv mut blob_store : &ExternalBlobStore?
+  /// No id below it is given out any more, whatever the database counts: what
+  /// this storage has given out or seen may have been rolled back there.
   priv mut next_id : Int64
   priv mut id_synced : Bool
+  /// Whether the table automatic ids are counted in on SQLite was made, or was
+  /// there, outside of a transaction.
+  priv mut id_table_there : Bool
   /// Whether the database was seen to hold no state under the older key format
   /// (`refuse_older_state`).
   priv mut no_older_state : Bool
+  priv nesting : Nesting
 }
 
 ///|
@@ -54,7 +61,9 @@ pub fn ERStorage::new(
     blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
+    id_table_there: false,
     no_older_state: false,
+    nesting: { levels: 0, hops: 0, },
   }
 }
 
@@ -281,7 +290,49 @@ async fn ERStorage::advance_pg_sequence_if_needed(
 }
 
 ///|
-/// The first of `count` numbers in a row that SQLite has no record of: all of them or none.
+/// Counts `count` more automatic ids on SQLite, all of them after `above`, and gives the number of
+/// the last one. The count is in the database, as the one of PostgreSQL is, and not worked out from
+/// the records there are: an id stays given when its record is deleted and the application starts
+/// again. Nothing where no number is left.
+async fn ERStorage::count_ids_on_sqlite(
+  self : ERStorage,
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  above : Int64,
+  count : Int64,
+) -> Int64? raise StorageError {
+  let run = async fn(
+    sql : String,
+    params : Array[@driver.SqlValue],
+  ) -> Array[@driver.SqlRow] raise StorageError {
+    run_query(sql, params) catch {
+      err => raise lift_driver_or_storage_error(err)
+    }
+  }
+  let end = AUTO_ID_END - 1L
+  guard above <= end - count else { return None }
+  let table = self.dialect.quote_identifier(postgres_id_sequence_name)
+  if !self.id_table_there {
+    ignore(
+      run(
+        "CREATE TABLE IF NOT EXISTS \{table} (\"one\" INTEGER PRIMARY KEY CHECK (\"one\" = 1), \"last\" INTEGER NOT NULL)",
+        [],
+      ),
+    )
+  }
+  let rows = run(
+    "INSERT INTO \{table} (\"one\", \"last\") VALUES (1, ?) " +
+    "ON CONFLICT (\"one\") DO UPDATE SET \"last\" = MAX(\"last\", ?) + ? " +
+    "WHERE MAX(\"last\", ?) <= ? RETURNING \"last\"",
+    [Int(above + count), Int(above), Int(count), Int(above), Int(end - count)],
+  )
+  match rows {
+    [row, ..] if row.get_at(0) is Some(Int(last)) => Some(last)
+    _ => None
+  }
+}
+
+///|
+/// The first of `count` numbers in a row that SQLite has given to no record.
 async fn ERStorage::reserve_auto_id_nums(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -291,16 +342,24 @@ async fn ERStorage::reserve_auto_id_nums(
   if !self.id_synced {
     self.sync_next_id_with_query(run_query)
   }
-  if AUTO_ID_END - self.next_id < count {
-    // The id this storage has seen may be gone: deleted, or rolled back. A storage that is
-    // opened now goes on from the records there are, and so does this one.
-    self.next_id = 1L
-    self.sync_next_id_with_query(run_query)
-    guard AUTO_ID_END - self.next_id >= count else { raise no_auto_id_left() }
+  // `above` is what this storage has seen. That may have been rolled back, so that the numbers
+  // may end for it and not in the database, which alone tells then.
+  let run = async fn(above : Int64) raise StorageError {
+    self.count_ids_on_sqlite(run_query, above, count)
   }
-  let first = self.next_id
-  self.next_id = first + count
-  first
+  let last = match run(self.next_id - 1L) {
+    Some(last) => last
+    None => {
+      self.next_id = 1L
+      self.sync_next_id_with_query(run_query)
+      match run(self.next_id - 1L) {
+        Some(last) => last
+        None => raise no_auto_id_left()
+      }
+    }
+  }
+  self.next_id = last + 1L
+  last - count + 1L
 }
 
 ///|
@@ -338,7 +397,7 @@ async fn ERStorage::allocate_id_in_tx(
 
 ///|
 /// Allocates `count` unique automatic record IDs inside `tx` in a single database round-trip
-/// on PostgreSQL (`generate_series`) or zero extra round-trips after sync on SQLite.
+/// on PostgreSQL (`generate_series`), and with a single statement on SQLite.
 async fn ERStorage::allocate_ids_batch_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -398,11 +457,10 @@ async fn ERStorage::observe_explicit_id_in_tx(
       if n >= self.next_id {
         self.next_id = n + 1L
       }
-      if self.dialect == @driver.Dialect::Postgres && n >= 1L {
-        self.advance_pg_sequence_if_needed(
-          async fn(sql, params) { tx.query(sql, params) },
-          n,
-        )
+      let run_query = async fn(sql, params) { tx.query(sql, params) }
+      match self.dialect {
+        Postgres => self.advance_pg_sequence_if_needed(run_query, n)
+        Sqlite => ignore(self.count_ids_on_sqlite(run_query, n, 0L))
       }
     }
     None => ()
@@ -655,10 +713,12 @@ pub async fn ERStorage::setup(
       }
       self.id_synced = true
     }
-    @driver.Dialect::Sqlite =>
-      self.sync_next_id_with_query(async fn(sql, params) {
-        driver.query(sql, params)
-      })
+    @driver.Dialect::Sqlite => {
+      let run_query = async fn(sql, params) { driver.query(sql, params) }
+      self.sync_next_id_with_query(run_query)
+      ignore(self.count_ids_on_sqlite(run_query, self.next_id - 1L, 0L))
+      self.id_table_there = true
+    }
   }
 }
 
@@ -807,7 +867,12 @@ async fn ERStorage::create_in_tx_with_ledger(
           }
       }
     }
-    let db_val = self.encode_value_for_column(col, raw_value)
+    let db_val = self.encode_value_for_column(
+      col,
+      raw_value,
+      of=entity_name,
+      id=record_id,
+    )
     let logical_val = self.decode_value_for_column(col, db_val)
     insert_cols.push(self.dialect.quote_identifier(col.column_name))
     params.push(db_val)
@@ -1210,7 +1275,12 @@ async fn ERStorage::create_batch_in_tx_with_ledger(
             }
         }
       }
-      let db_val = self.encode_value_for_column(col, raw_value)
+      let db_val = self.encode_value_for_column(
+        col,
+        raw_value,
+        of=entity_name,
+        id=record_id,
+      )
       let logical_val = self.decode_value_for_column(col, db_val)
       db_values.push(db_val)
       stored_fields.set(col.property_name, logical_val)
@@ -1457,6 +1527,11 @@ fn ERStorage::validate_nested_query_tree(
     if visiting.contains(idx) {
       raise StorageError::InvalidQuery(
         "RelationQuery sub_nodes contains a cycle at index " + idx.to_string(),
+      )
+    }
+    if visiting.length() == MAX_NESTED_RELATIONS {
+      raise StorageError::InvalidQuery(
+        "a query goes into more than \{MAX_NESTED_RELATIONS} relations nested in one another",
       )
     }
     visiting.set(idx, true)
@@ -2913,7 +2988,12 @@ async fn ERStorage::update_in_tx_with_ledger(
         let k = col.property_name
         match patch.get(k) {
           Some(raw_val) => {
-            let db_val = self.encode_value_for_column(col, raw_val)
+            let db_val = self.encode_value_for_column(
+              col,
+              raw_val,
+              of=entity_name,
+              id=id_asked_for(match_exp),
+            )
             let logical_val = self.decode_value_for_column(col, db_val)
             params.push(db_val)
             set_clauses.push(
@@ -3069,7 +3149,12 @@ async fn ERStorage::update_in_tx_with_ledger(
       let k = col.property_name
       match patch.get(k) {
         Some(raw_val) => {
-          let db_val = self.encode_value_for_column(col, raw_val)
+          let db_val = self.encode_value_for_column(
+            col,
+            raw_val,
+            of=entity_name,
+            id=rec_id,
+          )
           let new_val = self.decode_value_for_column(col, db_val)
           params.push(db_val)
           set_clauses.push(
@@ -4445,7 +4530,12 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
               }
           }
         }
-        let db_val = self.encode_value_for_column(col, raw_value)
+        let db_val = self.encode_value_for_column(
+          col,
+          raw_value,
+          of=relation_name,
+          id=link_id,
+        )
         let logical_val = self.decode_value_for_column(col, db_val)
         insert_cols.push(self.dialect.quote_identifier(col.column_name))
         params.push(db_val)

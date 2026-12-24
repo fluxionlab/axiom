@@ -4,6 +4,11 @@
 pub(all) enum IdempotencyErrorCode {
   InFlight
   Conflict
+  /// The key was used by the same caller with another payload. Nothing was done.
+  PayloadMismatch
+  /// The same dispatch was made before and has taken effect. The caller would not be admitted
+  /// now, so its result is not given again.
+  AlreadyDone
 }
 
 ///|
@@ -107,6 +112,11 @@ pub(all) suberror RuntimeError {
   /// would ever come of it: attach the engine that does (`ScheduledTriggerEngine`, or the
   /// `AsyncComputationEngine` that defines the computation) before `setup`.
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  /// The sequence has fewer numbers left in the scope than were asked for: the
+  /// last one it gave, or a row was given, is too near the greatest `Int64`.
+  /// `scope` is the scope as the counter of the sequence is kept under. Trying
+  /// again does not help.
+  SequenceExhausted(sequence~ : String, scope~ : String)
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,

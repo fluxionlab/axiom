@@ -69,6 +69,8 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
           match code {
             InFlight => "InFlight"
             Conflict => "Conflict"
+            PayloadMismatch => "PayloadMismatch"
+            AlreadyDone => "AlreadyDone"
           },
         ),
       }

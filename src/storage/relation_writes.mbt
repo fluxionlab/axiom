@@ -634,7 +634,12 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
       let k = col.property_name
       match patch.get(k) {
         Some(raw_val) => {
-          let db_val = self.encode_value_for_column(col, raw_val)
+          let db_val = self.encode_value_for_column(
+            col,
+            raw_val,
+            of=rel.relation_name,
+            id=link_id,
+          )
           let new_val = self.decode_value_for_column(col, db_val)
           params.push(db_val)
           set_clauses.push(

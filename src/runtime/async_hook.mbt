@@ -100,7 +100,7 @@ async fn notify_async_scheduled(
       computation_id,
       target,
       host_id,
-      detached_json(payload),
+      @text.copied_json(payload),
     )
   }
 }

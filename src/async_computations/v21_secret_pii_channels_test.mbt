@@ -150,16 +150,16 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     ),
   )
 
-  // 1. Outbox payload strips Secret & SecretPii keys, scrubs echoed substrings in memo,
-  //    AND records OutboxSubjectRef for SecretPii!
+  // 1. The outbox leaves out the Secret & SecretPii columns, sends `memo` as the application wrote
+  //    it, and records OutboxSubjectRef for SecretPii
   let initial_entries = outbox.list_entries(driver)
   assert_eq(initial_entries.length(), 1)
   let payload_str = initial_entries[0].payload.stringify()
-  assert_false(payload_str.contains(api_secret))
-  assert_false(payload_str.contains(tax_secret))
   assert_false(payload_str.contains("api_key"))
   assert_false(payload_str.contains("tax_id"))
-  assert_true(payload_str.contains("[REDACTED]"))
+  assert_true(
+    payload_str.contains("echoed tax=" + tax_secret + " key=" + api_secret),
+  )
   assert_true(
     initial_entries[0].subject_refs.contains({
       subject_kind: "VaultOwner",

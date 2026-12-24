@@ -130,12 +130,31 @@ fn json_value_to_string_key(val : Json) -> String? {
 }
 
 ///|
+/// The JSON in the text of an item an operation was given, for a path into it.
+/// Text that is not JSON has nothing at any path. What is too deep to be read
+/// is not taken for that: what is looked for may be there, and without it no
+/// lock would be taken and no repetition known.
+fn json_of_context_item(
+  operation : String,
+  item : String,
+  text : String,
+) -> Json? raise RuntimeError {
+  Some(@text.parse_json(text)) catch {
+    NotJson(_) => None
+    TooDeep =>
+      raise RuntimeError::InvalidPayload(
+        interaction=operation,
+        detail="'\{@text.without_half_pairs(item)}' \{@text.too_deep_to_read}",
+      )
+  }
+}
+
+///|
 fn lookup_json_nested_string(
-  raw_json : String,
+  parsed : Json,
   segments : Array[String],
   start_idx : Int32,
 ) -> String? {
-  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   let mut cur = parsed
   let mut idx = start_idx
   while idx < segments.length() {
@@ -154,14 +173,19 @@ fn lookup_json_nested_string(
 
 ///|
 fn sql_value_to_path_string(
+  operation : String,
   val : @driver.SqlValue,
   rest_segments : Array[String],
   start_idx : Int32,
-) -> String? {
+) -> String? raise RuntimeError {
   if start_idx < rest_segments.length() {
     match val {
       @driver.SqlValue::Text(s) =>
-        lookup_json_nested_string(s, rest_segments, start_idx)
+        match json_of_context_item(operation, rest_segments[start_idx - 1], s) {
+          Some(parsed) =>
+            lookup_json_nested_string(parsed, rest_segments, start_idx)
+          None => None
+        }
       _ => None
     }
   } else {
@@ -177,9 +201,10 @@ fn sql_value_to_path_string(
 /// Extracts a non-empty string value from `InteractionContext` by dotted path
 /// (supporting `payload.<k>`, `metadata.<k>`, `user_id`, bare `<k>`, and nested JSON objects).
 fn extract_context_path_string(
+  operation : String,
   ctx : InteractionContext,
   path : String,
-) -> String? {
+) -> String? raise RuntimeError {
   if path.length() == 0 {
     return None
   }
@@ -195,20 +220,20 @@ fn extract_context_path_string(
   }
   if segs[0] == "payload" && segs.length() >= 2 {
     match ctx.payload.get(segs[1]) {
-      Some(v) => sql_value_to_path_string(v, segs, 2)
+      Some(v) => sql_value_to_path_string(operation, v, segs, 2)
       None => None
     }
   } else if segs[0] == "metadata" && segs.length() >= 2 {
     match ctx.metadata.get(segs[1]) {
-      Some(v) => sql_value_to_path_string(v, segs, 2)
+      Some(v) => sql_value_to_path_string(operation, v, segs, 2)
       None => None
     }
   } else {
     match ctx.payload.get(segs[0]) {
-      Some(v) => sql_value_to_path_string(v, segs, 1)
+      Some(v) => sql_value_to_path_string(operation, v, segs, 1)
       None =>
         match ctx.metadata.get(segs[0]) {
-          Some(v) => sql_value_to_path_string(v, segs, 1)
+          Some(v) => sql_value_to_path_string(operation, v, segs, 1)
           None => None
         }
     }
@@ -217,11 +242,10 @@ fn extract_context_path_string(
 
 ///|
 fn lookup_json_nested_strict_string(
-  raw_json : String,
+  parsed : Json,
   segments : Array[String],
   start_idx : Int32,
 ) -> String? {
-  let parsed = @text.parse_json(raw_json) catch { _ => return None }
   let mut cur = parsed
   let mut idx = start_idx
   while idx < segments.length() {
@@ -247,9 +271,10 @@ fn lookup_json_nested_strict_string(
 /// Missing keys, empty strings, and non-text values (`Int`, `Float`, `Bool`, `Null`,
 /// `Decimal`, `Bytes`, or non-string JSON) all return `None` (Fail-Closed).
 fn extract_payload_strict_text_path(
+  operation : String,
   ctx : InteractionContext,
   path : String,
-) -> String? {
+) -> String? raise RuntimeError {
   if !path.has_prefix("payload.") || path.length() <= 8 {
     return None
   }
@@ -268,7 +293,10 @@ fn extract_payload_strict_text_path(
       } else {
         match val {
           @driver.SqlValue::Text(raw_json) =>
-            lookup_json_nested_strict_string(raw_json, segs, 2)
+            match json_of_context_item(operation, segs[1], raw_json) {
+              Some(parsed) => lookup_json_nested_strict_string(parsed, segs, 2)
+              None => None
+            }
           _ => None
         }
       }
@@ -350,16 +378,14 @@ fn compile_admission_bool_exp(
     @core.BoolExp::False => @storage.MatchExp::Not(@storage.MatchExp::All)
     @core.BoolExp::Not(inner) =>
       @storage.MatchExp::Not(compile_admission_bool_exp(inner))
-    @core.BoolExp::And(l, r) =>
-      @storage.MatchExp::And(
-        compile_admission_bool_exp(l),
-        compile_admission_bool_exp(r),
-      )
-    @core.BoolExp::Or(l, r) =>
-      @storage.MatchExp::Or(
-        compile_admission_bool_exp(l),
-        compile_admission_bool_exp(r),
-      )
+    @core.BoolExp::And(_, _) =>
+      exp.fold_terms(compile_admission_bool_exp, (l, r) => {
+        @storage.MatchExp::And(l, r)
+      })
+    @core.BoolExp::Or(_, _) =>
+      exp.fold_terms(compile_admission_bool_exp, (l, r) => {
+        @storage.MatchExp::Or(l, r)
+      })
     @core.BoolExp::Atom(atom) => {
       let segs = split_dotted_path(atom.key)
       if segs.length() == 1 {
@@ -431,10 +457,10 @@ fn collect_condition_admission_locks(
           }
         None => ()
       }
-    @core.Conditions::And(l, r) | @core.Conditions::Or(l, r) => {
-      collect_condition_admission_locks(l, out)
-      collect_condition_admission_locks(r, out)
-    }
+    @core.Conditions::And(_, _) | @core.Conditions::Or(_, _) =>
+      for term in conds.terms() {
+        collect_condition_admission_locks(term, out)
+      }
     @core.Conditions::Not(inner) =>
       collect_condition_admission_locks(inner, out)
   }
@@ -622,7 +648,7 @@ async fn acquire_admission_snapshot(
         id_path~,
         attribute_query~,
       ) =>
-        match extract_context_path_string(ctx, id_path) {
+        match extract_context_path_string(interaction.name, ctx, id_path) {
           Some(target_id) =>
             register_pending_point_lock(
               storage,
@@ -644,7 +670,8 @@ async fn acquire_admission_snapshot(
         child_attribute_query~,
         parent_attribute_query~,
       ) =>
-        match extract_context_path_string(ctx, child_id_path) {
+        match
+          extract_context_path_string(interaction.name, ctx, child_id_path) {
           Some(child_id) => {
             let preread_row = storage.find_one_in_tx(
               tx,
@@ -872,7 +899,7 @@ async fn acquire_admission_snapshot(
         max_depth~,
         attribute_query~,
       ) =>
-        match extract_context_path_string(ctx, root_id_path) {
+        match extract_context_path_string(interaction.name, ctx, root_id_path) {
           Some(root_id) => {
             let storage_match = @storage.MatchExp::HierarchyMatch(
               parent_key~,

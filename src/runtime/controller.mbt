@@ -1243,11 +1243,11 @@ pub fn Controller::blob_store(
 /// Reads the payload that `descriptor` (an `@storageMode(ExternalBlobRef)`
 /// reference stored in a record) refers to from the `ExternalBlobStore` held by
 /// this controller's storage engine. Forwards to `ERStorage::read_external_blob`:
-/// read-only, never binds or hands out the store, and does not verify the
-/// descriptor's `sha256` or `byte_length`. Raises
+/// read-only, never binds or hands out the store. Raises
 /// `@storage.ExternalBlobReadError::NotFound` when no store is bound or nothing
-/// is stored at the URI, and `@storage.ExternalBlobReadError::Store` when the
-/// store itself fails.
+/// is stored at the URI, `@storage.ExternalBlobReadError::Store` when the store
+/// itself fails, and `@storage.ExternalBlobReadError::ContentMismatch` when what
+/// it holds has not the digest and the length the descriptor tells.
 pub async fn Controller::read_external_blob(
   self : Controller,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -2119,6 +2119,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence~, scope~)
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
       RuntimeError::AfterCommitFailed(operation~, failures~)
     RuntimeError::RetentionIncomplete(report~, error~) =>
@@ -2458,6 +2460,22 @@ async fn Controller::install_on(
 }
 
 ///|
+/// The runtime's own copy of JSON a handler of `operation` gave under `name`.
+fn handler_json(
+  operation : String,
+  name : String,
+  value : Json,
+) -> Json raise RuntimeError {
+  if @text.json_is_too_deep(value) {
+    raise ActionFailed(
+      interaction=operation,
+      message="what a handler gave as '\{name}' \{@text.too_deep}",
+    )
+  }
+  @text.copied_json(value)
+}
+
+///|
 /// Initializes physical storage tables, creates the transactional `_RealDictionary_`
 /// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
 /// `ComputationSourceMap`, and computes initial values for all registered computations.
@@ -2469,11 +2487,20 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
 fn validate_payload(
   interaction : @core.Interaction,
   ctx : InteractionContext,
+  json_limit~ : Int32 = @text.MAX_JSON_DEPTH,
 ) -> Unit raise RuntimeError {
   match interaction.payload {
     None => ()
     Some(payload_spec) =>
       for item in payload_spec.items {
+        if item.item_type is Scalar(Json) &&
+          ctx.payload.get(item.name) is Some(Text(text)) &&
+          @text.json_text_is_too_deep(text, limit=json_limit) {
+          raise RuntimeError::InvalidPayload(
+            interaction=interaction.name,
+            detail="payload item '\{item.name}' has more than \{json_limit} arrays and objects in one another",
+          )
+        }
         if item.required {
           match ctx.payload.get(item.name) {
             None | Some(@driver.SqlValue::Null) =>
@@ -2613,10 +2640,10 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
     @core.BoolExp::True => true
     @core.BoolExp::False => false
     @core.BoolExp::Not(inner) => !eval_payload_bool_exp(inner, ctx)
-    @core.BoolExp::And(l, r) =>
-      eval_payload_bool_exp(l, ctx) && eval_payload_bool_exp(r, ctx)
-    @core.BoolExp::Or(l, r) =>
-      eval_payload_bool_exp(l, ctx) || eval_payload_bool_exp(r, ctx)
+    @core.BoolExp::And(_, _) =>
+      exp.terms().all(term => eval_payload_bool_exp(term, ctx))
+    @core.BoolExp::Or(_, _) =>
+      exp.terms().any(term => eval_payload_bool_exp(term, ctx))
     @core.BoolExp::FieldRef(lhs~, op~, rhs~) => {
       let resolve_key = fn(raw_key : String) -> @driver.SqlValue? {
         if raw_key == "user_id" {
@@ -2877,6 +2904,7 @@ async fn Controller::evaluate_conditions(
         Some(rg) =>
           match
             extract_payload_strict_text_path(
+              interaction_name,
               check_ctx.interaction_ctx,
               rg.id_path,
             ) {
@@ -3054,23 +3082,25 @@ async fn Controller::evaluate_conditions(
       }
       (true, default_failure)
     }
-    @core.Conditions::And(left, right) => {
-      let (ok_l, fail_l) = self.evaluate_conditions(
-        interaction_name, left, check_ctx,
-      )
-      if !ok_l {
-        return (false, fail_l)
+    @core.Conditions::And(_, _) | @core.Conditions::Or(_, _) => {
+      // The first that decides it for all, or else the last
+      let decides = conds is Or(_, _)
+      let terms = conds.terms()
+      for i = 0; i < terms.length() - 1; i = i + 1 {
+        let (ok, info) = self.evaluate_conditions(
+          interaction_name,
+          terms[i],
+          check_ctx,
+        )
+        if ok == decides {
+          return (ok, info)
+        }
       }
-      self.evaluate_conditions(interaction_name, right, check_ctx)
-    }
-    @core.Conditions::Or(left, right) => {
-      let (ok_l, fail_l) = self.evaluate_conditions(
-        interaction_name, left, check_ctx,
+      self.evaluate_conditions(
+        interaction_name,
+        terms[terms.length() - 1],
+        check_ctx,
       )
-      if ok_l {
-        return (true, fail_l)
-      }
-      self.evaluate_conditions(interaction_name, right, check_ctx)
     }
     @core.Conditions::Not(inner) => {
       let (ok, info) = self.evaluate_conditions(
@@ -3124,32 +3154,72 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 
 ///|
 /// A payload item that is stored or told, without the secret fields of the entity or the relation it
-/// is declared as.
-fn payload_item_kept(
+/// is declared as, which are added to `found`. Nothing is kept of an item that begins as JSON and
+/// cannot be read: nobody can say what is in it.
+fn Controller::payload_item_kept(
+  self : Controller,
   item : String,
   value : @driver.SqlValue,
   secrets : @core.PayloadSecrets,
-) -> @driver.SqlValue {
-  guard value is Text(text) &&
-    secrets.parts.iter().find_first(part => part.item == item) is Some(part) else {
-    return value
+  found~ : @secret_values.SecretValues = @secret_values.SecretValues::new(),
+) -> @driver.SqlValue? {
+  guard secrets.parts.iter().find_first(part => part.item == item) is Some(part) else {
+    return Some(value)
   }
-  Text(@secret_values.record_json_without(text, part.fields))
+  match value {
+    Text(text) =>
+      Some(
+        Text(
+          @secret_values.record_text_without(
+            text,
+            self.schema.plan().secret_records,
+            part.record,
+            found,
+          ),
+        ),
+      ) catch {
+        _ => None
+      }
+    Bytes(_) => None
+    _ => Some(value)
+  }
+}
+
+///|
+/// Refuses an item that is declared as a record with secrets and cannot be read, and so could be
+/// neither stored nor told of without them. What is in it is not told.
+fn Controller::refuse_unreadable_records(
+  self : Controller,
+  operation : String,
+  payload : InteractionFields,
+  secrets : @core.PayloadSecrets,
+) -> Unit raise RuntimeError {
+  for part in secrets.parts {
+    if !secrets.items.contains(part.item) &&
+      payload.get(part.item) is Some(value) &&
+      self.payload_item_kept(part.item, value, secrets) is None {
+      raise RuntimeError::InvalidPayload(
+        interaction=operation,
+        detail="payload item '\{part.item}' is neither an id nor JSON that can be read",
+      )
+    }
+  }
 }
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
-/// escaping of quotes, backslashes, control characters, and Unicode, redacting any
-/// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
-fn serialize_payload_json(
+/// escaping of quotes, backslashes, control characters, and Unicode, without the
+/// `@secret` payload items and the secret columns of the records in the others. An item with half a surrogate pair is refused.
+fn Controller::serialize_payload_json(
+  self : Controller,
   interaction_name : String,
   payload : InteractionFields,
   secrets : @core.PayloadSecrets,
 ) -> String raise RuntimeError {
   let obj : Map[String, Json] = Map([])
   for name, value in payload {
-    if !secrets.items.contains(name) {
-      let value = payload_item_kept(name, value, secrets)
+    if !secrets.items.contains(name) &&
+      self.payload_item_kept(name, value, secrets) is Some(value) {
       refuse_item_with_half_pair(interaction_name, name, value)
       obj.set(name, sql_value_to_json(value))
     }
@@ -3186,7 +3256,8 @@ fn omitted_payload_item() -> Json {
 /// The payload for telemetry, which is told of what has happened and so cannot
 /// refuse it. It leaves out the same `secrets` as what is stored. Of an item that is too large to
 /// be stored inline it has the digest and the length: no row would ever refer to its content.
-async fn telemetry_payload_json(
+async fn Controller::telemetry_payload_json(
+  self : Controller,
   name : String,
   payload : InteractionFields,
   secrets~ : @core.PayloadSecrets,
@@ -3194,13 +3265,14 @@ async fn telemetry_payload_json(
 ) -> String noraise {
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if secrets.items.contains(item) {
+    guard !secrets.items.contains(item) &&
+      self.payload_item_kept(item, value, secrets) is Some(value) else {
       continue
     }
     let json = payload_item_json(
       name,
       item,
-      payload_item_kept(item, value, secrets),
+      value,
       blob_thresholds.get(item),
       refer=_ => (),
       keep=content => {
@@ -3234,7 +3306,7 @@ async fn Controller::interaction_telemetry_payload_json(
   plan_opt : @core.InteractionExecutionPlan?,
   payload : InteractionFields,
 ) -> String noraise {
-  telemetry_payload_json(
+  self.telemetry_payload_json(
     interaction.name,
     payload,
     secrets=self.payload_secrets(plan_opt.map(plan => plan.payload_secrets)),
@@ -3250,10 +3322,10 @@ async fn Controller::event_source_telemetry_payload_json(
   es : @core.EventSource,
   payload : InteractionFields,
 ) -> String noraise {
-  telemetry_payload_json(
+  self.telemetry_payload_json(
     es.name,
     payload,
-    secrets=self.event_source_payload_secrets(es),
+    secrets=self.event_source_payload_secrets(es.name),
     blob_thresholds=Map([]),
   )
 }
@@ -3274,14 +3346,27 @@ fn Controller::payload_secrets(
 }
 
 ///|
-fn Controller::event_source_payload_secrets(
+fn Controller::interaction_payload_secrets(
   self : Controller,
-  es : @core.EventSource,
+  name : String,
 ) -> @core.PayloadSecrets {
   self.payload_secrets(
     self.schema
     .plan()
-    .find_event_source_plan(es.name)
+    .find_interaction_plan(name)
+    .map(plan => plan.payload_secrets),
+  )
+}
+
+///|
+fn Controller::event_source_payload_secrets(
+  self : Controller,
+  name : String,
+) -> @core.PayloadSecrets {
+  self.payload_secrets(
+    self.schema
+    .plan()
+    .find_event_source_plan(name)
     .map(plan => plan.payload_secrets),
   )
 }
@@ -3361,11 +3446,12 @@ async fn Controller::serialize_interaction_payload_json(
   let thresholds = payload_blob_thresholds(interaction)
   let obj : Map[String, Json] = Map([])
   for item, value in payload {
-    if !secrets.items.contains(item) {
+    if !secrets.items.contains(item) &&
+      self.payload_item_kept(item, value, secrets) is Some(value) {
       let json = payload_item_json(
         interaction.name,
         item,
-        payload_item_kept(item, value, secrets),
+        value,
         thresholds.get(item),
         refer=async fn(descriptor) raise RuntimeError {
           self.storage.refer_to_external_blob_in_tx(
@@ -3570,14 +3656,14 @@ async fn Controller::execute_readonly_get_dispatch(
           let partial = handler(after_ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-          partial.each(fn(k, v) {
-            after_dispatch_context.set(k, detached_json(v))
-          })
+          for k, v in partial {
+            after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+          }
         }
       }
       None => ()
     }
-    let clean_after_ctx = secret_values.redact_fields(
+    let clean_after_ctx = @secret_values.fields_without(
       after_dispatch_context, secret_keys,
     )
     {
@@ -3647,9 +3733,8 @@ priv struct DispatchAttemptOutput {
 ///|
 /// Executes one transactional dispatch attempt inside `tx` (shared single authoritative pipeline for both
 /// `Controller::dispatch` and `BusinessTransactionScope::dispatch`). `secret_values` holds the
-/// secret values known before the attempt: they are redacted from its error, from its
-/// `after_dispatch` context, and from what it keeps for a replay. The attempt adds to them
-/// those it reads and writes. `left_running` tells, however the attempt ends, that a task of
+/// secret values known before the attempt: they are redacted from its error, and from
+/// nothing it returns or keeps. The attempt adds to them those it reads and writes. `left_running` tells, however the attempt ends, that a task of
 /// its action was still using the write context when the action ended, or one of another
 /// callback the context that was lent to it.
 async fn Controller::execute_dispatch_attempt_in_tx(
@@ -3659,7 +3744,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
   plan_opt : @core.InteractionExecutionPlan?,
   ctx : InteractionContext,
   query_opt : GetQueryOptions?,
-  participation : (String, String)?,
+  idem : IdempotentDispatch?,
   sched : Scheduler,
   now_ms : Int64,
   attempt_isolation : @driver.IsolationLevel,
@@ -3680,7 +3765,7 @@ async fn Controller::execute_dispatch_attempt_in_tx(
       plan_opt,
       ctx,
       query_opt,
-      participation,
+      idem,
       sched,
       now_ms,
       attempt_isolation,
@@ -3726,128 +3811,28 @@ async fn[T] Controller::with_attempt_events(
 }
 
 ///|
-async fn Controller::execute_dispatch_attempt_in_tx_inner(
+/// Whether `err`, with which it ended to look whether a dispatch is admitted, says that it is not. A
+/// condition handler says so with either of these. Any other is a failure to find out: it is told as
+/// it is, so that the attempt is made again where it can be, and after a failed statement PostgreSQL
+/// answers nothing more in the transaction.
+fn refuses_admission(err : RuntimeError) -> Bool {
+  err is (AdmissionDenied(..) | ActionRejected(..))
+}
+
+///|
+/// Locks what the conditions of `interaction` are to look at, and raises `AdmissionDenied` where
+/// they do not hold, or what a condition handler has raised.
+async fn Controller::admit_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   interaction : @core.Interaction,
-  plan_opt : @core.InteractionExecutionPlan?,
   ctx : InteractionContext,
-  query_opt : GetQueryOptions?,
-  participation : (String, String)?,
-  sched : Scheduler,
   now_ms : Int64,
   attempt_isolation : @driver.IsolationLevel,
   use_for_update : Bool,
-  secret_keys : Map[String, Bool],
   secret_values : @secret_values.SecretValues,
-  events : Array[@storage.RecordMutationEvent],
-  defer_transactional_audit~ : Bool = false,
-  force_audit_full_snapshot~ : Bool = false,
-  left_running~ : Ref[Bool],
-) -> DispatchAttemptOutput raise RuntimeError {
+) -> Unit raise RuntimeError {
   let interaction_name = interaction.name
-  let is_get = interaction.action.kind == @core.ActionKind::Get
-  let persist_event = match plan_opt {
-    Some(p) => p.persist_interaction_event
-    None => !is_get
-  }
-  let skip_scheduler = match plan_opt {
-    Some(p) => p.skip_scheduler_wakeup
-    None => false
-  }
-  let capture_result_ids = match plan_opt {
-    Some(p) => p.capture_result_ids
-    None => false
-  }
-  match participation {
-    Some((ns, key)) => {
-      let stored = self.storage.load_dispatch_idempotency_in_tx(
-        tx,
-        ns,
-        key,
-        supports_for_update=Some(use_for_update),
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      match stored {
-        Some(row) =>
-          match row.state {
-            @storage.DispatchIdempotencyState::Succeeded => {
-              let replayed = decode_idempotency_result(row.result_json)
-              return {
-                event_id: replayed.event_id,
-                deferred_to_ms: replayed.deferred_to_ms,
-                events: self.redact_mutation_events(replayed.mutations),
-                data: [],
-                outcome: Some(DispatchOutcome::Replayed),
-                after_dispatch_context: secret_values.redact_fields(
-                  decode_idempotency_after_context(row.context_json),
-                  secret_keys,
-                ),
-                persisted_payload_json: None,
-                also_let_go: [],
-              }
-            }
-            @storage.DispatchIdempotencyState::InFlight =>
-              raise RuntimeError::Idempotency(
-                code=IdempotencyErrorCode::InFlight,
-                scope_namespace=ns,
-                idempotency_key=key,
-                interaction=interaction_name,
-                message="An attempt with the same idempotency key is already in flight (" +
-                  ns +
-                  "/" +
-                  key +
-                  ")",
-              )
-          }
-        None => ()
-      }
-      let claim = self.storage.claim_dispatch_idempotency_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        ns,
-        key,
-        now_ms,
-        supports_for_update=Some(use_for_update),
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      match claim {
-        @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-        @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
-          let replayed = decode_idempotency_result(row.result_json)
-          return {
-            event_id: replayed.event_id,
-            deferred_to_ms: replayed.deferred_to_ms,
-            events: self.redact_mutation_events(replayed.mutations),
-            data: [],
-            outcome: Some(DispatchOutcome::Replayed),
-            after_dispatch_context: secret_values.redact_fields(
-              decode_idempotency_after_context(row.context_json),
-              secret_keys,
-            ),
-            persisted_payload_json: None,
-            also_let_go: [],
-          }
-        }
-        @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
-          raise RuntimeError::Idempotency(
-            code=IdempotencyErrorCode::InFlight,
-            scope_namespace=ns,
-            idempotency_key=key,
-            interaction=interaction_name,
-            message="An attempt with the same idempotency key is already in flight (" +
-              ns +
-              "/" +
-              key +
-              ")",
-          )
-      }
-    }
-    None => ()
-  }
-
   let snapshot = acquire_admission_snapshot(
     self.storage,
     tx,
@@ -3888,6 +3873,87 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       }
     }
     None => ()
+  }
+}
+
+///|
+/// What a dispatch that was not admitted, because of `err`, is told. It may itself have changed what
+/// admitted it: made again, it is told that it is done, but no longer what came of it; and not even
+/// that where anybody could be asking.
+async fn Controller::not_admitted(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  idem : IdempotentDispatch?,
+  name : String,
+  err : RuntimeError,
+) -> RuntimeError raise RuntimeError {
+  if refuses_admission(err) &&
+    idem is Some(idem) &&
+    idem.known_caller &&
+    self.earlier_dispatch(tx, idem) is Some(row) &&
+    idem.made(row) {
+    idem.error(
+      AlreadyDone,
+      name,
+      "The dispatch is done and is no longer admitted",
+    )
+  } else {
+    err
+  }
+}
+
+///|
+async fn Controller::execute_dispatch_attempt_in_tx_inner(
+  self : Controller,
+  tx : &@driver.TransactionConn,
+  interaction : @core.Interaction,
+  plan_opt : @core.InteractionExecutionPlan?,
+  ctx : InteractionContext,
+  query_opt : GetQueryOptions?,
+  idem : IdempotentDispatch?,
+  sched : Scheduler,
+  now_ms : Int64,
+  attempt_isolation : @driver.IsolationLevel,
+  use_for_update : Bool,
+  secret_keys : Map[String, Bool],
+  secret_values : @secret_values.SecretValues,
+  events : Array[@storage.RecordMutationEvent],
+  defer_transactional_audit~ : Bool = false,
+  force_audit_full_snapshot~ : Bool = false,
+  left_running~ : Ref[Bool],
+) -> DispatchAttemptOutput raise RuntimeError {
+  let interaction_name = interaction.name
+  let is_get = interaction.action.kind == @core.ActionKind::Get
+  let persist_event = match plan_opt {
+    Some(p) => p.persist_interaction_event
+    None => !is_get
+  }
+  let skip_scheduler = match plan_opt {
+    Some(p) => p.skip_scheduler_wakeup
+    None => false
+  }
+  let capture_result_ids = match plan_opt {
+    Some(p) => p.capture_result_ids
+    None => false
+  }
+  self.admit_in_tx(
+    tx, interaction, ctx, now_ms, attempt_isolation, use_for_update, secret_values,
+  ) catch {
+    err => raise self.not_admitted(tx, idem, interaction_name, err)
+  }
+  if idem is Some(idem) &&
+    self.replay_or_claim(tx, idem, interaction_name, now_ms, secret_keys)
+    is Some(replayed) {
+    return {
+      event_id: replayed.event_id,
+      deferred_to_ms: replayed.deferred_to_ms,
+      events: replayed.events,
+      data: [],
+      outcome: Some(DispatchOutcome::Replayed),
+      after_dispatch_context: replayed.after_dispatch_context,
+      persisted_payload_json: None,
+      also_let_go: [],
+    }
   }
 
   let (ev_id, persisted_payload_json) : (String, String?) = if persist_event {
@@ -4001,7 +4067,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   match interaction.auto_erase_subject {
     Some(auto_spec) => {
       let resolved_sid = match
-        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+        extract_context_path_string(
+          interaction_name,
+          ctx,
+          auto_spec.subject_id_path,
+        ) {
         Some(sid) => sid
         None =>
           raise RuntimeError::InvalidPayload(
@@ -4038,10 +4108,12 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     } else {
       None
     }
-    let skip_idem_pair : (String, String)? = match participation {
-      Some((ns, key)) => Some((ns, @storage.dispatch_idempotency_key_hash(key)))
-      None => None
-    }
+    let skip_idem_pair = idem.map(idem => {
+      (
+        idem.scope_namespace,
+        @storage.dispatch_idempotency_key_hash(idem.stored_key),
+      )
+    })
     for req in scheduled_erasures {
       let erase_events : Array[@storage.RecordMutationEvent] = []
       let (_rep, erased_let_go) = {
@@ -4145,9 +4217,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         }) catch {
           err => raise lift_runtime_error(interaction_name, err)
         }
-        partial.each(fn(k, v) {
-          after_dispatch_context.set(k, detached_json(v))
-        })
+        for k, v in partial {
+          after_dispatch_context.set(k, handler_json(interaction_name, k, v))
+        }
       }
     }
     None => ()
@@ -4159,7 +4231,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     events,
     secret_values,
   )
-  let clean_after_dispatch_context = secret_values.redact_fields(
+  let clean_after_dispatch_context = @secret_values.fields_without(
     after_dispatch_context, secret_keys,
   )
 
@@ -4181,54 +4253,22 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     )
   }
 
-  match participation {
-    Some((ns, key)) => {
-      let redacted_for_idempotency = self.redact_mutation_events(events)
-      let res_json = encode_idempotency_result_json(
-        ev_id,
-        interaction_name,
-        redacted_for_idempotency,
-        secret_keys,
-        secret_values,
-        deferred_to_ms?=deferred_trigger_due_at_ms.get(0),
-      )
-      let ctx_json = encode_idempotency_after_context(
-        clean_after_dispatch_context,
-      )
-      let ok = self.storage.finish_dispatch_idempotency_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        ns,
-        key,
-        Some(res_json),
-        Some(ctx_json),
-        now_ms,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      if !ok {
-        raise RuntimeError::Idempotency(
-          code=IdempotencyErrorCode::Conflict,
-          scope_namespace=ns,
-          idempotency_key=key,
-          interaction=interaction_name,
-          message="Failed to finalize in-flight idempotency key (" +
-            ns +
-            "/" +
-            key +
-            ")",
-        )
-      }
-    }
-    None => ()
+  if idem is Some(idem) {
+    self.keep_for_replay(
+      tx,
+      idem,
+      interaction_name,
+      ev_id,
+      events,
+      clean_after_dispatch_context,
+      deferred_trigger_due_at_ms.get(0),
+      now_ms,
+    )
   }
 
   // Phase 2 hook: runs after idempotency finalization and right before SQL COMMIT.
   self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-  let outcome = match participation {
-    Some(_) => Some(DispatchOutcome::Applied)
-    None => None
-  }
+  let outcome = idem.map(_ => DispatchOutcome::Applied)
   {
     event_id: ev_id,
     deferred_to_ms: deferred_trigger_due_at_ms.get(0),
@@ -4342,7 +4382,7 @@ pub async fn Controller::dispatch_internal(
 ///   runs inside a retryable atomic transaction at Pass 6 static isolation, raised before BEGIN to
 ///   `CompiledSchemaPlan::max_binding_isolation` when a write action handler is registered
 ///   (unless `options.isolation_override` is set):
-///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
+///   `AdmissionSnapshot` locking -> effective admission conditions -> idempotency check/claim ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
 ///   optional tail-phase same-tx subject erasure -> optional `Get` data query ->
@@ -4490,14 +4530,28 @@ async fn Controller::dispatch_claimed(
     self.schema,
     interaction_name,
   )
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let payload_secrets = self.interaction_payload_secrets(interaction_name)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   try {
     let interaction = match self.schema.find_interaction(interaction_name) {
       Some(i) => i
       None => raise RuntimeError::UnknownInteraction(interaction_name)
     }
     enforce_internal_visibility_gate(interaction, options.internal_credential)
-    validate_payload(interaction, ctx)
+    // Under a claim the payload is of the columns of a record that is there already.
+    let json_limit = if claim is Some(_) {
+      @text.MAX_READ_JSON_DEPTH
+    } else {
+      @text.MAX_JSON_DEPTH
+    }
+    validate_payload(interaction, ctx, json_limit~)
+    self.refuse_unreadable_records(
+      interaction_name,
+      ctx.payload,
+      payload_secrets,
+    )
     let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
     let now_ms = self.clock.now_ms()
     let emit_telemetry = match plan_opt {
@@ -4576,11 +4630,15 @@ async fn Controller::dispatch_claimed(
       Some(plan) => plan.run_retention_hook
       None => true
     }
-    let participation = resolve_idempotency_participation(
-      self.schema,
+    let idem = self.idempotent_dispatch(
       interaction,
+      plan_opt,
       ctx,
+      options.internal_credential,
     )
+    // A claim lets a dispatch through once, and each firing of a trigger is another dispatch,
+    // whatever key its row gives it.
+    let idem = if claim is Some(_) { None } else { idem }
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -4598,7 +4656,7 @@ async fn Controller::dispatch_claimed(
           plan_opt,
           ctx,
           options.query,
-          participation,
+          idem,
           sched,
           now_ms,
           attempt_isolation,
@@ -4623,9 +4681,6 @@ async fn Controller::dispatch_claimed(
       let persisted_payload_json = attempt_out.persisted_payload_json
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = secret_values.redact_fields(
-          after_dispatch_context, secret_keys,
-        )
         return Some({
           event_id,
           interaction_name,
@@ -4638,15 +4693,14 @@ async fn Controller::dispatch_claimed(
           isolation: committed_isolation,
           post_commit_phase: PostCommitPhase::not_run(),
           side_effect_results: [],
-          after_dispatch_context: clean_after_ctx,
+          after_dispatch_context,
           scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
           error: None,
         })
       }
 
-      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = secret_values.redact_fields(
-        after_dispatch_context, secret_keys,
+      let redacted_ctx = self.redact_interaction_context_secrets(
+        ctx, secret_keys, payload_secrets,
       )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
@@ -4677,7 +4731,7 @@ async fn Controller::dispatch_claimed(
         redacted_ctx,
         event_id,
         events,
-        redacted_after_ctx,
+        after_dispatch_context,
         also_let_go=attempt_out.also_let_go,
         secret_keys~,
         secret_values~,
@@ -4702,7 +4756,7 @@ async fn Controller::dispatch_claimed(
         isolation: committed_isolation,
         post_commit_phase,
         side_effect_results,
-        after_dispatch_context: redacted_after_ctx,
+        after_dispatch_context,
         scheduled_trigger_deferred_to_ms: attempt_out.deferred_to_ms,
         error: None,
       })
@@ -4725,7 +4779,7 @@ fn Controller::build_event_source_row_data(
   ctx : InteractionContext,
   now_ms : Int64,
 ) -> Map[String, @driver.SqlValue] raise RuntimeError {
-  let secrets = self.event_source_payload_secrets(es)
+  let secrets = self.event_source_payload_secrets(es.name)
   let event_data : Map[String, @driver.SqlValue] = Map([])
   if es.entity_name == @core.interaction_event_entity_name {
     event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
@@ -4739,7 +4793,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, secrets),
+        self.serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
@@ -4780,7 +4834,7 @@ fn Controller::build_event_source_row_data(
     event_data.set(
       "payload_json",
       @driver.SqlValue::Text(
-        serialize_payload_json(es.name, ctx.payload, secrets),
+        self.serialize_payload_json(es.name, ctx.payload, secrets),
       ),
     )
   }
@@ -4840,12 +4894,20 @@ async fn Controller::dispatch_event_source_claimed(
 ) -> DispatchResult? raise RuntimeError {
   let options = options.detached()
   let secret_keys = collect_all_schema_secret_keys(self.schema)
-  let secret_values = collect_secret_values_from_context(ctx, secret_keys)
+  let payload_secrets = self.event_source_payload_secrets(event_source_name)
+  let secret_values = self.collect_secret_values_from_context(
+    ctx, secret_keys, payload_secrets,
+  )
   try {
     let es = match self.schema.find_event_source(event_source_name) {
       Some(s) => s
       None => raise RuntimeError::UnknownInteraction(event_source_name)
     }
+    self.refuse_unreadable_records(
+      event_source_name,
+      ctx.payload,
+      payload_secrets,
+    )
     for col in self.collect_event_source_secret_columns(es) {
       secret_keys.set(col, true)
     }
@@ -4868,7 +4930,7 @@ async fn Controller::dispatch_event_source_claimed(
       Some(p) => resolve_plan_isolation(p.isolation, options)
       None => options
     }
-    let participation = resolve_event_source_idempotency_participation(es, ctx)
+    let idem = self.idempotent_event_source_dispatch(es, ctx)
     let now_ms = self.clock.now_ms()
 
     let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {
@@ -4879,7 +4941,7 @@ async fn Controller::dispatch_event_source_claimed(
       None
     }
 
-    if !persist_event && participation is None {
+    if !persist_event && idem is None {
       if !self.take_claim(claim, event_source_name, options, takes_effect=false) {
         return None
       }
@@ -4920,8 +4982,9 @@ async fn Controller::dispatch_event_source_claimed(
       })
     }
 
+    // As for an interaction, a claim is enough.
+    let idem = if claim is Some(_) { None } else { idem }
     let sched = self.ensure_scheduler()
-    let use_for_update = self.driver.capabilities().supports_for_update
 
     run_with_transaction_retry(
       self.driver,
@@ -4936,89 +4999,17 @@ async fn Controller::dispatch_event_source_claimed(
           secret_keys~,
           secret_values~,
           async fn(events) {
-            match participation {
-              Some((ns, key)) => {
-                let stored = self.storage.load_dispatch_idempotency_in_tx(
-                  tx,
-                  ns,
-                  key,
-                  supports_for_update=Some(use_for_update),
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match stored {
-                  Some(row) =>
-                    match row.state {
-                      @storage.DispatchIdempotencyState::Succeeded => {
-                        let replayed = decode_idempotency_result(
-                          row.result_json,
-                        )
-                        return (
-                          replayed.event_id,
-                          self.redact_mutation_events(replayed.mutations),
-                          Some(DispatchOutcome::Replayed),
-                          secret_values.redact_fields(
-                            decode_idempotency_after_context(row.context_json),
-                            secret_keys,
-                          ),
-                        )
-                      }
-                      @storage.DispatchIdempotencyState::InFlight =>
-                        raise RuntimeError::Idempotency(
-                          code=IdempotencyErrorCode::InFlight,
-                          scope_namespace=ns,
-                          idempotency_key=key,
-                          interaction=event_source_name,
-                          message="An attempt with the same idempotency key is already in flight (" +
-                            ns +
-                            "/" +
-                            key +
-                            ")",
-                        )
-                    }
-                  None => ()
-                }
-                let claim = self.storage.claim_dispatch_idempotency_in_tx(
-                  @kernel.Cap::mint(),
-                  tx,
-                  ns,
-                  key,
-                  now_ms,
-                  supports_for_update=Some(use_for_update),
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match claim {
-                  @storage.DispatchIdempotencyClaimOutcome::Claimed => ()
-                  @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(
-                    row,
-                  ) => {
-                    let replayed = decode_idempotency_result(row.result_json)
-                    return (
-                      replayed.event_id,
-                      self.redact_mutation_events(replayed.mutations),
-                      Some(DispatchOutcome::Replayed),
-                      secret_values.redact_fields(
-                        decode_idempotency_after_context(row.context_json),
-                        secret_keys,
-                      ),
-                    )
-                  }
-                  @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(_) =>
-                    raise RuntimeError::Idempotency(
-                      code=IdempotencyErrorCode::InFlight,
-                      scope_namespace=ns,
-                      idempotency_key=key,
-                      interaction=event_source_name,
-                      message="An attempt with the same idempotency key is already in flight (" +
-                        ns +
-                        "/" +
-                        key +
-                        ")",
-                    )
-                }
-              }
-              None => ()
+            if idem is Some(idem) &&
+              self.replay_or_claim(
+                tx, idem, event_source_name, now_ms, secret_keys,
+              )
+              is Some(replayed) {
+              return (
+                replayed.event_id,
+                replayed.events,
+                Some(DispatchOutcome::Replayed),
+                replayed.after_dispatch_context,
+              )
             }
 
             let ev_id = match prepared_event_data {
@@ -5075,9 +5066,12 @@ async fn Controller::dispatch_event_source_claimed(
                   }) catch {
                     err => raise lift_runtime_error(event_source_name, err)
                   }
-                  partial.each(fn(k, v) {
-                    after_dispatch_context.set(k, detached_json(v))
-                  })
+                  for k, v in partial {
+                    after_dispatch_context.set(
+                      k,
+                      handler_json(event_source_name, k, v),
+                    )
+                  }
                 }
               }
               None => ()
@@ -5089,55 +5083,25 @@ async fn Controller::dispatch_event_source_claimed(
               events,
               secret_values,
             )
-            let clean_after_dispatch_context = secret_values.redact_fields(
+            let clean_after_dispatch_context = @secret_values.fields_without(
               after_dispatch_context, secret_keys,
             )
 
-            match participation {
-              Some((ns, key)) => {
-                let redacted_for_idempotency = self.redact_mutation_events(
-                  events,
-                )
-                let res_json = encode_idempotency_result_json(
-                  ev_id, event_source_name, redacted_for_idempotency, secret_keys,
-                  secret_values,
-                )
-                let ctx_json = encode_idempotency_after_context(
-                  clean_after_dispatch_context,
-                )
-                let ok = self.storage.finish_dispatch_idempotency_in_tx(
-                  @kernel.Cap::mint(),
-                  tx,
-                  ns,
-                  key,
-                  Some(res_json),
-                  Some(ctx_json),
-                  now_ms,
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                if !ok {
-                  raise RuntimeError::Idempotency(
-                    code=IdempotencyErrorCode::Conflict,
-                    scope_namespace=ns,
-                    idempotency_key=key,
-                    interaction=event_source_name,
-                    message="Failed to finalize in-flight idempotency key (" +
-                      ns +
-                      "/" +
-                      key +
-                      ")",
-                  )
-                }
-              }
-              None => ()
+            if idem is Some(idem) {
+              self.keep_for_replay(
+                tx,
+                idem,
+                event_source_name,
+                ev_id,
+                events,
+                clean_after_dispatch_context,
+                None,
+                now_ms,
+              )
             }
 
             self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)
-            let outcome = match participation {
-              Some(_) => Some(DispatchOutcome::Applied)
-              None => None
-            }
+            let outcome = idem.map(_ => DispatchOutcome::Applied)
             (ev_id, events, outcome, clean_after_dispatch_context)
           },
         )
@@ -5156,9 +5120,6 @@ async fn Controller::dispatch_event_source_claimed(
       let events = @kept_events.KeptEvents::new(events)
 
       if outcome == Some(DispatchOutcome::Replayed) {
-        let clean_after_ctx = secret_values.redact_fields(
-          after_dispatch_context, secret_keys,
-        )
         return Some({
           event_id,
           interaction_name: event_source_name,
@@ -5171,15 +5132,14 @@ async fn Controller::dispatch_event_source_claimed(
           isolation: committed_isolation,
           post_commit_phase: PostCommitPhase::not_run(),
           side_effect_results: [],
-          after_dispatch_context: clean_after_ctx,
+          after_dispatch_context,
           scheduled_trigger_deferred_to_ms: None,
           error: None,
         })
       }
 
-      let redacted_ctx = redact_interaction_context_secrets(ctx, secret_keys)
-      let redacted_after_ctx = secret_values.redact_fields(
-        after_dispatch_context, secret_keys,
+      let redacted_ctx = self.redact_interaction_context_secrets(
+        ctx, secret_keys, payload_secrets,
       )
 
       if emit_telemetry && self.telemetry_sink is Some(_) {
@@ -5204,7 +5164,7 @@ async fn Controller::dispatch_event_source_claimed(
         redacted_ctx,
         event_id,
         events,
-        redacted_after_ctx,
+        after_dispatch_context,
         secret_keys~,
         secret_values~,
         post_commit_depth~,
@@ -5228,7 +5188,7 @@ async fn Controller::dispatch_event_source_claimed(
         isolation: committed_isolation,
         post_commit_phase,
         side_effect_results,
-        after_dispatch_context: redacted_after_ctx,
+        after_dispatch_context,
         scheduled_trigger_deferred_to_ms: None,
         error: None,
       })

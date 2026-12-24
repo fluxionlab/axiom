@@ -150,25 +150,21 @@ fn extract_constrained_interaction_names_expr(expr : BoolExp) -> Array[String]? 
       } else {
         None
       }
-    And(l, r) =>
-      match
-        (
-          extract_constrained_interaction_names_expr(l),
-          extract_constrained_interaction_names_expr(r),
-        ) {
-        (None, x) => x
-        (x, None) => x
-        (Some(a), Some(b)) => Some(intersect_sorted_strings(a, b))
-      }
-    Or(l, r) =>
-      match
-        (
-          extract_constrained_interaction_names_expr(l),
-          extract_constrained_interaction_names_expr(r),
-        ) {
-        (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
-        _ => None
-      }
+    And(_, _) =>
+      expr.fold_terms(extract_constrained_interaction_names_expr, (l, r) => {
+        match (l, r) {
+          (None, x) => x
+          (x, None) => x
+          (Some(a), Some(b)) => Some(intersect_sorted_strings(a, b))
+        }
+      })
+    Or(_, _) =>
+      expr.fold_terms(extract_constrained_interaction_names_expr, (l, r) => {
+        match (l, r) {
+          (Some(a), Some(b)) => Some(union_sorted_strings(a, b))
+          _ => None
+        }
+      })
     Not(_) | FieldRef(..) | HierarchyMatch(..) | Exists(..) | NotExists(..) =>
       None
   }
@@ -941,8 +937,7 @@ fn conditions_have_admission_locks(conds : Conditions) -> Bool {
         Some(snap) => snap.locks.length() > 0
         None => false
       }
-    And(l, r) | Or(l, r) =>
-      conditions_have_admission_locks(l) || conditions_have_admission_locks(r)
+    And(_, _) | Or(_, _) => conds.terms().any(conditions_have_admission_locks)
     Not(inner) => conditions_have_admission_locks(inner)
   }
 }
@@ -994,10 +989,10 @@ fn collect_admission_locked_records_from_conditions(
   match conds {
     Single(c) =>
       collect_admission_locked_records_from_snapshot(c.admission_snapshot, out)
-    And(l, r) | Or(l, r) => {
-      collect_admission_locked_records_from_conditions(l, out)
-      collect_admission_locked_records_from_conditions(r, out)
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conds.terms() {
+        collect_admission_locked_records_from_conditions(term, out)
+      }
     Not(inner) => collect_admission_locked_records_from_conditions(inner, out)
   }
 }
@@ -1162,6 +1157,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
   idx : SchemaIndex,
   dep_graph : DepGraphResult,
   inline_fk_map : Map[String, (String, String)],
+  secrets : SchemaSecrets,
 ) -> (
   Array[InteractionExecutionPlan],
   Array[EventSourceExecutionPlan],
@@ -1193,8 +1189,6 @@ fn run_passes_1_2_4_6_interactions_and_events(
     node_idx_by_key[dep_graph.nodes[i].key] = i
   }
 
-  let secret_columns = secret_columns_of(schema)
-  let secret_names = secret_names_of(schema)
   // Pass 1 + Pass 4 (payload) + Pass 6 for every Interaction
   let interaction_plans : Array[InteractionExecutionPlan] = []
   let non_wildcard_subscribers_by_interaction : Map[String, Array[String]] = Map([],
@@ -1493,7 +1487,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       redacted_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(redacted_payload),
       ),
-      payload_secrets: PayloadSecrets::of_interaction(it, secret_columns, idx),
+      payload_secrets: PayloadSecrets::of_interaction(it, secrets),
       external_blob_payload_items: ReadOnlyArray::from_array(
         sort_dedup_strings(blob_payload),
       ),
@@ -1572,7 +1566,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
       reachable_computation_ids: ReadOnlyArray::from_array(
         reachable_computation_ids,
       ),
-      payload_secrets: PayloadSecrets::of_event_source(es, secret_names, idx),
+      payload_secrets: PayloadSecrets::of_event_source(es, secrets, idx),
     })
   }
 
@@ -2878,10 +2872,10 @@ fn extract_exists_index_candidates(
       | NotExists(..)
       | Or(_, _)
       | Not(_) => ()
-      And(l, r) => {
-        collect_filter_top_conjunction(l)
-        collect_filter_top_conjunction(r)
-      }
+      And(_, _) =>
+        for term in node.terms() {
+          collect_filter_top_conjunction(term)
+        }
       Atom(a) => {
         let col = strip_event_record_prefix(a.key)
         if !col.contains(".") {
@@ -2907,10 +2901,10 @@ fn extract_exists_index_candidates(
   fn scan_filter_nested(node : BoolExp) -> Unit {
     match node {
       True | False | Atom(_) | FieldRef(..) => ()
-      And(l, r) | Or(l, r) => {
-        scan_filter_nested(l)
-        scan_filter_nested(r)
-      }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          scan_filter_nested(term)
+        }
       Not(inner) => scan_filter_nested(inner)
       HierarchyMatch(parent_key~, ..) =>
         push_index_candidate(
@@ -3004,10 +2998,10 @@ fn extract_conjunction_columns_and_hierarchy(
   fn scan_hierarchy_only(node : BoolExp) -> Unit {
     match node {
       True | False | Atom(_) | FieldRef(..) => ()
-      And(l, r) | Or(l, r) => {
-        scan_hierarchy_only(l)
-        scan_hierarchy_only(r)
-      }
+      And(_, _) | Or(_, _) =>
+        for term in node.terms() {
+          scan_hierarchy_only(term)
+        }
       Not(inner) => scan_hierarchy_only(inner)
       HierarchyMatch(parent_key~, ..) =>
         push_index_candidate(
@@ -3030,10 +3024,10 @@ fn extract_conjunction_columns_and_hierarchy(
   fn collect_and(node : BoolExp) -> Unit {
     match node {
       True | False | FieldRef(..) => ()
-      And(l, r) => {
-        collect_and(l)
-        collect_and(r)
-      }
+      And(_, _) =>
+        for term in node.terms() {
+          collect_and(term)
+        }
       Atom(a) => {
         let col = strip_event_record_prefix(a.key)
         if !col.contains(".") {
@@ -3068,10 +3062,7 @@ fn extract_conjunction_columns_and_hierarchy(
         extract_exists_index_candidates(
           target_entity, join_pairs, filter, reason_prefix, idx, phys_cols_map, candidates,
         )
-      Or(l, r) => {
-        or_branches.push(l)
-        or_branches.push(r)
-      }
+      Or(_, _) => or_branches.append(node.terms())
       Not(inner) =>
         // Still extract HierarchyMatch and Exists/NotExists inside negated predicates
         scan_hierarchy_only(inner)
@@ -3177,14 +3168,12 @@ fn extract_indexes_from_conditions(
         phys_cols_map,
         candidates,
       )
-    And(l, r) | Or(l, r) => {
-      extract_indexes_from_conditions(
-        l, interaction_name, idx, phys_cols_map, candidates,
-      )
-      extract_indexes_from_conditions(
-        r, interaction_name, idx, phys_cols_map, candidates,
-      )
-    }
+    And(_, _) | Or(_, _) =>
+      for term in conds.terms() {
+        extract_indexes_from_conditions(
+          term, interaction_name, idx, phys_cols_map, candidates,
+        )
+      }
     Not(inner) =>
       extract_indexes_from_conditions(
         inner, interaction_name, idx, phys_cols_map, candidates,
@@ -4157,6 +4146,7 @@ fn run_backward_inference_passes(
   schema : Schema,
   idx : SchemaIndex,
   dep_graph : DepGraphResult,
+  secrets : SchemaSecrets,
 ) -> (CompiledSchemaPlan, Map[String, Array[String]]) raise SchemaError {
   let (phys_cols_map, inline_fk_map) = collect_physical_indexable_columns(
     schema, idx,
@@ -4167,7 +4157,7 @@ fn run_backward_inference_passes(
     computation_routes,
     non_wildcard_subscribers,
   ) = run_passes_1_2_4_6_interactions_and_events(
-    schema, idx, dep_graph, inline_fk_map,
+    schema, idx, dep_graph, inline_fk_map, secrets,
   )
   let record_plans = run_passes_3_4_records(schema, idx, inline_fk_map)
   let inferred_indexes = run_pass_5_inferred_indexes(
@@ -4179,6 +4169,7 @@ fn run_backward_inference_passes(
       event_source_plans: ReadOnlyArray::from_array(event_source_plans),
       computation_routes: ReadOnlyArray::from_array(computation_routes),
       record_plans: ReadOnlyArray::from_array(record_plans),
+      secret_records: secrets.records,
       inferred_indexes: ReadOnlyArray::from_array(inferred_indexes),
       topological_order: ReadOnlyArray::from_array(
         dep_graph.topological_order.map(i => dep_graph.nodes[i].key.shown()),

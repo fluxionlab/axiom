@@ -103,15 +103,25 @@ fn collect_interaction_secret_keys(
 }
 
 ///|
-fn collect_secret_values_from_context(
+/// The values of the secret items of the payload and the metadata, and of the secret columns in the
+/// items that are records.
+fn Controller::collect_secret_values_from_context(
+  self : Controller,
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
+  secrets : @core.PayloadSecrets,
 ) -> @secret_values.SecretValues {
   let out = @secret_values.SecretValues::new()
   if secret_keys.is_empty() {
     return out
   }
-  ctx.payload.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
+  for name, value in ctx.payload {
+    if secret_keys.contains(name) {
+      out.add(value)
+    } else {
+      ignore(self.payload_item_kept(name, value, secrets, found=out))
+    }
+  }
   ctx.metadata.each(fn(k, v) { if secret_keys.contains(k) { out.add(v) } })
   out
 }
@@ -316,25 +326,32 @@ fn Controller::redact_mutation_events(
 }
 
 ///|
-/// Strips all `@sensitivity(Secret)` payload and metadata entries from an `InteractionContext`
-/// prior to exposing it to external post-commit handlers.
-fn redact_interaction_context_secrets(
+/// `ctx` as the handlers after the commit and the callbacks of the audit are given it. The payload is
+/// what the row of the event has of it: without what `secrets` says of this operation. The metadata is
+/// declared nowhere, and is without what has the name of any secret.
+fn Controller::redact_interaction_context_secrets(
+  self : Controller,
   ctx : InteractionContext,
   secret_keys : Map[String, Bool],
+  secrets : @core.PayloadSecrets,
 ) -> InteractionContext {
   if secret_keys.is_empty() {
     return ctx
   }
-  let clean = (fields : InteractionFields) => {
-    let kept : Map[String, @driver.SqlValue] = Map([])
-    for name, value in fields {
-      if !secret_keys.contains(name) {
-        kept.set(name, value)
-      }
+  let payload : Map[String, @driver.SqlValue] = Map([])
+  for name, value in ctx.payload {
+    if !secrets.items.contains(name) &&
+      self.payload_item_kept(name, value, secrets) is Some(kept) {
+      payload.set(name, kept)
     }
-    InteractionFields::{ fields: kept, }
   }
-  { ..ctx, payload: clean(ctx.payload), metadata: clean(ctx.metadata), }
+  let metadata : Map[String, @driver.SqlValue] = Map([])
+  for name, value in ctx.metadata {
+    if !secret_keys.contains(name) {
+      metadata.set(name, value)
+    }
+  }
+  { ..ctx, payload: { fields: payload, }, metadata: { fields: metadata, }, }
 }
 
 ///|
@@ -345,12 +362,15 @@ fn sanitize_opt_json_map_secrets(
 ) -> Map[String, Json]? {
   match params {
     None => None
-    Some(map) =>
+    Some(map) => {
+      let whole : Map[String, Json] = Map([])
+      for key, value in map {
+        whole.set(key, @text.json_within_depth(value))
+      }
       Some(
-        @text.fields_without_half_pairs(
-          secret_values.redact_fields(map, secret_keys),
-        ),
+        @text.fields_to_tell(secret_values.redact_fields(whole, secret_keys)),
       )
+    }
   }
 }
 
@@ -440,6 +460,8 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,
@@ -2091,6 +2113,12 @@ async fn Controller::erase_subject_in_tx(
 
   // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
   let idem_tokens : Array[String] = [subject_id]
+  // The rows are JSON, which may write an id in another way.
+  let written = @text.json_text(Json::string(subject_id))
+  let written = written[1:written.length() - 1].to_owned()
+  if written != subject_id {
+    idem_tokens.push(written)
+  }
   for eid in erased_event_ids {
     idem_tokens.push(eid)
   }

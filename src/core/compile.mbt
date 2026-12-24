@@ -91,9 +91,7 @@ fn find_declared_property_on_record(
 fn bool_exp_contains_hierarchy_match(exp : BoolExp) -> Bool {
   match exp {
     True | False | Atom(_) | FieldRef(..) => false
-    And(l, r) | Or(l, r) =>
-      bool_exp_contains_hierarchy_match(l) ||
-      bool_exp_contains_hierarchy_match(r)
+    And(_, _) | Or(_, _) => exp.terms().any(bool_exp_contains_hierarchy_match)
     Not(inner) => bool_exp_contains_hierarchy_match(inner)
     HierarchyMatch(..) => true
     Exists(filter~, ..) | NotExists(filter~, ..) =>
@@ -105,8 +103,7 @@ fn bool_exp_contains_hierarchy_match(exp : BoolExp) -> Bool {
 fn bool_exp_contains_exists(exp : BoolExp) -> Bool {
   match exp {
     True | False | Atom(_) | FieldRef(..) | HierarchyMatch(..) => false
-    And(l, r) | Or(l, r) =>
-      bool_exp_contains_exists(l) || bool_exp_contains_exists(r)
+    And(_, _) | Or(_, _) => exp.terms().any(bool_exp_contains_exists)
     Not(inner) => bool_exp_contains_exists(inner)
     Exists(..) | NotExists(..) => true
   }
@@ -128,13 +125,14 @@ fn validate_scalar_expr_structure(
     | NullLit => ()
     Neg(e) | Abs(e) | Not(e) | IsNull(e) | IsNotNull(e) =>
       validate_scalar_expr_structure(owner, constraint_name, e)
-    Binary(lhs~, rhs~, ..)
-    | Compare(lhs~, rhs~, ..)
-    | And(lhs, rhs)
-    | Or(lhs, rhs) => {
+    Binary(lhs~, rhs~, ..) | Compare(lhs~, rhs~, ..) => {
       validate_scalar_expr_structure(owner, constraint_name, lhs)
       validate_scalar_expr_structure(owner, constraint_name, rhs)
     }
+    And(_, _) | Or(_, _) =>
+      for term in expr.terms() {
+        validate_scalar_expr_structure(owner, constraint_name, term)
+      }
     Coalesce(items) => {
       if items.length() == 0 {
         raise SchemaError::InvalidConstraint(
@@ -4012,6 +4010,8 @@ pub fn Schema::compile(
     non_wildcard_interaction_subscribers: Map([]),
   }
 
+  validate_nesting(draft)
+
   // 1. Base concept & reference validation
   let idx = validate_schema_base(draft)
   validate_table_names(draft)
@@ -4083,14 +4083,15 @@ pub fn Schema::compile(
   validate_pii_annotations(cached_draft, idx, options)
 
   // 7c. Nothing that is stored or sent as it is names a secret
-  validate_secrets_not_named(cached_draft, idx)
+  let secrets = SchemaSecrets::of(cached_draft, idx)
+  validate_secrets_not_named(cached_draft, idx, secrets)
 
   // 7d. No computation reads in an event what is not stored with it
-  validate_payload_reads(cached_draft, idx)
+  validate_payload_reads(cached_draft, idx, secrets)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(
-    cached_draft, idx, dep_graph,
+    cached_draft, idx, dep_graph, secrets,
   )
 
   { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }

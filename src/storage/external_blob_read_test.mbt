@@ -138,6 +138,8 @@ async fn verify_external_blob_read_entry(
       fail(
         "unexpected store error: \{e is @storage.StorageError::Unsupported(_)}",
       )
+    @storage.ExternalBlobReadError::ContentMismatch(..) =>
+      fail("unexpected ContentMismatch")
   } noraise {
     _ => fail("reading an absent URI must raise NotFound")
   }
@@ -155,6 +157,8 @@ async fn verify_external_blob_read_entry(
       fail(
         "unexpected store error: \{e is @storage.StorageError::Unsupported(_)}",
       )
+    @storage.ExternalBlobReadError::ContentMismatch(..) =>
+      fail("unexpected ContentMismatch")
   } noraise {
     _ => fail("reading without a bound store must raise NotFound")
   }
@@ -170,6 +174,8 @@ async fn verify_external_blob_read_entry(
     @storage.ExternalBlobReadError::Store(e) => e
     @storage.ExternalBlobReadError::NotFound(uri~) =>
       fail("unexpected NotFound \{uri}")
+    @storage.ExternalBlobReadError::ContentMismatch(..) =>
+      fail("unexpected ContentMismatch")
   } noraise {
     _ => fail("a failing store must raise Store")
   }
@@ -188,4 +194,40 @@ async test "ERStorage::read_external_blob reads kernel-offloaded payloads by des
   ) {
     verify_external_blob_read_entry(pg)
   })
+}
+
+///|
+async test "ERStorage::read_external_blob tells what the store holds instead of the content" {
+  let store = @storage.InMemoryBlobStore::new()
+  let storage = @storage.ERStorage::with_blob_store(
+    external_blob_read_schema(),
+    Sqlite,
+    store,
+  )
+  let held = @storage.utf8_encode_string("what the store holds")
+  let db = @driver.SqliteDriver::open_memory()
+  let put = @storage.ExternalBlobDescriptor::new(
+    uri="axiom-blob://held",
+    sha256=@storage.sha256_bytes_hex(held),
+    byte_length=held.length(),
+  )
+  @storage.ExternalBlobStore::put(store, put.uri, held)
+  assert_eq(storage.read_external_blob(db, put), held)
+  for
+    asked in [
+      { ..put, sha256: @core.sha256_hex("something else"), },
+      { ..put, byte_length: held.length() + 1, },
+    ] {
+    try storage.read_external_blob(db, asked) catch {
+      ContentMismatch(descriptor~, actual_sha256~, actual_byte_length~) => {
+        assert_eq(descriptor, asked)
+        assert_eq(actual_sha256, put.sha256)
+        assert_eq(actual_byte_length, held.length())
+      }
+      NotFound(..) | Store(_) => fail("another error")
+    } noraise {
+      _ => fail("handed out")
+    }
+  }
+  @driver.DatabaseDriver::close(db)
 }

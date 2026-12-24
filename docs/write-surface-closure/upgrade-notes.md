@@ -421,7 +421,7 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 | `ERStorage` 的写方法：`create*`、`update*`、`delete*`、`upsert_by_key*`、`compare_and_set_*`、`atomic_*`、`ensure_record_by_key_in_tx`、`set_global_value*`、`lock_global_key_in_tx`、`delete_beyond_cap_window_in_tx`、幂等记录的三个方法 | 带 `Cap`，应用不能调用。改法同第一行；保留期清理用 `Controller::maintain_entity_retention` |
 | `with_transaction`（根门面与 `driver` 包） | 根门面不再导出，`driver` 包的带 `Cap`。用 `run_in_business_transaction` |
 
-`Controller::claim_idempotency_in_tx`、`finish_idempotency_in_tx`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx` 与 `Scheduler::new_with_schema` 是内核各包之间用的，现在带 `Cap`；经 `dispatch` 写入时，幂等与传播由内核完成。
+`Controller::claim_idempotency_in_tx`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx` 与 `Scheduler::new_with_schema` 是内核各包之间用的，现在带 `Cap`；`Controller::finish_idempotency_in_tx` 删去了。经 `dispatch` 写入时，幂等与传播由内核完成。
 
 ```moonbit
 // 原来
@@ -458,6 +458,52 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **不存的请求不因半个字符被拒绝**：交互或事件源不记事件时（例如只读的 `Get`、只发遥测的），载荷里的半个字符不妨碍派发；动作拿它去写库或查询时才拒绝。请求的 `metadata` 不存，也不核对。
 - **遥测的载荷里，写不出的那一项只说明没带**：该项的值是 `{"__axiom_payload_omitted__":true}`，其余各项照常带，派发照常成功。就是这一项带半个字符的时候。声明了 `ExternalBlobRef`、超过阈值的项，遥测里只有摘要与长度（第 9 节）。读 `payload_json` 的代码要认得这两种标记。项名或 `user_id` 里的半个字符写成 `U+FFFD`。除此之外，遥测带的内容没有变。
 - **字典的键，数据库不能原样存下的，访问时报 `InvalidRecord`**：PostgreSQL 上是带 NUL 的，两种库上都包括带半个代理项的。
+- **JSON 套得太深就拒绝**：数组与对象最多一层套一层 256 层。以前到一两千层（`js`）或几万层（`native`）进程直接退出。JSON 列与字典的值报 `InvalidRecord`；声明为 `Json` 的载荷项报 `InvalidPayload`；外部过程的 `Completed` 报 `Storage(InvalidRecord)`，由后台进程的处理器交回的算这次处理失败，重试用完后进死信；交给 `complete_task_as_worker` 的结果也报 `Storage(InvalidRecord)`；异步任务的参数、计时器的载荷报 `ComputationFailed`；`after_dispatch` 与提交之后的处理器交回的报 `ActionFailed`；`rerun_post_commit` 的上下文报 `PostCommitRerun(InvalidInput)`。解码函数读整个 JSON 时按 520 层算，其中的值写入时再按 256 层。没有声明类型的文本不受限制，但按路径从里面取幂等键、要锁的 `id` 或要擦除的主体时，超过 520 层报 `InvalidPayload`；声明成 `String` 的列里放这样的 JSON 照样存，按路径往里取时当作取不到。拒绝的 `params` 与外部过程的 `Failed` 照样收下，256 层以下换成一句说明。
+- **库里已有的、超过 256 层的 JSON 列，升级之前先找出来改浅**，不然可能起不来。只要有计算把这一列抄到别处（`Transform`、`KeyedProjection` 的回调把它放进产出的行），`setup()` 要补算这些行时报 `Storage(InvalidRecord)`，应用起不来（挂了迁移引擎、声明又没有变的启动不补算，不受影响）；重建 `Transform` 这些行的迁移也停在这里（`KeyedProjection` 的产出迁移本来就不重建，报 `UnrebuildableComputation`），不分批的库不变，分批的停在那一批，改浅之后可以接着跑；平时改这一行的别的列，引起重算的，同样被拒绝。没有计算抄它的，照旧读得出（到 520 层为止），改别的列也不受影响，发件箱、外部过程的 `input` 与触发器的载荷照样带得出（到 512 层为止）。错误写明是哪个实体的哪一行、由哪一行产出：`the JSON given for 'doc' of a row … of 'Copy' has more than 256 arrays and objects in one another; it is made of the row 'r1' of 'Src'`，要改的是后一行。把那一列改浅，或删掉那一行，就好了。每个 JSON 列查一次，把 `"Src"` 与 `"doc"` 换成自己的表与列：
+
+  ```sql
+  -- SQLite。最后一段找的是 SQLite 自己也读不出的，包括超过 1000 层的
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc", 1 FROM "Src"
+    WHERE json_valid("doc") AND json_type("doc") IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested, json_each(nested.value) AS item
+    WHERE nested.depth < 257 AND item.type IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257
+  UNION
+  SELECT "id" FROM "Src" WHERE "doc" IS NOT NULL AND NOT json_valid("doc");
+  ```
+
+  ```sql
+  -- PostgreSQL
+  WITH RECURSIVE nested(id, value, depth) AS (
+    SELECT "id", "doc"::jsonb, 1 FROM "Src"
+    WHERE jsonb_typeof("doc"::jsonb) IN ('array', 'object')
+    UNION ALL
+    SELECT nested.id, item.value, nested.depth + 1
+    FROM nested CROSS JOIN LATERAL (
+      SELECT value FROM jsonb_array_elements(
+        CASE jsonb_typeof(nested.value) WHEN 'array' THEN nested.value ELSE '[]' END)
+      UNION ALL
+      SELECT value FROM jsonb_each(
+        CASE jsonb_typeof(nested.value) WHEN 'object' THEN nested.value ELSE '{}' END)
+    ) AS item
+    WHERE nested.depth < 257 AND jsonb_typeof(item.value) IN ('array', 'object')
+  )
+  SELECT DISTINCT id FROM nested WHERE depth = 257;
+  ```
+- **原子增量的和超出列的范围就拒绝**，两种库都报 `InvalidRecord("the sum overflows '…'")`，什么都不写。`Int` 是 64 位，`Float` 是不能到无穷大，字典的键相同。以前 SQLite 把 `Int` 列悄悄存成浮点数；PostgreSQL 报的是数据库自己的错误。以前已经存成浮点数的要自己改回来，可以用 `typeof(列) = 'real'` 找。
+- **序列看行自己带的号**（`allow_manual_value=true`）：收下 5，下一个就是 6（`step` 为 1）；以前计数器不动，会给出重复的号。同一次传播里先看带号的行，再给没有号的发号：空、2、空得到 3、2、4，以前是 1、2、2。计数器只升不降。给定的号大于等于 2^63 的（`Float` 列）报 `ComputationFailed`。库里已有的重号不会改。计数器已经落后于现有的号的，下一次建库或启动时的 `setup()` 让它跟上；挂了迁移引擎、声明又没有变的启动，或只接上库的（`attach`），不做这一步，由下一行自己带一个比现有都大的号，计数器就跟上了。作用域有一项是空的行，带号照旧收下，不动计数器；有值而编不成作用域的（例如空的引用 `id`），以前收下，现在与不带号的行一样报错。自己实现 `ComputationHandle` 的不用改，两个新方法都有默认实现：`applies_creations_first` 说明要不要先看带值的新行，默认不要；`take_in_rows` 在它答「要」、而且是事件型的计算时才调用，默认什么都不做。`setup()` 与迁移把目标里已经有值的行分批交给它，都在给没有值的行发第一个值之前；派发里，别的计算自动建出的宿主行（`auto_create_host`）已经有值的，也交给它。收到的行是单独的一份，怎么改都不影响派发结果与写进库里的值。
+- **`setup()` 与迁移给已有的行发号，也守这一条**：给出的号大于这个作用域里已有的全部号。要补号的行与自带号的行混在一起时，先看完自带的，再给空的发。以前两条路都可能给出重复的号，或发完之后计数器落在后面、以后再重复。随之有几处变化：
+  - 迁移时宿主里没有号的行，现在得到一个号；以前留空，或报 `InvalidApprovedDiff`。没有号、作用域又是空的行，迁移与 `setup()` 一样报错，错误里写明是哪一行。
+  - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
+  - 不符合序列 `match_exp` 的行，自带的号不算在内。
+  - 迁移计划里的 `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
+  - 公开的结构 `RecomputeExecutionOutcome` 多一个同名的字段 `seeded_sequence_scopes : Int32`。自己构造它的要补上，没有起算过序列就写 0；逐项匹配它的也要加。
+- **号用尽了报 `RuntimeError::SequenceExhausted(sequence~, scope~)`**，写明哪个序列、哪个作用域；以前是 `ComputationFailed`，`reserve_sequence_range` 也是。一行自带 9223372036854775807，同一个作用域里又有等着发号的行，`setup()` 与迁移就停在这里。
+- **SQLite 上给出过的 `rec_<n>` 不再给第二次**，记录删了、进程重启了都一样，与 PostgreSQL 相同。计数存在新的一张表 `_axiom_id_seq` 里，`setup` 时自动建，按现存的记录起算；升级之前就删掉的编号无从得知。逐个核对库里有哪些表的脚本要认得它。
 
 ### 3.1 动作里的原子写
 
@@ -486,6 +532,29 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 事务里不要等很慢的事情（例如网络请求）：它开着的时候，这个 driver 上别的语句都在等。
 - 迁移与 `setup` 也一样排队，见第 8 节。
 - **自己包装 `DatabaseDriver` 的**：框架要占着连接做完一段时，向驱动开一个事务取得连接，随即用 `TransactionConn::execute` 发一条 `ROLLBACK`；段里的 `BEGIN IMMEDIATE`、`COMMIT`、`ROLLBACK` 也是这样作为文字发出，最后以驱动的 `rollback` 结束。所以这一段在 `begin_transaction`、`commit`、`rollback` 上看起来是一个回滚了的事务，里面做的其实已经提交。按这三个方法记账、计数或发通知的，要把这些文字也算进去。会这样做的是：重建表、生成差异时的试算、`setup`。
+
+### 3.3 幂等键：看是谁、看载荷，准入在前
+
+以前，用过的键一命中就交回上次的结果，不看是谁，不看载荷，也不经过准入条件。现在：
+
+- **键是各人自己的。** 同一个键，另一个 `user_id` 用是另一件事，照常准入、照常执行。带 `InternalDispatchCredential` 的，再按凭证里的调用者分：系统代一个人发的，与这个人自己发的是两件事，各算各的。一方发过、另一方用同一个键重试，会再办一次；要当同一件事的，由同一方重试。键里记的是凭证的名字（`InternalDispatchCredential::system(…)` 的参数）：名字相同就是同一个来源，改了名字算另一个，改名之前用过的键不再认。`dispatch_internal` 不给凭证时，名字都是 `internal`，这些调用共用一类键；要分开的，各给一个名字。两样都没有的，彼此算同一个，所以没有登录的调用者要用随机生成的键。外部系统的通知（事件源）键按来源算；上下文里带了 `user_id` 的，再按人分。交互与事件源共用一个命名空间时（同名的默认就是），由交互发的与由来源发的不再互相重放，带不带 `user_id` 都一样。几个交互、几个来源声明同一个命名空间的，同一个调用者仍然互相重放。
+- **同一个键、载荷不同，报 `Idempotency(code=PayloadMismatch)`**，什么都不做，也不带上次的结果。以前第二笔悄悄丢掉，返回成功。重试要原样重发，载荷里不要放每次都变的东西（发送时刻、尝试次数），这些放进 `metadata`，它不比较。外部系统重发通知时会改内容的，同样处理。
+- **载荷里的机密不参与比较**，否则短的机密能从摘要试出来。只差机密的两笔算同一笔：换密码这类交互，每次换一个键。不比较的与事件行里不存的相同（第 6.4 节）：载荷里声明为机密的项，与机密列同名而没有在载荷里声明的项（事件源是与任何机密同名的项），声明为实体或关系的项里的机密列。别的都比较，里面碰巧写着机密的值、或有与机密同名的键，也一样；因此应用自己把机密拼进普通项的，摘要里就有它（OOS-129）。
+- **重试也要过准入条件。** 条件仍然成立，照常重放。不成立、而这一笔以前确实办成了，报 `Idempotency(code=AlreadyDone)`：事情已经办成，结果不再给。常见的情形是这一笔自己改掉了条件所看的状态，例如「单子还开着才能取消」；收到它按成功处理，要看结果另外查询。条件处理函数用 `ActionRejected` 拒绝的，也一样。准入途中出的故障（`Driver`、`Storage`、`ConcurrencyConflict` 等）原样报出，不说办成过：可以重试的照常重试。不成立、以前也没办过，照原样报那个拒绝，通常是 `AdmissionDenied`。没有 `user_id` 也没有内部凭证的，一律只报那个拒绝，办成过也不说：拿着键的可能是任何人。没过准入的重试不写任何行。
+- **带键的 `Get` 重放时，`data` 是空的，也不看这次的 `query`**，原来就如此。要数据的 `Get` 不要带键。
+- **四个码，调用方各该怎么做**：
+
+  | `IdempotencyErrorCode` | 意思 | 该怎么做 |
+  |---|---|---|
+  | `InFlight` | 同一个键的另一次还没有结束 | 稍后用同一个键、同一份载荷重发 |
+  | `AlreadyDone` | 已经办成，现在不再准入，所以不给结果 | 不要重试，按成功处理；要结果就另外查询 |
+  | `PayloadMismatch` | 这个键用在别的载荷上了，这一笔没有办 | 不要原样重试。真是另一件事，换一个新键；本想重试，改回第一次的载荷 |
+  | `Conflict` | 声明的命名空间是空的；或自己调用 `claim_idempotency_in_tx` 时，这个键已经办成过 | 前一种改声明；后一种不要重试 |
+
+- **到期触发器派发的，不看键**：每次到期只生效一次，由租约与同一个事务里的记号保证；租约过期再送一遍时，做过的目标不再执行。以前以行的 `id` 为键的，动作把自己改期（`defer_scheduled_trigger`）之后再也不会执行，触发器每次都报 `Rescheduled`；现在到了改定的时刻就执行。同一行重新排期之后也会再执行，以前是悄悄重放。要一行只做一次的，在触发器的 `match_exp` 或交互的条件里写明。这样派发的结果里 `outcome` 是 `None`，`_DispatchIdempotency_` 里没有它的行。
+- **升级之前用过的键不再认**：旧的行没有记是谁、什么载荷。停机之前，让带键的重试都结束；升级后再用旧键重发，会再执行一次。旧的行留着无害，可以删。
+- **擦除一个人时，这个人派发留下的幂等记录一并删掉。** 之后再用原来的键，会当成新的。
+- `Controller::load_idempotency_in_tx`、`claim_idempotency_in_tx` 多一个可选的 `user_id`，不给就是没有人的那一份；系统与事件源派发的，它们都不碰。
 
 ## 4. 接住写失败的代码
 
@@ -591,7 +660,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 带着原文、浮点数不能精确表示的小数，写出原文的值：`9007199254740992.5` 以前写成 `9007199254740992`。
   - 超出浮点数范围的：`1e400` 以前写成 `"[Infinity]"`，`1e-400` 以前写成 `0`。
   - 同一个数只有一种写法：`1`、`1.0`、`1e0` 都是 `1`。要留住数的每一位，用 `@json.parse(text, preserve_number_repr=true)` 解析。例外是 2^65 以上由浮点数造的：写成浮点数的最短文本，与带着全部数字的原文不同，如 2^70 写成 `1.1805916207174113e+21`，原文 `1180591620717411303424` 照写。
-  - **幂等键不受影响**：键是调用者给的文本，不经过这个函数；升级前后重放同一个键，结果相同，键是超过 2^53 的整数也一样（在 SQLite 上用旧版本建的库试过，动作没有再执行）。
+  - **幂等键的文本不受影响**：键是调用者给的，不经过这个函数。升级前用过的键不再认，是另一个原因，见第 3.3 节。
   - **迁移清单的哈希**只在声明里有这三类数时改变，例如列的默认值是 `9007199254740993`，或序列的 `initial_value` 是 1152921504606846976。这时 `setup` 报 `ManifestMismatch`，其余的 schema 哈希不变。默认值的，迁移一次，不用给决定。序列的，没有声明 `initializer` 时迁移不了：`migrate` 报 `UnrebuildableComputation`，自己写一个 `ScopedSequenceSeed` 也报 `InvalidApprovedDiff`，库都不变；这时用 `SetupMigrationOptions::attach(accept_model_hashes=[旧哈希])`，序号接着往下发，但库里的哈希不变，以后每次 `setup` 都要带上它。（以上在 SQLite 上用旧版本建的库试过；声明了 `initializer` 的没有试。）
 - **自动给的 id 用到头时报错**：最后一个是 `rec_9223372036854775806`，之后报 `StorageError::InvalidRecord`，一行也不建。只有应用自己给过接近这个号的 id 才会遇到。
 - `Controller::erase_subject` 的主体列是 `Int` 时，主体号只认规范的整数写法：`7` 认，`+7`、`07` 不认，一行也不动。以前过大的主体号会抹掉别人的行。
@@ -643,10 +712,10 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 | 条件、策略处理器 | `interaction_ctx` | 载荷照原样 | 改不了 |
 | 动作 | `InteractionContext` | 载荷照原样 | 改不了 |
 | `register_after_dispatch` | 事件：自己的一份；返回的 `Map` 收进 `after_dispatch_context` | 含：在事务之内 | 没有影响。以前下一个处理函数看到改过的 |
-| 事务内的审计回调 | `deltas`、`interaction_names`、`event_ids`：自己的一份 | 不含 | 没有影响。以前下一个回调看到改过的 |
+| 事务内的审计回调 | `deltas`、`interaction_names`、`event_ids`：自己的一份 | 不含，`interaction_ctx.payload` 里也不含 | 没有影响。以前下一个回调看到改过的 |
 | `before_commit` | 事件：自己的一份 | 含：在事务之内 | 没有影响 |
 | `after_commit` | 事件：自己的一份 | **不含** | 没有影响。以前几个钩子与提交后的步骤共用一份 |
-| `register_post_commit` | 事件与 `after_dispatch_context`：自己的一份 | 不含 | 没有影响。以前清空事件，副作用就不运行；写保留键，计时器就改期 |
+| `register_post_commit` | 事件与 `after_dispatch_context`：自己的一份 | 不含，`interaction_ctx.payload` 里也不含；应用自己换名放进上下文的除外（第 6.4 节） | 没有影响。以前清空事件，副作用就不运行；写保留键，计时器就改期 |
 | 副作用处理器 | 事件：自己的一份 | 不含 | 没有影响 |
 | 擦除钩子 `on_erase_subject_with_context` | `before_snapshots`：自己的一份 | 含：在事务之内 | 没有影响。以前下一个钩子看到改过的 |
 | `cleanup_async_tasks` 的 `on_tasks_deleted` | `deleted_tasks` | 任务的参数与结果照原样 | 没有影响。以前清空它，报告的 `removed` 变成 0 |
@@ -718,54 +787,72 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 它不再读宿主行，所以宿主行读不到时也记得下这次失败。以前在 PostgreSQL 上记不下来，这一条会一直重投，进不了死信。
 
-**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。
+**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。
 
-### 6.4 存下与交出的 JSON
+### 6.4 存下与交出的内容
 
-**给人看的，按名字去掉；拿去办事的，只按声明去掉。**
-
-给人看的几处：与机密列或机密载荷项同名的键，在 JSON 的任何一层都去掉，文本里是 JSON 的也一样；这次派发见过的机密值写成 `[REDACTED]`。**正常的同名键也会一起去掉**：某个实体有机密列叫 `code`，上下文里别的 `code` 就不见了。要留的，换个名字。
+**拿去办事的内容只按声明去掉机密列；`after_dispatch` 的上下文按键名去；按值抹去的只剩错误、失败记录与日志。** 以前几处都按值抹：机密列里是 `2026` 或 `stripe`，同一行别的列、行的 id 里的 `2026`、`stripe` 也变成 `[REDACTED]`，发出去的、重放交回的就悄悄错了。
 
 | 哪里 | 以前 | 现在 |
 |---|---|---|
-| `after_dispatch` 交回的上下文：`DispatchResult.after_dispatch_context`、提交后处理函数收到的、`_DispatchIdempotency_.context_json`；提交后处理函数交回的值；`reject` 的 `params` | 对象里的去掉，文本里的留着 | 都去掉 |
-| `_DispatchIdempotency_.result_json` | 第 8 层以下的留着 | 都去掉 |
+| 发件箱（`payload_json`、`old_record_json`）、计时器的载荷、外部过程的命令 | 这一行的机密列不发；它们的值从别的列里抹去；JSON 里与任何机密列同名的键去掉 | 只去掉这一行的机密列，别的列一字不改，见下 |
+| 存下的派发结果（`_DispatchIdempotency_.result_json`）与重放交回的 `mutations` | 机密列不存；它们的值与 JSON 里同名的键也去掉，重放与第一次可能不同 | 只去掉机密列。重放交回的与第一次逐字相同 |
+| `after_dispatch` 的上下文：交回调用方的、提交后处理函数收到的、存下的（`context_json`）、重放交回的 | 对象里与机密列或机密载荷项同名的键去掉，文本里的留着；机密的值抹去；几处不一定相同 | 同名的键在任何一层都去掉，文本里是 JSON 的也一样；别的不改。四处是同一份 |
+| 提交后处理函数与副作用处理函数交回的值 | 同上 | 同上：只按键名去 |
+| 事件行（`_InteractionEvent_.payload_json`）与遥测里的载荷，声明为实体或关系的项（`EntityRef`、`RelationRef`） | 整项原样存 | 去掉它的机密列，并沿声明的关系逐层去：`owner.cards[].pin` 也去。关系的机密列写在对端实体里的（`cards[].phrase`）、写在 `&` 或 `link` 下面的（`cards[].&.phrase`），都去；对端实体自己也声明了同名列的，写在实体里的算实体的列，照它的声明。列表里的每一个、文本里的 JSON、声明了 `is_ref=true` 却传来整个对象的，都一样 |
+| 提交后处理函数与审计回调收到的 `interaction_ctx.payload` | 与任何机密同名的项都去掉，这次派发里声明为普通的也去；实体里的机密列照给 | 与事件行相同：这次派发里声明为普通的项照给 |
+| 没有声明结构的 JSON 与文本载荷项、幂等键 | 原样 | 不变，里面与机密列同名的键也留着 |
+| 拒绝的 `params` | 同名的键去掉，文本里的留着；机密的值抹去 | 它说的是错误，两样都做，任何一层都去；机密值作键名的，键名也写成 `[REDACTED]`，因此同名的后面加编号 |
 
-机密值作键名的，键名也写成 `[REDACTED]`；因此同名的，后面加编号。没有要去掉的文本一字不改。
+**应用自己把机密放到别处的，框架不替你去掉**（OOS-129）：
 
-拿去办事的几处：
+- 写进普通文本列、没有声明结构的 JSON 或幂等键的，照原样存、照原样发。**把那一列也标成机密**，或改用声明为带机密列的实体。
+- 在 `after_dispatch` 里换个名字交回的，例如 `{"held": 令牌}`，原样交给调用方，也原样存进库。不要交回；非交回不可的，用机密列的名字，它就会被去掉。
+- 反过来，上下文里正常的键碰巧与某个机密列同名的（例如某个实体有机密列叫 `code`），也一起去掉。要留的，换个名字。
+- 上下文里的文本若是超过 520 层的 JSON，找不到底，整段换成 `[too deep to be searched for secrets]`。
 
-| 哪里 | 以前 | 现在 |
-|---|---|---|
-| `_InteractionEvent_.payload_json` 与遥测里的载荷：声明为实体或关系的载荷项（`EntityRef`、`RelationRef`，不带 `is_ref`） | 整项原样存 | 去掉那个实体或关系的机密列；是列表的，每个元素都去 |
-| 同上：没有声明结构的 JSON 与文本 | 原样 | 不变，里面与机密列同名的键也留着 |
-| 发件箱、计时器与外部过程：这一行的机密列，与它们的值 | 机密列不发，别的列里抹去它们的值 | 不变 |
-| 同上：JSON 列里与某个机密列同名的键 | 悄悄去掉 | **照原样存、照原样发**，见下 |
-| 幂等键 | 原样 | 不变 |
+**声明为实体或关系的载荷项，读不懂的不收。** 内容以 `{`、`[` 或 `"` 开头却不是合法的 JSON（例如多一个逗号）、超过 520 层，或者是字节的，派发报 `RuntimeError::InvalidPayload`，写明是哪一项，不带原文；交互、业务事务里的派发与 `dispatch_event_source` 都查。以前照收，原文连同机密一起存进事件行。只查自己或沿关系能走到机密列的实体与关系；普通的 id 照收。**id 本身以这三个字符开头的，现在也被拒绝**，例如 `{3F2504E0-4F89-11D3-9A0C-0305E82C3301}`、`[old] 7`：换成不带括号的写法，或把这一项声明为普通文本（`Scalar(String)`）。
 
-- **把机密自己拼进普通文本列、没有声明结构的 JSON 或幂等键的，框架不替你去掉**（OOS-129）。要去掉的，声明为机密的列或载荷项，或声明为带机密列的实体。
-- **从事件行读机密的计算不能编译**，见第 7 节。回调自己从 `payload_json` 里取的，编译时看不见，取到的是没有：不要当作空值去算。
-- 载荷的最外层没有变：交互的项声明为机密，或没有写敏感度而与机密列同名的，不存；事件源的项与任何机密同名的，不存。
+**从事件行读机密的计算不能编译**，见第 7 节。回调自己从 `payload_json` 里取的，编译时看不见，取到的是没有：不要当作空值去算。
 
-**存下与发出的会比以前多。** 以前，JSON 列里的键只要与 schema 里任何一个机密列或机密载荷项同名，不论在哪一层、是不是同一个实体，都悄悄去掉；`payload_fields`、`input_projection` 里经过这种键的路径（例如 `doc.code`）悄悄跳过。现在都照原样。受影响的列：
+存下的载荷，最外层没有变：交互的项声明为机密的，或交互没有声明这一项而它与机密列同名的，不存（声明了而没有写敏感度的算普通项，照存）；事件源的项与任何机密同名的，不存。
+
+**存下与发出的会比以前多。** 多出来的有两种，升级之前各查一遍：
+
+1. JSON 列里与机密同名的键。以前不论在哪一层、是不是同一个实体，都悄悄去掉；`payload_fields`、`input_projection` 里经过这种键的路径（例如 `doc.code`）悄悄跳过。现在都照原样。
+2. 普通列里含有同一行机密值的文字，例如 `note` 里写着这一行的令牌。以前换成 `[REDACTED]`，现在照原样。
+
+会多出来的列：
 
 - `_Outbox_` 的 `payload_json` 与 `old_record_json`，也就是发件箱的处理函数收到的 `payload` 与 `old_record`；外部过程的命令也在 `payload_json` 里，处理函数收到的是 `input`；
-- `_ScheduledTrigger_` 的 `payload_json`，它又是计时器所派发的交互或事件源的载荷，因此也进 `_InteractionEvent_.payload_json`。
+- `_ScheduledTrigger_` 的 `payload_json`，它又是计时器所派发的交互或事件源的载荷，因此也进 `_InteractionEvent_.payload_json`；
+- `_DispatchIdempotency_` 的 `result_json`。
 
 订阅事件行（`_InteractionEvent_`）的发件箱也一样：没有声明结构的 JSON 载荷项里同名的键，以前在发出的那一份里去掉，现在照发。
 
-升级之前，对每个声明了发件箱、计时器或外部过程的实体，查它的每个 JSON 列里有没有与机密同名的键。`pin|code` 换成 schema 里全部机密列与机密载荷项的名字，`Card`、`doc` 换成自己的表与列；有订阅事件行的发件箱的，再查一遍 `_InteractionEvent_` 的 `payload_json`：
+第一种，对每个声明了发件箱、计时器或外部过程的实体，以及带幂等键的操作会写的实体，查它的每个 JSON 列。`pin|code` 换成 schema 里全部机密列与机密载荷项的名字，`Card`、`doc` 换成自己的表与列；有订阅事件行的发件箱的，再查一遍 `_InteractionEvent_` 的 `payload_json`：
 
 ```sql
--- PostgreSQL；JSON 里的文本又是 JSON 的也查得到
+-- PostgreSQL；文本里的 JSON，不论套了几层，都查得到
 SELECT "id" FROM "Card" WHERE "doc"::text ~ '"(pin|code)\\*"\s*:';
 -- SQLite；每个名字写一对条件，第二个查的是文本里的 JSON
 SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 ```
 
-查出来的，若不是机密，不用管，处理函数从此收得到它；**确实是机密的，改用标了 `Secret` 的列来存**，不要放在普通的 JSON 列里。
+SQLite 的这一句**查不出套了两层以上的文本**（文本里的 JSON，里面又有一段文本是 JSON）。有这种内容的，改用 `"doc" LIKE '%pin%'`：不会漏，但多出来的要自己看。
 
-动作收到的载荷、应用自己的列不受影响。已经存下的旧行不改：`_DispatchIdempotency_` 的旧行可以按 `created_at` 删去，删了之后同一个键会重新执行。
+第二种，对同样的实体，每个机密列配每个普通的文本列与 JSON 列查一遍：
+
+```sql
+-- PostgreSQL
+SELECT "id" FROM "Card" WHERE position("pin"::text IN "note"::text) > 0 AND "pin"::text <> '';
+-- SQLite
+SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
+```
+
+机密列里是整数或很短的，会查出碰巧相同的，自己看。查出来的，若不是机密，不用管，处理函数从此收得到它；**确实是机密的，那一列也标成 `Secret`，或把机密从里面挪走**。
+
+动作收到的载荷、应用自己的列不受影响。已经存下的旧行不改，里面的 `[REDACTED]` 也还在：`_DispatchIdempotency_` 的旧行可以按 `created_at` 删去，删了之后同一个键会重新执行。
 
 ## 7. schema：原来能编译、现在被拒绝的声明
 
@@ -777,10 +864,11 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 - 名字以 `__axiom_` 开头的字典。
 - **点名机密列去存或去发**：发件箱的 `payload_fields`，计时器的 `payload_fields`、`due_at_property`、`fence_property`，外部过程的 `input_projection`、`attempt_fence_property`，报 `InvalidOutbox`、`InvalidScheduledTrigger`、`InvalidExternalProcess`。只看路径的第一段：JSON 列里面的键叫什么都可以。以前编译通过，列出来的机密项悄悄不见。改法：从名单里删去；收的一方需要机密的，发记录的 id，由它自己去取。
 - **机密当幂等键**：交互或事件源的幂等键指向机密的载荷项、声明为实体的载荷项里的机密列，或整个带机密列的实体；没有声明的项与 `metadata` 里的项，与某个机密同名的也算。键原样存进库里，以前就这样存了明文。改法：换一个不是机密的键，例如调用方生成的请求号；是实体的，用它的 `id`；只传 id 的，声明 `is_ref=true`。
-- **从事件行读没有存下的机密**：计算的触发条件、`target_id_path`、版本与围栏的路径、补丁的 `EventPath`、聚合的条件与取值列，发件箱与计时器的条件与 `payload_fields`，指向机密的载荷项（没有声明而与机密列同名的也算），或声明为实体、关系的载荷项里的机密列；`EventPath` 与取值列取整个带机密列的实体也算。报 `InvalidComputation`、`InvalidOutbox` 或 `InvalidScheduledTrigger`，写出路径、哪个操作、原因与改法。机密的载荷项以前就不存，读到的是空，算出的值悄悄不对。触发器没有限定交互名的，对照每一个可能的交互与事件源：只有一部分操作里是机密的，用 `interaction_name` 限定；真要用机密算的，在动作里算好，写进机密列。
+- **从事件行读没有存下的机密**：计算的触发条件、`target_id_path`、版本与围栏的路径、补丁的 `EventPath`、聚合的条件与取值列，发件箱与计时器的条件与 `payload_fields`，指向机密的载荷项（没有声明而与机密列同名的也算），或声明为实体、关系的载荷项里的机密列，沿关系走到的也算（`payload.card.owner.cards.pin`）；`EventPath` 与取值列取整个带机密列的实体也算。报 `InvalidComputation`、`InvalidOutbox` 或 `InvalidScheduledTrigger`，写出路径、哪个操作、原因与改法。机密的载荷项以前就不存，读到的是空，算出的值悄悄不对。触发器没有限定交互名的，对照每一个可能的交互与事件源：只有一部分操作里是机密的，用 `interaction_name` 限定；真要用机密算的，在动作里算好，写进机密列。
 - **库里重名的表**：两个实体，或一个实体与一条关系的连接表 `rel_<关系名>`，在库里是同一个名字；与框架的表同名；以 `__axiom_` 或 `sqlite_` 开头。报 `ConflictingDeclaration` 或 `InvalidIdentifier`，写出两个声明与那张表。比较不分大小写，只看前 63 个字节，PostgreSQL 上也一样。没有自己的表的声明不占表名：过滤实体与过滤关系，并进合并表的输入，存成外键列的关系。`_InteractionEvent_` 照原样写的仍可以声明。以前它们共用一张表，行混在一起；要改名，并从旧表里把行挑出来。
 - 索引、约束、序列与列的重名（例如属性 `fk_owner_id` 与关系 `owner` 的外键列）编译时看不全，由 `setup` 与迁移在第一条语句之前拒绝，报 `StorageError::Unsupported`。
 - **`use_last_value` 用在不是一个值的目标上**：两列以上的 `Properties`、`Entity`、`Relation`（第 5.7 节）。
+- **条件一个套一个超过 32 层，算式超过 100 层**：报 `NestedTooDeep(owner~, part~, limit~)`，写出是哪个声明的哪一处（第 7.4 节）。
 
 删连接与级联删除不再动合并实体里别的输入的行。
 
@@ -859,6 +947,33 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 
 **过滤关系的层级条件现在生效。** 定义里写 `HierarchyMatch` 的过滤关系，以前等于没有过滤，视图里是全部连接。`parent_key` 要写成 `source.<列>` 或 `target.<列>`，即两端记录里存上级 id 的那一列；别的写法编译不过，报 `ConflictingDeclaration`；写了关系没有的列，与以前一样报 `UnknownReference`。已有的库上，这种视图的成员会变少，以它为来源的计算要重算（第 1.6 节）。祖先移动时，后代离开视图没有变更事件，实体的视图也一样，以这种视图为来源的计算会过时。
 
+### 7.4 条件可以多长，可以套多深
+
+**一张名单多长都行。** 用同一个 `And` 或同一个 `Or` 连着的算一层，不论怎样连。以前在 `js` 上一百多项就使进程退出，几百项的声明还会让 `setup` 与迁移报 `InstallFailed(phase="manifest")`；为此拆短的可以改回来。同一列的许多个相等，仍以 `In`（声明里是 `MatchOp::in_`）为好：长的 `Or` 要数据库逐项判断，SQLite 上几千项的一条语句要几秒。
+
+**套着的有上限。** `Not`、`Exists`、关系、`And` 里的 `Or`、`Or` 里的 `And`，各算一层：
+
+| 什么 | 上限 | 超过时 |
+|---|---|---|
+| 声明里的条件 | 32 层 | `SchemaError::NestedTooDeep`，编译不过 |
+| 声明里的算式：检查约束、字段补丁；`If` 的 `else` 里再写 `If`，每个算一层 | 100 层 | 同上 |
+| 调用方随 `Get` 送来的条件 | 32 层 | `InvalidPayload` |
+| `HAVING`；一次查询里关系套关系 | 32 层 | `StorageError::InvalidQuery` |
+| 自己用 `find_records` 这类方法问的条件，连同它经过的各层视图的条件 | 64 层；其中从一个记录走到另一个记录的 16 次 | `StorageError::InvalidQuery` |
+
+**一条语句的参数个数**由数据库定：SQLite 是 32766 个（Node 自带的）或 500000 个（macOS 系统的），PostgreSQL 是 65535 个。超过报 `DriverError::QueryFailed`；PostgreSQL 的 `sqlstate` 是 `54023`，语句不再发出，以前会把个数写错再发。
+
+**清单的写法变了。** 超过 4 层的名单，在 `_MigrationManifest_` 里平铺着存。旧的清单照样读，哈希不变，不用迁移；下一次写清单时换成新的写法。换过之后，**旧版本读不懂有长名单的清单**，要退回旧版本的，先留一份 `_MigrationManifest_`。索引与约束的条件，数据库里已有的不会重建。
+
+逐项匹配错误的代码要加 `SchemaError::NestedTooDeep(owner~, part~, limit~)`。
+
+**新的公开接口，多数应用用不着。** 自己写代码逐项走条件的才用：
+
+- `terms`、`fold_terms`（`BoolExp`、`Conditions`、`ScalarExpr`、`MatchExp`）：前者把连着的同一种 `And` 或 `Or` 给成一张名单，后者照原来的形状合起来。用它们代替自己往两边递归，名单再长也不会用尽栈。
+- `leveled`（`BoolExp`、`ScalarExpr`、`MatchExp`）：把很长的名单对半拼，意思不变。自己把条件编译成 SQL 的才用；交给内核的不必先调用。
+- `MatchExp::is_nested_too_deep`：是否超过 32 层，与内核对 `Get` 送来的条件所做的检查相同。把调用方送来的条件直接交给 `find_records` 这类方法的，可以先用它挡一下。
+- `@core.MAX_NESTED_CONDITIONS`（32）、`@core.MAX_NESTED_EXPRESSIONS`（100）：上表里的两个数，自己生成声明、要事先核对的才用。
+
 ## 8. 迁移
 
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
@@ -903,7 +1018,7 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 
   | 列 | 收 |
   |---|---|
-  | `Int`、时间 | 整数；写成整数的文字、小数或浮点（`"5"`、`2.0`） |
+  | `Int`、时间 | 整数；写成整数的文字或小数：收 `5`，不收 `5.0`；没有小数部分的浮点 |
   | `Float`、`Decimal` | 整数、浮点、小数；写成十进制数的文字 |
   | `Bool` | 布尔、整数 |
   | `Json` | 是 JSON 的文字；数与布尔 |
@@ -918,7 +1033,7 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 | 原来 | 现在 |
 |---|---|
 | `Controller::set_blob_store`、`ERStorage::set_blob_store` | 构造时给：`Controller::new(…, blob_store=Some(store))`、`ERStorage::with_blob_store(…)` |
-| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(driver, descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)` |
+| `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(driver, descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
 | `ExternalBlobStore::put(self, data) -> ExternalBlobDescriptor` | `put(self, uri, data) -> Unit`：地址由框架起，照给的地址存，以后按它读、按它删 |
 
@@ -941,9 +1056,13 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 
 【代价：待填】
 
+读内容时核对长度与 SHA-256，不符的报 `ContentMismatch`。描述符由框架自己算，应用写的存储不再给。旧版本里算法不同而存下的描述，读出来也报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
+
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
+- 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
 - 业务事务报出的错误里，事务已经知道的机密值都会抹去，以前有几种情形漏掉。动作给原子写的机密值，也同样从派发的错误里抹去。
 - `ComputationTarget::host_columns` 给出一个目标写哪个记录的哪几列；全局值、`Entity`、`Relation` 没有。自己实现 `ComputationHandle` 的，可以实现 `needs_keeper`，说明这个计算要有人存计时器（`KeptWork::Timers`）还是异步任务（`KeptWork::AsyncTasks`），`setup` 就会核对；默认是 `None`。
@@ -986,7 +1105,7 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 其它限度：
 
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。
-- `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）。
+- `dispatch_event_source` 不经准入条件、策略与载荷校验，调用之前自己核对（OOS-01）；只拒绝读不懂的实体与关系（第 6.4 节）。
 - 内置计算的登记表 `builtin_computation_registry(schema)` 不与控制器核对，要给同一份 schema（OOS-46）。
 - 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
@@ -996,6 +1115,7 @@ SELECT "id" FROM "Card" WHERE "doc" LIKE '%"pin"%' OR "doc" LIKE '%\"pin\"%';
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
 - 触发器的 `on_due_patches` 与外部过程的补丁把 `_isDeleted_` 写成真时，只写这一列，不删行：它们不是计算的输出，与动作更新事实相同。
-- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到的（OOS-40、OOS-44）；动作或计算把它写进普通列的（OOS-41、OOS-87）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 自己写的 `ComputationHandle` 不要改 `take_in_rows` 收到的行，要改的先 `clone()`：这些行没有另外复制，改了它，派发结果里的事件会跟着变，与库里存的不符（OOS-136，下一个 PR 修）。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。
