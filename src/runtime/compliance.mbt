@@ -529,6 +529,8 @@ fn sanitize_runtime_error_with_keys(
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence=whole(sequence), scope=s(scope))
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(
         kind~,

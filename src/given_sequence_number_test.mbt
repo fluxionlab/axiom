@@ -311,3 +311,91 @@ async test "sequence: a row with a number of its own needs no scope" {
   assert_eq(rows.length(), 1)
   assert_true(rows[0].get("no") is Some(Int(5)))
 }
+
+///|
+async test "sequence: one that has no number left says which, and in which scope" {
+  let rt = gsn_runtime(@driver.SqliteDriver::open_memory())
+  gsn_write(rt, [{ "book": "a", "no": 9223372036854775807 }])
+  let left = try {
+    gsn_write(rt, [{ "book": "a" }])
+    "it gave one"
+  } catch {
+    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      "\{sequence} \{scope}"
+    _ => "another error"
+  }
+  assert_eq(left, "no [[\"book\",\"string\",\"a\"]]")
+  // The other scopes go on.
+  gsn_write(rt, [{ "book": "b" }])
+  assert_eq(gsn_numbers(rt, "b", "no"), [1.0])
+}
+
+///|
+async test "sequence: the number a row is made for by a count is passed" {
+  css_on_both("gsn_made_for", async fn(driver) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "gsn",
+        entities=[
+          @core.Entity::new("Src", properties=[
+            @core.Property::string("book"),
+            @core.Property::int("of"),
+          ]),
+          @core.Entity::new(
+            "Page",
+            properties=[
+              @core.Property::string("book"),
+              @core.Property::int("no", nullable=true),
+              @core.Property::int("n", nullable=true),
+            ],
+            constraints=[@core.UniqueConstraint::new("page_no", ["book", "no"])],
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            target=Property(record="Page", property="no"),
+            spec=ScopedSequence(
+              @core.ScopedSequenceSpec::new(
+                name="no",
+                scope=[
+                  ScalarScope(name="book", scalar_type=String, path="book"),
+                ],
+                allow_manual_value=true,
+              ),
+            ),
+          ),
+          @core.ComputationBinding::new(
+            target=Property(record="Page", property="n"),
+            spec=Count(@core.CountSpec::new(record_name="Src")),
+            join_key=Some(
+              KeyEquiJoin(pairs=[
+                @core.KeyEquiJoinPair::new(
+                  host_property="book",
+                  source_property="book",
+                ),
+                @core.KeyEquiJoinPair::new(
+                  host_property="no",
+                  source_property="of",
+                ),
+              ]),
+            ),
+            auto_create_host=true,
+          ),
+        ],
+      ),
+    ])
+    let rt = @axiom.new_managed_controller(schema, driver)
+    rt.setup()
+    let w = rt.controller.test_writer(@test_support.TestCap::mint())
+    ignore(w.create_fact("Src", Map([("book", Text("a")), ("of", Int(1L))])))
+    ignore(w.create_fact("Page", Map([("book", Text("a"))])))
+    ignore(w.create_fact("Src", Map([("book", Text("a")), ("of", Int(7L))])))
+    ignore(w.create_fact("Page", Map([("book", Text("a"))])))
+    let numbers = rt.controller.find_records("Page").map(row => row.get("no"))
+    numbers.sort_by_key(number => if number is Some(Int(n)) { n } else { -1L })
+    assert_eq(
+      numbers,
+      [1L, 2L, 7L, 8L].map(n => Some(@driver.SqlValue::Int(n))),
+    )
+  })
+}

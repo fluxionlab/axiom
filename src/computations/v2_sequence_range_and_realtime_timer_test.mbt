@@ -958,11 +958,17 @@ async fn verify_m032_scoped_sequence_range_suite(
       ctrl, mul_overflow_spec, "x", 2,
     )
   })
-  assert_seq_computation_failed_async("reject counter+delta overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(
-      ctrl, add_overflow_spec, "x", 3,
-    )
-  })
+  try
+    @computations.reserve_sequence_range(ctrl, add_overflow_spec, "x", 3)
+  catch {
+    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) => {
+      assert_eq(sequence, add_overflow_spec.name)
+      assert_true(scope.contains("\"x\""))
+    }
+    _ => fail("reject counter+delta overflow: another error")
+  } noraise {
+    _ => fail("reject counter+delta overflow: succeeded")
+  }
 
   // Invalid single-dim and multi-dim scope_key cases
   // Valid raw/JSON scalar cases across all remaining ScalarTypes

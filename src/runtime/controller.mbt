@@ -2119,6 +2119,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
     RuntimeError::Unsupported(s) => RuntimeError::Unsupported(s)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      RuntimeError::SequenceExhausted(sequence~, scope~)
     RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
       RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
     RuntimeError::RetryableWriteConflict(reason~) =>
