@@ -61,6 +61,13 @@ priv struct CatalogDependent {
   /// The table or view a trigger is on; a view's own name.
   table_name : String
   definition : String
+  /// Whether it is there for this connection only.
+  temporary : Bool
+}
+
+///|
+fn CatalogDependent::described(self : CatalogDependent) -> String {
+  "the \{if self.temporary { "temporary " } else { "" }}\{self.kind} '\{self.name}'"
 }
 
 ///|
@@ -116,153 +123,34 @@ fn is_ident_char(c : Char) -> Bool {
 }
 
 ///|
-fn find_word_outside_parens(text_upper : String, word : String) -> Int32 {
-  let chars = text_upper.to_array()
-  let wchars = word.to_array()
-  let n = chars.length()
-  let m = wchars.length()
-  if m == 0 || m > n {
-    return -1
+/// The tokens of the type a column definition (without its name) begins with.
+fn column_type_tokens(
+  field_type : String,
+  dialect : @driver.Dialect,
+) -> Array[SqlToken] {
+  guard sql_tokens(field_type.to_array(), dialect~) is Some(tokens) else {
+    return []
   }
-  let mut depth = 0
-  let mut in_single = false
-  let mut in_double = false
-  let mut i = 0
-  while i <= n - m {
-    let c = chars[i]
-    if in_single {
-      if c == '\'' {
-        if i + 1 < n && chars[i + 1] == '\'' {
-          i = i + 2
-          continue
-        }
-        in_single = false
-      }
-      i = i + 1
-      continue
-    }
-    if in_double {
-      if c == '\u{22}' {
-        if i + 1 < n && chars[i + 1] == '\u{22}' {
-          i = i + 2
-          continue
-        }
-        in_double = false
-      }
-      i = i + 1
-      continue
-    }
-    if c == '\'' {
-      in_single = true
-      i = i + 1
-      continue
-    }
-    if c == '\u{22}' {
-      in_double = true
-      i = i + 1
-      continue
-    }
-    if c == '(' {
-      depth = depth + 1
-      i = i + 1
-      continue
-    }
-    if c == ')' {
-      if depth > 0 {
-        depth = depth - 1
-      }
-      i = i + 1
-      continue
-    }
-    if depth == 0 {
-      let left_ok = i == 0 || !is_ident_char(chars[i - 1])
-      let right_ok = i + m == n || !is_ident_char(chars[i + m])
-      if left_ok && right_ok {
-        let mut matched = true
-        for j = 0; j < m; j = j + 1 {
-          if chars[i + j] != wchars[j] {
-            matched = false
-            break
-          }
-        }
-        if matched {
-          return i
-        }
-      }
-    }
-    i = i + 1
+  match sql_find_keyword(tokens, sql_column_constraint_words, from=1) {
+    Some(end) => tokens[:end].to_owned()
+    None => tokens
   }
-  -1
 }
 
 ///|
-/// Strips trailing SQL column constraint clauses (PRIMARY KEY, NOT NULL, DEFAULT, REFERENCES, etc.)
-/// leaving only the base column type DDL fragment.
-fn strip_column_constraint_clauses(field_type : String) -> String {
-  let trimmed = collapse_whitespace(field_type)
-  let upper = ascii_to_upper(trimmed)
-  let keywords = [
-    "PRIMARY KEY", "GENERATED", "NOT NULL", "NULL", "DEFAULT", "UNIQUE", "REFERENCES",
-    "CHECK", "COLLATE", "AUTO_INCREMENT", "AUTOINCREMENT", "CONSTRAINT",
-  ]
-  let mut cut = trimmed.length()
-  for kw in keywords {
-    let idx = find_word_outside_parens(upper, kw)
-    if idx > 0 && idx < cut {
-      cut = idx
-    }
-  }
-  trimmed[:cut].to_owned().trim().to_owned()
-}
-
-///|
-/// Normalizes a SQLite column type string for catalog comparison.
+/// A SQLite column type for comparison: in upper case, with one space between
+/// words and none beside parentheses and commas.
 fn canonical_sqlite_column_type(field_type : String) -> String {
-  let base = ascii_to_upper(strip_column_constraint_clauses(field_type))
-  let chars = base.to_array()
-  let buf = StringBuilder()
-  let mut i = 0
-  while i < chars.length() {
-    let c = chars[i]
-    if c == '(' {
-      // trim space before '('
-      let cur = buf.to_string()
-      if cur.has_suffix(" ") {
-        let trimmed = cur[:cur.length() - 1].to_owned()
-        let next_buf = StringBuilder()
-        next_buf.write_string(trimmed)
-        next_buf.write_char('(')
-        let _ = next_buf
-      }
-      buf.write_char('(')
-      i = i + 1
-      while i < chars.length() && chars[i] == ' ' {
-        i = i + 1
-      }
-      continue
-    }
-    if c == ')' || c == ',' {
-      buf.write_char(c)
-      i = i + 1
-      while i < chars.length() && chars[i] == ' ' {
-        i = i + 1
-      }
-      continue
-    }
-    buf.write_char(c)
-    i = i + 1
-  }
-  // Remove spaces immediately before '(', ')', ','
-  let s = buf.to_string()
+  let chars = field_type.to_array()
   let out = StringBuilder()
-  let sc = s.to_array()
-  for j = 0; j < sc.length(); j = j + 1 {
-    if sc[j] == ' ' &&
-      j + 1 < sc.length() &&
-      (sc[j + 1] == '(' || sc[j + 1] == ')' || sc[j + 1] == ',') {
-      continue
+  let mut after_symbol = true
+  for token in column_type_tokens(field_type, Sqlite) {
+    let symbol = token.kind is Symbol(_)
+    if !symbol && !after_symbol {
+      out.write_char(' ')
     }
-    out.write_char(sc[j])
+    out.write_string(ascii_to_upper(sql_text(chars[token.start:token.end])))
+    after_symbol = symbol
   }
   out.to_string()
 }
@@ -271,7 +159,15 @@ fn canonical_sqlite_column_type(field_type : String) -> String {
 /// Maps PostgreSQL DDL type fragments (including serial pseudo-types) to a lookup name
 /// suitable for server-side resolution via `pg_type` / `to_regtype($1)`.
 fn postgres_type_lookup_name(field_type : String) -> String {
-  let type_name = strip_column_constraint_clauses(field_type)
+  let tokens = column_type_tokens(field_type, Postgres)
+  let type_name = if tokens.is_empty() {
+    ""
+  } else {
+    let chars = field_type.to_array()
+    collapse_whitespace(
+      sql_text(chars[tokens[0].start:tokens[tokens.length() - 1].end]),
+    )
+  }
   let lower = ascii_to_lower(type_name)
   match lower {
     "serial" | "serial4" => "integer"
@@ -304,37 +200,29 @@ fn parse_positive_int32_ascii(s : String) -> Int32? {
 ///|
 /// Extracts `(precision, scale)` from a SQL `NUMERIC(p, s)` or `DECIMAL(p, s)` type string.
 fn parse_numeric_precision_scale(field_type : String) -> (Int32, Int32)? {
-  let base = ascii_to_lower(strip_column_constraint_clauses(field_type))
-  let lp = match base.find("(") {
-    Some(i) => i
-    None => return None
-  }
-  let head = base[:lp].to_owned().trim().to_owned()
-  if head != "numeric" && head != "decimal" {
-    return None
-  }
-  let rp = match base.find(")") {
-    Some(i) if i > lp => i
-    _ => return None
-  }
-  let inner = base[lp + 1:rp].to_owned()
-  let parts = inner.split(",").collect()
-  if parts.length() == 2 {
-    match
-      (
-        parse_positive_int32_ascii(parts[0].to_owned()),
-        parse_positive_int32_ascii(parts[1].to_owned()),
-      ) {
-      (Some(p), Some(s)) => Some((p, s))
-      _ => None
-    }
-  } else if parts.length() == 1 {
-    match parse_positive_int32_ascii(parts[0].to_owned()) {
-      Some(p) => Some((p, 0))
-      None => None
-    }
-  } else {
-    None
+  match column_type_tokens(field_type, Postgres).map(token => token.kind) {
+    [
+      Word(name),
+      Symbol('('),
+      Word(precision),
+      Symbol(','),
+      Word(scale),
+      Symbol(')'),
+    ] if ascii_to_lower(name) is ("numeric" | "decimal") =>
+      match
+        (
+          parse_positive_int32_ascii(precision),
+          parse_positive_int32_ascii(scale),
+        ) {
+        (Some(p), Some(s)) => Some((p, s))
+        _ => None
+      }
+    [Word(name), Symbol('('), Word(precision), Symbol(')')] if ascii_to_lower(
+        name,
+      )
+      is ("numeric" | "decimal") =>
+      parse_positive_int32_ascii(precision).map(p => (p, 0))
+    _ => None
   }
 }
 
@@ -384,177 +272,23 @@ async fn resolve_pg_regtype(
 }
 
 ///|
-/// Parses named table-level `CONSTRAINT "<name>" CHECK (<expr>)` clauses from SQLite `CREATE TABLE` SQL.
+/// The CHECK constraints with a name in the statement that made a SQLite table.
 fn parse_sqlite_check_constraints(
   table_name : String,
   create_sql : String,
 ) -> Map[String, CatalogCheckConstraint] {
   let out : Map[String, CatalogCheckConstraint] = Map([])
   let chars = create_sql.to_array()
-  let upper_chars = ascii_to_upper(create_sql).to_array()
-  let n = chars.length()
-  let kw_constraint = "CONSTRAINT".to_array()
-  let kw_check = "CHECK".to_array()
-
-  let matches_kw = fn(pos : Int32, kw : Array[Char]) -> Bool {
-    if pos + kw.length() > n {
-      return false
+  guard sql_tokens(chars) is Some(tokens) else { return out }
+  for i in 0..<tokens.length() {
+    if tokens[i].is_keyword(["CONSTRAINT"]) &&
+      i + 3 < tokens.length() &&
+      tokens[i + 1].kind is (Word(name) | Quoted(name) | Literal(name)) &&
+      tokens[i + 2].is_keyword(["CHECK"]) &&
+      sql_group_end(tokens, i + 3) is Some(end) {
+      let body = sql_text(chars[tokens[i + 3].start:tokens[end].end])
+      out[name] = { name, table_name, definition: "CHECK " + body, }
     }
-    let left_ok = pos == 0 || !is_ident_char(upper_chars[pos - 1])
-    let right_ok = pos + kw.length() == n ||
-      !is_ident_char(upper_chars[pos + kw.length()])
-    if !left_ok || !right_ok {
-      return false
-    }
-    for j = 0; j < kw.length(); j = j + 1 {
-      if upper_chars[pos + j] != kw[j] {
-        return false
-      }
-    }
-    true
-  }
-
-  let skip_ws = fn(start : Int32) -> Int32 {
-    let mut p = start
-    while p < n &&
-          (
-            chars[p] == ' ' ||
-            chars[p] == '\t' ||
-            chars[p] == '\n' ||
-            chars[p] == '\r'
-          ) {
-      p = p + 1
-    }
-    p
-  }
-
-  let mut i = 0
-  let mut in_single = false
-  let mut in_double = false
-  while i < n {
-    let c = chars[i]
-    if in_single {
-      if c == '\'' {
-        if i + 1 < n && chars[i + 1] == '\'' {
-          i = i + 2
-          continue
-        }
-        in_single = false
-      }
-      i = i + 1
-      continue
-    }
-    if in_double {
-      if c == '\u{22}' {
-        if i + 1 < n && chars[i + 1] == '\u{22}' {
-          i = i + 2
-          continue
-        }
-        in_double = false
-      }
-      i = i + 1
-      continue
-    }
-    if c == '\'' {
-      in_single = true
-      i = i + 1
-      continue
-    }
-    if c == '\u{22}' {
-      in_double = true
-      i = i + 1
-      continue
-    }
-    if matches_kw(i, kw_constraint) {
-      let p1 = skip_ws(i + kw_constraint.length())
-      if p1 >= n {
-        break
-      }
-      let (con_name, p2) = if chars[p1] == '\u{22}' {
-        let buf = StringBuilder()
-        let mut q = p1 + 1
-        while q < n {
-          if chars[q] == '\u{22}' {
-            if q + 1 < n && chars[q + 1] == '\u{22}' {
-              buf.write_char('\u{22}')
-              q = q + 2
-              continue
-            }
-            q = q + 1
-            break
-          }
-          buf.write_char(chars[q])
-          q = q + 1
-        }
-        (buf.to_string(), q)
-      } else {
-        let buf = StringBuilder()
-        let mut q = p1
-        while q < n && is_ident_char(chars[q]) {
-          buf.write_char(chars[q])
-          q = q + 1
-        }
-        (buf.to_string(), q)
-      }
-      let p3 = skip_ws(p2)
-      if matches_kw(p3, kw_check) {
-        let p4 = skip_ws(p3 + kw_check.length())
-        if p4 < n && chars[p4] == '(' {
-          let mut depth = 0
-          let mut q = p4
-          let mut s_in_single = false
-          let mut s_in_double = false
-          while q < n {
-            let ch = chars[q]
-            if s_in_single {
-              if ch == '\'' {
-                if q + 1 < n && chars[q + 1] == '\'' {
-                  q = q + 2
-                  continue
-                }
-                s_in_single = false
-              }
-              q = q + 1
-              continue
-            }
-            if s_in_double {
-              if ch == '\u{22}' {
-                if q + 1 < n && chars[q + 1] == '\u{22}' {
-                  q = q + 2
-                  continue
-                }
-                s_in_double = false
-              }
-              q = q + 1
-              continue
-            }
-            if ch == '\'' {
-              s_in_single = true
-            } else if ch == '\u{22}' {
-              s_in_double = true
-            } else if ch == '(' {
-              depth = depth + 1
-            } else if ch == ')' {
-              depth = depth - 1
-              if depth == 0 {
-                q = q + 1
-                break
-              }
-            }
-            q = q + 1
-          }
-          let expr = create_sql[p4:q].to_owned()
-          out.set(con_name, {
-            name: con_name,
-            table_name,
-            definition: "CHECK " + expr,
-          })
-          i = q
-          continue
-        }
-      }
-    }
-    i = i + 1
   }
   out
 }
@@ -570,7 +304,7 @@ async fn introspect_catalog_with_query(
   match dialect {
     @driver.Dialect::Sqlite => {
       let dependent_rows = run_query(
-        "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('trigger', 'view') ORDER BY rowid",
+        "SELECT type, name, tbl_name, sql, temporary FROM (SELECT type, name, tbl_name, sql, 0 AS temporary, rowid AS nr FROM sqlite_master UNION ALL SELECT type, name, tbl_name, sql, 1, rowid FROM sqlite_temp_master) WHERE type IN ('trigger', 'view') ORDER BY temporary, nr",
         [],
       ) catch {
         err => raise lift_catalog_error(err)
@@ -588,7 +322,13 @@ async fn introspect_catalog_with_query(
             Some(Text(table_name)),
             Some(Text(definition)),
           ) {
-          sqlite_dependents.push({ kind, name, table_name, definition, })
+          sqlite_dependents.push({
+            kind,
+            name,
+            table_name,
+            definition,
+            temporary: !(row.get("temporary") is Some(Int(0L))),
+          })
         }
       }
       let tbl_rows = run_query(
@@ -913,12 +653,12 @@ fn has_existing_database_state(catalog : DatabaseCatalog) -> Bool {
 fn classify_managed_index_name(
   index_name : String,
   definition : String,
+  dialect : @driver.Dialect,
 ) -> @storage.ManagedConstraintKind? {
   if index_name.has_prefix("axiom_ident_") {
     Some(@storage.ManagedConstraintKind::EntityIdentity)
   } else if index_name.has_prefix("uniq_") {
-    let upper = ascii_to_upper(definition)
-    if find_word_outside_parens(upper, "WHERE") >= 0 {
+    if parse_index_columns_and_where(definition, dialect).1 is Some(_) {
       Some(@storage.ManagedConstraintKind::PartialUnique)
     } else {
       Some(@storage.ManagedConstraintKind::Unique)
@@ -944,233 +684,48 @@ fn classify_managed_check_name(
 }
 
 ///|
-fn unquote_ident(raw : String) -> String {
-  let s = raw.trim().to_owned()
-  if s.length() >= 2 && s.has_prefix("\"") && s.has_suffix("\"") {
-    s[1:s.length() - 1].to_owned().replace_all(old="\"\"", new="\"")
-  } else {
-    s
+/// The columns of an index, each with what follows its name in lower case, and the
+/// condition, from the statement that makes it.
+fn parse_index_columns_and_where(
+  def : String,
+  dialect : @driver.Dialect,
+) -> (Array[String], String?) {
+  let chars = def.to_array()
+  guard sql_tokens(chars, dialect~) is Some(tokens) &&
+    (0).until(tokens.length()).find_first(i => tokens[i].kind is Symbol('('))
+    is Some(open) &&
+    sql_group_end(tokens, open) is Some(close) else {
+    return ([], None)
   }
+  let columns = sql_split_at_commas(tokens[open + 1:close]).map(entry => {
+    let words : Array[String] = []
+    for i, token in entry {
+      words.push(
+        match token.kind {
+          Word(name) | Quoted(name) if i == 0 => name
+          _ => ascii_to_lower(sql_text(chars[token.start:token.end]))
+        },
+      )
+    }
+    words.join(" ")
+  })
+  let condition = sql_find_keyword(tokens, ["WHERE"], from=close).map(at => {
+    sql_text(chars[tokens[at].end:]).trim().to_owned()
+  })
+  (columns, condition)
 }
 
 ///|
-/// Extracts the indexed column list and optional WHERE clause from a SQLite or PostgreSQL
-/// `CREATE [UNIQUE] INDEX ... (...) [WHERE ...]` definition string.
-fn parse_index_columns_and_where(def : String) -> (Array[String], String?) {
-  let chars = def.to_array()
-  let n = chars.length()
-  // Find the first '(' outside quotes (start of column list)
-  let mut lparen = -1
-  let mut in_single = false
-  let mut in_double = false
-  for i = 0; i < n; i = i + 1 {
-    let c = chars[i]
-    if in_single {
-      if c == '\'' {
-        in_single = false
-      }
-      continue
-    }
-    if in_double {
-      if c == '\u{22}' {
-        in_double = false
-      }
-      continue
-    }
-    if c == '\'' {
-      in_single = true
-    } else if c == '\u{22}' {
-      in_double = true
-    } else if c == '(' {
-      lparen = i
-      break
-    }
-  }
-  if lparen < 0 {
-    return ([], None)
-  }
-  let mut depth = 0
-  let mut rparen = -1
-  in_single = false
-  in_double = false
-  for i = lparen; i < n; i = i + 1 {
-    let c = chars[i]
-    if in_single {
-      if c == '\'' {
-        in_single = false
-      }
-      continue
-    }
-    if in_double {
-      if c == '\u{22}' {
-        in_double = false
-      }
-      continue
-    }
-    if c == '\'' {
-      in_single = true
-    } else if c == '\u{22}' {
-      in_double = true
-    } else if c == '(' {
-      depth = depth + 1
-    } else if c == ')' {
-      depth = depth - 1
-      if depth == 0 {
-        rparen = i
-        break
-      }
-    }
-  }
-  if rparen < 0 {
-    return ([], None)
-  }
-  let col_str = def[lparen + 1:rparen].to_owned()
-  let cols : Array[String] = []
-  for part in col_str.split(",") {
-    let p = part.trim().to_owned()
-    if p.length() > 0 {
-      cols.push(unquote_ident(p))
-    }
-  }
-  let mut tail = def[rparen + 1:].to_owned().trim().to_owned()
-  let tail_upper_init = ascii_to_upper(tail)
-  // Skip optional PostgreSQL index storage options `WITH (...)` before `WHERE ...` (e.g. HNSW)
-  if tail_upper_init.has_prefix("WITH ") || tail_upper_init.has_prefix("WITH(") {
-    let tchars = tail.to_array()
-    let mut k = 4
-    while k < tchars.length() && tchars[k] != '(' {
-      k = k + 1
-    }
-    if k < tchars.length() && tchars[k] == '(' {
-      let mut wdepth = 0
-      while k < tchars.length() {
-        if tchars[k] == '(' {
-          wdepth = wdepth + 1
-        } else if tchars[k] == ')' {
-          wdepth = wdepth - 1
-          if wdepth == 0 {
-            k = k + 1
-            break
-          }
-        }
-        k = k + 1
-      }
-      tail = tail[k:].to_owned().trim().to_owned()
-    }
-  }
-  let tail_upper = ascii_to_upper(tail)
-  let where_opt : String? = if tail_upper.has_prefix("WHERE ") {
-    Some(tail[6:].to_owned().trim().to_owned())
-  } else {
-    None
-  }
-  (cols, where_opt)
-}
-
-///|
-/// Extracts the lowercase index access method (`"btree"`, `"gin"`, `"hnsw"`, ...)
-/// from a `CREATE [UNIQUE] INDEX ... [USING <method>] (...)` DDL or `pg_indexes.indexdef`.
-/// Defaults to `"btree"` when omitted (SQLite).
-fn parse_index_method(def : String) -> String {
-  let chars = def.to_array()
-  let n = chars.length()
-  let mut lparen = n
-  let mut in_single = false
-  let mut in_double = false
-  for i = 0; i < n; i = i + 1 {
-    let c = chars[i]
-    if in_single {
-      if c == '\'' {
-        in_single = false
-      }
-      continue
-    }
-    if in_double {
-      if c == '\u{22}' {
-        in_double = false
-      }
-      continue
-    }
-    if c == '\'' {
-      in_single = true
-    } else if c == '\u{22}' {
-      in_double = true
-    } else if c == '(' {
-      lparen = i
-      break
-    }
-  }
-  let prefix = def[:lparen].to_owned()
-  let upper = ascii_to_upper(prefix)
-  let using_pos = find_word_outside_parens(upper, "USING")
-  if using_pos < 0 {
+/// The access method of an index in lower case (`btree`, `gin`, `hnsw`, ...) from
+/// the statement that makes it; `btree` if it names none.
+fn parse_index_method(def : String, dialect : @driver.Dialect) -> String {
+  guard sql_tokens(def.to_array(), dialect~) is Some(tokens) &&
+    sql_find_keyword(tokens, ["USING"]) is Some(at) &&
+    at + 1 < tokens.length() &&
+    tokens[at + 1].name() is Some(methd) else {
     return "btree"
   }
-  let after = prefix[using_pos + 5:].to_owned().trim().to_owned()
-  let achars = after.to_array()
-  let buf = StringBuilder()
-  for c in achars {
-    if is_ident_char(c) {
-      buf.write_char(c)
-    } else {
-      break
-    }
-  }
-  let m = ascii_to_lower(buf.to_string())
-  if m.length() == 0 {
-    "btree"
-  } else {
-    m
-  }
-}
-
-///|
-/// Normalizes a single index column entry (handles `"col"`, `"col" opclass`, `col opclass`)
-/// for cross-dialect secondary index comparison.
-fn normalize_index_col_entry(raw : String) -> String {
-  let trimmed = collapse_whitespace(raw)
-  let chars = trimmed.to_array()
-  let n = chars.length()
-  if n == 0 {
-    return ""
-  }
-  if chars[0] == '\u{22}' {
-    let buf = StringBuilder()
-    let mut i = 1
-    while i < n {
-      if chars[i] == '\u{22}' {
-        if i + 1 < n && chars[i + 1] == '\u{22}' {
-          buf.write_char('\u{22}')
-          i = i + 2
-          continue
-        }
-        i = i + 1
-        break
-      }
-      buf.write_char(chars[i])
-      i = i + 1
-    }
-    let rest = trimmed[i:].to_owned().trim().to_owned()
-    if rest.length() > 0 {
-      buf.to_string() + " " + ascii_to_lower(rest)
-    } else {
-      buf.to_string()
-    }
-  } else {
-    let parts = trimmed.split(" ").collect()
-    if parts.length() <= 1 {
-      trimmed
-    } else {
-      let rest_parts : Array[String] = []
-      for idx = 1; idx < parts.length(); idx = idx + 1 {
-        let p = parts[idx].to_owned()
-        if p.length() > 0 {
-          rest_parts.push(ascii_to_lower(p))
-        }
-      }
-      parts[0].to_owned() + " " + rest_parts.join(" ")
-    }
-  }
+  methd
 }
 
 ///|
@@ -1247,239 +802,115 @@ fn format_sql_str_literal(val : String) -> String {
 }
 
 ///|
-fn tokenize_sql_predicate(raw : String) -> Array[PredToken] {
-  let chars = raw.to_array()
-  let n = chars.length()
-  let tokens : Array[PredToken] = []
+fn tokenize_sql_predicate(
+  raw : String,
+  dialect : @driver.Dialect,
+) -> Array[PredToken] {
+  // What cannot be read is like nothing but itself.
+  guard sql_tokens(raw.to_array(), dialect~) is Some(tokens) else {
+    return [Op(raw)]
+  }
+  let n = tokens.length()
+  let out : Array[PredToken] = []
+  // The symbol at `at`, if nothing is between it and what is before.
+  let next_symbol = (at : Int32) => {
+    if at < n &&
+      tokens[at].start == tokens[at - 1].end &&
+      tokens[at].kind is Symbol(c) {
+      Some(c)
+    } else {
+      None
+    }
+  }
+  let number = (at : Int32) => {
+    if at < n &&
+      tokens[at].kind is Word(word) &&
+      is_digit_char(word.to_array()[0]) {
+      Some(word)
+    } else {
+      None
+    }
+  }
   let mut i = 0
   while i < n {
-    let c = chars[i]
-    if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
-      i = i + 1
-      continue
-    }
-    // PostgreSQL type cast: ::type [precision|varying] [(...)] [[]]
-    if c == ':' && i + 1 < n && chars[i + 1] == ':' {
-      i = i + 2
-      while i < n && (chars[i] == ' ' || chars[i] == '\t') {
-        i = i + 1
-      }
-      let type_start = i
-      while i < n && is_ident_char(chars[i]) {
-        i = i + 1
-      }
-      let mut cast_name = ascii_to_lower(raw[type_start:i].to_owned())
-      // Check two-word PG type names ("double precision", "character varying")
-      let mut peek = i
-      while peek < n && chars[peek] == ' ' {
-        peek = peek + 1
-      }
-      let w2_start = peek
-      while peek < n && is_ident_char(chars[peek]) {
-        peek = peek + 1
-      }
-      let w2 = ascii_to_lower(raw[w2_start:peek].to_owned())
-      if w2 == "precision" || w2 == "varying" {
-        cast_name = cast_name + " " + w2
-        i = peek
-      }
-      // Optional type modifier (...)
-      if i < n && chars[i] == '(' {
-        let mut depth = 0
-        while i < n {
-          if chars[i] == '(' {
-            depth = depth + 1
-          } else if chars[i] == ')' {
-            depth = depth - 1
-            if depth == 0 {
-              i = i + 1
-              break
+    let token = tokens[i]
+    match token.kind {
+      Literal(text) => out.push(Str(text))
+      Quoted(name) => out.push(Ident(name))
+      Word(_) =>
+        match number(i) {
+          Some(whole) =>
+            if next_symbol(i + 1) is Some('.') &&
+              number(i + 2) is Some(rest) &&
+              tokens[i + 2].start == tokens[i + 1].end {
+              out.push(Num(whole + "." + rest))
+              i = i + 2
+            } else {
+              out.push(Num(whole))
             }
-          }
-          i = i + 1
+          None => if token.kind is Word(name) { out.push(Ident(name)) }
         }
-      }
-      // Optional array brackets []
-      while i + 1 < n && chars[i] == '[' && chars[i + 1] == ']' {
+      Symbol('(') => out.push(LParen)
+      Symbol(')') => out.push(RParen)
+      Symbol('[') => out.push(LBracket)
+      Symbol(']') => out.push(RBracket)
+      Symbol(',') => out.push(Comma)
+      // A PostgreSQL cast: `::type`, with a second word, a size or `[]`.
+      Symbol(':') if next_symbol(i + 1) is Some(':') => {
         i = i + 2
-      }
-      // If PG encoded a negative/typed numeric literal as '-5'::integer, upgrade Str to Num
-      if is_pg_numeric_cast_type(cast_name) && tokens.length() > 0 {
-        let last_idx = tokens.length() - 1
-        match tokens[last_idx] {
-          PredToken::Str(s) if is_numeric_literal_str(s) =>
-            tokens[last_idx] = PredToken::Num(s)
-          _ => ()
+        let mut cast_name = if i < n {
+          tokens[i].name().unwrap_or("")
+        } else {
+          ""
         }
-      }
-      continue
-    }
-    // PostgreSQL E'...' escape string literal
-    if (c == 'E' || c == 'e') && i + 1 < n && chars[i + 1] == '\'' {
-      i = i + 2
-      let buf = StringBuilder()
-      while i < n {
-        let ch = chars[i]
-        if ch == '\\' && i + 1 < n {
-          let next_ch = chars[i + 1]
-          match next_ch {
-            '\\' => buf.write_char('\\')
-            '\'' => buf.write_char('\'')
-            'n' => buf.write_char('\n')
-            'r' => buf.write_char('\r')
-            't' => buf.write_char('\t')
-            _ => buf.write_char(next_ch)
-          }
+        if i + 1 < n &&
+          tokens[i + 1].is_keyword(["PRECISION", "VARYING"]) &&
+          tokens[i + 1].name() is Some(second) {
+          cast_name = cast_name + " " + second
+          i = i + 1
+        }
+        if next_symbol(i + 1) is Some('(') &&
+          sql_group_end(tokens, i + 1) is Some(end) {
+          i = end
+        }
+        while next_symbol(i + 1) is Some('[') && next_symbol(i + 2) is Some(']') {
           i = i + 2
-          continue
         }
-        if ch == '\'' {
-          if i + 1 < n && chars[i + 1] == '\'' {
-            buf.write_char('\'')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        buf.write_char(ch)
-        i = i + 1
-      }
-      tokens.push(PredToken::Str(buf.to_string()))
-      continue
-    }
-    // Standard SQL single-quoted string literal
-    if c == '\'' {
-      i = i + 1
-      let buf = StringBuilder()
-      while i < n {
-        let ch = chars[i]
-        if ch == '\'' {
-          if i + 1 < n && chars[i + 1] == '\'' {
-            buf.write_char('\'')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        buf.write_char(ch)
-        i = i + 1
-      }
-      tokens.push(PredToken::Str(buf.to_string()))
-      continue
-    }
-    // Double-quoted SQL identifier
-    if c == '\u{22}' {
-      i = i + 1
-      let buf = StringBuilder()
-      while i < n {
-        let ch = chars[i]
-        if ch == '\u{22}' {
-          if i + 1 < n && chars[i + 1] == '\u{22}' {
-            buf.write_char('\u{22}')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        buf.write_char(ch)
-        i = i + 1
-      }
-      tokens.push(PredToken::Ident(buf.to_string()))
-      continue
-    }
-    if c == '(' {
-      tokens.push(PredToken::LParen)
-      i = i + 1
-      continue
-    }
-    if c == ')' {
-      tokens.push(PredToken::RParen)
-      i = i + 1
-      continue
-    }
-    if c == '[' {
-      tokens.push(PredToken::LBracket)
-      i = i + 1
-      continue
-    }
-    if c == ']' {
-      tokens.push(PredToken::RBracket)
-      i = i + 1
-      continue
-    }
-    if c == ',' {
-      tokens.push(PredToken::Comma)
-      i = i + 1
-      continue
-    }
-    // Multi-char operators: !~~, ~~, <>, !=, <=, >=
-    if c == '!' && i + 2 < n && chars[i + 1] == '~' && chars[i + 2] == '~' {
-      tokens.push(PredToken::Op("!~~"))
-      i = i + 3
-      continue
-    }
-    if c == '~' && i + 1 < n && chars[i + 1] == '~' {
-      tokens.push(PredToken::Op("~~"))
-      i = i + 2
-      continue
-    }
-    if (c == '<' && i + 1 < n && chars[i + 1] == '>') ||
-      (c == '!' && i + 1 < n && chars[i + 1] == '=') {
-      tokens.push(PredToken::Op("<>"))
-      i = i + 2
-      continue
-    }
-    if c == '<' && i + 1 < n && chars[i + 1] == '=' {
-      tokens.push(PredToken::Op("<="))
-      i = i + 2
-      continue
-    }
-    if c == '>' && i + 1 < n && chars[i + 1] == '=' {
-      tokens.push(PredToken::Op(">="))
-      i = i + 2
-      continue
-    }
-    if c == '=' || c == '<' || c == '>' {
-      tokens.push(PredToken::Op(raw[i:i + 1].to_owned()))
-      i = i + 1
-      continue
-    }
-    // Numeric literal (including optional leading '-' when unary)
-    if is_digit_char(c) ||
-      (c == '-' && i + 1 < n && is_digit_char(chars[i + 1])) {
-      let start = i
-      if c == '-' {
-        i = i + 1
-      }
-      while i < n && is_digit_char(chars[i]) {
-        i = i + 1
-      }
-      if i < n && chars[i] == '.' && i + 1 < n && is_digit_char(chars[i + 1]) {
-        i = i + 1
-        while i < n && is_digit_char(chars[i]) {
-          i = i + 1
+        // PostgreSQL writes a negative number as `'-5'::integer`.
+        if is_pg_numeric_cast_type(cast_name) &&
+          out.last() is Some(Str(text)) &&
+          is_numeric_literal_str(text) {
+          out[out.length() - 1] = Num(text)
         }
       }
-      tokens.push(PredToken::Num(raw[start:i].to_owned()))
-      continue
-    }
-    // Unquoted identifier or keyword
-    if is_ident_char(c) {
-      let start = i
-      while i < n && is_ident_char(chars[i]) {
+      Symbol('-') if number(i + 1) is Some(_) &&
+        tokens[i + 1].start == token.end => {
         i = i + 1
+        let mut text = "-" + number(i).unwrap()
+        if next_symbol(i + 1) is Some('.') &&
+          number(i + 2) is Some(rest) &&
+          tokens[i + 2].start == tokens[i + 1].end {
+          text = text + "." + rest
+          i = i + 2
+        }
+        out.push(Num(text))
       }
-      tokens.push(PredToken::Ident(raw[start:i].to_owned()))
-      continue
+      Symbol(c) => {
+        let (operator, length) = match (c, next_symbol(i + 1)) {
+          ('!', Some('~')) if next_symbol(i + 2) is Some('~') => ("!~~", 3)
+          ('~', Some('~')) => ("~~", 2)
+          ('<', Some('>')) | ('!', Some('=')) => ("<>", 2)
+          ('<', Some('=')) => ("<=", 2)
+          ('>', Some('=')) => (">=", 2)
+          _ => (c.to_string(), 1)
+        }
+        out.push(Op(operator))
+        i = i + length - 1
+      }
     }
-    // Preserve any unexpected character as a distinct operator token so unknown syntax never collides
-    tokens.push(PredToken::Op(raw[i:i + 1].to_owned()))
     i = i + 1
   }
-  tokens
+  out
 }
 
 ///|
@@ -1892,8 +1323,8 @@ fn PredParser::parse_or(self : PredParser) -> String {
 /// Rewrites PostgreSQL catalog deparsings (`= ANY (ARRAY[...])`, `<> ALL (ARRAY[...])`,
 /// `~~ like_escape(pat, esc)`, `'-5'::integer`, `(1.5)::double precision`, single-element `IN`/`NOT IN`)
 /// to a single canonical form without stripping semantically meaningful parentheses.
-fn normalize_sql_predicate(raw : String) -> String {
-  let tokens = tokenize_sql_predicate(raw)
+fn normalize_sql_predicate(raw : String, dialect~ : @driver.Dialect) -> String {
+  let tokens = tokenize_sql_predicate(raw, dialect)
   if tokens.length() == 0 {
     return ""
   }
@@ -1920,6 +1351,7 @@ fn catalog_index_matches_spec(
   col_by_prop : Map[String, @storage.ColumnMapping],
   actual : CatalogIndex,
 ) -> Bool raise MigrationError {
+  let dialect = schema_dialect.dialect
   if !actual.is_unique {
     return false
   }
@@ -1928,15 +1360,21 @@ fn catalog_index_matches_spec(
   ) catch {
     err => raise MigrationError::Storage(err)
   }
-  let (exp_cols, exp_where) = parse_index_columns_and_where(expected_ddl)
-  let (act_cols, act_where) = parse_index_columns_and_where(actual.definition)
+  let (exp_cols, exp_where) = parse_index_columns_and_where(
+    expected_ddl, dialect,
+  )
+  let (act_cols, act_where) = parse_index_columns_and_where(
+    actual.definition,
+    dialect,
+  )
   if exp_cols != act_cols {
     return false
   }
   match (exp_where, act_where) {
     (None, None) => true
     (Some(ew), Some(aw)) =>
-      normalize_sql_predicate(ew) == normalize_sql_predicate(aw)
+      normalize_sql_predicate(ew, dialect~) ==
+      normalize_sql_predicate(aw, dialect~)
     _ => false
   }
 }
@@ -1950,6 +1388,7 @@ fn catalog_secondary_index_matches_spec(
   col_by_prop : Map[String, @storage.ColumnMapping],
   actual : CatalogIndex,
 ) -> Bool raise MigrationError {
+  let dialect = schema_dialect.dialect
   if actual.is_unique != spec.unique {
     return false
   }
@@ -1964,37 +1403,41 @@ fn catalog_secondary_index_matches_spec(
       )
     err => raise MigrationError::Storage(err)
   }
-  let exp_method = parse_index_method(expected_ddl)
-  let act_method = parse_index_method(actual.definition)
+  let exp_method = parse_index_method(expected_ddl, dialect)
+  let act_method = parse_index_method(actual.definition, dialect)
   if exp_method != act_method {
     return false
   }
-  let (exp_cols_raw, exp_where) = parse_index_columns_and_where(expected_ddl)
-  let (act_cols_raw, act_where) = parse_index_columns_and_where(
-    actual.definition,
+  let (exp_cols, exp_where) = parse_index_columns_and_where(
+    expected_ddl, dialect,
   )
-  let exp_cols = exp_cols_raw.map(normalize_index_col_entry)
-  let act_cols = act_cols_raw.map(normalize_index_col_entry)
+  let (act_cols, act_where) = parse_index_columns_and_where(
+    actual.definition,
+    dialect,
+  )
   if exp_cols != act_cols {
     return false
   }
   match (exp_where, act_where) {
     (None, None) => true
     (Some(ew), Some(aw)) =>
-      normalize_sql_predicate(ew) == normalize_sql_predicate(aw)
+      normalize_sql_predicate(ew, dialect~) ==
+      normalize_sql_predicate(aw, dialect~)
     _ => false
   }
 }
 
 ///|
-fn extract_check_clause_body(constraint_ddl : String) -> String {
-  let upper = ascii_to_upper(constraint_ddl)
-  let pos = find_word_outside_parens(upper, "CHECK")
-  if pos >= 0 {
-    constraint_ddl[pos:].to_owned().trim().to_owned()
-  } else {
-    constraint_ddl
+fn extract_check_clause_body(
+  constraint_ddl : String,
+  dialect : @driver.Dialect,
+) -> String {
+  let chars = constraint_ddl.to_array()
+  guard sql_tokens(chars, dialect~) is Some(tokens) &&
+    sql_find_keyword(tokens, ["CHECK"]) is Some(at) else {
+    return constraint_ddl
   }
+  sql_text(chars[tokens[at].start:])
 }
 
 ///|
@@ -2006,6 +1449,7 @@ fn catalog_check_matches_spec(
   col_by_prop : Map[String, @storage.ColumnMapping],
   actual : CatalogCheckConstraint,
 ) -> Bool raise MigrationError {
+  let dialect = schema_dialect.dialect
   match spec.kind {
     @storage.ManagedConstraintKind::NonNull => {
       if spec.columns.length() != 1 {
@@ -2013,8 +1457,9 @@ fn catalog_check_matches_spec(
       }
       let expected = normalize_sql_predicate(
         "CHECK (" + spec.columns[0] + " IS NOT NULL)",
+        dialect~,
       )
-      let got = normalize_sql_predicate(actual.definition)
+      let got = normalize_sql_predicate(actual.definition, dialect~)
       expected == got
     }
     @storage.ManagedConstraintKind::Check => {
@@ -2025,9 +1470,10 @@ fn catalog_check_matches_spec(
         err => raise MigrationError::Storage(err)
       }
       let expected = normalize_sql_predicate(
-        extract_check_clause_body(expected_ddl),
+        extract_check_clause_body(expected_ddl, dialect),
+        dialect~,
       )
-      let got = normalize_sql_predicate(actual.definition)
+      let got = normalize_sql_predicate(actual.definition, dialect~)
       expected == got
     }
     _ => false

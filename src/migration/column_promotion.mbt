@@ -706,97 +706,26 @@ fn rewrite_sqlite_partial_index_where_for_scaling(
   index_def : String,
   scaled_factors : Map[String, Int64],
 ) -> String {
-  if scaled_factors.length() == 0 {
+  let chars = index_def.to_array()
+  guard !scaled_factors.is_empty() &&
+    sql_tokens(chars) is Some(tokens) &&
+    sql_find_keyword(tokens, ["WHERE"]) is Some(condition) else {
     return index_def
   }
-  let upper = ascii_to_upper(index_def)
-  let where_pos = find_word_outside_parens(upper, "WHERE")
-  if where_pos < 0 {
-    return index_def
-  }
-  let prefix = index_def[:where_pos + 5].to_owned()
-  let body = index_def[where_pos + 5:].to_owned()
-  let chars = body.to_array()
-  let n = chars.length()
   let out = StringBuilder()
-  let mut i = 0
-  while i < n {
-    let c = chars[i]
-    // Preserve single-quoted string literals verbatim
-    if c == '\'' {
-      out.write_char(c)
-      i = i + 1
-      while i < n {
-        let ch = chars[i]
-        out.write_char(ch)
-        if ch == '\'' {
-          if i + 1 < n && chars[i + 1] == '\'' {
-            out.write_char('\'')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        i = i + 1
-      }
-      continue
+  let mut at = 0
+  for token in tokens[condition + 1:] {
+    if token.kind is (Word(name) | Quoted(name)) &&
+      scaled_factors.get(name) is Some(factor) {
+      out.write_string(sql_text(chars[at:token.start]))
+      out.write_string(
+        "(\{sql_text(chars[token.start:token.end])} / \{factor})",
+      )
+      at = token.end
     }
-    // Double-quoted identifier
-    if c == '\u{22}' {
-      let start = i
-      i = i + 1
-      let ident_buf = StringBuilder()
-      while i < n {
-        let ch = chars[i]
-        if ch == '\u{22}' {
-          if i + 1 < n && chars[i + 1] == '\u{22}' {
-            ident_buf.write_char('\u{22}')
-            i = i + 2
-            continue
-          }
-          i = i + 1
-          break
-        }
-        ident_buf.write_char(ch)
-        i = i + 1
-      }
-      let ident = ident_buf.to_string()
-      match scaled_factors.get(ident) {
-        Some(factor) => {
-          out.write_char('(')
-          out.write_string(body[start:i].to_owned())
-          out.write_string(" / ")
-          out.write_string(factor.to_string())
-          out.write_char(')')
-        }
-        None => out.write_string(body[start:i].to_owned())
-      }
-      continue
-    }
-    // Bare SQL identifier
-    if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
-      let start = i
-      while i < n && is_ident_char(chars[i]) {
-        i = i + 1
-      }
-      let ident = body[start:i].to_owned()
-      match scaled_factors.get(ident) {
-        Some(factor) => {
-          out.write_char('(')
-          out.write_string(ident)
-          out.write_string(" / ")
-          out.write_string(factor.to_string())
-          out.write_char(')')
-        }
-        None => out.write_string(ident)
-      }
-      continue
-    }
-    out.write_char(c)
-    i = i + 1
   }
-  prefix + out.to_string()
+  out.write_string(sql_text(chars[at:]))
+  out.to_string()
 }
 
 ///|

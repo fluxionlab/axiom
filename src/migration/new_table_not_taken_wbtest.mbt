@@ -413,6 +413,132 @@ async test "what a discarded migration made with other references or indexes is 
 }
 
 ///|
+async test "a table or a column a discarded migration made is not used once somebody has changed it" {
+  let q = @core.Property::int("q", nullable=true)
+  let version = (driver : &@driver.DatabaseDriver) => {
+    oon_controller(
+      driver,
+      entities=[
+        @core.Entity::new("Old", properties=[q]),
+        @core.Entity::new("Note", properties=[q], check_constraints=[
+          @core.CheckConstraint::new(
+            "small",
+            Compare(op=Lt, lhs=Column("q"), rhs=IntLit(10L)),
+          ),
+        ]),
+      ],
+      relations=[
+        ntt_relation("Of", "Note", "Item"),
+        ntt_relation("Pair", "Note", "Item", cardinality=ManyToMany),
+      ],
+    )
+  }
+  let as_made = "(\"id\" TEXT PRIMARY KEY, \"q\" INTEGER, \"of\" TEXT REFERENCES \"Item\" (\"id\")"
+  let trigger = "CREATE TRIGGER \"mine\" AFTER INSERT ON \"Note\" "
+  // what somebody did, on which dialects, and whether the table can be used
+  let changes : Array[(String, Array[String], @driver.Dialect?, Bool)] = [
+    ("nothing", [], None, true),
+    ("an index less", ["DROP INDEX \"rel_Pair_src_idx\""], None, true),
+    ("a column", ["ALTER TABLE \"Note\" ADD COLUMN extra TEXT"], None, false),
+    (
+      "a column of the links",
+      ["ALTER TABLE \"rel_Pair\" ADD COLUMN extra TEXT DEFAULT 'x'"],
+      None,
+      false,
+    ),
+    (
+      "without the check",
+      ["DROP TABLE \"Note\"", "CREATE TABLE \"Note\" \{as_made})"],
+      Some(Sqlite),
+      false,
+    ),
+    (
+      "without the check",
+      ["ALTER TABLE \"Note\" DROP CONSTRAINT \"axiom_chk_Note_small\""],
+      Some(Postgres),
+      false,
+    ),
+    (
+      "a view",
+      [
+        "DROP TABLE \"rel_Pair\"", "CREATE VIEW \"rel_Pair\" AS SELECT 1 AS \"id\"",
+      ],
+      None,
+      false,
+    ),
+    ("an index", ["CREATE INDEX mine ON \"Note\" (\"q\")"], None, false),
+    ("a trigger", [trigger + "BEGIN SELECT 1; END"], Some(Sqlite), false),
+    (
+      "a trigger",
+      [
+        trigger +
+        "FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()",
+      ].map(sql => {
+        sql
+        .replace(old="INSERT", new="UPDATE")
+        .replace(old="AFTER", new="BEFORE")
+      }),
+      Some(Postgres),
+      false,
+    ),
+    (
+      "a default",
+      ["ALTER TABLE \"Note\" ALTER COLUMN \"q\" SET DEFAULT 5"],
+      Some(Postgres),
+      false,
+    ),
+    (
+      "a constraint",
+      ["ALTER TABLE \"Note\" ADD CONSTRAINT mine UNIQUE (\"q\")"],
+      Some(Postgres),
+      false,
+    ),
+    (
+      "a check of the new column",
+      ["ALTER TABLE \"Old\" ADD CONSTRAINT mine CHECK (\"q\" > 5)"],
+      Some(Postgres),
+      false,
+    ),
+    (
+      "the new column with a check",
+      [
+        "ALTER TABLE \"Old\" DROP COLUMN \"q\"", "ALTER TABLE \"Old\" ADD COLUMN \"q\" INTEGER CHECK (\"q\" > 5)",
+      ],
+      Some(Sqlite),
+      false,
+    ),
+  ]
+  let wrong : Array[String] = []
+  for change in changes {
+    let (what, by_hand, only, fits) = change
+    iskm_on_both("new_table_changed", async fn(driver) {
+      if only is Some(dialect) && dialect != driver.dialect() {
+        return
+      }
+      oon_install(
+        oon_controller(driver, entities=[
+          @core.Entity::new("Old", properties=[]),
+        ]),
+      )
+      ntt_discarded(driver, version(driver))
+      let _ = driver.execute("SELECT 1", [])
+      for sql in by_hand {
+        let _ = driver.execute(sql, [])
+      }
+      let outcome = oon_outcome(async fn() raise Error {
+        upk_migrate(version(driver))
+      })
+      let expected = if fits { "done" } else { "refused: " }
+      if !outcome.has_prefix(expected) ||
+        load_unfinished_migration_run(driver) is Some(_) {
+        wrong.push("\{@debug.to_string(driver.dialect())}, \{what}: \{outcome}")
+      }
+    })
+  }
+  assert_eq(wrong, [])
+}
+
+///|
 async test "a new column that is there already takes NULL and has nobody's values" {
   let q = @core.Property::int("q", nullable=true)
   // what is done to the column a discarded migration made, and what the error says

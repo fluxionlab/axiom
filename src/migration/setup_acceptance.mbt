@@ -834,7 +834,12 @@ fn find_constraint_reconciliation_violations(
         for iname in idx_names {
           match tbl.indexes.get(iname) {
             Some(idx) =>
-              match classify_managed_index_name(iname, idx.definition) {
+              match
+                classify_managed_index_name(
+                  iname,
+                  idx.definition,
+                  catalog.dialect,
+                ) {
                 Some(kind) => {
                   let key = tname + "\u0000" + iname
                   if !declared_index_keys.contains(key) {

@@ -1269,6 +1269,8 @@ priv struct NewEntityTable {
   create : String
   /// Each with a tag that tells it from the others.
   indexes : Array[(String, String)]
+  /// All of them, the references that wait included.
+  statements : Array[String]
   op_key : String
 }
 
@@ -1313,14 +1315,13 @@ fn compile_new_entity_tables(
       mapping,
       ignore_unsupported_index_methods~,
     )
+    let statements = [create, ..references, ..indexes.map(index => index.1)]
     tables.push({
       mapping,
       create,
       indexes,
-      op_key: create_table_op_key(
-        mapping.table_name,
-        [create, ..references, ..indexes.map(index => index.1)],
-      ),
+      statements,
+      op_key: create_table_op_key(mapping.table_name, statements),
     })
   }
   (tables, deferred_fks)

@@ -549,3 +549,338 @@ async test "rows that referred to nothing before SQLite makes a table anew do no
   assert_eq(upk_first(driver, "SELECT \"label\" FROM \"mine\""), "nobody")
   driver.close()
 }
+
+///|
+async test "a converted column that refers to another table, or is referred to, is refused; one that keeps its numbers is not" {
+  let table = (n : String, more : String) => {
+    "(\"id\" TEXT PRIMARY KEY, \"n\" INTEGER\{n}, \"m\" INTEGER, \"name\" TEXT\{more})"
+  }
+  let numbers = [
+    "CREATE TABLE num (k INTEGER PRIMARY KEY)", "INSERT INTO num (k) VALUES (7), (8), (9), (10), (700)",
+  ]
+  // what it is, the table, whether the column alone refers
+  let cases = [
+    ("the column refers", table(" REFERENCES num (k)", ""), true),
+    ("in other quotes", table(" REFERENCES [num](`k`)", ""), true),
+    (
+      "the table does",
+      table("", ", FOREIGN KEY ([N]) REFERENCES num (k)"),
+      false,
+    ),
+    (
+      "a column of the table refers to it",
+      table("", ", parent INTEGER REFERENCES item (N), UNIQUE (\"id\")"),
+      false,
+    ),
+  ]
+  for change in upk_changes() {
+    let (kind, next, _) = change
+    for case in cases {
+      let (what, definition, alone) = case
+      // SQLite itself wants a key on what is referred to, which would be refused.
+      guard kind != "check" || !definition.contains("parent") else { continue }
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      upk_install(driver)
+      for
+        sql in [
+          "PRAGMA foreign_keys = OFF",
+          "DROP TABLE \"Item\"",
+          ..numbers,
+          "CREATE TABLE \"Item\" " + definition,
+          "INSERT INTO \"Item\" (\"id\", \"n\", \"m\") VALUES ('i1', 7, 1)",
+          "PRAGMA foreign_keys = ON",
+        ] {
+        let _ = driver.execute(sql, [])
+      }
+      if kind == "check" || (kind == "float" && alone) {
+        upk_migrate(next(driver))
+        assert_eq(
+          (
+            kind,
+            what,
+            upk_first(
+              driver, "SELECT num.k FROM \"Item\" JOIN num ON num.k = \"n\"",
+            ),
+          ),
+          (kind, what, "7"),
+        )
+        driver.close()
+      } else {
+        let outcome = upk_refusal(driver, next)
+        assert_eq(
+          (kind, what, outcome.has_prefix("SQLite has to make")),
+          (kind, what, true),
+        )
+      }
+    }
+  }
+}
+
+///|
+async test "temporary triggers and views stop SQLite from making a table anew, and so does a view of a view under another name" {
+  let trigger = "CREATE TEMP TRIGGER \"watch\" AFTER INSERT ON \"Item\" BEGIN SELECT 1; END"
+  for change in upk_changes() {
+    let (kind, next, _) = change
+    let outcome = upk_refusal(upk_made_over(upk_plain, [trigger]), next)
+    assert_eq(
+      (kind, outcome.contains("the temporary trigger 'watch'")),
+      (kind, true),
+    )
+    let views = [
+      "CREATE TEMP VIEW \"glance\" AS SELECT \"n\" FROM \"Item\"", "CREATE VIEW \"renamed\" AS SELECT \"n\" AS x FROM \"Item\"",
+      "CREATE VIEW \"next\" AS SELECT x AS y FROM \"renamed\"", "CREATE VIEW \"last\" AS SELECT y FROM \"next\"",
+      "CREATE VIEW \"other\" AS SELECT \"m\" FROM \"Item\"",
+    ]
+    let driver = upk_made_over(upk_plain, views)
+    if kind == "check" {
+      upk_migrate(next(driver))
+      assert_eq(upk_first(driver, "SELECT y FROM \"last\""), "7")
+      assert_eq(upk_first(driver, "SELECT \"n\" FROM \"glance\""), "7")
+      driver.close()
+      continue
+    }
+    let outcome = upk_refusal(driver, next)
+    let named = [
+      "the temporary view 'glance'", "the view 'renamed'", "the view 'next'", "the view 'last'",
+      "the view 'other'",
+    ].filter(view => outcome.contains(view))
+    assert_eq(
+      (kind, named),
+      (
+        kind,
+        [
+          "the temporary view 'glance'", "the view 'renamed'", "the view 'next'",
+          "the view 'last'",
+        ],
+      ),
+    )
+  }
+}
+
+///|
+/// A column or a constraint of a table made at random.
+priv struct UpkPart {
+  /// Between the comma and the part.
+  before : String
+  text : String
+  after : String
+}
+
+///|
+fn[T] upk_pick(rng : MigFuzzRng, from : Array[T]) -> T {
+  from[rng.next_int(from.length())]
+}
+
+///|
+/// The definition of a table of `parts`, without those at `gone`, and with `added`
+/// where the framework puts a new CHECK.
+fn upk_render(
+  parts : Array[UpkPart],
+  gone~ : Int32 = -1,
+  added~ : String = "",
+) -> String {
+  let out = StringBuilder()
+  out.write_string("(")
+  for i, part in parts {
+    if i != gone {
+      if i > 0 {
+        out.write_string(",")
+      }
+      out.write_string(part.before + part.text)
+    }
+    if i == parts.length() - 1 {
+      out.write_string(added)
+    }
+    out.write_string(part.after)
+  }
+  out.write_string(")")
+  out.to_string()
+}
+
+///|
+/// Tables with comments, names and constraints of every way to write them. The
+/// generator knows which use the converted column, so a refusal has to be right
+/// too, and what is migrated has to have the definition with nothing else changed.
+async test "tables written at random are made anew word for word, or refused for a reason" {
+  let comments = [
+    " ", " ", " ", " /* the item's */ ", " -- don't, (\n", " /* \" [ ` */ ", " /* , CONSTRAINT \"axiom_chk_Item_m\" CHECK (0) */ ",
+    "\n\t",
+  ]
+  let positive = (limit : Int64) => {
+    @core.CheckConstraint::new(
+      "m",
+      Compare(op=Gt, lhs=Column("m"), rhs=IntLit(limit)),
+    )
+  }
+  let positive_sql = "CONSTRAINT \"axiom_chk_Item_m\" CHECK ((\"m\" > 0))"
+  let wrong : Array[String] = []
+  let outcomes : Map[String, Int32] = Map([])
+  for seed in 1..<=600 {
+    let rng = MigFuzzRng::new(seed)
+    let quoted = (name : String) => {
+      upk_pick(rng, ["\"\{name}\"", "`\{name}`", "[\{name}]", name])
+    }
+    let n_refers = rng.chance(1, 5)
+    let n_name = quoted("n")
+    let n_rest = if n_refers {
+      upk_pick(rng, comments) +
+      upk_pick(rng, ["REFERENCES num (k)", "references [num](`k`)"])
+    } else {
+      ""
+    }
+    let texts = [
+      "\"id\" TEXT PRIMARY KEY",
+      "\{n_name} INTEGER\{n_rest}",
+      "\{quoted("m")} INTEGER",
+      "\{quoted("name")} TEXT",
+    ]
+    let mut uses_n = false
+    for
+      name in [
+        "`it's`", "\"a \"\"b\"\"\"", "[c'd,]", "\"e`f\"", "g$h", "\"ü'\"",
+      ] {
+      guard rng.chance(1, 3) else { continue }
+      let (body, uses) = upk_pick(rng, [
+        ("TEXT", false),
+        ("TEXT DEFAULT 'it''s (,'", false),
+        ("INTEGER REFERENCES num (k)", false),
+        ("TEXT COLLATE NOCASE CHECK (\{name} <> 'bad)')", false),
+        ("INTEGER AS (\"m\" * 2) STORED", false),
+        ("INTEGER CHECK ([N] IS NULL OR `n` > 0)", true),
+        ("INTEGER GENERATED ALWAYS AS (n + 1) VIRTUAL", true),
+      ])
+      uses_n = uses_n || uses
+      texts.insert(rng.next_int(texts.length()) + 1, name + " " + body)
+    }
+    for
+      constraint in [
+        ("CONSTRAINT \"don't\" CHECK (\"m\" < 100)", false),
+        ("UNIQUE (\"id\", [m])", false),
+        ("FOREIGN KEY (`m`) REFERENCES num (k)", false),
+        ("FOREIGN KEY (\"n\") REFERENCES num (k)", true),
+        ("CHECK (`n` < 1000)", true),
+      ] {
+      if rng.chance(1, 6) {
+        uses_n = uses_n || constraint.1
+        texts.push(constraint.0)
+      }
+    }
+    let had_check = rng.chance(1, 2)
+    let mut check_at = -1
+    if had_check {
+      let first = texts
+        .iter()
+        .filter(t => t.contains(" INTEGER") || t.contains(" TEXT"))
+        .count()
+      check_at = first + rng.next_int(texts.length() - first + 1)
+      texts.insert(check_at, positive_sql)
+    }
+    let parts : Array[UpkPart] = texts.map(text => {
+      before: upk_pick(rng, comments),
+      text,
+      after: upk_pick(rng, comments),
+    })
+    let kind = upk_pick(rng, ["float", "decimal", "check"])
+    let number = (name : String) => {
+      match kind {
+        "float" if name == "n" => @core.Property::float(name, nullable=true)
+        "decimal" if name == "n" =>
+          @core.Property::decimal(name, precision=12, scale=2, nullable=true)
+        _ => upk_int(name)
+      }
+    }
+    // The next version has the check it had, another, or none.
+    let limit = upk_pick(rng, [Some(0L), Some(-5L), None])
+    let checks = limit.map(positive).iter().collect()
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let _ = MigrationEngine::new().setup(
+      upk_controller(
+        driver,
+        upk_int,
+        checks=if had_check { [positive(0L)] } else { [] },
+      ),
+      options=SetupMigrationOptions::install(),
+    )
+    let definition = upk_render(parts)
+    for
+      sql in [
+        "PRAGMA foreign_keys = OFF",
+        "DROP TABLE \"Item\"",
+        "CREATE TABLE num (k INTEGER PRIMARY KEY)",
+        "INSERT INTO num (k) VALUES (1), (7), (700)",
+        "CREATE TABLE \"Item\" " + definition,
+        "PRAGMA foreign_keys = ON",
+        "INSERT INTO \"Item\" (\"id\", \"n\", \"m\") VALUES ('i1', 7, 1)",
+      ] {
+      let _ = driver.execute(sql, [])
+    }
+    let stored = "SELECT sql FROM sqlite_master WHERE name = 'Item'"
+    let same_check = had_check == (limit is Some(_)) &&
+      (limit is None || limit == Some(0L))
+    let refused = kind != "check" && (uses_n || (n_refers && kind == "decimal"))
+    let outcome = try {
+      upk_migrate(upk_controller(driver, number, checks~))
+      "migrated"
+    } catch {
+      MigrationError::DialectCapability(operation="rebuild-table", ..) =>
+        "refused"
+      err => @debug.to_string(err)
+    }
+    outcomes[outcome] = outcomes.get_or_default(outcome, 0) + 1
+    let expected_parts = if kind == "float" {
+      parts.map(part => {
+        ..part,
+        text: part.text.replace(
+          old="\{n_name} INTEGER\{n_rest}",
+          new="\{n_name} REAL\{n_rest}",
+        ),
+      })
+    } else {
+      parts
+    }
+    let expected = if refused {
+      definition
+    } else if kind == "check" && same_check {
+      definition
+    } else {
+      upk_render(
+        expected_parts,
+        gone=check_at,
+        added=match limit {
+          Some(limit) =>
+            ", CONSTRAINT \"axiom_chk_Item_m\" CHECK ((\"m\" > \{if limit < 0L { "(\{limit})" } else { limit.to_string() }}))"
+          None => ""
+        },
+      )
+    }
+    let found = (
+      outcome,
+      upk_first(driver, stored),
+      upk_first(driver, "SELECT CAST(\"n\" AS INTEGER) FROM \"Item\""),
+    )
+    let wanted = (
+      if refused {
+        "refused"
+      } else {
+        "migrated"
+      },
+      "CREATE TABLE \"Item\" " + expected,
+      if kind == "decimal" && !refused {
+        "700"
+      } else {
+        "7"
+      },
+    )
+    if found != wanted {
+      wrong.push(
+        "seed \{seed}, \{kind}: \{@debug.to_string(found)}, not \{@debug.to_string(wanted)}",
+      )
+    }
+    driver.close()
+  }
+  assert_eq(wrong, [])
+  assert_true(
+    outcomes.get_or_default("migrated", 0) > 200 &&
+    outcomes.get_or_default("refused", 0) > 50,
+  )
+}

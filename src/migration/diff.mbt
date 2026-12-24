@@ -1942,7 +1942,12 @@ fn plan_migration_schema(
         for iname in idx_names {
           match cat_tbl.indexes.get(iname) {
             Some(idx) =>
-              match classify_managed_index_name(iname, idx.definition) {
+              match
+                classify_managed_index_name(
+                  iname,
+                  idx.definition,
+                  catalog.dialect,
+                ) {
                 Some(kind) => {
                   let key = tname + "\u0000" + iname
                   if !declared_index_keys.contains(key) {

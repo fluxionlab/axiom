@@ -159,8 +159,8 @@ async fn made_by_run(
 ///
 /// A table is the record's own when the previous manifest has it for that record,
 /// or when an unfinished migration made it. One that a discarded migration made
-/// may be used if it was made by the very statements that would make it now, and
-/// is empty. The same goes for a column.
+/// may be used if it was made by the very statements that would make it now, was
+/// not changed since, and is empty. The same goes for a column.
 async fn require_new_tables_are_not_taken(
   driver : &@driver.DatabaseDriver,
   storage : @storage.ERStorage,
@@ -217,29 +217,35 @@ async fn require_new_tables_are_not_taken(
     if there == name && made_now.contains(made_table(name)) {
       continue
     }
-    guard there == name && made_before.get(made_table(name)) is Some(made) else {
+    guard there == name &&
+      made_before.get(made_table(name)) is Some(made) &&
+      catalog.tables.get(name) is Some(live) else {
       raise refuse(
         "\{whose} cannot be made: the database has the \{kind} '\{there}' already, which the previous version of the schema does not have for it and this migration did not make. Rename or drop the \{kind}, or give the new one another name; to take over a table as it is, record it with create_migration_baseline",
       )
     }
-    let would_make = new_table_op_keys(
+    let would_make = new_table_statements(
       storage,
       previous,
       catalog,
       ignore_unsupported_index_methods~,
     )
-    let unlike = match catalog.tables.get(name) {
-      Some(live) => columns_unlike(driver, table.columns, live)
-      None => []
-    }
-    if unlike.is_empty() && would_make.get(name) != Some(made) {
-      unlike.push(
-        "it was made with other columns, constraints, references or indexes",
-      )
+    let unlike = columns_unlike(driver, table.columns, live)
+    if unlike.is_empty() {
+      match would_make.get(name) {
+        Some(statements) if create_table_op_key(name, statements) == made =>
+          for change in changed_since_made(driver, catalog, live, statements) {
+            unlike.push("\{change} was changed since")
+          }
+        _ =>
+          unlike.push(
+            "it was made with other columns, constraints, references or indexes",
+          )
+      }
     }
     if !unlike.is_empty() {
       raise refuse(
-        "\{whose} is in the database already, made by a migration that was discarded, for another version of the schema: \{unlike.join("; ")}. Drop it first",
+        "\{whose} is in the database already, made by a migration that was discarded, and is not what this one would make: \{unlike.join("; ")}. Drop it first",
       )
     }
     let rows = driver.query(
@@ -257,14 +263,14 @@ async fn require_new_tables_are_not_taken(
 }
 
 ///|
-/// The operation that would make each new table, by its name.
-fn new_table_op_keys(
+/// The statements that would make each new table, by its name.
+fn new_table_statements(
   storage : @storage.ERStorage,
   previous : MigrationManifest,
   catalog : DatabaseCatalog,
   ignore_unsupported_index_methods~ : Bool,
-) -> Map[String, String] raise MigrationError {
-  let out : Map[String, String] = Map([])
+) -> Map[String, Array[String]] raise MigrationError {
+  let out : Map[String, Array[String]] = Map([])
   let (entities, _) = compile_new_entity_tables(
     storage,
     previous,
@@ -272,17 +278,14 @@ fn new_table_op_keys(
     ignore_unsupported_index_methods~,
   )
   for table in entities {
-    out[table.mapping.table_name] = table.op_key
+    out[table.mapping.table_name] = table.statements
   }
   for _, relation in storage.table_map(@kernel.Cap::mint()).relations {
     if relation.layout is JoinTable(table_name~, ..) {
-      out[table_name] = create_table_op_key(
-        table_name,
-        compile_migration_join_table_sql(
-          storage,
-          relation,
-          ignore_unsupported_index_methods~,
-        ),
+      out[table_name] = compile_migration_join_table_sql(
+        storage,
+        relation,
+        ignore_unsupported_index_methods~,
       )
     }
   }
@@ -348,10 +351,21 @@ async fn require_new_columns_fit(
       Sqlite => column.sqlite_type
       Postgres => column.postgres_type
     }
-    if compile_added_column(storage, table.table_name, name, column_type).op_key !=
-      made {
+    let added = compile_added_column(
+      storage,
+      table.table_name,
+      name,
+      column_type,
+    )
+    if added.op_key != made {
       unlike.push(
         "a migration that was discarded made the column '\{name}' with another type, reference or index",
+      )
+      continue
+    }
+    if column_changed_since_added(driver, live, name, added.add) {
+      unlike.push(
+        "the column '\{name}', which a migration that was discarded made, was changed since",
       )
       continue
     }
