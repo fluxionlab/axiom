@@ -406,6 +406,9 @@
 | OOS-103 | c56 | out-of-scope | 合并实体的输入是过滤实体时，共用列的 Secret 不生效 | 合并实体的输入是过滤实体时，共用列上标的 `Secret` 对这个输入不生效。 | note | |
 | OOS-104 | c56 | out-of-scope | 合并实体两个输入共用的列，一个是外键、一个是普通列时 SQL 报错 | 合并实体的两个输入共用一列，它在一个输入上是关系的外键，在另一个上是普通列时，SQL 报 `no such column`。 | note | |
 | OOS-105 | c56 | out-of-scope | 关系的端点声明为视图，端点离开视图后仍交回连接 | 关系的 source 或 target 声明为过滤实体，端点的记录不再符合视图的条件之后，读这条关系仍交回它的连接。 | note | |
+| OOS-107 | 机密出口 | out-of-scope | SQLite 迁移收下错误类别的值 | 迁移的默认值生成器或重算的处理器给整数列一段文字，SQLite 上迁移报成功，列里是那段文字；PostgreSQL 上迁移失败，错误里引了那段文字。不改变谁能写什么。 | note | 落地之后已修复：77b2d319。写之前查值的类别，错误只写列名与要的类别。见 docs/escaped-defects/2026-12-25-sqlite-migration-keeps-a-value-of-another-kind.md |
+| OOS-118 | 机密出口 | out-of-scope | 应用自己起的错误代码没有存下来 | 发件箱与计时器的 last_error 只存 SQLSTATE、schema 声明的代码与内核自己的代码。应用自己起的（reject 的 code）可以是任何文字，不存，只写 code_not_stored，因此事后查不出是哪一个。由写入模型的外部过程那一步关闭：代码在声明里列出。 | note | |
+| OOS-119 | 机密出口 | out-of-scope | SQLite 上普通写入收下错误类别的值 | 应用的写入给整数列、布尔列一段文字，SQLite 照存，读回来也是文字；JSON 列收下 `{` 这样的坏 JSON，收下布尔值则存成 1。PostgreSQL 由数据库拒绝。SQLite 实测（native）。迁移那一处是 OOS-107，已修；普通写入在这里只登记，由另一项修。 | note | |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 

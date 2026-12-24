@@ -711,6 +711,19 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。
 
+### 6.4 存下与交出的 JSON
+
+**与机密列同名的键，在 JSON 的任何一层都去掉，文本里是 JSON 的也一样。** 以前放在文本里的不去掉（`"{\"pin\":1}"` 是一段文本，不是对象）。
+
+| 哪里 | 以前 | 现在 |
+|---|---|---|
+| `after_dispatch` 交回的上下文：`DispatchResult.after_dispatch_context`、提交后处理函数收到的、`_DispatchIdempotency_.context_json`；提交后处理函数交回的值；`reject` 的 `params` | 对象里的去掉，文本里的留着 | 都去掉 |
+| `_DispatchIdempotency_.result_json` | 第 8 层以下的留着 | 都去掉 |
+| `_Outbox_`、`_ScheduledTrigger_` 的 `payload_json`，外部过程收到的 `input` | 同第一行 | 都去掉 |
+| `_InteractionEvent_.payload_json` 与遥测里的载荷 | 只去掉与机密列同名的项，项内部的留着 | 项内部的也去掉。从事件行算东西、又要用这样一个键的，把键改名 |
+
+机密值作键名的，键名也写成 `[REDACTED]`；因此同名的，后面加编号。没有要去掉的文本一字不改。动作收到的载荷、应用自己的列不受影响。已经存下的旧行不改：`_DispatchIdempotency_` 的旧行可以按 `created_at` 删去，删了之后同一个键会重新执行。
+
 ## 7. schema：原来能编译、现在被拒绝的声明
 
 `Schema::compile` 与 `Schema::new` 都查。
