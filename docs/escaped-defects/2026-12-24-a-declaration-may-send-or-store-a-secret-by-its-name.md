@@ -27,7 +27,8 @@ fix-commit: 586bf41d
 
   | 声明 | 状态 |
   |---|---|
-  | `OutboxSpec.payload_fields`（含事件表、视图、JSON 里的路径） | covered |
+  | `OutboxSpec.payload_fields`（含视图的机密列、事件表里没有存下的机密） | covered |
+  | 上面三种声明里，JSON 列内部的路径 | 不拒绝：里面的键叫什么都可以，`586bf41d` 曾按键名拒绝，`89979e99` 撤掉，见 `2026-12-25-a-secret-in-json-in-a-text-is-stored.md` |
   | `ScheduledTriggerSpec` 的 `payload_fields`、`due_at_property`、`fence_property` | covered |
   | `ExternalProcessSpec` 的 `input_projection`、`attempt_fence_property` | covered |
   | 交互与事件源的幂等键（载荷项、载荷项里的路径、`metadata`） | covered |

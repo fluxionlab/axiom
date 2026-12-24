@@ -65,7 +65,11 @@ async fn sst_found(
 }
 
 ///|
-async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
+/// `fields` of a `Card` are stored with its timer and sent with its external process.
+async fn sst_app(
+  db : &@driver.DatabaseDriver,
+  fields~ : Array[String] = ["doc", "text"],
+) -> @axiom.ManagedRuntime {
   let kept = [
     @core.PayloadItem::new("key", Scalar(String)),
     @core.PayloadItem::new("doc", Scalar(Json), required=false),
@@ -129,7 +133,7 @@ async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
           host_entity="Card",
           due_at_property="due_at",
           fence_property=None,
-          payload_fields=["doc", "doc.pin", "text"],
+          payload_fields=fields,
           target_interaction=Some("Put"),
         ),
       ],
@@ -142,7 +146,7 @@ async fn sst_app(db : &@driver.DatabaseDriver) -> @axiom.ManagedRuntime {
           state_property=Some("status"),
           trigger_state=Some("queued"),
           co_owned_properties=["status"],
-          input_projection=["doc", "doc.pin", "text"],
+          input_projection=fields,
         ),
       ],
     ),
@@ -376,10 +380,11 @@ async test "what is worked with is stored as it was sent, whatever its fields ar
 }
 
 ///|
-/// The secret column itself is not sent, and its value is taken out where another column has it.
-async test "what is sent of a row is its JSON as it is, without the secrets of the row" {
-  let actual = rcl_on_both("sst_sent", async fn(db) {
-    let managed = sst_app(db)
+/// What is sent and stored of a `Card` whose JSON has a field called as the secret column is, and
+/// the value of that column in another.
+async fn sst_sent(label : String, fields : Array[String]) -> String {
+  rcl_on_both(label, async fn(db) {
+    let managed = sst_app(db, fields~)
     managed.controller.register_action("Put", async fn(writer, _ctx) {
       let id = rcl_text("c")
       let doc = "{\"pin\":\"front door\",\"note\":\"a \{sst_secret}\"}"
@@ -432,6 +437,25 @@ async test "what is sent of a row is its JSON as it is, without the secrets of t
     let found = sst_found(db, sst_secret).join(" ")
     "\{sent.join("\n")}\nin '\{found}'"
   })
+}
+
+///|
+/// The secret column itself is not sent, and its value is taken out where another column has it.
+async test "sent as it is: the JSON of a row, without the secrets of the row" {
+  let actual = sst_sent("sst_sent", ["doc", "text"])
+  assert_eq(
+    actual,
+    [
+      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
+      "cards: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false", "timer: {\"note\":\"a [REDACTED]\",\"pin\":\"front door\"} - false",
+      "render: {\"pin\":\"front door\",\"note\":\"a [REDACTED]\"} - false", "in ''",
+    ].join("\n"),
+  )
+}
+
+///|
+async test "sent as it is: what a path leads to in the JSON of a row" {
+  let actual = sst_sent("sst_path", ["doc", "doc.pin"])
   assert_eq(
     actual,
     [

@@ -752,7 +752,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 - `_Outbox_` 的 `payload_json` 与 `old_record_json`，也就是发件箱的处理函数收到的 `payload` 与 `old_record`；外部过程的命令也在 `payload_json` 里，处理函数收到的是 `input`；
 - `_ScheduledTrigger_` 的 `payload_json`，它又是计时器所派发的交互或事件源的载荷，因此也进 `_InteractionEvent_.payload_json`。
 
-升级之前，对每个声明了发件箱、计时器或外部过程的实体，查它的每个 JSON 列里有没有与机密同名的键。`pin|code` 换成 schema 里全部机密列与机密载荷项的名字，`Card`、`doc` 换成自己的表与列：
+订阅事件行（`_InteractionEvent_`）的发件箱也一样：没有声明结构的 JSON 载荷项里同名的键，以前在发出的那一份里去掉，现在照发。
+
+升级之前，对每个声明了发件箱、计时器或外部过程的实体，查它的每个 JSON 列里有没有与机密同名的键。`pin|code` 换成 schema 里全部机密列与机密载荷项的名字，`Card`、`doc` 换成自己的表与列；有订阅事件行的发件箱的，再查一遍 `_InteractionEvent_` 的 `payload_json`：
 
 ```sql
 -- PostgreSQL；JSON 里的文本又是 JSON 的也查得到

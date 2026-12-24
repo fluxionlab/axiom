@@ -41,6 +41,7 @@ fix-commit: 15169191
 
 - 现在的做法：三份合成 `src/internal/secret_values` 的一份（`redact_json`、`redact_fields`、`redact_json_text`、`redact_text`），不限层数，不靠递归；没有要去掉的，文本一字不改。
 - 给人看的几处仍认不出的：不完整的 JSON 文本里的键（`{"pin":` 之后截断），以及换了名字的键；后者只有值是这次派发见过的机密值时才抹去。
+- 照原样发的那一面：`bash scripts/escape-proof.sh --target native|js src 3ffced7e 'sent as it is: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `3ffced7e` 上 native 是 2 条全部失败（同名的键不见，`doc.pin` 不能编译），修复之后 native 与 js 全部通过。
 - red-first 证明（修复后；命令与结果）：`bash scripts/escape-proof.sh --target native|js src 021ad6fd 'secrets in what is stored: *'` → 还没有跑（等测试库）；同样的测试只留 SQLite，在 `021ad6fd` 上 native 是 4 条全部失败，修复之后 native 与 js 全部通过
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
