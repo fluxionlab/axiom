@@ -86,8 +86,8 @@ fn ucl_cases() -> Array[UclCase] {
   [
     one(
       "an end of n:n",
-      Some(("Doc_link_docs_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", ManyToMany),
+      Some(("Doc_keeper_docs_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", ManyToMany),
       ucl_rel(None, "owner", "docs", ManyToMany),
     ),
     one(
@@ -98,23 +98,23 @@ fn ucl_cases() -> Array[UclCase] {
     ),
     one(
       "an end of n:1 with properties",
-      Some(("Doc_link_docs_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", ManyToOne, noted=true),
+      Some(("Doc_keeper_docs_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", ManyToOne, noted=true),
       ucl_rel(None, "owner", "docs", ManyToOne, noted=true),
     ),
     one(
       "an end of a relation of a filtered entity",
-      Some(("OpenDoc_link_docs_Person", "OpenDoc_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", ManyToMany, source="OpenDoc"),
+      Some(("OpenDoc_keeper_docs_Person", "OpenDoc_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", ManyToMany, source="OpenDoc"),
       ucl_rel(None, "owner", "docs", ManyToMany, source="OpenDoc"),
     ),
     one(
       "an end of a symmetric relation",
-      Some(("Person_link_link_Person", "Person_friends_friends_Person")),
+      Some(("Person_keeper_keeper_Person", "Person_friends_friends_Person")),
       ucl_rel(
         None,
-        "link",
-        "link",
+        "keeper",
+        "keeper",
         ManyToMany,
         source="Person",
         is_symmetric=true,
@@ -130,38 +130,38 @@ fn ucl_cases() -> Array[UclCase] {
     ),
     one(
       "an end of n:1",
-      Some(("Doc_link_docs_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", ManyToOne),
+      Some(("Doc_keeper_docs_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", ManyToOne),
       ucl_rel(None, "owner", "docs", ManyToOne),
     ),
     one(
       "an end of n:1 that has a name",
       Some(("Owns", "Owns")),
-      ucl_rel(Some("Owns"), "link", "docs", ManyToOne),
+      ucl_rel(Some("Owns"), "keeper", "docs", ManyToOne),
       ucl_rel(Some("Owns"), "owner", "docs", ManyToOne),
     ),
     one(
       "the other end of n:1",
-      Some(("Doc_owner_link_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "owner", "link", ManyToOne),
+      Some(("Doc_owner_keeper_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "owner", "keeper", ManyToOne),
       ucl_rel(None, "owner", "docs", ManyToOne),
     ),
     one(
       "an end of 1:1",
-      Some(("Doc_link_docs_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", OneToOne),
+      Some(("Doc_keeper_docs_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", OneToOne),
       ucl_rel(None, "owner", "docs", OneToOne),
     ),
     one(
       "the end of 1:n that has the column",
-      Some(("Doc_owner_link_Person", "Doc_owner_docs_Person")),
-      ucl_rel(None, "owner", "link", OneToMany),
+      Some(("Doc_owner_keeper_Person", "Doc_owner_docs_Person")),
+      ucl_rel(None, "owner", "keeper", OneToMany),
       ucl_rel(None, "owner", "docs", OneToMany),
     ),
     one(
       "an end of n:1 of a merged entity",
-      Some(("Paper_link_docs_Person", "Paper_owner_docs_Person")),
-      ucl_rel(None, "link", "docs", ManyToOne, source="Paper"),
+      Some(("Paper_keeper_docs_Person", "Paper_owner_docs_Person")),
+      ucl_rel(None, "keeper", "docs", ManyToOne, source="Paper"),
       ucl_rel(None, "owner", "docs", ManyToOne, source="Paper"),
     ),
     {
@@ -179,14 +179,14 @@ fn ucl_cases() -> Array[UclCase] {
       relations: new => {
         let a = ucl_rel(
           None,
-          named(new, "link", "owner"),
+          named(new, "keeper", "owner"),
           "docs",
           ManyToMany,
           noted=true,
         )
         [a, input("RelB", false), ucl_merged("Links", [a.name, "RelB"])]
       },
-      asked: Some(("Doc_link_docs_Person", "Doc_owner_docs_Person")),
+      asked: Some(("Doc_keeper_docs_Person", "Doc_owner_docs_Person")),
       counted: 0,
       entries: 2L,
     },

@@ -248,6 +248,7 @@ fn make_controller_with_builtins(
   cbs.register_dictionary_compute("dict_cb", fn(_ctx, _deps) {
     @driver.SqlValue::Int(1L)
   })
+  cbs.register_any_predicate("d3_should_del", _rec => false)
   cbs.register_custom_handlers(
     "async_scorer",
     @computations.CustomComputationHandlers::new(

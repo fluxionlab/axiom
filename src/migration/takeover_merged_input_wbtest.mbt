@@ -11,9 +11,9 @@ priv enum TmiShape {
   /// The entity `In2`.
   Rows
   /// The relation `Lk`, whose foreign key `p` is on `end`, that is its target if
-  /// `one_to_many`; `In1` has a property `p`.
+  /// `one_to_many`; `In1` has a property `q`.
   LinksByProperty(end~ : String, one_to_many~ : Bool)
-  /// The same; `In1` has the foreign key `p` of the relation `Rk`.
+  /// The same; `In1` has the foreign key `q` of the relation `Rk`.
   LinksByRelation
   /// The relation `Lk`, merged with `Rk` into one table of links.
   MergedLinks
@@ -61,7 +61,7 @@ fn tmi_controller(
     LinksByRelation =>
       [
         relation("Lk", "In2", "p", ManyToOne),
-        relation("Rk", "In1", "p", ManyToOne),
+        relation("Rk", "In1", "q", ManyToOne),
       ]
     MergedLinks =>
       [
@@ -95,7 +95,7 @@ fn tmi_controller(
         ]),
         @core.Entity::new("Peer", properties=[text("label")]),
         if shape is LinksByProperty(_) {
-          @core.Entity::new("In1", properties=[text("name"), text("p")])
+          @core.Entity::new("In1", properties=[text("name"), text("q")])
         } else {
           input("In1")
         },
@@ -134,8 +134,8 @@ fn tmi_controller(
 }
 
 ///|
-/// The rows of the inputs, each with what is in its column `p`, and the links of
-/// the merged relation.
+/// The rows of the inputs, each with what is in its columns `p` and `q`, and the
+/// links of the merged relation.
 async fn tmi_contents(
   ctrl : @runtime.Controller,
   shape : TmiShape,
@@ -143,7 +143,9 @@ async fn tmi_contents(
   let out : Map[String, String] = Map([])
   for input in ["In1", "In2", "In3"] {
     for row in ctrl.find_records(input) {
-      out[row.id().unwrap()] = @debug.to_string((input, row.get("p")))
+      out[row.id().unwrap()] = @debug.to_string(
+        (input, row.get("p"), row.get("q")),
+      )
     }
   }
   if shape is MergedLinks {
@@ -187,7 +189,7 @@ async test "a computation that takes over an input of a merged record is to dele
       let other = create(
         "In1",
         if shape is LinksByProperty(_) {
-          Map([("p", Text("mine"))])
+          Map([("q", Text("mine"))])
         } else {
           Map([])
         },
