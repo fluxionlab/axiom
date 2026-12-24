@@ -305,6 +305,7 @@ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
 ///|
 /// Opens a SQLite database at `path` (or `":memory:"`).
 pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  refuse_unheld_address(Sqlite, path)
   let h = js_sqlite_open(path)
   if !js_sqlite_is_open(h) {
     raise DriverError::ConnectionFailed(js_sqlite_last_err_msg(h))
@@ -347,6 +348,7 @@ fn SqliteDriver::run_query(
   params : Array[SqlValue],
 ) -> Array[SqlRow] raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let res = js_sqlite_query(self.handle, sql, encode_params_js(params))
   if !js_qres_ok(res) {
     self.raise_last_error()
@@ -389,6 +391,7 @@ fn SqliteDriver::run_execute(
   params : Array[SqlValue],
 ) -> ExecResult raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let res = js_sqlite_execute(self.handle, sql, encode_params_js(params))
   if !js_eres_ok(res) {
     self.raise_last_error()

@@ -200,7 +200,7 @@ fn parse_json_int64_field(
             "ExternalProcessCommand field '" +
             field_name +
             "' is not a valid Int64 string: '" +
-            s +
+            @text.without_half_pairs(s) +
             "'",
           )
       }
@@ -311,7 +311,7 @@ pub fn ExternalProcessCommand::from_json(
         None =>
           raise AsyncError::InvalidConfiguration(
             "ExternalProcessCommand field 'attempt_fence_str' is not a valid Int64 string: '" +
-            s +
+            @text.without_half_pairs(s) +
             "'",
           )
       }
@@ -325,7 +325,7 @@ pub fn ExternalProcessCommand::from_json(
             None =>
               raise AsyncError::InvalidConfiguration(
                 "ExternalProcessCommand field 'attempt_fence' is not a valid Int64 string: '" +
-                raw_s +
+                @text.without_half_pairs(raw_s) +
                 "'",
               )
             _ => ()
@@ -1638,7 +1638,9 @@ async fn settle_external_process_impl(
     Some(p) => p
     None =>
       raise AsyncError::InvalidConfiguration(
-        "unknown ExternalProcessSpec '" + process_name + "'",
+        "unknown ExternalProcessSpec '" +
+        @text.without_half_pairs(process_name) +
+        "'",
       )
   }
   let effective_now = match now_ms {

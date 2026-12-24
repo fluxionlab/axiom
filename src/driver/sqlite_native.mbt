@@ -160,6 +160,7 @@ pub fn SqliteDriver::open_memory() -> SqliteDriver raise DriverError {
 ///|
 /// Opens a SQLite database at `path` (or `":memory:"`).
 pub fn SqliteDriver::open(path : String) -> SqliteDriver raise DriverError {
+  refuse_unheld_address(Sqlite, path)
   let h = c_sqlite_open(@utf8.encode(path))
   if c_sqlite_is_open(h) == 0 {
     let msg = @utf8.decode_lossy(c_sqlite_last_err_msg(h)[:])
@@ -234,6 +235,7 @@ fn SqliteDriver::run_query(
   params : Array[SqlValue],
 ) -> Array[SqlRow] raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
   if c_sqlite_stmt_is_valid(stmt) == 0 {
     c_sqlite_stmt_finalize(stmt)
@@ -281,6 +283,7 @@ fn SqliteDriver::run_execute(
   params : Array[SqlValue],
 ) -> ExecResult raise DriverError {
   self.ensure_open()
+  refuse_unheld_text(Sqlite, sql, params)
   let stmt = c_sqlite_prepare(self.handle, @utf8.encode(sql))
   if c_sqlite_stmt_is_valid(stmt) == 0 {
     c_sqlite_stmt_finalize(stmt)

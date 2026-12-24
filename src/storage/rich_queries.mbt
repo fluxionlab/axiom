@@ -243,7 +243,9 @@ pub async fn ERStorage::count_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
     match_exp,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -258,7 +260,9 @@ pub async fn ERStorage::count(
     async fn(sql, params) { driver.query(sql, params) },
     entity_name,
     match_exp,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -904,7 +908,9 @@ pub async fn ERStorage::aggregate_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     entity_name,
     request,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -919,7 +925,9 @@ pub async fn ERStorage::aggregate(
     async fn(sql, params) { driver.query(sql, params) },
     entity_name,
     request,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1624,7 +1632,9 @@ pub async fn ERStorage::find_page_in_tx(
         })
       _ => None
     },
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1672,7 +1682,9 @@ pub async fn ERStorage::find_page(
         page,
         include_total,
         include_distance_as~,
-      )
+      ) catch {
+        err => raise sanitize_storage_error(err, [])
+      }
   }
 }
 

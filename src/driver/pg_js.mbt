@@ -585,7 +585,7 @@ async fn run_pg_raw_js(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
-  refuse_nul(sql, params)
+  refuse_unheld_text(Postgres, sql, params)
   let res = js_pg_client_query(slot.client, sql, encode_pg_params_js(params)).wait() catch {
     err => {
       slot.broken = true
@@ -671,7 +671,7 @@ pub async fn PostgresDriver::open(
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
-  refuse_nul_in_url(url)
+  refuse_unheld_address(Postgres, url)
   let pool = js_pg_create_pool(url, max_connections)
   let conn_res = @js_async.run_promise(fn(signal) {
     js_pg_pool_connect(pool, signal)

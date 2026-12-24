@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/text"
+
+// Values
+pub fn has_half_pair(String) -> Bool
+
+pub fn is_half_pair_at(String, Int32) -> Bool
+
+pub fn without_half_pairs(String) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

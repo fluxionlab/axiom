@@ -1046,7 +1046,12 @@ async fn finish_migration_run(
     }
     _ => {
       let err_val = match error_message {
-        Some(m) => @driver.SqlValue::Text(m)
+        // What the database cannot hold is refused, and the run would stay as
+        // it was: the text says what happened, and is no value.
+        Some(m) =>
+          @driver.SqlValue::Text(
+            @text.without_half_pairs(m).replace_all(old="\u{0}", new="\u{FFFD}"),
+          )
         None => @driver.SqlValue::Null
       }
       let sql = "UPDATE " +

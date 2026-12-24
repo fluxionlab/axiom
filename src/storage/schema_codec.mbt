@@ -1759,7 +1759,9 @@ pub fn decode_entity_fields_json(
   raw : Json,
   options~ : JsonDecodeOptions = JsonDecodeOptions::default(),
 ) -> Map[String, @driver.SqlValue] raise StorageError {
-  decode_entity_fields_json_internal(schema, entity_name, raw, options)
+  decode_entity_fields_json_internal(schema, entity_name, raw, options) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -1983,6 +1985,20 @@ pub fn decode_interaction_payload_fields_json(
   interaction_name : String,
   raw : Json,
   allow_unknown_fields~ : Bool = false,
+) -> Map[String, @driver.SqlValue] raise StorageError {
+  decode_interaction_payload_fields_json_internal(
+    schema, interaction_name, raw, allow_unknown_fields,
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
+}
+
+///|
+fn decode_interaction_payload_fields_json_internal(
+  schema : @core.Schema,
+  interaction_name : String,
+  raw : Json,
+  allow_unknown_fields : Bool,
 ) -> Map[String, @driver.SqlValue] raise StorageError {
   let interaction = match schema.find_interaction(interaction_name) {
     Some(it) => it

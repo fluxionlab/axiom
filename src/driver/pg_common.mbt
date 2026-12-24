@@ -64,31 +64,58 @@ fn check_commit_answer(
 }
 
 ///|
-/// Refuses a statement that has a NUL in its text or in a text parameter, before anything of it
-/// is sent. PostgreSQL text holds none: `libpq` takes what follows a NUL as not there, so that
-/// the statement would run with another value than it was given. The value is not repeated here.
-fn refuse_nul(sql : String, params : Array[SqlValue]) -> Unit raise DriverError {
-  let refuse = fn(what : String) -> Unit raise DriverError {
+/// What in `text` a database of dialect `d` cannot hold; `None` when it holds
+/// `text` as it is. PostgreSQL text has no NUL: `libpq` takes what follows one
+/// as not there. Neither database holds half a surrogate pair, which has no
+/// form in UTF-8.
+fn unheld_in(d : Dialect, text : String) -> String? {
+  if d is Postgres && text.contains("\u{0}") {
+    Some("a NUL")
+  } else if @text.has_half_pair(text) {
+    Some("half a surrogate pair")
+  } else {
+    None
+  }
+}
+
+///|
+/// Refuses a statement whose text, or a text parameter of it, a database of
+/// dialect `d` cannot hold, before anything of it is sent. It would otherwise
+/// run with another value than it was given. The value is not repeated here.
+fn refuse_unheld_text(
+  d : Dialect,
+  sql : String,
+  params : Array[SqlValue],
+) -> Unit raise DriverError {
+  let refuse = fn(where_ : String, what : String) -> Unit raise DriverError {
     raise DriverError::QueryFailed(
       sqlstate=Some("22021"),
-      message=what + " has a NUL, which PostgreSQL text cannot hold",
+      message="\{where_} has \{what}, which the database cannot hold",
     )
   }
-  if sql.contains("\u{0}") {
-    refuse("the statement")
+  if unheld_in(d, sql) is Some(what) {
+    refuse("the statement", what)
   }
   for i, param in params {
-    if param is Text(text) && text.contains("\u{0}") {
-      refuse("parameter " + (i + 1).to_string())
+    if param is Text(text) && unheld_in(d, text) is Some(what) {
+      refuse("parameter \{i + 1}", what)
     }
   }
 }
 
 ///|
-/// `refuse_nul` for the address of a server: one cut short names another database.
-fn refuse_nul_in_url(url : String) -> Unit raise DriverError {
-  if url.contains("\u{0}") {
-    raise DriverError::ConnectionFailed("the PostgreSQL URL has a NUL")
+/// `refuse_unheld_text` for the path or address of a database: one that is
+/// altered names another.
+fn refuse_unheld_address(
+  d : Dialect,
+  address : String,
+) -> Unit raise DriverError {
+  if unheld_in(d, address) is Some(what) {
+    let name = match d {
+      Sqlite => "SQLite path"
+      Postgres => "PostgreSQL URL"
+    }
+    raise DriverError::ConnectionFailed("the \{name} has \{what}")
   }
 }
 

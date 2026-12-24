@@ -2608,9 +2608,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
         None,
         all_secrets,
       )
-      let sanitized_err_msg = @storage.sanitize_secret_text(
-        err_msg, all_secrets,
-      )
+      let sanitized_err_msg = @storage.sanitize_error_text(err_msg, all_secrets)
       let structured_err = encode_structured_outbox_error(
         sanitized_err_msg,
         None,

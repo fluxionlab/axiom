@@ -1712,7 +1712,9 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(
     tid,
   ) {
     self.notify_rollback(tid)
-  })
+  }) catch {
+    err => raise sanitize_runtime_error(err, [])
+  }
 }
 
 ///|
@@ -3092,6 +3094,13 @@ async fn Controller::serialize_interaction_payload_json(
             match @storage.ExternalBlobDescriptor::parse(s) {
               Some(desc) => obj.set(k, desc.to_json())
               None => {
+                // The text would go to the store, past the driver that refuses it.
+                if @text.has_half_pair(s) {
+                  raise RuntimeError::InvalidPayload(
+                    interaction=interaction.name,
+                    detail="payload item '\{k}' has half a surrogate pair, which cannot be stored",
+                  )
+                }
                 let raw = @storage.utf8_encode_string(s)
                 if raw.length() > max_inline_bytes {
                   let store = self.storage.ensure_blob_store(

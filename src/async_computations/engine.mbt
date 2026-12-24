@@ -438,7 +438,10 @@ fn AsyncComputationEngine::require_entry(
 ) -> AsyncComputationEntry raise AsyncError {
   match self.index_by_id.get(computation_id) {
     Some(idx) => self.entries[idx]
-    None => raise AsyncError::UnknownComputation(computation_id)
+    None =>
+      raise AsyncError::UnknownComputation(
+        @text.without_half_pairs(computation_id),
+      )
   }
 }
 

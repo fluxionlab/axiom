@@ -426,7 +426,7 @@ async fn run_pg_raw_native(
     slot.broken = true
     raise DriverError::ConnectionFailed("PostgreSQL connection is broken")
   }
-  refuse_nul(sql, params)
+  refuse_unheld_text(Postgres, sql, params)
   let encoded = encode_pg_params_native(params)
   if c_pg_send_query(slot.handle, @utf8.encode(sql), encoded) == 0 {
     if c_pg_is_ok(slot.handle) == 0 {
@@ -542,7 +542,7 @@ pub async fn PostgresDriver::open(
   if max_connections <= 0 {
     raise DriverError::ConnectionFailed("max_connections must be >= 1")
   }
-  refuse_nul_in_url(url)
+  refuse_unheld_address(Postgres, url)
   let initial_slot = connect_pg_nonblocking(url)
   let mut keep_initial = false
   errdefer (if !keep_initial { destroy_pg_slot(initial_slot, false) })

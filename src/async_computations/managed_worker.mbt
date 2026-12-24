@@ -447,7 +447,7 @@ pub async fn ManagedWorker::poll_outbox_once(
         }
       } catch {
         err => {
-          let msg = err.to_string()
+          let msg = @text.without_half_pairs(err.to_string())
           outbox_errors.push(msg)
           let _ = outbox_eng.fail_outbox(
             driver,
@@ -483,7 +483,7 @@ pub async fn ManagedWorker::poll_outbox_once(
             }
           } catch {
             err => {
-              let msg = err.to_string()
+              let msg = @text.without_half_pairs(err.to_string())
               outbox_errors.push(msg)
               let _ = outbox_eng.fail_outbox(
                 driver,

@@ -720,7 +720,7 @@ async fn Controller::run_post_commit_handlers(
               RuntimeError::Unsupported(message) => message
               _ => err.to_string()
             }
-            let msg = @storage.sanitize_secret_text(raw_msg, secret_values)
+            let msg = @storage.sanitize_error_text(raw_msg, secret_values)
             results.push({
               name: entry.name,
               record_name: None,
@@ -805,7 +805,7 @@ async fn Controller::run_record_mutation_side_effects(
             })
           } catch {
             err => {
-              let msg = @storage.sanitize_secret_text(
+              let msg = @storage.sanitize_error_text(
                 err.to_string(),
                 secret_values,
               )
@@ -905,14 +905,17 @@ pub async fn Controller::rerun_post_commit(
   }
   match self.schema.find_interaction(interaction_name) {
     None =>
-      raise RuntimeError::PostCommitRerun(
-        code=PostCommitRerunErrorCode::UnknownRecordName,
-        record_name=Some(interaction_name),
-        record_id=None,
-        business_transaction_name=None,
-        message="interaction '" +
-          interaction_name +
-          "' is not declared in the schema",
+      raise sanitize_runtime_error(
+        RuntimeError::PostCommitRerun(
+          code=PostCommitRerunErrorCode::UnknownRecordName,
+          record_name=Some(interaction_name),
+          record_id=None,
+          business_transaction_name=None,
+          message="interaction '" +
+            interaction_name +
+            "' is not declared in the schema",
+        ),
+        [],
       )
     Some(_) => ()
   }
@@ -969,34 +972,43 @@ pub async fn Controller::rerun_create_mutation_side_effects(
   mutation_kind~ : @core.MutationEventKind = @core.MutationEventKind::Create,
 ) -> PostCommitRerunResult raise RuntimeError {
   if record_name.trim().length() == 0 || record_id.trim().length() == 0 {
-    raise RuntimeError::PostCommitRerun(
-      code=PostCommitRerunErrorCode::InvalidInput,
-      record_name=Some(record_name),
-      record_id=Some(record_id),
-      business_transaction_name=None,
-      message="rerun_create_mutation_side_effects requires non-empty record_name and record_id",
+    raise sanitize_runtime_error(
+      RuntimeError::PostCommitRerun(
+        code=PostCommitRerunErrorCode::InvalidInput,
+        record_name=Some(record_name),
+        record_id=Some(record_id),
+        business_transaction_name=None,
+        message="rerun_create_mutation_side_effects requires non-empty record_name and record_id",
+      ),
+      [],
     )
   }
   if mutation_kind != @core.MutationEventKind::Create {
-    raise RuntimeError::PostCommitRerun(
-      code=PostCommitRerunErrorCode::UnsupportedMutationType,
-      record_name=Some(record_name),
-      record_id=Some(record_id),
-      business_transaction_name=None,
-      message="only Create mutation events can be reconstructed for rerun; Update, Delete, and Any are unsupported without stored history",
+    raise sanitize_runtime_error(
+      RuntimeError::PostCommitRerun(
+        code=PostCommitRerunErrorCode::UnsupportedMutationType,
+        record_name=Some(record_name),
+        record_id=Some(record_id),
+        business_transaction_name=None,
+        message="only Create mutation events can be reconstructed for rerun; Update, Delete, and Any are unsupported without stored history",
+      ),
+      [],
     )
   }
   let is_entity = self.schema.find_entity(record_name) is Some(_)
   let is_relation = self.schema.find_relation(record_name) is Some(_)
   if !is_entity && !is_relation {
-    raise RuntimeError::PostCommitRerun(
-      code=PostCommitRerunErrorCode::UnknownRecordName,
-      record_name=Some(record_name),
-      record_id=Some(record_id),
-      business_transaction_name=None,
-      message="record_name '" +
-        record_name +
-        "' is not in the compiled storage schema",
+    raise sanitize_runtime_error(
+      RuntimeError::PostCommitRerun(
+        code=PostCommitRerunErrorCode::UnknownRecordName,
+        record_name=Some(record_name),
+        record_id=Some(record_id),
+        business_transaction_name=None,
+        message="record_name '" +
+          record_name +
+          "' is not in the compiled storage schema",
+      ),
+      [],
     )
   }
   let loaded_opt : @storage.Record? = if is_entity {
@@ -1023,16 +1035,19 @@ pub async fn Controller::rerun_create_mutation_side_effects(
   let loaded = match loaded_opt {
     Some(r) => r
     None =>
-      raise RuntimeError::PostCommitRerun(
-        code=PostCommitRerunErrorCode::RecordNotFound,
-        record_name=Some(record_name),
-        record_id=Some(record_id),
-        business_transaction_name=None,
-        message="no record exists for record_name='" +
-          record_name +
-          "' and id='" +
-          record_id +
-          "'",
+      raise sanitize_runtime_error(
+        RuntimeError::PostCommitRerun(
+          code=PostCommitRerunErrorCode::RecordNotFound,
+          record_name=Some(record_name),
+          record_id=Some(record_id),
+          business_transaction_name=None,
+          message="no record exists for record_name='" +
+            record_name +
+            "' and id='" +
+            record_id +
+            "'",
+        ),
+        [],
       )
   }
   let reconstructed = @storage.RecordMutationEvent::new(

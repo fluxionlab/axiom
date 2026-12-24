@@ -168,7 +168,9 @@ pub async fn ERStorage::find_relation_by_id_in_tx(
     async fn(sql, params) { tx.query(sql, params) },
     relation_name,
     link_id,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|
@@ -397,7 +399,9 @@ pub async fn ERStorage::find_relation_by_id(
     async fn(sql, params) { driver.query(sql, params) },
     relation_name,
     link_id,
-  )
+  ) catch {
+    err => raise sanitize_storage_error(err, [])
+  }
 }
 
 ///|

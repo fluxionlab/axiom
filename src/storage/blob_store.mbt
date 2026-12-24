@@ -568,6 +568,12 @@ async fn ERStorage::offload_external_blob_fields(
             if ExternalBlobDescriptor::parse(s) is Some(_) {
               out.set(k, v)
             } else {
+              // The text would go to the store, past the driver that refuses it.
+              if @text.has_half_pair(s) {
+                raise StorageError::InvalidRecord(
+                  "field '\{k}' has half a surrogate pair, which cannot be stored",
+                )
+              }
               let raw = utf8_encode_string(s)
               if raw.length() > max_inline_bytes {
                 let store = self.ensure_blob_store(@kernel.Cap::mint())

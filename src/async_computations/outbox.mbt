@@ -3453,11 +3453,11 @@ pub async fn OutboxEngine::fail_outbox(
         schema, table_map, tx, source_record, target_record_id, interaction_name,
         all_secrets,
       )
-      let sanitized_err_msg = @storage.sanitize_secret_text(
+      let sanitized_err_msg = @storage.sanitize_error_text(
         error_message, all_secrets,
       )
       let sanitized_err_code = match error_code {
-        Some(c) => Some(@storage.sanitize_secret_text(c, all_secrets))
+        Some(c) => Some(@storage.sanitize_error_text(c, all_secrets))
         None => None
       }
       let new_attempts = cur_attempts + 1
