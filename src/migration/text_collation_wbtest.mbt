@@ -1,12 +1,14 @@
 // On PostgreSQL every column for text has the collation "C" by name, those of
 // the framework's tables too. A database that a version before this rule has
 // made is refused wherever one can be attached to, with all of its columns and
-// the statements that change them; a migration changes them, and says so.
+// the statements that change them; a migration changes them, and says so. The
+// column of a property type of the application is as its type says, and is
+// neither refused nor changed.
 
 ///|
 /// Every kind of column for text: of an entity, of a link in the table of an
-/// entity and in one of its own, of a property type of the application, with an
-/// index, a unique constraint and a check on it, and those of the framework.
+/// entity and in one of its own, with an index, a unique constraint and a check
+/// on it, and those of the framework; and one of a type of the application.
 /// With `later`, a property and a record more; with `fewer`, a number less.
 fn tco_schema(
   later~ : Bool = false,
@@ -122,7 +124,8 @@ fn tco_changes(diff : MigrationDiff) -> Array[String] {
 }
 
 ///|
-/// The columns for text in the database, or those of another collation only.
+/// The columns for text in the database, or those of another collation only,
+/// without the one that has the type the application wrote.
 async fn tco_columns(
   driver : &@driver.DatabaseDriver,
   other~ : Bool,
@@ -130,7 +133,7 @@ async fn tco_columns(
   let only = if other { " AND collation_name IS DISTINCT FROM 'C'" } else { "" }
   driver
   .query(
-    "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema = 'public' AND data_type = 'text'\{only} ORDER BY table_name COLLATE \"C\", column_name COLLATE \"C\"",
+    "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema = 'public' AND data_type = 'text' AND column_name <> 'tags'\{only} ORDER BY table_name COLLATE \"C\", column_name COLLATE \"C\"",
     [],
   )
   .map(row => {
@@ -139,6 +142,17 @@ async fn tco_columns(
       other => @debug.to_string(other)
     }
   })
+}
+
+///|
+/// The collation of `Doc.tags`, whose type the application wrote. "null" is that
+/// of the database.
+async fn tco_of_application(
+  driver : &@driver.DatabaseDriver,
+) -> String raise Error {
+  upk_first(
+    driver, "SELECT collation_name::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'Doc' AND column_name = 'tags'",
+  )
 }
 
 ///|
@@ -277,12 +291,10 @@ async test "text collation: every column for text that an installation or a migr
         (table, true),
       )
     }
-    for
-      name in [
-        "Doc.id", "Doc.label", "Doc.tags", "Extra.label", "rel_Readers.note",
-      ] {
+    for name in ["Doc.id", "Doc.label", "Extra.label", "rel_Readers.note"] {
       assert_true(columns.contains(name))
     }
+    assert_eq(tco_of_application(driver), "null")
     let manifest = load_migration_manifest(driver).unwrap()
     assert_eq(manifest.text_collation, Some("C"))
   })
@@ -319,6 +331,7 @@ async test "text collation: a database made before is refused wherever it is att
         assert_eq((what, name, named, message), (what, name, true, message))
       }
       assert_eq((what, message.contains("theirs")), (what, false))
+      assert_eq((what, message.contains("tags")), (what, false))
       let at = message.find("ALTER TABLE").unwrap()
       let told = message[at:]
         .split(";")
@@ -339,6 +352,7 @@ async test "text collation: a database made before is refused wherever it is att
       let _ = driver.execute(sql, [])
     }
     assert_eq(tco_columns(driver, other=true), theirs)
+    assert_eq(tco_of_application(driver), "null")
     for entry in entries {
       assert_eq((entry.0, tco_refusal(entry.1)), (entry.0, None))
     }
@@ -382,6 +396,7 @@ async test "text collation: a migration tells of each table it changes, and chan
       )
       upk_migrate(ctrl)
       assert_eq(tco_columns(driver, other=true), [])
+      assert_eq(tco_of_application(driver), "null")
       assert_eq(upk_first(driver, "SELECT \"code\" FROM \"Doc\""), "open")
       let engine = MigrationEngine::new()
       let _ = engine.setup(

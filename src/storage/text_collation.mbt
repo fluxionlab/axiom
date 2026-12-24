@@ -7,7 +7,8 @@ pub let text_collation : String = "C"
 ///|
 /// The type of a column for text, in the statement that makes it. PostgreSQL
 /// uses an index only for a statement of the same collation, and compares two
-/// columns by one, so that all of them have it, those of the framework too.
+/// columns by one, so that all of them have it, those of the framework too. Only
+/// a property type of the application has the type that is written there.
 pub fn text_column_type(dialect : @driver.Dialect) -> String {
   match dialect {
     Sqlite => "TEXT"
@@ -33,10 +34,11 @@ pub fn ColumnMapping::column_type(
 }
 
 ///|
-/// Whether the column is one for text on PostgreSQL, that of a property type of
-/// the application too.
+/// Whether the column is one for text on PostgreSQL. That of a property type of
+/// the application is not: the application writes its type, and answers for the
+/// collation.
 fn ColumnMapping::is_postgres_text(self : ColumnMapping) -> Bool {
-  self.postgres_type.trim().to_lower() == "text"
+  !(self.logical_kind is Custom(_)) && self.postgres_type == "TEXT"
 }
 
 ///|
@@ -52,7 +54,8 @@ pub(all) struct LiveTextColumn {
 ///|
 /// Which of `live` this schema or the framework keeps text in and have another
 /// collation than `text_collation`, by table and column. Tables and columns
-/// that others have made in the database are not among them.
+/// that others have made in the database are not among them, nor are columns of
+/// a property type of the application.
 pub fn ERStorage::text_columns_of_other_collation(
   self : ERStorage,
   live : ArrayView[LiveTextColumn],
