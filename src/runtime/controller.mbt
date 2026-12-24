@@ -2178,6 +2178,8 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       )
     RuntimeError::UnfinishedWork(found~, message~) =>
       RuntimeError::UnfinishedWork(found~, message~)
+    RuntimeError::UnclaimedRows(found~, message~) =>
+      RuntimeError::UnclaimedRows(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>
@@ -2422,7 +2424,9 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_keepers()
   if !self.setup_hooks.any(hook => hook.reads_manifest()) {
-    self.refuse_another_model(driver)
+    if !self.refuse_another_model(driver) {
+      self.refuse_unclaimed_rows(driver)
+    }
     self.refuse_unfinished_work(driver)
   }
   if self.setup_hooks.is_empty() {
@@ -2477,22 +2481,47 @@ pub async fn Controller::setup_on(
 
 ///|
 /// Raises `ManifestMismatch` where the manifest of the database is not that of this controller's
-/// schema. A database without one has never been installed by the migration engine, and says
-/// nothing.
+/// schema, and is whether there is one. A database without one has never been installed by the
+/// migration engine.
 async fn Controller::refuse_another_model(
   self : Controller,
   driver : &@driver.DatabaseDriver,
-) -> Unit raise RuntimeError {
+) -> Bool raise RuntimeError {
   let there = @unfinished_run.manifest_hash(driver) catch {
     err => raise lift_runtime_error("setup", err)
   }
-  guard there is Some(database_model_hash) else { return }
+  guard there is Some(database_model_hash) else { return false }
   let declared_model_hash = @manifest.build_migration_manifest(self.schema).model_hash
   if declared_model_hash != database_model_hash {
     raise ManifestMismatch(
       declared_model_hash~,
       database_model_hash~,
       message="Cannot set up: the manifest of the database is of the model \{database_model_hash}, and the controller's schema is the model \{declared_model_hash}. Nothing was changed. Migrate the database with MigrationEngine, or register MigrationEngine::as_setup_hook on the controller, which also knows the function versions and the models that are compatible",
+    )
+  }
+  true
+}
+
+///|
+/// Raises `UnclaimedRows` where the database has rows that nothing of the schema reads. Asked
+/// only without a manifest: with one, another name is another model.
+async fn Controller::refuse_unclaimed_rows(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  let found = @unclaimed_rows.left_behind(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    self.storage.table_map(@kernel.Cap::mint()),
+  ) catch {
+    err => raise lift_runtime_error("setup", err)
+  }
+  if !found.is_empty() {
+    raise UnclaimedRows(
+      found=found.map(rows => rows.text()),
+      message=@unclaimed_rows.message(
+        "Cannot set up", "the controller's schema", found,
+      ),
     )
   }
 }

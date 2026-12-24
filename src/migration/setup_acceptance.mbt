@@ -1028,6 +1028,11 @@ async fn MigrationEngine::run_create_baseline(
   refuse_baseline_of_an_installation(controller.driver(@kernel.Cap::mint()))
   // Also here, as what the run has not done yet would be told as violations.
   refuse_manifest_beside_unfinished_run(controller.driver(@kernel.Cap::mint()))
+  refuse_unclaimed_rows(
+    controller.driver(@kernel.Cap::mint()),
+    controller.storage(@kernel.Cap::mint()),
+    "Cannot record this model as the one of the database",
+  )
   let catalog_violations = find_catalog_superset_violations(
     controller.storage(@kernel.Cap::mint()),
     controller.driver(@kernel.Cap::mint()),

@@ -97,6 +97,7 @@ pub(all) suberror RuntimeError {
   ManifestMismatch(declared_model_hash~ : String, database_model_hash~ : String, message~ : String)
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
   UnfinishedWork(found~ : Array[String], message~ : String)
+  UnclaimedRows(found~ : Array[String], message~ : String)
   SequenceExhausted(sequence~ : String, scope~ : String)
   ConcurrencyConflict(kind~ : ConcurrencyConflictKind, entity~ : String, record_id~ : String, detail~ : String)
   RetryableWriteConflict(reason~ : String)

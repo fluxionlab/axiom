@@ -342,12 +342,18 @@ fn find_column_mapping_on_table(
 /// Collects physical table names scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`).
 fn collect_approved_dropped_tables(
   approved_diff : MigrationDiff,
+  previous : MigrationManifest,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::EmptyFactRecordRemoval(table_name~, ..) =>
         out.set(table_name, true)
+      // Its links are taken over by another table, or discarded.
+      MigrationDecision::UnclaimedLinks(relation~, ..) =>
+        if previous.link_store(relation) is Some(Own(table)) {
+          out.set(table, true)
+        }
       _ => ()
     }
   }

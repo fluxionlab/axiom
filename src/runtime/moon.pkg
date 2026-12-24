@@ -9,6 +9,7 @@ import {
   "fluxionlab/axiom/internal/secret_values",
   "fluxionlab/axiom/internal/exact_int",
   "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/unclaimed_rows",
   "fluxionlab/axiom/internal/unfinished_run",
   "fluxionlab/axiom/internal/unfinished_work",
   "fluxionlab/axiom/internal/test_support",

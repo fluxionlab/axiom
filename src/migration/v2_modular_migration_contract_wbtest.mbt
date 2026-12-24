@@ -1430,6 +1430,7 @@ fn abort_unreachable_plan() -> MigrationPlan {
     invalidated_async_task_count: 0L,
     seeded_sequence_scopes: 0,
     unfinished_work: [],
+    unclaimed_links: [],
     execution_stats: MigrationExecutionStats::empty(),
   }
 }

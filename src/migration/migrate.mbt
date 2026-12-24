@@ -64,6 +64,8 @@ pub(all) struct MigrationPlan {
   /// a dry run, and none where the run had only its last mark to make: the log of
   /// the run says it too.
   unfinished_work : Array[SettledUnfinishedWork]
+  /// What was done with links the schema has no relation for, likewise.
+  unclaimed_links : Array[SettledUnclaimedLinks]
   execution_stats : MigrationExecutionStats
 }
 
@@ -267,6 +269,7 @@ fn normalize_migration_error(
     MigrationError::DuplicateRelationLinks(..) as err => err
     MigrationError::RowsAgainstSchema(..) as err => err
     MigrationError::UnfinishedWork(..) as err => err
+    MigrationError::UnclaimedLinks(..) as err => err
     MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~) =>
       MigrationError::MigrationLockBusy(lock_key~, holder_id~, message~)
     MigrationError::ManifestCorrupted(message~) =>
@@ -523,6 +526,7 @@ async fn MigrationEngine::migrate_with_lock(
             invalidated_async_task_count: 0L,
             seeded_sequence_scopes: 0,
             unfinished_work: [],
+            unclaimed_links: [],
             execution_stats: MigrationExecutionStats::empty(),
           }
         }
@@ -579,6 +583,7 @@ async fn MigrationEngine::migrate_with_lock(
           invalidated_async_task_count: 0L,
           seeded_sequence_scopes: 0,
           unfinished_work: [],
+          unclaimed_links: [],
           execution_stats: MigrationExecutionStats::empty(),
         }
       }
@@ -611,7 +616,9 @@ async fn MigrationEngine::migrate_with_lock(
   }
   let approved_diff = validated.diff
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
-  let dropped_tables = collect_approved_dropped_tables(approved_diff)
+  let dropped_tables = collect_approved_dropped_tables(
+    approved_diff, previous_manifest,
+  )
 
   // Fail fast before any DDL if target dialect cannot safely execute planned constraint/index changes
   assert_dialect_capabilities_for_schema_plan(
@@ -638,6 +645,7 @@ async fn MigrationEngine::migrate_with_lock(
       invalidated_async_task_count: 0L,
       seeded_sequence_scopes: 0,
       unfinished_work: [],
+      unclaimed_links: [],
       execution_stats: MigrationExecutionStats::empty(),
     }
   }
@@ -683,12 +691,14 @@ async fn MigrationEngine::migrate_with_lock(
 
   let stats_tracker = ExecutionStatsTracker::new()
   let mut settled_work : Array[SettledUnfinishedWork] = []
+  let mut settled_links : Array[SettledUnclaimedLinks] = []
   let lock_work = async fn(
     tx : &@driver.TransactionConn,
   ) -> Unit raise @driver.DriverError {
     lock_unfinished_work_in_tx(
       tx, pre_catalog, previous_manifest, next_manifest, approved_diff,
     )
+    lock_links_in_tx(tx, pre_catalog, previous_manifest, next_manifest)
   }
   let (
     dropped_empty_tables,
@@ -815,6 +825,13 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff,
             next_ts(),
           )
+          settled_links = settle_links_in_tx(
+            tx,
+            controller.storage(@kernel.Cap::mint()),
+            previous_manifest,
+            next_manifest,
+            approved_diff,
+          )
           let dropped_tbls = settle_schema_in_tx(
             controller.storage(@kernel.Cap::mint()),
             tx,
@@ -900,6 +917,13 @@ async fn MigrationEngine::migrate_with_lock(
             next_manifest,
             approved_diff,
             next_ts(),
+          )
+          settled_links = settle_links_in_tx(
+            tx,
+            controller.storage(@kernel.Cap::mint()),
+            previous_manifest,
+            next_manifest,
+            approved_diff,
           )
           // 0. Convert columns, and make tables of SQLite anew for their checks
           apply_table_evolutions_in_tx(
@@ -1106,6 +1130,7 @@ async fn MigrationEngine::migrate_with_lock(
     invalidated_async_task_count,
     seeded_sequence_scopes,
     unfinished_work: settled_work,
+    unclaimed_links: settled_links,
     execution_stats: stats_tracker.snapshot(),
   }
 }

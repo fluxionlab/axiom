@@ -33,6 +33,8 @@ fn lift_async_callback_error(
       )
     @runtime.RuntimeError::UnfinishedWork(found~, message~) =>
       @runtime.RuntimeError::UnfinishedWork(found~, message~)
+    @runtime.RuntimeError::UnclaimedRows(found~, message~) =>
+      @runtime.RuntimeError::UnclaimedRows(found~, message~)
     @runtime.RuntimeError::KeeperMissing(computation~, work~) =>
       @runtime.RuntimeError::KeeperMissing(computation~, work~)
     @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) =>

@@ -502,7 +502,7 @@ async fn simulate_cascade_deletion_scope_inner(
   let effective_dropped = if dropped_tables.length() > 0 {
     dropped_tables
   } else {
-    collect_approved_dropped_tables(sim_diff)
+    collect_approved_dropped_tables(sim_diff, previous_manifest)
   }
 
   let audit = MigrationDeletionAudit::new(MigrationAuditMode::Simulate)
@@ -522,6 +522,20 @@ async fn simulate_cascade_deletion_scope_inner(
           schema_plan,
           pre_catalog,
         )
+        let pre_catalog = if sim_diff.decisions
+          .iter()
+          .any(d => d is UnclaimedLinks(..)) {
+          let _ = settle_links_in_tx(
+            tx,
+            controller.storage(@kernel.Cap::mint()),
+            previous_manifest,
+            next_manifest,
+            sim_diff,
+          )
+          introspect_database_catalog_in_tx(tx)
+        } else {
+          pre_catalog
+        }
         apply_table_evolutions_in_tx(
           controller.storage(@kernel.Cap::mint()),
           tx,
@@ -748,7 +762,9 @@ async fn get_cascade_aware_deletion_scope(
         }
       }
   }
-  let mut may_delete = false
+  // The rows they become are to be tried against the rules of the relation they become.
+  let mut may_delete = approved_diff is Some(d) &&
+    d.decisions.iter().any(decision => decision is UnclaimedLinks(..))
   for item in rebuild_plan {
     match comp_by_id.get(item.computation_id) {
       Some(c) if get_destructive_scope_record_name(c, item, previous_manifest)

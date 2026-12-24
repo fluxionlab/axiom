@@ -177,6 +177,12 @@ fn build_approved_rebuild_plan(
     seed_state_only,
     seed_state_remap_ids=seed_state_remap,
     preserve_takeover_ids~,
+    other_links=approved_diff.decisions.filter_map(decision => {
+      match decision {
+        UnclaimedLinks(relation~, ..) => Some(relation)
+        _ => None
+      }
+    }),
   )
 }
 
@@ -768,6 +774,7 @@ fn validate_approved_diff_pure(
     expected_diff.required_decisions,
     decision_keys,
   )
+  require_links_decided(expected_diff.required_decisions, decision_keys)
 
   // Validate every supplied decision
   for dec in approved_diff.decisions {
@@ -1008,6 +1015,15 @@ fn validate_approved_diff_pure(
           previous_manifest,
           next_manifest,
           required=req_map.contains(k),
+        )
+      MigrationDecision::UnclaimedLinks(relation~, decision~, ..) =>
+        validate_links_decision(
+          relation,
+          decision,
+          req_map.get(k),
+          approved_diff,
+          previous_manifest,
+          next_manifest,
         )
       MigrationDecision::ScopedSequenceSeed(
         id~,
@@ -1531,6 +1547,14 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
           entries~,
           reason~,
         )
+      UnclaimedLinks(relation~, place~, entries~, rename_to~, reason~) =>
+        MigrationDecisionRequirement::UnclaimedLinks(
+          relation~,
+          place~,
+          entries~,
+          rename_to=rename_to.copy(),
+          reason~,
+        )
       Computation(..)
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
@@ -1561,6 +1585,7 @@ fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
       | ComputationTakeover(..)
       | UnclaimedComputationState(..)
       | UnfinishedWork(..)
+      | UnclaimedLinks(..)
       | EventRebuildHandler(..)
       | AsyncCompletionHandler(..)
       | EmptyFactRecordRemoval(..)
@@ -1701,7 +1726,7 @@ async fn MigrationEngine::run_validate_diff(
       controller.storage(@kernel.Cap::mint()),
       catalog,
       schema_plan,
-      collect_approved_dropped_tables(d),
+      collect_approved_dropped_tables(d, previous_manifest),
       columns_written_by_plan(
         controller.storage(@kernel.Cap::mint()),
         next_manifest,
@@ -1717,7 +1742,7 @@ async fn MigrationEngine::run_validate_diff(
       planned,
       approved_diff=Some(d),
       handlers~,
-      dropped_tables=collect_approved_dropped_tables(d),
+      dropped_tables=collect_approved_dropped_tables(d, previous_manifest),
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     ) catch {
       // Those that the trial has left as they are, are there to be found.

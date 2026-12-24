@@ -347,6 +347,10 @@ pub(all) suberror MigrationError {
   /// and the schema has no declaration that would take them up. Raised with nothing
   /// of them changed.
   UnfinishedWork(found~ : Array[UnfinishedWork], message~ : String)
+  /// The database has links, or rows of an input of a merged entity, that nothing of the
+  /// schema reads: what they are of has another name in it, or is gone. Raised with
+  /// nothing of them changed.
+  UnclaimedLinks(found~ : Array[UnclaimedLinks], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -377,6 +381,7 @@ pub fn MigrationError::message(self : MigrationError) -> String {
     MigrationError::DuplicateRelationLinks(message~, ..) => message
     MigrationError::RowsAgainstSchema(message~, ..) => message
     MigrationError::UnfinishedWork(message~, ..) => message
+    MigrationError::UnclaimedLinks(message~, ..) => message
     MigrationError::MigrationLockBusy(message~, ..) => message
     MigrationError::ManifestCorrupted(message~) => message
     MigrationError::Runtime(e) => @debug.to_string(e)
@@ -554,6 +559,15 @@ fn whole_migration_error(err : MigrationError) -> MigrationError {
           name: whole(w.name),
           host_record: whole(w.host_record),
           topics: w.topics.map(whole),
+        }),
+        message=whole(message),
+      )
+    UnclaimedLinks(found~, message~) =>
+      UnclaimedLinks(
+        found=found.map(l => {
+          relation: whole(l.relation),
+          place: whole(l.place),
+          entries: l.entries,
         }),
         message=whole(message),
       )

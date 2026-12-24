@@ -74,6 +74,7 @@ pub(all) suberror MigrationError {
   DuplicateRelationLinks(found~ : Array[RelationDuplicates], message~ : String)
   RowsAgainstSchema(found~ : Array[RowsAgainstRule], message~ : String)
   UnfinishedWork(found~ : Array[UnfinishedWork], message~ : String)
+  UnclaimedLinks(found~ : Array[UnclaimedLinks], message~ : String)
   MigrationLockBusy(lock_key~ : Int64, holder_id~ : String?, message~ : String)
   ManifestCorrupted(message~ : String)
   Runtime(@runtime.RuntimeError)
@@ -380,6 +381,7 @@ pub(all) enum MigrationDecision {
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
   UnclaimedComputationState(computation_id~ : String, data_context~ : String, decision~ : UnclaimedStateDecision, reason~ : String)
   UnfinishedWork(kind~ : UnfinishedWorkKind, name~ : String, host_record~ : String, decision~ : UnfinishedWorkDecision, reason~ : String)
+  UnclaimedLinks(relation~ : String, decision~ : UnclaimedLinksDecision, reason~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -396,6 +398,7 @@ pub(all) enum MigrationDecisionRequirement {
   ConstraintRemoval(table_name~ : String, physical_name~ : String, constraint_kind~ : @storage.ManagedConstraintKind, previous_definition~ : String, record_name~ : String?, constraint_name~ : String?, reason~ : String)
   UnclaimedComputationState(computation_id~ : String, data_context~ : String, entries~ : Int32, reason~ : String)
   UnfinishedWork(kind~ : UnfinishedWorkKind, name~ : String, host_record~ : String, topics~ : Array[String], entries~ : Int64, reason~ : String)
+  UnclaimedLinks(relation~ : String, place~ : String, entries~ : Int64, rename_to~ : Array[String], reason~ : String)
 }
 
 pub struct MigrationDeletionAudit {
@@ -566,6 +569,7 @@ pub(all) struct MigrationPlan {
   invalidated_async_task_count : Int64
   seeded_sequence_scopes : Int32
   unfinished_work : Array[SettledUnfinishedWork]
+  unclaimed_links : Array[SettledUnclaimedLinks]
   execution_stats : MigrationExecutionStats
 }
 
@@ -682,6 +686,13 @@ pub(all) enum ScopedSequenceSeedMode {
 pub fn ScopedSequenceSeedMode::as_str(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SettledUnclaimedLinks {
+  relation : String
+  decision : UnclaimedLinksDecision
+  entries : Int64
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct SettledUnfinishedWork {
   kind : UnfinishedWorkKind
   name : String
@@ -758,6 +769,19 @@ pub(all) enum TakeoverTargetType {
   Relation
 }
 pub fn TakeoverTargetType::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnclaimedLinks {
+  relation : String
+  place : String
+  entries : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnclaimedLinksDecision {
+  RenameTo(to~ : String)
+  Discard(entries~ : Int64)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UnclaimedStateDecision {

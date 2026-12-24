@@ -133,6 +133,10 @@ pub(all) suberror RuntimeError {
   /// and the schema has no declaration that would take them up. `setup` does not start.
   /// `found` says of which declarations, and how many of each.
   UnfinishedWork(found~ : Array[String], message~ : String)
+  /// The database has links, or rows of an input of a merged entity, that nothing of the
+  /// schema reads: what they are of has another name in it, or is gone. `setup` does not
+  /// start. `found` says where they are, and how many.
+  UnclaimedRows(found~ : Array[String], message~ : String)
   /// The sequence has fewer numbers left in the scope than were asked for: the
   /// last one it gave, or a row was given, is too near the greatest `Int64`.
   /// `scope` is the scope as the counter of the sequence is kept under. Trying

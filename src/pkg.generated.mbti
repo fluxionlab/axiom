@@ -993,6 +993,8 @@ pub using @core {type ScopedSequenceSpec}
 
 pub using @async_computations {type SettleOutcome}
 
+pub using @migration {type SettledUnclaimedLinks}
+
 pub using @migration {type SettledUnfinishedWork}
 
 pub using @migration {type SetupAcceptance}
@@ -1096,6 +1098,10 @@ pub using @computations {type TransformRowOutput}
 pub using @core {type TransformSpec}
 
 pub using @core {type TransformTrack}
+
+pub using @migration {type UnclaimedLinks}
+
+pub using @migration {type UnclaimedLinksDecision}
 
 pub using @migration {type UnclaimedStateDecision}
 
