@@ -56,14 +56,7 @@ fn json_to_sql_value(val : Json) -> @driver.SqlValue {
     True => @driver.SqlValue::Bool(true)
     False => @driver.SqlValue::Bool(false)
     String(s) => @driver.SqlValue::Text(s)
-    Number(n, ..) => {
-      let as_int = n.to_int64()
-      if as_int.to_double() == n {
-        @driver.SqlValue::Int(as_int)
-      } else {
-        @driver.SqlValue::Float(n)
-      }
-    }
+    Number(n, repr~) => @exact_int.value_from_json_number(n, repr)
     _ => @driver.SqlValue::Text(@text.json_text(val))
   }
 }
@@ -354,7 +347,8 @@ fn sql_value_equals_json_non_null(
   let expected = expected.to_json()
   match (val, expected) {
     (@driver.SqlValue::Text(s), String(e)) => s == e
-    (@driver.SqlValue::Int(i), Number(n, ..)) => i.to_double() == n
+    (@driver.SqlValue::Int(_), Number(_)) =>
+      @exact_int.compare_with_json(val, expected) == Some(0)
     (@driver.SqlValue::Float(f), Number(n, ..)) => f == n
     (@driver.SqlValue::Decimal(d), _) =>
       match json_to_decimal_opt(expected) {
@@ -378,27 +372,8 @@ fn compare_sql_value_with_json(
   guard expected.is_scalar() else { return None }
   let expected = expected.to_json()
   match (val, expected) {
-    (@driver.SqlValue::Int(a), Number(b, ..)) => {
-      let bi = b.to_int64()
-      if bi.to_double() == b {
-        if a < bi {
-          Some(-1)
-        } else if a > bi {
-          Some(1)
-        } else {
-          Some(0)
-        }
-      } else {
-        let af = a.to_double()
-        if af < b {
-          Some(-1)
-        } else if af > b {
-          Some(1)
-        } else {
-          Some(0)
-        }
-      }
-    }
+    (@driver.SqlValue::Int(_), Number(_)) =>
+      @exact_int.compare_with_json(val, expected)
     (@driver.SqlValue::Float(a), Number(b, ..)) =>
       if a < b {
         Some(-1)

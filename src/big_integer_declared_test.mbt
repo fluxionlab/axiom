@@ -470,6 +470,134 @@ async test "a migration gives the rows the number that a default writes (Postgre
 }
 
 ///|
+/// A column of floats is asked for the float that a number is read as: by the constraint, by a
+/// query, and where a row is looked at in memory.
+async fn bid_floats(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let written : Array[Json] = [
+    bid_json(9007199254740993L),
+    bid_json(1152921504606846977L),
+    Json::number(1.0e19, repr="10000000000000000001"),
+    Json::number(1234567890123456800000.0, repr="1234567890123456789012"),
+    Json::number(0.1, repr="0.1000000000000000000001"),
+    Json::number(-2.5, repr="-2.50"),
+  ]
+  let entities : Array[@core.Entity] = []
+  let cases : Array[(String, Double, @core.MatchOp, (Int64, Int64) -> Bool)] = []
+  for i, json in written {
+    guard json is Number(f, ..) else { fail("no number") }
+    for j, op in bid_ops {
+      let name = "F\{i}_\{j}"
+      let match_op = (op.1)(json)
+      cases.push((name, f, match_op, op.2))
+      if op.0 == "not in" {
+        continue
+      }
+      let one = @core.UniqueConstraint::new(
+        "one",
+        ["k"],
+        where_clause=Some(@core.BoolExp::atom("f", match_op)),
+        violation_code=Some("ONE"),
+      )
+      let other = @core.UniqueConstraint::new(
+        "other",
+        ["k"],
+        where_clause=Some(
+          @core.BoolExp::not_(@core.BoolExp::atom("f", match_op)),
+        ),
+        violation_code=Some("OTHER"),
+      )
+      let of = (name, constraints) => {
+        @core.Entity::new(
+          name,
+          properties=[@core.Property::string("k"), @core.Property::float("f")],
+          constraints~,
+        )
+      }
+      entities.push(of(name, [one]))
+      // SQLite says only which columns, so that the conditions are asked of the row.
+      entities.push(of("\{name}_both", [other, one]))
+    }
+  }
+  entities.push(
+    @core.Entity::new("Row", properties=[@core.Property::float("f")]),
+  )
+  let storage = bid_storage(db, entities)
+  let wrong : Array[String] = []
+  for item in cases {
+    let (name, f, op, holds) = item
+    // A float and its neighbours, by how they are ordered.
+    let near = [
+      (-1L, f - f.abs() / 1.0e15),
+      (0L, f),
+      (1L, f + f.abs() / 1.0e15),
+    ]
+    for row in near {
+      let (order, value) = row
+      let want = holds(order, 0L)
+      let id = "\{name} \{order}"
+      let _ = bid_create(storage, db, "Row", [
+        ("id", Text(id)),
+        ("f", Float(value)),
+      ])
+      let found = storage
+        .find(
+          db,
+          "Row",
+          match_exp=@storage.bool_exp_to_match_exp(
+            @core.BoolExp::and_(
+              @core.BoolExp::atom("id", @core.MatchOp::eq(Json::string(id))),
+              @core.BoolExp::atom("f", op),
+            ),
+          ),
+        )
+        .length()
+      if (found == 1) != want {
+        wrong.push("query: \{id}")
+      }
+      if op is NotIn(_) {
+        continue
+      }
+      let told = async fn(entity : String) raise Error {
+        let add = async fn() raise Error {
+          let _ = bid_create(storage, db, entity, [
+            ("k", Text(id)),
+            ("f", Float(value)),
+          ])
+        }
+        add()
+        try {
+          add()
+          "nothing"
+        } catch {
+          @storage.StorageError::UniqueConstraintViolation(violation_code~, ..) =>
+            violation_code.unwrap_or("no code")
+          error => raise error
+        }
+      }
+      let index = told(name)
+      if index != (if want { "ONE" } else { "nothing" }) {
+        wrong.push("index: \{id} \{index}")
+      }
+      let named = told("\{name}_both")
+      if named != (if want { "ONE" } else { "OTHER" }) {
+        wrong.push("named: \{id} \{named}")
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a condition on a float asks for the float that its number is read as (SQLite)" {
+  bid_on_sqlite(bid_floats)
+}
+
+///|
+async test "a condition on a float asks for the float that its number is read as (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_floats", async fn(db) { bid_floats(db) })
+}
+
+///|
 /// The entity `name`, of whose rows with one `k` only one may be as `op` asks.
 fn bid_one_of(
   name : String,
@@ -787,35 +915,81 @@ async test "rows that the condition of an index refuses stop the migration (Post
 }
 
 ///|
-/// Checks of a column `n`, and which values pass.
-fn bid_checks() -> Array[(String, @core.ScalarExpr, (Int64) -> Bool)] raise Error {
+/// Checks of a column `n`, which values pass, and for which the integers of 64 bits do not
+/// suffice. Those are refused: PostgreSQL computes with no others.
+fn bid_checks() -> Array[
+  (String, @core.ScalarExpr, (Int64) -> Bool, (Int64) -> Bool),
+] raise Error {
   let n = @core.ScalarExpr::col("n")
   let int = v => @core.ScalarExpr::int(v)
   let zero = int(0L)
-  let out : Array[(String, @core.ScalarExpr, (Int64) -> Bool)] = []
+  let out : Array[(String, @core.ScalarExpr, (Int64) -> Bool, (Int64) -> Bool)] = []
+  let never = (_ : Int64) => false
   for v in bid_values {
-    out.push(("n = \{v}", n.eq(int(v)), r => r == v))
-    out.push(("n <> \{v}", n.ne(int(v)), r => r != v))
-    out.push(("n > \{v}", n.gt(int(v)), r => r > v))
-    out.push(("n <= \{v}", n.lte(int(v)), r => r <= v))
+    out.push(("n = \{v}", n.eq(int(v)), r => r == v, never))
+    out.push(("n <> \{v}", n.ne(int(v)), r => r != v, never))
+    out.push(("n > \{v}", n.gt(int(v)), r => r > v, never))
+    out.push(("n <= \{v}", n.lte(int(v)), r => r <= v, never))
     if bid_is_short(v) {
       let decimal = @core.ScalarExpr::decimal(@core.DecimalValue::from_int64(v))
-      out.push(("n >= decimal \{v}", n.gte(decimal), r => r >= v))
+      out.push(("n >= decimal \{v}", n.gte(decimal), r => r >= v, never))
     }
   }
   // A float is the integer it is, not the one of its shortest text.
   for f in [9007199254740992L, 1152921504606846976L, 123456789012345680L] {
     let float = @core.ScalarExpr::float(f.to_double())
-    out.push(("n = float \{f}", n.eq(float), r => r == f))
-    out.push(("n > float \{f}", n.gt(float), r => r > f))
-    out.push(("float \{f} > n", float.gt(n), r => f > r))
+    out.push(("n = float \{f}", n.eq(float), r => r == f, never))
+    out.push(("n > float \{f}", n.gt(float), r => r > f, never))
+    out.push(("float \{f} > n", float.gt(n), r => f > r, never))
   }
-  // What goes beyond an integer is not on the other side of zero.
-  out.push(("n - 1 < 0", n.sub(int(1L)).lt(zero), r => r < 1L))
-  out.push(("n + 1 > 0", n.add(int(1L)).gt(zero), r => r > -1L))
-  out.push(("n * 2 > 0", n.mul(int(2L)).gt(zero), r => r > 0L))
-  out.push(("-n < 0", @core.ScalarExpr::Neg(n).lt(zero), r => r > 0L))
-  out.push(("abs n >= 0", @core.ScalarExpr::Abs(n).gte(zero), _ => true))
+  let largest = 9223372036854775807L
+  let smallest = -9223372036854775808L
+  let less = n.sub(int(1L))
+  let more = n.add(int(1L))
+  let twice = n.mul(int(2L))
+  let is_beyond = (r : Int64) => {
+    r > 4611686018427387903L || r < -4611686018427387904L
+  }
+  for
+    item in [
+      ("n - 1 < 0", less.lt(zero), r => r < 1L, r => r == smallest),
+      ("n + 1 > 0", more.gt(zero), r => r > -1L, r => r == largest),
+      (
+        "n + 1 is not null",
+        @core.ScalarExpr::IsNotNull(more),
+        _ => true,
+        r => r == largest,
+      ),
+      ("n * 2 > 0", twice.gt(zero), r => r > 0L, is_beyond),
+      ("n / -1 < 0", n.div(int(-1L)).lt(zero), r => r > 0L, r => r == smallest),
+      (
+        "-n < 0",
+        @core.ScalarExpr::Neg(n).lt(zero),
+        r => r > 0L,
+        r => r == smallest,
+      ),
+      (
+        "abs n >= 0",
+        @core.ScalarExpr::Abs(n).gte(zero),
+        _ => true,
+        r => r == smallest,
+      ),
+      // What need not be computed is not.
+      (
+        "n < 0 or n - 1 >= 0",
+        n.lt(zero).or_(less.gte(zero)),
+        r => r != 0L,
+        _ => false,
+      ),
+      (
+        "n > 0 and n - 1 >= 0",
+        n.gt(zero).and_(less.gte(zero)),
+        r => r > 0L,
+        _ => false,
+      ),
+    ] {
+    out.push(item)
+  }
   out
 }
 
@@ -834,7 +1008,8 @@ async fn bid_check(db : &@driver.DatabaseDriver) -> Unit raise Error {
   for i, check in checks {
     let table = db.dialect().quote_identifier("C\{i}")
     for r in bid_rows() {
-      let want = (check.2)(r)
+      let beyond = (check.3)(r)
+      let want = (check.2)(r) && !beyond
       let passes = try {
         let _ = bid_create(storage, db, "C\{i}", [("n", Int(r))])
         "true"
@@ -852,10 +1027,8 @@ async fn bid_check(db : &@driver.DatabaseDriver) -> Unit raise Error {
       } catch {
         error => bid_beyond(error)
       }
-      // PostgreSQL computes with no integer beyond a bigint, and SQLite gives no `abs` of the
-      // smallest one.
-      if (passes != want.to_string() && passes != "beyond") ||
-        (kept != want.to_string() && kept != "beyond") {
+      // SQLite computes the most of them with floats.
+      if passes != want.to_string() || (!beyond && kept != want.to_string()) {
         wrong.push("\{check.0}, \{r}: \{passes}, the table \{kept}")
       }
     }
@@ -1364,5 +1537,364 @@ async test "timers, messages and processes ask for the integer that their condit
 async test "timers, messages and processes ask for the integer that their conditions write (PostgreSQL)" {
   @driver.with_isolated_pg_db("bid_timers", async fn(db) {
     bid_timers_and_processes(db)
+  })
+}
+
+///|
+/// The rows that a computation counts, while they are written and when a migration computes it
+/// anew: by a column, by JSON in a column, and by a column of the row at the end of a link.
+async fn bid_counted(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let value = 9007199254740993L
+  let rows = [value - 2L, value - 1L, value, value + 1L, 7L]
+  let totals : Array[(String, @core.ComputationSpec, Int64)] = []
+  for op in bid_ops {
+    let written = (op.1)(bid_json(value))
+    let count = rows.filter(r => (op.2)(r, value)).length().to_int64()
+    for path in [("Row", "n"), ("Row", "j.n"), ("Link", "target.n")] {
+      let (record_name, key) = path
+      totals.push(
+        (
+          "\{record_name} \{key} \{op.0}",
+          Count(
+            @core.CountSpec::new(
+              record_name~,
+              match_exp=Some(@core.BoolExp::atom(key, written)),
+            ),
+          ),
+          count,
+        ),
+      )
+    }
+  }
+  let schema = (version : String) => {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "bid",
+        entities=[
+          @core.Entity::new("Host", properties=[@core.Property::string("k")]),
+          @core.Entity::new("Row", properties=[
+            @core.Property::int("n"),
+            @core.Property::json("j"),
+          ]),
+        ],
+        relations=[
+          @core.Relation::new(
+            name=Some("Link"),
+            source="Host",
+            source_property="rows",
+            target="Row",
+            target_property="hosts",
+            cardinality=ManyToMany,
+          ),
+        ],
+        dictionaries=totals.mapi((i, total) => {
+          @core.RealDictionary::new(
+            "total\{i}",
+            Int,
+            computation=Some(total.1),
+            computation_version=Some(version),
+          )
+        }),
+      ),
+    ])
+  }
+  let wrong : Array[String] = []
+  let look = async fn(when : String, ctrl : @runtime.Controller) raise Error {
+    for i, total in totals {
+      let said = ctrl.get_global_value("total\{i}")
+      if !(said is Some(Int(n)) && n == total.2) {
+        wrong.push("\{when}: \{total.0}, \{bid_text(said)} for \{total.2}")
+      }
+    }
+  }
+  let engine = @migration.MigrationEngine::new()
+  let before = @axiom.new_managed_controller(schema("1"), db).controller
+  let _ = engine.setup(
+    before,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let writer = before.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact("Host", { "id": Text("h"), "k": Text("k") })
+  for n in rows {
+    let _ = writer.create_fact("Row", {
+      "id": Text("\{n}"),
+      "n": Int(n),
+      "j": Text("{\"n\":\{n}}"),
+    })
+    let _ = writer.create_relation("Link", "h", "\{n}")
+  }
+  look("written", before)
+  let after = @axiom.new_managed_controller(schema("2"), db).controller
+  let diff = engine.generate_migration_diff(after)
+  let decisions : Array[@migration.MigrationDecision] = diff.required_decisions.map(needed => {
+      match needed {
+        Computation(id~, data_context~, reason~, ..) =>
+          Computation(id~, data_context~, decision=Changed, reason~)
+        other => fail(@debug.to_string(other))
+      }
+    },
+  )
+  let _ = engine.migrate(
+    after,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(@migration.approve_migration_diff(diff, decisions)),
+    ),
+  )
+  look("computed anew", after)
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a computation counts the rows of the integer that its condition writes (SQLite)" {
+  bid_on_sqlite(bid_counted)
+}
+
+///|
+async test "a computation counts the rows of the integer that its condition writes (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_counted", async fn(db) { bid_counted(db) })
+}
+
+///|
+/// The conditions of a state machine: where a row begins, which event moves it, and which row
+/// is moved.
+async fn bid_states(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let value = 9007199254740993L
+  let rows = [value - 2L, value - 1L, value, value + 1L, 7L]
+  let entities = [
+    @core.Entity::new("Go", properties=[
+      @core.Property::string("host"),
+      @core.Property::int("n"),
+      @core.Property::json("j"),
+    ]),
+  ]
+  let machines : Array[@core.ComputationBinding] = []
+  for i, op in bid_ops {
+    for key in ["n", "j.n"] {
+      let on = @core.BoolExp::atom(key, (op.1)(bid_json(value)))
+      for kind in ["begins", "event", "host"] {
+        let name = "\{kind}_\{i}_\{key.length()}"
+        entities.push(
+          @core.Entity::new(name, properties=[
+            @core.Property::string("state"),
+            @core.Property::int("n"),
+            @core.Property::json("j"),
+          ]),
+        )
+        machines.push(
+          @core.ComputationBinding::new(
+            target=Property(record=name, property="state"),
+            spec=RecordStateMachine(
+              @core.RecordStateMachineSpec::new(
+                state_property="state",
+                states=[
+                  @core.StateNodeSpec::new("no"),
+                  @core.StateNodeSpec::new("yes"),
+                  @core.StateNodeSpec::new("over"),
+                ],
+                initial_state="no",
+                initial_state_rules=if kind == "begins" {
+                  [(on, "yes")]
+                } else {
+                  []
+                },
+                transfers=[
+                  @core.RecordStateTransferSpec::new(
+                    current="no",
+                    next=if kind == "begins" { "over" } else { "yes" },
+                    trigger_record="Go",
+                    target_id_path="host",
+                    trigger_match=match kind {
+                      "event" => Some(on)
+                      "begins" => Some(@core.BoolExp::False)
+                      _ => None
+                    },
+                    host_match=if kind == "host" { Some(on) } else { None },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+      }
+    }
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("bid", entities~, computation_bindings=machines),
+  ])
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let names = entities.filter(e => e.name != "Go").map(e => e.name)
+  let states = async fn() raise Error {
+    let out : Map[String, @driver.SqlValue?] = Map([])
+    for name in names {
+      for row in ctrl.find_records(name) {
+        out["\{name} \{row.id().unwrap()}"] = row.get("state")
+      }
+    }
+    out
+  }
+  for n in rows {
+    let fields : Map[String, @driver.SqlValue] = {
+      "id": Text("\{n}"),
+      "n": Int(n),
+      "j": Text("{\"n\":\{n}}"),
+    }
+    for name in names {
+      let _ = writer.create_fact(name, fields.copy())
+    }
+  }
+  let begun = states()
+  for n in rows {
+    let _ = writer.create_fact("Go", {
+      "host": Text("\{n}"),
+      "n": Int(n),
+      "j": Text("{\"n\":\{n}}"),
+    })
+  }
+  let moved = states()
+  let wrong : Array[String] = []
+  for i, op in bid_ops {
+    for n in rows {
+      let want = if (op.2)(n, value) { "Text yes" } else { "Text no" }
+      for key in ["n", "j.n"] {
+        for kind in ["begins", "event", "host"] {
+          let row = "\{kind}_\{i}_\{key.length()} \{n}"
+          let state = (if kind == "begins" { begun } else { moved }).get(row)
+          if bid_text(state.unwrap_or(None)) != want {
+            wrong.push("\{kind} by \{key}: \{n} \{op.0}")
+          }
+        }
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a state machine asks for the integer that its conditions write (SQLite)" {
+  bid_on_sqlite(bid_states)
+}
+
+///|
+async test "a state machine asks for the integer that its conditions write (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_states", async fn(db) { bid_states(db) })
+}
+
+///|
+/// What a computation gives where there is nothing to compute from: a column whose pointer
+/// leads nowhere, on a row that is made and on one that a migration fills.
+async fn bid_nothing_there(db : &@driver.DatabaseDriver) -> Unit raise Error {
+  let columns : Array[(@core.Property, Json, String)] = []
+  for i, v in bid_values {
+    columns.push(
+      (@core.Property::int("int_\{i}", nullable=true), bid_json(v), "Int \{v}"),
+    )
+    columns.push(
+      (
+        @core.Property::string("text_\{i}", nullable=true),
+        bid_json(v),
+        "Text \{v}",
+      ),
+    )
+  }
+  columns.push(
+    (
+      @core.Property::decimal("d", precision=18, scale=2, nullable=true),
+      Json::number(1234567890123456.8, repr=bid_default_decimal),
+      "Decimal \{bid_default_decimal}",
+    ),
+  )
+  let schema = (version : String) => {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "bid",
+        entities=[
+          @core.Entity::new("From", properties=columns.map(c => c.0)),
+          @core.Entity::new(
+            "Host",
+            properties=[
+              @core.Property::string("from", nullable=true),
+              ..columns.map(c => c.0),
+            ],
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            target=Properties(
+              record="Host",
+              properties=ReadOnlyArray::from_array(columns.map(c => c.0.name)),
+            ),
+            version=Some(version),
+            spec=Lookup(
+              @core.LookupSpec::new(
+                pointer_property="from",
+                target_entity="From",
+                projections=columns.map(c => {
+                  @core.LookupProjectionField::new(
+                    host_property=c.0.name,
+                    target_property=c.0.name,
+                    default_value=Some(c.1),
+                  )
+                }),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ])
+  }
+  let wrong : Array[String] = []
+  let look = async fn(when : String, ctrl : @runtime.Controller) raise Error {
+    let row = ctrl.find_one("Host", All).unwrap()
+    for column in columns {
+      let said = bid_text(row.get(column.0.name))
+      if said != column.2 {
+        wrong.push("\{when}: \{column.0.name}, \{said} for \{column.2}")
+      }
+    }
+  }
+  let engine = @migration.MigrationEngine::new()
+  let before = @axiom.new_managed_controller(schema("1"), db).controller
+  let _ = engine.setup(
+    before,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  let writer = before.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact("Host", { "id": Text("h") })
+  look("written", before)
+  let after = @axiom.new_managed_controller(schema("2"), db).controller
+  let diff = engine.generate_migration_diff(after)
+  let decisions : Array[@migration.MigrationDecision] = diff.required_decisions.map(needed => {
+      match needed {
+        Computation(id~, data_context~, reason~, ..) =>
+          Computation(id~, data_context~, decision=Changed, reason~)
+        other => fail(@debug.to_string(other))
+      }
+    },
+  )
+  let _ = engine.migrate(
+    after,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(@migration.approve_migration_diff(diff, decisions)),
+    ),
+  )
+  look("computed anew", after)
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a computation with nothing to compute from gives the number that is written (SQLite)" {
+  bid_on_sqlite(bid_nothing_there)
+}
+
+///|
+async test "a computation with nothing to compute from gives the number that is written (PostgreSQL)" {
+  @driver.with_isolated_pg_db("bid_nothing", async fn(db) {
+    bid_nothing_there(db)
   })
 }
