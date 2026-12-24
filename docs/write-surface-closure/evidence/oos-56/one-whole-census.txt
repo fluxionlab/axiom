@@ -208,9 +208,9 @@ migration/setup_acceptance.mbt : finish_installation [with_connection_held 1098]
     占着连接，在一个事务里写清单并删掉安装开始的记号；PostgreSQL 上用事务级的锁排队
 migration/setup_acceptance.mbt : require_model_there [introspect_database_catalog 1222]
     只读一次目录，与声明比较
-migration/unfinished_work.mbt : require_unfinished_work_decisions [q299]
+migration/unfinished_work.mbt : require_unfinished_work_decisions [q310]
     只用来在动手之前问；换清单的那个事务里再查一遍
-migration/unfinished_work.mbt : refuse_unfinished_work [q776]
+migration/unfinished_work.mbt : refuse_unfinished_work [q797]
     只读，只用来拒绝；此后旧控制器再写进的，下一次 setup 再查
 
 几个函数连着用、中间没有事务的：

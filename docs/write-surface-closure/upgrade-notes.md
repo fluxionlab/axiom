@@ -1079,13 +1079,13 @@ SELECT "id" FROM "Card" WHERE instr("note", "pin") > 0 AND "pin" <> '';
 - **去掉或改名的声明还有没办完的事时，迁移在动手之前拒绝**（`2026-12-25-a-migration-leaves-work-nobody-takes-up.md`）。看的是 `OutboxSpec`、`ScheduledTriggerSpec` 与 `ExternalProcessSpec` 三种，报 `MigrationError::UnfinishedWork(found~, message~)`，逐个声明写出各有几条；以前不提，那些行就没有人办了。
   - 最简单的是让旧版先办完，再迁移。
   - 不要了的，在差异的裁定里写 `UnfinishedWork(…, decision=Discard)`：发件成为 `dead_letter`，计时器成为 `cancelled`，行不删。
-  - 换了名字的，写 `HandOver(to=新名字)`：这个声明的行全部改到新名字下，连同计时器的键、外部过程的结算记号与命令里的 `process_name`。要在同一个实体上；外部过程的状态列与围栏列、触发器的围栏列也要相同，不同的只能先办完或丢弃。发件的载荷不改写，新的处理函数要读得懂旧的。
+  - 换了名字的，写 `HandOver(to=新名字)`：这个声明的行全部改到新名字下，连同计时器的键、外部过程的结算记号与命令里的 `process_name`。要在同一个实体上；外部过程的状态列与围栏列、触发器的围栏列也要相同，不同的只能先办完或丢弃。发件的载荷不改写，新的处理函数要读得懂旧的。新的键已被别的行占着的（新名字以前用过），移交报 `InvalidApprovedDiff` 并退回，改为丢弃，或让旧版先办完。
   - 每个裁定办了几条，在 `MigrationPlan.unfinished_work` 里，也在 `_MigrationOpLog_` 里，`op_key` 以 `unfinished-work:` 开头。逐个字段构造 `MigrationPlan` 的要加上这个字段。
   - 发件按主题认：改了 `OutboxSpec` 的名字而主题没变，不算没有人接。名字没变而主题变了的，移交给自己。
-  - 已经被工人领走、还没有交回结果的外部过程也算一条。
+  - 已经被工人领走、还没有交回结果的外部过程也算一条。它没有行在等，丢弃时只记条数：宿主留在当时的状态，之后交回的结果没有声明可认，会报错；要改宿主的状态，由应用自己改。
   - 要去掉的声明不看宿主还在不在：宿主已删、到时也只会跳过的计时器同样要裁定。
   - 批准之后又新增的，在换清单的那个事务里查出来，整个退回；重新生成差异，裁定之后接着做。PostgreSQL 上，这个事务从头到尾锁着两张表不让别人写。
-- **`setup` 旁边有没有声明可认的行时，也拒绝**，三条路都一样：`MigrationEngine::setup`、挂了迁移钩子的与没有挂的 `Controller::setup`；没有挂的报新增的 `RuntimeError::UnfinishedWork(found~, message~)`。以前的迁移留下过这种行的库，升级之后会在这里报出来。用 `MigrationEngine` 迁移到同一个模型，差异里会问，裁定之后就接得上；没有清单的库先补基线（第 1.5 节）。升级之前可以先查有没有，再对照声明：
+- **`setup` 旁边有没有声明可认的行时，也拒绝**，三条路都一样：`MigrationEngine::setup`、挂了迁移钩子的与没有挂的 `Controller::setup`；没有挂的报新增的 `RuntimeError::UnfinishedWork(found~, message~)`。`ManagedRuntime::setup` 就是 `Controller::setup`。以前的迁移留下过这种行的库，升级之后会在这里报出来。用 `MigrationEngine` 迁移到同一个模型，差异里会问，裁定之后就接得上；没有清单的库先补基线（第 1.5 节）。升级之前可以先查有没有，再对照声明：
 
   ```sql
   SELECT "spec_name", "source_record", "topic", COUNT(*) FROM "_Outbox_"
