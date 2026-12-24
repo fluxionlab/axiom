@@ -384,7 +384,9 @@ async fn require_relation_indexes_can_be_made(
   changes : Array[RelationIndexChange],
   may_change : (String) -> Bool,
 ) -> Unit raise MigrationError {
-  let present = live_object_kinds(driver)
+  let present = live_object_kinds(driver.dialect(), (sql, params) => {
+    driver.query(sql, params)
+  })
   let taken : Array[String] = []
   for relation in declared_relation_indexes(storage) {
     let there : Array[@storage.StructuralIndex] = []

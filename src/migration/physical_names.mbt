@@ -180,7 +180,9 @@ async fn require_new_tables_are_not_taken(
   if new_tables.is_empty() {
     return
   }
-  let present = live_object_kinds(driver)
+  let present = live_object_kinds(driver.dialect(), (sql, params) => {
+    driver.query(sql, params)
+  })
   for table in new_tables {
     let name = table.table_name
     let whose = "the table '\{name}' of the new \{if table.kind == "entity" { "entity" } else { "relation" }} \{table.record_names.map(r => "'\{r}'").join(", ")}"
@@ -372,17 +374,16 @@ async fn require_new_columns_fit(
 /// The name and the kind of everything in the database that shares the space of
 /// names of the tables, under `@core.table_name_key`.
 async fn live_object_kinds(
-  driver : &@driver.DatabaseDriver,
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
 ) -> Map[String, (String, String)] raise MigrationError {
-  let sql = match driver.dialect() {
+  let sql = match dialect {
     Sqlite =>
       "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view', 'index')"
     Postgres =>
       "SELECT c.relname, CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' WHEN 'S' THEN 'sequence' WHEN 'i' THEN 'index' WHEN 'I' THEN 'index' ELSE 'table' END FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'"
   }
-  let rows = driver.query(sql, []) catch {
-    err => raise MigrationError::Driver(err)
-  }
+  let rows = query(sql, []) catch { err => raise MigrationError::Driver(err) }
   let out : Map[String, (String, String)] = Map([])
   for row in rows {
     if row.get_at(0) is Some(Text(name)) && row.get_at(1) is Some(Text(kind)) {

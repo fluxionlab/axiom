@@ -250,7 +250,7 @@ pub fn LockedRun::has_begun_without_saying(self : LockedRun) -> Bool {
 
 ///|
 /// How many of the tables `names` the database has.
-async fn count_there(
+pub async fn count_there(
   dialect : @driver.Dialect,
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   names : Array[String],

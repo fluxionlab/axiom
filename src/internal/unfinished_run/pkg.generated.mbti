@@ -18,6 +18,8 @@ pub let changed_op_prefix : String
 
 pub let changes_logged_op_key : String
 
+pub async fn count_there(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Array[String]) -> Int32 raise @driver.DriverError
+
 pub let current_manifest_key : String
 
 pub let from_model_op_prefix : String
