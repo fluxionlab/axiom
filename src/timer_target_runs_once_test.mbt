@@ -928,7 +928,7 @@ async test "a firing that a target arms again and then cancels is reported as sk
 ///|
 /// The key is the id of the row, which is the same at every firing. Each firing takes effect once
 /// for what it holds, so the key of an earlier one does not keep it from running.
-async test "a target with a key runs at the time it was put off to, and when its row is due again" {
+async test "idempotency key: a target with one runs at the time it was put off to, and when its row is due again" {
   css_on_both("tro_put_off", async fn(db) {
     let app = tro_app(
       db,

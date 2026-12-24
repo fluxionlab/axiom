@@ -140,7 +140,7 @@ async fn ikw_orders(ctrl : @runtime.Controller) -> Array[String] {
 }
 
 ///|
-async test "a key another caller has used is not that of this one" {
+async test "idempotency key: a key another caller has used is not that of this one" {
   css_on_both("ikw_whose", async fn(db) {
     let ctrl = ikw_app(db)
     assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
@@ -152,7 +152,7 @@ async test "a key another caller has used is not that of this one" {
 
 ///|
 /// Names and keys that would be one text if they were only joined.
-async test "no two callers have a key in common, whatever their names and keys are" {
+async test "idempotency key: no two callers have a key in common, whatever their names and keys are" {
   css_on_both("ikw_names", async fn(db) {
     let ctrl = ikw_app(db)
     let send = async fn(who : String?, key : String) {
@@ -186,7 +186,7 @@ async test "no two callers have a key in common, whatever their names and keys a
 }
 
 ///|
-async test "a key used with another payload is refused and nothing is done" {
+async test "idempotency key: a key used with another payload is refused and nothing is done" {
   css_on_both("ikw_payload", async fn(db) {
     let ctrl = ikw_app(db)
     assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
@@ -197,7 +197,7 @@ async test "a key used with another payload is refused and nothing is done" {
 }
 
 ///|
-async test "a dispatch made again is admitted again, and told that it is done where it is not" {
+async test "idempotency key: a dispatch made again is admitted again, and told that it is done where it is not" {
   css_on_both("ikw_admitted", async fn(db) {
     let ctrl = ikw_app(db)
     assert_eq(ikw_cancel(ctrl, Some("ann"), "o1"), "applied 2")
@@ -211,7 +211,7 @@ async test "a dispatch made again is admitted again, and told that it is done wh
 }
 
 ///|
-async test "the key of a report belongs to its source" {
+async test "idempotency key: the key of a report belongs to its source" {
   css_on_both("ikw_report", async fn(db) {
     let ctrl = ikw_app(db)
     let send = async fn(key : String, text : String) {
@@ -234,7 +234,7 @@ async test "the key of a report belongs to its source" {
 
 ///|
 /// A pin has few values: whoever reads the digest could try them all if it were in it.
-async test "a secret of the payload is not in what is kept of it" {
+async test "idempotency key: a secret of the payload is not in what is kept of it" {
   css_on_both("ikw_secret", async fn(db) {
     let ctrl = ikw_app(db)
     let digests : Array[String] = []
@@ -274,7 +274,7 @@ async test "a secret of the payload is not in what is kept of it" {
 
 ///|
 /// Two at once with one key: `ann` twice, or `ann` and `bob`, or `ann` for two orders.
-async test "of two at once with one key only the same dispatch is made once" {
+async test "idempotency key: of two at once with one key only the same dispatch is made once" {
   for
     it in [
       (Some("ann"), "o1", ["applied 2", "replayed 2"], ["o1 ann", "o2 nobody"]),
@@ -282,7 +282,7 @@ async test "of two at once with one key only the same dispatch is made once" {
       (
         Some("ann"),
         "o2",
-        ["PayloadMismatch", "applied 2"],
+        ["applied 2", "PayloadMismatch"],
         ["o1 ann", "o2 nobody"],
       ),
     ] {
@@ -344,7 +344,7 @@ async fn ikw_hush(
 
 ///|
 /// The secrets of all it has dispatched are redacted from what a business transaction tells.
-async test "a secret of another dispatch does not make a payload another one" {
+async test "idempotency key: a secret of another dispatch does not make a payload another one" {
   css_on_both("ikw_known", async fn(db) {
     let ctrl = ikw_app(db)
     let _ = ctrl.run_in_business_transaction(
@@ -360,7 +360,7 @@ async test "a secret of another dispatch does not make a payload another one" {
 }
 
 ///|
-async test "what a person dispatched is not kept when the person is erased, however the name is written" {
+async test "idempotency key: what a person dispatched is not kept when the person is erased, however the name is written" {
   css_on_both("ikw_erased", async fn(db) {
     let ctrl = ikw_app(db)
     let send = async fn(name, ctx) { ctrl.dispatch(name, ctx) }
