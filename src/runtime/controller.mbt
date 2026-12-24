@@ -3206,8 +3206,8 @@ fn Controller::refuse_unreadable_records(
 
 ///|
 /// Serializes an interaction payload map into RFC 8259 compliant JSON with full
-/// escaping of quotes, backslashes, control characters, and Unicode, redacting any
-/// Pass 4 `@secret` payload items. An item with half a surrogate pair is refused.
+/// escaping of quotes, backslashes, control characters, and Unicode, without the
+/// `@secret` payload items and the secret columns of the records in the others. An item with half a surrogate pair is refused.
 fn Controller::serialize_payload_json(
   self : Controller,
   interaction_name : String,
@@ -3698,9 +3698,8 @@ priv struct DispatchAttemptOutput {
 ///|
 /// Executes one transactional dispatch attempt inside `tx` (shared single authoritative pipeline for both
 /// `Controller::dispatch` and `BusinessTransactionScope::dispatch`). `secret_values` holds the
-/// secret values known before the attempt: they are redacted from its error, from its
-/// `after_dispatch` context, and from what it keeps for a replay. The attempt adds to them
-/// those it reads and writes. `left_running` tells, however the attempt ends, that a task of
+/// secret values known before the attempt: they are redacted from its error, and from
+/// nothing it returns or keeps. The attempt adds to them those it reads and writes. `left_running` tells, however the attempt ends, that a task of
 /// its action was still using the write context when the action ended, or one of another
 /// callback the context that was lent to it.
 async fn Controller::execute_dispatch_attempt_in_tx(

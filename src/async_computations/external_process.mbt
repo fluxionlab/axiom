@@ -984,7 +984,8 @@ fn external_process_outbox_spec_name(process_name : String) -> String {
 }
 
 ///|
-/// Builds the redacted `_Outbox_` command JSON payload for an `ExternalProcess` dispatch.
+/// Builds the `_Outbox_` command JSON payload for an `ExternalProcess` dispatch, without the
+/// secret columns of the row.
 fn build_external_process_command_payload_json(
   schema : @core.Schema,
   table_map : @storage.EntityToTableMap,

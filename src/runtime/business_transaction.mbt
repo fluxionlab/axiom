@@ -157,8 +157,8 @@ pub struct BusinessTransactionScope {
   /// registered: what `aggregate` returns, what `after_dispatch` handlers, audit callbacks and
   /// `ComputationContext` read, and the existing row an insert meets under its natural key.
   /// Redacted from the errors that leave the transaction, a savepoint, or a dispatch, and from
-  /// the `after_dispatch` context a dispatch returns or keeps for a replay. Only grows while the
-  /// transaction runs: rolling back a savepoint does not take back what the application has seen.
+  /// nothing else. Only grows while the transaction runs: rolling back a savepoint does not take
+  /// back what the application has seen.
   priv known_secret_values : @secret_values.SecretValues
   /// Of the whole transaction, as are the lists above: the scope of a savepoint has the same ones
   priv state : BusinessTransactionState
