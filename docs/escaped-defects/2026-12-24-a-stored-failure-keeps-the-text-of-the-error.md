@@ -33,7 +33,7 @@ fix-commit: 70ef70ed
   | `_ScheduledTrigger_.last_error` | covered |
   | 异步任务表 | 不存错误：表里没有错误列（`AsyncTaskRecord` 的九个字段），状态只有 `pending`、`success`、`applied`、`skipped`，也没有登记失败的函数；工人交回的结果照原样存 |
   | `_DispatchIdempotency_` | 不存错误：失败的派发连记录一起回滚 |
-  | 迁移运行表的 `error_message` | 不在本条：等迁移的改动合入之后做 |
+  | 迁移运行表的 `error_message` | covered：同一个 `StoredFailure`，见 `2026-12-25-a-migration-hands-out-and-notes-secrets.md` |
 
 - 现在的做法：只存哪一种错误（`kind`）和内核、数据库或 schema 自己定的代码（`code`：SQLSTATE、`violation_code`、内核的错误代码），外加第几次、时刻、执行者（`StoredFailure`）。应用自己起的代码不存，因为它可以是任何文字；这一行写 `code_not_stored`，与错误没有代码的分得开。声明里给出业务码之后再存，由写入模型的外部过程那一步关闭。`fail_outbox` 收的是错误本身，不再读宿主行。原文只交给当场的调用者：`ManagedWorker` 报告的 `outbox_errors`、`drain_due_triggers` 的结果。
 - 没有变的：计时器记失败时仍要读宿主行，用来判断该取消还是再试；宿主表读不到时，`drain_due_triggers` 仍抛错，条目留到租约到期。`ManagedWorker` 报告的 `outbox_errors` 是处理函数自己的错误原文，内核不改。
