@@ -183,7 +183,7 @@ test "a JSON number read for no column is not another integer" {
 }
 
 ///|
-test "a JSON number for a column of text keeps what a float has no place for" {
+test "a JSON number for a column of text is the same number, in one way" {
   for
     item in [
       ("7.0", "7"),
@@ -191,8 +191,10 @@ test "a JSON number for a column of text keeps what a float has no place for" {
       ("9007199254740993.0", "9007199254740993"),
       ("9007199254740992.5", "9007199254740992.5"),
       ("9223372036854775808", "9223372036854775808"),
-      ("1e300", "1e300"),
-      ("1e-400", "0"),
+      ("1e300", "1e+300"),
+      ("1e+300", "1e+300"),
+      ("1e400", "1e400"),
+      ("1e-400", "1e-400"),
     ] {
     let (text, expected) = item
     guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {

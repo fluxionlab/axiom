@@ -13,12 +13,10 @@ let nkj_integers : Array[Int64] = [
 ]
 
 ///|
-/// The JSON of a column, as the number `text` or in the way the database writes it.
+/// The text of a column of JSON.
 fn nkj_json(value : @driver.SqlValue?) -> String {
   guard value is Some(Text(text)) else { return @debug.to_string(value) }
-  @core.canonical_json_stringify(@core.parse_json(text)) catch {
-    _ => text
-  }
+  text
 }
 
 ///|
@@ -435,7 +433,7 @@ async test "a patch stores the number it was given in a column of text or JSON, 
         } else {
           text
         }
-        Array::make(3, nkj_json(Some(css_text(text))))
+        Array::make(3, text)
       }),
     )
   })
