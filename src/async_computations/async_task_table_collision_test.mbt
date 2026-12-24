@@ -318,7 +318,7 @@ async test "async task table collision: a definition registered after attach is 
       true,
       [
         "Item", "Owner", "Shadow", "Tk", "_DispatchIdempotency_", "_InteractionEvent_",
-        "_RealDictionary_", "rel_OwnerItem",
+        "_RealDictionary_", "_axiom_id_seq", "rel_OwnerItem",
       ],
     ),
   )

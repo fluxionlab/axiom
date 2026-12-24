@@ -4173,6 +4173,15 @@ fn compatibility_from_json(
 }
 
 ///|
+/// Nothing is wrong with such a manifest: it is what the schema declares.
+fn manifest_too_deep(what : String) -> MigrationError {
+  InstallFailed(
+    phase="manifest",
+    message="the manifest of the schema \{what}: it \{@text.too_deep_to_read}. A condition of the schema may have as many others in one another; declare fewer",
+  )
+}
+
+///|
 /// Parses a `MigrationManifest` from JSON and validates `generator_version == "1"`.
 pub fn MigrationManifest::from_json(
   j : Json,
@@ -4182,6 +4191,9 @@ pub fn MigrationManifest::from_json(
     raise MigrationError::ManifestCorrupted(
       message="MigrationManifest: the JSON has half a surrogate pair",
     )
+  }
+  if @text.json_is_too_deep(j, limit=@text.MAX_READ_JSON_DEPTH) {
+    raise manifest_too_deep("cannot be read")
   }
   let m = req_obj(j, "MigrationManifest")
   let gen_ver = req_str(m, "generator_version", "MigrationManifest")
@@ -4299,6 +4311,7 @@ pub fn MigrationManifest::from_json_string(
   raw : String,
 ) -> MigrationManifest raise MigrationError {
   let parsed : Json = @text.parse_json(raw) catch {
+    TooDeep => raise manifest_too_deep("cannot be read")
     err =>
       raise MigrationError::ManifestCorrupted(
         message="Failed to parse _MigrationManifest_ JSON: " + err.to_string(),
@@ -4405,6 +4418,19 @@ fn compile_manifest_upsert_sql(dialect : @driver.Dialect) -> String {
 }
 
 ///|
+/// The text `manifest` is saved as. One that could not be read back is refused:
+/// a condition of the schema may have any number of others in it.
+fn manifest_text_to_save(
+  manifest : MigrationManifest,
+) -> String raise MigrationError {
+  let json = manifest.to_json()
+  if @text.json_is_too_deep(json, limit=@text.MAX_READ_JSON_DEPTH) {
+    raise manifest_too_deep("cannot be saved")
+  }
+  canonical_json_stringify(json)
+}
+
+///|
 /// Persists `manifest` under key `"current"` in `_MigrationManifest_` (creating the table if absent).
 pub async fn save_migration_manifest(
   driver : &@driver.DatabaseDriver,
@@ -4413,7 +4439,7 @@ pub async fn save_migration_manifest(
 ) -> Unit raise MigrationError {
   // Before the first statement: the caller can still change the arrays of its
   // manifest, whose hash is stored next to the content.
-  let json_str = manifest.to_canonical_json_string()
+  let json_str = manifest_text_to_save(manifest)
   ensure_migration_manifest_table(driver)
   let sql = compile_manifest_upsert_sql(driver.dialect())
   let _ = driver.execute(sql, [
@@ -4436,7 +4462,7 @@ async fn save_migration_manifest_in_tx(
 ) -> Unit raise MigrationError {
   ensure_migration_manifest_table_in_tx(tx)
   let sql = compile_manifest_upsert_sql(tx.dialect())
-  let json_str = manifest.to_canonical_json_string()
+  let json_str = manifest_text_to_save(manifest)
   let _ = tx.execute(sql, [
     @driver.SqlValue::Text(migration_manifest_current_key),
     @driver.SqlValue::Text(manifest.model_hash),

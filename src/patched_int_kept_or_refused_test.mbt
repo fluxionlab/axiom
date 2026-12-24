@@ -605,14 +605,14 @@ async test "a batch gets an automatic id for every row or makes none" {
     }
     assert_true(batch(3).contains("no automatic id is left"))
     assert_eq(ctrl.find_records("Row").length(), 1)
-    // What PostgreSQL has counted stays counted; SQLite goes on from the rows there are.
+    // PostgreSQL has counted for the batch that was refused; SQLite counts all of one or none.
     if db.dialect() is Sqlite {
       assert_eq(batch(2), "accepted")
       assert_true(ctrl.find_one("Row", Eq("id", css_text(last))) is Some(_))
       assert_true(batch(1).contains("no automatic id is left"))
+      // An id is not given twice, also when its row is gone.
       let _ = writer.delete_fact("Row", Eq("id", css_text(last)))
-      assert_eq(batch(1), "accepted")
-      assert_true(ctrl.find_one("Row", Eq("id", css_text(last))) is Some(_))
+      assert_true(batch(1).contains("no automatic id is left"))
     } else {
       assert_true(batch(1).contains("no automatic id is left"))
     }

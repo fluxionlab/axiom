@@ -141,6 +141,8 @@ async fn verify_controller_external_blob_read(
     @storage.ExternalBlobReadError::NotFound(uri~) => uri
     @storage.ExternalBlobReadError::Store(_) =>
       fail("unexpected store error for an absent URI")
+    @storage.ExternalBlobReadError::ContentMismatch(..) =>
+      fail("unexpected ContentMismatch")
   } noraise {
     _ => fail("reading an absent URI must raise NotFound")
   }

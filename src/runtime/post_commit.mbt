@@ -733,8 +733,8 @@ async fn Controller::run_post_commit_handlers(
   let current_ms = self.clock.now_ms()
   let told_row = self.told_row()
   for entry in entries {
-    let outcome = try
-      entry.handler.tell(
+    let outcome = try {
+      let value = entry.handler.tell(
         {
           driver: self.driver,
           storage: self.storage,
@@ -750,18 +750,17 @@ async fn Controller::run_post_commit_handlers(
         events,
         told_row,
       )
-    catch {
-      err =>
-        SideEffectExecutionOutcome::Failed(
-          post_commit_error_text(err, secret_values),
-        )
-    } noraise {
-      value =>
-        Succeeded(
-          value.map(json => {
-            redact_json_secrets(json, secret_keys, secret_values)
-          }),
-        )
+      SideEffectExecutionOutcome::Succeeded(
+        value.map(json => {
+          redact_json_secrets(
+            handler_json(interaction_name, "result", json),
+            secret_keys,
+            secret_values,
+          )
+        }),
+      )
+    } catch {
+      err => Failed(post_commit_error_text(err, secret_values))
     }
     results.push({
       name: entry.name,
@@ -809,8 +808,8 @@ async fn Controller::run_record_mutation_side_effects(
             "unregistered side-effect handler: " + spec.handler_name,
           )
         Some(handler) =>
-          try
-            handler.tell_one(
+          try {
+            let value = handler.tell_one(
               {
                 driver: self.driver,
                 storage: self.storage,
@@ -820,19 +819,21 @@ async fn Controller::run_record_mutation_side_effects(
               event,
               told_row,
             )
-          catch {
+            SideEffectExecutionOutcome::Succeeded(
+              value.map(json => {
+                redact_json_secrets(
+                  handler_json(spec.name, "result", json),
+                  secret_keys,
+                  secret_values,
+                )
+              }),
+            )
+          } catch {
             err =>
-              SideEffectExecutionOutcome::Failed(
+              Failed(
                 @text.without_half_pairs(
                   @storage.sanitize_secret_text(err.to_string(), secret_values),
                 ),
-              )
-          } noraise {
-            value =>
-              Succeeded(
-                value.map(json => {
-                  redact_json_secrets(json, secret_keys, secret_values)
-                }),
               )
           }
       }
@@ -944,6 +945,20 @@ pub async fn Controller::rerun_post_commit(
         ),
         [],
       )
+  }
+  for name, value in after_dispatch_context {
+    if @text.json_is_too_deep(value) {
+      raise sanitize_runtime_error(
+        RuntimeError::PostCommitRerun(
+          code=PostCommitRerunErrorCode::InvalidInput,
+          record_name=Some(interaction_name),
+          record_id=None,
+          business_transaction_name=None,
+          message="after_dispatch_context '\{name}' \{@text.too_deep}",
+        ),
+        [],
+      )
+    }
   }
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   collect_secret_values_from_events(

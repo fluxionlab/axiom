@@ -23,6 +23,8 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::UnknownHandlerName(kind~, name~, similar~)
     @runtime.RuntimeError::HandlersMissing(needed_by~, missing~) =>
       @runtime.RuntimeError::HandlersMissing(needed_by~, missing~)
+    @runtime.RuntimeError::SequenceExhausted(sequence~, scope~) =>
+      @runtime.RuntimeError::SequenceExhausted(sequence~, scope~)
     @storage.StorageError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @storage.StorageError::UnknownEntity(e) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::UnknownEntity(e))

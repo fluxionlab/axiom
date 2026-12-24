@@ -119,6 +119,11 @@ pub(all) suberror RuntimeError {
   /// registered. Nothing was written and no row was claimed: register them before `setup`, in
   /// every program that makes that call.
   HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
+  /// The sequence has fewer numbers left in the scope than were asked for: the
+  /// last one it gave, or a row was given, is too near the greatest `Int64`.
+  /// `scope` is the scope as the counter of the sequence is kept under. Trying
+  /// again does not help.
+  SequenceExhausted(sequence~ : String, scope~ : String)
   ConcurrencyConflict(
     kind~ : ConcurrencyConflictKind,
     entity~ : String,
