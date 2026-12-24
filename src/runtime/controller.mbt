@@ -1135,7 +1135,11 @@ pub struct Controller {
   priv transactional_audit_callbacks : Array[TransactionalAuditHandlerEntry]
   priv side_effect_handlers : Map[
     String,
-    async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
+    @kept_events.Receiver[
+      SideEffectContext,
+      @storage.RecordMutationEvent,
+      Json?,
+    ],
   ]
   priv extra_side_effects : Array[@core.RecordMutationSideEffect]
   priv hooks : RuntimeHooks
@@ -1702,7 +1706,7 @@ pub async fn[T] Controller::run_in_retryable_framework_transaction(
 /// or savepoint attempt rolls back so per-transaction ephemeral hook state is cleaned up.
 pub fn Controller::notify_rollback(self : Controller, tx_id : Int64) -> Unit {
   for hook in self.hooks {
-    hook.on_rollback(tx_id)
+    (hook.on_rollback)(tx_id)
   }
 }
 
@@ -1876,7 +1880,7 @@ pub async fn Controller::notify_before_commit_in_tx(
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   for hook in self.hooks {
-    hook.before_commit(tx, detached_events(events))
+    (hook.before_commit)(tx, detached_events(events))
   }
 }
 
@@ -2370,7 +2374,7 @@ async fn Controller::install_on(
     err => raise RuntimeError::Storage(err)
   }
   for hook in self.hooks {
-    hook.on_setup(self.storage, driver)
+    (hook.on_setup)(self.storage, driver)
   }
   for ahook in self.async_hooks {
     ahook.on_setup(self.storage, driver)
@@ -3341,7 +3345,7 @@ async fn Controller::ask_phase1_hooks(
       "hook",
       "after_propagation_before_finalize",
       async fn(lent) raise RuntimeError {
-        hook.after_propagation_before_finalize(lent, detached_events(events))
+        (hook.after_propagation_before_finalize)(lent, detached_events(events))
       },
     )
     for ev in extra {

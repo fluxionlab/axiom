@@ -586,7 +586,12 @@ pub async fn SideEffectContext::hydrate_lookups(
 ///|
 priv struct PostCommitHandlerEntry {
   name : String
-  handler : async (PostCommitContext) -> Json?
+  /// Its context is given to it without the events, which it gets from the receiver.
+  handler : @kept_events.Receiver[
+    PostCommitContext,
+    Array[@storage.RecordMutationEvent],
+    Json?,
+  ]
 }
 
 ///|
@@ -612,7 +617,12 @@ pub fn Controller::register_post_commit(
   handler : async (PostCommitContext) -> Json?,
   name~ : String = "__postCommit",
 ) -> Unit {
-  let entry : PostCommitHandlerEntry = { name, handler, }
+  let entry : PostCommitHandlerEntry = {
+    name,
+    handler: @kept_events.Receiver::new((ctx, mutations) => {
+      handler({ ..ctx, mutations, })
+    }),
+  }
   match self.post_commit_handlers.get(interaction_name) {
     Some(list) => list.push(entry)
     None => self.post_commit_handlers.set(interaction_name, [entry])
@@ -626,7 +636,10 @@ pub fn Controller::register_side_effect_handler(
   handler_name : String,
   handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
 ) -> Unit {
-  self.side_effect_handlers.set(handler_name, handler)
+  self.side_effect_handlers.set(
+    handler_name,
+    @kept_events.Receiver::new(handler),
+  )
 }
 
 ///|
@@ -637,7 +650,7 @@ pub fn Controller::register_record_mutation_side_effect(
   handler : async (SideEffectContext, @storage.RecordMutationEvent) -> Json?,
 ) -> Unit {
   self.extra_side_effects.push(spec)
-  self.side_effect_handlers.set(spec.handler_name, handler)
+  self.register_side_effect_handler(spec.handler_name, handler)
 }
 
 ///|
@@ -690,20 +703,25 @@ async fn Controller::run_post_commit_handlers(
 ) -> Unit noraise {
   let entries = self.post_commit_handlers.get(interaction_name).unwrap_or([])
   let current_ms = self.clock.now_ms()
+  let told_row = self.told_row()
   for entry in entries {
     let outcome = try
-      (entry.handler)({
-        driver: self.driver,
-        storage: self.storage,
-        controller: self,
-        post_commit_depth,
-        current_ms,
-        interaction_name,
-        event_id,
-        interaction_ctx: ctx,
-        mutations: self.told_events(events),
-        after_dispatch_context: detached_fields(after_dispatch_context),
-      })
+      entry.handler.tell(
+        {
+          driver: self.driver,
+          storage: self.storage,
+          controller: self,
+          post_commit_depth,
+          current_ms,
+          interaction_name,
+          event_id,
+          interaction_ctx: ctx,
+          mutations: [],
+          after_dispatch_context: detached_fields(after_dispatch_context),
+        },
+        events,
+        told_row,
+      )
     catch {
       err =>
         SideEffectExecutionOutcome::Failed(
@@ -764,14 +782,15 @@ async fn Controller::run_record_mutation_side_effects(
           )
         Some(handler) =>
           try
-            handler(
+            handler.tell_one(
               {
                 driver: self.driver,
                 storage: self.storage,
                 current_ms,
                 side_effect_name: spec.name,
               },
-              event.for_application(told_row),
+              event,
+              told_row,
             )
           catch {
             err =>

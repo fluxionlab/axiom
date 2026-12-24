@@ -499,7 +499,7 @@ fn resolve_runtime_update_policy(
   }
   for hook in hooks {
     for cname in checked_names {
-      if hook.requires_full_old_record(cname) {
+      if (hook.requires_full_old_record)(cname) {
         return @storage.UpdateOldRecordPolicy::FullSnapshot
       }
     }
@@ -596,8 +596,7 @@ pub async fn ComputationContext::schedule_timer(
     // The hooks write inside this write, with turns of their own. What else is asked of this
     // context waits for a statement of the kernel, but not for code of the application that gives
     // way.
-    for entry in self.hooks.entries {
-      let { hook, of_kernel, } = entry
+    for hook in self.hooks {
       let call = async fn(inside : ContextTx) raise RuntimeError {
         let ctx = {
           ..self,
@@ -608,10 +607,10 @@ pub async fn ComputationContext::schedule_timer(
         ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
           lent,
         ) raise RuntimeError {
-          hook.on_schedule_timer(tx, lent, request)
+          (hook.on_schedule_timer)(tx, lent, request)
         })
       }
-      if of_kernel {
+      if hook.of_kernel {
         call(self.tx.inside())
       } else {
         self.tx.run_inside(call)
@@ -2388,17 +2387,77 @@ priv struct RuntimeHooks {
 }
 
 ///|
+/// A hook, taken apart when it is registered. Nothing here has the hook itself, so that its
+/// `after_commit` cannot be called with events that are not its own: `after_commit` takes them only
+/// as they are kept (`@kept_events.Receiver`).
 priv struct RegisteredHook {
-  hook : &RuntimeHook
+  on_setup : async (@storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+  after_propagation_before_finalize : async (
+    ComputationContext,
+    Array[@storage.RecordMutationEvent],
+  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+  before_commit : async (
+    &@driver.TransactionConn,
+    Array[@storage.RecordMutationEvent],
+  ) -> Unit raise RuntimeError
+  after_commit : @kept_events.Receiver[
+    String,
+    Array[@storage.RecordMutationEvent],
+    Unit,
+  ]
+  on_async_scheduled : async (
+    ComputationContext,
+    String,
+    ComputationTarget,
+    String?,
+    Json,
+  ) -> Unit raise RuntimeError
+  on_schedule_timer : async (
+    &@driver.TransactionConn,
+    ComputationContext,
+    TimerScheduleRequest,
+  ) -> Unit raise RuntimeError
+  keeps_timers : () -> Bool
+  keeps_tasks_of : (ComputationTarget) -> Bool
+  on_rollback : (Int64) -> Unit
+  requires_full_old_record : (String) -> Bool
   /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
   /// itself: one of the application that hands on to an engine would say it too.
   of_kernel : Bool
 }
 
 ///|
+fn RegisteredHook::new(
+  hook : &RuntimeHook,
+  of_kernel~ : Bool,
+) -> RegisteredHook {
+  {
+    on_setup: (storage, driver) => hook.on_setup(storage, driver),
+    after_propagation_before_finalize: (ctx, events) => {
+      hook.after_propagation_before_finalize(ctx, events)
+    },
+    before_commit: (tx, events) => hook.before_commit(tx, events),
+    after_commit: @kept_events.Receiver::new((operation, events) => {
+      hook.after_commit(operation, events)
+    }),
+    on_async_scheduled: (ctx, computation, target, host, args) => {
+      hook.on_async_scheduled(ctx, computation, target, host, args)
+    },
+    on_schedule_timer: (tx, ctx, request) => {
+      hook.on_schedule_timer(tx, ctx, request)
+    },
+    keeps_timers: () => hook.keeps_timers(),
+    keeps_tasks_of: target => hook.keeps_tasks_of(target),
+    on_rollback: tx_id => hook.on_rollback(tx_id),
+    requires_full_old_record: name => hook.requires_full_old_record(name),
+    of_kernel,
+  }
+}
+
+///|
 fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
   {
-    entries: hooks.map(hook => { hook, of_kernel: false, }),
+    entries: hooks.map(hook => RegisteredHook::new(hook, of_kernel=false)),
     timers_need_keeper: true,
   }
 }
@@ -2409,12 +2468,12 @@ fn RuntimeHooks::push(
   hook : &RuntimeHook,
   of_kernel~ : Bool,
 ) -> Unit {
-  self.entries.push({ hook, of_kernel, })
+  self.entries.push(RegisteredHook::new(hook, of_kernel~))
 }
 
 ///|
-fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[&RuntimeHook] {
-  self.entries.iter().map(entry => entry.hook)
+fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[RegisteredHook] {
+  self.entries.iter()
 }
 
 ///|
@@ -2427,7 +2486,7 @@ fn RuntimeHooks::require_timer_keeper(
   self : RuntimeHooks,
   computation : String,
 ) -> Unit raise RuntimeError {
-  if !self.iter().any(hook => hook.keeps_timers()) {
+  if !self.iter().any(hook => (hook.keeps_timers)()) {
     raise RuntimeError::KeeperMissing(computation~, work=Timers)
   }
 }

@@ -11,8 +11,8 @@ fn Controller::told_row(
 }
 
 ///|
-/// The events of a transaction for one receiver of the application: a hook, a handler, or the
-/// caller. Each is given its own, so that what it does to them reaches nobody else.
+/// The events of a transaction for the caller: its own, so that what it does to them reaches
+/// nobody else.
 fn Controller::told_events(
   self : Controller,
   events : @kept_events.KeptEvents,
@@ -21,8 +21,7 @@ fn Controller::told_events(
 }
 
 ///|
-/// Tells every hook that the transaction of `operation_id` has committed. The only place that
-/// does.
+/// Tells every hook that the transaction of `operation_id` has committed.
 ///
 /// What was written stays written whatever a hook makes of it, so an error of one is not an error
 /// of the operation: the next hook is told all the same, and the errors are given back.
@@ -33,8 +32,9 @@ async fn Controller::tell_committed(
   secret_values~ : Array[String] = [],
 ) -> Array[PostCommitPhaseFailure] noraise {
   let failures : Array[PostCommitPhaseFailure] = []
+  let told_row = self.told_row()
   for hook in self.hooks {
-    hook.after_commit(operation_id, self.told_events(events)) catch {
+    hook.after_commit.tell(operation_id, events, told_row) catch {
       err =>
         failures.push({
           name: "after_commit",

@@ -46,7 +46,7 @@ fn count_task_keepers(
 ) -> Int32 raise RuntimeError {
   let mut keepers = 0
   for hook in hooks {
-    if hook.keeps_tasks_of(target) {
+    if (hook.keeps_tasks_of)(target) {
       keepers += 1
     }
   }

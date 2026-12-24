@@ -2,32 +2,6 @@
 // result of a dispatch says about it.
 
 ///|
-/// The lines of the sources of this package, tests left aside, that have `text`, each with the name
-/// of its file. The sources are the same for every target, so it is enough to look at them on one.
-#cfg(target="js")
-extern "js" fn source_lines_with(text : String) -> String =
-  #| (text) => {
-  #|   const fs = require("node:fs"), dir = "src/runtime";
-  #|   return fs.readdirSync(dir)
-  #|     .filter(name => name.endsWith(".mbt") && !/_(wb)?test\.mbt$/.test(name))
-  #|     .flatMap(name => fs.readFileSync(dir + "/" + name, "utf8").split("\n")
-  #|       .filter(line => line.includes(text)).map(line => name + ": " + line.trim()))
-  #|     .join("\n");
-  #| }
-
-///|
-/// The compiler refuses a hook events that are still wrapped (`KeptEvents`), but cannot tell where
-/// an array of them comes from. So there is one place that calls the hooks after a commit, and it
-/// makes a copy for each, without the secret columns.
-#cfg(target="js")
-test "the hooks are told of a commit in one place" {
-  assert_eq(
-    source_lines_with(".after_commit("),
-    "after_commit.mbt: hook.after_commit(operation_id, self.told_events(events)) catch {",
-  )
-}
-
-///|
 /// `Later` asks to be run again at 9000, once for each `key`.
 fn deferring_schema() -> @core.Schema raise {
   @core.Schema::compile([

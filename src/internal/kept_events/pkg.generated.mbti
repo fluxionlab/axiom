@@ -14,7 +14,6 @@ import {
 pub struct KeptEvent {
   // private fields
 }
-pub fn KeptEvent::for_application(Self, (String, @storage.Record) -> @storage.Record) -> @storage.RecordMutationEvent
 pub fn KeptEvent::kind(Self) -> @core.MutationEventKind
 pub fn KeptEvent::record_id(Self) -> String
 pub fn KeptEvent::record_name(Self) -> String
@@ -27,6 +26,13 @@ pub fn KeptEvents::is_empty(Self) -> Bool
 pub fn KeptEvents::iter(Self) -> Iter[KeptEvent]
 pub fn KeptEvents::length(Self) -> Int32
 pub fn KeptEvents::new(Array[@storage.RecordMutationEvent]) -> Self
+
+pub struct Receiver[Context, Told, Answer] {
+  // private fields
+}
+pub fn[Context, Told, Answer] Receiver::new(async (Context, Told) -> Answer) -> Self[Context, Told, Answer]
+pub async fn[Context, Answer] Receiver::tell(Self[Context, Array[@storage.RecordMutationEvent], Answer], Context, KeptEvents, (String, @storage.Record) -> @storage.Record) -> Answer
+pub async fn[Context, Answer] Receiver::tell_one(Self[Context, @storage.RecordMutationEvent, Answer], Context, KeptEvent, (String, @storage.Record) -> @storage.Record) -> Answer
 
 // Type aliases
 

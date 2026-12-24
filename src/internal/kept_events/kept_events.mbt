@@ -4,7 +4,7 @@
 /// The framework goes on reading it: which side effects to run and how much was written. The
 /// application is given copies. There is no way from here to the events themselves, only
 /// `for_application`, so that they cannot be handed out by mistake: a function of the application
-/// does not take a `KeptEvents`.
+/// that is told of them is kept as a `Receiver`, which takes nothing else.
 pub struct KeptEvents {
   priv events : Array[@storage.RecordMutationEvent]
 }
@@ -61,15 +61,6 @@ pub fn KeptEvent::record_name(self : KeptEvent) -> String {
 ///|
 pub fn KeptEvent::record_id(self : KeptEvent) -> String {
   self.event.record_id
-}
-
-///|
-/// See `KeptEvents::for_application`.
-pub fn KeptEvent::for_application(
-  self : KeptEvent,
-  clean : (String, @storage.Record) -> @storage.Record,
-) -> @storage.RecordMutationEvent {
-  copy_for_application(self.event, clean)
 }
 
 ///|
