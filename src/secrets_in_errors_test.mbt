@@ -8,6 +8,7 @@ let sie_row : Map[String, @driver.SqlValue] = Map([
     @driver.SqlValue::Text("{\"word\":\"DOC-SECRET-2\",\"list\":[564738291]}"),
   ),
   ("key", @driver.SqlValue::Bytes(b"KEY-SECRET-3")),
+  ("amount", @driver.SqlValue::Decimal({ unscaled: 9876540, scale: 2, })),
 ])
 
 ///|
@@ -21,6 +22,8 @@ fn sie_told(text : String?) -> String {
       ("doc list", "564738291"),
       ("key", "KEY-SECRET-3"),
       ("key byte by byte", "0x4b"),
+      ("amount", "98765.4"),
+      ("amount without its point", "987654"),
     ]
     .filter(one => text.contains(one.1))
     .map(one => one.0)
@@ -38,6 +41,13 @@ fn sie_secrets(sensitivity : @core.FieldSensitivity) -> Array[@core.Property] {
     @core.Property::int("pin", nullable=true, sensitivity~),
     @core.Property::json("doc", nullable=true, sensitivity~),
     @core.Property::bytes("key", nullable=true, sensitivity~),
+    @core.Property::decimal(
+      "amount",
+      precision=10,
+      scale=2,
+      nullable=true,
+      sensitivity~,
+    ),
   ]
 }
 
