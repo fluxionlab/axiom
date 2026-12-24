@@ -363,6 +363,7 @@ fn snt_relation(
   name : String,
   source : (String, String),
   target : (String, String),
+  column~ : String = "key",
 ) -> @core.Relation {
   @core.Relation::new(
     name=Some(name),
@@ -372,7 +373,7 @@ fn snt_relation(
     target_property=target.1,
     cardinality=ManyToOne,
     properties=[
-      @core.Property::string("key", nullable=true, sensitivity=Secret),
+      @core.Property::string(column, nullable=true, sensitivity=Secret),
     ],
   )
 }
@@ -431,7 +432,8 @@ test "no two relations of a table with one property compile" {
 
 ///|
 /// The columns of the relation that leads to a record stand under `link` too. Where a relation of the
-/// table is called so, under whichever name, it is what is there.
+/// table is called so, under whichever name, it is what is there, and the columns are under `&` alone:
+/// `phrase` is a secret of the relation that leads here, and not of what `link` leads to.
 async test "a relation called link hides the secrets behind it under every name of the table" {
   let told : Array[String] = []
   for name in snt_names {
@@ -439,16 +441,17 @@ async test "a relation called link hides the secrets behind it under every name 
     let app = SrpApp::new(
       db,
       schema=snt_schema(relations=[
-        snt_relation("Kept", ("Vault", "keeps"), ("Card", "kept_in")),
+        snt_relation(
+          "Kept",
+          ("Vault", "keeps"),
+          ("Card", "kept_in"),
+          column="phrase",
+        ),
         snt_relation("Linked", (name, "link"), ("Vault", "linked")),
       ]),
     )
     let found = snt_found(app.ctrl, "Card", "link")
-    let sent = if found {
-      "{\"pin\":\"<1>\",\"open\":\"<2>\"}"
-    } else {
-      "{\"key\":\"<1>\",\"open\":\"<2>\"}"
-    }
+    let sent = "{\"pin\":\"<pin>\",\"key\":\"<key>\",\"phrase\":\"<phrase>\"}"
     let _ = app.ctrl.dispatch_event_source(
       "Send",
       @runtime.InteractionContext::new(
@@ -456,7 +459,7 @@ async test "a relation called link hides the secrets behind it under every name 
           (
             "Vault",
             rcl_text(
-              "{\"keeps\":{\"link\":\{sent},\"&\":{\"key\":\"<3>\",\"open\":\"<4>\"}}}",
+              "{\"keeps\":{\"link\":\{sent},\"&\":{\"phrase\":\"<hidden>\",\"open\":\"<open>\"}}}",
             ),
           ),
         ]),
@@ -465,6 +468,12 @@ async test "a relation called link hides the secrets behind it under every name 
     told.push("\{name}: \{found} \{snt_told(app.handed[0].1).join(", ")}")
     db.close()
   }
-  let wanted = snt_names.mapi((i, name) => "\{name}: \{i < 4} 2, 4")
+  let wanted = snt_names.mapi((i, name) => {
+    if i < 4 {
+      "\{name}: true open, phrase"
+    } else {
+      "\{name}: false key, pin, open"
+    }
+  })
   assert_eq(told, wanted)
 }
