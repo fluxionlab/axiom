@@ -557,7 +557,7 @@ let _ = ctrl.dispatch("createItem", ctx)
 | `Controller::new(schema, driver, registry=builtin_computation_registry(schema, callbacks=…), …)`，或建好之后再 `register_builtin_computations_on_controller(controller, schema, …)` | `new_controller(schema, driver, callbacks=…, …)`，其余参数同名。控制器按自己的 schema 建内置计算，应用不再传登记表：以前不传，计算出的列一直是 `NULL`；传了按另一份 schema 建的，结果按那一份的小数位数、基数与筛选条件算；都不报错（OOS-46、OOS-117）。`Controller::new` 现在带 `Cap`；`ComputationRegistry`、`builtin_computation_registry`、`register_builtin_computations`、`register_builtin_computations_on_controller` 不再从 `axiom` 包给出。用 `new_managed_controller` 的不用改 |
 | 往登记表里登记自定义计算的工厂（`register_custom_factory`、`register_custom_binding_factory`），再交给控制器 | 先建控制器，再调它的 `register_custom_computation_factory`、`register_custom_computation_binding_factory` |
 | `ComputationRegistry::build_handle(id, target, spec)`、`build_handle_from_binding(id, target, binding)` | 前者已删；后者要给 `schema~`，即声明这条绑定的 schema |
-| 工厂要按 schema 决定怎么算，自己留一份 schema | 控制器上的 `register_computation_schema_factory(算子名, schema => 工厂)`，收到的是控制器的那一份 |
+| 工厂要按 schema 决定怎么算，自己留一份 schema | 控制器上的 `register_computation_schema_factory([算子名, …], schema => 工厂)`，第一个参数是一组名字，收到的是控制器的那一份 |
 
 - 计算能写什么由 schema 里的声明定，不由 handle 自己说。工厂交回的 handle，目标要与声明相同，否则 `setup` 失败；`RecordStateMachine` 也一样，它写的列现在都在声明的目标里（第 7.1 节）。
 - handle 自己报的 `id` 不再使用，一律用声明的 id。`on_async_scheduled` 钩子收到的也是声明的 id，应用按 id 分辨的代码要核对。`_ScheduledTrigger_` 的 `spec_name` 列对计算的计时器也存声明的 id。
@@ -736,7 +736,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 - 还会再调用的，只有调用过而尚未了结的：处理函数没有做完就中断，它的回答没有结算成，或它回答的是 `Started`。这时对方可能已经收到过请求。**会花钱或不能重做的，把 `record_id` 与 `attempt_fence` 作为幂等键交给对方。**
 - 第一次领到条目时已经了结的（例如排队时宿主就被取消或删除），处理函数一次也不调用，以前会调用。要在这时做清理的，改在取消或删除它的动作里做。
-- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。从声明上看得出的，现在编译就拒绝（第 7.1 节，那里有改法）；只有状态由处理函数的回答决定的，还会这样。
+- **同一宿主上由同一个状态触发的几个外部过程**，先办的一个改了这个状态，其余的就算了结，处理函数不会被调用，报告只写 `AlreadySettled`；以前每个都调用。从声明上看得出两个会一同开始、而一个在开始或办成时改状态的，现在编译就拒绝（第 7.1 节，那里有改法）；其余的编译通过，还会这样：失败、过期、取消时才改状态的，状态由处理函数的回答决定的，条件要经关系才知道的。
 - 读不出是否了结的（库出错，或 `_RealDictionary_` 里的记录不是认得的写法），不调用处理函数，不算失败，条目留在租约里，`outbox_errors` 里写明。直接调用 `settle_external_process` 遇到后一种，报 `ComputationFailed`，以前当成没有结算。
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
@@ -863,18 +863,22 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 | 只给一个值的算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Min`、`Max`、`LatestBy`）的目标是整个实体或关系 | 照常建库、派发，什么都不写 | `InvalidComputation` | 目标写成一列或一个字典 |
 | `RealTime` 的目标是整个实体或关系；`RealDictionary` 的目标不是它自己 `dictionary_name` 的那个字典；`Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | `InvalidComputation` | 目标写成一列或那个字典；`Custom` 只留一种依赖，或拆成两条 |
 | 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
-| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
-| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source` | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
-| 同一宿主上两个 `ExternalProcessSpec` 的 `state_property` 与 `trigger_state` 都相同，而其中一个的某个结果（`on_started`、`on_completed`、`on_failed`、`on_cancelled`、`on_expired`）把这一列改成别的值 | 先办的一改状态，另一个就算了结，处理函数不会被调用，结果也写不进来，报告只写 `AlreadySettled`（第 6.2 节） | `InvalidExternalProcess`：`process` 是办不成的那个，`detail` 写明另一个、是它的哪个结果、改成什么 | 见下面「同一状态触发的几个外部过程」 |
+| 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写。只查事件会留下一行的：`Ephemeral` 不查；`TelemetryStream` 与不是 `TransactionalAudit` 的 `Get`，没有别的声明用到这个事件的也不查 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
+| `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source`。同样只查事件会留下一行的 | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
+| 同一宿主上两个 `ExternalProcessSpec` 的 `state_property` 与 `trigger_state` 都相同，而其中一个的 `on_started` 或 `on_completed` 把这一列改成别的值，从声明上看得出有的行会让两个都开始 | 先办的一改状态，另一个就算了结，处理函数不会被调用，结果也写不进来，报告只写 `AlreadySettled`（第 6.2 节） | `InvalidExternalProcess`：`process` 是办不成的那个，`detail` 写明另一个、是它的哪个结果、改成什么 | 见下面「同一状态触发的几个外部过程」 |
 | `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
 
 **同一状态触发的几个外部过程。** 三种改法，任选一种，处理函数都会被调用（`src/two_processes_of_one_state_test.mbt`，两种库）：
 
 - **各用各的状态属性**：例如 `bill_state` 与 `notice_state`，动作在同一次写里把两个都置成开始的状态。
 - **串成先后**：后一个的 `trigger_state` 写成前一个办成之后的状态。
-- **用 `trigger_match` 分开**：两个的条件不能同时成立，例如一个写 `kind` 等于 `a`，另一个写等于 `b`。只认宿主自己的列上、从声明就能证明的互斥（等于、不等、`In`、空与非空、布尔、数与十进制的上下界）；经关系的条件、文字的大小与前后缀证明不了，仍拒绝。
+- **用 `trigger_match` 分开**：两个的条件不能同时成立，例如一个写 `kind` 等于 `a`，另一个写等于 `b`。条件可以经关系，例如 `owner.kind`。
 
-两个都不改这个状态的，互不影响，照旧编译通过。`trigger_interaction_names` 不同不算分开：进入这个状态就触发，不看是哪个交互。宿主写成视图或合并实体、实际是同一批行的，也查。改成什么要看处理函数的回答才知道的（例如 `OutcomePath`），编译看不出，照旧通过，运行时仍会作废另一个。
+只有从声明上看得出两个会一同开始的才拒绝，也就是在宿主自己的列上找得到一组值，让两个的条件都成立。看不出的编译通过：经关系的条件（哪怕只有一个过程带着它，或两个写得一样）、文字比大小、两列相比，以及条件用到的列宿主上有 `CheckConstraint` 管着的（状态那一列除外）。**这样通过的，若真有一行让两个条件同时成立，先办的一个改了状态，后办的一个就不会被调用**，报告只写 `AlreadySettled`；条件能不能同时成立，要自己核对。
+
+只在 `on_failed`、`on_expired`、`on_cancelled` 里改状态的，编译通过：都办成时两个都会被调用；先办的一个失败、过期或取消，后办的一个就不会被调用。
+
+两个都不改这个状态的，互不影响，照旧编译通过。一个不改、另一个在 `on_completed` 改的，仍拒绝，声明的先后不论：不改的那个先办才办得成，靠的是次序。`trigger_interaction_names` 不同不算分开：进入这个状态就触发，不看是哪个交互。宿主写成视图或合并实体、实际是同一批行的，也查。改成什么要看处理函数的回答才知道的（例如 `OutcomePath`），编译看不出，照旧通过，运行时仍会作废另一个。
 
 **已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
 
@@ -1061,7 +1065,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 其它限度：
 
-- **约束写在视图上不起作用，也不报错**（OOS-131）。`UniqueConstraint`、`CheckConstraint`、`NonNullConstraint` 声明在过滤实体或过滤关系上，编译通过，违反它的行照样写得进去。**不要以为它们在生效**：声明在基表上；只想约束视图里的行的，在基表上写 `CheckConstraint`，表达式是「不满足视图的条件，或满足约束」；只在视图里唯一的，没有声明的写法。`IndexSpec(unique=true)` 写在视图上则相反，管的是整张基表，视图之外的行重复也拒绝。以前也是这样。
+- **约束写在视图上不起作用，也不报错**（OOS-131）。`UniqueConstraint`、`CheckConstraint`、`NonNullConstraint` 声明在过滤实体或过滤关系上，编译通过，违反它的行照样写得进去。**不要以为它们在生效**：声明在基表上；只想约束视图里的行的，在基表上写 `CheckConstraint`，表达式是「不满足视图的条件，或满足约束」；只在视图里唯一的，在基表上写带 `where_clause` 的 `UniqueConstraint`，条件与视图的相同。`IndexSpec(unique=true)` 写在视图上则相反，管的是整张基表，视图之外的行重复也拒绝。以前也是这样。
 - 触发器与外部过程写的、删的行，不通知 `RecordMutationSideEffect`（OOS-132）；动作写的才通知。要跟着做的，用 `OutboxSpec`，它两种都收得到。以前也是这样。
 - 还有几种写了不起作用而编译通过的（OOS-133）：不是 `Get` 的交互上的 `Data.policy`；既没有目标又没有补丁的 `ScheduledTriggerSpec`；`trigger_match` 里拿不存在的交互名来比较；没有任何依赖的 `Custom`；目标是实体或关系、没有一个状态给出 `compute_value_name` 的 `StateMachine`。
 - 钩子收到的事务连接与 driver、应用自己建的 driver，都能执行任意 SQL，内核管不住（OOS-03、OOS-05）。迁移处理器交回什么值，内核也不核对依据（OOS-02）。

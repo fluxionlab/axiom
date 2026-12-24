@@ -21,15 +21,15 @@ fix-commit: 2a885ddd
 - 为什么现在才显出来：`2026-12-25-an-external-process-that-is-over-is-run-again.md` 让已经了结的尝试不再调用处理函数。在那之前处理函数还都会调用。
 - 修法：`src/core/processes_over_together.mbt`。同时成立才拒绝，报 `InvalidExternalProcess`，写明是哪两个、哪个结果、改成什么、三条出路：
   1. 两个从同一条具体记录的同一列、同一个状态开始（状态也可以写在 `trigger_match` 里）；
-  2. 一个的某个结果，从字面上看把这一列改成空，或改成另一个的开始状态与它自己 `on_started` 的状态之外的值，写在 `If` 的分支里的也算；
-  3. 两个的开始条件（`trigger_match` 与视图的条件）能同时成立。`src/core/conditions_apart.mbt` 只在能证明不能同时成立时才说「不能」。
-- 管不到：改成什么由处理函数的回答决定的（`OutcomePath` 等），从声明上看不出，照旧通过，运行时仍会作废另一个；动作自己改这一列的，是应用的意思。`trigger_interaction_names` 不同不算分开，因为进入状态就触发，不看是哪个交互。
+  2. 一个的 `on_started` 或 `on_completed`，从字面上看把这一列改成空，或改成另一个的开始状态与它自己 `on_started` 的状态之外的值，写在 `If` 的分支里的也算；
+  3. 从声明上看得出，两个的开始条件（`trigger_match` 与视图的条件）能同时成立：`src/core/conditions_together.mbt` 在宿主自己的列上找一组值，让两个的条件都确实成立；找不到、或有看不透的部分，就放行。
+- 管不到：失败、过期、取消时才改状态的，与条件里有看不透的部分的（经关系的、文字比大小、两列相比、列由宿主的 `CheckConstraint` 管着），放行；真有一行让两个都开始、先办的又改了状态的，后办的一个不会被调用。改成什么由处理函数的回答决定的（`OutcomePath` 等），从声明上看不出，照旧通过，运行时仍会作废另一个；动作自己改这一列的，是应用的意思。`trigger_interaction_names` 不同不算分开，因为进入状态就触发，不看是哪个交互。
 - 最近的现有测试：`src/core/external_process_coownership_and_settle_match_test.mbt`，它查状态列能与哪些声明共用，没有问两个过程从同一个状态开始会怎样。
 - 逃逸证明：没有单独跑。现有的测试、示例与 README 里没有同宿主、同列、同状态的两个过程（逐个查过），所以没有测试会因它失败。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：每个过程单独都测过，没有「另一个过程也从这个状态开始」这一维。
 - 要补的覆盖：
-  - `src/core/processes_over_together_test.mbt`，native、js、wasm-gc：该拒绝的，每一种结果、每一种宿主的名字、能同时成立或不知道能不能的条件；该放行的，能证明分得开的条件、都不改状态的、由回答决定的。
+  - `src/core/processes_over_together_test.mbt`，native、js、wasm-gc：该拒绝的，开始与办成两种结果、每一种宿主的名字、看得出能同时成立的条件；该放行的，分得开的与看不出的条件、失败／过期／取消时才改状态的、都不改状态的、由回答决定的。
   - `src/two_processes_of_one_state_test.mbt`，两种库：报错里写的三条出路各走一遍，处理函数都会被调用；两个都不改状态、各写一个不同的交互名的，从一个交互进入状态，两个都办了，所以名字分不开它们。
 - 类别普查：几个声明共用一列、一个推进它就使另一个失效的。
 
@@ -40,5 +40,13 @@ fix-commit: 2a885ddd
   | 触发器或状态机的围栏由外部过程推进 | 不适用：围栏本来就是要由别的声明推进来作废它 |
 
 - red-first 证明：`bash scripts/escape-proof.sh --target <native|js|wasm-gc> src/core 9bb8202f 'a result that moves the state*'` → 三个目标都是 `ESCAPE-PROOF: red [test-failure]`，1 个测试全部失败；修复后通过
+- 修复引出的缺陷（检查时发现，合入之前改正，`800d19d5`）：误拒。两种一直能用的，修复后编译不过：只在 `on_failed`、`on_expired`、`on_cancelled` 里改状态的；两个的条件要经关系才分得开的（`owner.kind` 等于 `a` 与等于 `b`）。原来的规则是证明不了分得开就拒绝，与「由回答决定的放行」不一致。
+  1. 改法：反过来，从声明上看得出两个会一同开始才拒绝，而且只看 `on_started` 与 `on_completed`。不改状态的在前、另一个 `on_completed` 改状态的，仍拒绝：它靠先后次序才对。
+  2. 覆盖：core 测试文件的 `processes of one state that leave each other be are accepted`；`src/two_processes_of_one_state_test.mbt` 加「条件经关系」与「只有失败才改状态」两种，两个处理函数都被调用，两库。
+  3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core 4b793c03 'processes of one state that leave*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。
+- 同一类误拒，自查时又发现一处：两个条件单看能同时成立，宿主的 `CheckConstraint` 却不许有这样的行（`kind` 不等于 `a`、不等于 `b`，而约束只许这两种）。
+  1. 改法：约束说到的列当作看不透，放行；状态那一列除外，过程本来就从那个状态开始。`NonNullConstraint` 管着的列不当作可空。
+  2. 覆盖：同一个 core 测试文件的 `processes of one state that a constraint may keep apart are accepted`。
+  3. red-first：`bash scripts/escape-proof.sh --target <native|js> src/core 800d19d5 'processes of one state that a constraint*'` → `ESCAPE-PROOF: red [test-failure]`，1 个全部失败，两端。
 - 最小 schema 复现（下游报告时必填）：不适用（合入时查出）。
 - 依赖缺陷（仅 C2）：不适用。
