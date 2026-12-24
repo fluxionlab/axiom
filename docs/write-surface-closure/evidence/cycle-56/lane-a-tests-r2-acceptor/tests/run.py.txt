@@ -1,0 +1,38 @@
+"""usage: run.py <out> <clone> <limit s> <variant>...   One variant at a time; the build has a limit of its own, each block runs by itself and is killed with its children over the limit."""
+import sys,subprocess,os,signal,re,time
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import own
+out=open(sys.argv[1],'a',buffering=1); d=sys.argv[2]; limit=int(sys.argv[3])
+me=os.path.dirname(os.path.abspath(__file__))
+def go(cmd,lim):
+    s=time.time(); p=subprocess.Popen(cmd,cwd=d,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True); h=False
+    try: o=p.communicate(timeout=lim)[0]
+    except subprocess.TimeoutExpired:
+        h=True; os.killpg(p.pid,signal.SIGKILL); o=p.communicate()[0]
+        while subprocess.run(['pgrep','-g',str(p.pid)],capture_output=True).stdout: time.sleep(.2)
+    return h,o.decode('utf-8','replace'),time.time()-s
+PG=os.environ.get('WITH_PG')=='1'
+def pf():
+    t=subprocess.run(['zprint','pfstatepl'],capture_output=True,text=True).stdout
+    return int([l for l in t.splitlines() if l.startswith('pfstatepl')][0].split()[-3])
+for v in sys.argv[4:]:
+    only=None
+    if ':' in v: v,x=v.split(':'); only=[int(i) for i in x.split(',')]
+    subprocess.run(['git','checkout','-q','--','src'],cwd=d,check=True)
+    a=subprocess.run([sys.executable,'-I',me+'/own.py',v],cwd=d,capture_output=True,text=True)
+    if a.returncode: print('==',v,'NOT APPLIED',a.stderr.strip()[-200:],file=out); continue
+    f,ix=own.BLOCKS[v[0]]
+    if PG: ix=own.PG_BLOCKS[v[0]]
+    ix=only or ix
+    for t in ('native','js'):
+        h,o,s=go(['moon','test','--target',t,'--build-only',f],600)
+        if h or 'rror' in o and re.search(r'^Error|error:|Failed',o,re.M):
+            print('==',v,t,'DOES NOT BUILD',o[-700:],file=out); continue
+        for i in (ix if ix is not None else [None]):
+            while PG and pf()>=5000: time.sleep(2)
+            h,o,s=go(['moon','test','--target',t,f]+([] if i is None else ['--index',str(i)]),limit)
+            tot=re.findall(r'^Total.*',o,re.M)
+            print('==',v,t,'block',i,'HUNG, killed after %d s'%limit if h else (tot[0] if tot else 'NO TOTAL '+o[-300:]),'%.1f s'%s,'ConnectionFailed %d'%o.count('ConnectionFailed') if PG else '',file=out)
+            for l in re.findall(r'^\[fluxionlab.*? failed.*(?:\n.*){0,2}',o,re.M): print('     ',l.replace('\n',' / ')[:520],file=out)
+subprocess.run(['git','checkout','-q','--','src'],cwd=d)
+print('== done',file=out)
