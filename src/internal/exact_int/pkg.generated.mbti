@@ -33,6 +33,8 @@ pub fn neg(Int64) -> Int64?
 
 pub fn sub(Int64, Int64) -> Int64?
 
+pub fn text_from_json_number(Double, String?) -> String
+
 pub fn value_from_json_number(Double, String?) -> @driver.SqlValue
 
 pub fn whole_from_json_number(Double, String?) -> Result[@bigint.BigInt, String]

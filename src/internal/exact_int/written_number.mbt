@@ -196,21 +196,29 @@ pub fn from_json_number(
 }
 
 ///|
-/// A JSON number that is read without regard to a column: an `Int` or a `Float`, or a `Decimal`
-/// where a `Float` would make another integer of it.
+/// A JSON number that is read without regard to a column: the integer its text writes, or a
+/// `Float`. One without its text is the number the float is.
 pub fn value_from_json_number(
   number : Double,
   repr : String?,
 ) -> @driver.SqlValue {
-  match (from_json_number(number, repr), repr) {
-    (Ok(n), _) => Int(n)
-    (Err(_), Some(text)) if number.abs() > max_safe ||
-      from_double(number) is Some(_) =>
-      match decimal_from_written(text.trim().to_owned()) {
-        Some(value) => Decimal(value)
-        None => Float(number)
-      }
-    _ => Float(number)
+  if from_json_number(number, repr) is Ok(n) {
+    return Int(n)
+  }
+  if repr is None && from_double(number) is Some(n) {
+    return Int(n)
+  }
+  Float(number)
+}
+
+///|
+/// A JSON number for a column of text: as `value_from_json_number` reads it, except that one
+/// which a float has no place for keeps the text it is written in.
+pub fn text_from_json_number(number : Double, repr : String?) -> String {
+  match (value_from_json_number(number, repr), repr) {
+    (Int(n), _) => n.to_string()
+    (_, Some(text)) if number.abs() > max_safe => text.trim().to_owned()
+    _ => number.to_string()
   }
 }
 

@@ -163,11 +163,11 @@ test "a JSON number read for no column is not another integer" {
     item in [
       ("7.0", "Int(7)"),
       ("1.5", "Float(1.5)"),
-      ("1e300", "Decimal"),
+      ("1e300", "Float("),
       ("9007199254740993.0", "Int(9007199254740993)"),
-      ("9007199254740992.5", "Decimal"),
-      ("1e-400", "Decimal"),
-      ("9223372036854775808", "Decimal"),
+      ("9007199254740992.5", "Float("),
+      ("1e-400", "Float("),
+      ("9223372036854775808", "Float("),
     ] {
     let (text, expected) = item
     guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {
@@ -175,6 +175,30 @@ test "a JSON number read for no column is not another integer" {
     }
     let read = @debug.to_string(@exact_int.value_from_json_number(n, repr))
     assert_true(read.has_prefix(expected))
+  }
+  assert_eq(
+    @exact_int.value_from_json_number(1.0e18, None),
+    Int(1000000000000000000L),
+  )
+}
+
+///|
+test "a JSON number for a column of text keeps what a float has no place for" {
+  for
+    item in [
+      ("7.0", "7"),
+      ("1.50", "1.5"),
+      ("9007199254740993.0", "9007199254740993"),
+      ("9007199254740992.5", "9007199254740992.5"),
+      ("9223372036854775808", "9223372036854775808"),
+      ("1e300", "1e300"),
+      ("1e-400", "0"),
+    ] {
+    let (text, expected) = item
+    guard @json.parse(text, preserve_number_repr=true) is Number(n, repr~) else {
+      fail("no number")
+    }
+    assert_eq(@exact_int.text_from_json_number(n, repr), expected)
   }
 }
 

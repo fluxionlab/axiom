@@ -479,11 +479,7 @@ fn json_value_to_sql_value(
               @driver.SqlValue::Text(@core.canonical_json_stringify(j))
             @storage.ColumnLogicalKind::Text
             | @storage.ColumnLogicalKind::Custom(_) =>
-              match @exact_int.value_from_json_number(n, repr) {
-                Int(i) => @driver.SqlValue::Text(i.to_string())
-                Decimal(d) => @driver.SqlValue::Text(d.to_string())
-                _ => @driver.SqlValue::Text(n.to_string())
-              }
+              @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
             _ => @driver.SqlValue::Float(n)
           }
         None => @exact_int.value_from_json_number(n, repr)
