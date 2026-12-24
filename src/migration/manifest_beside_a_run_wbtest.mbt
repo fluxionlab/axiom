@@ -275,7 +275,7 @@ async fn mbr_tries(
 
 ///|
 /// Of the log: what an earlier version of the framework has not written into it.
-let mbr_only_now : String = "\"op_key\" LIKE 'run:%' OR \"op_key\" LIKE 'changed:%'"
+let mbr_only_now : String = "\"op_key\" LIKE 'run:%' OR \"op_key\" LIKE 'changed:%' OR \"op_key\" LIKE 'filled:%' OR \"op_key\" LIKE 'recompute:plan:%'"
 
 ///|
 async fn mbr_record(

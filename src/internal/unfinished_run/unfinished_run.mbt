@@ -112,7 +112,7 @@ pub fn ChangedByRun::message(self : ChangedByRun, refused : String) -> String {
       None => ""
     }
     return if self.changed.is_empty() {
-      "\{refused}: the manifest of the database is gone, and \{run} has not finished. It has changed nothing that was there: discard it with `discard_unfinished_migration_run`, record the model the database had before it\{before} with `create_migration_baseline`, and migrate again. The model it goes to is not to be recorded: what it adds is there and is empty."
+      "\{refused}: the manifest of the database is gone, and \{run} has not finished. It has changed nothing that was there: discard it with `discard_unfinished_migration_run`, record the model the database had before it\{before} with `create_migration_baseline`, and migrate again. The model it goes to is not to be recorded: what it adds is there and is empty. If an application of that model has written since, copy what it has put into the new columns before you discard: that empties them."
     } else {
       "\{refused}: the manifest of the database is gone, and \{run} has not finished and has already changed \{changed}. So it can neither go on nor be discarded, and no other manifest can be recorded. There are two ways out: restore the backup made before it; or write the row that `\{manifest_table_name}` had\{of_model} back as it was, from a copy of the database, and run the migration again\{with_what}."
     }
