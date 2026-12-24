@@ -770,7 +770,7 @@ async test "links are not lost where a relation of the same name is made of othe
       let outcome = ucl_refused(() => {
         let _ = ucl_migrate(next, (_, _, _) => None)
       })
-      assert_true(outcome.has_prefix(refused))
+      assert_true(outcome.has_prefix(refused), msg="\{label}: \{outcome}")
       let before = ucl_controller(driver, of, false)
       let _ = MigrationEngine::new().setup(before)
       assert_eq((label, ucl_read(before, of, false)), (label, read))
