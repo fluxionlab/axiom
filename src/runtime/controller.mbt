@@ -1768,14 +1768,34 @@ pub fn Controller::notify_rollback(self : Controller, tx_id : Int64) -> Unit {
 }
 
 ///|
-/// Runs `f` in a transaction of its own. The array it is given is for its mutation events
-/// (`with_attempt_events`).
+/// Runs `f` in a transaction of the framework's own, and runs it again when the transaction has
+/// lost to another or a computation asks for `Serializable`. The array `f` is given is for its
+/// mutation events (`with_attempt_events`).
+async fn[T] Controller::in_own_transaction(
+  self : Controller,
+  operation : String,
+  f : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> T,
+  driver~ : &@driver.DatabaseDriver = self.driver,
+) -> @committed.Committed[T] raise RuntimeError {
+  run_with_transaction_retry(
+    driver,
+    operation,
+    DispatchOptions::default(),
+    async fn(tx, _isolation, _attempt) {
+      self.with_attempt_events(operation, async fn(events) { f(tx, events) })
+    },
+    on_rollback=fn(tid) { self.notify_rollback(tid) },
+  ).then(done => @committed.Committed::new(done.0))
+}
+
+///|
+/// Runs `f`, which is the application's and is not run a second time, in one transaction. The array
+/// it is given is for its mutation events (`with_attempt_events`).
 async fn[T] Controller::with_hooked_transaction(
   self : Controller,
   operation : String,
   f : async (&@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> T,
   isolation~ : @driver.IsolationLevel = @driver.IsolationLevel::ReadCommitted,
-  driver~ : &@driver.DatabaseDriver = self.driver,
 ) -> @committed.Committed[T] {
   let mut tx_id_opt : Int64? = None
   errdefer (match tx_id_opt {
@@ -1783,7 +1803,7 @@ async fn[T] Controller::with_hooked_transaction(
     None => ()
   })
   @committed.Committed::new(
-    @driver.with_transaction(@kernel.Cap::mint(), driver, isolation~, async fn(
+    @driver.with_transaction(@kernel.Cap::mint(), self.driver, isolation~, async fn(
       tx,
     ) {
       tx_id_opt = Some(tx.tx_id())
@@ -1964,7 +1984,7 @@ pub async fn Controller::recompute_time_dependent(
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction("recompute_time_dependent", async fn(
+  let committed = self.in_own_transaction("recompute_time_dependent", async fn(
     tx,
     tx_events,
   ) {
@@ -2028,6 +2048,21 @@ fn Controller::ensure_scheduler(
       self.scheduler_dirty = false
       sched
     }
+  }
+}
+
+///|
+/// Asks for the transaction to be run again at `Serializable`
+/// (`RuntimeError::RequireSerializableRetry`) when `computation_id` needs that and `tx` runs at
+/// less. For whoever writes what a computation gives without going through a propagation.
+pub fn Controller::require_isolation_of(
+  self : Controller,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  computation_id : String,
+) -> Unit raise RuntimeError {
+  if computations_at_serializable(self.schema).contains(computation_id) {
+    require_serializable(tx, computation_id)
   }
 }
 
@@ -2445,7 +2480,7 @@ async fn Controller::install_on(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   self
-  .with_hooked_transaction("setup", driver~, async fn(tx, _) {
+  .in_own_transaction("setup", driver~, async fn(tx, _) {
     sched.initialize_all_with_async_hooks(
       self.storage,
       tx,
@@ -4255,7 +4290,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 ///|
 /// Static isolation for a transactional `Controller::dispatch` of `interaction`,
 /// decided before BEGIN: the Pass 6 per-interaction isolation `plan_iso`, raised to
-/// the schema's `CompiledSchemaPlan::max_binding_isolation` when `interaction` is not
+/// `Serializable` when the schema has a computation that needs it
+/// (`CompiledSchemaPlan::serializable_computation_ids`) and `interaction` is not
 /// a `Get` and has a registered action handler. A handler may write any record, so
 /// the records it touches are not limited to `Interaction.data` or the admission
 /// locked records that Pass 6 starts from; a declared `data` does not exempt it.
@@ -4265,11 +4301,9 @@ fn Controller::dispatch_static_isolation(
   plan_iso : @core.ExecutionIsolation,
 ) -> @core.ExecutionIsolation {
   if interaction.action.kind != @core.ActionKind::Get &&
-    self.action_handlers.contains(interaction.name) {
-    stricter_execution_isolation(
-      plan_iso,
-      self.schema.plan().max_binding_isolation,
-    )
+    self.action_handlers.contains(interaction.name) &&
+    self.schema.plan().serializable_computation_ids.length() > 0 {
+    @core.ExecutionIsolation::Serializable
   } else {
     plan_iso
   }
@@ -4308,22 +4342,6 @@ fn isolation_satisfies(
 }
 
 ///|
-/// Returns the stricter of two execution isolation levels
-/// (`ReadOnly` < `ReadCommitted` < `Serializable`).
-fn stricter_execution_isolation(
-  a : @core.ExecutionIsolation,
-  b : @core.ExecutionIsolation,
-) -> @core.ExecutionIsolation {
-  match (a, b) {
-    (Serializable, _) | (_, Serializable) =>
-      @core.ExecutionIsolation::Serializable
-    (ReadCommitted, _) | (_, ReadCommitted) =>
-      @core.ExecutionIsolation::ReadCommitted
-    (ReadOnly, ReadOnly) => @core.ExecutionIsolation::ReadOnly
-  }
-}
-
-///|
 /// Dispatches an `InteractionVisibility::Internal` (or any) interaction authorized with
 /// an explicit `InternalDispatchCredential`.
 pub async fn Controller::dispatch_internal(
@@ -4351,7 +4369,7 @@ pub async fn Controller::dispatch_internal(
 ///   zero retention hooks.
 /// - `ExecutionMode::TransactionalRead` / `ExecutionMode::TransactionalWrite`:
 ///   runs inside a retryable atomic transaction at Pass 6 static isolation, raised before BEGIN to
-///   `CompiledSchemaPlan::max_binding_isolation` when a write action handler is registered
+///   `Serializable` when a write action handler is registered and a computation needs it
 ///   (unless `options.isolation_override` is set):
 ///   `AdmissionSnapshot` locking -> effective admission conditions -> idempotency check/claim ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`

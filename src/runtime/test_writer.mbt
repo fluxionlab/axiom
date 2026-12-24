@@ -33,10 +33,7 @@ pub async fn TestWriter::create_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction("create_fact", async fn(
-    tx,
-    events,
-  ) {
+  let committed = self.in_own_transaction("create_fact", async fn(tx, events) {
     let rec = insert_entity_row_in_tx(
       self.storage,
       tx,
@@ -91,7 +88,7 @@ pub async fn TestWriter::create_facts_batch(
   if rows.length() == 0 {
     // Still validate entity target via storage without opening unnecessary hooks
     return self
-      .with_hooked_transaction("create_facts_batch", async fn(tx, events) {
+      .in_own_transaction("create_facts_batch", async fn(tx, events) {
         insert_entity_rows_in_tx(
           self.storage,
           tx,
@@ -108,7 +105,7 @@ pub async fn TestWriter::create_facts_batch(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction("create_facts_batch", async fn(
+  let committed = self.in_own_transaction("create_facts_batch", async fn(
     tx,
     events,
   ) {
@@ -180,10 +177,7 @@ pub async fn TestWriter::update_fact(
     Some(dyn_full),
     entity_name,
   )
-  let committed = self.with_hooked_transaction("update_fact", async fn(
-    tx,
-    events,
-  ) {
+  let committed = self.in_own_transaction("update_fact", async fn(tx, events) {
     let updated = self.storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -237,10 +231,7 @@ pub async fn TestWriter::delete_fact(
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
-  let committed = self.with_hooked_transaction("delete_fact", async fn(
-    tx,
-    events,
-  ) {
+  let committed = self.in_own_transaction("delete_fact", async fn(tx, events) {
     let deleted = self.storage.delete_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -281,7 +272,7 @@ pub async fn TestWriter::create_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction("create_relation", async fn(
+  let committed = self.in_own_transaction("create_relation", async fn(
     tx,
     events,
   ) {
@@ -336,7 +327,7 @@ pub async fn TestWriter::update_relation(
   self.derived_guard.check_relation_write(relation_name, properties)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction("update_relation", async fn(
+  let committed = self.in_own_transaction("update_relation", async fn(
     tx,
     events,
   ) {
@@ -390,7 +381,7 @@ pub async fn TestWriter::delete_relation(
   self.derived_guard.check_relation_delete(relation_name)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
-  let committed = self.with_hooked_transaction("delete_relation", async fn(
+  let committed = self.in_own_transaction("delete_relation", async fn(
     tx,
     events,
   ) {

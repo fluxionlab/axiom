@@ -1159,55 +1159,25 @@ async fn run_c2_p2_retry_contract_on_driver(
   )
 
   // ---------------------------------------------------------------------------
-  // 2. RequireSerializableRetry with max_retries=0 fails cleanly without swallowing
-  //    error and leaves task in Success for subsequent recovery
+  // 2. The upgrade takes none of the retries: it is made with max_retries=0 as well
   // ---------------------------------------------------------------------------
   let (id_upg0, t_upg0) = spawn_success_item("upg_zero_budget")
   observed_attempts.clear()
   fault_mode.val = "require_serializable"
   let hooks_before_2 = hook.after_commit_calls
-  let mut got_upg0_exhausted = false
-  try {
-    let _ = engine.handle_async_return(
-      controller,
-      "prop:RetryItem.result_val",
-      t_upg0,
-      options=@runtime.DispatchOptions::new(max_retries=0, retry_backoff_ms=[]),
-    )
-  } catch {
-    @async_computations.AsyncError::Runtime(
-      @runtime.RuntimeError::TransactionRetryExhausted(
-        attempts=1,
-        isolation=@driver.IsolationLevel::Serializable,
-        ..
-      ),
-    ) => got_upg0_exhausted = true
-    other =>
-      fail(
-        "expected TransactionRetryExhausted(attempts=1, Serializable), got: " +
-        async_err_to_string(other),
-      )
-  }
-  assert_true(got_upg0_exhausted)
-  assert_eq(hook.after_commit_calls, hooks_before_2)
-  assert_eq(
-    controller.get_global_value(retry_state_key("upg_zero_budget_attempt_1")),
-    None,
-  )
-  assert_eq(
-    engine.find_task(driver, "prop:RetryItem.result_val", t_upg0).unwrap().status,
-    @async_computations.AsyncTaskStatus::Success,
-  )
-  // Retry with budget now converges
-  observed_attempts.clear()
   assert_eq(
     engine.handle_async_return(
       controller,
       "prop:RetryItem.result_val",
       t_upg0,
-      options=@runtime.DispatchOptions::new(max_retries=2, retry_backoff_ms=[]),
+      options=@runtime.DispatchOptions::new(max_retries=0, retry_backoff_ms=[]),
     ),
     @async_computations.AsyncReturnOutcome::Applied(post_commit_failures=[]),
+  )
+  assert_eq(hook.after_commit_calls - hooks_before_2, 1)
+  assert_eq(
+    controller.get_global_value(retry_state_key("upg_zero_budget_attempt_1")),
+    None,
   )
   assert_eq(observed_attempts.length(), 2)
   assert_eq(observed_attempts[1], (2, @driver.IsolationLevel::Serializable))

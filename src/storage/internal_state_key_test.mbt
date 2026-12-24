@@ -575,6 +575,11 @@ impl @driver.TransactionConn for IskCounted with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for IskCounted with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for IskCounted with fn dialect(self) {
   self.inner.dialect()
 }

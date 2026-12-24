@@ -784,7 +784,14 @@ async fn run_q02_c3_r4_suite(
       assert_eq(action_calls.val - calls_before_rsr, 1)
       assert_eq(rrsr.attempts, 1)
       assert_true(
-        rrsr.error is Some(@runtime.RuntimeError::RequireSerializableRetry(..)),
+        rrsr.error
+        is Some(
+          @runtime.RuntimeError::InsufficientIsolation(
+            required=Serializable,
+            actual=ReadCommitted,
+            ..
+          ),
+        ),
       )
 
       // 5e: Connection-fatal DriverError::Closed MUST fail fast (attempts == 1, ZERO retry!)

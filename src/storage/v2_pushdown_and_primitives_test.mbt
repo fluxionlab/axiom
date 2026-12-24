@@ -79,6 +79,11 @@ impl @driver.TransactionConn for SqlSpyTx with fn tx_id(self) {
 }
 
 ///|
+impl @driver.TransactionConn for SqlSpyTx with fn isolation(self) {
+  self.inner.isolation()
+}
+
+///|
 impl @driver.TransactionConn for SqlSpyTx with fn query(self, sql, params) {
   let rows = self.inner.query(sql, params)
   self.log.record(sql)
