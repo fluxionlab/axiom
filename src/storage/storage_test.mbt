@@ -7,7 +7,7 @@ fn build_blog_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::string("email", nullable=true),
       @core.Property::boolean(
         "active",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(true))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(true))),
       ),
     ],
     constraints=[@core.UniqueConstraint::new("unique_email", ["email"])],

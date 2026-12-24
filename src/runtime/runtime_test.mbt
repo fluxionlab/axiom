@@ -1001,7 +1001,7 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "weight",
-      @core.MatchOp::Gte(Json::number(5.0)),
+      @core.MatchOp::gte(Json::number(5.0)),
     ),
   )
   let tamper_update = @core.Interaction::new(

@@ -13,12 +13,12 @@ async fn run_external_process_coownership_facade_case(
     @axiom.Property::int("ver", nullable=false),
     @axiom.Property::int(
       "attempt_fence",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @axiom.Property::string("result_url", nullable=true),
     @axiom.Property::boolean(
       "admin_locked",
-      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@axiom.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @axiom.Property::string("bucket"),
   ])
@@ -27,7 +27,7 @@ async fn run_external_process_coownership_facade_case(
     base_entity="FacCoOwnJob",
     match_exp=@axiom.BoolExp::atom(
       "status",
-      @axiom.MatchOp::Eq(Json::string("completed")),
+      @axiom.MatchOp::eq(Json::string("completed")),
     ),
   )
   let bucket_stats = @axiom.Entity::new(
@@ -94,7 +94,7 @@ async fn run_external_process_coownership_facade_case(
     on_completed=[
       @axiom.FieldPatchSpec::new(
         property="status",
-        expr=@axiom.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@axiom.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @axiom.FieldPatchSpec::new(
         property="result_url",
@@ -105,7 +105,7 @@ async fn run_external_process_coownership_facade_case(
     settle_host_match=Some(
       @axiom.BoolExp::atom(
         "admin_locked",
-        @axiom.MatchOp::Eq(Json::boolean(false)),
+        @axiom.MatchOp::eq(Json::boolean(false)),
       ),
     ),
   )

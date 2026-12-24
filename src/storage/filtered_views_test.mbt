@@ -43,27 +43,27 @@ fn build_f1_filtered_entity_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="SeniorActiveUsers",
     match_exp=@core.BoolExp::atom(
       "dept",
-      @core.MatchOp::Eq(Json::string("Tech")),
+      @core.MatchOp::eq(Json::string("Tech")),
     ),
   )
   let senior_active = @core.Entity::filtered(
     "SeniorActiveUsers",
     base_entity="ActiveUsers",
-    match_exp=@core.BoolExp::atom("age", @core.MatchOp::Gte(Json::number(30.0))),
+    match_exp=@core.BoolExp::atom("age", @core.MatchOp::gte(Json::number(30.0))),
   )
   let active_users = @core.Entity::filtered(
     "ActiveUsers",
     base_entity="User",
     match_exp=@core.BoolExp::atom(
       "isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let non_banned_3vl = @core.Entity::filtered(
     "NotSalesUsers",
     base_entity="User",
     match_exp=@core.BoolExp::not_(
-      @core.BoolExp::atom("dept", @core.MatchOp::Eq(Json::string("Sales"))),
+      @core.BoolExp::atom("dept", @core.MatchOp::eq(Json::string("Sales"))),
     ),
   )
   @core.Schema::new(
@@ -489,17 +489,17 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     base_entity="Employee",
     match_exp=@core.BoolExp::atom(
       "team.department.budget",
-      @core.MatchOp::Gt(Json::number(100.0)),
+      @core.MatchOp::gt(Json::number(100.0)),
     ),
   )
   let active_tech_emps = @core.Entity::filtered(
     "ActiveTechEmployees",
     base_entity="Employee",
     match_exp=@core.BoolExp::and_(
-      @core.BoolExp::atom("isActive", @core.MatchOp::Eq(Json::boolean(true))),
+      @core.BoolExp::atom("isActive", @core.MatchOp::eq(Json::boolean(true))),
       @core.BoolExp::atom(
         "team.teamType",
-        @core.MatchOp::Eq(Json::string("tech")),
+        @core.MatchOp::eq(Json::string("tech")),
       ),
     ),
   )
@@ -508,7 +508,7 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     base_entity="Team",
     match_exp=@core.BoolExp::atom(
       "members.isActive",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -524,11 +524,11 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "source.isPublic",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
       @core.BoolExp::atom(
         "target.isOperational",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
     ),
   )
@@ -543,11 +543,11 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "source.isOperational",
-        @core.MatchOp::Eq(Json::boolean(true)),
+        @core.MatchOp::eq(Json::boolean(true)),
       ),
       @core.BoolExp::atom(
         "target.teamType",
-        @core.MatchOp::Eq(Json::string("tech")),
+        @core.MatchOp::eq(Json::string("tech")),
       ),
     ),
   )
@@ -562,10 +562,10 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     target_property="highPriorityAssignees",
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::and_(
-      @core.BoolExp::atom("isActive", @core.MatchOp::Eq(Json::boolean(true))),
+      @core.BoolExp::atom("isActive", @core.MatchOp::eq(Json::boolean(true))),
       @core.BoolExp::atom(
         "target.priority",
-        @core.MatchOp::Gt(Json::number(5.0)),
+        @core.MatchOp::gt(Json::number(5.0)),
       ),
     ),
   )
@@ -578,8 +578,8 @@ fn build_f2_cross_entity_and_filtered_rel_schema() -> @core.Schema raise @core.S
     target_property="seniorLeadAssignees",
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::and_(
-      @core.BoolExp::atom("source.level", @core.MatchOp::Gte(Json::number(3.0))),
-      @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("lead"))),
+      @core.BoolExp::atom("source.level", @core.MatchOp::gte(Json::number(3.0))),
+      @core.BoolExp::atom("role", @core.MatchOp::eq(Json::string("lead"))),
     ),
   )
 
@@ -1081,7 +1081,7 @@ fn build_f2_defects_c3_01_02_03_schema() -> @core.Schema raise @core.SchemaError
     base_entity="Team",
     match_exp=@core.BoolExp::atom(
       "tier",
-      @core.MatchOp::Eq(@json.Json::string("gold")),
+      @core.MatchOp::eq(@json.Json::string("gold")),
     ),
   )
   let user = @core.Entity::new("User", properties=[
@@ -1123,11 +1123,11 @@ fn build_f2_defects_c3_01_02_03_schema() -> @core.Schema raise @core.SchemaError
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "target.active",
-        @core.MatchOp::Eq(@json.Json::boolean(true)),
+        @core.MatchOp::eq(@json.Json::boolean(true)),
       ),
       @core.BoolExp::atom(
         "target.tier",
-        @core.MatchOp::Eq(@json.Json::string("gold")),
+        @core.MatchOp::eq(@json.Json::string("gold")),
       ),
     ),
   )
@@ -1163,11 +1163,11 @@ fn build_f2_defects_c3_01_02_03_schema() -> @core.Schema raise @core.SchemaError
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "weight",
-        @core.MatchOp::Gte(@json.Json::number(10.0)),
+        @core.MatchOp::gte(@json.Json::number(10.0)),
       ),
       @core.BoolExp::atom(
         "target.status",
-        @core.MatchOp::Eq(@json.Json::string("open")),
+        @core.MatchOp::eq(@json.Json::string("open")),
       ),
     ),
   )
@@ -1182,11 +1182,11 @@ fn build_f2_defects_c3_01_02_03_schema() -> @core.Schema raise @core.SchemaError
     match_exp=@core.BoolExp::and_(
       @core.BoolExp::atom(
         "source.level",
-        @core.MatchOp::Gte(@json.Json::number(3.0)),
+        @core.MatchOp::gte(@json.Json::number(3.0)),
       ),
       @core.BoolExp::atom(
         "active",
-        @core.MatchOp::Eq(@json.Json::boolean(true)),
+        @core.MatchOp::eq(@json.Json::boolean(true)),
       ),
     ),
   )

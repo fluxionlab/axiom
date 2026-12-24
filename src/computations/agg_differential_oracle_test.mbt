@@ -397,16 +397,16 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
   )
   let rel_json_1hop = @core.BoolExp::atom(
     "active_customer.meta.tier",
-    @core.MatchOp::Eq(Json::string("gold")),
+    @core.MatchOp::eq(Json::string("gold")),
   )
   let rel_json_2hop = @core.BoolExp::atom(
     "active_customer.tags.meta.badge",
-    @core.MatchOp::Eq(Json::string("star")),
+    @core.MatchOp::eq(Json::string("star")),
   )
   let not_rel_json_1hop = @core.BoolExp::Not(
     @core.BoolExp::atom(
       "active_customer.meta.tier",
-      @core.MatchOp::Eq(Json::string("blocked")),
+      @core.MatchOp::eq(Json::string("blocked")),
     ),
   )
 
@@ -419,7 +419,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
     base_entity="C10Cust",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let tag = @core.Entity::new("C10Tag", properties=[
@@ -545,7 +545,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "meta.tier",
-              @core.MatchOp::Eq(Json::string("gold")),
+              @core.MatchOp::eq(Json::string("gold")),
             ),
           ),
           attribute_query: [],
@@ -565,7 +565,7 @@ async fn run_c10_d_c8_01_and_n04_1_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.active_customer.tags.meta.badge",
-              @core.MatchOp::Eq(Json::string("star")),
+              @core.MatchOp::eq(Json::string("star")),
             ),
           ),
           attribute_query: [],
@@ -960,7 +960,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     base_entity="DiffCust",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let tag = @core.Entity::new("DiffTag", properties=[
@@ -981,7 +981,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "source.active_cust.meta.tier",
-              @core.MatchOp::Eq(Json::string("gold")),
+              @core.MatchOp::eq(Json::string("gold")),
             ),
           ),
           attribute_query: [],
@@ -999,7 +999,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "source.status",
-              @core.MatchOp::NotIn([Json::string("void"), Json::null()]),
+              @core.MatchOp::not_in([Json::string("void"), Json::null()]),
             ),
           ),
           attribute_query: [],
@@ -1021,7 +1021,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
               ),
               @core.BoolExp::atom(
                 "weight",
-                @core.MatchOp::Gt(Json::number(2.0)),
+                @core.MatchOp::gt(Json::number(2.0)),
               ),
             ),
           ),
@@ -1051,7 +1051,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "active",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -1069,7 +1069,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "meta.dept",
-              @core.MatchOp::Eq(Json::string("eng")),
+              @core.MatchOp::eq(Json::string("eng")),
             ),
           ),
           attribute_query: [],
@@ -1087,7 +1087,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::Not(
               @core.BoolExp::atom(
                 "level",
-                @core.MatchOp::In([Json::number(0.0), Json::null()]),
+                @core.MatchOp::in_([Json::number(0.0), Json::null()]),
               ),
             ),
           ),
@@ -1120,7 +1120,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "salary",
-              @core.MatchOp::Gte(Json::number(50.0)),
+              @core.MatchOp::gte(Json::number(50.0)),
             ),
           ),
           attribute_query: [],
@@ -1136,7 +1136,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           property_name: Some("reports"),
           value_field: "salary",
           match_exp: Some(
-            @core.BoolExp::atom("level", @core.MatchOp::Lte(Json::number(5.0))),
+            @core.BoolExp::atom("level", @core.MatchOp::lte(Json::number(5.0))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -1154,7 +1154,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "salary",
-              @core.MatchOp::Lt(Json::number(500.0)),
+              @core.MatchOp::lt(Json::number(500.0)),
             ),
           ),
           attribute_query: [],
@@ -1171,7 +1171,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "active",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -1190,11 +1190,11 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "target.active",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "strength",
-                @core.MatchOp::Gte(Json::number(2.0)),
+                @core.MatchOp::gte(Json::number(2.0)),
               ),
             ),
           ),
@@ -1229,7 +1229,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::Not(
               @core.BoolExp::atom(
                 "target.meta.flag",
-                @core.MatchOp::Eq(Json::boolean(false)),
+                @core.MatchOp::eq(Json::boolean(false)),
               ),
             ),
           ),
@@ -1248,7 +1248,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "strength",
-              @core.MatchOp::Gt(Json::number(3.0)),
+              @core.MatchOp::gt(Json::number(3.0)),
             ),
           ),
           attribute_query: [],
@@ -1304,7 +1304,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "meta.tag",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           attribute_query: [],
@@ -1323,7 +1323,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
               @core.BoolExp::Not(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("bad")),
+                  @core.MatchOp::eq(Json::string("bad")),
                 ),
               ),
               @core.BoolExp::atom("note", @core.MatchOp::IsNotNull),
@@ -1346,7 +1346,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
               @core.BoolExp::atom("note", @core.MatchOp::IsNull),
               @core.BoolExp::atom(
                 "amount",
-                @core.MatchOp::Ne(Json::number(10.0)),
+                @core.MatchOp::ne(Json::number(10.0)),
               ),
             ),
           ),
@@ -1363,7 +1363,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           record_name: "DiffOrder",
           property_name: Some("paid_orders"),
           match_exp: Some(
-            @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(0.0))),
+            @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::number(0.0))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -1412,7 +1412,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "meta.tier",
-              @core.MatchOp::Eq(Json::string("gold")),
+              @core.MatchOp::eq(Json::string("gold")),
             ),
           ),
           attribute_query: [],
@@ -1430,11 +1430,11 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "target.vendor.tier",
-                @core.MatchOp::Eq(Json::string("prime")),
+                @core.MatchOp::eq(Json::string("prime")),
               ),
               @core.BoolExp::atom(
                 "weight",
-                @core.MatchOp::Gt(Json::number(0.0)),
+                @core.MatchOp::gt(Json::number(0.0)),
               ),
             ),
           ),
@@ -1454,7 +1454,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.label",
-              @core.MatchOp::In([
+              @core.MatchOp::in_([
                 Json::string("vip"),
                 Json::string("hot"),
                 Json::null(),
@@ -1477,7 +1477,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::Not(
               @core.BoolExp::atom(
                 "target.vendor.meta.banned",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -1495,7 +1495,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.score",
-              @core.MatchOp::Gte(Json::number(1.0)),
+              @core.MatchOp::gte(Json::number(1.0)),
             ),
           ),
           attribute_query: [],
@@ -1513,7 +1513,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.vendor.rank",
-              @core.MatchOp::Gt(Json::number(1.0)),
+              @core.MatchOp::gt(Json::number(1.0)),
             ),
           ),
           attribute_query: [],
@@ -1530,7 +1530,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.label",
-              @core.MatchOp::Ne(Json::string("bad")),
+              @core.MatchOp::ne(Json::string("bad")),
             ),
           ),
           attribute_query: [],
@@ -1544,7 +1544,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
     base_entity="DiffOrder",
     match_exp=@core.BoolExp::atom(
       "amount",
-      @core.MatchOp::Gte(Json::number(20.0)),
+      @core.MatchOp::gte(Json::number(20.0)),
     ),
   )
   let note_a = @core.Entity::new("DiffNoteA", properties=[
@@ -1591,7 +1591,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
       cardinality=@core.Cardinality::ManyToOne,
       match_exp=@core.BoolExp::atom(
         "source.status",
-        @core.MatchOp::Eq(Json::string("paid")),
+        @core.MatchOp::eq(Json::string("paid")),
       ),
     ),
     @core.Relation::new(
@@ -1646,7 +1646,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
       cardinality=@core.Cardinality::ManyToMany,
       match_exp=@core.BoolExp::atom(
         "weight",
-        @core.MatchOp::Gte(Json::number(2.0)),
+        @core.MatchOp::gte(Json::number(2.0)),
       ),
     ),
     @core.Relation::new(
@@ -1708,7 +1708,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "meta.tag",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           attribute_query: [],
@@ -1727,7 +1727,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "active_cust.tags.meta.badge",
-              @core.MatchOp::Eq(Json::string("star")),
+              @core.MatchOp::eq(Json::string("star")),
             ),
           ),
           attribute_query: [],
@@ -1748,7 +1748,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
               @core.BoolExp::or_(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("bad")),
+                  @core.MatchOp::eq(Json::string("bad")),
                 ),
                 @core.BoolExp::atom("status", @core.MatchOp::IsNull),
               ),
@@ -1767,7 +1767,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           record_name: "DiffOrder",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("amount", @core.MatchOp::Gte(Json::number(0.0))),
+            @core.BoolExp::atom("amount", @core.MatchOp::gte(Json::number(0.0))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -1843,7 +1843,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.meta.tier",
-              @core.MatchOp::Eq(Json::string("gold")),
+              @core.MatchOp::eq(Json::string("gold")),
             ),
           ),
           attribute_query: [],
@@ -1873,7 +1873,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           record_name: "DiffOrderTag",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("weight", @core.MatchOp::Gte(Json::number(2.0))),
+            @core.BoolExp::atom("weight", @core.MatchOp::gte(Json::number(2.0))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -1892,7 +1892,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.vendor.tier",
-              @core.MatchOp::Eq(Json::string("prime")),
+              @core.MatchOp::eq(Json::string("prime")),
             ),
           ),
           attribute_query: [],
@@ -1911,7 +1911,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "source.status",
-                @core.MatchOp::Ne(Json::string("bad")),
+                @core.MatchOp::ne(Json::string("bad")),
               ),
               @core.BoolExp::atom("target.label", @core.MatchOp::IsNotNull),
             ),
@@ -1933,11 +1933,11 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "source.active",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "target.price",
-                @core.MatchOp::Gt(Json::number(5.0)),
+                @core.MatchOp::gt(Json::number(5.0)),
               ),
             ),
           ),
@@ -1971,7 +1971,7 @@ fn build_m01_differential_oracle_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "ord_cnt_m2m",
-              @core.MatchOp::Gte(Json::number(1.0)),
+              @core.MatchOp::gte(Json::number(1.0)),
             ),
           ),
           attribute_query: [],
@@ -2988,19 +2988,19 @@ async fn run_c10_n04_2_local_json_scenario(
 ) -> Unit raise Error {
   let json_vip = @core.BoolExp::atom(
     "meta.tag",
-    @core.MatchOp::Eq(Json::string("vip")),
+    @core.MatchOp::eq(Json::string("vip")),
   )
   let json_score_gt = @core.BoolExp::atom(
     "meta.nested.score",
-    @core.MatchOp::Gt(Json::number(10.0)),
+    @core.MatchOp::gt(Json::number(10.0)),
   )
   let jt_target_json = @core.BoolExp::atom(
     "target.meta.tag",
-    @core.MatchOp::Eq(Json::string("vip")),
+    @core.MatchOp::eq(Json::string("vip")),
   )
   let jt_link_json = @core.BoolExp::atom(
     "link_meta.flag",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
 
   let parent = @core.Entity::new("JParent", properties=[
@@ -3382,7 +3382,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     base_entity="URCust",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let tag = @core.Entity::new("URTag", properties=[
@@ -3418,7 +3418,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.label",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           attribute_query: [],
@@ -3474,7 +3474,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     cardinality=@core.Cardinality::ManyToOne,
     match_exp=@core.BoolExp::atom(
       "source.status",
-      @core.MatchOp::Eq(Json::string("paid")),
+      @core.MatchOp::eq(Json::string("paid")),
     ),
   )
   // Physical JoinTable relation with link properties
@@ -3501,7 +3501,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "weight",
-      @core.MatchOp::Gte(Json::number(2.0)),
+      @core.MatchOp::gte(Json::number(2.0)),
     ),
   )
   // MergedRelation over two JoinTable input relations
@@ -3544,7 +3544,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           record_name: "UROrderTag",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string("hot"))),
+            @core.BoolExp::atom("kind", @core.MatchOp::eq(Json::string("hot"))),
           ),
           attribute_query: [],
           callback_name: None,
@@ -3562,7 +3562,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.label",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           attribute_query: [],
@@ -3583,7 +3583,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.vendor.tier",
-              @core.MatchOp::Eq(Json::string("prime")),
+              @core.MatchOp::eq(Json::string("prime")),
             ),
           ),
           attribute_query: [],
@@ -3617,7 +3617,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "source.label",
-              @core.MatchOp::Eq(Json::string("gold")),
+              @core.MatchOp::eq(Json::string("gold")),
             ),
           ),
           attribute_query: [],
@@ -3665,7 +3665,7 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.label",
-              @core.MatchOp::Eq(Json::string("vip")),
+              @core.MatchOp::eq(Json::string("vip")),
             ),
           ),
           attribute_query: [],
@@ -3701,11 +3701,11 @@ async fn run_c10_d_c8_02_unbound_relations_scenario(
             @core.BoolExp::and_(
               @core.BoolExp::atom(
                 "source.label",
-                @core.MatchOp::Eq(Json::string("gold")),
+                @core.MatchOp::eq(Json::string("gold")),
               ),
               @core.BoolExp::atom(
                 "target.label",
-                @core.MatchOp::Eq(Json::string("vip")),
+                @core.MatchOp::eq(Json::string("vip")),
               ),
             ),
           ),

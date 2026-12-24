@@ -76,18 +76,18 @@ fn is_plan_skip(plan : @runtime.IncrementalPlan) -> Bool {
 fn build_c1_a4_core_schema() -> @core.Schema raise Error {
   let score_gt_10 = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::Gt(Json::number(10.0)),
+    @core.MatchOp::gt(Json::number(10.0)),
   )
   let not_score_eq_10 = @core.BoolExp::Not(
-    @core.BoolExp::atom("score", @core.MatchOp::Eq(Json::number(10.0))),
+    @core.BoolExp::atom("score", @core.MatchOp::eq(Json::number(10.0))),
   )
   let status_done = @core.BoolExp::atom(
     "status",
-    @core.MatchOp::Eq(Json::string("done")),
+    @core.MatchOp::eq(Json::string("done")),
   )
   let badge_ok = @core.BoolExp::atom(
     "verified",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
 
   let item = @core.Entity::new("BoolItem", properties=[
@@ -367,7 +367,7 @@ async fn run_c1_a4_core_scenario(
       record_name: "BoolItem",
       property_name: None,
       match_exp: Some(
-        @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(10.0))),
+        @core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(10.0))),
       ),
       attribute_query: ["score"],
       callback_name: None,
@@ -382,7 +382,7 @@ async fn run_c1_a4_core_scenario(
       record_name: "BoolItem",
       property_name: None,
       match_exp: Some(
-        @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(10.0))),
+        @core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(10.0))),
       ),
       attribute_query: ["score"],
       callback_name: None,
@@ -397,7 +397,7 @@ async fn run_c1_a4_core_scenario(
       record_name: "BoolItem",
       property_name: None,
       match_exp: Some(
-        @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::number(10.0))),
+        @core.BoolExp::atom("score", @core.MatchOp::gt(Json::number(10.0))),
       ),
       attribute_query: ["score"],
       callback_name: None,
@@ -1453,7 +1453,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "source.name",
-              @core.MatchOp::Eq(Json::string("Alpha")),
+              @core.MatchOp::eq(Json::string("Alpha")),
             ),
           ),
           attribute_query: ["source.name"],
@@ -1468,7 +1468,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
     base_entity="BA_Doc",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -1484,7 +1484,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "approved",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["approved"],
@@ -1504,11 +1504,11 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
             @core.BoolExp::And(
               @core.BoolExp::atom(
                 "approved",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
               @core.BoolExp::atom(
                 "target.ready",
-                @core.MatchOp::Eq(Json::boolean(true)),
+                @core.MatchOp::eq(Json::boolean(true)),
               ),
             ),
           ),
@@ -1527,7 +1527,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.cat.active",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: [],
@@ -1545,7 +1545,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           record_name: "BA_ActiveReview",
           property_name: Some("active_docs"),
           match_exp: Some(
-            @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("ok"))),
+            @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("ok"))),
           ),
           attribute_query: ["status"],
           callback_name: None,
@@ -1563,7 +1563,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("published")),
+              @core.MatchOp::eq(Json::string("published")),
             ),
           ),
           attribute_query: ["status"],
@@ -1581,7 +1581,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "target.ready",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["target.ready"],
@@ -1605,7 +1605,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "trusted",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["trusted"],
@@ -1623,7 +1623,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "trusted",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["trusted"],
@@ -1658,7 +1658,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "total",
-              @core.MatchOp::Gte(Json::number(100.0)),
+              @core.MatchOp::gte(Json::number(100.0)),
             ),
           ),
           attribute_query: ["total"],
@@ -1726,7 +1726,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "approved",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let active_review = @core.Relation::new(
@@ -1773,7 +1773,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           record_name: "BA_ActiveDoc",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("ready", @core.MatchOp::Eq(Json::boolean(true))),
+            @core.BoolExp::atom("ready", @core.MatchOp::eq(Json::boolean(true))),
           ),
           attribute_query: ["ready"],
           callback_name: None,
@@ -1789,7 +1789,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           record_name: "BA_MergedSrc",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("ok", @core.MatchOp::Eq(Json::boolean(true))),
+            @core.BoolExp::atom("ok", @core.MatchOp::eq(Json::boolean(true))),
           ),
           attribute_query: ["ok"],
           callback_name: None,
@@ -1805,7 +1805,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           record_name: "BA_MergedSrc",
           property_name: None,
           match_exp: Some(
-            @core.BoolExp::atom("ok", @core.MatchOp::Eq(Json::boolean(true))),
+            @core.BoolExp::atom("ok", @core.MatchOp::eq(Json::boolean(true))),
           ),
           attribute_query: ["ok"],
           callback_name: None,
@@ -1822,7 +1822,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "all_big_orders",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["all_big_orders"],
@@ -1840,7 +1840,7 @@ fn build_c1_a4_advanced_schema() -> @core.Schema raise Error {
           match_exp: Some(
             @core.BoolExp::atom(
               "approved",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
           attribute_query: ["approved"],
@@ -2751,23 +2751,23 @@ async test "Every & Any across JoinTableLink (forward/reverse/mixed/nested/symme
 fn build_c1_a4_d_c4_01_dual_update_schema() -> @core.Schema raise Error {
   let score_ge_5 = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::Gte(Json::number(5.0)),
+    @core.MatchOp::gte(Json::number(5.0)),
   )
   let target_active = @core.BoolExp::atom(
     "target.active",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let source_enabled = @core.BoolExp::atom(
     "source.enabled",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let weight_ge_5 = @core.BoolExp::atom(
     "weight",
-    @core.MatchOp::Gte(Json::number(5.0)),
+    @core.MatchOp::gte(Json::number(5.0)),
   )
   let target_online = @core.BoolExp::atom(
     "target.online",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
 
   let proj = @core.Entity::new("D4Proj", properties=[
@@ -2938,7 +2938,7 @@ fn build_c1_a4_d_c4_01_dual_update_schema() -> @core.Schema raise Error {
     base_entity="D4Tag",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -4125,7 +4125,7 @@ async test "single-tx JoinTableLink + target dual update, FilteredEntity exit/re
 fn build_c1_a4_d_c6_01_self_inline_host_schema() -> @core.Schema raise Error {
   let mgr_active = @core.BoolExp::atom(
     "active",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let emp = @core.Entity::new("D6Emp", properties=[
     @core.Property::string("name", nullable=false),
@@ -4835,16 +4835,16 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
 ) -> Unit raise Error {
   let in_10_null = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::In([Json::number(10.0), Json::null()]),
+    @core.MatchOp::in_([Json::number(10.0), Json::null()]),
   )
   let not_in_10_null = @core.BoolExp::Not(in_10_null)
   let op_not_in_10_null = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::NotIn([Json::number(10.0), Json::null()]),
+    @core.MatchOp::not_in([Json::number(10.0), Json::null()]),
   )
   let in_10_only = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::In([Json::number(10.0)]),
+    @core.MatchOp::in_([Json::number(10.0)]),
   )
   let not_in_10_only = @core.BoolExp::Not(in_10_only)
 
@@ -5288,7 +5288,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
 ) -> Unit raise Error {
   let e_nested_not_in = @core.BoolExp::atom(
     "vendor.tier",
-    @core.MatchOp::NotIn([Json::string("blocked")]),
+    @core.MatchOp::not_in([Json::string("blocked")]),
   )
   let e_nested_not_in_empty = @core.BoolExp::atom(
     "vendor.tier",
@@ -5296,7 +5296,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
   )
   let e_nested_not_in_null = @core.BoolExp::atom(
     "vendor.tier",
-    @core.MatchOp::NotIn([Json::string("blocked"), Json::null()]),
+    @core.MatchOp::not_in([Json::string("blocked"), Json::null()]),
   )
   let e_nested_contains = @core.BoolExp::atom(
     "vendor.name",
@@ -5311,14 +5311,14 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
     @core.MatchOp::EndsWith("_hq"),
   )
   let e_mixed_and = @core.BoolExp::And(
-    @core.BoolExp::atom("vendor.tier", @core.MatchOp::Eq(Json::string("gold"))),
+    @core.BoolExp::atom("vendor.tier", @core.MatchOp::eq(Json::string("gold"))),
     @core.BoolExp::atom("note", @core.MatchOp::Contains("urgent")),
   )
   let e_mixed_or_not = @core.BoolExp::Or(
     @core.BoolExp::Not(
       @core.BoolExp::atom(
         "vendor.tier",
-        @core.MatchOp::NotIn([Json::string("blocked")]),
+        @core.MatchOp::not_in([Json::string("blocked")]),
       ),
     ),
     @core.BoolExp::atom("note", @core.MatchOp::EndsWith("!ok")),
@@ -5330,17 +5330,17 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
   let e_cust_mixed = @core.BoolExp::And(
     @core.BoolExp::atom(
       "vendor.tier",
-      @core.MatchOp::NotIn([Json::string("blocked")]),
+      @core.MatchOp::not_in([Json::string("blocked")]),
     ),
     @core.BoolExp::atom("note", @core.MatchOp::Contains("urgent")),
   )
   let e_gt_gte_null = @core.BoolExp::And(
-    @core.BoolExp::atom("score", @core.MatchOp::Gt(Json::null())),
-    @core.BoolExp::atom("score", @core.MatchOp::Gte(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::gt(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::gte(Json::null())),
   )
   let e_lt_lte_null = @core.BoolExp::Or(
-    @core.BoolExp::atom("score", @core.MatchOp::Lt(Json::null())),
-    @core.BoolExp::atom("score", @core.MatchOp::Lte(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::lt(Json::null())),
+    @core.BoolExp::atom("score", @core.MatchOp::lte(Json::null())),
   )
   let e_o2m_contains = @core.BoolExp::atom(
     "orders.note",
@@ -5484,7 +5484,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "org.tier",
-              @core.MatchOp::NotIn([Json::string("banned")]),
+              @core.MatchOp::not_in([Json::string("banned")]),
             ),
           ),
           attribute_query: [],
@@ -5521,7 +5521,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
               @core.BoolExp::atom("org.label", @core.MatchOp::EndsWith("_pro")),
               @core.BoolExp::atom(
                 "name",
-                @core.MatchOp::NotIn([Json::string("blocked_cust")]),
+                @core.MatchOp::not_in([Json::string("blocked_cust")]),
               ),
             ),
           ),
@@ -5549,7 +5549,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.vendor.tier",
-              @core.MatchOp::NotIn([Json::string("blocked")]),
+              @core.MatchOp::not_in([Json::string("blocked")]),
             ),
           ),
           attribute_query: [],
@@ -5628,7 +5628,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
           match_exp: Some(
             @core.BoolExp::atom(
               "target.vendor.tier",
-              @core.MatchOp::NotIn([Json::string("blocked"), Json::null()]),
+              @core.MatchOp::not_in([Json::string("blocked"), Json::null()]),
             ),
           ),
           attribute_query: [],
@@ -5647,7 +5647,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
             @core.BoolExp::Not(
               @core.BoolExp::atom(
                 "target.vendor.tier",
-                @core.MatchOp::Eq(Json::string("blocked")),
+                @core.MatchOp::eq(Json::string("blocked")),
               ),
             ),
           ),
@@ -5668,7 +5668,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
             @core.BoolExp::Not(
               @core.BoolExp::atom(
                 "target.vendor.tier",
-                @core.MatchOp::In([Json::string("blocked"), Json::null()]),
+                @core.MatchOp::in_([Json::string("blocked"), Json::null()]),
               ),
             ),
           ),

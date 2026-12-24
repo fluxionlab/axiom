@@ -96,7 +96,7 @@ test "TransferCasGuard compile validation: RequirePath dotted-path checks and mi
               id=Some("guard_rsm"),
               target=@core.BindingTarget::Properties(
                 record="GuardCompileJob",
-                properties=rsm.all_owned_properties(),
+                properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
               ),
               spec=@core.ComputationSpec::RecordStateMachine(rsm),
             ),
@@ -289,7 +289,7 @@ test "TransferCasGuard with CompileOptions::strict(): all-explicit transfers sat
               id=Some("strict_guard_rsm"),
               target=@core.BindingTarget::Properties(
                 record="StrictGuardJob",
-                properties=rsm.all_owned_properties(),
+                properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
               ),
               spec=@core.ComputationSpec::RecordStateMachine(rsm),
             ),
@@ -315,7 +315,7 @@ test "TransferCasGuard with CompileOptions::strict(): all-explicit transfers sat
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string(name)),
+          @core.MatchOp::eq(Json::string(name)),
         ),
       ),
       version_guard=vg,

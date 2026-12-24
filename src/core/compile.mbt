@@ -158,7 +158,7 @@ fn validate_scalar_expr_structure(
 ///|
 fn validate_check_constraints_for_record(
   owner_name : String,
-  checks : Array[CheckConstraint],
+  checks : ArrayView[CheckConstraint],
   known_fields : Map[String, Bool],
 ) -> Unit raise SchemaError {
   let seen : Map[String, Bool] = Map([])
@@ -188,7 +188,7 @@ fn validate_check_constraints_for_record(
 ///|
 fn validate_indexes_for_record(
   owner_name : String,
-  indexes : Array[IndexSpec],
+  indexes : ArrayView[IndexSpec],
   known_fields : Map[String, Bool],
   idx : SchemaIndex,
 ) -> Unit raise SchemaError {
@@ -585,7 +585,10 @@ fn validate_record_field_root_exists(
 }
 
 ///|
-fn string_sets_equal_dedup(a : Array[String], b : Array[String]) -> Bool {
+fn string_sets_equal_dedup(
+  a : ArrayView[String],
+  b : ArrayView[String],
+) -> Bool {
   let seen_a : Map[String, Bool] = Map([])
   for x in a {
     seen_a[x] = true
@@ -608,7 +611,7 @@ fn string_sets_equal_dedup(a : Array[String], b : Array[String]) -> Bool {
 ///|
 fn has_unconditional_unique_key_set_on_entity(
   ent : Entity,
-  host_props : Array[String],
+  host_props : ArrayView[String],
 ) -> Bool {
   if host_props.length() == 1 && host_props[0] == "id" {
     return true
@@ -2186,7 +2189,7 @@ fn validate_external_process_state_coownership(
     expr : FieldPatchExpr,
   ) -> Unit raise SchemaError {
     match expr {
-      FieldPatchExpr::Literal(Json::String(st_val)) =>
+      FieldPatchExpr::Literal({ value: String(st_val), }) =>
         if !valid_states.contains(st_val) {
           raise SchemaError::InvalidExternalProcess(
             process=ep.name,
@@ -2216,7 +2219,7 @@ fn validate_external_process_state_coownership(
         )
     }
   }
-  let lifecycle_hooks : Array[(String, Array[FieldPatchSpec])] = [
+  let lifecycle_hooks : Array[(String, ReadOnlyArray[FieldPatchSpec])] = [
     ("on_started", ep.on_started),
     ("on_completed", ep.on_completed),
     ("on_failed", ep.on_failed),
@@ -2282,7 +2285,7 @@ fn validate_scheduled_trigger_state_coownership(
     expr : FieldPatchExpr,
   ) -> Unit raise SchemaError {
     match expr {
-      FieldPatchExpr::Literal(Json::String(st_val)) =>
+      FieldPatchExpr::Literal({ value: String(st_val), }) =>
         if !valid_states.contains(st_val) {
           raise SchemaError::InvalidScheduledTrigger(
             trigger=st.name,
@@ -2845,7 +2848,7 @@ fn add_match_exp_deps(
 ///|
 fn add_attr_query_deps(
   record_name : String,
-  attribute_query : Array[String],
+  attribute_query : ArrayView[String],
   idx : SchemaIndex,
   deps : Array[DepRef],
 ) -> Unit {
@@ -2893,7 +2896,7 @@ fn add_join_key_deps(
 ///|
 fn add_data_dep_list(
   owner_record : String?,
-  data_deps : Array[DataDepSpec],
+  data_deps : ArrayView[DataDepSpec],
   idx : SchemaIndex,
   deps : Array[DepRef],
 ) -> Unit {
@@ -2926,7 +2929,7 @@ fn add_data_dep_list(
 fn add_event_trigger_deps(
   trigger_record : String,
   trigger_mutation : MutationEventKind,
-  trigger_keys : Array[String],
+  trigger_keys : ArrayView[String],
   trigger_match : BoolExp?,
   idx : SchemaIndex,
   deps : Array[DepRef],
@@ -3405,8 +3408,8 @@ fn producer_satisfies_dep(
 ///|
 fn find_cycle_dfs(
   u : Int32,
-  adj : Array[Array[Int32]],
-  nodes : Array[DepGraphNode],
+  adj : ArrayView[Array[Int32]],
+  nodes : ArrayView[DepGraphNode],
   color : Array[Int32],
   stack : Array[Int32],
 ) -> Array[String]? {
@@ -3766,7 +3769,7 @@ fn validate_pii_annotations(
 /// `ExternalProcess`/`RecordStateMachine` state co-ownership), 2 (stratified acyclic DAG),
 /// and 3 (monotonic `AND` policy conjunction + default Fail-Closed for `Protected` interactions).
 pub fn Schema::compile(
-  modules : Array[SchemaModule],
+  modules : ArrayView[SchemaModule],
   options~ : CompileOptions = CompileOptions::default(),
 ) -> Schema raise SchemaError {
   let seen_modules : Map[String, Bool] = Map([])
@@ -3951,18 +3954,18 @@ pub fn Schema::compile(
   }
 
   let draft : Schema = {
-    entities,
-    relations,
-    dictionaries,
-    event_sources,
-    interactions,
-    side_effects,
-    custom_property_types,
-    computation_bindings,
-    policy_bindings,
-    outboxes,
-    scheduled_triggers,
-    external_processes,
+    entities: ReadOnlyArray::from_array(entities),
+    relations: ReadOnlyArray::from_array(relations),
+    dictionaries: ReadOnlyArray::from_array(dictionaries),
+    event_sources: ReadOnlyArray::from_array(event_sources),
+    interactions: ReadOnlyArray::from_array(interactions),
+    side_effects: ReadOnlyArray::from_array(side_effects),
+    custom_property_types: ReadOnlyArray::from_array(custom_property_types),
+    computation_bindings: ReadOnlyArray::from_array(computation_bindings),
+    policy_bindings: ReadOnlyArray::from_array(policy_bindings),
+    outboxes: ReadOnlyArray::from_array(outboxes),
+    scheduled_triggers: ReadOnlyArray::from_array(scheduled_triggers),
+    external_processes: ReadOnlyArray::from_array(external_processes),
     plan: CompiledSchemaPlan::empty(),
     entity_index_by_name,
     relation_index_by_name,

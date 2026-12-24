@@ -185,7 +185,7 @@ fn cwa_schema() -> @core.Schema raise Error {
           trigger_match=Some(
             @core.BoolExp::atom(
               "code",
-              @core.MatchOp::Eq(Json::string("never")),
+              @core.MatchOp::eq(Json::string("never")),
             ),
           ),
         ),
@@ -198,7 +198,7 @@ fn cwa_schema() -> @core.Schema raise Error {
           on_due_patches=[
             @core.FieldPatchSpec::new(
               property="due_note",
-              expr=@core.FieldPatchExpr::Literal(Json::string("due")),
+              expr=@core.FieldPatchExpr::literal(Json::string("due")),
             ),
           ],
         ),
@@ -1846,7 +1846,10 @@ async fn cwa_output_run(
 
 ///|
 fn cwa_item_columns(columns : Array[String]) -> @core.BindingTarget {
-  @core.BindingTarget::Properties(record="Item", properties=columns)
+  @core.BindingTarget::Properties(
+    record="Item",
+    properties=ReadOnlyArray::from_array(columns),
+  )
 }
 
 ///|

@@ -34,8 +34,8 @@ async fn run_v212_direct_composite_enter_match_suite(
     @core.Property::string("note", nullable=true),
   ])
   let match_ready_pro = @core.BoolExp::and_(
-    @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("ready"))),
-    @core.BoolExp::atom("tier", @core.MatchOp::Eq(Json::string("pro"))),
+    @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("ready"))),
+    @core.BoolExp::atom("tier", @core.MatchOp::eq(Json::string("pro"))),
   )
   let ob_edge = @core.OutboxSpec::new(
     name="ob_task_ready_edge",
@@ -206,12 +206,12 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
     @core.Property::string(
       "status",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("queued")),
+        @core.DefaultValueSpec::literal(Json::string("queued")),
       ),
     ),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::string("output_url", nullable=true),
     @core.Property::string("note", nullable=true),
@@ -228,7 +228,7 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("completed")),
+        expr=@core.FieldPatchExpr::literal(Json::string("completed")),
       ),
       @core.FieldPatchSpec::new(
         property="output_url",
@@ -239,7 +239,7 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
 
   let terminal_match = @core.BoolExp::atom(
     "status",
-    @core.MatchOp::In([Json::string("completed"), Json::string("failed")]),
+    @core.MatchOp::in_([Json::string("completed"), Json::string("failed")]),
   )
   let ob_edge = @core.OutboxSpec::new(
     name="ob_media_settled_edge",

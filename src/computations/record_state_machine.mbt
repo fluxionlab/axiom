@@ -50,7 +50,7 @@ fn rsm_extract_target_info(
 ) -> (String, Array[String]) raise @runtime.RuntimeError {
   match target {
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      (record, properties.copy())
+      (record, [..properties])
     @runtime.ComputationTarget::Property(entity~, property~) =>
       (entity, [property])
     _ =>
@@ -712,7 +712,7 @@ fn rsm_patch_reads_host_fields(expr : @core.FieldPatchExpr) -> Bool {
 ///|
 fn RecordStateMachineHandle::needs_pg_self_loop_row_lock(
   self : RecordStateMachineHandle,
-  transfers : Array[@core.RecordStateTransferSpec],
+  transfers : ArrayView[@core.RecordStateTransferSpec],
 ) -> Bool {
   if self.spec.version_property is Some(_) {
     return false

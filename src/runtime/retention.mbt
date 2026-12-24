@@ -512,9 +512,9 @@ pub async fn Controller::maintain_entity_retention(
           self.delete_beyond_cap(
             sched,
             entity.name,
-            partition_by,
+            [..partition_by],
             retain_latest,
-            order_by,
+            [..order_by],
             effective_now,
             effective_batch_size,
           )

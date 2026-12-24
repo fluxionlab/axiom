@@ -57,7 +57,7 @@ fn build_relation_matrix_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::string(
         "pin",
         default_value=Some(
-          @core.DefaultValueSpec::Literal(Json::string("0000")),
+          @core.DefaultValueSpec::literal(Json::string("0000")),
         ),
       ),
     ],

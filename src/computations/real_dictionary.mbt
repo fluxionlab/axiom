@@ -68,9 +68,9 @@ fn RealDictionaryHandle::effective_data_deps(
   self : RealDictionaryHandle,
 ) -> Array[@core.DataDepSpec] {
   if self.spec.dictionary_name == self.target_global_name {
-    return self.spec.data_deps
+    return [..self.spec.data_deps]
   }
-  let out = self.spec.data_deps.copy()
+  let out = [..self.spec.data_deps]
   let mut already_present = false
   for d in out {
     match d.dep {

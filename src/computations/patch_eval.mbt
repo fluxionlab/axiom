@@ -857,7 +857,12 @@ fn eval_field_patch_expr(
   }
   match expr {
     @core.FieldPatchExpr::Literal(j) =>
-      patch_json_to_sql_value(handle_id, j, target_kind, decimal_hint~)
+      patch_json_to_sql_value(
+        handle_id,
+        j.to_json(),
+        target_kind,
+        decimal_hint~,
+      )
     @core.FieldPatchExpr::DecimalLiteral(d) => @driver.SqlValue::Decimal(d)
     @core.FieldPatchExpr::Null => @driver.SqlValue::Null
     @core.FieldPatchExpr::NowMs => @driver.SqlValue::Int(now_ms)

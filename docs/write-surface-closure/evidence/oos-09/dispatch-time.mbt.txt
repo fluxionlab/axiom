@@ -1,0 +1,112 @@
+///|
+/// How long a dispatch takes by declarations that are read on the way: a list of 1 or 200 names, the last of which matches (`list`, and in the policy of `read`),
+/// and an object of 20 arrays, which is copied each time it is read (`object`). Put into src/ by dispatch-time.sh.
+fn dt_schema(size : Int32) -> @core.Schema raise {
+  let names = Array::makei(size, i => Json::string("name \{200 - size + i}"))
+  let fields : Map[String, Json] = Map([])
+  for i in 0..<20 {
+    fields["field \{i}"] = Json::array([Json::number(i.to_double()), Json::string("value")])
+  }
+  let one_of : @core.MatchOp = ONE_OF(names)
+  let other : @core.MatchOp = OTHER_THAN(Json::object(fields))
+  let make = (name : String, key : String, type_ : @core.ScalarType, op : @core.MatchOp) => @core.Interaction::new(
+    name~,
+    action=@core.Action::new(name, kind=@core.ActionKind::Create),
+    visibility=Protected,
+    payload=Some(@core.Payload::new([@core.PayloadItem::new(key, @core.PayloadItemType::Scalar(type_))])),
+    conditions=Some(@core.Conditions::single(@core.Condition::new("may", predicate=Some(@core.BoolExp::atom(key, op))))),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "timed",
+      entities=[
+        @core.Entity::new("Note", properties=[@core.Property::string("text"), @core.Property::int("n")]),
+        @core.Entity::new("Sum", properties=[@core.Property::int("total", nullable=true)]),
+      ],
+      dictionaries=[@core.RealDictionary::new("notes", @core.ScalarType::Int)],
+      interactions=[
+        make("list", "role", String, one_of),
+        make("object", "role", String, other),
+        @core.Interaction::public(
+          name="read",
+          action=@core.Action::new("read", kind=@core.ActionKind::Get),
+          data=Some(@core.Data::new("Sum", policy=Some(@core.DataPolicy::new(attribute_query=["id", "total"], match_exp=Some(@core.BoolExp::atom("id", one_of)))))),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(target=Global("notes"), spec=Count(@core.CountSpec::new(record_name="Note", match_exp=Some(@core.BoolExp::atom("text", one_of))))),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "dt time" {
+  for size in [1, 200] {
+  let schema = dt_schema(size)
+  let driver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  for name in ["list", "object"] {
+    ctrl.register_action(name, async fn(writer, _ctx) {
+      let _ = writer.create_fact("Note", Map([("text", @driver.SqlValue::Text("name 199")), ("n", Int(1L))]))
+    })
+  }
+  ctrl.setup()
+  for round in 0..<4 {
+    for name in ["list", "object", "read"] {
+      let payload : Map[String, @driver.SqlValue] = if name == "read" { Map([]) } else { Map([("role", @driver.SqlValue::Text("name 199"))]) }
+      let start = @env.now()
+      for _ in 0..<2000 {
+        ctrl.dispatch(name, @runtime.InteractionContext::new(payload~)) |> ignore
+      }
+      println("TIME \{name}/\{size} round \{round}: \{(@env.now() - start).to_double() / 2000.0} ms")
+    }
+  }
+  }
+}
+
+///|
+/// One dispatch that makes 500 rows, each judged by the same list: of 1, 200 or 2000 names, by the condition of a count and of an outbox (`names`),
+/// by the condition of a count that takes the rows outside the list (`none`), and of 200 objects, by a count over a column of JSON (`objects`).
+async test "dt rows" {
+  for kind in [("names", 1), ("names", 200), ("names", 2000), ("none", 200), ("none", 2000), ("objects", 200)] {
+    let (name, size) = kind
+    let values = Array::makei(size, i => {
+      if name == "objects" {
+        Json::object(Map([("a", Json::array(Array::makei(20, k => Json::number(k.to_double())))), ("i", Json::number(i.to_double()))]))
+      } else {
+        Json::string("n\{size - i}")
+      }
+    })
+    let op : @core.MatchOp = if name == "none" { NONE_OF(values) } else { ONE_OF(values) }
+    let match_exp = Some(@core.BoolExp::atom("text", op))
+    let text = if name == "objects" { @core.Property::json("text", nullable=true) } else { @core.Property::string("text") }
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "rows",
+        entities=[@core.Entity::new("Note", properties=[text])],
+        dictionaries=[@core.RealDictionary::new("notes", @core.ScalarType::Int)],
+        interactions=[@core.Interaction::public(name="many", action=@core.Action::new("many", kind=@core.ActionKind::Create))],
+        outboxes=if name == "names" { [@core.OutboxSpec::new(name="o", topic="t", source_record="Note", mutation_types=[Create], match_exp~, payload_fields=["text"])] } else { [] },
+        computation_bindings=[@core.ComputationBinding::new(target=Global("notes"), spec=Count(@core.CountSpec::new(record_name="Note", match_exp~)))],
+      ),
+    ])
+    let driver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+    if name == "names" {
+      @async_computations.OutboxEngine::new(schema).attach(ctrl)
+    }
+    ctrl.register_action("many", async fn(writer, _ctx) {
+      for i in 0..<500 {
+        let value = if name == "objects" { "{\"i\":-1}" } else if i % 2 == 0 { "n1" } else { "zz" }
+        let _ = writer.create_fact("Note", Map([("text", @driver.SqlValue::Text(value))]))
+      }
+    })
+    ctrl.setup()
+    for round in 0..<8 {
+      let start = @env.now()
+      ctrl.dispatch("many", @runtime.InteractionContext::new()) |> ignore
+      println("TIME 500-rows/\{name}/\{size} round \{round}: \{(@env.now() - start).to_double()} ms")
+    }
+  }
+}

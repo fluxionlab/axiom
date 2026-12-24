@@ -364,7 +364,7 @@ async test "computation callback event: the callbacks of an event-track transfor
         spec=@core.ComputationSpec::Transform(
           @core.TransformSpec::new(
             track=@core.TransformTrack::EventTrack(
-              event_deps=cwe_trig_created(),
+              event_deps=ReadOnlyArray::from_array(cwe_trig_created()),
             ),
             callback_name="phase",
           ),

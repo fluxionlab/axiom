@@ -634,7 +634,7 @@ pub fn Controller::register_record_mutation_side_effect(
 
 ///|
 fn mutation_kind_matches(
-  declared : Array[@core.MutationEventKind],
+  declared : ArrayView[@core.MutationEventKind],
   actual : @core.MutationEventKind,
 ) -> Bool {
   for kind in declared {

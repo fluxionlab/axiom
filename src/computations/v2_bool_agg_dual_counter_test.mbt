@@ -15,18 +15,18 @@ fn bool_probe_read_bool(v : @driver.SqlValue?) -> Bool {
 
 ///|
 fn build_bool_agg_zero_scan_schema() -> @core.Schema raise Error {
-  let ok_exp = @core.BoolExp::atom("ok", @core.MatchOp::Eq(Json::boolean(true)))
+  let ok_exp = @core.BoolExp::atom("ok", @core.MatchOp::eq(Json::boolean(true)))
   let flag_exp = @core.BoolExp::atom(
     "flagged",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let link_approved = @core.BoolExp::atom(
     "approved",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let cross_ok = @core.BoolExp::And(
-    @core.BoolExp::atom("approved", @core.MatchOp::Eq(Json::boolean(true))),
-    @core.BoolExp::atom("target.ready", @core.MatchOp::Eq(Json::boolean(true))),
+    @core.BoolExp::atom("approved", @core.MatchOp::eq(Json::boolean(true))),
+    @core.BoolExp::atom("target.ready", @core.MatchOp::eq(Json::boolean(true))),
   )
 
   let global_item = @core.Entity::new("BoolProbeItem", properties=[
@@ -786,7 +786,7 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
   @driver.with_isolated_pg_db("bool_agg_pg_concurrent", async fn(pg) {
     let ok_exp = @core.BoolExp::atom(
       "ok",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     )
     let grp = @core.Entity::new("ConcBoolGroup", properties=[
       @core.Property::string("code"),

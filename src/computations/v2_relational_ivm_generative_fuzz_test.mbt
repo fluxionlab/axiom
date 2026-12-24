@@ -263,19 +263,19 @@ fn build_v2_ivm_fuzz_schema() -> @core.Schema raise Error {
 
   let active_true_exp = @core.BoolExp::atom(
     "active",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let score_pos_exp = @core.BoolExp::atom(
     "score",
-    @core.MatchOp::Gt(Json::number(0.0)),
+    @core.MatchOp::gt(Json::number(0.0)),
   )
   let flagged_true_exp = @core.BoolExp::atom(
     "flagged",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let enabled_true_exp = @core.BoolExp::atom(
     "enabled",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
 
   let base_mod = @core.SchemaModule::new(

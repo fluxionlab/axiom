@@ -137,7 +137,7 @@ fn hec_schema() -> @core.Schema raise Error {
           on_due_patches=[
             @core.FieldPatchSpec::new(
               property="state",
-              expr=@core.FieldPatchExpr::Literal(Json::string("due")),
+              expr=@core.FieldPatchExpr::literal(Json::string("due")),
             ),
           ],
         ),

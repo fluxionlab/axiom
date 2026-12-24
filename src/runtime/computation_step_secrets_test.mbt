@@ -77,7 +77,7 @@ impl @runtime.ComputationHandle for Sealing with fn target(self) {
   } else {
     @runtime.ComputationTarget::Properties(
       record="SealBox",
-      properties=self.columns,
+      properties=ReadOnlyArray::from_array(self.columns),
     )
   }
 }

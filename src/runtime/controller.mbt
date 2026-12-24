@@ -2416,7 +2416,13 @@ fn eval_payload_decimal_compare(
 }
 
 ///|
-fn sql_value_equals_json(val : @driver.SqlValue?, expected : Json) -> Bool {
+fn sql_value_equals_json(
+  val : @driver.SqlValue?,
+  expected : @core.JsonLiteral,
+) -> Bool {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return false }
+  let expected = expected.to_json()
   match (val, expected) {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
     (Some(@driver.SqlValue::Decimal(_)), _) =>
@@ -2451,8 +2457,11 @@ fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
 ///|
 fn eval_payload_ordered_compare(
   actual : @driver.SqlValue?,
-  expected : Json,
+  expected : @core.JsonLiteral,
 ) -> Int32? {
+  // An array or an object equals no value of a column, and is not copied to find that out.
+  guard expected.is_scalar() else { return None }
+  let expected = expected.to_json()
   match actual {
     Some(@driver.SqlValue::Decimal(_)) =>
       eval_payload_decimal_compare(actual, expected)
@@ -2552,7 +2561,7 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
             None => false
           }
         @core.MatchOp::In(items) => {
-          for item in items {
+          for item in items[:] {
             if sql_value_equals_json(actual, item) {
               return true
             }
@@ -2560,7 +2569,7 @@ fn eval_payload_bool_exp(exp : @core.BoolExp, ctx : InteractionContext) -> Bool 
           false
         }
         @core.MatchOp::NotIn(items) => {
-          for item in items {
+          for item in items[:] {
             if sql_value_equals_json(actual, item) {
               return false
             }
@@ -3001,7 +3010,7 @@ fn sql_value_to_json(val : @driver.SqlValue) -> Json {
 /// Pass 4 `@secret` payload items.
 fn serialize_payload_json(
   payload : Map[String, @driver.SqlValue],
-  redacted_items~ : Array[String] = [],
+  redacted_items~ : ArrayView[String] = [],
 ) -> String {
   let obj : Map[String, Json] = Map([])
   if redacted_items.length() == 0 {

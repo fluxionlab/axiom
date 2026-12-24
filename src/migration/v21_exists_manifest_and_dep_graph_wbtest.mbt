@@ -19,7 +19,7 @@ test "MigrationManifest BoolExp::Exists/NotExists encode/decode round-trip and m
         ),
       ],
       filter=@core.BoolExp::and_(
-        @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("editor"))),
+        @core.BoolExp::atom("role", @core.MatchOp::eq(Json::string("editor"))),
         @core.BoolExp::exists(
           target_entity="FolderNode",
           join_pairs=[
@@ -181,7 +181,7 @@ test "MigrationManifest BoolExp::Exists/NotExists encode/decode round-trip and m
 ///|
 test "dependency_graph extract_bool_exp_atom_keys extracts Exists/NotExists outer host_property keys without leaking target columns" {
   let exp = @core.BoolExp::and_(
-    @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+    @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("open"))),
     @core.BoolExp::or_(
       @core.BoolExp::exists(
         target_entity="DepTarget",
@@ -197,7 +197,7 @@ test "dependency_graph extract_bool_exp_atom_keys extracts Exists/NotExists oute
         ],
         filter=@core.BoolExp::atom(
           "target_secret_flag",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.BoolExp::not_exists(
@@ -214,7 +214,7 @@ test "dependency_graph extract_bool_exp_atom_keys extracts Exists/NotExists oute
         ],
         filter=@core.BoolExp::atom(
           "block_reason",
-          @core.MatchOp::Eq(Json::string("spam")),
+          @core.MatchOp::eq(Json::string("spam")),
         ),
       ),
     ),

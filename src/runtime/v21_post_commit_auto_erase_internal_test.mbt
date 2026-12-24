@@ -814,7 +814,7 @@ async fn run_internal_visibility_suite(
     @core.Property::string("result_note", nullable=true),
     @core.Property::int(
       "attempt_fence",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
   ])
   let ep = @core.ExternalProcessSpec::new(
@@ -827,7 +827,7 @@ async fn run_internal_visibility_suite(
     on_completed=[
       @core.FieldPatchSpec::new(
         property="status",
-        expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+        expr=@core.FieldPatchExpr::literal(Json::string("done")),
       ),
       @core.FieldPatchSpec::new(
         property="result_note",

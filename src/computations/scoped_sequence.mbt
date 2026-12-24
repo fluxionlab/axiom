@@ -794,7 +794,7 @@ fn lookup_scope_override_path(
 ///|
 fn resolve_canonical_scope_json(
   handle_id : String,
-  scope : Array[@core.ScopedSequenceScopeItem],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
   rec : @storage.Record,
   scope_paths_override~ : Array[(String, String)]? = None,
 ) -> String raise @runtime.RuntimeError {
@@ -867,7 +867,7 @@ fn expected_scalar_scope_tag(scalar_type : @core.ScalarType) -> String {
 /// dimension-by-dimension (scalar scope dimensions). Returns `Ok(canonical_json)` or
 /// `Err(diagnostic_message)`.
 fn try_validate_canonical_scope_array(
-  scope : Array[@core.ScopedSequenceScopeItem],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
   arr : Array[Json],
 ) -> Result[String, String] {
   if arr.length() != scope.length() {
@@ -1622,7 +1622,7 @@ fn encode_scope_item_from_raw_text(
 /// with `RuntimeError::ComputationFailed`.
 fn normalize_scope_key_for_spec(
   handle_id : String,
-  scope : Array[@core.ScopedSequenceScopeItem],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
   scope_key : String,
 ) -> String raise @runtime.RuntimeError {
   let trimmed = scope_key.trim().to_owned()
@@ -1814,7 +1814,7 @@ fn normalize_scope_key_for_spec(
 
 ///|
 fn collect_scope_hydrate_paths(
-  scope : Array[@core.ScopedSequenceScopeItem],
+  scope : ArrayView[@core.ScopedSequenceScopeItem],
   match_exp : @core.BoolExp?,
   scope_paths_override~ : Array[(String, String)]? = None,
   extra_path~ : String? = None,
@@ -1979,7 +1979,7 @@ async fn compute_seed_from_initializer_for_spec(
   let init_paths = collect_scope_hydrate_paths(
     spec.scope,
     init.match_exp,
-    scope_paths_override=Some(init.scope_paths),
+    scope_paths_override=Some([..init.scope_paths]),
     extra_path=Some(init.value_path),
   )
   let rows = if tm.is_relation_or_relation_view(init.record_name) {
@@ -2004,7 +2004,7 @@ async fn compute_seed_from_initializer_for_spec(
         handle_id,
         spec.scope,
         row,
-        scope_paths_override=Some(init.scope_paths),
+        scope_paths_override=Some([..init.scope_paths]),
       ),
     ) catch {
       _ => None

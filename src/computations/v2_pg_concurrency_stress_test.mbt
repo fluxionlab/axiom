@@ -25,7 +25,7 @@ fn pg_conc_dec(s : String) -> @core.DecimalValue {
 
 ///|
 fn pg_conc_eq(k : String, v : String) -> @core.BoolExp {
-  @core.BoolExp::atom(k, @core.MatchOp::Eq(Json::string(v)))
+  @core.BoolExp::atom(k, @core.MatchOp::eq(Json::string(v)))
 }
 
 ///|
@@ -736,7 +736,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProject
 
     let active_exp = @core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     )
 
     let interactions : Array[@core.Interaction] = []
@@ -1270,7 +1270,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
             id=Some("rsm_conc_state"),
             target=@core.BindingTarget::Properties(
               record="PgConcRsmStateJob",
-              properties=rsm_state_spec.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_state_spec.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_state_spec),
           ),
@@ -1278,7 +1280,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
             id=Some("rsm_conc_ver"),
             target=@core.BindingTarget::Properties(
               record="PgConcRsmVerJob",
-              properties=rsm_ver_spec.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_ver_spec.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_ver_spec),
           ),
@@ -1286,7 +1290,9 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateM
             id=Some("rsm_conc_fence"),
             target=@core.BindingTarget::Properties(
               record="PgConcRsmFenceJob",
-              properties=rsm_fence_spec.all_owned_properties(),
+              properties=ReadOnlyArray::from_array(
+                rsm_fence_spec.all_owned_properties(),
+              ),
             ),
             spec=@core.ComputationSpec::RecordStateMachine(rsm_fence_spec),
           ),
@@ -1811,12 +1817,12 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
       @core.Property::string("status", nullable=true),
       @core.Property::int(
         "attempt_fence",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(1.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
       ),
       @core.Property::decimal("balance", precision=18, scale=2),
       @core.Property::int(
         "bonus",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
       ),
       @core.Property::decimal("ratio", precision=18, scale=4, nullable=true),
     ])
@@ -2146,25 +2152,25 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
         @core.Property::boolean(
           "rel_any_active",
           default_value=Some(
-            @core.DefaultValueSpec::Literal(Json::boolean(false)),
+            @core.DefaultValueSpec::literal(Json::boolean(false)),
           ),
         ),
         @core.Property::boolean(
           "rel_every_active_ne",
           default_value=Some(
-            @core.DefaultValueSpec::Literal(Json::boolean(false)),
+            @core.DefaultValueSpec::literal(Json::boolean(false)),
           ),
         ),
         @core.Property::float(
           "rel_avg_score",
-          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+          default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
         ),
       ],
     )
 
     let active_pred = @core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     )
 
     let schema = @core.Schema::compile([

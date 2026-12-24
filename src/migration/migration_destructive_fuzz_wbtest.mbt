@@ -290,7 +290,7 @@ fn destr_build_schema(
     @core.Property::int(
       "score",
       nullable=false,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
     ),
   ]
   if mutation == DestrMutation::Takeover {
@@ -323,7 +323,7 @@ fn destr_build_schema(
       @core.Property::int(
         "score",
         nullable=false,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
       ),
     ]
   } else {
@@ -332,7 +332,7 @@ fn destr_build_schema(
       @core.Property::int(
         "score",
         nullable=false,
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(7.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(7.0))),
       ),
     ]
   }
@@ -393,7 +393,7 @@ fn destr_build_schema(
     base_entity="MigDrv",
     match_exp=@core.BoolExp::atom(
       "value",
-      @core.MatchOp::Gt(Json::number(50.0)),
+      @core.MatchOp::gt(Json::number(50.0)),
     ),
   )
 
@@ -2624,7 +2624,7 @@ async fn run_v2_destructive_variant(
                       match_exp=Some(
                         @core.BoolExp::atom(
                           "score",
-                          @core.MatchOp::Gt(Json::number(10.0)),
+                          @core.MatchOp::gt(Json::number(10.0)),
                         ),
                       ),
                     ),
@@ -2772,7 +2772,7 @@ async fn run_v2_destructive_variant(
             @core.Property::string(
               "tag",
               default_value=Some(
-                @core.DefaultValueSpec::Literal(Json::string("migrated")),
+                @core.DefaultValueSpec::literal(Json::string("migrated")),
               ),
             ),
             @core.Property::boolean(
@@ -2960,7 +2960,7 @@ async fn run_v2_destructive_variant(
               @core.Property::string(
                 "extra",
                 default_value=Some(
-                  @core.DefaultValueSpec::Literal(Json::string("backfilled")),
+                  @core.DefaultValueSpec::literal(Json::string("backfilled")),
                 ),
               ),
             ],

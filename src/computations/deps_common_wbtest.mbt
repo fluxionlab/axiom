@@ -81,7 +81,7 @@ test "subscription-relevance symmetry across DataDepSpec & attribute_query matri
         base_entity="SymOrd",
         match_exp=@core.BoolExp::atom(
           "active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Entity::new("SymItem", properties=[
@@ -117,7 +117,7 @@ test "subscription-relevance symmetry across DataDepSpec & attribute_query matri
         cardinality=@core.Cardinality::ManyToMany,
         match_exp=@core.BoolExp::atom(
           "qty",
-          @core.MatchOp::Gte(Json::number(5.0)),
+          @core.MatchOp::gte(Json::number(5.0)),
         ),
       ),
       @core.Relation::new(
@@ -138,7 +138,7 @@ test "subscription-relevance symmetry across DataDepSpec & attribute_query matri
         cardinality=@core.Cardinality::ManyToOne,
         match_exp=@core.BoolExp::atom(
           "source.active",
-          @core.MatchOp::Eq(Json::boolean(true)),
+          @core.MatchOp::eq(Json::boolean(true)),
         ),
       ),
       @core.Relation::new(

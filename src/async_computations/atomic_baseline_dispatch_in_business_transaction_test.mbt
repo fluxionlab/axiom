@@ -11,7 +11,7 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("note"),
   ])
@@ -21,7 +21,7 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     @core.Property::int("due_at"),
     @core.Property::boolean(
       "expired",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::boolean(false))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::boolean(false))),
     ),
     @core.Property::string("note"),
   ])
@@ -85,12 +85,12 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     due_at_property="due_at",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )
@@ -100,12 +100,12 @@ fn build_atomic_baseline_dispatch_schema() -> @core.Schema raise @core.SchemaErr
     due_at_property="due_at",
     fence_property=Some("fence"),
     match_exp=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("active"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("active"))),
     ),
     on_due_patches=[
       @core.FieldPatchSpec::new(
         property="expired",
-        expr=@core.FieldPatchExpr::Literal(Json::boolean(true)),
+        expr=@core.FieldPatchExpr::literal(Json::boolean(true)),
       ),
     ],
   )

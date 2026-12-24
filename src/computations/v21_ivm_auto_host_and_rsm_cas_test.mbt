@@ -36,43 +36,43 @@ async fn run_v21_def_init_case(
     @core.Property::string("ref_id", nullable=true),
     @core.Property::int(
       "item_count",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
     ),
     @core.Property::int(
       "total_amount",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(99.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(99.0))),
     ),
     @core.Property::float(
       "avg_amount",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(-1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(-1.0))),
     ),
     @core.Property::int(
       "min_amount",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(999.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(999.0))),
     ),
     @core.Property::int(
       "max_amount",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(-999.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(-999.0))),
     ),
     @core.Property::string(
       "latest_tag",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("init"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("init"))),
     ),
     @core.Property::string(
       "ref_title",
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("placeholder")),
+        @core.DefaultValueSpec::literal(Json::string("placeholder")),
       ),
     ),
     @core.Property::int(
       "ref_rank",
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(-7.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(-7.0))),
     ),
     @core.Property::string(
       "phase",
       nullable=true,
       default_value=Some(
-        @core.DefaultValueSpec::Literal(Json::string("sealed")),
+        @core.DefaultValueSpec::literal(Json::string("sealed")),
       ),
     ),
     @core.Property::int("phase_ver", nullable=true),
@@ -390,7 +390,7 @@ async fn run_v21_auto_create_host_matrix(
       @core.Property::int("ver", nullable=true),
       @core.Property::int(
         "item_count",
-        default_value=Some(@core.DefaultValueSpec::Literal(Json::number(77.0))),
+        default_value=Some(@core.DefaultValueSpec::literal(Json::number(77.0))),
       ),
       @core.Property::int("sum_amt", nullable=true),
       @core.Property::int("wsum_amt", nullable=true),
@@ -526,7 +526,7 @@ async fn run_v21_auto_create_host_matrix(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -546,7 +546,7 @@ async fn run_v21_auto_create_host_matrix(
               match_exp=Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -1195,7 +1195,7 @@ async fn run_v21_rsm_cas_guard_case(
       trigger_match=Some(
         @core.BoolExp::atom(
           "interaction_name",
-          @core.MatchOp::Eq(Json::string(action_name)),
+          @core.MatchOp::eq(Json::string(action_name)),
         ),
       ),
     )

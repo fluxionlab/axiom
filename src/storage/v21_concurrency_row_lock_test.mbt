@@ -76,7 +76,7 @@ fn build_concurrency_row_lock_schema() -> @core.Schema raise @core.SchemaError {
     base_entity="ConcJob",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("pending")),
+      @core.MatchOp::eq(Json::string("pending")),
     ),
   )
   let folder_ent = @core.Entity::new("ConcFolder", properties=[

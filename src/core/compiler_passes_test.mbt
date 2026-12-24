@@ -68,7 +68,7 @@ fn has_index_covering_columns(
     if inf.owner_record == record_name &&
       inf.index.where_clause is None &&
       inf.index.index_method == @core.IndexMethod::BTree &&
-      check_cols(inf.index.columns) {
+      check_cols([..inf.index.columns]) {
       return true
     }
   }
@@ -300,7 +300,7 @@ test "Compiler Pass 1: Get read-only fast path, auto-upgrade via external bindin
             match_exp=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string("GetDoc")),
+                @core.MatchOp::eq(Json::string("GetDoc")),
               ),
             ),
           ),
@@ -395,7 +395,7 @@ test "Compiler Pass 1 negative matrix: ConflictingPersistenceAnnotation and Conf
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EphAction")),
+                    @core.MatchOp::eq(Json::string("EphAction")),
                   ),
                 ),
               ),
@@ -643,9 +643,9 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
         @core.BoolExp::and_(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("Submit")),
+            @core.MatchOp::eq(Json::string("Submit")),
           ),
-          @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(0.0))),
+          @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::number(0.0))),
         ),
       ),
     ),
@@ -657,11 +657,11 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
         @core.BoolExp::or_(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("Approve")),
+            @core.MatchOp::eq(Json::string("Approve")),
           ),
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::In([Json::string("Submit"), Json::string("Approve")]),
+            @core.MatchOp::in_([Json::string("Submit"), Json::string("Approve")]),
           ),
         ),
       ),
@@ -675,9 +675,9 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
         @core.BoolExp::or_(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("Approve")),
+            @core.MatchOp::eq(Json::string("Approve")),
           ),
-          @core.BoolExp::atom("role", @core.MatchOp::Eq(Json::string("admin"))),
+          @core.BoolExp::atom("role", @core.MatchOp::eq(Json::string("admin"))),
         ),
       ),
     ),
@@ -689,7 +689,7 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
         @core.BoolExp::not_(
           @core.BoolExp::atom(
             "interaction_name",
-            @core.MatchOp::Eq(Json::string("Ping")),
+            @core.MatchOp::eq(Json::string("Ping")),
           ),
         ),
       ),
@@ -755,7 +755,7 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "interaction_name",
-                      @core.MatchOp::Eq(Json::string("SubmitOrder")),
+                      @core.MatchOp::eq(Json::string("SubmitOrder")),
                     ),
                   ),
                 ),
@@ -793,7 +793,7 @@ test "Compiler Pass 2: interaction-name extraction lattice, 4D routing, and wild
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "interaction_name",
-                      @core.MatchOp::Eq(Json::string("ApproveOrder")),
+                      @core.MatchOp::eq(Json::string("ApproveOrder")),
                     ),
                   ),
                 ),
@@ -867,7 +867,7 @@ test "Compiler Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pi
     base_entity="Account",
     match_exp=@core.BoolExp::atom(
       "code",
-      @core.MatchOp::Ne(Json::string("DISABLED")),
+      @core.MatchOp::ne(Json::string("DISABLED")),
     ),
   )
   let entry = @core.Entity::new("LedgerEntry", properties=[
@@ -885,7 +885,7 @@ test "Compiler Pass 3 & Pass 4: live_old_columns, view propagation, @secret, @pi
     base_entity="LedgerEntry",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("paid")),
+      @core.MatchOp::eq(Json::string("paid")),
     ),
   )
   let node = @core.Entity::new("DriveNode", properties=[
@@ -1158,7 +1158,7 @@ test "Compiler Pass 5: automatic secondary index synthesis and strict left-prefi
         "idx_partial_email",
         ["email"],
         where_clause=Some(
-          @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+          @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("open"))),
         ),
       ),
       @core.IndexSpec::new(
@@ -1184,7 +1184,7 @@ test "Compiler Pass 5: automatic secondary index synthesis and strict left-prefi
     "ActiveTask",
     base_entity="Task",
     match_exp=@core.BoolExp::and_(
-      @core.BoolExp::atom("email", @core.MatchOp::Eq(Json::string("a@b.com"))),
+      @core.BoolExp::atom("email", @core.MatchOp::eq(Json::string("a@b.com"))),
       @core.BoolExp::hierarchy_match(
         parent_key="parent_id",
         root_id=Json::string("root"),
@@ -1218,7 +1218,7 @@ test "Compiler Pass 5: automatic secondary index synthesis and strict left-prefi
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "tags",
-                      @core.MatchOp::Eq(Json::string("urgent")),
+                      @core.MatchOp::eq(Json::string("urgent")),
                     ),
                   ),
                 ),
@@ -1236,7 +1236,7 @@ test "Compiler Pass 5: automatic secondary index synthesis and strict left-prefi
               predicate=Some(
                 @core.BoolExp::atom(
                   "tenant_id",
-                  @core.MatchOp::Eq(Json::string("t1")),
+                  @core.MatchOp::eq(Json::string("t1")),
                 ),
               ),
             ),
@@ -1357,7 +1357,7 @@ test "Compiler Pass 6 & diagnostics: static isolation, multi-hop closure, legacy
     base_entity="Order",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("paid")),
+      @core.MatchOp::eq(Json::string("paid")),
     ),
   )
   let summary = @core.Entity::new("Summary", properties=[
@@ -1568,7 +1568,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
         "idx_partial_tag",
         ["tag"],
         where_clause=Some(
-          @core.BoolExp::atom("active", @core.MatchOp::Eq(Json::boolean(true))),
+          @core.BoolExp::atom("active", @core.MatchOp::eq(Json::boolean(true))),
         ),
       ),
     )
@@ -1657,7 +1657,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     base_entity="Item_" + tag,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let ref_ent = @core.Entity::new("Ref_" + tag, properties=[
@@ -1747,10 +1747,10 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
           @core.DataPolicy::new(
             match_exp=Some(
               @core.BoolExp::and_(
-                @core.BoolExp::atom("tag", @core.MatchOp::Eq(Json::string("v"))),
+                @core.BoolExp::atom("tag", @core.MatchOp::eq(Json::string("v"))),
                 @core.BoolExp::atom(
                   "label",
-                  @core.MatchOp::Eq(Json::string("x")),
+                  @core.MatchOp::eq(Json::string("x")),
                 ),
               ),
             ),
@@ -1924,7 +1924,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("live")),
+                  @core.MatchOp::eq(Json::string("live")),
                 ),
               ),
             ),
@@ -1958,7 +1958,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
             match_exp=Some(
               @core.BoolExp::atom(
                 "interaction_name",
-                @core.MatchOp::Eq(Json::string(get1.name)),
+                @core.MatchOp::eq(Json::string(get1.name)),
               ),
             ),
           ),
@@ -2027,7 +2027,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
             predicate=Some(
               @core.BoolExp::atom(
                 "payload.tenant_id",
-                @core.MatchOp::Eq(Json::string("t")),
+                @core.MatchOp::eq(Json::string("t")),
               ),
             ),
           ),
@@ -2271,7 +2271,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
     for ek in explicit_full_btree {
       if ek.0 == a.owner_record &&
         a.index.where_clause is None &&
-        cols_is_left_prefix(a.index.columns, ek.1) {
+        cols_is_left_prefix([..a.index.columns], ek.1) {
         fail(
           "seed=\{seed}: inferred index \{a.index.name} redundantly subsumed by explicit index",
         )
@@ -2285,7 +2285,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
           a.index.where_clause == b.index.where_clause &&
           a.index.index_method == @core.IndexMethod::BTree &&
           b.index.index_method == @core.IndexMethod::BTree &&
-          cols_is_left_prefix(a.index.columns, b.index.columns) {
+          cols_is_left_prefix([..a.index.columns], [..b.index.columns]) {
           fail(
             "seed=\{seed}: redundant left-prefix pair \{a.index.name} vs \{b.index.name}",
           )
@@ -2306,7 +2306,7 @@ fn verify_seed_multi_module_invariants(seed : Int32) -> Unit raise Error {
         required.0,
         required.1,
         explicit_full_btree,
-        plan.inferred_indexes,
+        [..plan.inferred_indexes],
       ) {
       let cols_str = required.1.join(",")
       fail(
@@ -2376,7 +2376,7 @@ test "Compiler edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProj
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "org_id",
-                      @core.MatchOp::Eq(Json::string("o1")),
+                      @core.MatchOp::eq(Json::string("o1")),
                     ),
                   ),
                 ),
@@ -2462,7 +2462,7 @@ test "Compiler edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProj
           match_exp=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("GetWork")),
+              @core.MatchOp::eq(Json::string("GetWork")),
             ),
           ),
         ),
@@ -2487,13 +2487,13 @@ test "Compiler edge cases: EntityIdentity subsumption, Retention::Ttl, KeyedProj
           on_started=[
             @core.FieldPatchSpec::new(
               property="state",
-              expr=@core.FieldPatchExpr::Literal(Json::string("running")),
+              expr=@core.FieldPatchExpr::literal(Json::string("running")),
             ),
           ],
           on_completed=[
             @core.FieldPatchSpec::new(
               property="state",
-              expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+              expr=@core.FieldPatchExpr::literal(Json::string("done")),
             ),
           ],
         ),
@@ -2592,7 +2592,7 @@ test "compiler pass regression: Pass 4 conservative propagation across MergedEnt
   let active_all_users = @core.Entity::filtered(
     "ActiveAllUsers",
     base_entity="AllUsers",
-    match_exp=@core.BoolExp::atom("name", @core.MatchOp::Ne(Json::string(""))),
+    match_exp=@core.BoolExp::atom("name", @core.MatchOp::ne(Json::string(""))),
   )
   let ext_base = @core.Entity::new("ExtBase", properties=[
     @core.Property::string("name"),
@@ -2800,7 +2800,7 @@ test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snap
                   match_exp=Some(
                     @core.BoolExp::atom(
                       "status",
-                      @core.MatchOp::Eq(Json::string("open")),
+                      @core.MatchOp::eq(Json::string("open")),
                     ),
                   ),
                 ),
@@ -2821,7 +2821,7 @@ test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snap
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("active")),
+                  @core.MatchOp::eq(Json::string("active")),
                 ),
               ),
               callback_name=Some("filter_cb"),
@@ -2841,7 +2841,7 @@ test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snap
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("ok")),
+                  @core.MatchOp::eq(Json::string("ok")),
                 ),
               ),
             ),
@@ -2884,7 +2884,7 @@ test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snap
               match_exp=Some(
                 @core.BoolExp::atom(
                   "status",
-                  @core.MatchOp::Eq(Json::string("open")),
+                  @core.MatchOp::eq(Json::string("open")),
                 ),
               ),
             ),
@@ -2900,7 +2900,7 @@ test "compiler pass regression: Pass 2 wildcard routing and Pass 3 full old snap
     for w in route.record_watches {
       if w.record_name == rec &&
         w.mutation_kind == @core.MutationEventKind::Update {
-        return Some(w.watched_fields)
+        return Some([..w.watched_fields])
       }
     }
     None
@@ -3422,7 +3422,7 @@ test "condition_predicate_no_redundant_table_index: pure payload Condition.predi
             match_exp=Some(
               @core.BoolExp::atom(
                 "region",
-                @core.MatchOp::Eq(Json::string("us")),
+                @core.MatchOp::eq(Json::string("us")),
               ),
             ),
           ),
@@ -3435,10 +3435,10 @@ test "condition_predicate_no_redundant_table_index: pure payload Condition.predi
     "payload_tier_guard",
     predicate=Some(
       @core.BoolExp::and_(
-        @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("open"))),
+        @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("open"))),
         @core.BoolExp::atom(
           "customer_tier",
-          @core.MatchOp::Eq(Json::string("vip")),
+          @core.MatchOp::eq(Json::string("vip")),
         ),
       ),
     ),
@@ -3446,7 +3446,7 @@ test "condition_predicate_no_redundant_table_index: pure payload Condition.predi
   let cond_with_snapshot = @core.Condition::new(
     "folder_lock_guard",
     predicate=Some(
-      @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::string("0.0000"))),
+      @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::string("0.0000"))),
     ),
     admission_snapshot=Some(
       @core.AdmissionSnapshot::new([

@@ -617,7 +617,7 @@ async fn run_policy_decision_and_action_rejected_suite(
           predicate=Some(
             @axiom.BoolExp::atom(
               "role",
-              @axiom.MatchOp::Eq(Json::string("admin")),
+              @axiom.MatchOp::eq(Json::string("admin")),
             ),
           ),
           violation_code=Some("ROLE_ADMIN_REQUIRED"),

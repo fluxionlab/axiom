@@ -108,7 +108,7 @@ async fn em_both(
 fn em_set(property : String, value : String) -> @core.FieldPatchSpec {
   @core.FieldPatchSpec::new(
     property~,
-    expr=@core.FieldPatchExpr::Literal(Json::string(value)),
+    expr=@core.FieldPatchExpr::literal(Json::string(value)),
   )
 }
 
@@ -116,7 +116,7 @@ fn em_set(property : String, value : String) -> @core.FieldPatchSpec {
 fn em_zero_int(name : String) -> @core.Property {
   @core.Property::int(
     name,
-    default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    default_value=Some(@core.DefaultValueSpec::literal(Json::number(0.0))),
   )
 }
 
@@ -166,7 +166,7 @@ fn em_process(
     attempt_fence_property=fence,
     outbox_topic="proc.topic",
     trigger_match=Some(
-      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("queued"))),
+      @core.BoolExp::atom("status", @core.MatchOp::eq(Json::string("queued"))),
     ),
     timeout_ms=Some(5000L),
     on_completed=[
@@ -806,15 +806,22 @@ async test "engine schema: an engine of the controller's schema works, attached 
 }
 
 ///|
-/// The schema an application built its engines from stays the application's.
-async test "engine schema: the engines' schema value changed after it was compared" {
+/// The arrays an application declared its engines' schema from stay the application's.
+async test "engine schema: the arrays of the engines' schema changed after it was compared" {
   let a = em_all_ports("own")
   em_both(async fn(db, wrong) {
-    let again = em_all_ports("own")
+    let outboxes = [em_job_out("own")]
+    let scheduled_triggers = [em_due("own", "due_at")]
+    let external_processes = [em_process()]
+    let again = em_schema(
+      outboxes~,
+      triggers=scheduled_triggers,
+      processes=external_processes,
+    )
     let r = em_rig(db, a, outbox=again, triggers=again, processes=again)
-    again.outboxes.clear()
-    again.scheduled_triggers.clear()
-    again.external_processes.clear()
+    outboxes.clear()
+    scheduled_triggers.clear()
+    external_processes.clear()
     r.ctrl.setup()
     r.send("make_job", em_queued_job)
     wrong.all_written("own", r)
@@ -830,14 +837,14 @@ async test "engine schema: a difference that does not show at first sight" {
     em_schema(outboxes=[
       {
         ..out,
-        match_exp: Some(@core.BoolExp::atom("status", @core.MatchOp::Eq(n))),
+        match_exp: Some(@core.BoolExp::atom("status", @core.MatchOp::eq(n))),
       },
     ])
   }
   let deep = fn(digits : String) -> @core.Schema raise {
     let mut exp = @core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::number(0.1, repr=digits)),
+      @core.MatchOp::eq(Json::number(0.1, repr=digits)),
     )
     for k = 0; k < 40; k = k + 1 {
       exp = @core.BoolExp::Not(exp)

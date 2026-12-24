@@ -1600,7 +1600,7 @@ async fn run_c02_03_lossy_blocking_matrix(
   let base_props = v1.entities[0].properties
   for tc in lossy_variants {
     let (label, bad_prop, idx) = tc
-    let props = base_props.copy()
+    let props = [..base_props]
     props[idx] = bad_prop
     let bad_schema = @core.Schema::new(entities=[
       @core.Entity::new("LossyTbl", properties=props),
@@ -2249,7 +2249,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
           "uniq_big_code",
           ["code"],
           where_clause=Some(
-            @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(10.0))),
+            @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::number(10.0))),
           ),
         ),
       ],
@@ -2299,7 +2299,7 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
           "uniq_big_code",
           ["code"],
           where_clause=Some(
-            @core.BoolExp::atom("amount", @core.MatchOp::Gt(Json::number(10.0))),
+            @core.BoolExp::atom("amount", @core.MatchOp::gt(Json::number(10.0))),
           ),
         ),
       ],
@@ -2804,7 +2804,7 @@ fn c02_build_rsm_and_sm_v2_schema(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "action",
-                  @core.MatchOp::Eq(Json::string("start")),
+                  @core.MatchOp::eq(Json::string("start")),
                 ),
               ),
               target_id_path="record.job_id",
@@ -2823,7 +2823,7 @@ fn c02_build_rsm_and_sm_v2_schema(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "action",
-                  @core.MatchOp::Eq(Json::string("finish")),
+                  @core.MatchOp::eq(Json::string("finish")),
                 ),
               ),
               target_id_path="record.job_id",
@@ -2864,7 +2864,7 @@ fn c02_build_rsm_and_sm_v2_schema(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "action",
-                    @core.MatchOp::Eq(Json::string("begin")),
+                    @core.MatchOp::eq(Json::string("begin")),
                   ),
                 ),
                 target_id_path="record.ticket_id",
@@ -2877,7 +2877,7 @@ fn c02_build_rsm_and_sm_v2_schema(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "action",
-                    @core.MatchOp::Eq(Json::string("close")),
+                    @core.MatchOp::eq(Json::string("close")),
                   ),
                 ),
                 target_id_path="record.ticket_id",
@@ -2911,7 +2911,7 @@ fn c02_build_rsm_and_sm_v2_schema(
           base_entity="TkJob",
           match_exp=@core.BoolExp::atom(
             "status",
-            @core.MatchOp::Eq(Json::string("running")),
+            @core.MatchOp::eq(Json::string("running")),
           ),
         ),
         @core.Entity::new("TkTicket", properties=[
@@ -4795,7 +4795,7 @@ async fn run_def02_single_property_rsm_on_driver(
             base_entity="TkPropCase",
             match_exp=@core.BoolExp::atom(
               "status",
-              @core.MatchOp::Eq(Json::string("in_review")),
+              @core.MatchOp::eq(Json::string("in_review")),
             ),
           ),
         ],
@@ -4835,7 +4835,7 @@ async fn run_def02_single_property_rsm_on_driver(
                     trigger_match=Some(
                       @core.BoolExp::atom(
                         "action",
-                        @core.MatchOp::Eq(Json::string("review")),
+                        @core.MatchOp::eq(Json::string("review")),
                       ),
                     ),
                     target_id_path="record.case_id",
@@ -4848,7 +4848,7 @@ async fn run_def02_single_property_rsm_on_driver(
                     trigger_match=Some(
                       @core.BoolExp::atom(
                         "action",
-                        @core.MatchOp::Eq(Json::string("close")),
+                        @core.MatchOp::eq(Json::string("close")),
                       ),
                     ),
                     target_id_path="record.case_id",

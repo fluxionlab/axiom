@@ -408,7 +408,7 @@ async test "a computation that moves to another target leaves its state behind a
 ///|
 async test "a computation on the same target keeps what is no function of the facts, however its columns are listed" {
   let target = fn(properties : Array[String]) -> @core.BindingTarget {
-    Properties(record="H1", properties~)
+    Properties(record="H1", properties=ReadOnlyArray::from_array(properties))
   }
   for batch_size in rwa_batch_sizes {
     iskm_on_both("crp_same", async fn(driver) {

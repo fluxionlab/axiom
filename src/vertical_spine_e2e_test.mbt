@@ -304,7 +304,7 @@ fn build_editorial_schema(
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("SubmitPost")),
+              @core.MatchOp::eq(Json::string("SubmitPost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -317,7 +317,7 @@ fn build_editorial_schema(
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ApprovePost")),
+              @core.MatchOp::eq(Json::string("ApprovePost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -330,7 +330,7 @@ fn build_editorial_schema(
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("RejectPost")),
+              @core.MatchOp::eq(Json::string("RejectPost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -343,7 +343,7 @@ fn build_editorial_schema(
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ReopenPost")),
+              @core.MatchOp::eq(Json::string("ReopenPost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -356,7 +356,7 @@ fn build_editorial_schema(
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("ArchivePost")),
+              @core.MatchOp::eq(Json::string("ArchivePost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -375,7 +375,7 @@ fn build_editorial_schema(
       match_exp=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("published")),
+          @core.MatchOp::eq(Json::string("published")),
         ),
       ),
     ),
@@ -461,7 +461,7 @@ fn build_editorial_schema(
             match_exp=Some(
               @core.BoolExp::atom(
                 "status",
-                @core.MatchOp::Eq(Json::string("published")),
+                @core.MatchOp::eq(Json::string("published")),
               ),
             ),
           ),
@@ -508,7 +508,7 @@ fn build_editorial_schema(
             predicate=Some(
               @core.BoolExp::atom(
                 "payload.title",
-                @core.MatchOp::Ne(Json::string("")),
+                @core.MatchOp::ne(Json::string("")),
               ),
             ),
           ),
@@ -1013,7 +1013,7 @@ async fn assert_all_editorial_counts_match_full_recompute(
       match_exp=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("published")),
+          @core.MatchOp::eq(Json::string("published")),
         ),
       ),
     ),
@@ -1043,7 +1043,7 @@ async fn assert_all_editorial_counts_match_full_recompute(
       match_exp=Some(
         @core.BoolExp::atom(
           "status",
-          @core.MatchOp::Eq(Json::string("published")),
+          @core.MatchOp::eq(Json::string("published")),
         ),
       ),
     ),
@@ -2103,7 +2103,7 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
           trigger_match=Some(
             @core.BoolExp::atom(
               "interaction_name",
-              @core.MatchOp::Eq(Json::string("PublishPost")),
+              @core.MatchOp::eq(Json::string("PublishPost")),
             ),
           ),
           target_id_path="payload.post_id",
@@ -2131,7 +2131,7 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
     base_entity="Post",
     match_exp=@core.BoolExp::atom(
       "status",
-      @core.MatchOp::Eq(Json::string("published")),
+      @core.MatchOp::eq(Json::string("published")),
     ),
   )
 

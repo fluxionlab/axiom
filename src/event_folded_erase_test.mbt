@@ -111,14 +111,18 @@ fn efe_binding(
     EventTrackTransform =>
       @core.ComputationSpec::Transform(
         @core.TransformSpec::new(
-          track=@core.TransformTrack::EventTrack(event_deps=deps),
+          track=@core.TransformTrack::EventTrack(
+            event_deps=ReadOnlyArray::from_array(deps),
+          ),
           callback_name="efe_tf_" + callback,
         ),
       )
     AsyncConfigTransform =>
       @core.ComputationSpec::Transform(
         @core.TransformSpec::new(
-          track=@core.TransformTrack::EventTrack(event_deps=deps),
+          track=@core.TransformTrack::EventTrack(
+            event_deps=ReadOnlyArray::from_array(deps),
+          ),
           callback_name="efe_tf_" + callback,
           async_config=Some(@core.AsyncConfig::new()),
         ),
@@ -149,7 +153,7 @@ fn efe_binding(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("CreateDoc")),
+                  @core.MatchOp::eq(Json::string("CreateDoc")),
                 ),
               ),
             ),

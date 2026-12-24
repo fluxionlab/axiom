@@ -556,7 +556,7 @@ fn build_rt_hydrate_schema() -> @core.Schema raise {
     base_entity="RtHydSku",
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let note = @core.Entity::new("RtHydNote", properties=[

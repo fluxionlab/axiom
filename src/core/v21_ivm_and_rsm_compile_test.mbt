@@ -175,7 +175,7 @@ test "v2.1 Keyed GroupBy auto_create_host accepts all 9 operators with unique ho
               match_exp=Some(
                 @core.BoolExp::atom(
                   "flag",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -195,7 +195,7 @@ test "v2.1 Keyed GroupBy auto_create_host accepts all 9 operators with unique ho
               match_exp=Some(
                 @core.BoolExp::atom(
                   "flag",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),
@@ -313,7 +313,7 @@ test "v2.1 Keyed GroupBy auto_create_host rejects invalid operator, non-KeyEquiJ
         "uq_partial",
         ["org"],
         where_clause=Some(
-          @core.BoolExp::atom("org", @core.MatchOp::Ne(Json::string(""))),
+          @core.BoolExp::atom("org", @core.MatchOp::ne(Json::string(""))),
         ),
       ),
     ],
@@ -321,7 +321,7 @@ test "v2.1 Keyed GroupBy auto_create_host rejects invalid operator, non-KeyEquiJ
   let host_filtered = @core.Entity::filtered(
     "AcFilteredHost",
     base_entity="AcHostWithId",
-    match_exp=@core.BoolExp::atom("org", @core.MatchOp::Ne(Json::string(""))),
+    match_exp=@core.BoolExp::atom("org", @core.MatchOp::ne(Json::string(""))),
     properties=[@core.Property::int("cnt", nullable=true)],
   )
   let host_base = @core.Entity::new(
@@ -523,7 +523,7 @@ test "v2.1 RSM compile guard: enforce_explicit_rsm_cas_paths, CompileOptions::st
               id=Some("rsm_b"),
               target=@core.BindingTarget::Properties(
                 record="StrictRsmJob",
-                properties=rsm.all_owned_properties(),
+                properties=ReadOnlyArray::from_array(rsm.all_owned_properties()),
               ),
               spec=@core.ComputationSpec::RecordStateMachine(rsm),
             ),

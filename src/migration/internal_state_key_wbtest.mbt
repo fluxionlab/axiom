@@ -354,7 +354,7 @@ fn iskm_every_schema(not_empty : Bool) -> @core.Schema raise @core.SchemaError {
               match_exp=Some(
                 @core.BoolExp::atom(
                   "ok",
-                  @core.MatchOp::Eq(Json::boolean(true)),
+                  @core.MatchOp::eq(Json::boolean(true)),
                 ),
               ),
             ),

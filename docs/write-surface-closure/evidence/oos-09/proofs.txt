@@ -1,0 +1,53 @@
+# Before the fix: the tests of aa95d24a on 79a9b9ce (run in a checkout of aa95d24a)
+# bash scripts/escape-proof.sh --target <native|js> src 79a9b9ce '<filter>'
+== native arrays kept*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== native a schema handed out*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== native an asynchronous definition kept*
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== js arrays kept*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== js a schema handed out*
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== js an asynchronous definition kept*
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+
+# After the fix, on 810ca2cd (its own tests)
+== native arrays kept*
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== native a schema handed out*
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== native an asynchronous definition kept*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== js arrays kept*
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== js a schema handed out*
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== js an asynchronous definition kept*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+# The nearest existing test on 79a9b9ce (run in a checkout of aa95d24a)
+== native a mapping of the application*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== js a mapping of the application*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+# src/schema_given_arrays_changed_test.mbt is the one of aa95d24a, unchanged:
+# git diff --stat aa95d24a 810ca2cd -- src/schema_given_arrays_changed_test.mbt
+# (no output)

@@ -14,14 +14,17 @@ fn aao_schema() -> @core.Schema raise Error {
   let bind = fn(id : String, target : @core.BindingTarget) {
     @core.ComputationBinding::new(id=Some(id), target~, spec=never)
   }
-  let zero = Some(@core.DefaultValueSpec::Literal(Json::number(0.0)))
+  let zero = Some(@core.DefaultValueSpec::literal(Json::number(0.0)))
   let int = fn(name : String) { @core.Property::int(name, nullable=true) }
   let counter = fn(name : String) {
     @core.Property::int(name, nullable=true, default_value=zero)
   }
   let text = fn(name : String) { @core.Property::string(name, nullable=true) }
   let set = fn(property : String, value : Json) {
-    @core.FieldPatchSpec::new(property~, expr=Literal(value))
+    @core.FieldPatchSpec::new(
+      property~,
+      expr=@core.FieldPatchExpr::literal(value),
+    )
   }
   let machine = fn(record : String, owned_properties : Array[String]) {
     @core.ComputationBinding::new(

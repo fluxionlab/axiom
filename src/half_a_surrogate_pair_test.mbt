@@ -627,7 +627,7 @@ async test "an answer with half a surrogate pair that cannot be read is told wit
           @core.Property::float("score", nullable=true),
           @core.Property::int(
             "fence",
-            default_value=Some(Literal(Json::number(0))),
+            default_value=Some(@core.DefaultValueSpec::literal(Json::number(0))),
           ),
         ]),
       ],

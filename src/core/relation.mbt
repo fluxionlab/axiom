@@ -47,21 +47,23 @@ pub fn FilteredRelationSpec::new(
 /// Merged relation union specification across multiple input relations.
 #derive(Eq, Debug)
 pub(all) struct MergedRelationSpec {
-  input_relations : Array[String]
-  common_properties : Array[Property]
+  input_relations : ReadOnlyArray[String]
+  common_properties : ReadOnlyArray[Property]
 }
 
 ///|
 pub fn MergedRelationSpec::new(
-  input_relations~ : Array[String],
-  common_properties~ : Array[Property] = [],
+  input_relations~ : ArrayView[String],
+  common_properties~ : ArrayView[Property] = [],
 ) -> MergedRelationSpec {
-  { input_relations, common_properties, }
+  {
+    input_relations: ReadOnlyArray::from_array(input_relations),
+    common_properties: ReadOnlyArray::from_array(common_properties),
+  }
 }
 
 ///|
 /// Declarative relation connecting two entities (or relations) by name.
-/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Relation {
   name : String
@@ -72,10 +74,10 @@ pub(all) struct Relation {
   cardinality : Cardinality
   is_symmetric : Bool
   is_target_reliance : Bool
-  properties : Array[Property]
-  constraints : Array[UniqueConstraint]
-  check_constraints : Array[CheckConstraint]
-  indexes : Array[IndexSpec]
+  properties : ReadOnlyArray[Property]
+  constraints : ReadOnlyArray[UniqueConstraint]
+  check_constraints : ReadOnlyArray[CheckConstraint]
+  indexes : ReadOnlyArray[IndexSpec]
   computation : ComputationSpec?
   computation_version : String?
   filtered : FilteredRelationSpec?
@@ -103,10 +105,10 @@ pub fn Relation::new(
   name~ : String? = None,
   is_symmetric~ : Bool = false,
   is_target_reliance~ : Bool = false,
-  properties~ : Array[Property] = [],
-  constraints~ : Array[UniqueConstraint] = [],
-  check_constraints~ : Array[CheckConstraint] = [],
-  indexes~ : Array[IndexSpec] = [],
+  properties~ : ArrayView[Property] = [],
+  constraints~ : ArrayView[UniqueConstraint] = [],
+  check_constraints~ : ArrayView[CheckConstraint] = [],
+  indexes~ : ArrayView[IndexSpec] = [],
   computation~ : ComputationSpec? = None,
   computation_version~ : String? = None,
   filtered~ : FilteredRelationSpec? = None,
@@ -126,10 +128,10 @@ pub fn Relation::new(
     cardinality,
     is_symmetric,
     is_target_reliance,
-    properties,
-    constraints,
-    check_constraints,
-    indexes,
+    properties: ReadOnlyArray::from_array(properties),
+    constraints: ReadOnlyArray::from_array(constraints),
+    check_constraints: ReadOnlyArray::from_array(check_constraints),
+    indexes: ReadOnlyArray::from_array(indexes),
     computation,
     computation_version,
     filtered,
@@ -164,13 +166,13 @@ pub fn Relation::filtered(
 ///|
 pub fn Relation::merged(
   name~ : String,
-  input_relations~ : Array[String],
+  input_relations~ : ArrayView[String],
   source~ : String,
   source_property~ : String,
   target~ : String,
   target_property~ : String,
   cardinality~ : Cardinality,
-  common_properties~ : Array[Property] = [],
+  common_properties~ : ArrayView[Property] = [],
   is_symmetric~ : Bool = false,
   is_target_reliance~ : Bool = false,
 ) -> Relation {

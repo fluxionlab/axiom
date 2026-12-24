@@ -68,6 +68,7 @@ pub using @core {
   type InteractionVisibility,
   type JoinDirection,
   type JoinKeySpec,
+  type JsonLiteral,
   type KeyEquiJoinPair,
   type KeyedProjectionSourceSpec,
   type KeyedProjectionSpec,

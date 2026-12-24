@@ -56,7 +56,7 @@ pub(all) struct CustomPropertyTypeDesc {
   name : String
   sqlite_type : String
   postgres_type : String
-  args : Json?
+  args : JsonLiteral?
 }
 
 ///|
@@ -66,7 +66,7 @@ pub fn CustomPropertyTypeDesc::new(
   postgres_type~ : String,
   args~ : Json? = None,
 ) -> CustomPropertyTypeDesc {
-  { name, sqlite_type, postgres_type, args, }
+  { name, sqlite_type, postgres_type, args: args.map(JsonLiteral::new), }
 }
 
 ///|
@@ -104,14 +104,18 @@ pub(all) enum PropertyKind {
 ///   backfill.
 #derive(Eq, Debug)
 pub(all) enum DefaultValueSpec {
-  Literal(Json)
+  Literal(JsonLiteral)
   NowMs
   NamedGenerator(String)
 }
 
 ///|
+pub fn DefaultValueSpec::literal(value : Json) -> DefaultValueSpec {
+  DefaultValueSpec::Literal(JsonLiteral::new(value))
+}
+
+///|
 /// Property declaration on an `Entity` or `Relation`.
-/// A `Schema` compiled from it shares the arrays in it: do not change them afterwards.
 #derive(Eq, Debug)
 pub(all) struct Property {
   name : String

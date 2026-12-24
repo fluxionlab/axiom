@@ -23,7 +23,7 @@ pub fn ComputationOwner::of_binding(
 pub fn ComputationOwner::of_handle(
   handle : &ComputationHandle,
 ) -> ComputationOwner {
-  { id: handle.id(), target: handle.target().owned_copy(), }
+  { id: handle.id(), target: handle.target(), }
 }
 
 ///|
@@ -38,12 +38,6 @@ pub fn ComputationOwner::of_sequence(
     }
   }
   None
-}
-
-///|
-/// A copy that shares no mutable array with the value it was made from.
-fn ComputationOwner::owned_copy(self : ComputationOwner) -> ComputationOwner {
-  { id: self.id, target: self.target.owned_copy(), }
 }
 
 ///|
@@ -241,7 +235,7 @@ pub fn authorize_computation_write(
         Some(ComputationTarget::Property(entity~, property~)) if entity ==
           record => [property]
         Some(ComputationTarget::Properties(record=owned_record, properties~)) if owned_record ==
-          record => properties
+          record => [..properties]
         _ => []
       }
       if columns.is_empty() {
@@ -273,7 +267,7 @@ pub fn authorize_computation_write(
             binding.join_key
           }
           if join_key is Some(@core.JoinKeySpec::KeyEquiJoin(pairs~)) {
-            host_columns = pairs.map(fn(pair) { pair.host_property })
+            host_columns = [..pairs.map(fn(pair) { pair.host_property })]
           }
         }
       }

@@ -44,7 +44,10 @@ fn tid_schema(
   let bindings = [
     @core.ComputationBinding::new(
       id=Some("pp_async"),
-      target=@core.BindingTarget::Properties(record="Acct", properties=declared),
+      target=@core.BindingTarget::Properties(
+        record="Acct",
+        properties=ReadOnlyArray::from_array(declared),
+      ),
       spec=@core.ComputationSpec::Custom(
         @core.CustomComputationSpec::new(
           name="pp_async",
@@ -95,7 +98,10 @@ fn tid_def(
 ) -> @async_computations.AsyncComputationDef {
   @async_computations.AsyncComputationDef::new(
     id,
-    @runtime.ComputationTarget::Properties(record="Acct", properties~),
+    @runtime.ComputationTarget::Properties(
+      record="Acct",
+      properties=ReadOnlyArray::from_array(properties),
+    ),
     config~,
     skip_setup_init=Some(true),
     compute=fn(_ctx, _id) {

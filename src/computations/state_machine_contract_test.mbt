@@ -67,7 +67,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Bump")),
+                    @core.MatchOp::eq(Json::string("Bump")),
                   ),
                 ),
               ),
@@ -80,7 +80,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Bump")),
+                    @core.MatchOp::eq(Json::string("Bump")),
                   ),
                 ),
               ),
@@ -92,7 +92,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Escalate")),
+                    @core.MatchOp::eq(Json::string("Escalate")),
                   ),
                 ),
               ),
@@ -104,7 +104,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Clear")),
+                    @core.MatchOp::eq(Json::string("Clear")),
                   ),
                 ),
               ),
@@ -117,7 +117,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Revive")),
+                    @core.MatchOp::eq(Json::string("Revive")),
                   ),
                 ),
               ),
@@ -160,7 +160,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("SubmitReview")),
+                    @core.MatchOp::eq(Json::string("SubmitReview")),
                   ),
                 ),
               ),
@@ -172,7 +172,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("SubmitReview")),
+                    @core.MatchOp::eq(Json::string("SubmitReview")),
                   ),
                 ),
               ),
@@ -184,7 +184,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("ApproveReview")),
+                    @core.MatchOp::eq(Json::string("ApproveReview")),
                   ),
                 ),
               ),
@@ -226,7 +226,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
             match_exp=Some(
               @core.BoolExp::atom(
                 "role_stage",
-                @core.MatchOp::Eq(Json::string("lead")),
+                @core.MatchOp::eq(Json::string("lead")),
               ),
             ),
             attribute_query=["role_stage"],
@@ -272,7 +272,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "vouched",
-                      @core.MatchOp::Eq(Json::boolean(true)),
+                      @core.MatchOp::eq(Json::boolean(true)),
                     ),
                   ),
                   target_id_path="id",
@@ -286,7 +286,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "interaction_name",
-                      @core.MatchOp::Eq(Json::string("PromoteMember")),
+                      @core.MatchOp::eq(Json::string("PromoteMember")),
                     ),
                   ),
                   compute_target_name=Some("resolve_membership_target"),
@@ -323,7 +323,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "meta.priority",
-                  @core.MatchOp::Eq(Json::string("urgent")),
+                  @core.MatchOp::eq(Json::string("urgent")),
                 ),
               ),
               target_id_path="id",
@@ -337,7 +337,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "meta.priority",
-                  @core.MatchOp::Eq(Json::string("critical")),
+                  @core.MatchOp::eq(Json::string("critical")),
                 ),
               ),
               target_id_path="id",
@@ -926,7 +926,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Decide")),
+                    @core.MatchOp::eq(Json::string("Decide")),
                   ),
                 ),
               ),
@@ -938,7 +938,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("Decide")),
+                    @core.MatchOp::eq(Json::string("Decide")),
                   ),
                 ),
               ),
@@ -969,7 +969,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("GlobalClash")),
+                  @core.MatchOp::eq(Json::string("GlobalClash")),
                 ),
               ),
             ),
@@ -981,7 +981,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("GlobalClash")),
+                  @core.MatchOp::eq(Json::string("GlobalClash")),
                 ),
               ),
             ),
@@ -1150,7 +1150,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
     base_entity="SmCase",
     match_exp=@core.BoolExp::atom(
       "open",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
   let fe_schema = @core.Schema::new(entities=[raw_case, active_case])
@@ -1249,7 +1249,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
                   trigger_match=Some(
                     @core.BoolExp::atom(
                       "interaction_name",
-                      @core.MatchOp::Eq(Json::string("HandleReq")),
+                      @core.MatchOp::eq(Json::string("HandleReq")),
                     ),
                   ),
                 ),
@@ -1327,11 +1327,11 @@ async fn verify_q04_c2_s1_state_machine_suite(
             @core.BoolExp::And(
               @core.BoolExp::atom(
                 "old_record.meta.priority",
-                @core.MatchOp::Eq(Json::string("low")),
+                @core.MatchOp::eq(Json::string("low")),
               ),
               @core.BoolExp::atom(
                 "meta.priority",
-                @core.MatchOp::Eq(Json::string("high")),
+                @core.MatchOp::eq(Json::string("high")),
               ),
             ),
           ),
@@ -1517,7 +1517,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("TriggerAlert")),
+                  @core.MatchOp::eq(Json::string("TriggerAlert")),
                 ),
               ),
             ),
@@ -1529,7 +1529,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("ResolveAlert")),
+                  @core.MatchOp::eq(Json::string("ResolveAlert")),
                 ),
               ),
             ),
@@ -1541,7 +1541,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("FailAlert")),
+                  @core.MatchOp::eq(Json::string("FailAlert")),
                 ),
               ),
             ),
@@ -1584,7 +1584,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("ConnectPeers")),
+                  @core.MatchOp::eq(Json::string("ConnectPeers")),
                 ),
               ),
             ),
@@ -1596,7 +1596,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("DisconnectPeers")),
+                  @core.MatchOp::eq(Json::string("DisconnectPeers")),
                 ),
               ),
             ),
@@ -1634,7 +1634,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("PinNode")),
+                  @core.MatchOp::eq(Json::string("PinNode")),
                 ),
               ),
             ),
@@ -2022,7 +2022,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("EntClash")),
+                  @core.MatchOp::eq(Json::string("EntClash")),
                 ),
               ),
             ),
@@ -2034,7 +2034,7 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "interaction_name",
-                  @core.MatchOp::Eq(Json::string("EntClash")),
+                  @core.MatchOp::eq(Json::string("EntClash")),
                 ),
               ),
             ),
@@ -2119,7 +2119,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvA")),
+                    @core.MatchOp::eq(Json::string("EvA")),
                   ),
                 ),
               ),
@@ -2131,7 +2131,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvA")),
+                    @core.MatchOp::eq(Json::string("EvA")),
                   ),
                 ),
               ),
@@ -2143,7 +2143,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvB")),
+                    @core.MatchOp::eq(Json::string("EvB")),
                   ),
                 ),
               ),
@@ -2155,7 +2155,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvC")),
+                    @core.MatchOp::eq(Json::string("EvC")),
                   ),
                 ),
               ),
@@ -2167,7 +2167,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvA")),
+                    @core.MatchOp::eq(Json::string("EvA")),
                   ),
                 ),
               ),
@@ -2197,7 +2197,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvB")),
+                    @core.MatchOp::eq(Json::string("EvB")),
                   ),
                 ),
               ),
@@ -2209,7 +2209,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvC")),
+                    @core.MatchOp::eq(Json::string("EvC")),
                   ),
                 ),
               ),
@@ -2221,7 +2221,7 @@ async fn verify_state_machine_reference_sweep(
                 trigger_match=Some(
                   @core.BoolExp::atom(
                     "interaction_name",
-                    @core.MatchOp::Eq(Json::string("EvA")),
+                    @core.MatchOp::eq(Json::string("EvA")),
                   ),
                 ),
               ),
@@ -2462,12 +2462,12 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
                 @core.BoolExp::And(
                   @core.BoolExp::atom(
                     "target.id",
-                    @core.MatchOp::Eq(Json::string(special_child)),
+                    @core.MatchOp::eq(Json::string(special_child)),
                   ),
                   @core.BoolExp::Not(
                     @core.BoolExp::atom(
                       "source.id",
-                      @core.MatchOp::Eq(Json::string("forbidden_parent")),
+                      @core.MatchOp::eq(Json::string("forbidden_parent")),
                     ),
                   ),
                 ),
@@ -2484,11 +2484,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
                 @core.BoolExp::And(
                   @core.BoolExp::atom(
                     "target.id",
-                    @core.MatchOp::Eq(Json::string(special_child)),
+                    @core.MatchOp::eq(Json::string(special_child)),
                   ),
                   @core.BoolExp::atom(
                     "tag",
-                    @core.MatchOp::Eq(Json::string("gold")),
+                    @core.MatchOp::eq(Json::string("gold")),
                   ),
                 ),
               ),
@@ -2502,7 +2502,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2532,7 +2532,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2545,7 +2545,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2576,11 +2576,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
                 @core.BoolExp::Or(
                   @core.BoolExp::atom(
                     "target.id",
-                    @core.MatchOp::Eq(Json::string(special_child)),
+                    @core.MatchOp::eq(Json::string(special_child)),
                   ),
                   @core.BoolExp::atom(
                     "source.id",
-                    @core.MatchOp::Eq(Json::string("never_id")),
+                    @core.MatchOp::eq(Json::string("never_id")),
                   ),
                 ),
               ),
@@ -2594,7 +2594,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               trigger_match=Some(
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2631,7 +2631,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     cardinality=@core.Cardinality::ManyToMany,
     match_exp=@core.BoolExp::atom(
       "active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -2653,7 +2653,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     cardinality=@core.Cardinality::ManyToOne,
     match_exp=@core.BoolExp::atom(
       "target.active",
-      @core.MatchOp::Eq(Json::boolean(true)),
+      @core.MatchOp::eq(Json::boolean(true)),
     ),
   )
 
@@ -2712,11 +2712,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               @core.BoolExp::And(
                 @core.BoolExp::atom(
                   "source.id",
-                  @core.MatchOp::Eq(Json::string(special_parent)),
+                  @core.MatchOp::eq(Json::string(special_parent)),
                 ),
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2755,11 +2755,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               @core.BoolExp::And(
                 @core.BoolExp::atom(
                   "source.id",
-                  @core.MatchOp::Eq(Json::string(special_parent)),
+                  @core.MatchOp::eq(Json::string(special_parent)),
                 ),
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2792,11 +2792,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
               @core.BoolExp::And(
                 @core.BoolExp::atom(
                   "source.id",
-                  @core.MatchOp::Eq(Json::string(special_parent)),
+                  @core.MatchOp::eq(Json::string(special_parent)),
                 ),
                 @core.BoolExp::atom(
                   "target.id",
-                  @core.MatchOp::Eq(Json::string(special_child)),
+                  @core.MatchOp::eq(Json::string(special_child)),
                 ),
               ),
             ),
@@ -2810,7 +2810,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
             trigger_match=Some(
               @core.BoolExp::atom(
                 "target.id",
-                @core.MatchOp::Eq(Json::string(special_child)),
+                @core.MatchOp::eq(Json::string(special_child)),
               ),
             ),
           ),
@@ -3086,11 +3086,11 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
             @core.BoolExp::And(
               @core.BoolExp::atom(
                 "record.source.id",
-                @core.MatchOp::Eq(Json::string(special_parent)),
+                @core.MatchOp::eq(Json::string(special_parent)),
               ),
               @core.BoolExp::atom(
                 "old_record.target.id",
-                @core.MatchOp::Eq(Json::string(special_child)),
+                @core.MatchOp::eq(Json::string(special_child)),
               ),
             ),
           ),

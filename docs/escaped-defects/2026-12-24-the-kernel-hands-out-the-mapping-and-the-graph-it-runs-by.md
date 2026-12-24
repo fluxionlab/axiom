@@ -45,5 +45,6 @@ fix-commit: fc38b513
   - `bash scripts/escape-proof.sh --target native|js src 87702f60 'a mapping of the application*'` → `failed: 1`，`red [test-failure]`；js 上 `'the mapping of the kernel*'` 同样。
   - 修复之后都通过。
   - 判别：把计算图照旧交出（T1），测试变红；放开任何一处接口（I1 至 I5），外部模块的攻击又编译得过；让映射的某一类条件仍与 schema 共用（D1 至 D8），测试变红。`R/variants.txt`。
+- 后来的变化：`2026-12-24-a-compiled-schema-can-still-be-changed.md` 把声明改成只读的类型之后，映射的条件可以与 schema 共用，`from_schema` 不再逐个拷贝；上面的 D1 至 D8 与 `R/shared.txt` 里「与 schema 不共用」说的是那之前的代码。
 - 最小 schema 复现（下游报告时必填）：不适用（普查发现）。最小 schema 在测试文件里。
 - 依赖缺陷（仅 C2）：不适用。

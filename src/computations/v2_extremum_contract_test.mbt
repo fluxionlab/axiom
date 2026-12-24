@@ -68,7 +68,7 @@ fn build_v2_extremum_spy_schema() -> @core.Schema raise Error {
     @core.Property::string(
       "latest_status",
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("EMPTY"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("EMPTY"))),
     ),
   ])
   let item = @core.Entity::new("Quote", properties=[
@@ -91,7 +91,7 @@ fn build_v2_extremum_spy_schema() -> @core.Schema raise Error {
   ])
   let active_filter = @core.BoolExp::atom(
     "active",
-    @core.MatchOp::Eq(Json::boolean(true)),
+    @core.MatchOp::eq(Json::boolean(true)),
   )
   let global_peak_price = @core.RealDictionary::new(
     "global_peak_portfolio_price",
@@ -185,7 +185,7 @@ fn build_v2_single_max_spy_schema() -> @core.Schema raise Error {
     @core.Property::int(
       "peak",
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(-1.0))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(-1.0))),
     ),
   ])
   let sample = @core.Entity::new("Sample", properties=[
@@ -206,7 +206,7 @@ fn build_v2_single_max_spy_schema() -> @core.Schema raise Error {
           record_name="Sample",
           value_field="val",
           match_exp=Some(
-            @core.BoolExp::atom("valid", @core.MatchOp::Eq(Json::boolean(true))),
+            @core.BoolExp::atom("valid", @core.MatchOp::eq(Json::boolean(true))),
           ),
         ),
       ),
@@ -243,7 +243,7 @@ fn build_v2_single_min_spy_schema() -> @core.Schema raise Error {
           match_exp=Some(
             @core.BoolExp::atom(
               "eligible",
-              @core.MatchOp::Eq(Json::boolean(true)),
+              @core.MatchOp::eq(Json::boolean(true)),
             ),
           ),
         ),
@@ -262,7 +262,7 @@ fn build_v2_single_latest_by_spy_schema() -> @core.Schema raise Error {
     @core.Property::string(
       "latest_label",
       nullable=true,
-      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("NONE"))),
+      default_value=Some(@core.DefaultValueSpec::literal(Json::string("NONE"))),
     ),
   ])
   let rev = @core.Entity::new("DocRev", properties=[
@@ -940,7 +940,7 @@ async fn run_v2_extremum_bindings_and_types_suite(
     "global_max_big_dec",
     @core.ScalarType::Decimal(precision=18, scale=6),
     default_value=Some(
-      @core.DefaultValueSpec::Literal(Json::string("0.000000")),
+      @core.DefaultValueSpec::literal(Json::string("0.000000")),
     ),
   )
   let global_latest_task = @core.RealDictionary::new(

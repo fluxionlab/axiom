@@ -1024,7 +1024,8 @@ fn eval_field_patch_expr(
     None => None
   }
   let raw_val = match expr {
-    @core.FieldPatchExpr::Literal(j) => json_value_to_sql_value(j, target_col)
+    @core.FieldPatchExpr::Literal(j) =>
+      json_value_to_sql_value(j.to_json(), target_col)
     @core.FieldPatchExpr::DecimalLiteral(dv) => @driver.SqlValue::Decimal(dv)
     @core.FieldPatchExpr::Null => @driver.SqlValue::Null
     @core.FieldPatchExpr::NowMs => @driver.SqlValue::Int(ctx.now_ms)
@@ -1219,7 +1220,7 @@ fn eval_field_patch_expr(
 fn eval_field_patches(
   table_map : @storage.EntityToTableMap,
   entity_name : String,
-  specs : Array[@core.FieldPatchSpec],
+  specs : ArrayView[@core.FieldPatchSpec],
   ctx : PatchEvalContext,
 ) -> Map[String, @driver.SqlValue] raise AsyncError {
   let base_entity = table_map.resolve_base_entity_name(entity_name)

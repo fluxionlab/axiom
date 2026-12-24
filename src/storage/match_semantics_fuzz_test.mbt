@@ -1033,14 +1033,14 @@ fn build_match_fuzz_schema() -> @core.Schema raise @core.SchemaError {
   let active_user = @core.Entity::filtered(
     "MsActiveUser",
     base_entity="MsUser",
-    match_exp=@core.BoolExp::atom("rank", @core.MatchOp::Gt(Json::number(0.0))),
+    match_exp=@core.BoolExp::atom("rank", @core.MatchOp::gt(Json::number(0.0))),
   )
   let rich_user = @core.Entity::filtered(
     "MsRichUser",
     base_entity="MsUser",
     match_exp=@core.BoolExp::atom(
       "dept.budget",
-      @core.MatchOp::Gte(Json::number(2.0)),
+      @core.MatchOp::gte(Json::number(2.0)),
     ),
   )
   let nested_active_user = @core.Entity::filtered(
