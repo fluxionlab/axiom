@@ -281,8 +281,9 @@ fn target_name(target : ComputationTarget) -> String {
 /// them all, whatever it is about to write, and also where it has what would compute the value at
 /// once. The program that does the tasks is another matter.
 ///
-/// A handle registered for such a computation (`register_declared_computation`) is its definition: whether it needs a keeper it says itself. When one is offered for a target that has
-/// no such computation, nothing is missing here: that mistake is told by who comes to it.
+/// A handle registered for such a computation (`register_declared_computation`) is its definition:
+/// whether it needs a keeper it says itself. When one is offered for a target that has no such
+/// computation, nothing is missing here: that mistake is told by who comes to it.
 fn Controller::missing_definitions(
   self : Controller,
 ) -> Array[MissingHandler] raise RuntimeError {
