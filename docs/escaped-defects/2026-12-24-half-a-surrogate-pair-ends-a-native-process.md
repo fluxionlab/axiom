@@ -70,7 +70,7 @@ fix-commit: d4534b5796a2994b30a8c35862e1d185db8c9316
 | `pg_native.mbt` 与 `sqlite_native.mbt` 的 `@utf8.encode`：语句、`Text` 参数 | covered：之前先过 `refuse_unheld_text` |
 | 同上：路径、地址 | covered：之前先过 `refuse_unheld_address` |
 | 同上：整数、浮点数、十进制数、布尔、字节（十六进制） | 不适用：编码后只有 ASCII |
-| 同上：`pg_getenv` 的名字 | 不适用：由代码写死 |
+| 同上：`pg_getenv` 的名字 | 这次漏掉：当时以为都由代码写死，但它就是公开的 `get_env`。`cc906a91` 起有半个字符的名字返回 `None`，native 与 js 相同 |
 | `pg_common.mbt` 的 `fnv1a32_hex` | 不适用：只用于测试库的名字，输入是工作目录 |
 | js 的两个驱动：语句、参数、路径、地址 | covered：同样的两个函数 |
 | 大对象存储：列、请求内容 | covered |
