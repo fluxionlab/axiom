@@ -624,7 +624,9 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 为抬级而重跑的那一次不占 `max_retries`，一次调用最多一次：`max_retries` 为 0 的照样成功。
   - 计划看不出会碰到这类计算的派发，也从 `ReadCommitted` 开始，再重跑一次，`attempts` 为 2：依赖写了 `interaction_name` 条件、而派发的是别的交互；依赖写成 `PropertyDep("_InteractionEvent_.…")`；异步定义或自己的工厂收听了绑定没有声明的来源。不想多跑这一次，就在绑定里用 `RecordDep` 把来源写全。
   - 这样的派发放在 `ReadCommitted` 的业务事务里，报 `InsufficientIsolation`，以前照算。把业务事务开成 `Serializable`。
+  - 只要有一个这类计算收听事件行（例如带 `interaction_name` 条件、数事件行的 `Count`），同一个 schema 里留下事件行的每一次派发就都是这样：不是它要的交互也重跑一次，也不能放在 `ReadCommitted` 的业务事务里。只要某几个交互的，用按交互收听的事件轨道（`EventDepSpec::for_interactions`），别的交互不会唤起它。
   - 已知限度：`Custom`、`RealDictionary`、`RealTime` 与数据轨道的 `Transform` 不看依赖里 `interaction_name` 的条件，别的交互留下事件行时也重算一遍。从头算的，值不变；用 `use_last_value` 从上一次的值接着算的，会多算一次，要在计算里自己判断。声明不声明 `requires_serializable` 都一样，以前也是这样。
+  - 已知限度：迁移的重算在自己的 `ReadCommitted` 批次里算，不抬级也不重跑。迁移时还有业务写入的，重算可能漏掉同时写的行；要重算这类计算，迁移期间先停掉业务写入。
   - 自己写计算的值、不经传播的框架扩展，写之前调用 `Controller::require_isolation_of`。应用用不到。
   - `CompiledSchemaPlan::max_binding_isolation` 换成 `serializable_computation_ids`，按绑定的 `id` 列出是哪几个计算；为空就相当于以前的 `ReadCommitted`。`explain()` 在每个交互后面写出 `raised_by`。
   - 自己实现 `TransactionConn` 的（例如包一层记录语句），要加 `isolation()`，转发给里面那一个。

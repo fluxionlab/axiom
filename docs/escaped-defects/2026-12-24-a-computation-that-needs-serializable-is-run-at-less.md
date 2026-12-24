@@ -94,6 +94,7 @@ fix-commit: ae0f8f1c
 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` 的 5d | 业务事务里回调抛出的 `RequireSerializableRetry`，报出来换成 `InsufficientIsolation`；仍然只跑一次 |
 | `src/computations/computation_generative_fuzz_test.mbt` | 作对照的那一份自己开事务算初值，用的是 `ReadCommitted`，改成 `Serializable` |
 | `src/core/max_binding_isolation_test.mbt` | 随字段改名为 `serializable_computations_test.mbt` |
+| `src/business_transaction_dispatch_isolation_test.mbt` | 它的 schema 里有一个带 `interaction_name` 条件、数事件行的 `Count`，声明了 `Serializable`：现在同一个 schema 里留下事件行的每个交互都要 `Serializable`，`ReadCommitted` 的业务事务里全被拒。换成只收听那一个交互的事件轨道 `Transform`，各格的断言不变；被拒的那一种由 `run_again_at_serializable_test.mbt` 断言 |
 | 约 30 个包一层连接的测试 | 各加 `isolation()` 的转发 |
 
 **red-first 证明**
@@ -120,6 +121,7 @@ SQLite 上绿的三个是对照：它的写事务本来就一个接一个。
 | `however a computation listens, it runs once and at Serializable` | red | 五种收听方式：事件行、带 `interaction_name` 条件、事件行的一列、异步定义自己写的、工厂自己写的；`max_retries` 为 0 也成功，`ReadCommitted` 的业务事务里报 `InsufficientIsolation` |
 | `what is told after a commit is told once, and does not have it run again` | red | 被排除的交互要重跑一次，提交之后的只运行一次 |
 | `a new row and the end of an external process are run again at Serializable` | red | 新行的那一列，绑定没写 `id`，从来不核对 |
+| `an asynchronous column without an id is run again at Serializable` | red | 与新行同一个原因，经异步任务的两步 |
 | `a sequence is told of the rows that have a number at Serializable` | red | 绑定没写 `id`；写了 `id` 的，看已有编号的那一步也不核对 |
 
 `src/async_computations/async_concurrency_and_retry_test.mbt` 原来断言 `max_retries` 为 0 时抬级报 `TransactionRetryExhausted`，改成断言它成功、只提交一次。

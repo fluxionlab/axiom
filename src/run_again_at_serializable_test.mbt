@@ -953,3 +953,70 @@ async test "a sequence is told of the rows that have a number at Serializable (P
     ras_rows_with_a_number(pg)
   })
 }
+
+///|
+/// An asynchronous computation of one column whose binding names no id: when its task is made, and
+/// when the result is written.
+async fn ras_async_column(db : &@driver.DatabaseDriver) -> Unit {
+  let target : @core.BindingTarget = Property(record="Row", property="own")
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ras_async",
+      entities=[
+        @core.Entity::new("Row", properties=[
+          @core.Property::int("own", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          target~,
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="own",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+          requires_serializable=true,
+        ),
+      ],
+    ),
+  ])
+  let driver : RasDriver = { inner: db, ended: [], }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  @computations.register_builtin_computations_on_controller(ctrl)
+  let tasks = @axiom.AsyncComputationEngine::new()
+  tasks.register(
+    @axiom.AsyncComputationDef::new(
+      "own",
+      Property(entity="Row", property="own"),
+      data_dep_sources=[],
+      compute=(_ctx, _host) => Async(args=Json::null(), freshness_key=None),
+      async_return=(_ctx, _result, _args) => Value(Int(7L)),
+    ),
+  )
+  tasks.attach(ctrl)
+  ctrl.setup()
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let made = driver.see(async fn() { let _ = w.create_fact("Row", Map([])) })
+  assert_eq(made, "- S")
+  let _ = tasks.complete_task_as_worker(db, "own", 1L, Json::null())
+  let written = driver.see(async fn() {
+    assert_true(tasks.handle_async_return(ctrl, "own", 1L) is Applied(..))
+  })
+  assert_eq(written, "- S")
+  assert_true(ctrl.find_records("Row")[0].get("own") is Some(Int(7L)))
+}
+
+///|
+async test "an asynchronous column without an id is run again at Serializable (SQLite)" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ras_async_column(db)
+  db.close()
+}
+
+///|
+async test "an asynchronous column without an id is run again at Serializable (PostgreSQL)" {
+  @driver.with_isolated_pg_db("rasa", max_connections=4, async fn(pg) {
+    ras_async_column(pg)
+  })
+}
