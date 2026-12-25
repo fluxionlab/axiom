@@ -4,6 +4,7 @@
 // Most type parameters here only mark what may be done with a value, and most fields are read by
 // other packages through a capability, so the warnings about them say nothing.
 import {
+  "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",

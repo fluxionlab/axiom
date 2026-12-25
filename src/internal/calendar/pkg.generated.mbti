@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/calendar"
+
+// Values
+pub const LAST : Int64 = 106751991167
+
+pub fn date(Int64, String) -> Int64 raise NoAnswer
+
+pub fn day_of_civil(Int32, Int32, Int32) -> Int64?
+
+pub fn day_text(Int64) -> String
+
+pub fn is_day(Int64) -> Bool
+
+pub fn is_zone(String) -> Bool
+
+pub fn minute_of_day(Int64, String) -> Int64 raise NoAnswer
+
+pub fn moment(Int64, Int64, String) -> Int64 raise NoAnswer
+
+pub fn other_name_of(String) -> String?
+
+pub fn parts(Int64) -> (Int32, Int32, Int32) raise NoAnswer
+
+pub fn plus_days(Int64, Int64) -> Int64 raise NoAnswer
+
+pub let version : String
+
+pub fn weekday(Int64) -> Int32 raise NoAnswer
+
+pub fn weekday_at(Int64, String) -> Int32 raise NoAnswer
+
+pub let weekdays : ReadOnlyArray[String]
+
+// Errors
+pub(all) suberror NoAnswer {
+  NoAnswer(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

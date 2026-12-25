@@ -56,6 +56,10 @@ pub fn[E] condition(String, of~ : Entity[E], (Host[E, Named]) -> Expr[E, Named, 
 
 pub fn[E, R, K : Groups] count(Entity[R], by~ : Field[R, Id[E], K], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Int64, Derived]
 
+pub let date : Type[Date]
+
+pub fn day_number(Int64) -> Date raise
+
 pub fn days(Int64) -> Span
 
 pub fn decimal(Int32, Int32) -> Type[Decimal]
@@ -188,6 +192,8 @@ pub fn text(least~ : Int32, most~ : Int32) -> Type[String]
 
 pub let time : Type[Time]
 
+pub let time_zone : Type[Zone]
+
 pub fn[E, T : Moment, K : Stored] timer(String, of~ : Entity[E], at~ : (E) -> Field[E, T, K], while_~ : (Host[E, Plain]) -> Expr[E, Plain, Bool], does~ : Array[Step[Answer[E, Due]]]) -> Timer
 
 pub fn[E, P] turned_does(completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : Array[Step[Answer[E, Failure]]]) -> Turned[E, P]
@@ -207,6 +213,8 @@ pub fn[H, V] when(Expr[H, V, Bool], Then[H, V]) -> Open[H, V]
 pub fn[H, V, A, B, K : InRule, L : InEvent] when_judged(String, Field[H, A, K], Field[V, B, L], (A, B) -> Bool, Then[H, V]) -> Open[H, V]
 
 pub fn[E, B, K : Groups] without(Field[E, Id[B], K], Id[B]) -> Without[E]
+
+pub fn zone(String) -> Zone
 
 // Errors
 pub(all) suberror BadValue {
@@ -351,6 +359,21 @@ pub fn[I, U] Ctx::received(Self[I, U]) -> Time
 pub fn[I, U] Ctx::refuse(Self[I, U], Refuses[I]) -> Error
 pub fn[I, U, T] Ctx::setting(Self[I, U], Setting[T]) -> T raise
 
+#derive(Compare, Eq, @debug.Debug)
+pub struct Date {
+  // private fields
+}
+pub fn Date::at(Self, Int64, Zone) -> Time raise
+pub fn Date::number(Self) -> Int64
+pub fn Date::of(Int32, Int32, Int32) -> Self?
+pub fn Date::parts(Self) -> (Int32, Int32, Int32) raise
+pub fn Date::plus_days(Self, Int64) -> Self raise
+pub fn Date::weekday(Self) -> Weekday raise
+pub impl Literal for Date
+pub impl Ordered for Date
+pub impl Same for Date
+pub impl Show for Date
+
 #derive(@debug.Debug)
 pub struct Decimal {
   // private fields
@@ -441,9 +464,11 @@ pub struct Expr[H, V, T] {
 }
 pub fn[H, V, C : Choice] Expr::among(Self[H, V, C], Array[C]) -> Self[H, V, Bool]
 pub fn[H, V, T] Expr::as_personal(Self[H, V, T]) -> Self[H, V, Personal[T]]
+pub fn[H, V] Expr::at(Self[H, V, Date], Self[H, V, Int64], Self[H, V, Zone]) -> Self[H, V, Time]
 pub fn[H, V, T : Ordered] Expr::at_least(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::at_most(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V] Expr::contains(Self[H, V, String], Self[H, V, String]) -> Self[H, V, Bool]
+pub fn[H, V] Expr::date(Self[H, V, Time], Self[H, V, Zone]) -> Self[H, V, Date]
 pub fn[H, V, T : Digested] Expr::digest(Self[H, V, T], DigestKey) -> Self[H, V, String]
 pub fn[H, V, T : DigestedOpt] Expr::digest_opt(Self[H, V, T], DigestKey) -> Self[H, V, String?]
 pub fn[H, V, T : Same] Expr::equals(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
@@ -451,6 +476,7 @@ pub fn[H, V, T, U] Expr::inside(Self[H, V, Personal[T]], (Self[H, V, T]) -> Self
 pub fn[H, V, T] Expr::is_none(Self[H, V, T?]) -> Self[H, V, Bool]
 pub fn[H, V, T] Expr::known(Self[H, V, T?], (Self[H, V, T]) -> Self[H, V, Bool], if_none~ : Bool) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::less(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
+pub fn[H, V] Expr::minute_of_day(Self[H, V, Time], Self[H, V, Zone]) -> Self[H, V, Int64]
 pub fn[H, V, T : Ordered] Expr::more(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V] Expr::negate(Self[H, V, Bool]) -> Self[H, V, Bool]
 pub fn[H, V, T] Expr::or(Self[H, V, T?], Self[H, V, T]) -> Self[H, V, T]
@@ -458,6 +484,7 @@ pub fn[H, V, T] Expr::or_erased(Self[H, V, Personal[T]], Self[H, V, T]) -> Self[
 pub fn[H, V, T] Expr::or_keep(Self[H, V, Edit[T]], Self[H, V, T]) -> Self[H, V, T]
 pub fn[H, V, T : Amount] Expr::over(Self[H, V, T], Self[H, V, Int64], round~ : Round, if_zero~ : Self[H, V, T]) -> Self[H, V, T]
 pub fn[H, V] Expr::plus(Self[H, V, Time], Self[H, V, Span]) -> Self[H, V, Time]
+pub fn[H, V] Expr::plus_days(Self[H, V, Date], Self[H, V, Int64]) -> Self[H, V, Date]
 pub fn[H, V, E] Expr::pointer(Self[H, V, Id[E]]) -> Self[H, V, Points[E]]
 pub fn[H, V, E] Expr::pointer_opt(Self[H, V, Id[E]?]) -> Self[H, V, Points[E]?]
 pub fn[H, V, E] Expr::points_at(Self[H, V, Points[E]], Self[H, V, Id[E]]) -> Self[H, V, Bool]
@@ -466,6 +493,7 @@ pub fn[E, T] Expr::sent(Self[E, Plain, T], String, read_anew? : String) -> Sent[
 pub fn[H, V] Expr::since(Self[H, V, Time], Self[H, V, Time]) -> Self[H, V, Span]
 pub fn[H, V, T : Amount] Expr::times(Self[H, V, T], Self[H, V, Int64]) -> Self[H, V, T]
 pub fn[H, V, T] Expr::unless_erased(Self[H, V, Personal[T]], (Self[H, V, T]) -> Self[H, V, Bool], if_erased~ : Bool) -> Self[H, V, Bool]
+pub fn[H, V] Expr::weekday(Self[H, V, Time], Self[H, V, Zone]) -> Self[H, V, Weekday]
 pub impl[H, V, T : Amount] Add for Expr[H, V, T]
 pub impl[H, V] BitAnd for Expr[H, V, Bool]
 pub impl[H, V] BitOr for Expr[H, V, Bool]
@@ -941,9 +969,12 @@ pub struct Then[H, V] {
 pub struct Time {
   // private fields
 }
+pub fn Time::date(Self, Zone) -> Date raise
+pub fn Time::minute_of_day(Self, Zone) -> Int64 raise
 pub fn Time::ms(Self) -> Int64
 pub fn Time::plus(Self, Span) -> Self raise
 pub fn Time::since(Self, Self) -> Span raise
+pub fn Time::weekday(Self, Zone) -> Weekday raise
 pub impl Moment for Time
 pub impl Ordered for Time
 pub impl Same for Time
@@ -1007,6 +1038,18 @@ pub impl[P] InRule for Way[P]
 pub impl[P] Own for Way[P]
 pub impl[P] Readable for Way[P]
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Weekday {
+  Monday
+  Tuesday
+  Wednesday
+  Thursday
+  Friday
+  Saturday
+  Sunday
+}
+pub impl Choice for Weekday
+
 pub struct Who[U] {
   // private fields
 }
@@ -1031,6 +1074,12 @@ pub fn[V] Wiring::on(Self, Source[V], Array[Step[V]], after? : Array[Cause]) -> 
 pub struct Without[E] {
   // private fields
 }
+
+#derive(Eq, @debug.Debug)
+pub struct Zone {
+  // private fields
+}
+pub impl Literal for Zone
 
 // Type aliases
 

@@ -173,6 +173,8 @@ fn Ast::unbuilt(self : Ast, at : String, out : Array[(String, String)]) -> Unit 
       Newborn(_) => "whether a row was made in this dispatch (newborn)"
       Answer(_, _) => "a column of an answer (answer)"
       HowMany(_) => "how many rows there are"
+      Apply(DateOf | WeekdayOf | MinuteOfDay | MomentOf | DaysAfter, _) =>
+        "the day or the time of day in a time zone (date, weekday, minute_of_day, at, plus_days)"
       Cell(_, _)
       | IdOf(_)
       | Mine(_)

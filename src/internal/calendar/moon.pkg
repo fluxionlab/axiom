@@ -1,0 +1,2 @@
+// Days, and what the clocks show in a time zone. The zones are its own, so that every machine and every
+// target answers the same. Free of FFI: native, js and wasm-gc.

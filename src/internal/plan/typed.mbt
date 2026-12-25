@@ -64,7 +64,7 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
           } else {
             Some(Text(0, 200))
           }
-        (DateOf, _) => Some(Date)
+        (DateOf | DaysAfter, _) => Some(Date)
         (WeekdayOf, _) =>
           Some(
             OneOf([

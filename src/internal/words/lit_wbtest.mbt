@@ -23,3 +23,18 @@ test "no secret and no personal data written in the code is told" {
     ),
   )
 }
+
+///|
+test "a day and a time zone written in the code are told as they are read" {
+  let told = (ty : @plan.TypePlan, v : @plan.Value) => lit(Of(ty, v))
+  assert_eq(told(Date, Int(20_812L)), "2026-12-25")
+  assert_eq(told(Zone, Text("Asia/Tokyo")), "'Asia/Tokyo'")
+  assert_eq(
+    told(Zone, Text("Asia/Calcutta")),
+    "'Asia/Calcutta' (another name of Asia/Kolkata)",
+  )
+  assert_eq(
+    told(Personal(Date, false), Int(20_812L)),
+    "personal data written in the code",
+  )
+}

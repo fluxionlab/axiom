@@ -543,6 +543,7 @@ pub(all) enum Op {
   WeekdayOf
   MinuteOfDay
   MomentOf
+  DaysAfter
 }
 
 #derive(Eq, @debug.Debug)

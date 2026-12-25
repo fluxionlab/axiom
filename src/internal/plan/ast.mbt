@@ -82,6 +82,9 @@ pub(all) enum Op {
   MinuteOfDay
   /// Of a day, a minute of it and a time zone: the moment it is there.
   MomentOf
+  /// Of a day and a number: the day so many days after it. Not `Add`, for the day of `Forever` stays
+  /// what it is.
+  DaysAfter
 }
 
 ///|

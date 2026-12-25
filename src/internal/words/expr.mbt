@@ -149,6 +149,8 @@ fn Teller::apply(
       "the minute of day of \{self.expr(a)} in \{self.expr(zone)}"
     (MomentOf, [day, minute, zone]) =>
       "the moment \{self.expr(day)}, minute \{self.expr(minute)} in \{self.expr(zone)}"
+    (DaysAfter, [day, n]) =>
+      "the day \{self.term(n)} days after \{self.expr(day)}"
     (Digest(key), [a]) => "digest of \{self.expr(a)} with key \{told(key)}"
     _ => abort("an operation with the wrong number of parts")
   }
@@ -279,6 +281,13 @@ fn lit(v : @plan.Lit) -> String {
       match (kept_back, ty, v) {
         (Some(what), _, _) => "\{what} written in the code"
         (None, Time, Int(ms)) => "the moment \{ms}ms"
+        (None, Date, Int(day)) => @calendar.day_text(day)
+        (None, Zone, Text(name)) =>
+          if @calendar.other_name_of(name) is Some(zone) {
+            "\{@text.quoted(name, quote='\'')} (another name of \{zone})"
+          } else {
+            @text.quoted(name, quote='\'')
+          }
         (None, _, v) => value(v)
       }
     }
