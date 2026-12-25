@@ -56,8 +56,8 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
           (@plan.RootKey::Completed(process), Some(host), key, by, cells)
         Failed(code~, message~) => {
           let cells : @plan.Cells = {
-            "code": Text(code),
-            "message": Text(message),
+            "code": Text(told_in(code, 100)),
+            "message": Text(told_in(message, 2000)),
           }
           (Failed(process), Some(host), key, by, cells)
         }
@@ -71,7 +71,24 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
       }
     }
   }
+  if cause is Completed(process) && host is Some(host) {
+    self.is_a_receipt(process, host, cells)
+  }
   let (id, kept) = self.keep(cause, host, their_key, by, cells)
+  self.kept(id, kept) catch {
+    // It is on record, and the version that has taken over does it.
+    Outdated => Waiting
+    err => raise err
+  }
+}
+
+///|
+/// What is to be done about it, now that it is on record.
+async fn Desk::kept(
+  self : Desk,
+  id : String,
+  kept : @land.Kept,
+) -> Heard raise @run.Stop {
   let id = match kept {
     New => id
     Same(id, None) => id
@@ -101,6 +118,78 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
     Same(_, Some(Differs)) | Other(_) => return Refused(for_review)
   }
   self.in_turn(id, None)
+}
+
+///|
+/// The words of the other side, so that a database takes them. They are not to be compared with
+/// anything, and nothing hangs on the end of a long one.
+fn told_in(text : String, most : Int32) -> String {
+  let out = StringBuilder()
+  let mut n = 0
+  for c in @text.without_half_pairs(text) {
+    if n == most {
+      break
+    }
+    if c != '\u{0}' {
+      out.write_char(c)
+      n += 1
+    }
+  }
+  out.to_string()
+}
+
+///|
+/// An answer that is not as it was declared says nothing for certain. It is not taken for one, and
+/// somebody is told.
+async fn Desk::is_a_receipt(
+  self : Desk,
+  process : String,
+  host : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Unit raise @run.Stop {
+  guard self.program.process(process) is Some(plan) else { return }
+  let mut wrong = cells
+    .keys()
+    .find_first(name => !plan.receipt.iter().any(i => i.name == name))
+  for item in plan.receipt {
+    if !(cells.get(item.name) is Some(value) && is_of(item.ty, value)) {
+      wrong = Some(item.name)
+    }
+  }
+  if wrong is Some(name) {
+    self.within(tx => {
+      @land.note(
+        tx,
+        self.tables,
+        { kind: "bad_answer", at: process, row: Some(host), due: None, },
+        at=(self.clock)(),
+      )
+    })
+    raise Broken(
+      "the answer to \{process} is not as declared: \{@text.quoted(told_in(name, 100))}",
+    )
+  }
+}
+
+///|
+/// Whether it is a value of this type at all, and one that can be kept. Its bounds are asked where
+/// it is done.
+fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
+  match (ty, value) {
+    (Opt(_), Null) => true
+    (Opt(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), v) =>
+      is_of(ty, v)
+    (Int | Time | Span | Decimal(_, _), Int(_)) | (Bool, Bool(_)) => true
+    (OneOf(all), Text(s)) => all.contains(s)
+    (Text(_, _) | Json | Blob | Id(_) | Points(_, _), Text(s)) =>
+      !(@text.has_half_pair(s) || s.contains("\u{0}"))
+    (Vector(n), Floats(all)) => all.length() == n
+    (List(ty), Many(all)) => all.all(v => is_of(ty, v))
+    (Record(types), One(cells)) =>
+      cells.length() == types.length() &&
+      types.all(t => cells.get(t.0) is Some(v) && is_of(t.1, v))
+    _ => false
+  }
 }
 
 ///|
@@ -188,9 +277,10 @@ async fn Desk::attempt(
       err =>
         match self.stop(err) {
           Refused(why, ..) => return self.end(it, Refused(why), why)
-          // The version that has taken over does it.
-          Outdated => break
-          Again(_) | Broken(_) => {
+          // The version that has taken over does it. And where the database had no time for it, it was
+          // not tried.
+          Outdated | Again(_) => break
+          Broken(_) => {
             if !self.came_back(it.id) {
               return self.told_again(it.id)
             }
@@ -268,7 +358,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
           err =>
             match self.stop(err) {
               Refused(why, ..) => return Refused(why)
-              Outdated => return Waiting
+              Outdated | Again(_) => return Waiting
               stop => raise stop
             }
         }

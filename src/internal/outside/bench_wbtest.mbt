@@ -7,6 +7,8 @@
 priv enum Way {
   Says(String)
   Breaks
+  /// The database had no time for it.
+  NoTime
   /// Another version has taken the database over.
   Older
 }
@@ -34,11 +36,13 @@ priv struct Hold {
   mut kept : (async () -> Unit)?
   /// In the dispatch, before it asks again what the answer comes after.
   mut asked : (async () -> Unit)?
+  /// Every connection is taken.
+  mut busy : Bool
 }
 
 ///|
 fn Hold::none() -> Hold {
-  { landed: None, kept: None, asked: None, }
+  { landed: None, kept: None, asked: None, busy: false, }
 }
 
 ///|
@@ -73,6 +77,9 @@ impl @driver.DatabaseDriver for Paused with fn begin_transaction(
   self,
   isolation,
 ) {
+  if self.hold.busy {
+    raise ConnectionBusy("a test")
+  }
   self.inner.begin_transaction(isolation)
 }
 
@@ -381,6 +388,7 @@ async fn Bench::dispatch(
       Some(Says(code)) =>
         raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
       Some(Breaks) => raise @run.Broken("a fault")
+      Some(NoTime) => raise @run.Stop::Again("a lock")
       Some(Older) => raise @run.Outdated
       None => ()
     }

@@ -331,7 +331,7 @@ async test "who has lost a request writes nothing about it, but what he was answ
   on_both("fence", async fn(bench) {
     let other = Other::new()
     let one = bench.sender(other)
-    let two = bench.sender(other, name="two")
+    let two = bench.sender(other)
     bench.bill("n1")
     let holder = async fn() {
       let rows = bench.driver.query(
@@ -340,12 +340,12 @@ async test "who has lost a request writes nothing about it, but what he was answ
       )
       @debug.to_string((rows[0].get_at(0), rows[0].get_at(1)))
     }
-    let between = Ref("")
+    let seen : Array[String] = []
     // The first is slow; meanwhile the second takes it over and is not done either.
     other.held = Some(async fn() {
       bench.now += 60_000L
       other.held = Some(async fn() {
-        between.val = holder()
+        seen.push(holder())
         // The first comes back with nothing while the second is at it.
         one.desk.put_back(
           {
@@ -356,13 +356,15 @@ async test "who has lost a request writes nothing about it, but what he was answ
           0L,
           None,
         )
-        assert_eq(holder(), between.val)
+        seen.push(holder())
         other.replies.push(Completed(receipt))
       })
       assert_eq(two.once(), 1)
       other.replies.push(Completed(receipt))
     })
     assert_eq(one.once(), 1)
+    assert_eq(seen.length(), 2)
+    assert_eq(seen[0], seen[1])
     assert_eq(bench.did, ["n1 completed"])
     assert_eq(bench.stands("n1"), "Held, answered")
   })
@@ -442,6 +444,125 @@ async test "an older version sends nothing" {
     assert_eq(other.sent, [])
     assert_eq(bench.stands("n1"), "Asking, to_send")
   })
+}
+
+///|
+async test "an answer that is not as declared is none, and somebody is told" {
+  on_both("bad_answer", async fn(bench) {
+    let other = Other::new(replies=[
+      Completed({}),
+      Completed({ "receipt": Text("x"), "more": Int(1L) }),
+      Completed({ "receipt": Int(1L) }),
+    ])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    for _ in 0..<3 {
+      assert_eq(one.once(), 1)
+      assert_eq(bench.stands("n1"), "Asking, asked")
+      bench.now += 200_000L
+    }
+    assert_eq(left(one.desk), [("Collect", "bad_answer")])
+    // It comes to an end like any other of which nothing is known.
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, asked")
+    other.answers.push(Completed({ "receipt": Text("a\u{0}b") }))
+    bench.now += 60_000L
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, asked")
+    assert_eq(bench.did, [])
+  })
+}
+
+///|
+async test "whatever words the other side fails with, it has failed" {
+  on_both("words", async fn(bench) {
+    let bad = "no\u{0}" + "\u{1F600}"[:1].to_owned() + "x".repeat(5000)
+    let other = Other::new(replies=[Failed(code=bad, message=bad)])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Off, answered")
+    assert_eq(bench.did.length(), 1)
+    assert_true(bench.did[0].has_prefix("n1 failed no"))
+    assert_true(bench.did[0].length() < 120)
+  })
+}
+
+///|
+async test "what is done about one request leaves the others as they are" {
+  on_both("others", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.bill("n2")
+    let of_two = async fn() {
+      let rows = bench.driver.query(
+        "SELECT \"step\", \"tries\", \"next_at\", \"holder\", \"until\", \"fence\", \"fault\" FROM \"_Request_\" WHERE \"host_id\" = 'n2'",
+        [],
+      )
+      (0).until(7).map(i => @debug.to_string(rows[0].get_at(i))).join(" ")
+    }
+    let leases = one.take()
+    guard leases.iter().find_first(l => l.host.id == "n1") is Some(first) else {
+      fail("not taken")
+    }
+    let before = of_two()
+    one.deliver(first)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    one.idle["n1"] = first
+    let _ = one.give_back()
+    one.desk.put_back(first, 5L, Some("x"))
+    one.desk.left(first)
+    assert_eq(of_two(), before)
+  })
+}
+
+///|
+async test "a request for which there was no connection was not tried" {
+  on_both("busy", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let hold = Hold::none()
+    let one = bench.sender(other, hold~)
+    bench.bill("n1")
+    hold.busy = true
+    for _ in 0..<5 {
+      let did = one.once() catch { _ => 0 }
+      assert_eq(did, 0)
+      bench.now += 60_000L
+    }
+    hold.busy = false
+    assert_eq(one.once(), 1)
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1"])
+  })
+}
+
+///|
+async test "what nobody sends is told after an hour" {
+  on_both("not_sent", async fn(bench) {
+    bench.bill("n1")
+    let desk = bench.process()
+    bench.now += 3_599_999L
+    assert_eq(left(desk), [])
+    bench.now += 1L
+    assert_eq(left(desk), [("Collect", "not_sent")])
+  })
+}
+
+///|
+test "no two requests have one key" {
+  let key = request_key
+  assert_not_eq(
+    key("pay", { entity: "Order", id: "1", }),
+    key("pay.5.Order", { entity: "", id: "1", }),
+  )
+  assert_not_eq(
+    key("pay", { entity: "Order", id: "1", }),
+    key("pay", { entity: "Offer", id: "1", }),
+  )
+  assert_not_eq(
+    key("pay", { entity: "a", id: "1.1.b", }),
+    key("pay", { entity: "a.1", id: "1.b", }),
+  )
 }
 
 ///|

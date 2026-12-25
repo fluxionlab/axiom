@@ -45,8 +45,22 @@ fn desk_of(engine : @engine.Engine) -> Desk {
 const Attempts : Int32 = 15
 
 ///|
-/// A transaction of this package's own, never one in which something is dispatched.
+/// A transaction of this package's own, never one in which something is dispatched. A process whose
+/// version has been replaced writes nothing any more, so that it neither counts nor concludes what
+/// the new one is to do.
 async fn[T] Desk::within(
+  self : Desk,
+  f : async (&@driver.TransactionConn) -> T,
+) -> T raise @run.Stop {
+  self.of_any_version(async fn(tx) {
+    (self.current)(tx)
+    f(tx)
+  })
+}
+
+///|
+/// The same for what is only written down: that is right whoever does it.
+async fn[T] Desk::of_any_version(
   self : Desk,
   f : async (&@driver.TransactionConn) -> T,
 ) -> T raise @run.Stop {
@@ -55,7 +69,7 @@ async fn[T] Desk::within(
       err =>
         match self.stop(err) {
           Again(_) if left > 0 && !@async.is_being_cancelled() => continue
-          Again(why) => raise Broken("begun \{Attempts} times: \{why}")
+          Again(why) => raise Again(why)
           stop => raise stop
         }
     }

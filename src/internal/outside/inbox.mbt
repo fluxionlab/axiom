@@ -38,7 +38,7 @@ async fn Desk::keep(
   by : @plan.ByPlan,
   cells : @plan.Cells,
 ) -> (String, @land.Kept) raise @run.Stop {
-  self.within(async fn(tx) {
+  self.of_any_version(async fn(tx) {
     inbox_lock(tx, alone=false)
     let id = (self.new_id)()
     let kept = @land.keep(tx, self.tables, {

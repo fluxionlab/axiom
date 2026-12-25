@@ -310,6 +310,91 @@ async test "an older version keeps what it is told and leaves it to the new one"
 }
 
 ///|
+async test "an older version writes nothing but what it is told" {
+  on_both("older_writes", async fn(bench) {
+    let desk = bench.process()
+    bench.ways["a 5"] = Says("moved_on")
+    assert_eq(told(desk.receive(paid("a", 5L))), "moved_on")
+    let id = desk.leftovers(clerk)[0].id
+    bench.older = true
+    assert_eq(told(desk.receive(paid("b", 6L))), "waiting")
+    let mut outdated = 0
+    let count = (err : Error) => {
+      guard err is @run.Stop::Outdated else { raise err }
+      outdated += 1
+    }
+    let _ = desk.received_round({ of: Map([]), }, @run.Halt::new()) catch {
+      err => {
+        count(err)
+        { did: 0, more: false, next_at: None, }
+      }
+    }
+    let _ = desk.try_again(clerk, id) catch {
+      err => {
+        count(err)
+        Waiting
+      }
+    }
+    desk.close(clerk, id, "why") catch {
+      err => count(err)
+    }
+    assert_eq(outdated, 3)
+    assert_eq(bench.did, [])
+    bench.older = false
+    assert_eq(left(desk), [("Paid", "moved_on")])
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 1)
+    assert_eq(bench.did, ["b 6"])
+  })
+}
+
+///|
+async test "what the database has no time for was not tried" {
+  on_both("no_time", async fn(bench) {
+    let desk = bench.process()
+    let counts : Counts = { of: Map([]), }
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+    for _ in 0..<5 {
+      bench.now += 60_000L
+      assert_eq(desk.received_round(counts, @run.Halt::new()).did, 0)
+    }
+    bench.ways.clear()
+    assert_eq(desk.received_round(counts, @run.Halt::new()).did, 1)
+    assert_eq(bench.did, ["a 5"])
+  })
+}
+
+///|
+async test "postgres: two that close the same: one of them has" {
+  on_postgres("two_close", async fn(bench) {
+    let hold = Hold::none()
+    let one = bench.process(hold~)
+    let two = bench.process()
+    bench.ways["a 5"] = Says("moved_on")
+    assert_eq(told(two.receive(paid("a", 5L))), "moved_on")
+    let id = two.leftovers(clerk)[0].id
+    let answer = Ref("")
+    @async.with_task_group(async fn(group) {
+      hold.landed = None
+      // The first pause is that of asking who may: `close` writes in one transaction.
+      hold.kept = Some(async fn() {
+        group.spawn_bg(async fn() {
+          two.close(clerk, id, "second") catch {
+            @run.Stop::Refused(why, ..) => answer.val = why.code
+            err => raise err
+          }
+        })
+        bench.waits(1L)
+      })
+      one.close(clerk, id, "first")
+    })
+    assert_eq(answer.val, "already_closed")
+    let rows = bench.driver.query("SELECT \"reason\" FROM \"_Received_\"", [])
+    assert_true(rows[0].get_at(0) is Some(Text("clerk clerk: first")))
+  })
+}
+
+///|
 async test "a round takes up nothing more once it is told to stop" {
   on_both("halt", async fn(bench) {
     let desk = bench.process()

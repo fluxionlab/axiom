@@ -60,6 +60,27 @@ async fn Desk::leftovers(
         })
       }
     }
+    // Nobody sends, or not fast enough. The first attempt is due when it is asked for.
+    let waiting = tx.query(
+      "SELECT \"process\", \"host_entity\", \"host_id\", \"next_at\" FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way} AND \"next_at\" <= \{self.parameter(1, Int)}",
+      [Int((self.clock)() - TooLong)],
+    )
+    for row in waiting {
+      guard row.get_at(0) is Some(Text(at)) &&
+        row.get_at(1) is Some(Text(entity)) &&
+        row.get_at(2) is Some(Text(id)) &&
+        row.get_at(3) is Some(Int(since)) else {
+        raise @run.Broken("a request that is not whole")
+      }
+      let host : @plan.RowKey = { entity, id, }
+      out.push(Leftover::{
+        id: request_key(at, host),
+        at,
+        row: Some(host),
+        since,
+        why: "not_sent",
+      })
+    }
     out.sort_by((a, b) => (a.since, a.id).compare((b.since, b.id)))
     out
   })

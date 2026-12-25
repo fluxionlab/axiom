@@ -94,7 +94,6 @@ async fn Sender::take(self : Sender) -> Array[Lease] raise @run.Stop {
   }
   let request = @names.kernel_table(Request)
   desk.within(async fn(tx) {
-    (desk.current)(tx)
     let now = (desk.clock)()
     let sent : Array[@driver.SqlValue] = [
       Text(self.name),
