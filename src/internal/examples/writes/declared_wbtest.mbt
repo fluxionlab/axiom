@@ -14,8 +14,8 @@ test "nothing is wrong with these declarations" {
 
 ///|
 /// What an application with these modules is refused with, but for the one sentence every one is.
-fn refused(modules : Array[@m.Module]) -> Array[String] {
-  try @app.App::open(modules) catch {
+async fn refused(modules : Array[@m.Module]) -> Array[String] {
+  try @app.App::open(modules, store=@app.sqlite(":memory:")) catch {
     Rejected(found) => found.filter(f => f.at != "App::open").map(f => "\{f}")
   } noraise {
     _ => ["opened"]
@@ -23,7 +23,7 @@ fn refused(modules : Array[@m.Module]) -> Array[String] {
 }
 
 ///|
-test "what is declared and cannot be done yet is refused, each by its name" {
+async test "what is declared and cannot be done yet is refused, each by its name" {
   let said = refused(all)
   inspect(
     said.join("\n"),
@@ -83,7 +83,7 @@ test "what is declared and cannot be done yet is refused, each by its name" {
 }
 
 ///|
-test "the listing says what it leaves out" {
+async test "the listing says what it leaves out" {
   let listing = @app.listing(all)
   for line in refused(all) {
     let what = line
@@ -413,7 +413,7 @@ priv struct Look {
 }
 
 ///|
-test "what a condition asks and nothing answers yet is refused too" {
+async test "what a condition asks and nothing answers yet is refused too" {
   let asks = (
     who : @m.Who[User],
     cond : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool],

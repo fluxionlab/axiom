@@ -54,9 +54,21 @@ pub struct App {
 ///
 /// The `Door` that comes with it lets callers in. Hand it to the code that signs people in and takes
 /// messages from other systems, and to nothing else.
-pub fn App::open(
+///
+/// `settings`, `blobs` and `digest_keys` are what the declarations ask for, no less and no more.
+/// `clock`: every moment is taken from it; where it is not given, that of the wall. `take_back`: this
+/// version was replaced by another one, and shall come back.
+pub async fn App::open(
   modules : Array[@model.Module],
+  store~ : Store,
+  settings~ : Array[@model.SetTo] = [],
+  post_commit~ : Array[PostCommit] = [],
+  blobs? : &BlobStore,
+  digest_keys~ : Array[(@model.DigestKey, Bytes)] = [],
+  clock? : () -> @model.Time,
+  take_back~ : Bool = false,
 ) -> (App, @model.Door) raise Rejected {
+  ignore((store, settings, post_commit, blobs, digest_keys, clock, take_back))
   let found = check_all(modules)
   if found is [_, ..] {
     raise Rejected(found)

@@ -184,6 +184,19 @@ let declared : Array[Rule] = [
       }
     }),
   },
+  {
+    id: "C2.secret_of_none",
+    code: "C2",
+    run: inside(t => {
+      if t is Secret(_) && t.secret_of_none() {
+        Some(
+          "a secret that may be empty is written opt(secret(..)): of secret(opt(..)) no rule could empty it",
+        )
+      } else {
+        None
+      }
+    }),
+  },
   { id: "C2.no_text", code: "C2", run: inside(no_text), },
   { id: "C2.no_decimal", code: "C2", run: inside(no_decimal), },
   { id: "C2.no_vector", code: "C2", run: inside(no_vector), },
@@ -302,7 +315,7 @@ let declared : Array[Rule] = [
     id: "C18.marks_not_outermost",
     code: "C18",
     run: columns((_, _, c) => {
-      if c.ty.personal_inside() {
+      if c.ty.personal_inside() && !(c.how is Derived && c.ty.personal_apart()) {
         ["personal and on_record go on the outside, as in personal(opt(text))"]
       } else {
         []

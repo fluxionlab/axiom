@@ -523,6 +523,7 @@ fn Print::show(
     Lit(v) =>
       match v {
         NoValue => "NULL"
+        Empty => raise Broken("a read asks for a list with nothing in it")
         Text(t) | Choice(t) => self.text(t)
         Int(n) | Span(n) | Decimal(n, _) => self.whole(n)
         Bool(b) => if b { "TRUE" } else { "FALSE" }

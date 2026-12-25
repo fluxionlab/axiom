@@ -141,7 +141,7 @@ fn elsewhere() -> @m.Field[Two, @m.Id[Slot], @m.Told] {
     outcome=@m.done(),
     does=(_, _) => [],
   )
-  other.i.slot
+  other.f.slot
 }
 
 ///|
@@ -751,7 +751,7 @@ let own_named : Array[Example] = [
     modules: [
       @m.module_("m", [
         ticket.part(),
-        show("pin", code=show("other_pin").i.pin).part(),
+        show("pin", code=show("other_pin").f.pin).part(),
       ]),
     ],
     refused: [

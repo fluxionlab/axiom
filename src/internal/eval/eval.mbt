@@ -107,6 +107,7 @@ pub fn scale(x : @plan.Ast) -> Int32? {
     Apply(Add | Sub | OrElse | OrErased | OrKeep | OrHidden, [a, b])
     | Apply(Over(_), [a, _, b])
     | Apply(If, [_, a, b]) => wider(scale(a), scale(b))
+    Apply(Inside, [_, b]) => scale(b)
     _ => None
   }
 }
@@ -307,9 +308,17 @@ fn apply(
         at(b, to, view)
       }
     }
+    // What is erased stays so, and what it would become is not asked.
+    (Inside, [a, b]) =>
+      if value(a, view) is Gone {
+        Gone
+      } else {
+        value(b, view)
+      }
     (Digest(key), [a]) =>
       match value(a, view) {
         Gone => raise Wrong("there is no digest of what has been erased")
+        Null => Null
         v => Text(view.digest(key, text(v)))
       }
     (OrHidden, _) => raise Wrong(of_a_query)
@@ -337,6 +346,7 @@ fn apply(
       | OrElse
       | OrErased
       | OrKeep
+      | Inside
       | If
       | Digest(_),
       _,
@@ -351,6 +361,7 @@ let of_a_query : String = "only the database works out what a query asks"
 fn literal(v : @plan.Lit) -> @plan.Value {
   match v {
     NoValue => Null
+    Empty => Many([])
     Text(s) | Choice(s) => Text(s)
     Int(n) | Span(n) | Decimal(n, _) => Int(n)
     Bool(b) => Bool(b)

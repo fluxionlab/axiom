@@ -497,6 +497,18 @@ pub fn[T] Personal::of(value : T) -> Personal[T] {
 }
 
 ///|
+/// Changes it without taking it out: what is erased stays erased, and `change` is not called.
+pub fn[T, U] Personal::inside(
+  self : Personal[T],
+  change : (T) -> U raise?,
+) -> Personal[U] raise? {
+  match self {
+    Known(x) => Known(change(x))
+    Erased => Erased
+  }
+}
+
+///|
 pub impl[T] @debug.Debug for Personal[T] with fn to_repr(self) {
   @debug.Repr::string(if self is Erased { "<erased>" } else { "<personal>" })
 }
@@ -507,6 +519,34 @@ fn[T] personal_as(t : Type[T], on_record : Bool) -> Type[Personal[T]] {
     plan: Personal(t.plan, on_record),
     enc: v => if v is Known(x) { (t.enc)(x) } else { Gone },
     dec: v => if v is Gone { Erased } else { Known((t.dec)(v)) },
+  }
+}
+
+///|
+/// Personal data that may be absent, as it is told of another row: none where there is no row or no value
+/// in it, `Some(Erased)` where there was one and it is erased. It is stored as what it is made from.
+fn[T] apart(t : Type[Personal[T?]]) -> Type[Personal[T]?] {
+  {
+    plan: match t.plan {
+      Personal(Opt(inner), on_record) => Opt(Personal(inner, on_record))
+      other => Opt(other)
+    },
+    enc: v => {
+      (t.enc)(
+        match v {
+          None => Known(None)
+          Some(Known(x)) => Known(Some(x))
+          Some(Erased) => Erased
+        },
+      )
+    },
+    dec: v => {
+      match (t.dec)(v) {
+        Known(None) => None
+        Known(Some(x)) => Some(Known(x))
+        Erased => Some(Erased)
+      }
+    },
   }
 }
 

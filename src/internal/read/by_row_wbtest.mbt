@@ -264,6 +264,7 @@ fn small_letters(s : String) -> String {
 fn Eye::value(self : Eye, x : @plan.Ast) -> @plan.Value raise Told {
   match x {
     Lit(NoValue) => Null
+    Lit(Empty) => Many([])
     Lit(Text(s) | Choice(s)) => Text(s)
     Lit(Int(n) | Span(n) | Decimal(n, _)) => Int(n)
     Lit(Bool(b)) => Bool(b)

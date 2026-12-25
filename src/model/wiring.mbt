@@ -74,6 +74,60 @@ pub fn[E, R, T, O : Ordered, K : Groups] earliest(
 }
 
 ///|
+/// The same as `latest` of a value that may be absent. No row and no value count as one: to tell them apart, count
+/// the rows in another column.
+pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Latest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, Personal[T]?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Latest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same as `earliest` of a value that may be absent. No row and no value count as one: to tell them apart, count
+/// the rows in another column.
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Earliest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, Personal[T]?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Earliest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
 /// The column of a row further up. It is not kept: whoever asks for it reads it there.
 pub fn[E, T, L] lookup(from : Field[E, T, Walked[L]]) -> Formula[E, T, Derived] {
   {

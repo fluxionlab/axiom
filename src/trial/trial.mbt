@@ -65,8 +65,22 @@ pub async fn Trial::pass(self : Trial, by : @model.Span) -> Unit {
 }
 
 ///|
+/// What a test has left open.
+pub struct LooseEnds {
+  /// Taken in and used by nobody, or used where it was said to be kept for the record alone.
+  payload : Array[String]
+  /// Rows that were read or written after everything was locked, and were not.
+  unlocked : Array[String]
+}
+
+///|
+pub fn LooseEnds::none(self : LooseEnds) -> Bool {
+  self.payload is [] && self.unlocked is []
+}
+
+///|
 /// Asked at the end of a test: what was declared and never used, and what the kernel has found
-/// wrong with itself. Empty when nothing is left open.
-pub async fn Trial::loose_ends(self : Trial) -> Array[String] {
+/// wrong with itself.
+pub async fn Trial::loose_ends(self : Trial) -> LooseEnds {
   raise @run.Broken("not written yet")
 }

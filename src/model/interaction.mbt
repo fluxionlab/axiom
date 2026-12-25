@@ -474,7 +474,7 @@ pub fn done(ignoring~ : Array[Ignored] = []) -> Outcome[Unit] {
 pub struct Interaction[I, S, U] {
   name : String
   /// What `asks` declared.
-  i : I
+  f : I
   priv plan : @plan.AskPlan
   priv gathered : Gathered
   priv dec : (@plan.Value?) -> S raise BadValue
@@ -524,7 +524,7 @@ pub fn[I, S, U] interaction(
     steps: into.steps(name, does(i, { unit: (), })),
     decides: decide is Some(_),
   }
-  { name, i, plan, gathered: into, dec: outcome.dec, }
+  { name, f: i, plan, gathered: into, dec: outcome.dec, }
 }
 
 ///|

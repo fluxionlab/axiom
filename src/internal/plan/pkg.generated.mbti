@@ -423,6 +423,7 @@ pub(all) enum Lit {
   Span(Int64)
   Decimal(Int64, Int32)
   Choice(String)
+  Empty
   Forever
   Of(TypePlan, Value)
 }
@@ -531,6 +532,7 @@ pub(all) enum Op {
   UnlessErased(Bool)
   There
   Opened
+  Inside
   OrElse
   OrErased
   OrHidden
@@ -974,11 +976,13 @@ pub fn TypePlan::nullable(Self) -> Bool
 pub fn TypePlan::on_record(Self) -> Bool
 pub fn TypePlan::optional_twice(Self) -> Bool
 pub fn TypePlan::personal(Self) -> Bool
+pub fn TypePlan::personal_apart(Self) -> Bool
 pub fn TypePlan::personal_inside(Self) -> Bool
 pub fn TypePlan::points_to(Self) -> String?
 pub fn TypePlan::reasons(Self) -> Array[(String, String)]
 pub fn TypePlan::said_both(Self) -> Bool
 pub fn TypePlan::secret(Self) -> Bool
+pub fn TypePlan::secret_of_none(Self) -> Bool
 pub fn TypePlan::targets(Self) -> Array[String]
 pub fn TypePlan::unsaid(Self) -> Bool
 pub fn TypePlan::walk(Self, (Self) -> Unit) -> Unit

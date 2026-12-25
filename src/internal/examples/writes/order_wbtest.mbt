@@ -231,8 +231,8 @@ let edit_offer : @m.Interaction[EditOffer, Unit, User] = @m.interaction(
     }
     [
       i.terms.version(old, [
-        offer.f.title.to(title),
-        offer.f.price.to(merged(args[i.price], old[offer.f.price])),
+        offer.f.title.becomes(title),
+        offer.f.price.becomes(merged(args[i.price], old[offer.f.price])),
       ]),
     ]
   },

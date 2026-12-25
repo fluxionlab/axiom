@@ -223,21 +223,31 @@ fn[E, T, K] Field::owner(
 }
 
 ///|
+/// Personal data. A computed column may have none of it: no row to take it from.
+pub trait OfSomebody {}
+
+///|
+pub impl[T] OfSomebody for Personal[T]
+
+///|
+pub impl[T] OfSomebody for Personal[T]?
+
+///|
 /// Whose the value is: erasing him clears it. It is one person's, so this is written once.
-pub fn[E, T, K : Own, U, K2 : Ties] Columns::held_by(
+pub fn[E, T : OfSomebody, K : Own, U, K2 : Ties] Columns::held_by(
   self : Columns[E],
-  what : Field[E, Personal[T], K],
+  what : Field[E, T, K],
   who : Field[E, Id[U], K2],
-) -> Field[E, Personal[T], K] {
+) -> Field[E, T, K] {
   self.owned(what, who.owner(shared=false, once=false))
 }
 
 ///|
 /// The row is that person: the name of an account.
-pub fn[E, T, K : Own] Columns::held_by_itself(
+pub fn[E, T : OfSomebody, K : Own] Columns::held_by_itself(
   self : Columns[E],
-  what : Field[E, Personal[T], K],
-) -> Field[E, Personal[T], K] {
+  what : Field[E, T, K],
+) -> Field[E, T, K] {
   self.owned(what, {
     path: { from: self.of, hops: [], column: "id", ty: Id(self.of), },
     to: self.of,
@@ -249,23 +259,40 @@ pub fn[E, T, K : Own] Columns::held_by_itself(
 ///|
 /// He may see it too, and his looks are not put on record. It stays the value of the one it is held
 /// by: erasing this one leaves it.
-pub fn[E, T, K : Own, U, K2 : Shares] Columns::shared_with(
+pub fn[E, T : OfSomebody, K : Own, U, K2 : Shares] Columns::shared_with(
   self : Columns[E],
-  what : Field[E, Personal[T], K],
+  what : Field[E, T, K],
   who : Field[E, Id[U], K2],
-) -> Field[E, Personal[T], K] {
+) -> Field[E, T, K] {
   self.owned(what, who.owner(shared=true, once=who.once))
 }
 
 ///|
 /// Text, or secret text.
-pub trait Textual {}
+pub trait Textual {
+  fn letters(Self) -> String
+}
 
 ///|
-pub impl Textual for String
+pub impl Textual for String with fn letters(self) {
+  self
+}
 
 ///|
-pub impl[T : Textual] Textual for Secret[T]
+pub impl[T : Textual] Textual for Secret[T] with fn letters(self) {
+  self.value.letters()
+}
+
+///|
+/// The same where there may be none.
+pub trait TextualOpt {
+  fn letters_opt(Self) -> String?
+}
+
+///|
+pub impl[T : Textual] TextualOpt for T? with fn letters_opt(self) {
+  self.map(x => x.letters())
+}
 
 ///|
 /// The last `keep` characters of a column, such as those of a telephone number. The kernel writes

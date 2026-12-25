@@ -81,6 +81,7 @@ fn Print::opened(
         Nobody => raise Broken("a read asks a caller nobody is")
       }
     Apply(There, [x]) => self.opened(s, x)
+    Apply(Inside, [_, x]) => self.show(s, x)
     _ => raise Broken("only a column that is personal can be erased")
   }
 }
@@ -152,7 +153,7 @@ fn Print::erased(
         Layer(layer) => self.fetched(layer, Erased(path))
         Nobody => raise Broken("a read asks a caller nobody is")
       }
-    Apply(There, [x]) => self.erased(s, x)
+    Apply(There | Inside, [x, ..]) => self.erased(s, x)
     _ => raise Broken("only a column that is personal can be erased")
   }
 }
