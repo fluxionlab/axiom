@@ -7,14 +7,14 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: 6dee88ce
+fix-commit: 8fbe7dea
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-157。跟踪去向是该登记表，不另开 issue。
 
 修复是 `b773119a`；`6dca5557` 改了拒绝的先后，挡住的改动先报；`6f9bc526` 不再把同一个库里别的模型的连接当作自己的；`fa8be289` 使普通关系改成合并关系在 PostgreSQL 上也按「表里的行换了一种」挡住，以前先报了那张表自己的唯一索引，说它不是框架建的（同样是拒绝，什么也没有改）。
 
-`6dee88ce` 补上关系的两端：以前的修复只看名字，独立检查查出两种漏掉的。自连的关系两端对调，照差异自己给的 `RenameTo` 裁定，或写了 `name` 而根本不问，迁移报成功，连接全部反向；关系名没变而端点换了实体，写了 `name` 的 n:n 在差异里什么也没有，迁移报成功，连接读成 0 条。前一种的裁定办法是上面几个提交新加的，后一种原来就有。
+`6dee88ce` 补上关系的两端：以前的修复只看名字，独立检查查出两种漏掉的。自连的关系两端对调，照差异自己给的 `RenameTo` 裁定，或写了 `name` 而根本不问，迁移报成功，连接全部反向；关系名没变而端点换了实体，写了 `name` 的 n:n 在差异里什么也没有，迁移报成功，连接读成 0 条。前一种的裁定办法是上面几个提交新加的，后一种原来就有。`4416d7be` 改正 `6dee88ce` 的一处误拒：分两端的关系改成对称的，两个端点名相同，被当成对调（`relation_rules_kept_wbtest.mbt` 查出）；`8fbe7dea` 使两端都换时，两种库报的是同一列。
 
 ## Escaped defect
 
