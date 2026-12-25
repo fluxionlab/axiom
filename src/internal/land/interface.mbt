@@ -30,7 +30,7 @@ pub async fn Tables::open(
   env : @run.Env,
   take_back~ : Bool,
 ) -> Unit raise @run.Stop {
-  self.open_in(env.cap, env.driver, take_back)
+  self.open_in(env.cap, env.driver, take_back, for_tests=env.in_test)
 }
 
 ///|
@@ -87,6 +87,7 @@ pub fn Tables::bind(
   ty : @plan.TypePlan,
   value : @plan.Value,
 ) -> @driver.SqlValue raise @run.Stop {
+  ignore(self)
   match value {
     Null if ty.nullable() => Null
     Gone if ty.personal() => Null
@@ -121,6 +122,7 @@ pub fn Tables::value(
   ty : @plan.TypePlan,
   value : @driver.SqlValue,
 ) -> @plan.Value raise @run.Stop {
+  ignore(self)
   match value {
     Null if ty.nullable() => Null
     Null if ty.personal() => Gone
@@ -356,7 +358,7 @@ pub async fn rows_of(
   tables : Tables,
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.rows_of(owner)
 }
 
 ///|
@@ -366,13 +368,13 @@ pub async fn is_erased(
   tables : Tables,
   owner : Owner,
 ) -> Bool raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.erased(owner)
 }
 
 ///|
 /// The next number of the group. Each group has a count of its own that only goes up, so a number
-/// is never given twice, not even that of a row that was removed. The parent is held with `Change`;
-/// where nothing among `within` is a reference, the row of the count itself is locked here.
+/// is never given twice, not even that of a row that was removed. The parent is held with `Change`,
+/// so that nobody waits here for another out of turn; the row of the count itself is locked in any case.
 pub async fn next_number(
   held : @hold.Held,
   tables : Tables,
@@ -380,7 +382,7 @@ pub async fn next_number(
   column : String,
   within : @plan.Cells,
 ) -> Int64 raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx: held.tx(), }.next_number(entity, column, within)
 }
 
 ///|
@@ -397,7 +399,7 @@ pub async fn event_by_once(
   tables : Tables,
   once_key : String,
 ) -> PastEvent? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.event_by_once(once_key)
 }
 
 ///|
@@ -427,15 +429,15 @@ pub(all) enum Kept {
 }
 
 ///|
-/// Keeps it. Whether the content is the same is told by a digest of it, without the columns that
-/// `OncePlan` says are the letter's own. Whether it is new is asked and written so that of two at
-/// once only one is `New`.
+/// Keeps it. Whether the content is the same is asked without the columns that `OncePlan` says are
+/// the letter's own, and of personal data only as far as they are still kept: a digest of them would
+/// give them away after they are erased. Of two at once only one is `New`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
 ) -> Kept raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.keep(received)
 }
 
 ///|
@@ -446,7 +448,7 @@ pub async fn earliest_open(
   until~ : Int64,
   but~ : Array[String],
 ) -> Received? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.earliest_open(until, but)
 }
 
 ///|
@@ -456,12 +458,13 @@ pub async fn received(
   tables : Tables,
   id : String,
 ) -> Received? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.received(id)
 }
 
 ///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
-/// was done is concluded by `land`.
+/// was done is concluded by `land`. `Done` and `Closed` are the last word: personal data of which
+/// nobody knows whose they are go then. After the others somebody may still have it done, so they stay.
 pub async fn conclude(
   tx : &@driver.TransactionConn,
   tables : Tables,
@@ -469,7 +472,7 @@ pub async fn conclude(
   conclusion : Conclusion,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.concluded(id, conclusion, at)
 }
 
 ///|
@@ -516,7 +519,7 @@ pub async fn note(
   trouble : Trouble,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.note(trouble, at, None)
 }
 
 ///|
@@ -526,7 +529,7 @@ pub async fn troubles(
   tables : Tables,
   kind : String,
 ) -> Array[Trouble] raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.troubles(kind)
 }
 
 ///|
@@ -537,7 +540,7 @@ pub async fn settle(
   trouble : Trouble,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.settle(trouble, at)
 }
 
 ///|
@@ -551,7 +554,13 @@ pub async fn put_blob(
   media~ : String,
   body : Bytes,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  tables.put_blob(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    env.new_id,
+    by,
+    media,
+    body,
+  )
 }
 
 ///|
@@ -563,7 +572,7 @@ pub async fn blobs_are_his(
   by~ : Owner?,
   keys : Array[String],
 ) -> Bool raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.blobs_are_his(by, keys)
 }
 
 ///|
@@ -573,7 +582,10 @@ pub async fn blob_body(
   tables : Tables,
   key : String,
 ) -> Bytes? raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_body(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    key,
+  )
 }
 
 ///|
@@ -585,5 +597,8 @@ pub async fn blob_round(
   tables : Tables,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_round(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    halt,
+  )
 }

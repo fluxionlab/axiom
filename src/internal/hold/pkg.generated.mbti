@@ -17,8 +17,8 @@ pub async fn take(@run.Env, Held, Wanted) -> Unit raise @run.Stop
 pub struct Held {
   // private fields
 }
-pub fn Held::count(Self) -> Int32
 pub fn Held::born(Self, @plan.RowKey) -> Unit
+pub fn Held::count(Self) -> Int32
 pub fn Held::key(Self, String) -> Bool
 pub fn Held::known(Self) -> Wanted
 pub fn Held::missed(Self, @plan.RowKey) -> Bool

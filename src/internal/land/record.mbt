@@ -109,16 +109,8 @@ async fn Writer::record(
   if landing.concludes is Some((id, conclusion)) {
     self.concluded(id, conclusion, event.done_at)
   }
-  for i, t in landing.troubles {
-    let _ = self.add(Trouble, [
-      ("id", Text("\{event.id}/\{i}")),
-      ("kind", Text(t.kind)),
-      ("at", Text(t.at)),
-      ("row_entity", maybe(t.row.map(r => r.entity))),
-      ("row_id", maybe(t.row.map(r => r.id))),
-      ("since", Int(event.done_at)),
-      ("event", Text(event.id)),
-    ])
+  for t in landing.troubles {
+    self.note(t, event.done_at, Some(event.id))
   }
 }
 
@@ -227,25 +219,239 @@ async fn Writer::request(
 }
 
 ///|
-/// Once and never again: whoever comes second has done his work for nothing.
+/// The word for it, what is said with it, and the status of a refusal.
+fn Conclusion::words(self : Conclusion) -> (String, String?, @driver.SqlValue) {
+  match self {
+    Done => ("done", None, Null)
+    Refused(why) => ("refused", Some(why.code), Int(why.status.to_int64()))
+    GaveUp => ("gave_up", None, Null)
+    Differs => ("differs", None, Null)
+    Closed(why) => ("closed", Some(why), Null)
+  }
+}
+
+///|
+/// The three columns of a conclusion.
+fn conclusion_in(
+  word : @driver.SqlValue?,
+  reason : @driver.SqlValue?,
+  status : @driver.SqlValue?,
+) -> Conclusion? raise @run.Stop {
+  match (word, reason, status) {
+    (Some(Null), _, _) => None
+    (Some(Text("done")), _, _) => Some(Done)
+    (Some(Text("refused")), Some(Text(code)), Some(Int(status))) =>
+      Some(Refused({ code, status: status.to_int(), }))
+    (Some(Text("gave_up")), _, _) => Some(GaveUp)
+    (Some(Text("differs")), _, _) => Some(Differs)
+    (Some(Text("closed")), Some(Text(why)), _) => Some(Closed(why))
+    _ => raise not_as_kept()
+  }
+}
+
+///|
+/// `note`. The event is the one in which it was found, if it was in one.
+async fn Writer::note(
+  self : Writer,
+  trouble : Trouble,
+  at : Int64,
+  event : String?,
+) -> Unit raise @run.Stop {
+  let (entity, id) = trouble.row_words()
+  let _ = self.add(
+    Trouble,
+    [
+      ("kind", Text(trouble.kind)),
+      ("at", Text(trouble.at)),
+      ("row_entity", Text(entity)),
+      ("row_id", Text(id)),
+      ("since", Int(at)),
+      ("event", maybe(event)),
+    ],
+    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
+  )
+}
+
+///|
+fn Trouble::row_words(self : Trouble) -> (String, String) {
+  match self.row {
+    Some(row) => (row.entity, row.id)
+    None => ("", "")
+  }
+}
+
+///|
+async fn Writer::troubles(
+  self : Writer,
+  kind : String,
+) -> Array[Trouble] raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"at\", \"row_entity\", \"row_id\" FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = \{self.word(1)} AND \"closed_at\" IS NULL ORDER BY \"since\", \"at\", \"row_entity\", \"row_id\"",
+    [Text(kind)],
+  )
+  let out = []
+  for row in rows {
+    guard row.values is [Text(at), Text(entity), Text(id)] else {
+      raise not_as_kept()
+    }
+    out.push(Trouble::{
+      kind,
+      at,
+      row: if entity == "" {
+        None
+      } else {
+        Some({ entity, id, })
+      },
+      due: None,
+    })
+  }
+  out
+}
+
+///|
+async fn Writer::settle(
+  self : Writer,
+  trouble : Trouble,
+  at : Int64,
+) -> Unit raise @run.Stop {
+  let (entity, id) = trouble.row_words()
+  let _ = self.execute(
+    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)} WHERE \"kind\" = \{self.word(2)} AND \"at\" = \{self.word(3)} AND \"row_entity\" = \{self.word(4)} AND \"row_id\" = \{self.word(5)} AND \"closed_at\" IS NULL",
+    [Int(at), Text(trouble.kind), Text(trouble.at), Text(entity), Text(id)],
+  )
+}
+
+///|
+/// `conclude`. Done or closed it stays so; whoever comes second has done his work for nothing.
 async fn Writer::concluded(
   self : Writer,
   id : String,
   conclusion : Conclusion,
   at : Int64,
 ) -> Unit raise @run.Stop {
-  let (word, reason) = match conclusion {
-    Done => ("done", None)
-    Refused(why) => ("refused", Some(why.code))
-    GaveUp => ("gave_up", None)
-    Differs => ("differs", None)
-    Closed(why) => ("closed", Some(why))
-  }
+  let (word, reason, status) = conclusion.words()
   let done = self.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"concluded_at\" = \{self.whole(3)} WHERE \"id\" = \{self.word(4)} AND \"conclusion\" IS NULL",
-    [Text(word), maybe(reason), Int(at), Text(id)],
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"status\" = \{self.whole(3)}, \"concluded_at\" = \{self.whole(4)} WHERE \"id\" = \{self.word(5)} AND (\"conclusion\" IS NULL OR \"conclusion\" NOT IN ('done', 'closed'))",
+    [Text(word), maybe(reason), status, Int(at), Text(id)],
   )
   if done != 1L {
     raise Again("what was received is concluded already")
+  }
+  if conclusion is (Done | Closed(_)) {
+    let _ = self.execute(
+      "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)} AND \"who\" = ''",
+      [Text(id)],
+    )
+  }
+}
+
+///|
+/// The rows with something of his, in the order of rows.
+async fn Writer::rows_of(
+  self : Writer,
+  owner : Owner,
+) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
+  let _ = self.tables.table(owner.kind)
+  let found : Map[@plan.RowKey, Array[String]] = Map([])
+  for e in self.tables.program.entities {
+    for c in e.columns {
+      // A computed column follows from the rows it is computed from.
+      if c.how is Derived {
+        continue
+      }
+      for whose in c.owners {
+        if whose.shared || whose.to != owner.kind {
+          continue
+        }
+        let mut from = "\{@names.table(e.name)} t0"
+        for i, hop in whose.path.hops {
+          from += " JOIN \{@names.table(hop.to)} t\{i + 1} ON t\{i + 1}.\"id\" = t\{i}.\{@names.column(hop.via)}"
+        }
+        let ids = self.ids(
+          "SELECT t0.\"id\" FROM \{from} WHERE t\{whose.path.hops.length()}.\{@names.column(whose.path.column)} = \{self.word(1)} AND t0.\{@names.column(c.name)} IS NOT NULL",
+          [Text(owner.id)],
+        )
+        for id in ids {
+          let key : @plan.RowKey = { entity: e.name, id, }
+          match found.get(key) {
+            Some(columns) =>
+              if !columns.contains(c.name) {
+                columns.push(c.name)
+              }
+            None => found[key] = [c.name]
+          }
+        }
+      }
+    }
+  }
+  let out = found.to_array()
+  out.sort_by((a, b) => if a.0.before(b.0) { -1 } else { 1 })
+  out
+}
+
+///|
+async fn Writer::next_number(
+  self : Writer,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64 raise @run.Stop {
+  let number = @names.kernel_table(Number)
+  let found = self.query(
+    "INSERT INTO \{number} (\"entity\", \"column\", \"within\", \"last\") VALUES (\{self.word(1)}, \{self.word(2)}, \{self.word(3)}, 1) ON CONFLICT (\"entity\", \"column\", \"within\") DO UPDATE SET \"last\" = \{number}.\"last\" + 1 RETURNING \"last\"",
+    [Text(entity), Text(column), Text(self.group(entity, column, within))],
+  )
+  guard found is [row] && row.get_at(0) is Some(Int(n)) else {
+    raise Broken("no number of \{entity}.\{column}")
+  }
+  n
+}
+
+///|
+/// The rows of a group are told by a digest, as there may be personal data among what makes it.
+fn Writer::group(
+  self : Writer,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> String raise @run.Stop {
+  guard self.tables.program.limits_of(entity) is Some(l) &&
+    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
+    raise Broken("\{entity}.\{column} is not counted")
+  }
+  let out = []
+  for c in columns {
+    guard within.get(c) is Some(v) else {
+      raise Broken("the group of \{entity}.\{column} comes without \{c}")
+    }
+    out.push(kept(v))
+  }
+  @digest.sha256_hex(@text.json_text(Json::array(out)))
+}
+
+///|
+/// Rows a test puts there have their numbers already: the count goes on after them.
+async fn Writer::count_on(
+  self : Writer,
+  rows : Array[Turned],
+) -> Unit raise @run.Stop {
+  let number = @names.kernel_table(Number)
+  for r in rows {
+    guard r.now is Some(now) &&
+      self.tables.program.limits_of(r.key.entity) is Some(l) else {
+      continue
+    }
+    for one in l.sequences {
+      guard now.get(one.0) is Some(Int(n)) else { continue }
+      let _ = self.execute(
+        "INSERT INTO \{number} (\"entity\", \"column\", \"within\", \"last\") VALUES (\{self.word(1)}, \{self.word(2)}, \{self.word(3)}, \{self.whole(4)}) ON CONFLICT (\"entity\", \"column\", \"within\") DO UPDATE SET \"last\" = CASE WHEN \{number}.\"last\" < excluded.\"last\" THEN excluded.\"last\" ELSE \{number}.\"last\" END",
+        [
+          Text(r.key.entity),
+          Text(one.0),
+          Text(self.group(r.key.entity, one.0, now)),
+          Int(n),
+        ],
+      )
+    }
   }
 }

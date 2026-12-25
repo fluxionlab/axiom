@@ -1,6 +1,5 @@
 ///|
 /// A column of a table, as the plan declares it.
-#derive(Eq, Debug)
 priv struct Column {
   name : String
   ty : @plan.TypePlan
@@ -12,7 +11,6 @@ priv struct Column {
 
 ///|
 /// The table of an entity.
-#derive(Eq, Debug)
 priv struct Table {
   name : String
   columns : Array[Column]

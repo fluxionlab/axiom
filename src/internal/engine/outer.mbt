@@ -247,7 +247,7 @@ async fn after(run : Run) -> Unit {
 async fn trouble(engine : Engine, kind : String, at : String) -> Unit {
   let env = engine.env
   @driver.with_transaction(env.cap, env.driver, async fn(tx) {
-    @land.note(tx, engine.tables, { kind, at, row: None, }, at=(env.clock)())
+    @land.note(tx, engine.tables, { kind, at, row: None, due: None, }, at=(env.clock)())
   }) catch {
     _ => ()
   }
