@@ -1477,11 +1477,12 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
     - **旧版本装的库可能没有这两张表。** 旁边已有别的应用的，附着时会拒绝：照报错里的语句建，或迁移一次。旁边还没有的，附着照常；之后才在旁边装别的应用，或才把别的 schema 加进 `search_path`，正在跑的进程不会知道，所以装之前先补上这两张表。
     - 用不着后面那些 schema 的，**`search_path` 只写自己的 schema 最稳妥**。扩展与自定义类型可以装在单独的 schema 里（例如 `app, extensions`），不必为了它们把别的应用所在的 `public` 列在后面。
     - 自己实现 `AsyncTaskLifecycleHook`、另有任务表的，实现 `task_tables` 报出表名与建表语句，才会一并核对；不实现的，照旧。
+    - 自己实现 `SetupAcceptanceHook`、交回 `Handled` 或 `SkipInit` 的，附着时也核对。
   - **一个应用的所有连接要用同一个 `search_path`。** 设在连接地址里（`?options=-c%20search_path%3Dapp`）、角色上（`ALTER ROLE … SET`）或库上（`ALTER DATABASE … SET`）。只在一个会话里执行 `SET` 不算：连接池里别的连接、拿锁的连接看不到它。照前三种设的，语句超时、连接断了重连、`RESET`、`DISCARD ALL` 之后仍是同一个 schema，因为会话的缺省值就是它。只读副本的连接也要这样设，框架不核对它的 schema。
   - `search_path` 里一个存在的 schema 都没有时，迁移引擎与附着报 `QueryFailed`（`3F000`），写明是哪个 `search_path`；以前当成空库。框架不替你建 schema。没有挂迁移引擎的 `setup` 也一样，都在建表之前。
   - **自己的 schema 里没有框架的表，而 `search_path` 后面的 schema 里有，附着、迁移、补基线、不写明安装的 `setup` 报 `Storage(Unsupported(_))`，什么都不建。** 常见的是默认的 `"$user", public`：表都在 `public` 里，后来有人建了一个与用户同名的 schema，「自己的」就变成了它。处理办法是把 `search_path` 写成 `public`。真要在旁边另装一份的，把自己的 schema 写在 `search_path` 最前面，用 `install=true`（写在迁移引擎的 `setup` 或 `as_setup_hook` 的选项里）或 `setup_with_mode(Install)`；自己实现 `SetupAcceptanceHook`、由钩子决定安装的，实现 `installs` 返回 `true`；自己的 schema 只是靠 `"$user"` 得来的，写明安装也不行；已经写明在 `"$user"` 之前的（例如 `axiom, "$user", public`）可以。
   - 表不在 `public` 的库，以前用 `MigrationEngine` 附着时查到的是空的，或是 `public` 里别人的表；升级之后查到的是自己的，清单与表对不上的会照实报出来，照第 1.5 节补基线或迁移。不挂迁移钩子的 `setup` 也看得到那里的清单与没办完的事。
-- **一个库只归一种引擎。** 库里有名为 `_Engine_` 的表时，那是下一代引擎的库：`setup`（安装、附着，挂不挂迁移引擎都一样）、补基线、比较、迁移都报 `Storage(Unsupported(_))`，什么都不写。PostgreSQL 上只看自己的 schema，旁边的 schema 里有没有不影响。因此实体、关系不能再用 `_Engine_`（不分大小写）作表名，编译时报 `ConflictingDeclaration`。
+- **一个库只归一种引擎。** 库里有名为 `_Engine_` 的表时，那是下一代引擎的库：`setup`（安装、附着，挂不挂迁移引擎都一样）、补基线、比较、迁移（`dry_run` 也是）都报 `Storage(Unsupported(_))`，什么都不写（`2026-12-25-a-database-of-the-next-engine-is-not-written.md`）。PostgreSQL 上只看自己的 schema，旁边的 schema 里有没有不影响。因此实体、关系不能再用 `_Engine_`（不分大小写）作表名，编译时报 `ConflictingDeclaration`。
 
 ## 9. 大对象与擦除
 
