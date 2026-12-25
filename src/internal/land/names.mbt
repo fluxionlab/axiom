@@ -7,6 +7,9 @@
 /// A column the kernel adds to the table of every entity.
 #derive(Eq, Debug)
 pub(all) enum Own {
+  /// Set while a row gives up a key that another row of the same landing takes. A table has it when
+  /// a key of it can change; none has one yet, as a plan has no keys yet.
+  Aside
   /// How often the row was changed.
   Version
   /// The event that changed it last. Rows of any kind may have caused one, so the database does not
@@ -39,6 +42,7 @@ pub fn own(which : Own) -> String {
 ///|
 fn own_name(which : Own) -> String {
   match which {
+    Aside => "_aside"
     Version => "_version"
     LastEvent => "_event"
   }

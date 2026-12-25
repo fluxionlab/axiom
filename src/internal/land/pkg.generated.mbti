@@ -46,6 +46,7 @@ pub fn Column::has_mark(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Own {
+  Aside
   Version
   LastEvent
 }

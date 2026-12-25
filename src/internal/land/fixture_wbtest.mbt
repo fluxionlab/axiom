@@ -28,12 +28,14 @@ pub struct Person {
   name : @m.Field[Person, @m.Personal[String], @m.Mutable]
   nick : @m.Field[Person, @m.Personal[String?], @m.Mutable]
   best : @m.Field[Person, @m.Points[Pet]?, @m.Mutable]
+  tail : @m.Field[Person, @m.Personal[String?], @m.Derived]
 }
 
 ///|
 pub struct Pet {
   keeper : @m.Field[Pet, @m.Id[Person], @m.Link]
   mother : @m.Field[Pet, @m.Id[Pet]?, @m.Link]
+  latest : @m.Field[Pet, @m.Points[Person]?, @m.Derived]
 }
 
 ///|
@@ -44,19 +46,28 @@ let pet_name : @m.Name[Pet] = @m.name("Pet")
 
 ///|
 let person : @m.Entity[Person] = @m.entity(person_name, c => {
-  name: c.held_by_itself(
-    c.mutable("name", @m.personal(@m.text(least=1, most=200))),
-  ),
-  nick: c.held_by_itself(
+  let nick = c.held_by_itself(
     c.mutable("nick", @m.personal(@m.opt(@m.text(least=0, most=200)))),
-  ),
-  best: c.mutable("best", @m.opt(@m.points_to(pet_name, why="moods change"))),
+  )
+  {
+    name: c.held_by_itself(
+      c.mutable("name", @m.personal(@m.text(least=1, most=200))),
+    ),
+    nick,
+    best: c.mutable("best", @m.opt(@m.points_to(pet_name, why="moods change"))),
+    tail: c.held_by_itself(c.tail_opt("tail", of=nick, keep=4)),
+  }
 })
 
 ///|
+/// `latest` is computed: the reference it is taken from is what the database holds to a row.
 let pet : @m.Entity[Pet] = @m.entity(pet_name, c => {
   keeper: c.refers("keeper", person_name),
   mother: c.refers_opt("mother", pet_name),
+  latest: c.derived(
+    "latest",
+    @m.opt(@m.points_to(person_name, why="who came last")),
+  ),
 })
 
 ///|

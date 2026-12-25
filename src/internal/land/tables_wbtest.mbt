@@ -132,6 +132,74 @@ async fn refused(
 }
 
 ///|
+/// The mark of `long` has a name that was cut.
+async fn a_cut_name_is_found_again(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = tables_of([example])
+  assert_eq(said(driver, tables), [])
+  let (person, named) = (tables[0], tables[3])
+  let row = (long_value : @plan.Value) => {
+    let out : Map[String, @plan.Value] = {
+      "aside": Text("a"),
+      "version": Text("v"),
+      "event": Text("e"),
+      "nick": Null,
+      "nick_erased": Text("n"),
+    }
+    out[long] = long_value
+    out["a".repeat(62) + "b"] = Text("ann")
+    out
+  }
+  within(driver, tx => {
+    put(tx, person, "ann", { "name": Text("Ann"), "nick": Null, "best": Null })
+    put(tx, named, "x", row(Text("kept")))
+    put(tx, named, "y", row(Gone))
+    put(tx, named, "z", row(Null))
+  })
+  assert_eq(got(driver, named, "x"), row(Text("kept")))
+  assert_eq(got(driver, named, "y"), row(Gone))
+  assert_eq(got(driver, named, "z"), row(Null))
+}
+
+///|
+async test "sqlite: a name that was cut is the same when it is read" {
+  on_sqlite(a_cut_name_is_found_again)
+}
+
+///|
+async test "postgres: a name that was cut is the same when it is read" {
+  on_postgres(a_cut_name_is_found_again)
+}
+
+///|
+/// No entity can be declared with a record yet, so the plan is written out.
+async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
+  let inner : @plan.TypePlan = Record([("n", Int), ("maybe", Opt(Text(0, 9)))])
+  let table : Table = {
+    name: "Kept",
+    columns: [
+      { name: "one", ty: inner, refers: None, },
+      { name: "many", ty: List(inner), refers: None, },
+    ],
+  }
+  assert_eq(said(driver, [table]), [])
+  let one : @plan.Value = One({ "n": Int(9007199254740993L), "maybe": Null })
+  let two : @plan.Value = One({ "n": Int(-1L), "maybe": Text("") })
+  let row : Map[String, @plan.Value] = { "one": one, "many": Many([two, one]) }
+  within(driver, tx => put(tx, table, "r", row))
+  assert_eq(got(driver, table, "r"), row)
+}
+
+///|
+async test "sqlite: a record comes back, and records in a list" {
+  on_sqlite(a_record_comes_back)
+}
+
+///|
+async test "postgres: a record comes back, and records in a list" {
+  on_postgres(a_record_comes_back)
+}
+
+///|
 async fn references_hold(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = tables_of([example])
   assert_eq(said(driver, tables), [])
@@ -322,15 +390,39 @@ async test "postgres: a schema that is named like the user does not hide the tab
 }
 
 ///|
+async test "postgres: a search_path that leads nowhere is told" {
+  on_postgres(async fn(driver) {
+    let told = within(driver, async fn(tx) {
+      let _ = tx.execute("SET LOCAL search_path = nowhere", [])
+      try own_schema_alone(tx, []) catch {
+        NotOpened::WhichSchema(why) => why
+        err => raise err
+      } noraise {
+        _ => "taken"
+      }
+    })
+    assert_eq(
+      told, "none of the schemas of the search_path (nowhere) is there, or may be used by this user: make it, or set the search_path of all connections to one that is there",
+    )
+  })
+}
+
+///|
 test "a value that does not fit is told by its column alone" {
-  let t = alone(every)[0]
-  let told = (name : String, value : @plan.Value) => {
+  let told_of = (t : Table, name : String, value : @plan.Value) => {
     try t.written(t.column(name).unwrap(), value) catch {
       err => "\{err}"
     } noraise {
       _ => "taken"
     }
   }
+  let every = alone(every)[0]
+  let told = (name, value) => told_of(every, name, value)
+  // The database would take it, as an erased value is none, and it would be read as erased.
+  inspect(
+    told_of(alone(person)[0], "name", Null),
+    content="not a value of the column Person.name",
+  )
   inspect(
     told("code", Int(4711L)),
     content="not a value of the column Every.code",
@@ -356,13 +448,16 @@ test "what makes the tables on SQLite" {
       #|"id" TEXT NOT NULL,
       #|"_version" INTEGER NOT NULL,
       #|"_event" TEXT NOT NULL,
-      #|"name" TEXT,
       #|"nick" TEXT,
       #|"nick.erased" INTEGER NOT NULL DEFAULT 0,
+      #|"name" TEXT,
       #|"best" TEXT,
+      #|"tail" TEXT,
+      #|"tail.erased" INTEGER NOT NULL DEFAULT 0,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
-      #|CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED
+      #|CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED,
+      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
       #|);
       #|CREATE TABLE "Pet" (
       #|"id" TEXT NOT NULL,
@@ -370,6 +465,7 @@ test "what makes the tables on SQLite" {
       #|"_event" TEXT NOT NULL,
       #|"keeper" TEXT NOT NULL,
       #|"mother" TEXT,
+      #|"latest" TEXT,
       #|CONSTRAINT "Pet.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Pet.keeper" FOREIGN KEY ("keeper") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED,
       #|CONSTRAINT "Pet.mother" FOREIGN KEY ("mother") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED
@@ -416,6 +512,7 @@ test "what makes the tables on SQLite" {
       #|CREATE INDEX "Pet.keeper" ON "Pet" ("keeper");
       #|CREATE INDEX "Pet.mother" ON "Pet" ("mother");
       #|CREATE INDEX "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" ON "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")
+
     ),
   )
 }
@@ -429,12 +526,15 @@ test "what makes the tables on PostgreSQL" {
       #|"id" TEXT COLLATE "C" NOT NULL,
       #|"_version" bigint NOT NULL,
       #|"_event" TEXT COLLATE "C" NOT NULL,
-      #|"name" TEXT COLLATE "C",
       #|"nick" TEXT COLLATE "C",
       #|"nick.erased" boolean NOT NULL DEFAULT false,
+      #|"name" TEXT COLLATE "C",
       #|"best" TEXT COLLATE "C",
+      #|"tail" TEXT COLLATE "C",
+      #|"tail.erased" boolean NOT NULL DEFAULT false,
       #|CONSTRAINT "Person.id" PRIMARY KEY ("id"),
-      #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL))
+      #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
+      #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
       #|);
       #|CREATE TABLE "Pet" (
       #|"id" TEXT COLLATE "C" NOT NULL,
@@ -442,6 +542,7 @@ test "what makes the tables on PostgreSQL" {
       #|"_event" TEXT COLLATE "C" NOT NULL,
       #|"keeper" TEXT COLLATE "C" NOT NULL,
       #|"mother" TEXT COLLATE "C",
+      #|"latest" TEXT COLLATE "C",
       #|CONSTRAINT "Pet.id" PRIMARY KEY ("id")
       #|);
       #|CREATE TABLE "Every" (
@@ -489,6 +590,7 @@ test "what makes the tables on PostgreSQL" {
       #|CREATE INDEX "Pet.mother" ON "Pet" ("mother");
       #|ALTER TABLE "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ADD CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" FOREIGN KEY ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED;
       #|CREATE INDEX "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" ON "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")
+
     ),
   )
 }
