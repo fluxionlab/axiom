@@ -2116,3 +2116,64 @@ async test "sqlite: when a row was born is kept for a key that replays" {
 async test "postgres: when a row was born is kept for a key that replays" {
   on_postgres(a_birth_is_kept)
 }
+
+///|
+async fn a_refusal_writes_nothing(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let (ann, bob) = (a_person("Ann"), a_person("Bob"))
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        born("Person", "u1", ann),
+        born("Person", "u2", bob),
+        born("Board", "b1", a_board("sea", 0L)),
+        born("Post", "p1", a_post("b1", "u1", "x")),
+      ]),
+    ),
+    "done",
+  )
+  let nick = changed("Person", "u2", bob, { "nick": Text("Bobby") })
+  for
+    wrong in [
+      (born("Person", "u7", ann), "name_taken at Person.key(name)"),
+      (born("Post", "p2", a_post("b9", "u1", "x")), "not_found at Post.board"),
+      (removed("Person", "u1", ann), "still_referenced at Post.by"),
+    ] {
+    // Whoever catches it goes on in the same transaction, and finds everything as it was.
+    within(driver, async fn(tx) {
+      let landing : Landing = {
+        held: @hold.Held::none(tx),
+        event: event("e2"),
+        writes: [nick, wrong.0],
+        personal: [],
+        requests: [],
+        concludes: None,
+        erased: [],
+        troubles: [],
+        fired: [],
+      }
+      let told = try tables.land_in(tx, landing, every_lock, false) catch {
+        @run.Stop::Refused(why, at~, ..) => "\{why.code} at \{at}"
+        err => raise err
+      } noraise {
+        _ => "done"
+      }
+      assert_eq(told, wrong.1)
+      let rows = tx.query(
+        "SELECT COUNT(*) FROM \"Person\" WHERE \"nick\" IS NOT NULL",
+        [],
+      )
+      assert_eq(rows.map(r => r.get_at(0)), [Some(Int(0L))])
+    })
+  }
+}
+
+///|
+async test "sqlite: what is refused has written nothing" {
+  on_sqlite(a_refusal_writes_nothing)
+}
+
+///|
+async test "postgres: what is refused has written nothing" {
+  on_postgres(a_refusal_writes_nothing)
+}
