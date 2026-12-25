@@ -1,0 +1,415 @@
+// A dispatch that does next to nothing, in the place of the real one: it writes one line into the
+// table `did`, and concludes what it was done for in the same transaction. What it comes to is told
+// beforehand, by what the row or the report is called.
+
+///|
+/// What a dispatch comes to.
+priv enum Way {
+  Says(String)
+  Breaks
+  /// Another version has taken the database over.
+  Older
+}
+
+///|
+priv struct Bench {
+  driver : &@driver.DatabaseDriver
+  tables : @land.Tables
+  program : @plan.Program
+  mut now : Int64
+  mut ids : Int32
+  ways : Map[String, Way]
+  /// What was done, in the order it was committed.
+  did : Array[String]
+}
+
+///|
+/// Where one of two processes is held up.
+priv struct Hold {
+  /// When the dispatch has written, right before it commits.
+  mut landed : (async () -> Unit)?
+  /// Right before the transaction in which something is written down commits.
+  mut kept : (async () -> Unit)?
+}
+
+///|
+fn Hold::none() -> Hold {
+  { landed: None, kept: None, }
+}
+
+///|
+/// Goes to the database as `inner` does, but for the pause before one commit.
+priv struct Paused {
+  inner : &@driver.DatabaseDriver
+  hold : Hold
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn begin_transaction(self, isolation) {
+  self.inner.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn commit(self, tx) {
+  if self.hold.kept is Some(f) {
+    self.hold.kept = None
+    f() catch {
+      err => raise @driver.DriverError::Unsupported("the pause: \{err}")
+    }
+  }
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for Paused with fn close(self) {
+  self.inner.close()
+}
+
+///|
+fn who(kind : @plan.WhoKind, name : String) -> @plan.WhoPlan {
+  {
+    kind,
+    name,
+    of: None,
+    live: [],
+    never_stops: None,
+    layer: None,
+    only: [],
+    waiver: None,
+  }
+}
+
+///|
+fn by(kind : @plan.WhoKind, name : String) -> @plan.ByPlan {
+  { kind, name, id: name, claims: [], layers: [], until: None, }
+}
+
+///|
+fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
+  {
+    name,
+    ty,
+    whose: Unasked,
+    seen: false,
+    missing: None,
+    repeats: false,
+    only_noted: false,
+    owners: [],
+    inner: [],
+    inner_checks: [],
+  }
+}
+
+///|
+/// Something is reported by its number; a process does something for a `Bill`.
+fn small() -> @plan.Program {
+  let text : @plan.TypePlan = Text(0, 200)
+  let paid : @plan.AskPlan = {
+    name: "Paid",
+    who: who(Outside, "bank"),
+    items: [
+      item("number", text),
+      item("amount", Int),
+      item("payer", Personal(text, false)),
+      item("letter", text),
+    ],
+    checks: [],
+    needs: [],
+    once: Some(Reported(["number"], sent_as=["letter"])),
+    outcome: Done(ignoring=[]),
+    appends: [],
+    reads: [],
+    rewrites: [],
+    refuses: [],
+    digests: [],
+    steps: [],
+    decides: false,
+  }
+  let states = ["Asking", "Unclear", "Held"]
+  let bill : @plan.EntityPlan = {
+    name: "Bill",
+    columns: [
+      {
+        name: "state",
+        ty: OneOf(states),
+        how: State({
+          all: states,
+          born: ["Asking"],
+          next: [("Asking", ["Unclear", "Held"]), ("Unclear", ["Held"])],
+          erases: [],
+          said_erases: false,
+        }),
+        owners: [],
+        group: None,
+      },
+    ],
+  }
+  let collect : @plan.ProcessPlan = {
+    name: "Collect",
+    entity: "Bill",
+    column: "state",
+    starts: ["Asking"],
+    sends: [],
+    times: 3,
+    within: 600_000L,
+    unknown: "Unclear",
+    look_up: Every(60_000L),
+    receipt: [item("receipt", text)],
+    completed: [],
+    failed: [],
+    late: OnlyRecorded("it is a test"),
+  }
+  {
+    ..@plan.Program::empty(),
+    entities: [bill],
+    limits: [
+      {
+        entity: "Bill",
+        keys: [],
+        gates: [],
+        checks: [],
+        one_of: [],
+        on_remove: Map([]),
+        sequences: [],
+      },
+    ],
+    asks: [paid],
+    processes: [collect],
+    unfinished: Some({
+      who: Some(who(Account, "clerk")),
+      why: "",
+      tries: 3,
+      apart: 60_000L,
+    }),
+    fingerprint: "a test",
+  }
+}
+
+///|
+async fn Bench::new(driver : &@driver.DatabaseDriver) -> Bench {
+  let program = small()
+  let tables = @land.Tables::new(program, driver.dialect())
+  let env = @run.Env::new(
+    @kernel.Cap::mint(),
+    driver,
+    program,
+    clock=() => 0L,
+    blobs=None,
+    settings=Map([]),
+    digest_keys=Map([]),
+    in_test=true,
+  )
+  tables.open(env, take_back=false)
+  let _ = driver.execute(
+    "CREATE TABLE \"did\" (\"what\" TEXT NOT NULL, \"received\" TEXT NOT NULL)",
+    [],
+  )
+  { driver, tables, program, now: 1000L, ids: 0, ways: Map([]), did: [], }
+}
+
+///|
+/// One process: what it has counted is its own.
+fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
+  let cap = @kernel.Cap::mint()
+  {
+    cap,
+    driver: Paused::{ inner: self.driver, hold, },
+    program: self.program,
+    tables: self.tables,
+    clock: () => self.now,
+    new_id: () => {
+      self.ids += 1
+      "r\{1000 + self.ids}"
+    },
+    dispatch: cause => self.dispatch(hold, cause),
+    admit: async fn(who, by) {
+      if who.name != by.name {
+        raise @run.Refused(
+          { code: "not_allowed", status: 403, },
+          at="a test",
+          about=None,
+        )
+      }
+    },
+  }
+}
+
+///|
+async fn Bench::dispatch(
+  self : Bench,
+  hold : Hold,
+  cause : @run.Cause,
+) -> @run.Outcome {
+  let (id, what) = match cause {
+    Reported(received~, cells~, ..) =>
+      (received, "\{say(cells["number"])} \{say(cells["amount"])}")
+    Answered(received=Some(id), host~, Completed(_), ..) =>
+      (id, "\{host.id} completed")
+    Answered(received=Some(id), host~, Failed(code~, ..), ..) =>
+      (id, "\{host.id} failed \{code}")
+    _ => fail("not told by anybody")
+  }
+  let answer = (replayed : Bool) => {
+    @run.Outcome::{
+      event: Some("of \{id}"),
+      result: None,
+      given: Map([]),
+      born: [],
+      replayed,
+      nowhere: false,
+    }
+  }
+  let cap = @kernel.Cap::mint()
+  let d = self.driver.dialect()
+  let done = @driver.with_transaction(cap, self.driver, async fn(tx) {
+    let hold_it = if d is Postgres { " FOR NO KEY UPDATE" } else { "" }
+    let rows = tx.query(
+      "SELECT \"conclusion\" FROM \"_Received_\" WHERE \"id\" = \{d.placeholder(1)}\{hold_it}",
+      [Text(id)],
+    )
+    if rows[0].get_at(0) is Some(Text("done")) {
+      return false
+    }
+    match self.ways.get(what) {
+      Some(Says(code)) =>
+        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Breaks) => raise @run.Broken("a fault")
+      Some(Older) => raise @run.Outdated
+      None => ()
+    }
+    let _ = tx.execute(
+      "INSERT INTO \"did\" (\"what\", \"received\") VALUES (\{d.placeholder(1)}, \{d.placeholder(2)})",
+      [Text(what), Text(id)],
+    )
+    @land.conclude(tx, self.tables, id, Done, at=self.now)
+    if hold.landed is Some(f) {
+      hold.landed = None
+      f()
+    }
+    true
+  })
+  if done {
+    self.did.push(what)
+  }
+  answer(!done)
+}
+
+///|
+fn say(value : @plan.Value) -> String {
+  match value {
+    Text(s) => s
+    Int(n) => "\{n}"
+    _ => "?"
+  }
+}
+
+///|
+/// How many lines there are, whoever thinks he has written one.
+async fn Bench::lines(self : Bench) -> Int64 {
+  let rows = self.driver.query("SELECT count(*) FROM \"did\"", [])
+  guard rows[0].get_at(0) is Some(Int(n)) else { fail("no count") }
+  n
+}
+
+///|
+fn paid(
+  number : String,
+  amount : Int64,
+  payer? : String = "Ann",
+  letter? : String = "first",
+) -> Told {
+  Reported(
+    interaction="Paid",
+    by=by(Outside, "bank"),
+    cells={
+      "number": Text(number),
+      "amount": Int(amount),
+      "payer": Text(payer),
+      "letter": Text(letter),
+    },
+  )
+}
+
+///|
+fn answered(id : String, reply : @code.Reply) -> Told {
+  Answered(
+    process="Collect",
+    by=by(System, "system"),
+    key=request_key("Collect", { entity: "Bill", id, }),
+    reply,
+  )
+}
+
+///|
+/// What was said, in short.
+fn told(heard : Heard) -> String {
+  match heard {
+    Done(o) => if o.replayed { "done before" } else { "done" }
+    Refused(why) => why.code
+    Waiting => "waiting"
+  }
+}
+
+///|
+async fn on_both(
+  name : String,
+  f : async (Bench) -> Unit,
+) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  f(Bench::new(lite)) catch {
+    err => fail("on SQLite: \{err}")
+  }
+  @driver.DatabaseDriver::close(lite)
+  on_postgres(name, f)
+}
+
+///|
+async fn on_postgres(
+  name : String,
+  f : async (Bench) -> Unit,
+) -> Unit {
+  @driver.with_isolated_pg_db("outside_" + name, async fn(pg) {
+    f(Bench::new(pg))
+  })
+}
+
+///|
+/// Returns when so many connections of this database wait for a lock.
+async fn Bench::waits(self : Bench, count : Int64) -> Unit {
+  for _ in 0..<300 {
+    let rows = self.driver.query(
+      "SELECT count(DISTINCT l.pid)::bigint FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database()",
+      [],
+    )
+    if rows[0].get_at(0) is Some(Int(n)) && n >= count {
+      return
+    }
+    @async.sleep(10)
+  }
+  fail("nobody waits")
+}
