@@ -53,7 +53,7 @@ async fn wait_with(
   }
   let question = Question::new(env, tables, by, wait.query, args)
   let query = wait.query
-  may_wait(wait)
+  may_wait(env.program, wait)
   let until = Some(through_shows(wait.until, query))
   let end = (pause.now)() + within
   let mut now = (env.clock)()
@@ -91,7 +91,10 @@ async fn wait_with(
 ///|
 /// A wait asks the same again and again, so it takes a query of one row that puts no look on record
 /// and hands over no secret. It is checked when the application is opened; here it is made sure of.
-fn may_wait(wait : @plan.WaitPlan) -> Unit raise @run.Stop {
+fn may_wait(
+  program : @plan.Program,
+  wait : @plan.WaitPlan,
+) -> Unit raise @run.Stop {
   let query = wait.query
   if query.at_most != 1 {
     raise Broken("\{wait.name}: only a query of one row can be waited for")
@@ -99,7 +102,8 @@ fn may_wait(wait : @plan.WaitPlan) -> Unit raise @run.Stop {
   let kept = query.shows
     .iter()
     .any(s => {
-      s.what is Column(path, ..) && (path.ty.on_record() || path.ty.secret())
+      s.what is Column(path, ..) &&
+      (goes_on_record(program, path) || path.ty.secret())
     })
   if query.on_record || kept {
     raise Broken(

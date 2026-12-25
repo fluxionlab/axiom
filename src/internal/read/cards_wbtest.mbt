@@ -252,12 +252,60 @@ let open : @m.Query[Open] = @m.query(
 )
 
 ///|
+/// Acting for the hall still goes when he is suspended himself: it is said one layer below.
+let old_host : @m.Who[Member] = @m.acting(
+  "old_host",
+  of=of_hall,
+  through=of_hall.f.person,
+  as_=someone.even_if_not_live([suspended], why="he may hand it over"),
+  live=me => {
+    [
+      (
+        me[of_hall.f.here].equals(@m.lit(true)),
+        @m.refusal("not_a_member", status=403),
+      ),
+    ]
+  },
+)
+
+///|
+let card_old_host : @m.Grant[Card] = @m.grant(
+  "card_old_host",
+  of=card,
+  to=old_host,
+  allows=(c, me) => c[card.f.hall].equals(me[of_hall.f.hall]),
+  shows=c => [c.level.see(), c.pin.see()],
+)
+
+///|
+pub struct OldCard {
+  level : @m.Field[OldCard, String, @m.Shown]
+  pin : @m.Field[OldCard, @m.Visible[@m.Personal[@m.Secret[String]]], @m.Shown]
+}
+
+///|
+let old_card : @m.Query[OldCard] = @m.query(
+  "old_card",
+  of=card,
+  under=[card_old_host],
+  at_most=10,
+  q => {
+    level: q.shows("level", card.f.level),
+    pin: q.shows_if_visible("pin", card.f.pin),
+  },
+)
+
+///|
 let card_queries : Array[@plan.QueryPlan] = [
   cards.plan(cap),
   one_card.plan(cap),
   card_of.plan(cap),
   steady.plan(cap),
   open.plan(cap),
+  old_card.plan(cap),
+  desks.plan(cap),
+  desks_where.plan(cap),
+  phones.plan(cap),
 ]
 
 ///|
@@ -445,6 +493,17 @@ async fn a_secret_is_for_who_counts(h : Halls) -> Unit {
   // Suspended he still sees his card, and no secret.
   h.set("Person", "ben", "standing", Text("suspended"))
   assert_eq(pin(), Hidden)
+}
+
+///|
+/// The same where he is let through one layer below: he sees the cards, and not his own secret.
+async fn a_secret_below_who_does_not_count(h : Halls) -> Unit {
+  h.card("c4", "ben", "dan", "h1", "Ben", "400", "basic", 1L)
+  let by = signed_in("ben").acting(old_host, @m.Id::parse("m1"))
+  let seen = () => lines(old_card.plan(cap), h.page(by, old_card, {}))
+  assert_eq(seen(), ["level: basic, pin: pin of c4"])
+  h.set("Person", "ben", "standing", Text("suspended"))
+  assert_eq(seen(), ["level: basic, pin: hidden"])
 }
 
 ///|
@@ -1009,7 +1068,14 @@ async fn a_picture(h : Halls) -> Unit {
 let of_cards : Array[(String, async (Halls) -> Unit)] = [
   ("what is seen of a card", what_is_seen_of_a_card),
   ("a secret is for who counts", a_secret_is_for_who_counts),
+  ("a secret below who does not count", a_secret_below_who_does_not_count),
   ("what was erased", what_was_erased),
+  ("personal data that may be of nobody", personal_data_that_may_be_of_nobody),
+  ("a condition on what may be of nobody", a_condition_on_what_may_be_of_nobody),
+  (
+    "a look that only the column above puts on record", a_look_that_only_the_column_above_puts_on_record,
+  ),
+  ("a replay of what may be of nobody", a_replay_of_what_may_be_of_nobody),
   ("looks are kept", looks_are_kept),
   ("no look, no page", no_look_no_page),
   ("a look outlives the transaction", a_look_outlives_the_transaction),

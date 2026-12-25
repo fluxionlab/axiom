@@ -211,7 +211,7 @@ async fn as_one_who_acts(h : Halls) -> Unit {
       item: "booking",
       at: "booking",
       row: key("Booking", "b1"),
-      way: Some("anyones"),
+      way: Some(""),
       over: [key("Slot", "s1")],
     },
   ])

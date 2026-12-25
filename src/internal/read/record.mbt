@@ -30,7 +30,25 @@ priv struct Kept {
   column : String
   /// The entity of the row it is in.
   entity : String
+  /// It is computed from rows there may be none of.
+  may_be_none : Bool
   owners : Array[@plan.OwnerPlan]
+}
+
+///|
+/// Whether a look at this column goes on record: it says so itself, or the one says so that it is
+/// taken from.
+fn goes_on_record(program : @plan.Program, path : @plan.Path) -> Bool {
+  if path.ty.on_record() {
+    return true
+  }
+  let entity = path.hops.last().map_or(path.from, h => h.to)
+  match looked_up_from(program, entity, path.column) {
+    Some(above) => goes_on_record(program, above)
+    None =>
+      program.entity(entity).bind(e => e.column(path.column)) is Some(c) &&
+      c.ty.on_record()
+  }
 }
 
 ///|
@@ -102,13 +120,18 @@ fn Looking::keep(
 }
 
 ///|
-/// He is handed this column of the row that has come back.
+/// He is handed this column of the row that has come back. Where there is nothing left to see, or
+/// where there never was a row it could be of, he has looked at nothing.
 fn Looking::sees(
   self : Looking,
   kept : Kept,
+  value : @plan.Value,
   row : @driver.SqlRow,
   through : @plan.RowKey,
 ) -> Unit raise @run.Stop {
+  if value is Gone || (value is Null && kept.may_be_none) {
+    return
+  }
   // A reference that leads nowhere brings no column to look at.
   guard came(row, "\{kept.name}#", self.act) is Text(id) else { return }
   let owners = []

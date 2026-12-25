@@ -45,6 +45,7 @@ priv struct Print {
 priv enum OfMine {
   Value(@plan.Path)
   Erased(@plan.Path)
+  NoRow(@plan.Path)
 }
 
 ///|
@@ -303,7 +304,7 @@ fn Print::at_home(
   if column == "id" {
     return { host, column, ty: Id(host.entity), owners: [], maybe, }
   }
-  if self.looked_up(host.entity, column) is Some(path) {
+  if looked_up_from(self.program, host.entity, column) is Some(path) {
     let (host, maybe) = self.walk(s, host, path.hops, maybe)
     return self.at_home(s, host, path.column, maybe)
   }
@@ -316,12 +317,12 @@ fn Print::at_home(
 
 ///|
 /// Where a column of this name is found that is in no table of its own.
-fn Print::looked_up(
-  self : Print,
+fn looked_up_from(
+  program : @plan.Program,
   entity : String,
   column : String,
 ) -> @plan.Path? {
-  let above = self.program.derived
+  let above = program.derived
     .iter()
     .find_first(d => d.entity == entity && d.column == column)
   match above {
@@ -337,7 +338,7 @@ fn Print::steps(self : Print, path : @plan.Path) -> (Array[@plan.Hop], String) {
   let steps = []
   let mut entity = path.from
   let home = (column : String) => {
-    match self.looked_up(entity, column) {
+    match looked_up_from(self.program, entity, column) {
       Some(above) => {
         let (before, column) = self.steps(above)
         steps.append(before)
@@ -425,7 +426,68 @@ fn Print::at_scale(
   x : @plan.Ast,
   to : Int32?,
 ) -> String raise @run.Stop {
-  self.longer(self.show(s, x), @eval.scale(x), to)
+  match x {
+    Apply(Add | Sub | Times, _) => self.exact(self.sum(s, x, to))
+    _ => self.longer(self.show(s, x), @eval.scale(x), to)
+  }
+}
+
+///|
+/// The same before it is made sure that it is not too large. That is done once for all of a sum: once
+/// it is no whole number any more, it stays none.
+fn Print::sum(
+  self : Print,
+  s : Scope,
+  x : @plan.Ast,
+  to : Int32?,
+) -> String raise @run.Stop {
+  let has = @eval.scale(x)
+  let shown = match x {
+    Apply(Add, [a, b]) => "(\{self.sum(s, a, has)} + \{self.sum(s, b, has)})"
+    Apply(Sub, [a, b]) => "(\{self.sum(s, a, has)} - \{self.sum(s, b, has)})"
+    Apply(Times, [a, n]) => "(\{self.sum(s, a, has)} * \{self.sum(s, n, None)})"
+    _ => self.show(s, x)
+  }
+  times(shown, self.to_make_longer(has, to))
+}
+
+///|
+fn times(shown : String, by : String?) -> String {
+  match by {
+    Some(by) => "(\{shown} * \{by})"
+    None => shown
+  }
+}
+
+///|
+/// A whole number, or an error where it is too large. SQLite goes over to a number with a point
+/// there and does not say so; the one thing it does refuse is the opposite of the smallest number.
+fn Print::exact(self : Print, shown : String) -> String {
+  match self.dialect {
+    Postgres => shown
+    Sqlite =>
+      self.once([shown], v => {
+        "CASE WHEN typeof(\{v[0]}) = 'real' THEN abs(-9223372036854775807 - 1) ELSE \{v[0]} END"
+      })
+  }
+}
+
+///|
+/// Something that speaks of these more than once and has them worked out once: there may be another
+/// table to go through in one of them, and one stands in the other.
+fn Print::once(
+  self : Print,
+  shown : Array[String],
+  f : (Array[String]) -> String,
+) -> String {
+  // A column, a parameter or a number is there already.
+  if shown.iter().all(x => !x.contains(" ")) {
+    return f(shown)
+  }
+  let at = self.name("v")
+  let cols = shown.mapi((i, x) => "\{x} AS a\{i}")
+  let out = f(shown.mapi((i, _) => "\{at}.a\{i}"))
+  "(SELECT \{out} FROM (SELECT \{cols.join(", ")}) \{at})"
 }
 
 ///|
@@ -435,12 +497,20 @@ fn Print::longer(
   has : Int32?,
   to : Int32?,
 ) -> String {
-  guard (has, to) is (Some(has), Some(to)) && has < to else { return shown }
+  match self.to_make_longer(has, to) {
+    None => shown
+    by => self.exact(times(shown, by))
+  }
+}
+
+///|
+fn Print::to_make_longer(self : Print, has : Int32?, to : Int32?) -> String? {
+  guard (has, to) is (Some(has), Some(to)) && has < to else { return None }
   let mut by = 1L
   for _ in has..<to {
     by *= 10L
   }
-  "(\{shown} * \{self.whole(by)})"
+  Some(self.whole(by))
 }
 
 ///|
@@ -534,16 +604,10 @@ fn Print::apply(
       }
     }
     (In, [_]) => "FALSE"
-    (In, [a, .. all]) => {
-      let to = all
-        .iter()
-        .fold(init=@eval.scale(a), (to, x) => wider(to, @eval.scale(x)))
-      let out = []
-      for x in all {
-        out.push(self.at_scale(s, x, to))
-      }
-      "\{self.at_scale(s, a, to)} IN (\{out.join(", ")})"
-    }
+    (In, [a, .. all]) if all.iter().all(x => @eval.scale(x) == @eval.scale(a)) =>
+      "\{self.show(s, a)} IN (\{self.each(s, all.to_owned()).join(", ")})"
+    // Each has to be brought to as many digits as the first, and may be too large for that.
+    (In, [a, .. all]) => self.apply(s, Or, all.map(x => Apply(Equal, [a, x])))
     (Contains, [a, b]) => {
       let (a, b) = (self.show(s, a), self.show(s, b))
       match self.dialect {
@@ -553,12 +617,11 @@ fn Print::apply(
           "strpos(lower(\{a} COLLATE \"C\"), lower(\{b} COLLATE \"C\")) > 0"
       }
     }
-    (IsNone, [a]) => "\{self.show(s, a)} IS NULL"
+    (IsNone, [a]) => self.none(s, a)
     // Both are asked, so what is null under them never comes out of it.
-    (Known(true), [a, b]) =>
-      "(\{self.show(s, a)} IS NULL OR \{self.show(s, b)})"
+    (Known(true), [a, b]) => "(\{self.none(s, a)} OR \{self.show(s, b)})"
     (Known(false), [a, b]) =>
-      "(\{self.show(s, a)} IS NOT NULL AND \{self.show(s, b)})"
+      "(NOT (\{self.none(s, a)}) AND \{self.show(s, b)})"
     (UnlessErased(true), [a, b]) =>
       "(\{self.erased(s, a)} OR \{self.show(s, b)})"
     (UnlessErased(false), [a, b]) =>
@@ -583,33 +646,34 @@ fn Print::apply(
       let (a, b) = self.both(s, a, b)
       "CASE WHEN \{self.seen(s, path)} THEN \{a} ELSE \{b} END"
     }
-    (Add, [a, b]) => {
-      let (a, b) = self.both(s, a, b)
-      "(\{a} + \{b})"
+    (Add | Sub, [_, _]) | (Times, [_, _]) => {
+      let x : @plan.Ast = Apply(op, parts)
+      self.at_scale(s, x, @eval.scale(x))
     }
-    (Sub, [a, b]) => {
-      let (a, b) = self.both(s, a, b)
-      "(\{a} - \{b})"
-    }
-    (Times, [a, n]) => "(\{self.show(s, a)} * \{self.show(s, n)})"
     (Over(round), [a, n, zero]) => {
       let has = @eval.scale(a)
       let to = wider(has, @eval.scale(zero))
-      let (a, n) = (self.show(s, a), self.show(s, n))
-      // It is rounded to the digits of what is divided, not to those of the other value.
-      let out = self.longer("(\{over(a, n, round)})", has, to)
-      "CASE WHEN \{n} = 0 THEN \{self.at_scale(s, zero, to)} ELSE \{out} END"
+      let zero = self.at_scale(s, zero, to)
+      self.once([self.show(s, a), self.show(s, n)], v => {
+        // It is rounded to the digits of what is divided, not to those of the other value.
+        let out = self.exact("(\{over(v[0], v[1], round)})")
+        "CASE WHEN \{v[1]} = 0 THEN \{zero} ELSE \{self.longer(out, has, to)} END"
+      })
     }
     // A moment later than the last one is the last one.
     (Later, [a, b]) => {
-      let (a, b) = (self.show(s, a), self.show(s, b))
       let last = self.whole(FOREVER)
-      "CASE WHEN \{a} = \{last} OR (\{b} > 0 AND \{a} > \{last} - \{b}) THEN \{last} ELSE \{a} + \{b} END"
+      self.once([self.show(s, a), self.show(s, b)], v => {
+        let (a, b) = (v[0], v[1])
+        "CASE WHEN \{a} = \{last} OR (\{b} > 0 AND \{a} > \{last} - \{b}) THEN \{last} ELSE \{self.exact("(\{a} + \{b})")} END"
+      })
     }
     (Since, [a, b]) => {
-      let (a, b) = (self.show(s, a), self.show(s, b))
       let last = self.whole(FOREVER)
-      "CASE WHEN \{b} < 0 AND \{a} > \{last} + \{b} THEN \{last} ELSE \{a} - \{b} END"
+      self.once([self.show(s, a), self.show(s, b)], v => {
+        let (a, b) = (v[0], v[1])
+        "CASE WHEN \{b} < 0 AND \{a} > \{last} + \{b} THEN \{last} ELSE \{self.exact("(\{a} - \{b})")} END"
+      })
     }
     (OrKeep | Digest(_), _) => raise Broken("an operation that no read has")
     _ => raise Broken("an operation with the wrong parts")
@@ -638,9 +702,10 @@ fn over(a : String, n : String, round : @plan.Round) -> String {
     Down => " - CASE WHEN \{a} % \{n} <> 0 AND NOT (\{same}) THEN 1 ELSE 0 END"
     Up => " + CASE WHEN \{a} % \{n} <> 0 AND \{same} THEN 1 ELSE 0 END"
     HalfEven => {
-      let rest = "ABS(\{a} % \{n})"
-      let to_next = "ABS(\{n}) - \{rest}"
-      " + CASE WHEN \{rest} > \{to_next} OR (\{rest} = \{to_next} AND (\{a} / \{n}) % 2 <> 0) THEN CASE WHEN \{same} THEN 1 ELSE -1 END ELSE 0 END"
+      // Both below zero: the smallest number has no opposite.
+      let rest = "-ABS(\{a} % \{n})"
+      let to_next = "CASE WHEN \{n} < 0 THEN \{n} ELSE -\{n} END + ABS(\{a} % \{n})"
+      " + CASE WHEN \{rest} < \{to_next} OR (\{rest} = \{to_next} AND (\{a} / \{n}) % 2 <> 0) THEN CASE WHEN \{same} THEN 1 ELSE -1 END ELSE 0 END"
     }
   }
   "\{a} / \{n}\{fix}"

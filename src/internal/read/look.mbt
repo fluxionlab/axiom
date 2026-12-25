@@ -188,9 +188,8 @@ async fn Question::run(
     let seen = self.row(id, row)
     for i, show in query.shows {
       if seen.seen.shows[i] is Value(v) &&
-        !(v is Gone) &&
         statement.kept.iter().find_first(k => k.name == show.name) is Some(kept) {
-        looking.sees(kept, row, row_key)
+        looking.sees(kept, v, row, row_key)
       }
     }
     if query.on_record {
@@ -199,13 +198,14 @@ async fn Question::run(
     out.push(seen)
   }
   let handed = looking.looks.length()
-  for i, path in looked_up(query) {
+  for i, path in looked_up(self.env.program, query) {
     match (first.get("_id"), statement.kept) {
       (Some(Text(id)), kept) if kept
         .iter()
         .find_first(k => k.name == "_by\{i + 1}")
         is Some(kept) =>
-        looking.sees(kept, first, { entity: query.entity, id, })
+        // It was found by what stands there, so something does.
+        looking.sees(kept, Bool(true), first, { entity: query.entity, id, })
       // That he asked is kept, and not by what.
       _ => looking.keep(path.column, None, None, None, found=false)
     }
@@ -449,10 +449,10 @@ async fn Question::page(
 /// Whether anything about this query may go on record.
 fn Question::on_record(self : Question) -> Bool {
   self.query.on_record ||
-  !looked_up(self.query).is_empty() ||
+  !looked_up(self.env.program, self.query).is_empty() ||
   self.query.shows
   .iter()
-  .any(s => s.what is Column(path, ..) && path.ty.on_record())
+  .any(s => s.what is Column(path, ..) && goes_on_record(self.env.program, path))
 }
 
 ///|
@@ -538,7 +538,7 @@ async fn Question::count(
   let n = place_of(first, "_n")
   // Of what he sees nothing is handed over, but that he has asked by a value or for these rows is
   // on record.
-  let looks = if looked_up(self.query).is_empty() {
+  let looks = if looked_up(self.env.program, self.query).is_empty() {
     []
   } else {
     let page = self.prepared(now, after=None, until=None)
