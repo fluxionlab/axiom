@@ -566,6 +566,7 @@ pub struct Gate[E] {
 pub struct Given {
   // private fields
 }
+pub impl AtBirth for Given
 
 pub struct Got[Q] {
   // private fields

@@ -73,7 +73,14 @@ fn told_of(error : Error) -> String {
 let both : Array[@m.Module] = [
   bookings,
   orders,
-  @m.module_("asked", [my_orders.part()]),
+  @m.module_("asked", [
+    my_orders.part(),
+    paid_back.part(),
+    settled.part(),
+    picture.part(),
+    hang.part(),
+    pictures.part(),
+  ]),
 ]
 
 ///|
@@ -277,20 +284,259 @@ async test "several in one transaction, or none of them" {
 }
 
 ///|
+struct Paid_back {
+  refund : @m.Field[Paid_back, @m.Id[Refund], @m.Given]
+  id : @m.Field[Paid_back, @m.Id[Refund], @m.Shown]
+  reference : @m.Field[Paid_back, String?, @m.Shown]
+  state : @m.Field[Paid_back, RefundState, @m.Shown]
+}
+
+///|
+let refund_own : @m.Grant[Refund] = @m.grant(
+  "refund_own",
+  of=refund,
+  to=me,
+  allows=(r, me) => {
+    r[refund.f.receipt.then(receipt.f.order).then(order.f.buyer)].equals(
+      me.id(),
+    )
+  },
+  shows=r => [r.reference.see(), r.state.see()],
+)
+
+///|
+let paid_back : @m.Query[Paid_back] = @m.query(
+  "paid_back",
+  of=refund,
+  under=[refund_own],
+  at_most=1,
+  q => {
+    refund: q.arg_id("refund", refund.name),
+    id: q.id(),
+    reference: q.shows("reference", refund.f.reference),
+    state: q.shows("state", refund.f.state),
+  },
+  where_=(r, q, f) => r.id().equals(q[f.refund]),
+)
+
+///|
+let settled : @m.Wait[Paid_back] = @m.wait("settled", on=paid_back, until=r => {
+  r[paid_back.f.state].among([Sent, Refused])
+})
+
+///|
+struct Picture {
+  whose : @m.Field[Picture, @m.Id[User], @m.Stamped]
+  file : @m.Field[Picture, @m.Blob, @m.Fixed]
+}
+
+///|
+let picture : @m.Entity[Picture] = @m.entity(@m.name("Picture"), c => {
+  whose: c.caller("whose", user.name),
+  file: c.col("file", public_(@m.blob)),
+})
+
+///|
+struct Hang {
+  file : @m.Field[Hang, @m.Blob, @m.Told]
+  pictures : @m.Appends[Hang, Picture]
+}
+
+///|
+let hang : @m.Interaction[Hang, Unit, User] = @m.interaction(
+  "Hang",
+  who=me,
+  outcome=@m.done(),
+  i => { file: i.arg("file", @m.blob), pictures: i.appends(picture), },
+  decide=(_, args, i) => [i.pictures.row([picture.f.file.to(args[i.file])])],
+  does=(_, _) => [],
+)
+
+///|
+struct Pictures {
+  id : @m.Field[Pictures, @m.Id[Picture], @m.Shown]
+  file : @m.Field[Pictures, @m.Blob, @m.Shown]
+}
+
+///|
+let pictures : @m.Query[Pictures] = @m.query(
+  "pictures",
+  of=picture,
+  under=[
+    @m.grant(
+      "picture_own",
+      of=picture,
+      to=me,
+      allows=(p, me) => p[picture.f.whose].equals(me.id()),
+      shows=p => [p.file.see()],
+    ),
+  ],
+  at_most=1,
+  q => { id: q.id(), file: q.shows("file", picture.f.file), },
+)
+
+///|
+async test "the loops send what is to be sent, and whoever waits is told" {
+  on_each("opened_loops", async fn(t) {
+    let app = t.app()
+    let (_, ann) = a_member(t, "Ann")
+    let (_, ben) = a_member(t, "Ben")
+    let lamp = app
+      .dispatch(make_offer, by=ann, [
+        make_offer.f.title.to("a lamp"),
+        make_offer.f.price.to(money_of(1250L)),
+      ])
+      .born(offer)[0]
+    let placed = app
+      .dispatch(place_order, by=ben, [
+        place_order.f.offer.to(lamp),
+        place_order.f.no.to("1"),
+        place_order.f.count.to(1L),
+      ])
+      .born(order)[0]
+    t.pass(@m.hours(25))
+    let sent : Array[(String, Int32, Json)] = []
+    let handler = send_refund.handled_by(
+      async fn(sending) {
+        sent.push((sending.key, sending.attempt, sending.content))
+        Completed([send_refund.f.reference.to("ref-1")])
+      },
+      look_up=async fn(_) { Accepted },
+    )
+    let none = code(() => app.run_loops(name="none", halt=@app.Halt::new()))
+    assert_true(none.contains("there is no handler for SendRefund"), msg=none)
+    let halt = @app.Halt::new()
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(() => app.run_loops(name="one", handlers=[handler], halt~))
+      defer halt.ask()
+      let late = app
+        .dispatch(money_in, by=t.door().system("the bank"), [
+          money_in.f.order.to(placed),
+          money_in.f.no.to("a"),
+          money_in.f.amount.to(money_of(1250L)),
+        ])
+        .born(refund)[0]
+      let args = [paid_back.f.refund.to(late)]
+      guard app.wait(settled, by=ben, args, within_ms=20_000L) is Ready(row) else {
+        fail("nobody was told")
+      }
+      assert_true(row[paid_back.f.state] is Sent)
+      assert_eq(row[paid_back.f.reference], Some("ref-1"))
+      // It is none of hers.
+      assert_true(app.wait(settled, by=ann, args, within_ms=50L) is NotThere)
+    })
+    guard sent is [(_, 1, content)] else { fail("sent \{sent.length()} times") }
+    @debug.assert_eq(content, { "amount": "12.50", "to": "Ben" })
+  })
+}
+
+///|
+async test "a large object is handed in, put into a payload and asked for" {
+  on_each("opened_blobs", async fn(t) {
+    let app = t.app()
+    let (_, ann) = a_member(t, "Ann")
+    let (_, ben) = a_member(t, "Ben")
+    let file = app.put(by=ann, b"a lamp", media_type="image/png")
+    assert_eq(file.size, 6L)
+    assert_eq(
+      code(() => ignore(app.dispatch(hang, by=ben, [hang.f.file.to(file)]))),
+      "bad_value",
+    )
+    ignore(app.dispatch(hang, by=ann, [hang.f.file.to(file)]))
+    @debug.assert_eq(
+      app.content(pictures, by=ann, [], pictures.f.file),
+      Bytes(b"a lamp"),
+    )
+    @debug.assert_eq(app.content(pictures, by=ben, [], pictures.f.file), NoRow)
+  })
+}
+
+///|
+async test "what came to nothing waits for somebody, and he closes it" {
+  on_each("opened_unfinished", async fn(t) {
+    let app = t.app()
+    let id = t.seed(clerk, [@trial.holds(clerk.f.name, @m.Personal::of("Cleo"))])
+    let cleo = t.door().signed_in(staff, id, until=start.plus(@m.days(30)))
+    let refused = code(async fn() {
+      ignore(
+        app.dispatch(money_in, by=t.door().system("the bank"), [
+          money_in.f.order.to(@m.Id::parse("none")),
+          money_in.f.no.to("a"),
+          money_in.f.amount.to(money_of(1250L)),
+        ]),
+      )
+    })
+    assert_eq(refused, "order_not_found")
+    guard app.unfinished(by=cleo) is [one] else { fail("nobody would know") }
+    assert_eq(one.at, "MoneyIn")
+    assert_eq(code(() => app.try_again(by=cleo, one)), "order_not_found")
+    app.close_leftover(by=cleo, one, why="there was never such an order")
+    assert_eq(app.unfinished(by=cleo).length(), 0)
+  })
+}
+
+///|
+async test "nothing is asked, done or answered but what the application was opened with, by whom it let in" {
+  let ours = @trial.Trial::open(
+    [bookings],
+    store=@app.sqlite(":memory:"),
+    starts_at=start,
+  )
+  let other = @trial.Trial::open(
+    both,
+    store=@app.sqlite(":memory:"),
+    starts_at=start,
+  )
+  let (id, ann) = a_member(ours, "Ann")
+  let elsewhere = other.door().signed_in(me, id, until=start.plus(@m.days(1)))
+  let offering = [
+    make_offer.f.title.to("a lamp"),
+    make_offer.f.price.to(money_of(1250L)),
+  ]
+  inspect(
+    [
+      code(() => ignore(ours.app().dispatch(make_offer, by=ann, offering))),
+      code(() => ignore(ours.app().ask(my_orders, by=ann, []))),
+      code(() => {
+        ours
+        .app()
+        .answered(
+          send_refund,
+          by=ours.door().system("the bank"),
+          key="",
+          Accepted,
+        )
+      }),
+      code(() => ignore(ours.app().count(my_orders, by=elsewhere, []))),
+      code(() => ignore(ours.app().dispatch(add_slots, by=elsewhere, []))),
+    ].join("\n"),
+    content=(
+      #|broken: MakeOffer is not among the interactions the application was opened with
+      #|broken: my_orders: not a query this application was opened with
+      #|broken: SendRefund is not among the processes the application was opened with
+      #|broken: this caller came in by the door of another application
+      #|broken: this caller came in by the door of another application
+    ),
+  )
+  ours.close()
+  other.close()
+}
+
+///|
 async test "a database for tests is none for service, and the other way round" {
   // Both need a database that outlives the one that opens it.
   @bench.on_postgres("opened_stamp", async fn(url) {
     let store = @app.postgres(url)
     @trial.Trial::open(both, store~, starts_at=start).close()
     let served = code(async fn() {
-      let (app, _) = @app.App::open(both, store~)
+      let (app, _) = @app.App::open([bookings], store~)
       app.close()
     })
     assert_true(served.contains("open App::open: "), msg=served)
   })
   @bench.on_postgres("opened_stamp_2", async fn(url) {
     let store = @app.postgres(url)
-    let (app, _) = @app.App::open(both, store~)
+    let (app, _) = @app.App::open([bookings], store~)
     app.close()
     let tried = code(async fn() {
       @trial.Trial::open(both, store~, starts_at=start).close()
