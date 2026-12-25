@@ -8,7 +8,7 @@ fn Bench::loops(
   },
 ) -> Loops raise {
   let sender = self.sender(other, name~)
-  { desk: sender.desk, sender, counts: { of: Map([]), }, blobs, idle: 20, }
+  { desk: sender.desk, sender, counts: Counts::new(), blobs, idle: 20, }
 }
 
 ///|

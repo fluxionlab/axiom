@@ -23,7 +23,7 @@ async fn Bench::hears(self : Bench, desk : Desk, reply : @code.Reply) -> String 
 ///|
 async fn Bench::round(self : Bench, desk : Desk) -> Int32 {
   let _ = self
-  desk.received_round({ of: Map([]), }, @run.Halt::new()).did
+  desk.received_round(Counts::new(), @run.Halt::new()).did
 }
 
 ///|
@@ -158,5 +158,60 @@ async test "an answer looks again when the one before it is closed under way" {
     assert_eq(bench.hears(one, Completed(receipt)), "done")
     assert_true(hold.asked is None)
     assert_eq(bench.did, ["b1 failed no", "b1 completed"])
+  })
+}
+
+///|
+/// Somebody of the application moves the row by hand.
+async fn Bench::moves(self : Bench, state : String) -> Unit {
+  self.run("UPDATE \"Bill\" SET \"state\" = '\{state}' WHERE \"id\" = 'b1'")
+}
+
+///|
+async test "what is said once more in other words goes by where the row stands now" {
+  on_both("stands", async fn(bench) {
+    let desk = bench.process()
+    assert_eq(bench.hears(desk, failed("one")), "done")
+    bench.moves("Held")
+    assert_eq(bench.hears(desk, failed("two")), "done")
+    assert_eq(bench.hears(desk, Completed(receipt)), "done")
+    assert_eq(bench.hears(desk, failed("three")), "done")
+    bench.moves("Held")
+    assert_eq(bench.hears(desk, failed("four")), "done")
+    assert_eq(bench.did, [
+      "b1 failed one", "b1 turned failed two", "b1 turned completed", "b1 turned failed three",
+      "b1 turned failed four",
+    ])
+    // Word for word the same is never done again, wherever the row stands.
+    bench.moves("Held")
+    assert_eq(bench.hears(desk, failed("four")), "done before")
+    assert_eq(bench.did.length(), 5)
+  })
+}
+
+///|
+async test "it is done twice: another receipt is left to somebody, unless the row was taken back" {
+  on_both("receipts", async fn(bench) {
+    let desk = bench.process()
+    let other = (text : String) => {
+      @code.Reply::Completed(receipt_with("receipt", Text(text)))
+    }
+    assert_eq(bench.hears(desk, Completed(receipt)), "done")
+    assert_eq(bench.hears(desk, other("y")), "kept_for_review")
+    assert_eq(left(desk), [("Collect", "differs")])
+    bench.moves("Off")
+    bench.ways["b1 turned completed"] = Says("over_the_limit")
+    assert_eq(bench.hears(desk, other("z")), "over_the_limit")
+    // Its timers wait as long as nobody has seen to it.
+    assert_eq(bench.troubles(), ["turned_undone"])
+    bench.ways.clear()
+    let undone = desk
+      .leftovers(clerk)
+      .iter()
+      .find_first(l => l.why == "over_the_limit")
+      .unwrap()
+    assert_eq(told(desk.try_again(clerk, undone.id)), "done")
+    assert_eq(bench.did, ["b1 completed", "b1 turned completed"])
+    assert_eq(bench.troubles(), ["turned"])
   })
 }

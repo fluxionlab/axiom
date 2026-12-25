@@ -235,60 +235,123 @@ fn decimal(n : Int64, after : Int32) -> String {
 }
 
 ///|
-/// What the other side has answered, without what is of somebody who has been erased by now: that is
-/// not written down again. A version that was replaced cannot tell whose it is; the one that does it
-/// will.
-async fn Desk::but_of_the_erased(
+/// Whose the items of an answer are: that is told by the row the request was sent for. A version that
+/// was replaced cannot tell; the one that does it will.
+async fn Desk::owners(
   self : Desk,
   tx : &@driver.TransactionConn,
   process : String,
   host : @plan.RowKey,
   cells : @plan.Cells,
-) -> @plan.Cells {
+) -> Array[(@plan.ItemPlan, Array[@land.Owner])] {
   guard self.program.process(process) is Some(plan) &&
     plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared)) else {
-    return cells
+    return []
   }
   (self.current)(tx) catch {
-    @run.Stop::Outdated => return cells
+    @run.Stop::Outdated => return []
     err => raise err
   }
-  guard self.row(tx, host) is Some(row) else { return cells }
+  guard self.row(tx, host) is Some(row) else { return [] }
   let of_answer : @plan.Stored = {
     key: { entity: process, id: "", },
     cells,
     version: 0,
     event: "",
   }
-  let out = cells.copy()
+  let out = []
   for item in plan.receipt {
+    let all : Array[@land.Owner] = []
     for owner in item.owners {
-      guard !owner.shared && cells.get(item.name) is Some(value) else {
+      if owner.shared {
         continue
       }
-      let from = if owner.path.from == process { of_answer } else { row }
       let eyes : Sight = {
         desk: self,
-        host: from,
+        host: if owner.path.from == process {
+          of_answer
+        } else {
+          row
+        },
         there: Map([]),
         now: (self.clock)(),
       }
       eyes.fetch(tx, Cell(Host, owner.path))
       let id = @eval.View::cell(eyes, Host, owner.path) catch { _ => Null }
       guard id is Text(id) else { continue }
+      let one : @land.Owner = { kind: owner.to, id, }
+      if !all.contains(one) {
+        all.push(one)
+      }
+    }
+    if !all.is_empty() {
+      out.push((item, all))
+    }
+  }
+  out
+}
+
+///|
+/// What the other side has answered, without what is of somebody who has been erased by now: that is
+/// not written down again.
+async fn Desk::but_of_the_erased(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  owners : Array[(@plan.ItemPlan, Array[@land.Owner])],
+  cells : @plan.Cells,
+) -> @plan.Cells {
+  let out = cells.copy()
+  for of_item in owners {
+    let (item, all) = of_item
+    for owner in all {
       // Whoever erases him holds his row.
       if tx.dialect() is Postgres {
         let _ = tx.query(
-          "SELECT 1 FROM \{@names.table(owner.to)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))} FOR SHARE",
-          [Text(id)],
+          "SELECT 1 FROM \{@names.table(owner.kind)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))} FOR SHARE",
+          [Text(owner.id)],
         )
       }
-      if @land.is_erased(tx, self.tables, { kind: owner.to, id, }) {
+      if @land.is_erased(tx, self.tables, owner) &&
+        cells.get(item.name) is Some(value) {
         out[item.name] = impersonal(item.ty, value)
       }
     }
   }
   out
+}
+
+///|
+/// Writes down whose they are, so that they go with whichever of them is erased.
+async fn Desk::owned(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  id : String,
+  owners : Array[(@plan.ItemPlan, Array[@land.Owner])],
+) -> Unit {
+  let personal = @names.kernel_table(Personal)
+  let word = (n : Int32) => self.parameter(n, Text(0, 0))
+  for of_item in owners {
+    let (item, all) = of_item
+    for i, owner in all {
+      let sent : Array[@driver.SqlValue] = [
+        Text(owner.kind),
+        Text(owner.id),
+        Text(id),
+        Text(item.name),
+        Text("\{item.name}."),
+        Text("\{item.name}."),
+      ]
+      let which = "\"of\" = 'Received' AND \"of_id\" = \{word(3)} AND \"who\" = '' AND (\"item\" = \{word(4)} OR substr(\"item\", 1, length(\{word(5)})) = \{word(6)})"
+      let _ = tx.execute(
+        if i == all.length() - 1 {
+          "UPDATE \{personal} SET \"who\" = \{word(1)}, \"id\" = \{word(2)} WHERE \{which}"
+        } else {
+          "INSERT INTO \{personal} (\"who\", \"id\", \"of\", \"of_id\", \"item\", \"value\") SELECT \{word(1)}, \{word(2)}, \"of\", \"of_id\", \"item\", \"value\" FROM \{personal} WHERE \{which}"
+        },
+        sent,
+      )
+    }
+  }
 }
 
 ///|

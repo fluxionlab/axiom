@@ -17,7 +17,7 @@ priv struct Runs {
 
 ///|
 fn Bench::runs(self : Bench, hold~ : Hold = Hold::none()) -> Runs {
-  { desk: self.process(hold~), counts: { of: Map([]), }, }
+  { desk: self.process(hold~), counts: Counts::new(), }
 }
 
 ///|
@@ -203,7 +203,7 @@ async test "where nobody looks at what is left, no timer waits for that" {
         apart: 60_000L,
       }),
     }
-    let one : Runs = { desk: { ..one, program, }, counts: { of: Map([]), }, }
+    let one : Runs = { desk: { ..one, program, }, counts: Counts::new(), }
     bench.ways["a 5"] = Breaks
     assert_eq(told(one.desk.receive(paid("a", 5L, bill="b1"))), "waiting")
     bench.sets("b1", "lapses", 2000L)
@@ -514,7 +514,7 @@ async test "a round that goes wrong tells what it has done before" {
         }
       },
     }
-    let counts : Counts = { of: Map([]), }
+    let counts : Counts = Counts::new()
     let halt = @run.Halt::new()
     let round = desk.due_round(counts, halt)
     assert_eq((round.did, round.more), (1, true))
@@ -543,7 +543,7 @@ async test "an item that is gone, is new, or is something else in an answer: it 
       )
     }
     let round = async fn() {
-      ignore(desk.received_round({ of: Map([]), }, @run.Halt::new()))
+      ignore(desk.received_round(Counts::new(), @run.Halt::new()))
     }
     // It had another name.
     bench.ways["a 5"] = NoTime

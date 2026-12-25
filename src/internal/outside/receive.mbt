@@ -240,7 +240,7 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
 /// Does what comes before it, then it.
 async fn Desk::in_turn(self : Desk, id : String) -> Heard raise @run.Stop {
   let it = self.look(id)
-  if self.done_before(it, Pass::new(None)) {
+  if self.done_before(it, Pass::new(None, now=(self.clock)())) {
     self.attempt(it, None)
   } else {
     Waiting
@@ -260,9 +260,9 @@ async fn Desk::look(self : Desk, id : String) -> @land.Received raise @run.Stop 
 priv enum Before {
   /// Nothing the application has heard.
   Nothing
-  /// One that was done and says the opposite.
+  /// One that was done. Whether this one takes it back is told where the row is held.
   Against(String)
-  /// One that says the same in other words, or one that was done after this was received.
+  /// One that says the same in other words, and was not done either.
   Alike
   /// One that has not been done, and somebody has to see to it first.
   Unheard
@@ -279,14 +279,14 @@ async fn Desk::before(
   self.within(async fn(tx) {
     match @land.standing(tx, self.tables, process~, host~, before=it.id) {
       None => Nothing
-      Some({ conclusion: Some(Done), completed: said, received, }) =>
+      Some({ conclusion: Some(Done), received, .. }) => Against(received)
+      Some({ conclusion: None, .. }) => Coming
+      Some({ completed: said, .. }) =>
         if said == completed {
           Alike
         } else {
-          Against(received)
+          Unheard
         }
-      Some({ conclusion: None, .. }) => Coming
-      Some(_) => Unheard
     }
   })
 }
@@ -314,7 +314,8 @@ async fn Desk::attempt(
       {
         ..it,
         cells: self.within(tx => {
-          self.but_of_the_erased(tx, process, host, it.cells)
+          let owners = self.owners(tx, process, host, it.cells)
+          self.but_of_the_erased(tx, owners, it.cells)
         }),
       }
     _ => it
@@ -340,27 +341,35 @@ async fn Desk::attempt(
             if !self.came_back(it.id) {
               return self.told_again(it.id)
             }
-            return if counts is Some(counts) &&
-              counts.failed(it.id, (self.clock)(), self.patience()) {
-              self.end(it, GaveUp, for_review)
-            } else {
-              Waiting
+            guard counts is Some(counts) &&
+              counts.failed(it.id, (self.clock)(), self.patience()) else {
+              return Waiting
             }
+            let heard = self.end(it, GaveUp, for_review)
+            counts.over(it.id)
+            return heard
           }
         }
     }
-    // Otherwise it has ended with that. The one before it was seen to in the meantime, and it comes
-    // after something else now.
-    if outcome.nowhere && self.is_open(it.id) {
-      // Nothing was seen to, and it would stand before all the others for ever.
-      if against == looked {
-        return self.end(it, Refused(earlier_not_done), for_review)
+    if outcome.nowhere {
+      match self.within(tx => self.ending(tx, it.id)) {
+        // The one before it was seen to in the meantime, and it comes after something else now.
+        Some(None) => {
+          // Nothing was seen to, and it would stand before all the others for ever.
+          if against == looked {
+            return self.end(it, Refused(earlier_not_done), for_review)
+          }
+          looked = against
+          continue
+        }
+        // It has ended with that.
+        Some(Some("done")) => ()
+        // It takes nothing back, and is something else than what was said before.
+        _ => return self.told_again(it.id)
       }
-      looked = against
-      continue
     }
     if counts is Some(counts) {
-      counts.of.remove(it.id)
+      counts.over(it.id)
     }
     if against is Some(_) || (answers(it) is Some(_) && self.kept_back(it)) {
       self.within(tx => self.let_go(tx, it))
@@ -384,11 +393,6 @@ async fn Desk::end(
   } else {
     self.told_again(it.id)
   }
-}
-
-///|
-async fn Desk::is_open(self : Desk, id : String) -> Bool raise @run.Stop {
-  self.within(tx => self.ending(tx, id)) is Some(None)
 }
 
 ///|

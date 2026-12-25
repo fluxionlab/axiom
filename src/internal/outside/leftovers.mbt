@@ -266,6 +266,11 @@ async fn Desk::close(
       _ => ()
     }
     @land.conclude(tx, self.tables, id, Closed(reason), at~)
+    // It will not be done: what is anybody's in it is not kept for that.
+    let _ = tx.execute(
+      "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.parameter(1, Text(0, 0))}",
+      [Text(id)],
+    )
     if @land.received(tx, self.tables, id) is Some(it) {
       self.let_go(tx, it)
     }
