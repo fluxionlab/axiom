@@ -281,13 +281,63 @@ async test "a request put down as something else is not sent" {
     older()
     bench.bill("n2")
     assert_eq(one.once(), 2)
-    assert_eq(bench.did, ["n1 failed content_otherwise"])
+    // Nobody says for the other side that it has failed.
+    assert_eq(bench.did, [])
+    assert_eq(bench.stands("n1"), "Asking, left")
     assert_eq(other.sent.length(), 1)
+    assert_eq(left(one.desk), [("Collect", "content_otherwise: amount")])
+    // Once more it cannot be told either, until the version is there that had put it down.
+    let wish = async fn() {
+      one.desk.try_again(clerk, one.desk.leftovers(clerk)[0].id)
+    }
+    assert_eq(told(wish()), "waiting")
+    assert_eq(one.once(), 1)
+    assert_eq(left(one.desk), [("Collect", "content_otherwise: amount")])
+    bench.run("UPDATE \"_Request_\" SET \"shape\" = '\{sent_shape}'")
+    assert_eq(told(wish()), "waiting")
+    assert_eq(left(one.desk), [])
+    other.replies.push(Completed(receipt))
+    assert_eq(one.once(), 1)
+    assert_eq(bench.did, ["n1 completed"])
     // The other may have arrived: it is only asked for.
     older()
     bench.now += 200_000L
     assert_eq(one.once(), 1)
-    assert_eq((other.sent.length(), other.looked_up.length()), (1, 1))
+    assert_eq((other.sent.length(), other.looked_up.length()), (2, 1))
+  })
+}
+
+///|
+async test "a secret that is not there any more is left to somebody, and one that may be absent is sent so" {
+  on_both("no_secret", async fn(bench) {
+    let sends = async fn(ty : @plan.TypePlan, id : String) {
+      let program = {
+        ..bench.program,
+        processes: bench.program.processes.map(p => {
+          ..p,
+          sends: [
+            ..p.sends,
+            {
+              name: "pin",
+              ty,
+              value: Lit(NoValue),
+              anew: Some("it is never written down"),
+            },
+          ],
+        }),
+      }
+      let other = Other::new()
+      let one = { ..bench, program, }.sender(other)
+      bench.bill(id)
+      assert_eq(one.once(), 1)
+      other.sent
+    }
+    assert_eq(sends(Secret(Text(1, 9)), "n1"), [])
+    assert_eq(left(bench.process()), [("Collect", "content_missing")])
+    assert_eq(bench.stands("n1"), "Asking, left")
+    let sent = sends(Opt(Secret(Text(1, 9))), "n2")
+    assert_eq(sent.length(), 1)
+    assert_true(sent[0].contains("\"pin\":null"))
   })
 }
 

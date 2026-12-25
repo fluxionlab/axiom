@@ -316,6 +316,58 @@ async test "a timer that fails is tried again, and what comes after it waits" {
 }
 
 ///|
+/// A process that ends in the middle of a timer.
+async fn Bench::dies_at_it(self : Bench) -> Bool {
+  let hold = Hold::none()
+  let one = self.runs(hold~)
+  let there = Ref(false)
+  hold.asked = Some(async fn() {
+    there.val = true
+    @async.sleep(60_000)
+  })
+  @async.with_task_group(async fn(group) {
+    let task = group.spawn(() => one.due(), allow_failure=true)
+    while !there.val && task.try_wait() is None {
+      @async.sleep(5)
+    }
+    task.cancel()
+  })
+  there.val
+}
+
+///|
+async test "a timer that ends the process three times is given up too" {
+  on_both("timer_ends", async fn(bench) {
+    bench.sets("b1", "lapses", 2000L)
+    bench.sets("b2", "lapses", 3000L)
+    bench.now = 3000L
+    // Twice within a minute counts once.
+    assert_true(bench.dies_at_it())
+    for _ in 0..<3 {
+      assert_true(bench.dies_at_it())
+      bench.now += 60_000L
+    }
+    let one = bench.runs()
+    // Until now somebody might still have been at it.
+    assert_eq(left(one.desk), [])
+    assert_eq(one.due(), 2)
+    assert_eq(bench.did, ["b2 Lapse"])
+    assert_eq(left(one.desk), [("Lapse", "gave_up")])
+    // Nothing of the counting is left, and it can be done once more.
+    let counted = async fn() {
+      bench.driver
+      .query("SELECT 1 FROM \"_Trouble_\" WHERE \"kind\" = '\{Trying}'", [])
+      .length()
+    }
+    assert_eq(counted(), 0)
+    let id = one.desk.leftovers(clerk)[0].id
+    assert_eq(told(one.desk.try_again(clerk, id)), "done")
+    assert_eq(bench.did, ["b2 Lapse", "b1 Lapse"])
+    assert_eq(counted(), 0)
+  })
+}
+
+///|
 async test "a timer the database has no time for was not tried" {
   on_both("timer_no_time", async fn(bench) {
     let one = bench.runs()

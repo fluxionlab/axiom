@@ -70,7 +70,7 @@ const Page : Int32 = 50
 /// those somebody has been told of: these wait for him, or he has decided that they do not go off.
 fn Desk::falls(self : Desk, timer : @plan.TimerPlan) -> String raise @run.Stop {
   let at = "t.\{@names.column(timer.at)}"
-  "\{@names.table(timer.entity)} t WHERE \{self.tables.waits(timer.name, "t")} AND \{at} <= \{self.parameter(1, Int)} AND NOT EXISTS (SELECT 1 FROM \{@names.kernel_table(Trouble)} x WHERE x.\"at\" = \{self.parameter(2, Text(0, 0))} AND x.\"row_entity\" = \{self.parameter(3, Text(0, 0))} AND x.\"row_id\" = t.\"id\" AND x.\"due\" = CAST(\{at} AS TEXT))"
+  "\{@names.table(timer.entity)} t WHERE \{self.tables.waits(timer.name, "t")} AND \{at} <= \{self.parameter(1, Int)} AND NOT EXISTS (SELECT 1 FROM \{@names.kernel_table(Trouble)} x WHERE x.\"at\" = \{self.parameter(2, Text(0, 0))} AND x.\"row_entity\" = \{self.parameter(3, Text(0, 0))} AND x.\"row_id\" = t.\"id\" AND x.\"kind\" <> '\{Trying}' AND x.\"due\" = CAST(\{at} AS TEXT))"
 }
 
 ///|
@@ -357,6 +357,57 @@ async fn Desk::see_to(
 }
 
 ///|
+/// Under this word stands how often somebody has begun with a timer and was cut off, and when that was
+/// counted last. It is no trouble, and nobody is told of it.
+const Trying = "trying"
+
+///|
+/// Writes down that it is being tried, and commits that, as `begin` does for what was received: if the
+/// process ends in the middle of it, the count stays. False where that has happened too often.
+async fn Desk::begin_due(self : Desk, due : Due) -> Bool raise @run.Stop {
+  let (tries, apart) = self.patience()
+  let trouble = @names.kernel_table(Trouble)
+  let word = (n : Int32) => self.parameter(n, Text(0, 0))
+  let whole = (n : Int32) => self.parameter(n, Int)
+  self.within(async fn(tx) {
+    let now = (self.clock)()
+    let counted = tx.query(
+      "INSERT INTO \{trouble} (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\", \"closed_at\", \"why\") VALUES ('\{Trying}', \{word(1)}, \{word(2)}, \{word(3)}, \{word(4)}, \{whole(5)}, \{whole(6)}, '1') ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"closed_at\" = excluded.\"closed_at\", \"why\" = CAST(CAST(\{trouble}.\"why\" AS BIGINT) + 1 AS TEXT) WHERE \{trouble}.\"since\" <= \{whole(7)} RETURNING \"why\"",
+      [
+        Text(due.timer),
+        Text(due.host.entity),
+        Text(due.host.id),
+        Text(due.at.to_string()),
+        Int(now),
+        Int(now),
+        Int(now - apart),
+      ],
+    )
+    guard counted is [row] else { return true }
+    guard row.get_at(0) is Some(Text(count)) else {
+      raise @run.Broken("a count that is none")
+    }
+    @string.parse_int64(count) <= tries.to_int64()
+  })
+}
+
+///|
+/// This attempt came to its end, be it a bad one: the process is still there. What has come of it is
+/// not less so where this cannot be written: the count stays there and does no harm, as a moment that
+/// is over does not come again.
+async fn Desk::due_came_back(self : Desk, due : Due) -> Unit raise @run.Stop {
+  let _ = self.within(tx => {
+    tx.execute(
+      "DELETE FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = '\{Trying}' AND \"at\" = \{self.parameter(1, Text(0, 0))} AND \"row_entity\" = \{self.parameter(2, Text(0, 0))} AND \"row_id\" = \{self.parameter(3, Text(0, 0))}",
+      [Text(due.timer), Text(due.host.entity), Text(due.host.id)],
+    )
+  }) catch {
+    _ if @async.is_being_cancelled() => raise Broken("stopped")
+    _ => return
+  }
+}
+
+///|
 /// Dispatches it. Where a rule refuses, or it has failed too often, somebody is told, and nothing
 /// waits for it any more.
 async fn Desk::fire(
@@ -365,9 +416,15 @@ async fn Desk::fire(
   pass : Pass,
 ) -> Heard raise @run.Stop {
   let key = due.key()
+  if !self.begin_due(due) {
+    self.undone(due, "gave_up")
+    self.due_came_back(due)
+    return Refused(for_review)
+  }
   let outcome = (self.dispatch)(Due(timer=due.timer, host=due.host, at=due.at)) catch {
     _ if @async.is_being_cancelled() => raise Broken("stopped")
-    err =>
+    err => {
+      self.due_came_back(due)
       match self.stop(err) {
         Refused(why, ..) => {
           self.undone(due, why.code)
@@ -386,7 +443,9 @@ async fn Desk::fire(
           return Waiting
         }
       }
+    }
   }
+  self.due_came_back(due)
   if pass.counts is Some(counts) {
     counts.over(key)
   }
