@@ -25,7 +25,8 @@ fn signed_text(value : Json) -> String {
 }
 
 ///|
-/// Whether two parts of manifests are the same: what is signed for them is. `Json` compares its
+/// Whether two parts of manifests stand for the same value: what is signed for them has one text
+/// for a number, however it is written, and the keys of an object in one order. `Json` compares its
 /// numbers as floats, to which 9007199254740992 and 9007199254740993 are one. No part is `null`.
 fn is_same_json(a : Json?, b : Json?) -> Bool {
   signed_text(opt_json_to_json(a)) == signed_text(opt_json_to_json(b))
