@@ -316,7 +316,7 @@ async fn count_there(
       Sqlite =>
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (\{list})"
       Postgres =>
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN (\{list})"
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN (\{list})"
     },
     [],
   ).length()

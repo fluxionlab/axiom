@@ -117,3 +117,21 @@ async test "the lock of the triggers: a round whose session is gone says so, and
     )
   })
 }
+
+///|
+/// While a round of an application has the lock, one of another application, which is in another
+/// schema of the same database, fires its own.
+async test "the lock of the triggers: another application in the database has its own" {
+  @driver.with_isolated_pg_db("lot_other", async fn(db) {
+    let _ = @driver.DatabaseDriver::execute(db, "CREATE SCHEMA app", [])
+    let other = @driver.PostgresDriver::open(
+      "\{db.url()}?options=-c%20search_path%3Dapp",
+      max_connections=3,
+    )
+    let mut beside = ""
+    let own = lot_rounds(db, async fn() { beside = lot_rounds(other, () => ()) })
+    @driver.DatabaseDriver::close(other)
+    let fired = "1 fired, 0 errors; 1 fired, 0 errors; 1 fired, 0 errors; 3 rung"
+    assert_eq("own: \{own}; other: \{beside}", "own: \{fired}; other: \{fired}")
+  })
+}

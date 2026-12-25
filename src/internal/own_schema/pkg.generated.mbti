@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/own_schema"
+
+import {
+  "fluxionlab/axiom/driver",
+}
+
+// Values
+pub async fn own_lock_key(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Int64) -> Int64 raise @driver.DriverError
+
+pub async fn own_schema(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> String raise @driver.DriverError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

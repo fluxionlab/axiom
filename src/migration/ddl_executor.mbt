@@ -71,7 +71,9 @@ fn compile_migration_deferred_fk_sql(
   let cname = ddl_deferred_fk_name(table_name, column_name, ref_table)
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '" +
   cname +
-  "') THEN ALTER TABLE " +
+  "' AND conrelid = '" +
+  dialect.quote_identifier(table_name).replace_all(old="'", new="''") +
+  "'::regclass) THEN ALTER TABLE " +
   dialect.quote_identifier(table_name) +
   " ADD CONSTRAINT " +
   dialect.quote_identifier(cname) +
@@ -764,6 +766,15 @@ fn columns_made_by(
 }
 
 ///|
+fn columns_by_table(catalog : DatabaseCatalog) -> Map[String, Array[String]] {
+  Map::from_iter(
+    catalog.tables
+    .iter()
+    .map(table => (table.0, table.1.columns.keys().collect())),
+  )
+}
+
+///|
 /// What is to be done so that `catalog` has the tables of the framework for the model of `storage` as
 /// they are now: each statement with what it is known by in the log of a run, and whether what it
 /// makes is there already. An earlier version may have made a table that has got columns since.
@@ -799,11 +810,7 @@ fn framework_table_steps(
   }
   // A queue that the model does not have is there with its entries all the same.
   let made = framework_tables_of(storage).map(table => table.name)
-  let there = Map::from_iter(
-    catalog.tables
-    .iter()
-    .map(table => (table.0, table.1.columns.keys().collect())),
-  )
+  let there = columns_by_table(catalog)
   for name in @storage.queue_tables_among(there.iter2()) {
     if !made.contains(name) {
       for
@@ -819,39 +826,6 @@ fn framework_table_steps(
 }
 
 ///|
-/// The columns of each table that a statement with its bare name finds in `driver`. The catalog of a
-/// PostgreSQL database has the tables of the schema `public` alone, and a session may look in others.
-async fn columns_found_by_name(
-  driver : &@driver.DatabaseDriver,
-) -> Map[String, Array[String]] raise MigrationError {
-  let rows = driver.query(
-    match driver.dialect() {
-      Sqlite =>
-        "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\" FROM \"sqlite_master\" AS \"m\", " +
-        "pragma_table_info(\"m\".\"name\") AS \"p\" WHERE \"m\".\"type\" = 'table'"
-      Postgres =>
-        "SELECT \"r\".\"relname\"::text AS \"t\", \"a\".\"attname\"::text AS \"c\" FROM \"pg_catalog\".\"pg_class\" AS \"r\" " +
-        "JOIN \"pg_catalog\".\"pg_attribute\" AS \"a\" ON \"a\".\"attrelid\" = \"r\".\"oid\" " +
-        "WHERE \"r\".\"relkind\" IN ('r', 'p') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
-        "AND pg_table_is_visible(\"r\".\"oid\")"
-    },
-    [],
-  ) catch {
-    err => raise MigrationError::Driver(err)
-  }
-  let found : Map[String, Array[String]] = Map([])
-  for row in rows {
-    if row.get("t") is Some(Text(table)) && row.get("c") is Some(Text(column)) {
-      match found.get(table) {
-        Some(columns) => columns.push(column)
-        None => found[table] = [column]
-      }
-    }
-  }
-  found
-}
-
-///|
 /// What of the tables of the framework that the model of `storage` cannot do without is not in the
 /// database, and the statements that make it. A manifest does not tell of these tables. Where the
 /// model has large objects, a queue that is not noted is missing too: as long as it is not, none of
@@ -860,10 +834,21 @@ async fn framework_table_violations(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
-  let found = columns_found_by_name(driver)
+  let found = columns_by_table(introspect_database_catalog(driver))
   let violations : Array[SchemaSupersetViolation] = []
   for table in framework_tables_of(storage) {
     let { name, statements, } = table
+    // Without it the ids would be counted in that of another application, if the `search_path` goes on
+    // to one.
+    if storage.dialect is Postgres && name == @storage.postgres_id_sequence_name {
+      if !live_object_kinds(driver).contains(@core.table_name_key(name)) {
+        violations.push({
+          ..SchemaSupersetViolation::missing_table(name, []),
+          reason: "missing sequence \"\{name}\", which is made by: \{statements.iter().join("; ")}",
+        })
+      }
+      continue
+    }
     // Whether a computation sets a timer is not declared.
     if !storage.needs_framework_table(table) ||
       (
@@ -1394,6 +1379,28 @@ async fn apply_pre_recompute_ddl_in_tx(
 }
 
 ///|
+/// Drops the index `name` of the own schema, if it has one. On PostgreSQL a statement with the bare
+/// name would otherwise drop that of another application, in a schema further on in the `search_path`.
+async fn drop_own_index_in_tx(
+  tx : &@driver.TransactionConn,
+  name : String,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let index = match d {
+    Sqlite => d.quote_identifier(name)
+    Postgres => {
+      let schema = @own_schema.own_schema((sql, params) => tx.query(sql, params)) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      "\{d.quote_identifier(schema)}.\{d.quote_identifier(name)}"
+    }
+  }
+  let _ = tx.execute("DROP INDEX IF EXISTS \{index}", []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
 /// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
 /// recomputation so relaxed/redefined constraints never block new recomputed writes.
 /// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
@@ -1408,13 +1415,8 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
     match ch.change_type {
       ChangeType::Removed | ChangeType::Changed =>
         match ch.object_type {
-          @storage.ManagedConstraintObjectType::Index => {
-            let sql = "DROP INDEX IF EXISTS " +
-              d.quote_identifier(ch.physical_name)
-            let _ = tx.execute(sql, []) catch {
-              err => raise MigrationError::Driver(err)
-            }
-          }
+          @storage.ManagedConstraintObjectType::Index =>
+            drop_own_index_in_tx(tx, ch.physical_name)
           @storage.ManagedConstraintObjectType::Check => {
             if ch.change_type == ChangeType::Removed &&
               dropped_tables.contains(ch.table_name) {
@@ -1643,11 +1645,7 @@ async fn reconcile_post_recompute_constraints_in_tx(
                 col_map,
                 actual_idx,
               ) {
-              let drop_sql = "DROP INDEX IF EXISTS " +
-                d.quote_identifier(spec.physical_name)
-              let _ = tx.execute(drop_sql, []) catch {
-                err => raise MigrationError::Driver(err)
-              }
+              drop_own_index_in_tx(tx, spec.physical_name)
               let create_sql = @storage.compile_managed_constraint_ddl(
                 storage.schema_dialect,
                 spec,
@@ -1839,11 +1837,7 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
             col_map,
             actual_idx,
           ) {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(spec.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
+          drop_own_index_in_tx(tx, spec.physical_name)
           let create_sql = compile_migration_managed_index_ddl(
             storage.schema_dialect,
             spec,
@@ -1872,13 +1866,8 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
     let key = prev_idx.table_name + "\u0000" + prev_idx.physical_name
     if !declared_keys.contains(key) && !structural_idx_keys.contains(key) {
       match catalog.tables.get(prev_idx.table_name) {
-        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) => {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(prev_idx.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
+        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) =>
+          drop_own_index_in_tx(tx, prev_idx.physical_name)
         _ => ()
       }
     }

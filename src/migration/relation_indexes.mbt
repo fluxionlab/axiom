@@ -536,10 +536,7 @@ async fn drop_relation_indexes_in_tx(
 ) -> Unit raise MigrationError {
   for change in changes {
     if change.change_type is Removed {
-      let name = tx.dialect().quote_identifier(change.index.name)
-      let _ = tx.execute("DROP INDEX IF EXISTS \{name}", []) catch {
-        err => raise MigrationError::Driver(err)
-      }
+      drop_own_index_in_tx(tx, change.index.name)
     }
   }
 }
