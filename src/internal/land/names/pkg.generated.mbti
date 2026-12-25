@@ -9,6 +9,8 @@ import {
 // Values
 pub fn column(String) -> String
 
+pub fn erased_check(String, String) -> String
+
 pub fn erased_mark(String) -> String
 
 pub fn kernel_table(KernelTable) -> String
@@ -18,6 +20,8 @@ pub fn key_index(String, Int32) -> String
 pub fn key_lock(String, Int32, @plan.KeyPlan, Map[String, @plan.Value]) -> String?
 
 pub fn own(Own) -> String
+
+pub fn primary_key(String) -> String
 
 pub fn reference(String, String) -> String
 

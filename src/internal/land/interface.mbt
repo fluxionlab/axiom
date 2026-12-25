@@ -3,6 +3,7 @@
 pub struct Tables {
   priv program : @plan.Program
   priv dialect : @driver.Dialect
+  priv tables : Array[Table]
 }
 
 ///|
@@ -10,7 +11,7 @@ pub fn Tables::new(
   program : @plan.Program,
   dialect : @driver.Dialect,
 ) -> Tables {
-  { program, dialect, }
+  { program, dialect, tables: tables_of(program), }
 }
 
 ///|
@@ -51,7 +52,19 @@ pub fn Tables::columns(
   entity : String,
   alias_ : String,
 ) -> String {
-  abort("not written yet")
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) else {
+    abort("there is no entity \{entity}")
+  }
+  let out = [@names.column("id")]
+  for c in t.columns {
+    out.push(@names.column(c.name))
+    if c.has_mark() {
+      out.push(@names.erased_mark(c.name))
+    }
+  }
+  out.push(@names.own(Version))
+  out.push(@names.own(LastEvent))
+  out.map(c => "\{alias_}.\{c}").join(", ")
 }
 
 ///|
@@ -61,37 +74,75 @@ pub fn Tables::read(
   entity : String,
   row : @driver.SqlRow,
 ) -> @plan.Stored raise @run.Stop {
-  raise Broken("not written yet")
+  self.table(entity).stored(row)
 }
 
 ///|
-/// A value as a parameter. A decimal goes as text and is cast by `parameter`.
+/// A value as a parameter. A decimal goes as the integer it is without its point, and is kept so:
+/// both databases then compare, order and add it up exactly, and nothing has to be cast.
 pub fn Tables::bind(
   self : Tables,
   ty : @plan.TypePlan,
   value : @plan.Value,
 ) -> @driver.SqlValue raise @run.Stop {
-  raise Broken("not written yet")
+  match value {
+    Null if ty.nullable() => Null
+    Gone if ty.personal() => Null
+    Null | Gone => raise Broken("no value where there has to be one")
+    _ =>
+      to_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
 }
 
 ///|
-/// How the parameter with this number stands in a statement: `$3`, or `$3::numeric(12,2)`.
+/// How the parameter with this number stands in a statement: `$3::bigint`, or `?3`. The number
+/// counts from 1, and may stand more than once and in any order. PostgreSQL is told the type, as it cannot always see it.
 pub fn Tables::parameter(
   self : Tables,
   ty : @plan.TypePlan,
   number : Int32,
 ) -> String {
-  abort("not written yet")
+  match self.dialect {
+    Postgres => "\{self.dialect.placeholder(number)}::\{cast_type(ty)}"
+    // A bare `?` would go by where it stands.
+    Sqlite => "?\{number}"
+  }
 }
 
 ///|
-/// One value from a column of a row.
+/// One value from a column of a row. Where a value has to be there and none is, it has been erased.
+/// Of a column with a mark none is told as `Null` here: whoever has to know asks the mark, or `read`.
 pub fn Tables::value(
   self : Tables,
   ty : @plan.TypePlan,
   value : @driver.SqlValue,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  match value {
+    Null if ty.nullable() => Null
+    Null if ty.personal() => Gone
+    Null => raise Broken("no value where there has to be one")
+    _ =>
+      from_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
+}
+
+///|
+/// Whether the column has `@names.erased_mark` beside it: personal data that may be absent.
+pub fn Tables::has_mark(
+  self : Tables,
+  entity : String,
+  column : String,
+) -> Bool {
+  self.tables
+  .iter()
+  .any(t => {
+    t.name == entity &&
+    t.columns.iter().any(c => c.name == column && c.has_mark())
+  })
 }
 
 ///|
