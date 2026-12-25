@@ -502,7 +502,7 @@ async fn simulate_cascade_deletion_scope_inner(
   let effective_dropped = if dropped_tables.length() > 0 {
     dropped_tables
   } else {
-    collect_approved_dropped_tables(sim_diff, previous_manifest)
+    collect_approved_dropped_tables(sim_diff, previous_manifest, next_manifest)
   }
 
   let audit = MigrationDeletionAudit::new(MigrationAuditMode::Simulate)

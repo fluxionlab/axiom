@@ -621,7 +621,7 @@ async fn MigrationEngine::migrate_with_lock(
   let approved_diff = validated.diff
   let approved_diff_hash = compute_migration_diff_hash(approved_diff)
   let dropped_tables = collect_approved_dropped_tables(
-    approved_diff, previous_manifest,
+    approved_diff, previous_manifest, next_manifest,
   )
 
   // Fail fast before any DDL if target dialect cannot safely execute planned constraint/index changes

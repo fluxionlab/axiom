@@ -69,6 +69,9 @@ pub fn Work::text(self : Work) -> String {
 ///|
 /// The declarations of a version that take up rows.
 pub(all) struct Declared {
+  /// The entities and relations it knows. Rows on a host that is none of them are those of
+  /// another application that keeps its data beside, as far as can be told, and not looked at.
+  hosts : Array[String]
   /// The topics of its outboxes.
   topics : Array[String]
   /// The names of its scheduled triggers, each with the host.
@@ -100,7 +103,7 @@ pub fn Declared::has(
 }
 
 ///|
-/// The rows of the declarations `declared` does not have, by declaration: those that wait or
+/// The rows on hosts `declared` knows, of declarations it does not have, by declaration: those that wait or
 /// that a worker has leased, as a lease can end without an outcome; or, with `all`, also
 /// those that are done with. The timers of computations are not among them: a migration
 /// clears them, and computes anew. Neither are entries that were given up.
@@ -126,7 +129,7 @@ pub async fn rows_not_declared(
   }
   let out : Array[Rows] = []
   let add = (kind, name, host, topic, row : @driver.SqlRow) => {
-    if !declared.has(kind, name, host, topic) {
+    if declared.hosts.contains(host) && !declared.has(kind, name, host, topic) {
       out.push({
         kind,
         name,
@@ -242,5 +245,9 @@ pub fn message(
 }
 
 ///|
-/// The way for a setup. The version that declares the work does not get in either.
-pub let way_for_setup : String = "Nothing was changed. Decide on each in a migration to the model the database has: `generate_migration_diff` asks for it, and the decision `UnfinishedWork` discards it or hands it over to a declaration that has taken the place. A database without a manifest gets one before that, with `create_migration_baseline`"
+/// Where to begin: the database need not have one application only.
+pub let whose : String = "Look first whose it is: another application that keeps its data in the same database, and has a record of the same name, may be about to take it up. Then leave it, and give each a database of its own"
+
+///|
+/// The way for a setup.
+pub let way_for_setup : String = "Nothing was changed. \{whose}. If it is this application's, declare again what is to take it up, or decide on each in a migration to the model the database has: `generate_migration_diff` asks for it, and the decision `UnfinishedWork` hands it over to a declaration that has taken the place, or gives it up for good. A database without a manifest gets one before that, with `create_migration_baseline`, and then no other model can set up in it"

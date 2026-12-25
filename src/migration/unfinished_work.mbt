@@ -110,11 +110,19 @@ fn unfinished_work_error(
 
 ///|
 /// The version before is shut out once a migration has changed what it reads, and says so itself.
-let way_for_migration : String = "Nothing of it was changed. Generate the diff again and decide on each with `UnfinishedWork`: discard it, or hand it over to a declaration that has taken the place. The version there is can also finish it first, unless its `setup` refuses because a migration that has begun has changed what it reads"
+let way_for_migration : String = "Nothing of it was changed. \{@unfinished_work.whose}. If it is this application's, the version there is can finish it first, unless its `setup` refuses because a migration that has begun has changed what it reads. Or generate the diff again and decide on each with `UnfinishedWork`: hand it over to a declaration that has taken the place, or give it up for good"
 
 ///|
-fn declared_by(model : MigrationManifest) -> @unfinished_work.Declared {
+fn declared_by(
+  model : MigrationManifest,
+  hosts~ : Array[MigrationManifest] = [model],
+) -> @unfinished_work.Declared {
   {
+    hosts: hosts.fold(init=[], (names, m) => {
+      names
+      ..append(m.entities.map(e => e.name))
+      ..append(m.relations.map(r => r.name))
+    }),
     topics: model.outboxes.map(o => o.topic),
     timers: model.scheduled_triggers.map(t => (t.name, t.host_entity)),
     processes: model.external_processes.map(p => {
@@ -195,7 +203,7 @@ async fn find_unfinished_work(
   previous : MigrationManifest,
   next : MigrationManifest,
 ) -> Array[@unfinished_work.Work] raise MigrationError {
-  let next = declared_by(next.taking_up(previous))
+  let next = declared_by(next.taking_up(previous), hosts=[previous, next])
   let rows = @unfinished_work.rows_not_declared(dialect, query, next) catch {
     err => raise MigrationError::Driver(err)
   }
@@ -317,7 +325,7 @@ async fn require_unfinished_work_decisions(
       host_record=work.host,
       topics=work.topics,
       entries=work.entries,
-      reason="not finished: \{work.text()}. The next version has no declaration that would take it up: discard it, or hand it over to the declaration that takes its place; the version there is can also finish it first, as long as its `setup` takes the database",
+      reason="not finished: \{work.text()}. The next version has no declaration that would take it up. \{@unfinished_work.whose}. The version there is can finish it first, as long as its `setup` takes the database; or hand it over to the declaration that takes its place, or give it up for good",
     )
   })
 }
@@ -485,7 +493,7 @@ async fn settle_unfinished_work_in_tx(
   let rows = @unfinished_work.rows_not_declared(
     d,
     query,
-    declared_by(next.taking_up(previous)),
+    declared_by(next.taking_up(previous), hosts=[previous, next]),
     all=true,
   ) catch {
     err => raise MigrationError::Driver(err)
@@ -786,7 +794,8 @@ fn unreadable_work(message : String) -> MigrationError {
 ///|
 /// Raises `UnfinishedWork` where the database has work that `model`, the one of its
 /// manifest, has no declaration for. A version whose model is another one but is
-/// accepted goes by the manifest as well: the work of what it lacks is that of others.
+/// accepted goes by the manifest as well: the work of what it lacks is that of others. So is
+/// work on a host the manifest does not have.
 async fn refuse_unfinished_work(
   driver : &@driver.DatabaseDriver,
   model : MigrationManifest,

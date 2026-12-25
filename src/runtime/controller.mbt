@@ -2439,6 +2439,9 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
+  for hook in self.setup_hooks {
+    hook.setup_begins(ignore_unsupported_index_methods~)
+  }
   if !self.setup_hooks.any(hook => hook.reads_manifest()) {
     if !self.refuse_another_model(driver) {
       self.refuse_unclaimed_rows(driver)
@@ -2546,7 +2549,7 @@ async fn Controller::refuse_unclaimed_rows(
 
 ///|
 /// Raises `UnfinishedWork` where the database has work that the controller's schema has
-/// no declaration for.
+/// no declaration for, on an entity or a relation of that schema.
 async fn Controller::refuse_unfinished_work(
   self : Controller,
   driver : &@driver.DatabaseDriver,
@@ -2556,6 +2559,10 @@ async fn Controller::refuse_unfinished_work(
       driver.dialect(),
       (sql, params) => driver.query(sql, params),
       {
+        hosts: [
+          ..self.schema.entities.map(e => e.name),
+          ..self.schema.relations.map(r => r.name),
+        ],
         topics: [..self.schema.outboxes.map(o => o.topic)],
         timers: [
           ..self.schema.scheduled_triggers.map(t => (t.name, t.host_entity)),

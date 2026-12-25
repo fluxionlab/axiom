@@ -1748,7 +1748,7 @@ async fn MigrationEngine::run_validate_diff(
       controller.storage(@kernel.Cap::mint()),
       catalog,
       schema_plan,
-      collect_approved_dropped_tables(d, previous_manifest),
+      collect_approved_dropped_tables(d, previous_manifest, next_manifest),
       columns_written_by_plan(
         controller.storage(@kernel.Cap::mint()),
         next_manifest,
@@ -1764,7 +1764,9 @@ async fn MigrationEngine::run_validate_diff(
       planned,
       approved_diff=Some(d),
       handlers~,
-      dropped_tables=collect_approved_dropped_tables(d, previous_manifest),
+      dropped_tables=collect_approved_dropped_tables(
+        d, previous_manifest, next_manifest,
+      ),
       ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
     ) catch {
       // Those that the trial has left as they are, are there to be found.

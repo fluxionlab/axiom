@@ -171,6 +171,121 @@ fn RelationManifest::same_links(
 }
 
 ///|
+/// The table with the rows of an end.
+fn MigrationManifest::table_of(
+  self : MigrationManifest,
+  record : String,
+) -> String? {
+  find_storage_record(self, record).bind(r => r.table_name)
+}
+
+///|
+/// Whether the relation of `next` that has the name of `before` goes between other rows: its
+/// ends are in other tables. A view of a record is in the table of the record.
+fn has_other_ends(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+  before : RelationManifest,
+) -> Bool {
+  next.relation(before.name) is Some(now) &&
+  (
+    previous.table_of(before.source) != next.table_of(now.source) ||
+    previous.table_of(before.target) != next.table_of(now.target)
+  )
+}
+
+///|
+/// The relation of `next` that is `before` with its ends the other way round: an end has the
+/// name it had, and is on the other side. Each link would be read from the wrong one. `None`
+/// where the links are in a column that says itself which end it is of, and the relation is
+/// known by the name it had.
+fn turned_round(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+  before : RelationManifest,
+) -> RelationManifest? {
+  guard !before.is_symmetric &&
+    before.filtered_json is None &&
+    previous.link_store(before.name) is Some(store) else {
+    return None
+  }
+  next.relations
+  .iter()
+  .find_first(now => {
+    (now.name == before.name || previous.relation(now.name) is None) &&
+    next.table_of(now.source) == previous.table_of(before.target) &&
+    next.table_of(now.target) == previous.table_of(before.source) &&
+    (
+      now.source_property == before.target_property ||
+      now.target_property == before.source_property
+    ) &&
+    now.filtered_json is None &&
+    !(now.name == before.name &&
+    store is Column(..) &&
+    next.link_store(now.name) == Some(store))
+  })
+}
+
+///|
+/// The relations whose links stay where they are and would be read as something else, whatever
+/// is decided on them.
+fn misread_links(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Array[(RelationManifest, LinkStore, StorageBlockingChange)] {
+  let out : Array[(RelationManifest, LinkStore, StorageBlockingChange)] = []
+  for before in previous.relations {
+    guard previous.link_store(before.name) is Some(store) else { continue }
+    let reason = if turned_round(previous, next, before) is Some(now) {
+      "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. Declare it as it was: source '\{before.source}.\{before.source_property}', target '\{before.target}.\{before.target_property}'"
+    } else if next.link_store(before.name) == Some(store) &&
+      !(store is Column(..)) &&
+      has_other_ends(previous, next, before) &&
+      !previous.can_give_up_links(next, before.name, store) {
+      "the relation '\{before.name}' goes between other records than before, and its links cannot be given up by themselves: they are the output of a computation, those of an input of a merged relation or of one, or other relations have an end on them. Leave its ends as they were, or give the relation another name, and its inputs"
+    } else {
+      continue
+    }
+    out.push(
+      (
+        before,
+        store,
+        {
+          kind: UnsupportedDestructiveSchemaChange,
+          logical_path: before.name,
+          computation_id: None,
+          old_physical_path: Some(store.table()),
+          new_physical_path: next.link_store(before.name).map(LinkStore::table),
+          reason,
+        },
+      ),
+    )
+  }
+  out
+}
+
+///|
+/// Whether the table with the links of `relation` can be made anew, without them.
+fn MigrationManifest::can_give_up_links(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+  relation : String,
+  store : LinkStore,
+) -> Bool {
+  store is Own(table) &&
+  !previous.computes_relation(relation) &&
+  !next.computes_relation(relation) &&
+  !previous.is_end_of_a_relation(previous.read_as(relation)) &&
+  ![previous, next]
+  .iter()
+  .any(model => {
+    model.storage.tables
+    .iter()
+    .any(t => t.table_name == table && t.has_discriminator)
+  })
+}
+
+///|
 /// The relations that links are of or go between, by all the names they are read under.
 fn MigrationManifest::is_end_of_a_relation(
   self : MigrationManifest,
@@ -215,7 +330,7 @@ fn MigrationManifest::read_as(
 ///|
 /// The relations of `previous` whose links `next` does not read where they are, or reads
 /// as those of another. Not the output of a computation, which its removal is refused for,
-/// nor a relation that others have an end on.
+/// nor a relation that others have an end on, nor what `misread_links` refuses.
 fn retired_links(
   previous : MigrationManifest,
   next : MigrationManifest,
@@ -224,7 +339,14 @@ fn retired_links(
   for r in previous.relations {
     guard previous.link_store(r.name) is Some(store) else { continue }
     let there = next.link_store(r.name)
+    if turned_round(previous, next, r) is Some(_) {
+      continue
+    }
     if there == Some(store) {
+      if has_other_ends(previous, next, r) &&
+        previous.can_give_up_links(next, r.name, store) {
+        out.push((r.name, store))
+      }
       continue
     }
     let is_left = match store {
@@ -409,7 +531,14 @@ fn LinksLeft::requirement(
   next : MigrationManifest,
 ) -> MigrationDecisionRequirement {
   let rename_to = links_can_go_to(previous, next, self.relation, self.store)
-  let ways = if next.relation(self.relation) is Some(_) &&
+  let is_other = previous.relation(self.relation) is Some(before) &&
+    has_other_ends(previous, next, before)
+  let ways = if is_other {
+    let to = rename_to
+      .map(r => "they are those of '\{r}' from now on, or ")
+      .join("")
+    "The relation goes between other records now, and these are links of the ones before: \{to}they are discarded"
+  } else if next.relation(self.relation) is Some(_) &&
     !rename_to.contains(self.relation) {
     "It has a relation of this name whose links are in another place, and links are not moved from one to the other. Discard them, or leave the relation as it was"
   } else if !rename_to.is_empty() {
@@ -578,8 +707,8 @@ async fn settle_links_in_tx(
     match left.store {
       Own(table) => {
         // One without links is asked for as a record that is removed.
-        guard decision is Some(decision) else { continue }
-        if decision is RenameTo(to~) &&
+        guard decision is Some(_) || next.has_table(table) else { continue }
+        if decision is Some(RenameTo(to~)) &&
           next.link_store(to) is Some(Own(new_table)) {
           let columns = next.storage.tables
             .iter()
@@ -592,6 +721,22 @@ async fn settle_links_in_tx(
           )
         }
         run("DROP TABLE \{q(table)}", [])
+        // For links between other records, that it refers to.
+        if find_join_relation_mapping_by_table(
+            storage.table_map(@kernel.Cap::mint()),
+            table,
+          )
+          is Some(mapping) {
+          let create = storage.join_table_ddl(@kernel.Cap::mint(), mapping) catch {
+            err => raise MigrationError::Storage(err)
+          }
+          if create is Some(create) {
+            run(create, [])
+          }
+          for index in mapping.structural_indexes(storage.schema_dialect) {
+            run(index.ddl(d), [])
+          }
+        }
       }
       Column(table~, column~) => {
         if decision is Some(RenameTo(to~)) &&
@@ -602,14 +747,33 @@ async fn settle_links_in_tx(
             [],
           )
         }
-        let is_read = next.storage.tables
+        let of = (model : MigrationManifest) => {
+          model.storage.tables
           .iter()
-          .any(t => {
-            t.table_name == table &&
-            t.columns.iter().any(c => c.column_name == column)
-          })
-        if !is_read {
+          .find_first(t => t.table_name == table)
+          .bind(t => t.columns.iter().find_first(c => c.column_name == column))
+        }
+        let now = of(next)
+        if now is None {
           drop_column_in_tx(tx, catalog, table, column)
+        } else if now is Some(now) &&
+          of(previous) is Some(before) &&
+          before.references_table != now.references_table {
+          // It refers to the rows of another record from now on.
+          drop_column_in_tx(tx, catalog, table, column)
+          let added = compile_added_column(
+            storage,
+            table,
+            column,
+            match d {
+              Sqlite => now.sqlite_type
+              Postgres => now.postgres_type
+            },
+          )
+          run(added.add, [])
+          for index in added.indexes {
+            run(index.1, [])
+          }
         } else if decision is Some(Discard(..)) {
           run("UPDATE \{q(table)} SET \{q(column)} = NULL", [])
         }
@@ -681,6 +845,7 @@ async fn refuse_unclaimed_rows(
           Input(input~, ..) => input
           Table(table) => table
           Column(column~, ..) => column
+          Elsewhere(table~, column~, ..) => "\{table}.\{column}"
         },
         place: rows.text(),
         entries: rows.entries,

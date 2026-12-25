@@ -1416,6 +1416,8 @@ async fn MigrationEngine::attach_or_refuse(
 pub struct MigrationSetupHook {
   priv function_versions : Map[String, String]
   priv ignore_unsupported_index_methods : Bool
+  /// The same, of the setup that is going on.
+  priv mut ignored_by_call : Bool
   priv options : SetupMigrationOptions
   priv mut last_error : MigrationError?
   priv mut last_mode : SetupManifestMode?
@@ -1429,6 +1431,7 @@ pub fn MigrationEngine::as_setup_hook(
   {
     function_versions: self.function_versions.copy(),
     ignore_unsupported_index_methods: self.ignore_unsupported_index_methods,
+    ignored_by_call: false,
     options,
     last_error: None,
     last_mode: None,
@@ -1517,7 +1520,8 @@ async fn MigrationSetupHook::look_at(
     declared,
     effective_opts,
     acceptance,
-    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+    ignore_unsupported_index_methods=self.ignore_unsupported_index_methods ||
+      self.ignored_by_call,
     begins~,
   ) catch {
     err => raise self.refused(err)
@@ -1536,6 +1540,14 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn reads_manif
   _self,
 ) {
   true
+}
+
+///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn setup_begins(
+  self,
+  ignore_unsupported_index_methods~,
+) {
+  self.ignored_by_call = ignore_unsupported_index_methods
 }
 
 ///|
@@ -1568,7 +1580,8 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup
       driver,
       declared,
       @driver.current_time_ms(),
-      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+      ignore_unsupported_index_methods=self.ignore_unsupported_index_methods ||
+        self.ignored_by_call,
     ) catch {
       err => raise self.refused(err)
     }

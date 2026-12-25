@@ -1085,6 +1085,7 @@ pub(open) trait SetupAcceptanceHook {
   async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
   async fn before_install(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError = _
   async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+  fn setup_begins(Self, ignore_unsupported_index_methods~ : Bool) -> Unit = _
   fn reads_manifest(Self) -> Bool = _
 }
 

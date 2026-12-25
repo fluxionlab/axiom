@@ -217,3 +217,33 @@ async test "a table of the framework's with a column or an index less is told" {
   })
   assert_eq(wrong.join("\n"), "")
 }
+
+///|
+async test "what is told of missing framework tables makes them at once" {
+  iskm_on_both("fwt_at_once", async fn(driver) {
+    let _ = MigrationEngine::new().setup(
+      fwt_controller(driver),
+      options=SetupMigrationOptions::install(),
+    )
+    let made = fwt_tables(driver, fwt_controller(driver))
+    for name in made.keys() {
+      let _ = driver.execute("DROP TABLE \"\{name}\"", [])
+    }
+    let told = try {
+      let _ = MigrationEngine::new().setup(fwt_controller(driver))
+      "ok"
+    } catch {
+      MigrationError::_ as err => err.message()
+      err => raise err
+    }
+    for part in told.split("CREATE ").drop(1) {
+      let statement = match part.find(";") {
+        Some(end) => part[:end]
+        None => part
+      }
+      let _ = driver.execute("CREATE \{statement}", [])
+    }
+    let _ = MigrationEngine::new().setup(fwt_controller(driver))
+    assert_eq(fwt_tables(driver, fwt_controller(driver)), made)
+  })
+}

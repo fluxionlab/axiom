@@ -4564,6 +4564,17 @@ async fn enrich_diff_with_live_db(
     next_manifest,
     controller.storage(@kernel.Cap::mint()),
   )
+  for misread in misread_links(previous_manifest, next_manifest) {
+    // What else is told of it is about the same.
+    let (relation, store, blocking) = misread
+    let own = { relation: relation.name, store, entries: 1L, }
+    blocking_changes = blocking_changes.filter(b => {
+      !is_about_links(b, own) &&
+      b.logical_path != relation.name &&
+      !b.logical_path.has_prefix(relation.name + ".")
+    })
+    blocking_changes.push(blocking)
+  }
   for left in links_left {
     if left.entries > 0L {
       required_decisions.push(

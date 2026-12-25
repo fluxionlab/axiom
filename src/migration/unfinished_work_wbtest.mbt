@@ -798,3 +798,78 @@ async test "a database without a manifest gets one, and then a migration that de
     unw_controller(driver, unw_nothing).setup()
   })
 }
+
+///|
+/// An application that sends what is shipped, and has nothing to do with the others here.
+fn unw_beside(
+  driver : &@driver.DatabaseDriver,
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "beside",
+      entities=[
+        @core.Entity::new("Ship", properties=[
+          @core.Property::string("port", nullable=true),
+        ]),
+      ],
+      interactions=[
+        @core.Interaction::internal(
+          name="Sail",
+          action=@core.Action::new("Sail", kind=Custom("Sail")),
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(name="sails", topic="sails", source_record="Ship"),
+      ],
+    ),
+  ])
+  let ctrl = @computations.new_controller(schema, driver)
+  @async_computations.OutboxEngine::new(schema).attach(ctrl)
+  ctrl.register_action("Sail", async fn(w, _) {
+    let _ = w.create_fact("Ship", Map([("port", Text("p"))]))
+  })
+  ctrl
+}
+
+///|
+async test "work of another application in the same database is left alone" {
+  iskm_on_both("unw_other", async fn(driver) {
+    let waiting = async fn() {
+      driver
+      .query("SELECT \"status\" FROM \"_Outbox_\" WHERE \"topic\" = 'sails'", [])
+      .map(row => row.get("status"))
+    }
+    let mine = () => unw_controller(driver, unw_nothing)
+    ucl_empty(driver)
+    // Neither has a manifest, and the other has an entry that waits.
+    let other = unw_beside(driver)
+    other.setup()
+    unw_do(other, "Sail", "s")
+    mine().setup()
+    unw_beside(driver).setup()
+    // Nor is it asked about once this one has a manifest, and goes over to another version.
+    let engine = MigrationEngine::new()
+    let _ = engine.create_migration_baseline(mine())
+    mine().setup()
+    let next = unw_controller(driver, unw_renamed)
+    let diff = engine.generate_migration_diff(next)
+    assert_eq(unw_migrate(next, unw_approve(diff, _ => None)), "ok")
+    let _ = engine.setup(unw_controller(driver, unw_renamed))
+    assert_eq(waiting(), [Some(Text("pending"))])
+    // On a record of a name that both have it cannot be told, and the first thing said is
+    // that it may be another's.
+    unw_timer(driver, "spec:gone:a", "spec", "gone", "Job", "pending")
+    let told = try {
+      let _ = engine.setup(unw_controller(driver, unw_renamed))
+      "ok"
+    } catch {
+      MigrationError::_ as err => err.message()
+      err => raise err
+    }
+    guard told.find("another application") is Some(first) &&
+      told.find("gives it up") is Some(last) else {
+      fail(told)
+    }
+    assert_true(first < last, msg=told)
+  })
+}

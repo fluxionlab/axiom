@@ -529,6 +529,8 @@ async fn ErDb::soundly(
     e.given_to(ctrl, way)
   }
   let error = er_error(async fn() {
+    // It would not set up beside what the engines of the other schema have left.
+    self.empty()
     ctrl.setup()
     self.ready(other, operation)
     er_operate(ctrl, operation)

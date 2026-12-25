@@ -22,6 +22,7 @@ pub(all) enum Place {
   Table(String)
   Column(table~ : String, column~ : String)
   Input(table~ : String, input~ : String, links~ : Bool)
+  Elsewhere(table~ : String, column~ : String, of~ : String)
 }
 
 #derive(Eq, @debug.Debug)

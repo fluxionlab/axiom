@@ -399,3 +399,29 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   )
   assert_eq(attach_eng.mode, Some(SetupManifestMode::Exact))
 }
+
+///|
+/// The setup is told to leave out the index, and the hook's engine is not.
+async test "a setup that leaves out unsupported indexes is not refused by the hook for them" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let controller = () => {
+    let controller = @computations.new_controller(
+      @core.Schema::compile([
+        @core.SchemaModule::new("gin", entities=[
+          @core.Entity::new(
+            "G",
+            properties=[@core.Property::json("x", nullable=true)],
+            indexes=[@core.IndexSpec::new("gx", ["x"], index_method=Gin)],
+          ),
+        ]),
+      ]),
+      driver,
+    )
+    controller.register_setup_hook(MigrationEngine::new().as_setup_hook())
+    controller
+  }
+  controller().setup_with_mode(Install, ignore_unsupported_index_methods=true)
+  assert_true(load_migration_manifest(driver) is Some(_))
+  controller().setup_with_mode(Default, ignore_unsupported_index_methods=true)
+  driver.close()
+}

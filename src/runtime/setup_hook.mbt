@@ -52,9 +52,20 @@ pub(open) trait SetupAcceptanceHook {
     &@driver.DatabaseDriver,
     SetupMode,
   ) -> Unit raise RuntimeError
+  /// Told before anything else of a setup: whether it was called to leave out the indexes of a
+  /// method the database does not have.
+  fn setup_begins(Self, ignore_unsupported_index_methods~ : Bool) -> Unit = _
   /// Whether this hook compares the manifest of the database with the schema. If none does,
   /// `setup` itself refuses a database whose manifest is of another model.
   fn reads_manifest(Self) -> Bool = _
+}
+
+///|
+impl SetupAcceptanceHook with fn setup_begins(
+  _self,
+  ignore_unsupported_index_methods~,
+) {
+  ignore(ignore_unsupported_index_methods)
 }
 
 ///|

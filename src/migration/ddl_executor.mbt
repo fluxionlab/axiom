@@ -332,8 +332,15 @@ fn find_column_mapping_on_table(
 fn collect_approved_dropped_tables(
   approved_diff : MigrationDiff,
   previous : MigrationManifest,
+  next : MigrationManifest,
 ) -> Map[String, Bool] {
   let out : Map[String, Bool] = Map([])
+  // Made anew for links between other records, also where there are none.
+  for left in retired_links(previous, next) {
+    if left.1 is Own(table) && next.has_table(table) {
+      out.set(table, true)
+    }
+  }
   for dec in approved_diff.decisions {
     match dec {
       MigrationDecision::EmptyFactRecordRemoval(table_name~, ..) =>

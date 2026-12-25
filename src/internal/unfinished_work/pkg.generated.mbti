@@ -20,10 +20,13 @@ pub let scheduled_trigger_table_name : String
 
 pub let way_for_setup : String
 
+pub let whose : String
+
 // Errors
 
 // Types and methods
 pub(all) struct Declared {
+  hosts : Array[String]
   topics : Array[String]
   timers : Array[(String, String)]
   processes : Array[(String, String, String)]

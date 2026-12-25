@@ -109,7 +109,11 @@ fn framework_table_violations(
           } else {
             ". To make it: "
           }
-          out.push({ ..missing, reason: missing.reason + how + make, })
+          // With its indexes, which would be asked for next.
+          out.push({
+            ..missing,
+            reason: missing.reason + how + table.statements.join("; "),
+          })
         }
       Some(there) => {
         for column in table.columns() {
