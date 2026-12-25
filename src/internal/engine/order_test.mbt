@@ -59,6 +59,8 @@ let box : @plan.EntityPlan = {
     column("things", Int, Derived),
     column("total", Int, Derived),
     column("last", Opt(Int), Derived),
+    column("ready", Int, Derived),
+    column("best", Opt(Int), Derived),
   ],
 }
 
@@ -71,6 +73,7 @@ let thing : @plan.EntityPlan = {
     column("n", Int, Fixed),
     column("m", Int, Mutable),
     column("at", Int, Fixed),
+    column("k", Int, Kept(Ok(Int(0L)))),
     state("state", ["New", "Done"], ["New"], [("New", ["Done"])]),
   ],
 }
@@ -89,6 +92,13 @@ let tag : @plan.EntityPlan = {
 fn in_boxes(column : String, formula : @plan.FormulaPlan) -> @plan.DerivedPlan {
   { entity: "Box", column, formula, source: "Thing", by: "box", where_: yes, }
 }
+
+///|
+/// Two columns have to be right, and two rules may each see to one.
+let both : @plan.Ast = Apply(And, [
+  same(cell(Line, "Thing", "m", Int), number(9L)),
+  same(cell(Line, "Thing", "k", Int), number(9L)),
+])
 
 ///|
 fn new_thing(
@@ -123,18 +133,20 @@ let around : @plan.HostPlan = At(
 ///|
 fn things(
   where_ : @plan.Ast,
+  of~ : @plan.Ast = the_box,
   order~ : @plan.OrderedPlan = Unsaid,
   with_new? : Bool,
+  take? : Int32,
 ) -> @plan.HostPlan {
   Each({
     within: "box",
     anchor: "Box",
-    of: the_box,
+    of,
     missing: refusal("not_found", status=404),
     if_none: None,
     where_,
     order,
-    take: None,
+    take,
     with_new,
     shut: Unsaid,
   })
@@ -308,6 +320,17 @@ fn boxes(
     derived: [
       in_boxes("things", Count),
       in_boxes("total", Sum(cell(Line, "Thing", "m", Int))),
+      { ..in_boxes("ready", Count), where_: both, },
+      {
+        ..in_boxes(
+          "best",
+          Latest(
+            value=cell(Line, "Thing", "n", Int),
+            by=cell(Line, "Thing", "at", Int),
+          ),
+        ),
+        where_: both,
+      },
       in_boxes(
         "last",
         Latest(
@@ -411,6 +434,8 @@ async test "two write one cell" {
     sets("b", "note", plus(told("y"), number(1L))),
   ]
   stops_at(boxes(two), "neither a nor b comes first, and both write")
+  // It is the later one that has to say so.
+  stops_at(boxes([last(two[0]), two[1]]), "neither a nor b comes first")
   let box = goes_through(boxes([two[0], last(two[1])]))
   assert_eq(box.get("note"), Some(Int(4L)))
 }
@@ -437,6 +462,47 @@ async test "one asks a total the other makes greater" {
 }
 
 ///|
+async test "two that make a total greater only together" {
+  let first : @plan.Ast = same(of_thing("n"), number(5L))
+  let begins = [
+    step("e2", "Box", named, [new_thing(the_box, number(1L))]),
+    step("e1", "Thing", things(first), [
+      Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+    ]),
+  ]
+  let a = step("a", "Thing", At(OwnRow), [Set(put("m", number(9L)))])
+  let asks = (column : String, ty : @plan.TypePlan) => {
+    let value = cell(Host, "Box", column, ty)
+    let value : @plan.Ast = if ty is Opt(_) {
+      Apply(OrElse, [value, number(0L)])
+    } else {
+      value
+    }
+    last(step("c", "Box", around, [Set(put("note", value))]))
+  }
+  let b = step("b", "Thing", things(first, of=its_box), [
+    Set(put("k", number(9L))),
+  ])
+  let with_ = (c : @plan.StepPlan, b : Array[@plan.StepPlan]) => {
+    boxes(begins, wires=[
+      {
+        on: Enters(entity="Thing", column="state", state="Done"),
+        steps: [a, c],
+        after: [],
+      },
+      { on: Born("Thing"), steps: b, after: [], },
+    ])
+  }
+  // `c` comes after `a`, which makes it greater here. Had `b` been the last, it would have been `b`.
+  stops_at(with_(asks("ready", Int), [b]), "the other asks Box b1.ready")
+  stops_at(with_(asks("best", Opt(Int)), [b]), "the other asks Box b1.best")
+  assert_eq(
+    goes_through(with_(asks("ready", Int), [])).get("note"),
+    Some(Int(0L)),
+  )
+}
+
+///|
 async test "one goes through a set the other adds to" {
   let all = step("a", "Thing", things(yes, with_new=true), [
     Set(put("m", plus(of_thing("m"), number(1L)))),
@@ -459,6 +525,15 @@ async test "one goes through a set the other adds to" {
     [Set(put("m", plus(of_thing("m"), number(1L))))],
   )
   ignore(goes_through(boxes([kind, adds])))
+  // The new one fits when it is born, and by the end it does not.
+  let empty = step(
+    "a",
+    "Thing",
+    things(same(of_thing("m"), number(0L)), with_new=true),
+    [Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done"))],
+  )
+  let fills = step("f", "Thing", At(OwnRow), [Set(put("m", number(1L)))])
+  stops_at(boxes([empty, adds], wires=[on_new([fills])]), "the other adds")
 }
 
 ///|
@@ -475,6 +550,30 @@ async test "one goes through a set the other brings a row into" {
   stops_at(boxes([some, brings]), "one changes, the other asks Thing t0.m")
   stops_at(boxes([brings, some]), "one changes, the other asks Thing t0.m")
   ignore(goes_through(boxes([brings, last(some)])))
+  // What never changes keeps it out, so that the rest is not asked for.
+  let never = step(
+    "a",
+    "Thing",
+    things(
+      Apply(And, [
+        same(of_thing("kind"), of_thing("n")),
+        same(of_thing("m"), number(9L)),
+      ]),
+    ),
+    [Remove],
+  )
+  ignore(goes_through(boxes([never, brings])))
+  // Only the first of them is meant, and the other makes one of those that did not fit fit.
+  let first = step(
+    "a",
+    "Thing",
+    things(same(of_thing("m"), number(6L)), order=By([("n", true)]), take=1),
+    [Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done"))],
+  )
+  let same_as = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
+    Set(put("m", number(6L))),
+  ])
+  stops_at(boxes([first, same_as]), "one changes, the other asks Thing t0.m")
   // Whatever it is given, it does not fit.
   let other = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
     Set(put("m", number(8L))),
@@ -524,6 +623,34 @@ async test "two would make one row" {
     boxes([tagged("a", number(0L)), tagged("b", number(4L))]),
     "each would make it its own way",
   )
+  // What comes of the new row comes before `c` where `a` makes it, and after it where `b` does.
+  let of_it : @plan.WirePlan = {
+    on: Born("Tag"),
+    steps: [
+      step(
+        "w",
+        "Box",
+        At(
+          ById(
+            cell(Event, "Tag", "box", Id("Box")),
+            missing=Refuse(refusal("not_found", status=404)),
+          ),
+        ),
+        [Set(put("sum", plus(of_box("sum"), number(1L))))],
+      ),
+    ],
+    after: [],
+  }
+  let asks = last(sets("c", "note", of_box("sum")))
+  let (a, b) = (tagged("a", number(0L)), tagged("b", number(0L)))
+  assert_eq(
+    goes_through(boxes([a, asks], wires=[of_it])).get("note"),
+    Some(Int(1L)),
+  )
+  stops_at(
+    boxes([a, asks, b], wires=[of_it]),
+    "one changes, the other asks Box b1.sum",
+  )
 }
 
 ///|
@@ -537,6 +664,24 @@ async test "two put a row first in one line" {
     Some(Int(1L)),
   )
   ignore(goes_through(boxes([adds("a", 1L, 9L), adds("b", 1L, 9L)])))
+  // They are gone through by a number that is the same in both.
+  let in_line = (by : String) => {
+    last(
+      step("c", "Thing", things(yes, order=By([(by, true)]), with_new=true), [
+        Moves(
+          column="state",
+          from=["New"],
+          to="Done",
+          or_refuse=refusal("done"),
+        ),
+      ]),
+    )
+  }
+  let two = (by : String) => {
+    boxes([adds("a", 1L, 8L), adds("b", 1L, 9L), in_line(by)])
+  }
+  stops_at(two("n"), "where the two are equal")
+  ignore(goes_through(two("at")))
   // The one asks which is the last, and the other puts one there that is.
   let asks = step("b", "Box", named, [
     Set(
@@ -578,13 +723,13 @@ async test "one rule for each of several that came at once" {
     goes_through(boxes([two], wires=[on_new([meant])])).get("sum"),
     Some(Int(8L)),
   )
-  // It asks for the total, and it makes no difference.
+  // Nothing hangs on the total but whether it goes on: then all of them are meant.
   let refuses : @plan.StepPlan = {
     ..sees,
     arms: [
       {
-        if_: When(Apply(Less, [number(100L), of_box("things")])),
-        then: Refuse(refusal("too_many")),
+        if_: When(Apply(Less, [of_box("things"), number(4L)])),
+        then: Refuse(refusal("too_few")),
       },
       {
         if_: Otherwise,
@@ -623,6 +768,15 @@ async test "said to go in any order" {
     ]),
     "the other way round it ends differently",
   )
+  // Of nothing said, and of an order.
+  let grows = when_done(plus(plus(of_box("note"), of_box("note")), of_new("n")))
+  let by = (order : @plan.OrderedPlan) => {
+    boxes([step("each", "Thing", things(yes, order~), [done])], wires=[grows])
+  }
+  stops_at(by(Unsaid), "w runs twice, for Thing t0 and for Thing t1; neither")
+  stops_at(by(Unsaid), "give the set an order=")
+  assert_eq(goes_through(by(By([("n", true)]))).get("note"), Some(Int(16L)))
+  assert_eq(goes_through(by(By([("n", false)]))).get("note"), Some(Int(17L)))
   assert_eq(
     goes_through(
       boxes([each], wires=[when_done(plus(of_box("note"), of_new("n")))]),
@@ -743,6 +897,42 @@ async test "a decision goes by a number that it makes another itself" {
   // A rule changes that one afterwards.
   let adds = sets("a", "sum", plus(of_box("sum"), told("x")))
   assert_true(ends(boxes([adds], reads~), codes).contains("a has changed that"))
+}
+
+///|
+async test "a decision numbers two rows as the next one" {
+  let codes = (one : Int64, other : Int64) => {
+    let out : @code.Codes = Map::from_array([
+      (
+        @plan.CodeKey::Decide("Go"),
+        @code.Code::Decide(async fn(port, told) {
+          guard told["box"] is Text(id) else { fail("there is no box") }
+          ignore(port.one(0, id))
+          [one, other].map(at => {
+            @code.Given::Append(
+              entity="Thing",
+              id=None,
+              Map::from_array([
+                ("box", told["box"]),
+                ("kind", Int(0L)),
+                ("n", Int(0L)),
+                ("m", Int(0L)),
+                ("at", Int(at)),
+                ("state", Text("New")),
+              ]),
+            )
+          })
+        }),
+      ),
+    ])
+    out
+  }
+  let program = boxes([], reads=[
+    One(entity="Box", key=None, columns=["last"], as_read=[("last", "it is")]),
+  ])
+  let how = goes(program, codes=codes(7L, 7L)).0
+  assert_true(how.contains("made because of it, are both the latest"))
+  assert_eq(goes(program, codes=codes(7L, 8L)).0, "done")
 }
 
 ///|
