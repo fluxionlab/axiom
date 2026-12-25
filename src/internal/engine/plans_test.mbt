@@ -94,7 +94,7 @@ fn node(
 
 ///|
 /// What the first arm of the first rule of this node does.
-fn by(node : Int32, rule : String, effect? : Int32 = 0) -> @plan.FromPlan {
+fn by(node : Int32, rule : String, effect~ : Int32 = 0) -> @plan.FromPlan {
   { node, rule, step: 0, branch: Arm(0), effect, }
 }
 

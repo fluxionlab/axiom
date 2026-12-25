@@ -385,12 +385,7 @@ async fn Work::decide(
       )
     }
     self.ledger.nth = i
-    let row = self.insert(
-      entity,
-      cells,
-      Doing::of(by),
-      id?,
-    )
+    let row = self.insert(entity, cells, Doing::of(by), id?)
     guard id is None || id == Some(row.id) else {
       raise @run.Stop::Broken(
         "\{ask.name}: the \{entity} is there already, so the id it was given is no use",
