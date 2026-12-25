@@ -1415,6 +1415,13 @@ fn MigrationSetupHook::refused(
 }
 
 ///|
+pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn installs(
+  self,
+) {
+  self.options.install
+}
+
+///|
 pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
   self,
   schema,

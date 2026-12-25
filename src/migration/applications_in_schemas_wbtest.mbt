@@ -457,6 +457,16 @@ async fn AisApp::started(self : AisApp) -> Array[String] {
       () => ignore(engine.migrate(self.controller(false))),
     ),
     (
+      "installed by the hook",
+      () => {
+        let ctrl = self.controller(true)
+        ctrl.register_setup_hook(
+          engine.as_setup_hook(options=SetupMigrationOptions::install()),
+        )
+        ctrl.setup()
+      },
+    ),
+    (
       "installed",
       () => {
         ignore(
@@ -509,6 +519,7 @@ async test "applications in one database: an empty schema before another one is 
       #|by the controller: refused
       #|compared: refused
       #|migrated under the lock: refused
+      #|installed by the hook: let
       #|installed: let
     ),
   )
@@ -543,6 +554,7 @@ async test "applications in one database: a schema with the name of the user is 
       #|by the controller: refused
       #|compared: refused
       #|migrated under the lock: refused
+      #|installed by the hook: refused
       #|installed: refused
     ),
   )
@@ -624,6 +636,6 @@ async test "applications in one database: a session without a schema is told so 
       )
       assert_true(line.contains("CREATE SCHEMA"), msg=line)
     }
-    assert_eq(told.length(), 6)
+    assert_eq(told.length(), 7)
   })
 }

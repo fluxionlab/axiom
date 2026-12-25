@@ -2440,7 +2440,12 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
-  refuse_tables_further_on(driver, new=mode is Install)
+  let new = match mode {
+    Install => true
+    Attach => false
+    Default => self.setup_hooks.iter().any(hook => hook.installs())
+  }
+  refuse_tables_further_on(driver, new~)
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
