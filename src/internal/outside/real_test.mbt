@@ -705,10 +705,13 @@ async test "real: the bank takes back that it has failed" {
 ///|
 /// Tells one answer after the other about the only payout, and where the row stands after each. Words
 /// that begin with "to" are somebody of the application who moves the row by hand.
-async fn tells(name : String, all : Array[String]) -> Array[String] {
-  let out = []
+async fn tells(
+  name : String,
+  all : Array[String],
+  leaves : Array[String],
+) -> Unit {
   on_both(name, async fn(bench) {
-    out.clear()
+    let out = []
     let row = pays_out(bench, 1250L)
     for one in all {
       bench.clock.pass(1L)
@@ -739,26 +742,41 @@ async fn tells(name : String, all : Array[String]) -> Array[String] {
       out.push("\{word}, \{state_of(bench, row)}")
     }
     out.push(left(bench).join(", "))
+    assert_eq(out, leaves)
   })
-  out
 }
 
 ///|
-async test "real: an answer goes by where somebody has moved the row meanwhile" {
-  assert_eq(tells("moved_1", ["no", "to Sent", "never"]), [
+async test "real: failed twice, and somebody has said it was sent" {
+  tells("moved_1", ["no", "to Sent", "never"], [
     "done, Refused", "done, Refused", "SendPayout turned",
   ])
-  assert_eq(tells("moved_2", ["sent a", "no", "to Sent", "never"]), [
+}
+
+///|
+async test "real: taken back, and somebody has said it was sent all the same" {
+  tells("moved_2", ["sent a", "no", "to Sent", "never"], [
     "done, Sent", "done, Refused", "done, Refused", "SendPayout turned",
   ])
-  assert_eq(tells("moved_3", ["sent a", "sent b"]), [
+}
+
+///|
+async test "real: sent twice is left to somebody" {
+  tells("moved_3", ["sent a", "sent b"], [
     "done, Sent", "kept_for_review, Sent", "SendPayout differs",
   ])
-  assert_eq(tells("moved_4", ["sent a", "to Refused", "sent b"]), [
+}
+
+///|
+async test "real: sent twice, and somebody has said it was not" {
+  tells("moved_4", ["sent a", "to Refused", "sent b"], [
     "done, Sent", "done, Sent", "SendPayout turned",
   ])
-  // Word for word the same is an old letter, wherever the row stands.
-  assert_eq(tells("moved_5", ["sent a", "to Refused", "sent a"]), [
+}
+
+///|
+async test "real: word for word the same is an old letter, wherever the row stands" {
+  tells("moved_5", ["sent a", "to Refused", "sent a"], [
     "done, Sent", "before, Refused", "",
   ])
 }
@@ -1122,74 +1140,82 @@ async test "real: a secret is sent, and is nowhere else" {
 }
 
 ///|
-async test "real: whichever way an answer comes, it leaves the same" {
-  let after = async fn(reply : @code.Reply, name : String) -> Array[String] {
-    let out = []
-    on_both(name, async fn(bench) {
-      let seen = []
-      for way in 0..<3 {
-        let bank = Bank::new()
-        let one = bank.worker(bench.engine)
-        let row = pays_out(bench, 1250L)
-        let round = async fn() { one.deliver_round(@run.Halt::new()).did }
-        match way {
-          0 => {
-            bank.replies.push(reply)
-            assert_eq(round(), 1)
-          }
-          1 => {
-            bank.replies.push(Accepted)
-            bank.answers.push(reply)
-            assert_eq(round(), 1)
-            bench.clock.pass(30_000L)
-            assert_eq(round(), 1)
-          }
-          _ => {
-            bank.replies.push(Accepted)
-            assert_eq(round(), 1)
-            ignore(
-              @outside.receive(
-                bench.engine,
-                Answered(
-                  process="SendPayout",
-                  by=by_bank,
-                  key=@outside.request_key("SendPayout", row),
-                  reply,
-                ),
+/// The same answer from the handler, looked up, and by itself.
+async fn each_way(
+  reply : @code.Reply,
+  name : String,
+  fits : (String) -> Bool,
+) -> Unit {
+  on_both(name, async fn(bench) {
+    let seen = []
+    for way in 0..<3 {
+      let bank = Bank::new()
+      let one = bank.worker(bench.engine)
+      let row = pays_out(bench, 1250L)
+      let round = async fn() { one.deliver_round(@run.Halt::new()).did }
+      match way {
+        0 => {
+          bank.replies.push(reply)
+          assert_eq(round(), 1)
+        }
+        1 => {
+          bank.replies.push(Accepted)
+          bank.answers.push(reply)
+          assert_eq(round(), 1)
+          bench.clock.pass(30_000L)
+          assert_eq(round(), 1)
+        }
+        _ => {
+          bank.replies.push(Accepted)
+          assert_eq(round(), 1)
+          ignore(
+            @outside.receive(
+              bench.engine,
+              Answered(
+                process="SendPayout",
+                by=by_bank,
+                key=@outside.request_key("SendPayout", row),
+                reply,
               ),
-            ) catch {
-              @run.Stop::Broken(_) => ()
-              err => raise err
-            }
+            ),
+          ) catch {
+            @run.Stop::Broken(_) => ()
+            err => raise err
           }
         }
-        let text = StringBuilder()
-        for
-          query in [
-            "SELECT \"state\", \"reference\" FROM \"Payout\" WHERE \"id\" = '\{row.id}'",
-            "SELECT \"step\" = 'answered', \"holder\" FROM \"_Request_\" WHERE \"host_id\" = '\{row.id}'",
-            "SELECT \"cause\", \"conclusion\", \"cells\" FROM \"_Received_\" WHERE \"host_id\" = '\{row.id}'",
-          ] {
-          for found in bench.engine.env.driver.query(query, []) {
-            text.write_string(@debug.to_string(found.values))
-          }
-          text.write_string("| ")
-        }
-        seen.push(text.to_string())
-        // Nothing of this one is left for the next.
-        sql(bench, "DELETE FROM \"_Request_\"")
       }
-      assert_eq(seen[0], seen[1])
-      assert_eq(seen[0], seen[2])
-      out.push(seen[0])
-    })
-    out
-  }
-  for text in after(done_with("b7"), "ways") {
-    assert_true(text.contains("Sent") && text.contains("b7"))
-  }
-  // One that is not as declared has not been received at all, and the request goes on.
-  for text in after(Completed({ "reference": Int(1L) }), "wrong_ways") {
-    assert_true(text.contains("Asking") && !text.contains("Completed"))
-  }
+      let text = StringBuilder()
+      for
+        query in [
+          "SELECT \"state\", \"reference\" FROM \"Payout\" WHERE \"id\" = '\{row.id}'",
+          "SELECT \"step\" = 'answered', \"holder\" FROM \"_Request_\" WHERE \"host_id\" = '\{row.id}'",
+          "SELECT \"cause\", \"conclusion\", \"cells\" FROM \"_Received_\" WHERE \"host_id\" = '\{row.id}'",
+        ] {
+        for found in bench.engine.env.driver.query(query, []) {
+          text.write_string(@debug.to_string(found.values))
+        }
+        text.write_string("| ")
+      }
+      seen.push(text.to_string())
+      // Nothing of this one is left for the next.
+      sql(bench, "DELETE FROM \"_Request_\"")
+    }
+    assert_eq(seen[0], seen[1])
+    assert_eq(seen[0], seen[2])
+    assert_true(fits(seen[0]))
+  })
+}
+
+///|
+async test "real: whichever way an answer comes, it leaves the same" {
+  each_way(done_with("b7"), "ways", text => {
+    text.contains("Sent") && text.contains("b7")
+  })
+}
+
+///|
+async test "real: one that is not as declared is not received, whichever way it comes" {
+  each_way(Completed({ "reference": Int(1L) }), "wrong_ways", text => {
+    text.contains("Asking") && !text.contains("Completed")
+  })
 }
