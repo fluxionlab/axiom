@@ -6,6 +6,8 @@ pub fn hmac_sha256_hex(Bytes, String) -> String
 
 pub fn sha256_hex(String) -> String
 
+pub fn sha256_hex_of(Bytes) -> String
+
 // Errors
 
 // Types and methods

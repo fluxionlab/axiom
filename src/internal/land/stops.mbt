@@ -49,6 +49,8 @@ fn Tables::key_that_broke(self : Tables, told : String) -> @run.Stop {
   }
   if told.contains("once_key") {
     Again("the same request was done just now")
+  } else if told.contains("their_key") {
+    Again("the same report was received just now")
   } else {
     Broken("the database refused a row of the kernel that is there already")
   }

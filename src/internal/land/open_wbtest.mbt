@@ -30,7 +30,7 @@ fn limits(entity : String, keys : Array[@plan.KeyPlan]) -> @plan.LimitsPlan {
 }
 
 ///|
-priv struct Seat {
+pub struct Seat {
   room : @m.Field[Seat, String, @m.Mutable]
   place : @m.Field[Seat, Int64?, @m.Mutable]
   phone : @m.Field[Seat, @m.Personal[String], @m.Mutable]

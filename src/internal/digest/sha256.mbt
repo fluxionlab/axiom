@@ -62,6 +62,12 @@ pub fn sha256_hex(input : String) -> String {
 }
 
 ///|
+/// The same of bytes as they are.
+pub fn sha256_hex_of(input : Bytes) -> String {
+  hex(sha256(input.to_array()))
+}
+
+///|
 /// HMAC-SHA-256 (RFC 2104) of the UTF-8 encoding of `input` with this key, in hexadecimal: without
 /// the key nobody can try out which text it was made from.
 pub fn hmac_sha256_hex(key : Bytes, input : String) -> String {
