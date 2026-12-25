@@ -654,11 +654,6 @@ test "what is sent keeps every digit" {
 }
 
 ///|
-suberror Loud {
-  Loud(String)
-}
-
-///|
 async test "what a handler raises is not written down, only that it did" {
   on_both("raises", async fn(bench) {
     let other = Other::new()

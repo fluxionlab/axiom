@@ -749,6 +749,43 @@ async fn in_words(f : async () -> Unit) -> Unit {
 }
 
 ///|
+async test "real: what is due and what is to be sent next door is not touched" {
+  in_words(() => {
+    @trial.on_postgres("outside_real_next_door", async fn(url) {
+      let open = async fn(schema) {
+        let bench = @trial.Bench::postgres(url~, schema~, application, codes)
+        bench.seed([
+          ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+          (
+            "Place",
+            "a",
+            { "state": Text("Open"), "until": Int(1L), "reminds": Null },
+          ),
+        ])
+        ignore(pays_out(bench, 100L))
+        bench
+      }
+      let here = open("axiom_test_here")
+      let there = open("axiom_test_there")
+      let bank = Bank::new(replies=[done_with("b7"), done_with("b7")])
+      let one = bank.worker(here.engine)
+      let halt = @run.Halt::new()
+      assert_eq(one.due_round(halt).did, 1)
+      assert_eq(one.deliver_round(halt).did, 1)
+      assert_eq(state_of(here, { entity: "Place", id: "a", }), "Lapsed")
+      assert_eq(state_of(there, { entity: "Place", id: "a", }), "Open")
+      assert_eq(
+        there.table("Payout")[0].cells.get("state"),
+        Some(Text("Asking")),
+      )
+      assert_eq(bank.sent.length(), 1)
+      there.close()
+      here.close()
+    })
+  })
+}
+
+///|
 async test "real: two processes on one PostgreSQL send everything once" {
   in_words(() => {
     @trial.on_postgres("outside_real_two", async fn(url) {

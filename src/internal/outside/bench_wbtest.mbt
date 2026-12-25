@@ -436,7 +436,8 @@ async fn Bench::dispatch(
     if rows[0].get_at(0) is Some(Text("done")) {
       return false
     }
-    if against is Some((_, host, against)) {
+    let ended = rows[0].get_at(0)
+    if against is Some((process, host, against)) {
       let rows = tx.query(
         "SELECT \"state\" FROM \"Bill\" WHERE \"id\" = '\{host.id}'\{hold_it}",
         [],
@@ -447,7 +448,19 @@ async fn Bench::dispatch(
           !(rows[0].get_at(0) is Some(Text("Asking" | "Unclear")))
         ) {
         nowhere.val = true
-        return false
+        if ended is Some(Null) {
+          @land.conclude(tx, self.tables, id, Done, at=self.now)
+          if rows.is_empty() {
+            @land.note(
+              tx,
+              self.tables,
+              { kind: "nowhere", at: process, row: Some(host), due: None, },
+              at=self.now,
+            )
+          }
+        }
+        // It is on record that there was nothing to do.
+        return true
       }
     }
     if against is Some((process, host, Some(against))) {
@@ -496,7 +509,7 @@ async fn Bench::dispatch(
     }
     true
   })
-  if done {
+  if done && !nowhere.val {
     self.did.push(what)
   }
   answer(!done && !nowhere.val, nowhere.val)

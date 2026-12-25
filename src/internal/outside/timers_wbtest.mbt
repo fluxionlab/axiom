@@ -497,3 +497,38 @@ async test "what was put down as something else is not done, and keeps the timer
     assert_eq(bench.did, ["b2 Lapse", "a 5", "b1 Lapse"])
   })
 }
+
+///|
+async test "a round that goes wrong tells what it has done before" {
+  on_both("part", async fn(bench) {
+    bench.sets("b1", "lapses", 900L)
+    bench.sets("b2", "lapses", 901L)
+    let one = bench.process()
+    let away = Ref(true)
+    let desk : Desk = {
+      ..one,
+      current: tx => {
+        (one.current)(tx)
+        if away.val && bench.did.length() == 1 {
+          raise @run.Broken("the database is away")
+        }
+      },
+    }
+    let counts : Counts = { of: Map([]), }
+    let halt = @run.Halt::new()
+    let round = desk.due_round(counts, halt)
+    assert_eq((round.did, round.more), (1, true))
+    let mut told = false
+    let _ = desk.due_round(counts, halt) catch {
+      @run.Stop::Broken(_) => {
+        told = true
+        round
+      }
+      err => raise err
+    }
+    assert_true(told)
+    away.val = false
+    assert_eq(desk.due_round(counts, halt).did, 1)
+    assert_eq(bench.did, ["b1 Lapse", "b2 Lapse"])
+  })
+}

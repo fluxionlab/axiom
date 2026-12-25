@@ -371,19 +371,24 @@ async fn Desk::due_round(
   let pass = Pass::new(Some(counts))
   let mut did = 0
   while !halt.asked() {
-    match self.next_due(pass, (self.clock)()) {
-      Nothing => return { did, more: false, next_at: self.soonest(), }
-      next =>
-        match self.do_next(pass, next) {
-          Waiting =>
-            return {
-              did,
-              more: false,
-              next_at: Some((self.clock)() + self.patience().1),
-            }
-          Done({ nowhere: true, .. }) => ()
-          _ => did += 1
+    let next = self.next_due(pass, (self.clock)()) catch {
+      err => return did_before(err, did)
+    }
+    if next is Nothing {
+      return { did, more: false, next_at: self.soonest(), }
+    }
+    let heard = self.do_next(pass, next) catch {
+      err => return did_before(err, did)
+    }
+    match heard {
+      Waiting =>
+        return {
+          did,
+          more: false,
+          next_at: Some((self.clock)() + self.patience().1),
         }
+      Done({ nowhere: true, .. }) => ()
+      _ => did += 1
     }
   }
   { did, more: true, next_at: None, }

@@ -466,7 +466,7 @@ async fn Sender::deliver_round(
     err => raise self.desk.stop(err)
   }
   if wrong.val is Some(err) {
-    raise err
+    return did_before(err, did.val)
   }
   {
     did: did.val,

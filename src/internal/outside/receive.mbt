@@ -308,7 +308,6 @@ async fn Desk::attempt(
   if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
     return self.end(it, Refused(told_otherwise), told_otherwise)
   }
-  let mut last = ""
   for _ in 0..<Attempts {
     let against = match self.before(it) {
       Nothing => None
@@ -338,13 +337,10 @@ async fn Desk::attempt(
           }
         }
     }
+    // Otherwise it has ended with that. The one before it was seen to in the meantime, and it comes
+    // after something else now.
     if outcome.nowhere && self.is_open(it.id) {
-      // The one before it may have been seen to in the meantime: it comes after something else now.
-      if against is Some(id) && id != last {
-        last = id
-        continue
-      }
-      self.came_too_late(it)
+      continue
     }
     if counts is Some(counts) {
       counts.of.remove(it.id)
@@ -356,35 +352,6 @@ async fn Desk::attempt(
   }
   let _ = self.came_back(it.id)
   Waiting
-}
-
-///|
-/// The row is gone or has gone on, and there is no rule for that. It is on record and has ended, and
-/// somebody is told, unless the process says that recording it is all there is to do.
-async fn Desk::came_too_late(
-  self : Desk,
-  it : @land.Received,
-) -> Unit raise @run.Stop {
-  self.within(async fn(tx) {
-    guard self.ending(tx, it.id) is Some(None) else { return }
-    let at = (self.clock)()
-    @land.conclude(tx, self.tables, it.id, Done, at~)
-    let expected = answers(it) is Some((process, host, _)) &&
-      self.program.process(process) is Some({ late: OnlyRecorded(_), .. }) &&
-      self.row(tx, host) is Some(_)
-    if !expected {
-      let name = match it.cause {
-        Asked(name) | Completed(name) | Failed(name) => name
-        _ => ""
-      }
-      @land.note(
-        tx,
-        self.tables,
-        { kind: "nowhere", at: name, row: it.host, due: None, },
-        at~,
-      )
-    }
-  })
 }
 
 ///|
