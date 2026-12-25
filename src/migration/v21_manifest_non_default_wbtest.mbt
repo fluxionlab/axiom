@@ -328,7 +328,7 @@ test "MigrationManifest ExternalProcessSpec co_owned_properties and settle_host_
   let m_both = build_migration_manifest(
     build_ep_schema(["result_url"], Some(sm_a)),
   )
-  let decoded = MigrationManifest::from_json(m_both.to_json())
+  let decoded = migration_manifest_from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
 
@@ -429,7 +429,7 @@ test "MigrationManifest omits default interactions and deterministically encodes
   )
   assert_true(m_both.model_hash != m_int.model_hash)
   assert_true(m_both.model_hash != m_payload.model_hash)
-  let decoded = MigrationManifest::from_json(m_both.to_json())
+  let decoded = migration_manifest_from_json(m_both.to_json())
   assert_eq(decoded, m_both)
 }
 
@@ -587,6 +587,6 @@ test "MigrationManifest TransferCasGuard omits default Inherit (zero hash drift)
   assert_eq(m_both_1.model_hash, m_both_2.model_hash)
   assert_true(m_both_1.model_hash != m_v_snap.model_hash)
   assert_true(m_both_1.model_hash != m_f_req.model_hash)
-  let decoded_both = MigrationManifest::from_json(m_both_1.to_json())
+  let decoded_both = migration_manifest_from_json(m_both_1.to_json())
   assert_eq(decoded_both, m_both_1)
 }

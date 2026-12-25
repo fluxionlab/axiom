@@ -314,7 +314,12 @@ async fn nrt_history(
   }
   let engine = MigrationEngine::new()
   let first = nrt_controller(driver, host, from, below(2) == 0)
-  let _ = engine.setup(first, options=SetupMigrationOptions::install())
+  // A setup without the engine goes on with what one like it has made.
+  if way is Setup {
+    first.setup()
+  } else {
+    let _ = engine.setup(first, options=SetupMigrationOptions::install())
+  }
   let w = first.test_writer(@test_support.TestCap::mint())
   for book in ["a", "b"] {
     ignore(
@@ -583,7 +588,7 @@ async test "numbers of rows there: the last number there is" {
   iskm_on_both("nrt_last", async fn(driver) {
     let before = nrt_controller(driver, Facts, 0, false)
     let engine = MigrationEngine::new()
-    let _ = engine.setup(before, options=SetupMigrationOptions::install())
+    before.setup()
     let w = before.test_writer(@test_support.TestCap::mint())
     ignore(
       w.create_fact("Shelf", Map([("id", Text("a")), ("name", Text("a"))])),
@@ -615,6 +620,8 @@ async test "numbers of rows there: the last number there is" {
       err => exhausted(err)
     }
     assert_true(refused)
+    ensure_framework_tables(before.storage(@kernel.Cap::mint()), driver)
+    let _ = engine.create_migration_baseline(before)
     let outcome = crp_migrate(engine, after)
     assert_true(outcome.contains("SequenceExhausted"))
     assert_true(outcome.contains("shelf"))

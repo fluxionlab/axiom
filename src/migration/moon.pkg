@@ -3,10 +3,13 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/exact_int",
-  "fluxionlab/axiom/internal/joined",
+  "fluxionlab/axiom/manifest",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/manifest_json",
   "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/unclaimed_rows",
   "fluxionlab/axiom/internal/unfinished_run",
+  "fluxionlab/axiom/internal/unfinished_work",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/async_computations",
   "moonbitlang/core/async",
@@ -25,6 +28,7 @@ import {
   "fluxionlab/axiom/computations",
   "fluxionlab/axiom/internal/test_support",
   "moonbitlang/core/json",
+  "fluxionlab/axiom/internal/joined",
 } for "wbtest"
 
 supported_targets = "native+js"

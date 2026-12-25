@@ -98,7 +98,10 @@ pub(all) suberror RuntimeError {
   ComputationFailed(computation~ : String, message~ : String)
   Unsupported(String)
   KeeperMissing(computation~ : String, work~ : KeptWork)
+  ManifestMismatch(declared_model_hash~ : String, database_model_hash~ : String, message~ : String)
   UnfinishedMigration(migration_id~ : String, target_model_hash~ : String, phase~ : String, changed~ : Array[String], message~ : String)
+  UnfinishedWork(found~ : Array[String], message~ : String)
+  UnclaimedRows(found~ : Array[String], message~ : String)
   UnknownHandlerName(kind~ : HandlerKind, name~ : String, similar~ : Array[String])
   HandlersMissing(needed_by~ : String, missing~ : Array[MissingHandler])
   SequenceExhausted(sequence~ : String, scope~ : String)
@@ -393,6 +396,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : ReadOnlyArray[String])
   Relation(String)
 }
+pub fn ComputationTarget::binding_target(Self) -> @core.BindingTarget
 pub fn ComputationTarget::host_columns(Self) -> (String, ReadOnlyArray[String])?
 pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
@@ -1082,6 +1086,8 @@ pub(open) trait SetupAcceptanceHook {
   async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
   async fn before_install(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError = _
   async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+  fn setup_begins(Self, ignore_unsupported_index_methods~ : Bool) -> Unit = _
+  fn reads_manifest(Self) -> Bool = _
 }
 
 pub(open) trait TelemetrySink {

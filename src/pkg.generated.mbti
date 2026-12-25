@@ -6,6 +6,7 @@ import {
   "fluxionlab/axiom/computations",
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/manifest",
   "fluxionlab/axiom/migration",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/storage",
@@ -27,13 +28,13 @@ pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.Comput
 
 pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
 
-pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> @migration.MigrationManifest
+pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> @manifest.MigrationManifest
 
 pub fn canonical_json_stringify(@json.Json) -> String
 
 pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise @storage.StorageError
 
-pub fn classify_column_evolution(@migration.StorageAttributeManifest, @migration.StorageAttributeManifest, old_prop? : @migration.PropertyManifest?, new_prop? : @migration.PropertyManifest?) -> @migration.ColumnEvolutionKind
+pub fn classify_column_evolution(@manifest.StorageAttributeManifest, @manifest.StorageAttributeManifest, old_prop? : @manifest.PropertyManifest?, new_prop? : @manifest.PropertyManifest?) -> @migration.ColumnEvolutionKind
 
 pub let clock_tick_event_record_name : String
 
@@ -55,7 +56,7 @@ pub fn compute_migration_diff_hash(@migration.MigrationDiff) -> String
 
 pub fn current_time_ms() -> Int64
 
-pub fn declare_migration_compatibility(@migration.MigrationManifest, @migration.MigrationManifest, @migration.MigrationCompatibility) -> @migration.MigrationManifest
+pub fn declare_migration_compatibility(@manifest.MigrationManifest, @manifest.MigrationManifest, @manifest.MigrationCompatibility) -> @manifest.MigrationManifest
 
 pub fn decode_decimal_for_column(@driver.Dialect, @driver.SqlValue, Int32, Int32) -> @driver.SqlValue raise @storage.StorageError
 
@@ -121,7 +122,7 @@ pub async fn load_latest_migration_run(&@driver.DatabaseDriver) -> @migration.Mi
 
 pub async fn load_migration_lock_lease(&@driver.DatabaseDriver, lock_key? : Int64) -> @migration.MigrationLockLease? raise @migration.MigrationError
 
-pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> @migration.MigrationManifest? raise @migration.MigrationError
+pub async fn load_migration_manifest(&@driver.DatabaseDriver) -> @manifest.MigrationManifest? raise @migration.MigrationError
 
 pub async fn load_unfinished_migration_run(&@driver.DatabaseDriver) -> @migration.MigrationRunState? raise @migration.MigrationError
 
@@ -144,6 +145,10 @@ pub let merged_type_column_name : String
 pub let migration_advisory_lock_key : Int64
 
 pub let migration_lock_table_name : String
+
+pub fn migration_manifest_from_json(@json.Json) -> @manifest.MigrationManifest raise @migration.MigrationError
+
+pub fn migration_manifest_from_json_string(String) -> @manifest.MigrationManifest raise @migration.MigrationError
 
 pub let migration_manifest_table_name : String
 
@@ -189,7 +194,7 @@ pub fn sanitize_secret_text(String, Array[String]) -> String
 
 pub fn sanitize_storage_error(@storage.StorageError, Array[String]) -> @storage.StorageError
 
-pub async fn save_migration_manifest(&@driver.DatabaseDriver, @migration.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
+pub async fn save_migration_manifest(&@driver.DatabaseDriver, @manifest.MigrationManifest, Int64) -> Unit raise @migration.MigrationError
 
 pub fn scheduled_trigger_setup_statements(@storage.SchemaDialect) -> Array[String]
 
@@ -356,8 +361,6 @@ pub using @core {type CasConflictPolicy}
 
 pub using @storage {type CasUpdateOutcome}
 
-pub using @migration {type CascadeDeletionScopeResult}
-
 pub using @migration {type CatalogCheckConstraint}
 
 pub using @migration {type CatalogColumn}
@@ -402,7 +405,7 @@ pub using @migration {type ComputationDetected}
 
 pub using @runtime {type ComputationKind}
 
-pub using @migration {type ComputationManifest}
+pub using @manifest {type ComputationManifest}
 
 pub using @runtime {type ComputationNode}
 
@@ -464,7 +467,7 @@ pub type CustomPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPl
 
 pub using @core {type CustomPropertyTypeDesc}
 
-pub using @migration {type CustomPropertyTypeManifest}
+pub using @manifest {type CustomPropertyTypeManifest}
 
 pub type CustomTargetFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError
 
@@ -500,7 +503,7 @@ pub type DictionaryComputeFn = async (@runtime.ComputationContext, @computations
 
 pub type DictionaryIncrementalFn = async (@runtime.ComputationContext, @storage.RecordMutationEvent, @driver.SqlValue?, @computations.ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError
 
-pub using @migration {type DictionaryManifest}
+pub using @manifest {type DictionaryManifest}
 
 pub type DictionaryPlanFn = (@storage.RecordMutationEvent) -> @runtime.IncrementalPlan
 
@@ -534,7 +537,7 @@ pub using @core {type Entity}
 
 pub using @core {type EntityIdentity}
 
-pub using @migration {type EntityManifest}
+pub using @manifest {type EntityManifest}
 
 pub using @storage {type EntityMapping}
 
@@ -584,7 +587,7 @@ pub using @async_computations {type ExternalProcessCommand}
 
 pub using @async_computations {type ExternalProcessEngine}
 
-pub using @migration {type ExternalProcessManifest}
+pub using @manifest {type ExternalProcessManifest}
 
 pub using @async_computations {type ExternalProcessOutcome}
 
@@ -656,7 +659,7 @@ pub using @core {type InteractionExecutionPlan}
 
 pub using @runtime {type InteractionFields}
 
-pub using @migration {type InteractionManifest}
+pub using @manifest {type InteractionManifest}
 
 pub using @core {type InteractionVisibility}
 
@@ -700,13 +703,13 @@ pub using @core {type LookupSpec}
 
 pub using @storage {type ManagedConstraintKind}
 
-pub using @migration {type ManagedConstraintManifest}
+pub using @manifest {type ManagedConstraintManifest}
 
 pub using @storage {type ManagedConstraintObjectType}
 
 pub using @storage {type ManagedConstraintSpec}
 
-pub using @migration {type ManagedIndexManifest}
+pub using @manifest {type ManagedIndexManifest}
 
 pub using @storage {type ManagedIndexSource}
 
@@ -742,7 +745,7 @@ pub using @migration {type MigrationBatchCheckpoint}
 
 pub using @migration {type MigrationChange}
 
-pub using @migration {type MigrationCompatibility}
+pub using @manifest {type MigrationCompatibility}
 
 pub using @migration {type MigrationConstraintChange}
 
@@ -774,7 +777,7 @@ pub using @migration {type MigrationHandlers}
 
 pub using @migration {type MigrationLockLease}
 
-pub using @migration {type MigrationManifest}
+pub using @manifest {type MigrationManifest}
 
 pub using @migration {type MigrationOpLogEntry}
 
@@ -824,7 +827,7 @@ pub using @async_computations {type OutboxEntry}
 
 pub using @async_computations {type OutboxFailOutcome}
 
-pub using @migration {type OutboxManifest}
+pub using @manifest {type OutboxManifest}
 
 pub using @core {type OutboxSpec}
 
@@ -852,7 +855,7 @@ pub using @core {type PiiFieldBinding}
 
 pub using @core {type PolicyBinding}
 
-pub using @migration {type PolicyBindingManifest}
+pub using @manifest {type PolicyBindingManifest}
 
 pub using @runtime {type PolicyDecision}
 
@@ -874,7 +877,7 @@ pub using @core {type Property}
 
 pub using @core {type PropertyKind}
 
-pub using @migration {type PropertyManifest}
+pub using @manifest {type PropertyManifest}
 
 pub using @storage {type PropertyTypeCodec}
 
@@ -928,7 +931,7 @@ pub using @storage {type RelationEndpoint}
 
 pub using @storage {type RelationLayout}
 
-pub using @migration {type RelationManifest}
+pub using @manifest {type RelationManifest}
 
 pub using @storage {type RelationMapping}
 
@@ -966,7 +969,7 @@ pub using @async_computations {type ScheduledTriggerEntry}
 
 pub using @async_computations {type ScheduledTriggerKind}
 
-pub using @migration {type ScheduledTriggerManifest}
+pub using @manifest {type ScheduledTriggerManifest}
 
 pub using @core {type ScheduledTriggerSpec}
 
@@ -990,7 +993,7 @@ pub using @computations {type ScopedSequenceHandle}
 
 pub using @core {type ScopedSequenceInitializer}
 
-pub using @migration {type ScopedSequenceManifest}
+pub using @manifest {type ScopedSequenceManifest}
 
 pub using @core {type ScopedSequenceScopeItem}
 
@@ -999,6 +1002,10 @@ pub using @migration {type ScopedSequenceSeedMode}
 pub using @core {type ScopedSequenceSpec}
 
 pub using @async_computations {type SettleOutcome}
+
+pub using @migration {type SettledUnclaimedLinks}
+
+pub using @migration {type SettledUnfinishedWork}
 
 pub using @migration {type SetupAcceptance}
 
@@ -1028,7 +1035,7 @@ pub using @driver {type SqliteDriver}
 
 pub using @migration {type StateGraphChange}
 
-pub using @migration {type StateGraphManifest}
+pub using @manifest {type StateGraphManifest}
 
 pub using @computations {type StateMachineHandle}
 
@@ -1046,21 +1053,21 @@ pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @d
 
 pub type StateValueMigrationFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
 
-pub using @migration {type StorageAttributeManifest}
+pub using @manifest {type StorageAttributeManifest}
 
 pub using @migration {type StorageBlockingChange}
 
-pub using @migration {type StorageColumnManifest}
+pub using @manifest {type StorageColumnManifest}
 
 pub using @storage {type StorageError}
 
-pub using @migration {type StorageManifest}
+pub using @manifest {type StorageManifest}
 
 pub using @core {type StorageMode}
 
-pub using @migration {type StorageRecordManifest}
+pub using @manifest {type StorageRecordManifest}
 
-pub using @migration {type StorageTableManifest}
+pub using @manifest {type StorageTableManifest}
 
 pub using @runtime {type SubjectErasureRecordReport}
 
@@ -1102,7 +1109,17 @@ pub using @core {type TransformSpec}
 
 pub using @core {type TransformTrack}
 
+pub using @migration {type UnclaimedLinks}
+
+pub using @migration {type UnclaimedLinksDecision}
+
 pub using @migration {type UnclaimedStateDecision}
+
+pub using @migration {type UnfinishedWork}
+
+pub using @migration {type UnfinishedWorkDecision}
+
+pub using @migration {type UnfinishedWorkKind}
 
 pub using @core {type UniqueConstraint}
 

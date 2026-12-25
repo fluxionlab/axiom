@@ -1,3 +1,314 @@
+// The framework's own tables: a migration makes those that are not there as an
+// installation does, and a database without them, or with others in their place, is
+// told when the application starts and not when the first dispatch fails.
+//
+// Every scenario runs on SQLite and on PostgreSQL.
+
+///|
+/// A schema that needs all of the framework's tables; `more` adds a column.
+fn fwt_controller(
+  driver : &@driver.DatabaseDriver,
+  more~ : Bool = false,
+) -> @runtime.Controller raise Error {
+  let text = fn(name : String) { @core.Property::string(name, nullable=true) }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "fwt",
+      entities=[
+        @core.Entity::new(
+          "Order",
+          properties=if more {
+            [text("name"), text("code"), text("more")]
+          } else {
+            [text("name"), text("code")]
+          },
+        ),
+      ],
+      dictionaries=[@core.RealDictionary::new("rate", @core.ScalarType::Float)],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="orders",
+          topic="orders",
+          source_record="Order",
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("names"),
+          target=Properties(record="Order", properties=["name", "code"]),
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="names",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @computations.new_controller(schema, driver)
+  let tasks = @async_computations.AsyncComputationEngine::new()
+  tasks.register(
+    @async_computations.AsyncComputationDef::new(
+      "names",
+      Properties(record="Order", properties=["name", "code"]),
+      config=@core.AsyncConfig::new(),
+      skip_setup_init=Some(true),
+      compute=(_ctx, _id) => {
+        Async(args=Json::object(Map([])), freshness_key=None)
+      },
+      async_return=(_ctx, _args, _result) => NoOp,
+    ),
+  )
+  tasks.attach(ctrl)
+  ctrl
+}
+
+///|
+/// The framework's tables that `ctrl` cannot do without, with columns, checks and indexes.
+async fn fwt_tables(
+  driver : &@driver.DatabaseDriver,
+  ctrl : @runtime.Controller,
+) -> Map[String, String] raise Error {
+  let catalog = introspect_database_catalog(driver)
+  let storage = ctrl.storage(@kernel.Cap::mint())
+  Map::from_iter(
+    framework_tables_of(storage)
+    .iter()
+    .filter(table => storage.needs_framework_table(table))
+    .map(table => (table.name, @debug.to_string(catalog.tables.get(table.name)))),
+  )
+}
+
+///|
+/// How a start of the application, a baseline and a migration end.
+async fn fwt_ways(
+  driver : &@driver.DatabaseDriver,
+) -> Array[(String, String)] raise Error {
+  let engine = MigrationEngine::new()
+  let outcome = async fn(run : async () -> Unit) {
+    try {
+      run()
+      "done"
+    } catch {
+      MigrationError::SchemaSuperset(violations~, ..) =>
+        violations.map(v => v.reason).join("\n")
+      err => "failed: " + @debug.to_string(err)
+    }
+  }
+  [
+    (
+      "start",
+      outcome(() => {
+        let _ = engine.setup(fwt_controller(driver))
+      }),
+    ),
+    (
+      "baseline",
+      outcome(() => {
+        let _ = engine.create_migration_baseline(fwt_controller(driver))
+      }),
+    ),
+    ("migration", outcome(() => upk_migrate(fwt_controller(driver, more=true)))),
+  ]
+}
+
+///|
+async test "a migration makes the framework's tables as an installation does" {
+  iskm_on_both("fwt_made", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let ctrl = fwt_controller(driver)
+    let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
+    let installed = fwt_tables(driver, ctrl)
+    assert_eq(installed.length(), 5)
+    for name, there in installed {
+      assert_true(there.has_prefix("Some"), msg=name)
+      let _ = driver.execute("DROP TABLE \"\{name}\"", [])
+    }
+    let after = fwt_controller(driver, more=true)
+    upk_migrate(after)
+    assert_eq(fwt_tables(driver, after), installed)
+    // Each column of the dictionary is written, by a value of its type.
+    let cap = @kernel.Cap::mint()
+    after.storage(cap).set_global_value(cap, driver, "rate", Float(1.5))
+    assert_eq(after.get_global_value("rate"), Some(Float(1.5)))
+    // Whoever starts next finds all there.
+    let _ = engine.setup(fwt_controller(driver, more=true))
+  })
+}
+
+///|
+async test "a database without one of the framework's tables is told at the start" {
+  let names = [
+    "_RealDictionary_", "_DispatchIdempotency_", "_AsyncTask_Order_code_name", "_Outbox_",
+    "_ScheduledTrigger_",
+  ]
+  let wrong : Array[String] = []
+  iskm_on_both("fwt_absent", async fn(driver) {
+    for name in names {
+      if driver.dialect() is Postgres {
+        rrk_empty(driver)
+      } else {
+        for table in introspect_database_catalog(driver).tables.keys() {
+          let _ = driver.execute("DROP TABLE \"\{table}\"", [])
+        }
+      }
+      let _ = MigrationEngine::new().setup(
+        fwt_controller(driver),
+        options=SetupMigrationOptions::install(),
+      )
+      let _ = driver.execute(
+        "ALTER TABLE \"\{name}\" RENAME TO \"elsewhere\"",
+        [],
+      )
+      for pair in fwt_ways(driver) {
+        let (way, outcome) = pair
+        let expected = if way == "migration" {
+          outcome == "done"
+        } else {
+          outcome.contains("missing table \"\{name}\"") &&
+          outcome.contains("CREATE TABLE IF NOT EXISTS \"\{name}\"") &&
+          name.has_prefix("_AsyncTask_") == outcome.contains("rename that one")
+        }
+        if !expected {
+          wrong.push("\{name}, \{way}: \{outcome}")
+        }
+      }
+    }
+  })
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
+async test "a table of the framework's with a column or an index less is told" {
+  let wrong : Array[String] = []
+  iskm_on_both("fwt_less", async fn(driver) {
+    let _ = MigrationEngine::new().setup(
+      fwt_controller(driver),
+      options=SetupMigrationOptions::install(),
+    )
+    let _ = driver.execute(
+      "DROP INDEX \"idx__ScheduledTrigger__status_due_id\"",
+      [],
+    )
+    for pair in fwt_ways(driver)[:2] {
+      let (way, outcome) = pair
+      if !outcome.contains(
+          "To make it: CREATE INDEX IF NOT EXISTS \"idx__ScheduledTrigger__status_due_id\"",
+        ) {
+        wrong.push("index, \{way}: \{outcome}")
+      }
+    }
+    for
+      sql in framework_tables_of(
+        fwt_controller(driver).storage(@kernel.Cap::mint()),
+      ).filter(t => t.name == "_ScheduledTrigger_")[0].statements {
+      let _ = driver.execute(sql, [])
+    }
+    let _ = driver.execute(
+      "ALTER TABLE \"_RealDictionary_\" DROP COLUMN \"value_int\"",
+      [],
+    )
+    for pair in fwt_ways(driver) {
+      let (way, outcome) = pair
+      let expected = if way == "migration" {
+        outcome == "done"
+      } else {
+        outcome.contains(
+          "To add it: ALTER TABLE \"_RealDictionary_\" ADD COLUMN \"value_int\"",
+        )
+      }
+      if !expected {
+        wrong.push("column, \{way}: \{outcome}")
+      }
+    }
+    // The migration has added it. What is of every entry cannot be added.
+    let _ = MigrationEngine::new().setup(fwt_controller(driver, more=true))
+    for
+      sql in [
+        "DROP TABLE \"_RealDictionary_\"", "CREATE TABLE \"_RealDictionary_\" (\"key\" TEXT PRIMARY KEY)",
+      ] {
+      let _ = driver.execute(sql, [])
+    }
+    for pair in fwt_ways(driver) {
+      let (way, outcome) = pair
+      if !outcome.contains("\"_RealDictionary_\".\"value_type\"") ||
+        outcome.has_prefix("failed") {
+        wrong.push("required column, \{way}: \{outcome}")
+      }
+    }
+  })
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
+/// The work that is not finished is looked for in these columns, and that they are not there is
+/// told before.
+async test "a queue of the framework's without a column is told as such" {
+  let wrong : Array[String] = []
+  iskm_on_both("fwt_queue", async fn(driver) {
+    let _ = MigrationEngine::new().setup(
+      fwt_controller(driver),
+      options=SetupMigrationOptions::install(),
+    )
+    for
+      column in [
+        ("_Outbox_", "topic"),
+        ("_Outbox_", "mutation_kind"),
+        ("_ScheduledTrigger_", "trigger_kind"),
+        ("_ScheduledTrigger_", "host_entity"),
+      ] {
+      let (table, name) = column
+      let rename = async fn(from : String, to : String) {
+        let _ = driver.execute(
+          "ALTER TABLE \"\{table}\" RENAME COLUMN \"\{from}\" TO \"\{to}\"",
+          [],
+        )
+      }
+      rename(name, "before")
+      for pair in fwt_ways(driver) {
+        let (way, outcome) = pair
+        if !outcome.contains("\"\{table}\".\"\{name}\"") ||
+          outcome.has_prefix("failed") {
+          wrong.push("\{name}, \{way}: \{outcome}")
+        }
+      }
+      rename("before", name)
+    }
+  })
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
+async test "what is told of missing framework tables makes them at once" {
+  iskm_on_both("fwt_at_once", async fn(driver) {
+    let _ = MigrationEngine::new().setup(
+      fwt_controller(driver),
+      options=SetupMigrationOptions::install(),
+    )
+    let made = fwt_tables(driver, fwt_controller(driver))
+    for name in made.keys() {
+      let _ = driver.execute("DROP TABLE \"\{name}\"", [])
+    }
+    let told = try {
+      let _ = MigrationEngine::new().setup(fwt_controller(driver))
+      "ok"
+    } catch {
+      MigrationError::_ as err => err.message()
+      err => raise err
+    }
+    for part in told.split("CREATE ").drop(1) {
+      let statement = match part.find(";") {
+        Some(end) => part[:end]
+        None => part
+      }
+      let _ = driver.execute("CREATE \{statement}", [])
+    }
+    let _ = MigrationEngine::new().setup(fwt_controller(driver))
+    assert_eq(fwt_tables(driver, fwt_controller(driver)), made)
+  })
+}
+
 // The tables of the framework are made by who sets up a database and by the migration engine, and
 // who attaches to a database finds out if one is missing. All of them take the tables from one list
 // (`@storage.framework_tables`, `framework_tables_of`).
@@ -233,6 +544,17 @@ async test "tables of the framework: a database that is migrated has those of a 
 }
 
 ///|
+/// What is missing, and the statements that make it.
+fn frt_what_and_how(
+  violation : SchemaSupersetViolation,
+) -> (String, String) raise Error {
+  guard violation.reason.split(" it: ").collect() is [before, statements] else {
+    fail(violation.reason)
+  }
+  (before.split(". ").collect()[0].to_owned(), statements.to_owned())
+}
+
+///|
 /// Whether a process of the whole model can attach to a database on which `statement` has been
 /// executed, and whether it can when the statements that the refusal tells of have been too.
 async fn frt_attach(
@@ -271,14 +593,11 @@ async fn frt_attach(
   }
   let missing : Array[String] = []
   for violation in violations {
-    guard violation.reason.split(", which is made by: ").collect()
-      is [what, statements] else {
-      fail(violation.reason)
-    }
+    let (what, statements) = frt_what_and_how(violation)
     for sql in statements.split("; ") {
       ignore(driver.execute(sql.to_owned(), []))
     }
-    missing.push(what.to_owned())
+    missing.push(what)
   }
   attach()
   "refused: \{missing.join(", ")}; then attached"
@@ -415,10 +734,7 @@ async test "tables of the framework: a baseline of a database whose queues are n
     } catch {
       SchemaSuperset(violations~, ..) => {
         for violation in violations {
-          guard violation.reason.split(", which is made by: ").collect()
-            is [_, statements] else {
-            fail(violation.reason)
-          }
+          let (_, statements) = frt_what_and_how(violation)
           for sql in statements.split("; ") {
             ignore(driver.execute(sql.to_owned(), []))
           }

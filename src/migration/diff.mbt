@@ -482,6 +482,25 @@ pub(all) enum MigrationDecisionRequirement {
     entries~ : Int32,
     reason~ : String,
   )
+  /// `entries` pieces of work of the declaration `name` on `host_record` are not
+  /// finished, and the next version has no declaration that would take them up.
+  UnfinishedWork(
+    kind~ : UnfinishedWorkKind,
+    name~ : String,
+    host_record~ : String,
+    topics~ : Array[String],
+    entries~ : Int64,
+    reason~ : String,
+  )
+  /// The database has `entries` links of `relation`, `place` says where, that no relation
+  /// of the next version would read. Those in `rename_to` can take them over.
+  UnclaimedLinks(
+    relation~ : String,
+    place~ : String,
+    entries~ : Int64,
+    rename_to~ : Array[String],
+    reason~ : String,
+  )
 }
 
 ///|
@@ -565,6 +584,19 @@ pub(all) enum MigrationDecision {
     computation_id~ : String,
     data_context~ : String,
     decision~ : UnclaimedStateDecision,
+    reason~ : String,
+  )
+  /// Also on work that is finished by the time the migration comes to it.
+  UnfinishedWork(
+    kind~ : UnfinishedWorkKind,
+    name~ : String,
+    host_record~ : String,
+    decision~ : UnfinishedWorkDecision,
+    reason~ : String,
+  )
+  UnclaimedLinks(
+    relation~ : String,
+    decision~ : UnclaimedLinksDecision,
     reason~ : String,
   )
 }
@@ -1151,6 +1183,36 @@ fn requirement_to_json(req : MigrationDecisionRequirement) -> Json {
       obj.set("entries", Json::number(entries.to_double()))
       obj.set("reason", Json::string(reason))
     }
+    MigrationDecisionRequirement::UnfinishedWork(
+      kind~,
+      name~,
+      host_record~,
+      topics~,
+      entries~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("unfinished-work"))
+      obj.set("work_kind", Json::string(kind.as_str()))
+      obj.set("name", Json::string(name))
+      obj.set("host_record", Json::string(host_record))
+      obj.set("topics", string_array_to_json(topics))
+      obj.set("entries", @text.json_of_int(entries))
+      obj.set("reason", Json::string(reason))
+    }
+    MigrationDecisionRequirement::UnclaimedLinks(
+      relation~,
+      place~,
+      entries~,
+      rename_to~,
+      reason~,
+    ) => {
+      obj.set("kind", Json::string("unclaimed-links"))
+      obj.set("relation", Json::string(relation))
+      obj.set("place", Json::string(place))
+      obj.set("entries", @text.json_of_int(entries))
+      obj.set("rename_to", string_array_to_json(rename_to))
+      obj.set("reason", Json::string(reason))
+    }
     MigrationDecisionRequirement::EmptyFactRecordRemoval(
       record_name~,
       table_name~,
@@ -1335,6 +1397,10 @@ fn requirement_key(req : MigrationDecisionRequirement) -> String {
       "scoped-sequence-no-seed:" + id
     MigrationDecisionRequirement::UnclaimedComputationState(computation_id~, ..) =>
       "unclaimed-computation-state:" + computation_id
+    MigrationDecisionRequirement::UnfinishedWork(kind~, name~, host_record~, ..) =>
+      unfinished_work_key(kind, name, host_record)
+    MigrationDecisionRequirement::UnclaimedLinks(relation~, ..) =>
+      unclaimed_links_key(relation)
     MigrationDecisionRequirement::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -1369,6 +1435,10 @@ fn decision_key(dec : MigrationDecision) -> String {
       "scoped-sequence-no-seed:" + id
     MigrationDecision::UnclaimedComputationState(computation_id~, ..) =>
       "unclaimed-computation-state:" + computation_id
+    MigrationDecision::UnfinishedWork(kind~, name~, host_record~, ..) =>
+      unfinished_work_key(kind, name, host_record)
+    MigrationDecision::UnclaimedLinks(relation~, ..) =>
+      unclaimed_links_key(relation)
     MigrationDecision::ConstraintRemoval(
       table_name~,
       physical_name~,
@@ -1460,6 +1530,23 @@ fn is_physical_storage_record(rec : StorageRecordManifest) -> Bool {
 }
 
 ///|
+/// The tables of `next` whose rows say which input they are of, and did not in
+/// `previous`, or the other way round.
+fn tables_of_other_rows(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Array[StorageTableManifest] {
+  next.storage.tables.filter(table => {
+    previous.storage.tables
+    .iter()
+    .any(t => {
+      t.table_name == table.table_name &&
+      t.has_discriminator != table.has_discriminator
+    })
+  })
+}
+
+///|
 /// Detects storage-level blocking changes between `previous_manifest` and `next_manifest`:
 /// removed records, removed attributes, physical table/layout moves (`InlineForeignKey <-> JoinTable`),
 /// fact attribute physical path moves, and column type / logical kind / collection flag changes
@@ -1513,6 +1600,24 @@ fn get_storage_blocking_changes(
         reason,
       })
     }
+  }
+
+  // 1b. A table whose rows say which input they are of, or no longer do. The rows there are
+  // would be of no input, or all of them of the record itself.
+  for table in tables_of_other_rows(previous_manifest, next_manifest) {
+    let how = if table.has_discriminator {
+      "is made of others in the new schema, and was not"
+    } else {
+      "was made of others, and is not in the new schema"
+    }
+    blocking.push({
+      kind: BlockingChangeKind::PhysicalPathMove,
+      logical_path: table.table_name,
+      computation_id: None,
+      old_physical_path: Some(table.table_name),
+      new_physical_path: Some(table.table_name),
+      reason: "what the table '\{table.table_name}' has the rows of \{how}. Give it another name",
+    })
   }
 
   // 2. Existing physical records: table/layout moves, removed attributes, attribute moves/retypes
@@ -1705,6 +1810,13 @@ fn plan_migration_schema(
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
   require_distinct_physical_names(next_storage, previous=previous_manifest)
+  // Those that are not there are made, and so are the columns that one lacks, if they can be.
+  refuse_violations(
+    framework_tables_less(next_storage, catalog, to_migrate=true),
+    next_manifest.model_hash,
+    previous_manifest.model_hash,
+    Exact,
+  )
   let pre_recompute_ddl : Array[AdditiveDDLOp] = []
   let prev_tables_map : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {
@@ -2049,7 +2161,7 @@ fn plan_migration_schema(
   })
 
   let relation_index_changes = plan_relation_index_changes(
-    next_storage, previous_manifest, catalog,
+    next_storage, previous_manifest, next_manifest, catalog,
   )
 
   // 3. Safe lossless column promotions & storage blocking changes
@@ -3978,9 +4090,16 @@ fn build_affected_rebuild_plan_from_seeds(
   seed_state_only_ids : Map[String, Bool],
   seed_state_remap_ids~ : Map[String, Bool] = Map([]),
   preserve_takeover_ids~ : Map[String, Bool] = Map([]),
+  other_links~ : Array[String] = [],
 ) -> Array[ComputationRebuildItem] {
   let graph = MigrationDependencyGraph::from_manifest(next_manifest)
   let dirty = ChannelClosure::new()
+  // Links the next version did not read become those of a relation of it, or are gone
+  for relation in other_links {
+    for name in touched_by_links_of(previous_manifest, next_manifest, relation) {
+      let _ = dirty.add_channel("lifecycle:" + name)
+    }
+  }
 
   // Seed dirty lifecycle channels from added/changed filtered & merged views (entities and relations)
   let prev_entities : Map[String, EntityManifest] = Map([])
@@ -4150,6 +4269,7 @@ fn build_provisional_rebuild_plan(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   changes : Array[MigrationChange],
+  other_links~ : Array[String] = [],
 ) -> Array[ComputationRebuildItem] {
   let seed_output : Map[String, Bool] = Map([])
   let seed_state_only : Map[String, Bool] = Map([])
@@ -4185,6 +4305,7 @@ fn build_provisional_rebuild_plan(
     seed_output,
     seed_state_only,
     seed_state_remap_ids=seed_state_remap,
+    other_links~,
   )
 }
 
@@ -4437,6 +4558,71 @@ async fn enrich_diff_with_live_db(
     }
   }
 
+  // 1b. Links under names the next version does not have
+  let live = introspect_database_catalog(driver)
+  let links_left = find_links_left(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    live,
+    previous_manifest,
+    next_manifest,
+    controller.storage(@kernel.Cap::mint()),
+  )
+  let misread = misread_links(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    live,
+    previous_manifest,
+    next_manifest,
+  )
+  for one in misread {
+    // What else is told of it is about the same.
+    let (relation, store, blocking) = one
+    let own = { relation: relation.name, store, entries: 1L, }
+    blocking_changes = blocking_changes.filter(b => {
+      !is_about_links(b, own) &&
+      b.logical_path != relation.name &&
+      !b.logical_path.has_prefix(relation.name + ".")
+    })
+    blocking_changes.push(blocking)
+  }
+  for left in links_left {
+    // Refused above, whatever is decided on them.
+    if misread.iter().any(one => one.0.name == left.relation) {
+      continue
+    }
+    if left.entries > 0L {
+      required_decisions.push(
+        left.requirement(previous_manifest, next_manifest),
+      )
+    }
+    let mine = blocking_changes.filter(b => is_about_links(b, left))
+    blocking_changes = blocking_changes.filter(b => !is_about_links(b, left))
+    changes.retain(change => {
+      !(change is Storage(id~, change_type=Blocked, ..) &&
+      mine.iter().any(b => b.logical_path == id))
+    })
+  }
+  // Rows of an input of a merged entity have no other name to go to
+  for
+    rows in unclaimed_inputs(
+      driver.dialect(),
+      (sql, params) => driver.query(sql, params),
+      controller.storage(@kernel.Cap::mint()),
+    ) {
+    if rows.place is Input(table~, input~, links=false) &&
+      !blocking_changes.iter().any(b => b.logical_path == input) {
+      blocking_changes.push({
+        kind: UnsupportedDestructiveSchemaChange,
+        logical_path: input,
+        computation_id: None,
+        old_physical_path: Some(table),
+        new_physical_path: None,
+        reason: "the next version would not read \{rows.text()}. Declare it as an input under this name, or delete them with the version that has them",
+      })
+    }
+  }
+
   // 2. ScopedSequence no-seed review when host has 0 rows and initialize_from is absent
   for req in base_diff.required_decisions {
     match req {
@@ -4563,19 +4749,31 @@ async fn enrich_diff_with_live_db(
   match resumed {
     Some(diff) =>
       for requirement in diff.required_decisions {
-        if requirement is UnclaimedComputationState(..) {
+        if requirement is (UnclaimedComputationState(..) | UnfinishedWork(..)) {
           required_decisions.push(requirement)
         }
       }
     None =>
       required_decisions.append(
-        find_unclaimed_state(driver, previous_manifest, next_manifest),
+        find_unclaimed_state(driver, previous_manifest, next_manifest)..append(
+          require_unfinished_work_decisions(
+            driver, previous_manifest, next_manifest,
+          ),
+        ),
       )
   }
 
   // 4. Provisional rebuild plan -> handler requirements & cascade-aware destructive scope
   let rebuild_plan = build_provisional_rebuild_plan(
-    previous_manifest, next_manifest, changes,
+    previous_manifest,
+    next_manifest,
+    changes,
+    other_links=required_decisions.filter_map(requirement => {
+      match requirement {
+        UnclaimedLinks(relation~, ..) => Some(relation)
+        _ => None
+      }
+    }),
   )
   let comp_by_id : Map[String, ComputationManifest] = Map([])
   for c in next_manifest.computations {
@@ -4630,6 +4828,34 @@ async fn enrich_diff_with_live_db(
   }
 
   if options.include_destructive_scope {
+    // Where the states of a graph go that are no more is not decided yet, nor whether what
+    // follows the graph is kept or made again. For the rows that other computations delete it
+    // need only be possible: such states go to none, and without a handler the values are kept.
+    let kept : Map[String, Bool] = Map([])
+    let mut mapped = ""
+    for requirement in required_decisions {
+      if requirement
+        is StateGraphMapping(data_context~, removed_state_names~, ..) {
+        provisional_decisions.push(
+          StateGraphMapping(
+            data_context~,
+            mapping=Map::from_iter(
+              removed_state_names.iter().map(name => (name, None)),
+            ),
+            reason="provisional simulation",
+          ),
+        )
+        kept[data_context] = !handlers.event_rebuild.contains(data_context)
+        mapped = ". These go when the states that '\{data_context}' has no more are mapped to none; by another mapping others may, which migrate then lists"
+      }
+    }
+    let rebuild_plan = rebuild_plan.map(item => {
+      match comp_by_id.get(item.computation_id) {
+        Some(c) if kept.get(c.data_context) == Some(true) &&
+          !c.decides_existence() => { ..item, rebuild_output: false, }
+        _ => item
+      }
+    })
     let scope_res = get_cascade_aware_deletion_scope(
       controller,
       previous_manifest,
@@ -4645,6 +4871,7 @@ async fn enrich_diff_with_live_db(
       if takeover_scope_keys.contains(key) {
         continue
       }
+      let entry = { ..entry, reason: entry.reason + mapped, }
       destructive_scopes.push(entry)
       required_decisions.push(
         MigrationDecisionRequirement::DestructiveScope(

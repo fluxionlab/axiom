@@ -1,0 +1,63 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/unfinished_work"
+
+import {
+  "fluxionlab/axiom/driver",
+}
+
+// Values
+pub fn by_declaration(Array[Rows]) -> Array[Work]
+
+pub let external_process_prefix : String
+
+pub fn message(String, String, Array[Work], String) -> String
+
+pub let outbox_table_name : String
+
+pub async fn rows_not_declared(@driver.Dialect, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, Declared, all? : Bool) -> Array[Rows] raise @driver.DriverError
+
+pub let scheduled_trigger_table_name : String
+
+pub let way_for_setup : String
+
+pub let whose : String
+
+// Errors
+
+// Types and methods
+pub(all) struct Declared {
+  hosts : Array[String]
+  topics : Array[String]
+  timers : Array[(String, String)]
+  processes : Array[(String, String, String)]
+}
+pub fn Declared::has(Self, Kind, String, String, String?) -> Bool
+
+#derive(Eq, Hash)
+pub(all) enum Kind {
+  Outbox
+  Timer
+  ExternalProcess
+}
+pub fn Kind::as_str(Self) -> String
+
+pub(all) struct Rows {
+  kind : Kind
+  name : String
+  host : String
+  topic : String?
+  count : Int64
+}
+
+pub(all) struct Work {
+  kind : Kind
+  name : String
+  host : String
+  topics : Array[String]
+  entries : Int64
+}
+pub fn Work::text(Self) -> String
+
+// Type aliases
+
+// Traits

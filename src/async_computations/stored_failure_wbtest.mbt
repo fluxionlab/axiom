@@ -64,7 +64,10 @@ fn stf_of_runtime(err : @runtime.RuntimeError) -> String {
     ComputationFailed(..) => "ComputationFailed"
     Unsupported(_) => "Unsupported"
     KeeperMissing(..) => "KeeperMissing"
+    ManifestMismatch(..) => "ManifestMismatch"
     UnfinishedMigration(..) => "UnfinishedMigration"
+    UnfinishedWork(..) => "UnfinishedWork"
+    UnclaimedRows(..) => "UnclaimedRows"
     UnknownHandlerName(..) => "UnknownHandlerName"
     HandlersMissing(..) => "HandlersMissing"
     SequenceExhausted(..) => "SequenceExhausted"
@@ -184,6 +187,11 @@ let stf_runtime_errors : Array[@runtime.RuntimeError] = [
   ComputationFailed(computation="a", message="m"),
   Unsupported("m"),
   KeeperMissing(computation="a", work=Timers),
+  ManifestMismatch(
+    declared_model_hash="a",
+    database_model_hash="b",
+    message="m",
+  ),
   UnfinishedMigration(
     migration_id="a",
     target_model_hash="b",
@@ -191,6 +199,8 @@ let stf_runtime_errors : Array[@runtime.RuntimeError] = [
     changed=[],
     message="m",
   ),
+  UnfinishedWork(found=[], message="m"),
+  UnclaimedRows(found=[], message="m"),
   UnknownHandlerName(kind=ExternalProcess, name="a", similar=[]),
   HandlersMissing(needed_by="n", missing=[]),
   SequenceExhausted(sequence="a", scope="s"),

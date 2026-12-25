@@ -152,7 +152,7 @@ pub async fn ERStorage::require_text_collation(
 ) -> Unit raise StorageError {
   guard driver.dialect() is Postgres else { return }
   let rows = driver.query(
-    "SELECT c.table_name, c.column_name, c.collation_name FROM information_schema.columns AS c JOIN information_schema.tables AS t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND c.data_type = 'text'",
+    "SELECT c.table_name, c.column_name, c.collation_name FROM information_schema.columns AS c JOIN information_schema.tables AS t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = current_schema() AND t.table_type = 'BASE TABLE' AND c.data_type = 'text'",
     [],
   ) catch {
     err => raise Driver(err)

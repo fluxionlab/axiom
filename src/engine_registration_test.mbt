@@ -529,6 +529,8 @@ async fn ErDb::soundly(
     e.given_to(ctrl, way)
   }
   let error = er_error(async fn() {
+    // It would not set up beside what the engines of the other schema have left.
+    self.empty()
     ctrl.setup()
     self.ready(other, operation)
     er_operate(ctrl, operation)
@@ -1020,6 +1022,8 @@ async test "engine registration: a trigger of the same name does not reach the r
       if fired != 1 || !before.contains("taken=Text(\"of the twin\")") {
         d.wrong.push("\{name}: the twin's own trigger, \{fired}: \{before}")
       }
+      // The own model has no outbox of this topic, and would not set up beside its entry.
+      d.exec("DELETE FROM \"_Outbox_\" WHERE \"topic\" = 'other.topic'")
       let e = ErEngine::new("ScheduledTriggerEngine", d.own)
       let own = er_controller(d.db, d.own)
       let other = er_controller(d.db, d.other)

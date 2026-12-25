@@ -26,33 +26,21 @@ fn require_distinct_physical_names(
         }
       }
     }
+    let task_of : Map[String, String] = Map([])
     for task in collect_schema_async_task_targets(schema) {
-      let (target, table) = task
-      for
-        sql in @async_computations.compile_async_task_ddl(
-          storage.schema_dialect,
-          target,
-          table,
-        ) {
+      task_of[task.1] = "the asynchronous computation on '\{task.0.source_key()}'"
+    }
+    for table in queue_tables_of(storage) {
+      // The tables that have a fixed name are claimed with the framework's.
+      let made = indexes_made_by(table).map(index => index.1)
+      if task_of.contains(table.name) {
+        made.push(table.statements[0])
+      }
+      for sql in made {
         names.claim_statement(
           sql,
-          "the asynchronous computation on '\{target.source_key()}'",
+          task_of.get(table.name).unwrap_or("the framework's '\{table.name}'"),
         )
-      }
-    }
-    // The two tables themselves are claimed with the framework's.
-    if schema_needs_outbox_table(schema) {
-      for
-        sql in @async_computations.compile_outbox_ddl(storage.schema_dialect)[1:] {
-        names.claim_statement(sql, "the framework's outbox")
-      }
-    }
-    if schema_needs_scheduled_trigger_table(schema) {
-      for
-        sql in @async_computations.compile_scheduled_trigger_ddl(
-          storage.schema_dialect,
-        )[1:] {
-        names.claim_statement(sql, "the framework's scheduled triggers")
       }
     }
   } catch {
@@ -194,7 +182,9 @@ async fn require_new_tables_are_not_taken(
   if new_tables.is_empty() {
     return
   }
-  let present = live_object_kinds(driver)
+  let present = live_object_kinds(driver.dialect(), (sql, params) => {
+    driver.query(sql, params)
+  })
   for table in new_tables {
     let name = table.table_name
     let whose = "the table '\{name}' of the new \{if table.kind == "entity" { "entity" } else { "relation" }} \{table.record_names.map(r => "'\{r}'").join(", ")}"
@@ -386,17 +376,16 @@ async fn require_new_columns_fit(
 /// The name and the kind of everything in the database that shares the space of
 /// names of the tables, under `@core.table_name_key`.
 async fn live_object_kinds(
-  driver : &@driver.DatabaseDriver,
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
 ) -> Map[String, (String, String)] raise MigrationError {
-  let sql = match driver.dialect() {
+  let sql = match dialect {
     Sqlite =>
       "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view', 'index')"
     Postgres =>
-      "SELECT c.relname, CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' WHEN 'S' THEN 'sequence' WHEN 'i' THEN 'index' WHEN 'I' THEN 'index' ELSE 'table' END FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public'"
+      "SELECT c.relname, CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' WHEN 'S' THEN 'sequence' WHEN 'i' THEN 'index' WHEN 'I' THEN 'index' ELSE 'table' END FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema()"
   }
-  let rows = driver.query(sql, []) catch {
-    err => raise MigrationError::Driver(err)
-  }
+  let rows = query(sql, []) catch { err => raise MigrationError::Driver(err) }
   let out : Map[String, (String, String)] = Map([])
   for row in rows {
     if row.get_at(0) is Some(Text(name)) && row.get_at(1) is Some(Text(kind)) {

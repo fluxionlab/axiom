@@ -457,6 +457,16 @@ fn sanitize_runtime_error_with_keys(
         message=s(message),
       )
     RuntimeError::Unsupported(msg) => RuntimeError::Unsupported(s(msg))
+    RuntimeError::ManifestMismatch(
+      declared_model_hash~,
+      database_model_hash~,
+      message~,
+    ) =>
+      RuntimeError::ManifestMismatch(
+        declared_model_hash~,
+        database_model_hash~,
+        message~,
+      )
     RuntimeError::UnfinishedMigration(
       migration_id~,
       target_model_hash~,
@@ -471,6 +481,10 @@ fn sanitize_runtime_error_with_keys(
         changed~,
         message~,
       )
+    RuntimeError::UnfinishedWork(found~, message~) =>
+      RuntimeError::UnfinishedWork(found~, message~)
+    RuntimeError::UnclaimedRows(found~, message~) =>
+      RuntimeError::UnclaimedRows(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
     RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
