@@ -635,13 +635,3 @@ pub async fn blob_round(
     halt,
   )
 }
-
-///|
-/// What a request has kept of what is to be sent.
-pub fn Tables::request_content(
-  self : Tables,
-  text : String,
-) -> @plan.Cells raise @run.Stop {
-  ignore(self)
-  unkept_cells(json_in(Some(Text(text))))
-}
