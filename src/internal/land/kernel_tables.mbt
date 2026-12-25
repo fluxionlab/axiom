@@ -38,7 +38,7 @@ fn may(name : String, kind : Kind) -> KernelColumn {
 ///|
 /// The requests somebody has still to do something about. Whoever looks for them writes it so, or
 /// the index is not used.
-let under_way : String = "\"step\" IN ('to_send', 'asked')"
+pub let under_way : String = "\"step\" IN ('to_send', 'asked', 'accepted')"
 
 ///|
 /// Every table of the kernel, in the order they are made. `_Engine_` is the first: by it another
