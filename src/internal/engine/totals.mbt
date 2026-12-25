@@ -21,11 +21,18 @@ async fn Work::spread(
     }
   }
   for derived in all {
+    guard self.program().entities
+      .iter()
+      .find_first(e => e.name == derived.entity)
+      .bind(e => e.column(derived.column))
+      is Some({ ty, .. }) else {
+      raise @run.Stop::Broken("there is no \{derived.entity}.\{derived.column}")
+    }
     match derived.formula {
       Count | Sum(_) => {
         let touches = self.ask(() => {
           self.quietly(() => {
-            @derive.touched(derived, key, was=view(was), now=view(now), _ => {
+            @derive.touched(derived, ty~, key, was=view(was), now=view(now), _ => {
               None
             })
           })
@@ -73,7 +80,7 @@ async fn Work::spread(
                 let line = At::Row({ entity: derived.source, id: source, })
                 rows.push((source, self.eyes(line~)))
               }
-              match @derive.pick(derived, rows) {
+              match @derive.pick(derived, ty~, rows) {
                 Some((value, _)) => value
                 None => Null
               }

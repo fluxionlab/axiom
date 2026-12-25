@@ -28,10 +28,14 @@ pub(all) struct Touch {
 /// A row counts where its reference is there and `where_` holds of it. Of a sum, an amount that is
 /// absent or erased adds nothing; an earliest or latest passes over a row that has nothing to go by.
 ///
+/// `ty` is the type of the derived column. A decimal is a whole number of its smallest parts, so what
+/// is added up is told in those of the column; one with a part too small for it is `Wrong`.
+///
 /// The rules ask through this while the dispatch runs, and what is landed comes from it too, so
 /// that a rule never sees another number than the one that is written.
 pub fn touched(
   derived : @plan.DerivedPlan,
+  ty~ : @plan.TypePlan,
   row : @plan.RowKey,
   was~ : &@eval.View?,
   now~ : &@eval.View?,
@@ -45,8 +49,8 @@ pub fn touched(
   let out = []
   match derived.formula {
     Count | Sum(_) => {
-      let before = added(derived, was)
-      let after = added(derived, now)
+      let before = added(derived, ty, was)
+      let after = added(derived, ty, now)
       match (before, after) {
         (Some((a, m)), Some((b, n))) if a == b => {
           let by = minus(n, m)
@@ -77,7 +81,7 @@ pub fn touched(
       if after is Some((host, at)) && now is Some(view) {
         let put = touch(
           host,
-          Put(value=@eval.value(value, view), by=at, from=row.id),
+          Put(value=@eval.value_for(value, ty, view), by=at, from=row.id),
         )
         match current(host) {
           None => out.push(put)
@@ -86,10 +90,10 @@ pub fn touched(
             if @eval.compare(at, held) == 0 ||
               (@eval.compare(at, held) > 0) == last {
               let old = match was {
-                Some(was) => Some(@eval.value(value, was))
+                Some(was) => Some(@eval.value_for(value, ty, was))
                 None => None
               }
-              if at != held || old != Some(@eval.value(value, view)) {
+              if at != held || old != Some(@eval.value_for(value, ty, view)) {
                 out.push(put)
               }
             } else {
@@ -112,6 +116,7 @@ pub fn touched(
 /// The host a row counts for, and how much it adds there.
 fn added(
   derived : @plan.DerivedPlan,
+  ty : @plan.TypePlan,
   view : &@eval.View?,
 ) -> (String, Int64)? raise @eval.Short {
   guard view is Some(view) && host_of(derived, view) is Some(host) else {
@@ -119,7 +124,7 @@ fn added(
   }
   match derived.formula {
     Sum(x) =>
-      match @eval.value(x, view) {
+      match @eval.value_for(x, ty, view) {
         Int(n) => Some((host, n))
         Null | Gone => Some((host, 0L))
         _ => raise Wrong("a sum of what is no number")
@@ -197,6 +202,7 @@ fn minus(a : Int64, b : Int64) -> Int64 raise @eval.Short {
 /// they count.
 pub fn pick(
   derived : @plan.DerivedPlan,
+  ty~ : @plan.TypePlan,
   rows : Array[(String, &@eval.View)],
 ) -> (@plan.Value, String)? raise @eval.Short {
   let (value, by, last) = match derived.formula {
@@ -218,7 +224,7 @@ pub fn pick(
     }
   }
   match (best, view) {
-    (Some((_, id)), Some(view)) => Some((@eval.value(value, view), id))
+    (Some((_, id)), Some(view)) => Some((@eval.value_for(value, ty, view), id))
     _ => None
   }
 }

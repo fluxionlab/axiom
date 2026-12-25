@@ -172,6 +172,7 @@ test "after every change the column is what it comes to from all the rows" {
       }
       let moves = touched(
         plan,
+        ty=Int,
         { entity: "Post", id, },
         was=seen(was),
         now=seen(now),
@@ -198,7 +199,7 @@ test "after every change the column is what it comes to from all the rows" {
               .to_array()
               .filter(r => r.1["board"] == Text(t.host.id))
               .map(r => (r.0, Row(r.1) as &@eval.View))
-            column.picked = match pick(plan, all) {
+            column.picked = match pick(plan, ty=Int, all) {
               Some((value, id)) => Some((value, rows[id]["at"], id))
               None => None
             }
@@ -248,6 +249,7 @@ test "a sum is exact, and what is too large is told" {
   let move_ = (was : Int64, now : Int64) => {
     touched(
       plan,
+      ty=Int,
       { entity: "Post", id: "p", },
       was=seen(Some(a_row(Text("b1"), Int(was), Null))),
       now=seen(Some(a_row(Text("b1"), Int(now), Null))),
@@ -305,4 +307,44 @@ test "a change of any other column touches nothing" {
     ["board", "shown", "amount", "at"],
   )
   assert_eq(watched(program, "Board"), [])
+}
+
+///|
+test "what is added up is told in the parts of the column" {
+  let amount : @plan.Ast = Cell(Line, {
+    from: "Post",
+    hops: [],
+    column: "amount",
+    ty: Decimal(9, 2),
+  })
+  let row = (n : Int64) => seen(Some(a_row(Text("b1"), Int(n), Int(1L))))
+  let told = (formula : @plan.FormulaPlan, ty : @plan.TypePlan, n : Int64) => {
+    touched(
+      derived(formula),
+      ty~,
+      { entity: "Post", id: "p", },
+      was=None,
+      now=row(n),
+      _ => None,
+    ).map(t => t.becomes) catch {
+      Wrong(_) => []
+      err => raise err
+    }
+  }
+  // 1.50 is 150 hundredths, 15000 of a column with four places, and 15 of one with one.
+  assert_eq(told(Sum(amount), Decimal(18, 2), 150L), [Add(Int(150L))])
+  assert_eq(told(Sum(amount), Decimal(18, 4), 150L), [Add(Int(15000L))])
+  assert_eq(told(Sum(amount), Decimal(18, 1), 150L), [Add(Int(15L))])
+  assert_eq(told(Sum(amount), Decimal(18, 1), 155L), [])
+  let last : @plan.FormulaPlan = Latest(value=amount, by=cell("at"))
+  assert_eq(told(last, Opt(Decimal(18, 4)), 150L), [
+    Put(value=Int(15000L), by=Int(1L), from="p"),
+  ])
+  let rows : Array[(String, &@eval.View)] = [
+    ("p", Row(a_row(Text("b1"), Int(150L), Int(1L)))),
+  ]
+  assert_eq(
+    pick(derived(last), ty=Opt(Decimal(18, 4)), rows),
+    Some((Int(15000L), "p")),
+  )
 }
