@@ -341,6 +341,8 @@ pub struct Args[L] {
   priv values : @plan.Cells
   /// Where these are the payload of a decision: what it looks at is noted there.
   priv port : &@code.Port?
+  /// What it has to be, where it was made in code and is not.
+  priv wrong : String?
 }
 
 ///|
@@ -361,10 +363,15 @@ pub fn[L, U] record(
         items: a.takes.copy(),
         checks: checks(f).map(c => c.plan),
       }),
-      enc: args => One(args.values),
+      enc: args => {
+        if args.wrong is Some(wanted) {
+          raise BadValue(wanted)
+        }
+        One(args.values)
+      },
       dec: v => {
         if v is One(values) {
-          { values, port: None, }
+          { values, port: None, wrong: None, }
         } else {
           raise BadValue("a record")
         }
@@ -537,7 +544,9 @@ pub fn[I, S, U] interaction(
   if decide is Some(decide) {
     let me = who.plan.of.map(e => e.name)
     into.codes[Decide(name)] = Decide(async fn(port, values) {
-      decide({ port, me, }, { values, port: Some(port), }, i).map(r => r.given)
+      decide({ port, me, }, { values, port: Some(port), wrong: None, }, i).map(r => {
+        r.given
+      })
     })
   }
   let plan : @plan.AskPlan = {
