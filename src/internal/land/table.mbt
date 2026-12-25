@@ -15,8 +15,72 @@ priv struct Table {
   name : String
   columns : Array[Column]
   keys : Array[@plan.KeyPlan]
-  /// The columns in which a timer waits for a moment.
-  due : Array[String]
+  timers : Array[Timer]
+  /// Whether it is kept when a row was born.
+  born : Bool
+}
+
+///|
+/// A timer of the rows of a table: the column with the moment, and what holds of every row for which
+/// it can go off, as far as it is said of the columns of states: the column, and the states.
+priv struct Timer {
+  name : String
+  at : String
+  states : Array[(String, Array[String])]
+}
+
+///|
+/// The rows for which it has not gone off for the moment that is there now.
+fn Timer::waits(self : Timer, before : String) -> String {
+  let at = "\{before}\{@names.column(self.at)}"
+  let fired = "\{before}\{@names.fired(self.name)}"
+  let out = ["\{at} IS NOT NULL", "(\{fired} IS NULL OR \{fired} <> \{at})"]
+  for one in self.states {
+    out.push(among(one, before))
+  }
+  out.join(" AND ")
+}
+
+///|
+fn among(one : (String, Array[String]), before : String) -> String {
+  let listed = one.1.map(s => "'\{s.replace_all(old="'", new="''")}'")
+  "\{before}\{@names.column(one.0)} IN (\{listed.join(", ")})"
+}
+
+///|
+/// What a condition says of the states of the row itself, wherever it holds.
+fn states_in(
+  x : @plan.Ast,
+  columns : Array[String],
+) -> Array[(String, Array[String])] {
+  let column = (x : @plan.Ast) => {
+    match x {
+      Cell(Host, path) if path.hops is [] && columns.contains(path.column) =>
+        Some(path.column)
+      _ => None
+    }
+  }
+  match x {
+    Apply(And, parts) => parts.map(p => states_in(p, columns)).flatten()
+    Held(h) if h.on is Host && h.at is [] => states_in(h.body, columns)
+    Apply(Equal, [a, Lit(Choice(s))]) | Apply(Equal, [Lit(Choice(s)), a]) =>
+      match column(a) {
+        Some(c) => [(c, [s])]
+        None => []
+      }
+    Apply(In, [a, .. all]) => {
+      let states = []
+      for one in all {
+        guard one is Lit(Choice(s)) else { return [] }
+        states.push(s)
+      }
+      match column(a) {
+        Some(c) if !states.is_empty() => [(c, states)]
+        _ => []
+      }
+    }
+    _ => []
+  }
 }
 
 ///|
@@ -47,14 +111,16 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       Some(l) => l.keys
       None => []
     },
-    due: {
-      let out = []
-      for t in program.timers {
-        if t.entity == e.name && !out.contains(t.at) {
-          out.push(t.at)
-        }
-      }
-      out
+    born: keys_plan_of(program, e.name).iter().any(k => k.replays),
+    timers: {
+      let states = e.columns.filter(c => c.how is State(_)).map(c => c.name)
+      program.timers
+      .filter(t => t.entity == e.name)
+      .map(t => Timer::{
+        name: t.name,
+        at: t.at,
+        states: states_in(t.while_, states),
+      })
     },
   })
 }
@@ -64,9 +130,8 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
 /// when this stands in it word for word.
 fn key_holds(key : @plan.KeyPlan, before : String) -> String {
   let mut out = "\{before}\{@names.own(Aside)} = 0"
-  if key.while_ is Some((state, those)) {
-    let listed = those.map(s => "'\{s.replace_all(old="'", new="''")}'")
-    out += " AND \{before}\{@names.column(state)} IN (\{listed.join(", ")})"
+  if key.while_ is Some(one) {
+    out += " AND " + among(one, before)
   }
   out
 }
@@ -171,6 +236,12 @@ fn statements(
     if !t.keys.is_empty() {
       lines.push("\{@names.own(Aside)} \{whole} NOT NULL DEFAULT 0")
     }
+    if t.born {
+      lines.push("\{@names.own(Born)} \{whole} NOT NULL")
+    }
+    for timer in t.timers {
+      lines.push("\{@names.fired(timer.name)} \{whole}")
+    }
     let limits = [
       "CONSTRAINT \{@names.primary_key(t.name)} PRIMARY KEY (\{@names.column("id")})",
     ]
@@ -212,11 +283,10 @@ fn statements(
     for i, key in t.keys {
       after.push({ table: t.name, sql: key_index(t, i, key, dialect), })
     }
-    for at in t.due {
-      let column = @names.column(at)
+    for timer in t.timers {
       after.push({
         table: t.name,
-        sql: "CREATE INDEX \{@names.due_index(t.name, at)} ON \{@names.table(t.name)} (\{column}) WHERE \{column} IS NOT NULL",
+        sql: "CREATE INDEX \{@names.due_index(t.name, timer.name)} ON \{@names.table(t.name)} (\{@names.column(timer.at)}) WHERE \{timer.waits("")}",
       })
     }
   }
@@ -233,4 +303,12 @@ fn Tables::statements(
     ..kernel_statements(self.dialect, temporary~),
     ..statements(self.tables, self.dialect, temporary~),
   ]
+}
+
+///|
+fn keys_plan_of(
+  program : @plan.Program,
+  entity : String,
+) -> Array[@plan.KeyPlan] {
+  program.limits.filter(l => l.entity == entity).map(l => l.keys).flatten()
 }

@@ -6,8 +6,13 @@ pub struct Run {
   priv engine : Engine
   priv held : @hold.Held
   priv memory : Memory
-  /// How many random codes this attempt has asked for.
+  /// How many random codes this attempt has asked for, and how many ids.
   priv mut draws : Int32
+  priv mut ids : Int32
+  /// The numbers of sequences this transaction was given.
+  priv numbers : Array[Numbered]
+  /// The transaction is there for one dispatch alone.
+  priv alone : Bool
   priv after : Array[async () -> Unit]
   /// The entities it has changed.
   priv changed : Map[String, Unit]
@@ -24,6 +29,8 @@ priv struct Memory {
   known : @hold.Wanted
   /// The random codes drawn, with what was asked for: the next attempt is given the same.
   codes : Array[(Int32, String, String)]
+  /// The ids of new rows, likewise: a key can have one in it, and would have another name each time.
+  ids : Array[String]
   /// It begins again only because more was found to be needed than was known.
   mut more : Bool
   /// What `ask_in` has shown, to be written down even if the run comes to nothing.
@@ -60,7 +67,7 @@ pub async fn dispatch(
   engine : Engine,
   cause : @run.Cause,
 ) -> @run.Outcome raise @run.Stop {
-  attempts(engine, run => step(run, cause)) catch {
+  attempts(engine, alone=true, run => step(run, cause)) catch {
     error => raise @run.Stop::from(error, at="a dispatch")
   }
 }
@@ -76,7 +83,7 @@ pub async fn[T] together(
   within~ : Int64,
   f : async (Run) -> T,
 ) -> T {
-  attempts(engine, run => {
+  attempts(engine, alone=false, run => {
     @async.with_timeout(
       if within > 2147483647L {
         2147483647
@@ -92,10 +99,11 @@ pub async fn[T] together(
 }
 
 ///|
-async fn[T] attempts(engine : Engine, f : async (Run) -> T) -> T {
+async fn[T] attempts(engine : Engine, alone~ : Bool, f : async (Run) -> T) -> T {
   let memory : Memory = {
     known: @hold.Wanted::new(),
     codes: [],
+    ids: [],
     more: false,
     looks: [],
   }
@@ -104,7 +112,7 @@ async fn[T] attempts(engine : Engine, f : async (Run) -> T) -> T {
   for ;; {
     let known = memory.known.weight()
     memory.more = false
-    let (run, done) = attempt(engine, memory, f) catch {
+    let (run, done) = attempt(engine, memory, alone, f) catch {
       @run.Stop::Again(why) => {
         tell(engine.env, Again(why))
         if memory.more {
@@ -140,6 +148,7 @@ async fn[T] attempts(engine : Engine, f : async (Run) -> T) -> T {
 async fn[T] attempt(
   engine : Engine,
   memory : Memory,
+  alone : Bool,
   f : async (Run) -> T,
 ) -> (Run, T) {
   let driver = engine.env.driver
@@ -151,6 +160,9 @@ async fn[T] attempt(
     held: @hold.Held::none(tx),
     memory,
     draws: 0,
+    ids: 0,
+    numbers: [],
+    alone,
     after: [],
     changed: Map([]),
     spent: false,
@@ -247,7 +259,12 @@ async fn after(run : Run) -> Unit {
 async fn trouble(engine : Engine, kind : String, at : String) -> Unit {
   let env = engine.env
   @driver.with_transaction(env.cap, env.driver, async fn(tx) {
-    @land.note(tx, engine.tables, { kind, at, row: None, due: None, }, at=(env.clock)())
+    @land.note(
+      tx,
+      engine.tables,
+      { kind, at, row: None, due: None, },
+      at=(env.clock)(),
+    )
   }) catch {
     _ => ()
   }

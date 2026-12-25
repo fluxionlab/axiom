@@ -16,6 +16,8 @@ pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.St
 
 pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array[String]) -> Bool raise @run.Stop
 
+pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? raise @run.Stop
+
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
@@ -159,7 +161,7 @@ pub struct Tables {
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
 pub fn Tables::has_mark(Self, String, String) -> Bool
-pub fn Tables::key_holds(Self, String, Int32, String) -> String
+pub fn Tables::key_holds(Self, String, Int32, String) -> String raise @run.Stop
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
 pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
@@ -167,6 +169,7 @@ pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Sto
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
+pub fn Tables::waits(Self, String, String) -> String raise @run.Stop
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Trouble {
