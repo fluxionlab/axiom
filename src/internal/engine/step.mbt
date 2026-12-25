@@ -217,6 +217,16 @@ async fn asked(
       }
     }
   }
+  if received is Some(id) && dry is None && has_ended(run, id) {
+    return {
+      event: None,
+      result: None,
+      given: Map([]),
+      born: [],
+      replayed: true,
+      nowhere: false,
+    }
+  }
   work.blobs_hold(interaction, ask.items, cells)
   let start : Stand = { event: work.start, was: Some(work.start), }
   work.settle(start)

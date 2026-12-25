@@ -60,6 +60,10 @@ async fn answered(
     replayed: false,
     nowhere: true,
   }
+  // Whoever else had it has done it, or somebody has closed it.
+  if received is Some(id) && has_ended(run, id) {
+    return nowhere
+  }
   guard row is Some(row) && !(root is Nowhere(_)) else {
     if received is Some(received) {
       work.came_too_late(received, plan, host, row is Some(_))
@@ -125,6 +129,19 @@ async fn Work::came_too_late(
       at~,
     )
   }
+}
+
+///|
+/// Whether what was received needs nobody any more. Two may be about to do the same: the one who
+/// comes second is told so under the locks, or by the statement that concludes it, and then here.
+async fn has_ended(run : Run, received : String) -> Bool {
+  let found = run.held
+    .tx()
+    .query(
+      "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{run.engine.tables.parameter(Text(0, 0), 1)} AND \"conclusion\" IN ('done', 'closed')",
+      [Text(received)],
+    )
+  !found.is_empty()
 }
 
 ///|
