@@ -1014,6 +1014,7 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
   within(driver, tx => note(tx, tables, of_a_moment, at=7L))
   assert_eq(open(), [trouble, of_a_moment, with_row])
   within(driver, tx => settle(tx, tables, of_a_moment, at=8L))
+  assert_eq(open(), [trouble, with_row])
   within(driver, tx => note(tx, tables, trouble, at=8L))
   assert_eq(open().length(), 2)
   within(driver, tx => settle(tx, tables, trouble, at=9L))
@@ -1462,20 +1463,20 @@ async fn timers_go_off(driver : &@driver.DatabaseDriver) -> Unit {
     tables,
     event("e3"),
     [changed("Seat", "s1", glad, { "at": Int(200L), "one": Text("x") })],
-    fired=[{ row, timer: "Leave", at: Some(100L), }],
+    fired=[{ row, timer: "Leave", at: None, }],
   )
   guard again is Ok(done) else { fail(outcome(again)) }
   assert_eq(done.wrote, [{ row, statements: 1, aside: false, version: 2, }])
-  assert_eq((waiting(), fired()), ([Some(Text("s1"))], Some(100L)))
+  assert_eq((waiting(), fired()), ([Some(Text("s1"))], None))
   assert_eq(
     outcome(
       landed(driver, tables, event("e4"), [], fired=[
-        { row, timer: "Leave", at: None, },
+        { row, timer: "Leave", at: Some(200L), },
       ]),
     ),
     "done",
   )
-  assert_eq(fired(), None)
+  assert_eq((waiting(), fired()), ([], Some(200L)))
   assert_eq(
     outcome(
       landed(
@@ -1709,6 +1710,12 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
+  // JSON that says the same in other words is no change.
+  let same_words = landed(driver, tables, event("e9"), [
+    changed("Human", "u1", human, { "json": Text("[1.0]") }),
+  ])
+  guard same_words is Ok(done) else { fail(outcome(same_words)) }
+  assert_eq(done.wrote, [])
   let him : Owner = { kind: "Human", id: "u1", }
   let his = within(driver, tx => rows_of(tx, tables, him))
   let columns = human.keys().filter(n => n != "shared").collect()
@@ -2176,4 +2183,31 @@ async test "sqlite: what is refused has written nothing" {
 ///|
 async test "postgres: what is refused has written nothing" {
   on_postgres(a_refusal_writes_nothing)
+}
+
+///|
+test "a number of JSON is what it says" {
+  let alike = (a : String, b : String) => same(Json, Text(a), Text(b))
+  for
+    pair in [
+      ("1", "1.0"),
+      ("100", "1e2"),
+      ("-0", "0.00"),
+      ("{\"a\":1,\"b\":2}", "{\"b\":2.0,\"a\":1}"),
+    ] {
+    assert_true(alike(pair.0, pair.1), msg=pair.0)
+  }
+  for
+    pair in [
+      ("9007199254740992", "9007199254740993"),
+      ("1e400", "2e400"),
+      ("1e-400", "0"),
+      ("1e9999999999999999", "2e9999999999999999"),
+      ("1e-9999999999999999", "0"),
+      ("1", "\"1\""),
+      ("[1,2]", "[2,1]"),
+      ("{\"a\":null}", "{}"),
+    ] {
+    assert_false(alike(pair.0, pair.1), msg=pair.0)
+  }
 }

@@ -55,14 +55,14 @@ fn states_in(
 ) -> Array[(String, Array[String])] {
   let column = (x : @plan.Ast) => {
     match x {
-      Cell(_, path) if path.hops is [] && columns.contains(path.column) =>
+      Cell(Host, path) if path.hops is [] && columns.contains(path.column) =>
         Some(path.column)
       _ => None
     }
   }
   match x {
     Apply(And, parts) => parts.map(p => states_in(p, columns)).flatten()
-    Held(h) if h.at is [] => states_in(h.body, columns)
+    Held(h) if h.on is Host && h.at is [] => states_in(h.body, columns)
     Apply(Equal, [a, Lit(Choice(s))]) | Apply(Equal, [Lit(Choice(s)), a]) =>
       match column(a) {
         Some(c) => [(c, [s])]
