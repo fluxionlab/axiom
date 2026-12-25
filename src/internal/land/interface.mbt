@@ -3,6 +3,7 @@
 pub struct Tables {
   priv program : @plan.Program
   priv dialect : @driver.Dialect
+  priv tables : Array[Table]
 }
 
 ///|
@@ -10,7 +11,7 @@ pub fn Tables::new(
   program : @plan.Program,
   dialect : @driver.Dialect,
 ) -> Tables {
-  { program, dialect, }
+  { program, dialect, tables: tables_of(program), }
 }
 
 ///|
@@ -29,7 +30,7 @@ pub async fn Tables::open(
   env : @run.Env,
   take_back~ : Bool,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  self.open_in(env.cap, env.driver, take_back, for_tests=env.in_test)
 }
 
 ///|
@@ -41,7 +42,8 @@ pub async fn Tables::still_current(
   env : @run.Env,
   tx : &@driver.TransactionConn,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(env)
+  self.current_in(tx)
 }
 
 ///|
@@ -52,7 +54,19 @@ pub fn Tables::columns(
   entity : String,
   alias_ : String,
 ) -> String {
-  abort("not written yet")
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) else {
+    abort("there is no entity \{entity}")
+  }
+  let out = [@names.column("id")]
+  for c in t.columns {
+    out.push(@names.column(c.name))
+    if c.has_mark() {
+      out.push(@names.erased_mark(c.name))
+    }
+  }
+  out.push(@names.own(Version))
+  out.push(@names.own(LastEvent))
+  out.map(c => "\{alias_}.\{c}").join(", ")
 }
 
 ///|
@@ -62,43 +76,121 @@ pub fn Tables::read(
   entity : String,
   row : @driver.SqlRow,
 ) -> @plan.Stored raise @run.Stop {
-  raise Broken("not written yet")
+  self.table(entity).stored(row)
 }
 
 ///|
-/// A value as a parameter. A decimal goes as text and is cast by `parameter`.
+/// A value as a parameter. A decimal goes as the integer it is without its point, and is kept so:
+/// both databases then compare, order and add it up exactly, and nothing has to be cast.
 pub fn Tables::bind(
   self : Tables,
   ty : @plan.TypePlan,
   value : @plan.Value,
 ) -> @driver.SqlValue raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(self)
+  match value {
+    Null if ty.nullable() => Null
+    Gone if ty.personal() => Null
+    Null | Gone => raise Broken("no value where there has to be one")
+    _ =>
+      to_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
 }
 
 ///|
-/// How the parameter with this number stands in a statement: `$3`, or `$3::numeric(12,2)`.
+/// How the parameter with this number stands in a statement: `$3::bigint`, or `?3`. The number
+/// counts from 1, and may stand more than once and in any order. PostgreSQL is told the type, as it cannot always see it.
 pub fn Tables::parameter(
   self : Tables,
   ty : @plan.TypePlan,
   number : Int32,
 ) -> String {
-  abort("not written yet")
+  match self.dialect {
+    Postgres => "\{self.dialect.placeholder(number)}::\{cast_type(ty)}"
+    // A bare `?` would go by where it stands.
+    Sqlite => "?\{number}"
+  }
 }
 
 ///|
-/// One value from a column of a row.
+/// One value from a column of a row. Where a value has to be there and none is, it has been erased.
+/// Of a column with a mark none is told as `Null` here: whoever has to know asks the mark, or `read`.
 pub fn Tables::value(
   self : Tables,
   ty : @plan.TypePlan,
   value : @driver.SqlValue,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(self)
+  match value {
+    Null if ty.nullable() => Null
+    Null if ty.personal() => Gone
+    Null => raise Broken("no value where there has to be one")
+    _ =>
+      from_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
+}
+
+///|
+/// Whether the column has `@names.erased_mark` beside it: personal data that may be absent.
+pub fn Tables::has_mark(
+  self : Tables,
+  entity : String,
+  column : String,
+) -> Bool {
+  self.tables
+  .iter()
+  .any(t => {
+    t.name == entity &&
+    t.columns.iter().any(c => c.name == column && c.has_mark())
+  })
+}
+
+///|
+/// The condition under which the key at this place holds of a row: it has not put its key aside, and
+/// is in one of the states of the key. Whoever looks a row up by the key writes it into the
+/// statement as it is given, or PostgreSQL does not use the index.
+pub fn Tables::key_holds(
+  self : Tables,
+  entity : String,
+  key : Int32,
+  alias_ : String,
+) -> String raise @run.Stop {
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) &&
+    t.keys.get(key) is Some(plan) else {
+    raise Broken("there is no key \{key} of \{entity}")
+  }
+  key_holds(plan, "\{alias_}.")
+}
+
+///|
+/// The rows for which this timer has not gone off for the moment that is there now, as the index of
+/// the timer has it: the moment is there, it has not gone off for it, and the row is in one of the
+/// states `while_` names. Whether all of `while_` holds is still to be asked. Whoever looks for what
+/// is due writes it as it is given, or the index is not used.
+pub fn Tables::waits(
+  self : Tables,
+  timer : String,
+  alias_ : String,
+) -> String raise @run.Stop {
+  for t in self.tables {
+    for one in t.timers {
+      if one.name == timer {
+        return one.waits("\{alias_}.")
+      }
+    }
+  }
+  raise Broken("there is no timer \{timer}")
 }
 
 ///|
 /// Which declaration a violation is of. The names are made here, so they are only taken apart here.
+/// The text of the database is not in it, as that may have a value in it.
 pub fn Tables::stop_of(self : Tables, error : @driver.DriverError) -> @run.Stop {
-  abort("not written yet")
+  stop_for(self, error)
 }
 
 ///|
@@ -222,6 +314,9 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
+  /// What the rows that are born had in the first moment. A rule may have changed them since, and the
+  /// record tells both.
+  births : Map[@plan.RowKey, @plan.Cells]
   /// Of what was received only the owner is still to be filled in, and what is not here is dropped.
   personal : Array[PersonalItem]
   requests : Array[Request]
@@ -268,7 +363,30 @@ pub async fn land(
   tables : Tables,
   landing : Landing,
 ) -> Landed raise @run.Stop {
-  raise Broken("not written yet")
+  let held = landing.held
+  let done = tables.land_in(
+    held.tx(),
+    landing,
+    { row: k => held.row(k), key: name => held.key(name), },
+    env.probe is Some(probe) && probe.unchecked,
+  )
+  for w in landing.writes {
+    if w is Born(row, ..) {
+      held.born(row)
+    }
+  }
+  done
+}
+
+///|
+/// What was received, has personal data in it, and nobody has found out whose: it was refused, given
+/// up, does not agree with another, or is not done yet. Whoever says that somebody is erased says
+/// these, too, for one of them may be about him. It is empty once each is done or closed.
+pub async fn of_nobody_yet(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.of_nobody_yet()
 }
 
 ///|
@@ -280,7 +398,7 @@ pub async fn rows_of(
   tables : Tables,
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.rows_of(owner)
 }
 
 ///|
@@ -290,13 +408,13 @@ pub async fn is_erased(
   tables : Tables,
   owner : Owner,
 ) -> Bool raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.erased(owner)
 }
 
 ///|
 /// The next number of the group. Each group has a count of its own that only goes up, so a number
-/// is never given twice, not even that of a row that was removed. The parent is held with `Change`;
-/// where nothing among `within` is a reference, the row of the count itself is locked here.
+/// is never given twice, not even that of a row that was removed. The parent is held with `Change`,
+/// so that nobody waits here for another out of turn; the row of the count itself is locked in any case.
 pub async fn next_number(
   held : @hold.Held,
   tables : Tables,
@@ -304,7 +422,7 @@ pub async fn next_number(
   column : String,
   within : @plan.Cells,
 ) -> Int64 raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx: held.tx(), }.next_number(entity, column, within)
 }
 
 ///|
@@ -321,7 +439,7 @@ pub async fn event_by_once(
   tables : Tables,
   once_key : String,
 ) -> PastEvent? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.event_by_once(once_key)
 }
 
 ///|
@@ -351,15 +469,15 @@ pub(all) enum Kept {
 }
 
 ///|
-/// Keeps it. Whether the content is the same is told by a digest of it, without the columns that
-/// `OncePlan` says are the letter's own. Whether it is new is asked and written so that of two at
-/// once only one is `New`.
+/// Keeps it. Whether the content is the same is asked without the columns that `OncePlan` says are
+/// the letter's own, and of personal data only as far as they are still kept: a digest of them would
+/// give them away after they are erased. Of two at once only one is `New`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
 ) -> Kept raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.keep(received)
 }
 
 ///|
@@ -370,7 +488,7 @@ pub async fn earliest_open(
   until~ : Int64,
   but~ : Array[String],
 ) -> Received? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.earliest_open(until, but)
 }
 
 ///|
@@ -380,12 +498,13 @@ pub async fn received(
   tables : Tables,
   id : String,
 ) -> Received? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.received(id)
 }
 
 ///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
-/// was done is concluded by `land`.
+/// was done is concluded by `land`. `Done` and `Closed` are the last word: personal data of which
+/// nobody knows whose they are go then. After the others somebody may still have it done, so they stay.
 pub async fn conclude(
   tx : &@driver.TransactionConn,
   tables : Tables,
@@ -393,7 +512,7 @@ pub async fn conclude(
   conclusion : Conclusion,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.concluded(id, conclusion, at)
 }
 
 ///|
@@ -408,6 +527,7 @@ pub(all) struct Standing {
 ///|
 /// The last answer to the request of this row that was received before the one named and is not that
 /// one told again. One that somebody has `Closed` does not count: what comes after it is the first.
+/// Nor does one that `Differs`: nothing was done by it.
 /// Only one that is `Done` is something the next can say the opposite of; when it is not, somebody
 /// has to see to it first.
 pub async fn standing(
@@ -417,7 +537,18 @@ pub async fn standing(
   host~ : @plan.RowKey,
   before~ : String,
 ) -> Standing? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.standing_answer(process, host, before)
+}
+
+///|
+/// The moment of the dispatch that put this row there; of an entity with a key that `replays` alone.
+/// None when there is no such row.
+pub async fn born_at(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  row : @plan.RowKey,
+) -> Int64? raise @run.Stop {
+  { tables, tx, }.born_at(row)
 }
 
 ///|
@@ -428,7 +559,7 @@ pub async fn fired_at(
   timer~ : String,
   row~ : @plan.RowKey,
 ) -> Int64? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.fired_at(timer, row)
 }
 
 ///|
@@ -440,7 +571,7 @@ pub async fn note(
   trouble : Trouble,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.note(trouble, at, None)
 }
 
 ///|
@@ -450,7 +581,7 @@ pub async fn troubles(
   tables : Tables,
   kind : String,
 ) -> Array[Trouble] raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.troubles(kind)
 }
 
 ///|
@@ -459,9 +590,10 @@ pub async fn settle(
   tx : &@driver.TransactionConn,
   tables : Tables,
   trouble : Trouble,
+  why~ : String?,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.settle(trouble, why, at)
 }
 
 ///|
@@ -475,7 +607,13 @@ pub async fn put_blob(
   media~ : String,
   body : Bytes,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  tables.put_blob(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    env.new_id,
+    by,
+    media,
+    body,
+  )
 }
 
 ///|
@@ -487,7 +625,7 @@ pub async fn blobs_are_his(
   by~ : Owner?,
   keys : Array[String],
 ) -> Bool raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.blobs_are_his(by, keys)
 }
 
 ///|
@@ -497,7 +635,10 @@ pub async fn blob_body(
   tables : Tables,
   key : String,
 ) -> Bytes? raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_body(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    key,
+  )
 }
 
 ///|
@@ -509,5 +650,68 @@ pub async fn blob_round(
   tables : Tables,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_round(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    halt,
+  )
+}
+
+///|
+/// The items of something received that meant something else when it was put down, or are not declared
+/// any more, or have to be there now: 1.50 was kept as 150, and is not to be read as that. It is
+/// empty when all can be read, and then `received` tells what was received.
+pub async fn told_otherwise(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.told_otherwise(id)
+}
+
+///|
+/// The same of a request, from the text in its column `shape`.
+pub fn Tables::request_otherwise(
+  self : Tables,
+  process : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
+}
+
+///|
+/// What a request has kept of what is to be sent.
+pub fn Tables::request_content(
+  _self : Tables,
+  content : String,
+) -> @plan.Cells raise @run.Stop {
+  unkept_cells(json_in(Some(Text(content))))
+}
+
+///|
+/// What is said of a row that would be born, where a key that `replays` finds one that is there.
+#derive(Eq, Debug)
+pub(all) struct Retold {
+  entity : String
+  now : Int64
+  /// The columns the decision has given a value. What a rule works out is not among them.
+  decided : Array[String]
+  /// Those of them that are a random code and nothing else.
+  codes : Array[String]
+  /// Every moment in the payload.
+  times : Array[Int64]
+}
+
+///|
+/// Whether it is the same thing told again: the row there was, and when it was born, against the one
+/// that would be born now. What the kernel gives by itself is another each time and is left out. So
+/// is a random code the decision has given; and a moment it has given is the same when it is as far
+/// from now as the other was from then, unless it is a moment of the payload.
+pub fn Tables::told_again(
+  self : Tables,
+  retold : Retold,
+  old~ : @plan.Cells,
+  born~ : Int64,
+  new~ : @plan.Cells,
+) -> Bool raise @run.Stop {
+  self.same_row(retold, old, born, new)
 }

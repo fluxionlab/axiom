@@ -18,6 +18,7 @@ pub(all) suberror Stop {
   Broken(String)
   Outdated
 }
+pub fn Stop::from(Error, at~ : String) -> Self
 
 // Types and methods
 #derive(Eq, @debug.Debug)

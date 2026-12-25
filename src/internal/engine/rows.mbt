@@ -1,0 +1,569 @@
+///|
+/// What a rule or the decision does to a row: which one it is, and at which node of the plan.
+priv struct Doing {
+  rule : String
+  /// The node of what caused it, the place of the rule among those of that node, its branch, and the
+  /// effect. By all of them the plan knows it.
+  node : Int32
+  step : Int32
+  branch : @plan.BranchPlan
+  effect : Int32
+}
+
+///|
+fn Doing::of(from : @plan.FromPlan) -> Doing {
+  {
+    rule: from.rule,
+    node: from.node,
+    step: from.step,
+    branch: from.branch,
+    effect: from.effect,
+  }
+}
+
+///|
+fn Doing::from(self : Doing) -> @plan.FromPlan {
+  {
+    node: self.node,
+    rule: self.rule,
+    step: self.step,
+    branch: self.branch,
+    effect: self.effect,
+  }
+}
+
+///|
+fn Doing::origin(self : Doing) -> @land.Origin {
+  { rule: self.rule, arm: if self.branch is Arm(i) { i } else { 0 }, }
+}
+
+///|
+/// Where the plan has what this rule brings about. What it does not have it holds no locks for, so
+/// nothing of the kind may happen.
+fn Work::node(
+  self : Work,
+  doing : Doing,
+  entity : String,
+  happens : @plan.HappensPlan,
+) -> Int32 raise @run.Stop {
+  if self.root.root is Seed {
+    return 0
+  }
+  self.root.child(doing.from(), entity, happens) catch {
+    Astray(why) => raise Broken(why)
+  }
+}
+
+///|
+fn Work::entity(self : Work, name : String) -> @plan.EntityPlan raise @run.Stop {
+  guard self.program().entity(name) is Some(entity) else {
+    raise Broken("there is no entity \{name}")
+  }
+  entity
+}
+
+///|
+/// A whole row from what was given for it.
+async fn Work::row_of(
+  self : Work,
+  entity : @plan.EntityPlan,
+  given : @plan.Cells,
+  doing : Doing,
+) -> @plan.Cells {
+  let cells : @plan.Cells = Map([])
+  let sequences = match self.program().limits_of(entity.name) {
+    Some(limits) => limits.sequences
+    None => []
+  }
+  let at = (column : @plan.ColumnPlan) => {
+    "\{doing.rule}: \{entity.name}.\{column.name}"
+  }
+  for column, _ in given {
+    guard entity.column(column) is Some(_) else {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: \{entity.name} has no column \{column}",
+      )
+    }
+  }
+  for column in entity.columns {
+    if sequences.iter().any(s => s.0 == column.name) {
+      continue
+    }
+    if self.root.root is Seed &&
+      !(column.how is (Derived | Tail(_, _))) &&
+      given.get(column.name) is Some(value) {
+      cells[column.name] = value
+      continue
+    }
+    let value = match column.how {
+      // Told by the limits of the entity, and gone over above.
+      Sequence => continue
+      Fixed | Link | Mutable | State(_) => {
+        guard given.get(column.name) is Some(value) else {
+          raise @run.Stop::Broken("\{at(column)} is not given")
+        }
+        value
+      }
+      Kept(Ok(value)) => given.get(column.name).unwrap_or(value)
+      Kept(Err(_)) => given.get(column.name).unwrap_or(Null)
+      Caller(kind) => {
+        guard self.by is Some(by) &&
+          by.layers.iter().find_first(l => l.of == kind || l.name == kind)
+          is Some(layer) else {
+          raise @run.Stop::Broken(
+            "\{at(column)}: nobody of that kind is calling",
+          )
+        }
+        Text(layer.id)
+      }
+      Derived =>
+        match self.run.engine.index.derived.get((entity.name, column.name)) {
+          Some({ formula: Count | Sum(_), .. }) => Int(0L)
+          Some({ formula: Latest(..) | Earliest(..), .. }) => Null
+          // It is not kept: whoever asks reads the row above.
+          _ => continue
+        }
+      // After all others.
+      Tail(_, _) => continue
+    }
+    if value is Null && !column.ty.nullable() {
+      raise @run.Stop::Broken("\{at(column)} is empty")
+    }
+    cells[column.name] = value
+  }
+  for sequence in sequences {
+    let (column, group) = sequence
+    let of : @plan.Cells = Map([])
+    for name in group {
+      of[name] = cells.get(name).unwrap_or(Null)
+    }
+    cells[column] = Int(self.number(entity.name, column, of))
+  }
+  tails(entity, cells)
+  cells
+}
+
+///|
+/// The columns that are the end of another one.
+fn tails(entity : @plan.EntityPlan, cells : @plan.Cells) -> Unit {
+  for column in entity.columns {
+    if column.how is Tail(of, n) && cells.get(of) is Some(value) {
+      cells[column.name] = match value {
+        Text(text) => {
+          let chars = text.iter().to_array()
+          let from = if chars.length() > n { chars.length() - n } else { 0 }
+          Text(String::from_array(chars[from:]))
+        }
+        other => other
+      }
+    }
+  }
+}
+
+///|
+/// The next number within this group.
+async fn Work::number(
+  self : Work,
+  entity : String,
+  column : String,
+  group : @plan.Cells,
+) -> Int64 {
+  for one in self.run.numbers {
+    if !one.used &&
+      one.entity == entity &&
+      one.column == column &&
+      one.group == group {
+      one.used = true
+      return one.number
+    }
+  }
+  if self.dry is Some(_) {
+    return 0L
+  }
+  let number = @land.next_number(
+    self.run.held,
+    self.store.tables,
+    entity,
+    column,
+    group,
+  )
+  self.run.numbers.push({ entity, column, group, number, used: true, })
+  number
+}
+
+///|
+/// Puts a row there, unless one is there already that is the same thing told again. Gives back which.
+async fn Work::insert(
+  self : Work,
+  name : String,
+  given : @plan.Cells,
+  doing : Doing,
+  id? : String,
+  by_kernel~ : Array[String] = [],
+) -> @plan.RowKey {
+  let entity = self.entity(name)
+  let node = self.node(doing, name, Born)
+  // The locks come first: the number is counted, and the key looked for, under them.
+  let key : @plan.RowKey = {
+    entity: name,
+    id: match id {
+      Some(id) => id
+      None => self.run.new_id()
+    },
+  }
+  let before = doing.origin()
+  let cells = {
+    self.hold_for(node, stand_of(key, self.told(entity, given)))
+    self.row_of(entity, given, doing)
+  }
+  self.hold_for(node, stand_of(key, cells))
+  if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
+    self.come_upon.push(old)
+    return old
+  }
+  self.points_somewhere(entity, cells, doing)
+  let ledger = self.ledger
+  let causes = ledger.causes()
+  ledger.nth += 1
+  let path = ledger.next(Birth(name))
+  self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
+  self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
+  self.origins.get_or_init(key, () => []).push(before)
+  self.keys_written(entity, key, None, Some(cells))
+  if ledger.turn is Some(turn) {
+    self.in_the_line(turn, key, None, true)
+  }
+  self.come_in(key, None, doing)
+  self.spread(key, None, Some(cells), before)
+  let cells = self.cells_now(key)
+  self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
+  for column in entity.columns {
+    if column.how is State(_) && cells.get(column.name) is Some(Text(state)) {
+      self.enters(key, column.name, state, cells, doing)
+    }
+  }
+  key
+}
+
+///|
+/// The keys a row takes and gives up are written like cells. One that holds in some states only is
+/// made sure of at the end: who takes it and who gives it up first is all the same.
+fn Work::keys_written(
+  self : Work,
+  entity : @plan.EntityPlan,
+  key : @plan.RowKey,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Unit {
+  guard self.program().limits_of(entity.name) is Some(limits) else { return }
+  for i, plan in limits.keys {
+    let name = (cells : @plan.Cells?) => {
+      match cells {
+        Some(cells) if plan.holds_in(cells) =>
+          @names.key_lock(entity.name, i, plan, cells)
+        _ => None
+      }
+    }
+    if was is Some(before) &&
+      now is Some(after) &&
+      plan.while_ is None &&
+      plan.columns.iter().all(c => before.get(c) == after.get(c)) {
+      continue
+    }
+    let takes = (how : Wrote) => if plan.while_ is None { how } else { Adds }
+    if name(was) is Some(at) {
+      self.ledger.put(
+        Key(entity.name, i, at),
+        takes(if now is None { Gone } else { Worked(Null, false) }),
+      )
+    }
+    if name(now) is Some(at) {
+      self.ledger.put(
+        Key(entity.name, i, at),
+        takes(Worked(Text(key.id), false)),
+      )
+    }
+  }
+}
+
+///|
+fn stand_of(key : @plan.RowKey, cells : @plan.Cells) -> Stand {
+  { event: Kept(key, cells), was: Some(Kept(key, cells)), }
+}
+
+///|
+/// What is given, and what a row is born with whoever makes it: enough to say what has to be held.
+fn Work::told(
+  self : Work,
+  entity : @plan.EntityPlan,
+  given : @plan.Cells,
+) -> @plan.Cells {
+  let cells = given.copy()
+  for column in entity.columns {
+    if !cells.contains(column.name) {
+      cells[column.name] = match column.how {
+        Kept(Ok(value)) => value
+        Caller(kind) if self.by is Some(by) &&
+          by.layers.iter().find_first(l => l.of == kind || l.name == kind)
+          is Some(layer) => Text(layer.id)
+        _ => Null
+      }
+    }
+  }
+  cells
+}
+
+///|
+async fn Work::cells_now(self : Work, key : @plan.RowKey) -> @plan.Cells {
+  match self.ask(() => self.store.get(key)) {
+    Some(row) => row.cells
+    None => Map([])
+  }
+}
+
+///|
+async fn Work::enters(
+  self : Work,
+  key : @plan.RowKey,
+  column : String,
+  state : String,
+  cells : @plan.Cells,
+  doing : Doing,
+) -> Unit {
+  let node = self.node(doing, key.entity, Enters(column~, state~))
+  self.entered.push({ row: key, column, state, rule: doing.rule, })
+  self.ledger.entered_by[(key, column, state)] = doing.rule
+  self.hold_for(node, stand_of(key, cells))
+  self.queue.push({
+    node,
+    kind: Enters(column, state),
+    row: Some(key),
+    cells,
+    causes: self.ledger.causes(),
+    path: self.ledger.next(Enters(key.entity, column, state)),
+  })
+}
+
+///|
+/// A reference that leads nowhere: an id the caller has given wrong, or an error of the application.
+async fn Work::points_somewhere(
+  self : Work,
+  entity : @plan.EntityPlan,
+  cells : @plan.Cells,
+  doing : Doing,
+) -> Unit {
+  for column in entity.columns {
+    guard column.ty.points_to() is Some(to) &&
+      cells.get(column.name) is Some(Text(id)) else {
+      continue
+    }
+    let there = self.ask(() => self.store.get({ entity: to, id, }) is Some(_))
+    guard there else {
+      let at = "\{entity.name}.\{column.name}"
+      if self.named(id) {
+        raise @run.Stop::Refused(
+          { code: "not_found", status: 404, },
+          at~,
+          about=None,
+        )
+      }
+      raise @run.Stop::Broken("\{doing.rule}: \{at} points at no \{to}")
+    }
+  }
+}
+
+///|
+/// Whether the payload names this row.
+fn Work::named(self : Work, id : String) -> Bool {
+  guard self.start is Given(_, _, cells) else { return false }
+  let mut found = false
+  fn walk(value : @plan.Value) -> Unit {
+    match value {
+      Text(x) => if x == id { found = true }
+      Many(values) => values.each(walk)
+      One(cells) => cells.each((_, v) => walk(v))
+      _ => ()
+    }
+  }
+
+  walk(One(cells))
+  found
+}
+
+///|
+/// Writes these columns of a row that is there. What stays the same is not a change.
+async fn Work::update(
+  self : Work,
+  key : @plan.RowKey,
+  patch : @plan.Cells,
+  hows : Map[String, Wrote],
+  doing : Doing,
+) -> Unit {
+  let entity = self.entity(key.entity)
+  guard self.ask(() => self.store.get(key)) is Some(row) else {
+    raise @run.Stop::Broken(
+      "\{doing.rule}: the \{key.entity} it writes is gone",
+    )
+  }
+  let ledger = self.ledger
+  for column, how in hows {
+    let at = Place::Cell(key, column)
+    let same = row.cells.get(column) == patch.get(column)
+    if ledger.turn is Some(turn) {
+      self.crosses(turn, key, column, !same)
+    }
+    ledger.put(at, how, grows=!same && how is (Adds | Worked(_, true)))
+    // It was written, and is what it was: who is first makes no difference to whoever asks.
+    if ledger.turn is Some(turn) {
+      if same {
+        turn.still[at] = ()
+      } else {
+        turn.still.remove(at)
+      }
+    }
+  }
+  let cells = row.cells.copy()
+  let changed : @plan.Cells = Map([])
+  for column, value in patch {
+    if cells.get(column) == Some(value) {
+      continue
+    }
+    guard entity.column(column) is Some(plan) else {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: \{key.entity} has no column \{column}",
+      )
+    }
+    if value is Null && !plan.ty.nullable() {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: \{key.entity}.\{column} would be empty",
+      )
+    }
+    cells[column] = value
+    changed[column] = value
+  }
+  guard !changed.is_empty() else { return }
+  tails(entity, cells)
+  let node = self.node(doing, key.entity, Changed([]))
+  self.hold_for(node, {
+    event: Kept(key, cells),
+    was: Some(Kept(key, row.cells)),
+  })
+  self.points_somewhere(
+    { ..entity, columns: entity.columns.filter(c => changed.contains(c.name)), },
+    cells,
+    doing,
+  )
+  let by = doing.origin()
+  for column, value in changed {
+    ledger.becomes(
+      Cell(key, column),
+      row.cells.get(column).unwrap_or(Null),
+      value,
+      doing.rule,
+    )
+  }
+  self.keys_written(entity, key, Some(row.cells), Some(cells))
+  self.write(key, row, cells, by)
+  self.come_in(key, Some(row.cells), doing)
+}
+
+///|
+/// The row becomes this, and so do the columns that are computed from it.
+async fn Work::write(
+  self : Work,
+  key : @plan.RowKey,
+  row : @plan.Stored,
+  cells : @plan.Cells,
+  by : @land.Origin,
+) -> Unit {
+  self.store.now[key] = Some({ ..row, cells, })
+  self.say_who(key, by)
+  self.spread(key, Some(row.cells), Some(cells), by)
+}
+
+///|
+fn Work::say_who(self : Work, key : @plan.RowKey, by : @land.Origin) -> Unit {
+  let origins = self.origins.get_or_init(key, () => [])
+  if !origins.contains(by) {
+    origins.push(by)
+  }
+}
+
+///|
+/// Takes the row away, and with it those that go when it does.
+async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
+  guard self.ask(() => self.store.get(key)) is Some(row) else {
+    raise @run.Stop::Broken(
+      "\{doing.rule}: the \{key.entity} it removes is gone",
+    )
+  }
+  if self.made.contains(key) {
+    raise @run.Stop::Broken(
+      "\{doing.rule}: a \{key.entity} was made by this very dispatch and is removed again",
+    )
+  }
+  let node = self.node(doing, key.entity, Removed)
+  self.hold_for(node, stand_of(key, row.cells))
+  // What it takes to come into a state is asked while the row and those of it are still there.
+  for one in self.entered.copy() {
+    if one.row == key {
+      self.gates_hold(one)
+    }
+  }
+  let ledger = self.ledger
+  for one in self.pointing_at(key.entity) {
+    let (entity, column, too) = one
+    // All of them are gone through, also when there are none.
+    if too && ledger.turn is Some(turn) {
+      ledger.sweeps.push({
+        turn,
+        entity,
+        within: column,
+        anchor: key.id,
+        where_: Lit(Bool(true)),
+        with_new: Some(true),
+        at: ledger.tick(),
+        had: [],
+      })
+    }
+    let ids = self.ask(() => {
+      self.store.children({ entity, column, of: key.id, })
+    })
+    if too {
+      for id in ids {
+        self.remove({ entity, id, }, doing)
+      }
+    } else if ids is [_, ..] {
+      raise @run.Stop::Refused(
+        { code: "still_referenced", status: 409, },
+        at="\{entity}.\{column}",
+        about=None,
+      )
+    }
+  }
+  // Those that went may have changed what is computed from them.
+  let last = self.ask(() => self.store.get(key)).unwrap_or(row)
+  if ledger.turn is Some(turn) {
+    self.in_the_line(turn, key, None, true)
+  }
+  self.store.now[key] = None
+  ledger.taken.push({
+    row: last,
+    turn: match ledger.turn {
+      Some(turn) => turn.n
+      None => -1
+    },
+    at: ledger.tick(),
+  })
+  ledger.put(There(key), Gone)
+  let entity = self.entity(key.entity)
+  for column in entity.columns {
+    if column.how is (Mutable | State(_) | Kept(_)) {
+      ledger.put(Cell(key, column.name), Gone)
+    }
+  }
+  self.keys_written(entity, key, Some(last.cells), None)
+  let by = doing.origin()
+  self.say_who(key, by)
+  self.spread(key, Some(last.cells), None, by)
+}

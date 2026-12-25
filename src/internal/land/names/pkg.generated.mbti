@@ -9,6 +9,10 @@ import {
 // Values
 pub fn column(String) -> String
 
+pub fn due_index(String, String) -> String
+
+pub fn erased_check(String, String) -> String
+
 pub fn erased_mark(String) -> String
 
 pub fn fired(String) -> String
@@ -21,7 +25,11 @@ pub fn key_lock(String, Int32, @plan.KeyPlan, Map[String, @plan.Value]) -> Strin
 
 pub fn own(Own) -> String
 
+pub fn primary_key(String) -> String
+
 pub fn reference(String, String) -> String
+
+pub fn spelled(@plan.Value) -> String
 
 pub fn table(String) -> String
 
@@ -47,6 +55,7 @@ pub(all) enum Own {
   Aside
   Version
   LastEvent
+  Born
 }
 
 // Type aliases

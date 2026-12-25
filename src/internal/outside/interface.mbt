@@ -8,9 +8,10 @@ pub(all) enum Told {
 }
 
 ///|
-/// By which the other side knows a request: the process and the row, and nothing else.
+/// By which the other side knows a request: the process and the row, and nothing else. No two are
+/// spelled alike, whatever the names.
 pub fn request_key(process : String, host : @plan.RowKey) -> String {
-  abort("not written yet")
+  "\{process.length()}.\{process}.\{host.entity.length()}.\{host.entity}.\{host.id}"
 }
 
 ///|
@@ -31,7 +32,7 @@ pub async fn receive(
   engine : @engine.Engine,
   told : Told,
 ) -> Heard raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).receive(told)
 }
 
 ///|
@@ -39,9 +40,9 @@ pub async fn receive(
 pub struct Worker {
   engine : @engine.Engine
   name : String
-  priv handlers : Map[String, @code.Handler]
+  priv sender : Sender
   /// How often what was received has failed in this process, and when last.
-  priv failed : Map[String, (Int32, Int64)]
+  priv failed : Counts
 }
 
 ///|
@@ -52,7 +53,12 @@ pub fn Worker::new(
   name~ : String,
   handlers : Array[@code.Handler],
 ) -> Worker raise @run.Stop {
-  raise Broken("not written yet")
+  {
+    engine,
+    name,
+    sender: Sender::new(desk_of(engine), name, handlers, longest=50_000),
+    failed: Counts::new(),
+  }
 }
 
 ///|
@@ -61,7 +67,7 @@ pub async fn Worker::received_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(self.engine).received_round(self.failed, halt)
 }
 
 ///|
@@ -71,7 +77,7 @@ pub async fn Worker::due_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(self.engine).due_round(self.failed, halt)
 }
 
 ///|
@@ -82,14 +88,34 @@ pub async fn Worker::deliver_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  self.sender.deliver_round(halt)
 }
 
 ///|
 /// Gives back the leases on what has not been sent yet, so that nobody waits for them to run out.
 /// What has been sent keeps its lease: nobody can know what became of it.
 pub async fn Worker::give_back(self : Worker) -> Int32 raise @run.Stop {
-  raise Broken("not written yet")
+  self.sender.give_back()
+}
+
+///|
+/// All of these at once, and the large objects nothing points at any more, until `halt` is asked.
+/// Then each finishes the one thing it is at, what was taken and not sent is given back, and it
+/// returns; that takes as long as a handler may take, 50 seconds. `Outdated` when another version of
+/// the application has taken the database over.
+pub async fn Worker::run(
+  self : Worker,
+  halt : @run.Halt,
+) -> Unit raise @run.Stop {
+  let { engine, sender, failed, .. } = self
+  let loops : Loops = {
+    desk: desk_of(engine),
+    sender,
+    counts: failed,
+    blobs: halt => @land.blob_round(engine.env, engine.tables, halt),
+    idle: Idle,
+  }
+  loops.run(halt)
 }
 
 ///|
@@ -108,7 +134,7 @@ pub async fn leftovers(
   engine : @engine.Engine,
   by~ : @plan.ByPlan,
 ) -> Array[Leftover] raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).leftovers(by)
 }
 
 ///|
@@ -117,7 +143,7 @@ pub async fn try_again(
   by~ : @plan.ByPlan,
   id : String,
 ) -> Heard raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).try_again(by, id)
 }
 
 ///|
@@ -127,5 +153,5 @@ pub async fn close(
   id : String,
   why~ : String,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).close(by, id, why)
 }

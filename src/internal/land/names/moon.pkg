@@ -1,11 +1,6 @@
 // How tables, columns, indexes and constraints of the new engine are called in the database.
 // Whoever puts a statement together takes the names from here.
 import {
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/plan",
 }
-
-// Until the bodies are written.
-
-warnings = "-unused_value"
-
-supported_targets = "native+js"

@@ -224,13 +224,13 @@ pub fn[I, E] Rewrites::version(
 
 ///|
 /// The moment it is done.
-pub fn[I, U] Ctx::now(self : Ctx[I, U]) -> Time {
+pub fn[I, U] Ctx::now(self : Ctx[I, U]) -> Time raise {
   at_ms(self.port.now())
 }
 
 ///|
 /// The moment what is being done was received. Where nothing was, it is `now`.
-pub fn[I, U] Ctx::received(self : Ctx[I, U]) -> Time {
+pub fn[I, U] Ctx::received(self : Ctx[I, U]) -> Time raise {
   at_ms(self.port.received())
 }
 

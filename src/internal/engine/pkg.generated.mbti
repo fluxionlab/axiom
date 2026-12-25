@@ -3,7 +3,6 @@ package "fluxionlab/axiom/internal/engine"
 
 import {
   "fluxionlab/axiom/internal/code",
-  "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/read",
@@ -14,8 +13,6 @@ import {
 pub async fn ask(Run, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> @read.Page raise @run.Stop
 
 pub async fn dispatch(Engine, @run.Cause) -> @run.Outcome raise @run.Stop
-
-pub async fn rehearse(Engine, @run.Cause, @hold.Wanted) -> @hold.Wanted
 
 pub async fn seed(Engine, @plan.RowKey, Map[String, @plan.Value]) -> Unit raise @run.Stop
 
@@ -32,13 +29,14 @@ pub struct Engine {
   bells : @read.Bells
   // private fields
 }
-pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool) -> Self raise @run.Stop
-pub fn Engine::probed(Self, @run.Probe) -> Self raise @run.Stop
+pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool, connection_within? : Int32) -> Self raise @run.Stop
+pub fn Engine::probed(Self, @run.Probe, new_id? : () -> String) -> Self raise @run.Stop
+pub fn Engine::unheard(Self) -> Int32
 
 pub struct Run {
   // private fields
 }
-pub fn Run::after_commit(Self, async () -> Unit) -> Unit
+pub fn Run::after_commit(Self, async () -> Unit) -> Unit raise @run.Stop
 
 // Type aliases
 

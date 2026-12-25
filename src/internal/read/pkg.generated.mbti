@@ -12,11 +12,11 @@ import {
 // Values
 pub async fn admit(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.WhoPlan, now~ : Int64) -> Unit raise @run.Stop
 
-pub async fn ask(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value], after~ : String?) -> Page raise @run.Stop
+pub async fn ask(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value], after~ : String?, at_most? : Int32) -> Page raise @run.Stop
 
 pub async fn ask_in(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> (Page, Array[Look]) raise @run.Stop
 
-pub async fn content(@run.Env, @land.Tables, @plan.ByPlan, @plan.RowKey, String) -> Bytes raise @run.Stop
+pub async fn content(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value], show~ : String) -> Content raise @run.Stop
 
 pub async fn count(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> Int32 raise @run.Stop
 
@@ -46,18 +46,31 @@ pub fn Bells::new() -> Self
 pub fn Bells::ring(Self, Array[String]) -> Unit
 pub fn Bells::take_down(Self, Bell) -> Unit
 
+pub(all) enum Content {
+  Bytes(Bytes)
+  NoRow
+  NoContent
+  Hidden
+  Erased
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Look {
-  by : Array[@land.Owner]
-  row : @plan.RowKey
-  columns : Array[String]
-  act : String
+  id : String
   at : Int64
+  by : Array[@land.Owner]
+  act : String
+  column : String
+  row : @plan.RowKey?
+  through : @plan.RowKey?
+  owner : @land.Owner?
+  found : Bool
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Named {
   item : String
+  at : String
   row : @plan.RowKey
   way : String?
   over : Array[@plan.RowKey]

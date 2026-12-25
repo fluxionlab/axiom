@@ -40,7 +40,49 @@ pub fn Env::new(
   digest_keys~ : Map[String, Bytes],
   in_test~ : Bool,
 ) -> Env raise Stop {
-  raise Broken("not written yet")
+  let names = program.settings.map(s => s.name)
+  told_apart("setting", names, settings.keys().collect())
+  told_apart("digest key", program.digest_keys, digest_keys.keys().collect())
+  let all : Map[String, @plan.Value] = Map([])
+  let missing = []
+  for s in program.settings {
+    match settings.get(s.name) {
+      Some(v) => all[s.name] = v
+      None => missing.push("setting \{s.name}")
+    }
+  }
+  for k in program.digest_keys {
+    match digest_keys.get(k) {
+      None => missing.push("digest key \{k}")
+      Some(bytes) =>
+        if bytes.length() == 0 {
+          missing.push("digest key \{k}, which is empty")
+        }
+    }
+  }
+  guard missing is [] else { raise Broken("not given: \{missing.join(", ")}") }
+  {
+    cap,
+    driver,
+    program,
+    clock,
+    new_id: @random.id,
+    blobs,
+    settings: all,
+    digest_keys: digest_keys.copy(),
+    in_test,
+    probe: None,
+  }
+}
+
+///|
+fn told_apart(
+  what : String,
+  declared : Array[String],
+  given : Array[String],
+) -> Unit raise Stop {
+  let more = given.filter(name => !declared.contains(name))
+  guard more is [] else { raise Broken("no such \{what}: \{more.join(", ")}") }
 }
 
 ///|
@@ -50,7 +92,10 @@ pub fn Env::digest(
   key : String,
   text : String,
 ) -> String raise Stop {
-  raise Broken("not written yet")
+  guard self.digest_keys.get(key) is Some(bytes) else {
+    raise Broken("there is no digest key \{key}")
+  }
+  @digest.hmac_sha256_hex(bytes, text)
 }
 
 ///|

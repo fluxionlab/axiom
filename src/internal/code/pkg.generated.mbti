@@ -79,8 +79,8 @@ pub(open) trait Port {
   async fn old(Self, Int32, String) -> @plan.Stored?
   fn caller(Self, String) -> String raise
   fn took(Self, String) -> Unit
-  fn now(Self) -> Int64
-  fn received(Self) -> Int64
+  fn now(Self) -> Int64 raise
+  fn received(Self) -> Int64 raise
   fn digest(Self, String, String) -> String raise
   fn setting(Self, String) -> @plan.Value raise
   fn number(Self, String) -> String raise

@@ -4,14 +4,24 @@ import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/derive",
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/random",
   "fluxionlab/axiom/internal/read",
   "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
 }
+
+import {
+  "fluxionlab/axiom/internal/trial",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/locks",
+} for "test"
 
 // Until the bodies are written.
 

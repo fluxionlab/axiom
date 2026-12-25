@@ -6,8 +6,20 @@ pub struct Engine {
   /// Rung after every commit with the entities it has changed.
   bells : @read.Bells
   priv codes : @code.Codes
+  priv index : Index
   /// What the application does with a copy of every dispatch that has written something.
   priv post_commit : Array[(String, async (@code.Told) -> Unit)]
+  /// Milliseconds a transaction waits for a connection.
+  priv connection_within : Int32
+  /// How often something went wrong after a commit and could not even be put among the troubles.
+  priv unheard : Ref[Int32]
+}
+
+///|
+/// How often something went wrong after a commit and could not even be put among the troubles, since
+/// the application was opened. The dispatches went through all the same.
+pub fn Engine::unheard(self : Engine) -> Int32 {
+  self.unheard.val
 }
 
 ///|
@@ -17,85 +29,104 @@ pub async fn Engine::open(
   codes : @code.Codes,
   post_commit~ : Array[(String, async (@code.Told) -> Unit)],
   take_back~ : Bool,
+  connection_within~ : Int32 = 10_000,
 ) -> Engine raise @run.Stop {
-  raise Broken("not written yet")
+  let missing = codes_missing(env.program, codes)
+  guard missing is [] else {
+    raise Broken("there is no code for \{missing.join(", ")}")
+  }
+  let tables = @land.Tables::new(env.program, env.driver.dialect())
+  tables.open(env, take_back~)
+  {
+    env,
+    tables,
+    bells: @read.Bells::new(),
+    codes,
+    index: Index::new(env.program),
+    post_commit: post_commit.copy(),
+    connection_within,
+    unheard: Ref(0),
+  }
 }
 
 ///|
-/// One attempt at one transaction. Only `dispatch` and `together` make one.
-pub struct Run {
-  priv engine : Engine
-  priv held : @hold.Held
-  /// What the attempts before this one have found it needs.
-  priv known : @hold.Wanted
-  priv after : Array[async () -> Unit]
-  /// What `ask_in` has shown, to be written down even if the run comes to nothing.
-  priv looks : Array[@read.Look]
-  /// Something in it has refused or broken: nothing more is done in it, and it does not commit.
-  priv mut spent : Bool
-  priv mut deciding : Bool
+/// What the plan leaves to a function, and there is none.
+fn codes_missing(program : @plan.Program, codes : @code.Codes) -> Array[String] {
+  let out = []
+  let there = (key : @plan.CodeKey, what : String) => {
+    let right = match (key, codes.get(key)) {
+      (Decide(_), Some(Decide(_)))
+      | (Judge(_, _), Some(Judge(_)))
+      | (Audit(_), Some(Audit(_))) => true
+      _ => false
+    }
+    if !right {
+      out.push(what)
+    }
+  }
+  for ask in program.asks {
+    if ask.decides {
+      there(Decide(ask.name), "the decision of \{ask.name}")
+    }
+  }
+  for step in steps_of(program) {
+    for arm in step.arms {
+      if arm.if_ is Judged(key, _, _) {
+        there(key, "a judgement of \{step.name}")
+      }
+    }
+  }
+  for entity in program.audits {
+    there(Audit(entity), "the record in \{entity}")
+  }
+  out
 }
 
 ///|
-/// The inner layer: one dispatch, from who is admitted to what is landed, in the transaction of the
-/// run. It neither begins nor commits, and it does not try again. The next `step` of the same run
-/// reads what this one has landed.
-///
-/// A decision that asks for a row not held ends there, before it has handed over anything. In
-/// `dispatch` that is `Again`. In `together`, and on SQLite, this function begins anew by itself in
-/// the same transaction, with that row known and every lock kept.
-///
-/// `Broken` when the run is spent, when a decision of it is still going on, when there is no
-/// `RootPlan` for the cause, and for `Reported` in a run of `together`.
-pub async fn step(
-  run : Run,
-  cause : @run.Cause,
-) -> @run.Outcome raise @run.Stop {
-  raise Broken("not written yet")
-}
-
-///|
-/// The outer layer: one dispatch in a transaction of its own. `Again` begins a new transaction with
-/// all that is known to be needed, 15 times at most, and is `Broken` after that. Returns after the
-/// commit and after what was hung on it.
-pub async fn dispatch(
-  engine : Engine,
-  cause : @run.Cause,
-) -> @run.Outcome raise @run.Stop {
-  raise Broken("not written yet")
-}
-
-///|
-/// The outer layer for a transaction of the application: `f` may `step` several times. It is run
-/// again from its start when anything in it has to begin again, so it does nothing outside the
-/// database. It commits when `f` returns and the run is not spent, even where `f` has caught the
-/// error. An attempt that takes longer than `within`, in milliseconds, is rolled back, and `Broken`:
-/// what it holds nobody else can change.
-pub async fn[T] together(
-  engine : Engine,
-  within~ : Int64,
-  f : async (Run) -> T,
-) -> T {
-  raise @run.Broken("not written yet")
-}
-
-///|
-/// To be done once the transaction has committed, in this order, each by itself: one that raises
-/// is put among the troubles, and neither the others nor the answer hang on it. Dropped when the
-/// transaction begins again. Lost when the process ends in between: what must not be lost is a
-/// process.
-pub fn Run::after_commit(self : Run, f : async () -> Unit) -> Unit {
-  self.after.push(f)
+/// Every rule there is.
+fn steps_of(program : @plan.Program) -> Array[@plan.StepPlan] {
+  let out = []
+  for a in program.asks {
+    out.append(a.steps)
+  }
+  for w in program.wires {
+    out.append(w.steps)
+  }
+  for p in program.processes {
+    out.append(p.completed)
+    out.append(p.failed)
+    if p.late is Rules(completed~, failed~) {
+      out.append(completed)
+      out.append(failed)
+    }
+    if p.turned is Rules(completed~, failed~) {
+      out.append(completed)
+      out.append(failed)
+    }
+  }
+  for t in program.timers {
+    out.append(t.steps)
+  }
+  out
 }
 
 ///|
 /// Test support, and only that: the same application, the same database and connections, with
-/// somebody standing beside it. Each dispatch that is to be told apart gets one of its own.
+/// somebody standing beside it. Each dispatch that is to be told apart gets one of its own. `new_id`
+/// gives the ids of the rows it makes, so that they are the same however two of them meet.
 pub fn Engine::probed(
   self : Engine,
   probe : @run.Probe,
+  new_id? : () -> String,
 ) -> Engine raise @run.Stop {
-  { ..self, env: self.env.probed(probe), }
+  let env = self.env.probed(probe)
+  {
+    ..self,
+    env: match new_id {
+      Some(new_id) => env.numbered(new_id)
+      None => env
+    },
+  }
 }
 
 ///|
@@ -106,12 +137,24 @@ pub async fn ask(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> @read.Page raise @run.Stop {
-  raise Broken("not written yet")
+  let (engine, args) = (run.engine, copied_cells(args))
+  run.does("a query", () => {
+    let (page, looks) = @read.ask_in(
+      run.held.tx(),
+      engine.env,
+      engine.tables,
+      by,
+      query,
+      args,
+    )
+    run.looks.append(looks)
+    page
+  })
 }
 
 ///|
 /// Test support, and only that: one row, in whatever state, without a rule, a request or a record of
-/// a look. Its type, references, keys, checks and gates are made sure of all the same, computed
+/// a look. Its type, references, keys and checks are made sure of all the same, computed
 /// columns are worked out, here and in the rows above, and it goes through `land` with an event
 /// whose cause is `Seed`.
 pub async fn seed(
@@ -119,5 +162,41 @@ pub async fn seed(
   row : @plan.RowKey,
   cells : @plan.Cells,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  attempts(engine, alone=true, run => {
+    let work = Work::new(
+      run,
+      { root: Seed, nodes: [], rows: [], keys: [], },
+      None,
+      event => Given("", event, Map([])),
+      Map([]),
+      run.memory.since,
+      None,
+    )
+    work.take_now()
+    ignore(
+      work.insert(
+        row.entity,
+        cells,
+        { rule: "seed", node: 0, step: 0, branch: Decided, effect: 0, },
+        id=row.id,
+      ),
+    )
+    // What a state asks of whoever comes into it held then, and need not hold any more.
+    work.entered.clear()
+    work.queue.clear()
+    ignore(
+      work.finish({
+        what: "seed",
+        outcome: Done(ignoring=[]),
+        payload: Map([]),
+        personal: [],
+        same: None,
+        received: None,
+        fired: [],
+        troubles: [],
+      }),
+    )
+  }) catch {
+    error => raise @run.Stop::from(error, at="a seed")
+  }
 }

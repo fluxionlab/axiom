@@ -37,8 +37,11 @@ pub async fn Bench::sqlite(
   program : @plan.Program,
   codes : @code.Codes,
   new_id? : () -> String,
+  settings~ : Map[String, @plan.Value] = Map([]),
+  digest_keys~ : Map[String, Bytes] = Map([]),
 ) -> Bench {
-  raise @run.Broken("not written yet")
+  let driver = @driver.SqliteDriver::open_memory()
+  opened(driver, None, program, codes, new_id, settings, digest_keys)
 }
 
 ///|
@@ -52,21 +55,121 @@ pub async fn Bench::postgres(
   program : @plan.Program,
   codes : @code.Codes,
   new_id? : () -> String,
+  settings~ : Map[String, @plan.Value] = Map([]),
+  digest_keys~ : Map[String, Bytes] = Map([]),
 ) -> Bench {
-  raise @run.Broken("not written yet")
+  guard schema.has_prefix("axiom_test_") &&
+    schema.length() <= 63 &&
+    schema.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '_')) else {
+    raise @run.Stop::Broken("not the name of a schema for a test: \{schema}")
+  }
+  let first = @driver.PostgresDriver::open(url, max_connections=1)
+  let making : &@driver.DatabaseDriver = first
+  ignore(making.execute("CREATE SCHEMA \"\{schema}\"", [])) catch {
+    error => {
+      making.close()
+      raise error
+    }
+  }
+  making.close()
+  let mark = if url.contains("?") { "&" } else { "?" }
+  let driver = @driver.PostgresDriver::open(
+    "\{url}\{mark}options=-csearch_path%3D\{schema}",
+    max_connections~,
+  )
+  opened(driver, Some(schema), program, codes, new_id, settings, digest_keys)
+}
+
+///|
+async fn opened(
+  driver : &@driver.DatabaseDriver,
+  schema : String?,
+  program : @plan.Program,
+  codes : @code.Codes,
+  new_id : (() -> String)?,
+  settings : Map[String, @plan.Value],
+  digest_keys : Map[String, Bytes],
+) -> Bench {
+  errdefer @async.protect_from_cancel(async fn() {
+    driver.close() catch {
+      _ => ()
+    }
+  })
+  let clock = Dial::at(1_750_000_000_000L)
+  let env = @run.Env::new(
+    @kernel.Cap::mint(),
+    driver,
+    program,
+    clock=clock.clock(),
+    blobs=None,
+    settings~,
+    digest_keys~,
+    in_test=true,
+  )
+  let env = match new_id {
+    Some(f) => env.numbered(f)
+    None => env
+  }
+  {
+    engine: @engine.Engine::open(env, codes, post_commit=[], take_back=false),
+    clock,
+    dialect: driver.dialect(),
+    schema,
+  }
 }
 
 ///|
 /// Takes all rows away, those of the kernel too, and leaves the tables. No dispatch may be under
 /// way. Much quicker than another schema.
 pub async fn Bench::clear(self : Bench) -> Unit {
-  raise @run.Broken("not written yet")
+  let env = self.engine.env
+  let kernel : Array[@names.KernelTable] = [
+    Event,
+    Request,
+    Received,
+    Personal,
+    Erasing,
+    Blob,
+    Access,
+    Trouble,
+    Number,
+  ]
+  let all = [
+    ..env.program.entities.map(e => @names.table(e.name)),
+    ..kernel.map(t => @names.kernel_table(t)),
+  ]
+  @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+    match self.dialect {
+      Postgres => ignore(tx.execute("TRUNCATE \{all.join(", ")}", []))
+      Sqlite =>
+        // The references are looked at when it commits.
+        for table in all {
+          ignore(tx.execute("DELETE FROM \{table}", []))
+        }
+    }
+  })
 }
 
 ///|
 /// Closes the connections and drops the schema.
 pub async fn Bench::close(self : Bench) -> Unit {
-  raise @run.Broken("not written yet")
+  let driver = self.engine.env.driver
+  if self.schema is Some(schema) {
+    ignore(driver.execute("DROP SCHEMA \"\{schema}\" CASCADE", [])) catch {
+      error => {
+        driver.close()
+        raise error
+      }
+    }
+  }
+  driver.close()
+}
+
+///|
+/// Which of the two databases it was that did not do.
+#derive(Debug)
+pub(all) suberror On {
+  On(@driver.Dialect, Error)
 }
 
 ///|
@@ -78,13 +181,44 @@ pub async fn on_both(
   codes : @code.Codes,
   f : async (Bench) -> Unit,
 ) -> Unit {
-  raise @run.Broken("not written yet")
+  on_sqlite(program, codes, f) catch {
+    error => raise On(Sqlite, error)
+  }
+  on_postgres(name, async fn(url) {
+    let bench = Bench::postgres(url~, schema="axiom_test_bench", program, codes)
+    closing(bench, f)
+  }) catch {
+    error => raise On(Postgres, error)
+  }
+}
+
+///|
+/// The first half of `on_both`: it needs no database but the one it makes in memory.
+pub async fn on_sqlite(
+  program : @plan.Program,
+  codes : @code.Codes,
+  f : async (Bench) -> Unit,
+) -> Unit {
+  closing(Bench::sqlite(program, codes), f)
+}
+
+///|
+async fn closing(bench : Bench, f : async (Bench) -> Unit) -> Unit {
+  errdefer @async.protect_from_cancel(async fn() {
+    bench.close() catch {
+      _ => ()
+    }
+  })
+  f(bench)
+  bench.close()
 }
 
 ///|
 /// Makes a database `axiom_test_…` for the time `f` runs, and gives its address.
 pub async fn on_postgres(name : String, f : async (String) -> Unit) -> Unit {
-  raise @run.Broken("not written yet")
+  @driver.with_isolated_pg_db(name, max_connections=1, async fn(pg) {
+    f(pg.url())
+  })
 }
 
 ///|
@@ -94,13 +228,24 @@ pub async fn Bench::seed(
   self : Bench,
   rows : Array[(String, String, @plan.Cells)],
 ) -> Unit {
-  raise @run.Broken("not written yet")
+  for row in rows {
+    let (entity, id, cells) = row
+    @engine.seed(self.engine, { entity, id, }, cells)
+  }
 }
 
 ///|
 /// A whole table, by id, for comparing what is there with what should be.
 pub async fn Bench::table(self : Bench, entity : String) -> Array[@plan.Stored] {
-  raise @run.Broken("not written yet")
+  let tables = self.engine.tables
+  let rows = self.engine.env.driver
+    .query(
+      "SELECT \{tables.columns(entity, "t")} FROM \{@names.table(entity)} t",
+      [],
+    )
+    .map(row => tables.read(entity, row))
+  rows.sort_by((a, b) => if a.key.before(b.key) { -1 } else { 1 })
+  rows
 }
 
 ///|
@@ -109,22 +254,36 @@ pub async fn Bench::table(self : Bench, entity : String) -> Array[@plan.Stored] 
 pub struct Stops {
   priv hold : (@run.Point) -> Bool
   priv seen : Array[@run.Point]
+  /// Where it stands now.
+  priv mut at : @run.Point?
+  /// It has stood there, and nobody has been told yet.
+  priv mut news : Bool
+  priv changed : @cond_var.Cond
 }
 
 ///|
 pub fn Stops::new(hold : (@run.Point) -> Bool) -> Stops {
-  { hold, seen: [], }
+  { hold, seen: [], at: None, news: false, changed: @cond_var.Cond(), }
 }
 
 ///|
-/// Returns when a dispatch stands at such a point.
+/// Returns when a dispatch stands at such a point: for each time it stands there once.
 pub async fn Stops::reached(self : Stops) -> @run.Point {
-  raise @run.Broken("not written yet")
+  for ;; {
+    if self.news && self.at is Some(point) {
+      self.news = false
+      return point
+    }
+    self.changed.wait()
+  }
 }
 
 ///|
+/// It goes on, to the next such point or to its end.
 pub fn Stops::let_go(self : Stops) -> Unit {
-  abort("not written yet")
+  self.at = None
+  self.news = false
+  self.changed.broadcast()
 }
 
 ///|
@@ -141,5 +300,19 @@ pub fn Stops::probe(
   without~ : Array[@plan.Spot] = [],
   unchecked~ : Bool = false,
 ) -> @run.Probe {
-  abort("not written yet")
+  {
+    at: async fn(point) {
+      self.seen.push(point)
+      if (self.hold)(point) {
+        self.at = Some(point)
+        self.news = true
+        self.changed.broadcast()
+        while self.at is Some(_) {
+          self.changed.wait()
+        }
+      }
+    },
+    leaves_out: spot => without.contains(spot),
+    unchecked,
+  }
 }

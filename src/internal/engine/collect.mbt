@@ -1,0 +1,428 @@
+///|
+/// The ids a line of the plan comes to, for these rows of its node. What cannot be told is an error;
+/// whoever only guesses passes over it.
+fn Work::reach(
+  self : Work,
+  line : Int32,
+  stands : Array[Stand],
+  hint : Bool,
+) -> Array[String] raise @eval.Short {
+  let lock = self.root.rows[line]
+  let out : Array[String] = []
+  // One that fails does not keep the others from being found, and from being read.
+  let each = (f : (Stand, Eyes) -> Unit raise @eval.Short) => {
+    let mut bad : @eval.Short? = None
+    for stand in stands {
+      f(stand, self.eyes(event=stand.event, was?=stand.was, hint=true)) catch {
+        error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
+      }
+    }
+    if bad is Some(bad) {
+      raise bad
+    }
+  }
+  match lock.reach {
+    Layer(n) =>
+      if self.by is Some(by) && by.layers.get(n) is Some(layer) {
+        out.push(layer.id)
+      }
+    Item(name) =>
+      if self.start is Given(_, _, cells) {
+        ids_in(
+          One(cells),
+          name.split(".").map(x => x.to_owned()).to_array(),
+          out,
+        )
+      }
+    Cause => out.push(self.start.id())
+    Told(node=_, ast) =>
+      each((_, eyes) => ids_in(@eval.value(ast, eyes), [], out))
+    Keyed(node=_, key~, cells) =>
+      each((_, eyes) => {
+        out.append(
+          self.store.with_key(
+            lock.entity,
+            key,
+            self.cells(lock.entity, cells, eyes),
+          ),
+        )
+      })
+    Along(line~, hop) => {
+      let entity = self.root.rows[line].entity
+      let mut bad : @eval.Short? = None
+      for id in self.reach(line, stands, hint) {
+        let eyes = self.eyes(hint=true)
+        try {
+          if eyes.there({ entity, id, }) {
+            ids_in(eyes.read(Row({ entity, id, }), hop.via), [], out)
+          }
+        } catch {
+          error => bad = Some(error)
+        }
+      }
+      if bad is Some(bad) {
+        raise bad
+      }
+    }
+    Within(line~, column) => {
+      let mut bad : @eval.Short? = None
+      for of in self.reach(line, stands, hint) {
+        out.append(self.store.children({ entity: lock.entity, column, of, })) catch {
+          error => bad = Some(error)
+        }
+      }
+      if bad is Some(bad) {
+        raise bad
+      }
+    }
+    Received => ()
+    Tied(item) =>
+      for row in self.tied.get(item).unwrap_or([]) {
+        if row.entity == lock.entity {
+          out.push(row.id)
+        }
+      }
+    Read(n) => out.append(self.asked(n, false))
+    ReadAnchor(n) => out.append(self.asked(n, true))
+    Row(node=_) =>
+      for stand in stands {
+        if !(stand.event is Given(_, _, _)) {
+          out.push(stand.event.id())
+        }
+      }
+    Hosts(node=_, rule~) => {
+      guard self.run.engine.index.steps.get(rule) is Some(step) else {
+        raise Wrong("there is no rule \{rule}")
+      }
+      each((stand, _) => {
+        for host in self.hosts(step, stand).0 {
+          if host.row is Row(key) {
+            out.push(key.id)
+          }
+        }
+      })
+    }
+  }
+  out
+}
+
+///|
+fn Work::asked(self : Work, read : Int32, anchor : Bool) -> Array[String] {
+  match self.read.get((read, anchor)) {
+    Some(ids) => ids.keys().collect()
+    None => []
+  }
+}
+
+///|
+/// The ids that stand in a value, or in the item of it with this name.
+fn ids_in(
+  value : @plan.Value,
+  names : Array[String],
+  out : Array[String],
+) -> Unit {
+  match (value, names) {
+    (Many(values), _) => values.each(v => ids_in(v, names, out))
+    (One(cells), [name, .. rest]) =>
+      if cells.get(name) is Some(value) {
+        ids_in(value, rest.to_owned(), out)
+      }
+    // What a column is to become.
+    (One(cells), []) =>
+      if cells.get("to") is Some(value) {
+        ids_in(value, [], out)
+      }
+    (Text(id), []) => out.push(id)
+    _ => ()
+  }
+}
+
+///|
+/// The name of the key a line speaks of, for each of these rows. A row that keeps its key neither
+/// gains nor gives up any.
+fn Work::keys_at(
+  self : Work,
+  line : @plan.KeyLockPlan,
+  stands : Array[Stand],
+  hint : Bool,
+) -> Array[String] raise @eval.Short {
+  // A key a decision asks for is known when it asks: see `one_by`.
+  guard line.key is Of(entity~, key~, cells) && !(line.when is Rehearsed) else {
+    return []
+  }
+  let plan = self.store.key_plan(entity, key)
+  let out = []
+  let mut bad : @eval.Short? = None
+  for stand in stands {
+    let eyes = self.eyes(event=stand.event, was?=stand.was, hint=true)
+    try {
+      if line.why is (Gained | GivenUp) &&
+        stand.was is Some(was) &&
+        cells_of(stand.event) is Some(now) &&
+        cells_of(was) is Some(was) &&
+        now != was &&
+        plan.holds_in(now) == plan.holds_in(was) &&
+        @names.key_lock(entity, key, plan, now) ==
+        @names.key_lock(entity, key, plan, was) {
+        continue
+      }
+      if @names.key_lock(entity, key, plan, self.cells(entity, cells, eyes))
+        is Some(name) {
+        out.push(name)
+      }
+    } catch {
+      error => if !(error is Wrong(_)) || !hint { bad = Some(error) }
+    }
+  }
+  if bad is Some(bad) {
+    raise bad
+  }
+  out
+}
+
+///|
+fn cells_of(at : At) -> @plan.Cells? {
+  match at {
+    Kept(_, cells) | Given(_, _, cells) => Some(cells)
+    Caused(_, cells) => Some(cells)
+    Row(_) => None
+  }
+}
+
+///|
+/// Adds the row to what is wanted, unless it is held so strongly already, or a test wants it left
+/// out here.
+fn Work::want(
+  self : Work,
+  wanted : @hold.Wanted,
+  row : @plan.RowKey,
+  strength : @plan.Strength,
+  spot : @plan.Spot,
+) -> Unit {
+  guard !self.made.contains(row) && !self.left_out(spot) else { return }
+  if self.dry is None {
+    let held = self.run.held
+    if held.row(row) is Some(has) && has.at_least(strength) {
+      return
+    }
+    // It was looked for and not there. If it has come since, it has to be taken after all.
+    if held.missed(row) && !(self.store.base.get(row) is Some(Some(_))) {
+      return
+    }
+  }
+  wanted.row(row, strength, spot)
+}
+
+///|
+fn Work::want_key(
+  self : Work,
+  wanted : @hold.Wanted,
+  name : String,
+  spot : @plan.Spot,
+) -> Unit {
+  guard !self.left_out(spot) else { return }
+  guard self.dry is Some(_) || !self.run.held.key(name) else { return }
+  wanted.key(name, spot)
+}
+
+///|
+fn Work::left_out(self : Work, spot : @plan.Spot) -> Bool {
+  match self.run.engine.env.probe {
+    Some(probe) => (probe.leaves_out)(spot)
+    None => false
+  }
+}
+
+///|
+/// Everything the lines say of these rows that is not held yet. `stands` has the rows of each node.
+fn Work::collect(
+  self : Work,
+  stands : (Int32) -> Array[Stand],
+  hint~ : Bool,
+  only? : Int32,
+) -> @hold.Wanted raise @eval.Short {
+  let wanted = @hold.Wanted::new()
+  let mut bad : @eval.Short? = None
+  let here = (node : Int32?) => {
+    match (node, only) {
+      (_, None) => true
+      (Some(node), Some(only)) => node == only
+      (None, Some(only)) => only == on_reads
+    }
+  }
+  for i, lock in self.root.rows {
+    let node = self.root.node_of(i)
+    guard here(node) else { continue }
+    let rows = match node {
+      Some(node) => stands(node)
+      None => []
+    }
+    let ids = self.reach(i, rows, hint) catch {
+      error => {
+        if !hint || !(error is Wrong(_)) {
+          bad = Some(error)
+        }
+        continue
+      }
+    }
+    for id in ids {
+      self.want(
+        wanted,
+        { entity: lock.entity, id, },
+        lock.strength,
+        Row(self.root.root, i),
+      )
+    }
+  }
+  for i, line in self.root.keys {
+    guard here(Some(line.node)) else { continue }
+    let names = self.keys_at(line, stands(line.node), hint) catch {
+      error => {
+        if !hint || !(error is Wrong(_)) {
+          bad = Some(error)
+        }
+        continue
+      }
+    }
+    for name in names {
+      self.want_key(wanted, name, Key(self.root.root, i))
+    }
+  }
+  if bad is Some(bad) {
+    raise bad
+  }
+  wanted
+}
+
+///|
+/// So many times it may turn out, once all is held, that more is needed.
+let most_rounds : Int32 = 20
+
+///|
+/// Holds all that can be told from the start, in one go, and reads it again. This is the one place
+/// where what was read before the locks is forgotten: from here on every row, set and key is read by
+/// a statement that began after the last lock was given. What that brings to light is locked too,
+/// and then all is read once more.
+async fn Work::settle(self : Work, start : Stand) -> Unit {
+  let env = self.run.engine.env
+  let mut first = true
+  for _ in 0..<most_rounds {
+    let wanted = self.guess(start)
+    if first {
+      wanted.also(self.run.memory.known)
+      first = false
+    }
+    guard wanted.weight() > 0 else {
+      self.settled = true
+      tell(env, Held)
+      return
+    }
+    if self.dry is Some(dry) {
+      dry.also(wanted)
+      self.settled = true
+      return
+    }
+    @hold.take(env, self.run.held, wanted)
+    self.store.forget()
+  }
+  raise @run.Stop::Again("there was always more to hold")
+}
+
+///|
+/// Everything that can be told from the start and is not held yet.
+async fn Work::guess(self : Work, start : Stand) -> @hold.Wanted {
+  self.ask(() => {
+    let stands = self.foreseen(start)
+    let wanted = self.collect(node => stands[node], hint=true)
+    if !self.store.lacks.is_empty() {
+      raise @eval.Short::NotRead(Host, [])
+    }
+    wanted
+  })
+}
+
+///|
+/// Holds what the lines say of a row that has just come about, or of one a rule is now to be done
+/// for. It was foreseen as a rule, and is held; what was not is taken now.
+async fn Work::hold_for(self : Work, node : Int32, stand : Stand) -> Unit {
+  if self.root.root is Seed {
+    return self.hold_keys(stand)
+  }
+  if self.once_more() {
+    return
+  }
+  let wanted = self.ask(() => self.collect(_ => [stand], hint=false, only=node))
+  self.hold(wanted)
+}
+
+///|
+async fn Work::hold(self : Work, wanted : @hold.Wanted) -> Unit {
+  guard wanted.weight() > 0 else { return }
+  if self.dry is Some(dry) {
+    dry.also(wanted)
+    return
+  }
+  let before = self.run.held.taken().length()
+  @hold.take(self.run.engine.env, self.run.held, wanted)
+  guard self.tx().dialect() is Postgres else { return }
+  self.make_sure(self.run.held.taken()[before:].to_owned())
+  self.take_now()
+}
+
+///|
+/// What was read before these were held has to be the same now.
+async fn Work::make_sure(self : Work, taken : Array[@hold.Taken]) -> Unit {
+  let fresh = Store::new(self.store.tables, self.store.program)
+  for one in taken {
+    match one {
+      Row(row, _, _) => {
+        if self.store.base.contains(row) {
+          fresh.lacks.rows[row] = ()
+        }
+        for set, _ in self.store.sets {
+          if set.of == row.id {
+            fresh.lacks.sets[set] = ()
+          }
+        }
+      }
+      Key(name, _) =>
+        if self.store.asked_keys.get(name) is Some(key) {
+          fresh.lacks.keys[name] = key
+        }
+    }
+  }
+  guard !fresh.lacks.is_empty() else { return }
+  fresh.fetch(self.tx())
+  let mut same = true
+  for row, now in fresh.base {
+    if self.store.base.get(row) is Some(then) && then != now {
+      same = false
+    }
+  }
+  for set, ids in fresh.sets {
+    same = same && self.store.sets.get(set) == Some(ids)
+  }
+  for name, ids in fresh.keyed {
+    same = same && self.store.keyed.get(name) == Some(ids)
+  }
+  guard same else {
+    raise Anew("what was read before it was held has changed since")
+  }
+}
+
+///|
+/// A row a test puts there has no plan: its keys are held, whatever they are, and each row above it
+/// when a total of that one changes.
+async fn Work::hold_keys(self : Work, stand : Stand) -> Unit {
+  guard stand.event is Kept(key, cells) &&
+    self.program().limits_of(key.entity) is Some(limits) else {
+    return
+  }
+  let wanted = @hold.Wanted::new()
+  for i, plan in limits.keys {
+    if @names.key_lock(key.entity, i, plan, cells) is Some(name) {
+      self.want_key(wanted, name, Key(Seed, i))
+    }
+  }
+  self.hold(wanted)
+}
