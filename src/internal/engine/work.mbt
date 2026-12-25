@@ -1,0 +1,235 @@
+///|
+/// One try at one dispatch. A new one is made whenever it begins again.
+priv struct Work {
+  run : Run
+  root : @plan.RootPlan
+  by : @plan.ByPlan?
+  /// The id of the event, which is that of the payload for the rules.
+  event : String
+  /// What it all starts from: the payload, or the row the answer or the timer is about.
+  start : At
+  answer : @plan.Cells
+  received : Int64
+  store : Store
+  /// The rows a decision has asked for, by the number of the read; and the anchors of its sets.
+  read : Map[(Int32, Bool), Map[String, Unit]]
+  settings : @plan.Cells
+  /// The one moment of the dispatch, once all is held.
+  mut now : Int64?
+  /// Somebody has gone by it.
+  mut now_used : Bool
+  /// How much was held when it was taken.
+  mut now_with : Int32
+  /// All that was foreseen is held and read again: from here on whatever is asked has to be held.
+  mut settled : Bool
+  /// What is asked just now is no ground for anything.
+  mut quiet : Int32
+  /// Where it is only tried: what it would hold. Nothing is locked then, and nothing landed.
+  dry : @hold.Wanted?
+  queue : Array[Happened]
+  entered : Array[Entered]
+  /// The rows it has put there, and those that were there already where it would have.
+  made : Map[@plan.RowKey, Unit]
+  come_upon : Array[@plan.RowKey]
+  origins : Map[@plan.RowKey, Array[@land.Origin]]
+  /// The sets gone through: the rule, and the row they belong to.
+  swept : Array[(String, String)]
+  /// The versions of whole rows the decision has handed over, each to be written by one rule.
+  versions : Array[Version]
+  mut turns : Int32
+  mut deep : Int32
+}
+
+///|
+/// Something that has happened, and may cause rules.
+priv struct Happened {
+  node : Int32
+  kind : Kind
+  /// None for the payload.
+  row : @plan.RowKey?
+  /// The row as it was right then.
+  cells : @plan.Cells
+}
+
+///|
+priv enum Kind {
+  Start
+  Birth
+  Enters(String, String)
+}
+
+///|
+/// A row has come into a state. The conditions of the state are asked when all is done.
+priv struct Entered {
+  row : @plan.RowKey
+  column : String
+  state : String
+  rule : String
+}
+
+///|
+/// More has to be held than was known when the locks were taken, or what was read before one of them
+/// was given is out of date. It begins again, with that known.
+priv suberror Anew {
+  Anew(String)
+}
+
+///|
+fn Work::program(self : Work) -> @plan.Program {
+  self.run.engine.env.program
+}
+
+///|
+fn Work::tx(self : Work) -> &@driver.TransactionConn {
+  self.run.held.tx()
+}
+
+///|
+/// Asks, and reads what is missing for the answer until there is one.
+async fn[T] Work::ask(self : Work, f : () -> T raise @eval.Short) -> T {
+  for ;; {
+    let done = Some(f()) catch {
+      NotRead(_, _) => None
+      Wrong(why) => raise @run.Stop::Broken(why)
+    }
+    if done is Some(done) {
+      return done
+    }
+    guard !self.store.lacks.is_empty() else {
+      raise @run.Stop::Broken(
+        "something could not be read, and nobody can say what",
+      )
+    }
+    self.store.fetch(self.tx())
+  }
+}
+
+///|
+/// Without it counting as asked.
+fn[T] Work::quietly(
+  self : Work,
+  f : () -> T raise @eval.Short,
+) -> T raise @eval.Short {
+  self.quiet += 1
+  defer {
+    self.quiet -= 1
+  }
+  f()
+}
+
+///|
+/// Somebody goes by what stands here. In a test it has to be held, or another could change it before
+/// this commits; what never changes need not be.
+fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
+  guard self.settled && self.quiet == 0 else { return }
+  guard self.dry is None && self.run.engine.env.in_test else { return }
+  guard !(self.run.engine.env.probe is Some({ unchecked: true, .. })) else {
+    return
+  }
+  let (row, varies) = match place {
+    There(row) => (row, self.run.engine.index.can_go.contains(row.entity))
+    Cell(row, column) => (row, self.varies(row.entity, column))
+    Key(_, _, _) => return
+  }
+  if varies && !self.made.contains(row) && self.run.held.row(row) is None {
+    raise Wrong("\{place.text()} is asked for and the row is not held")
+  }
+}
+
+///|
+/// Whether what stands in the column can become something else while the row is there.
+fn Work::varies(self : Work, entity : String, column : String) -> Bool {
+  guard self.program().entity(entity) is Some(plan) &&
+    plan.column(column) is Some(c) else {
+    return true
+  }
+  match c.how {
+    Fixed | Link | Caller(_) => c.ty.holds_personal()
+    Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
+  }
+}
+
+///|
+/// The moment of the dispatch. It is taken once all is held, and again when more was: somebody with
+/// a later one may have been waited for. This is the only place that takes it.
+async fn Work::take_now(self : Work) -> Unit {
+  let held = self.run.held.count()
+  if self.now is Some(_) {
+    guard held != self.now_with && self.tx().dialect() is Postgres else {
+      return
+    }
+    if self.now_used {
+      raise Anew("something was locked after it had been asked what time it is")
+    }
+  }
+  let env = self.run.engine.env
+  let now = (env.clock)()
+  self.now = Some(now)
+  self.now_with = held
+  tell(env, Now(now))
+}
+
+///|
+/// The id of a new row. An attempt after another is given the ids that one was given, in the order
+/// they were asked for.
+fn Run::new_id(self : Run) -> String {
+  let at = self.ids
+  self.ids += 1
+  if self.memory.ids.get(at) is Some(id) {
+    return id
+  }
+  let id = (self.engine.env.new_id)()
+  self.memory.ids.push(id)
+  id
+}
+
+///|
+/// A number that was counted for a row. It is not counted twice where the dispatch begins again in
+/// the same transaction.
+priv struct Numbered {
+  entity : String
+  column : String
+  group : @plan.Cells
+  number : Int64
+  mut used : Bool
+}
+
+///|
+/// The new version of a row, from the one that was read.
+priv struct Version {
+  row : @plan.RowKey
+  version : Int32
+  cells : @plan.Cells
+  mut written : Bool
+}
+
+///|
+/// The version the decision has given of this row, to be written over the old one.
+async fn Work::version_of(
+  self : Work,
+  key : @plan.RowKey,
+  columns : Array[String],
+  doing : Doing,
+) -> @plan.Cells {
+  guard self.versions.filter(v => v.row == key) is [one] else {
+    raise @run.Stop::Broken(
+      "\{doing.rule}: the decision has not given exactly one version of the \{key.entity}",
+    )
+  }
+  // What other rules have done to it in this dispatch does not count: it is about who else has.
+  guard self.ask(() => self.store.before(key)) is Some(row) &&
+    row.version == one.version else {
+    raise @run.Stop::Again("the \{key.entity} has moved on since it was read")
+  }
+  one.written = true
+  let out : @plan.Cells = Map([])
+  for column in columns {
+    guard one.cells.get(column) is Some(value) else {
+      raise @run.Stop::Broken(
+        "\{doing.rule}: the version of the \{key.entity} says nothing of \{column}",
+      )
+    }
+    out[column] = value
+  }
+  out
+}

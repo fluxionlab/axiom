@@ -6,6 +6,7 @@ pub struct Engine {
   /// Rung after every commit with the entities it has changed.
   bells : @read.Bells
   priv codes : @code.Codes
+  priv index : Index
   /// What the application does with a copy of every dispatch that has written something.
   priv post_commit : Array[(String, async (@code.Told) -> Unit)]
 }
@@ -24,7 +25,14 @@ pub async fn Engine::open(
   }
   let tables = @land.Tables::new(env.program, env.driver.dialect())
   tables.open(env, take_back~)
-  { env, tables, bells: @read.Bells::new(), codes, post_commit, }
+  {
+    env,
+    tables,
+    bells: @read.Bells::new(),
+    codes,
+    index: Index::new(env.program),
+    post_commit,
+  }
 }
 
 ///|
@@ -74,6 +82,10 @@ fn steps_of(program : @plan.Program) -> Array[@plan.StepPlan] {
     out.append(p.completed)
     out.append(p.failed)
     if p.late is Rules(completed~, failed~) {
+      out.append(completed)
+      out.append(failed)
+    }
+    if p.turned is Rules(completed~, failed~) {
       out.append(completed)
       out.append(failed)
     }
