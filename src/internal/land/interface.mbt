@@ -317,7 +317,13 @@ pub async fn land(
   tables : Tables,
   landing : Landing,
 ) -> Landed raise @run.Stop {
-  raise Broken("not written yet")
+  let held = landing.held
+  tables.land_in(
+    held.tx(),
+    landing,
+    { row: k => held.row(k), key: name => held.key(name), },
+    env.probe is Some(probe) && probe.unchecked,
+  )
 }
 
 ///|

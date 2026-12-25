@@ -1,0 +1,251 @@
+// What `land` writes beside the rows of the application: the event, whose data it had, what is to be
+// sent, and what became of something received.
+
+///|
+/// The record of what has changed, a line for each row: which rules did it, the event that changed
+/// the row before, and each column before and after. Of personal data and secrets only that they
+/// changed. Computed columns are not in it, as they follow from the rest.
+fn changes_json(
+  rows : Array[Turned],
+  standing : Map[@plan.RowKey, (Int64, String)],
+) -> Json raise @run.Stop {
+  let out = []
+  for r in rows {
+    if !r.own_change() && r.was is Some(_) && r.now is Some(_) {
+      continue
+    }
+    let line : Map[String, Json] = {
+      "what": Json::string(
+        match (r.was, r.now) {
+          (None, _) => "born"
+          (_, None) => "removed"
+          _ => "changed"
+        },
+      ),
+      "entity": Json::string(r.key.entity),
+      "id": Json::string(r.key.id),
+      "by": Json::array(
+        r.by.map(o => {
+          Json::array([
+            Json::string(o.rule),
+            @text.json_of_int(o.arm.to_int64()),
+          ])
+        }),
+      ),
+    }
+    if standing.get(r.key) is Some((_, event)) {
+      line["before"] = Json::string(event)
+    }
+    let columns : Map[String, Json] = Map([])
+    for c in r.changed {
+      if c.computed {
+        continue
+      }
+      columns[c.name] = if c.ty.personal() ||
+        c.ty.personal_inside() ||
+        c.ty.secret() {
+        Json::boolean(true)
+      } else {
+        let both = []
+        for cells in [r.was, r.now] {
+          if cells is Some(cells) {
+            both.push(kept(cells[c.name]))
+          }
+        }
+        Json::array(both)
+      }
+    }
+    line["columns"] = Json::object(columns)
+    out.push(Json::object(line))
+  }
+  Json::array(out)
+}
+
+///|
+async fn Writer::record(
+  self : Writer,
+  landing : Landing,
+  rows : Array[Turned],
+  standing : Map[@plan.RowKey, (Int64, String)],
+) -> Unit raise @run.Stop {
+  let event = landing.event
+  for owner in landing.erased {
+    self.erase(owner, event.id)
+  }
+  let (cause, name) = cause_words(event.cause)
+  let (entity, id, state) = match event.result {
+    Some((row, state)) => (Some(row.entity), Some(row.id), state)
+    None => (None, None, None)
+  }
+  let born = rows
+    .iter()
+    .filter(r => r.was is None)
+    .map(r => Json::array([Json::string(r.key.entity), Json::string(r.key.id)]))
+    .collect()
+  let _ = self.add(Event, [
+    ("id", Text(event.id)),
+    ("cause", Text(cause)),
+    ("name", Text(name)),
+    ("layers", text_of(layers_json(event.layers))),
+    ("from", maybe(event.from)),
+    ("received_at", Int(event.received_at)),
+    ("done_at", Int(event.done_at)),
+    ("payload", text_of(kept_cells(event.payload))),
+    ("received", maybe(event.received)),
+    ("result_entity", maybe(entity)),
+    ("result_id", maybe(id)),
+    ("result_state", maybe(state)),
+    ("settings", text_of(kept_cells(event.settings))),
+    ("fingerprint", Text(self.tables.program.fingerprint)),
+    ("born", text_of(Json::array(born))),
+    ("changes", text_of(changes_json(rows, standing))),
+    ("once_key", maybe(event.once_key)),
+    ("payload_digest", maybe(event.payload_digest)),
+  ])
+  self.personal(landing)
+  for request in landing.requests {
+    self.request(request, event)
+  }
+  if landing.concludes is Some((id, conclusion)) {
+    self.concluded(id, conclusion, event.done_at)
+  }
+  for i, t in landing.troubles {
+    let _ = self.add(Trouble, [
+      ("id", Text("\{event.id}/\{i}")),
+      ("kind", Text(t.kind)),
+      ("at", Text(t.at)),
+      ("row_entity", maybe(t.row.map(r => r.entity))),
+      ("row_id", maybe(t.row.map(r => r.id))),
+      ("since", Int(event.done_at)),
+      ("event", Text(event.id)),
+    ])
+  }
+}
+
+///|
+/// Every item that is his goes, also where it is somebody else's too, and nothing of his is kept
+/// from now on.
+async fn Writer::erase(
+  self : Writer,
+  owner : Owner,
+  event : String,
+) -> Unit raise @run.Stop {
+  if !self.tables.tables.iter().any(t => t.name == owner.kind) {
+    raise Broken("there is no \{owner.kind} that could be erased")
+  }
+  let personal = @names.kernel_table(Personal)
+  let _ = self.execute(
+    "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
+    [Text(owner.kind), Text(owner.id)],
+  )
+  let _ = self.add(
+    Erasing,
+    [("who", Text(owner.kind)), ("id", Text(owner.id)), ("event", Text(event))],
+    or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
+  )
+}
+
+///|
+async fn Writer::erased(self : Writer, owner : Owner) -> Bool raise @run.Stop {
+  !self
+  .query(
+    "SELECT 1 FROM \{@names.kernel_table(Erasing)} WHERE \"who\" = \{self.word(1)} AND \"id\" = \{self.word(2)}",
+    [Text(owner.kind), Text(owner.id)],
+  )
+  .is_empty()
+}
+
+///|
+/// The personal data of the payload, apart from it. What was received is kept already, without
+/// anybody it is of: it is kept anew with him, and what is not told to be anybody's is dropped.
+/// What is of somebody who has been erased, in this dispatch or before, is not kept at all.
+async fn Writer::personal(
+  self : Writer,
+  landing : Landing,
+) -> Unit raise @run.Stop {
+  let (of, of_id) = match landing.event.received {
+    Some(id) => {
+      let _ = self.execute(
+        "DELETE FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+        [Text(id)],
+      )
+      ("Received", id)
+    }
+    None => ("Event", landing.event.id)
+  }
+  let gone : Map[Owner, Bool] = Map([])
+  for p in landing.personal {
+    if !gone.contains(p.owner) {
+      gone[p.owner] = self.erased(p.owner)
+    }
+  }
+  let dropped : Map[String, Unit] = Map([])
+  for p in landing.personal {
+    if gone[p.owner] {
+      dropped[p.item] = ()
+    }
+  }
+  let kept_once : Map[(String, Owner), Unit] = Map([])
+  for p in landing.personal {
+    if dropped.contains(p.item) || kept_once.contains((p.item, p.owner)) {
+      continue
+    }
+    kept_once[(p.item, p.owner)] = ()
+    let _ = self.add(Personal, [
+      ("of", Text(of)),
+      ("of_id", Text(of_id)),
+      ("item", Text(p.item)),
+      ("value", text_of(kept(p.value))),
+      ("who", Text(p.owner.kind)),
+      ("id", Text(p.owner.id)),
+    ])
+  }
+}
+
+///|
+/// The row comes into the state anew, so what was sent for an earlier time is past.
+async fn Writer::request(
+  self : Writer,
+  request : Request,
+  event : EventRow,
+) -> Unit raise @run.Stop {
+  let _ = self.add(
+    Request,
+    [
+      ("process", Text(request.process)),
+      ("host_entity", Text(request.host.entity)),
+      ("host_id", Text(request.host.id)),
+      ("entry", Int(request.entry.to_int64())),
+      ("event", Text(event.id)),
+      ("content", text_of(kept_cells(request.content))),
+      ("stage", Text("waiting")),
+      ("tries", Int(0L)),
+      ("next_at", Int(event.done_at)),
+    ],
+    or_else=" ON CONFLICT (\"process\", \"host_entity\", \"host_id\") DO UPDATE SET \"entry\" = excluded.\"entry\", \"event\" = excluded.\"event\", \"content\" = excluded.\"content\", \"stage\" = excluded.\"stage\", \"tries\" = 0, \"next_at\" = excluded.\"next_at\", \"leased_by\" = NULL, \"leased_until\" = NULL, \"failure\" = NULL",
+  )
+}
+
+///|
+/// Once and never again: whoever comes second has done his work for nothing.
+async fn Writer::concluded(
+  self : Writer,
+  id : String,
+  conclusion : Conclusion,
+  at : Int64,
+) -> Unit raise @run.Stop {
+  let (word, reason) = match conclusion {
+    Done => ("done", None)
+    Refused(why) => ("refused", Some(why.code))
+    GaveUp => ("gave_up", None)
+    Differs => ("differs", None)
+    Closed(why) => ("closed", Some(why))
+  }
+  let done = self.execute(
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"concluded_at\" = \{self.whole(3)} WHERE \"id\" = \{self.word(4)} AND \"conclusion\" IS NULL",
+    [Text(word), maybe(reason), Int(at), Text(id)],
+  )
+  if done != 1L {
+    raise Again("what was received is concluded already")
+  }
+}

@@ -6,6 +6,8 @@ priv struct Column {
   ty : @plan.TypePlan
   /// The entity whose row it has the id of, when the database is to hold it to that.
   refers : String?
+  /// The kernel works it out from other rows.
+  computed : Bool
 }
 
 ///|
@@ -41,6 +43,7 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
       } else {
         c.ty.points_to()
       },
+      computed: c.how is Derived,
     }),
     keys: match program.limits_of(e.name) {
       Some(l) => l.keys
