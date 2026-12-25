@@ -178,6 +178,7 @@ pub(all) struct ModulePlan {
 #derive(@debug.Debug)
 pub(all) struct NamedPlan {
   at : String
+  names : Array[String]
   item : ItemPlan
   whose : WhosePlan
   who : WhoPlan
@@ -253,6 +254,7 @@ pub(all) enum PickPlan {
 #derive(@debug.Debug)
 pub(all) struct PlacedPlan {
   at : String
+  names : Array[String]
   item : ItemPlan
   who : WhoPlan
   beside : Array[ItemPlan]

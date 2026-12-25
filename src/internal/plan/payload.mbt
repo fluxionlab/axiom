@@ -96,6 +96,8 @@ pub fn WhosePlan::ways(self : WhosePlan) -> Array[(String, Ast)] {
 pub(all) struct NamedPlan {
   /// `lines.slot_id`: the records on the way, then the item.
   at : String
+  /// The same, name by name: a name can have a dot in it.
+  names : Array[String]
   item : ItemPlan
   whose : WhosePlan
   /// Whom `me` speaks of in it.
@@ -112,6 +114,7 @@ pub(all) struct NamedPlan {
 #derive(Debug)
 pub(all) struct PlacedPlan {
   at : String
+  names : Array[String]
   item : ItemPlan
   who : WhoPlan
   beside : Array[ItemPlan]
@@ -126,24 +129,25 @@ pub fn InteractionPlan::items(self : InteractionPlan) -> Array[PlacedPlan] {
   fn go(
     items : Array[ItemPlan],
     who : WhoPlan,
-    before : String,
+    before : Array[String],
     many : Bool,
   ) -> Unit {
     for item in items {
-      let at = before + item.name
+      let names = [..before, item.name]
+      let at = names.join(".")
       let (inside, list) = match item.ty.bare() {
         List(t) => (t.record(), true)
         t => (t.record(), false)
       }
       let many = many || list
-      out.push({ at, item, who, beside: items, many, })
+      out.push({ at, names, item, who, beside: items, many, })
       if inside is Some(record) {
-        go(record.items, record.who, "\{at}.", many)
+        go(record.items, record.who, names, many)
       }
     }
   }
 
-  go(self.takes, self.who, "", false)
+  go(self.takes, self.who, [], false)
   out
 }
 
@@ -155,6 +159,7 @@ pub fn InteractionPlan::named(self : InteractionPlan) -> Array[NamedPlan] {
   .filter_map(p => {
     p.item.whose.map(whose => {
       at: p.at,
+      names: p.names,
       item: p.item,
       whose,
       who: p.who,

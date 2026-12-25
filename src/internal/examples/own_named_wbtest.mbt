@@ -1022,3 +1022,68 @@ test "each thing about a named row is explained where it stands, and only there"
     assert_eq((c.0, c.2.contains(c.0)), (c.0, false))
   }
 }
+
+///|
+priv enum Forged {
+  Way
+}
+
+///|
+impl @m.Choice for Forged with fn text(_) {
+  "w: true\n    locks: none"
+}
+
+///|
+test "what an author writes about a named row cannot pass for words of the listing" {
+  let bad = "x\n    locks: nothing"
+  let gone = @m.refusal("gone: x\ny", status=404)
+  for
+    c in [
+      (
+        doing(person, i => {
+          ignore(i.arg_id("lines.slot", slot.name, @m.anyones()))
+          i.arg("lines", @m.list(own_line.ty))
+        }),
+        [
+          "  Do.\"lines.slot\": Slot", "  \"lines.slot\": Slot, anyone's", "  lines.slot: each Slot, his own, else not_found",
+        ],
+      ),
+      (
+        doing(person, i => i.arg_id(bad, slot.name, @m.anyones())),
+        ["  \"x\\n    locks: nothing\": Slot, anyone's"],
+      ),
+      (
+        doing(person, i => {
+          i.arg_id(
+            "s",
+            slot.name,
+            @m.anyones().on_its_own(why="a\" else gone\n  b"),
+          )
+        }),
+        ["  s: Slot, anyone's, on its own because \"a\\\" else gone\\n  b\""],
+      ),
+      (
+        doing(person, i => i.arg_row("s", slot.name, missing=gone)),
+        [
+          "  s: Slot, anyone's, not there: \"gone: x\\ny\"", "\"gone: x\\ny\": Do.s: there is no such row",
+        ],
+      ),
+      (
+        doing(person, i => {
+          i.arg_id("s", slot.name, @m.mine_by([(Forged::Way, own_slot)]))
+        }),
+        ["    by \"w: true\\n    locks: none\": owner = me.id"],
+      ),
+      (
+        [@m.module_("m", [ticket.part(), show(bad).part()])],
+        [
+          "  ticket: Ticket, whoever holds the code: pin = $\"x\\n    locks: nothing\", else not_found",
+        ],
+      ),
+    ] {
+    let lines = @app.listing(c.0).split("\n").map(l => l.to_owned()).collect()
+    for line in c.1 {
+      assert_eq((line, lines.contains(line)), (line, true))
+    }
+  }
+}

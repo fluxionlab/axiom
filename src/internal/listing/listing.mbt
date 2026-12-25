@@ -230,7 +230,7 @@ fn anyones(interactions : Array[@plan.InteractionPlan]) -> Array[Array[String]] 
       if n.whose.by is Anyones && i.who.kind is Account {
         let lines = by.get(i.who.name).unwrap_or([])
         lines.push(
-          "  \{@words.told(i.name)}.\{@words.item(n.at)}: \{n.whose.to}",
+          "  \{@words.told(i.name)}.\{@words.item(n.names)}: \{n.whose.to}",
         )
         by[i.who.name] = lines
       }
@@ -284,7 +284,7 @@ fn refusals(
   }
   for i in interactions {
     for n in i.named() {
-      let at = "\{@words.told(i.name)}.\{@words.item(n.at)}"
+      let at = "\{@words.told(i.name)}.\{@words.item(n.names)}"
       if n.whose.looks() {
         let not_so = match n.whose.by {
           Anyones => "it does not meet what is asked of a named row"

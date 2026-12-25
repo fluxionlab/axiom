@@ -312,6 +312,7 @@ test "how strongly each row is held" {
     }
     let named : NamedPlan = {
       at: "s",
+      names: ["s"],
       item,
       whose,
       who: person_plan,

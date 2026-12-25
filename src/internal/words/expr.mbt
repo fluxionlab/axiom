@@ -42,10 +42,7 @@ fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
       self.note(Condition)
       "$\{told(name)}"
     }
-    Has(h) => {
-      self.note(Condition)
-      "has(\{h.of} x\{h.row}: \{self.expr(h.cond)})"
-    }
+    Has(h) => "has(\{h.of} x\{h.row}: \{self.expr(h.cond)})"
     Apply(op, parts) => self.apply(x, op, parts)
   }
 }

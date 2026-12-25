@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn item(String) -> String
+pub fn item(Array[String]) -> String
 
 pub fn owners_of(@plan.ColumnPlan, @plan.EntityPlan) -> Array[@plan.OwnerPlan]
 

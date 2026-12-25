@@ -6,7 +6,7 @@ pub fn Teller::named(
   entity : (String) -> @plan.EntityPlan?,
 ) -> Array[String] {
   let each = if n.many { "each " } else { "" }
-  let head = "  \{item(n.at)}: \{each}\{n.whose.to}"
+  let head = "  \{item(n.names)}: \{each}\{n.whose.to}"
   let alone = n.whose.on_its_own.map_or("", why => {
     ", on its own because \{@text.quoted(why)}"
   })
@@ -48,9 +48,12 @@ pub fn Teller::named(
 }
 
 ///|
-/// Where an item stands in the payload.
-pub fn item(at : String) -> String {
-  at.split(".").map(part => told(part.to_owned())).join(".")
+/// Where an item stands in the payload. A name with a dot in it is not to pass for an item of a
+/// record.
+pub fn item(names : Array[String]) -> String {
+  names
+  .map(name => if name.contains(".") { @text.quoted(name) } else { told(name) })
+  .join(".")
 }
 
 ///|
