@@ -1,5 +1,6 @@
 ///|
 /// The id of a row of `E`. Ids of different entities are of different types.
+#derive(Debug)
 pub struct Id[E] {
   priv raw : String
 }
@@ -12,73 +13,475 @@ pub impl[E] Eq for Id[E] with fn equal(a, b) {
 ///|
 /// The id of a row of `R`, kept in a column that can change. It is a value only: it cannot be walked
 /// with `then`, and it does not say whose the row is.
+#derive(Debug)
 pub struct Points[R] {
   priv raw : String
 }
 
 ///|
-/// The type of the values of a column.
-pub struct Type[T] {
-  priv name : String
-  priv nullable : Bool
-  priv points : String?
-  priv enc : (T) -> @plan.Value
-  priv dec : (@plan.Value) -> T raise
+pub impl[E] Eq for Points[E] with fn equal(a, b) {
+  a.raw == b.raw
 }
 
 ///|
-pub suberror BadValue {
+pub fn[E] Id::pointer(self : Id[E]) -> Points[E] {
+  { raw: self.raw, }
+}
+
+///|
+/// A value a column or an item of a payload does not take.
+pub(all) suberror BadValue {
+  /// What it has to be. It never repeats the value: that may be personal data or a secret.
   BadValue(String)
 }
 
 ///|
-pub let text : Type[String] = {
-  name: "text",
-  nullable: false,
-  points: None,
-  enc: s => Text(s),
-  dec: v => if v is Text(s) { s } else { raise BadValue("text") },
+/// The type of a column or of an item of a payload. Every value is read and written through it.
+pub struct Type[T] {
+  priv plan : @plan.TypePlan
+  priv enc : (T) -> @plan.Value raise BadValue
+  priv dec : (@plan.Value) -> T raise BadValue
+}
+
+///|
+/// Text of `least` to `most` characters, counted as code points. Where at least one is asked for,
+/// blank text is none.
+pub fn text(least~ : Int32, most~ : Int32) -> Type[String] {
+  let check = (s : String) => {
+    if s.contains("\u{0}") {
+      raise BadValue("text without the character NUL")
+    }
+    if @text.has_half_pair(s) {
+      raise BadValue("text without half of a surrogate pair")
+    }
+    let n = s.iter().count()
+    if n > most {
+      raise BadValue("text of at most \{most} characters")
+    }
+    if n < least || (least > 0 && s.trim().is_empty()) {
+      raise BadValue("text of at least \{least} characters")
+    }
+    s
+  }
+  {
+    plan: Text(least, most),
+    enc: s => Text(check(s)),
+    dec: v => if v is Text(s) { check(s) } else { raise BadValue("text") },
+  }
+}
+
+///|
+pub let int : Type[Int64] = {
+  plan: Int,
+  enc: n => Int(n),
+  dec: v => if v is Int(n) { n } else { raise BadValue("an integer") },
 }
 
 ///|
 pub let bool : Type[Bool] = {
-  name: "bool",
-  nullable: false,
-  points: None,
+  plan: Bool,
   enc: b => Bool(b),
-  dec: v => if v is Bool(b) { b } else { raise BadValue("bool") },
+  dec: v => if v is Bool(b) { b } else { raise BadValue("true or false") },
+}
+
+///|
+/// A moment, in milliseconds.
+#derive(Eq, Compare, Debug)
+pub struct Time {
+  priv ms : Int64
+}
+
+///|
+/// A length of time.
+#derive(Eq, Compare, Debug)
+pub struct Span {
+  priv ms : Int64
+}
+
+///|
+pub fn at_ms(ms : Int64) -> Time {
+  { ms, }
+}
+
+///|
+/// `n` times `unit` milliseconds; what is beyond an `Int64` stops at its end.
+fn long(n : Int64, unit : Int64) -> Span {
+  let top = 9223372036854775807L
+  if n > top / unit {
+    { ms: top, }
+  } else if n < -top / unit {
+    { ms: -top, }
+  } else {
+    { ms: n * unit, }
+  }
+}
+
+///|
+pub fn seconds(n : Int64) -> Span {
+  long(n, 1000L)
+}
+
+///|
+pub fn minutes(n : Int64) -> Span {
+  long(n, 60_000L)
+}
+
+///|
+pub fn hours(n : Int64) -> Span {
+  long(n, 3_600_000L)
+}
+
+///|
+pub fn days(n : Int64) -> Span {
+  long(n, 86_400_000L)
+}
+
+///|
+pub let time : Type[Time] = {
+  plan: Time,
+  enc: t => Int(t.ms),
+  dec: v => if v is Int(ms) { { ms, } } else { raise BadValue("a moment") },
+}
+
+///|
+pub let span : Type[Span] = {
+  plan: Span,
+  enc: t => Int(t.ms),
+  dec: v => {
+    if v is Int(ms) {
+      { ms, }
+    } else {
+      raise BadValue("a length of time")
+    }
+  },
+}
+
+///|
+/// A number with a fixed count of digits after the point. It never goes through a `Double`.
+#derive(Debug)
+pub struct Decimal {
+  priv units : Int64
+  priv scale : Int32
+}
+
+///|
+/// `units(1250, scale=2)` is 12.50.
+pub fn units(n : Int64, scale~ : Int32) -> Decimal {
+  { units: n, scale, }
+}
+
+///|
+/// A number of `precision` digits, `scale` of them after the point.
+pub fn decimal(precision : Int32, scale : Int32) -> Type[Decimal] {
+  let wanted = "a number of \{precision} digits, \{scale} of them after the point"
+  let fits = (n : Int64) => {
+    let digits = n.to_string().trim_start(chars="-").length()
+    if digits > precision {
+      raise BadValue(wanted)
+    }
+    n
+  }
+  {
+    plan: Decimal(precision, scale),
+    enc: d => {
+      if d.scale != scale {
+        raise BadValue(wanted)
+      }
+      Int(fits(d.units))
+    },
+    dec: v => {
+      if v is Int(n) {
+        { units: fits(n), scale, }
+      } else {
+        raise BadValue(wanted)
+      }
+    },
+  }
+}
+
+///|
+/// JSON, kept and handed on as it is. No rule and no filter looks inside.
+pub let json : Type[Json] = {
+  plan: Json,
+  enc: j => Text(j.stringify()),
+  dec: v => {
+    if v is Text(s) {
+      @json.parse(s) catch {
+        _ => raise BadValue("JSON")
+      }
+    } else {
+      raise BadValue("JSON")
+    }
+  },
+}
+
+///|
+/// A large object. The row keeps where it is, how large and of what kind; the content is fetched
+/// apart.
+#derive(Eq, Debug)
+pub struct Blob {
+  priv key : String
+  size : Int64
+  media : String
+}
+
+///|
+pub let blob : Type[Blob] = {
+  plan: Blob,
+  enc: b => Many([Text(b.key), Int(b.size), Text(b.media)]),
+  dec: v => {
+    if v is Many([Text(key), Int(size), Text(media)]) {
+      { key, size, media, }
+    } else {
+      raise BadValue("a large object")
+    }
+  },
+}
+
+///|
+/// Numbers to look for the nearest by. How near two are is told by the angle between them.
+#derive(Eq, Debug)
+pub struct Vector {
+  priv at : Array[Double]
+}
+
+///|
+pub fn Vector::new(at : Array[Double]) -> Vector {
+  { at: at.copy(), }
+}
+
+///|
+pub fn vector(dimensions : Int32) -> Type[Vector] {
+  // All zeros has no direction, so there is no angle to it.
+  let fits = (at : Array[Double]) => {
+    if at.length() != dimensions ||
+      at.iter().any(x => x.is_nan() || x.is_inf()) ||
+      at.iter().all(x => x == 0.0) {
+      raise BadValue("\{dimensions} numbers, not all of them zero")
+    }
+    at
+  }
+  {
+    plan: Vector(dimensions),
+    enc: v => Floats(fits(v.at)),
+    dec: v => {
+      if v is Floats(at) {
+        { at: fits(at), }
+      } else {
+        raise BadValue("\{dimensions} numbers")
+      }
+    },
+  }
+}
+
+///|
+/// Something with a fixed set of values. `text` is what each is stored as.
+pub(open) trait Choice {
+  fn text(Self) -> String
+}
+
+///|
+/// A state. Besides its value it says which states it goes on to.
+pub(open) trait State: Choice {
+  fn next(Self) -> Array[Self]
+}
+
+///|
+fn[C : Choice] choice(all : Array[C], plan : @plan.TypePlan) -> Type[C] {
+  let wanted = "one of \{all.map(c => c.text()).join(", ")}"
+  {
+    plan,
+    enc: c => {
+      if !all.iter().any(x => x.text() == c.text()) {
+        raise BadValue(wanted)
+      }
+      Text(c.text())
+    },
+    dec: v => {
+      for c in all {
+        if v == Text(c.text()) {
+          return c
+        }
+      }
+      raise BadValue(wanted)
+    },
+  }
+}
+
+///|
+pub fn[C : Choice] one_of(all : Array[C]) -> Type[C] {
+  choice(all, OneOf(all.map(c => c.text())))
 }
 
 ///|
 pub fn[T] opt(t : Type[T]) -> Type[T?] {
   {
-    name: t.name,
-    nullable: true,
-    points: t.points,
+    plan: Opt(t.plan),
     enc: v => if v is Some(x) { (t.enc)(x) } else { Null },
     dec: v => if v is Null { None } else { Some((t.dec)(v)) },
   }
 }
 
 ///|
-fn[R] id_type(to : String) -> Type[Id[R]] {
+pub fn[T] list(t : Type[T]) -> Type[Array[T]] {
   {
-    name: "id",
-    nullable: false,
-    points: Some(to),
-    enc: id => Text(id.raw),
-    dec: v => if v is Text(raw) { { raw, } } else { raise BadValue("id") },
+    plan: List(t.plan),
+    enc: xs => {
+      let out = []
+      for x in xs {
+        out.push((t.enc)(x))
+      }
+      Many(out)
+    },
+    dec: v => {
+      guard v is Many(xs) else { raise BadValue("a list") }
+      let out = []
+      for x in xs {
+        out.push((t.dec)(x))
+      }
+      out
+    },
   }
 }
 
 ///|
-pub fn[R] points_to(to : Name[R], why~ : String) -> Type[Points[R]] {
-  ignore(why)
+/// What an item of a payload says a column shall become. Not given, it stays; `To(None)` empties it.
+#derive(Eq, Debug)
+pub(all) enum Edit[T] {
+  Keep
+  To(T)
+}
+
+///|
+pub fn[T] edit(t : Type[T]) -> Type[Edit[T]] {
   {
-    name: "points",
-    nullable: false,
-    points: Some(to.raw),
-    enc: p => Text(p.raw),
-    dec: v => if v is Text(raw) { { raw, } } else { raise BadValue("points") },
+    plan: Edit(t.plan),
+    enc: v => {
+      match v {
+        Keep => One(Map([]))
+        To(x) => One(Map([("to", (t.enc)(x))]))
+      }
+    },
+    dec: v => {
+      guard v is One(m) else { raise BadValue("a change") }
+      match m.get("to") {
+        Some(x) => To((t.dec)(x))
+        None => Keep
+      }
+    },
   }
+}
+
+///|
+fn[R] id_type(to : String) -> Type[Id[R]] {
+  {
+    plan: Id(to),
+    enc: id => Text(id.raw),
+    dec: v => if v is Text(raw) { { raw, } } else { raise BadValue("an id") },
+  }
+}
+
+///|
+/// A reference that can change. `why`: why the change is not a new row, which would leave a trace.
+pub fn[R] points_to(to : Name[R], why~ : String) -> Type[Points[R]] {
+  {
+    plan: Points(to.raw, why),
+    enc: p => Text(p.raw),
+    dec: v => if v is Text(raw) { { raw, } } else { raise BadValue("an id") },
+  }
+}
+
+///|
+/// A secret value. Printing it gives `***`; `expose` is written where it is needed.
+pub struct Secret[T] {
+  priv value : T
+}
+
+///|
+pub fn[T] Secret::of(value : T) -> Secret[T] {
+  { value, }
+}
+
+///|
+pub fn[T] Secret::expose(self : Secret[T]) -> T {
+  self.value
+}
+
+///|
+pub impl[T] Show for Secret[T] with fn output(_self, logger) {
+  logger.write_string("***")
+}
+
+///|
+pub impl[T] @debug.Debug for Secret[T] with fn to_repr(_self) {
+  @debug.Repr::string("***")
+}
+
+///|
+/// Not in a result, an event or an error unless it is asked for by name.
+pub fn[T] secret(t : Type[T]) -> Type[Secret[T]] {
+  {
+    plan: Secret(t.plan),
+    enc: v => (t.enc)(v.value),
+    dec: v => { value: (t.dec)(v), },
+  }
+}
+
+///|
+/// Personal data. After the person is erased it reads as `Erased`, which is neither empty text nor
+/// `Known(None)`. Only erasing makes it: an application can take `Erased` apart, not make one.
+#derive(Eq)
+pub enum Personal[T] {
+  Known(T)
+  Erased
+}
+
+///|
+pub fn[T] Personal::of(value : T) -> Personal[T] {
+  Known(value)
+}
+
+///|
+pub impl[T] @debug.Debug for Personal[T] with fn to_repr(self) {
+  @debug.Repr::string(if self is Erased { "<erased>" } else { "<personal>" })
+}
+
+///|
+fn[T] personal_as(t : Type[T], on_record : Bool) -> Type[Personal[T]] {
+  {
+    plan: Personal(t.plan, on_record),
+    enc: v => if v is Known(x) { (t.enc)(x) } else { Gone },
+    dec: v => if v is Gone { Erased } else { Known((t.dec)(v)) },
+  }
+}
+
+///|
+/// Data about a person, erased with him. It is the outermost word: `personal(opt(text(…)))`. A
+/// column has to say whose it is, with `held_by`.
+pub fn[T] personal(t : Type[T]) -> Type[Personal[T]] {
+  personal_as(t, false)
+}
+
+///|
+/// Personal data of which every look is put on record: who saw which row.
+pub fn[T] on_record(t : Type[T]) -> Type[Personal[T]] {
+  personal_as(t, true)
+}
+
+///|
+/// Free text that is not about a person, and why. Free text says either this or `personal`.
+pub fn[T] not_personal(t : Type[T], why~ : String) -> Type[T] {
+  { ..t, plan: NotPersonal(t.plan, why), }
+}
+
+///|
+/// The key a digest is made with. Its value is given when the application is opened: a digest
+/// without a key can be undone by trying every telephone number.
+pub struct DigestKey {
+  priv name : String
+}
+
+///|
+pub fn digest_key(name : String) -> DigestKey {
+  { name, }
 }

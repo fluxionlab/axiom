@@ -4,7 +4,15 @@
 // Most type parameters here only mark what may be done with a value, and most fields are read by
 // other packages through a capability, so the warnings about them say nothing.
 import {
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
+
+import {
+  "moonbitlang/core/double",
+} for "wbtest"
 
 warnings = "-unused_type_variable-unused_field-unused_value-unused_constructor-struct_never_constructed-unused_trait_bound"

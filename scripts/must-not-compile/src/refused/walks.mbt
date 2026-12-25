@@ -40,6 +40,45 @@ pub fn walks(
 }
 
 ///|
+/// Columns with a mark that does not let them be walked, asked or written once.
+pub struct Odd {
+  shop : @m.Field[Order, @m.Id[Shop], @m.Derived]
+  up : @m.Field[Shop, @m.Id[Shop]?, @m.Derived]
+  owner : @m.Field[Shop, @m.Id[User], @m.Derived]
+  taken : @m.Field[Shop, @m.Points[User]?, @m.Present[@m.Link]]
+  once : @m.Field[User, @m.Id[Unit], @m.Once]
+}
+
+///|
+pub fn odd_walks(
+  odd : Odd,
+  h : @m.Host[Order, Order],
+  l : @m.Line[Order, @m.Reader],
+  e : @m.Event[Order, Shop],
+) -> Unit {
+  let s = shop.f
+  // A reference that is computed changes: it is not walked, not even where it is optional.
+  ignore(odd.owner.then(user.f.name)) //! 4018
+  ignore(odd.up.maybe_then(s.open)) //! 4018
+  ignore(odd.up.maybe_then_opt(s.parent)) //! 4018
+  ignore(odd.up.present()) //! 4018
+  ignore(h.holds_at(odd.shop, is_open)) //! 4018
+  ignore(l.holds_at(odd.shop, is_open)) //! 4018
+  // An optional step does not lead on to one that may change.
+  ignore(s.parent.maybe_then(s.helper.now_then(user.f.name))) //! 4018
+  ignore(s.parent.maybe_then_opt(s.helper.now_then(user.f.name))) //! 4018
+  // What only says whose a row is has no value to be read.
+  ignore(odd.taken.now_then(user.f.name)) //! 4018
+  ignore(s.helper.now_then(odd.once)) //! 4018
+  ignore(odd.taken.written_once()) //! 4018
+  // Only a reference is written once.
+  ignore(s.open.written_once()) //! 4018
+  // The row that caused a rule has no computed column to ask, and `was` is for what changes.
+  ignore(e[odd.owner]) //! 4018
+  ignore(e.was(s.owner)) //! 4018
+}
+
+///|
 /// The kernel keeps the marks to itself: an application cannot give one of its own to them.
 pub struct Mine {
   unit : Unit

@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/app"
+
+import {
+  "fluxionlab/axiom/model",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn check_all(Array[@model.Module]) -> Array[Finding]
+
+pub fn listing(Array[@model.Module]) -> String
+
+// Errors
+pub(all) suberror Rejected {
+  Rejected(Array[Finding])
+}
+
+// Types and methods
+pub struct App {
+  // private fields
+}
+pub fn App::open(Array[@model.Module]) -> Self raise Rejected
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  check : String
+  at : String
+  what : String
+}
+pub impl Show for Finding
+
+// Type aliases
+
+// Traits

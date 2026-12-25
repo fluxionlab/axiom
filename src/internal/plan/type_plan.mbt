@@ -1,0 +1,174 @@
+///|
+/// The type of a column or of an item of a payload, as the author wrote it: every word he wrapped
+/// around another is one node.
+#derive(Eq, Debug)
+pub(all) enum TypePlan {
+  /// The least and the most characters, counted as code points.
+  Text(Int32, Int32)
+  Int
+  Bool
+  Time
+  Span
+  /// The digits in all and those after the point.
+  Decimal(Int32, Int32)
+  Json
+  Blob
+  Vector(Int32)
+  OneOf(Array[String])
+  /// The id of a row of this entity.
+  Id(String)
+  /// The id of a row of this entity, in a column that may change, and why it does.
+  Points(String, String)
+  List(TypePlan)
+  Record(Array[(String, TypePlan)])
+  Opt(TypePlan)
+  Edit(TypePlan)
+  Secret(TypePlan)
+  /// Personal data; whether each look at it is put on record.
+  Personal(TypePlan, Bool)
+  /// Said not to be personal data, and why.
+  NotPersonal(TypePlan, String)
+}
+
+///|
+/// The type under the words that only mark it.
+pub fn TypePlan::bare(self : TypePlan) -> TypePlan {
+  match self {
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) =>
+      t.bare()
+    t => t
+  }
+}
+
+///|
+/// One of the words around the bare type.
+fn TypePlan::around(self : TypePlan, is_it : (TypePlan) -> Bool) -> Bool {
+  if is_it(self) {
+    return true
+  }
+  match self {
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) =>
+      t.around(is_it)
+    _ => false
+  }
+}
+
+///|
+pub fn TypePlan::nullable(self : TypePlan) -> Bool {
+  self.around(t => t is Opt(_))
+}
+
+///|
+pub fn TypePlan::personal(self : TypePlan) -> Bool {
+  self.around(t => t is Personal(_, _))
+}
+
+///|
+pub fn TypePlan::on_record(self : TypePlan) -> Bool {
+  self.around(t => t is Personal(_, true))
+}
+
+///|
+/// The column or a part of it is secret, so all of it is handled as secret.
+pub fn TypePlan::secret(self : TypePlan) -> Bool {
+  self.around(t => t is Secret(_)) ||
+  (match self.bare() {
+    List(t) => t.secret()
+    Record(cells) => cells.iter().any(c => c.1.secret())
+    _ => false
+  })
+}
+
+///|
+/// Which entity the id in it is of, when it is an id.
+pub fn TypePlan::points_to(self : TypePlan) -> String? {
+  match self.bare() {
+    Id(to) | Points(to, _) => Some(to)
+    _ => None
+  }
+}
+
+///|
+/// Optional twice: no value and no value of the inner one cannot be told apart.
+pub fn TypePlan::optional_twice(self : TypePlan) -> Bool {
+  match self {
+    Opt(t) => t.nullable() || t.optional_twice()
+    Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
+      t.optional_twice()
+    Record(cells) => cells.iter().any(c => c.1.optional_twice())
+    _ => false
+  }
+}
+
+///|
+/// Free text of which it is not said whether it is personal data.
+pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
+  match self {
+    Text(_, _) | Json | Blob => true
+    Personal(_, _) | NotPersonal(_, _) => false
+    Opt(t) | Edit(t) | Secret(t) | List(t) => t.unsaid()
+    Record(cells) => cells.iter().any(c => c.1.unsaid())
+    _ => false
+  }
+}
+
+///|
+/// Said to be personal data and said not to be.
+pub fn TypePlan::said_both(self : TypePlan) -> Bool {
+  (self.personal() && self.around(t => t is NotPersonal(_, _))) ||
+  (match self.bare() {
+    List(t) => t.said_both()
+    Record(cells) => cells.iter().any(c => c.1.said_both())
+    _ => false
+  })
+}
+
+///|
+/// Personal data under another word that has to be inside: an optional one, a secret one, a list of
+/// them. Erased, such a value could not be read back.
+pub fn TypePlan::personal_inside(self : TypePlan) -> Bool {
+  match self {
+    Opt(t) | Secret(t) | List(t) | Personal(t, _) =>
+      t.personal() || t.personal_inside()
+    Edit(t) | NotPersonal(t, _) => t.personal_inside()
+    Record(cells) => cells.iter().any(c => c.1.personal_inside())
+    _ => false
+  }
+}
+
+///|
+/// A record with personal data in it, while the whole is not marked.
+pub fn TypePlan::holds_personal(self : TypePlan) -> Bool {
+  if self.personal() {
+    return false
+  }
+  match self.bare() {
+    List(t) => t.holds_personal()
+    Record(cells) =>
+      cells.iter().any(c => c.1.personal() || c.1.holds_personal())
+    _ => false
+  }
+}
+
+///|
+/// The reasons an author gave inside it, each with the word it was given to.
+pub fn TypePlan::reasons(self : TypePlan) -> Array[(String, String)] {
+  match self {
+    NotPersonal(t, why) => [("not_personal", why), ..t.reasons()]
+    Points(_, why) => [("points_to", why)]
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | List(t) => t.reasons()
+    Record(cells) => cells.map(c => c.1.reasons()).flatten()
+    _ => []
+  }
+}
+
+///|
+/// Every entity an id in it is of.
+pub fn TypePlan::targets(self : TypePlan) -> Array[String] {
+  match self.bare() {
+    Id(to) | Points(to, _) => [to]
+    List(t) => t.targets()
+    Record(cells) => cells.map(c => c.1.targets()).flatten()
+    _ => []
+  }
+}

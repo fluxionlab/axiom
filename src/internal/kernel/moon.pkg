@@ -1,1 +1,1 @@
-supported_targets = "native+js"
+// Pure and free of FFI: the declarations of an application also build for wasm-gc.

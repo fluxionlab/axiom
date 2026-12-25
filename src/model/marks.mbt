@@ -20,6 +20,12 @@ pub struct Mutable {
 }
 
 ///|
+/// `kept`: born with the value its declaration says, changed by rules.
+pub struct Kept {
+  priv unit : Unit
+}
+
+///|
 /// `state`: born in one of the states named for it, then moved along the graph of states by rules.
 pub struct Staged {
   priv unit : Unit
@@ -170,6 +176,9 @@ pub impl Own for Link
 pub impl Own for Mutable
 
 ///|
+pub impl Own for Kept
+
+///|
 pub impl Own for Staged
 
 ///|
@@ -198,6 +207,9 @@ pub impl Stored for Link
 pub impl Stored for Mutable
 
 ///|
+pub impl Stored for Kept
+
+///|
 pub impl Stored for Staged
 
 ///|
@@ -215,6 +227,9 @@ pub impl InRule for Link
 
 ///|
 pub impl InRule for Mutable
+
+///|
+pub impl InRule for Kept
 
 ///|
 pub impl InRule for Staged
@@ -248,6 +263,9 @@ pub impl InEvent for Link
 pub impl InEvent for Mutable
 
 ///|
+pub impl InEvent for Kept
+
+///|
 pub impl InEvent for Staged
 
 ///|
@@ -274,6 +292,9 @@ pub impl Readable for Link
 
 ///|
 pub impl Readable for Mutable
+
+///|
+pub impl Readable for Kept
 
 ///|
 pub impl Readable for Staged
@@ -305,3 +326,13 @@ pub impl InPayload for Told
 
 ///|
 pub impl[P] InPayload for Way[P]
+
+///|
+/// Changed by rules.
+pub trait Settable {}
+
+///|
+pub impl Settable for Mutable
+
+///|
+pub impl Settable for Kept

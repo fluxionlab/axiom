@@ -2,17 +2,7 @@
 /// Computes a `T`. `H` is the row it is about and `V` the declaration it is written in, so what
 /// belongs to one declaration cannot be used in another.
 pub struct Expr[H, V, T] {
-  priv ast : Ast
-}
-
-///|
-priv enum Ast {
-  Cell(@plan.Row, @plan.Path)
-  IdOf(@plan.Row)
-  Mine(@plan.Path)
-  MineId
-  Same(Ast, Ast)
-  Held(@plan.Row, String, Ast)
+  priv ast : @plan.Ast
 }
 
 ///|
@@ -45,6 +35,12 @@ pub fn[H, V, T, K : InRule] Host::at(
 ///|
 pub fn[H, V] Host::id(_self : Host[H, V]) -> Expr[H, V, Id[H]] {
   { ast: IdOf(Host), }
+}
+
+///|
+/// The moment it is done, the same everywhere in one dispatch.
+pub fn[H, V] Host::now(_self : Host[H, V]) -> Expr[H, V, Time] {
+  { ast: Now, }
 }
 
 ///|
@@ -84,9 +80,9 @@ pub fn[H, V, T, K : InEvent] Event::at(
 
 ///|
 /// What a column held when the row caused the rule. Other rules may have changed it since.
-pub fn[H, V, T] Event::was(
+pub fn[H, V, T, K : Settable] Event::was(
   _self : Event[H, V],
-  f : Field[V, T, Mutable],
+  f : Field[V, T, K],
 ) -> Expr[H, V, T] {
   { ast: Cell(Was, f.path()), }
 }
@@ -133,6 +129,11 @@ pub fn[E, V] Line::id(_self : Line[E, V]) -> Expr[E, V, Id[E]] {
 }
 
 ///|
+pub fn[E, V] Line::now(_self : Line[E, V]) -> Expr[E, V, Time] {
+  { ast: Now, }
+}
+
+///|
 /// The caller: a row of `U`. The same type in a rule, a policy and in when he still counts, so it
 /// never asks what a changeable reference points at now.
 pub struct Me[V, U] {
@@ -154,27 +155,6 @@ pub fn[H, V, U] Me::id(_self : Me[V, U]) -> Expr[H, V, Id[U]] {
 }
 
 ///|
-/// Values that are always there and can be told equal.
-pub trait Same {}
-
-///|
-pub impl Same for String
-
-///|
-pub impl Same for Bool
-
-///|
-pub impl[E] Same for Id[E]
-
-///|
-pub fn[H, V, T : Same] Expr::equals(
-  self : Expr[H, V, T],
-  other : Expr[H, V, T],
-) -> Expr[H, V, Bool] {
-  { ast: Same(self.ast, other.ast), }
-}
-
-///|
 /// A condition with a name, about one row and the rows it refers to. It is written once and used in
 /// rules, limits, policies and queries alike, so it does not ask what a changeable reference points at
 /// now. A filter over many rows may use it only when it asks stored columns; that is checked when the
@@ -182,7 +162,7 @@ pub fn[H, V, T : Same] Expr::equals(
 pub struct Condition[E] {
   priv name : String
   priv of : String
-  priv body : Ast
+  priv body : @plan.Ast
 }
 
 ///|
@@ -199,7 +179,7 @@ pub fn[H, V] Host::holds(
   _self : Host[H, V],
   c : Condition[H],
 ) -> Expr[H, V, Bool] {
-  { ast: Held(Host, c.name, c.body), }
+  { ast: c.on(Host, []), }
 }
 
 ///|
@@ -207,5 +187,33 @@ pub fn[E, V] Line::holds(
   _self : Line[E, V],
   c : Condition[E],
 ) -> Expr[E, V, Bool] {
-  { ast: Held(Line, c.name, c.body), }
+  { ast: c.on(Line, []), }
+}
+
+///|
+/// The condition said of the row a reference points at.
+pub fn[H, V, R, K : Anchor] Host::holds_at(
+  _self : Host[H, V],
+  link : Field[H, Id[R], K],
+  c : Condition[R],
+) -> Expr[H, V, Bool] {
+  { ast: c.on(Host, link.up()), }
+}
+
+///|
+pub fn[E, V, R, K : Anchor] Line::holds_at(
+  _self : Line[E, V],
+  link : Field[E, Id[R], K],
+  c : Condition[R],
+) -> Expr[E, V, Bool] {
+  { ast: c.on(Line, link.up()), }
+}
+
+///|
+fn[E] Condition::on(
+  self : Condition[E],
+  row : @plan.Row,
+  at : Array[@plan.Hop],
+) -> @plan.Ast {
+  Held({ name: self.name, of: self.of, on: row, at, body: self.body, })
 }

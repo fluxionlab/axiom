@@ -1,0 +1,175 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/examples"
+
+import {
+  "fluxionlab/axiom/model",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub let appeal : @model.Entity[Appeal]
+
+pub let block : @model.Entity[Block]
+
+pub let booking : @model.Entity[Booking]
+
+pub let bookings : @model.Module
+
+pub let deal : @model.Entity[Deal]
+
+pub let finish : @model.Entity[Finish]
+
+pub let membership : @model.Entity[Membership]
+
+pub let message : @model.Entity[Message]
+
+pub let offer : @model.Entity[Offer]
+
+pub let offer_tag : @model.Entity[OfferTag]
+
+pub let slot : @model.Entity[Slot]
+
+pub let tag : @model.Entity[Tag]
+
+pub let team : @model.Entity[Team]
+
+pub let user : @model.Entity[User]
+
+pub let user_name : @model.Name[User]
+
+// Errors
+
+// Types and methods
+pub struct Appeal {
+  by : @model.Field[Appeal, @model.Id[User], @model.Stamped]
+  text : @model.Field[Appeal, String, @model.Fixed]
+}
+
+pub struct Block {
+  by : @model.Field[Block, @model.Id[User], @model.Stamped]
+  of : @model.Field[Block, @model.Id[User], @model.Link]
+}
+
+pub struct Booking {
+  slot : @model.Field[Booking, @model.Id[Slot], @model.Link]
+  guest : @model.Field[Booking, @model.Id[User], @model.Stamped]
+  price : @model.Field[Booking, Int64, @model.Fixed]
+  payout : @model.Field[Booking, Int64, @model.Fixed]
+  note : @model.Field[Booking, String?, @model.Fixed]
+  at : @model.Field[Booking, Int64, @model.Fixed]
+  door_code : @model.Field[Booking, @model.Personal[@model.Secret[String]], @model.Kept]
+  helper : @model.Field[Booking, @model.Points[Staff]?, @model.Mutable]
+  state : @model.Field[Booking, BookingState, @model.Staged]
+}
+
+pub(all) enum BookingState {
+  Paying
+  Held
+  Cancelled
+}
+pub impl @model.Choice for BookingState
+pub impl @model.State for BookingState
+
+pub struct Deal {
+  offer : @model.Field[Deal, @model.Id[Offer], @model.Link]
+  buyer : @model.Field[Deal, @model.Id[User], @model.Stamped]
+  amount : @model.Field[Deal, Int64, @model.Fixed]
+  due : @model.Field[Deal, Int64, @model.Fixed]
+  at : @model.Field[Deal, Int64, @model.Fixed]
+}
+
+pub struct Finish {
+  deal : @model.Field[Finish, @model.Id[Deal], @model.Link]
+  by : @model.Field[Finish, @model.Id[User]?, @model.Stamped]
+}
+
+pub(all) enum Life {
+  On
+  Off
+}
+pub impl @model.Choice for Life
+pub impl @model.State for Life
+
+pub struct Membership {
+  team : @model.Field[Membership, @model.Id[Team], @model.Link]
+  user : @model.Field[Membership, @model.Id[User], @model.Link]
+  lead : @model.Field[Membership, Bool, @model.Mutable]
+  life : @model.Field[Membership, Life, @model.Staged]
+}
+
+pub struct Message {
+  deal : @model.Field[Message, @model.Id[Deal], @model.Link]
+  from : @model.Field[Message, @model.Id[User], @model.Stamped]
+  text : @model.Field[Message, String, @model.Fixed]
+  at : @model.Field[Message, Int64, @model.Fixed]
+  life : @model.Field[Message, Life, @model.Staged]
+}
+
+pub struct Offer {
+  team : @model.Field[Offer, @model.Id[Team]?, @model.Link]
+  author : @model.Field[Offer, @model.Id[User], @model.Stamped]
+  title : @model.Field[Offer, String, @model.Mutable]
+  about : @model.Field[Offer, String, @model.Mutable]
+  topic : @model.Field[Offer, @model.Vector, @model.Mutable]
+  price : @model.Field[Offer, Int64, @model.Mutable]
+  done : @model.Field[Offer, Int64, @model.Derived]
+  finished : @model.Field[Offer, Int64, @model.Kept]
+  photo : @model.Field[Offer, @model.Blob, @model.Mutable]
+  extra : @model.Field[Offer, @json.Json, @model.Mutable]
+  at : @model.Field[Offer, Int64, @model.Fixed]
+  life : @model.Field[Offer, Life, @model.Staged]
+}
+
+pub struct OfferTag {
+  offer : @model.Field[OfferTag, @model.Id[Offer], @model.Link]
+  tag : @model.Field[OfferTag, @model.Id[Tag], @model.Link]
+}
+
+pub struct Slot {
+  owner : @model.Field[Slot, @model.Id[User], @model.Stamped]
+  title : @model.Field[Slot, String, @model.Mutable]
+  topic : @model.Field[Slot, @model.Vector, @model.Mutable]
+  price : @model.Field[Slot, Int64, @model.Fixed]
+  starts : @model.Field[Slot, Int64, @model.Fixed]
+  state : @model.Field[Slot, SlotState, @model.Staged]
+}
+
+pub(all) enum SlotState {
+  Draft
+  Open
+  Closed
+}
+pub impl @model.Choice for SlotState
+pub impl @model.State for SlotState
+
+pub struct Staff {
+  name : @model.Field[Staff, String, @model.Fixed]
+  on_duty : @model.Field[Staff, Bool, @model.Mutable]
+}
+
+pub(all) enum Standing {
+  Active
+  Suspended
+}
+pub impl @model.Choice for Standing
+pub impl @model.State for Standing
+
+pub struct Tag {
+  label : @model.Field[Tag, String, @model.Fixed]
+  internal_ : @model.Field[Tag, Bool, @model.Fixed]
+}
+
+pub struct Team {
+  name : @model.Field[Team, String, @model.Fixed]
+  life : @model.Field[Team, Life, @model.Staged]
+}
+
+pub struct User {
+  name : @model.Field[User, String, @model.Mutable]
+  phone : @model.Field[User, @model.Personal[String], @model.Mutable]
+  standing : @model.Field[User, Standing, @model.Staged]
+}
+
+// Type aliases
+
+// Traits

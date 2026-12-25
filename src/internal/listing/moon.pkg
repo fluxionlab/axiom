@@ -1,0 +1,5 @@
+// What an application does, in words, for whoever reviews it.
+// Free of FFI: native, js and wasm-gc.
+import {
+  "fluxionlab/axiom/internal/plan",
+}

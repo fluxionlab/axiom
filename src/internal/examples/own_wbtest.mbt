@@ -1,0 +1,310 @@
+///|
+/// States that say whatever a test wants of them: what each is stored as, and where it goes on to.
+priv struct Loose {
+  text : String
+  next : Array[String]
+}
+
+///|
+impl @m.Choice for Loose with fn text(self) {
+  self.text
+}
+
+///|
+impl @m.State for Loose with fn next(self) {
+  self.next.map(text => { text, next: [], })
+}
+
+///|
+priv struct One[T, K] {
+  one : @m.Field[One[T, K], T, K]
+}
+
+///|
+/// An entity `X` with a single column, in a module of its own.
+fn[T, K] only(
+  column : (@m.Columns[One[T, K]]) -> @m.Field[One[T, K], T, K],
+) -> Array[@m.Module] {
+  let x = @m.entity(@m.name("X"), c => { one: column(c), })
+  [@m.module_("m", [x.part()])]
+}
+
+///|
+fn graph(
+  all : Array[Loose],
+  born : Array[Loose],
+  erases? : Array[Loose],
+) -> Array[@m.Module] {
+  only(c => {
+    let state = c.state("state", all~, born~)
+    match erases {
+      Some(on) => c.erases(state, on~)
+      None => state
+    }
+  })
+}
+
+///|
+let on : Loose = { text: "on", next: ["off"], }
+
+///|
+let off : Loose = { text: "off", next: [], }
+
+///|
+fn refused(
+  id : String,
+  about : String,
+  modules : Array[@m.Module],
+  words : Array[String],
+) -> Example {
+  { id, about, modules, refused: words, listed: [], }
+}
+
+///|
+priv struct Paper {
+  by : @m.Field[Paper, @m.Id[User], @m.Stamped]
+  to : @m.Field[Paper, @m.Id[Unit], @m.Once]
+  text : @m.Field[Paper, @m.Personal[String], @m.Fixed]
+}
+
+///|
+/// A text held by who wrote it and shared with whom `to` leads to.
+fn shared(
+  to : (@m.Columns[Paper]) -> @m.Field[Paper, @m.Id[Unit], @m.Once],
+) -> Array[@m.Module] {
+  let paper = @m.entity(@m.name("Paper"), c => {
+    let by = c.caller("by", user_name)
+    let to = to(c)
+    let text = c.col("text", @m.personal(@m.text(least=0, most=200)))
+    { by, to, text: c.shared_with(c.held_by(text, by), to), }
+  })
+  [@m.module_("m", [paper.part()])]
+}
+
+///|
+/// A shop as an author has it in hand: whose it is never changes.
+priv struct OtherShop {
+  owner : @m.Field[OtherShop, @m.Id[User], @m.Stamped]
+}
+
+///|
+/// Another declaration under the name of an entity that is there.
+let other_shop : @m.Entity[OtherShop] = @m.entity(@m.name("Shop"), c => {
+  owner: c.caller("owner", user_name),
+})
+
+///|
+/// The entity that is in the module, where a shop belongs to whoever runs it now.
+priv struct Shop {
+  owner : @m.Field[Shop, @m.Points[User], @m.Derived]
+}
+
+///|
+let shop : @m.Entity[Shop] = @m.entity(@m.name("Shop"), c => {
+  owner: c.derived("owner", @m.points_to(user_name, why="who runs it now")),
+})
+
+///|
+priv struct Note {
+  shop : @m.Field[Note, @m.Id[OtherShop], @m.Link]
+  text : @m.Field[Note, @m.Personal[String], @m.Fixed]
+}
+
+///|
+let note : @m.Entity[Note] = @m.entity(@m.name("Note"), c => {
+  let shop = c.refers("shop_id", other_shop.name)
+  {
+    shop,
+    text: c.held_by(
+      c.col("text", @m.personal(@m.text(least=0, most=200))),
+      shop.then(other_shop.f.owner),
+    ),
+  }
+})
+
+///|
+priv struct Bare {
+  title : @m.Field[Bare, Int64, @m.Fixed]
+}
+
+///|
+let own : Array[Example] = [
+  // ---- states
+  refused(
+    "stored_twice",
+    "two states with one text",
+    graph([on, off, off], [on]),
+    ["C1 X.state: two states are both stored as off"],
+  ),
+  refused("no_birth", "no state to begin with", graph([on, off], []), [
+    "C1 X.state: no state to be born in",
+  ]),
+  refused("not_listed", "a state all= forgets", graph([on], [on]), [
+    "C1 X.state: state off is not listed in all=",
+  ]),
+  refused(
+    "not_reached",
+    "a state nothing leads to",
+    graph([on, off, { text: "lost", next: ["off"], }], [on]),
+    ["C1 X.state: nothing leads to state lost"],
+  ),
+  refused(
+    "erases_none",
+    "erases= without a state",
+    graph([on, off], [on], erases=[]),
+    ["C18 X.state: erases names no state: write one that can be reached"],
+  ),
+  refused(
+    "erases_elsewhere",
+    "erases on a state that is none of its own",
+    graph([on, off], [on], erases=[{ text: "gone", next: [], }]),
+    [
+      "C18 X.state: erases on gone, which is no state of it: write one that can be reached",
+      "C18 X.state: erases a X, and nothing personal is held by one",
+    ],
+  ),
+  // ---- names and types
+  refused(
+    "unregistered",
+    "a reference to an entity no module has",
+    only(c => c.refers("to_id", (@m.name("Nowhere") : @m.Name[Bare]))),
+    ["C2 Nowhere: this entity is used, and is in no module"],
+  ),
+  refused("named_id", "a column called id", only(c => c.col("ID", @m.int)), [
+    "C2 X.ID: every row has an id already: give the column another name",
+  ]),
+  refused("named_badly", "a name with a dot", only(c => c.col("a.b", @m.int)), [
+    "C2 X.a.b: will not do as a name: letters, digits and _ only, a letter first, at most 63 of them",
+  ]),
+  refused(
+    "column_twice",
+    "two columns whose names differ in capitals",
+    only(c => {
+      ignore(c.col("title", @m.int))
+      c.col("Title", @m.int)
+    }),
+    ["C2 X.Title: two columns with this name"],
+  ),
+  refused(
+    "optional_twice",
+    "optional inside optional",
+    only(c => c.col("n", @m.opt(@m.opt(@m.int)))),
+    ["C2 X.n: optional twice"],
+  ),
+  refused(
+    "no_text",
+    "a text that is longer than it may be",
+    only(c => {
+      c.col("code", @m.not_personal(@m.text(least=9, most=2), why="a code"))
+    }),
+    ["C2 X.code: no text has at least 9 and at most 2 characters"],
+  ),
+  refused(
+    "no_decimal",
+    "more digits than are kept",
+    only(c => c.col("price", @m.decimal(20, 2))),
+    [
+      "C2 X.price: decimal(20, 2) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+    ],
+  ),
+  refused(
+    "same_choice",
+    "two choices with one text",
+    only(c => c.col("kind", @m.one_of([off, off]))),
+    ["C2 X.kind: two choices are both stored as off"],
+  ),
+  refused(
+    "starts",
+    "born with a value that is too long",
+    only(c => {
+      c.kept(
+        "code",
+        @m.not_personal(@m.text(least=1, most=2), why="a code"),
+        starts="abc",
+      )
+    }),
+    ["C2 X.code: starts= is a value the column does not take"],
+  ),
+  refused(
+    "tail_length",
+    "the last nine characters",
+    only(c => {
+      let phone = c.held_by_itself(
+        c.col("phone", @m.personal(@m.text(least=0, most=20))),
+      )
+      c.tail("tail", of=phone, keep=9)
+    }),
+    ["C2 X.tail: a tail column keeps 1 to 4 characters"],
+  ),
+  refused(
+    "tail_held",
+    "whose the last characters are, said again",
+    only(c => {
+      let phone = c.held_by_itself(
+        c.col("phone", @m.personal(@m.text(least=0, most=20))),
+      )
+      c.held_by_itself(c.tail("tail", of=phone, keep=4))
+    }),
+    [
+      "C18 X.tail: held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
+    ],
+  ),
+  refused(
+    "owner_by_no_reference",
+    "the way to the owner goes along a column that is not there",
+    [
+      {
+        let shop : @m.Entity[Bare] = @m.entity(@m.name("Shop"), c => {
+          title: c.col("title", @m.int),
+        })
+        @m.module_("m", [shop.part(), note.part()])
+      },
+    ],
+    ["C2 Note.text: Shop.owner is not a column that points at User"],
+  ),
+  refused(
+    "owner_as_not_declared",
+    "whose it is changes in the module, and not in the declaration in hand",
+    [@m.module_("m", [shop.part(), note.part()])],
+    [
+      "C2 Note.text: Shop.owner is not as declared in its module: the type, the marks or the owner differ",
+    ],
+  ),
+  // ---- whose the data are, and who may see them too
+  refused(
+    "shared_derived",
+    "shared along a reference that is computed",
+    shared(c => {
+      c
+      .derived("to", @m.points_to(user_name, why="who asked last"))
+      .written_once()
+    }),
+    [
+      "C18 Paper.text: shared_with goes by Paper.to, which is derived and changes along with other rows: several people in turn would see it, and none on record. Only one fixed at birth will do, or one written once (written_once)",
+    ],
+  ),
+  refused(
+    "shared_not_optional",
+    "shared along a reference that is there from birth and changes",
+    shared(c => {
+      c.mutable("to", @m.points_to(user_name, why="passed on")).written_once()
+    }),
+    [
+      "C18 Paper.text: shared_with goes by Paper.to, which may change. Only one written once will do: optional, and none at birth",
+    ],
+  ),
+  {
+    id: "shared_once",
+    about: "the same along one that is absent at birth",
+    modules: shared(c => {
+      c
+      .mutable("to", @m.opt(@m.points_to(user_name, why="told once")))
+      .written_once()
+    }),
+    refused: [],
+    listed: [
+      "Paper.by id -> User, stamped: who is calling", "Paper.text text(0..200) personal of User(by) shared with User(to)",
+      "Paper.to points? -> User, MUTABLE because told once",
+    ],
+  },
+]

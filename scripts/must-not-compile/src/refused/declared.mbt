@@ -3,12 +3,16 @@
 pub struct User {
   name : @m.Field[User, String, @m.Fixed]
   active : @m.Field[User, Bool, @m.Mutable]
+  phone : @m.Field[User, @m.Personal[String], @m.Mutable]
 }
 
 ///|
 pub let user : @m.Entity[User] = @m.entity(@m.name("User"), c => {
-  name: c.col("name", @m.text),
+  name: c.col("name", @m.not_personal(@m.text(least=1, most=80), why="a name to show")),
   active: c.mutable("active", @m.bool),
+  phone: c.held_by_itself(
+    c.mutable("phone", @m.personal(@m.text(least=0, most=20))),
+  ),
 })
 
 ///|
@@ -75,7 +79,9 @@ pub fn[V] allowed(
   ignore(l[s.parent.maybe_then(s.open)])
   ignore(l[s.parent.maybe_then_opt(s.parent)])
   ignore(l.holds(is_open))
+  ignore(h.holds_at(o.shop, is_open))
   ignore(e.was(s.open))
   ignore(e[s.owner.then(user.f.active)])
   ignore(s.parent.present())
+  ignore(@m.lit(7L).over(@m.lit(2L), round=Down, if_zero=@m.lit(0L)))
 }

@@ -1,0 +1,70 @@
+///|
+/// Something in the declarations that cannot stand.
+#derive(Eq, Debug)
+pub(all) struct Finding {
+  /// Which kind of mistake; the documents tell each by it.
+  check : String
+  at : String
+  what : String
+}
+
+///|
+/// All that was declared, looked up by name.
+pub struct World {
+  priv entities : Array[@plan.EntityPlan]
+  priv by_name : Map[String, @plan.EntityPlan]
+}
+
+///|
+fn World::new(modules : Array[@plan.ModulePlan]) -> World {
+  let entities : Array[@plan.EntityPlan] = []
+  let by_name : Map[String, @plan.EntityPlan] = Map([])
+  for m in modules {
+    for p in m.parts {
+      match p {
+        Entity(e) => {
+          entities.push(e)
+          if !by_name.contains(e.name) {
+            by_name[e.name] = e
+          }
+        }
+      }
+    }
+  }
+  { entities, by_name, }
+}
+
+///|
+/// One sentence an application can be refused with. `run` gives where it is so and the sentence.
+pub struct Rule {
+  id : String
+  code : String
+  priv run : (World) -> Array[(String, String)]
+}
+
+///|
+/// Every check there is.
+pub let rules : Array[Rule] = declared
+
+///|
+/// What is wrong, each thing told once. `without` leaves rules out by their id: a test does so to
+/// see that every rule is needed.
+pub fn findings(
+  modules : Array[@plan.ModulePlan],
+  without~ : Array[String] = [],
+) -> Array[Finding] {
+  let world = World::new(modules)
+  let out : Array[Finding] = []
+  for rule in rules {
+    if without.contains(rule.id) {
+      continue
+    }
+    for found in (rule.run)(world) {
+      let finding : Finding = { check: rule.code, at: found.0, what: found.1, }
+      if !out.contains(finding) {
+        out.push(finding)
+      }
+    }
+  }
+  out
+}

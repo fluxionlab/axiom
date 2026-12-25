@@ -45,3 +45,12 @@ if wrong:
     sys.exit(f"{wrong} of the lines do not do what they are marked with")
 print(f"{len(expected)} lines are refused as marked, and no other")
 '
+
+# An import that is refused stops the whole module, so the one that has to be is a module of its own.
+cd ../must-not-import
+out=$(moon check --target wasm-gc 2>&1 || true)
+if [[ "$out" != *'Cannot import internal package'* ]]; then
+  echo "error: a package of another module can import fluxionlab/axiom/internal/plan" >&2
+  exit 1
+fi
+echo "the packages under internal/ cannot be imported from another module"

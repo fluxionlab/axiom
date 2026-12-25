@@ -11,6 +11,44 @@ import {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum Ast {
+  Cell(Row, Path)
+  IdOf(Row)
+  Mine(Path)
+  MineId
+  Lit(Lit)
+  Now
+  Apply(Op, Array[Ast])
+  Held(HeldPlan)
+}
+pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColumnPlan {
+  name : String
+  ty : TypePlan
+  how : How
+  owners : Array[OwnerPlan]
+  group : (String, String)?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EntityPlan {
+  name : String
+  columns : Array[ColumnPlan]
+}
+pub fn EntityPlan::column(Self, String) -> ColumnPlan?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HeldPlan {
+  name : String
+  of : String
+  on : Row
+  at : Array[Hop]
+  body : Ast
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Hop {
   via : String
   to : String
@@ -19,11 +57,90 @@ pub(all) struct Hop {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum How {
+  Fixed
+  Link
+  Mutable
+  Kept(Value?)
+  State(StatePlan)
+  Caller(String)
+  Derived
+  Tail(String, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Lit {
+  NoValue
+  Text(String)
+  Int(Int64)
+  Bool(Bool)
+  Span(Int64)
+  Decimal(Int64, Int32)
+  Choice(String)
+  Forever
+}
+
+#derive(@debug.Debug)
+pub(all) struct ModulePlan {
+  name : String
+  parts : Array[PartPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Op {
+  Add
+  Sub
+  Times
+  Over(Round)
+  Later
+  Since
+  Less
+  AtMost
+  Equal
+  In
+  Contains
+  And
+  Or
+  Not
+  IsNone
+  Known(Bool)
+  UnlessErased(Bool)
+  There
+  Opened
+  OrElse
+  OrErased
+  OrKeep
+  If
+  Digest(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OwnerPlan {
+  path : Path
+  to : String
+  shared : Bool
+  once : Bool
+}
+
+#derive(@debug.Debug)
+pub(all) enum PartPlan {
+  Entity(EntityPlan)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Path {
   hops : Array[Hop]
   column : String
+  ty : TypePlan
 }
 pub fn Path::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Round {
+  Down
+  Up
+  HalfEven
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Row {
@@ -33,6 +150,52 @@ pub(all) enum Row {
   After
   Line
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StatePlan {
+  all : Array[String]
+  born : Array[String]
+  next : Array[(String, Array[String])]
+  erases : Array[String]
+  said_erases : Bool
+}
+pub fn StatePlan::reachable(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TypePlan {
+  Text(Int32, Int32)
+  Int
+  Bool
+  Time
+  Span
+  Decimal(Int32, Int32)
+  Json
+  Blob
+  Vector(Int32)
+  OneOf(Array[String])
+  Id(String)
+  Points(String, String)
+  List(TypePlan)
+  Record(Array[(String, TypePlan)])
+  Opt(TypePlan)
+  Edit(TypePlan)
+  Secret(TypePlan)
+  Personal(TypePlan, Bool)
+  NotPersonal(TypePlan, String)
+}
+pub fn TypePlan::bare(Self) -> Self
+pub fn TypePlan::holds_personal(Self) -> Bool
+pub fn TypePlan::nullable(Self) -> Bool
+pub fn TypePlan::on_record(Self) -> Bool
+pub fn TypePlan::optional_twice(Self) -> Bool
+pub fn TypePlan::personal(Self) -> Bool
+pub fn TypePlan::personal_inside(Self) -> Bool
+pub fn TypePlan::points_to(Self) -> String?
+pub fn TypePlan::reasons(Self) -> Array[(String, String)]
+pub fn TypePlan::said_both(Self) -> Bool
+pub fn TypePlan::secret(Self) -> Bool
+pub fn TypePlan::targets(Self) -> Array[String]
+pub fn TypePlan::unsaid(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Value {

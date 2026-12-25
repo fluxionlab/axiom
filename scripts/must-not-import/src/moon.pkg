@@ -1,0 +1,4 @@
+// An application that reaches for the plan. The build has to stop at this import.
+import {
+  "fluxionlab/axiom/internal/plan",
+}

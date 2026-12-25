@@ -1,0 +1,14 @@
+// Examples both sides of the write model were settled with, as tests of the checks and the listing.
+import {
+  "fluxionlab/axiom/model" @m,
+}
+
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/model" @m,
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"

@@ -16,6 +16,8 @@ pub(all) struct Hop {
 pub(all) struct Path {
   hops : Array[Hop]
   column : String
+  /// The type of the column as the author had it in hand.
+  ty : TypePlan
 }
 
 ///|

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/listing"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+}
+
+// Values
+pub fn listing(Array[@plan.ModulePlan]) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

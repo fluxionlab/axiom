@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/check"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn findings(Array[@plan.ModulePlan], without? : Array[String]) -> Array[Finding]
+
+pub let rules : Array[Rule]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  check : String
+  at : String
+  what : String
+}
+
+pub struct Rule {
+  id : String
+  code : String
+  // private fields
+}
+
+pub struct World {
+  // private fields
+}
+
+// Type aliases
+
+// Traits

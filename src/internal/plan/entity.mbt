@@ -1,0 +1,107 @@
+///|
+/// Where the value of a column comes from.
+#derive(Eq, Debug)
+pub(all) enum How {
+  Fixed
+  Link
+  Mutable
+  /// Born with this value, whoever makes the row; `None` when the column does not take it.
+  Kept(Value?)
+  State(StatePlan)
+  /// The caller of this kind that made the row.
+  Caller(String)
+  /// Computed; how is said apart from the entity.
+  Derived
+  /// The last characters of another column of the row.
+  Tail(String, Int32)
+}
+
+///|
+/// A graph of states, each with the text it is stored as.
+#derive(Eq, Debug)
+pub(all) struct StatePlan {
+  all : Array[String]
+  born : Array[String]
+  /// Where each state goes on to.
+  next : Array[(String, Array[String])]
+  /// Entering one of these erases the person the row stands for.
+  erases : Array[String]
+  /// `erases` was written, be it for no state at all.
+  said_erases : Bool
+}
+
+///|
+/// The states a row can come to be in, those it can be born in first.
+pub fn StatePlan::reachable(self : StatePlan) -> Array[String] {
+  let there : Array[String] = []
+  for s in self.born {
+    if !there.contains(s) {
+      there.push(s)
+    }
+  }
+  let mut i = 0
+  while i < there.length() {
+    for edge in self.next {
+      if edge.0 == there[i] {
+        for s in edge.1 {
+          if !there.contains(s) {
+            there.push(s)
+          }
+        }
+      }
+    }
+    i += 1
+  }
+  there
+}
+
+///|
+/// Whose a value is, or who else may see it.
+#derive(Eq, Debug)
+pub(all) struct OwnerPlan {
+  /// From this row to the id of the person.
+  path : Path
+  /// The entity the person is a row of.
+  to : String
+  /// He may see it too, but it is not his: erasing him leaves it.
+  shared : Bool
+  /// Reached along a reference that is said to be written once.
+  once : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ColumnPlan {
+  name : String
+  ty : TypePlan
+  how : How
+  owners : Array[OwnerPlan]
+  /// The place in the entity and the group of columns it came with, when it came with one.
+  group : (String, String)?
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct EntityPlan {
+  name : String
+  columns : Array[ColumnPlan]
+}
+
+///|
+pub fn EntityPlan::column(self : EntityPlan, name : String) -> ColumnPlan? {
+  self.columns.iter().find_first(c => c.name == name)
+}
+
+///|
+/// What a module holds.
+#derive(Debug)
+pub(all) enum PartPlan {
+  Entity(EntityPlan)
+}
+
+///|
+#derive(Debug)
+pub(all) struct ModulePlan {
+  name : String
+  parts : Array[PartPlan]
+}

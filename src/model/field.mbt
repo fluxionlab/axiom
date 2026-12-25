@@ -23,11 +23,13 @@ pub struct Field[E, T, K] {
   priv ty : Type[T]
   /// The ways a named row can be found to belong to the caller; only `Way[P]` has them.
   priv kept : K?
+  /// Said to be written once.
+  priv once : Bool
 }
 
 ///|
 fn[E, T, K] Field::path(self : Field[E, T, K]) -> @plan.Path {
-  { hops: self.hops, column: self.name, }
+  { hops: self.hops, column: self.name, ty: self.ty.plan, }
 }
 
 ///|
@@ -43,6 +45,13 @@ fn[E, R, T, K, L, U, M] Field::walk(
 }
 
 ///|
+/// The way to the row this reference points at.
+fn[E, R, K] Field::up(self : Field[E, Id[R], K]) -> Array[@plan.Hop] {
+  let to = self.ty.plan.points_to().unwrap_or("")
+  [..self.hops, { via: self.name, to, maybe: false, now: false, }]
+}
+
+///|
 /// One step along a reference: `booking.f.slot.then(slot.f.title)` is the title of the slot of this
 /// booking. It is only read, never written.
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(
@@ -50,7 +59,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::then(
   next : Field[R, T, L],
 ) -> Field[E, T, Walked[L]] {
   let (hops, ty) = self.walk(next, next.ty, maybe=false, now=false)
-  { of: self.of, hops, name: next.name, ty, kept: None, }
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
 }
 
 ///|
@@ -60,7 +69,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(
   next : Field[R, T, L],
 ) -> Field[E, T?, Walked[L]] {
   let (hops, ty) = self.walk(next, opt(next.ty), maybe=true, now=false)
-  { of: self.of, hops, name: next.name, ty, kept: None, }
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
 }
 
 ///|
@@ -70,7 +79,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(
   next : Field[R, T?, L],
 ) -> Field[E, T?, Walked[L]] {
   let (hops, ty) = self.walk(next, next.ty, maybe=true, now=false)
-  { of: self.of, hops, name: next.name, ty, kept: None, }
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
 }
 
 ///|
@@ -80,7 +89,7 @@ pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(
   next : Field[R, T, L],
 ) -> Field[E, T?, WalkedNow] {
   let (hops, ty) = self.walk(next, opt(next.ty), maybe=true, now=true)
-  { of: self.of, hops, name: next.name, ty, kept: None, }
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
 }
 
 ///|
@@ -92,8 +101,9 @@ pub fn[E, R, K : Anchor] Field::present(
     of: self.of,
     hops: self.hops,
     name: self.name,
-    ty: id_type(self.ty.points.unwrap_or("")),
+    ty: id_type(self.ty.plan.points_to().unwrap_or("")),
     kept: None,
+    once: false,
   }
 }
 
@@ -109,64 +119,30 @@ pub fn[E, T, K : Own] Field::col(self : Field[E, T, K]) -> Col[E] {
 }
 
 ///|
-/// Declares the columns of `E`. It is had only while the entity is declared.
-pub struct Columns[E] {
-  priv of : String
-}
+/// An id, or a changeable reference, that may be absent or not.
+pub trait Refers {}
 
 ///|
-fn[E, T, K] Columns::add(
-  self : Columns[E],
-  name : String,
-  ty : Type[T],
-) -> Field[E, T, K] {
-  { of: self.of, hops: [], name, ty, kept: None, }
-}
+pub impl[R] Refers for Id[R]
 
 ///|
-pub fn[E, T] Columns::col(
-  self : Columns[E],
-  name : String,
-  ty : Type[T],
-) -> Field[E, T, Fixed] {
-  self.add(name, ty)
-}
+pub impl[R] Refers for Points[R]
 
 ///|
-pub fn[E, T] Columns::mutable(
-  self : Columns[E],
-  name : String,
-  ty : Type[T],
-) -> Field[E, T, Mutable] {
-  self.add(name, ty)
-}
+pub impl[T : Refers] Refers for T?
 
 ///|
-pub fn[E, R] Columns::refers(
-  self : Columns[E],
-  name : String,
-  to : Name[R],
-) -> Field[E, Id[R], Link] {
-  self.add(name, id_type(to.raw))
-}
-
-///|
-pub fn[E, R] Columns::refers_opt(
-  self : Columns[E],
-  name : String,
-  to : Name[R],
-) -> Field[E, Id[R]?, Link] {
-  self.add(name, opt(id_type(to.raw)))
-}
-
-///|
-/// A kind of row. `f` holds its columns.
-pub struct Entity[E] {
-  name : Name[E]
-  f : E
-}
-
-///|
-pub fn[E] entity(name : Name[E], columns : (Columns[E]) -> E) -> Entity[E] {
-  { name, f: columns({ of: name.raw, }), }
+/// A changeable reference that is written once: absent at birth, and every rule that writes it asks
+/// that it is still absent. When the application is opened this is checked.
+pub fn[E, T : Refers, K : Readable] Field::written_once(
+  self : Field[E, T, K],
+) -> Field[E, Id[Unit], Once] {
+  {
+    of: self.of,
+    hops: self.hops,
+    name: self.name,
+    ty: id_type(self.ty.plan.points_to().unwrap_or("")),
+    kept: None,
+    once: true,
+  }
 }

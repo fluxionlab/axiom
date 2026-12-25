@@ -47,7 +47,8 @@ moon check --deny-warn --target js
 
 echo "==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)..."
 PURE_PKGS=()
-for d in src/core src/sql; do
+for d in src/core src/sql src/model src/internal/kernel src/internal/plan src/internal/text \
+  src/internal/check src/internal/listing; do
   if [[ -f "$d/moon.pkg" ]]; then
     PURE_PKGS+=("./$d")
   fi
@@ -64,6 +65,7 @@ else
     moon test --target wasm-gc ./src
   fi
 fi
+bash scripts/must-not-compile.sh
 
 # macOS keeps a state for each TCP connection, for some 90 s after it is closed, and at most 10000 of
 # them; beyond that a new connection times out. The whole suite opens more than fit. So it runs in
