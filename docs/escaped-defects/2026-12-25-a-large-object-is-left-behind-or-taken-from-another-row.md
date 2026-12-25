@@ -71,6 +71,9 @@ fix-commit: ff297a27
   - `src/migration af1a508c 'external contents and migration: the queues*'`：1 条，失败。
 - 旧地址的内容、存储说的话、条件里的交互名、存下的失败的种类，修在 `243239fb` 与 `67827d77`，在并入后的 `4a6593d5` 上证明，native 与 js：`src 4a6593d5 'an earlier version:*'`、`src 4a6593d5 'large objects: what the store says*'`、`src/core 4a6593d5 'a condition on the name of the interaction*'`、`src/async_computations 4a6593d5 'a stored failure says which*'`。
 - 上面说的队列表三处，在 `7ef73654` 上证明：`src 7ef73654 'in a queue:*'`，native 与 js 都是 `Total tests: 9, passed: 5, failed: 4.`、`ESCAPE-PROOF: red [test-failure]`。「与记录对不上的表」「没有状态的条目」「查不成的表」是这三处；第四条「旧版本建的队列表」红在另一处：`_ExternalBlobPlace_` 的文字列没有写排序规则，PostgreSQL 上第二次 `setup` 被 `require_text_collation` 拒绝。那是并入 `main` 时带进来的，也修在 `5afc1444`，没有发布过。「一条里几个引用」等五条以前就对。
+- 应用自己的队列那两处，修在 `6df085c8`，在 `5d5be9b6` 上证明，连着 SQLite 与 PostgreSQL：
+  - `src 5d5be9b6 'in a queue:*'`，native 与 js 都是 `Total tests: 12, passed: 6, failed: 6.`、`ESCAPE-PROOF: red [test-failure]`。新写的三条是「写成别的样子的引用」「登记的是视图」「登记时名字写错」；原有的三条红在「表不在了」那一步，以前算没有条目，现在一律不删并写明。
+  - `src 5d5be9b6 'large objects: a worker tells which*'`，js：1 条，失败，`ESCAPE-PROOF: red [test-failure]`。
 - 下面几条守的是本来就对的行为，在 `4a6593d5` 上是绿的，所以用弄坏代码的办法看它们会不会红（SQLite，js，都红在断言上）：
   - 不把事件载荷里的引用记成 `in_event`，「事件的载荷留着它」失败；
   - `may_refer_to_external_blobs` 不问是不是事件表，「超过个数的事件放开它们的」失败：事件存在应用自己的实体里、又有按个数的保留期时，这些行会被一条语句直接删掉，放开了什么没有人记，内容一直留着。这个判断守的就是这一处；

@@ -45,5 +45,6 @@ fix-commit: 5afc1444
 - 补基线再附着的旧库还缺一样：队列表在，但没有记进 `_ExternalBlobPlace_`，附着照样成功，删行留下的内容却一直删不掉（报告里写明了）。只查了表和列，没有查表里该有的记录。现在给了大对象存储的，没有记过的队列表也算缺，错误里写明补记的语句，与缺的表一次补齐；迁移也把库里所有的队列表记下，schema 不再声明的也记，因为条目还在。
 - 查不到的：列的类型不对、索引被人删了，附着时不报。
 - red-first 证明：`bash scripts/escape-proof.sh --target native|js src/migration 7ef73654 'tables of the framework:*'`，连着 SQLite 与 PostgreSQL，两个目标都是 `Total tests: 5, passed: 2, failed: 3.`、`ESCAPE-PROOF: red [test-failure]`。失败的是「迁移来的库与新建的库相同」「缺一张就不附着」「旧库里的大对象」三条；「不用大对象的照常附着」与「在另一个 schema 里找得到」以前就对，防的是这次改过头。
+- 没有记过的队列表，修在 `6df085c8`，证明：同一条命令，换成 `5d5be9b6`，native 与 js 都是 `Total tests: 7, passed: 4, failed: 3.`、`ESCAPE-PROOF: red [test-failure]`。失败的是「缺一张就不附着」「补基线再附着，内容删得掉」「迁移把不再声明的队列也记下」。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
