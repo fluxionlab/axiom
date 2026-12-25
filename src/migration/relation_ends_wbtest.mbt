@@ -7,8 +7,9 @@ priv struct ReaCase {
   label : String
   relations : (Bool) -> Array[@core.Relation]
   outcome : ReaOutcome
-  /// Without a manifest nothing tells that the ends were others.
-  is_told_without : Bool
+  /// What a setup and a baseline say where there is no manifest. Or what is read after them:
+  /// then nothing in the database tells that the ends were others.
+  without : String
 }
 
 ///|
@@ -107,11 +108,11 @@ async fn rea_read(
 
 ///|
 fn rea_cases() -> Array[ReaCase] {
-  let one = (label, outcome, is_told_without, before, after) => {
+  let one = (label, outcome, without, before, after) => {
     label,
     relations: new => [if new { after } else { before }],
     outcome,
-    is_told_without,
+    without,
   }
   let p = (property : String) => ("Person", property)
   let d = (property : String) => ("Doc", property)
@@ -120,147 +121,147 @@ fn rea_cases() -> Array[ReaCase] {
     one(
       "self n:n, the other way round",
       Blocked,
-      true,
+      "1 link in the table 'rel_Person_parent_child_Person' | rel_Person_parent_child_Person 1",
       rea_rel(None, p("parent"), p("child"), ManyToMany),
       rea_rel(None, p("child"), p("parent"), ManyToMany),
     ),
     one(
       "self n:n with a name, the other way round",
       Blocked,
-      false,
+      "read as Person1.child=Person2 Person2.parent=Person1",
       rea_rel(Some("Kin"), p("parent"), p("child"), ManyToMany),
       rea_rel(Some("Kin"), p("child"), p("parent"), ManyToMany),
     ),
     one(
       "self n:n with another name, the other way round",
       Blocked,
-      true,
+      "1 link in the table 'rel_Kin' | rel_Kin 1",
       rea_rel(Some("Kin"), p("parent"), p("child"), ManyToMany),
       rea_rel(Some("Kin2"), p("child"), p("parent"), ManyToMany),
     ),
     one(
       "self n:n, one end on the other side and the other renamed",
       Blocked,
-      false,
+      "read as Person1.child=Person2 Person2.elder=Person1",
       rea_rel(Some("Kin"), p("parent"), p("child"), ManyToMany),
       rea_rel(Some("Kin"), p("child"), p("elder"), ManyToMany),
     ),
     one(
       "self 1:1, the other way round",
       Blocked,
-      true,
+      "1 link in the column 'Person.fk_parent_id' | fk_parent_id 1",
       rea_rel(None, p("parent"), p("child"), OneToOne),
       rea_rel(None, p("child"), p("parent"), OneToOne),
     ),
     one(
       "self 1:1 with a name, the other way round",
       Blocked,
-      true,
+      "1 link in the column 'Person.fk_parent_id' | fk_parent_id 1",
       rea_rel(Some("Kin"), p("parent"), p("child"), OneToOne),
       rea_rel(Some("Kin"), p("child"), p("parent"), OneToOne),
     ),
     one(
       "self n:1, the other way round",
       Blocked,
-      true,
+      "1 link in the column 'Person.fk_parent_id' | fk_parent_id 1",
       rea_rel(None, p("parent"), p("child"), ManyToOne),
       rea_rel(None, p("child"), p("parent"), ManyToOne),
     ),
     one(
       "self n:1 with a name, the other way round",
       Blocked,
-      true,
+      "1 link in the column 'Person.fk_parent_id' | fk_parent_id 1",
       rea_rel(Some("Kin"), p("parent"), p("child"), ManyToOne),
       rea_rel(Some("Kin"), p("child"), p("parent"), ManyToOne),
     ),
     one(
       "self n:1 with a name, declared from the other end",
       Kept,
-      false,
+      "read as before",
       rea_rel(Some("Kin"), p("parent"), p("child"), ManyToOne),
       rea_rel(Some("Kin"), p("child"), p("parent"), OneToMany),
     ),
     one(
       "self n:1, declared from the other end",
       Blocked,
-      false,
+      "read as before",
       rea_rel(None, p("parent"), p("child"), ManyToOne),
       rea_rel(None, p("child"), p("parent"), OneToMany),
     ),
     one(
       "n:n with a name, another target",
       GivenUp,
-      true,
+      "1 link in the column 'rel_Owns.target_id' to rows of the table 'Person' | rel_Owns.target_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToMany),
       rea_rel(Some("Owns"), d("owner"), t("docs"), ManyToMany),
     ),
     one(
       "n:n with a name, another source",
       GivenUp,
-      true,
+      "1 link in the column 'rel_Owns.source_id' to rows of the table 'Doc' | rel_Owns.source_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToMany),
       rea_rel(Some("Owns"), t("owner"), p("docs"), ManyToMany),
     ),
     one(
       "n:n with a name, declared from the other end",
       Blocked,
-      true,
+      "1 link in the column 'rel_Owns.target_id' to rows of the table 'Person' | rel_Owns.target_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToMany),
       rea_rel(Some("Owns"), p("docs"), d("owner"), ManyToMany),
     ),
     one(
       "n:n, declared from the other end",
       Blocked,
-      true,
+      "1 link in the table 'rel_Doc_owner_docs_Person' | rel_Doc_owner_docs_Person 1",
       rea_rel(None, d("owner"), p("docs"), ManyToMany),
       rea_rel(None, p("docs"), d("owner"), ManyToMany),
     ),
     one(
       "n:n with a name, to a view of the target",
       Kept,
-      false,
+      "read as before",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToMany),
       rea_rel(Some("Owns"), d("owner"), ("Known", "docs"), ManyToMany),
     ),
     one(
       "n:1 with a name, another target",
       Blocked,
-      true,
+      "1 link in the column 'Doc.fk_owner_id' to rows of the table 'Person' | Doc.fk_owner_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToOne),
       rea_rel(Some("Owns"), d("owner"), t("docs"), ManyToOne),
     ),
     one(
       "n:1 with a name, another source",
       Blocked,
-      true,
+      "1 link in the column 'Doc.fk_owner_id' | fk_owner_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToOne),
       rea_rel(Some("Owns"), t("owner"), p("docs"), ManyToOne),
     ),
     one(
       "n:1, another target",
       GivenUp,
-      true,
+      "1 link in the column 'Doc.fk_owner_id' to rows of the table 'Person' | Doc.fk_owner_id 1",
       rea_rel(None, d("owner"), p("docs"), ManyToOne),
       rea_rel(None, d("owner"), t("docs"), ManyToOne),
     ),
     one(
       "n:1 with a name, declared from the other end",
       Kept,
-      false,
+      "read as before",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToOne),
       rea_rel(Some("Owns"), p("docs"), d("owner"), OneToMany),
     ),
     one(
       "1:1 with a name, declared from the other end",
       Blocked,
-      true,
+      "1 link in the column 'Doc.fk_owner_id' | fk_owner_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), OneToOne),
       rea_rel(Some("Owns"), p("docs"), d("owner"), OneToOne),
     ),
     one(
       "1:1, declared from the other end",
       Blocked,
-      true,
+      "1 link in the column 'Doc.fk_owner_id' | fk_owner_id 1",
       rea_rel(None, d("owner"), p("docs"), OneToOne),
       rea_rel(None, p("docs"), d("owner"), OneToOne),
     ),
@@ -284,7 +285,7 @@ fn rea_cases() -> Array[ReaCase] {
         ]
       },
       outcome: Blocked,
-      is_told_without: true,
+      without: "2 links in the column 'rel_Links.target_id' to rows of the table 'Person' | rel_Links.target_id 2",
     },
     {
       label: "an input of a merged relation, self, the other way round",
@@ -309,7 +310,7 @@ fn rea_cases() -> Array[ReaCase] {
         ]
       },
       outcome: Blocked,
-      is_told_without: false,
+      without: "read as Person1.b=Person2 Person2.a=Person1 Person1.all=Person2 Person1.ofa=Person2 Person2.ofb=Person1 Person2.ofall=Person1",
     },
   ]
 }
@@ -401,7 +402,12 @@ async test "links are not read as others where the ends of a relation are" {
             })
             let before = rea_controller(driver, of, false)
             let _ = MigrationEngine::new().setup(before)
-            if decided == undecided && rea_read(before, of, false) == read {
+            // The way out is told where the ends are the other way round, or on other sides.
+            let is_turned = !(of.label.contains("another target") ||
+              of.label.contains("another source"))
+            if decided == undecided &&
+              undecided.contains("Declare it as it was: source") == is_turned &&
+              rea_read(before, of, false) == read {
               None
             } else {
               Some("\{undecided}, \{decided}")
@@ -462,6 +468,7 @@ async test "a database without a manifest tells links to other records by what t
   iskm_on_both("rea_without", async fn(driver) {
     for of in rea_cases() {
       rea_begin(driver, of)
+      let before = rea_read(rea_controller(driver, of, false), of, false)
       let _ = driver.execute("DROP TABLE \"_MigrationManifest_\"", [])
       let told = [
         ucl_refused(() => rea_controller(driver, of, true).setup()),
@@ -471,8 +478,18 @@ async test "a database without a manifest tells links to other records by what t
           )
         }),
       ]
-      if told.iter().any(one => (one == "ok") == of.is_told_without) {
-        wrong.push("\{of.label}: \{told.join(" | ")}")
+      let without = if told == ["ok", "ok"] {
+        let after = rea_read(rea_controller(driver, of, true), of, true)
+        if after == before {
+          "read as before"
+        } else {
+          "read as " + after
+        }
+      } else {
+        told.join(" | ")
+      }
+      if without != of.without {
+        wrong.push("\{of.label}: \{without}")
       }
     }
   })

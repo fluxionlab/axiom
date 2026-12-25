@@ -197,6 +197,7 @@ fn has_other_ends(
 ///|
 /// The relation of `next` that is `before` with its ends the other way round: an end has the
 /// name it had, and is on the other side. Each link would be read from the wrong one. `None`
+/// where the relation has no sides, before or now, and
 /// where the links are in a column that says itself which end it is of, and the relation is
 /// known by the name it had.
 fn turned_round(
@@ -220,6 +221,7 @@ fn turned_round(
       now.target_property == before.source_property
     ) &&
     now.filtered_json is None &&
+    !now.is_symmetric &&
     !(now.name == before.name &&
     store is Column(..) &&
     next.link_store(now.name) == Some(store))

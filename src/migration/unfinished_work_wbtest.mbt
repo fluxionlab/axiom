@@ -859,17 +859,42 @@ async test "work of another application in the same database is left alone" {
     // On a record of a name that both have it cannot be told, and the first thing said is
     // that it may be another's.
     unw_timer(driver, "spec:gone:a", "spec", "gone", "Job", "pending")
-    let told = try {
-      let _ = engine.setup(unw_controller(driver, unw_renamed))
-      "ok"
-    } catch {
-      MigrationError::_ as err => err.message()
-      err => raise err
+    let told = async fn(work : async () -> Unit raise Error) {
+      let message = try {
+        work()
+        "ok"
+      } catch {
+        MigrationError::_ as err => err.message()
+        @runtime.RuntimeError::UnfinishedWork(message~, ..) => message
+        err => @debug.to_string(err)
+      }
+      guard message.find("another application") is Some(first) &&
+        message.find("up for good") is Some(last) &&
+        first < last else {
+        fail(message)
+      }
     }
-    guard told.find("another application") is Some(first) &&
-      told.find("gives it up") is Some(last) else {
-      fail(told)
+    let again = unw_controller(driver, unw_renamed)
+    told(() => {
+      let _ = engine.setup(again)
+    })
+    told(() => again.setup())
+    let diff = engine.generate_migration_diff(again)
+    told(() => {
+      let _ = engine.migrate(
+        again,
+        options=MigrationOptions::new(
+          approved_diff=Some(unw_approve(diff, _ => None)),
+        ),
+      )
+    })
+    guard diff.required_decisions is [UnfinishedWork(reason~, ..)] else {
+      fail("not asked for")
     }
-    assert_true(first < last, msg=told)
+    guard reason.find("another application") is Some(first) &&
+      reason.find("up for good") is Some(last) else {
+      fail(reason)
+    }
+    assert_true(first < last, msg=reason)
   })
 }

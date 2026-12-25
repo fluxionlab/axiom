@@ -7,10 +7,12 @@ mechanism: migration-state
 module: migration
 lanes: wbtest, pg
 status: closed
-fix-commit: ca814d84
+fix-commit: 6dee88ce
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-84。跟踪去向是该登记表，不另开 issue。
+
+修复是 `ca814d84`；`6dee88ce` 改了它带来的误拒：装完再看一遍索引时，只看引擎自己的开关，不看 `setup_with_mode` 这次给的 `ignore_unsupported_index_methods=true`。引擎没有开、调用时开了的，略过的 `Gin`、`Hnsw` 等索引被报成缺少，清单写不下，重试也一样。只有 SQLite 会略过索引，所以只在 SQLite 上有这种情形。独立检查查出；测试是 `src/migration/v21_schema_perf_and_index_degradation_wbtest.mbt` 的最后一条，在 `baf11fac` 上 native 与 js 都失败。
 
 ## Escaped defect
 
