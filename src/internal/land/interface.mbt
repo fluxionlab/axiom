@@ -407,8 +407,9 @@ pub(all) struct Standing {
 
 ///|
 /// The last answer to the request of this row that was received before the one named and is not that
-/// one told again. Only one that is `Done` is something the next can say the opposite of; when it is
-/// not, somebody has to see to it first.
+/// one told again. One that somebody has `Closed` does not count: what comes after it is the first.
+/// Only one that is `Done` is something the next can say the opposite of; when it is not, somebody
+/// has to see to it first.
 pub async fn standing(
   tx : &@driver.TransactionConn,
   tables : Tables,
