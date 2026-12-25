@@ -44,6 +44,12 @@ needs_pgvector_upgrade() {
 # its is logging in: at the default of 60 seconds the server closes that connection.
 AUTH_TIMEOUT_SECONDS=600
 
+# `ci.sh` runs some thirty test programs at once, each with up to ten tests that hold several
+# connections. A container that was made with fewer keeps what it has: the number is an argument of
+# its start. `docker rm -fv axiom-pg-test`, while nobody uses it, and this script make a new one.
+MAX_CONNECTIONS=1000
+MAX_LOCKS_PER_TRANSACTION=256
+
 # For a container that was made without the setting. Only the dedicated test instance is changed.
 allow_slow_logins() {
   if [[ "$PG_HOST" != "127.0.0.1" || "$PG_PORT" != "55439" ]]; then
@@ -105,7 +111,8 @@ start_fresh_container() {
     -e "POSTGRES_PASSWORD=${PG_PASSWORD}" \
     -e "POSTGRES_DB=${PG_DB}" \
     "$PG_IMAGE" \
-    -c max_connections=200 \
+    -c "max_connections=$MAX_CONNECTIONS" \
+    -c "max_locks_per_transaction=$MAX_LOCKS_PER_TRANSACTION" \
     -c "authentication_timeout=$AUTH_TIMEOUT_SECONDS" \
     -c fsync=off \
     -c synchronous_commit=off \
