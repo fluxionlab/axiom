@@ -51,13 +51,14 @@ priv struct Forms {
   numbers : Numbers
   /// Whether there is one that is `AsList`.
   mut lists : Bool
-  /// How many units are looked through at once, halved (`Forms::find`).
-  half_piece : Int32
+  /// The longest text that is made ready for the secrets, and not they for it.
+  longest_indexed : Int32
   steps : Steps
 }
 
 ///|
-const HALF_PIECE : Int32 = 262144
+/// That takes some hundred bytes for each unit, and on js some seconds for some millions of them.
+const LONGEST_INDEXED : Int32 = 524288
 
 ///|
 pub fn SecretValues::new() -> SecretValues {
@@ -283,12 +284,12 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
   if self.forms is Some(forms) {
     return forms
   }
-  let steps : Steps = { taken: 0.0, nodes: 0.0, }
+  let steps : Steps = { taken: 0.0, nodes: 0, }
   let forms : Forms = {
     texts: Map([]),
     numbers: Numbers::new(steps),
     lists: false,
-    half_piece: HALF_PIECE,
+    longest_indexed: LONGEST_INDEXED,
     steps,
   }
   for given in self.given {
@@ -401,54 +402,43 @@ fn SecretValues::redact_all(
 }
 
 ///|
-/// Finds in `units` the secrets that are lists, or all the others.
-///
-/// It takes some hundred bytes for each unit to be looked through, so that a long text is taken in
-/// pieces, each of which has the second half of the one before it. A secret that is no longer than
-/// half a piece is found in the piece in whose second half it ends. There all of it is, and the unit
-/// before it. The few that are longer are looked for one by one.
+/// Finds in `units` the secrets that are lists, or all the others, in a time that grows with the
+/// length of both and with no more kept in the meantime than some times `units`.
 fn Forms::find(
   self : Forms,
   units : Array[Int32],
   lists~ : Bool,
   tell : (Int32, Int32) -> Unit,
 ) -> Unit {
-  let half = self.half_piece
-  let long : Map[String, Stands] = Map([])
-  let mut from = 0
-  while true {
-    let to = if units.length() - from <= 2 * half {
-      units.length()
-    } else {
-      from + 2 * half
+  let secrets = []
+  let mut length = 0.0
+  for secret, stands in self.texts {
+    if (stands is AsList) == lists && secret.length() <= units.length() {
+      secrets.push((secret, stands))
+      length += secret.length().to_double()
     }
-    let one_piece = from == 0 && to == units.length()
-    // With the unit after it, which says whether a secret may end there.
-    let after = if to < units.length() { to + 1 } else { to }
-    let search = Search::new(units[from:after].to_owned(), self.steps)
-    for secret, stands in self.texts {
-      if (stands is AsList) != lists || secret.length() > units.length() {
-        continue
-      }
-      if one_piece || secret.length() <= half {
-        search.note(secret, stands)
-      } else if !long.contains(secret) && search.begins(secret, half) {
-        long[secret] = stands
-      }
-    }
-    let told = if from == 0 { 0 } else { from + half }
-    search.each((start, end) => {
-      if from + end > told && from + end <= to {
-        tell(from + start, from + end)
-      }
-    })
-    if to == units.length() {
-      break
-    }
-    from += half
   }
-  for secret, stands in long {
-    find_long(units, secret, stands, self.steps, tell)
+  if length > units.length().to_double() &&
+    units.length() <= self.longest_indexed {
+    let search = Search::new(units, self.steps)
+    for one in secrets {
+      search.note(one.0, one.1)
+    }
+    search.each(tell)
+    return
+  }
+  // No more secrets at once than are as long as the text. Two of these lots are longer than it, so
+  // that it is not gone through more often than the secrets are longer than it, twice.
+  let mut tree = Tree::new(self.steps)
+  for one in secrets {
+    if tree.length > units.length() - one.0.length() {
+      tree.each(units, tell)
+      tree = Tree::new(self.steps)
+    }
+    tree.add(one.0, one.1)
+  }
+  if tree.length > 0 {
+    tree.each(units, tell)
   }
 }
 
@@ -493,10 +483,10 @@ pub fn SecretValues::steps(self : SecretValues) -> Int64 {
 }
 
 ///|
-/// How much has been kept in the meantime, for tests that it grows with what is looked through and
-/// not with the secrets.
-pub fn SecretValues::nodes(self : SecretValues) -> Int64 {
-  self.forms().steps.nodes.to_int64()
+/// How much has been kept in the meantime, at most, for tests that it grows with what is looked
+/// through and not with the secrets.
+pub fn SecretValues::nodes(self : SecretValues) -> Int32 {
+  self.forms().steps.nodes
 }
 
 ///|

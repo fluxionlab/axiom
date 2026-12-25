@@ -433,6 +433,19 @@ test "digits in JSON that are too many for a decimal are taken out as they are" 
 }
 
 ///|
+test "to look for a few short secrets keeps as much as they are long, however long the error is" {
+  let secrets = sv_of([Text("PIN-7319"), Text("CODE-4242")])
+  for error in ["ab-7319 CODE ".repeat(10), "ab-7319 CODE ".repeat(20000)] {
+    assert_eq(
+      secrets.redact(error + "PIN-7319 CODE-4242"),
+      error + "[REDACTED] [REDACTED]",
+    )
+    // One for each unit of theirs, and one where all begin.
+    assert_eq(secrets.nodes(), 18)
+  }
+}
+
+///|
 /// A handler may have read all rows of a table before it fails: what is kept for each of their
 /// secrets would end the process.
 test "what is kept to look through an error grows with the error, and not with the secrets" {
@@ -443,13 +456,13 @@ test "what is kept to look through an error grows with the error, and not with t
     let secrets = sv_of(read.map(row => Bytes(row)))
     let error = error(read)
     ignore(secrets.redact(error))
-    (secrets.nodes(), error.length().to_int64())
+    (secrets.nodes(), error.length())
   }
   let plain = "the other side did not answer; ".repeat(30)
   let (few, _) = nodes(10, _ => plain)
   let (many, _) = nodes(2000, _ => plain)
   assert_eq(many, few)
-  // Fewer than two for each unit, once for the lists of bytes and once for all others.
+  // Fewer than two for each unit.
   let errors : Array[(Array[Bytes]) -> String] = [
     _ => plain,
     _ => "a" + "b".repeat(5000),
@@ -461,7 +474,7 @@ test "what is kept to look through an error grows with the error, and not with t
   ]
   for error in errors {
     let (nodes, length) = nodes(100, error)
-    assert_true(nodes <= 4L * length + 4L)
+    assert_true(nodes <= 2 * length + 2)
   }
 }
 
