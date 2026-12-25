@@ -435,8 +435,8 @@ pub async fn blob_round(
 }
 
 ///|
-/// Test support: puts rows there without a dispatch, keys and references still kept by the
-/// database. `Broken` unless the application was opened for a test.
+/// Test support: puts whole rows there without a dispatch, the computed columns among them; keys
+/// and references are still kept by the database. `Broken` unless the application was opened for a test.
 pub async fn plant(
   env : @run.Env,
   tables : Tables,

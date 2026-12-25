@@ -59,7 +59,8 @@ pub async fn on_postgres(
 }
 
 ///|
-/// Puts rows there: `(entity, id, cells)`. Columns with a value of their own may be left out.
+/// Puts rows there: `(entity, id, cells)`. Columns with a value of their own may be left out, and
+/// computed ones have to be: they are worked out here, by the same function as in a dispatch.
 pub async fn Bench::seed(
   self : Bench,
   rows : Array[(String, String, @plan.Cells)],
