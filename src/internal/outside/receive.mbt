@@ -54,7 +54,12 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
     other => other
   }
   let (cause, host, their_key, by, cells) = match told {
-    Reported(interaction~, by~, cells~) =>
+    Reported(interaction~, by~, cells~) => {
+      // What need not be given and is not, and what is given as nothing, is one telling.
+      let cells = match self.program.ask(interaction) {
+        Some(ask) => @given.filled(ask.items, cells)
+        None => cells
+      }
       (
         @plan.RootKey::Asked(interaction),
         None,
@@ -62,13 +67,19 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
         by,
         cells,
       )
+    }
     Answered(process~, by~, key~, reply) => {
       guard self.host_of(process, key) is Some(host) else {
         return Refused(not_found)
       }
       match reply {
-        Completed(cells) =>
+        Completed(cells) => {
+          let cells = match self.program.process(process) {
+            Some(plan) => @given.filled(plan.receipt, cells)
+            None => cells
+          }
           (@plan.RootKey::Completed(process), Some(host), key, by, cells)
+        }
         Failed(code~, message~) => {
           let cells : @plan.Cells = {
             "code": Text(told_in(code, 100)),

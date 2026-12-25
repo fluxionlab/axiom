@@ -880,3 +880,24 @@ async test "whose an answer is, is known while it waits; closing it leaves nothi
     assert_eq(kept(), [])
   })
 }
+
+///|
+async test "left out and given as nothing are one telling, in a report and in an answer" {
+  on_both("left_out", async fn(bench) {
+    let desk = bench.process()
+    guard paid("a", 5L) is Reported(interaction~, by~, cells~) else {
+      fail("a report")
+    }
+    cells.remove("bill")
+    assert_eq(told(desk.receive(Reported(interaction~, by~, cells~))), "done")
+    assert_eq(told(desk.receive(paid("a", 5L))), "done before")
+    assert_eq(bench.lines(), 1L)
+    let short = receipt.copy()
+    short.remove("by")
+    assert_eq(told(desk.receive(answered("b1", Completed(short)))), "done")
+    assert_eq(
+      told(desk.receive(answered("b1", Completed(receipt_with("by", Null))))),
+      "done before",
+    )
+  })
+}
