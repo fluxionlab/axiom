@@ -726,6 +726,119 @@ async test "real: timers go off once for each moment, after what came before" {
 }
 
 ///|
+async fn sql(bench : @trial.Bench, text : String) -> Unit {
+  ignore(bench.engine.env.driver.execute(text, []))
+}
+
+///|
+async test "real: an answer for a row that is gone, or has gone on, ends, and what comes after it is done" {
+  on_both("nowhere", async fn(bench) {
+    let bank = Bank::new(replies=[Accepted, Accepted, Accepted])
+    let one = bank.worker(bench.engine)
+    let gone = pays_out(bench, 100L)
+    let past = pays_out(bench, 200L)
+    let there = pays_out(bench, 300L)
+    assert_eq(one.deliver_round(@run.Halt::new()).did, 3)
+    sql(bench, "DELETE FROM \"Payout\" WHERE \"id\" = '\{gone.id}'")
+    sql(
+      bench,
+      "UPDATE \"Payout\" SET \"state\" = 'Refused' WHERE \"id\" = '\{past.id}'",
+    )
+    for row in [gone, past] {
+      let heard = @outside.receive(
+        bench.engine,
+        Answered(
+          process="SendPayout",
+          by=by_bank,
+          key=@outside.request_key("SendPayout", row),
+          done_with("b7"),
+        ),
+      )
+      assert_true(heard is Done({ nowhere: true, .. }))
+      bench.clock.pass(1L)
+    }
+    // That it is on record is enough for the one that has gone on.
+    assert_eq(left(bench), ["SendPayout nowhere"])
+    assert_eq(state_of(bench, past), "Refused")
+    let heard = @outside.receive(
+      bench.engine,
+      Answered(
+        process="SendPayout",
+        by=by_bank,
+        key=@outside.request_key("SendPayout", there),
+        done_with("b8"),
+      ),
+    )
+    assert_true(heard is Done({ nowhere: false, .. }))
+    assert_eq(state_of(bench, there), "Sent")
+    assert_eq(one.received_round(@run.Halt::new()).did, 0)
+  })
+}
+
+///|
+async test "real: a step the database refuses is counted, and given up in the end" {
+  on_both("poisoned", async fn(bench) {
+    let one = Bank::new().worker(bench.engine)
+    let due = async fn() { one.due_round(@run.Halt::new()).did }
+    let now = bench.clock.clock()()
+    bench.seed([
+      (
+        "Place",
+        "a",
+        { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
+      ),
+    ])
+    // Nothing of its transaction can be used any more after that.
+    sql(bench, "ALTER TABLE \"Reminder\" RENAME TO \"Elsewhere\"")
+    bench.clock.pass(1L)
+    assert_eq(due(), 0)
+    assert_eq(left(bench), [])
+    bench.clock.pass(60_000L)
+    // The other timer does not wait for it any longer.
+    assert_eq(due(), 2)
+    assert_eq(left(bench), ["Remind gave_up"])
+    assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Lapsed")
+  })
+}
+
+///|
+async test "real: a moment put off right before the row is held does not count any more" {
+  in_words(() => {
+    @trial.on_postgres("outside_real_put_off", async fn(url) {
+      let bench = @trial.Bench::postgres(
+        url~,
+        schema="axiom_test_put_off",
+        application,
+        codes,
+      )
+      let now = bench.clock.clock()()
+      bench.seed([
+        (
+          "Place",
+          "a",
+          { "state": Text("Open"), "until": Int(now), "reminds": Null },
+        ),
+      ])
+      let stops = @trial.Stops::new(point => point is BeforeRow(_, _, _))
+      let one = Bank::new().worker(bench.engine.probed(stops.probe()))
+      @async.with_task_group(async fn(group) {
+        let round = group.spawn(() => one.due_round(@run.Halt::new()))
+        ignore(stops.reached())
+        sql(bench, "UPDATE \"Place\" SET \"until\" = \{now + 1000L}")
+        stops.let_go()
+        assert_eq(round.wait().did, 0)
+      })
+      assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Open")
+      bench.clock.pass(1000L)
+      let round = Bank::new().worker(bench.engine).due_round(@run.Halt::new())
+      assert_eq(round.did, 1)
+      assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Lapsed")
+      bench.close()
+    })
+  })
+}
+
+///|
 async test "real: only those who were named and still count see what is left" {
   on_both("who", async fn(bench) {
     let mut why = ""

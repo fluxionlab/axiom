@@ -532,3 +532,41 @@ async test "a round that goes wrong tells what it has done before" {
     assert_eq(bench.did, ["b1 Lapse", "b2 Lapse"])
   })
 }
+
+///|
+async test "an item that is gone, is new, or is something else in an answer: it is not done" {
+  on_both("otherwise_items", async fn(bench) {
+    let desk = bench.process()
+    let shape = async fn(from : String, to : String) {
+      bench.run(
+        "UPDATE \"_Received_\" SET \"shape\" = REPLACE(\"shape\", '\{from}', '\{to}') WHERE \"conclusion\" IS NULL",
+      )
+    }
+    let round = async fn() {
+      ignore(desk.received_round({ of: Map([]), }, @run.Halt::new()))
+    }
+    // It had another name.
+    bench.ways["a 5"] = NoTime
+    ignore(desk.receive(paid("a", 5L)))
+    shape("\"amount\"", "\"sum\"")
+    round()
+    bench.now += 1L
+    // It had one more.
+    bench.ways["b 5"] = NoTime
+    ignore(desk.receive(paid("b", 5L)))
+    shape("{", "{\"more\":\"text\",")
+    round()
+    bench.now += 1L
+    // The receipt was a number.
+    bench.ways["b1 completed"] = NoTime
+    ignore(desk.receive(answered("b1", Completed(receipt))))
+    shape("\"receipt\":\"text\"", "\"receipt\":\"whole number\"")
+    round()
+    assert_eq(left(desk), [
+      ("Paid", "told_otherwise: sum, amount"),
+      ("Paid", "told_otherwise: more"),
+      ("Collect", "told_otherwise: receipt"),
+    ])
+    assert_eq(bench.did, [])
+  })
+}
