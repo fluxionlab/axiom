@@ -852,7 +852,7 @@ async test "engine schema: a difference that does not show at first sight" {
     em_schema(outboxes=[{ ..em_job_out("own"), match_exp: Some(exp), }])
   }
   let pairs : Array[(String, @core.Schema, @core.Schema)] = [
-    // `==` on Json does not compare how a number was written.
+    // Two numbers that are one float.
     (
       "the digits of a number",
       rate(Json::number(0.1, repr="0.1")),

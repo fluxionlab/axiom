@@ -7,68 +7,11 @@ pub(all) enum AtomicTarget {
 }
 
 ///|
-fn lexical_cmp_str(a : String, b : String) -> Int32 {
-  let ac = a.to_array()
-  let bc = b.to_array()
-  let min_len = if ac.length() < bc.length() {
-    ac.length()
-  } else {
-    bc.length()
+/// Whether two texts are the same JSON. What is no JSON is the same as nothing.
+fn is_same_json_text(a : String, b : String) -> Bool {
+  @text.is_same_json(@text.parse_json(a), @text.parse_json(b)) catch {
+    _ => false
   }
-  for i = 0; i < min_len; i = i + 1 {
-    let ca = ac[i].to_int()
-    let cb = bc[i].to_int()
-    if ca < cb {
-      return -1
-    }
-    if ca > cb {
-      return 1
-    }
-  }
-  if ac.length() < bc.length() {
-    -1
-  } else if ac.length() > bc.length() {
-    1
-  } else {
-    0
-  }
-}
-
-///|
-fn canonical_json_value(j : Json) -> String {
-  match j {
-    Null => "null"
-    True => "true"
-    False => "false"
-    Number(n, ..) => if n == 0.0 { "0" } else { Json::number(n).stringify() }
-    String(s) => @text.json_text(Json::string(s))
-    Array(items) => {
-      let parts = items.map(canonical_json_value)
-      "[" + parts.join(",") + "]"
-    }
-    Object(map) => {
-      let keys : Array[String] = []
-      map.each(fn(k, _v) { keys.push(k) })
-      keys.sort_by(lexical_cmp_str)
-      let parts : Array[String] = []
-      for k in keys {
-        match map.get(k) {
-          Some(v) =>
-            parts.push(
-              @text.json_text(Json::string(k)) + ":" + canonical_json_value(v),
-            )
-          None => ()
-        }
-      }
-      "{" + parts.join(",") + "}"
-    }
-  }
-}
-
-///|
-fn try_canonical_json_text(raw : String) -> String? {
-  let parsed = @text.parse_json(raw) catch { _ => return None }
-  Some(canonical_json_value(parsed))
 }
 
 ///|
@@ -104,8 +47,8 @@ fn values_equal_for_cas(
     return true
   }
   match (a, b) {
-    (@driver.SqlValue::Int(i), @driver.SqlValue::Float(f)) => i.to_double() == f
-    (@driver.SqlValue::Float(f), @driver.SqlValue::Int(i)) => f == i.to_double()
+    (Int(_), Float(_)) | (Float(_), Int(_)) =>
+      @exact_int.compare(a, b) == Some(0)
     // 1.5 is 1.50.
     (@driver.SqlValue::Decimal(x), @driver.SqlValue::Decimal(y)) =>
       x.numeric_eq(y)
@@ -117,10 +60,7 @@ fn values_equal_for_cas(
     (@driver.SqlValue::Text(sa), @driver.SqlValue::Text(sb)) =>
       if is_json ||
         (looks_like_json_container(sa) && looks_like_json_container(sb)) {
-        match (try_canonical_json_text(sa), try_canonical_json_text(sb)) {
-          (Some(ca), Some(cb)) => ca == cb
-          _ => false
-        }
+        is_same_json_text(sa, sb)
       } else {
         false
       }

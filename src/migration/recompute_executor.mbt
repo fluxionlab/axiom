@@ -4384,7 +4384,7 @@ fn seq_canonicalize_json(val : Json) -> Json {
       Json::object(sorted)
     }
     Array(items) => Json::array(items.map(seq_canonicalize_json))
-    Number(n, ..) => if n == 0.0 { Json::number(0.0) } else { Json::number(n) }
+    // As in `canonicalize_json_for_scope` of the sequence.
     other => other
   }
 }

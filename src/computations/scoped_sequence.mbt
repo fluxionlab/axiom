@@ -266,7 +266,7 @@ fn canonicalize_json_for_scope(val : Json) -> Json {
       Json::object(sorted)
     }
     Array(items) => Json::array(items.map(canonicalize_json_for_scope))
-    Number(n, ..) => if n == 0.0 { Json::number(0.0) } else { Json::number(n) }
+    // A number is written by its exact amount: `@text.json_text`.
     other => other
   }
 }
