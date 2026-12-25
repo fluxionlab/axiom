@@ -304,6 +304,7 @@ async fn Writer::request(
       ("entry", Int(request.entry.to_int64())),
       ("event", Text(event.id)),
       ("content", text_of(kept_cells(request.content))),
+      ("shape", text_of(shape_of(self.tables.sent_items(request.process)))),
       ("step", Text("to_send")),
       ("tries", Int(0L)),
       ("next_at", Int(event.done_at)),
@@ -524,7 +525,74 @@ async fn Writer::next_number(
   guard found is [row] && row.get_at(0) is Some(Int(n)) else {
     raise Broken("no number of \{entity}.\{column}")
   }
-  n
+  // The group is counted from now on. Rows may be there from a time when it was not, or when it was
+  // counted by other columns.
+  if n != 1L {
+    return n
+  }
+  guard self.highest(entity, column, within) is Some(highest) else { return n }
+  if highest == 9223372036854775807L {
+    raise Broken("there is no number after the last of \{entity}.\{column}")
+  }
+  let _ = self.execute(
+    "UPDATE \{number} SET \"last\" = \{self.whole(4)} WHERE \"entity\" = \{self.word(1)} AND \"column\" = \{self.word(2)} AND \"within\" = \{self.word(3)}",
+    [
+      Text(entity),
+      Text(column),
+      Text(self.group(entity, column, within)),
+      Int(highest + 1L),
+    ],
+  )
+  highest + 1L
+}
+
+///|
+/// The highest number a row of this group has, where that is one at all.
+async fn Writer::highest(
+  self : Writer,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64? raise @run.Stop {
+  let table = self.tables.table(entity)
+  let same = []
+  let sent = []
+  for name in self.counted_by(entity, column) {
+    guard table.column(name) is Some(c) && within.get(name) is Some(v) else {
+      raise Broken("the group of \{entity}.\{column} comes without \{name}")
+    }
+    if v is (Null | Gone) {
+      same.push("\{@names.column(name)} IS NULL")
+    } else {
+      sent.push(self.tables.bind(c.ty, v))
+      same.push(
+        "\{@names.column(name)} = \{self.tables.parameter(c.ty, sent.length())}",
+      )
+    }
+  }
+  let where_ = if same.is_empty() { "" } else { " WHERE \{same.join(" AND ")}" }
+  let rows = self.query(
+    "SELECT MAX(\{@names.column(column)}) FROM \{@names.table(entity)}\{where_}",
+    sent,
+  )
+  match rows {
+    [row] if row.get_at(0) is Some(Int(n)) && n >= 1L => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// The columns that make its group.
+fn Writer::counted_by(
+  self : Writer,
+  entity : String,
+  column : String,
+) -> Array[String] raise @run.Stop {
+  guard self.tables.program.limits_of(entity) is Some(l) &&
+    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
+    raise Broken("\{entity}.\{column} is not counted")
+  }
+  columns
 }
 
 ///|
@@ -535,12 +603,8 @@ fn Writer::group(
   column : String,
   within : @plan.Cells,
 ) -> String raise @run.Stop {
-  guard self.tables.program.limits_of(entity) is Some(l) &&
-    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
-    raise Broken("\{entity}.\{column} is not counted")
-  }
   let out = []
-  for c in columns {
+  for c in self.counted_by(entity, column) {
     guard within.get(c) is Some(v) else {
       raise Broken("the group of \{entity}.\{column} comes without \{c}")
     }

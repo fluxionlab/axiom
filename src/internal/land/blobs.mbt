@@ -252,7 +252,11 @@ async fn Tables::blob_round(
       break
     }
     // Whoever makes a row point at it shares its row here, so it is one or the other.
-    let take = self.alone(keeping, async fn(w) { w.take_blob(key, now) })
+    let take = self.alone(keeping, async fn(w) {
+      // A version that is not the current one may not know of the column that has it.
+      self.current_in(w.tx)
+      w.take_blob(key, now)
+    })
     if !take {
       continue
     }

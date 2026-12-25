@@ -128,7 +128,7 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     cells[name] = without_personal(ty, v, name, personal)
   }
   guard r.their_key is Some(their_key) else {
-    self.put_received(r, cells, personal, None)
+    self.put_received(r, cells, shape_of(items), personal, None)
     return New
   }
   let (cause, name) = cause_words(r.cause)
@@ -146,6 +146,7 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
       self.same_content(
         one.id,
         unkept_cells(one.cells),
+        shaped_otherwise(one.shape, items),
         cells,
         personal,
         own,
@@ -162,12 +163,12 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   match last {
     // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
     Some(last) if last.cause == cause => {
-      self.put_received(r, cells, personal, Some(Differs))
+      self.put_received(r, cells, shape_of(items), personal, Some(Differs))
       Other(last.id)
     }
     // There is none, or it takes back what was said last.
     _ => {
-      self.put_received(r, cells, personal, None)
+      self.put_received(r, cells, shape_of(items), personal, None)
       New
     }
   }
@@ -178,6 +179,7 @@ async fn Writer::put_received(
   self : Writer,
   r : Received,
   cells : @plan.Cells,
+  shape : Json,
   personal : Array[(String, @plan.Value)],
   conclusion : Conclusion?,
 ) -> Unit raise @run.Stop {
@@ -192,6 +194,7 @@ async fn Writer::put_received(
     ("at", Int(r.at)),
     ("by", text_of(layers_json(r.by))),
     ("cells", text_of(kept_cells(cells))),
+    ("shape", text_of(shape)),
     ("tries", Int(0L)),
   ]
   if conclusion is Some(c) {
@@ -218,6 +221,7 @@ priv struct Telling {
   cause : String
   conclusion : Conclusion?
   cells : Json
+  shape : Json
 }
 
 ///|
@@ -228,7 +232,7 @@ async fn Writer::with_their_key(
   their_key : String,
 ) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
     [Text(name), Text(their_key)],
   )
   let out = []
@@ -238,6 +242,7 @@ async fn Writer::with_their_key(
       cause: text_in(row.get_at(1)),
       conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
       cells: json_in(row.get_at(5)),
+      shape: json_in(row.get_at(6)),
     })
   }
   out
@@ -260,11 +265,16 @@ async fn Writer::same_content(
   self : Writer,
   id : String,
   old : @plan.Cells,
+  // The items that meant something else then: 150 was 1.50.
+  otherwise : Array[String],
   cells : @plan.Cells,
   personal : Array[(String, @plan.Value)],
   own : Array[String],
   items : Map[String, @plan.TypePlan],
 ) -> Bool raise @run.Stop {
+  if otherwise.iter().any(n => old.contains(n) && !own.contains(n)) {
+    return false
+  }
   for one in [old, cells] {
     for name, _ in one {
       let alike = match (old.get(name), cells.get(name), items.get(name)) {
@@ -492,4 +502,19 @@ fn as_far_as_kept(old : @plan.Value, new : @plan.Value) -> Bool {
       a.iter().zip(b.iter()).all(p => as_far_as_kept(p.0, p.1))
     _ => old == new
   }
+}
+
+///|
+/// `Tables::told_otherwise`.
+async fn Writer::told_otherwise(
+  self : Writer,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"cause\", \"name\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  guard rows is [row] else { return [] }
+  let cause = cause_in(row.get_at(0), row.get_at(1))
+  shaped_otherwise(json_in(row.get_at(2)), self.tables.items(cause))
 }

@@ -654,6 +654,28 @@ pub async fn blob_round(
 }
 
 ///|
+/// The items of something received that meant something else when it was put down, or are not declared
+/// any more, or have to be there now: 1.50 was kept as 150, and is not to be read as that. It is
+/// empty when all can be read, and then `received` tells what was received.
+pub async fn told_otherwise(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.told_otherwise(id)
+}
+
+///|
+/// The same of a request, from the text in its column `shape`.
+pub fn Tables::request_otherwise(
+  self : Tables,
+  process : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
+}
+
+///|
 /// What a request has kept of what is to be sent.
 pub fn Tables::request_content(
   _self : Tables,
