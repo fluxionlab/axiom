@@ -3,7 +3,7 @@
 
 ///|
 /// How a column of the kernel is kept.
-priv enum Kept {
+priv enum Kind {
   Words
   Number
 }
@@ -11,7 +11,7 @@ priv enum Kept {
 ///|
 priv struct KernelColumn {
   name : String
-  kept : Kept
+  kind : Kind
   must : Bool
 }
 
@@ -26,14 +26,18 @@ priv struct KernelPlan {
 }
 
 ///|
-fn must(name : String, kept : Kept) -> KernelColumn {
-  { name, kept, must: true, }
+fn must(name : String, kind : Kind) -> KernelColumn {
+  { name, kind, must: true, }
 }
 
 ///|
-fn may(name : String, kept : Kept) -> KernelColumn {
-  { name, kept, must: false, }
+fn may(name : String, kind : Kind) -> KernelColumn {
+  { name, kind, must: false, }
 }
+
+///|
+/// Of the reports with one key only the first counts; one that says something else is kept too.
+let the_first : String = "\"their_key\" IS NOT NULL AND (\"conclusion\" IS NULL OR \"conclusion\" <> 'differs')"
 
 ///|
 /// Every table of the kernel, in the order they are made. `_Engine_` is the first: by it another
@@ -115,16 +119,12 @@ let kernel_plans : Array[KernelPlan] = [
       must("next_at", Number),
       may("conclusion", Words),
       may("reason", Words),
+      may("status", Number),
       may("concluded_at", Number),
     ],
     primary: ["id"],
     indexes: [
-      (
-        "their_key",
-        true,
-        ["cause", "name", "their_key"],
-        "\"their_key\" IS NOT NULL",
-      ),
+      ("their_key", true, ["cause", "name", "their_key"], the_first),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
     ],
   },
@@ -185,19 +185,20 @@ let kernel_plans : Array[KernelPlan] = [
     indexes: [("at", false, ["at"], "")],
   },
   {
+    // One row for each thing there is trouble with; it is opened anew when that comes back.
     table: Trouble,
     columns: [
-      must("id", Words),
       must("kind", Words),
       must("at", Words),
-      may("row_entity", Words),
-      may("row_id", Words),
+      // Empty where it is about no row.
+      must("row_entity", Words),
+      must("row_id", Words),
       must("since", Number),
       may("event", Words),
-      may("closed", Words),
+      may("closed_at", Number),
     ],
-    primary: ["id"],
-    indexes: [("open", false, ["since"], "\"closed\" IS NULL")],
+    primary: ["kind", "at", "row_entity", "row_id"],
+    indexes: [("open", false, ["kind", "since"], "\"closed_at\" IS NULL")],
   },
   {
     table: Number,
@@ -225,7 +226,7 @@ fn kernel_statements(
     let quoted = @names.kernel_table(plan.table)
     let name = bare(quoted)
     let lines = plan.columns.map(c => {
-      let ty = match (c.kept, dialect) {
+      let ty = match (c.kind, dialect) {
         (Words, _) => @storage.text_column_type(dialect)
         (Number, Postgres) => "bigint"
         (Number, Sqlite) => "INTEGER"

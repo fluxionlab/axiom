@@ -116,7 +116,8 @@ fn Tables::items(
 }
 
 ///|
-async fn Writer::keep(self : Writer, r : Received) -> Unit raise @run.Stop {
+/// `keep`.
+async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
   let cells : @plan.Cells = Map([])
@@ -126,8 +127,38 @@ async fn Writer::keep(self : Writer, r : Received) -> Unit raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
+  if self.put_received(r, cells, personal, None) {
+    return New
+  }
+  // The other is there, and committed. Whoever else comes with this key waits here.
+  let first = self.with_their_key(r, first=true)
+  guard first is [(first, _, _)] else {
+    raise Again("the same report was received just now")
+  }
+  let own = self.tables.own_items(r.cause)
+  for one in self.with_their_key(r, first=false) {
+    let (id, conclusion, text) = one
+    if self.same_content(id, unkept_cells(text), cells, personal, own) {
+      return Same(id, conclusion)
+    }
+  }
+  guard self.put_received(r, cells, personal, Some(Differs)) else {
+    raise Again("the same report was received just now")
+  }
+  Other(first)
+}
+
+///|
+/// Whether it was put down: not when there is one with its key that counts.
+async fn Writer::put_received(
+  self : Writer,
+  r : Received,
+  cells : @plan.Cells,
+  personal : Array[(String, @plan.Value)],
+  conclusion : Conclusion?,
+) -> Bool raise @run.Stop {
   let (cause, name) = cause_words(r.cause)
-  let _ = self.add(Received, [
+  let put : Array[(String, @driver.SqlValue)] = [
     ("id", Text(r.id)),
     ("cause", Text(cause)),
     ("name", Text(name)),
@@ -139,7 +170,19 @@ async fn Writer::keep(self : Writer, r : Received) -> Unit raise @run.Stop {
     ("cells", text_of(kept_cells(cells))),
     ("tries", Int(0L)),
     ("next_at", Int(r.at)),
-  ])
+  ]
+  if conclusion is Some(c) {
+    put.push(("conclusion", Text(c.words().0)))
+    put.push(("concluded_at", Int(r.at)))
+  }
+  let done = self.add(
+    Received,
+    put,
+    or_else=" ON CONFLICT (\"cause\", \"name\", \"their_key\") WHERE \{the_first} DO NOTHING",
+  )
+  if done == 0L {
+    return false
+  }
   for one in personal {
     let _ = self.add(Personal, [
       ("of", Text("Received")),
@@ -149,6 +192,107 @@ async fn Writer::keep(self : Writer, r : Received) -> Unit raise @run.Stop {
       ("who", Text("")),
       ("id", Text("")),
     ])
+  }
+  true
+}
+
+///|
+/// Those with the key of this one: the first, which is locked, or all of them.
+async fn Writer::with_their_key(
+  self : Writer,
+  r : Received,
+  first~ : Bool,
+) -> Array[(String, Conclusion?, Json)] raise @run.Stop {
+  let (cause, name) = cause_words(r.cause)
+  let which = if first { " AND \{the_first}" } else { "" }
+  let lock = match self.tables.dialect {
+    Postgres if first => " FOR UPDATE"
+    _ => ""
+  }
+  let rows = self.query(
+    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"cause\" = \{self.word(1)} AND \"name\" = \{self.word(2)} AND \"their_key\" = \{self.word(3)}\{which} ORDER BY \"at\", \"id\"\{lock}",
+    [Text(cause), Text(name), maybe(r.their_key)],
+  )
+  let out = []
+  for row in rows {
+    out.push(
+      (
+        text_in(row.get_at(0)),
+        conclusion_in(row.get_at(1), row.get_at(2), row.get_at(3)),
+        json_in(row.get_at(4)),
+      ),
+    )
+  }
+  out
+}
+
+///|
+/// The items that may differ between two tellings of one thing: when it was sent, how often.
+fn Tables::own_items(self : Tables, cause : @plan.RootKey) -> Array[String] {
+  if cause is Asked(name) &&
+    self.program.asks.iter().find_first(a => a.name == name) is Some(ask) &&
+    ask.once is Some(Reported(_, sent_as~)) {
+    sent_as
+  } else {
+    []
+  }
+}
+
+///|
+async fn Writer::same_content(
+  self : Writer,
+  id : String,
+  old : @plan.Cells,
+  cells : @plan.Cells,
+  personal : Array[(String, @plan.Value)],
+  own : Array[String],
+) -> Bool raise @run.Stop {
+  for one in [old, cells] {
+    for name, _ in one {
+      if !own.contains(name) && old.get(name) != cells.get(name) {
+        return false
+      }
+    }
+  }
+  let kept_still = self.query(
+    "SELECT DISTINCT \"item\", \"value\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"of_id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  for row in kept_still {
+    let item = text_in(row.get_at(0))
+    let value = unkept(json_in(row.get_at(1)))
+    let mine = personal.iter().find_first(p => p.0 == item)
+    if !own.iter().any(n => item == n || item.has_prefix("\{n}.")) &&
+      mine.map(p => p.1) != Some(value) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+async fn Writer::earliest_open(
+  self : Writer,
+  until : Int64,
+  but : Array[String],
+) -> Received? raise @run.Stop {
+  let sent : Array[@driver.SqlValue] = [Int(until)]
+  let mut others = ""
+  if !but.is_empty() {
+    let marks = []
+    for id in but {
+      sent.push(Text(id))
+      marks.push(self.word(sent.length()))
+    }
+    others = " AND \"id\" NOT IN (\{marks.join(", ")})"
+  }
+  let ids = self.ids(
+    "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.whole(1)}\{others} ORDER BY \"at\", \"id\" LIMIT 1",
+    sent,
+  )
+  match ids {
+    [id] => self.received(id)
+    _ => None
   }
 }
 

@@ -747,7 +747,7 @@ fn report(id : String) -> Received {
 async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = opened(driver, club())
   let ann : Owner = { kind: "Person", id: "u1", }
-  within(driver, tx => keep(tx, tables, report("r1")))
+  assert_eq(within(driver, tx => keep(tx, tables, report("r1"))), New)
   let back = async fn(id : String) {
     guard within(driver, tx => received(tx, tables, id)) is Some(r) else {
       fail("nothing received")
@@ -772,17 +772,30 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     fail("none")
   }
   assert_false(cells.contains("Ann") || cells.contains("Bob"))
-  let again = try
+  // The same letter again; one that says something else, and that one again.
+  let keep_one = async fn(id : String, change : @plan.Cells) {
+    let r = report(id)
     within(driver, tx => {
-      keep(tx, tables, { ..report("r2"), their_key: Some("their r1"), })
+      keep(tx, tables, {
+        ..r,
+        their_key: Some("their r1"),
+        cells: with_cells(r.cells, change),
+      })
     })
-  catch {
-    @run.Stop::Again(why) => why
-    err => raise err
-  } noraise {
-    _ => "kept"
   }
-  assert_eq(again, "the same report was received just now")
+  assert_eq(keep_one("r2", {}), Same("r1", None))
+  assert_eq(keep_one("r2", { "number": Int(9007199254740992L) }), Other("r1"))
+  assert_eq(
+    keep_one("r5", { "number": Int(9007199254740992L) }),
+    Same("r2", Some(Differs)),
+  )
+  assert_eq(keep_one("r6", { "who": Text("Bob") }), Other("r1"))
+  let earliest = async fn(until : Int64, but : Array[String]) {
+    within(driver, tx => earliest_open(tx, tables, until~, but~)).map(r => r.id)
+  }
+  assert_eq(earliest(2L, []), None)
+  assert_eq(earliest(3L, []), Some("r1"))
+  assert_eq(earliest(3L, ["r1", "r7"]), None)
   // Done: one item has turned out to be of Ann, and what nobody owns is gone.
   assert_eq(
     outcome(
@@ -806,7 +819,9 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     "done",
   )
   assert_eq(back("r1").cells["who"], Gone)
-  assert_eq(count_of(driver, "\"_Personal_\""), 1L)
+  assert_eq(count_of(driver, "\"_Personal_\" WHERE \"of_id\" = 'r1'"), 1L)
+  // What is gone cannot be compared any more.
+  assert_eq(keep_one("r8", { "who": Text("Cid") }), Same("r1", Some(Done)))
   guard within(driver, tx => event_by_once(tx, tables, "k1")) is Some(e) else {
     fail("no event")
   }
@@ -820,11 +835,17 @@ async fn a_report_is_kept(driver : &@driver.DatabaseDriver) -> Unit {
     "again: what was received is concluded already",
   )
   // Refused, somebody may still have it done; closed, nobody.
-  within(driver, tx => keep(tx, tables, report("r3")))
+  assert_eq(within(driver, tx => keep(tx, tables, report("r3"))), New)
   within(driver, tx => {
     conclude(tx, tables, "r3", Refused({ code: "no", status: 409, }), at=9L)
   })
   assert_eq(back("r3").cells, report("r3").cells)
+  assert_eq(
+    within(driver, tx => {
+      keep(tx, tables, { ..report("r9"), their_key: Some("their r3"), })
+    }),
+    Same("r3", Some(Refused({ code: "no", status: 409, }))),
+  )
   within(driver, tx => {
     conclude(tx, tables, "r3", Closed("told by phone"), at=10L)
   })
@@ -919,7 +940,18 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
-  assert_eq(count_of(driver, "\"_Trouble_\""), 2L)
+  let open = async fn() {
+    within(driver, tx => troubles(tx, tables, "nowhere"))
+  }
+  let with_row = { ..trouble, row: Some(key("Post", "p1")), }
+  assert_eq(open(), [trouble, with_row])
+  within(driver, tx => note(tx, tables, trouble, at=8L))
+  assert_eq(open().length(), 2)
+  within(driver, tx => settle(tx, tables, trouble, at=9L))
+  assert_eq(open(), [with_row])
+  assert_eq(within(driver, tx => troubles(tx, tables, "other")), [])
+  within(driver, tx => note(tx, tables, trouble, at=9L))
+  assert_eq(open(), [with_row, trouble])
   let _ = driver.execute(
     "UPDATE \"_Request_\" SET \"stage\" = 'done', \"tries\" = 3, \"leased_by\" = 'w', \"failure\" = 'x'",
     [],
@@ -1156,7 +1188,7 @@ async fn objects_that_wait(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let r = report("r1")
   r.cells["scan"] = told
-  within(driver, tx => keep(tx, tables, r))
+  assert_eq(within(driver, tx => keep(tx, tables, r)), New)
   now = Day
   assert_eq(tables.blob_round(keeping, @run.Halt::new()).did, 0)
   assert_eq(shelf.there.length(), 2)
@@ -1197,4 +1229,87 @@ test "what is kept as JSON comes back as it was" {
     }
     assert_eq(said, "refused")
   }
+}
+
+///|
+/// What one database would refuse, or keep as something else, neither is sent.
+async fn values_fit(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = Tables::new(program_of([example]), driver.dialect())
+  tables.open_in(@kernel.Cap::mint(), driver, false)
+  let good : @plan.Cells = {
+    "text": Text("t"),
+    "maybe": Null,
+    "whole": Int(9007199254740993L),
+    "yes": Bool(true),
+    "time": Int(1L),
+    "span": Int(1L),
+    "price": Int(1L),
+    "json": Text("{\"a\":[1,9007199254740993]}"),
+    "photo": Null,
+    "near": Floats([1.0, 0.5, 0.0]),
+    "mood": Text("glad"),
+    "one": Text("sad"),
+    "all": Many([Int(1L), Null]),
+    "code": Text("c"),
+  }
+  let shelf : Shelf = { there: {}, fails: false, }
+  good["photo"] = tables.put_blob(
+    { cap: @kernel.Cap::mint(), driver, blobs: Some(shelf), clock: () => 1L, },
+    () => "a-key",
+    None,
+    "image/png",
+    b"x",
+  )
+  assert_eq(
+    outcome(landed(driver, tables, event("e1"), [born("Every", "a", good)])),
+    "done",
+  )
+  assert_eq(got(driver, tables.table("Every"), "a"), good)
+  let deep = "[".repeat(3000) + "]".repeat(3000)
+  let half = "a" + (0xD800).unsafe_to_char().to_string()
+  let bad : Array[(String, @plan.Value)] = [
+    ("text", Text(half)),
+    ("text", Text("a\u{0}b")),
+    ("text", Int(1L)),
+    ("text", Null),
+    ("text", Gone),
+    ("whole", Text("1")),
+    ("whole", Real(1.5)),
+    ("yes", Int(1L)),
+    ("json", Text("{")),
+    ("json", Text(deep)),
+    ("json", Text("\"" + half + "\"")),
+    ("near", Floats([1.0, 0.5])),
+    ("near", Floats([1.0, 0.5, 0.0 / 0.0])),
+    ("near", Floats([1.0, 0.5, 1.0 / 0.0])),
+    ("all", Many([Text("1")])),
+  ]
+  let mut count = 0
+  for one in bad {
+    count += 1
+    assert_eq(
+      outcome(
+        landed(driver, tables, event("b\{count}"), [
+          born(
+            "Every",
+            "b\{count}",
+            with_cells(good, Map::from_array([(one.0, one.1)])),
+          ),
+        ]),
+      ),
+      "broken: not a value of the column Every.\{one.0}",
+      msg="\{count}",
+    )
+  }
+  assert_eq(count_of(driver, "\"Every\""), 1L)
+}
+
+///|
+async test "sqlite: a value that does not fit is not sent" {
+  on_sqlite(values_fit)
+}
+
+///|
+async test "postgres: a value that does not fit is not sent" {
+  on_postgres(values_fit)
 }

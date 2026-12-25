@@ -58,18 +58,53 @@ fn uint32_to_hex8(v : UInt32) -> String {
 /// Computes standard FIPS 180-4 SHA-256 over the UTF-8 encoding of `input`,
 /// returning a 64-character lowercase hexadecimal digest. Pure MoonBit (zero FFI).
 pub fn sha256_hex(input : String) -> String {
-  digest(string_to_utf8_bytes(input))
+  hex(sha256(string_to_utf8_bytes(input)))
 }
 
 ///|
 /// The same of bytes as they are.
 pub fn sha256_hex_of(input : Bytes) -> String {
-  digest(input.to_array())
+  hex(sha256(input.to_array()))
 }
 
 ///|
-/// Appends to `msg`.
-fn digest(msg : Array[Byte]) -> String {
+/// HMAC-SHA-256 (RFC 2104) of the UTF-8 encoding of `input` with this key, in hexadecimal: without
+/// the key nobody can try out which text it was made from.
+pub fn hmac_sha256_hex(key : Bytes, input : String) -> String {
+  let block : Array[Byte] = if key.length() > 64 {
+    bytes_of(sha256(key.to_array()))
+  } else {
+    key.to_array()
+  }
+  while block.length() < 64 {
+    block.push(b'\x00')
+  }
+  let inner = block.map(b => b ^ b'\x36')
+  inner.append(string_to_utf8_bytes(input))
+  let outer = block.map(b => b ^ b'\x5c')
+  outer.append(bytes_of(sha256(inner)))
+  hex(sha256(outer))
+}
+
+///|
+fn hex(words : Array[UInt32]) -> String {
+  words.map(uint32_to_hex8).join("")
+}
+
+///|
+fn bytes_of(words : Array[UInt32]) -> Array[Byte] {
+  let out = []
+  for w in words {
+    for shift in [24, 16, 8, 0] {
+      out.push(((w >> shift) & 0xFFU).to_byte())
+    }
+  }
+  out
+}
+
+///|
+/// The eight words of the digest. `msg` is filled up in place.
+fn sha256(msg : Array[Byte]) -> Array[UInt32] {
   let k : FixedArray[UInt32] = [
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U,
     0x923f82a4U, 0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
@@ -157,14 +192,5 @@ fn digest(msg : Array[Byte]) -> String {
     offset = offset + 64
   }
 
-  let out = StringBuilder()
-  out.write_string(uint32_to_hex8(h0))
-  out.write_string(uint32_to_hex8(h1))
-  out.write_string(uint32_to_hex8(h2))
-  out.write_string(uint32_to_hex8(h3))
-  out.write_string(uint32_to_hex8(h4))
-  out.write_string(uint32_to_hex8(h5))
-  out.write_string(uint32_to_hex8(h6))
-  out.write_string(uint32_to_hex8(h7))
-  out.to_string()
+  [h0, h1, h2, h3, h4, h5, h6, h7]
 }

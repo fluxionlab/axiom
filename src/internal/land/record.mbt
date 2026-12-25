@@ -109,16 +109,8 @@ async fn Writer::record(
   if landing.concludes is Some((id, conclusion)) {
     self.concluded(id, conclusion, event.done_at)
   }
-  for i, t in landing.troubles {
-    let _ = self.add(Trouble, [
-      ("id", Text("\{event.id}/\{i}")),
-      ("kind", Text(t.kind)),
-      ("at", Text(t.at)),
-      ("row_entity", maybe(t.row.map(r => r.entity))),
-      ("row_id", maybe(t.row.map(r => r.id))),
-      ("since", Int(event.done_at)),
-      ("event", Text(event.id)),
-    ])
+  for t in landing.troubles {
+    self.note(t, event.done_at, Some(event.id))
   }
 }
 
@@ -227,6 +219,108 @@ async fn Writer::request(
 }
 
 ///|
+/// The word for it, what is said with it, and the status of a refusal.
+fn Conclusion::words(self : Conclusion) -> (String, String?, @driver.SqlValue) {
+  match self {
+    Done => ("done", None, Null)
+    Refused(why) => ("refused", Some(why.code), Int(why.status.to_int64()))
+    GaveUp => ("gave_up", None, Null)
+    Differs => ("differs", None, Null)
+    Closed(why) => ("closed", Some(why), Null)
+  }
+}
+
+///|
+/// The three columns of a conclusion.
+fn conclusion_in(
+  word : @driver.SqlValue?,
+  reason : @driver.SqlValue?,
+  status : @driver.SqlValue?,
+) -> Conclusion? raise @run.Stop {
+  match (word, reason, status) {
+    (Some(Null), _, _) => None
+    (Some(Text("done")), _, _) => Some(Done)
+    (Some(Text("refused")), Some(Text(code)), Some(Int(status))) =>
+      Some(Refused({ code, status: status.to_int(), }))
+    (Some(Text("gave_up")), _, _) => Some(GaveUp)
+    (Some(Text("differs")), _, _) => Some(Differs)
+    (Some(Text("closed")), Some(Text(why)), _) => Some(Closed(why))
+    _ => raise not_as_kept()
+  }
+}
+
+///|
+/// `note`. The event is the one in which it was found, if it was in one.
+async fn Writer::note(
+  self : Writer,
+  trouble : Trouble,
+  at : Int64,
+  event : String?,
+) -> Unit raise @run.Stop {
+  let (entity, id) = trouble.row_words()
+  let _ = self.add(
+    Trouble,
+    [
+      ("kind", Text(trouble.kind)),
+      ("at", Text(trouble.at)),
+      ("row_entity", Text(entity)),
+      ("row_id", Text(id)),
+      ("since", Int(at)),
+      ("event", maybe(event)),
+    ],
+    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
+  )
+}
+
+///|
+fn Trouble::row_words(self : Trouble) -> (String, String) {
+  match self.row {
+    Some(row) => (row.entity, row.id)
+    None => ("", "")
+  }
+}
+
+///|
+async fn Writer::troubles(
+  self : Writer,
+  kind : String,
+) -> Array[Trouble] raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"at\", \"row_entity\", \"row_id\" FROM \{@names.kernel_table(Trouble)} WHERE \"kind\" = \{self.word(1)} AND \"closed_at\" IS NULL ORDER BY \"since\", \"at\", \"row_entity\", \"row_id\"",
+    [Text(kind)],
+  )
+  let out = []
+  for row in rows {
+    guard row.values is [Text(at), Text(entity), Text(id)] else {
+      raise not_as_kept()
+    }
+    out.push(Trouble::{
+      kind,
+      at,
+      row: if entity == "" {
+        None
+      } else {
+        Some({ entity, id, })
+      },
+    })
+  }
+  out
+}
+
+///|
+async fn Writer::settle(
+  self : Writer,
+  trouble : Trouble,
+  at : Int64,
+) -> Unit raise @run.Stop {
+  let (entity, id) = trouble.row_words()
+  let _ = self.execute(
+    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)} WHERE \"kind\" = \{self.word(2)} AND \"at\" = \{self.word(3)} AND \"row_entity\" = \{self.word(4)} AND \"row_id\" = \{self.word(5)} AND \"closed_at\" IS NULL",
+    [Int(at), Text(trouble.kind), Text(trouble.at), Text(entity), Text(id)],
+  )
+}
+
+///|
 /// `conclude`. Done or closed it stays so; whoever comes second has done his work for nothing.
 async fn Writer::concluded(
   self : Writer,
@@ -234,16 +328,10 @@ async fn Writer::concluded(
   conclusion : Conclusion,
   at : Int64,
 ) -> Unit raise @run.Stop {
-  let (word, reason) = match conclusion {
-    Done => ("done", None)
-    Refused(why) => ("refused", Some(why.code))
-    GaveUp => ("gave_up", None)
-    Differs => ("differs", None)
-    Closed(why) => ("closed", Some(why))
-  }
+  let (word, reason, status) = conclusion.words()
   let done = self.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"concluded_at\" = \{self.whole(3)} WHERE \"id\" = \{self.word(4)} AND (\"conclusion\" IS NULL OR \"conclusion\" NOT IN ('done', 'closed'))",
-    [Text(word), maybe(reason), Int(at), Text(id)],
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = \{self.word(1)}, \"reason\" = \{self.word(2)}, \"status\" = \{self.whole(3)}, \"concluded_at\" = \{self.whole(4)} WHERE \"id\" = \{self.word(5)} AND (\"conclusion\" IS NULL OR \"conclusion\" NOT IN ('done', 'closed'))",
+    [Text(word), maybe(reason), status, Int(at), Text(id)],
   )
   if done != 1L {
     raise Again("what was received is concluded already")

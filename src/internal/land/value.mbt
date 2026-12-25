@@ -73,13 +73,29 @@ fn to_sql(
 ) -> @driver.SqlValue raise Unfit {
   match (ty.bare(), value) {
     (_, Null) => Null
-    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _), Text(s)) => Text(s)
+    (Json, Text(s)) => {
+      // Not JSON, too deep, or with half a character in it.
+      let _ = @text.parse_json(s) catch { _ => raise Unfit }
+      Text(whole_text(s))
+    }
+    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _), Text(s)) =>
+      Text(whole_text(s))
     (Int | Time | Span | Decimal(_, _), Int(n)) => Int(n)
     (Bool, Bool(b)) => Bool(b)
     (Vector(_) | List(_) | Record(_) | Blob, _) =>
       Text(@text.json_text(to_json(ty, value)))
     _ => raise Unfit
   }
+}
+
+///|
+/// A text that both databases keep as it is: PostgreSQL has no zero character, and half a pair is no
+/// character at all.
+fn whole_text(s : String) -> String raise Unfit {
+  if @text.has_half_pair(s) || s.contains("\u{0}") {
+    raise Unfit
+  }
+  s
 }
 
 ///|
@@ -102,8 +118,12 @@ fn from_sql(
 fn to_json(ty : @plan.TypePlan, value : @plan.Value) -> Json raise Unfit {
   match (ty.bare(), value) {
     (_, Null) => if ty.nullable() { Json::null() } else { raise Unfit }
-    (Text(_, _) | Json | OneOf(_) | Id(_) | Points(_, _), Text(s)) =>
-      Json::string(s)
+    (Json, Text(s)) => {
+      let _ = @text.parse_json(s) catch { _ => raise Unfit }
+      Json::string(whole_text(s))
+    }
+    (Text(_, _) | OneOf(_) | Id(_) | Points(_, _), Text(s)) =>
+      Json::string(whole_text(s))
     (Int | Time | Span | Decimal(_, _), Int(n)) => @text.json_of_int(n)
     (Bool, Bool(b)) => Json::boolean(b)
     (Vector(n), Floats(all)) =>
