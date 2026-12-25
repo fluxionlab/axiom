@@ -111,7 +111,7 @@ priv struct Memory {
 }
 
 ///|
-/// So many attempts, then it is `Broken`.
+/// So many attempts, then it is left: nothing is done, and the database has had no time for it.
 let most_attempts : Int32 = 15
 
 ///|
@@ -142,7 +142,8 @@ pub fn Run::after_commit(
 
 ///|
 /// The outer layer: one dispatch in a transaction of its own. `Again` begins a new transaction with
-/// all that is known to be needed, 15 times at most, and is `Broken` after that. Returns after the
+/// all that is known to be needed, 15 times at most. `Again` is raised after that, and where no
+/// connection came free: nothing was done, and nothing is wrong with it. Returns after the
 /// commit and after what was hung on it.
 pub async fn dispatch(
   engine : Engine,
@@ -222,12 +223,14 @@ async fn[T] attempts(
           tried += 1
         }
         guard tried < most_attempts else {
-          raise @run.Stop::Broken(
+          raise @run.Stop::Again(
             "it had to begin again \{tried} times, the last time because \{why}",
           )
         }
         continue
       }
+      // Whoever has waited that long does not wait as long once more.
+      NoConnection(why) => raise @run.Stop::Again(why)
       error => raise error
     }
     had = run.looks
@@ -235,6 +238,11 @@ async fn[T] attempts(
     @async.protect_from_cancel(() => after(run))
     return done
   }
+}
+
+///|
+priv suberror NoConnection {
+  NoConnection(String)
 }
 
 ///|
@@ -249,7 +257,7 @@ async fn begin(engine : Engine) -> &@driver.TransactionConn {
         error => raise @run.stop_of(error)
       }
     },
-    error=@run.Stop::Broken(
+    error=NoConnection(
       "no connection has come free in \{engine.connection_within} ms: most likely the application itself is asked for something within one of its transactions, where only the transaction may be asked",
     ),
   )

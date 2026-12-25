@@ -151,14 +151,32 @@ impl @eval.View for Sight with fn how_many(_, _) {
 }
 
 ///|
-/// All that is sent. None where something of it has been erased.
+/// What there is to send.
+priv enum Filled {
+  All(Json)
+  /// Something of it is of somebody who has been erased.
+  Forgotten
+  /// It cannot be told as it is meant, and this is what somebody is told of it.
+  Unsaid(String)
+}
+
+///|
+/// The items of it were declared otherwise when it was put down.
+const ContentOtherwise = "content_otherwise"
+
+///|
+/// Something of it has to be there and is not: a secret, say, that was taken away since.
+const ContentMissing = "content_missing"
+
+///|
+/// All that is sent. What may be absent is sent as null; nothing else ever is.
 async fn Desk::filled(
   self : Desk,
   tx : &@driver.TransactionConn,
   process : @plan.ProcessPlan,
   host : @plan.Stored,
   kept : @plan.Cells,
-) -> Json? {
+) -> Filled {
   let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
   let out : Map[String, Json] = Map([])
   for one in process.sends {
@@ -176,10 +194,15 @@ async fn Desk::filled(
         }
       }
     }
-    guard value != Gone else { return None }
+    if value is Gone {
+      return Forgotten
+    }
+    if value is Null && !one.ty.nullable() {
+      return Unsaid(ContentMissing)
+    }
     out[one.name] = outgoing(one.ty, value)
   }
-  Some(Json::object(out))
+  All(Json::object(out))
 }
 
 ///|

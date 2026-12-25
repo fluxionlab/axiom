@@ -22,6 +22,7 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
   guard driver.dialect() is Postgres && reads_of(engine, cause) else { return }
   let begun = begin(engine) catch {
     @run.Stop::Broken(_) as stop => raise stop
+    NoConnection(why) => raise @run.Stop::Again(why)
     _ => return
   }
   let line = Line::over(begun)

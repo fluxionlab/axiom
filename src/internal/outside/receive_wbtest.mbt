@@ -351,7 +351,7 @@ async test "what the database has no time for was not tried" {
     let counts : Counts = Counts::new()
     bench.ways["a 5"] = NoTime
     assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
-    for _ in 0..<5 {
+    for _ in 0..<20 {
       bench.now += 60_000L
       assert_eq(desk.received_round(counts, @run.Halt::new()).did, 0)
     }
@@ -698,6 +698,51 @@ async test "an answer that comes after somebody was erased is kept without what 
 }
 
 ///|
+async test "postgres: whoever is erased while an answer with something of his is written down" {
+  on_postgres("erased_meanwhile", async fn(bench) {
+    let hold = Hold::none()
+    let desk = bench.process(hold~)
+    bench.ways["b1 completed"] = NoTime
+    let left = async fn() {
+      bench.driver
+      .query("SELECT 1 FROM \"_Personal_\" WHERE \"who\" = 'Firm'", [])
+      .length()
+    }
+    @async.with_task_group(async fn(group) {
+      // It is seen that he is not erased, and nothing of it is committed.
+      hold.kept = Some(async fn() {
+        group.spawn_bg(async fn() {
+          @driver.with_transaction(@kernel.Cap::mint(), bench.driver, async fn(
+            tx,
+          ) {
+            // As the dispatch that erases him does.
+            let _ = tx.query(
+              "SELECT 1 FROM \"Firm\" WHERE \"id\" = 'fb1' FOR UPDATE",
+              [],
+            )
+            for
+              sql in [
+                "INSERT INTO \"_Erasing_\" (\"who\", \"id\", \"event\") VALUES ('Firm', 'fb1', 'e')",
+                "DELETE FROM \"_Personal_\" WHERE \"who\" = 'Firm' AND \"id\" = 'fb1'",
+              ] {
+              let _ = tx.execute(sql, [])
+            }
+          })
+        })
+        bench.waits(1L)
+      })
+      let signed = receipt_with("by", Text("Ann"))
+      assert_eq(
+        told(desk.receive(answered("b1", Completed(signed)))),
+        "waiting",
+      )
+    })
+    assert_true(hold.kept is None)
+    assert_eq(left(), 0)
+  })
+}
+
+///|
 async test "nobody can try out who was behind a report" {
   on_both("no_guess", async fn(bench) {
     let plain = bench.process()
@@ -878,5 +923,26 @@ async test "whose an answer is, is known while it waits; closing it leaves nothi
     assert_eq(kept().length(), 1)
     desk.close(clerk, id, "no use")
     assert_eq(kept(), [])
+  })
+}
+
+///|
+async test "left out and given as nothing are one telling, in a report and in an answer" {
+  on_both("left_out", async fn(bench) {
+    let desk = bench.process()
+    guard paid("a", 5L) is Reported(interaction~, by~, cells~) else {
+      fail("a report")
+    }
+    cells.remove("bill")
+    assert_eq(told(desk.receive(Reported(interaction~, by~, cells~))), "done")
+    assert_eq(told(desk.receive(paid("a", 5L))), "done before")
+    assert_eq(bench.lines(), 1L)
+    let short = receipt.copy()
+    short.remove("by")
+    assert_eq(told(desk.receive(answered("b1", Completed(short)))), "done")
+    assert_eq(
+      told(desk.receive(answered("b1", Completed(receipt_with("by", Null))))),
+      "done before",
+    )
   })
 }
