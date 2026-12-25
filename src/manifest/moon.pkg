@@ -1,8 +1,8 @@
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/storage",
-  "fluxionlab/axiom/internal/joined",
-  "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/manifest_json",
 }
 
 supported_targets = "native+js"

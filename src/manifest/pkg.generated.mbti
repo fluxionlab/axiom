@@ -3,59 +3,14 @@ package "fluxionlab/axiom/manifest"
 
 import {
   "fluxionlab/axiom/core",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn as_signed(@json.Json) -> @json.Json
-
 pub fn build_migration_manifest(@core.Schema, function_versions? : Map[String, String]) -> MigrationManifest
-
-pub fn canonical_json_stringify(@json.Json) -> String
-
-pub fn dictionary_manifest_to_json(DictionaryManifest) -> @json.Json
-
-pub fn encode_bool_exp(@core.BoolExp) -> @json.Json
-
-pub fn encode_conditions(@core.Conditions) -> @json.Json
-
-pub fn encode_outbox_spec(@core.OutboxSpec) -> @json.Json
-
-pub fn flat_parts(@json.Json) -> (String, Array[@json.Json], String)?
-
-pub fn flat_where_deep(@json.Json) -> @json.Json
-
-pub fn is_nested_too_deep(@json.Json) -> Bool
-
-pub fn is_same_json(@json.Json?, @json.Json?) -> Bool
-
-pub fn[T] join_in_shape(ArrayView[T], String, (T, T) -> T) -> T?
-
-pub fn managed_constraint_kind_str(@storage.ManagedConstraintKind) -> String
-
-pub let migration_manifest_generator_version : String
-
-pub fn opt_json_to_json(@json.Json?) -> @json.Json
-
-pub fn opt_string_to_json(String?) -> @json.Json
-
-pub fn property_manifest_to_json(PropertyManifest) -> @json.Json
-
-pub fn relation_manifest_to_json(RelationManifest) -> @json.Json
-
-pub fn sha256_canonical_json(@json.Json) -> String
-
-pub fn sha256_hex(String) -> String
-
-pub fn signed_text(@json.Json) -> String
-
-pub fn sorted_strings(ArrayView[String]) -> Array[String]
-
-pub fn storage_manifest_to_json(StorageManifest) -> @json.Json
-
-pub fn string_array_to_json(ArrayView[String]) -> @json.Json
 
 // Errors
 
@@ -100,6 +55,7 @@ pub(all) struct DictionaryManifest {
   default_value_json : @json.Json?
   computed : Bool
 }
+pub fn DictionaryManifest::written(Self, @kernel.Cap) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EntityManifest {
@@ -226,6 +182,7 @@ pub(all) struct PropertyManifest {
   computed : Bool
   sensitivity_json : @json.Json?
 }
+pub fn PropertyManifest::written(Self, @kernel.Cap) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RelationManifest {
@@ -245,6 +202,7 @@ pub(all) struct RelationManifest {
   filtered_json : @json.Json?
   merged_json : @json.Json?
 }
+pub fn RelationManifest::written(Self, @kernel.Cap) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ScheduledTriggerManifest {
@@ -313,6 +271,7 @@ pub(all) struct StorageManifest {
   managed_constraints : Array[ManagedConstraintManifest]
   managed_indexes : Array[ManagedIndexManifest]
 }
+pub fn StorageManifest::written(Self, @kernel.Cap) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct StorageRecordManifest {

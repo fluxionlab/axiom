@@ -23,7 +23,7 @@ fix-commit: ce8a48d2
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：没有「启动时没有引擎」乘「清单是别的模型的」这一格。
 - 要补的覆盖（层、推导方法、目标文件）：`src/migration/setup_without_the_engine_wbtest.mbt`，两库，3 条：三种 `setup` 方式 × 没有钩子、不看清单的钩子（放行与跳过各一）；拒绝之后库里一样不变，自己的模型照旧接得上；没有清单的照旧；引擎按另外的函数版本写的清单也拒绝。
-- 现在的做法：清单的内容与哈希搬到新的包 `src/manifest`，运行时与迁移都用它。没有一个钩子说自己看清单（`SetupAcceptanceHook::reads_manifest`，默认否）时，`setup` 自己比哈希，不同就报 `RuntimeError::ManifestMismatch`，在建表之前。
+- 现在的做法：清单的内容搬到新的包 `src/manifest`，写成 JSON 与算哈希的函数放在 `src/internal/manifest_json`，运行时与迁移都用它们。没有一个钩子说自己看清单（`SetupAcceptanceHook::reads_manifest`，默认否）时，`setup` 自己比哈希，不同就报 `RuntimeError::ManifestMismatch`，在建表之前。
 - 类别普查（修复后）：启动的入口。
 
   | 入口 | 状态 |

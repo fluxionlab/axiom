@@ -1,5 +1,5 @@
 ///|
-using @manifest {
+using @manifest_json {
   as_signed,
   encode_bool_exp,
   encode_conditions,

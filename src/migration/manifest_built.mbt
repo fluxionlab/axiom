@@ -27,9 +27,8 @@ pub using @manifest {
 }
 
 ///|
-using @manifest {
+using @manifest_json {
   canonical_json_stringify,
-  dictionary_manifest_to_json,
   flat_parts,
   flat_where_deep,
   is_nested_too_deep,
@@ -38,10 +37,27 @@ using @manifest {
   migration_manifest_generator_version,
   opt_json_to_json,
   opt_string_to_json,
-  property_manifest_to_json,
-  relation_manifest_to_json,
   sha256_canonical_json,
   sorted_strings,
-  storage_manifest_to_json,
   string_array_to_json,
+}
+
+///|
+fn property_manifest_to_json(property : PropertyManifest) -> Json {
+  property.written(@kernel.Cap::mint())
+}
+
+///|
+fn relation_manifest_to_json(relation : RelationManifest) -> Json {
+  relation.written(@kernel.Cap::mint())
+}
+
+///|
+fn dictionary_manifest_to_json(dictionary : DictionaryManifest) -> Json {
+  dictionary.written(@kernel.Cap::mint())
+}
+
+///|
+fn storage_manifest_to_json(storage : StorageManifest) -> Json {
+  storage.written(@kernel.Cap::mint())
 }
