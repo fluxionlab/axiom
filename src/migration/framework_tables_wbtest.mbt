@@ -242,6 +242,44 @@ async test "a table of the framework's with a column or an index less is told" {
 }
 
 ///|
+/// The work that is not finished is looked for in these columns, and that they are not there is
+/// told before.
+async test "a queue of the framework's without a column is told as such" {
+  let wrong : Array[String] = []
+  iskm_on_both("fwt_queue", async fn(driver) {
+    let _ = MigrationEngine::new().setup(
+      fwt_controller(driver),
+      options=SetupMigrationOptions::install(),
+    )
+    for
+      column in [
+        ("_Outbox_", "topic"),
+        ("_Outbox_", "mutation_kind"),
+        ("_ScheduledTrigger_", "trigger_kind"),
+        ("_ScheduledTrigger_", "host_entity"),
+      ] {
+      let (table, name) = column
+      let rename = async fn(from : String, to : String) {
+        let _ = driver.execute(
+          "ALTER TABLE \"\{table}\" RENAME COLUMN \"\{from}\" TO \"\{to}\"",
+          [],
+        )
+      }
+      rename(name, "before")
+      for pair in fwt_ways(driver) {
+        let (way, outcome) = pair
+        if !outcome.contains("\"\{table}\".\"\{name}\"") ||
+          outcome.has_prefix("failed") {
+          wrong.push("\{name}, \{way}: \{outcome}")
+        }
+      }
+      rename("before", name)
+    }
+  })
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
 async test "what is told of missing framework tables makes them at once" {
   iskm_on_both("fwt_at_once", async fn(driver) {
     let _ = MigrationEngine::new().setup(

@@ -7,12 +7,12 @@ mechanism: migration-state
 module: migration, storage
 lanes: wbtest, pg
 status: closed
-fix-commit: 6dee88ce
+fix-commit: 720b54d1
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-63 与 OOS-69。跟踪去向是该登记表，不另开 issue。
 
-修复是 `aad84139`；`6dee88ce` 使报错一次给全：以前先报缺表，照着建了再报缺哪个索引，五张表都不在时要来回五轮。
+修复是 `aad84139`；`6dee88ce` 使报错一次给全：以前先报缺表，照着建了再报缺哪个索引，五张表都不在时要来回五轮。`720b54d1` 使 `setup` 先核对框架的表，再查没办完的事：队列表缺 `topic`、`trigger_kind` 这样的列时，js 上以前报的是 SQLite 原样的 `no such column`。测试 `a queue of the framework's without a column is told as such`，放到 `1553c099` 上 js 断言失败，native 通过（它的 SQLite 把不认得的双引号名字当成字符串）。
 
 ## Escaped defect
 
