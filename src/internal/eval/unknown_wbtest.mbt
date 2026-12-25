@@ -57,6 +57,7 @@ test "what only a read can say is an error in memory" {
       Beside({
         asked: There,
         entity: "Order",
+        used: None,
         number: 0,
         under: None,
         at: None,

@@ -146,7 +146,7 @@ async fn lamps_paged(
 
 ///|
 fn lamp_plan(lamp : @m.Entity[Lamp]) -> @plan.EntityPlan {
-  guard part_plan(lamp.part()) is Entity(e) else { abort("no entity") }
+  guard part_plan(lamp.part()) is Entity(e, _) else { abort("no entity") }
   e
 }
 
