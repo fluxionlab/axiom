@@ -640,7 +640,7 @@ async test "what a handler raises is not written down, only that it did" {
     let other = Other::new()
     let handler = {
       ..other.handler(),
-      send: _ => raise Loud("password of Ann"),
+      send: _ => raise Failure("password of Ann"),
     }
     let one = Sender::new(bench.process(), "one", [handler], longest=10_000)
     bench.bill("n1")

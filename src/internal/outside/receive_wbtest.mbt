@@ -572,25 +572,31 @@ async test "an answer for a row that is gone, or has gone on, is on record" {
 }
 
 ///|
-async test "postgres: who could not do it does not end it otherwise than somebody has" {
-  on_postgres("end_held", async fn(bench) {
+/// One is ending it, and has not committed, when the other finds that it is refused.
+async fn ends_while_refused(
+  name : String,
+  ends : async (Desk, @land.Received) -> Unit,
+  then : String,
+) -> Unit {
+  on_postgres(name, async fn(bench) {
     let hold = Hold::none()
     let one = bench.process(hold~)
     bench.ways["a 5"] = NoTime
     assert_eq(told(one.receive(paid("a", 5L))), "waiting")
     let rows = bench.driver.query("SELECT \"id\" FROM \"_Received_\"", [])
     guard rows[0].get_at(0) is Some(Text(id)) else { fail("no id") }
+    let it = one.look(id)
     @async.with_task_group(async fn(group) {
-      let closing = Ref(false)
+      let ending = Ref(false)
       let two : Desk = {
         ..bench.process(),
         dispatch: async fn(_) {
           hold.kept = Some(async fn() {
-            closing.val = true
+            ending.val = true
             bench.waits(1L)
           })
-          group.spawn_bg(() => one.close(clerk, id, "enough"))
-          while !closing.val {
+          group.spawn_bg(() => ends(one, it))
+          while !ending.val {
             @async.sleep(5)
           }
           raise @run.Refused(
@@ -600,9 +606,24 @@ async test "postgres: who could not do it does not end it otherwise than somebod
           )
         },
       }
-      assert_eq(told(two.receive(paid("a", 5L))), "already_closed")
+      assert_eq(told(two.receive(paid("a", 5L))), then)
     })
   })
+}
+
+///|
+async test "postgres: who could not do it does not end it otherwise than somebody has" {
+  ends_while_refused(
+    "end_closed",
+    (one, it) => one.close(clerk, it.id, "enough"),
+    "already_closed",
+  )
+  // One that was given up keeps timers waiting, one that is refused does not.
+  ends_while_refused(
+    "end_given_up",
+    (one, it) => assert_true(one.conclude(it, GaveUp)),
+    "kept_for_review",
+  )
 }
 
 ///|

@@ -22,4 +22,9 @@ import {
   "moonbitlang/core/debug",
 } for "wbtest"
 
+import {
+  "fluxionlab/axiom/internal/trial",
+  "moonbitlang/core/debug",
+} for "test"
+
 supported_targets = "native+js"

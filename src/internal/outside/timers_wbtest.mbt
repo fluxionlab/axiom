@@ -140,6 +140,8 @@ async test "what was received after the moment keeps nothing waiting" {
       program: { ..one.desk.program, timers: [], },
     }
     assert_eq(told(quiet.receive(paid("b", 5L, bill="b1"))), "waiting")
+    // Nor does what somebody has to see to.
+    assert_eq(told(quiet.receive(paid("a", 6L, bill="b1"))), "kept_for_review")
     assert_eq(one.due(), 1)
     assert_eq(bench.did, ["b1 Lapse"])
   })
