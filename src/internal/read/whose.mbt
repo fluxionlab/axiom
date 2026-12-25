@@ -166,7 +166,7 @@ fn ask_for(
 ) -> Unit {
   let beside : @plan.Cells = Map([])
   for way in ways {
-    way.1.walk(x => {
+    each_part(way.1, x => {
       if x is Arg(name, _) {
         beside[name] = cells.get(name).unwrap_or(Null)
       }
@@ -372,8 +372,8 @@ fn Print::walks(self : Print, s : Scope, x : @plan.Ast) -> Unit raise @run.Stop 
       }
     Beside(b) => self.walks(s, b.where_)
     IsLive(_, x) | IfGiven(_, x) => self.walks(s, x)
-    Apply(_, parts) =>
-      for p in parts {
+    Apply(op, parts) =>
+      for p in parts_under(op, parts) {
         self.walks(s, p)
       }
     _ => ()
@@ -390,7 +390,7 @@ fn Print::from_the_caller(
 ) -> Array[(String, String)] {
   let out = []
   guard me is Layer(layer) else { return out }
-  x.walk(x => {
+  each_part(x, x => {
     if x is Mine(path) {
       let (steps, _) = self.steps(path)
       for i, step in steps {
@@ -417,9 +417,9 @@ fn Print::hangs_on(
   x : @plan.Ast,
 ) -> Array[(String, String)] raise @run.Stop {
   match x {
-    Apply(And | Or, parts) => {
+    Apply(And | Or as op, parts) => {
       let out = []
-      for p in parts {
+      for p in parts_under(op, parts) {
         out.append(self.hangs_on(s, p))
       }
       out
@@ -437,7 +437,7 @@ fn Print::hangs_on(
       let deeper = []
       for w in who.layers() {
         for t in w.terms() {
-          t.cond.walk(x => {
+          each_part(t.cond, x => {
             if x is (IsLive(_, _) | Beside(_)) {
               deeper.push(w.name)
             }

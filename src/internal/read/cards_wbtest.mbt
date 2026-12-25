@@ -880,7 +880,7 @@ async fn an_old_version(h : Halls) -> Unit {
   let engine = @names.kernel_table(Engine)
   h.env.driver.execute("UPDATE \{engine} SET \"current\" = 0", []) |> ignore
   h.env.driver.execute(
-    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\") VALUES ('another', 1, 1)",
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\", \"meanings\") VALUES ('another', 1, 1, '')",
     [],
   )
   |> ignore

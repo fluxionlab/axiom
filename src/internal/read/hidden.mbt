@@ -16,17 +16,13 @@ fn Print::any_lets_through(
       let own = self.show({ ..Scope::new(me, host, loose~), joins, }, p.where_)
       any.push(
         match why {
-          Some(why) => "(\{self.applies(why)} AND \{own})"
+          Some(why) => self.all([self.applies(why), own])
           None => own
         },
       )
     }
   }
-  if any.is_empty() {
-    "FALSE"
-  } else {
-    "(\{any.join(" OR ")})"
-  }
+  self.any(any)
 }
 
 ///|
@@ -103,7 +99,7 @@ fn Print::none(
         Layer(layer) => self.fetched(layer, NoRow(path))
         Nobody => raise Broken("a read asks a caller nobody is")
       }
-    _ => "\{self.show(s, x)} IS NULL"
+    _ => "(\{self.show(s, x)} IS NULL)"
   }
 }
 
@@ -112,9 +108,9 @@ fn Print::none(
 /// column was computed from. It is never null.
 fn Print::no_row(self : Print, place : Place) -> String {
   if place.ty is Opt(_) {
-    "(\{place.sql()} IS NULL AND NOT \{self.marked(place)})"
+    self.all(["\{place.sql()} IS NULL", negated(self.marked(place))])
   } else {
-    "\{id_of(place.host.at)} IS NULL"
+    "(\{id_of(place.host.at)} IS NULL)"
   }
 }
 
@@ -124,14 +120,14 @@ fn Print::marked(self : Print, place : Place) -> String {
   if self.tables.has_mark(place.host.entity, place.column) {
     let mark = "\{place.host.at}.\{@names.erased_mark(place.column)}"
     if place.maybe {
-      "COALESCE(\{mark}, FALSE)"
+      "COALESCE(\{mark}, \{self.truth(false)})"
     } else {
       mark
     }
   } else if place.maybe {
     "(\{id_of(place.host.at)} IS NOT NULL AND \{place.sql()} IS NULL)"
   } else {
-    "\{place.sql()} IS NULL"
+    "(\{place.sql()} IS NULL)"
   }
 }
 
@@ -167,16 +163,16 @@ fn Print::gone_from(
   place : Place,
 ) -> String raise @run.Stop {
   if !place.ty.personal() {
-    return "FALSE"
+    return self.truth(false)
   }
   let going = self.going(s, place)
   // Where there was nothing, there is nothing to erase.
   let going = if place.ty is Opt(_) {
-    "(\{place.sql()} IS NOT NULL AND \{going})"
+    self.all(["\{place.sql()} IS NOT NULL", going])
   } else {
     going
   }
-  "(\{self.marked(place)} OR \{going})"
+  self.any([self.marked(place), going])
 }
 
 ///|
@@ -206,11 +202,7 @@ fn Print::going(
       "\{place.host.entity}.\{place.column} is personal, and nobody is said to be the one it is of",
     )
   }
-  if any is [one] {
-    one
-  } else {
-    "(\{any.join(" OR ")})"
-  }
+  self.any(any)
 }
 
 ///|
@@ -239,7 +231,7 @@ fn Print::account_of(
   Some(
     (
       to,
-      "(SELECT w.\{@names.column(c.account)} FROM \{self.from(c.same_as)} w WHERE \{conds.join(" AND ")})",
+      "(SELECT w.\{@names.column(c.account)} FROM \{self.from(c.same_as)} w WHERE \{self.all(conds)})",
     ),
   )
 }
@@ -279,20 +271,20 @@ fn Print::brings(
   }
   let out = []
   // What he may not see does not leave the database, nor what is only still there.
-  let when = [..may, ..gone.map_or([], gone => ["NOT \{gone}"])]
+  let when = [..may, ..gone.map_or([], gone => [negated(gone)])]
   out.push(
     if when.is_empty() {
       "\{place.sql()} AS \{@names.column(name)}"
     } else {
-      "CASE WHEN \{when.join(" AND ")} THEN \{place.sql()} END AS \{@names.column(name)}"
+      "CASE WHEN \{self.all(when)} THEN \{place.sql()} END AS \{@names.column(name)}"
     },
   )
   if !may.is_empty() {
-    out.push("(\{may.join(" AND ")}) IS TRUE AS \{@names.column("\{name}?")}")
+    out.push("\{self.holds(self.all(may))} AS \{@names.column("\{name}?")}")
   }
   if gone is Some(gone) {
-    let gone = [..may, gone].join(" AND ")
-    out.push("(\{gone}) IS TRUE AS \{@names.column("\{name}!")}")
+    let gone = self.all([..may, gone])
+    out.push("\{self.holds(gone)} AS \{@names.column("\{name}!")}")
   }
   if goes_on_record(self.program, path) {
     self.holder_and_owners(s, name, path, out)
@@ -379,16 +371,12 @@ fn Print::is_his(
           Some((to, account)) if to == l.of => account
           _ => id
         }
-        let own = "(\{why} AND \{whose} = \{self.caller(i)})"
+        let own = self.all([why, "\{whose} = \{self.caller(i)}"])
         if !any.contains(own) {
           any.push(own)
         }
       }
     }
   }
-  if any.is_empty() {
-    "FALSE"
-  } else {
-    "(\{any.join(" OR ")})"
-  }
+  self.any(any)
 }

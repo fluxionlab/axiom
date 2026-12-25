@@ -113,7 +113,7 @@ fn asked(who : @plan.WhoPlan) -> Array[@plan.TermPlan] {
 }
 
 ///|
-/// The answers of `Print::holds`, in the same order.
+/// The answers of `Print::what_holds`, in the same order.
 fn codes(who : @plan.WhoPlan) -> Array[@plan.RefusalPlan] {
   let out = [gone(who)]
   if who.layer is Some(l) {
@@ -127,7 +127,7 @@ fn codes(who : @plan.WhoPlan) -> Array[@plan.RefusalPlan] {
 ///|
 /// What has to hold of him: his row is there, it points at the layer below, that one counts, and
 /// then what is asked of this one. Only inside of `_me`.
-fn Print::holds(
+fn Print::what_holds(
   self : Print,
   s : Scope,
   who : @plan.WhoPlan,
@@ -138,7 +138,7 @@ fn Print::holds(
     out.push(
       "m\{layer}.\{@names.column(l.through.column)} = \{id_of("m\{layer - 1}")}",
     )
-    out.append(self.holds(s, l.as_, layer - 1))
+    out.append(self.what_holds(s, l.as_, layer - 1))
   }
   let me : Caller = At({ at: "m\{layer}", entity: self.by.layers[layer].of, })
   for t in asked(who) {
@@ -161,7 +161,7 @@ fn admission(by : @plan.ByPlan) -> Array[(String, @plan.RefusalPlan)] {
           if fits {
             "m\{i}.\{@names.column(via)} = \{id_of("m\{i - 1}")}"
           } else {
-            "FALSE"
+            "1 = 0"
           },
           l.gone,
         ),
@@ -173,11 +173,11 @@ fn admission(by : @plan.ByPlan) -> Array[(String, @plan.RefusalPlan)] {
 
 ///|
 /// The place of the first that does not hold, from 1, or 0. What is null does not hold either.
-fn first_failing(conds : Array[String]) -> String {
+fn Print::first_failing(self : Print, conds : Array[String]) -> String {
   if conds.is_empty() {
     return "0"
   }
-  let arms = conds.mapi((i, c) => "WHEN (\{c}) IS NOT TRUE THEN \{i + 1}")
+  let arms = conds.mapi((i, c) => "WHEN \{self.fails(c)} THEN \{i + 1}")
   "CASE \{arms.join(" ")} ELSE 0 END"
 }
 
@@ -186,15 +186,17 @@ fn first_failing(conds : Array[String]) -> String {
 /// asked of him. It starts from a row of its own, so there is one also where his is not.
 fn Print::me(self : Print) -> String raise @run.Stop {
   let s = Scope::new(Nobody, nothing, loose=true)
-  let first = "\{first_failing(admission(self.by).map(a => a.0))} AS _admit"
+  let first = self.first_failing(admission(self.by).map(a => a.0))
   let version = self.bind("version", Text(0, 0), Text(self.program.fingerprint))
   let cols = [
     "(SELECT e.\"current\" FROM \{@names.kernel_table(Engine)} e WHERE e.\"fingerprint\" = \{version}) AS _current",
-    first,
+    "\{first} AS _admit",
   ]
   // While these are printed nothing is added to either list: in here his rows are at hand.
   for w in self.whys {
-    cols.push("\{first_failing(self.holds(s, w.who, w.layer))} AS \{w.name}")
+    cols.push(
+      "\{self.first_failing(self.what_holds(s, w.who, w.layer))} AS \{w.name}",
+    )
   }
   for m in self.mine {
     let host = { at: "m\{m.0}", entity: self.by.layers[m.0].of, }

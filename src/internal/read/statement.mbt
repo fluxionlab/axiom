@@ -178,7 +178,7 @@ fn Print::page(
       keys.push(self.key(s.of_nobody(), by.0))
     }
     if !from.is_empty() {
-      conds.push(beyond(keys, from, sorts.map(s => s.1)))
+      conds.push(self.beyond(keys, from, sorts.map(s => s.1)))
     }
     branches.push(
       "SELECT \{keys.mapi((i, k) => "\{k} AS k\{i + 1}").join(", ")}\n\{self.lines(s, conds)}\n ORDER BY \{order_by("", sorts)} LIMIT \{limit + 1}",
@@ -203,7 +203,7 @@ fn Print::page(
   }
   let people = by_person(sorts)
   if !people.is_empty() {
-    cols.push("(\{self.any_gone(s, people)}) IS TRUE AS _gone")
+    cols.push("\{self.holds(self.any_gone(s, people))} AS _gone")
   }
   for show in query.shows {
     cols.append(self.shown(s, show))
@@ -212,14 +212,14 @@ fn Print::page(
     self.holder_and_owners(s, "_by\{i + 1}", path, cols)
   }
   if until is Some(cond) {
-    cols.push("(\{self.show(s, cond)}) IS TRUE AS _until")
+    cols.push("\{self.holds(self.show(s, cond))} AS _until")
   }
   // Only here is it known what is asked of him.
   let me = self.me()
   let lines = [
     "WITH \{[me, ..parts, "_hit AS (\n\{either(branches)}\n)"].join(",\n")}",
     "SELECT \{[..self.of_him(), ..cols].join(",\n       ")}",
-    "  FROM _me LEFT JOIN \{top} t ON TRUE",
+    "  FROM _me LEFT JOIN \{top} t ON 1 = 1",
     "  LEFT JOIN \{self.from(query.entity)} r ON \{id_of("r")} = t.k\{sorts.length()}",
     ..s.joins.map(j => "  \{j.text}"),
     " ORDER BY \{order_by("t.", sorts)}",
@@ -308,7 +308,9 @@ fn Print::lines(self : Print, s : Scope, conds : Array[String]) -> String {
     ..s.joins.map(j => "  \{j.text}"),
   ]
   if !conds.is_empty() {
-    lines.push(" WHERE \{conds.join("\n   AND ")}")
+    // Each on a line of its own, where they are few enough.
+    let conds = if conds.length() > 32 { [self.all(conds)] } else { conds }
+    lines.push(" WHERE \{conds.map(closed).join("\n   AND ")}")
   }
   lines.join("\n")
 }
@@ -316,20 +318,23 @@ fn Print::lines(self : Print, s : Scope, conds : Array[String]) -> String {
 ///|
 /// The rows that come after this one. Where all go the same way both are compared as a whole, which
 /// an index serves; where they do not, the first is told for itself, so that one can begin there.
-fn beyond(
+fn Print::beyond(
+  self : Print,
   keys : Array[String],
   from : Array[String],
   desc : Array[Bool],
 ) -> String {
+  let keys = keys.map(closed)
+  let from = from.map(closed)
   let way = (i : Int32) => if desc[i] { "<" } else { ">" }
   if desc.iter().all(d => d == desc[0]) {
     return "(\{keys.join(", ")}) \{way(0)} (\{from.join(", ")})"
   }
   let arms = keys.mapi((i, k) => {
     let same = keys[:i].iter().mapi((j, x) => "\{x} = \{from[j]}").collect()
-    "(\{[..same, "\{k} \{way(i)} \{from[i]}"].join(" AND ")})"
+    self.all([..same, "\{k} \{way(i)} \{from[i]}"])
   })
-  "\{keys[0]} \{way(0)}= \{from[0]} AND (\{arms.join(" OR ")})"
+  self.all(["\{keys[0]} \{way(0)}= \{from[0]}", self.any(arms)])
 }
 
 ///|
@@ -346,7 +351,7 @@ fn Print::last_row(
   for i, by in sorts {
     cols.push("\{self.key(s, by.0)} AS k\{i + 1}")
   }
-  cols.push("(\{self.any_gone(s, by_person(sorts))}) IS TRUE AS gone")
+  cols.push("\{self.holds(self.any_gone(s, by_person(sorts)))} AS gone")
   let conds = [
     "\{id_of("r")} = \{self.bind("after", Id(query.entity), Text(id))}",
     self.any_lets_through(s.joins, query.under, line, loose=true),
@@ -359,7 +364,7 @@ fn Print::last_row(
 fn by_person(sorts : Array[(@plan.Ast, Bool)]) -> Array[@plan.Ast] {
   let out = []
   for s in sorts {
-    s.0.walk(x => {
+    each_part(s.0, x => {
       if x is Cell(_, path) && path.ty.personal() && !out.contains(x) {
         out.push(x)
       }
@@ -378,11 +383,7 @@ fn Print::any_gone(
   for x in people {
     out.push(self.erased(s, x))
   }
-  if out.is_empty() {
-    "FALSE"
-  } else {
-    out.join(" OR ")
-  }
+  self.any(out)
 }
 
 ///|
@@ -412,7 +413,7 @@ fn Print::named(
     guard arg.visible_by is Some(under) else { continue }
     let ids = ids_given(self.args.get(arg.name).unwrap_or(Null))
     let seen = if ids.is_empty() {
-      "TRUE"
+      self.truth(true)
     } else {
       guard target(arg.ty) is Some(to) else {
         raise Broken("\{query.name}: \{arg.name} is no id")
