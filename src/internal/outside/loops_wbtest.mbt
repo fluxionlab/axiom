@@ -125,3 +125,31 @@ async test "whoever is told to stop lets what was sent be answered" {
     assert_eq(bench.stands("n1"), "Held, answered")
   })
 }
+
+///|
+async test "whoever is told to stop gives back what was taken and not sent" {
+  on_both("loops_back", async fn(bench) {
+    let halt = @run.Halt::new()
+    let other = Other::new()
+    let hold = Hold::none()
+    let loops = {
+      ..bench.loops(other, "one"),
+      desk: bench.process(),
+      sender: bench.sender(other, hold~),
+    }
+    bench.bill("n1")
+    // It is being taken when the process is told to stop.
+    hold.kept = Some(() => halt.ask())
+    @async.with_timeout(5_000, () => loops.run(halt))
+    assert_eq(other.sent, [])
+    let rows = bench.driver.query(
+      "SELECT \"step\", \"holder\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+      [],
+    )
+    assert_true(
+      rows is [row] &&
+      row.get_at(0) == Some(Text("to_send")) &&
+      row.get_at(1) == Some(Null),
+    )
+  })
+}

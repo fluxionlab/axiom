@@ -726,6 +726,119 @@ async test "real: timers go off once for each moment, after what came before" {
 }
 
 ///|
+async fn sql(bench : @trial.Bench, text : String) -> Unit {
+  ignore(bench.engine.env.driver.execute(text, []))
+}
+
+///|
+async test "real: an answer for a row that is gone, or has gone on, ends, and what comes after it is done" {
+  on_both("nowhere", async fn(bench) {
+    let bank = Bank::new(replies=[Accepted, Accepted, Accepted])
+    let one = bank.worker(bench.engine)
+    let gone = pays_out(bench, 100L)
+    let past = pays_out(bench, 200L)
+    let there = pays_out(bench, 300L)
+    assert_eq(one.deliver_round(@run.Halt::new()).did, 3)
+    sql(bench, "DELETE FROM \"Payout\" WHERE \"id\" = '\{gone.id}'")
+    sql(
+      bench,
+      "UPDATE \"Payout\" SET \"state\" = 'Refused' WHERE \"id\" = '\{past.id}'",
+    )
+    for row in [gone, past] {
+      let heard = @outside.receive(
+        bench.engine,
+        Answered(
+          process="SendPayout",
+          by=by_bank,
+          key=@outside.request_key("SendPayout", row),
+          done_with("b7"),
+        ),
+      )
+      assert_true(heard is Done({ nowhere: true, .. }))
+      bench.clock.pass(1L)
+    }
+    // That it is on record is enough for the one that has gone on.
+    assert_eq(left(bench), ["SendPayout nowhere"])
+    assert_eq(state_of(bench, past), "Refused")
+    let heard = @outside.receive(
+      bench.engine,
+      Answered(
+        process="SendPayout",
+        by=by_bank,
+        key=@outside.request_key("SendPayout", there),
+        done_with("b8"),
+      ),
+    )
+    assert_true(heard is Done({ nowhere: false, .. }))
+    assert_eq(state_of(bench, there), "Sent")
+    assert_eq(one.received_round(@run.Halt::new()).did, 0)
+  })
+}
+
+///|
+async test "real: a step the database refuses is counted, and given up in the end" {
+  on_both("poisoned", async fn(bench) {
+    let one = Bank::new().worker(bench.engine)
+    let due = async fn() { one.due_round(@run.Halt::new()).did }
+    let now = bench.clock.clock()()
+    bench.seed([
+      (
+        "Place",
+        "a",
+        { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
+      ),
+    ])
+    // Nothing of its transaction can be used any more after that.
+    sql(bench, "ALTER TABLE \"Reminder\" RENAME TO \"Elsewhere\"")
+    bench.clock.pass(1L)
+    assert_eq(due(), 0)
+    assert_eq(left(bench), [])
+    bench.clock.pass(60_000L)
+    // The other timer does not wait for it any longer.
+    assert_eq(due(), 2)
+    assert_eq(left(bench), ["Remind gave_up"])
+    assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Lapsed")
+  })
+}
+
+///|
+async test "real: a moment put off right before the row is held does not count any more" {
+  in_words(() => {
+    @trial.on_postgres("outside_real_put_off", async fn(url) {
+      let bench = @trial.Bench::postgres(
+        url~,
+        schema="axiom_test_put_off",
+        application,
+        codes,
+      )
+      let now = bench.clock.clock()()
+      bench.seed([
+        (
+          "Place",
+          "a",
+          { "state": Text("Open"), "until": Int(now), "reminds": Null },
+        ),
+      ])
+      let stops = @trial.Stops::new(point => point is BeforeRow(_, _, _))
+      let one = Bank::new().worker(bench.engine.probed(stops.probe()))
+      @async.with_task_group(async fn(group) {
+        let round = group.spawn(() => one.due_round(@run.Halt::new()))
+        ignore(stops.reached())
+        sql(bench, "UPDATE \"Place\" SET \"until\" = \{now + 1000L}")
+        stops.let_go()
+        assert_eq(round.wait().did, 0)
+      })
+      assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Open")
+      bench.clock.pass(1000L)
+      let round = Bank::new().worker(bench.engine).due_round(@run.Halt::new())
+      assert_eq(round.did, 1)
+      assert_eq(state_of(bench, { entity: "Place", id: "a", }), "Lapsed")
+      bench.close()
+    })
+  })
+}
+
+///|
 async test "real: only those who were named and still count see what is left" {
   on_both("who", async fn(bench) {
     let mut why = ""
@@ -741,65 +854,129 @@ async test "real: only those who were named and still count see what is left" {
 }
 
 ///|
+async fn in_words(f : async () -> Unit) -> Unit {
+  f() catch {
+    @run.Stop::Broken(why) => fail("broken: \{why}")
+    err => raise err
+  }
+}
+
+///|
+async test "real: what is due and what is to be sent next door is not touched" {
+  in_words(() => {
+    @trial.on_postgres("outside_real_next_door", async fn(url) {
+      let open = async fn(schema) {
+        let bench = @trial.Bench::postgres(url~, schema~, application, codes)
+        bench.seed([
+          ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+          (
+            "Place",
+            "a",
+            { "state": Text("Open"), "until": Int(1L), "reminds": Null },
+          ),
+        ])
+        ignore(pays_out(bench, 100L))
+        bench
+      }
+      let here = open("axiom_test_here")
+      let there = open("axiom_test_there")
+      let bank = Bank::new(replies=[done_with("b7"), done_with("b7")])
+      let one = bank.worker(here.engine)
+      let halt = @run.Halt::new()
+      assert_eq(one.due_round(halt).did, 1)
+      assert_eq(one.deliver_round(halt).did, 1)
+      assert_eq(state_of(here, { entity: "Place", id: "a", }), "Lapsed")
+      assert_eq(state_of(there, { entity: "Place", id: "a", }), "Open")
+      assert_eq(
+        there.table("Payout")[0].cells.get("state"),
+        Some(Text("Asking")),
+      )
+      assert_eq(bank.sent.length(), 1)
+      there.close()
+      here.close()
+    })
+  })
+}
+
+///|
 async test "real: two processes on one PostgreSQL send everything once" {
-  @trial.on_postgres("outside_real_two", async fn(url) {
-    let open = async fn() {
-      @trial.Bench::postgres(url~, schema="two", application, codes)
-    }
-    let first = open()
-    let second = open()
-    first.seed([
-      ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
-    ])
-    for i in 0..<20 {
-      ignore(pays_out(first, 100L + i.to_int64()))
-    }
-    let now = first.clock.clock()()
-    first.seed([
-      (
-        "Place",
-        "a",
-        { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
-      ),
-    ])
-    first.clock.pass(1L)
-    second.clock.pass(1L)
-    let halt = @run.Halt::new()
-    let banks = [first, second].map(bench => {
-      let bank = Bank::new(replies=Array::make(20, done_with("b7")))
-      (bank, bench)
-    })
-    @async.with_task_group(async fn(group) {
-      for i, one in banks {
-        let worker = one.0.worker(one.1.engine, name="process \{i}")
-        group.spawn_bg(() => worker.run(halt))
+  in_words(() => {
+    @trial.on_postgres("outside_real_two", async fn(url) {
+      let schema = "axiom_test_two"
+      let first = @trial.Bench::postgres(url~, schema~, application, codes)
+      // Another process has its own connections and its own engine.
+      let mark = if url.contains("?") { "&" } else { "?" }
+      let driver = @driver.PostgresDriver::open(
+        "\{url}\{mark}options=-csearch_path%3D\{schema}",
+        max_connections=4,
+      )
+      let second = @engine.Engine::open(
+        @run.Env::new(
+          first.engine.env.cap,
+          driver,
+          application,
+          clock=first.clock.clock(),
+          blobs=None,
+          settings=Map([]),
+          digest_keys=Map([]),
+          in_test=true,
+        ),
+        codes,
+        post_commit=[],
+        take_back=false,
+      )
+      first.seed([
+        ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+      ])
+      for i in 0..<20 {
+        ignore(pays_out(first, 100L + i.to_int64()))
       }
-      for _ in 0..<500 {
-        let sent = first
-          .table("Payout")
-          .iter()
-          .filter(r => r.cells.get("state") == Some(Text("Sent")))
-          .count()
-        if sent == 20 &&
-          state_of(first, { entity: "Place", id: "a", }) == "Lapsed" {
-          break
+      let now = first.clock.clock()()
+      first.seed([
+        (
+          "Place",
+          "a",
+          { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
+        ),
+      ])
+      first.clock.pass(1L)
+      let halt = @run.Halt::new()
+      let banks = [first.engine, second].map(engine => {
+        let bank = Bank::new(replies=Array::make(20, done_with("b7")))
+        (bank, engine)
+      })
+      @async.with_task_group(async fn(group) {
+        for i, one in banks {
+          let worker = one.0.worker(one.1, name="process \{i}")
+          group.spawn_bg(() => worker.run(halt))
         }
-        @async.sleep(20)
-      }
-      @async.sleep(200)
-      halt.ask()
+        for _ in 0..<500 {
+          let sent = first
+            .table("Payout")
+            .iter()
+            .filter(r => r.cells.get("state") == Some(Text("Sent")))
+            .count()
+          if sent == 20 &&
+            state_of(first, { entity: "Place", id: "a", }) == "Lapsed" {
+            break
+          }
+          @async.sleep(20)
+        }
+        @async.sleep(200)
+        halt.ask()
+      })
+      assert_true(
+        first
+        .table("Payout")
+        .iter()
+        .all(r => r.cells.get("state") == Some(Text("Sent"))),
+      )
+      let keys = banks.map(b => b.0.keys).flatten()
+      assert_eq(keys.length(), 20)
+      assert_eq(Map::from_array(keys.map(k => (k, ()))).length(), 20)
+      assert_eq(first.table("Reminder").length(), 1)
+      (driver : &@driver.DatabaseDriver).close()
+      first.close()
     })
-    assert_true(
-      first
-      .table("Payout")
-      .iter()
-      .all(r => r.cells.get("state") == Some(Text("Sent"))),
-    )
-    let keys = banks.map(b => b.0.keys).flatten()
-    assert_eq(keys.length(), 20)
-    assert_eq(Map::from_array(keys.map(k => (k, ()))).length(), 20)
-    assert_eq(first.table("Reminder").length(), 1)
-    second.close()
-    first.close()
   })
 }

@@ -233,3 +233,80 @@ fn decimal(n : Int64, after : Int32) -> String {
   let whole = digits.length() - after
   "\{sign}\{digits[:whole]}.\{digits[whole:]}"
 }
+
+///|
+/// What the other side has answered, without what is of somebody who has been erased by now: that is
+/// not written down again. A version that was replaced cannot tell whose it is; the one that does it
+/// will.
+async fn Desk::but_of_the_erased(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  process : String,
+  host : @plan.RowKey,
+  cells : @plan.Cells,
+) -> @plan.Cells {
+  guard self.program.process(process) is Some(plan) &&
+    plan.receipt.iter().any(i => i.owners.iter().any(o => !o.shared)) else {
+    return cells
+  }
+  (self.current)(tx) catch {
+    @run.Stop::Outdated => return cells
+    err => raise err
+  }
+  guard self.row(tx, host) is Some(row) else { return cells }
+  let of_answer : @plan.Stored = {
+    key: { entity: process, id: "", },
+    cells,
+    version: 0,
+    event: "",
+  }
+  let out = cells.copy()
+  for item in plan.receipt {
+    for owner in item.owners {
+      guard !owner.shared && cells.get(item.name) is Some(value) else {
+        continue
+      }
+      let from = if owner.path.from == process { of_answer } else { row }
+      let eyes : Sight = {
+        desk: self,
+        host: from,
+        there: Map([]),
+        now: (self.clock)(),
+      }
+      eyes.fetch(tx, Cell(Host, owner.path))
+      let id = @eval.View::cell(eyes, Host, owner.path) catch { _ => Null }
+      guard id is Text(id) else { continue }
+      // Whoever erases him holds his row.
+      if tx.dialect() is Postgres {
+        let _ = tx.query(
+          "SELECT 1 FROM \{@names.table(owner.to)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))} FOR SHARE",
+          [Text(id)],
+        )
+      }
+      if @land.is_erased(tx, self.tables, { kind: owner.to, id, }) {
+        out[item.name] = impersonal(item.ty, value)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn impersonal(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
+  match (ty, value) {
+    (_, Null) => Null
+    (Personal(_, _), _) => Gone
+    (Opt(ty) | NotPersonal(ty, _), v) => impersonal(ty, v)
+    (List(ty), Many(all)) => Many(all.map(v => impersonal(ty, v)))
+    (Record(types), One(cells)) => {
+      let out = cells.copy()
+      for one in types {
+        if cells.get(one.0) is Some(v) {
+          out[one.0] = impersonal(one.1, v)
+        }
+      }
+      One(out)
+    }
+    (_, v) => v
+  }
+}

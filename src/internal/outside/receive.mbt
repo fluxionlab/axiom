@@ -308,7 +308,18 @@ async fn Desk::attempt(
   if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
     return self.end(it, Refused(told_otherwise), told_otherwise)
   }
-  let mut last = ""
+  // Somebody may have been erased since it was put down.
+  let it = match (it.cause, it.host) {
+    (Completed(process), Some(host)) =>
+      {
+        ..it,
+        cells: self.within(tx => {
+          self.but_of_the_erased(tx, process, host, it.cells)
+        }),
+      }
+    _ => it
+  }
+  let mut looked : String? = None
   for _ in 0..<Attempts {
     let against = match self.before(it) {
       Nothing => None
@@ -338,13 +349,15 @@ async fn Desk::attempt(
           }
         }
     }
+    // Otherwise it has ended with that. The one before it was seen to in the meantime, and it comes
+    // after something else now.
     if outcome.nowhere && self.is_open(it.id) {
-      // The one before it may have been seen to in the meantime: it comes after something else now.
-      if against is Some(id) && id != last {
-        last = id
-        continue
+      // Nothing was seen to, and it would stand before all the others for ever.
+      if against == looked {
+        return self.end(it, Refused(earlier_not_done), for_review)
       }
-      self.came_too_late(it)
+      looked = against
+      continue
     }
     if counts is Some(counts) {
       counts.of.remove(it.id)
@@ -356,35 +369,6 @@ async fn Desk::attempt(
   }
   let _ = self.came_back(it.id)
   Waiting
-}
-
-///|
-/// The row is gone or has gone on, and there is no rule for that. It is on record and has ended, and
-/// somebody is told, unless the process says that recording it is all there is to do.
-async fn Desk::came_too_late(
-  self : Desk,
-  it : @land.Received,
-) -> Unit raise @run.Stop {
-  self.within(async fn(tx) {
-    guard self.ending(tx, it.id) is Some(None) else { return }
-    let at = (self.clock)()
-    @land.conclude(tx, self.tables, it.id, Done, at~)
-    let expected = answers(it) is Some((process, host, _)) &&
-      self.program.process(process) is Some({ late: OnlyRecorded(_), .. }) &&
-      self.row(tx, host) is Some(_)
-    if !expected {
-      let name = match it.cause {
-        Asked(name) | Completed(name) | Failed(name) => name
-        _ => ""
-      }
-      @land.note(
-        tx,
-        self.tables,
-        { kind: "nowhere", at: name, row: it.host, due: None, },
-        at~,
-      )
-    }
-  })
 }
 
 ///|
@@ -509,21 +493,43 @@ fn Desk::cause_of(
 
 ///|
 /// By which a report is known: the columns `reported` names. Their digest, as they may be personal
-/// data and stay when those are erased.
+/// data; it is worked out with a key of the application then, or whoever has the table could try all
+/// numbers of a telephone.
 fn Desk::report_key(
   self : Desk,
   interaction : String,
   cells : @plan.Cells,
 ) -> String raise @run.Stop {
   guard self.program.ask(interaction)
-    is Some({ once: Some(Reported(columns, ..)), .. }) else {
+    is Some({ once: Some(Reported(columns, ..)), items, .. }) else {
     raise Broken("\{interaction} is not declared as something reported")
   }
   let all = []
   for column in columns {
     all.push(spelled(cells.get(column).unwrap_or(Null)))
   }
-  @digest.sha256_hex(all.join(""))
+  let text = all.join("")
+  if items.iter().any(i => columns.contains(i.name) && hides(i.ty)) {
+    guard self.program.digest_keys is [name, ..] else {
+      raise Broken(
+        "\{interaction} is known by something personal, and there is no digest key",
+      )
+    }
+    (self.digest)(name, text)
+  } else {
+    @digest.sha256_hex(text)
+  }
+}
+
+///|
+/// Whether there is anything personal or secret in a value of this type, however deep.
+fn hides(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Secret(_) | Personal(_, _) => true
+    NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
+    Record(items) => items.iter().any(i => hides(i.1))
+    _ => false
+  }
 }
 
 ///|

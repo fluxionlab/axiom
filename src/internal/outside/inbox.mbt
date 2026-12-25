@@ -39,6 +39,11 @@ async fn Desk::keep(
   cells : @plan.Cells,
 ) -> (String, @land.Kept) raise @run.Stop {
   self.of_any_version(async fn(tx) {
+    let cells = match (cause, host) {
+      (Completed(process), Some(host)) =>
+        self.but_of_the_erased(tx, process, host, cells)
+      _ => cells
+    }
     inbox_lock(tx, alone=false)
     let id = (self.new_id)()
     let kept = @land.keep(tx, self.tables, {
@@ -365,6 +370,16 @@ async fn Desk::turned_since(
 }
 
 ///|
+/// What was done before something went wrong is done, and is told. The next round comes at once upon
+/// what went wrong, and has nothing else to tell.
+fn did_before(err : @run.Stop, did : Int32) -> @run.Round raise @run.Stop {
+  if did == 0 || err is Outdated || @async.is_being_cancelled() {
+    raise err
+  }
+  { did, more: true, next_at: None, }
+}
+
+///|
 /// Does what has not ended, the earliest first, and the timers that come before it, until there is
 /// none left or one of them has to be tried again later. Then nothing after it is done either.
 async fn Desk::received_round(
@@ -375,16 +390,21 @@ async fn Desk::received_round(
   let pass = Pass::new(Some(counts))
   let mut did = 0
   while !halt.asked() {
-    match self.first(pass, @int64.MAX_VALUE) {
-      Nothing => return { did, more: false, next_at: None, }
-      next =>
-        if self.do_next(pass, next) is Waiting {
-          return {
-            did,
-            more: false,
-            next_at: Some((self.clock)() + self.patience().1),
-          }
-        }
+    let next = self.first(pass, @int64.MAX_VALUE) catch {
+      err => return did_before(err, did)
+    }
+    if next is Nothing {
+      return { did, more: false, next_at: None, }
+    }
+    let heard = self.do_next(pass, next) catch {
+      err => return did_before(err, did)
+    }
+    if heard is Waiting {
+      return {
+        did,
+        more: false,
+        next_at: Some((self.clock)() + self.patience().1),
+      }
     }
     did += 1
   }

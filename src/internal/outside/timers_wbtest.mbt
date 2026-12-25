@@ -497,3 +497,76 @@ async test "what was put down as something else is not done, and keeps the timer
     assert_eq(bench.did, ["b2 Lapse", "a 5", "b1 Lapse"])
   })
 }
+
+///|
+async test "a round that goes wrong tells what it has done before" {
+  on_both("part", async fn(bench) {
+    bench.sets("b1", "lapses", 900L)
+    bench.sets("b2", "lapses", 901L)
+    let one = bench.process()
+    let away = Ref(true)
+    let desk : Desk = {
+      ..one,
+      current: tx => {
+        (one.current)(tx)
+        if away.val && bench.did.length() == 1 {
+          raise @run.Broken("the database is away")
+        }
+      },
+    }
+    let counts : Counts = { of: Map([]), }
+    let halt = @run.Halt::new()
+    let round = desk.due_round(counts, halt)
+    assert_eq((round.did, round.more), (1, true))
+    let mut told = false
+    let _ = desk.due_round(counts, halt) catch {
+      @run.Stop::Broken(_) => {
+        told = true
+        round
+      }
+      err => raise err
+    }
+    assert_true(told)
+    away.val = false
+    assert_eq(desk.due_round(counts, halt).did, 1)
+    assert_eq(bench.did, ["b1 Lapse", "b2 Lapse"])
+  })
+}
+
+///|
+async test "an item that is gone, is new, or is something else in an answer: it is not done" {
+  on_both("otherwise_items", async fn(bench) {
+    let desk = bench.process()
+    let shape = async fn(from : String, to : String) {
+      bench.run(
+        "UPDATE \"_Received_\" SET \"shape\" = REPLACE(\"shape\", '\{from}', '\{to}') WHERE \"conclusion\" IS NULL",
+      )
+    }
+    let round = async fn() {
+      ignore(desk.received_round({ of: Map([]), }, @run.Halt::new()))
+    }
+    // It had another name.
+    bench.ways["a 5"] = NoTime
+    ignore(desk.receive(paid("a", 5L)))
+    shape("\"amount\"", "\"sum\"")
+    round()
+    bench.now += 1L
+    // It had one more.
+    bench.ways["b 5"] = NoTime
+    ignore(desk.receive(paid("b", 5L)))
+    shape("{", "{\"more\":\"text\",")
+    round()
+    bench.now += 1L
+    // The receipt was a number.
+    bench.ways["b1 completed"] = NoTime
+    ignore(desk.receive(answered("b1", Completed(receipt))))
+    shape("\"receipt\":\"text\"", "\"receipt\":\"whole number\"")
+    round()
+    assert_eq(left(desk), [
+      ("Paid", "told_otherwise: sum, amount"),
+      ("Paid", "told_otherwise: more"),
+      ("Collect", "told_otherwise: receipt"),
+    ])
+    assert_eq(bench.did, [])
+  })
+}
