@@ -19,6 +19,8 @@ priv struct Bench {
   mut now : Int64
   mut ids : Int32
   ways : Map[String, Way]
+  /// Another version has the database.
+  mut older : Bool
   /// What was done, in the order it was committed.
   did : Array[String]
 }
@@ -132,7 +134,7 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
 
 ///|
 /// Something is reported by its number; a process does something for a `Bill`.
-fn small() -> @plan.Program {
+fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
   let text : @plan.TypePlan = Text(0, 200)
   let paid : @plan.AskPlan = {
     name: "Paid",
@@ -155,35 +157,70 @@ fn small() -> @plan.Program {
     steps: [],
     decides: false,
   }
-  let states = ["Asking", "Unclear", "Held"]
+  let states = ["Asking", "Unclear", "Held", "Off"]
+  let column = (name : String, ty : @plan.TypePlan, how : @plan.How) => @plan.ColumnPlan::{
+    name,
+    ty,
+    how,
+    owners: [],
+    group: None,
+  }
   let bill : @plan.EntityPlan = {
     name: "Bill",
     columns: [
-      {
-        name: "state",
-        ty: OneOf(states),
-        how: State({
+      column(
+        "state",
+        OneOf(states),
+        State({
           all: states,
           born: ["Asking"],
-          next: [("Asking", ["Unclear", "Held"]), ("Unclear", ["Held"])],
+          next: [
+            ("Asking", ["Unclear", "Held", "Off"]),
+            ("Unclear", ["Held", "Off"]),
+          ],
           erases: [],
           said_erases: false,
         }),
-        owners: [],
-        group: None,
-      },
+      ),
+      column("amount", Int, Mutable),
+      column("payer", Personal(text, false), Fixed),
+      column("firm", Id("Firm"), Link),
     ],
+  }
+  let firm : @plan.EntityPlan = {
+    name: "Firm",
+    columns: [column("title", text, Mutable)],
+  }
+  let of_bill = (
+    name : String,
+    ty : @plan.TypePlan,
+    hops : Array[@plan.Hop],
+    anew : String?,
+  ) => @plan.SentPlan::{
+    name,
+    ty,
+    value: Cell(Host, { from: "Bill", hops, column: name, ty, }),
+    anew,
   }
   let collect : @plan.ProcessPlan = {
     name: "Collect",
     entity: "Bill",
     column: "state",
     starts: ["Asking"],
-    sends: [],
+    sends: [
+      of_bill("amount", Int, [], None),
+      of_bill("payer", Personal(text, false), [], None),
+      of_bill(
+        "title",
+        text,
+        [{ via: "firm", to: "Firm", maybe: false, now: false, }],
+        Some("the other side wants the present one"),
+      ),
+    ],
     times: 3,
     within: 600_000L,
     unknown: "Unclear",
-    look_up: Every(60_000L),
+    look_up,
     receipt: [item("receipt", text)],
     completed: [],
     failed: [],
@@ -192,18 +229,16 @@ fn small() -> @plan.Program {
   }
   {
     ..@plan.Program::empty(),
-    entities: [bill],
-    limits: [
-      {
-        entity: "Bill",
-        keys: [],
-        gates: [],
-        checks: [],
-        one_of: [],
-        on_remove: Map([]),
-        sequences: [],
-      },
-    ],
+    entities: [firm, bill],
+    limits: ["Bill", "Firm"].map(entity => @plan.LimitsPlan::{
+      entity,
+      keys: [],
+      gates: [],
+      checks: [],
+      one_of: [],
+      on_remove: Map([]),
+      sequences: [],
+    }),
     asks: [paid],
     processes: [collect],
     unfinished: Some({
@@ -217,8 +252,11 @@ fn small() -> @plan.Program {
 }
 
 ///|
-async fn Bench::new(driver : &@driver.DatabaseDriver) -> Bench {
-  let program = small()
+async fn Bench::new(
+  driver : &@driver.DatabaseDriver,
+  look_up~ : @plan.LookUpPlan = Every(60_000L),
+) -> Bench {
+  let program = small(look_up)
   let tables = @land.Tables::new(program, driver.dialect())
   let env = @run.Env::new(
     @kernel.Cap::mint(),
@@ -236,12 +274,22 @@ async fn Bench::new(driver : &@driver.DatabaseDriver) -> Bench {
     [],
   )
   for id in ["b1", "b2"] {
+    // Sent long ago.
     let _ = driver.execute(
-      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', 'asked', 1, 0, 1)",
+      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', 'left', 1, 0, 1)",
       [],
     )
   }
-  { driver, tables, program, now: 1000L, ids: 0, ways: Map([]), did: [], }
+  {
+    driver,
+    tables,
+    program,
+    now: 1000L,
+    ids: 0,
+    ways: Map([]),
+    older: false,
+    did: [],
+  }
 }
 
 ///|
@@ -258,6 +306,9 @@ fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
       self.ids += 1
       "r\{1000 + self.ids}"
     },
+    settings: Map([]),
+    digest: (_, text) => text,
+    current: async fn(_) { if self.older { raise @run.Outdated } },
     dispatch: cause => self.dispatch(hold, cause),
     admit: async fn(who, by) {
       if who.name != by.name {
@@ -277,6 +328,9 @@ async fn Bench::dispatch(
   hold : Hold,
   cause : @run.Cause,
 ) -> @run.Outcome {
+  if cause is Answered(received=None, host~, _, ..) {
+    return self.unclear(host.id)
+  }
   let (id, what) = match cause {
     Reported(received~, cells~, ..) =>
       (received, "\{say(cells["number"])} \{say(cells["amount"])}")
@@ -335,6 +389,13 @@ async fn Bench::dispatch(
       [Text(what), Text(id)],
     )
     @land.conclude(tx, self.tables, id, Done, at=self.now)
+    if cause is Answered(host~, reply, ..) {
+      let state = if reply is Completed(_) { "Held" } else { "Off" }
+      let _ = tx.execute(
+        "UPDATE \"Bill\" SET \"state\" = '\{state}' WHERE \"id\" = '\{host.id}'",
+        [],
+      )
+    }
     if against is Some((process, host, Some(_))) {
       @land.note(
         tx,
@@ -371,6 +432,22 @@ fn say(value : @plan.Value) -> String {
     Int(n) => "\{n}"
     _ => "?"
   }
+}
+
+///|
+/// All attempts are used up.
+async fn Bench::unclear(self : Bench, id : String) -> @run.Outcome {
+  match self.ways.get("\{id} unknown") {
+    Some(Says(code)) =>
+      raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+    Some(_) => raise @run.Broken("a fault")
+    None => ()
+  }
+  let done = self.driver.execute(
+    "UPDATE \"Bill\" SET \"state\" = 'Unclear' WHERE \"id\" = '\{id}' AND \"state\" = 'Asking'",
+    [],
+  )
+  { ..nothing_done, nowhere: done.rows_affected == 0L, }
 }
 
 ///|
@@ -425,6 +502,17 @@ async fn on_both(name : String, f : async (Bench) -> Unit) -> Unit {
   }
   @driver.DatabaseDriver::close(lite)
   on_postgres(name, f)
+}
+
+///|
+/// With a process that never looks up what became of a request.
+async fn on_never(name : String, f : async (Bench) -> Unit) -> Unit {
+  let lite = @driver.SqliteDriver::open_memory()
+  f(Bench::new(lite, look_up=Never("it is a test")))
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("outside_" + name, async fn(pg) {
+    f(Bench::new(pg, look_up=Never("it is a test")))
+  })
 }
 
 ///|

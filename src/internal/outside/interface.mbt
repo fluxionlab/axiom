@@ -40,7 +40,7 @@ pub async fn receive(
 pub struct Worker {
   engine : @engine.Engine
   name : String
-  priv handlers : Map[String, @code.Handler]
+  priv sender : Sender
   /// How often what was received has failed in this process, and when last.
   priv failed : Counts
 }
@@ -53,7 +53,12 @@ pub fn Worker::new(
   name~ : String,
   handlers : Array[@code.Handler],
 ) -> Worker raise @run.Stop {
-  raise Broken("not written yet")
+  {
+    engine,
+    name,
+    sender: Sender::new(desk_of(engine), name, handlers, longest=50_000),
+    failed: { of: Map([]), },
+  }
 }
 
 ///|
@@ -83,14 +88,14 @@ pub async fn Worker::deliver_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  self.sender.deliver_round(halt)
 }
 
 ///|
 /// Gives back the leases on what has not been sent yet, so that nobody waits for them to run out.
 /// What has been sent keeps its lease: nobody can know what became of it.
 pub async fn Worker::give_back(self : Worker) -> Int32 raise @run.Stop {
-  raise Broken("not written yet")
+  self.sender.give_back()
 }
 
 ///|

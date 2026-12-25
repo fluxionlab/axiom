@@ -24,6 +24,16 @@ let earlier_not_done : @plan.RefusalPlan = {
 }
 
 ///|
+let nothing_done : @run.Outcome = {
+  event: None,
+  result: None,
+  given: Map([]),
+  born: [],
+  replayed: false,
+  nowhere: false,
+}
+
+///|
 let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
 
 ///|
@@ -51,7 +61,13 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
           }
           (Failed(process), Some(host), key, by, cells)
         }
-        Accepted => raise Broken("not written yet")
+        Accepted => {
+          guard self.program.process(process) is Some(p) else {
+            return Refused(not_found)
+          }
+          self.accepted(p, host)
+          return Done(nothing_done)
+        }
       }
     }
   }
@@ -258,14 +274,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
         }
         return Done(outcome)
       }
-      Done({
-        event: None,
-        result: None,
-        given: Map([]),
-        born: [],
-        replayed: true,
-        nowhere: false,
-      })
+      Done({ ..nothing_done, replayed: true, })
     }
     ("refused", "earlier_not_done", _) => Refused(for_review)
     ("refused", code, status) => Refused({ code, status, })

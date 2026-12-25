@@ -1,0 +1,510 @@
+///|
+/// The other side: what it was asked, and what it says.
+priv struct Other {
+  /// The attempt and the content, one line for each time something was sent to it.
+  sent : Array[String]
+  keys : Array[String]
+  looked_up : Array[String]
+  /// What it does with the next thing it is sent, and the next time it is asked. Nothing is known of
+  /// it where there is nothing here.
+  replies : Array[@code.Reply]
+  answers : Array[@code.Reply]
+  mut held : (async () -> Unit)?
+}
+
+///|
+suberror Down
+
+///|
+fn Other::new(replies~ : Array[@code.Reply] = []) -> Other {
+  { sent: [], keys: [], looked_up: [], replies, answers: [], held: None, }
+}
+
+///|
+fn Other::handler(self : Other, look_up~ : Bool = true) -> @code.Handler {
+  {
+    process: "Collect",
+    send: async fn(it) {
+      self.sent.push("\{it.attempt} \{@text.json_text(it.content)}")
+      if !self.keys.contains(it.key) {
+        self.keys.push(it.key)
+      }
+      if self.held is Some(f) {
+        self.held = None
+        f()
+      }
+      if self.replies.is_empty() {
+        raise Down
+      }
+      self.replies.remove(0)
+    },
+    look_up: if look_up {
+      Some(async fn(key) {
+        self.looked_up.push(key)
+        if self.answers.is_empty() {
+          raise Down
+        }
+        self.answers.remove(0)
+      })
+    } else {
+      None
+    },
+  }
+}
+
+///|
+fn Bench::sender(
+  self : Bench,
+  other : Other,
+  name~ : String = "one",
+  hold~ : Hold = Hold::none(),
+  look_up~ : Bool = true,
+  longest~ : Int32 = 10_000,
+) -> Sender raise {
+  Sender::new(self.process(hold~), name, [other.handler(look_up~)], longest~)
+}
+
+///|
+/// A bill that is to be collected, as a dispatch leaves it.
+async fn Bench::bill(self : Bench, id : String) -> Unit {
+  for
+    sql in [
+      "INSERT INTO \"Firm\" (\"id\", \"title\", \"_version\", \"_event\") VALUES ('f\{id}', 'Acme', 1, 'e')",
+      "INSERT INTO \"Bill\" (\"id\", \"state\", \"amount\", \"payer\", \"firm\", \"_version\", \"_event\") VALUES ('\{id}', 'Asking', 5, 'Ann', 'f\{id}', 1, 'e')",
+      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{\"amount\":5}', 'to_send', 0, \{self.now}, 0)",
+    ] {
+    ignore(self.driver.execute(sql, []))
+  }
+}
+
+///|
+/// The state of the bill, and what has become of the request.
+async fn Bench::stands(self : Bench, id : String) -> String {
+  let rows = self.driver.query(
+    "SELECT b.\"state\", r.\"step\" FROM \"Bill\" b JOIN \"_Request_\" r ON r.\"host_id\" = b.\"id\" WHERE b.\"id\" = '\{id}'",
+    [],
+  )
+  guard rows is [row] &&
+    row.get_at(0) is Some(Text(state)) &&
+    row.get_at(1) is Some(Text(step)) else {
+    fail("no such bill")
+  }
+  "\{state}, \{step}"
+}
+
+///|
+async fn Sender::once(self : Sender) -> Int32 {
+  self.deliver_round(@run.Halt::new()).did
+}
+
+///|
+async fn Bench::run(self : Bench, sql : String) -> Unit {
+  ignore(self.driver.execute(sql, []))
+}
+
+///|
+async test "a request is sent, and its answer is done" {
+  on_both("sent", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    let seen = Ref("")
+    // By the time it is sent it is on record that it is.
+    other.held = Some(async fn() { seen.val = bench.stands("n1") })
+    assert_eq(one.once(), 1)
+    assert_eq(seen.val, "Asking, asked")
+    assert_eq(other.sent, [
+      "1 {\"amount\":5,\"payer\":\"Ann\",\"title\":\"Acme\"}",
+    ])
+    assert_eq(other.keys, [
+      request_key("Collect", { entity: "Bill", id: "n1", }),
+    ])
+    assert_eq(bench.stands("n1"), "Held, answered")
+    bench.now += 3_600_000L
+    assert_eq(one.deliver_round(@run.Halt::new()), {
+      did: 0,
+      more: false,
+      next_at: None,
+    })
+  })
+}
+
+///|
+async test "what nobody knows of is sent again under its key, then looked up by it" {
+  on_both("retry", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    // Three attempts within ten minutes.
+    bench.now += 199_999L
+    assert_eq(one.once(), 0)
+    bench.now += 1L
+    // What was kept with the request stays, what is read anew does not.
+    bench.run("UPDATE \"Bill\" SET \"amount\" = 9")
+    bench.run("UPDATE \"Firm\" SET \"title\" = 'Apex'")
+    assert_eq(one.once(), 1)
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq(other.sent, [
+      "1 {\"amount\":5,\"payer\":\"Ann\",\"title\":\"Acme\"}", "2 {\"amount\":5,\"payer\":\"Ann\",\"title\":\"Apex\"}",
+      "3 {\"amount\":5,\"payer\":\"Ann\",\"title\":\"Apex\"}",
+    ])
+    assert_eq(other.keys.length(), 1)
+    // The last has failed: nothing more is waited for.
+    assert_eq(bench.stands("n1"), "Asking, asked")
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, asked")
+    assert_eq(other.looked_up, [])
+    for _ in 0..<5 {
+      bench.now += 60_000L
+      assert_eq(one.once(), 1)
+    }
+    assert_eq(other.looked_up, Array::make(5, other.keys[0]))
+    other.answers.push(Completed(receipt))
+    bench.now += 60_000L
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(other.sent.length(), 3)
+  })
+}
+
+///|
+async test "what the other side has accepted is not sent again, only asked for" {
+  on_both("accepted", async fn(bench) {
+    let other = Other::new(replies=[Accepted])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Asking, accepted")
+    bench.now += 59_999L
+    assert_eq(one.once(), 0)
+    bench.now += 1L
+    other.answers.push(Accepted)
+    for _ in 0..<9 {
+      assert_eq(one.once(), 1)
+      bench.now += 60_000L
+    }
+    assert_eq(bench.stands("n1"), "Asking, accepted")
+    // Its time is over.
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, accepted")
+    assert_eq((other.sent.length(), other.looked_up.length()), (1, 9))
+  })
+}
+
+///|
+async test "nobody is asked where the process says so" {
+  on_never("never", async fn(bench) {
+    let other = Other::new(replies=[Accepted])
+    let one = bench.sender(other, look_up=false)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    let round = one.deliver_round(@run.Halt::new())
+    assert_eq(round, { did: 1, more: false, next_at: Some(601_000L), })
+    bench.now = 601_000L
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, left")
+    // The other side may still tell it by itself.
+    assert_eq(
+      told(one.desk.receive(answered("n1", Completed(receipt)))),
+      "done",
+    )
+    assert_eq(bench.stands("n1"), "Held, left")
+  })
+}
+
+///|
+async test "a row that has gone on is not sent any more" {
+  on_both("gone_on", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.bill("n2")
+    bench.run("UPDATE \"Bill\" SET \"state\" = 'Off' WHERE \"id\" = 'n1'")
+    bench.run("DELETE FROM \"Bill\" WHERE \"id\" = 'n2'")
+    assert_eq(one.once(), 2)
+    assert_eq(other.sent, [])
+    assert_eq(bench.stands("n1"), "Off, left")
+    bench.now += 3_600_000L
+    assert_eq(one.once(), 0)
+  })
+}
+
+///|
+async test "a request with something erased in it has failed, unless it was sent" {
+  on_both("erased", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.bill("n2")
+    bench.run("UPDATE \"Bill\" SET \"payer\" = NULL WHERE \"id\" = 'n1'")
+    assert_eq(one.once(), 2)
+    assert_eq(bench.did, ["n1 failed content_erased"])
+    assert_eq(bench.stands("n1"), "Off, answered")
+    assert_eq(other.sent.length(), 1)
+    // The other may have arrived: it is only asked for.
+    bench.run("UPDATE \"Bill\" SET \"payer\" = NULL WHERE \"id\" = 'n2'")
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq((other.sent.length(), other.looked_up.length()), (1, 1))
+    assert_eq(bench.stands("n2"), "Asking, asked")
+  })
+}
+
+///|
+async test "what was sent, is erased and is never asked for is left to somebody" {
+  on_never("erased_never", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other, look_up=false)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    bench.run("UPDATE \"Bill\" SET \"payer\" = NULL")
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq(other.sent.length(), 1)
+    assert_eq(left(one.desk), [("Collect", "content_erased")])
+    assert_eq(bench.stands("n1"), "Asking, left")
+  })
+}
+
+///|
+async test "a row that cannot go where nothing is known is told, and tried again" {
+  on_both("unknown_undone", async fn(bench) {
+    let other = Other::new(replies=[Accepted])
+    let one = bench.sender(other)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    bench.now += 600_000L
+    bench.ways["n1 unknown"] = Says("too_many")
+    assert_eq(one.once(), 1)
+    assert_eq(left(one.desk), [("Collect", "unknown_undone")])
+    assert_eq(one.once(), 0)
+    bench.now += 60_000L
+    bench.ways.clear()
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Unclear, accepted")
+    assert_eq(left(one.desk), [])
+  })
+}
+
+///|
+/// The process ends while the other side has the request.
+async fn Sender::ends_in_it(self : Sender, other : Other) -> Unit {
+  let there = Ref(false)
+  other.held = Some(async fn() {
+    there.val = true
+    @async.sleep(60_000)
+  })
+  @async.with_task_group(async fn(group) {
+    let task = group.spawn(() => self.once(), allow_failure=true)
+    while !there.val && task.try_wait() is None {
+      @async.sleep(5)
+    }
+    task.cancel()
+  })
+}
+
+///|
+async test "when a process ends, another sends it once the time it was taken for is over" {
+  on_both("lease", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other)
+    let two = bench.sender(other, name="two")
+    bench.bill("n1")
+    one.ends_in_it(other)
+    // It cannot be given back: it may have arrived.
+    assert_eq(one.give_back(), 0)
+    bench.now += 59_999L
+    let round = two.deliver_round(@run.Halt::new())
+    assert_eq(round, { did: 0, more: false, next_at: Some(61_000L), })
+    bench.now += 1L
+    assert_eq(two.once(), 1)
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1", "2"])
+    assert_eq(other.keys.length(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+async test "who has lost a request writes nothing about it, but what he was answered counts" {
+  on_both("fence", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    let two = bench.sender(other, name="two")
+    bench.bill("n1")
+    let holder = async fn() {
+      let rows = bench.driver.query(
+        "SELECT \"holder\", \"next_at\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+        [],
+      )
+      @debug.to_string((rows[0].get_at(0), rows[0].get_at(1)))
+    }
+    let between = Ref("")
+    // The first is slow; meanwhile the second takes it over and is not done either.
+    other.held = Some(async fn() {
+      bench.now += 60_000L
+      other.held = Some(async fn() {
+        between.val = holder()
+        // The first comes back with nothing while the second is at it.
+        one.desk.put_back(
+          {
+            process: "Collect",
+            host: { entity: "Bill", id: "n1", },
+            fence: 1L,
+          },
+          0L,
+          None,
+        )
+        assert_eq(holder(), between.val)
+        other.replies.push(Completed(receipt))
+      })
+      assert_eq(two.once(), 1)
+      other.replies.push(Completed(receipt))
+    })
+    assert_eq(one.once(), 1)
+    assert_eq(bench.did, ["n1 completed"])
+    assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+async test "what was taken and not sent is given back" {
+  on_both("give_back", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other)
+    let two = bench.sender(other, name="two")
+    bench.bill("n1")
+    for lease in one.take() {
+      one.idle[lease.key()] = lease
+    }
+    assert_eq(two.once(), 0)
+    assert_eq(one.give_back(), 1)
+    assert_eq(one.give_back(), 0)
+    assert_eq(two.once(), 1)
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1"])
+  })
+}
+
+///|
+async test "an answer that comes by itself ends the sending" {
+  on_both("by_itself", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.bill("n2")
+    assert_eq(one.once(), 2)
+    bench.ways["n1 completed"] = Breaks
+    assert_eq(
+      told(one.desk.receive(answered("n1", Completed(receipt)))),
+      "waiting",
+    )
+    assert_eq(told(one.desk.receive(answered("n2", Accepted))), "done")
+    assert_eq(bench.stands("n1"), "Asking, answered")
+    assert_eq(bench.stands("n2"), "Asking, accepted")
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq((other.sent.length(), other.looked_up.length()), (2, 1))
+  })
+}
+
+///|
+async test "an attempt that takes too long is one of which nothing is known" {
+  on_both("too_long", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let one = bench.sender(other, longest=20)
+    bench.bill("n1")
+    other.held = Some(async fn() { @async.sleep(60_000) })
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Asking, asked")
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+async test "an older version sends nothing" {
+  on_both("older_sender", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    bench.bill("n1")
+    bench.older = true
+    let mut outdated = false
+    let _ = one.once() catch {
+      @run.Stop::Outdated => {
+        outdated = true
+        0
+      }
+      err => raise err
+    }
+    assert_true(outdated)
+    assert_eq(other.sent, [])
+    assert_eq(bench.stands("n1"), "Asking, to_send")
+  })
+}
+
+///|
+async test "every process has its handler, and no other" {
+  let bench = Bench::new(@driver.SqliteDriver::open_memory())
+  let handler = Other::new().handler()
+  let wrong = [
+    [],
+    [handler, handler],
+    [handler, { ..handler, process: "Nobody", }],
+    [{ ..handler, look_up: None, }],
+  ]
+  let mut refused = 0
+  for handlers in wrong {
+    let _ = Sender::new(bench.process(), "one", handlers, longest=10) catch {
+      Broken(_) => {
+        refused += 1
+        continue
+      }
+      err => raise err
+    }
+  }
+  assert_eq(refused, 4)
+}
+
+///|
+async test "postgres: two that take at once do not get the same" {
+  on_postgres("take", async fn(bench) {
+    let hold = Hold::none()
+    let other = Other::new()
+    let one = bench.sender(other, hold~)
+    let two = bench.sender(other, name="two")
+    for i in 0..<10 {
+      bench.bill("n\{i}")
+    }
+    let second : Array[Lease] = []
+    hold.kept = Some(async fn() {
+      // It does not wait for the first either.
+      second.append(@async.with_timeout(5_000, () => two.take()))
+    })
+    let first = one.take()
+    assert_eq((first.length(), second.length()), (8, 2))
+    assert_true(second.all(l => !first.iter().any(o => o.host == l.host)))
+    assert_true(one.take().is_empty() && two.take().is_empty())
+  })
+}
+
+///|
+test "what is sent keeps every digit" {
+  let sent = (ty : @plan.TypePlan, value : @plan.Value) => {
+    @text.json_text(outgoing(ty, value))
+  }
+  assert_eq(sent(Decimal(18, 2), Int(1250L)), "\"12.50\"")
+  assert_eq(sent(Decimal(18, 2), Int(-5L)), "\"-0.05\"")
+  assert_eq(sent(Decimal(18, 0), Int(7L)), "\"7\"")
+  assert_eq(sent(Int, Int(9007199254740993L)), "9007199254740993")
+  assert_eq(sent(Opt(Decimal(5, 3)), Null), "null")
+  assert_eq(sent(Json, Text("{\"a\":[1]}")), "{\"a\":[1]}")
+  assert_eq(
+    sent(
+      List(Record([("price", Decimal(9, 1)), ("note", Opt(Text(0, 9)))])),
+      Many([One({ "price": Int(15L) })]),
+    ),
+    "[{\"price\":\"1.5\",\"note\":null}]",
+  )
+}

@@ -50,6 +50,11 @@ async fn Desk::keep(
       by: [{ kind: by.name, id: by.id, }],
       cells,
     })
+    if kept is New &&
+      cause is (Completed(process) | Failed(process)) &&
+      host is Some(host) {
+      self.answered(tx, process, host)
+    }
     (id, kept)
   })
 }

@@ -8,6 +8,10 @@ priv struct Desk {
   tables : @land.Tables
   clock : () -> Int64
   new_id : () -> String
+  settings : Map[String, @plan.Value]
+  digest : (String, String) -> String raise @run.Stop
+  /// `Outdated` where another version of the application has the database.
+  current : async (&@driver.TransactionConn) -> Unit
   /// The outer layer: a transaction of its own, begun again where it has to.
   dispatch : async (@run.Cause) -> @run.Outcome
   /// Raises unless he is one of them and still counts.
@@ -24,6 +28,9 @@ fn desk_of(engine : @engine.Engine) -> Desk {
     tables: engine.tables,
     clock: env.clock,
     new_id: env.new_id,
+    settings: env.settings,
+    digest: (key, text) => env.digest(key, text),
+    current: tx => engine.tables.still_current(env, tx),
     dispatch: cause => @engine.dispatch(engine, cause),
     admit: async fn(_, _) {
       raise @run.Broken(
