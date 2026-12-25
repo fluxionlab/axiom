@@ -332,3 +332,42 @@ pub fn is_same_json(a : Json, b : Json) -> Bool {
   }
   true
 }
+
+///|
+/// The texts earlier versions wrote for the JSON `text`, which `json_text` wrote; those that are
+/// `text` itself are left out. They read every number as a float, and wrote an integer beyond 2^53
+/// at first in the shortest text of the float and later as the integer the float is. What is stored
+/// under such a text belongs to every number that is the same float.
+pub fn json_texts_of_earlier_versions(text : String) -> Array[String] {
+  let value = parse_json_of_any_depth(text) catch { _ => return [] }
+  let texts : Array[String] = []
+  for
+    number in [
+      (n : Double) => Json::number(n),
+      n => {
+        if n.is_inf() {
+          Json::number(n)
+        } else {
+          Json::number(n, repr=n.to_string())
+        }
+      },
+    ] {
+    let before = json_text(with_numbers(value, number))
+    if before != text && !texts.contains(before) {
+      texts.push(before)
+    }
+  }
+  texts
+}
+
+///|
+/// `value` with each of its numbers as `number` makes it of the float.
+fn with_numbers(value : Json, number : (Double) -> Json) -> Json {
+  match value {
+    Number(n, ..) => number(n)
+    Array(items) => Json::array(items.map(item => with_numbers(item, number)))
+    Object(fields) =>
+      Json::object(fields.map((_, field) => with_numbers(field, number)))
+    other => other
+  }
+}

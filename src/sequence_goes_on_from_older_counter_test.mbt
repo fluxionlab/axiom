@@ -89,12 +89,12 @@ async test "a scope whose text is another one now goes on from the counter it ha
     next("InJson", json("1152921504606846977"))
     next("InFloat", Float(large.to_double()))
     next("InFloat", Float(large.to_double()))
-    assert_eq(given, [1, 1, 2, 2, 3, 3, 3, 4])
+    assert_eq(given, [1, 1, 2, 2, 3, 4, 3, 4])
     given.clear()
     // One beyond every float.
     next("InJson", json("5"))
     next("InJson", json("5"))
-    sgo_write_as_before(db, "[5]", "[Infinity]")
+    sgo_write_as_before(db, "[5]", "[\"Infinity\"]")
     next("InJson", json("1e400"))
     next("InJson", json("1e401"))
     // This one has the same text as before, and no counter: it begins.

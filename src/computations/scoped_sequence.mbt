@@ -2109,16 +2109,24 @@ async fn seed_of_new_scope(
   ctx : @runtime.ComputationContext,
   canonical_scope_json : String,
 ) -> Int64 raise @runtime.RuntimeError {
-  let before_first = spec.initial_value - spec.step
-  guard spec.initialize_from is Some(init) &&
+  let mut at = spec.initial_value - spec.step
+  if spec.initialize_from is Some(init) &&
     compute_seed_from_initializer_for_spec(
       handle_id, spec, ctx, init, canonical_scope_json,
     )
     is Some(max_existing) &&
-    max_existing > before_first else {
-    return before_first
+    max_existing > at {
+    at = max_existing
   }
-  max_existing
+  // The counter earlier versions had for this scope, under another text of its numbers, is there
+  // for other scopes too: they are left out some numbers, and none is given twice.
+  for scope_json in @text.json_texts_of_earlier_versions(canonical_scope_json) {
+    if ctx.get_internal_state(SequenceCounter(scope_json~)) is Some(Int(older)) &&
+      older > at {
+      at = older
+    }
+  }
+  at
 }
 
 ///|

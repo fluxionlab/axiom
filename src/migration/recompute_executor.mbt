@@ -4118,6 +4118,42 @@ async fn assert_unseeded_sequence_hosts_empty_in_tx(
 }
 
 ///|
+/// What the counter of a scope is at. A scope that has none is at what earlier versions had for it
+/// under another text of its numbers.
+async fn counter_or_older_in_tx(
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  sequence : String,
+  scope_json : String,
+) -> Int64? raise MigrationError {
+  let counter_at = async fn(
+    scope_json : String,
+  ) -> Int64? raise MigrationError {
+    let key = @storage.internal_state_key(
+      sequence,
+      SequenceCounter(scope_json~),
+    )
+    let value = storage.get_global_value_in_tx(tx, key) catch {
+      err => raise MigrationError::Storage(err)
+    }
+    if value is Some(Int(at)) {
+      Some(at)
+    } else {
+      None
+    }
+  }
+  let mut at = counter_at(scope_json)
+  if at is None {
+    for older in @text.json_texts_of_earlier_versions(scope_json) {
+      if counter_at(older) is Some(there) && !(at is Some(n) && n >= there) {
+        at = Some(there)
+      }
+    }
+  }
+  at
+}
+
+///|
 /// Executes the approved `ScopedSequenceSeed` (`Max` / `Replace`) of the sequence `id`, if there
 /// is one: writes its counters in `_RealDictionary_` under the exact `SequenceCounter` keys used
 /// by `ScopedSequenceHandle`. Returns how many. A row without a number counts for none.
@@ -4280,6 +4316,9 @@ async fn seed_scoped_sequence_in_tx(
           InternalState(family=SequenceCounter),
         )
         let floor_seed = seq_spec.initial_value - seq_spec.step
+        // All are read before any is written: one of them may be the counter an earlier version had
+        // for another.
+        let counters : Array[(String, Int64)] = []
         for scope_json in group_order {
           let raw_max = group_max.get(scope_json).unwrap_or(floor_seed)
           let seed_val = if raw_max < floor_seed { floor_seed } else { raw_max }
@@ -4290,15 +4329,22 @@ async fn seed_scoped_sequence_in_tx(
           let final_val = match mode {
             ScopedSequenceSeedMode::Replace => seed_val
             ScopedSequenceSeedMode::Max => {
-              let existing = storage.get_global_value_in_tx(tx, counter_key) catch {
-                err => raise MigrationError::Storage(err)
-              }
-              match existing {
-                Some(@driver.SqlValue::Int(cur)) if cur > seed_val => cur
+              let at = counter_or_older_in_tx(
+                storage,
+                tx,
+                seq_spec.name,
+                scope_json,
+              )
+              match at {
+                Some(cur) if cur > seed_val => cur
                 _ => seed_val
               }
             }
           }
+          counters.push((counter_key, final_val))
+        }
+        for counter in counters {
+          let (counter_key, final_val) = counter
           storage.set_global_value_in_tx(
             @kernel.Cap::mint(),
             tx,
