@@ -111,7 +111,7 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
         }
         Interaction(i) => interactions.push(i)
         // Told of below, as what is not told yet.
-        Process(_) | Timer(_) | Setting(_) | Unfinished(_) => ()
+        Process(_) | Timer(_) | Setting(_) | Unfinished(_) | Contact(_) => ()
       }
     }
   }

@@ -49,7 +49,7 @@ pub(all) struct LimitsPlan {
   keys : Array[KeyPlan]
   gates : Array[GatePlan]
   checks : Array[CheckPlan]
-  /// Groups of references of which exactly one is there, or at most one.
+  /// Groups of references of which exactly one is there; with `true`, at most one.
   one_of : Array[(Array[String], Bool)]
   /// What happens to the row when the one a reference points at is removed; `Refuse` if not here.
   on_remove : Map[String, OnRemove]

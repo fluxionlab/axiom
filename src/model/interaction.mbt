@@ -9,6 +9,8 @@ pub struct Asks[I, U] {
   priv rewrites : Array[@plan.RewritePlan]
   priv refuses : Array[@plan.RefusalPlan]
   priv digests : Array[String]
+  /// Those that came with groups of columns.
+  priv checks : Array[@plan.CheckPlan]
   priv gathered : Gathered
 }
 
@@ -22,6 +24,7 @@ fn[I, U] Asks::new(of : String) -> Asks[I, U] {
     rewrites: [],
     refuses: [],
     digests: [],
+    checks: [],
     gathered: Gathered::new(),
   }
 }
@@ -326,7 +329,8 @@ pub fn[L, U] record(
       plan: Record({
         who: who.plan,
         items: a.takes.copy(),
-        checks: checks(f).map(c => c.plan),
+        checks: [..a.checks, ..checks(f).map(c => c.plan)],
+        unfit: a.gathered.unfit.copy(),
       }),
       enc: args => One(args.values),
       dec: v => {
@@ -512,7 +516,7 @@ pub fn[I, S, U] interaction(
     who: who.plan,
     // Copies: whoever kept the `Asks` cannot change what was declared.
     items: a.takes.copy(),
-    checks: checks(i).map(c => c.plan),
+    checks: [..a.checks, ..checks(i).map(c => c.plan)],
     needs: needs.map(n => n.plan),
     once: once.map(o => (o.make)(i)),
     outcome: outcome.plan,

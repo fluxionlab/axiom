@@ -57,7 +57,7 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
         }
         Interaction(i) => interactions.push(i)
         // Neither checked nor told of yet, and `App::open` refuses them: see `ModulePlan::unbuilt`.
-        Process(_) | Timer(_) | Setting(_) | Unfinished(_) => ()
+        Process(_) | Timer(_) | Setting(_) | Unfinished(_) | Contact(_) => ()
       }
     }
   }

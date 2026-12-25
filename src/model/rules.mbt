@@ -1,7 +1,8 @@
 ///|
 /// Something an arm of a rule does. `H` is the row the rule is about and `V` the one that caused it.
 pub struct Effect[H, V] {
-  priv plan : @plan.EffectPlan
+  /// Several where a whole group is written.
+  priv plans : Array[@plan.EffectPlan]
   priv bag : Bag
 }
 
@@ -13,7 +14,7 @@ pub fn[H, V, T, K : Settable] Host::set(
   to : Expr[H, V, T],
 ) -> Effect[H, V] {
   {
-    plan: Set({ column: f.name, value: to.ast, even_if: [], }),
+    plans: [Set({ column: f.name, value: to.ast, even_if: [], })],
     bag: Bag::empty(),
   }
 }
@@ -26,7 +27,7 @@ pub fn[H, V, T, K : Settable] Host::set_if_given(
   to : Expr[H, V, Edit[T]],
 ) -> Effect[H, V] {
   {
-    plan: SetIfGiven({ column: f.name, value: to.ast, even_if: [], }),
+    plans: [SetIfGiven({ column: f.name, value: to.ast, even_if: [], })],
     bag: Bag::empty(),
   }
 }
@@ -42,12 +43,14 @@ pub fn[H, V, S : State] Host::moves(
   or_refuse? : Refusal,
 ) -> Effect[H, V] {
   {
-    plan: Moves(
-      column=f.name,
-      from=from.map(s => Choice::text(s)),
-      to=Choice::text(to),
-      or_refuse=or_refuse.map(r => r.plan),
-    ),
+    plans: [
+      Moves(
+        column=f.name,
+        from=from.map(s => Choice::text(s)),
+        to=Choice::text(to),
+        or_refuse=or_refuse.map(r => r.plan),
+      ),
+    ],
     bag: Bag::empty(),
   }
 }
@@ -55,7 +58,7 @@ pub fn[H, V, S : State] Host::moves(
 ///|
 /// Removes it. Where a row still refers to it, the answer is `still_referenced`.
 pub fn[H, V] Host::remove(_self : Host[H, V]) -> Effect[H, V] {
-  { plan: Remove, bag: Bag::empty(), }
+  { plans: [Remove], bag: Bag::empty(), }
 }
 
 ///|
@@ -64,7 +67,7 @@ pub fn[H, V] Host::rewrite(
   _self : Host[H, V],
   version : Rewrites[V, H],
 ) -> Effect[H, V] {
-  { plan: Rewrite(version.columns), bag: Bag::empty(), }
+  { plans: [Rewrite(version.columns)], bag: Bag::empty(), }
 }
 
 ///|
@@ -75,7 +78,7 @@ pub fn[H, V, E] born(
 ) -> Effect[H, V] {
   let (plans, bag) = plans_of(entity.plan.name, cells({ unit: (), }))
   {
-    plan: Born(entity=entity.plan.name, plans),
+    plans: [Born(entity=entity.plan.name, plans)],
     bag: { ..bag, used: [entity.plan], },
   }
 }
@@ -93,7 +96,10 @@ pub fn[H, V] apply(
   more~ : Array[Effect[H, V]] = [],
 ) -> Then[H, V] {
   let all = [first, ..more]
-  { plan: Apply(all.map(e => e.plan)), bag: Bag::all(all.map(e => e.bag)), }
+  {
+    plan: Apply(all.map(e => e.plans).flatten()),
+    bag: Bag::all(all.map(e => e.bag)),
+  }
 }
 
 ///|

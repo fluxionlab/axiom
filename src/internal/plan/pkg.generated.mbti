@@ -582,6 +582,7 @@ pub(all) enum PartPlan {
   Timer(TimerPlan)
   Setting(SettingPlan)
   Unfinished(UnfinishedPlan)
+  Contact(ContactPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -732,6 +733,7 @@ pub(all) struct RecordPlan {
   who : WhoPlan
   items : Array[ItemPlan]
   checks : Array[CheckPlan]
+  unfit : Array[(String, String, String)]
 }
 
 #derive(Eq, @debug.Debug)

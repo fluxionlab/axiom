@@ -5,6 +5,10 @@ pub struct Columns[E] {
   priv columns : Array[@plan.ColumnPlan]
   priv sequences : Array[(String, Array[String])]
   priv on_remove : Map[String, @plan.OnRemove]
+  priv one_of : Array[(Array[String], Bool)]
+  /// Those that came with groups of columns.
+  priv checks : Array[@plan.CheckPlan]
+  priv gathered : Gathered
 }
 
 ///|
@@ -29,7 +33,15 @@ fn[E] Columns::gone(
 
 ///|
 fn[E] Columns::new(of : String) -> Columns[E] {
-  { of, columns: [], sequences: [], on_remove: Map([]), }
+  {
+    of,
+    columns: [],
+    sequences: [],
+    on_remove: Map([]),
+    one_of: [],
+    checks: [],
+    gathered: Gathered::new(),
+  }
 }
 
 ///|
@@ -248,12 +260,17 @@ pub fn[E, T : OfSomebody, K : Own] Columns::held_by_itself(
   self : Columns[E],
   what : Field[E, T, K],
 ) -> Field[E, T, K] {
-  self.owned(what, {
-    path: { from: self.of, hops: [], column: "id", ty: Id(self.of), },
-    to: self.of,
+  self.owned(what, itself(self.of))
+}
+
+///|
+fn itself(of : String) -> @plan.OwnerPlan {
+  {
+    path: { from: of, hops: [], column: "id", ty: Id(of), },
+    to: of,
     shared: false,
     once: false,
-  })
+  }
 }
 
 ///|
@@ -325,6 +342,7 @@ pub struct Entity[E] {
   f : E
   priv plan : @plan.EntityPlan
   priv limits : @plan.LimitsPlan
+  priv gathered : Gathered
 }
 
 ///|
@@ -348,11 +366,12 @@ pub fn[E] entity(
       entity: name.raw,
       keys: keys(f).map(k => k.plan),
       gates: gates(f).map(g => g.plan),
-      checks: checks(f).map(c => c.plan),
-      one_of: [],
+      checks: [..c.checks, ..checks(f).map(c => c.plan)],
+      one_of: c.one_of.map(g => (g.0.copy(), g.1)),
       on_remove: c.on_remove.copy(),
       sequences: c.sequences.copy(),
     },
+    gathered: c.gathered,
   }
 }
 
@@ -370,7 +389,7 @@ fn Part::of(plan : @plan.PartPlan, gathered : Gathered) -> Part {
 
 ///|
 pub fn[E] Entity::part(self : Entity[E]) -> Part {
-  Part::of(Entity(self.plan, self.limits), Gathered::new())
+  Part::of(Entity(self.plan, self.limits), self.gathered)
 }
 
 ///|

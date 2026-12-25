@@ -170,6 +170,7 @@ pub fn[E, S : State, P] process(
   let f = receipt(c)
   let into = Gathered::new()
   into.used.push((name, of.plan))
+  into.unfit.append(c.gathered.unfit)
   let plan : @plan.ProcessPlan = {
     name,
     entity: of.plan.name,

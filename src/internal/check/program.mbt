@@ -8,6 +8,7 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let processes = []
   let timers = []
   let settings = []
+  let contacts = []
   let mut unfinished : @plan.UnfinishedPlan? = None
   for m in modules {
     for part in m.parts {
@@ -21,6 +22,7 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
         Timer(t) => timers.push(t)
         Setting(s) => settings.push(s)
         Unfinished(u) => if unfinished is None { unfinished = Some(u) }
+        Contact(c) => contacts.push(c)
       }
     }
   }
@@ -35,6 +37,7 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     timers,
     settings,
     unfinished,
+    contacts,
     audits: modules.map(m => m.audits).flatten(),
   }
   // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
