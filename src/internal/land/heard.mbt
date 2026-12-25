@@ -127,25 +127,36 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
-  if self.put_received(r, cells, personal, None) {
-    return New
-  }
-  // The other is there, and committed. Whoever else comes with this key waits here.
-  let first = self.with_their_key(r, first=true)
-  guard first is [(first, _, _)] else {
-    raise Again("the same report was received just now")
+  let (cause, name) = cause_words(r.cause)
+  if self.tables.dialect is Postgres {
+    let _ = self.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || \{self.word(1)}, 0))",
+      [Text(name + " " + r.their_key.unwrap_or(""))],
+    )
   }
   let own = self.tables.own_items(r.cause)
-  for one in self.with_their_key(r, first=false) {
-    let (id, conclusion, text) = one
-    if self.same_content(id, unkept_cells(text), cells, personal, own, items) {
+  let told = self.with_their_key(r)
+  for one in told {
+    let (id, said, conclusion, text) = one
+    if said == cause &&
+      self.same_content(id, unkept_cells(text), cells, personal, own, items) {
       return Same(id, conclusion)
     }
   }
-  guard self.put_received(r, cells, personal, Some(Differs)) else {
-    raise Again("the same report was received just now")
+  let last = told
+    .rev()
+    .iter()
+    .find_first(o => !(o.2 is Some(Differs | Closed(_))))
+  match last {
+    Some((id, said, _, _)) if said == cause => {
+      let _ = self.put_received(r, cells, personal, Some(Differs))
+      Other(id)
+    }
+    _ => {
+      let _ = self.put_received(r, cells, personal, None)
+      New
+    }
   }
-  Other(first)
 }
 
 ///|
@@ -177,7 +188,6 @@ async fn Writer::put_received(
   let done = self.add(
     Received,
     put,
-    or_else=" ON CONFLICT (\"cause\", \"name\", \"their_key\") WHERE \{the_first} DO NOTHING",
   )
   if done == 0L {
     return false
@@ -200,23 +210,18 @@ async fn Writer::put_received(
 async fn Writer::with_their_key(
   self : Writer,
   r : Received,
-  first~ : Bool,
-) -> Array[(String, Conclusion?, Json)] raise @run.Stop {
-  let (cause, name) = cause_words(r.cause)
-  let which = if first { " AND \{the_first}" } else { "" }
-  let lock = match self.tables.dialect {
-    Postgres if first => " FOR UPDATE"
-    _ => ""
-  }
+) -> Array[(String, String, Conclusion?, Json)] raise @run.Stop {
+  let (_, name) = cause_words(r.cause)
   let rows = self.query(
-    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"cause\" = \{self.word(1)} AND \"name\" = \{self.word(2)} AND \"their_key\" = \{self.word(3)}\{which} ORDER BY \"at\", \"id\"\{lock}",
-    [Text(cause), Text(name), maybe(r.their_key)],
+    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\", \"cause\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    [Text(name), maybe(r.their_key)],
   )
   let out = []
   for row in rows {
     out.push(
       (
         text_in(row.get_at(0)),
+        text_in(row.get_at(5)),
         conclusion_in(row.get_at(1), row.get_at(2), row.get_at(3)),
         json_in(row.get_at(4)),
       ),
@@ -437,7 +442,7 @@ async fn Writer::standing_answer(
   )
   for row in rows {
     let conclusion = conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4))
-    if conclusion is Some(Closed(_)) {
+    if conclusion is Some(Closed(_) | Differs) {
       continue
     }
     let id = text_in(row.get_at(0))

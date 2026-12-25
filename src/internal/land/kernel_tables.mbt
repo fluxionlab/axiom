@@ -41,10 +41,6 @@ fn may(name : String, kind : Kind) -> KernelColumn {
 let under_way : String = "\"step\" IN ('to_send', 'asked')"
 
 ///|
-/// Of the reports with one key only the first counts; one that says something else is kept too.
-let the_first : String = "\"their_key\" IS NOT NULL AND (\"conclusion\" IS NULL OR \"conclusion\" <> 'differs')"
-
-///|
 /// Every table of the kernel, in the order they are made. `_Engine_` is the first: by it another
 /// engine tells whose database this is.
 let kernel_plans : Array[KernelPlan] = [
@@ -136,7 +132,7 @@ let kernel_plans : Array[KernelPlan] = [
     ],
     primary: ["id"],
     indexes: [
-      ("their_key", true, ["cause", "name", "their_key"], the_first),
+      ("their_key", false, ["name", "their_key"], ""),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
     ],
   },
