@@ -2043,6 +2043,7 @@ async fn a_whole_number_stays(driver : &@driver.DatabaseDriver) -> Unit {
         changed("Board", "b1", sea, { "posts": Int(n) }, adds={
           "posts": Int(n),
         }),
+        changed("Post", "p1", a_post("b1", "u1", "x"), { "nr": Int(n) }),
       ]),
     ),
     "done",

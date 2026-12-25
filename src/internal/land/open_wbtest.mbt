@@ -522,3 +522,45 @@ async test "sqlite: a reference that points at another entity than before is tol
 async test "postgres: a reference that points at another entity than before is told" {
   on_postgres(a_reference_turned_elsewhere)
 }
+
+///|
+async fn a_pair_with_itself(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, {
+    ..seats(),
+    limits: [
+      limits("Seat", [
+        {
+          ..key_of(["one", "other"], "pair_taken", pair=true),
+          itself: Some({ code: "same_twice", status: 422, }),
+        },
+      ]),
+    ],
+  })
+  let put_one = async fn(id : String, one : @plan.Value, other : @plan.Value) {
+    outcome(
+      landed(driver, tables, event("e\{id}"), [
+        born("Seat", id, a_seat(id, { "one": one, "other": other })),
+      ]),
+    )
+  }
+  assert_eq(
+    put_one("a", Text("x"), Text("x")),
+    "same_twice at Seat.key(one, other)",
+  )
+  assert_eq(put_one("b", Null, Null), "done")
+  assert_eq(put_one("c", Text("x"), Text("y")), "done")
+  assert_eq(
+    put_one("d", Text("y"), Text("x")),
+    "pair_taken at Seat.key(one, other)",
+  )
+}
+
+///|
+async test "sqlite: a pair of one with itself is refused" {
+  on_sqlite(a_pair_with_itself)
+}
+
+///|
+async test "postgres: a pair of one with itself is refused" {
+  on_postgres(a_pair_with_itself)
+}
