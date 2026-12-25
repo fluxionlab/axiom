@@ -2343,3 +2343,33 @@ async test "sqlite: after the last number there is none" {
 async test "postgres: after the last number there is none" {
   on_postgres(no_number_after_the_last)
 }
+
+///|
+async test "postgres: of two that say the same against an earlier report only one is kept" {
+  on_postgres(async fn(driver) {
+    let tables = opened(driver, club())
+    let other = (id : String) => {
+      let r = report(id)
+      r.cells["number"] = Int(77L)
+      r
+    }
+    assert_eq(within(driver, tx => keep(tx, tables, report("r1"))), New)
+    let said : Array[Kept] = []
+    @async.with_task_group(fn(group) {
+      let first : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+      group.spawn_bg(async fn() {
+        within(driver, async fn(tx) {
+          said.push(keep(tx, tables, other("r2")))
+          first.put(())
+          @async.sleep(300)
+        })
+      })
+      group.spawn_bg(async fn() {
+        first.get()
+        said.push(within(driver, tx => keep(tx, tables, other("r3"))))
+      })
+    })
+    assert_eq(said, [Other("r1"), Same("r2", Some(Differs))])
+    assert_eq(count_of(driver, "\"_Received_\""), 2L)
+  })
+}
