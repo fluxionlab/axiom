@@ -249,7 +249,7 @@ async test "a table missing in the own schema: who attaches is refused (PostgreS
         })
       inspect(
         names.map(name => name.0).join(" "),
-        content="Doc Doc_links Note _AsyncTask_Doc_code _DispatchIdempotency_ _ExternalBlobPlace_ _ExternalBlob_ _InteractionEvent_ _Outbox_ _RealDictionary_ _ScheduledTrigger_ _axiom_id_seq",
+        content="Doc Note _AsyncTask_Doc_code _DispatchIdempotency_ _ExternalBlobPlace_ _ExternalBlob_ _InteractionEvent_ _Outbox_ _RealDictionary_ _ScheduledTrigger_ _axiom_id_seq rel_Doc_links",
       )
       for of_name in names {
         let (name, kind) = of_name
@@ -336,7 +336,7 @@ async fn found_in(
 
 ///|
 async test "a table missing in the own schema: a migration takes no rows of another application (PostgreSQL)" {
-  for table in ["Doc", "Doc_links"] {
+  for table in ["Doc", "rel_Doc_links"] {
     ais_applications(
       "tmo_migrate",
       [("app", "app,public"), ("public", "public")],
@@ -417,17 +417,77 @@ async test "a schema that is written out before the name of the user can be inst
   ais_applications(
     "tmo_user",
     [("public", "public"), ("axiom", "axiom,\"$user\",public")],
-    async fn(admin, apps) {
+    async fn(_admin, apps) {
       tmo_neighbour(apps[0])
-      let was = ais_catalog(admin, "public", rows=true)
+      // How a reference is written out depends on the `search_path` of who asks.
+      let was = ais_catalog(apps[0].driver, "public", rows=true)
       assert_eq(
         tmo_set_up(tmo_controller(apps[1], full=false), "install by the engine"),
         "done",
       )
       assert_eq(
-        frt_difference(was, ais_catalog(admin, "public", rows=true)),
+        frt_difference(was, ais_catalog(apps[0].driver, "public", rows=true)),
         "the same",
       )
     },
   )
+}
+
+///|
+/// A hook of an application that decides itself how a database is set up.
+priv struct TmoDecides {
+  action : @runtime.SetupAction
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for TmoDecides with fn before_setup(
+  self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+  self.action
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for TmoDecides with fn after_setup(
+  _self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+  ()
+}
+
+///|
+async test "a table missing in the own schema: a hook that decides itself does not get past it (PostgreSQL)" {
+  ais_applications("tmo_hook", [("app", "app,public"), ("public", "public")], async fn(
+    admin,
+    apps,
+  ) {
+    let actions : Array[@runtime.SetupAction] = [SkipInit, Handled]
+    let set_up = async fn(action : @runtime.SetupAction) -> String {
+      let ctrl = tmo_controller(apps[0], full=false)
+      ctrl.register_setup_hook(TmoDecides::{ action, })
+      tmo_set_up(ctrl, "attach")
+    }
+    assert_eq(
+      tmo_set_up(tmo_controller(apps[0], full=false), "install"),
+      "done",
+    )
+    ignore(admin.execute("DROP TABLE \"app\".\"_ScheduledTrigger_\"", []))
+    for action in actions {
+      assert_eq(set_up(action), "done")
+    }
+    tmo_neighbour(apps[1])
+    for action in actions {
+      let said = set_up(action)
+      assert_true(
+        said.contains("Of the framework: '_ScheduledTrigger_' (in 'public')."),
+        msg="\{@debug.to_string(action)}: \{said}",
+      )
+    }
+  })
 }
