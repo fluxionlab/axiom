@@ -16,7 +16,11 @@ pub fn Ast::settled(self : Ast, known : (Ast) -> Lit?) -> Lit? {
     | MineId
     | Claim(_, _)
     | IsLive(_, _)
-    | Now => None
+    | Now
+    | Arg(_, _)
+    // Left out, it is as if it were not written, and then what stands around it says how it goes.
+    | IfGiven(_, _)
+    | Beside(_) => None
     Apply(And, [a, b]) => either(sub(a), sub(b), false)
     Apply(Or, [a, b]) => either(sub(a), sub(b), true)
     Apply(Not, [a]) =>

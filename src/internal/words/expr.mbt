@@ -33,7 +33,26 @@ fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
       }
     }
     Apply(op, parts) => self.apply(x, op, parts)
+    Arg(name, _) => "$\{name}"
+    IfGiven(name, y) => "if given $\{name}: \{self.expr(y)}"
+    Beside(b) => self.beside(b)
   }
+}
+
+///|
+/// What there is in another table.
+fn Teller::beside(self : Teller, b : @plan.BesidePlan) -> String {
+  let by = b.under.unwrap_or([]).map(p => told(p.name)).join(", ")
+  if b.at is Some(path) {
+    return "\{path.text()} is visible under \{by}"
+  }
+  let what = match b.asked {
+    There => "has"
+    HowMany => "count"
+  }
+  let under = if b.under is None { "" } else { " under \{by}" }
+  let name = row_name(Beside(b.number))
+  "\{what}(\{b.entity} \{name[:name.length() - 1]}\{under}: \{self.expr(b.where_)})"
 }
 
 ///|
@@ -98,6 +117,7 @@ fn Teller::apply(
       "\{self.expr(a)} (if none: \{self.expr(b)})"
     }
     (OrErased, [a, b]) => "\{self.expr(a)} (if erased: \{self.expr(b)})"
+    (OrHidden, [a, b]) => "\{self.expr(a)} (if hidden: \{self.expr(b)})"
     (OrKeep, [a, b]) => "\{self.expr(a)} (if not given: \{self.expr(b)})"
     (If, [c, a, b]) =>
       "(if \{self.expr(c)} then \{self.expr(a)} else \{self.expr(b)})"
@@ -124,6 +144,8 @@ fn row_name(row : @plan.Row) -> String {
     Was => "event.was."
     After => "after."
     Line => ""
+    Beside(0) => "x."
+    Beside(n) => "x\{n}."
   }
 }
 
