@@ -338,7 +338,7 @@ async test "bad-truth sensitivity qualification (14 injected v1+v2 faults with s
   }
 
   // 2. Run 8 bad-truth qualifications + positive control + runtime compat smoke on SQLite
-  let sqlite_path = "/tmp/axiom_q07_q1_" + @driver.test_pg_wt_hash() + ".db"
+  let sqlite_path = test_sqlite_file("q07_q1")
   q1_run_qualification_on_backend("sqlite", Some(sqlite_path), None)
   mig_fuzz_reset_sqlite_file(sqlite_path)
 

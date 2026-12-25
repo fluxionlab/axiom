@@ -44,6 +44,20 @@ needs_pgvector_upgrade() {
 # its is logging in: at the default of 60 seconds the server closes that connection.
 AUTH_TIMEOUT_SECONDS=600
 
+# `ci.sh` runs some thirty test programs at once, each with up to ten tests that hold several
+# connections. A container that was made with fewer keeps what it has: the number is an argument of
+# its start. `docker rm -fv axiom-pg-test`, while nobody uses it, and this script make a new one.
+MAX_CONNECTIONS=1000
+MAX_LOCKS_PER_TRANSACTION=256
+
+# The data is in memory. Every test makes a database and drops it, and a drop waits for a checkpoint,
+# which there is one of at a time. On the disk of the container a checkpoint took 9 ms while few tests
+# ran, and mostly 5 to 8 seconds while `ci.sh` ran its parts at once; in three samples 64 to 108
+# server processes were in DROP DATABASE. A stop of the container loses the data, and its next start
+# makes an empty server. The size is a limit; nothing is reserved. A container that was made without
+# this keeps its data on disk, until a new one is made as said above.
+DATA_IN_MEMORY="/var/lib/postgresql:rw,size=16g"
+
 # For a container that was made without the setting. Only the dedicated test instance is changed.
 allow_slow_logins() {
   if [[ "$PG_HOST" != "127.0.0.1" || "$PG_PORT" != "55439" ]]; then
@@ -101,11 +115,13 @@ start_fresh_container() {
   docker run -d \
     --name "$CONTAINER_NAME" \
     -p "127.0.0.1:${PG_PORT}:5432" \
+    --tmpfs "$DATA_IN_MEMORY" \
     -e "POSTGRES_USER=${PG_USER}" \
     -e "POSTGRES_PASSWORD=${PG_PASSWORD}" \
     -e "POSTGRES_DB=${PG_DB}" \
     "$PG_IMAGE" \
-    -c max_connections=200 \
+    -c "max_connections=$MAX_CONNECTIONS" \
+    -c "max_locks_per_transaction=$MAX_LOCKS_PER_TRANSACTION" \
     -c "authentication_timeout=$AUTH_TIMEOUT_SECONDS" \
     -c fsync=off \
     -c synchronous_commit=off \
