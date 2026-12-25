@@ -78,30 +78,14 @@ fn memos(once : Array[String]) -> @plan.Program {
     rows: [lock("User", Layer(0), Share, Caller)],
     keys: once,
   }
-  {
+  whole({
     ..@plan.Program::empty(),
     entities: [user, memo],
     limits: [limits("User"), limits("Memo")],
     asks: [write, { ..write, name: "WriteToo", }, leave],
     digest_keys: ["mine"],
-    roots: [
-      writes("Write"),
-      writes("WriteToo"),
-      {
-        root: Asked("Leave"),
-        nodes: [
-          node("Leave", Asked),
-          node("User", Changed(["standing"]), from=by(0, "leaves")),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("User", Layer(0), Change, Host),
-        ],
-        keys: once,
-      },
-    ],
     fingerprint: "memos",
-  }
+  })
 }
 
 ///|

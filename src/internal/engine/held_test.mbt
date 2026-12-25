@@ -112,7 +112,8 @@ async test "two at once pay out of one order, and it is not paid out twice" {
       paying("ann", "o1", 60L, "k1"),
       paying("ann", "o1", 60L, "k2"),
       landing,
-      without=payments.rows_for(Total),
+      // The order is asked for the request that is sent as well.
+      without=[..payments.rows_for(Total), ..payments.rows_for(SentUp)],
     )
     assert_eq((a, b), ("done", "done"))
     assert_eq(paid(bench), (Some(Int(120L)), 2))
@@ -120,15 +121,18 @@ async test "two at once pay out of one order, and it is not paid out twice" {
 }
 
 ///|
-/// The plan without the guess that what is decided is about the order that was named: the lock is
-/// found out only when the row is born.
+/// The plan without the guess that what is decided is about the order that was named, and without what
+/// is asked of it for the request: the lock is found out only when the row is born.
 let late : @plan.Program = {
   ..payments,
+  doors: [],
   roots: payments.roots.map(root => {
     if root.root is Asked(_) {
       {
         ..root,
-        rows: root.rows.filter(l => !(l.why is Total && l.when is Round(_))),
+        rows: root.rows.filter(l => {
+          !(l.why is SentUp || (l.why is Total && l.when is Round(_)))
+        }),
       }
     } else {
       root
@@ -350,8 +354,9 @@ async test "whoever had to wait takes the time after he has waited" {
       }
       out
     }
-    guard (time(first), time(second)) is ([one], [other]) else {
-      fail("each takes the time once")
+    // It is taken again when more has to be held; the last is the one that counts.
+    guard (time(first), time(second)) is ([.., one], [.., other]) else {
+      fail("each takes the time")
     }
     assert_eq(other - one, 5000L)
   })

@@ -343,7 +343,7 @@ fn boxes(
     wires,
     fingerprint: "boxes",
   }
-  { ..program, roots: [held_all(program, Asked("Go"))], }
+  whole(program)
 }
 
 ///|

@@ -108,6 +108,13 @@ let handed_over : @plan.FromPlan = {
 }
 
 ///|
+/// With what it holds, as the declarations tell it.
+fn whole(program : @plan.Program) -> @plan.Program {
+  let roots = @locks.roots(program)
+  { ..program, roots, doors: @locks.doors(roots), }
+}
+
+///|
 fn limits(
   entity : String,
   keys~ : Array[@plan.KeyPlan] = [],
@@ -414,7 +421,7 @@ fn nowhere_plan(root : @plan.RootKey) -> @plan.RootPlan {
 }
 
 ///|
-let payments : @plan.Program = {
+let payments : @plan.Program = whole({
   ..@plan.Program::empty(),
   entities: [user, order, payout, entry],
   limits: [
@@ -450,17 +457,8 @@ let payments : @plan.Program = {
     },
   ],
   processes: [send_payout],
-  roots: [
-    pay_out_root,
-    answer_plan(Completed("SendPayout"), "sent", "Sent", true),
-    answer_plan(Failed("SendPayout"), "refused", "Refused", false),
-    answer_plan(Unknown("SendPayout"), "SendPayout unknown", "Unclear", false),
-    nowhere_plan(Nowhere("SendPayout")),
-    nowhere_plan(TurnedCompleted("SendPayout")),
-    nowhere_plan(TurnedFailed("SendPayout")),
-  ],
   fingerprint: "payments",
-}
+})
 
 ///|
 let payments_codes : @code.Codes = Map::from_array([
