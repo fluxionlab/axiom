@@ -374,24 +374,36 @@ async test "in a queue: an entry without a status" {
 }
 
 ///|
-/// The entries of a queue are not text. Nothing is deleted that it may refer to, which is told, and
-/// the rest of the work is done: a text written since is given to the store.
+/// The entries of a queue are not text, or their status is not. Nothing is deleted that they may
+/// refer to, which is told, and the rest of the work is done: a text written since is given to the
+/// store. SQLite keeps bytes in a column that is declared as text, too.
 async test "in a queue: a table that cannot be searched" {
-  inspect(
-    rcl_on_both("lob_known_bytes", async fn(db) {
-      match db.dialect() {
-        Sqlite =>
-          lob_own_queue(db, "\"status\" TEXT, \"load\" BLOB", text => {
-            "'todo', CAST('\{text}' AS BLOB)"
-          })
-        Postgres =>
-          lob_own_queue(db, "\"status\" TEXT, \"load\" JSONB", text => {
-            "'todo', '\{text}'"
-          })
-      }
-    }),
-    content="3 in the store cannot be searched; without the table 1",
-  )
+  let bytes = (text : String) => "'todo', CAST('\{text}' AS BLOB)"
+  let shapes : Array[
+    ((String, (String) -> String), (String, (String) -> String)),
+  ] = [
+    (
+      ("\"status\" TEXT, \"load\" BLOB", bytes),
+      ("\"status\" TEXT, \"load\" JSONB", text => "'todo', '\{text}'"),
+    ),
+    (
+      ("\"status\" TEXT, \"load\" TEXT", bytes),
+      ("\"status\" BIGINT, \"load\" TEXT", text => "0, '\{text}'"),
+    ),
+  ]
+  for i, shape in shapes {
+    inspect(
+      rcl_on_both("lob_known_bytes_\{i}", async fn(db) {
+        let (columns, values) = if db.dialect() is Sqlite {
+          shape.0
+        } else {
+          shape.1
+        }
+        lob_own_queue(db, columns, values)
+      }),
+      content="3 in the store cannot be searched; without the table 1",
+    )
+  }
 }
 
 ///|

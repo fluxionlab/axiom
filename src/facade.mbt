@@ -470,6 +470,7 @@ pub using @async_computations {
   drain_due_triggers,
   outbox_table_name,
   async_task_note_statements,
+  async_task_setup_statements,
   parse_external_process_command,
   resolve_task_table_name,
   scheduled_trigger_table_name,

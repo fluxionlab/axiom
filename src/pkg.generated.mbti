@@ -19,6 +19,8 @@ pub fn approve_migration_diff(@migration.MigrationDiff, Array[@migration.Migrati
 
 pub fn async_task_note_statements(@driver.Dialect, String) -> Array[String]
 
+pub fn async_task_setup_statements(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
+
 pub fn bool_exp_to_match_exp(@core.BoolExp) -> @storage.MatchExp
 
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String

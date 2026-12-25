@@ -855,11 +855,13 @@ async fn ERStorage::blob_queues_in_tx(
   let rows = tx.query(
     match self.dialect {
       Sqlite =>
-        "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\" FROM \"sqlite_master\" AS \"m\", " +
+        "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\", upper(\"p\".\"type\") <> 'BLOB' AS \"text\" FROM \"sqlite_master\" AS \"m\", " +
         "pragma_table_info(\"m\".\"name\") AS \"p\" WHERE \"m\".\"type\" = 'table' AND \"p\".\"name\" IN (\{columns})"
       Postgres =>
-        "SELECT \"r\".\"relname\"::text AS \"t\", \"a\".\"attname\"::text AS \"c\" FROM \"pg_catalog\".\"pg_class\" AS \"r\" " +
+        "SELECT \"r\".\"relname\"::text AS \"t\", \"a\".\"attname\"::text AS \"c\", CASE WHEN \"y\".\"typcategory\" = 'S' THEN 1 ELSE 0 END AS \"text\" " +
+        "FROM \"pg_catalog\".\"pg_class\" AS \"r\" " +
         "JOIN \"pg_catalog\".\"pg_attribute\" AS \"a\" ON \"a\".\"attrelid\" = \"r\".\"oid\" " +
+        "JOIN \"pg_catalog\".\"pg_type\" AS \"y\" ON \"y\".\"oid\" = \"a\".\"atttypid\" " +
         "WHERE \"r\".\"relkind\" IN ('r', 'p') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
         "AND pg_table_is_visible(\"r\".\"oid\") AND \"a\".\"attname\"::text IN (\{columns})"
     },
@@ -868,9 +870,13 @@ async fn ERStorage::blob_queues_in_tx(
     err => raise StorageError::Driver(err)
   }
   let there : Map[String, (String, Array[String])] = Map([])
+  let not_text : Array[(String, String)] = []
   for row in rows {
     if row.get("t") is Some(Text(table)) && row.get("c") is Some(Text(column)) {
       let key = @core.table_name_key(table)
+      if row.get("text") == Some(Int(0L)) {
+        not_text.push((key, column))
+      }
       match there.get(key) {
         Some((_, columns)) => columns.push(column)
         None => there[key] = (table, [column])
@@ -896,8 +902,15 @@ async fn ERStorage::blob_queues_in_tx(
     guard there.get(@core.table_name_key(place.table)) is Some((_, columns)) else {
       continue
     }
+    let key = @core.table_name_key(place.table)
     if columns.contains(place.column) && columns.contains("status") {
-      known.push(place)
+      if not_text
+        .iter()
+        .any(it => it.0 == key && (it.1 == place.column || it.1 == "status")) {
+        wrong.push(queue_not_searched(place, "it is of another type"))
+      } else {
+        known.push(place)
+      }
     } else {
       wrong.push(
         "the queue in the table '\{place.table}' is noted with a column '\{place.column}' and a \"status\" and has not both, as a table of another version; nothing that rows have let go of is deleted before it has: when its entries are finished, drop it and set the database up again",
@@ -930,6 +943,11 @@ async fn ERStorage::blob_queues_in_tx(
   }
   wrong.sort_by((a, b) => a.lexical_compare(b))
   (known, wrong)
+}
+
+///|
+fn queue_not_searched(place : BlobPlace, why : String) -> String {
+  "the queue in the table '\{place.table}' cannot be searched, its column '\{place.column}' and its \"status\" are to be text: \{why}; nothing that rows have let go of is deleted before it can"
 }
 
 ///|
@@ -966,9 +984,7 @@ async fn ERStorage::blobs_queued_in_tx(
       let rows = tx.query(sql, params) catch {
         QueryFailed(message~, ..) => {
           tx.rollback_to_savepoint(blob_queue_savepoint)
-          wrong.push(
-            "the queue in the table '\{place.table}' cannot be searched, its column '\{place.column}' and its \"status\" are to be text: \{message}; nothing that rows have let go of is deleted before it can",
-          )
+          wrong.push(queue_not_searched(place, message))
           []
         }
         err => raise err
@@ -1258,12 +1274,12 @@ pub async fn ERStorage::maintain_external_blobs(
   } else if queues_not_known is Some(told) {
     told
   } else {
-    // Nothing was looked for in them this time. Whether they can be searched shows only when they are.
+    // Nothing was looked for in them this time, and they are not read only to tell.
     @driver.with_transaction(
       @kernel.Cap::mint(),
       driver,
       isolation=ReadCommitted,
-      async fn(tx) { self.blobs_queued_in_tx(tx, [external_blob_uri_prefix]).1 },
+      async fn(tx) { self.blob_queues_in_tx(tx).1 },
     ) catch {
       err => raise lift_driver_or_storage_error(err)
     }

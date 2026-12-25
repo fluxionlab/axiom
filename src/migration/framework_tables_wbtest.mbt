@@ -338,6 +338,27 @@ async test "tables of the framework: who needs no large objects attaches without
 }
 
 ///|
+/// The tables are in a schema of their own, which the sessions of the application look in.
+async test "tables of the framework: they are found in another schema (PostgreSQL)" {
+  @driver.with_isolated_pg_db("frt_schema", async fn(pg) {
+    let driver : &@driver.DatabaseDriver = pg
+    guard driver.query("SELECT current_database() AS n", [])[0].get("n")
+      is Some(Text(name)) else {
+      fail("no name")
+    }
+    for
+      sql in [
+        "CREATE SCHEMA app",
+        "ALTER DATABASE \"\{name}\" SET search_path = app",
+        "SET search_path = app",
+      ] {
+      ignore(driver.execute(sql, []))
+    }
+    inspect(frt_attach(driver, "SELECT 1", false), content="attached")
+  })
+}
+
+///|
 /// A database of a version that had no tables for them gets a model with large objects by a
 /// migration: a content is written, given to the store, and deleted there with the last reference,
 /// which an entry of the outbox has.

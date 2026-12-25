@@ -910,7 +910,9 @@ async fn find_catalog_superset_violations(
   let pg_type_cache : Map[String, String] = Map([])
 
   // 1. Verify the tables of the framework
-  violations.append(framework_table_violations(storage, catalog))
+  violations.append(
+    framework_table_violations(storage, columns_found_by_name(driver)),
+  )
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1531,7 +1533,9 @@ pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setu
             ) catch {
               err => raise self.refused(err)
             }
-            violations.append(framework_table_violations(storage, catalog)) catch {
+            violations.append(
+              framework_table_violations(storage, columns_found_by_name(driver)),
+            ) catch {
               err => raise self.refused(err)
             }
             violations.append(text_collation_violations(storage, catalog))

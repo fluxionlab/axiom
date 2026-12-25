@@ -991,11 +991,45 @@ fn framework_table_steps(
 }
 
 ///|
-/// What of the tables of the framework that the model of `storage` cannot do without `catalog` has
-/// not, and the statements that make it. A manifest does not tell of these tables.
+/// The columns of each table that a statement with its bare name finds in `driver`. The catalog of a
+/// PostgreSQL database has the tables of the schema `public` alone, and a session may look in others.
+async fn columns_found_by_name(
+  driver : &@driver.DatabaseDriver,
+) -> Map[String, Array[String]] raise MigrationError {
+  let rows = driver.query(
+    match driver.dialect() {
+      Sqlite =>
+        "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\" FROM \"sqlite_master\" AS \"m\", " +
+        "pragma_table_info(\"m\".\"name\") AS \"p\" WHERE \"m\".\"type\" = 'table'"
+      Postgres =>
+        "SELECT \"r\".\"relname\"::text AS \"t\", \"a\".\"attname\"::text AS \"c\" FROM \"pg_catalog\".\"pg_class\" AS \"r\" " +
+        "JOIN \"pg_catalog\".\"pg_attribute\" AS \"a\" ON \"a\".\"attrelid\" = \"r\".\"oid\" " +
+        "WHERE \"r\".\"relkind\" IN ('r', 'p') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
+        "AND pg_table_is_visible(\"r\".\"oid\")"
+    },
+    [],
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  let found : Map[String, Array[String]] = Map([])
+  for row in rows {
+    if row.get("t") is Some(Text(table)) && row.get("c") is Some(Text(column)) {
+      match found.get(table) {
+        Some(columns) => columns.push(column)
+        None => found[table] = [column]
+      }
+    }
+  }
+  found
+}
+
+///|
+/// What of the tables of the framework that the model of `storage` cannot do without is not among
+/// `found`, the columns of each table, and the statements that make it. A manifest does not tell of
+/// these tables.
 fn framework_table_violations(
   storage : @storage.ERStorage,
-  catalog : DatabaseCatalog,
+  found : Map[String, Array[String]],
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let violations : Array[SchemaSupersetViolation] = []
   for table in framework_tables_of(storage) {
@@ -1009,7 +1043,7 @@ fn framework_table_violations(
       ) {
       continue
     }
-    guard catalog.tables.get(name) is Some(there) else {
+    guard found.get(name) is Some(there) else {
       let missing = SchemaSupersetViolation::missing_table(name, [])
       violations.push({
         ..missing,
@@ -1019,12 +1053,13 @@ fn framework_table_violations(
     }
     for column in columns_made_by(storage.dialect, statements[0]) {
       let (column, definition) = column
-      if !there.columns.contains(column) {
+      if !there.contains(column) {
         let missing = SchemaSupersetViolation::missing_column(name, column)
         let made = match definition {
           Some(definition) =>
             ", which is made by: ALTER TABLE \{storage.dialect.quote_identifier(name)} ADD COLUMN \{definition}"
-          None => " (framework-internal table)"
+          None =>
+            " (framework-internal table), which cannot be added to a table with rows: when its entries are finished, drop the table; it is then made by: \{statements.iter().join("; ")}"
         }
         violations.push({ ..missing, reason: missing.reason + made, })
       }
