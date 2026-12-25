@@ -1,6 +1,6 @@
 ///|
-/// What of a request is read only when it is sent, as the row and those it refers to are then.
-priv struct AtSending {
+/// A row and those it refers to, as they are at this moment.
+priv struct Sight {
   desk : Desk
   host : @plan.Stored
   /// The rows referred to, by the columns that lead there.
@@ -31,8 +31,8 @@ async fn Desk::row(
 
 ///|
 /// Fetches every row that these expressions need, the nearer before the farther.
-async fn AtSending::fetch(
-  self : AtSending,
+async fn Sight::fetch(
+  self : Sight,
   tx : &@driver.TransactionConn,
   value : @plan.Ast,
 ) -> Unit {
@@ -58,12 +58,12 @@ async fn AtSending::fetch(
 }
 
 ///|
-impl @eval.View for AtSending with fn id(self, _) {
+impl @eval.View for Sight with fn id(self, _) {
   self.host.key.id
 }
 
 ///|
-impl @eval.View for AtSending with fn cell(self, _, path) {
+impl @eval.View for Sight with fn cell(self, _, path) {
   let mut at = self.host
   for i, hop in path.hops {
     match at.cells.get(hop.via) {
@@ -85,12 +85,12 @@ impl @eval.View for AtSending with fn cell(self, _, path) {
 }
 
 ///|
-impl @eval.View for AtSending with fn now(self) {
+impl @eval.View for Sight with fn now(self) {
   self.now
 }
 
 ///|
-impl @eval.View for AtSending with fn setting(self, name) {
+impl @eval.View for Sight with fn setting(self, name) {
   guard self.desk.settings.get(name) is Some(value) else {
     raise Wrong("there is no setting \{name}")
   }
@@ -98,55 +98,55 @@ impl @eval.View for AtSending with fn setting(self, name) {
 }
 
 ///|
-impl @eval.View for AtSending with fn digest(self, key, text) {
+impl @eval.View for Sight with fn digest(self, key, text) {
   (self.desk.digest)(key, text) catch {
     _ => raise Wrong("there is no key \{key} to make a digest with")
   }
 }
 
 ///|
-/// The rest has no meaning for a request.
+/// The rest has no meaning without a dispatch.
 fn[T] nothing_there(what : String) -> T raise @eval.Short {
-  raise Wrong("a request cannot say \{what}")
+  raise Wrong("it cannot be said here \{what}")
 }
 
 ///|
-impl @eval.View for AtSending with fn my_id(_) {
+impl @eval.View for Sight with fn my_id(_) {
   nothing_there("who calls")
 }
 
 ///|
-impl @eval.View for AtSending with fn mine(_, _) {
+impl @eval.View for Sight with fn mine(_, _) {
   nothing_there("who calls")
 }
 
 ///|
-impl @eval.View for AtSending with fn claim(_, _) {
+impl @eval.View for Sight with fn claim(_, _) {
   nothing_there("who calls")
 }
 
 ///|
-impl @eval.View for AtSending with fn is_live(_, _, _) {
+impl @eval.View for Sight with fn is_live(_, _, _) {
   nothing_there("who still counts")
 }
 
 ///|
-impl @eval.View for AtSending with fn received(_) {
+impl @eval.View for Sight with fn received(_) {
   nothing_there("when it was received")
 }
 
 ///|
-impl @eval.View for AtSending with fn answer(_, _) {
+impl @eval.View for Sight with fn answer(_, _) {
   nothing_there("what was answered")
 }
 
 ///|
-impl @eval.View for AtSending with fn newborn(_, _) {
+impl @eval.View for Sight with fn newborn(_, _) {
   nothing_there("what is new")
 }
 
 ///|
-impl @eval.View for AtSending with fn how_many(_, _) {
+impl @eval.View for Sight with fn how_many(_, _) {
   nothing_there("how many there are")
 }
 
@@ -159,12 +159,7 @@ async fn Desk::filled(
   host : @plan.Stored,
   kept : @plan.Cells,
 ) -> Json? {
-  let eyes : AtSending = {
-    desk: self,
-    host,
-    there: Map([]),
-    now: (self.clock)(),
-  }
+  let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
   let out : Map[String, Json] = Map([])
   for one in process.sends {
     let value = match kept.get(one.name) {

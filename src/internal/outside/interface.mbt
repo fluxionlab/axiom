@@ -77,7 +77,7 @@ pub async fn Worker::due_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(self.engine).due_round(self.failed, halt)
 }
 
 ///|

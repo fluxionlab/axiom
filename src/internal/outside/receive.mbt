@@ -97,7 +97,9 @@ async fn Desk::kept(
       // Nobody can tell whether it is an old letter once more or the other side has changed its mind
       // again.
       if self.turned_since(it) && answers(it) is Some((process, host, _)) {
-        self.within(tx => {
+        self.within(async fn(tx) {
+          // A timer of this row waits from now on.
+          inbox_lock(tx, alone=false)
           @land.note(
             tx,
             self.tables,
@@ -117,7 +119,7 @@ async fn Desk::kept(
     Same(_, Some(Closed(_))) => return Refused(already_closed)
     Same(_, Some(Differs)) | Other(_) => return Refused(for_review)
   }
-  self.in_turn(id, None)
+  self.in_turn(id)
 }
 
 ///|
@@ -193,15 +195,11 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
 }
 
 ///|
-/// Does what was received before it, then it.
-async fn Desk::in_turn(
-  self : Desk,
-  id : String,
-  counts : Counts?,
-) -> Heard raise @run.Stop {
+/// Does what comes before it, then it.
+async fn Desk::in_turn(self : Desk, id : String) -> Heard raise @run.Stop {
   let it = self.look(id)
-  if self.done_before(it, counts) {
-    self.attempt(it, counts)
+  if self.done_before(it, Pass::new(None)) {
+    self.attempt(it, None)
   } else {
     Waiting
   }
@@ -264,6 +262,7 @@ async fn Desk::attempt(
     TooOften => return self.end(it, GaveUp, for_review)
     Ended => return self.told_again(it.id)
   }
+  let mut last = ""
   for _ in 0..<Attempts {
     let against = match self.before(it) {
       Nothing => None
@@ -293,9 +292,13 @@ async fn Desk::attempt(
           }
         }
     }
-    // The one before it has been seen to in the meantime: it comes after something else now.
-    if outcome.nowhere && against is Some(_) && self.is_open(it.id) {
-      continue
+    if outcome.nowhere && self.is_open(it.id) {
+      // The one before it may have been seen to in the meantime: it comes after something else now.
+      if against is Some(id) && id != last {
+        last = id
+        continue
+      }
+      self.came_too_late(it)
     }
     if counts is Some(counts) {
       counts.of.remove(it.id)
@@ -307,6 +310,35 @@ async fn Desk::attempt(
   }
   let _ = self.came_back(it.id)
   Waiting
+}
+
+///|
+/// The row is gone or has gone on, and there is no rule for that. It is on record and has ended, and
+/// somebody is told, unless the process says that recording it is all there is to do.
+async fn Desk::came_too_late(
+  self : Desk,
+  it : @land.Received,
+) -> Unit raise @run.Stop {
+  self.within(async fn(tx) {
+    guard self.ending(tx, it.id) is Some(None) else { return }
+    let at = (self.clock)()
+    @land.conclude(tx, self.tables, it.id, Done, at~)
+    let expected = answers(it) is Some((process, host, _)) &&
+      self.program.process(process) is Some({ late: OnlyRecorded(_), .. }) &&
+      self.row(tx, host) is Some(_)
+    if !expected {
+      let name = match it.cause {
+        Asked(name) | Completed(name) | Failed(name) => name
+        _ => ""
+      }
+      @land.note(
+        tx,
+        self.tables,
+        { kind: "nowhere", at: name, row: it.host, due: None, },
+        at~,
+      )
+    }
+  })
 }
 
 ///|

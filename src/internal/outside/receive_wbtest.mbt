@@ -540,3 +540,67 @@ async test "postgres: the last attempt is not given up while it is under way" {
     assert_eq(left(desk), [])
   })
 }
+
+///|
+async test "an answer for a row that is gone, or has gone on, is on record" {
+  on_both("nowhere", async fn(bench) {
+    let desk = bench.process()
+    ignore(bench.driver.execute("DELETE FROM \"Bill\" WHERE \"id\" = 'b1'", []))
+    ignore(
+      bench.driver.execute(
+        "UPDATE \"Bill\" SET \"state\" = 'Off' WHERE \"id\" = 'b2'",
+        [],
+      ),
+    )
+    for id in ["b1", "b2"] {
+      guard desk.receive(answered(id, Completed(receipt))) is Done(o) &&
+        o.nowhere else {
+        fail("not received")
+      }
+    }
+    // For the row that has gone on the process says that it is enough to record it.
+    assert_eq(left(desk), [("Collect", "nowhere")])
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 0)
+    // The other side changes its mind about a row that is gone: that ends too.
+    guard desk.receive(answered("b1", Failed(code="x", message=""))) is Done(o) &&
+      o.nowhere else {
+      fail("not received")
+    }
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 0)
+    assert_eq(bench.did, [])
+  })
+}
+
+///|
+async test "postgres: who could not do it does not end it otherwise than somebody has" {
+  on_postgres("end_held", async fn(bench) {
+    let hold = Hold::none()
+    let one = bench.process(hold~)
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(one.receive(paid("a", 5L))), "waiting")
+    let rows = bench.driver.query("SELECT \"id\" FROM \"_Received_\"", [])
+    guard rows[0].get_at(0) is Some(Text(id)) else { fail("no id") }
+    @async.with_task_group(async fn(group) {
+      let closing = Ref(false)
+      let two : Desk = {
+        ..bench.process(),
+        dispatch: async fn(_) {
+          hold.kept = Some(async fn() {
+            closing.val = true
+            bench.waits(1L)
+          })
+          group.spawn_bg(() => one.close(clerk, id, "enough"))
+          while !closing.val {
+            @async.sleep(5)
+          }
+          raise @run.Refused(
+            { code: "moved_on", status: 409, },
+            at="a rule",
+            about=None,
+          )
+        },
+      }
+      assert_eq(told(two.receive(paid("a", 5L))), "already_closed")
+    })
+  })
+}

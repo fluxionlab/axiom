@@ -73,28 +73,21 @@ async fn Desk::first_open(
 }
 
 ///|
-/// Does everything that comes before this one. False where one of them has not ended: then this one
-/// has to wait.
+/// Does everything that comes before this one: what was received earlier, and the timers whose moment
+/// came before it was received. False where one of them has not ended: then this one has to wait.
 async fn Desk::done_before(
   self : Desk,
   it : @land.Received,
-  counts : Counts?,
+  pass : Pass,
 ) -> Bool raise @run.Stop {
-  let mut last = ""
-  while self.first_open(it.at) is Some(first) {
-    if first.id == it.id {
-      return true
-    }
-    if first.id == last {
-      raise Broken("something received was done and is not concluded")
-    }
-    last = first.id
-    if self.attempt(first, counts) is Waiting {
-      return false
+  for ;; {
+    match self.first(pass, it.at) {
+      // Somebody else has done it meanwhile.
+      Nothing => return true
+      Fact(first) if first.id == it.id => return true
+      next => if self.do_next(pass, next) is Waiting { return false }
     }
   }
-  // Somebody else has done it meanwhile.
-  true
 }
 
 ///|
@@ -372,29 +365,26 @@ async fn Desk::turned_since(
 }
 
 ///|
-/// Does what has not ended, the earliest first, until there is none left or one of them has to be
-/// tried again later. Then nothing after it is done either.
+/// Does what has not ended, the earliest first, and the timers that come before it, until there is
+/// none left or one of them has to be tried again later. Then nothing after it is done either.
 async fn Desk::received_round(
   self : Desk,
   counts : Counts,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
+  let pass = Pass::new(Some(counts))
   let mut did = 0
-  let mut last = ""
   while !halt.asked() {
-    guard self.first_open(@int64.MAX_VALUE) is Some(first) else {
-      return { did, more: false, next_at: None, }
-    }
-    if first.id == last {
-      raise Broken("something received was done and is not concluded")
-    }
-    last = first.id
-    if self.attempt(first, Some(counts)) is Waiting {
-      return {
-        did,
-        more: false,
-        next_at: Some((self.clock)() + self.patience().1),
-      }
+    match self.first(pass, @int64.MAX_VALUE) {
+      Nothing => return { did, more: false, next_at: None, }
+      next =>
+        if self.do_next(pass, next) is Waiting {
+          return {
+            did,
+            more: false,
+            next_at: Some((self.clock)() + self.patience().1),
+          }
+        }
     }
     did += 1
   }

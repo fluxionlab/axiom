@@ -69,8 +69,7 @@ fn Bench::sender(
 async fn Bench::bill(self : Bench, id : String) -> Unit {
   for
     sql in [
-      "INSERT INTO \"Firm\" (\"id\", \"title\", \"_version\", \"_event\") VALUES ('f\{id}', 'Acme', 1, 'e')",
-      "INSERT INTO \"Bill\" (\"id\", \"state\", \"amount\", \"payer\", \"firm\", \"_version\", \"_event\") VALUES ('\{id}', 'Asking', 5, 'Ann', 'f\{id}', 1, 'e')",
+      ..rows_of(id),
       "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{\"amount\":5}', 'to_send', 0, \{self.now}, 0)",
     ] {
     ignore(self.driver.execute(sql, []))

@@ -151,6 +151,7 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
       item("amount", Int),
       item("payer", Personal(text, false)),
       item("letter", text),
+      item("bill", Opt(Id("Bill"))),
     ],
     checks: [],
     needs: [],
@@ -192,6 +193,8 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
       column("amount", Int, Mutable),
       column("payer", Personal(text, false), Fixed),
       column("firm", Id("Firm"), Link),
+      column("lapses", Opt(Time), Mutable),
+      column("reminds", Opt(Time), Mutable),
     ],
   }
   let firm : @plan.EntityPlan = {
@@ -234,8 +237,42 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     turned: OnlyRecorded("it is a test"),
     late: OnlyRecorded("it is a test"),
   }
+  let state : @plan.Ast = Cell(Host, {
+    from: "Bill",
+    hops: [],
+    column: "state",
+    ty: OneOf(states),
+  })
+  // The one takes the row out of the states it waits in, the other leaves it as it is, and hangs on
+  // another row besides.
+  let lapse : @plan.TimerPlan = {
+    name: "Lapse",
+    entity: "Bill",
+    at: "lapses",
+    while_: Apply(In, [state, Lit(Choice("Asking")), Lit(Choice("Unclear"))]),
+    steps: [],
+  }
+  let remind : @plan.TimerPlan = {
+    name: "Remind",
+    entity: "Bill",
+    at: "reminds",
+    while_: Apply(And, [
+      Apply(Equal, [state, Lit(Choice("Asking"))]),
+      Apply(Equal, [
+        Cell(Host, {
+          from: "Bill",
+          hops: [{ via: "firm", to: "Firm", maybe: false, now: false, }],
+          column: "title",
+          ty: text,
+        }),
+        Lit(Text("Acme")),
+      ]),
+    ]),
+    steps: [],
+  }
   {
     ..@plan.Program::empty(),
+    timers: [remind, lapse],
     entities: [firm, bill],
     limits: ["Bill", "Firm"].map(entity => @plan.LimitsPlan::{
       entity,
@@ -281,6 +318,9 @@ async fn Bench::new(
     [],
   )
   for id in ["b1", "b2"] {
+    for sql in rows_of(id) {
+      ignore(driver.execute(sql, []))
+    }
     // Sent long ago.
     let _ = driver.execute(
       "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', 'left', 1, 0, 1)",
@@ -297,6 +337,15 @@ async fn Bench::new(
     older: false,
     did: [],
   }
+}
+
+///|
+/// A bill that is asked for, and the firm it is of.
+fn rows_of(id : String) -> Array[String] {
+  [
+    "INSERT INTO \"Firm\" (\"id\", \"title\", \"_version\", \"_event\") VALUES ('f\{id}', 'Acme', 1, 'e')",
+    "INSERT INTO \"Bill\" (\"id\", \"state\", \"amount\", \"payer\", \"firm\", \"_version\", \"_event\") VALUES ('\{id}', 'Asking', 5, 'Ann', 'f\{id}', 1, 'e')",
+  ]
 }
 
 ///|
@@ -338,6 +387,9 @@ async fn Bench::dispatch(
   if cause is Answered(received=None, host~, _, ..) {
     return self.unclear(host.id)
   }
+  if cause is Due(timer~, host~, at~) {
+    return self.goes_off(hold, timer, host.id, at)
+  }
   let (id, what) = match cause {
     Reported(received~, cells~, ..) =>
       (received, "\{say(cells["number"])} \{say(cells["amount"])}")
@@ -371,6 +423,20 @@ async fn Bench::dispatch(
     )
     if rows[0].get_at(0) is Some(Text("done")) {
       return false
+    }
+    if against is Some((_, host, against)) {
+      let rows = tx.query(
+        "SELECT \"state\" FROM \"Bill\" WHERE \"id\" = '\{host.id}'\{hold_it}",
+        [],
+      )
+      if rows.is_empty() ||
+        (
+          against is None &&
+          !(rows[0].get_at(0) is Some(Text("Asking" | "Unclear")))
+        ) {
+        nowhere.val = true
+        return false
+      }
     }
     if against is Some((process, host, Some(against))) {
       if hold.asked is Some(f) {
@@ -443,6 +509,69 @@ fn say(value : @plan.Value) -> String {
 }
 
 ///|
+/// The moment of a timer has come. Whether it still has is asked under the lock.
+async fn Bench::goes_off(
+  self : Bench,
+  hold : Hold,
+  timer : String,
+  id : String,
+  at : Int64,
+) -> @run.Outcome {
+  if hold.asked is Some(f) {
+    hold.asked = None
+    f()
+  }
+  let what = "\{id} \{timer}"
+  let d = self.driver.dialect()
+  let column = if timer == "Lapse" { "lapses" } else { "reminds" }
+  let hold_it = if d is Postgres { " FOR NO KEY UPDATE" } else { "" }
+  let fired = @names.fired(timer)
+  let done = @driver.with_transaction(@kernel.Cap::mint(), self.driver, async fn(
+    tx,
+  ) {
+    let rows = tx.query(
+      "SELECT \"\{column}\", \{fired}, \"state\" FROM \"Bill\" WHERE \"id\" = '\{id}'\{hold_it}",
+      [],
+    )
+    guard rows is [row] &&
+      row.get_at(0) == Some(Int(at)) &&
+      row.get_at(1) != Some(Int(at)) &&
+      row.get_at(2) is Some(Text("Asking" | "Unclear")) else {
+      return false
+    }
+    match self.ways.get(what) {
+      Some(Says(code)) =>
+        raise @run.Refused({ code, status: 409, }, at="a rule", about=None)
+      Some(Breaks) => raise @run.Broken("a fault")
+      Some(NoTime) => raise @run.Stop::Again("a lock")
+      Some(Older) => raise @run.Outdated
+      None => ()
+    }
+    let _ = tx.execute(
+      if timer == "Lapse" {
+        "UPDATE \"Bill\" SET \"state\" = 'Off' WHERE \"id\" = '\{id}'"
+      } else {
+        "UPDATE \"Bill\" SET \{fired} = \{at} WHERE \"id\" = '\{id}'"
+      },
+      [],
+    )
+    let _ = tx.execute(
+      "INSERT INTO \"did\" (\"what\", \"received\") VALUES ('\{what}', '')",
+      [],
+    )
+    if hold.landed is Some(f) {
+      hold.landed = None
+      f()
+    }
+    true
+  })
+  if done {
+    self.did.push(what)
+  }
+  { ..nothing_done, nowhere: !done, }
+}
+
+///|
 /// All attempts are used up.
 async fn Bench::unclear(self : Bench, id : String) -> @run.Outcome {
   match self.ways.get("\{id} unknown") {
@@ -472,12 +601,17 @@ fn paid(
   amount : Int64,
   payer~ : String = "Ann",
   letter~ : String = "first",
+  bill? : String,
 ) -> Told {
   Reported(interaction="Paid", by=by(Outside, "bank"), cells={
     "number": Text(number),
     "amount": Int(amount),
     "payer": Text(payer),
     "letter": Text(letter),
+    "bill": match bill {
+      Some(id) => Text(id)
+      None => Null
+    },
   })
 }
 

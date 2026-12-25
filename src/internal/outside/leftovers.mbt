@@ -60,25 +60,16 @@ async fn Desk::leftovers(
         })
       }
     }
-    // Nobody sends, or not fast enough. The first attempt is due when it is asked for.
-    let waiting = tx.query(
-      "SELECT \"process\", \"host_entity\", \"host_id\", \"next_at\" FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way} AND \"next_at\" <= \{self.parameter(1, Int)}",
-      [Int((self.clock)() - TooLong)],
-    )
-    for row in waiting {
-      guard row.get_at(0) is Some(Text(at)) &&
-        row.get_at(1) is Some(Text(entity)) &&
-        row.get_at(2) is Some(Text(id)) &&
-        row.get_at(3) is Some(Int(since)) else {
-        raise @run.Broken("a request that is not whole")
-      }
-      let host : @plan.RowKey = { entity, id, }
+    for one in self.unsent(tx) {
+      out.push(one)
+    }
+    for due in self.overdue(tx) {
       out.push(Leftover::{
-        id: request_key(at, host),
-        at,
-        row: Some(host),
-        since,
-        why: "not_sent",
+        id: trouble_id(due.trouble(NotFired)),
+        at: due.timer,
+        row: Some(due.host),
+        since: due.at,
+        why: NotFired,
       })
     }
     out.sort_by((a, b) => (a.since, a.id).compare((b.since, b.id)))
@@ -87,13 +78,48 @@ async fn Desk::leftovers(
 }
 
 ///|
-/// What somebody has to look at though nothing is left to be done, and since when.
+const NotFired = "not_fired"
+
+///|
+/// Nobody sends, or not fast enough. The first attempt is due when it is asked for.
+async fn Desk::unsent(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+) -> Array[Leftover] {
+  let rows = tx.query(
+    "SELECT \"process\", \"host_entity\", \"host_id\", \"next_at\" FROM \{@names.kernel_table(Request)} WHERE \{@land.under_way} AND \"next_at\" <= \{self.parameter(1, Int)}",
+    [Int((self.clock)() - TooLong)],
+  )
+  let out = []
+  for row in rows {
+    guard row.get_at(0) is Some(Text(at)) &&
+      row.get_at(1) is Some(Text(entity)) &&
+      row.get_at(2) is Some(Text(id)) &&
+      row.get_at(3) is Some(Int(since)) else {
+      raise @run.Broken("a request that is not whole")
+    }
+    let host : @plan.RowKey = { entity, id, }
+    out.push(Leftover::{
+      id: request_key(at, host),
+      at,
+      row: Some(host),
+      since,
+      why: "not_sent",
+    })
+  }
+  out
+}
+
+///|
+/// What somebody has to look at that is not something received, and since when; or what he has seen
+/// to.
 async fn Desk::troubles(
   self : Desk,
   tx : &@driver.TransactionConn,
+  closed~ : Bool = false,
 ) -> Array[(@land.Trouble, Int64)] {
   let rows = tx.query(
-    "SELECT \"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\" FROM \{@names.kernel_table(Trouble)} WHERE \"closed_at\" IS NULL",
+    "SELECT \"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\" FROM \{@names.kernel_table(Trouble)} WHERE \"closed_at\" IS \{if closed { "NOT NULL" } else { "NULL" }}",
     [],
   )
   let out = []
@@ -146,27 +172,58 @@ async fn Desk::try_again(
   id : String,
 ) -> Heard raise @run.Stop {
   self.minds(by)
-  let answer = self.within(async fn(tx) {
+  let what = self.within(async fn(tx) {
     match self.choose(tx, id) {
-      Some({ code: "not_found", .. }) if self.trouble(tx, id) is Some(_) =>
-        // Nothing of it is left to be done.
-        Some(already_done)
-      answer => answer
+      Some({ code: "not_found", .. }) => self.other(tx, id)
+      Some(why) => No(why)
+      None => Received
     }
   })
-  match answer {
-    Some(why) => Refused(why)
-    None => self.in_turn(id, None)
+  match what {
+    No(why) => Refused(why)
+    Received => self.in_turn(id)
+    // Nothing of it is left to be done.
+    Told({ due: None, .. }) => Refused(already_done)
+    Told(trouble) => self.fire_again(trouble)
+    // Nobody has given it up.
+    Overdue(_) => Refused(kept_waiting)
   }
 }
 
 ///|
-async fn Desk::trouble(
+/// What somebody can have in mind by an id.
+priv enum Meant {
+  Received
+  Told(@land.Trouble)
+  Overdue(Due)
+  No(@plan.RefusalPlan)
+}
+
+///|
+/// What it is where it is nothing received.
+async fn Desk::other(
   self : Desk,
   tx : &@driver.TransactionConn,
   id : String,
-) -> @land.Trouble? {
-  self.troubles(tx).map(t => t.0).iter().find_first(t => trouble_id(t) == id)
+) -> Meant {
+  let is_it = (one : (@land.Trouble, Int64)) => trouble_id(one.0) == id
+  if self.troubles(tx).iter().find_first(is_it) is Some((trouble, _)) {
+    return Told(trouble)
+  }
+  if self
+    .overdue(tx)
+    .iter()
+    .find_first(d => trouble_id(d.trouble(NotFired)) == id)
+    is Some(due) {
+    return Overdue(due)
+  }
+  if self.unsent(tx).iter().any(one => one.id == id) {
+    return No(kept_waiting)
+  }
+  if self.troubles(tx, closed=true).iter().any(is_it) {
+    return No(already_closed)
+  }
+  No(not_found)
 }
 
 ///|
@@ -182,25 +239,28 @@ async fn Desk::close(
   }
   let reason = "\{by.name} \{by.id}: \{why}"
   let answer = self.within(async fn(tx) {
+    let at = (self.clock)()
     match self.ending(tx, id) {
       None => {
-        guard self.trouble(tx, id) is Some(trouble) else {
-          return Some(not_found)
+        // A timer does not go off for this moment then, but it does for another.
+        let trouble = match self.other(tx, id) {
+          Told(trouble) => trouble
+          Overdue(due) => {
+            let trouble = due.trouble(NotFired)
+            @land.note(tx, self.tables, trouble, at~)
+            trouble
+          }
+          No(why) => return Some(why)
+          Received => return Some(not_found)
         }
-        @land.settle(
-          tx,
-          self.tables,
-          trouble,
-          why=Some(reason),
-          at=(self.clock)(),
-        )
+        @land.settle(tx, self.tables, trouble, why=Some(reason), at~)
         return None
       }
       Some(Some("closed")) => return Some(already_closed)
       Some(Some("done")) => return Some(already_done)
       _ => ()
     }
-    @land.conclude(tx, self.tables, id, Closed(reason), at=(self.clock)())
+    @land.conclude(tx, self.tables, id, Closed(reason), at~)
     if @land.received(tx, self.tables, id) is Some(it) {
       self.let_go(tx, it)
     }
