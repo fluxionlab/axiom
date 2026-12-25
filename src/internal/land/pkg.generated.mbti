@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub async fn as_born(&@driver.TransactionConn, Tables, @plan.Stored, Array[String]) -> Map[String, @plan.Value] raise @run.Stop
+
 pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
 
 pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.Stop
@@ -104,6 +106,7 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
+  births : Map[@plan.RowKey, Map[String, @plan.Value]]
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?

@@ -197,6 +197,7 @@ async fn Work::insert(
   given : @plan.Cells,
   doing : Doing,
   id? : String,
+  by_kernel~ : Array[String] = [],
 ) -> @plan.RowKey {
   let entity = self.entity(name)
   let node = self.node(doing, name, Born)
@@ -214,7 +215,7 @@ async fn Work::insert(
     self.row_of(entity, given, doing)
   }
   self.hold_for(node, stand_of(key, cells))
-  if self.replayed(entity, cells) is Some(old) {
+  if self.replayed(entity, given, cells, doing, by_kernel) is Some(old) {
     self.come_upon.push(old)
     return old
   }

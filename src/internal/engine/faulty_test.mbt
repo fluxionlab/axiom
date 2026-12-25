@@ -168,7 +168,9 @@ async fn over(
   )
   for row in people {
     let (entity, id, cells) = row
-    @engine.seed(engine, { entity, id, }, cells)
+    if program.entity(entity) is Some(_) {
+      @engine.seed(engine, { entity, id, }, cells)
+    }
   }
   engine
 }

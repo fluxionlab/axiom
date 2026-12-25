@@ -301,6 +301,7 @@ async test "postgres: a schema of any name, beside a neighbour who keeps what is
           erased: [{ kind: "Person", id: "u7", }],
           troubles: [],
           fired: [],
+          births: Map([]),
         },
         every_lock,
         false,

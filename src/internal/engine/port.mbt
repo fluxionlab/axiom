@@ -3,6 +3,8 @@
 priv struct Asking {
   work : Work
   ask : @plan.AskPlan
+  /// It is only asked what it would say: whatever it reads need not be held.
+  to_compare : Bool
   mut over : Bool
   /// The ids it was given for rows it has still to hand over.
   handed : Array[(String, String)]
@@ -85,6 +87,7 @@ fn Asking::read(
 /// The rows this read has come to have to be held, with all that hangs on them. Where they are not,
 /// the decision ends here, before it has been told anything of them.
 async fn Asking::need(self : Asking) -> Unit {
+  guard !self.to_compare else { return }
   let work = self.work
   let wanted = work.ask(() => work.collect(_ => [], hint=false, only=on_reads))
   self.stop_for(wanted)
@@ -92,7 +95,7 @@ async fn Asking::need(self : Asking) -> Unit {
 
 ///|
 async fn Asking::stop_for(self : Asking, wanted : @hold.Wanted) -> Unit {
-  guard wanted.weight() > 0 else { return }
+  guard wanted.weight() > 0 && !self.to_compare else { return }
   if self.work.dry is Some(dry) {
     dry.also(wanted)
     return
@@ -369,6 +372,8 @@ async fn Work::decide(
     raise @run.Stop::Broken("the decision of \{ask.name} is missing")
   }
   let (draws, ids) = (self.run.draws, self.run.ids)
+  self.asked = Some({ ask, cells, decide, })
+  self.decided_from = (draws, ids)
   let (given, handed) = match self.handed_over {
     Some((given, handed)) => {
       // It has been asked already. The ids it was given are not given to anybody else.
@@ -486,10 +491,12 @@ async fn Work::decision(
   ask : @plan.AskPlan,
   cells : @plan.Cells,
   decide : async (&@code.Port, @plan.Cells) -> Array[@code.Given],
+  to_compare~ : Bool = false,
 ) -> (Array[@code.Given], Array[(String, String)]) {
   let asking : Asking = {
     work: self,
     ask,
+    to_compare,
     over: false,
     handed: [],
     failed: None,

@@ -107,6 +107,8 @@ fn Work::new(
     deep: 0,
     ledger: Ledger::new(),
     handed_over: None,
+    asked: None,
+    decided_from: (0, 0),
   }
 }
 
@@ -154,7 +156,17 @@ async fn asked(
     at,
     dry,
   )
-  let same = same_of(ask, by, cells)
+  let same = same_of(env, ask, by, cells)
+  // The same key, and something else said with it.
+  let no_other = (past : @land.PastEvent, at : String) => {
+    guard past.row.payload_digest == same.map(s => s.digest) else {
+      raise @run.Stop::Refused(
+        { code: "replay_mismatch", status: 409, },
+        at~,
+        about=None,
+      )
+    }
+  }
   let past = async fn() -> @land.PastEvent? {
     match same {
       Some(same) => @land.event_by_once(tx, tables, same.key)
@@ -164,12 +176,9 @@ async fn asked(
   @read.admit(tx, env, tables, by, ask.who, now=(env.clock)()) catch {
     Refused(_, ..) as error => {
       // It was done when he was still let in. That much he may know, and no more.
-      if past() is Some(_) {
-        raise @run.Stop::Refused(
-          { code: "already_done", status: 409, },
-          at=interaction,
-          about=None,
-        )
+      if past() is Some(past) {
+        no_other(past, interaction)
+        raise already_done(interaction)
       }
       raise error
     }
@@ -190,12 +199,12 @@ async fn asked(
       @hold.take(env, run.held, wanted)
     }
     if past() is Some(past) {
-      guard past.row.payload_digest == Some(same.digest) else {
-        raise @run.Stop::Refused(
-          { code: "replay_mismatch", status: 409, },
-          at=interaction,
-          about=None,
-        )
+      no_other(past, interaction)
+      // Whether he is still let in is asked after what he will be told was read: at that moment both
+      // were so.
+      @read.admit(tx, env, tables, by, ask.who, now=(env.clock)()) catch {
+        Refused(_, ..) => raise already_done(interaction)
+        error => raise error
       }
       return {
         event: Some(past.row.id),
@@ -207,6 +216,7 @@ async fn asked(
       }
     }
   }
+  work.blobs_hold(interaction, ask.items, cells)
   let start : Stand = { event: work.start, was: Some(work.start), }
   work.settle(start)
   work.take_now()
@@ -412,7 +422,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     ending.received is None &&
     fired is [] &&
     ending.troubles is [] {
-    return outcome
+    return self.gives_back(ending, outcome)
   }
   let now = self.now.unwrap_or(self.received)
   tell(env, BeforeLanding)
@@ -437,6 +447,7 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
         payload_digest: ending.same.map(s => s.digest),
       },
       writes,
+      births: self.births(),
       personal: ending.personal,
       requests,
       concludes: ending.received.map(id => (id, @land.Conclusion::Done)),
@@ -493,6 +504,7 @@ async fn Work::result_of(
     )
   }
   if self.come_upon.contains(key) && !tells_old {
+    // What it is like now is told where nothing is written: see `gives_back`.
     return Some((key, None))
   }
   match self.ask(() => self.store.get(key)) {
@@ -500,4 +512,9 @@ async fn Work::result_of(
       Some((key, Some(state)))
     _ => raise @run.Stop::Broken("\{entity}.\{column} is not a state")
   }
+}
+
+///|
+fn already_done(at : String) -> @run.Stop {
+  Refused({ code: "already_done", status: 409, }, at~, about=None)
 }

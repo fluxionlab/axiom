@@ -704,7 +704,20 @@ async fn Work::act(
         self.ask(() => self.cells(born, cells, eyes))
       }
     }
-    ignore(self.insert(born, values, { ..doing, effect, }))
+    ignore(
+      self.insert(
+        born,
+        values,
+        { ..doing, effect, },
+        by_kernel=another_each_time(
+          cells,
+          match eyes.event {
+            Some(Row(key)) => self.made.contains(key)
+            _ => true
+          },
+        ),
+      ),
+    )
   }
   if removes is Some(effect) {
     self.remove(own(), { ..doing, effect, })
@@ -739,4 +752,25 @@ fn says_after(value : @plan.Ast) -> Bool {
 /// in a set, what was answered.
 fn is_newborn(_x : @plan.Ast) -> Bool {
   false
+}
+
+///|
+/// The columns that go by what is another each time, and says nothing of whether it is the same thing.
+fn another_each_time(
+  cells : Array[@plan.CellPlan],
+  new_event : Bool,
+) -> Array[String] {
+  let out = []
+  for cell in cells {
+    let mut yes = false
+    cell.value.walk(a => {
+      if a is Now || (new_event && a is IdOf(Event)) {
+        yes = true
+      }
+    })
+    if yes {
+      out.push(cell.column)
+    }
+  }
+  out
 }
