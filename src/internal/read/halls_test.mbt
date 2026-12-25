@@ -1,0 +1,384 @@
+// Halls let their slots to people. A guest books one and pays outside of the transaction, so the page
+// waits for the booking to leave `paying`. Members of the hall see the same bookings, and more of
+// each.
+
+///|
+let cap : @kernel.Cap = @kernel.Cap::mint()
+
+///|
+fn said(least~ : Int32 = 0) -> @m.Type[String] {
+  @m.not_personal(@m.text(least~, most=200), why="a word of the example")
+}
+
+///|
+pub(all) enum Standing {
+  Active
+  Suspended
+}
+
+///|
+pub impl @m.Choice for Standing with fn text(self) {
+  match self {
+    Active => "active"
+    Suspended => "suspended"
+  }
+}
+
+///|
+pub impl @m.State for Standing with fn next(self) {
+  match self {
+    Active => [Suspended]
+    Suspended => [Active]
+  }
+}
+
+///|
+pub(all) enum Booked {
+  Paying
+  Held
+  Cancelled
+}
+
+///|
+pub impl @m.Choice for Booked with fn text(self) {
+  match self {
+    Paying => "paying"
+    Held => "held"
+    Cancelled => "cancelled"
+  }
+}
+
+///|
+pub impl @m.State for Booked with fn next(self) {
+  match self {
+    Paying => [Held, Cancelled]
+    Held => [Cancelled]
+    Cancelled => []
+  }
+}
+
+///|
+pub struct Person {
+  nick : @m.Field[Person, String, @m.Mutable]
+  standing : @m.Field[Person, Standing, @m.Staged]
+}
+
+///|
+pub struct Hall {
+  name : @m.Field[Hall, String, @m.Fixed]
+}
+
+///|
+pub struct Member {
+  hall : @m.Field[Member, @m.Id[Hall], @m.Link]
+  person : @m.Field[Member, @m.Id[Person], @m.Link]
+  here : @m.Field[Member, Bool, @m.Mutable]
+}
+
+///|
+pub struct Slot {
+  hall : @m.Field[Slot, @m.Id[Hall], @m.Link]
+  title : @m.Field[Slot, String, @m.Mutable]
+  starts : @m.Field[Slot, @m.Time, @m.Fixed]
+}
+
+///|
+pub struct Booking {
+  slot : @m.Field[Booking, @m.Id[Slot], @m.Link]
+  guest : @m.Field[Booking, @m.Id[Person], @m.Stamped]
+  price : @m.Field[Booking, Int64, @m.Fixed]
+  payout : @m.Field[Booking, Int64, @m.Fixed]
+  note : @m.Field[Booking, String?, @m.Fixed]
+  state : @m.Field[Booking, Booked, @m.Staged]
+}
+
+///|
+let person_name : @m.Name[Person] = @m.name("Person")
+
+///|
+let hall_name : @m.Name[Hall] = @m.name("Hall")
+
+///|
+let slot_name : @m.Name[Slot] = @m.name("Slot")
+
+///|
+let person : @m.Entity[Person] = @m.entity(person_name, c => {
+  nick: c.mutable("nick", said()),
+  standing: c.state("standing", all=[Standing::Active, Suspended], born=[Active]),
+})
+
+///|
+let hall : @m.Entity[Hall] = @m.entity(hall_name, c => {
+  name: c.col("name", said()),
+})
+
+///|
+let of_hall : @m.Entity[Member] = @m.entity(@m.name("Member"), c => {
+  hall: c.refers("hall", hall_name),
+  person: c.refers("person", person_name),
+  here: c.mutable("here", @m.bool),
+})
+
+///|
+let slot : @m.Entity[Slot] = @m.entity(slot_name, c => {
+  hall: c.refers("hall", hall_name),
+  title: c.mutable("title", said()),
+  starts: c.col("starts", @m.time),
+})
+
+///|
+let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
+  slot: c.refers("slot", slot_name),
+  guest: c.caller("guest", person_name),
+  price: c.col("price", @m.int),
+  payout: c.col("payout", @m.int),
+  note: c.col("note", @m.opt(said())),
+  state: c.state("state", all=[Booked::Paying, Held, Cancelled], born=[Paying]),
+})
+
+///|
+let someone : @m.Who[Person] = @m.callers("someone", of=person, live=me => {
+  [(me[person.f.standing].among([Active]), @m.refusal("suspended", status=403))]
+})
+
+///|
+let host : @m.Who[Member] = @m.acting(
+  "host",
+  of=of_hall,
+  through=of_hall.f.person,
+  as_=someone,
+  live=me => {
+    [
+      (
+        me[of_hall.f.here].equals(@m.lit(true)),
+        @m.refusal("not_a_member", status=403),
+      ),
+    ]
+  },
+)
+
+///|
+let as_guest : @m.Grant[Booking] = @m.grant(
+  "as_guest",
+  of=booking,
+  to=someone,
+  allows=(b, me) => b[booking.f.guest].equals(me.id()),
+  shows=b => {
+    [
+      b.state.see(),
+      b.price.see(),
+      b.slot
+      .then(slot.f.title)
+      .see()
+      .even_if_hidden(why="who has booked knows what"),
+    ]
+  },
+)
+
+///|
+let as_host : @m.Grant[Booking] = @m.grant(
+  "as_host",
+  of=booking,
+  to=host,
+  allows=(b, me) => {
+    b[booking.f.slot.then(slot.f.hall)].equals(me[of_hall.f.hall])
+  },
+  shows=b => {
+    [
+      b.state.see(),
+      b.price.see(),
+      b.payout.see(),
+      b.slot
+      .then(slot.f.title)
+      .see()
+      .even_if_hidden(why="it is a slot of the hall"),
+    ]
+  },
+)
+
+///|
+let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
+  person.part(),
+  hall.part(),
+  of_hall.part(),
+  slot.part(),
+  booking.part(),
+]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
+
+///|
+let program : @plan.Program = { ..@plan.Program::empty(), entities, }
+
+///|
+async fn halls(f : async (Halls) -> Unit) -> Unit {
+  @trial.on_sqlite(program, Map([]), bench => f(opened(bench)))
+}
+
+///|
+async fn halls_on_postgres(name : String, f : async (Halls) -> Unit) -> Unit {
+  @trial.on_postgres("read_\{name}", url => {
+    let bench = @trial.Bench::postgres(
+      url~,
+      schema="axiom_test_halls",
+      program,
+      Map([]),
+    )
+    f(opened(bench))
+    bench.close()
+  })
+}
+
+///|
+struct Halls {
+  bench : @trial.Bench
+  env : @run.Env
+  tables : @land.Tables
+}
+
+///|
+/// Ben is of the old hall and Dan of the new one. Ann has booked with the old hall, Ben with the new
+/// one, Cat with none.
+async fn opened(bench : @trial.Bench) -> Halls {
+  let env = bench.engine.env
+  let h : Halls = { bench, env, tables: bench.engine.tables, }
+  for who in ["ann", "ben", "cat", "dan"] {
+    h.put("Person", who, [("nick", Text(who)), ("standing", Text("active"))])
+  }
+  h.put("Hall", "h1", [("name", Text("the old hall"))])
+  h.put("Hall", "h2", [("name", Text("the new hall"))])
+  h.joins("m1", "h1", "ben", true)
+  h.joins("m2", "h2", "dan", true)
+  h.put("Slot", "s1", [
+    ("hall", Text("h1")),
+    ("title", Text("an evening")),
+    ("starts", Int(2_000_000L)),
+  ])
+  h.put("Slot", "s2", [
+    ("hall", Text("h2")),
+    ("title", Text("a morning")),
+    ("starts", Int(2_000_000L)),
+  ])
+  h.booking("b1", "s1", "ann")
+  h.booking("b2", "s2", "ben")
+  h
+}
+
+///|
+async fn Halls::joins(
+  self : Halls,
+  id : String,
+  hall : String,
+  person : String,
+  here : Bool,
+) -> Unit {
+  self.put("Member", id, [
+    ("hall", Text(hall)),
+    ("person", Text(person)),
+    ("here", Bool(here)),
+  ])
+}
+
+///|
+async fn Halls::booking(
+  self : Halls,
+  id : String,
+  slot : String,
+  guest : String,
+) -> Unit {
+  self.put("Booking", id, [
+    ("slot", Text(slot)),
+    ("guest", Text(guest)),
+    ("price", Int(500L)),
+    ("payout", Int(450L)),
+    ("note", Null),
+    ("state", Text("paying")),
+  ])
+}
+
+///|
+/// Puts a row there without a dispatch.
+async fn Halls::put(
+  self : Halls,
+  entity : String,
+  id : String,
+  cells : Array[(String, @plan.Value)],
+) -> Unit {
+  let plan = program.entity(entity).unwrap()
+  let names = [@names.column("id"), @names.own(Version), @names.own(LastEvent)]
+  let types : Array[@plan.TypePlan] = [Id(entity), Int, Text(0, 9)]
+  let values : Array[@plan.Value] = [Text(id), Int(1L), Text("e1")]
+  for cell in cells {
+    names.push(@names.column(cell.0))
+    types.push(plan.column(cell.0).unwrap().ty)
+    values.push(cell.1)
+  }
+  let binds = []
+  for i, v in values {
+    binds.push(self.tables.bind(types[i], v))
+  }
+  let at = types.mapi((i, ty) => self.tables.parameter(ty, i + 1))
+  self.env.driver.execute(
+    "INSERT INTO \{@names.table(entity)} (\{names.join(", ")}) VALUES (\{at.join(", ")})",
+    binds,
+  )
+  |> ignore
+}
+
+///|
+async fn Halls::set(
+  self : Halls,
+  entity : String,
+  id : String,
+  column : String,
+  to : @plan.Value,
+) -> Unit {
+  let ty = program.entity(entity).unwrap().column(column).unwrap().ty
+  self.env.driver.execute(
+    "UPDATE \{@names.table(entity)} SET \{@names.column(column)} = \{self.tables.parameter(ty, 1)} WHERE \{@names.column("id")} = \{self.tables.parameter(Id(entity), 2)}",
+    [self.tables.bind(ty, to), Text(id)],
+  )
+  |> ignore
+}
+
+///|
+async fn Halls::remove(self : Halls, entity : String, id : String) -> Unit {
+  self.env.driver.execute(
+    "DELETE FROM \{@names.table(entity)} WHERE \{@names.column("id")} = \{self.tables.parameter(Id(entity), 1)}",
+    [Text(id)],
+  )
+  |> ignore
+}
+
+///|
+async fn[T] Halls::within(
+  self : Halls,
+  f : async (&@driver.TransactionConn) -> T,
+) -> T {
+  @driver.with_transaction(cap, self.env.driver, f)
+}
+
+///|
+let door : @m.Door = @m.Door::new(cap)
+
+///|
+fn signed_in(id : String, until? : Int64) -> @m.By[Person] {
+  let until = until.unwrap_or(2_000_000_000_000L)
+  door.signed_in(someone, @m.Id::parse(id), until=@m.at_ms(until))
+}
+
+///|
+fn member_as(person : String, id : String) -> @m.By[Member] {
+  signed_in(person).acting(host, @m.Id::parse(id))
+}
+
+///|
+/// The answer of a refusal, or what else came of it.
+async fn[T] answer(f : async () -> T) -> String {
+  try {
+    let _ = f()
+    "not refused"
+  } catch {
+    @run.Refused(plan, ..) => "\{plan.code} \{plan.status}"
+    @run.Broken(why) => "broken: \{why}"
+    e => "\{e}"
+  }
+}
