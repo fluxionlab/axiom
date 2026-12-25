@@ -474,8 +474,8 @@ async test "an answer that is not as declared is none, and somebody is told" {
   on_both("bad_answer", async fn(bench) {
     let other = Other::new(replies=[
       Completed({}),
-      Completed({ "receipt": Text("x"), "more": Int(1L) }),
-      Completed({ "receipt": Int(1L) }),
+      Completed(receipt_with("more", Int(1L))),
+      Completed(receipt_with("receipt", Int(1L))),
     ])
     let one = bench.sender(other)
     bench.bill("n1")
@@ -488,7 +488,7 @@ async test "an answer that is not as declared is none, and somebody is told" {
     // It comes to an end like any other of which nothing is known.
     assert_eq(one.once(), 1)
     assert_eq(bench.stands("n1"), "Unclear, asked")
-    other.answers.push(Completed({ "receipt": Text("a\u{0}b") }))
+    other.answers.push(Completed(receipt_with("receipt", Text("a\u{0}b"))))
     bench.now += 60_000L
     assert_eq(one.once(), 1)
     assert_eq(bench.stands("n1"), "Unclear, asked")
@@ -692,4 +692,32 @@ test "an answer with JSON in it that cannot be read is none" {
   assert_true(is_of(Json, Text("{\"a\":[1]}")))
   assert_true(!is_of(Json, Text("{\"a\":")))
   assert_true(!is_of(Json, Text("[".repeat(100_000) + "]".repeat(100_000))))
+}
+
+///|
+async test "one request that goes wrong holds no other up, and is told" {
+  on_both("one_wrong", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt), Completed(receipt)])
+    let one = bench.sender(other)
+    for id in ["n1", "n2", "n3"] {
+      bench.bill(id)
+    }
+    bench.run(
+      "UPDATE \"_Request_\" SET \"content\" = '[]' WHERE \"host_id\" = 'n2'",
+    )
+    assert_eq(one.once(), 2)
+    assert_eq(bench.stands("n1"), "Held, answered")
+    assert_eq(bench.stands("n3"), "Held, answered")
+    let mut told = 0
+    for _ in 0..<2 {
+      let _ = one.once() catch {
+        @run.Stop::Broken(_) => {
+          told += 1
+          0
+        }
+        err => raise err
+      }
+    }
+    assert_eq(told, 1)
+  })
 }

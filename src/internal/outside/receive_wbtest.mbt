@@ -14,12 +14,9 @@ async test "what is received is done once, however often it is sent" {
     assert_eq(told(desk.receive(paid("a", 5L))), "done")
     // The letter is another one, and what it says is the same.
     assert_eq(told(desk.receive(paid("a", 5L, letter="second"))), "done before")
+    assert_eq(told(desk.receive(answered("b1", Completed(receipt)))), "done")
     assert_eq(
-      told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
-      "done",
-    )
-    assert_eq(
-      told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
+      told(desk.receive(answered("b1", Completed(receipt)))),
       "done before",
     )
     assert_eq(bench.did, ["a 5", "b1 completed"])
@@ -228,7 +225,7 @@ async test "an answer under a key nobody has sent is not kept" {
           process="Collect",
           by=by(System, "system"),
           key~,
-          Completed({ "receipt": Text("x") }),
+          Completed(receipt),
         ),
       )
       assert_eq((key, told(heard)), (key, "not_found"))
@@ -655,5 +652,45 @@ async test "what is changed while it is being written down is kept as it was tol
     assert_eq(told(desk.receive(Reported(interaction~, by~, cells~))), "done")
     assert_eq(bench.did, ["a 5"])
     assert_eq(told(desk.receive(paid("a", 5L))), "done before")
+  })
+}
+
+///|
+async test "an answer that comes after somebody was erased is kept without what is his" {
+  on_both("erased_by_then", async fn(bench) {
+    let desk = bench.process()
+    let kept = async fn() {
+      bench.driver.query("SELECT \"item\" FROM \"_Personal_\"", []).length()
+    }
+    let signed = receipt_with("by", Text("Ann"))
+    bench.ways["b1 completed"] = NoTime
+    bench.ways["b2 completed"] = NoTime
+    assert_eq(told(desk.receive(answered("b1", Completed(signed)))), "waiting")
+    assert_eq(kept(), 1)
+    bench.run(
+      "INSERT INTO \"_Erasing_\" (\"who\", \"id\", \"event\") VALUES ('Firm', 'fb2', 'e')",
+    )
+    assert_eq(told(desk.receive(answered("b2", Completed(signed)))), "waiting")
+    assert_eq(kept(), 1)
+    // The rest of it is done.
+    bench.ways.clear()
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 2)
+    assert_eq(bench.did, ["b1 completed", "b2 completed"])
+  })
+}
+
+///|
+async test "an answer the dispatch finds nothing to do for, and does not end, is left to somebody" {
+  on_both("no_end", async fn(bench) {
+    let desk = {
+      ..bench.process(),
+      dispatch: _ => { ..nothing_done, nowhere: true, },
+    }
+    assert_eq(
+      told(desk.receive(answered("b1", Completed(receipt)))),
+      "kept_for_review",
+    )
+    assert_eq(left(desk), [("Collect", "earlier_not_done")])
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 0)
   })
 }

@@ -308,6 +308,7 @@ async fn Desk::attempt(
   if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
     return self.end(it, Refused(told_otherwise), told_otherwise)
   }
+  let mut looked : String? = None
   for _ in 0..<Attempts {
     let against = match self.before(it) {
       Nothing => None
@@ -340,6 +341,11 @@ async fn Desk::attempt(
     // Otherwise it has ended with that. The one before it was seen to in the meantime, and it comes
     // after something else now.
     if outcome.nowhere && self.is_open(it.id) {
+      // Nothing was seen to, and it would stand before all the others for ever.
+      if against == looked {
+        return self.end(it, Refused(earlier_not_done), for_review)
+      }
+      looked = against
       continue
     }
     if counts is Some(counts) {

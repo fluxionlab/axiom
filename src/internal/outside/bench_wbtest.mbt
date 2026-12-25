@@ -239,7 +239,20 @@ fn small(look_up : @plan.LookUpPlan) -> @plan.Program {
     within: 600_000L,
     unknown: "Unclear",
     look_up,
-    receipt: [item("receipt", text)],
+    receipt: [
+      item("receipt", text),
+      {
+        ..item("by", Opt(Personal(text, false))),
+        owners: [
+          {
+            path: { from: "Bill", hops: [], column: "firm", ty: Id("Firm"), },
+            to: "Firm",
+            shared: false,
+            once: true,
+          },
+        ],
+      },
+    ],
     completed: [],
     failed: [],
     turned: OnlyRecorded("it is a test"),

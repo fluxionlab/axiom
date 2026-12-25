@@ -1,5 +1,12 @@
 ///|
-let receipt : @plan.Cells = { "receipt": Text("x") }
+let receipt : @plan.Cells = { "receipt": Text("x"), "by": Null }
+
+///|
+fn receipt_with(name : String, value : @plan.Value) -> @plan.Cells {
+  let out = receipt.copy()
+  out[name] = value
+  out
+}
 
 ///|
 fn failed(code : String) -> @code.Reply {

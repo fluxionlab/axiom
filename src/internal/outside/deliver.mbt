@@ -29,6 +29,8 @@ priv struct Sender {
   idle : Map[String, Lease]
   /// Milliseconds after which nothing is known of an attempt. Less than `Taken`.
   longest : Int32
+  /// What went wrong with one while others were sent: the next round tells it.
+  owed : Ref[@run.Stop?]
 }
 
 ///|
@@ -60,7 +62,7 @@ fn Sender::new(
       raise Broken("there is no handler for \{process.name}")
     }
   }
-  { desk, name, handlers: known, idle: Map([]), longest, }
+  { desk, name, handlers: known, idle: Map([]), longest, owed: Ref(None), }
 }
 
 ///|
@@ -437,6 +439,10 @@ async fn Sender::deliver_round(
   if halt.asked() {
     return { did: 0, more: true, next_at: None, }
   }
+  if self.owed.val is Some(err) {
+    self.owed.val = None
+    raise err
+  }
   let leases = self.take()
   for lease in leases {
     self.idle[lease.key()] = lease
@@ -466,7 +472,9 @@ async fn Sender::deliver_round(
     err => raise self.desk.stop(err)
   }
   if wrong.val is Some(err) {
-    return did_before(err, did.val)
+    let round = did_before(err, did.val)
+    self.owed.val = Some(err)
+    return round
   }
   {
     did: did.val,
