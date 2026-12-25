@@ -41,4 +41,6 @@ pub(all) enum Row {
   After
   /// A row read by a policy, a query, or by the check of whose row a payload names.
   Line
+  /// A row of another table, in the condition of the `BesidePlan` with this number.
+  Beside(Int32)
 }

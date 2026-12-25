@@ -41,7 +41,8 @@ pub(all) enum Op {
   Less
   AtMost
   Equal
-  /// The first is one of the others.
+  /// The first is one of the others. Where the only other one is an argument with a list, it is one of
+  /// that list.
   In
   Contains
   And
@@ -59,6 +60,9 @@ pub(all) enum Op {
   Opened
   OrElse
   OrErased
+  /// `[Cell(Line, _), other]`: a column that only some of the policies show, and what it counts as in
+  /// a row he sees by none of those. Only a query has it.
+  OrHidden
   /// What a payload says a column shall become, or what it is now where the payload says nothing.
   OrKeep
   If
@@ -86,6 +90,43 @@ pub(all) enum Ast {
   Apply(Op, Array[Ast])
   /// A condition with a name, said of a row.
   Held(HeldPlan)
+  /// An argument of a query, by its name. Only the condition, the order and the shows of that query
+  /// have it: neither a policy nor anything on the side that writes.
+  Arg(String, TypePlan)
+  /// A condition that goes by this argument, which may be left out. Where it is, the condition counts
+  /// as not written, under `And`, `Or` and `Not` alike. Only a query has it.
+  IfGiven(String, Ast)
+  /// What there is in another table. Only policies and queries have it. A rule, a limit, a named
+  /// condition and `live` cannot say it, for what it reads is not locked; whoever computes one of
+  /// those meets it only by an error of the kernel.
+  Beside(BesidePlan)
+}
+
+///|
+/// What is asked of the rows of another table.
+#derive(Eq, Debug)
+pub(all) enum Asked {
+  /// Whether there is one.
+  There
+  HowMany
+}
+
+///|
+/// The rows of another table that are asked about together.
+#derive(Eq, Debug)
+pub(all) struct BesidePlan {
+  asked : Asked
+  entity : String
+  /// By which name `where_` speaks of a row there: `Row::Beside(number)`. The innermost is 0, and
+  /// one around another has a greater number.
+  number : Int32
+  /// The policies by which a row there is seen, whole, as a policy is had only by its value. One that
+  /// is no use to the caller shows no row. None: every row counts, which only a policy may say.
+  under : Array[PolicyPlan]?
+  /// The row is the one this reference of `Line` points at, which is what `visible_at` says. It
+  /// stands in `where_` as well.
+  at : Path?
+  where_ : Ast
 }
 
 ///|
@@ -103,13 +144,15 @@ pub(all) struct HeldPlan {
 
 ///|
 /// Visits it and every part of it, the conditions with a name included. What `is_live` asks of
-/// somebody is not a part of it.
+/// somebody is not a part of it, and neither is what the policies ask by which another table is seen.
 pub fn Ast::walk(self : Ast, visit : (Ast) -> Unit) -> Unit {
   visit(self)
   match self {
     Apply(_, parts) => parts.each(p => p.walk(visit))
     Held(h) => h.body.walk(visit)
     IsLive(_, id) => id.walk(visit)
+    IfGiven(_, x) => x.walk(visit)
+    Beside(b) => b.where_.walk(visit)
     _ => ()
   }
 }
