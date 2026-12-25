@@ -189,28 +189,6 @@ let calling : Array[Rule] = [
       out
     },
   },
-  {
-    id: "C35.waives_in_is_live",
-    code: "C35",
-    run: w => {
-      let out = []
-      for u in w.used {
-        for t in u.terms() {
-          t.cond.walk(x => {
-            if x is IsLive(other, _) && other.waiver is Some(_) {
-              out.push(
-                (
-                  other.name,
-                  "even_if_not_live is for one place he comes to, and is_live only asks whether he counts: take it away there",
-                ),
-              )
-            }
-          })
-        }
-      }
-      out
-    },
-  },
   // ---- when he no longer counts
   {
     id: "C35.live_and_never",

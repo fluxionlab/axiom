@@ -226,9 +226,6 @@ let declared : Array[Rule] = [
           look("\{e.name}.\{c.name}", c.ty, states)
         }
       }
-      for c in w.claims() {
-        look("claim \{c.0}", c.1, [])
-      }
       out
     },
   },

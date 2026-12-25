@@ -2519,10 +2519,12 @@ let callers : Array[Example] = [
     modules: [
       @m.module_("m", [w23_aide_row.part(), w23_desk.part(), w23_actdo.part()]),
     ],
-    refused: [
-      "C35 aide: even_if_not_live is for one place he comes to, and is_live only asks whether he counts: take it away there",
+    refused: [],
+    listed: [
+      "aide of Aide live: me.ok else quiet", "sitting of Desk live: aide.is_live(me.by_id) else nope",
+      "Aide.of_id id -> User   [points at User and is not stamped: see who fills it in]",
+      "Do <- sitting", "nope: sitting no longer counts",
     ],
-    listed: [],
   },
   {
     id: "w24",

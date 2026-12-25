@@ -353,13 +353,6 @@ let own_callers : Array[Example] = [
     listed: [],
   },
   {
-    id: "claim_choice_text",
-    about: "a claim one of whose values is not seen",
-    modules: claiming(@m.one_of([{ text: "", next: [], }, on])),
-    refused: ["C2 claim shown: " + stored_as("\"\"")],
-    listed: [],
-  },
-  {
     id: "claim_unseen_reason",
     about: "a claim whose reason is not seen",
     modules: claiming(@m.not_personal(words, why="\u{3000}")),
