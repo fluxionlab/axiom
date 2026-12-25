@@ -185,10 +185,7 @@ async fn Writer::put_received(
     put.push(("conclusion", Text(c.words().0)))
     put.push(("concluded_at", Int(r.at)))
   }
-  let done = self.add(
-    Received,
-    put,
-  )
+  let done = self.add(Received, put)
   if done == 0L {
     return false
   }

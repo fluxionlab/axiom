@@ -118,6 +118,22 @@ async test "taking back that cannot be done is left, and is a trouble of the row
 }
 
 ///|
+async test "what came before something that was done is not done after it" {
+  on_both("before", async fn(bench) {
+    let desk = bench.process()
+    bench.ways["b1 failed no"] = Says("too_late")
+    assert_eq(bench.hears(desk, failed("no")), "too_late")
+    assert_eq(bench.hears(desk, failed("never")), "kept_for_review")
+    let there = desk.leftovers(clerk)
+    bench.ways.clear()
+    assert_eq(told(desk.try_again(clerk, there[1].id)), "done")
+    assert_eq(bench.hears(desk, Completed(receipt)), "done")
+    assert_eq(told(desk.try_again(clerk, there[0].id)), "already_done")
+    assert_eq(bench.did, ["b1 failed never", "b1 turned completed"])
+  })
+}
+
+///|
 async test "an answer looks again when the one before it is closed under way" {
   on_postgres("looks_again", async fn(bench) {
     let desk = bench.process()

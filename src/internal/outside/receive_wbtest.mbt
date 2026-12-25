@@ -392,28 +392,37 @@ async test "postgres: two processes that are told the same thing at once do it o
 }
 
 ///|
-async test "postgres: two tellings at once: one is done and the other kept" {
-  on_postgres("tellings", async fn(bench) {
-    let hold = Hold::none()
-    let one = bench.process(hold~)
-    let two = bench.process()
-    let answer = Ref("")
-    @async.with_task_group(async fn(group) {
-      hold.kept = Some(async fn() {
-        group.spawn_bg(async fn() {
-          answer.val = told(
-            two.receive(answered("b1", Failed(code="no", message="No"))),
-          )
-        })
-        bench.waits(1L)
-      })
-      assert_eq(
-        told(one.receive(answered("b1", Completed({ "receipt": Text("x") })))),
-        "done",
-      )
+/// The second is told while the first is written down and not yet committed.
+async fn Bench::at_once(self : Bench, first : Told, second : Told) -> String {
+  let hold = Hold::none()
+  let one = self.process(hold~)
+  let two = self.process()
+  let answer = Ref("")
+  let mine = Ref("")
+  @async.with_task_group(async fn(group) {
+    hold.kept = Some(async fn() {
+      group.spawn_bg(async fn() { answer.val = told(two.receive(second)) })
+      self.waits(1L)
     })
-    assert_eq(answer.val, "kept_for_review")
-    assert_eq(bench.did, ["b1 completed"])
+    mine.val = told(one.receive(first))
+  })
+  "\{mine.val}, \{answer.val}"
+}
+
+///|
+async test "postgres: of two tellings that arrive at once one counts" {
+  on_postgres("tellings", async fn(bench) {
+    let _ = bench.at_once(paid("a", 5L), paid("a", 5L))
+    assert_eq(bench.did, ["a 5"])
+    assert_eq(
+      bench.at_once(
+        answered("b1", failed("no")),
+        answered("b1", failed("never")),
+      ),
+      "done, kept_for_review",
+    )
+    assert_eq(bench.did, ["a 5", "b1 failed no"])
+    assert_eq(bench.lines(), 2L)
   })
 }
 
