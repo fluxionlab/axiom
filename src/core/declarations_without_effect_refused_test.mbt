@@ -681,6 +681,30 @@ test "a view declares no column its base does not have as it says" {
     ]),
     ["V", "'n'", "'A'"],
   )
+  let with_default = (repr : String) => {
+    @core.Property::int(
+      "big",
+      default_value=Some(
+        @core.DefaultValueSpec::literal(Json::number(9007199254740992.0, repr~)),
+      ),
+    )
+  }
+  let base = @core.Entity::new("Big", properties=[
+    @core.Property::string("x"),
+    with_default("9007199254740992"),
+  ])
+  cases.refused(
+    "a default that is another integer and the same float",
+    dwe_module([base, dwe_view("V", "Big", [with_default("9007199254740993")])]),
+    ["V", "'big'", "'Big'"],
+  )
+  cases.compiles(
+    "the default of the base, written in another way",
+    dwe_module([
+      base,
+      dwe_view("V", "Big", [with_default("9007199254740992.0")]),
+    ]),
+  )
   cases.refused(
     "a relation",
     dwe_module([dwe_a(), dwe_b()], relations=[
