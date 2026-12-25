@@ -41,10 +41,13 @@ fn Question::cursor(self : Question, last : Row) -> String raise @run.Stop {
   })
   let at = if by_person(sorts).is_empty() {
     let keys = []
-    for key in last.keys {
+    for i, key in last.keys {
       keys.push(
         match key {
           Text(s) => Json::string(s)
+          // SQLite has numbers for these.
+          Int(n) if i < sorts.length() && sort_of(sorts[i].0) is Truth =>
+            Json::boolean(n != 0L)
           Int(n) => Json::object({ "n": Json::string(n.to_string()) })
           Bool(b) => Json::boolean(b)
           _ =>
@@ -79,16 +82,23 @@ fn Question::after(self : Question, text : String) -> After raise @run.Stop {
     all.get("with") == Some(Json::string(mark_of(self.args))) else {
     raise stale(self.query)
   }
+  // He may have written anything into it. A database is only asked with what can stand there: that
+  // it is of another type, or can be in no text, would be an error of its own.
+  let sorts = [
+    ..chosen(self.query, self.args).map(s => settled(s.by, self.args)),
+    @plan.Ast::IdOf(Line),
+  ]
+  let by_row = !by_person(sorts.map(x => (x, false))).is_empty()
   match (all.get("keys"), all.get("row")) {
-    (Some(Array(keys)), None) => {
+    (Some(Array(keys)), None) if !by_row && keys.length() == sorts.length() => {
       let out : Array[@driver.SqlValue] = []
-      for key in keys {
+      for i, key in keys {
         out.push(
-          match key {
-            String(s) => Text(s)
-            True => Bool(true)
-            False => Bool(false)
-            Object({ "n": String(n), .. }) =>
+          match (key, sort_of(sorts[i])) {
+            (String(s), Words) if may_be_kept(s) => Text(s)
+            (True, Truth) => Bool(true)
+            (False, Truth) => Bool(false)
+            (Object({ "n": String(n), .. }), Number) =>
               Int(@string.parse_int64(n) catch { _ => raise stale(self.query) })
             _ => raise stale(self.query)
           },
@@ -96,8 +106,14 @@ fn Question::after(self : Question, text : String) -> After raise @run.Stop {
       }
       Keys(out)
     }
-    (None, Some(Array([String(id), True]))) => Row(id, gone=true)
-    (None, Some(Array([String(id), False]))) => Row(id, gone=false)
+    (None, Some(Array([String(id), True | False as gone]))) if by_row &&
+      may_be_kept(id) => Row(id, gone=gone is True)
     _ => raise stale(self.query)
   }
+}
+
+///|
+/// Whether a database holds this as text.
+fn may_be_kept(s : String) -> Bool {
+  !@text.has_half_pair(s) && !s.contains("\u{0}")
 }

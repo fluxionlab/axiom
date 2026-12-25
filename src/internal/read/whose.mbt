@@ -57,11 +57,16 @@ pub async fn whose(
   named_in(env.program, ask.items, cells, "", ask.name, asked)
   let out = []
   for a in asked {
-    let print = {
-      ..Print::new(env, tables, by, now),
-      may_compare_secret: a.by_secret,
+    // A statement can only be put together from so many.
+    for start = 0; start < a.beside.length(); start = start + 100 {
+      let end = @cmp.minimum(start + 100, a.beside.length())
+      let print = {
+        ..Print::new(env, tables, by, now),
+        may_compare_secret: a.by_secret,
+      }
+      let some = { ..a, beside: a.beside[start:end].to_owned(), }
+      out.append(print.whose(tx, ask.name, ask.who, some))
     }
-    out.append(print.whose(tx, ask.name, ask.who, a))
   }
   out
 }
@@ -83,14 +88,16 @@ fn named_in(
     let place = "\{before}\{item.name}"
     let ids = []
     ids_in(value, place, ids)
-    for i, id in ids {
-      if !item.repeats && ids[:i].iter().any(other => other.id == id.id) {
+    let once : Map[String, Unit] = Map([])
+    for id in ids {
+      if !item.repeats && once.contains(id.id) {
         raise Refused(
           { code: "bad_value", status: 400, },
           at~,
           about=Some({ field: place, rule: "no id twice", limit: None, }),
         )
       }
+      once[id.id] = ()
     }
     let entity = match item.ty.bare() {
       List(t) => t.points_to()
@@ -225,16 +232,18 @@ async fn Print::whose(
     "WITH \{self.me()}\n\{parts.join("\nUNION ALL\n")}",
   )
   let rows = tx.query(sql, binds) catch { e => raise self.tables.stop_of(e) }
+  let there : Map[(Int32, String), @driver.SqlRow] = Map([])
+  for row in rows {
+    if row.get("_id") is Some(Text(id)) {
+      there[(place_of(row, "_beside"), id)] = row
+    }
+  }
   let out = []
   for i, beside in asked.beside {
     for id in beside.1 {
-      let mut found = None
-      for row in rows {
-        if row.get("_id") == Some(Text(id.id)) && place_of(row, "_beside") == i {
-          found = Some(row)
-        }
-      }
-      guard found is Some(row) && place_of(row, "_way") is way && way > 0 else {
+      guard there.get((i, id.id)) is Some(row) &&
+        place_of(row, "_way") is way &&
+        way > 0 else {
         // Which item it was is not said, nor whether there is such a row.
         raise Refused(not_found, at~, about=None)
       }
@@ -288,10 +297,6 @@ fn Print::which_way(
     }
     over.push(mine)
   }
-  let binds = []
-  for id in ids {
-    binds.push(self.bind("id \{id.id}", Id(asked.entity), Text(id.id)))
-  }
   let shown = [
     "\{number} AS _beside",
     "\{id_of(host.at)} AS _id",
@@ -302,7 +307,7 @@ fn Print::which_way(
     "SELECT \{shown.join(",\n       ")}",
     "  FROM \{self.from(asked.entity)} \{host.at}",
     ..joins.map(j => "  \{j}"),
-    " WHERE \{id_of(host.at)} IN (\{binds.join(", ")})",
+    " WHERE \{self.one_of(host, ids.map(id => id.id), "beside \{number}")}",
   ].join("\n")
   (text, over)
 }

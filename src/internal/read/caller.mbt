@@ -186,7 +186,12 @@ fn first_failing(conds : Array[String]) -> String {
 /// asked of him. It starts from a row of its own, so there is one also where his is not.
 fn Print::me(self : Print) -> String raise @run.Stop {
   let s = Scope::new(Nobody, nothing, loose=true)
-  let cols = ["\{first_failing(admission(self.by).map(a => a.0))} AS _admit"]
+  let first = "\{first_failing(admission(self.by).map(a => a.0))} AS _admit"
+  let version = self.bind("version", Text(0, 0), Text(self.program.fingerprint))
+  let cols = [
+    "(SELECT e.\"current\" FROM \{@names.kernel_table(Engine)} e WHERE e.\"fingerprint\" = \{version}) AS _current",
+    first,
+  ]
   // While these are printed nothing is added to either list: in here his rows are at hand.
   for w in self.whys {
     cols.push("\{first_failing(self.holds(s, w.who, w.layer))} AS \{w.name}")
@@ -322,6 +327,27 @@ fn place_of(row : @driver.SqlRow, name : String) -> Int32 raise @run.Stop {
 }
 
 ///|
+/// The columns that tell of him, once `_me` is there: whether the database is still for this version
+/// of the application, whether he is who he says, and whether each of `whys` holds.
+fn Print::of_him(self : Print) -> Array[String] {
+  ["_me._current", "_me._admit", ..self.whys.map(w => "_me.\{w.name}")]
+}
+
+///|
+/// Makes sure of the first two. An application of an old version goes by the policies of then.
+fn admitted(
+  row : @driver.SqlRow,
+  by : @plan.ByPlan,
+  at : String,
+) -> Unit raise @run.Stop {
+  guard row.get("_current") is Some(Int(1L)) else { raise Outdated }
+  match place_of(row, "_admit") {
+    0 => ()
+    n => raise Refused(admission(by)[n - 1].1, at~, about=None)
+  }
+}
+
+///|
 /// Whether one of these kinds of caller applies, each by its place in `whys`, or where nothing is
 /// asked none. If none does, he gets the answer of the first that is his kind; where none is,
 /// whoever is not signed in is asked to do so.
@@ -332,10 +358,7 @@ fn judge(
   kinds : Array[Int32?],
   at : String,
 ) -> Unit raise @run.Stop {
-  match place_of(row, "_admit") {
-    0 => ()
-    n => raise Refused(admission(by)[n - 1].1, at~, about=None)
-  }
+  admitted(row, by, at)
   let mut first : @plan.RefusalPlan? = None
   for kind in kinds {
     guard kind is Some(i) else { return }

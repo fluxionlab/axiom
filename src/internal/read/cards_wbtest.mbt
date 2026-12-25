@@ -795,6 +795,113 @@ async fn a_cursor_that_is_of_no_use(h : Halls) -> Unit {
 }
 
 ///|
+/// A cursor has been in the hands of whoever it was given to. Whatever he has made of it, he is told
+/// that it is of no use, or goes on from where it says; nothing breaks.
+async fn a_cursor_somebody_has_altered(h : Halls) -> Unit {
+  h.cards()
+  h.card("d1", "ann", "dan", "h1", "b", "1", "basic", 7L)
+  let dan = signed_in("dan")
+  let ask = (by : String, after : String) => {
+    answer(() => h.page(dan, cards, cards_args(by), after~))
+  }
+  for by in ["name", "points"] {
+    let good = h.page(dan, cards, cards_args(by)).next.unwrap()
+    let try_it = (text : String) => {
+      let said = ask(by, text)
+      assert_true(
+        said is ("not refused" | "stale_cursor 409" | "cursor_expired 409"),
+        msg="\{said}: \{text}",
+      )
+    }
+    for i in 0..<good.length() {
+      let (before, after) = (good[:i].to_owned(), good[i + 1:].to_owned())
+      assert_eq(ask(by, before), "stale_cursor 409")
+      for other in ["", "\"", "0", "[", "\\", "\u{0}"] {
+        try_it(before + other + after)
+      }
+    }
+  }
+  let points = h.page(dan, cards, cards_args("points")).next.unwrap()
+  let keys = "[{\"n\":\"7\"},\"basic\",\"c2\"]"
+  assert_true(points.contains(keys), msg=points)
+  let half = "\"\\ud800\""
+  let deep = "[".repeat(10_000) + "]".repeat(10_000)
+  for
+    other in [
+      "[]",
+      "[{\"n\":\"7\"},\"basic\"]",
+      "[{\"n\":\"7\"},\"basic\",\"c2\",\"c2\"]",
+      "[\"7\",\"basic\",\"c2\"]",
+      "[7,\"basic\",\"c2\"]",
+      "[true,\"basic\",\"c2\"]",
+      "[{\"n\":\"7\"},{\"n\":\"7\"},\"c2\"]",
+      "[{\"n\":\"9223372036854775808\"},\"basic\",\"c2\"]",
+      "[{\"n\":\"7\"},null,\"c2\"]",
+      "[{\"n\":\"7\"},\"basic\",\{half}]",
+      "[{\"n\":\"7\"},\"\\u0000\",\"c2\"]",
+      deep,
+    ] {
+    assert_eq(
+      ask("points", points.replace(old=keys, new=other)),
+      "stale_cursor 409",
+      msg=other[:@cmp.minimum(other.length(), 80)].to_owned(),
+    )
+  }
+  // It was ordered by a name, and then it only says which row.
+  let name = h.page(dan, cards, cards_args("name")).next.unwrap()
+  let row = "\"row\":[\"d1\",false]"
+  assert_true(name.contains(row), msg=name)
+  for
+    other in [
+      "\"keys\":[\"b\",\"d1\"]",
+      "\"row\":[\{half},false]",
+      "\"row\":[\"\\u0000\",false]",
+      "\"row\":[{\"n\":\"1\"},false]",
+      "\"row\":[\"d1\",0]",
+      "\"row\":[\"d1\"]",
+      "\"row\":\{deep}",
+    ] {
+    assert_eq(
+      ask("name", name.replace(old=row, new=other)),
+      "stale_cursor 409",
+      msg=other[:@cmp.minimum(other.length(), 80)].to_owned(),
+    )
+  }
+  assert_eq(ask("name", deep), "stale_cursor 409")
+}
+
+///|
+/// Another version of the application has taken the database over: what policies there are, and what
+/// is personal data, is said there now.
+async fn an_old_version(h : Halls) -> Unit {
+  h.cards()
+  let ann = signed_in("ann")
+  inspect(h.waits(ann, "b1", 0L), content="not yet paying")
+  let engine = @names.kernel_table(Engine)
+  h.env.driver.execute("UPDATE \{engine} SET \"current\" = 0", []) |> ignore
+  h.env.driver.execute(
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\") VALUES ('another', 1, 1)",
+    [],
+  )
+  |> ignore
+  let one : @plan.Cells = { "card": Text("c1") }
+  let by = ann.plan(cap)
+  let query = one_card.plan(cap)
+  assert_eq(answer(() => h.page(ann, one_card, one)), "outdated")
+  assert_eq(answer(() => count(h.env, h.tables, by, query, one)), "outdated")
+  assert_eq(answer(() => h.waits(ann, "b1", 0L)), "outdated")
+  assert_eq(
+    answer(() => content(h.env, h.tables, by, query, one, show="picture")),
+    "outdated",
+  )
+  // One whose kind of caller no policy is for is not told so either.
+  assert_eq(
+    answer(() => h.page(member_as("ben", "m1"), phones, {})),
+    "outdated",
+  )
+}
+
+///|
 /// The cursor of the page that ends with this card, by name.
 async fn by_name_of(h : Halls, by : @m.By[Person], id : String) -> String {
   let mut after = None
@@ -1054,6 +1161,13 @@ async fn a_picture(h : Halls) -> Unit {
   assert_eq(answer(() => get(ann, "c1")), broken)
   h.shelf.there[key] = b"a pic"
   assert_eq(answer(() => get(ann, "c1")), broken)
+  // The store does not answer.
+  h.shelf.down = true
+  inspect(
+    answer(() => get(ann, "c1")),
+    content="again: the store of large objects failed",
+  )
+  h.shelf.down = false
   // Lost is not the same as never there.
   h.shelf.there.remove(key)
   inspect(
@@ -1066,6 +1180,8 @@ async fn a_picture(h : Halls) -> Unit {
 
 ///|
 let of_cards : Array[(String, async (Halls) -> Unit)] = [
+  ("a cursor somebody has altered", a_cursor_somebody_has_altered),
+  ("an old version of the application", an_old_version),
   ("what is seen of a card", what_is_seen_of_a_card),
   ("a secret is for who counts", a_secret_is_for_who_counts),
   ("a secret below who does not count", a_secret_below_who_does_not_count),
