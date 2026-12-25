@@ -379,8 +379,11 @@ async test "postgres: what somebody took away by hand is told" {
 
 ///|
 async fn of_the_other(driver : &@driver.DatabaseDriver) -> Unit {
-  let schema = @core.Schema::new(entities=[@core.Entity::new("Thing")])
-  @runtime.Controller::new(schema, driver, @kernel.Cap::mint()).setup()
+  // As the other engine makes it, but for the columns nobody asks about.
+  let _ = driver.execute(
+    "CREATE TABLE \"_InteractionEvent_\" (\"id\" TEXT PRIMARY KEY, \"interactionName\" TEXT NOT NULL)",
+    [],
+  )
   assert_eq(said(driver, alone(thing)), [
     "the database has the table _InteractionEvent_ of the engine that was before this one: give this application a database of its own",
   ])

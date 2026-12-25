@@ -42,11 +42,13 @@ pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? rai
 
 pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
-pub async fn settle(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
+pub async fn settle(&@driver.TransactionConn, Tables, Trouble, why~ : String?, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
 
 pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble] raise @run.Stop
+
+pub let under_way : String
 
 // Errors
 
@@ -149,6 +151,15 @@ pub(all) struct Request {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Retold {
+  entity : String
+  now : Int64
+  decided : Array[String]
+  codes : Array[String]
+  times : Array[Int64]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Standing {
   received : String
   completed : Bool
@@ -161,15 +172,17 @@ pub struct Tables {
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
 pub fn Tables::has_mark(Self, String, String) -> Bool
-pub fn Tables::key_holds(Self, String, Int32, String) -> String
+pub fn Tables::key_holds(Self, String, Int32, String) -> String raise @run.Stop
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
 pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
 pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
+pub fn Tables::request_content(Self, String) -> Map[String, @plan.Value] raise @run.Stop
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
+pub fn Tables::told_again(Self, Retold, old~ : Map[String, @plan.Value], born~ : Int64, new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
-pub fn Tables::waits(Self, String, String) -> String
+pub fn Tables::waits(Self, String, String) -> String raise @run.Stop
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Trouble {

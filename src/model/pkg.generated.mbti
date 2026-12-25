@@ -39,6 +39,8 @@ pub fn[E] entity(Name[E], (Columns[E]) -> E) -> Entity[E]
 
 pub fn[H, V] forever() -> Expr[H, V, Time]
 
+pub fn[E, U] grant(String, of~ : Entity[E], to~ : Who[U], allows~ : (Line[E, Reader], Me[Reader, U]) -> Expr[E, Reader, Bool], shows~ : (E) -> Array[See[E]], only_by? : (E) -> Array[See[E]]) -> Grant[E]
+
 pub fn hours(Int64) -> Span
 
 pub let int : Type[Int64]
@@ -59,6 +61,8 @@ pub fn[E] name(String) -> Name[E]
 
 pub fn[H, V, C : Choice] named(C) -> Expr[H, V, C]
 
+pub fn[E, V] nearest(Expr[E, V, Vector], to~ : Expr[E, V, Vector], may_miss? : Bool) -> Order[E, V]
+
 pub fn[H, V, T] none() -> Expr[H, V, T?]
 
 pub fn[T] not_personal(Type[T], why~ : String) -> Type[T]
@@ -77,6 +81,8 @@ pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
 pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
 
+pub fn[Q, E] query(String, of~ : Entity[E], under~ : Array[Grant[E]], at_most~ : Int32, (Wants[Q, E]) -> Q, where_? : (Line[E, Q], Args[E, Q], Q) -> Expr[E, Q, Bool], order? : (Line[E, Q], Args[E, Q], Q) -> Order[E, Q]) -> Query[Q]
+
 pub fn refusal(String, status~ : Int32) -> Refusal
 
 pub fn seconds(Int64) -> Span
@@ -84,6 +90,8 @@ pub fn seconds(Int64) -> Span
 pub fn[T] secret(Type[T]) -> Type[Secret[T]]
 
 pub fn[H, V, T] some(Expr[H, V, T]) -> Expr[H, V, T?]
+
+pub fn[E, V] sorted(Array[Sort[E, V]]) -> Order[E, V]
 
 pub let span : Type[Span]
 
@@ -96,6 +104,8 @@ pub let time : Type[Time]
 pub fn units(Int64, scale~ : Int32) -> Decimal
 
 pub fn vector(Int32) -> Type[Vector]
+
+pub fn[Q] wait(String, on~ : Query[Q], until~ : (Line[Q, Q]) -> Expr[Q, Q, Bool]) -> Wait[Q]
 
 // Errors
 pub(all) suberror BadValue {
@@ -116,6 +126,14 @@ pub struct Anyone {
 pub struct Appends[I, E] {
   // private fields
 }
+
+pub struct Args[E, Q] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[E, Q, T] Args::at(Self[E, Q], Field[Q, T, Given]) -> Expr[E, Q, T]
+pub fn[E, Q, C : Choice] Args::choose(Self[E, Q], Field[Q, C, Given], all~ : Array[C], (C) -> Array[Sort[E, Q]]) -> Order[E, Q]
+pub fn[E, Q, T] Args::if_given(Self[E, Q], Field[Q, T?, Given], (Expr[E, Q, T]) -> Expr[E, Q, Bool]) -> Expr[E, Q, Bool]
 
 pub struct Asks[I] {
   // private fields
@@ -229,11 +247,14 @@ pub struct Expr[H, V, T] {
   // private fields
 }
 pub fn[H, V, C : Choice] Expr::among(Self[H, V, C], Array[C]) -> Self[H, V, Bool]
+pub fn[E, V, T : Same] Expr::asc(Self[E, V, T]) -> Sort[E, V]
 pub fn[H, V, T : Ordered] Expr::at_least(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::at_most(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V] Expr::contains(Self[H, V, String], Self[H, V, String]) -> Self[H, V, Bool]
+pub fn[E, V, T : Same] Expr::desc(Self[E, V, T]) -> Sort[E, V]
 pub fn[H, V] Expr::digest(Self[H, V, Personal[String]], DigestKey) -> Self[H, V, String]
 pub fn[H, V, T : Same] Expr::equals(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
+pub fn[E, Q, R] Expr::in_list(Self[E, Q, Id[R]], Self[E, Q, Array[Id[R]]]) -> Self[E, Q, Bool]
 pub fn[H, V, T] Expr::is_none(Self[H, V, T?]) -> Self[H, V, Bool]
 pub fn[H, V, T] Expr::known(Self[H, V, T?], (Self[H, V, T]) -> Self[H, V, Bool], if_none~ : Bool) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::less(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
@@ -263,6 +284,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Se
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
+pub fn[E, T, K : Readable] Field::see(Self[E, T, K]) -> See[E]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
 
@@ -275,6 +297,22 @@ pub impl InRule for Fixed
 pub impl Own for Fixed
 pub impl Readable for Fixed
 pub impl Stored for Fixed
+
+pub struct Given {
+  // private fields
+}
+
+pub struct Got[Q] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[Q, T] Got::at(Self[Q], Field[Q, T, Shown]) -> T raise BadValue
+
+pub struct Grant[E] {
+  // private fields
+}
+pub fn[E] Grant::only_to_exclude(Self[E]) -> Self[E]
+pub fn[E] Grant::plan(Self[E], @kernel.Cap) -> @plan.PolicyPlan
 
 pub struct Host[H, V] {
   // private fields
@@ -318,10 +356,15 @@ pub struct Line[E, V] {
 }
 #alias("_[_]")
 pub fn[E, V, T, K : Readable] Line::at(Self[E, V], Field[E, T, K]) -> Expr[E, V, T]
+pub fn[E, V, R] Line::count_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Int64]
+pub fn[E, R] Line::has(Self[E, Reader], Entity[R], (Other[E, Reader, R]) -> Expr[E, Reader, Bool]) -> Expr[E, Reader, Bool]
+pub fn[E, V, R] Line::has_visible(Self[E, V], Array[Grant[R]], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::holds(Self[E, V], Condition[E]) -> Expr[E, V, Bool]
 pub fn[E, V, R, K : Anchor] Line::holds_at(Self[E, V], Field[E, Id[R], K], Condition[R]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::id(Self[E, V]) -> Expr[E, V, Id[E]]
 pub fn[E, V] Line::now(Self[E, V]) -> Expr[E, V, Time]
+pub fn[E, V, T : Refers, K : Readable, R] Line::visible_at(Self[E, V], Field[E, T, K], Array[Grant[R]]) -> Expr[E, V, Bool]
+pub fn[E, Q, T, K : Readable] Line::visible_or(Self[E, Q], Field[E, T, K], hidden~ : Expr[E, Q, T]) -> Expr[E, Q, T]
 
 pub struct Link {
   // private fields
@@ -375,6 +418,18 @@ pub struct Once {
 }
 pub impl Shares for Once
 
+pub struct Order[E, V] {
+  // private fields
+}
+
+pub struct Other[E, V, R] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[E, V, R, T, K : Readable] Other::at(Self[E, V, R], Field[R, T, K]) -> Expr[E, V, T]
+pub fn[E, V, R] Other::holds(Self[E, V, R], Condition[R]) -> Expr[E, V, Bool]
+pub fn[E, V, R] Other::id(Self[E, V, R]) -> Expr[E, V, Id[R]]
+
 pub struct Outside {
   // private fields
 }
@@ -409,6 +464,15 @@ pub impl[K : Groups] Groups for Present[K]
 pub impl[K] Shares for Present[K]
 pub impl[K] Ties for Present[K]
 
+pub struct Query[Q] {
+  name : String
+  f : Q
+  // private fields
+}
+pub fn[Q] Query::got(Self[Q], Map[String, @plan.Value], @kernel.Cap) -> Got[Q]
+pub fn[Q] Query::on_record(Self[Q]) -> Self[Q]
+pub fn[Q] Query::plan(Self[Q], @kernel.Cap) -> @plan.QueryPlan
+
 pub struct Raw[H, V] {
   // private fields
 }
@@ -439,6 +503,20 @@ pub impl[T : Same] Same for Secret[T]
 pub impl[T : Textual] Textual for Secret[T]
 pub impl[T] Show for Secret[T]
 pub impl[T] @debug.Debug for Secret[T]
+
+pub struct See[E] {
+  // private fields
+}
+pub fn[E] See::even_if_hidden(Self[E], why~ : String) -> Self[E]
+
+pub struct Shown {
+  // private fields
+}
+pub impl Readable for Shown
+
+pub struct Sort[E, V] {
+  // private fields
+}
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct Span {
@@ -504,6 +582,25 @@ pub struct Vector {
 }
 pub fn Vector::new(Array[Double]) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Visible[T] {
+  Visible(T)
+  Hidden
+}
+
+pub struct Wait[Q] {
+  name : String
+  query : Query[Q]
+  // private fields
+}
+pub fn[Q] Wait::plan(Self[Q], @kernel.Cap) -> @plan.WaitPlan
+
+pub(all) enum Waited[Q] {
+  Ready(Got[Q])
+  NotYet(Got[Q])
+  NotThere
+}
+
 pub struct Walked[L] {
   // private fields
 }
@@ -518,6 +615,17 @@ pub struct WalkedNow {
   // private fields
 }
 pub impl Readable for WalkedNow
+
+pub struct Wants[Q, E] {
+  // private fields
+}
+pub fn[Q, E, T] Wants::arg(Self[Q, E], String, Type[T]) -> Field[Q, T, Given]
+pub fn[Q, E, R] Wants::arg_id(Self[Q, E], String, Name[R], visible_by? : Array[Grant[R]]) -> Field[Q, Id[R], Given]
+pub fn[Q, E, R] Wants::arg_id_opt(Self[Q, E], String, Name[R], visible_by? : Array[Grant[R]]) -> Field[Q, Id[R]?, Given]
+pub fn[Q, E, R] Wants::arg_ids(Self[Q, E], String, Name[R], visible_by? : Array[Grant[R]]) -> Field[Q, Array[Id[R]], Given]
+pub fn[Q, E] Wants::id(Self[Q, E]) -> Field[Q, Id[E], Shown]
+pub fn[Q, E, T, K : Readable] Wants::shows(Self[Q, E], String, Field[E, T, K]) -> Field[Q, T, Shown]
+pub fn[Q, E, T, K : Readable] Wants::shows_if_visible(Self[Q, E], String, Field[E, T, K]) -> Field[Q, Visible[T], Shown]
 
 pub struct Way[P] {
   // private fields

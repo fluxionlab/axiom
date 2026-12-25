@@ -29,6 +29,8 @@ pub fn primary_key(String) -> String
 
 pub fn reference(String, String) -> String
 
+pub fn spelled(@plan.Value) -> String
+
 pub fn table(String) -> String
 
 // Errors

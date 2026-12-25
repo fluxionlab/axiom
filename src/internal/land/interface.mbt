@@ -158,10 +158,10 @@ pub fn Tables::key_holds(
   entity : String,
   key : Int32,
   alias_ : String,
-) -> String {
+) -> String raise @run.Stop {
   guard self.tables.iter().find_first(t => t.name == entity) is Some(t) &&
     t.keys.get(key) is Some(plan) else {
-    abort("there is no key \{key} of \{entity}")
+    raise Broken("there is no key \{key} of \{entity}")
   }
   key_holds(plan, "\{alias_}.")
 }
@@ -171,7 +171,11 @@ pub fn Tables::key_holds(
 /// the timer has it: the moment is there, it has not gone off for it, and the row is in one of the
 /// states `while_` names. Whether all of `while_` holds is still to be asked. Whoever looks for what
 /// is due writes it as it is given, or the index is not used.
-pub fn Tables::waits(self : Tables, timer : String, alias_ : String) -> String {
+pub fn Tables::waits(
+  self : Tables,
+  timer : String,
+  alias_ : String,
+) -> String raise @run.Stop {
   for t in self.tables {
     for one in t.timers {
       if one.name == timer {
@@ -179,7 +183,7 @@ pub fn Tables::waits(self : Tables, timer : String, alias_ : String) -> String {
       }
     }
   }
-  abort("there is no timer \{timer}")
+  raise Broken("there is no timer \{timer}")
 }
 
 ///|
@@ -509,6 +513,7 @@ pub(all) struct Standing {
 ///|
 /// The last answer to the request of this row that was received before the one named and is not that
 /// one told again. One that somebody has `Closed` does not count: what comes after it is the first.
+/// Nor does one that `Differs`: nothing was done by it.
 /// Only one that is `Done` is something the next can say the opposite of; when it is not, somebody
 /// has to see to it first.
 pub async fn standing(
@@ -571,9 +576,10 @@ pub async fn settle(
   tx : &@driver.TransactionConn,
   tables : Tables,
   trouble : Trouble,
+  why~ : String?,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  { tables, tx, }.settle(trouble, at)
+  { tables, tx, }.settle(trouble, why, at)
 }
 
 ///|
@@ -634,4 +640,42 @@ pub async fn blob_round(
     { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
     halt,
   )
+}
+
+///|
+/// What a request has kept of what is to be sent.
+pub fn Tables::request_content(
+  _self : Tables,
+  content : String,
+) -> @plan.Cells raise @run.Stop {
+  unkept_cells(json_in(Some(Text(content))))
+}
+
+///|
+/// What is said of a row that would be born, where a key that `replays` finds one that is there.
+#derive(Eq, Debug)
+pub(all) struct Retold {
+  entity : String
+  now : Int64
+  /// The columns the decision has given a value. What a rule works out is not among them.
+  decided : Array[String]
+  /// Those of them that are a random code and nothing else.
+  codes : Array[String]
+  /// Every moment in the payload.
+  times : Array[Int64]
+}
+
+///|
+/// Whether it is the same thing told again: the row there was, and when it was born, against the one
+/// that would be born now. What the kernel gives by itself is another each time and is left out. So
+/// is a random code the decision has given; and a moment it has given is the same when it is as far
+/// from now as the other was from then, unless it is a moment of the payload.
+pub fn Tables::told_again(
+  self : Tables,
+  retold : Retold,
+  old~ : @plan.Cells,
+  born~ : Int64,
+  new~ : @plan.Cells,
+) -> Bool raise @run.Stop {
+  self.same_row(retold, old, born, new)
 }

@@ -55,14 +55,14 @@ fn states_in(
 ) -> Array[(String, Array[String])] {
   let column = (x : @plan.Ast) => {
     match x {
-      Cell(_, path) if path.hops is [] && columns.contains(path.column) =>
+      Cell(Host, path) if path.hops is [] && columns.contains(path.column) =>
         Some(path.column)
       _ => None
     }
   }
   match x {
     Apply(And, parts) => parts.map(p => states_in(p, columns)).flatten()
-    Held(h) if h.at is [] => states_in(h.body, columns)
+    Held(h) if h.on is Host && h.at is [] => states_in(h.body, columns)
     Apply(Equal, [a, Lit(Choice(s))]) | Apply(Equal, [Lit(Choice(s)), a]) =>
       match column(a) {
         Some(c) => [(c, [s])]
@@ -186,7 +186,7 @@ fn sql_type(ty : @plan.TypePlan, dialect : @driver.Dialect) -> String {
     (Bool, Postgres) => "boolean"
     (Bool, Sqlite) => "INTEGER"
     (Vector(n), Postgres) => "vector(\{n})"
-    _ => @storage.text_column_type(dialect)
+    _ => text_type(dialect)
   }
 }
 
@@ -220,7 +220,7 @@ fn statements(
   dialect : @driver.Dialect,
   temporary~ : Bool = false,
 ) -> Array[Statement] {
-  let text = @storage.text_column_type(dialect)
+  let text = text_type(dialect)
   let (whole, flag, no) = match dialect {
     Postgres => ("bigint", "boolean", "false")
     Sqlite => ("INTEGER", "INTEGER", "0")
@@ -311,4 +311,14 @@ fn keys_plan_of(
   entity : String,
 ) -> Array[@plan.KeyPlan] {
   program.limits.filter(l => l.entity == entity).map(l => l.keys).flatten()
+}
+
+///|
+/// The type of every column with text. On PostgreSQL it is ordered by its bytes, whatever the
+/// database does with a language: so does SQLite, and so do the rules that are worked out in memory.
+fn text_type(dialect : @driver.Dialect) -> String {
+  match dialect {
+    Sqlite => "TEXT"
+    Postgres => "TEXT COLLATE \"C\""
+  }
 }

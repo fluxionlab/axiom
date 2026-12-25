@@ -89,14 +89,15 @@ pub fn value_for(
 }
 
 ///|
-/// How many digits after the point the number it comes to has; none where it is no decimal.
+/// How many digits after the point the number it comes to has; none where it is no decimal. What only
+/// a query has is told too, for the statement it is printed as.
 pub fn scale(x : @plan.Ast) -> Int32? {
   match x {
     Cell(_, path) | Mine(path) => digits(path.ty)
-    Claim(_, ty) => digits(ty)
+    Claim(_, ty) | Arg(_, ty) => digits(ty)
     Lit(Decimal(_, n)) => Some(n)
     Apply(Times | There | Opened, [a, ..]) => scale(a)
-    Apply(Add | Sub | OrElse | OrErased | OrKeep, [a, b])
+    Apply(Add | Sub | OrElse | OrErased | OrKeep | OrHidden, [a, b])
     | Apply(Over(_), [a, _, b])
     | Apply(If, [_, a, b]) => wider(scale(a), scale(b))
     _ => None

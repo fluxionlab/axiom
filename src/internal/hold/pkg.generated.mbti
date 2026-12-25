@@ -41,6 +41,7 @@ pub fn Wanted::first(Self, String, @plan.Spot) -> Unit
 pub fn Wanted::key(Self, String, @plan.Spot) -> Unit
 pub fn Wanted::new() -> Self
 pub fn Wanted::row(Self, @plan.RowKey, @plan.Strength, @plan.Spot) -> Unit
+pub fn Wanted::weight(Self) -> Int32
 
 // Type aliases
 

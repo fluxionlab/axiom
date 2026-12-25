@@ -564,3 +564,92 @@ async test "sqlite: a pair of one with itself is refused" {
 async test "postgres: a pair of one with itself is refused" {
   on_postgres(a_pair_with_itself)
 }
+
+///|
+async test "sqlite: an application with two names SQLite takes for one is not opened" {
+  on_sqlite(async fn(driver) {
+    let entity = (name : String) => @plan.EntityPlan::{ name, columns: [], }
+    let tables = Tables::new(
+      {
+        ..@plan.Program::empty(),
+        entities: [entity("Order"), entity("order")],
+      },
+      Sqlite,
+    )
+    let told = try tables.open_in(@kernel.Cap::mint(), driver, false) catch {
+      Broken(why) => why
+      err => raise err
+    } noraise {
+      _ => "open"
+    }
+    assert_eq(
+      told, "the entities Order and order differ only in small and capital letters, and SQLite takes them for one",
+    )
+    let rows = driver.query("SELECT COUNT(*) FROM sqlite_master", [])
+    assert_eq(rows.map(r => r.get_at(0)), [Some(Int(0L))])
+  })
+}
+
+///|
+test "what a timer says of states is taken from the row itself, and only where it always holds" {
+  let mood = (from : @plan.Row, hops : Array[@plan.Hop]) => {
+    @plan.Ast::Cell(from, { from: "Seat", hops, column: "mood", ty: Bool, })
+  }
+  let glad : @plan.Ast = Lit(Choice("glad"))
+  let is_glad : @plan.Ast = Apply(Equal, [mood(Host, []), glad])
+  let of_ = (x : @plan.Ast) => states_in(x, ["mood"])
+  assert_eq(of_(is_glad), [("mood", ["glad"])])
+  assert_eq(of_(Apply(In, [mood(Host, []), glad, Lit(Choice("sad"))])), [
+    ("mood", ["glad", "sad"]),
+  ])
+  assert_eq(of_(Apply(And, [is_glad, Lit(Bool(true))])), [("mood", ["glad"])])
+  let next : @plan.Hop = { via: "one", to: "Seat", maybe: false, now: true, }
+  for
+    other in [
+      @plan.Ast::Apply(Or, [is_glad, Lit(Bool(true))]),
+      Apply(Not, [is_glad]),
+      Apply(Equal, [mood(Host, [next]), glad]),
+      Apply(Equal, [mood(Event, []), glad]),
+      Apply(In, [mood(Host, []), glad, mood(Host, [])]),
+      Held({ name: "x", of: "Seat", on: Host, at: [next], body: is_glad, }),
+      Held({ name: "x", of: "Seat", on: Event, at: [], body: is_glad, }),
+    ] {
+    assert_eq(of_(other), [])
+  }
+}
+
+///|
+async test "postgres: a reference that broke in between is told in the dispatch" {
+  on_postgres(async fn(driver) {
+    let tables = opened(driver, club())
+    let mut told = "nothing"
+    within(driver, async fn(tx) -> Unit {
+      // Somebody else in the same transaction, who asks nothing.
+      let _ = tx.execute(
+        "INSERT INTO \"Post\" (\"id\", \"_version\", \"_event\", \"board\", \"by\", \"body\", \"nr\") VALUES ('p1', 1, 'e0', 'b9', 'u9', 'x', 1)",
+        [],
+      )
+      let landing : Landing = {
+        held: @hold.Held::none(tx),
+        event: event("e1"),
+        writes: [born("Person", "u1", a_person("Ann"))],
+        personal: [],
+        requests: [],
+        concludes: None,
+        erased: [],
+        troubles: [],
+        fired: [],
+      }
+      told = try tables.land_in(tx, landing, every_lock, false) catch {
+        @run.Stop::Again(_) => "again"
+        err => raise err
+      } noraise {
+        _ => "done"
+      }
+    }) catch {
+      // It cannot be committed, whichever way that is told.
+      _ => ()
+    }
+    assert_eq(told, "again")
+  })
+}

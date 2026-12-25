@@ -4,7 +4,6 @@
 import {
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/driver",
-  "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land/names",
@@ -15,9 +14,7 @@ import {
 }
 
 import {
-  "fluxionlab/axiom/core",
   "fluxionlab/axiom/model" @m,
-  "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
 } for "wbtest"
 

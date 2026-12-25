@@ -8,6 +8,10 @@ import {
 // Values
 
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror Astray {
+  Astray(String)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -40,6 +44,7 @@ pub(all) struct AskPlan {
   steps : Array[StepPlan]
   decides : Bool
 }
+pub fn AskPlan::decided(Self, String) -> FromPlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Asked {
@@ -74,6 +79,16 @@ pub(all) struct BesidePlan {
   under : Array[PolicyPlan]?
   at : Path?
   where_ : Ast
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum BranchPlan {
+  Arm(Int32)
+  Missing
+  Nobody
+  Newborn
+  Decided
+  Recorded
 }
 
 #derive(Eq, @debug.Debug)
@@ -191,6 +206,15 @@ pub(all) enum FormulaPlan {
   Latest(value~ : Ast, by~ : Ast)
   Earliest(value~ : Ast, by~ : Ast)
   Lookup(Path)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct FromPlan {
+  node : Int32
+  rule : String
+  step : Int32
+  branch : BranchPlan
+  effect : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -388,7 +412,7 @@ pub(all) struct NeedPlan {
 pub(all) struct NodePlan {
   entity : String
   happens : HappensPlan
-  from : (Int32, String)?
+  from : FromPlan?
 }
 
 #derive(Eq, @debug.Debug)
@@ -510,6 +534,7 @@ pub(all) struct ProcessPlan {
   turned : TurnedPlan
   late : LatePlan
 }
+pub fn ProcessPlan::lost(Self) -> StepPlan
 
 #derive(@debug.Debug)
 pub(all) struct Program {
@@ -533,12 +558,14 @@ pub(all) struct Program {
   fingerprint : String
 }
 pub fn Program::ask(Self, String) -> AskPlan?
+pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
+pub fn Program::recorded(Self, String) -> FromPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::timer(Self, String) -> TimerPlan?
@@ -570,6 +597,7 @@ pub(all) enum Reach {
   Read(Int32)
   ReadAnchor(Int32)
   Row(node~ : Int32)
+  Hosts(node~ : Int32, rule~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -607,6 +635,7 @@ pub(all) struct RootPlan {
   rows : Array[LockPlan]
   keys : Array[KeyLockPlan]
 }
+pub fn RootPlan::child(Self, FromPlan, String, HappensPlan) -> Int32 raise Astray
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Round {
@@ -729,6 +758,8 @@ pub(all) struct StepPlan {
   after_above : Bool
   counts_all : String?
 }
+pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
+pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stored {
@@ -760,6 +791,7 @@ pub(all) enum ThenPlan {
   Refuse(RefusalPlan)
   Skip(String)
 }
+pub fn ThenPlan::change(Self) -> Int32?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TimerPlan {

@@ -116,7 +116,7 @@ fn Tables::items(
 }
 
 ///|
-/// `keep`.
+/// `keep`. Everything told of one thing is under one key, whatever it says of it.
 async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
@@ -127,47 +127,60 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
+  guard r.their_key is Some(their_key) else {
+    self.put_received(r, cells, personal, None)
+    return New
+  }
   let (cause, name) = cause_words(r.cause)
+  // One after the other: the next statement sees what whoever was here before has put down.
   if self.tables.dialect is Postgres {
     let _ = self.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || \{self.word(1)}, 0))",
-      [Text(name + " " + r.their_key.unwrap_or(""))],
+      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length(\{self.word(1)}) || ' ' || \{self.word(1)} || ' ' || \{self.word(2)}, 0))",
+      [Text(name), Text(their_key)],
     )
   }
   let own = self.tables.own_items(r.cause)
-  let told = self.with_their_key(r)
+  let told = self.with_their_key(name, their_key)
   for one in told {
-    let (id, said, conclusion, text) = one
-    if said == cause &&
-      self.same_content(id, unkept_cells(text), cells, personal, own, items) {
-      return Same(id, conclusion)
+    if one.cause == cause &&
+      self.same_content(
+        one.id,
+        unkept_cells(one.cells),
+        cells,
+        personal,
+        own,
+        items,
+      ) {
+      return Same(one.id, one.conclusion)
     }
   }
+  // What somebody has closed, or what was not done as it did not agree, is not what it is held
+  // against.
   let last = told
-    .rev()
-    .iter()
-    .find_first(o => !(o.2 is Some(Differs | Closed(_))))
+    .rev_iter()
+    .find_first(t => !(t.conclusion is Some(Differs | Closed(_))))
   match last {
-    Some((id, said, _, _)) if said == cause => {
-      let _ = self.put_received(r, cells, personal, Some(Differs))
-      Other(id)
+    // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
+    Some(last) if last.cause == cause => {
+      self.put_received(r, cells, personal, Some(Differs))
+      Other(last.id)
     }
+    // There is none, or it takes back what was said last.
     _ => {
-      let _ = self.put_received(r, cells, personal, None)
+      self.put_received(r, cells, personal, None)
       New
     }
   }
 }
 
 ///|
-/// Whether it was put down: not when there is one with its key that counts.
 async fn Writer::put_received(
   self : Writer,
   r : Received,
   cells : @plan.Cells,
   personal : Array[(String, @plan.Value)],
   conclusion : Conclusion?,
-) -> Bool raise @run.Stop {
+) -> Unit raise @run.Stop {
   let (cause, name) = cause_words(r.cause)
   let put : Array[(String, @driver.SqlValue)] = [
     ("id", Text(r.id)),
@@ -185,10 +198,7 @@ async fn Writer::put_received(
     put.push(("conclusion", Text(c.words().0)))
     put.push(("concluded_at", Int(r.at)))
   }
-  let done = self.add(Received, put)
-  if done == 0L {
-    return false
-  }
+  let _ = self.add(Received, put)
   for one in personal {
     let _ = self.add(Personal, [
       ("of", Text("Received")),
@@ -199,30 +209,36 @@ async fn Writer::put_received(
       ("id", Text("")),
     ])
   }
-  true
 }
 
 ///|
-/// Those with the key of this one: the first, which is locked, or all of them.
+/// One of those that were told of the same thing.
+priv struct Telling {
+  id : String
+  cause : String
+  conclusion : Conclusion?
+  cells : Json
+}
+
+///|
+/// All that was told under this key, the first first.
 async fn Writer::with_their_key(
   self : Writer,
-  r : Received,
-) -> Array[(String, String, Conclusion?, Json)] raise @run.Stop {
-  let (_, name) = cause_words(r.cause)
+  name : String,
+  their_key : String,
+) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\", \"cause\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
-    [Text(name), maybe(r.their_key)],
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
-    out.push(
-      (
-        text_in(row.get_at(0)),
-        text_in(row.get_at(5)),
-        conclusion_in(row.get_at(1), row.get_at(2), row.get_at(3)),
-        json_in(row.get_at(4)),
-      ),
-    )
+    out.push(Telling::{
+      id: text_in(row.get_at(0)),
+      cause: text_in(row.get_at(1)),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+      cells: json_in(row.get_at(5)),
+    })
   }
   out
 }

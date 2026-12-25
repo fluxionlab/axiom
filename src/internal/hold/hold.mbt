@@ -143,3 +143,22 @@ pub fn Wanted::also(self : Wanted, other : Wanted) -> Unit {
     }
   }
 }
+
+///|
+/// Grows with every row, every key and every greater strength, whoever asks for them.
+pub fn Wanted::weight(self : Wanted) -> Int32 {
+  let mut out = self.keys.length() + self.firsts.length()
+  for _, spots in self.rows {
+    let mut most : @plan.Strength = KeyShare
+    for _, strength in spots {
+      most = most.stronger(strength)
+    }
+    out += match most {
+      KeyShare => 1
+      Share => 2
+      Change => 3
+      Strong => 4
+    }
+  }
+  out
+}
