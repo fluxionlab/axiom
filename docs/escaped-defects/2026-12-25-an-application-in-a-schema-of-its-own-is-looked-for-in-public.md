@@ -7,7 +7,7 @@ mechanism: migration-state
 module: storage, migration, async_computations
 lanes: wbtest, facade-e2e, pg
 status: closed
-fix-commit: 66236ea4
+fix-commit: 9f4eba83
 ```
 
 登记：`docs/write-surface-closure/write-surface-closure-review.md` 的 OOS-169。
@@ -41,13 +41,13 @@ fix-commit: 66236ea4
   | 建外键之前查有没有（`sql_compiler.mbt`、`ddl_executor.mbt`） | 整个库里同名就算有 | 只看这张表上的 |
   | `DROP INDEX IF EXISTS`（`ddl_executor.mbt` 四处，`relation_indexes.mbt` 一处） | 只写名字 | 写明自己的 schema，都经过 `drop_own_index_in_tx` |
   | 去掉一列之前先删它的索引（`unclaimed_links.mbt`） | 只写名字 | 只在 SQLite 上这样做；PostgreSQL 去掉列时自己会带走索引 |
-  | `DROP TABLE IF EXISTS`、`ALTER TABLE … DROP CONSTRAINT IF EXISTS` | 只写表名 | 不用改：删表之前先在自己的 schema 里查到了它；约束跟着表走 |
+  | `DROP TABLE`（`ddl_executor.mbt`、`unclaimed_links.mbt`）、`ALTER TABLE … DROP CONSTRAINT IF EXISTS` | 只写表名 | 不用改：删表的那个事务里先在自己的 schema 里查到了它，再数它的行；约束跟着表走 |
   | `CREATE … IF NOT EXISTS` | 数据库只看 `current_schema()` | 不用改 |
   | 编号用的序列（`nextval`、`setval`） | 只写名字 | 仍只写名字；附着时自己的 schema 里没有它就拒绝，写明建它的语句 |
   | 安装的锁、迁移的锁、计时器的锁 | 一个库一把 | 一个 schema 一把，键由 `own_lock_key` 算；`public` 的键不变 |
   | `to_regtype`（列的类型） | 照 `search_path` | 不变：扩展与自定义类型可以装在别处 |
 
-- 修复分三步：`a8337d36` 改查表、删索引与锁，`7d75203e` 加上「自己没有、后面有」的拒绝，`66236ea4` 让带着安装选项的钩子照样能装。
+- 修复分四步：`a8337d36` 改查表、删索引与锁，`7d75203e` 加上「自己没有、后面有」的拒绝，`66236ea4` 让带着安装选项的钩子照样能装，`9f4eba83` 并入「安装不用别人的表」那一批时，改了它带来的安装锁与去掉一列时的删索引。
 - 是不是新库：由 `tables_further_on` 判断，建库、附着、比较、迁移、补基线都先问它，那时一张表也还没有建。自己没有而后面有的，只有写明安装才放行；自己的 schema 是靠 `"$user"` 得来的，写明安装也不放行。
 - 不管的：应用的 schema 不存在时框架不建，一开始就报 `3F000`，写明怎样设；一个应用的连接 `search_path` 不一致，框架看不出来，写在升级说明第 8 节。
 - red-first 证明：`scripts/escape-proof.sh`，修复之前的 `1e4fa899`，PostgreSQL，native 与 js 都是 `red [test-failure]`：`applications_in_schemas_wbtest.mbt` 其中 8 条全部失败（第 9 条「they are installed at the same time」查的锁那时还没有），`the_lock_of_the_triggers_test.mbt` 里另一份应用的那一条失败。删索引那一条（「an index that is gone meanwhile」）红在正处：旁边那份应用少了两个索引。其余几条在旧代码上，第二份应用多半连装都装不成，单看变红分不出是哪一处造成的，所以另在修好的代码上各改坏一处（PostgreSQL，js）：
