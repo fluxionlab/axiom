@@ -17,8 +17,10 @@ pub async fn take(@run.Env, Held, Wanted) -> Unit raise @run.Stop
 pub struct Held {
   // private fields
 }
+pub fn Held::count(Self) -> Int32
 pub fn Held::key(Self, String) -> Bool
 pub fn Held::known(Self) -> Wanted
+pub fn Held::missed(Self, @plan.RowKey) -> Bool
 pub fn Held::none(&@driver.TransactionConn) -> Self
 pub fn Held::row(Self, @plan.RowKey) -> @plan.Strength?
 pub fn Held::taken(Self) -> Array[Taken]
@@ -33,6 +35,8 @@ pub(all) enum Taken {
 pub struct Wanted {
   // private fields
 }
+pub fn Wanted::also(Self, Self) -> Unit
+pub fn Wanted::first(Self, String, @plan.Spot) -> Unit
 pub fn Wanted::key(Self, String, @plan.Spot) -> Unit
 pub fn Wanted::new() -> Self
 pub fn Wanted::row(Self, @plan.RowKey, @plan.Strength, @plan.Spot) -> Unit

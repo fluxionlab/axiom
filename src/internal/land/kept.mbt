@@ -140,8 +140,10 @@ fn cause_words(cause : @plan.RootKey) -> (String, String) {
     Failed(n) => ("Failed", n)
     LateCompleted(n) => ("LateCompleted", n)
     LateFailed(n) => ("LateFailed", n)
+    Unknown(n) => ("Unknown", n)
     Nowhere(n) => ("Nowhere", n)
     Due(n) => ("Due", n)
+    Seed => ("Seed", "")
   }
 }
 
@@ -156,8 +158,10 @@ fn cause_in(
     (Some(Text("Failed")), Some(Text(n))) => Failed(n)
     (Some(Text("LateCompleted")), Some(Text(n))) => LateCompleted(n)
     (Some(Text("LateFailed")), Some(Text(n))) => LateFailed(n)
+    (Some(Text("Unknown")), Some(Text(n))) => Unknown(n)
     (Some(Text("Nowhere")), Some(Text(n))) => Nowhere(n)
     (Some(Text("Due")), Some(Text(n))) => Due(n)
+    (Some(Text("Seed")), _) => Seed
     _ => raise not_as_kept()
   }
 }

@@ -2,6 +2,8 @@
 package "fluxionlab/axiom/internal/digest"
 
 // Values
+pub fn hmac_sha256_hex(Bytes, String) -> String
+
 pub fn sha256_hex(String) -> String
 
 // Errors

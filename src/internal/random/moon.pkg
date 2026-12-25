@@ -1,0 +1,6 @@
+// Random bytes nobody can foretell.
+options(
+  targets: { "random_js.mbt": [ "js" ], "random_native.mbt": [ "native" ] },
+)
+
+supported_targets = "native+js"
