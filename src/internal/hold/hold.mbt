@@ -14,10 +14,14 @@ pub struct Held {
   priv taken : Array[Taken]
   /// The last of all that is held, in the one order.
   priv mut top : Place?
+  /// Where the session finds its tables. The numbers of advisory locks are those of the whole
+  /// database, so two applications in two schemas of one would otherwise wait for each other.
+  priv mut schema : String?
 }
 
 ///|
-pub fn Held::none(tx : &@driver.TransactionConn) -> Held {
+/// `schema`: that of the session, for whoever knows it already; else `take` asks for it.
+pub fn Held::none(tx : &@driver.TransactionConn, schema? : String) -> Held {
   {
     tx,
     rows: Map([]),
@@ -27,6 +31,7 @@ pub fn Held::none(tx : &@driver.TransactionConn) -> Held {
     asked: Wanted::new(),
     taken: [],
     top: None,
+    schema,
   }
 }
 
@@ -38,7 +43,7 @@ pub fn Held::row(self : Held, row : @plan.RowKey) -> @plan.Strength? {
 ///|
 /// `name` as `@names.key_lock` gives it.
 pub fn Held::key(self : Held, name : String) -> Bool {
-  self.keys.contains(number_of(name))
+  self.keys.contains(number_of(self.where_(), name))
 }
 
 ///|
@@ -52,6 +57,11 @@ pub fn Held::missed(self : Held, row : @plan.RowKey) -> Bool {
 /// The transaction the locks were taken in. `land` writes through this one and no other.
 pub fn Held::tx(self : Held) -> &@driver.TransactionConn {
   self.tx
+}
+
+///|
+fn Held::where_(self : Held) -> String {
+  self.schema.unwrap_or("")
 }
 
 ///|

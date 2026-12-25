@@ -87,9 +87,24 @@ fn lock(
 fn node(
   entity : String,
   happens : @plan.HappensPlan,
-  from? : (Int32, String),
+  from? : @plan.FromPlan,
 ) -> @plan.NodePlan {
   { entity, happens, from, }
+}
+
+///|
+/// What the first arm of the first rule of this node does.
+fn by(node : Int32, rule : String, effect~ : Int32 = 0) -> @plan.FromPlan {
+  { node, rule, step: 0, branch: Arm(0), effect, }
+}
+
+///|
+let handed_over : @plan.FromPlan = {
+  node: 0,
+  rule: "PayOut",
+  step: 0,
+  branch: Decided,
+  effect: 0,
 }
 
 ///|
@@ -354,8 +369,8 @@ let pay_out_root : @plan.RootPlan = {
   root: Asked("PayOut"),
   nodes: [
     node("PayOut", Asked),
-    node("Payout", Born, from=(0, "decide")),
-    node("Payout", Enters(column="state", state="Asking"), from=(0, "decide")),
+    node("Payout", Born, from=handed_over),
+    node("Payout", Enters(column="state", state="Asking"), from=handed_over),
   ],
   rows: [
     lock("User", Layer(0), Share, Caller),
@@ -375,13 +390,13 @@ fn answer_plan(
 ) -> @plan.RootPlan {
   let nodes = [
     node("Payout", Answered),
-    node("Payout", Changed(["state", "reference"]), from=(0, rule)),
-    node("Payout", Enters(column="state", state~), from=(0, rule)),
+    node("Payout", Changed(["state", "reference"]), from=by(0, rule)),
+    node("Payout", Enters(column="state", state~), from=by(0, rule)),
   ]
   let rows = [lock("Payout", Cause, Change, Answered)]
   if more {
-    nodes.push(node("Order", Changed(["sent"]), from=(2, "note_sent")))
-    nodes.push(node("Entry", Born, from=(2, "note_sent")))
+    nodes.push(node("Order", Changed(["sent"]), from=by(2, "note_sent")))
+    nodes.push(node("Entry", Born, from=by(2, "note_sent", effect=1)))
     rows.push(lock("Order", Hosts(node=2, rule="note_sent"), Change, Host))
   }
   { root, nodes, rows, keys: [], }
@@ -438,7 +453,7 @@ let payments : @plan.Program = {
     pay_out_root,
     answer_plan(Completed("SendPayout"), "sent", "Sent", true),
     answer_plan(Failed("SendPayout"), "refused", "Refused", false),
-    answer_plan(Unknown("SendPayout"), "unknown", "Unclear", false),
+    answer_plan(Unknown("SendPayout"), "SendPayout unknown", "Unclear", false),
     nowhere_plan(Nowhere("SendPayout")),
     nowhere_plan(TurnedCompleted("SendPayout")),
     nowhere_plan(TurnedFailed("SendPayout")),

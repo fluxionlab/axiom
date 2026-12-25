@@ -31,9 +31,9 @@ fn Place::before(self : Place, other : Place) -> Bool {
 ///|
 /// The number that stands for a name among the advisory locks. Two names with one number only wait
 /// for each other for nothing.
-fn number_of(name : String) -> Int64 {
+fn number_of(schema : String, name : String) -> Int64 {
   let mut out = 0UL
-  for c in @digest.sha256_hex(name)[:16] {
+  for c in @digest.sha256_hex("\{schema} \{name}")[:16] {
     out = (out << 4) | nibble(c).to_uint64()
   }
   out.reinterpret_as_int64()

@@ -73,8 +73,10 @@ async fn answered(
   }
   work.take_now()
   let work = { ..work, start: Caused(host, row.cells), }
-  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
-  work.rules_from_start(steps)
+  work.through(work => {
+    work.starts(Some(host), row.cells)
+    work.rules_from_start(steps)
+  })
   work.finish({
     what: process,
     outcome: Done(ignoring=[]),
@@ -104,7 +106,7 @@ fn answer_root(
     plan.starts.contains(state)
   let name = plan.name
   match (answer, waits) {
-    (Unknown, true) => (Unknown(name), [unknown_step(plan)])
+    (Unknown, true) => (Unknown(name), [plan.lost()])
     (Unknown, false) => (Nowhere(name), [])
     (Completed(_), true) => (Completed(name), plan.completed)
     (Failed(..), true) => (Failed(name), plan.failed)
@@ -138,29 +140,6 @@ fn answer_root(
           (LateFailed(name), steps)
         _ => (Nowhere(name), [])
       }
-  }
-}
-
-///|
-/// Nobody writes this rule: the row goes to the state the process names for it.
-fn unknown_step(plan : @plan.ProcessPlan) -> @plan.StepPlan {
-  {
-    name: "unknown",
-    entity: plan.entity,
-    host: At(OwnRow),
-    arms: [
-      {
-        if_: Always,
-        then: Apply([
-          Moves(column=plan.column, from=plan.starts, to=plan.unknown, or_refuse={
-            code: "not_waiting",
-            status: 409,
-          }),
-        ]),
-      },
-    ],
-    after_above: false,
-    counts_all: None,
   }
 }
 
@@ -230,8 +209,10 @@ async fn due(
     }
   }
   let work = { ..work, start: Caused(host, row.cells), }
-  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
-  work.rules_from_start(timer.steps)
+  work.through(work => {
+    work.starts(Some(host), row.cells)
+    work.rules_from_start(timer.steps)
+  })
   // It has gone off for this moment, unless the row has nothing to wait for now: then that is kept.
   let there = work.ask(() => work.store.get(host)) is Some(_)
   let waits = there && work.ask(() => @eval.holds(timer.while_, eyes))

@@ -51,25 +51,31 @@ async fn wait_with(
     (physical_equal(declared, wait) || declared == wait) else {
     raise Broken("\{wait.name}: not a wait this application was opened with")
   }
+  let question = Question::new(env, tables, by, wait.query, args)
   let query = wait.query
   may_wait(wait)
   let until = Some(through_shows(wait.until, query))
   let end = (pause.now)() + within
-  let mut statement = prepared(env, tables, by, query, args, until~)
+  let mut now = (env.clock)()
+  let mut statement = question.prepared(now, after=None, until~)
   let bell = bells.hang(statement.entities)
   defer bells.take_down(bell)
   let mut long = FIRST_PAUSE
   for ;; {
     // What was committed before this look is seen by it, and what is committed after it rings.
-    guard statement.run(env, tables, by, query).rows is [(row, ready), ..] else {
-      return NotThere
-    }
-    if ready {
-      return Ready(row)
+    let looked = question.run(
+      statement,
+      Asker::alone(env.driver),
+      now,
+      after=None,
+    )
+    guard looked.rows is [row, ..] else { return NotThere }
+    if row.ready {
+      return Ready(row.seen)
     }
     let left = end - (pause.now)()
     if left <= 0L {
-      return NotYet(row)
+      return NotYet(row.seen)
     }
     let rung = bell.heard(pause, within=@cmp.minimum(left, long)) catch {
       e => raise Broken("\{wait.name}: \{e}")
@@ -77,7 +83,8 @@ async fn wait_with(
     if !rung {
       long = @cmp.minimum(long * 2L, LONGEST_PAUSE)
     }
-    statement = prepared(env, tables, by, query, args, until~)
+    now = (env.clock)()
+    statement = question.prepared(now, after=None, until~)
   }
 }
 

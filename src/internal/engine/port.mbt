@@ -8,6 +8,9 @@ priv struct Asking {
   handed : Array[(String, String)]
   /// It has asked for a row that is not held. Whatever it makes of the error, it is begun again.
   mut anew : String?
+  /// What it has been told.
+  bases : Array[Basis]
+  sets : Array[BasisSet]
 }
 
 ///|
@@ -67,6 +70,8 @@ async fn Asking::give(
   self : Asking,
   key : @plan.RowKey,
   columns : Array[String],
+  as_read~ : Array[(String, String)] = [],
+  batch? : Children,
 ) -> @plan.Stored? {
   let work = self.work
   let eyes = work.eyes()
@@ -75,8 +80,24 @@ async fn Asking::give(
       return None
     }
     let cells : @plan.Cells = Map([])
+    let ledger = work.ledger
     for column in columns {
+      let gone_by = []
+      ledger.basing = Some(gone_by)
+      defer {
+        ledger.basing = None
+      }
       cells[column] = eyes.read(Row(key), column)
+      if work.quiet == 0 {
+        for one in gone_by {
+          self.bases.push({
+            at: one.0,
+            value: one.1,
+            why: as_read.iter().find_first(x => x.0 == column).map(x => x.1),
+            batch,
+          })
+        }
+      }
     }
     Some({ ..row, cells, })
   })
@@ -84,19 +105,19 @@ async fn Asking::give(
 
 ///|
 impl @code.Port for Asking with fn one(self, number, id) {
-  guard self.read(number) is One(entity~, key=None, columns~, as_read=_) else {
+  guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
     raise @run.Stop::Broken(
       "\{self.ask.name}: read \{number} is not of one row",
     )
   }
   self.note(number, false, id)
   self.need()
-  self.give({ entity, id, }, columns)
+  self.give({ entity, id, }, columns, as_read~)
 }
 
 ///|
 impl @code.Port for Asking with fn many(self, number, ids) {
-  guard self.read(number) is One(entity~, key=None, columns~, as_read=_) else {
+  guard self.read(number) is One(entity~, key=None, columns~, as_read~) else {
     raise @run.Stop::Broken(
       "\{self.ask.name}: read \{number} is not of one row",
     )
@@ -107,14 +128,14 @@ impl @code.Port for Asking with fn many(self, number, ids) {
   self.need()
   let out = []
   for id in ids {
-    out.push(self.give({ entity, id, }, columns))
+    out.push(self.give({ entity, id, }, columns, as_read~))
   }
   out
 }
 
 ///|
 impl @code.Port for Asking with fn one_by(self, number, cells) {
-  guard self.read(number) is One(entity~, key=Some(key), columns~, as_read=_) else {
+  guard self.read(number) is One(entity~, key=Some(key), columns~, as_read~) else {
     raise @run.Stop::Broken(
       "\{self.ask.name}: read \{number} does not go by a key",
     )
@@ -146,7 +167,7 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
     [id, ..] => {
       self.note(number, false, id)
       self.need()
-      self.give({ entity, id, }, columns)
+      self.give({ entity, id, }, columns, as_read~)
     }
     [] => None
   }
@@ -155,7 +176,7 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
 ///|
 impl @code.Port for Asking with fn all(self, number, anchor, except~) {
   guard self.read(number)
-    is All(entity~, within~, where_~, order~, columns~, ..) else {
+    is All(entity~, within~, where_~, order~, columns~, as_read~, ..) else {
     raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not of a set")
   }
   let work = self.work
@@ -185,10 +206,17 @@ impl @code.Port for Asking with fn all(self, number, anchor, except~) {
     self.note(number, false, id)
   }
   self.need()
-  work.sort(entity, order, ids, row)
+  work.unnoted(() => work.sort(entity, order, ids, row))
+  let set : Children = { entity, column: within, of: anchor, }
+  self.sets.push({
+    set,
+    except,
+    where_: where_.unwrap_or(Lit(Bool(true))),
+    ids: ids.copy(),
+  })
   let out = []
   for id in ids {
-    if self.give({ entity, id, }, columns) is Some(row) {
+    if self.give({ entity, id, }, columns, as_read~, batch=set) is Some(row) {
       out.push(row)
     }
   }
@@ -201,11 +229,7 @@ impl @code.Port for Asking with fn peek(self, number, id) {
     raise @run.Stop::Broken("\{self.ask.name}: read \{number} is not a peek")
   }
   let work = self.work
-  work.quiet += 1
-  defer {
-    work.quiet -= 1
-  }
-  self.give({ entity, id, }, columns)
+  work.unwatched(() => work.unnoted(() => self.give({ entity, id, }, columns)))
 }
 
 ///|
@@ -275,11 +299,25 @@ async fn Work::decide(
     raise @run.Stop::Broken("the decision of \{ask.name} is missing")
   }
   let (draws, ids) = (self.run.draws, self.run.ids)
-  let (given, handed) = self.decision(ask, cells, decide)
-  if self.run.engine.env.in_test && self.dry is None {
+  let (given, handed) = match self.handed_over {
+    Some((given, handed)) => {
+      // It has been asked already. The ids it was given are not given to anybody else.
+      self.run.ids += handed.length()
+      (given, handed)
+    }
+    None => self.decision(ask, cells, decide)
+  }
+  let first = self.handed_over is None
+  self.handed_over = Some((given, handed))
+  if first && self.run.engine.env.in_test && self.dry is None {
     self.run.draws = draws
     self.run.ids = ids
+    let (bases, sets) = (self.ledger.bases.copy(), self.ledger.sets.copy())
     let (again, _) = self.decision(ask, cells, decide)
+    self.ledger.bases.clear()
+    self.ledger.bases.append(bases)
+    self.ledger.sets.clear()
+    self.ledger.sets.append(sets)
     guard again == given else {
       raise @run.Stop::Broken(
         "\{ask.name}: its decision, run twice on the same data, has not handed over the same. It has to each time; what nobody may guess is drawn through the engine",
@@ -341,12 +379,13 @@ async fn Work::decide(
       )
     }
     let (i, entity, id, cells) = left.remove(at)
-    let row = self.insert(
-      entity,
-      cells,
-      { rule: decided, arm: 0, node: 0, },
-      id?,
-    )
+    guard ask.decided(entity) is Some(by) else {
+      raise @run.Stop::Broken(
+        "\{ask.name} has not said that it adds a \{entity}",
+      )
+    }
+    self.ledger.nth = i
+    let row = self.insert(entity, cells, Doing::of(by), id?)
     guard id is None || id == Some(row.id) else {
       raise @run.Stop::Broken(
         "\{ask.name}: the \{entity} is there already, so the id it was given is no use",
@@ -368,10 +407,6 @@ async fn Work::decide(
 }
 
 ///|
-/// The name under which the plan has what a decision hands over.
-let decided : String = "decide"
-
-///|
 /// Stands for the lines of the plan that hang on what a decision asks for, and on no node.
 let on_reads : Int32 = -1
 
@@ -388,6 +423,8 @@ async fn Work::decision(
     over: false,
     handed: [],
     anew: None,
+    bases: [],
+    sets: [],
   }
   let given = decide(asking, cells) catch {
     error => {
@@ -413,5 +450,7 @@ async fn Work::decision(
   if asking.anew is Some(why) {
     raise Anew(why)
   }
+  self.ledger.bases.append(asking.bases)
+  self.ledger.sets.append(asking.sets)
   (given, asking.handed)
 }

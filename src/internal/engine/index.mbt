@@ -53,24 +53,6 @@ fn Index::new(program : @plan.Program) -> Index {
 }
 
 ///|
-/// The child of a node that this rule brings about, of this entity.
-fn @plan.RootPlan::child(
-  self : @plan.RootPlan,
-  parent : Int32,
-  rule : String,
-  entity : String,
-  is_it : (@plan.HappensPlan) -> Bool,
-) -> Int32? {
-  self.nodes.search_by(n => {
-    n.entity == entity &&
-    n.from is Some((p, r)) &&
-    p == parent &&
-    r == rule &&
-    is_it(n.happens)
-  })
-}
-
-///|
 /// The node on whose rows this line hangs, be it by way of other lines. None where it hangs on what
 /// the decision asks for.
 fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
