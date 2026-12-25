@@ -193,19 +193,68 @@ async fn Work::insert(
     return old
   }
   self.points_somewhere(entity, cells, doing)
-  self.made[key] = ()
+  let ledger = self.ledger
+  let causes = ledger.causes()
+  ledger.nth += 1
+  let path = ledger.next(Birth(name))
+  self.made[key] = { causes, path, at: ledger.tick(), birth: cells, }
   self.store.now[key] = Some({ key, cells, version: 1, event: self.event, })
   self.origins.get_or_init(key, () => []).push(before)
+  self.keys_written(entity, key, None, Some(cells))
+  if ledger.turn is Some(turn) {
+    self.in_the_line(turn, key, None, true)
+  }
   self.come_in(key, None, doing)
   self.spread(key, None, Some(cells), before)
   let cells = self.cells_now(key)
-  self.queue.push({ node, kind: Birth, row: Some(key), cells, })
+  self.queue.push({ node, kind: Birth, row: Some(key), cells, causes, path, })
   for column in entity.columns {
     if column.how is State(_) && cells.get(column.name) is Some(Text(state)) {
       self.enters(key, column.name, state, cells, doing)
     }
   }
   key
+}
+
+///|
+/// The keys a row takes and gives up are written like cells. One that holds in some states only is
+/// made sure of at the end: who takes it and who gives it up first is all the same.
+fn Work::keys_written(
+  self : Work,
+  entity : @plan.EntityPlan,
+  key : @plan.RowKey,
+  was : @plan.Cells?,
+  now : @plan.Cells?,
+) -> Unit {
+  guard self.program().limits_of(entity.name) is Some(limits) else { return }
+  for i, plan in limits.keys {
+    let name = (cells : @plan.Cells?) => {
+      match cells {
+        Some(cells) if plan.holds_in(cells) =>
+          @names.key_lock(entity.name, i, plan, cells)
+        _ => None
+      }
+    }
+    if was is Some(before) &&
+      now is Some(after) &&
+      plan.while_ is None &&
+      plan.columns.iter().all(c => before.get(c) == after.get(c)) {
+      continue
+    }
+    let takes = (how : Wrote) => if plan.while_ is None { how } else { Adds }
+    if name(was) is Some(at) {
+      self.ledger.put(
+        Key(entity.name, i, at),
+        takes(if now is None { Gone } else { Worked(Null, false) }),
+      )
+    }
+    if name(now) is Some(at) {
+      self.ledger.put(
+        Key(entity.name, i, at),
+        takes(Worked(Text(key.id), false)),
+      )
+    }
+  }
 }
 
 ///|
@@ -259,8 +308,16 @@ async fn Work::enters(
     h => h is Enters(column=c, state=s) && c == column && s == state,
   )
   self.entered.push({ row: key, column, state, rule: doing.rule, })
+  self.ledger.entered_by[(key, column, state)] = doing.rule
   self.hold_for(node, stand_of(key, cells))
-  self.queue.push({ node, kind: Enters(column, state), row: Some(key), cells, })
+  self.queue.push({
+    node,
+    kind: Enters(column, state),
+    row: Some(key),
+    cells,
+    causes: self.ledger.causes(),
+    path: self.ledger.next(Enters(key.entity, column, state)),
+  })
 }
 
 ///|
@@ -315,6 +372,7 @@ async fn Work::update(
   self : Work,
   key : @plan.RowKey,
   patch : @plan.Cells,
+  hows : Map[String, Wrote],
   doing : Doing,
 ) -> Unit {
   let entity = self.entity(key.entity)
@@ -322,6 +380,23 @@ async fn Work::update(
     raise @run.Stop::Broken(
       "\{doing.rule}: the \{key.entity} it writes is gone",
     )
+  }
+  let ledger = self.ledger
+  for column, how in hows {
+    let at = Place::Cell(key, column)
+    let same = row.cells.get(column) == patch.get(column)
+    if ledger.turn is Some(turn) {
+      self.crosses(turn, key, column, !same)
+    }
+    ledger.put(at, how, grows=!same && how is (Adds | Worked(_, true)))
+    // It was written, and is what it was: who is first makes no difference to whoever asks.
+    if ledger.turn is Some(turn) {
+      if same {
+        turn.still[at] = ()
+      } else {
+        turn.still.remove(at)
+      }
+    }
   }
   let cells = row.cells.copy()
   let changed : @plan.Cells = Map([])
@@ -357,6 +432,15 @@ async fn Work::update(
     doing,
   )
   let by = @land.Origin::{ rule: doing.rule, arm: doing.arm, }
+  for column, value in changed {
+    ledger.becomes(
+      Cell(key, column),
+      row.cells.get(column).unwrap_or(Null),
+      value,
+      doing.rule,
+    )
+  }
+  self.keys_written(entity, key, Some(row.cells), Some(cells))
   self.write(key, row, cells, by)
   self.come_in(key, Some(row.cells), doing)
 }
@@ -406,8 +490,22 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
       self.gates_hold(one)
     }
   }
+  let ledger = self.ledger
   for one in self.pointing_at(key.entity) {
     let (entity, column, too) = one
+    // All of them are gone through, also when there are none.
+    if too && ledger.turn is Some(turn) {
+      ledger.sweeps.push({
+        turn,
+        entity,
+        within: column,
+        anchor: key.id,
+        where_: Lit(Bool(true)),
+        with_new: Some(true),
+        at: ledger.tick(),
+        had: [],
+      })
+    }
     let ids = self.ask(() => {
       self.store.children({ entity, column, of: key.id, })
     })
@@ -425,7 +523,26 @@ async fn Work::remove(self : Work, key : @plan.RowKey, doing : Doing) -> Unit {
   }
   // Those that went may have changed what is computed from them.
   let last = self.ask(() => self.store.get(key)).unwrap_or(row)
+  if ledger.turn is Some(turn) {
+    self.in_the_line(turn, key, None, true)
+  }
   self.store.now[key] = None
+  ledger.taken.push({
+    row: last,
+    turn: match ledger.turn {
+      Some(turn) => turn.n
+      None => -1
+    },
+    at: ledger.tick(),
+  })
+  ledger.put(There(key), Gone)
+  let entity = self.entity(key.entity)
+  for column in entity.columns {
+    if column.how is (Mutable | State(_) | Kept(_)) {
+      ledger.put(Cell(key, column.name), Gone)
+    }
+  }
+  self.keys_written(entity, key, Some(last.cells), None)
   let by = @land.Origin::{ rule: doing.rule, arm: doing.arm, }
   self.say_who(key, by)
   self.spread(key, Some(last.cells), None, by)

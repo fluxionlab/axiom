@@ -73,8 +73,10 @@ async fn answered(
   }
   work.take_now()
   let work = { ..work, start: Caused(host, row.cells), }
-  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
-  work.rules_from_start(steps)
+  work.through(work => {
+    work.starts(Some(host), row.cells)
+    work.rules_from_start(steps)
+  })
   work.finish({
     what: process,
     outcome: Done(ignoring=[]),
@@ -230,8 +232,10 @@ async fn due(
     }
   }
   let work = { ..work, start: Caused(host, row.cells), }
-  work.queue.push({ node: 0, kind: Start, row: Some(host), cells: row.cells, })
-  work.rules_from_start(timer.steps)
+  work.through(work => {
+    work.starts(Some(host), row.cells)
+    work.rules_from_start(timer.steps)
+  })
   // It has gone off for this moment, unless the row has nothing to wait for now: then that is kept.
   let there = work.ask(() => work.store.get(host)) is Some(_)
   let waits = there && work.ask(() => @eval.holds(timer.while_, eyes))

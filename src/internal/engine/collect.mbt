@@ -339,6 +339,9 @@ async fn Work::hold_for(self : Work, node : Int32, stand : Stand) -> Unit {
   if self.root.root is Seed {
     return self.hold_keys(stand)
   }
+  if self.once_more() {
+    return
+  }
   let wanted = self.ask(() => self.collect(_ => [stand], hint=false, only=node))
   self.hold(wanted)
 }
