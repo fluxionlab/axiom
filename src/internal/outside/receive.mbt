@@ -38,6 +38,14 @@ let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
 
 ///|
 async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
+  // The application may still have it in hand and change it while it is being written down.
+  let told = match told {
+    Reported(interaction~, by~, cells~) =>
+      Reported(interaction~, by~, cells=copied(cells))
+    Answered(process~, by~, key~, Completed(cells)) =>
+      Answered(process~, by~, key~, Completed(copied(cells)))
+    other => other
+  }
   let (cause, host, their_key, by, cells) = match told {
     Reported(interaction~, by~, cells~) =>
       (
@@ -79,6 +87,25 @@ async fn Desk::receive(self : Desk, told : Told) -> Heard raise @run.Stop {
     // It is on record, and the version that has taken over does it.
     Outdated => Waiting
     err => raise err
+  }
+}
+
+///|
+fn copied(cells : @plan.Cells) -> @plan.Cells {
+  let out : @plan.Cells = Map([])
+  for name, value in cells {
+    out[name] = copied_value(value)
+  }
+  out
+}
+
+///|
+fn copied_value(value : @plan.Value) -> @plan.Value {
+  match value {
+    Many(all) => Many(all.map(copied_value))
+    One(cells) => One(copied(cells))
+    Floats(all) => Floats(all.copy())
+    other => other
   }
 }
 
@@ -183,8 +210,16 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
       is_of(ty, v)
     (Int | Time | Span | Decimal(_, _), Int(_)) | (Bool, Bool(_)) => true
     (OneOf(all), Text(s)) => all.contains(s)
-    (Text(_, _) | Json | Blob | Id(_) | Points(_, _), Text(s)) =>
+    (Text(_, _) | Blob | Id(_) | Points(_, _), Text(s)) =>
       !(@text.has_half_pair(s) || s.contains("\u{0}"))
+    // One that is nested too deep to be read again counts as none.
+    (Json, Text(s)) =>
+      !(@text.has_half_pair(s) || s.contains("\u{0}")) &&
+      (try @text.parse_json(s) catch {
+        _ => false
+      } noraise {
+        _ => true
+      })
     (Vector(n), Floats(all)) => all.length() == n
     (List(ty), Many(all)) => all.all(v => is_of(ty, v))
     (Record(types), One(cells)) =>

@@ -628,3 +628,49 @@ test "what is sent keeps every digit" {
     "[{\"price\":\"1.5\",\"note\":null}]",
   )
 }
+
+///|
+suberror Loud {
+  Loud(String)
+}
+
+///|
+async test "what a handler raises is not written down, only that it did" {
+  on_both("raises", async fn(bench) {
+    let other = Other::new()
+    let handler = {
+      ..other.handler(),
+      send: async fn(_) { raise Loud("password of Ann") },
+    }
+    let one = Sender::new(bench.process(), "one", [handler], longest=10_000)
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    let rows = bench.driver.query(
+      "SELECT \"fault\" FROM \"_Request_\" WHERE \"host_id\" = 'n1'",
+      [],
+    )
+    guard rows[0].get_at(0) is Some(Text(fault)) else { fail("no fault") }
+    assert_true(fault.contains("the handler of Collect"))
+    assert_true(!fault.contains("Ann") && !fault.contains("password"))
+  })
+}
+
+///|
+async test "handlers taken away later are still there" {
+  on_both("handlers", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt)])
+    let handlers = [other.handler()]
+    let one = Sender::new(bench.process(), "one", handlers, longest=10_000)
+    handlers.clear()
+    bench.bill("n1")
+    assert_eq(one.once(), 1)
+    assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+test "an answer with JSON in it that cannot be read is none" {
+  assert_true(is_of(Json, Text("{\"a\":[1]}")))
+  assert_true(!is_of(Json, Text("{\"a\":")))
+  assert_true(!is_of(Json, Text("[".repeat(100_000) + "]".repeat(100_000))))
+}

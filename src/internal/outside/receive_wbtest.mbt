@@ -604,3 +604,35 @@ async test "postgres: who could not do it does not end it otherwise than somebod
     })
   })
 }
+
+///|
+async test "two tellings that differ by one in a great number are two" {
+  on_both("great", async fn(bench) {
+    let desk = bench.process()
+    assert_eq(told(desk.receive(paid("a", 9007199254740993L))), "done")
+    assert_eq(told(desk.receive(paid("a", 9007199254740993L))), "done before")
+    assert_eq(
+      told(desk.receive(paid("a", 9007199254740992L))),
+      "kept_for_review",
+    )
+    assert_eq(bench.did, ["a 9007199254740993"])
+  })
+}
+
+///|
+async test "what is changed while it is being written down is kept as it was told" {
+  on_both("changed", async fn(bench) {
+    let hold = Hold::none()
+    let desk = bench.process(hold~)
+    guard paid("a", 5L) is Reported(interaction~, by~, cells~) else {
+      fail("no report")
+    }
+    hold.begins = Some(async fn() {
+      cells["amount"] = Int(6L)
+      cells["number"] = Text("b")
+    })
+    assert_eq(told(desk.receive(Reported(interaction~, by~, cells~))), "done")
+    assert_eq(bench.did, ["a 5"])
+    assert_eq(told(desk.receive(paid("a", 5L))), "done before")
+  })
+}

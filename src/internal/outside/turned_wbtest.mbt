@@ -138,6 +138,8 @@ async test "an answer looks again when the one before it is closed under way" {
   on_postgres("looks_again", async fn(bench) {
     let desk = bench.process()
     assert_eq(bench.hears(desk, failed("no")), "done")
+    // As if it had not been done.
+    bench.run("UPDATE \"Bill\" SET \"state\" = 'Asking'")
     let hold = Hold::none()
     let one = bench.process(hold~)
     hold.asked = Some(async fn() {

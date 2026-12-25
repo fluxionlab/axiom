@@ -36,13 +36,15 @@ priv struct Hold {
   mut kept : (async () -> Unit)?
   /// In the dispatch, before it asks again what the answer comes after.
   mut asked : (async () -> Unit)?
+  /// Before the next transaction begins.
+  mut begins : (async () -> Unit)?
   /// Every connection is taken.
   mut busy : Bool
 }
 
 ///|
 fn Hold::none() -> Hold {
-  { landed: None, kept: None, asked: None, busy: false, }
+  { landed: None, kept: None, asked: None, begins: None, busy: false, }
 }
 
 ///|
@@ -77,6 +79,12 @@ impl @driver.DatabaseDriver for Paused with fn begin_transaction(
   self,
   isolation,
 ) {
+  if self.hold.begins is Some(f) {
+    self.hold.begins = None
+    f() catch {
+      _ => ()
+    }
+  }
   if self.hold.busy {
     raise ConnectionBusy("a test")
   }

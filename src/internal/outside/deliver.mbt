@@ -234,7 +234,7 @@ async fn Desk::put_back(
       [
         Int(until),
         match fault {
-          Some(s) => Text(s)
+          Some(s) => Text(told_in(s, 200))
           None => Null
         },
         ..lease.told(),
