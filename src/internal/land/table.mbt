@@ -94,6 +94,11 @@ fn statements(
     Postgres => ("bigint", "boolean", "false")
     Sqlite => ("INTEGER", "INTEGER", "0")
   }
+  // Without it SQLite makes a sum that is too large a floating point number, and keeps that.
+  let kind = match dialect {
+    Postgres => ""
+    Sqlite => " STRICT"
+  }
   let make = if temporary { "CREATE TEMPORARY TABLE" } else { "CREATE TABLE" }
   let out = []
   let after = []
@@ -139,7 +144,7 @@ fn statements(
     }
     out.push({
       table: t.name,
-      sql: "\{make} \{table(t.name)} (\n\{[..lines, ..limits].join(",\n")}\n)",
+      sql: "\{make} \{table(t.name)} (\n\{[..lines, ..limits].join(",\n")}\n)\{kind}",
     })
   }
   [..out, ..after]

@@ -132,6 +132,35 @@ async fn refused(
 }
 
 ///|
+/// What a count or a sum is written with.
+async fn a_sum_too_large_is_refused(driver : &@driver.DatabaseDriver) -> Unit {
+  let thing = alone(thing)
+  assert_eq(said(driver, thing), [])
+  within(driver, tx => {
+    put(tx, thing[0], "t", { "a": Null, "b": Int(9223372036854775807L) })
+  })
+  let refused = try
+    driver.execute("UPDATE \"Thing\" SET \"b\" = \"b\" + 1", [])
+  catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+  assert_true(refused)
+  assert_eq(got(driver, thing[0], "t")["b"], Int(9223372036854775807L))
+}
+
+///|
+async test "sqlite: a sum that is too large is refused" {
+  on_sqlite(a_sum_too_large_is_refused)
+}
+
+///|
+async test "postgres: a sum that is too large is refused" {
+  on_postgres(a_sum_too_large_is_refused)
+}
+
+///|
 /// The mark of `long` has a name that was cut.
 async fn a_cut_name_is_found_again(driver : &@driver.DatabaseDriver) -> Unit {
   let tables = tables_of([example])
@@ -458,7 +487,7 @@ test "what makes the tables on SQLite" {
       #|CONSTRAINT "Person.nick.erased" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
       #|CONSTRAINT "Person.best" FOREIGN KEY ("best") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED,
       #|CONSTRAINT "Person.tail.erased" CHECK (NOT ("tail.erased" AND "tail" IS NOT NULL))
-      #|);
+      #|) STRICT;
       #|CREATE TABLE "Pet" (
       #|"id" TEXT NOT NULL,
       #|"_version" INTEGER NOT NULL,
@@ -469,7 +498,7 @@ test "what makes the tables on SQLite" {
       #|CONSTRAINT "Pet.id" PRIMARY KEY ("id"),
       #|CONSTRAINT "Pet.keeper" FOREIGN KEY ("keeper") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED,
       #|CONSTRAINT "Pet.mother" FOREIGN KEY ("mother") REFERENCES "Pet" ("id") DEFERRABLE INITIALLY DEFERRED
-      #|);
+      #|) STRICT;
       #|CREATE TABLE "Every" (
       #|"id" TEXT NOT NULL,
       #|"_version" INTEGER NOT NULL,
@@ -489,7 +518,7 @@ test "what makes the tables on SQLite" {
       #|"all" TEXT NOT NULL,
       #|"code" TEXT NOT NULL,
       #|CONSTRAINT "Every.id" PRIMARY KEY ("id")
-      #|);
+      #|) STRICT;
       #|CREATE TABLE "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" (
       #|"id" TEXT NOT NULL,
       #|"_version" INTEGER NOT NULL,
@@ -507,7 +536,7 @@ test "what makes the tables on SQLite" {
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" FOREIGN KEY ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED,
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.539fe1c734e7" CHECK (NOT ("nick.erased" AND "nick" IS NOT NULL)),
       #|CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.453a35296f86" CHECK (NOT ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.6d8e9d29e2fd" AND "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" IS NOT NULL))
-      #|);
+      #|) STRICT;
       #|CREATE INDEX "Person.best" ON "Person" ("best");
       #|CREATE INDEX "Pet.keeper" ON "Pet" ("keeper");
       #|CREATE INDEX "Pet.mother" ON "Pet" ("mother");
@@ -590,7 +619,6 @@ test "what makes the tables on PostgreSQL" {
       #|CREATE INDEX "Pet.mother" ON "Pet" ("mother");
       #|ALTER TABLE "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ADD CONSTRAINT "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" FOREIGN KEY ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab") REFERENCES "Person" ("id") DEFERRABLE INITIALLY DEFERRED;
       #|CREATE INDEX "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.67472a9e401a" ON "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab")
-
     ),
   )
 }
