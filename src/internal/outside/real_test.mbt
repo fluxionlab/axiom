@@ -773,6 +773,20 @@ async test "real: sent twice, and somebody has said it was not" {
 }
 
 ///|
+async test "real: while the row waits for an answer once more, any answer is the one it waits for" {
+  tells("moved_6", ["no", "to Asking", "never"], [
+    "done, Refused", "done, Refused", "",
+  ])
+}
+
+///|
+async test "real: the same where nobody knew what had become of it" {
+  tells("moved_7", ["sent a", "to Unclear", "sent b"], [
+    "done, Sent", "done, Sent", "",
+  ])
+}
+
+///|
 async test "real: word for word the same is an old letter, wherever the row stands" {
   tells("moved_5", ["sent a", "to Refused", "sent a"], [
     "done, Sent", "before, Refused", "",

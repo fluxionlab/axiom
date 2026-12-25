@@ -698,6 +698,51 @@ async test "an answer that comes after somebody was erased is kept without what 
 }
 
 ///|
+async test "postgres: whoever is erased while an answer with something of his is written down" {
+  on_postgres("erased_meanwhile", async fn(bench) {
+    let hold = Hold::none()
+    let desk = bench.process(hold~)
+    bench.ways["b1 completed"] = NoTime
+    let left = async fn() {
+      bench.driver
+      .query("SELECT 1 FROM \"_Personal_\" WHERE \"who\" = 'Firm'", [])
+      .length()
+    }
+    @async.with_task_group(async fn(group) {
+      // It is seen that he is not erased, and nothing of it is committed.
+      hold.kept = Some(async fn() {
+        group.spawn_bg(async fn() {
+          @driver.with_transaction(@kernel.Cap::mint(), bench.driver, async fn(
+            tx,
+          ) {
+            // As the dispatch that erases him does.
+            let _ = tx.query(
+              "SELECT 1 FROM \"Firm\" WHERE \"id\" = 'fb1' FOR UPDATE",
+              [],
+            )
+            for
+              sql in [
+                "INSERT INTO \"_Erasing_\" (\"who\", \"id\", \"event\") VALUES ('Firm', 'fb1', 'e')",
+                "DELETE FROM \"_Personal_\" WHERE \"who\" = 'Firm' AND \"id\" = 'fb1'",
+              ] {
+              let _ = tx.execute(sql, [])
+            }
+          })
+        })
+        bench.waits(1L)
+      })
+      let signed = receipt_with("by", Text("Ann"))
+      assert_eq(
+        told(desk.receive(answered("b1", Completed(signed)))),
+        "waiting",
+      )
+    })
+    assert_true(hold.kept is None)
+    assert_eq(left(), 0)
+  })
+}
+
+///|
 async test "nobody can try out who was behind a report" {
   on_both("no_guess", async fn(bench) {
     let plain = bench.process()
