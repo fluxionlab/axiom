@@ -4351,7 +4351,7 @@ async fn MigrationEngine::run_generate_diff(
   handlers : MigrationHandlers,
 ) -> MigrationDiff raise MigrationError {
   let driver = controller.driver(@kernel.Cap::mint())
-  refuse_database_of_others(driver, new=false)
+  refuse_database_of_others(driver, new=false, phase="pre-run")
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
     None => refuse_without_manifest(driver, "Cannot generate migration diff")

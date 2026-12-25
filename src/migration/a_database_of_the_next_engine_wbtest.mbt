@@ -136,6 +136,22 @@ async test "a database of the next engine: nothing is written, whichever way thi
         "install by the engine"
       }
       assert_eq(tmo_set_up(tmo_controller(app, full=true), how), "done")
+      // Another thing of that name is not the table.
+      for
+        made in [
+          ("VIEW", "CREATE VIEW \"_Engine_\" AS SELECT 1 AS \"one\""),
+          ("INDEX", "CREATE INDEX \"_Engine_\" ON \"Doc\" (\"name\")"),
+        ] {
+        run(made.1)
+        assert_eq(
+          (
+            made.0,
+            tmo_set_up(tmo_controller(app, full=true), "attach by the engine"),
+          ),
+          (made.0, "done"),
+        )
+        run("DROP \{made.0} \"_Engine_\"")
+      }
     })
   }
 }

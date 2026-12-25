@@ -428,7 +428,7 @@ async fn MigrationEngine::run_migrate(
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   let driver = controller.driver(@kernel.Cap::mint())
   // Before the lock, which makes its table.
-  refuse_database_of_others(driver, new=false)
+  refuse_database_of_others(driver, new=false, phase="pre-run")
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
@@ -473,7 +473,8 @@ async fn refuse_to_migrate_tables_elsewhere(
     (sql, params) => driver.query(sql, params),
     previous.storage.tables.map(table => table.table_name),
   ) catch {
-    err => raise MigrationError::Driver(err)
+    err =>
+      raise normalize_migration_error(MigrationError::Driver(err), "pre-run")
   }
   if !found.is_empty() {
     raise MigrationError::Storage(

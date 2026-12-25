@@ -121,9 +121,10 @@ pub async fn refused(
   let name = @core.next_engine_table_name
   let there = query(
     match dialect {
-      Sqlite => "SELECT 1 FROM sqlite_master WHERE name = '\{name}'"
+      Sqlite =>
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '\{name}'"
       Postgres =>
-        "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = '\{name}'"
+        "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = '\{name}' AND c.relkind IN ('r', 'p')"
     },
     [],
   )
