@@ -112,8 +112,9 @@ pub async fn TransactionalAuditContext::find_page(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn TransactionalAuditContext::read_external_blob(
   self : TransactionalAuditContext,
   descriptor : @storage.ExternalBlobDescriptor,

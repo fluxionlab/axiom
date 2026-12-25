@@ -473,6 +473,86 @@ async test "in a queue: a URI that is written in another way" {
 }
 
 ///|
+/// SQLite may have a NUL in a text, at which many of its functions stop reading.
+async test "in a queue: a URI after a NUL" {
+  inspect(
+    rcl_on_both("lob_known_nul", async fn(db) {
+      lob_own_queue(db, "\"status\" TEXT, \"load\" TEXT", text => {
+        if db.dialect() is Sqlite {
+          "'todo', 'before' || char(0) || '\{text}'"
+        } else {
+          "'todo', '\{text}'"
+        }
+      })
+    }),
+    content="2; dropped: 2, cannot be read; not noted: 1",
+  )
+}
+
+///|
+/// The table of a queue of the application, or its column, has another name than it was noted with.
+/// Who does what the report says, in its order, loses no content that an entry refers to which is not
+/// finished: how many there are before, after that, and when the entry is finished.
+async test "in a queue: what the report says to do keeps what is not finished" {
+  let changes = [
+    ("ALTER TABLE \"own\" RENAME TO \"new\"", "new", "load"),
+    ("ALTER TABLE \"own\" RENAME COLUMN \"load\" TO \"new\"", "own", "new"),
+  ]
+  for i, change in changes {
+    let (sql, table, column) = change
+    let told = rcl_on_both("lob_known_renamed_\{i}", async fn(db) {
+      let store = LobStore::new()
+      let ctrl = lob_app(lob_schema_without_queues(), db, store)
+      ctrl.setup()
+      let note = (table : String, column : String) => {
+        @axiom.external_blob_queue_statements(db.dialect(), table, [column], finished=[
+          "done",
+        ])
+      }
+      for
+        sql in [
+          "CREATE TABLE \"own\" (\"status\" TEXT, \"load\" TEXT)",
+          ..note("own", "load"),
+        ] {
+        ignore(db.execute(sql, []))
+      }
+      lob_write(ctrl, db, t => {
+        ignore(t.create("Part", "a", { "text": Text(lob_long) }))
+      })
+      ignore(
+        db.execute(
+          "INSERT INTO \"own\" VALUES ('todo', '\{lob_text(ctrl, db, "Part", "a")}')",
+          [],
+        ),
+      )
+      lob_write(ctrl, db, t => t.delete("Part", "a"))
+      ignore(db.execute(sql, []))
+      lob_rounds(ctrl, store)
+      let before = store.kept.length()
+      store.now += 10_000_000L
+      let report = ctrl.maintain_external_blobs(now_ms=Some(store.now))
+      guard report.queues_not_known is [told] &&
+        told
+        .split("first execute what `external_blob_queue_statements` gives")
+        .collect()
+        is [_, rest] &&
+        rest.to_owned().split(", execute ").collect() is [_, forget] else {
+        fail(@debug.to_string(report.queues_not_known))
+      }
+      for sql in [..note(table, column), forget.to_owned()] {
+        ignore(db.execute(sql, []))
+      }
+      lob_rounds(ctrl, store)
+      let followed = store.kept.length()
+      ignore(db.execute("UPDATE \"\{table}\" SET \"status\" = 'done'", []))
+      lob_rounds(ctrl, store)
+      "\{before}, \{followed}, then \{store.kept.length()}"
+    })
+    assert_eq("\{sql}: \{told}", "\{sql}: 1, 1, then 0")
+  }
+}
+
+///|
 async test "in a queue: it is a view" {
   inspect(
     rcl_on_both("lob_known_view", async fn(db) {

@@ -940,7 +940,7 @@ async fn ERStorage::blob_queues_in_tx(
         "JOIN \"pg_catalog\".\"pg_attribute\" AS \"a\" ON \"a\".\"attrelid\" = \"r\".\"oid\" " +
         "JOIN \"pg_catalog\".\"pg_type\" AS \"y\" ON \"y\".\"oid\" = \"a\".\"atttypid\" " +
         "WHERE \"r\".\"relkind\" IN ('r', 'p', 'v', 'm', 'f') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
-        "AND pg_table_is_visible(\"r\".\"oid\") AND \"a\".\"attname\"::text IN (\{columns})"
+        "AND \"r\".\"relnamespace\" = (SELECT \"oid\" FROM \"pg_catalog\".\"pg_namespace\" WHERE \"nspname\" = current_schema()) AND \"a\".\"attname\"::text IN (\{columns})"
     },
     params,
   ) catch {
@@ -979,13 +979,17 @@ async fn ERStorage::blob_queues_in_tx(
         [],
       )
       match read {
-        Ok(_) => known.push(place)
+        Ok(_) if self.dialect is Sqlite => known.push(place)
         // A table is told of once, whatever the number of its columns.
-        Err(_) if gone.contains(place.table) => ()
-        Err(why) => {
+        _ if gone.contains(place.table) => ()
+        read => {
+          let why = match read {
+            Ok(_) => "it is not in the schema of the application"
+            Err(why) => why
+          }
           gone.push(place.table)
           wrong.push(
-            "the queue in the table '\{place.table}' is noted and cannot be read: \{why}; nothing that rows have let go of is deleted as long as it is noted: if the table is gone for good, or its name was a wrong one, execute DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{sql_text_literal(place.table)}",
+            "the queue in the table '\{place.table}' is noted and cannot be read: \{why}; nothing that rows have let go of is deleted as long as it is noted: if the table has another name now, first execute what `external_blob_queue_statements` gives for that name, or its entries keep nothing any more; then, or if the table is gone for good, or its name was a wrong one, execute DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{sql_text_literal(place.table)}",
           )
         }
       }
@@ -1001,8 +1005,17 @@ async fn ERStorage::blob_queues_in_tx(
         known.push(place)
       }
     } else {
+      let what = "the queue in the table '\{place.table}' is noted with a column '\{place.column}' and a \"status\" and has not both"
+      let forget = "execute DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{sql_text_literal(place.table)} AND \"column_name\" = \{sql_text_literal(place.column)}"
       wrong.push(
-        "the queue in the table '\{place.table}' is noted with a column '\{place.column}' and a \"status\" and has not both, as a table of another version; nothing that rows have let go of is deleted before it has: when its entries are finished, drop it and set the database up again",
+        if is_queue_table(place.table, columns) ||
+          place.table.has_prefix("_AsyncTask_") {
+          "\{what}, as a table of another version; nothing that rows have let go of is deleted before it has: when its entries are finished, drop it and set the database up again"
+        } else if columns.contains("status") {
+          "\{what}; nothing that rows have let go of is deleted as long as it is so: if the references are in another column now, first execute what `external_blob_queue_statements` gives for the columns the table has now, or its entries keep nothing any more; then, or if its entries have no references any more, \{forget}"
+        } else {
+          "\{what}; nothing that rows have let go of is deleted as long as it is so: give the table its \"status\" again; or first execute what `external_blob_queue_statements` gives for a view of the table that has one, or its entries keep nothing any more; then, \{forget}"
+        },
       )
     }
   }
@@ -1092,6 +1105,8 @@ fn ERStorage::queued_uris_sql(
       "\{text}::text COLLATE \"C\" ~ '[0-9a-f]{\{blob_uri_digits}}' AND strpos(\{text}::text COLLATE \"C\", \{digits} COLLATE \"C\") > 0"
     Sqlite => {
       let some_digits = "'*\{"[0-9a-f]".repeat(blob_uri_digits)}*'"
+      // A value of another type in the column is compared as the text it is.
+      let text = "CAST(\{text} AS TEXT)"
       "(instr(\{text}, char(0)) > 0 OR \{text} GLOB \{some_digits}) AND instr(\{text}, \{digits}) > 0"
     }
   }

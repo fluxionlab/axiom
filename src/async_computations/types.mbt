@@ -218,8 +218,9 @@ pub async fn AsyncCleanupHookContext::find_relations(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn AsyncCleanupHookContext::read_external_blob(
   self : AsyncCleanupHookContext,
   descriptor : @storage.ExternalBlobDescriptor,
