@@ -253,6 +253,8 @@ pub(all) struct ItemPlan {
   repeats : Bool
   only_noted : Bool
   owners : Array[OwnerPlan]
+  inner : Array[ItemPlan]
+  inner_checks : Array[CheckPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -296,7 +298,7 @@ pub(all) struct LimitsPlan {
   checks : Array[CheckPlan]
   one_of : Array[(Array[String], Bool)]
   on_remove : Map[String, OnRemove]
-  sequences : Array[(String, String)]
+  sequences : Array[(String, Array[String])]
 }
 
 #derive(Eq, @debug.Debug)

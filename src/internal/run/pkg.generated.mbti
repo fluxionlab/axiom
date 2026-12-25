@@ -13,12 +13,20 @@ pub fn stop_of(@driver.DriverError) -> Stop
 
 // Errors
 pub(all) suberror Stop {
-  Refused(@plan.RefusalPlan, at~ : String)
+  Refused(@plan.RefusalPlan, at~ : String, about~ : About?)
   Again(String)
   Broken(String)
+  Outdated
 }
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct About {
+  field : String
+  rule : String
+  limit : Int32?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Answer {
   Completed(Map[String, @plan.Value])

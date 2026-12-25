@@ -16,12 +16,29 @@ pub fn Tables::new(
 ///|
 /// Makes what is missing in an empty database, and makes sure of one that is not: it belongs to
 /// this engine; every table that is used, the kernel's too, is in `current_schema()` and not merely
-/// found along the `search_path`; its columns, keys, references and indexes are those declared; and
-/// the fingerprint is the one that is current. Anything else is `Broken`, with all that is wrong.
-/// `App::open` calls it before anything else touches the database.
+/// found along the `search_path`; its columns, keys, references and indexes are those declared.
+/// Anything else is `Broken`, with all that is wrong. `App::open` calls it before anything else
+/// touches the database.
+///
+/// Then the fingerprint: a new one takes the place of the current one, once the dispatches under
+/// way are over. One that was current before and has been replaced changes nothing, unless
+/// `take_back` says that the older version is wanted again.
 pub async fn Tables::open(
   self : Tables,
   env : @run.Env,
+  take_back~ : Bool,
+) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The first thing in every transaction that dispatches: a shared lock on the fingerprint, and in a
+/// statement of its own whether it is still ours. If not, `Outdated`. Keeping what was received
+/// does not ask it.
+pub async fn Tables::still_current(
+  self : Tables,
+  env : @run.Env,
+  tx : &@driver.TransactionConn,
 ) -> Unit raise @run.Stop {
   raise Broken("not written yet")
 }
@@ -256,14 +273,15 @@ pub async fn is_erased(
 }
 
 ///|
-/// The next number within the parent. The parent is held with `Change`, so it is read, not counted
-/// up apart.
+/// The next number of the group. Each group has a count of its own that only goes up, so a number
+/// is never given twice, not even that of a row that was removed. The parent is held with `Change`;
+/// where nothing among `within` is a reference, the row of the count itself is locked here.
 pub async fn next_number(
   held : @hold.Held,
   tables : Tables,
   entity : String,
   column : String,
-  parent : @plan.RowKey,
+  within : @plan.Cells,
 ) -> Int64 raise @run.Stop {
   raise Broken("not written yet")
 }

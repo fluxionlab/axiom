@@ -39,6 +39,9 @@ pub(all) struct ItemPlan {
   /// Kept with the event only: no rule and no decision uses it.
   only_noted : Bool
   owners : Array[OwnerPlan]
+  /// Of a record, or of a list of them: its own items, and what has to hold among them.
+  inner : Array[ItemPlan]
+  inner_checks : Array[CheckPlan]
 }
 
 ///|

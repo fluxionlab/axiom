@@ -73,6 +73,14 @@ if grep -nE '@json\.parse|Json::stringify|\.stringify\(' src/{app,model}/*.mbt \
   echo "error: read and write JSON with @text.parse_json and @text.json_text" >&2
   exit 1
 fi
+# internal/trial puts rows there without a dispatch and can leave a lock out: only tests import it.
+if find src -name moon.pkg -exec awk '
+  /^import/ { trial = 0 }
+  /axiom\/internal\/trial"/ { trial = 1 }
+  /^}/ { if (trial && $0 !~ /for "(test|wbtest)"/) print FILENAME; trial = 0 }' {} + | grep .; then
+  echo "error: import internal/trial only for \"test\" or \"wbtest\"" >&2
+  exit 1
+fi
 bash scripts/must-not-compile.sh
 python3 scripts/every-bound-is-needed.py
 

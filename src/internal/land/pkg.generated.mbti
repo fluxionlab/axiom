@@ -22,7 +22,7 @@ pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Unit raise @run
 
 pub async fn land(@run.Env, Tables, Landing) -> Landed raise @run.Stop
 
-pub async fn next_number(@hold.Held, Tables, String, String, @plan.RowKey) -> Int64 raise @run.Stop
+pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.Value]) -> Int64 raise @run.Stop
 
 pub async fn plant(@run.Env, Tables, Array[(@plan.RowKey, Map[String, @plan.Value])]) -> Unit raise @run.Stop
 
@@ -121,9 +121,10 @@ pub struct Tables {
 pub fn Tables::bind(Self, @plan.TypePlan, @plan.Value) -> @driver.SqlValue raise @run.Stop
 pub fn Tables::columns(Self, String, String) -> String
 pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
-pub async fn Tables::open(Self, @run.Env) -> Unit raise @run.Stop
+pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
 pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
+pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
 

@@ -25,7 +25,9 @@ pub(all) enum Table {
   LetGo
   Access
   Trouble
-  /// Which engine the database belongs to, and the fingerprint that is current.
+  /// The last number given out within each group of a sequence.
+  Number
+  /// Which engine the database belongs to, and the fingerprints: the current one and those before.
   Engine
 }
 

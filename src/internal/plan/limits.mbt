@@ -53,8 +53,8 @@ pub(all) struct LimitsPlan {
   one_of : Array[(Array[String], Bool)]
   /// What happens to the row when the one a reference points at is removed; `Refuse` if not here.
   on_remove : Map[String, OnRemove]
-  /// Numbers counted within the rows of one parent: the column, and the reference to the parent.
-  sequences : Array[(String, String)]
+  /// Numbers counted within a group: the column, and the columns that make the group.
+  sequences : Array[(String, Array[String])]
 }
 
 ///|
