@@ -36,6 +36,8 @@ pub(open) trait View {
 }
 
 ///|
+/// `Arg`, `IfGiven`, `Beside` and `OrHidden` belong to queries and policies and are worked out by the
+/// database: here each is `Wrong`, which ends in `Broken`, and never a value.
 pub fn value(x : @plan.Ast, view : &View) -> @plan.Value raise Short {
   raise Wrong("not written yet")
 }

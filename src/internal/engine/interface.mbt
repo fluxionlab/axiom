@@ -3,6 +3,8 @@
 pub struct Engine {
   env : @run.Env
   tables : @land.Tables
+  /// Rung after every commit with the entities it has changed.
+  bells : @read.Bells
   priv codes : @code.Codes
   /// What the application does with a copy of every dispatch that has written something.
   priv post_commit : Array[(String, async (@code.Told) -> Unit)]
@@ -80,17 +82,6 @@ pub async fn[T] together(
 /// process.
 pub fn Run::after_commit(self : Run, f : async () -> Unit) -> Unit {
   self.after.push(f)
-}
-
-///|
-/// Returns when a dispatch of this process has changed a row of one of these entities, or when so
-/// long has passed. It holds no transaction. The one who waits asks his query again either way.
-pub async fn Engine::changed(
-  self : Engine,
-  entities : Array[String],
-  within~ : Int64,
-) -> Unit {
-  raise @run.Broken("not written yet")
 }
 
 ///|

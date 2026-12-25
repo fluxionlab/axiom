@@ -26,9 +26,9 @@ pub async fn[T] together(Engine, within~ : Int64, async (Run) -> T) -> T
 pub struct Engine {
   env : @run.Env
   tables : @land.Tables
+  bells : @read.Bells
   // private fields
 }
-pub async fn Engine::changed(Self, Array[String], within~ : Int64) -> Unit
 pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool) -> Self raise @run.Stop
 pub fn Engine::probed(Self, @run.Probe) -> Self raise @run.Stop
 

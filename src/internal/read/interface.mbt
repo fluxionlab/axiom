@@ -177,3 +177,75 @@ pub async fn content(
 ) -> Bytes raise @run.Stop {
   raise Broken("not written yet")
 }
+
+///|
+/// Wakes whoever waits in this process. One of them for an engine.
+pub struct Bells {
+  priv hung : Map[Int, Bell]
+  priv mut next : Int
+}
+
+///|
+/// What one waiter has hung up. A ring between hanging it and waiting is not lost: the next wait
+/// returns at once.
+pub struct Bell {
+  priv entities : Array[String]
+  priv mut rung : Bool
+}
+
+///|
+pub fn Bells::new() -> Bells {
+  { hung: Map([]), next: 0, }
+}
+
+///|
+/// Called by the outer layer of the engine once the database has committed, for a transaction of the
+/// application once and for all of it. Never for one that was rolled back.
+pub fn Bells::ring(self : Bells, changed : Array[String]) -> Unit {
+  abort("not written yet")
+}
+
+///|
+/// Hangs a bell for these entities. It is hung before the first look, so that nothing committed
+/// after that look goes unheard.
+pub fn Bells::hang(self : Bells, entities : Array[String]) -> Bell {
+  abort("not written yet")
+}
+
+///|
+/// Returns when it has rung since the last time, or when so many milliseconds have passed: what
+/// another process has committed is heard by nobody here.
+pub async fn Bell::wait(self : Bell, within~ : Int64) -> Unit {
+  raise @run.Broken("not written yet")
+}
+
+///|
+pub fn Bells::take_down(self : Bells, bell : Bell) -> Unit {
+  abort("not written yet")
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum Waited {
+  Ready(Seen)
+  /// It has not come to anything yet, which says nothing of whether it will.
+  NotYet(Seen)
+  /// He sees no such row.
+  NotThere
+}
+
+///|
+/// Hangs a bell, asks the query, and as long as the row has not come to what is waited for waits
+/// and asks again, each time in a transaction of its own and with everything made sure of anew. It
+/// holds no transaction while it waits.
+pub async fn wait(
+  env : @run.Env,
+  tables : @land.Tables,
+  bells : Bells,
+  by : @plan.ByPlan,
+  wait : @plan.WaitPlan,
+  args : @plan.Cells,
+  within~ : Int64,
+) -> Waited raise @run.Stop {
+  raise Broken("not written yet")
+}
