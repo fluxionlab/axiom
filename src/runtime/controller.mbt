@@ -1124,6 +1124,10 @@ pub struct Controller {
   priv registry : ComputationRegistry
   priv mut scheduler : Scheduler?
   priv mut scheduler_dirty : Bool
+  /// What `require_ready` has found nothing missing for. What is registered is never taken away
+  /// again.
+  priv mut ready_for : HandledWork?
+  priv mut engine_error_cause : (Error) -> Error?
   priv condition_handlers : Map[String, async (ConditionCheckContext) -> Bool]
   priv policy_condition_handlers : Map[
     String,
@@ -1157,9 +1161,13 @@ pub struct Controller {
 ///|
 /// Constructs a new `Controller` bound to `schema`, `driver`, `clock`, `registry`, and `config`,
 /// with optional `read_replica_driver`, `telemetry_sink`, and `blob_store`.
+///
+/// What a controller computes by goes by its schema, so an application does not bring it:
+/// `@computations.new_controller` makes a controller that has the built-in computations.
 pub fn Controller::new(
   schema : @core.Schema,
   driver : &@driver.DatabaseDriver,
+  _cap : @kernel.Cap,
   clock~ : &Clock = ManualClock::new(),
   registry~ : ComputationRegistry = ComputationRegistry::new(),
   config~ : ControllerConfig = ControllerConfig::default(),
@@ -1187,6 +1195,8 @@ pub fn Controller::new(
     registry,
     scheduler: None,
     scheduler_dirty: true,
+    ready_for: None,
+    engine_error_cause: _err => None,
     condition_handlers: Map([]),
     policy_condition_handlers: Map([]),
     action_handlers: Map([]),
@@ -1260,7 +1270,12 @@ pub fn Controller::register_condition(
   self : Controller,
   name : String,
   handler : async (ConditionCheckContext) -> Bool,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    Condition,
+    name,
+    declared_condition_handlers(self.schema).map(entry => entry.0),
+  )
   self.policy_condition_handlers.remove(name)
   self.condition_handlers.set(name, handler)
 }
@@ -1273,7 +1288,12 @@ pub fn Controller::register_policy_condition(
   self : Controller,
   name : String,
   handler : async (ConditionCheckContext) -> PolicyDecision,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    Condition,
+    name,
+    declared_condition_handlers(self.schema).map(entry => entry.0),
+  )
   self.condition_handlers.remove(name)
   self.policy_condition_handlers.set(name, handler)
 }
@@ -1287,6 +1307,11 @@ pub fn Controller::register_action(
   interaction_name : String,
   handler : async (ActionWriteContext, InteractionContext) -> Unit,
 ) -> Unit raise RuntimeError {
+  require_name_in(
+    Action,
+    interaction_name,
+    self.schema.interactions.iter().map(it => it.name).collect(),
+  )
   match self.schema.find_interaction(interaction_name) {
     Some(inter) if inter.action.kind == @core.ActionKind::Get =>
       raise RuntimeError::Unsupported(
@@ -1331,7 +1356,8 @@ pub fn Controller::register_computation_factory(
   self : Controller,
   kind_key : String,
   factory : ComputationBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(ComputationFactory, kind_key, computation_kind_keys)
   self.registry.register_factory(kind_key, factory)
   self.scheduler_dirty = true
 }
@@ -1343,8 +1369,24 @@ pub fn Controller::register_computation_binding_factory(
   self : Controller,
   kind_key : String,
   factory : ComputationBindingBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(ComputationFactory, kind_key, computation_kind_keys)
   self.registry.register_binding_factory(kind_key, factory)
+  self.scheduler_dirty = true
+}
+
+///|
+/// Registers one factory for the operator kinds, which is given the schema of this controller
+/// (`ComputationRegistry::register_schema_factory`).
+pub fn Controller::register_computation_schema_factory(
+  self : Controller,
+  kind_keys : ArrayView[String],
+  factory : SchemaComputationFactory,
+) -> Unit raise RuntimeError {
+  for kind_key in kind_keys {
+    require_name_in(ComputationFactory, kind_key, computation_kind_keys)
+  }
+  self.registry.register_schema_factory(kind_keys, factory)
   self.scheduler_dirty = true
 }
 
@@ -1353,7 +1395,12 @@ pub fn Controller::register_custom_computation_factory(
   self : Controller,
   custom_name : String,
   factory : ComputationBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    CustomComputation,
+    custom_name,
+    custom_computation_names(self.schema),
+  )
   self.registry.register_custom_factory(custom_name, factory)
   self.scheduler_dirty = true
 }
@@ -1364,7 +1411,12 @@ pub fn Controller::register_custom_computation_binding_factory(
   self : Controller,
   custom_name : String,
   factory : ComputationBindingBuilder,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  require_name_in(
+    CustomComputation,
+    custom_name,
+    custom_computation_names(self.schema),
+  )
   self.registry.register_custom_binding_factory(custom_name, factory)
   self.scheduler_dirty = true
 }
@@ -1654,9 +1706,8 @@ fn Controller::reader(self : Controller) -> ReadExecutor {
 /// Resolves all computation handles attached to this controller's schema and registry.
 pub fn Controller::resolved_handles(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Array[&ComputationHandle] raise RuntimeError {
-  self.registry.resolve_schema_handles(self.schema, strict~)
+  self.registry.resolve_schema_handles(self.schema)
 }
 
 ///|
@@ -1671,9 +1722,8 @@ pub fn Controller::reset_scheduler(self : Controller) -> Unit {
 /// physical DDL or mutating persisted computation outputs.
 pub fn Controller::initialize_scheduler_only(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Scheduler raise RuntimeError {
-  self.ensure_scheduler(strict~)
+  self.ensure_scheduler()
 }
 
 ///|
@@ -1982,6 +2032,7 @@ pub fn Controller::now_ms(self : Controller) -> Int64 {
 pub async fn Controller::recompute_time_dependent(
   self : Controller,
 ) -> Array[@storage.RecordMutationEvent] raise RuntimeError {
+  self.require_ready(@kernel.Cap::mint(), "recompute_time_dependent", Compute)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let committed = self.in_own_transaction("recompute_time_dependent", async fn(
@@ -2033,12 +2084,11 @@ pub fn Controller::computation_count(self : Controller) -> Int32 {
 ///|
 fn Controller::ensure_scheduler(
   self : Controller,
-  strict~ : Bool = false,
 ) -> Scheduler raise RuntimeError {
   match self.scheduler {
-    Some(sched) if !self.scheduler_dirty && !strict => sched
+    Some(sched) if !self.scheduler_dirty => sched
     _ => {
-      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+      let handles = self.registry.resolve_schema_handles(self.schema)
       let sched = Scheduler::new_with_schema(
         @kernel.Cap::mint(),
         handles,
@@ -2073,9 +2123,8 @@ pub fn Controller::require_isolation_of(
 /// It is made anew by each call and is the caller's own: this controller does not run by it.
 pub fn Controller::build_source_map(
   self : Controller,
-  strict~ : Bool = false,
 ) -> ComputationSourceMap raise RuntimeError {
-  let sched = self.ensure_scheduler(strict~)
+  let sched = self.ensure_scheduler()
   ComputationSourceMap::build_with_schema(sched.handles, self.schema)
 }
 
@@ -2182,6 +2231,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
       RuntimeError::UnclaimedRows(found~, message~)
     RuntimeError::KeeperMissing(computation~, work~) =>
       RuntimeError::KeeperMissing(computation~, work~)
+    RuntimeError::UnknownHandlerName(kind~, name~, similar~) =>
+      RuntimeError::UnknownHandlerName(kind~, name~, similar~)
+    RuntimeError::HandlersMissing(needed_by~, missing~) =>
+      RuntimeError::HandlersMissing(needed_by~, missing~)
     RuntimeError::SequenceExhausted(sequence~, scope~) =>
       RuntimeError::SequenceExhausted(sequence~, scope~)
     RuntimeError::AfterCommitFailed(operation~, failures~) =>
@@ -2323,6 +2376,7 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         ),
       )
     @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    @storage.ExternalBlobReadError::Store(e) => lift_runtime_error(op_name, e)
     @storage.StorageError::OlderInternalState(key~, message~) =>
       RuntimeError::Storage(
         @storage.StorageError::OlderInternalState(key~, message~),
@@ -2422,6 +2476,7 @@ pub async fn Controller::setup_on(
   ignore_unsupported_index_methods~ : Bool = false,
 ) -> Unit raise RuntimeError {
   self.refuse_within("set up the database")
+  self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
   if !self.setup_hooks.any(hook => hook.reads_manifest()) {
     if !self.refuse_another_model(driver) {
@@ -2432,6 +2487,7 @@ pub async fn Controller::setup_on(
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
+      self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
     } else {
       self.install_on(driver, ignore_unsupported_index_methods~)
@@ -2447,6 +2503,7 @@ pub async fn Controller::setup_on(
     Handled => return
     SkipInit => {
       refuse_between_two_versions(driver)
+      self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
         hook.after_setup(self.schema, self.storage, driver, mode)
@@ -2584,6 +2641,17 @@ async fn refuse_between_two_versions(
 }
 
 ///|
+/// Of a database whose tables are not made here: making them asks the same.
+async fn Controller::require_text_collation(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  self.storage.require_text_collation(driver) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+}
+
+///|
 /// What the hooks make of a setup: the first that handles it ends the asking, and one that skips
 /// the initialization is enough to skip it.
 async fn ask_setup_hooks(
@@ -2691,51 +2759,6 @@ fn validate_payload(
 }
 
 ///|
-fn json_to_decimal_value(j : Json) -> @core.DecimalValue? {
-  match j {
-    String(s) => Some(@core.DecimalValue::from_string(s)) catch { _ => None }
-    Number(n, repr=Some(r)) =>
-      Some(@core.DecimalValue::from_string(r)) catch {
-        _ =>
-          Some(@core.DecimalValue::from_string(n.to_string())) catch {
-            _ => None
-          }
-      }
-    Number(n, repr=None) =>
-      Some(@core.DecimalValue::from_string(n.to_string())) catch {
-        _ => None
-      }
-    _ => None
-  }
-}
-
-///|
-/// Performs exact `DecimalValue` comparison for payload predicates, eliminating
-/// floating-point precision loss when comparing `SqlValue::Decimal` or `SqlValue::Int`
-/// values against numeric or decimal-string JSON literals.
-fn eval_payload_decimal_compare(
-  actual : @driver.SqlValue?,
-  expected : Json,
-) -> Int32? {
-  let lhs : @core.DecimalValue? = match actual {
-    Some(@driver.SqlValue::Decimal(d)) => Some(d)
-    Some(@driver.SqlValue::Int(i)) =>
-      Some(@core.DecimalValue::from_int64(i)) catch {
-        _ => None
-      }
-    Some(@driver.SqlValue::Float(f)) =>
-      Some(@core.DecimalValue::from_string(f.to_string())) catch {
-        _ => None
-      }
-    _ => None
-  }
-  match (lhs, json_to_decimal_value(expected)) {
-    (Some(l), Some(r)) => Some(l.compare(r))
-    _ => None
-  }
-}
-
-///|
 fn sql_value_equals_json(
   val : @driver.SqlValue?,
   expected : @core.JsonLiteral,
@@ -2745,32 +2768,13 @@ fn sql_value_equals_json(
   let expected = expected.to_json()
   match (val, expected) {
     (Some(@driver.SqlValue::Text(s)), String(e)) => s == e
-    (Some(@driver.SqlValue::Decimal(_)), _) =>
-      match eval_payload_decimal_compare(val, expected) {
-        Some(cmp) => cmp == 0
-        None => false
-      }
-    (Some(@driver.SqlValue::Int(i)), Number(n, ..)) =>
-      match eval_payload_decimal_compare(val, expected) {
-        Some(cmp) => cmp == 0
-        None => i.to_double() == n
-      }
-    (Some(@driver.SqlValue::Float(f)), Number(n, ..)) => f == n
     (Some(@driver.SqlValue::Bool(b)), True) => b
     (Some(@driver.SqlValue::Bool(b)), False) => !b
     (Some(@driver.SqlValue::Int(1L)), True) => true
     (Some(@driver.SqlValue::Int(0L)), False) => true
     (Some(@driver.SqlValue::Null), Null) | (None, Null) => true
-    _ => false
-  }
-}
-
-///|
-fn sql_value_as_number(val : @driver.SqlValue?) -> Double? {
-  match val {
-    Some(@driver.SqlValue::Int(i)) => Some(i.to_double())
-    Some(@driver.SqlValue::Float(f)) => Some(f)
-    _ => None
+    (Some(val), _) => @exact_int.compare_with_json(val, expected) == Some(0)
+    (None, _) => false
   }
 }
 
@@ -2780,33 +2784,8 @@ fn eval_payload_ordered_compare(
   expected : @core.JsonLiteral,
 ) -> Int32? {
   // An array or an object equals no value of a column, and is not copied to find that out.
-  guard expected.is_scalar() else { return None }
-  let expected = expected.to_json()
-  match actual {
-    Some(@driver.SqlValue::Decimal(_)) =>
-      eval_payload_decimal_compare(actual, expected)
-    Some(@driver.SqlValue::Int(_)) | Some(@driver.SqlValue::Float(_)) =>
-      match expected {
-        Number(n, ..) =>
-          match eval_payload_decimal_compare(actual, expected) {
-            Some(cmp) => Some(cmp)
-            None =>
-              match sql_value_as_number(actual) {
-                Some(v) =>
-                  if v < n {
-                    Some(-1)
-                  } else if v > n {
-                    Some(1)
-                  } else {
-                    Some(0)
-                  }
-                None => None
-              }
-          }
-        _ => None
-      }
-    _ => None
-  }
+  guard actual is Some(actual) && expected.is_scalar() else { return None }
+  @exact_int.compare_with_json(actual, expected.to_json())
 }
 
 ///|
@@ -2936,127 +2915,56 @@ priv struct ConditionEvalFailure {
 }
 
 ///|
+/// What a function of the application has raised, told as it is: an error of the driver, of the
+/// storage or of the kernel says what went wrong, and is neither a refusal nor a failure of that
+/// function. `otherwise` gives the error for any other, by its text.
+pub fn handler_error(
+  _cap : @kernel.Cap,
+  err : Error,
+  otherwise : (String) -> RuntimeError,
+) -> RuntimeError {
+  if err is RuntimeError::ActionFailed(interaction~, message~) {
+    return ActionFailed(interaction~, message~)
+  }
+  match lift_runtime_error("", err) {
+    // The error is none of these, or it would be told as what it is.
+    ActionFailed(message~, ..) => otherwise(message)
+    known => known
+  }
+}
+
+///|
+/// Has the controller know the errors of an engine, which are of another package: `cause` gives the
+/// error of the driver, of the storage or of the kernel that one of them wraps, if it does. It is
+/// kept as long as the controller, so it must not hold it.
+pub fn Controller::know_engine_errors(
+  self : Controller,
+  _cap : @kernel.Cap,
+  cause : (Error) -> Error?,
+) -> Unit {
+  self.engine_error_cause = cause
+}
+
+///|
+/// What a function of the application has raised, without what an engine it asked has put around it.
+fn Controller::raised_by_handler(self : Controller, err : Error) -> Error {
+  (self.engine_error_cause)(err).unwrap_or(err)
+}
+
+///|
+/// Only what says no refuses: an error of the application is a failure like any other, as the kernel
+/// does not know what it means. Nothing is admitted either way.
 fn lift_condition_handler_error(
   interaction_name : String,
   cond : @core.Condition,
   err : Error,
 ) -> RuntimeError {
-  match err {
-    RuntimeError::AdmissionDenied(
-      interaction~,
-      condition~,
-      reason~,
-      code~,
-      status_hint~,
-      params~,
-    ) =>
-      RuntimeError::AdmissionDenied(
-        interaction~,
-        condition~,
-        reason~,
-        code~,
-        status_hint~,
-        params~,
-      )
-    RuntimeError::ActionRejected(
-      interaction~,
-      code~,
-      message~,
-      status_hint~,
-      retryable~,
-      params~,
-    ) =>
-      RuntimeError::ActionRejected(
-        interaction~,
-        code~,
-        message~,
-        status_hint~,
-        retryable~,
-        params~,
-      )
-    RuntimeError::Driver(d) => RuntimeError::Driver(d)
-    RuntimeError::Storage(s) => RuntimeError::Storage(s)
-    RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~) =>
-      RuntimeError::ConcurrencyConflict(kind~, entity~, record_id~, detail~)
-    RuntimeError::RetryableWriteConflict(reason~) =>
-      RuntimeError::RetryableWriteConflict(reason~)
-    RuntimeError::RequireSerializableRetry(reason~) =>
-      RuntimeError::RequireSerializableRetry(reason~)
-    RuntimeError::Idempotency(
-      code~,
-      scope_namespace~,
-      idempotency_key~,
-      interaction~,
-      message~,
-    ) =>
-      RuntimeError::Idempotency(
-        code~,
-        scope_namespace~,
-        idempotency_key~,
-        interaction~,
-        message~,
-      )
-    RuntimeError::NestedDispatch(
-      outer_interaction~,
-      nested_interaction~,
-      message~,
-    ) =>
-      RuntimeError::NestedDispatch(
-        outer_interaction~,
-        nested_interaction~,
-        message~,
-      )
-    RuntimeError::BusinessTransactionBoundary(
-      code~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::BusinessTransactionBoundary(
-        code~,
-        business_transaction_name~,
-        message~,
-      )
-    RuntimeError::InsufficientIsolation(
-      interaction~,
-      required~,
-      actual~,
-      business_transaction_name~,
-    ) =>
-      RuntimeError::InsufficientIsolation(
-        interaction~,
-        required~,
-        actual~,
-        business_transaction_name~,
-      )
-    RuntimeError::PostCommitRerun(
-      code~,
-      record_name~,
-      record_id~,
-      business_transaction_name~,
-      message~,
-    ) =>
-      RuntimeError::PostCommitRerun(
-        code~,
-        record_name~,
-        record_id~,
-        business_transaction_name~,
-        message~,
-      )
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
-      RuntimeError::Driver(
-        @driver.DriverError::RetryableConflict(sqlstate~, message~),
-      )
-    @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
-    other =>
-      RuntimeError::AdmissionDenied(
-        interaction=interaction_name,
-        condition=cond.name,
-        reason=other.to_string(),
-        code=cond.violation_code,
-        status_hint=cond.status_hint,
-        params=None,
-      )
-  }
+  handler_error(@kernel.Cap::mint(), err, text => {
+    ActionFailed(
+      interaction=interaction_name,
+      message="condition '\{cond.name}': \{text}",
+    )
+  })
 }
 
 ///|
@@ -3196,7 +3104,9 @@ async fn Controller::evaluate_conditions(
               let decision = policy_handler(check_ctx) catch {
                 err =>
                   raise lift_condition_handler_error(
-                    interaction_name, cond, err,
+                    interaction_name,
+                    cond,
+                    self.raised_by_handler(err),
                   )
               }
               match decision {
@@ -3235,7 +3145,9 @@ async fn Controller::evaluate_conditions(
                   let ok = handler(check_ctx) catch {
                     err =>
                       raise lift_condition_handler_error(
-                        interaction_name, cond, err,
+                        interaction_name,
+                        cond,
+                        self.raised_by_handler(err),
                       )
                   }
                   if !ok {
@@ -3243,13 +3155,8 @@ async fn Controller::evaluate_conditions(
                   }
                 }
                 None =>
-                  raise RuntimeError::AdmissionDenied(
-                    interaction=interaction_name,
-                    condition=cond.name,
-                    reason="unregistered condition handler: " + hname,
-                    code=cond.violation_code,
-                    status_hint=cond.status_hint,
-                    params=None,
+                  raise RuntimeError::Unsupported(
+                    "condition '\{cond.name}' of interaction '\{interaction_name}': no handler is registered as '\{hname}'",
                   )
               }
           }
@@ -3797,7 +3704,11 @@ async fn Controller::execute_readonly_get_dispatch(
         }
         for handler in handlers {
           let partial = handler(after_ctx) catch {
-            err => raise lift_runtime_error(interaction_name, err)
+            err =>
+              raise lift_runtime_error(
+                interaction_name,
+                self.raised_by_handler(err),
+              )
           }
           for k, v in partial {
             after_dispatch_context.set(k, handler_json(interaction_name, k, v))
@@ -3944,7 +3855,7 @@ async fn[T] Controller::with_attempt_events(
         secret_values,
       )
       raise sanitize_runtime_error_with_keys(
-        lift_runtime_error(operation, err),
+        lift_runtime_error(operation, self.raised_by_handler(err)),
         secret_keys,
         secret_values,
       )
@@ -4165,7 +4076,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         }
         loan.lasts_for(context_tx, async fn() raise RuntimeError {
           action_fn(write_ctx, ctx) catch {
-            err => raise lift_runtime_error(interaction_name, err)
+            err =>
+              raise lift_runtime_error(
+                interaction_name,
+                self.raised_by_handler(err),
+              )
           }
         })
       }
@@ -4361,7 +4276,11 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
           ..after_ctx,
           mutations: detached_events(events),
         }) catch {
-          err => raise lift_runtime_error(interaction_name, err)
+          err =>
+            raise lift_runtime_error(
+              interaction_name,
+              self.raised_by_handler(err),
+            )
         }
         for k, v in partial {
           after_dispatch_context.set(k, handler_json(interaction_name, k, v))
@@ -4768,6 +4687,7 @@ async fn Controller::dispatch_claimed(
     // A claim lets a dispatch through once, and each firing of a trigger is another dispatch,
     // whatever key its row gives it.
     let idem = if claim is Some(_) { None } else { idem }
+    self.require_ready(@kernel.Cap::mint(), "dispatch", Dispatch)
     let sched = self.ensure_scheduler()
     let use_for_update = self.driver.capabilities().supports_for_update
 
@@ -5118,6 +5038,7 @@ async fn Controller::dispatch_event_source_claimed(
 
     // As for an interaction, a claim is enough.
     let idem = if claim is Some(_) { None } else { idem }
+    self.require_ready(@kernel.Cap::mint(), "dispatch_event_source", Dispatch)
     let sched = self.ensure_scheduler()
 
     run_with_transaction_retry(
@@ -5198,7 +5119,11 @@ async fn Controller::dispatch_event_source_claimed(
                     ..after_ctx,
                     mutations: detached_events(events),
                   }) catch {
-                    err => raise lift_runtime_error(event_source_name, err)
+                    err =>
+                      raise lift_runtime_error(
+                        event_source_name,
+                        self.raised_by_handler(err),
+                      )
                   }
                   for k, v in partial {
                     after_dispatch_context.set(

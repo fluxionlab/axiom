@@ -321,13 +321,10 @@ fn ucl_controller(
       ],
     ),
   ])
-  @runtime.Controller::new(
+  @computations.new_controller(
     schema,
     driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(@computations.ComputationCallbacks::new()),
-    ),
+    callbacks=Some(@computations.ComputationCallbacks::new()),
   )
 }
 
@@ -664,7 +661,7 @@ async test "rows of an input of a merged entity are not left under a name nothin
   iskm_on_both("ucl_entities", async fn(driver) {
     let version = (name : String) => {
       let who = @core.Property::string("who", nullable=true)
-      @runtime.Controller::new(
+      @computations.new_controller(
         @core.Schema::compile([
           @core.SchemaModule::new("ucl", entities=[
             @core.Entity::new(name, properties=[who]),
@@ -873,7 +870,7 @@ async test "links of another model that is kept in the same database are not ask
   iskm_on_both("ucl_beside", async fn(driver) {
     let version = (left : String, right : String) => {
       let who = @core.Property::string("who", nullable=true)
-      @runtime.Controller::new(
+      @computations.new_controller(
         @core.Schema::compile([
           @core.SchemaModule::new(
             "ucl",

@@ -75,7 +75,7 @@ async fn verify_controller_external_blob_read(
   )
   let schema = @core.Schema::new(entities=[doc], interactions=[upload])
   // No blob store passed: the controller's storage engine provisions its own.
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let hook : StorageKeepingSetupHook = { kept: [], }
   ctrl.register_setup_hook(hook)
   ctrl.setup()

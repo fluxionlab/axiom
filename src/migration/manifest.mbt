@@ -185,6 +185,7 @@ fn property_manifest_from_json(
     collection: req_bool(m, "collection", "PropertyManifest"),
     nullable: req_bool(m, "nullable", "PropertyManifest"),
     default_value_json: opt_json_field(m, "default_value"),
+    backfill_generator: opt_str(m, "backfill_generator", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
     sensitivity_json: opt_json_field(m, "sensitivity"),
   }
@@ -775,6 +776,7 @@ pub fn migration_manifest_from_json(
     model_hash,
     compatible_from,
     compatibility,
+    text_collation: opt_str(m, "text_collation", "MigrationManifest"),
     entities,
     relations,
     dictionaries,
@@ -814,17 +816,18 @@ fn compile_manifest_table_ddl(dialect : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS " +
   dialect.quote_identifier(migration_manifest_table_name) +
   " (" +
   dialect.quote_identifier("key") +
-  " TEXT PRIMARY KEY, " +
+  " \{text} PRIMARY KEY, " +
   dialect.quote_identifier("model_hash") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("generator_version") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("manifest_json") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("updated_at") +
   " " +
   ts_ty +

@@ -18,37 +18,11 @@ pub(all) struct RelationEnd {
 /// input of the other, however many lie between them. Storage knows a relation by its property under
 /// every name of the table, whichever of them it is declared on.
 pub fn Schema::entity_tables(self : Schema) -> Map[String, String] {
-  let base_of : Map[String, String] = Map([])
+  let entities : Map[String, Entity] = Map([])
   for entity in self.entities {
-    if entity.filtered is Some(view) {
-      base_of[entity.name] = view.base_entity
-    }
+    entities[entity.name] = entity
   }
-  let without_views = (name : String) => {
-    let mut name = name
-    while base_of.get(name) is Some(base) {
-      name = base
-    }
-    name
-  }
-  // An entity is part of one merged entity that is no input itself, so any way up leads there.
-  let merged_in : Map[String, String] = Map([])
-  for entity in self.entities {
-    if entity.merged is Some(merged) {
-      for input in merged.input_entities {
-        merged_in[without_views(input)] = entity.name
-      }
-    }
-  }
-  let tables : Map[String, String] = Map([])
-  for entity in self.entities {
-    let mut table = without_views(entity.name)
-    while merged_in.get(table) is Some(merged) {
-      table = merged
-    }
-    tables[entity.name] = table
-  }
-  tables
+  record_roots(entities.keys(), entity_wholes(entities))
 }
 
 ///|

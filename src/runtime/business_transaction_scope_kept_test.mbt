@@ -317,7 +317,11 @@ async fn kept_controller(
   driver : &@driver.DatabaseDriver,
   keeper : Keeper,
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(kept_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    kept_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   for name in ["PutBox", "PutLate", "FailLate", "PutSlow", "FailSlow"] {
     ctrl.register_action(name, async fn(write, _ctx) {
       if name.has_suffix("Slow") {

@@ -113,34 +113,29 @@ fn lookup_convert_json_default(
         }
         _ => @driver.SqlValue::Text(s)
       }
-    Number(n, ..) =>
+    Number(n, repr~) =>
       match logical_kind {
-        Some(@storage.ColumnLogicalKind::Int) =>
-          @driver.SqlValue::Int(n.to_int64())
+        // `Schema::compile` refuses a number that is no `Int64`.
+        Some(
+          @storage.ColumnLogicalKind::Int
+          | @storage.ColumnLogicalKind::Custom(_),
+        )
+        | None => @exact_int.value_from_json_number(n, repr)
         Some(@storage.ColumnLogicalKind::Decimal(precision~, scale~)) => {
-          let parsed = @core.DecimalValue::from_string(
-            sanitize_double(n).to_string(),
-          ) catch {
-            err =>
-              raise @runtime.RuntimeError::ComputationFailed(
-                computation=handle_id,
-                message="invalid Lookup default_value decimal number: " +
-                  decimal_error_message(err),
-              )
+          guard json_to_decimal_opt(j) is Some(parsed) else {
+            raise @runtime.RuntimeError::ComputationFailed(
+              computation=handle_id,
+              message="invalid Lookup default_value decimal number: " +
+                @text.number_text(n, repr),
+            )
           }
           encode_decimal_output(handle_id, parsed, precision, scale)
         }
-        Some(@storage.ColumnLogicalKind::Float) =>
-          @driver.SqlValue::Float(sanitize_double(n))
-        None => {
-          let i = n.to_int64()
-          if i.to_double() == n {
-            @driver.SqlValue::Int(i)
-          } else {
-            @driver.SqlValue::Float(sanitize_double(n))
-          }
-        }
-        _ => @driver.SqlValue::Float(sanitize_double(n))
+        Some(@storage.ColumnLogicalKind::Text) =>
+          @driver.SqlValue::Text(@exact_int.text_from_json_number(n, repr))
+        Some(@storage.ColumnLogicalKind::Json) =>
+          @driver.SqlValue::Text(@text.json_text(j))
+        Some(_) => @driver.SqlValue::Float(sanitize_double(n))
       }
     _ => @driver.SqlValue::Text(@text.json_text(j))
   }
@@ -172,16 +167,12 @@ fn lookup_convert_json_default_best_effort(
         Some(_) => Some(@driver.SqlValue::Text(s))
         None => None
       }
-    Number(n, ..) =>
+    Number(n, repr~) =>
       match logical_kind {
         Some(@storage.ColumnLogicalKind::Int) =>
-          Some(@driver.SqlValue::Int(n.to_int64()))
+          Some(@exact_int.value_from_json_number(n, repr))
         Some(@storage.ColumnLogicalKind::Decimal(precision~, scale~)) => {
-          let parsed = @core.DecimalValue::from_string(
-            sanitize_double(n).to_string(),
-          ) catch {
-            _ => return None
-          }
+          guard json_to_decimal_opt(j) is Some(parsed) else { return None }
           let rescaled = parsed.normalize().rescale(scale) catch {
               _ => return None
             }

@@ -34,13 +34,11 @@ priv struct SchemaSecrets {
 
 ///|
 /// A record on the way to `SecretRecord`: an entity, as a relation leads to it if there is one, or a
-/// relation by itself. Where two relations of a table have the same property, what is there may be
-/// `Any` of the records they lead to.
+/// relation by itself.
 #derive(Eq, Hash)
 priv enum RecordInJson {
   Entity(String, by~ : String?)
   Relation(String)
-  Any(Array[RecordInJson])
 }
 
 ///|
@@ -126,16 +124,13 @@ fn RecordInJson::secret_columns(
         ],
       )
     Relation(name) => of(name, true)
-    Any(records) =>
-      sort_dedup_strings(
-        [..records.iter().flat_map(one => one.secret_columns(idx).iter())],
-      )
   }
 }
 
 ///|
 /// Where the relations of `self` lead, by the property. A relation by itself leads to its ends, and
-/// an entity to the relation by which it is reached.
+/// an entity to the relation by which it is reached. No two relations of a table have the same
+/// property, and none is called `link`.
 fn RecordInJson::related(
   self : RecordInJson,
   idx : SchemaIndex,
@@ -169,44 +164,9 @@ fn RecordInJson::related(
           }
         }
       }
-      one_by_property(related)
-    }
-    Any(records) =>
-      one_by_property(
-        [..records.iter().flat_map(one => one.related(idx, ends).iter())],
-      )
-  }
-}
-
-///|
-/// `related` with what several of it lead to by the same property as one.
-fn one_by_property(
-  related : Array[(String, RecordInJson)],
-) -> Array[(String, RecordInJson)] {
-  let by_property : Map[String, Array[RecordInJson]] = Map([])
-  for one in related {
-    let (property, record) = one
-    let records = by_property.get_or_init(property, () => [])
-    let several = match record {
-      Any(several) => several
-      _ => [record]
-    }
-    for record in several {
-      if !records.contains(record) {
-        records.push(record)
-      }
+      related
     }
   }
-  [
-    ..by_property
-    .iter()
-    .map(one => {
-      match one.1 {
-        [record] => (one.0, record)
-        several => (one.0, Any(several))
-      }
-    }),
-  ]
 }
 
 ///|
@@ -310,7 +270,7 @@ fn SchemaSecrets::of(schema : Schema, idx : SchemaIndex) -> SchemaSecrets {
       match record {
         Entity(name, by=None) => entities[name] = number
         Relation(name) => relations[name] = number
-        Entity(_, by=Some(_)) | Any(_) => ()
+        Entity(_, by=Some(_)) => ()
       }
     }
   }

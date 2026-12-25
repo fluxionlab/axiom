@@ -100,7 +100,7 @@ next-step: 无（任务已完成）
   - **返工后果**：若约束清理未在重算前执行，放宽约束与写入新派生行在同一迁移内会相互死锁失败。
 
 - **D-06（在线回填、拓扑重算、`StateMachine` 状态图迁移与异步纪元作废）**：
-  - **结论**：重算事务内严格按以下顺序执行：(1) `pre_recompute_constraint_cleanup`；(2) 新增事实属性默认值回填（`Literal`、`NowMs` 经 `Controller` 时钟、`NamedGenerator` 经注册回调）；(3) 计算新增/变更 `FilteredEntity` / `FilteredRelation` 的成员进入/退出事件；(4) 复核 `computation-takeover` 存量计数；(5) `MigrationScheduler` 按 `ComputationSourceMap` 拓扑序逐个处理受影响计算：
+  - **结论**：重算事务内严格按以下顺序执行：(1) `pre_recompute_constraint_cleanup`；(2) 新增事实属性默认值回填（`Literal`、`NowMs` 经 `Controller` 时钟、`Property::backfilled_by` 经注册回调）；(3) 计算新增/变更 `FilteredEntity` / `FilteredRelation` 的成员进入/退出事件；(4) 复核 `computation-takeover` 存量计数；(5) `MigrationScheduler` 按 `ComputationSourceMap` 拓扑序逐个处理受影响计算：
     - 对 `StateMachine`：若批准了 `state-graph-mapping`，先映射持久化 `__axiom_sm__:<handle_id>:<host>`（及无 `compute_value` 时的属性列，`None` 映射至新初始态）；随后对所有进入重算计划的 `StateMachine`（**含 `state-only`**，不得因 `!rebuild_output` 跳过）执行持久化状态名合法性扫描，拦截图外非法残留状态；
     - `rebuild_output == false`（如 `state-only`）绝不执行输出重算；
     - 若目标为异步计算且 `rebuild_output == true`，在应用 `AsyncCompletionHandler` 输出前先按数据上下文整表物理作废未投递（`pending`/`success`）异步任务行，防旧纪元任务晚到覆写迁移产出；

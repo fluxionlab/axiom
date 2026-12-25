@@ -214,14 +214,7 @@ async test "readme: open schema modules, decimal check constraint, and relationa
       ),
     ]
   })
-  let ctrl = @axiom.Controller::new(
-    schema,
-    db,
-    registry=@axiom.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  let ctrl = @axiom.new_controller(schema, db, callbacks=Some(callbacks))
   ctrl.register_condition("pos_size", fn(cctx) {
     match cctx.interaction_ctx.payload.get("size_bytes") {
       Some(@axiom.SqlValue::Int(n)) => n > 0L
@@ -442,7 +435,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
   let primary_db = @axiom.SqliteDriver::open_memory()
   let replica_db = @axiom.SqliteDriver::open_memory()
   let blob_store = @axiom.InMemoryBlobStore::new()
-  let ctrl = @axiom.Controller::new(
+  let ctrl = @axiom.new_controller(
     schema,
     primary_db,
     read_replica_driver=Some(replica_db),
@@ -459,7 +452,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
   })
   ctrl.setup()
   // Mirror schema & seed row on read replica to verify replica routing
-  let replica_ctrl = @axiom.Controller::new(
+  let replica_ctrl = @axiom.new_controller(
     schema,
     replica_db,
     blob_store=Some(blob_store),
@@ -547,7 +540,11 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
 
 Coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, reject zombie worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`), and expire stalled jobs automatically via `ManualClock` + `drain_due_triggers`.
 
-`submitJob` is an event-only `Custom` interaction: the `RecordStateMachine` transfer subscribes to it by name, so it needs no action handler. After registering handlers, call the opt-in `Controller::verify_handler_closure()` (or inspect `handler_closure_violations()`) to fail fast on `Custom` write interactions that have no action handler, no post-commit or after-dispatch hook, and no subscriber that consumes their event row by name, and on handlers or hooks registered under names that match no interaction (or, for hooks, no event source). Outboxes and external processes declared on business records do not count, because they only fire when the interaction writes those records. Pass event-only interactions consumed by a wildcard subscriber in `ignore`. `setup` and `dispatch` never run this check implicitly.
+`submitJob` is an event-only `Custom` interaction: the `RecordStateMachine` transfer subscribes to it by name, so it needs no action handler. After registering handlers, call the opt-in `Controller::verify_handler_closure()` (or inspect `handler_closure_violations()`) to fail fast on `Custom` write interactions that have no action handler, no post-commit or after-dispatch hook, and no subscriber that consumes their event row by name. Outboxes and external processes declared on business records do not count, because they only fire when the interaction writes those records. Pass event-only interactions consumed by a wildcard subscriber in `ignore`. `setup` and `dispatch` never run this check implicitly.
+
+What the declarations alone settle is not left to that call. A handler registered under a name the schema does not declare raises `RuntimeError::UnknownHandlerName`, which lists the declared names it may have been meant for. `setup`, before it writes anything, raises `RuntimeError::HandlersMissing` when a condition or a side effect names a handler that is not registered, when a computation names a callback that is not there, or when an `Ephemeral` interaction has nothing at all to do; so register every handler before `setup`.
+
+A program that never calls `setup`, such as a worker, is asked the same by each call that writes, for what that call runs itself: firing timers that dispatch takes everything a dispatch runs, settling an external process takes the callbacks of the computations, and reading takes nothing. The call raises before it claims a row, so nothing is counted as a failed attempt. Handlers of outbox topics and external processes are asked for only where a `ManagedWorker` polls them.
 
 ```mbt check
 ///|
@@ -817,11 +814,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
 
   let db = @axiom.SqliteDriver::open_memory()
   let engine = @axiom.MigrationEngine::new()
-  let ctrl_v1 = @axiom.Controller::new(
-    schema_v1,
-    db,
-    registry=@axiom.builtin_computation_registry(schema_v1),
-  )
+  let ctrl_v1 = @axiom.new_controller(schema_v1, db)
   register_studio_actions(ctrl_v1)
   assert_true(
     engine.setup(ctrl_v1, options=@axiom.SetupMigrationOptions::install()).installed,
@@ -887,11 +880,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   ])
   assert_true(schema_v2.plan().inferred_indexes.length() >= 1)
 
-  let ctrl_v2 = @axiom.Controller::new(
-    schema_v2,
-    db,
-    registry=@axiom.builtin_computation_registry(schema_v2),
-  )
+  let ctrl_v2 = @axiom.new_controller(schema_v2, db)
   register_studio_actions(ctrl_v2)
   let diff = engine.generate_migration_diff(ctrl_v2)
   let decisions : Array[@axiom.MigrationDecision] = []
@@ -1383,7 +1372,7 @@ async test "readme: application-supplied record ids" {
     ],
   )
   let drv : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
-  let ctrl = @axiom.Controller::new(schema, drv)
+  let ctrl = @axiom.new_controller(schema, drv)
   // The handler passes the payload, including an optional `id`, as the create data
   ctrl.register_action("CreateInvoice", async fn(wctx, ictx) {
     let _ = wctx.create_fact("Invoice", ictx.payload.to_map())

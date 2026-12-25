@@ -146,8 +146,8 @@ async fn run_external_process_coownership_facade_case(
   ])
 
   let rt = @axiom.new_managed_controller(schema, drv)
-  rt.setup()
   rt.controller.register_condition("allow_fac_admin", fn(_ctx) { true })
+  rt.setup()
   rt.controller.register_action("FacCreateJob", async fn(wctx, ctx) {
     let _ = wctx.create_fact(
       "FacCoOwnJob",

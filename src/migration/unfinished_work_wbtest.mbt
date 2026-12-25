@@ -113,7 +113,7 @@ fn unw_controller(
       },
     ),
   ])
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     driver,
     clock=@runtime.ManualClock::new(initial_ms=1000L),

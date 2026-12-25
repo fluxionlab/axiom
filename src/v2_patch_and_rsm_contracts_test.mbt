@@ -422,12 +422,7 @@ async fn run_patch_eval_div_mod_zero_parity_suite(
   ])
 
   let clock = @axiom.ManualClock::new(initial_ms=1000L)
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    clock~,
-    registry=@axiom.builtin_computation_registry(schema),
-  )
+  let ctrl = @axiom.new_controller(schema, driver, clock~)
   let ep_engine = @axiom.ExternalProcessEngine::new(schema, clock~)
   let trig_engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   ep_engine.attach(ctrl)
@@ -818,11 +813,7 @@ async fn run_target_lookup_key_rsm_suite(
     ),
   ])
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(schema),
-  )
+  let ctrl = @axiom.new_controller(schema, driver)
   ctrl.register_action("ReserveByWorkspace", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
@@ -955,6 +946,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
       @axiom.Property::string("invite_code"),
       @axiom.Property::string("status", nullable=true),
       @axiom.Property::string("role", nullable=true),
+      @axiom.Property::string("invite", nullable=true),
       @axiom.Property::int(
         "version",
         default_value=Some(@axiom.DefaultValueSpec::literal(Json::number(0.0))),
@@ -981,6 +973,35 @@ async fn run_relation_rsm_sql_where_cas_suite(
       "PromoteMembership",
       kind=@axiom.ActionKind::Custom("PromoteMembership"),
     ),
+  )
+  let resend_inter = @axiom.Interaction::public(
+    name="ResendInvite",
+    action=@axiom.Action::new(
+      "ResendInvite",
+      kind=@axiom.ActionKind::Custom("ResendInvite"),
+    ),
+  )
+  // Sending the invite again advances the fence, so an answer to an earlier one is refused.
+  let invite_rsm = @axiom.RecordStateMachineSpec::new(
+    state_property="invite",
+    target_lookup_key=Some("invite_code"),
+    version_property=Some("fence"),
+    states=[@axiom.StateNodeSpec::new("sent")],
+    initial_state="sent",
+    transfers=[
+      @axiom.RecordStateTransferSpec::new(
+        current="sent",
+        next="sent",
+        trigger_record=@axiom.interaction_event_entity_name,
+        target_id_path="payload.invite_code",
+        trigger_match=Some(
+          @axiom.BoolExp::atom(
+            "interaction_name",
+            @axiom.MatchOp::eq(Json::string("ResendInvite")),
+          ),
+        ),
+      ),
+    ],
   )
   let rel_rsm = @axiom.RecordStateMachineSpec::new(
     state_property="status",
@@ -1040,8 +1061,18 @@ async fn run_relation_rsm_sql_where_cas_suite(
       "rel_cas_mod",
       entities=[user, team],
       relations=[membership],
-      interactions=[approve_inter, promote_inter],
+      interactions=[approve_inter, promote_inter, resend_inter],
       computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("team_membership_invite"),
+          target=@axiom.BindingTarget::Properties(
+            record="TeamMembership",
+            properties=ReadOnlyArray::from_array(
+              invite_rsm.all_owned_properties(),
+            ),
+          ),
+          spec=@axiom.ComputationSpec::RecordStateMachine(invite_rsm),
+        ),
         @axiom.ComputationBinding::new(
           id=Some("team_membership_rsm"),
           target=@axiom.BindingTarget::Properties(
@@ -1054,13 +1085,10 @@ async fn run_relation_rsm_sql_where_cas_suite(
     ),
   ])
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(schema),
-  )
+  let ctrl = @axiom.new_controller(schema, driver)
   ctrl.register_action("ApproveMembership", fn(_wctx, _ictx) { () })
   ctrl.register_action("PromoteMembership", fn(_wctx, _ictx) { () })
+  ctrl.register_action("ResendInvite", fn(_wctx, _ictx) { () })
   ctrl.setup()
 
   let u = ctrl
@@ -1135,7 +1163,14 @@ async fn run_relation_rsm_sql_where_cas_suite(
     )
   assert_eq(not_found, @axiom.CasUpdateOutcome::NotFound)
 
-  // 2. FenceLost and VersionConflict via Controller::dispatch on Relation RSM
+  // 2. FenceLost and VersionConflict via Controller::dispatch on Relation RSM:
+  // the invite was sent again (fence 1 -> 2), and an answer to the first is refused
+  let _ = ctrl.dispatch(
+    "ResendInvite",
+    @axiom.InteractionContext::new(
+      payload=Map([("invite_code", @axiom.SqlValue::Text("inv-100"))]),
+    ),
+  )
   let fence_lost = try {
     let _ = ctrl.dispatch(
       "ApproveMembership",
@@ -1144,7 +1179,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
           ("invite_code", @axiom.SqlValue::Text("inv-100")),
           ("role", @axiom.SqlValue::Text("editor")),
           ("expected_version", @axiom.SqlValue::Int(0L)),
-          ("expected_fence", @axiom.SqlValue::Int(9L)),
+          ("expected_fence", @axiom.SqlValue::Int(1L)),
         ]),
       ),
     )
@@ -1166,7 +1201,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
         ("invite_code", @axiom.SqlValue::Text("inv-100")),
         ("role", @axiom.SqlValue::Text("editor")),
         ("expected_version", @axiom.SqlValue::Int(0L)),
-        ("expected_fence", @axiom.SqlValue::Int(1L)),
+        ("expected_fence", @axiom.SqlValue::Int(2L)),
       ]),
     ),
   )
@@ -1520,11 +1555,7 @@ async fn run_computation_context_encapsulation_negative_suite(
     ),
   )
 
-  let ctrl = @axiom.Controller::new(
-    schema,
-    driver,
-    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
-  )
+  let ctrl = @axiom.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
 
   let seed_tgt = ctrl

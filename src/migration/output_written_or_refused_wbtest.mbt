@@ -62,14 +62,7 @@ fn owr_controller(
       compute_full=Some((_, _, _) => output),
     ),
   )
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

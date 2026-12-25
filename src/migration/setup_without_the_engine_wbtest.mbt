@@ -71,11 +71,7 @@ async fn swe_setup(
   hook : SweHook?,
 ) -> String raise Error {
   let schema = swe_schema(more)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   if hook is Some(hook) {
     ctrl.register_setup_hook(hook)
   }
@@ -129,11 +125,7 @@ async fn swe_install(
   engine : MigrationEngine,
 ) -> @runtime.Controller raise Error {
   let schema = swe_schema(false)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
   let _ = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -184,11 +176,7 @@ async test "function versions the engine has written are not the controller's" {
       build_migration_manifest(ctrl.schema).model_hash,
     )
     assert_eq(swe_setup(driver, false, Default, None), "another model")
-    let hooked = @runtime.Controller::new(
-      ctrl.schema,
-      driver,
-      registry=@computations.builtin_computation_registry(ctrl.schema),
-    )
+    let hooked = @computations.new_controller(ctrl.schema, driver)
     hooked.register_setup_hook(engine.as_setup_hook())
     hooked.setup()
   })

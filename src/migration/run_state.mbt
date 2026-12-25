@@ -235,27 +235,28 @@ fn compile_run_state_table_ddl(dialect : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS " +
   dialect.quote_identifier(migration_run_state_table_name) +
   " (" +
   dialect.quote_identifier("id") +
-  " TEXT PRIMARY KEY, " +
+  " \{text} PRIMARY KEY, " +
   dialect.quote_identifier("target_model_hash") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("approved_diff_hash") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("phase") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("status") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("error_message") +
-  " TEXT, " +
+  " \{text}, " +
   dialect.quote_identifier("updated_at") +
   " " +
   ts_ty +
   " NOT NULL, " +
   dialect.quote_identifier("checkpoint_json") +
-  " TEXT)"
+  " \{text})"
 }
 
 ///|
@@ -264,13 +265,14 @@ fn compile_op_log_table_ddl(dialect : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS " +
   dialect.quote_identifier(migration_op_log_table_name) +
   " (" +
   dialect.quote_identifier("migration_id") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("op_key") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("completed_at") +
   " " +
   ts_ty +
@@ -302,11 +304,12 @@ async fn ensure_migration_control_tables(
   let catalog = introspect_database_catalog(driver)
   if catalog.tables.contains(migration_run_state_table_name) &&
     !catalog_has_run_state_checkpoint_column(catalog) {
+    let text = @storage.text_column_type(d)
     let alter_sql = "ALTER TABLE " +
       d.quote_identifier(migration_run_state_table_name) +
       " ADD COLUMN " +
       d.quote_identifier("checkpoint_json") +
-      " TEXT"
+      " \{text}"
     let _ = driver.execute(alter_sql, []) catch {
       err => raise MigrationError::Driver(err)
     }

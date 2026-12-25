@@ -440,11 +440,10 @@ async fn iee_twin_run(
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
   let schema = iee_twin_schema(mode)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)
@@ -712,11 +711,10 @@ async fn iee_unmatched_run(
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
   let schema = iee_unmatched_schema(owner_pii, mode)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)
@@ -897,7 +895,7 @@ async fn iee_declared_default_run(
   tail : Bool,
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     iee_declared_default_schema(mode),
     drv,
     blob_store=Some(blob_store),
@@ -1032,11 +1030,10 @@ async fn iee_declared_default_propagation_run(
 ) -> Unit {
   let blob_store = @storage.InMemoryBlobStore::new()
   let schema = iee_declared_default_counted_schema(mode)
-  let ctrl = @runtime.Controller::new(
+  let ctrl = @computations.new_controller(
     schema,
     drv,
     blob_store=Some(blob_store),
-    registry=@computations.builtin_computation_registry(schema),
   )
   let spy = IeeSpy::new()
   ctrl.register_hook(spy)

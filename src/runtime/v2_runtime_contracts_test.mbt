@@ -206,7 +206,7 @@ impl @runtime.ComputationHandle for V2EventCountHandle with fn apply_event(
 }
 
 ///|
-fn register_v2_test_count_factory(ctrl : @runtime.Controller) -> Unit {
+fn register_v2_test_count_factory(ctrl : @runtime.Controller) -> Unit raise {
   ctrl.register_computation_factory("Count", fn(
     id,
     target,
@@ -734,6 +734,7 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   let ctrl = @runtime.Controller::new(
     schema,
     spy_driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=1000L),
     config=@runtime.ControllerConfig::new(run_retention_after_dispatch=true),
   )
@@ -997,6 +998,7 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   let sub_ctrl = @runtime.Controller::new(
     sub_schema,
     spy_sub,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=2000L),
   )
   register_v2_test_count_factory(sub_ctrl)
@@ -1059,7 +1061,11 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
     .map(fn(p) { p.execution_mode }),
     Some(@core.ExecutionMode::TransactionalWrite),
   )
-  let aud_ctrl = @runtime.Controller::new(aud_schema, raw_aud)
+  let aud_ctrl = @runtime.Controller::new(
+    aud_schema,
+    raw_aud,
+    @kernel.Cap::mint(),
+  )
   aud_ctrl.register_condition("allow_reader", fn(_cctx) { true })
   aud_ctrl.setup()
   let _ = aud_ctrl
@@ -1096,6 +1102,7 @@ async test "ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (R
     let ctrl = @runtime.Controller::new(
       schema,
       driver,
+      @kernel.Cap::mint(),
       clock=@runtime.ManualClock::new(initial_ms=5000L),
     )
     let allow_read : Ref[Bool] = { val: true, }
@@ -1245,6 +1252,7 @@ async test "Controller::dispatch_event_source supports custom event entities, id
   let ctrl = @runtime.Controller::new(
     schema,
     spy_driver,
+    @kernel.Cap::mint(),
     clock=@runtime.ManualClock::new(initial_ms=9000L),
   )
   register_v2_test_count_factory(ctrl)
@@ -1395,7 +1403,7 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
   // SQLite spy verification
   let sqlite = @driver.SqliteDriver::open_memory()
   let spy = V2SpyDriver::new(sqlite)
-  let ctrl = @runtime.Controller::new(schema, spy)
+  let ctrl = @runtime.Controller::new(schema, spy, @kernel.Cap::mint())
   register_v2_test_count_factory(ctrl)
   ctrl.register_action("WriteCritical", async fn(wctx, _ictx) {
     let _ = wctx.create_fact(
@@ -1453,7 +1461,7 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
 
   // Real PostgreSQL verification: observe current_isolation() inside action handler
   @driver.with_isolated_pg_db("v2_m03_1_pass6_iso", async fn(pg) {
-    let pg_ctrl = @runtime.Controller::new(schema, pg)
+    let pg_ctrl = @runtime.Controller::new(schema, pg, @kernel.Cap::mint())
     register_v2_test_count_factory(pg_ctrl)
     let observed_iso : Ref[@driver.IsolationLevel?] = { val: None, }
     pg_ctrl.register_action("WriteCritical", async fn(wctx, _ictx) {
@@ -1529,7 +1537,7 @@ async test "RuntimeError::ConcurrencyConflict fine-grained variants survive acti
     ]),
   ])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let mode : Ref[String] = { val: "cas", }
   ctrl.register_condition("cas_guard", fn(_cctx) raise {
     if mode.val == "cond_fence" {
@@ -1704,7 +1712,12 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
 
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=10000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   let tracker : V2JobFenceTrackerHandle = {
     apply_count: 0,
@@ -2020,7 +2033,7 @@ async test "ActionKind::Get AttributeQuery::Tree recursively redacts @secret acr
   ])
 
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   ctrl.setup()
 
   let org_rec = ctrl
@@ -2281,7 +2294,7 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
     @core.SchemaModule::new(
       "es_security_mod",
       entities=[event_entity, custom_audit_ev, hook_with_derived, derived_ent],
-      event_sources=[billing_es, audit_es, derived_col_es, derived_ent_es],
+      event_sources=[billing_es, audit_es, derived_col_es],
       computation_bindings=[
         @core.ComputationBinding::new(
           target=@core.BindingTarget::Property(
@@ -2298,7 +2311,13 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
 
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=7777L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   // 1. _InteractionEvent_ system columns MUST NOT be spoofable by ctx.payload
@@ -2411,28 +2430,21 @@ async test "Controller::dispatch_event_source blocks system column spoofing and 
   assert_true(ok_res.event_id.length() > 0)
   assert_eq(ctrl.find_records("HookEventWithDerived").length(), 1)
 
-  // 4. DerivedFieldGuard MUST block writing to a derived entity EventSource target (0 rows!)
-  let mut blocked_derived_ent = false
-  try {
-    let _ = ctrl.dispatch_event_source(
-      "DerivedEntHook",
-      @runtime.InteractionContext::new(
-        payload=Map([("label", @driver.SqlValue::Text("forged_row"))]),
+  // 4. An EventSource whose rows a computation makes does not compile
+  let refused = try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "es_derived_entity_mod",
+        entities=[event_entity, derived_ent],
+        event_sources=[derived_ent_es],
       ),
-    )
+    ])
+    "compiles"
   } catch {
-    @runtime.RuntimeError::DerivedFieldWriteForbidden(
-      entity="DerivedEventEntity",
-      field="*",
-    ) => blocked_derived_ent = true
-    other =>
-      fail(
-        "expected DerivedFieldWriteForbidden(DerivedEventEntity.*), got: " +
-        v2_err_str(other),
-      )
+    @core.SchemaError::InvalidEventSource(event_source~, ..) => event_source
+    _ => "refused otherwise"
   }
-  assert_true(blocked_derived_ent)
-  assert_eq(ctrl.find_records("DerivedEventEntity").length(), 0)
+  assert_eq(refused, "DerivedEntHook")
 
   @driver.DatabaseDriver::close(driver)
 }
@@ -2521,7 +2533,7 @@ async test "payload_condition_decimal_comparison: Condition.predicate evaluates 
   assert_eq(schema.plan().inferred_indexes_for("DecimalTransfer").length(), 0)
 
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   ctrl.register_action("SubmitHighPrecision", fn(_wctx, _ictx) { () })
   ctrl.register_action("CheckDecimalEqIn", fn(_wctx, _ictx) { () })
   ctrl.setup()

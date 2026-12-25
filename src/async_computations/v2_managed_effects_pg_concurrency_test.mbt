@@ -19,7 +19,13 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     let schema = build_render_lifecycle_schema()
     let clock = @runtime.ManualClock::new(initial_ms=1000L)
     let registry = @runtime.ComputationRegistry::new()
-    let controller = @runtime.Controller::new(schema, driver, clock~, registry~)
+    let controller = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      clock~,
+      registry~,
+    )
     let _ = register_render_lifecycle_handlers(schema, registry, controller)
     let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
     let trig_engine = @async_computations.ScheduledTriggerEngine::new(

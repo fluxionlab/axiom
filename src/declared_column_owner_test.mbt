@@ -180,11 +180,7 @@ async fn dco_values(
   let schema = dco_schema(bindings) catch {
     err => return dco_schema_error(err)
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let id = tw
@@ -537,36 +533,48 @@ fn dco_links_schema(
 }
 
 ///|
-test "declared column owner: the foreign key of a computed relation has no second owner" {
+test "declared column owner: two relations of one table have no foreign key of one name" {
   let cases : Array[(String, Array[(String, String)], Array[String], String)] = [
     (
       "a computed relation of the base, a plain one of a view",
       [("A", "Out"), ("B", "Va")],
       ["A"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "a plain relation of the base, a computed one of a view",
       [("A", "Out"), ("B", "Va")],
       ["B"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "computed relations of two views",
       [("A", "Va"), ("B", "Vb")],
       ["A", "B"],
-      "two owners(property:Out.peer)",
+      "one table",
     ),
     (
       "a computed relation of a merged entity, a plain one of an input",
       [("A", "Both"), ("B", "In1")],
       ["A"],
-      "two owners(property:In1.peer)",
+      "one table",
     ),
     (
       "computed relations of two inputs",
       [("A", "In1"), ("B", "In2")],
       ["A", "B"],
+      "one table",
+    ),
+    (
+      "plain relations of two inputs",
+      [("A", "In1"), ("B", "In2")],
+      [],
+      "one table",
+    ),
+    (
+      "a computed relation of a merged entity",
+      [("A", "Both")],
+      ["A"],
       "accepted",
     ),
     ("a computed relation of a view", [("A", "Va")], ["A"], "accepted"),
@@ -579,6 +587,8 @@ test "declared column owner: the foreign key of a computed relation has no secon
       ignore(dco_links_schema(links, computed))
       "accepted"
     } catch {
+      ConflictingDeclaration(detail~, ..) if detail.contains("in one table") =>
+        "one table"
       err => dco_schema_error(err)
     }
     actual.push(label + ": " + result)
@@ -800,14 +810,7 @@ async fn dco_named_column(
     }
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(cbs),
-    ),
-  )
+  let ctrl = @computations.new_controller(schema, driver, callbacks=Some(cbs))
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let id_of = async fn(record : String) raise Error {

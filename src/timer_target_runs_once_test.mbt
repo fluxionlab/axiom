@@ -188,6 +188,46 @@ priv struct TroApp {
 }
 
 ///|
+/// Owns the fence of `Job`: a `Move` of a job adds 1 to it, in the transaction that writes the
+/// `Move`. An action does not write the fence itself.
+fn tro_fence_binding() -> @core.ComputationBinding {
+  let moves = @core.RecordStateMachineSpec::new(
+    state_property="turn",
+    version_property=Some("fence"),
+    states=[@core.StateNodeSpec::new("taken")],
+    initial_state="taken",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="taken",
+        next="taken",
+        trigger_record="Move",
+        target_id_path="job",
+      ),
+    ],
+  )
+  @core.ComputationBinding::new(
+    id=Some("moves"),
+    target=Properties(
+      record="Job",
+      properties=ReadOnlyArray::from_array(moves.all_owned_properties()),
+    ),
+    spec=RecordStateMachine(moves),
+  )
+}
+
+///|
+/// The columns that `tro_fence_binding` writes. The first fence is 1.
+fn tro_fence_columns() -> Array[@core.Property] {
+  [
+    @core.Property::int(
+      "fence",
+      default_value=Some(@core.DefaultValueSpec::literal(Json::number(1.0))),
+    ),
+    @core.Property::string("turn", nullable=true),
+  ]
+}
+
+///|
 /// One open `Job`, due. Where `keyed`, both targets are idempotent by the id of the row, which their
 /// firings have no need of, and what they record is also written to the outbox. `patched` adds a patch to what the trigger does.
 /// Without `job` the application is another version that comes to the database of an earlier one.
@@ -207,18 +247,23 @@ async fn tro_app(
     @core.SchemaModule::new(
       "tro",
       entities=[
-        @core.Entity::new("Job", properties=[
-          @core.Property::int("due_at", nullable=true),
-          @core.Property::int("fence"),
-          @core.Property::string("status"),
-          @core.Property::string("mark", nullable=true),
-        ]),
+        @core.Entity::new(
+          "Job",
+          properties=[
+            @core.Property::int("due_at", nullable=true),
+            @core.Property::string("status"),
+            @core.Property::string("mark", nullable=true),
+            ..tro_fence_columns(),
+          ],
+        ),
+        @core.Entity::new("Move", properties=[@core.Property::string("job")]),
         @core.Entity::new("Note", properties=[@core.Property::string("text")]),
         @core.Entity::new("Ring", properties=[
           @core.Property::string("event_source_name", nullable=true),
           @core.Property::string("record_id", nullable=true),
         ]),
       ],
+      computation_bindings=[tro_fence_binding()],
       interactions=[
         @core.Interaction::internal(
           name="expire",
@@ -294,7 +339,7 @@ async fn tro_app(
   let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
   let driver : TroDriver = { inner: db, meanwhile, }
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
   let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
   engine.attach(ctrl)
   @axiom.OutboxEngine::new(schema, clock~).attach(ctrl)
@@ -327,7 +372,6 @@ async fn TroApp::add_job(
       Map([
         ("id", css_text(id)),
         ("due_at", css_int(due_at)),
-        ("fence", css_int(1L)),
         ("status", css_text("open")),
       ]),
     )
@@ -707,8 +751,9 @@ async test "a target that moves the row of its trigger on does not keep the next
             let _ = writer.update_fact(
               "Job",
               job,
-              Map([("status", css_text("closed")), ("fence", css_int(2L))]),
+              Map([("status", css_text("closed"))]),
             )
+            let _ = writer.create_fact("Move", Map([("job", css_text("j1"))]))
           }
         })
         if gone {
@@ -820,7 +865,7 @@ async test "a trigger whose targets write nothing is fired once and not after it
       let meanwhile : TroMeanwhile = { at_begin: None, conflicts: [], }
       let driver : TroDriver = { inner: db, meanwhile, }
       let clock = @runtime.ManualClock::new(initial_ms=1000L)
-      let ctrl = @runtime.Controller::new(schema, driver, clock~)
+      let ctrl = @computations.new_controller(schema, driver, clock~)
       let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
       engine.attach(ctrl)
       ctrl.setup()
@@ -943,15 +988,8 @@ async test "a firing that a target arms again is reported and begins anew" {
         { interaction: true, event_source: !patched, },
         patched~,
       )
-      let job = @storage.MatchExp::Eq("id", css_text("j1"))
-      let fence = Ref(1L)
       app.expire.also = Some(async fn(writer) raise Error {
-        fence.val += 1L
-        let _ = writer.update_fact(
-          "Job",
-          job,
-          Map([("fence", css_int(fence.val))]),
-        )
+        let _ = writer.create_fact("Move", Map([("job", css_text("j1"))]))
       })
       for round in 1..<=3 {
         assert_true(
@@ -988,7 +1026,8 @@ async test "a firing that a target arms again and then cancels is reported as sk
     let app = tro_app(db, { interaction: true, event_source: true, })
     let job = @storage.MatchExp::Eq("id", css_text("j1"))
     app.expire.also = Some(async fn(writer) raise Error {
-      let _ = writer.update_fact("Job", job, Map([("fence", css_int(2L))]))
+      let _ = writer.create_fact("Move", Map([("job", css_text("j1"))]))
+      let _ = writer.update_fact("Job", job, Map([("due_at", css_int(400L))]))
       let _ = writer.update_fact(
         "Job",
         job,
@@ -1027,13 +1066,13 @@ async test "idempotency key: a target with one runs at the time it was put off t
     assert_true(drain(2500L) is [Fired(..)])
     assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (2, 2, 1))
     assert_eq(app.trigger().0, "fired")
-    let _ = app.ctrl
-      .test_writer(@test_support.TestCap::mint())
-      .update_fact(
-        "Job",
-        Eq("id", css_text("j1")),
-        Map([("due_at", css_int(3000L)), ("fence", css_int(2L))]),
-      )
+    let writer = app.ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = writer.update_fact(
+      "Job",
+      Eq("id", css_text("j1")),
+      Map([("due_at", css_int(3000L))]),
+    )
+    let _ = writer.create_fact("Move", Map([("job", css_text("j1"))]))
     assert_true(drain(3500L) is [Fired(..)])
     assert_eq((app.expire.calls, app.rows("Note"), app.rows("Ring")), (3, 3, 2))
     assert_eq(drain(4000L).length(), 0)

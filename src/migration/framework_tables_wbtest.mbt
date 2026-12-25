@@ -46,7 +46,7 @@ fn fwt_controller(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let tasks = @async_computations.AsyncComputationEngine::new()
   tasks.register(
     @async_computations.AsyncComputationDef::new(

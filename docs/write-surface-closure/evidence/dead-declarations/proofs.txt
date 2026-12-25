@@ -1,0 +1,136 @@
+Run from a checkout of e7157293, which has the tests of cb308808 and the two files of tests
+written before the change, against cb308808. SQLite and the isolated PostgreSQL.
+
+1. The new tests on the code before the change: red.
+
+bash scripts/escape-proof.sh --target native src/core cb308808 *
+test core/declarations_without_effect_refused_test.mbt:463 ("a fence is a column a declaration advances") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:482 ("a view declares no column its base does not have as it says") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:640 ("the event entity of an interaction can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:794 ("the event entity of an event source can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:868 ("a computation has a target it can write") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:965 ("a sequence is not on a record rows come into and leave") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1061 ("a computation follows records or events, not both") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1103 ("the default of a dictionary is one something reads") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+Total tests: 120, passed: 109, failed: 11.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target js src/core cb308808 *
+test core/declarations_without_effect_refused_test.mbt:463 ("a fence is a column a declaration advances") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:482 ("a view declares no column its base does not have as it says") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:640 ("the event entity of an interaction can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:794 ("the event entity of an event source can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:868 ("a computation has a target it can write") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:965 ("a sequence is not on a record rows come into and leave") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1061 ("a computation follows records or events, not both") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1103 ("the default of a dictionary is one something reads") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+Total tests: 120, passed: 109, failed: 11.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target wasm-gc src/core cb308808 *
+test core/declarations_without_effect_refused_test.mbt:463 ("a fence is a column a declaration advances") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:482 ("a view declares no column its base does not have as it says") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:640 ("the event entity of an interaction can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:794 ("the event entity of an event source can take the event") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:868 ("a computation has a target it can write") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:965 ("a sequence is not on a record rows come into and leave") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1061 ("a computation follows records or events, not both") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+test core/declarations_without_effect_refused_test.mbt:1103 ("the default of a dictionary is one something reads") failed: src/core/declarations_without_effect_refused_test.mbt:121:3-121:71 FAILED:
+Total tests: 120, passed: 109, failed: 11.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target native src cb308808 *_isDeleted_*
+test deletion_by_a_declaration_test.mbt:376 ("a transition that gives _isDeleted_ deletes the row (sqlite)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:386 ("a trigger and a process that give _isDeleted_ delete the row (sqlite)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:391 ("a trigger and a process that give _isDeleted_ delete the row (pg)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:381 ("a transition that gives _isDeleted_ deletes the row (pg)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target js src cb308808 *_isDeleted_*
+test deletion_by_a_declaration_test.mbt:376 ("a transition that gives _isDeleted_ deletes the row (sqlite)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:386 ("a trigger and a process that give _isDeleted_ delete the row (sqlite)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:381 ("a transition that gives _isDeleted_ deletes the row (pg)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+test deletion_by_a_declaration_test.mbt:391 ("a trigger and a process that give _isDeleted_ delete the row (pg)") failed: src/deletion_by_a_declaration_test.mbt:241:3-241:71 FAILED:
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+
+2. How it was written before, `old-spelling.mbt.txt` put into the checkout as
+   `src/old_spelling_test.mbt`: it compiles and fails. After the change it does not compile.
+
+bash scripts/escape-proof.sh --target native src cb308808 old spelling*
+test old_spelling_test.mbt:85 ("old spelling: a registry built from another schema than the controller's") failed: src/old_spelling_test.mbt:87:3-87:35 FAILED: `"1.00" != "1.25"`
+test old_spelling_test.mbt:91 ("old spelling: a property whose default is a generator") failed: src/old_spelling_test.mbt:111:3-111:85 FAILED: Some(Null)
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target js src cb308808 old spelling*
+test old_spelling_test.mbt:85 ("old spelling: a registry built from another schema than the controller's") failed: src/old_spelling_test.mbt:87:3-87:35 FAILED: `"1.00" != "1.25"`
+test old_spelling_test.mbt:91 ("old spelling: a property whose default is a generator") failed: src/old_spelling_test.mbt:111:3-111:85 FAILED: Some(Null)
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+3. The nearest tests there were: green, they do not see the defects.
+
+bash scripts/escape-proof.sh src/core cb308808 additional edge-case guard matrix*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src/core cb308808 namespaced identifiers accepted on EventSource*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src/computations cb308808 v2 RecordStateMachine: single target resolution*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src/migration cb308808 a rebuild takes the same values of _isDeleted_*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src/migration cb308808 Explicit fallback for NamedGenerator*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src cb308808 dedicated event entity erase sqlite: subject*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+bash scripts/escape-proof.sh src/computations cb308808 Global Count auto-assembled via registry*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+4. A column given to a process or a trigger (`src/column_given_to_a_declaration_test.mbt`), and
+   the nearest test there was.
+
+bash scripts/escape-proof.sh --target native src cb308808 a column given to a declaration*
+test column_given_to_a_declaration_test.mbt:130 ("a column given to a declaration, or taken back, is as null as in a new database (sqlite)") failed: src/column_given_to_a_declaration_test.mbt:141:3-141:61 FAILED:
+actions to process: refused: null; the change of nullability is told: false
+actions to trigger: refused: null; the change of nullability is told: false
+process to actions: made; the change of nullability is told: false
+trigger to actions: made; the change of nullability is told: false
+test column_given_to_a_declaration_test.mbt:145 ("a column given to a declaration, or taken back, is as null as in a new database (pg)") failed: src/column_given_to_a_declaration_test.mbt:158:3-158:61 FAILED:
+actions to process: refused: null; the change of nullability is told: false
+actions to trigger: refused: null; the change of nullability is told: false
+process to actions: made; the change of nullability is told: false
+trigger to actions: made; the change of nullability is told: false
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh --target js src cb308808 a column given to a declaration*
+test column_given_to_a_declaration_test.mbt:130 ("a column given to a declaration, or taken back, is as null as in a new database (sqlite)") failed: src/column_given_to_a_declaration_test.mbt:141:3-141:61 FAILED:
+actions to process: refused: null; the change of nullability is told: false
+actions to trigger: refused: null; the change of nullability is told: false
+process to actions: made; the change of nullability is told: false
+trigger to actions: made; the change of nullability is told: false
+test column_given_to_a_declaration_test.mbt:145 ("a column given to a declaration, or taken back, is as null as in a new database (pg)") failed: src/column_given_to_a_declaration_test.mbt:158:3-158:61 FAILED:
+actions to process: refused: null; the change of nullability is told: false
+actions to trigger: refused: null; the change of nullability is told: false
+process to actions: made; the change of nullability is told: false
+trigger to actions: made; the change of nullability is told: false
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+
+bash scripts/escape-proof.sh src/migration cb308808 N-1 rolling update compatibility*
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

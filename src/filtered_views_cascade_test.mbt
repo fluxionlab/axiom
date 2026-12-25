@@ -423,8 +423,7 @@ async fn verify_f3_filtered_views_reactive_cascade(
 ) -> Unit {
   let schema = build_f3_filtered_views_cascade_schema()
   let clock = @runtime.ManualClock::new(initial_ms=20000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
 
   ctrl.register_action("approve_user", fn(_w, _ic) { () })
   ctrl.register_action("revoke_user", fn(_w, _ic) { () })
@@ -1169,8 +1168,7 @@ async fn verify_f3_defect_c3_04_count_all_bindings(
 ) -> Unit {
   let schema = build_f3_defect_c3_04_schema()
   let clock = @runtime.ManualClock::new(initial_ms=30000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl)
+  let ctrl = @computations.new_controller(schema, driver, clock~)
 
   ctrl.register_action("activate_dept", fn(_w, _ic) { () })
   ctrl.register_action("deactivate_dept", fn(_w, _ic) { () })

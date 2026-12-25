@@ -56,11 +56,7 @@ async fn avw_outcome(
       ],
     ),
   ])
-  let ctrl = @runtime.Controller::new(
-    schema,
-    db,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, db)
   let engine = @async_computations.AsyncComputationEngine::new()
   // Nothing before there is a host: `setup` runs a computation of a dictionary
   // entry, an entity or a relation once.

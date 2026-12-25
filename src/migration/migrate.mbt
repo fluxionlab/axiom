@@ -374,7 +374,7 @@ fn validate_post_commit_resume_diff(
 ///    existence checks before advancing `phase` to `schema-applied`;
 /// 6. Inside a single `SERIALIZABLE` transaction, atomically executes:
 ///    - pre-recompute managed constraint cleanup;
-///    - new fact property default backfill (`Literal`/`NowMs`/`NamedGenerator`);
+///    - new fact property default backfill (`Literal`/`NowMs`/backfill generator);
 ///    - `FilteredEntity`/`FilteredRelation` membership diff event generation;
 ///    - live `computation-takeover` count verification;
 ///    - topological computation recomputation (incl. takeover discard-and-rebuild & transactional
@@ -428,6 +428,9 @@ async fn MigrationEngine::run_migrate(
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
+  }
+  controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
+    err => raise MigrationError::Runtime(err)
   }
   let driver = controller.driver(@kernel.Cap::mint())
   let lock_guard = acquire_migration_lock(
@@ -505,6 +508,7 @@ async fn MigrationEngine::migrate_with_lock(
         }
         let empty_schema_plan : MigrationSchemaPlan = {
           pre_recompute_ddl: [],
+          text_collations: [],
           column_promotions: [],
           constraint_changes: [],
           relation_index_changes: [],
@@ -762,7 +766,11 @@ async fn MigrationEngine::migrate_with_lock(
       default_migration_keyset_batch_size,
     )
     let atomic_coupled = has_atomic_rollback_coupling(
-      previous_manifest,
+      previous_manifest.with_live_managed_indexes(
+        controller.storage(@kernel.Cap::mint()),
+        pre_catalog,
+        ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
+      ),
       next_manifest,
       validated.schema_plan,
       validated.rebuild_plan,

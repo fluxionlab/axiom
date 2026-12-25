@@ -65,14 +65,7 @@ fn rar_controller(
       [EntityRow(Map([("t", Text("made"))]))]
     }
   })
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|
@@ -453,14 +446,7 @@ async test "links that the new cardinality does not allow stop a migration that 
     callbacks.register_transform_data("rows", (_, _) => {
       [EntityRow(Map([("t", Text("version " + version))]))]
     })
-    @runtime.Controller::new(
-      schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(callbacks),
-      ),
-    )
+    @computations.new_controller(schema, driver, callbacks=Some(callbacks))
   }
   iskm_on_both("rar_links", async fn(driver) {
     let engine = MigrationEngine::new()
@@ -627,14 +613,7 @@ fn rar_reliance_controller(
       [EntityRow(Map([("t", Text("made"))]))]
     }
   })
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

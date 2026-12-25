@@ -722,7 +722,7 @@ async fn run_batched_short_tx_phase2(
         }
       }
 
-      // Keyset batched short-transaction fallback (e.g. NamedGenerator)
+      // Keyset batched short-transaction fallback (e.g. a backfill generator)
       let is_rel = tm.is_relation_or_relation_view(bf.record_name)
       while !done_with_bf {
         heartbeat_lock_opt(lock_guard, driver)

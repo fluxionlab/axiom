@@ -200,7 +200,10 @@ async fn ttk_run(
     statements: [],
     transactions: Map([]),
   }
-  let ctrl = @runtime.Controller::new(ttk_schema(declared, config), recording)
+  let ctrl = @computations.new_controller(
+    ttk_schema(declared, config),
+    recording,
+  )
   let engine = @async_computations.AsyncComputationEngine::new()
   engine.register(tid_def("pp_async", defined, config))
   let mut step = "attach"
@@ -350,7 +353,7 @@ async test "async task table target key control: a definition that lists the dec
 /// from the set of columns too, not from the list as it was written.
 async test "async task table target key control: a definition is refused the default task table of a Properties declaration not in lexical order, on SQLite and PostgreSQL" {
   let attempt = fn(driver : &@driver.DatabaseDriver) -> String raise Error {
-    let ctrl = @runtime.Controller::new(
+    let ctrl = @computations.new_controller(
       tid_schema(
         ["note", "name"],
         @core.AsyncConfig::new(),

@@ -55,11 +55,7 @@ fn atm_controller(
   version? : String,
 ) -> (@runtime.Controller, @axiom.AsyncComputationEngine) raise Error {
   let schema = atm_schema(asynchronous, version?)
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  let ctrl = @computations.new_controller(schema, driver)
   let engine = @axiom.AsyncComputationEngine::new()
   for c in asynchronous {
     let (id, column) = c

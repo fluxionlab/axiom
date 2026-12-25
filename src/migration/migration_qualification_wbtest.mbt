@@ -274,8 +274,7 @@ async fn q1_run_qualification_on_backend(
   )
   let clock = @runtime.ManualClock::new(initial_ms=1720000000000L)
   // Legacy Controller::setup() with NO setup hook registered behaves identically to baseline
-  let legacy_ctrl = @runtime.Controller::new(compat_schema, drv, clock~)
-  @computations.register_builtin_computations_on_controller(legacy_ctrl)
+  let legacy_ctrl = @computations.new_controller(compat_schema, drv, clock~)
   legacy_ctrl.setup()
   let row1 = legacy_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -292,8 +291,7 @@ async fn q1_run_qualification_on_backend(
   // them, and what is there is recorded as a baseline.
   let engine = MigrationEngine::new()
   let hooked = fn(options : SetupMigrationOptions) {
-    let ctrl = @runtime.Controller::new(compat_schema, drv, clock~)
-    @computations.register_builtin_computations_on_controller(ctrl)
+    let ctrl = @computations.new_controller(compat_schema, drv, clock~)
     let hook = engine.as_setup_hook(options~)
     ctrl.register_setup_hook(hook)
     (ctrl, hook)

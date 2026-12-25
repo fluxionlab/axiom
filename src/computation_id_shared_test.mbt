@@ -1,6 +1,5 @@
-// Two computations that share an id would share state and timers in any
-// controller that builds only one of them, where nothing compares the two. Such
-// a schema does not compile. With ids that differ, controllers that each build
+// Two computations that share an id would share state and timers in the database.
+// Such a schema does not compile. With ids that differ, controllers that each run
 // one of the computations keep them apart.
 //
 // Every scenario runs on SQLite and on PostgreSQL. A schema that does compile
@@ -86,9 +85,9 @@ fn cis_engine(
 
 ///|
 /// A task of the asynchronous computation returns through a controller that
-/// builds the average only, between two facts the average is of. The average
-/// after them, and what the return found; `None` when the schema does not
-/// compile.
+/// computes the average only (what it has for the other one gives nothing),
+/// between two facts the average is of. The average after them, and what the
+/// return found; `None` when the schema does not compile.
 async fn cis_average_after_return(
   driver : &@driver.DatabaseDriver,
   average_id : String,
@@ -99,11 +98,7 @@ async fn cis_average_after_return(
   }
   // The database and the task come from a schema whose ids are distinct.
   let first_schema = cis_average_schema("average")
-  let first = @runtime.Controller::new(
-    first_schema,
-    driver,
-    registry=@computations.builtin_computation_registry(first_schema),
-  )
+  let first = @computations.new_controller(first_schema, driver)
   let engine = cis_engine([])
   engine.attach(first)
   first.setup()
@@ -113,14 +108,13 @@ async fn cis_average_after_return(
   guard engine.list_tasks(driver, "name_def") is [task] else {
     fail("one task was expected")
   }
-  let average_only = @runtime.ComputationRegistry::new()
-  average_only.register_binding_factory("Average", fn(id, target, binding) {
-    guard binding.spec is @core.ComputationSpec::Average(spec) else {
-      abort("not an average")
-    }
-    @computations.AverageHandle::new(id, target, spec, schema=Some(schema))
-  })
-  let second = @runtime.Controller::new(schema, driver, registry=average_only)
+  let second = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=pin_registry("name_async", Ref("skip")),
+  )
+  let _ = tasks_kept(second)
   let writer = second.test_writer(@test_support.TestCap::mint())
   let _ = writer.create_fact("Item", Map([("v", Float(4.0))]))
   let _ = engine.complete_task_as_worker(
@@ -191,9 +185,9 @@ fn cis_timer_schema(made_id : String) -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
-/// Two controllers on one database, each building one of the two computations.
-/// Each computation counts a command and sets a timer of the same name on the
-/// same host. The counts, and the owner and due time of the timers that wait;
+/// Two controllers on one database, each running one of the two computations;
+/// what it has for the other one does nothing. Each computation counts a command
+/// and sets a timer of the same name on the same host. The counts, and the owner and due time of the timers that wait;
 /// `None` when the schema does not compile.
 async fn cis_counts_and_timers(
   driver : &@driver.DatabaseDriver,
@@ -208,19 +202,22 @@ async fn cis_counts_and_timers(
   for item in [("made", 1000L), ("name", 2000L)] {
     let (which, due_at_ms) = item
     let clock = @runtime.ManualClock::new(initial_ms=100L)
-    let ctrl = @runtime.Controller::new(schema, driver, clock~)
-    ctrl.register_custom_computation_binding_factory(which, fn(
-      _id,
-      target,
-      _binding,
-    ) {
-      CtHandle::{
+    let ctrl = @computations.new_controller(schema, driver, clock~)
+    for name in ["made", "name"] {
+      ctrl.register_custom_computation_binding_factory(name, (
+        _id,
+        target,
+        _binding,
+      ) => CtHandle::{
         target,
         on_command: async fn(
           ctx,
           _mode,
           host,
         ) -> Unit raise @runtime.RuntimeError {
+          if name != which {
+            return
+          }
           ctx.schedule_timer(host_id=Some(host), due_at_ms~, name=Some("t"))
           counts.push(
             ctx.atomic_increment_internal_state(
@@ -233,8 +230,8 @@ async fn cis_counts_and_timers(
           @runtime.ComputationOutput::Skip
         },
         other_ticks: Ref(0),
-      }
-    })
+      })
+    }
     let engine = @axiom.ScheduledTriggerEngine::new(schema, clock~)
     engine.attach(ctrl)
     ctrl.setup()

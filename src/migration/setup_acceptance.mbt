@@ -933,6 +933,9 @@ async fn find_catalog_superset_violations(
     }
   }
 
+  // A column whose type is another one is told of above
+  violations.append(text_collation_violations(storage, catalog))
+
   // 3. Reconcile managed constraints against live catalog
   let constraint_violations = find_constraint_reconciliation_violations(
     storage, catalog,
@@ -971,7 +974,8 @@ fn format_superset_error_message(
   ", violations=" +
   violations.length().to_string() +
   "): " +
-  reasons.join("; ")
+  reasons.join("; ") +
+  text_collation_remedy(violations)
 }
 
 ///|
@@ -1347,6 +1351,7 @@ async fn accept_database(
   refuse_unfinished_work(driver, stored)
   if mode is Exact {
     require_model_there(storage, driver, declared)
+    require_text_collation(storage, driver, declared.model_hash)
     return Some((mode, stored.model_hash))
   }
   let violations = if acceptance.require_schema_superset {
@@ -1362,9 +1367,9 @@ async fn accept_database(
     // Even when require_schema_superset is false, attach-time constraint
     // reconciliation still runs to prevent silent write rejection by extra/drifted constraints.
     let catalog = introspect_database_catalog(driver)
-    find_constraint_reconciliation_violations(storage, catalog)..append(
-      relation_index_violations(storage, catalog),
-    )
+    find_constraint_reconciliation_violations(storage, catalog)
+    ..append(relation_index_violations(storage, catalog))
+    ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
   Some((mode, stored.model_hash))

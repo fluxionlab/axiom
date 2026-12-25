@@ -187,7 +187,11 @@ async fn cancelled_controller(
   announced : Array[String],
   hold~ : Hold = Hold::new(),
 ) -> @runtime.Controller {
-  let ctrl = @runtime.Controller::new(cancelled_schema(), driver)
+  let ctrl = @runtime.Controller::new(
+    cancelled_schema(),
+    driver,
+    @kernel.Cap::mint(),
+  )
   let then = async fn(name : String) {
     if name.has_suffix("Slow") {
       hold.wait()

@@ -1,15 +1,4 @@
 ///|
-fn ddl_col_type_for_dialect(
-  col : @storage.ColumnMapping,
-  dialect : @driver.Dialect,
-) -> String {
-  match dialect {
-    @driver.Dialect::Sqlite => col.sqlite_type
-    @driver.Dialect::Postgres => col.postgres_type
-  }
-}
-
-///|
 fn ddl_hex_nibble(n : Int32) -> Char {
   match n {
     0 => '0'
@@ -111,7 +100,7 @@ fn compile_migration_create_entity_table_sql(
       err => raise MigrationError::Storage(err)
     }
     let qcol = storage.dialect.quote_identifier(col.column_name)
-    let typ = ddl_col_type_for_dialect(col, storage.dialect)
+    let typ = col.column_type(storage.dialect)
     let mut def = qcol + " " + typ
     if col.is_primary_key {
       def = def + " PRIMARY KEY"
@@ -938,7 +927,12 @@ fn compile_added_column(
 ) -> AddedColumn {
   let quote = name => storage.dialect.quote_identifier(name)
   let table_map = storage.table_map(@kernel.Cap::mint())
-  let refers = match find_column_mapping_on_table(table_map, table, column) {
+  let mapping = find_column_mapping_on_table(table_map, table, column)
+  let column_type = match mapping {
+    Some(mapping) => mapping.column_type(storage.dialect)
+    None => column_type
+  }
+  let refers = match mapping {
     Some({ references_table: Some(other), .. }) =>
       " REFERENCES \{quote(other)}(\{quote("id")})"
     _ => ""
@@ -1003,6 +997,16 @@ async fn apply_pre_recompute_ddl_with_op_log(
       }
       mark_migration_op_complete_in_tx(tx, run.id, op_key, now_ms)
     })
+  }
+
+  // First, so that whatever is made below refers to columns that have it. The
+  // simulation leaves it out: no answer depends on it.
+  for op in schema_plan.text_collations {
+    run_logged_ddl(
+      text_collation_op_key(op),
+      false,
+      @storage.text_collation_statement(op.table_name, op.columns),
+    )
   }
 
   // 1. New entity tables in foreign-key topological order + deferred FKs + entity pre-indexes

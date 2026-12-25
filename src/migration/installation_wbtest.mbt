@@ -36,7 +36,7 @@ fn ins_controller(
       dictionaries=[@core.RealDictionary::new("started", Int)],
     ),
   ])
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @computations.new_controller(schema, driver)
   let handle : FailingInitHandle = {
     comp_id: "global:started",
     global_key: "started",

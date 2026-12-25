@@ -32,6 +32,7 @@ fn compile_migration_lock_table_ddl(dialect : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
   }
+  let text = @storage.text_column_type(dialect)
   "CREATE TABLE IF NOT EXISTS " +
   dialect.quote_identifier(migration_lock_table_name) +
   " (" +
@@ -40,7 +41,7 @@ fn compile_migration_lock_table_ddl(dialect : @driver.Dialect) -> String {
   ts_ty +
   " PRIMARY KEY, " +
   dialect.quote_identifier("owner_id") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   dialect.quote_identifier("acquired_at") +
   " " +
   ts_ty +

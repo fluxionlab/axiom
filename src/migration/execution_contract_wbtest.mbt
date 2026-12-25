@@ -415,7 +415,7 @@ async fn run_e1_suite_on_driver(
 
   // 1. Install v1 and populate initial facts
   let s_v1 = make_e1_v1_schema()
-  let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
+  let ctrl_v1 = @computations.new_controller(s_v1, driver, clock~)
   let install_out = engine.setup(
     ctrl_v1,
     options=SetupMigrationOptions::install(),
@@ -452,7 +452,7 @@ async fn run_e1_suite_on_driver(
 
   // 2. Compatible additive migration v1 -> v1b (dry_run first, then real)
   let s_v1b = make_e1_v1b_compat_schema()
-  let ctrl_v1b = @runtime.Controller::new(s_v1b, driver, clock~)
+  let ctrl_v1b = @computations.new_controller(s_v1b, driver, clock~)
   let diff_1b = engine.generate_migration_diff(ctrl_v1b)
   let approved_1b = approve_migration_diff(
     diff_1b,
@@ -585,14 +585,14 @@ async fn run_e1_suite_on_driver(
     )
 
   // Verify setup(Attach): Exact for v1b AND DeclaredCompatible read-only for v1!
-  let ctrl_v1b_attach = @runtime.Controller::new(s_v1b, driver, clock~)
+  let ctrl_v1b_attach = @computations.new_controller(s_v1b, driver, clock~)
   let out_exact = engine.setup(
     ctrl_v1b_attach,
     options=SetupMigrationOptions::attach(),
   )
   assert_eq(out_exact.mode, Some(SetupManifestMode::Exact))
 
-  let ctrl_v1_readonly = @runtime.Controller::new(s_v1, driver, clock~)
+  let ctrl_v1_readonly = @computations.new_controller(s_v1, driver, clock~)
   let out_compat = engine.setup(
     ctrl_v1_readonly,
     options=SetupMigrationOptions::attach(),
@@ -603,7 +603,11 @@ async fn run_e1_suite_on_driver(
   // 3. Test SQLite DialectCapability explicit rejection on existing-table NonNullConstraint add/drop
   if !is_pg {
     let s_sqlite_add_nn = make_e1_v2_reconcile_schema(add_pg_plan_non_null=true)
-    let ctrl_add_nn = @runtime.Controller::new(s_sqlite_add_nn, driver, clock~)
+    let ctrl_add_nn = @computations.new_controller(
+      s_sqlite_add_nn,
+      driver,
+      clock~,
+    )
     let diff_add_nn = engine.generate_migration_diff(ctrl_add_nn)
     let appr_add_nn = approve_migration_diff(
       diff_add_nn,
@@ -630,7 +634,7 @@ async fn run_e1_suite_on_driver(
     assert_true(got_cap_add)
 
     let s_sqlite_drop_nn = make_e1_v2_reconcile_schema(remove_handle_nn=true)
-    let ctrl_drop_nn = @runtime.Controller::new(
+    let ctrl_drop_nn = @computations.new_controller(
       s_sqlite_drop_nn,
       driver,
       clock~,
@@ -668,7 +672,7 @@ async fn run_e1_suite_on_driver(
 
   // 4. Test stale EmptyFactRecordRemoval rejection when row appears between diff and migrate
   let s_v2 = make_e1_v2_reconcile_schema(add_pg_plan_non_null=is_pg)
-  let ctrl_v2_bad = @runtime.Controller::new(s_v2, driver, clock~)
+  let ctrl_v2_bad = @computations.new_controller(s_v2, driver, clock~)
   let diff_v2 = engine.generate_migration_diff(ctrl_v2_bad)
   let appr_v2 = approve_migration_diff(
     diff_v2,
@@ -714,7 +718,7 @@ async fn run_e1_suite_on_driver(
   //    - add tag_uq
   //    - keep unchanged handle_nn (idempotent skip on SQLite!)
   //    - on PG: add plan_nn NonNullConstraint CHECK via ALTER TABLE ADD CONSTRAINT
-  let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
+  let ctrl_v2 = @computations.new_controller(s_v2, driver, clock~)
   let diff_v2_fresh = engine.generate_migration_diff(ctrl_v2)
   let appr_v2_fresh = approve_migration_diff(
     diff_v2_fresh,
@@ -862,7 +866,7 @@ async fn run_e1_suite_on_driver(
     assert_true(pg_nn_rejected)
 
     let s_v3 = make_e1_v2_reconcile_schema(add_pg_plan_non_null=false)
-    let ctrl_v3 = @runtime.Controller::new(s_v3, driver, clock~)
+    let ctrl_v3 = @computations.new_controller(s_v3, driver, clock~)
     let diff_v3 = engine.generate_migration_diff(ctrl_v3)
     let appr_v3 = approve_migration_diff(
       diff_v3,
@@ -964,7 +968,7 @@ async fn run_e1_suite_on_driver(
   // on PG, create an isolated sub-test DB in the outer test)
   if !is_pg {
     let rdrv = @driver.SqliteDriver::open_memory()
-    let rctrl1 = @runtime.Controller::new(relax_v1_schema, rdrv, clock~)
+    let rctrl1 = @computations.new_controller(relax_v1_schema, rdrv, clock~)
     let _ = engine.setup(rctrl1, options=SetupMigrationOptions::install())
     let _ = rctrl1
       .test_writer(@test_support.TestCap::mint())
@@ -993,9 +997,10 @@ async fn run_e1_suite_on_driver(
           ("dup_key", @driver.SqlValue::Text("k3")),
         ]),
       )
-    let rctrl2 = @runtime.Controller::new(relax_v2_schema, rdrv, clock~)
-    @computations.register_builtin_computations_on_controller(
-      rctrl2,
+    let rctrl2 = @computations.new_controller(
+      relax_v2_schema,
+      rdrv,
+      clock~,
       callbacks=Some(relax_cbs),
     )
     let rdiff = engine.generate_migration_diff(rctrl2)
@@ -1016,7 +1021,7 @@ async fn run_e1_suite_on_driver(
 
     // Now attempt to tighten entry_key_uq back to global Unique while 2 rows share "SHARED_ARCHIVED":
     // post-recompute constraint creation MUST fail and atomically roll back (manifest stays rplan.to_model_hash)!
-    let rctrl_tight = @runtime.Controller::new(
+    let rctrl_tight = @computations.new_controller(
       @core.Schema::new(entities=[
         @core.Entity::new(
           "Entry",
@@ -1038,9 +1043,6 @@ async fn run_e1_suite_on_driver(
       ]),
       rdrv,
       clock~,
-    )
-    @computations.register_builtin_computations_on_controller(
-      rctrl_tight,
       callbacks=Some(relax_cbs),
     )
     let mut tighten_failed = false
@@ -1081,7 +1083,7 @@ async fn run_e1_suite_on_driver(
 
   // 7. Fresh-install twin equivalence check for v2
   let twin_driver = @driver.SqliteDriver::open_memory()
-  let twin_ctrl = @runtime.Controller::new(
+  let twin_ctrl = @computations.new_controller(
     make_e1_v2_reconcile_schema(add_pg_plan_non_null=false),
     twin_driver,
     clock~,
@@ -1128,7 +1130,7 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
       ],
     ),
   ])
-  let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
+  let ctrl1 = @computations.new_controller(v1, driver, clock~)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
   let _ = ctrl1
     .test_writer(@test_support.TestCap::mint())
@@ -1144,7 +1146,7 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
       ],
     ),
   ])
-  let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
+  let ctrl2 = @computations.new_controller(v2, driver, clock~)
   let diff = engine.generate_migration_diff(ctrl2)
   let appr = approve_migration_diff(diff, exec_test_build_decisions(diff))
   let plan = engine.migrate(
@@ -1212,9 +1214,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ),
     ]
   })
-  let ctrl1 = @runtime.Controller::new(v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl1,
+  let ctrl1 = @computations.new_controller(
+    v1,
+    driver,
+    clock~,
     callbacks=Some(cbs_v1),
   )
   let _ = engine_v1.setup(ctrl1, options=SetupMigrationOptions::install())
@@ -1310,9 +1313,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ("entity:TakeoverTag", "v2"),
     ]),
   )
-  let ctrl2 = @runtime.Controller::new(v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl2,
+  let ctrl2 = @computations.new_controller(
+    v2,
+    driver,
+    clock~,
     callbacks=Some(cbs_v2),
   )
   let diff2 = engine_v2.generate_migration_diff(ctrl2)
@@ -1397,9 +1401,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
       ("entity:TakeoverTag", "v2"),
     ]),
   )
-  let ctrl3 = @runtime.Controller::new(v3, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl3,
+  let ctrl3 = @computations.new_controller(
+    v3,
+    driver,
+    clock~,
     callbacks=Some(cbs_v3),
   )
   let diff3 = engine_v3.generate_migration_diff(ctrl3)
@@ -1508,7 +1513,7 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
         None => None
       }
     })
-    let c1 = @runtime.Controller::new(relax_v1, pg_drv, clock~)
+    let c1 = @computations.new_controller(relax_v1, pg_drv, clock~)
     let _ = engine.setup(c1, options=SetupMigrationOptions::install())
     let _ = c1
       .test_writer(@test_support.TestCap::mint())
@@ -1537,9 +1542,10 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
           ("dup_key", @driver.SqlValue::Text("k3")),
         ]),
       )
-    let c2 = @runtime.Controller::new(relax_v2, pg_drv, clock~)
-    @computations.register_builtin_computations_on_controller(
-      c2,
+    let c2 = @computations.new_controller(
+      relax_v2,
+      pg_drv,
+      clock~,
       callbacks=Some(relax_cbs),
     )
     let diff = engine.generate_migration_diff(c2)
@@ -1558,7 +1564,7 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
     assert_eq(shared_cnt, 2)
 
     // Now verify tightening rollback on real PG!
-    let c_tight = @runtime.Controller::new(
+    let c_tight = @computations.new_controller(
       @core.Schema::new(entities=[
         @core.Entity::new(
           "Entry",
@@ -1580,9 +1586,6 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
       ]),
       pg_drv,
       clock~,
-    )
-    @computations.register_builtin_computations_on_controller(
-      c_tight,
       callbacks=Some(relax_cbs),
     )
     let mut pg_tighten_failed = false
@@ -1829,10 +1832,7 @@ fn make_e2_backfill_filtered_v2_schema() -> @core.Schema raise @core.SchemaError
       "migrated_at",
       default_value=Some(@core.DefaultValueSpec::NowMs),
     ),
-    @core.Property::string(
-      "code",
-      default_value=Some(@core.DefaultValueSpec::NamedGenerator("cust_code")),
-    ),
+    @core.Property::string("code").backfilled_by("cust_code"),
     @core.Property::int(
       "order_count",
       computation=Some(
@@ -2398,9 +2398,10 @@ async fn run_e2_backfill_and_filtered_on_driver(
   let engine_v1 = MigrationEngine::new(
     function_versions=Map([("cb_unchanged", "v1"), ("cb_state_only", "v1")]),
   )
-  let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_v1,
+  let ctrl_v1 = @computations.new_controller(
+    s_v1,
+    driver,
+    clock~,
     callbacks=Some(cbs),
   )
   let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
@@ -2517,9 +2518,10 @@ async fn run_e2_backfill_and_filtered_on_driver(
   let engine_v2 = MigrationEngine::new(
     function_versions=Map([("cb_unchanged", "v2"), ("cb_state_only", "v2")]),
   )
-  let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_v2,
+  let ctrl_v2 = @computations.new_controller(
+    s_v2,
+    driver,
+    clock~,
     callbacks=Some(cbs),
   )
   let diff_v2 = engine_v2.generate_migration_diff(ctrl_v2)
@@ -2553,7 +2555,7 @@ async fn run_e2_backfill_and_filtered_on_driver(
     options=MigrationOptions::new(approved_diff=Some(approved_v2), handlers~),
   )
 
-  // 1. Verify default backfills (Literal, NowMs from ManualClock, NamedGenerator, JoinTable Literal)
+  // 1. Verify default backfills (Literal, NowMs from ManualClock, backfill generator, JoinTable Literal)
   let c1_v2 = ctrl_v2
     .find_one(
       "Customer",
@@ -2731,9 +2733,10 @@ async fn run_e2_transform_and_takeover_on_driver(
   let engine_v1 = MigrationEngine::new(
     function_versions=Map([("emit_cards", "v1")]),
   )
-  let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_v1,
+  let ctrl_v1 = @computations.new_controller(
+    s_v1,
+    driver,
+    clock~,
     callbacks=Some(cbs_v1),
   )
   let _ = engine_v1.setup(ctrl_v1, options=SetupMigrationOptions::install())
@@ -2873,9 +2876,10 @@ async fn run_e2_transform_and_takeover_on_driver(
       ("emit_tag_links", "v2"),
     ]),
   )
-  let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl_v2,
+  let ctrl_v2 = @computations.new_controller(
+    s_v2,
+    driver,
+    clock~,
     callbacks=Some(cbs_v2),
   )
   let diff_v2 = engine_v2.generate_migration_diff(ctrl_v2)
@@ -2972,7 +2976,7 @@ async fn run_e2_scoped_sequence_on_driver(
 
   // 1. Install v1 plain fact Ticket + empty Invoice
   let s_v1 = make_e2_seq_v1_schema()
-  let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
+  let ctrl_v1 = @computations.new_controller(s_v1, driver, clock~)
   let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
   let org_a = ctrl_v1
     .test_writer(@test_support.TestCap::mint())
@@ -3018,8 +3022,7 @@ async fn run_e2_scoped_sequence_on_driver(
 
   // 2. Migrate v1 -> v2 with ScopedSequenceSeed(Max) on Ticket and ScopedSequenceNoSeed on Invoice
   let s_v2 = make_e2_seq_v2_schema(step=1L, include_invoice_seq=true)
-  let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl_v2)
+  let ctrl_v2 = @computations.new_controller(s_v2, driver, clock~)
   let diff_v2 = engine.generate_migration_diff(ctrl_v2)
   let appr_v2 = approve_migration_diff(
     diff_v2,
@@ -3142,8 +3145,7 @@ async fn run_e2_scoped_sequence_on_driver(
 
   // v2 -> v3 (step=2) with Max mode: counter 50 > max row 26 => keeps 50 => next alloc = 52!
   let s_v3 = make_e2_seq_v2_schema(step=2L, include_invoice_seq=true)
-  let ctrl_v3 = @runtime.Controller::new(s_v3, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl_v3)
+  let ctrl_v3 = @computations.new_controller(s_v3, driver, clock~)
   let diff_v3 = engine.generate_migration_diff(ctrl_v3)
   let appr_v3 = approve_migration_diff(
     diff_v3,
@@ -3192,8 +3194,7 @@ async fn run_e2_scoped_sequence_on_driver(
       ),
     )
   let s_v4 = make_e2_seq_v2_schema(step=1L, include_invoice_seq=true)
-  let ctrl_v4 = @runtime.Controller::new(s_v4, driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl_v4)
+  let ctrl_v4 = @computations.new_controller(s_v4, driver, clock~)
   let diff_v4 = engine.generate_migration_diff(
     ctrl_v4,
     options=GenerateMigrationDiffOptions::new(
@@ -3283,7 +3284,7 @@ async fn run_e2_async_invalidation_on_driver(
 
   // 1. Install v1 with AsyncComputationEngine attached
   let s_v1 = make_e2_async_schema("v1")
-  let ctrl_v1 = @runtime.Controller::new(s_v1, driver, clock~)
+  let ctrl_v1 = @computations.new_controller(s_v1, driver, clock~)
   let ae_v1 = make_async_engine()
   ae_v1.attach(ctrl_v1)
   let _ = engine.setup(ctrl_v1, options=SetupMigrationOptions::install())
@@ -3321,7 +3322,7 @@ async fn run_e2_async_invalidation_on_driver(
 
   // 2. Migrate v1 -> v2 with AsyncCompletionHandler
   let s_v2 = make_e2_async_schema("v2")
-  let ctrl_v2 = @runtime.Controller::new(s_v2, driver, clock~)
+  let ctrl_v2 = @computations.new_controller(s_v2, driver, clock~)
   let ae_v2 = make_async_engine()
   ae_v2.attach(ctrl_v2)
 
@@ -3485,8 +3486,7 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   }
 
   let engine = MigrationEngine::new()
-  let ctrl1 = @runtime.Controller::new(make_schema(0.0), driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl1)
+  let ctrl1 = @computations.new_controller(make_schema(0.0), driver, clock~)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
 
   let b = ctrl1
@@ -3519,8 +3519,7 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
   assert_true(ctrl1.get_global_value(unrelated_cache_key) is Some(_))
 
   // Migrate: change ONLY Bucket.avg_1's filter threshold (0.0 -> 20.0); Bucket.avgX1 is UNCHANGED!
-  let ctrl2 = @runtime.Controller::new(make_schema(20.0), driver, clock~)
-  @computations.register_builtin_computations_on_controller(ctrl2)
+  let ctrl2 = @computations.new_controller(make_schema(20.0), driver, clock~)
   let diff = engine.generate_migration_diff(ctrl2)
   let appr = approve_migration_diff(diff, exec_test_build_decisions(diff))
   let _ = engine.migrate(
@@ -3619,7 +3618,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       @core.Property::string("body", nullable=false),
     ]),
   ])
-  let ctrl1 = @runtime.Controller::new(s_v1, driver, clock~)
+  let ctrl1 = @computations.new_controller(s_v1, driver, clock~)
   let _ = engine.setup(ctrl1, options=SetupMigrationOptions::install())
   let n1 = ctrl1
     .test_writer(@test_support.TestCap::mint())
@@ -3659,7 +3658,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       ),
     ]),
   ])
-  let ctrl2 = @runtime.Controller::new(s_v2, driver, clock~)
+  let ctrl2 = @computations.new_controller(s_v2, driver, clock~)
   let ae2 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v2")
   ae2.attach(ctrl2)
   let diff2 = engine.generate_migration_diff(ctrl2)
@@ -3749,7 +3748,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       ),
     ]),
   ])
-  let ctrl3 = @runtime.Controller::new(s_v3, driver, clock~)
+  let ctrl3 = @computations.new_controller(s_v3, driver, clock~)
   let ae3 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
   ae3.attach(ctrl3)
   let diff3 = engine.generate_migration_diff(ctrl3)
@@ -3802,9 +3801,10 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       None => None
     }
   })
-  let ctrl4 = @runtime.Controller::new(s_v4, driver, clock~)
-  @computations.register_builtin_computations_on_controller(
-    ctrl4,
+  let ctrl4 = @computations.new_controller(
+    s_v4,
+    driver,
+    clock~,
     callbacks=Some(cbs_v4),
   )
   let diff4 = engine.generate_migration_diff(ctrl4)
@@ -3849,7 +3849,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
   // Step E (async removal with empty rebuild_plan): v4 -> v5 re-adds async Note.ai_tag, creates a pending task,
   // then v5 -> v6 REMOVES the async computation (turning Note.ai_tag back into plain fact / removing computation so rebuild_plan is empty!)
   let s_v5 = s_v3
-  let ctrl5 = @runtime.Controller::new(s_v5, driver, clock~)
+  let ctrl5 = @computations.new_controller(s_v5, driver, clock~)
   let ae5 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
   ae5.attach(ctrl5)
   let diff5 = engine.generate_migration_diff(ctrl5)
@@ -3875,7 +3875,7 @@ async fn run_e2_async_lifecycle_transitions_on_driver(
       @core.Property::string("ai_tag"),
     ]),
   ])
-  let ctrl6 = @runtime.Controller::new(s_v6, driver, clock~)
+  let ctrl6 = @computations.new_controller(s_v6, driver, clock~)
   let diff6 = engine.generate_migration_diff(ctrl6)
   let appr6 = approve_migration_diff(diff6, exec_test_build_decisions(diff6))
   let plan6 = engine.migrate(

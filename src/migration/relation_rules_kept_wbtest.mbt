@@ -77,11 +77,7 @@ fn rrk_controller(
       relations~,
     ),
   ])
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(schema),
-  )
+  @computations.new_controller(schema, driver)
 }
 
 ///|
@@ -685,14 +681,7 @@ fn rrk_computed(
     guard gives.get(source.id().unwrap_or("")) is Some(link) else { return [] }
     [RelationLink(source_id=link.0, target_id=link.1, properties=Map([]))]
   })
-  @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
-      schema,
-      callbacks=Some(callbacks),
-    ),
-  )
+  @computations.new_controller(schema, driver, callbacks=Some(callbacks))
 }
 
 ///|

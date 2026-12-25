@@ -115,6 +115,14 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::ComputationFailed(..) => named("ComputationFailed")
     @runtime.RuntimeError::Unsupported(_) => named("Unsupported")
     @runtime.RuntimeError::KeeperMissing(..) => named("KeeperMissing")
+    @runtime.RuntimeError::ManifestMismatch(..) => named("ManifestMismatch")
+    @runtime.RuntimeError::UnfinishedMigration(..) =>
+      named("UnfinishedMigration")
+    @runtime.RuntimeError::UnfinishedWork(..) => named("UnfinishedWork")
+    @runtime.RuntimeError::UnclaimedRows(..) => named("UnclaimedRows")
+    @runtime.RuntimeError::UnknownHandlerName(..) => named("UnknownHandlerName")
+    @runtime.RuntimeError::HandlersMissing(..) => named("HandlersMissing")
+    @runtime.RuntimeError::SequenceExhausted(..) => named("SequenceExhausted")
     @runtime.RuntimeError::RetryableWriteConflict(..) =>
       named("RetryableWriteConflict")
     @runtime.RuntimeError::RequireSerializableRetry(..) =>
@@ -164,6 +172,7 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @driver.DriverError::ConnectionBusy(_) => named("ConnectionBusy")
     @driver.DriverError::Closed => named("Closed")
     @driver.DriverError::Unsupported(_) => named("Unsupported")
+    // The compiler does not tell of a kind left out above; `stored_failure_wbtest.mbt` does.
     _ => named("ApplicationError")
   }
 }

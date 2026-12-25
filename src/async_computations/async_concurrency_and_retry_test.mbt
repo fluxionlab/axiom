@@ -147,7 +147,12 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     let driver : &@driver.DatabaseDriver = pg
     let schema = build_c2_p1_concurrency_schema()
     let clock = @runtime.ManualClock::new(initial_ms=10_000L)
-    let controller = @runtime.Controller::new(schema, driver, clock~)
+    let controller = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let hook = RetryCommitAuditHook::new()
     controller.register_hook(hook)
 
@@ -952,7 +957,12 @@ async fn run_c2_p2_retry_contract_on_driver(
 ) -> Unit {
   let schema = build_c2_p2_retry_schema()
   let clock = @runtime.ManualClock::new(initial_ms=20_000L)
-  let controller = @runtime.Controller::new(schema, driver, clock~)
+  let controller = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
   let hook = RetryCommitAuditHook::new()
   controller.register_hook(hook)
 
@@ -1379,7 +1389,12 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     // upgrade inside concurrent handle_async_return calls (3 rounds)
     let schema = build_c2_p2_retry_schema()
     let clock = @runtime.ManualClock::new(initial_ms=30_000L)
-    let controller = @runtime.Controller::new(schema, driver, clock~)
+    let controller = @runtime.Controller::new(
+      schema,
+      driver,
+      @kernel.Cap::mint(),
+      clock~,
+    )
     let hook = RetryCommitAuditHook::new()
     controller.register_hook(hook)
     let engine = @async_computations.AsyncComputationEngine::new()

@@ -11,13 +11,14 @@ pub fn compile_real_dictionary_ddl(d : @driver.Dialect) -> String {
     @driver.Dialect::Sqlite => ("INTEGER", "REAL", "BLOB")
     @driver.Dialect::Postgres => ("BIGINT", "DOUBLE PRECISION", "BYTEA")
   }
+  let text = text_column_type(d)
   "CREATE TABLE IF NOT EXISTS " +
   d.quote_identifier(real_dictionary_table_name) +
   " (" +
   d.quote_identifier("key") +
-  " TEXT PRIMARY KEY, " +
+  " \{text} PRIMARY KEY, " +
   d.quote_identifier("value_type") +
-  " TEXT NOT NULL, " +
+  " \{text} NOT NULL, " +
   d.quote_identifier("value_int") +
   " " +
   int_ty +
@@ -27,7 +28,7 @@ pub fn compile_real_dictionary_ddl(d : @driver.Dialect) -> String {
   float_ty +
   ", " +
   d.quote_identifier("value_text") +
-  " TEXT, " +
+  " \{text}, " +
   d.quote_identifier("value_bytes") +
   " " +
   bytes_ty +

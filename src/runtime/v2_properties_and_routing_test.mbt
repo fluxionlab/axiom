@@ -356,7 +356,12 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
   let schema = @core.Schema::compile([vocab_mod, rules_mod])
   let driver = @driver.SqliteDriver::open_memory()
   let clock = @runtime.ManualClock::new(initial_ms=1700000100L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    clock~,
+  )
 
   // 1. DerivedFieldGuard precision: Properties only guards owned columns, never host entity
   assert_false(ctrl.derived_guard.is_derived_entity("FileNode"))
@@ -924,7 +929,7 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   // Relation Properties guard: sync_label/sync_rank guarded, ordinary `role` allowed
   assert_false(ctrl.derived_guard.is_derived_relation("OwnerTask"))
@@ -1315,15 +1320,18 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
   }
 
   let reg = @runtime.ComputationRegistry::new()
-  // Strict mode MUST fail when factories are missing
-  let mut strict_failed = false
-  try {
-    let _ = reg.resolve_schema_handles(schema, strict=true)
+  // Without factories every one of the kinds is named
+  let missing = try {
+    let _ = reg.resolve_schema_handles(schema)
+    []
   } catch {
-    @runtime.RuntimeError::Unsupported(_) => strict_failed = true
-    _ => fail("expected Unsupported in strict mode")
+    @runtime.RuntimeError::HandlersMissing(missing~, ..) => missing
+    err => raise err
   }
-  assert_true(strict_failed)
+  assert_eq(
+    missing.map(it => (it.kind, it.name)),
+    seen_keys.map(key => (@runtime.HandlerKind::ComputationFactory, key)),
+  )
 
   // Register legacy factory AND binding_factory for "Min" -> binding_factory MUST win!
   let mut legacy_min_called = 0
@@ -1364,7 +1372,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
   )
   reg.register_handle(@kernel.Cap::mint(), direct_lookup)
 
-  let handles = reg.resolve_schema_handles(schema, strict=true)
+  let handles = reg.resolve_schema_handles(schema)
   assert_eq(handles.length(), 6)
   assert_eq(legacy_min_called, 0)
   assert_eq(binding_min_called, 1)
@@ -1404,7 +1412,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with 
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   // Register 220 narrowed handles: each subscribes to its own interaction `act_<i>`
   // and its own watched field `field_<i>` (with handle #105 watching `target_col`).
@@ -1532,7 +1540,7 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
   )
   let schema = @core.Schema::compile([mod])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
 
   let summary_handle : MockPropertiesHandle = {
     hid: "Note.summary_props",
@@ -1758,7 +1766,12 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   ])
   let schema = @core.Schema::compile([vocab, rules])
   let driver = @driver.SqliteDriver::open_memory()
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    @kernel.Cap::mint(),
+    registry=idle_computations(),
+  )
   ctrl.setup()
 
   // Compiled schema & DerivedFieldGuard single authority assertions
@@ -2068,7 +2081,7 @@ async fn run_d_c7_01_invariant_c_on_driver(
   assert_false(schema.is_derived_field("Order", "title"))
   assert_false(schema.is_derived_field("BugItem", "title"))
 
-  let ctrl = @runtime.Controller::new(schema, driver)
+  let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let badge_h : MockPropertiesHandle = {
     hid: "Order.badge",
     target_scope: @runtime.ComputationTarget::Property(

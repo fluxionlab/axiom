@@ -470,7 +470,7 @@ async fn run_c3_z3_pure_legacy_sync_contract(
     dictionaries=[count_dict],
     interactions=[create_ix],
   )
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let hook = CompatAuditRuntimeHook::new()
   let count_handle = LegacySyncGlobalCountHandle::new(
     "legacy:count", "legacy_note_count", "LegacyNote",
@@ -609,7 +609,7 @@ async fn run_c3_z3_coexistence_contract(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let schema = build_hygiene_coexistence_schema()
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let hook = CompatAuditRuntimeHook::new()
   let sync_count = LegacySyncGlobalCountHandle::new(
     "sync:item_count", "sync_item_count", "CompatItem",
@@ -862,7 +862,7 @@ fn build_minimal_isolated_pair(
     ),
   ])
   let schema = @core.Schema::new(entities=[ent])
-  let controller = @runtime.Controller::new(schema, driver)
+  let controller = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
   let engine = @async_computations.AsyncComputationEngine::new()
   // Both instances intentionally share the EXACT SAME computation ID and table name
   // to prove zero global static registry / cross-instance interference.

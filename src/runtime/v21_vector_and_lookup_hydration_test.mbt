@@ -186,7 +186,7 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
   // 1. SQLite runtime contract: iterative_scan safely ignored when no OrderBy::distance;
   //    OrderBy::distance raises RuntimeError::Storage(Unsupported).
   let sq_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-  let sq_ctrl = @runtime.Controller::new(schema, sq_drv)
+  let sq_ctrl = @runtime.Controller::new(schema, sq_drv, @kernel.Cap::mint())
   sq_ctrl.setup()
   let _ = sq_ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -261,7 +261,7 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
   ) {
     let drv : &@driver.DatabaseDriver = pg_drv
     let _ = drv.execute("CREATE EXTENSION IF NOT EXISTS vector", [])
-    let ctrl = @runtime.Controller::new(schema, drv)
+    let ctrl = @runtime.Controller::new(schema, drv, @kernel.Cap::mint())
     ctrl.setup()
 
     let _ = ctrl
@@ -601,66 +601,7 @@ fn build_rt_hydrate_schema() -> @core.Schema raise {
 async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = build_rt_hydrate_schema()
   let counting_drv = RtCountingDriver::wrap(driver)
-  let ctrl = @runtime.Controller::new(schema, counting_drv)
-  ctrl.setup()
-
-  // Seed targets with @secret & @secretPii fields
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "RtHydCustomer",
-      Map([
-        ("id", @driver.SqlValue::Text("c1")),
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("code", @driver.SqlValue::Text("C1")),
-        ("display_name", @driver.SqlValue::Text("Acme")),
-        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_API")),
-        ("national_id", @driver.SqlValue::Text("SSN-999-9999")),
-      ]),
-    )
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "RtHydSku",
-      Map([
-        ("id", @driver.SqlValue::Text("s1")),
-        ("sku", @driver.SqlValue::Text("SKU-1")),
-        ("title", @driver.SqlValue::Text("Pro Plan")),
-        ("active", @driver.SqlValue::Bool(true)),
-        ("internal_cost_secret", @driver.SqlValue::Text("COST-SECRET")),
-      ]),
-    )
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_fact(
-      "RtHydNote",
-      Map([
-        ("id", @driver.SqlValue::Text("n1")),
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("region", @driver.SqlValue::Text("us")),
-        ("seq", @driver.SqlValue::Int(2L)),
-        ("body", @driver.SqlValue::Text("Latest Note")),
-        ("auditor_secret", @driver.SqlValue::Text("AUDIT-SECRET")),
-      ]),
-    )
-
-  // Seed N = 20 orders
-  for i = 0; i < 20; i = i + 1 {
-    let oid = if i < 10 { "o0" + i.to_string() } else { "o" + i.to_string() }
-    let _ = ctrl
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "RtHydOrder",
-        Map([
-          ("id", @driver.SqlValue::Text(oid)),
-          ("tenant_id", @driver.SqlValue::Text("t1")),
-          ("cust_code", @driver.SqlValue::Text("C1")),
-          ("sku", @driver.SqlValue::Text("SKU-1")),
-          ("region", @driver.SqlValue::Text("us")),
-        ]),
-      )
-  }
-
+  let ctrl = @runtime.Controller::new(schema, counting_drv, @kernel.Cap::mint())
   let lookups_k3 : Array[@storage.EquiJoinLookupSpec] = [
     @storage.EquiJoinLookupSpec::new(
       alias_name="customer",
@@ -744,21 +685,7 @@ async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
     }
   }
 
-  // 1. Controller::hydrate_lookups on N = 20 records with K = 3 specs -> strictly 3 SQL queries!
-  let orders = ctrl.find_records("RtHydOrder")
-  assert_eq(orders.length(), 20)
-  counting_drv.counter.reset()
-  let hydrated = ctrl.hydrate_lookups(orders, lookups_k3)
-  assert_eq(counting_drv.counter.query_count, 3)
-  assert_eq(counting_drv.counter.execute_count, 0)
-  assert_eq(hydrated.length(), 20)
-  verify_redacted(hydrated)
-
-  // 2. Verify all 6 runtime contexts (Condition, ActionWrite, AfterDispatch, PostCommit, SideEffect, BusinessTransactionScope)
   let cond_ok : Ref[Bool] = { val: false, }
-  let action_ok : Ref[Bool] = { val: false, }
-  let after_ok : Ref[Bool] = { val: false, }
-  let post_ok : Ref[Bool] = { val: false, }
   let se_ok : Ref[Bool] = { val: false, }
 
   ctrl.register_condition("check_lookup_in_cond", async fn(ctx) {
@@ -771,6 +698,92 @@ async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
     cond_ok.val = true
     true
   })
+  ctrl.register_side_effect_handler("se_check_lookup", async fn(ctx, ev) {
+    if ev.record_id == "o_new" {
+      let base = ctx.find_records(
+        "RtHydOrder",
+        match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_new")),
+      )
+      let h = ctx.hydrate_lookups(base, lookups_k3)
+      verify_redacted(h)
+      se_ok.val = true
+    }
+    None
+  })
+
+  ctrl.setup()
+
+  // Seed targets with @secret & @secretPii fields
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydCustomer",
+      Map([
+        ("id", @driver.SqlValue::Text("c1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("code", @driver.SqlValue::Text("C1")),
+        ("display_name", @driver.SqlValue::Text("Acme")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_API")),
+        ("national_id", @driver.SqlValue::Text("SSN-999-9999")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydSku",
+      Map([
+        ("id", @driver.SqlValue::Text("s1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("title", @driver.SqlValue::Text("Pro Plan")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("internal_cost_secret", @driver.SqlValue::Text("COST-SECRET")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydNote",
+      Map([
+        ("id", @driver.SqlValue::Text("n1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("region", @driver.SqlValue::Text("us")),
+        ("seq", @driver.SqlValue::Int(2L)),
+        ("body", @driver.SqlValue::Text("Latest Note")),
+        ("auditor_secret", @driver.SqlValue::Text("AUDIT-SECRET")),
+      ]),
+    )
+
+  // Seed N = 20 orders
+  for i = 0; i < 20; i = i + 1 {
+    let oid = if i < 10 { "o0" + i.to_string() } else { "o" + i.to_string() }
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RtHydOrder",
+        Map([
+          ("id", @driver.SqlValue::Text(oid)),
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("cust_code", @driver.SqlValue::Text("C1")),
+          ("sku", @driver.SqlValue::Text("SKU-1")),
+          ("region", @driver.SqlValue::Text("us")),
+        ]),
+      )
+  }
+
+  // 1. Controller::hydrate_lookups on N = 20 records with K = 3 specs -> strictly 3 SQL queries!
+  let orders = ctrl.find_records("RtHydOrder")
+  assert_eq(orders.length(), 20)
+  counting_drv.counter.reset()
+  let hydrated = ctrl.hydrate_lookups(orders, lookups_k3)
+  assert_eq(counting_drv.counter.query_count, 3)
+  assert_eq(counting_drv.counter.execute_count, 0)
+  assert_eq(hydrated.length(), 20)
+  verify_redacted(hydrated)
+
+  // 2. Verify all 6 runtime contexts (Condition, ActionWrite, AfterDispatch, PostCommit, SideEffect, BusinessTransactionScope)
+  let action_ok : Ref[Bool] = { val: false, }
+  let after_ok : Ref[Bool] = { val: false, }
+  let post_ok : Ref[Bool] = { val: false, }
   ctrl.register_action("touch_hyd_order", async fn(ctx, _ic) {
     let base = ctx.find_records(
       "RtHydOrder",
@@ -810,19 +823,6 @@ async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
     post_ok.val = true
     None
   })
-  ctrl.register_side_effect_handler("se_check_lookup", async fn(ctx, ev) {
-    if ev.record_id == "o_new" {
-      let base = ctx.find_records(
-        "RtHydOrder",
-        match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text("o_new")),
-      )
-      let h = ctx.hydrate_lookups(base, lookups_k3)
-      verify_redacted(h)
-      se_ok.val = true
-    }
-    None
-  })
-
   let _ = ctrl.dispatch(
     "touch_hyd_order",
     @runtime.InteractionContext::new(user_id=Some("u1")),

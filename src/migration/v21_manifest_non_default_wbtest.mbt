@@ -472,15 +472,27 @@ test "MigrationManifest TransferCasGuard omits default Inherit (zero hash drift)
       transfers=[tr],
     )
     @core.Schema::compile([
-      @core.SchemaModule::new("man_guard_mod", entities=[job, evt], computation_bindings=[
-        @core.ComputationBinding::new(
-          id=Some("man_guard_rsm"),
-          target=@core.BindingTarget::Properties(record="ManGuardJob", properties=[
-            "status", "ver",
-          ]),
-          spec=@core.ComputationSpec::RecordStateMachine(rsm),
-        ),
-      ]),
+      @core.SchemaModule::new(
+        "man_guard_mod",
+        entities=[job, evt],
+        external_processes=[
+          @core.ExternalProcessSpec::new(
+            name="man_guard_attempts",
+            host_entity="ManGuardJob",
+            attempt_fence_property="fence",
+            outbox_topic="man_guard_attempts",
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("man_guard_rsm"),
+            target=@core.BindingTarget::Properties(record="ManGuardJob", properties=[
+              "status", "ver",
+            ]),
+            spec=@core.ComputationSpec::RecordStateMachine(rsm),
+          ),
+        ],
+      ),
     ])
   }
 

@@ -41,7 +41,7 @@ async fn run_bool_agg_migration_takeover_and_incremental(
       ]),
     ]),
   ])
-  let c1 = @runtime.Controller::new(
+  let c1 = @computations.new_controller(
     s_v1,
     raw_drv,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
@@ -261,13 +261,10 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   ])
 
   let tracer = @computations.ExecutionTraceBook::new()
-  let c2 = @runtime.Controller::new(
+  let c2 = @computations.new_controller(
     s_v2,
     raw_drv,
     clock=@runtime.ManualClock::new(initial_ms=fixed_now),
-  )
-  @computations.register_builtin_computations_on_controller(
-    c2,
     tracer=Some(tracer),
   )
   let diff = engine.generate_migration_diff(c2)

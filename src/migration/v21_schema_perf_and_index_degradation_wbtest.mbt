@@ -251,12 +251,12 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
     sq_strict : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { drv_strict.close() })
   let engine_strict = MigrationEngine::new()
-  let c_v1 = @runtime.Controller::new(make_v1_plain(), drv_strict)
+  let c_v1 = @computations.new_controller(make_v1_plain(), drv_strict)
   let _ = engine_strict.setup(
     c_v1,
     options=SetupMigrationOptions::new(install=true),
   )
-  let c_v2_strict = @runtime.Controller::new(
+  let c_v2_strict = @computations.new_controller(
     make_v2_with_vec(false, false),
     drv_strict,
   )
@@ -284,13 +284,16 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   let sq_skip = @driver.SqliteDriver::open_memory()
   let drv_skip : &@driver.DatabaseDriver = (sq_skip : &@driver.DatabaseDriver)
   defer @async.protect_from_cancel(async fn() { drv_skip.close() })
-  let c_s1 = @runtime.Controller::new(make_v2_with_vec(true, false), drv_skip)
+  let c_s1 = @computations.new_controller(
+    make_v2_with_vec(true, false),
+    drv_skip,
+  )
   let _ = engine_strict.setup(
     c_s1,
     options=SetupMigrationOptions::new(install=true),
   )
   // Attach with require_schema_superset=true succeeds with zero violations
-  let c_s1_attach = @runtime.Controller::new(
+  let c_s1_attach = @computations.new_controller(
     make_v2_with_vec(true, false),
     drv_skip,
   )
@@ -304,7 +307,10 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   assert_eq(attach1.mode, Some(SetupManifestMode::Exact))
 
   // Migrate to add another Gin index with skip_if_unsupported=true
-  let c_s2 = @runtime.Controller::new(make_v2_with_vec(true, true), drv_skip)
+  let c_s2 = @computations.new_controller(
+    make_v2_with_vec(true, true),
+    drv_skip,
+  )
   let diff_s2 = approve_migration_diff(
     engine_strict.generate_migration_diff(c_s2),
     [],
@@ -314,7 +320,7 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
     options=MigrationOptions::new(approved_diff=Some(diff_s2)),
   )
   let attach2 = engine_strict.setup(
-    @runtime.Controller::new(make_v2_with_vec(true, true), drv_skip),
+    @computations.new_controller(make_v2_with_vec(true, true), drv_skip),
     options=SetupMigrationOptions::new(
       install=false,
       require_schema_superset=true,
@@ -323,7 +329,7 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   assert_eq(attach2.mode, Some(SetupManifestMode::Exact))
   // Repeated diff check shows zero drift
   let diff_noop = engine_strict.generate_migration_diff(
-    @runtime.Controller::new(make_v2_with_vec(true, true), drv_skip),
+    @computations.new_controller(make_v2_with_vec(true, true), drv_skip),
   )
   assert_eq(diff_noop.changes.length(), 0)
 
@@ -334,7 +340,7 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   let cfg_ignore = @runtime.ControllerConfig::new(
     ignore_unsupported_index_methods=true,
   )
-  let c_cfg1 = @runtime.Controller::new(
+  let c_cfg1 = @computations.new_controller(
     make_v2_with_vec(false, false),
     drv_cfg,
     config=cfg_ignore,
@@ -343,7 +349,7 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
     c_cfg1,
     options=SetupMigrationOptions::new(install=true),
   )
-  let c_cfg2 = @runtime.Controller::new(
+  let c_cfg2 = @computations.new_controller(
     make_v2_with_vec(false, true),
     drv_cfg,
     config=cfg_ignore,
@@ -357,7 +363,7 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
     options=MigrationOptions::new(approved_diff=Some(diff_cfg2)),
   )
   let attach_cfg = engine_strict.setup(
-    @runtime.Controller::new(
+    @computations.new_controller(
       make_v2_with_vec(false, true),
       drv_cfg,
       config=cfg_ignore,
@@ -376,13 +382,16 @@ async test "MigrationEngine unsupported index method degradation on SQLite vs st
   let engine_ignore = MigrationEngine::new(
     ignore_unsupported_index_methods=true,
   )
-  let c_eng = @runtime.Controller::new(make_v2_with_vec(false, true), drv_eng)
+  let c_eng = @computations.new_controller(
+    make_v2_with_vec(false, true),
+    drv_eng,
+  )
   let _ = engine_ignore.setup(
     c_eng,
     options=SetupMigrationOptions::new(install=true),
   )
   let attach_eng = engine_ignore.setup(
-    @runtime.Controller::new(make_v2_with_vec(false, true), drv_eng),
+    @computations.new_controller(make_v2_with_vec(false, true), drv_eng),
     options=SetupMigrationOptions::new(
       install=false,
       require_schema_superset=true,

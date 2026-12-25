@@ -194,7 +194,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ],
     dictionaries=[@core.RealDictionary::new("bootVal", @core.ScalarType::Int)],
   )
-  let ctrl_fail = @runtime.Controller::new(init_schema, driver)
+  let ctrl_fail = @computations.new_controller(init_schema, driver)
   ctrl_fail.register_computation(
     @kernel.Cap::mint(),
     (
@@ -211,7 +211,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_install_failed)
 
   // Tables exist without manifest -> attach MUST raise MigrationBaseline
-  let ctrl_attach_pre = @runtime.Controller::new(init_schema, driver)
+  let ctrl_attach_pre = @computations.new_controller(init_schema, driver)
   let mut saw_baseline_err = false
   try {
     let _ = engine.setup(
@@ -225,7 +225,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_baseline_err)
 
   // Retry install after fixing failing computation -> succeeds and writes manifest
-  let ctrl_ok = @runtime.Controller::new(init_schema, driver)
+  let ctrl_ok = @computations.new_controller(init_schema, driver)
   ctrl_ok.register_computation(
     @kernel.Cap::mint(),
     (
@@ -243,7 +243,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // Exact idempotent attach preserves state
-  let ctrl_exact = @runtime.Controller::new(init_schema, driver)
+  let ctrl_exact = @computations.new_controller(init_schema, driver)
   ctrl_exact.register_computation(
     @kernel.Cap::mint(),
     (
@@ -279,7 +279,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // 2. Existing tables without manifest -> create_migration_baseline recovers cleanly
-  let ctrl_v2_raw = @runtime.Controller::new(v2, driver)
+  let ctrl_v2_raw = @computations.new_controller(v2, driver)
   ctrl_v2_raw.setup()
   let u1_fields : Map[String, @driver.SqlValue] = Map([])
   u1_fields.set("email", @driver.SqlValue::Text("alice@example.com"))
@@ -291,7 +291,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   let mut saw_legacy_baseline = false
   try {
-    let _ = engine.setup(@runtime.Controller::new(v2, driver))
+    let _ = engine.setup(@computations.new_controller(v2, driver))
   } catch {
     MigrationError::MigrationBaseline(..) => saw_legacy_baseline = true
     _ => ()
@@ -299,7 +299,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   assert_true(saw_legacy_baseline)
 
   let baseline_v2 = engine.create_migration_baseline(
-    @runtime.Controller::new(v2, driver),
+    @computations.new_controller(v2, driver),
   )
   assert_eq(baseline_v2.model_hash, m2.model_hash)
 
@@ -313,7 +313,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   save_migration_manifest(driver, m2_decl, 1700000001000L)
 
   // v1 code attaches to v2 database without accept_model_hashes -> DeclaredCompatible
-  let ctrl_v1_on_v2 = @runtime.Controller::new(v1, driver)
+  let ctrl_v1_on_v2 = @computations.new_controller(v1, driver)
   let res_decl = engine.setup(ctrl_v1_on_v2)
   assert_eq(res_decl.mode, Some(SetupManifestMode::DeclaredCompatible))
   let read_users = ctrl_v1_on_v2.find_records("User")
@@ -324,7 +324,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
 
   // Also test MigrationSetupHook integration via Controller::register_setup_hook + setup_with_mode
-  let ctrl_v1_hook = @runtime.Controller::new(v1, driver)
+  let ctrl_v1_hook = @computations.new_controller(v1, driver)
   let hook = engine.as_setup_hook()
   ctrl_v1_hook.register_setup_hook(hook)
   ctrl_v1_hook.setup_with_mode(@runtime.SetupMode::Attach)
@@ -337,7 +337,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     d.quote_identifier("User") +
     " ADD COLUMN " +
     d.quote_identifier("nickname") +
-    " TEXT",
+    " \{@storage.text_column_type(d)}",
     [],
   )
   let m3_decl = declare_migration_compatibility(m3, m2_decl, {
@@ -356,13 +356,13 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   save_migration_manifest(driver, m3_decl, 1700000002000L)
 
   // v2 attaches to v3 as DeclaredCompatible
-  let res_v2_on_v3 = engine.setup(@runtime.Controller::new(v2, driver))
+  let res_v2_on_v3 = engine.setup(@computations.new_controller(v2, driver))
   assert_eq(res_v2_on_v3.mode, Some(SetupManifestMode::DeclaredCompatible))
 
   // v1 on v3 MUST fail with ManifestMismatch (compatibleFrom does not chain!)
   let mut saw_no_chain = false
   try {
-    let _ = engine.setup(@runtime.Controller::new(v1, driver))
+    let _ = engine.setup(@computations.new_controller(v1, driver))
   } catch {
     MigrationError::ManifestMismatch(
       database_model_hash~,
@@ -377,7 +377,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
 
   // 4. Explicit accept_model_hashes admits v1 on v3 as Accepted
   let res_accepted = engine.setup(
-    @runtime.Controller::new(v1, driver),
+    @computations.new_controller(v1, driver),
     options=SetupMigrationOptions::attach(accept_model_hashes=[
       m2.model_hash,
       m3.model_hash,
@@ -404,7 +404,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_extra_constraint = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v1, driver),
+      @computations.new_controller(v1, driver),
       options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
@@ -424,7 +424,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_extra_when_superset_off = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v1, driver),
+      @computations.new_controller(v1, driver),
       options=SetupMigrationOptions::attach(
         accept_model_hashes=[m3.model_hash],
         require_schema_superset=false,
@@ -449,7 +449,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_missing_constraint = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v1, driver),
+      @computations.new_controller(v1, driver),
       options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
@@ -481,7 +481,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_diff_constraint = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v1, driver),
+      @computations.new_controller(v1, driver),
       options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
@@ -518,7 +518,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_missing_ident = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v1, driver),
+      @computations.new_controller(v1, driver),
       options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
@@ -563,7 +563,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let mut saw_extra_nn = false
     try {
       let _ = engine.setup(
-        @runtime.Controller::new(v1, driver),
+        @computations.new_controller(v1, driver),
         options=SetupMigrationOptions::attach(accept_model_hashes=[
           m3.model_hash,
         ]),
@@ -623,7 +623,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let mut saw_bad_col_type = false
   try {
     let _ = engine.setup(
-      @runtime.Controller::new(v_missing_col_and_tbl, driver),
+      @computations.new_controller(v_missing_col_and_tbl, driver),
       options=SetupMigrationOptions::attach(accept_model_hashes=[m3.model_hash]),
     )
   } catch {
@@ -677,7 +677,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ),
   ])
   let res_skip_superset = engine.setup(
-    @runtime.Controller::new(v_extra_col_only, driver),
+    @computations.new_controller(v_extra_col_only, driver),
     options=SetupMigrationOptions::attach(
       accept_model_hashes=[m3.model_hash],
       require_schema_superset=false,
@@ -701,10 +701,10 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       custom_property_types=[syn_type],
     )
     let _ = driver.execute(
-      "CREATE TABLE \"SynonymProbe\" (\"id\" TEXT PRIMARY KEY, \"n\" INT4)",
+      "CREATE TABLE \"SynonymProbe\" (\"id\" TEXT COLLATE \"C\" PRIMARY KEY, \"n\" INT4)",
       [],
     )
-    let syn_ctrl = @runtime.Controller::new(syn_schema, driver)
+    let syn_ctrl = @computations.new_controller(syn_schema, driver)
     let syn_manifest = engine.build_manifest(syn_schema)
     let syn_viols = find_catalog_superset_violations(
       syn_ctrl.storage(@kernel.Cap::mint()),
@@ -899,7 +899,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     constraints=pred_constraints,
   )
   let pred_schema = @core.Schema::new(entities=[pred_entity])
-  let pred_ctrl = @runtime.Controller::new(pred_schema, driver)
+  let pred_ctrl = @computations.new_controller(pred_schema, driver)
   // Beside the tables of the model the manifest is of.
   pred_ctrl.storage(@kernel.Cap::mint()).setup(driver)
   let pred_manifest = engine.build_manifest(pred_schema)
