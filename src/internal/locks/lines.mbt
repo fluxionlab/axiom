@@ -1576,21 +1576,33 @@ fn Lines::guesses(self : Lines) -> Unit {
       told.push(line.entity)
     }
   }
-  for line in self.rows.copy() {
-    guard line.reach is Told(node~, Cell(Event, { hops: [], .. })) &&
-      node > 0 &&
-      self.tree.nodes[node].plan.from is Some({ branch: Decided, .. }) &&
-      !told.contains(line.entity) else {
-      continue
+  // Which row is guessed for which: whatever is reached along that one is reached along this one.
+  let guessed : Map[Int32, Int32] = Map([])
+  for i, line in self.rows.copy() {
+    let (reach, when) : (@plan.Reach, @plan.When) = match line.reach {
+      Told(node~, Cell(Event, { hops: [], .. })) => {
+        guard node > 0 &&
+          self.tree.nodes[node].plan.from is Some({ branch: Decided, .. }) &&
+          !told.contains(line.entity) &&
+          in_hand.filter(x => x.0 == line.entity) is [(_, reach, when, false)] else {
+          continue
+        }
+        (reach, when)
+      }
+      Along(line=from, hop) => {
+        guard guessed.get(from) is Some(from) else { continue }
+        (Along(line=from, hop), self.after(from))
+      }
+      _ => continue
     }
-    if in_hand.filter(x => x.0 == line.entity) is [(_, reach, when, false)] {
-      let guessed = @plan.LockPlan::{ ..line, reach, when, }
-      if !self.rows
-        .iter()
-        .any(r => {
-          r.reach == reach && r.why == guessed.why && r.entity == guessed.entity
-        }) {
-        self.rows.push({ ..guessed, at: "\{line.at}, as is guessed", })
+    let there = self.rows.search_by(r => {
+      r.reach == reach && r.why == line.why && r.entity == line.entity
+    })
+    match there {
+      Some(there) => guessed[i] = there
+      None => {
+        guessed[i] = self.rows.length()
+        self.rows.push({ ..line, reach, when, at: "\{line.at}, as is guessed", })
       }
     }
   }
