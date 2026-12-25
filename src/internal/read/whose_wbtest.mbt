@@ -21,7 +21,7 @@ fn item(
 }
 
 ///|
-fn ask(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
+fn asking(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
   {
     name: "Cancel",
     who,
@@ -86,7 +86,7 @@ let while_guest_counts : @plan.WayPlan = way(
 )
 
 ///|
-let cancel : @plan.AskPlan = ask(plan_of(someone), [
+let cancel : @plan.AskPlan = asking(plan_of(someone), [
   item("booking", Id("Booking"), Mine([by_guest, by_member])),
 ])
 
@@ -96,9 +96,9 @@ async fn[U] Halls::named(
   by : @m.By[U],
   ask : @plan.AskPlan,
   cells : @plan.Cells,
-) -> Array[@read.Named] {
+) -> Array[Named] {
   self.within(tx => {
-    @read.whose(
+    whose(
       tx,
       self.env,
       self.tables,
@@ -181,7 +181,7 @@ async fn another_row_does_it(h : Halls) -> Unit {
 
 ///|
 async fn as_one_who_acts(h : Halls) -> Unit {
-  let turn_away = ask(plan_of(host), [
+  let turn_away = asking(plan_of(host), [
     item("booking", Id("Booking"), Mine([by_host])),
   ])
   @debug.assert_eq(h.named(member_as("ben", "m1"), turn_away, one("b1")), [
@@ -209,7 +209,9 @@ async fn walked_from_the_caller(h : Halls) -> Unit {
   let by_name = way("", of=booking, to=host, (_, me) => {
     me[of_hall.f.hall.then(hall.f.name)].equals(@m.lit("the old hall"))
   })
-  let ask = ask(plan_of(host), [item("booking", Id("Booking"), Mine([by_name]))])
+  let ask = asking(plan_of(host), [
+    item("booking", Id("Booking"), Mine([by_name])),
+  ])
   let ben = member_as("ben", "m1")
   @debug.assert_eq(h.named(ben, ask, one("b2"))[0].over, [key("Hall", "h1")])
   h.put("Hall", "h3", [("name", Text("the old hall"))])
@@ -219,7 +221,7 @@ async fn walked_from_the_caller(h : Halls) -> Unit {
 
 ///|
 async fn whether_somebody_counts(h : Halls) -> Unit {
-  let remind = ask(plan_of(someone), [
+  let remind = asking(plan_of(someone), [
     item("booking", Id("Booking"), Mine([while_guest_counts])),
   ])
   let cat = signed_in("cat")
@@ -242,7 +244,7 @@ async fn wherever_it_stands(h : Halls) -> Unit {
     item("booking", Id("Booking"), mine),
     item("note", Text(0, 9), Unasked),
   ]
-  let many = ask(plan_of(someone), [
+  let many = asking(plan_of(someone), [
     item("all", List(Id("Booking")), mine),
     item("maybe", Opt(Id("Booking")), mine),
     item("slot", Id("Slot"), Anyones("they are on the door")),
@@ -294,7 +296,7 @@ async fn wherever_it_stands(h : Halls) -> Unit {
 async fn what_is_not_written(h : Halls) -> Unit {
   let ann = signed_in("ann")
   let told = (whose : @plan.WhosePlan) => {
-    let one_ = ask(plan_of(someone), [item("booking", Id("Booking"), whose)])
+    let one_ = asking(plan_of(someone), [item("booking", Id("Booking"), whose)])
     answer(() => h.named(ann, one_, one("b1")))
   }
   inspect(
