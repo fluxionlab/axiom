@@ -741,65 +741,92 @@ async test "real: only those who were named and still count see what is left" {
 }
 
 ///|
+async fn in_words(f : async () -> Unit) -> Unit {
+  f() catch {
+    @run.Stop::Broken(why) => fail("broken: \{why}")
+    err => raise err
+  }
+}
+
+///|
 async test "real: two processes on one PostgreSQL send everything once" {
-  @trial.on_postgres("outside_real_two", async fn(url) {
-    let open = async fn() {
-      @trial.Bench::postgres(url~, schema="two", application, codes)
-    }
-    let first = open()
-    let second = open()
-    first.seed([
-      ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
-    ])
-    for i in 0..<20 {
-      ignore(pays_out(first, 100L + i.to_int64()))
-    }
-    let now = first.clock.clock()()
-    first.seed([
-      (
-        "Place",
-        "a",
-        { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
-      ),
-    ])
-    first.clock.pass(1L)
-    second.clock.pass(1L)
-    let halt = @run.Halt::new()
-    let banks = [first, second].map(bench => {
-      let bank = Bank::new(replies=Array::make(20, done_with("b7")))
-      (bank, bench)
-    })
-    @async.with_task_group(async fn(group) {
-      for i, one in banks {
-        let worker = one.0.worker(one.1.engine, name="process \{i}")
-        group.spawn_bg(() => worker.run(halt))
+  in_words(() => {
+    @trial.on_postgres("outside_real_two", async fn(url) {
+      let schema = "axiom_test_two"
+      let first = @trial.Bench::postgres(url~, schema~, application, codes)
+      // Another process has its own connections and its own engine.
+      let mark = if url.contains("?") { "&" } else { "?" }
+      let driver = @driver.PostgresDriver::open(
+        "\{url}\{mark}options=-csearch_path%3D\{schema}",
+        max_connections=4,
+      )
+      let second = @engine.Engine::open(
+        @run.Env::new(
+          first.engine.env.cap,
+          driver,
+          application,
+          clock=first.clock.clock(),
+          blobs=None,
+          settings=Map([]),
+          digest_keys=Map([]),
+          in_test=true,
+        ),
+        codes,
+        post_commit=[],
+        take_back=false,
+      )
+      first.seed([
+        ("User", "ann", { "name": Text("Ann"), "state": Text("Active") }),
+      ])
+      for i in 0..<20 {
+        ignore(pays_out(first, 100L + i.to_int64()))
       }
-      for _ in 0..<500 {
-        let sent = first
-          .table("Payout")
-          .iter()
-          .filter(r => r.cells.get("state") == Some(Text("Sent")))
-          .count()
-        if sent == 20 &&
-          state_of(first, { entity: "Place", id: "a", }) == "Lapsed" {
-          break
+      let now = first.clock.clock()()
+      first.seed([
+        (
+          "Place",
+          "a",
+          { "state": Text("Open"), "until": Int(now + 1L), "reminds": Int(now) },
+        ),
+      ])
+      first.clock.pass(1L)
+      let halt = @run.Halt::new()
+      let banks = [first.engine, second].map(engine => {
+        let bank = Bank::new(replies=Array::make(20, done_with("b7")))
+        (bank, engine)
+      })
+      @async.with_task_group(async fn(group) {
+        for i, one in banks {
+          let worker = one.0.worker(one.1, name="process \{i}")
+          group.spawn_bg(() => worker.run(halt))
         }
-        @async.sleep(20)
-      }
-      @async.sleep(200)
-      halt.ask()
+        for _ in 0..<500 {
+          let sent = first
+            .table("Payout")
+            .iter()
+            .filter(r => r.cells.get("state") == Some(Text("Sent")))
+            .count()
+          if sent == 20 &&
+            state_of(first, { entity: "Place", id: "a", }) == "Lapsed" {
+            break
+          }
+          @async.sleep(20)
+        }
+        @async.sleep(200)
+        halt.ask()
+      })
+      assert_true(
+        first
+        .table("Payout")
+        .iter()
+        .all(r => r.cells.get("state") == Some(Text("Sent"))),
+      )
+      let keys = banks.map(b => b.0.keys).flatten()
+      assert_eq(keys.length(), 20)
+      assert_eq(Map::from_array(keys.map(k => (k, ()))).length(), 20)
+      assert_eq(first.table("Reminder").length(), 1)
+      (driver : &@driver.DatabaseDriver).close()
+      first.close()
     })
-    assert_true(
-      first
-      .table("Payout")
-      .iter()
-      .all(r => r.cells.get("state") == Some(Text("Sent"))),
-    )
-    let keys = banks.map(b => b.0.keys).flatten()
-    assert_eq(keys.length(), 20)
-    assert_eq(Map::from_array(keys.map(k => (k, ()))).length(), 20)
-    assert_eq(first.table("Reminder").length(), 1)
-    second.close()
-    first.close()
   })
 }
