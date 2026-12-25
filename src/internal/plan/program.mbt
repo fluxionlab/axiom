@@ -4,8 +4,6 @@
 pub(all) struct SettingPlan {
   name : String
   ty : TypePlan
-  /// What it is when nobody gives it.
-  starts : Value?
 }
 
 ///|
@@ -29,6 +27,8 @@ pub(all) struct Program {
   unfinished : UnfinishedPlan?
   /// The entities the record of every dispatch goes into.
   audits : Array[String]
+  /// What each kind of dispatch holds, and how strongly. Whoever runs one takes it from here and
+  /// from `doors`, and works none of it out again.
   roots : Array[RootPlan]
   doors : Array[DoorPlan]
   /// Two versions of an application may run on one database only when this is the same.

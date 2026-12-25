@@ -49,7 +49,7 @@ echo "==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when prese
 PURE_PKGS=()
 for d in src/core src/sql src/model src/internal/kernel src/internal/plan src/internal/text \
   src/internal/check src/internal/listing src/internal/words src/internal/locks \
-  src/internal/eval src/internal/code src/internal/derive src/internal/land/names; do
+  src/internal/eval src/internal/code src/internal/derive; do
   if [[ -f "$d/moon.pkg" ]]; then
     PURE_PKGS+=("./$d")
   fi
@@ -73,12 +73,13 @@ if grep -nE '@json\.parse|Json::stringify|\.stringify\(' src/{app,model}/*.mbt \
   echo "error: read and write JSON with @text.parse_json and @text.json_text" >&2
   exit 1
 fi
-# internal/trial puts rows there without a dispatch and can leave a lock out: only tests import it.
+# trial puts rows there without a dispatch, and internal/trial can leave a lock out: only tests
+# import either.
 if find src -name moon.pkg -exec awk '
   /^import/ { trial = 0 }
-  /axiom\/internal\/trial"/ { trial = 1 }
+  /axiom\/(internal\/)?trial"/ { trial = 1 }
   /^}/ { if (trial && $0 !~ /for "(test|wbtest)"/) print FILENAME; trial = 0 }' {} + | grep .; then
-  echo "error: import internal/trial only for \"test\" or \"wbtest\"" >&2
+  echo "error: import trial and internal/trial only for \"test\" or \"wbtest\"" >&2
   exit 1
 fi
 bash scripts/must-not-compile.sh

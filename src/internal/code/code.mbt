@@ -68,3 +68,33 @@ pub(all) enum Code {
 
 ///|
 pub type Codes = Map[@plan.CodeKey, Code]
+
+///|
+/// One attempt at something another system is to do.
+pub(all) struct Sending {
+  /// The same at every attempt, for the same process and the same row.
+  key : String
+  /// From 1 on.
+  attempt : Int32
+  /// Personal data and secrets are in it as they are: it is not to be written down.
+  content : Json
+}
+
+///|
+/// What the other side says. That it is not known what became of it is told by raising.
+#derive(Eq, Debug)
+pub(all) enum Reply {
+  Completed(@plan.Cells)
+  Failed(code~ : String, message~ : String)
+  /// It has it; what comes of it is told later.
+  Accepted
+}
+
+///|
+/// Who does what a process asks for.
+pub(all) struct Handler {
+  process : String
+  send : async (Sending) -> Reply
+  /// By the key. There is one exactly when the process says that it looks again.
+  look_up : (async (String) -> Reply)?
+}

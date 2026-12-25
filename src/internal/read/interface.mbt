@@ -119,6 +119,42 @@ pub async fn ask(
 }
 
 ///|
+/// Somebody has looked at what is kept on record: what is written into the accesses.
+#derive(Eq, Debug)
+pub(all) struct Look {
+  by : Array[@land.Owner]
+  row : @plan.RowKey
+  columns : Array[String]
+  /// The query or the interaction.
+  act : String
+  at : Int64
+}
+
+///|
+/// The same within a transaction of the application, which sees what that has written. The page is
+/// in the hands of the application before anything has committed, so the looks are handed over too:
+/// if the transaction is rolled back, whoever opened it writes them down in another.
+pub async fn ask_in(
+  tx : &@driver.TransactionConn,
+  env : @run.Env,
+  tables : @land.Tables,
+  by : @plan.ByPlan,
+  query : @plan.QueryPlan,
+  args : @plan.Cells,
+) -> (Page, Array[Look]) raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+pub async fn keep_looks(
+  tx : &@driver.TransactionConn,
+  tables : @land.Tables,
+  looks : Array[Look],
+) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
 /// How many there are, up to `at_most` of the query.
 pub async fn count(
   env : @run.Env,

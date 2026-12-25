@@ -126,6 +126,8 @@ pub(all) enum Reach {
   Along(line~ : Int32, Hop)
   /// All that point with this column at the rows had by another line.
   Within(line~ : Int32, String)
+  /// What was received and is being done: a row of the kernel's own table, not of an entity.
+  Received
   /// The rows of the node themselves.
   Row(node~ : Int32)
 }
@@ -155,15 +157,51 @@ pub(all) struct LockPlan {
 }
 
 ///|
-/// One key that is locked: gained, given up, or looked for.
+#derive(Eq, Hash, Debug)
+pub(all) enum KeyWhy {
+  /// A row comes to have it: born, changed, or come into the states in which it holds.
+  Gained
+  /// A row gives it up: removed, along with another too, changed, erased, or out of those states.
+  GivenUp
+  /// A row is looked for by it, be it to say that there is none.
+  LookedFor
+  /// The same thing asked again by the same caller, and the same report from outside.
+  Once
+  Reported
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum KeyedPlan {
+  /// The key at this place in the keys of the entity.
+  Of(entity~ : String, key~ : Int32, Array[CellPlan])
+  /// The key of `OncePlan`.
+  Once
+}
+
+///|
+/// One key that is locked.
 #derive(Eq, Debug)
 pub(all) struct KeyLockPlan {
-  entity : String
-  key : Int32
-  cells : Array[CellPlan]
+  key : KeyedPlan
+  why : KeyWhy
   node : Int32
   when : When
+  /// The declaration it comes from.
   at : String
+}
+
+///|
+/// One place in the list of what is held. A test takes it away and has to turn red; an error of a
+/// lock names it.
+#derive(Eq, Hash, Debug)
+pub(all) enum Spot {
+  /// The place in `RootPlan::rows`.
+  Row(RootKey, Int32)
+  /// The place in `RootPlan::keys`.
+  Key(RootKey, Int32)
+  /// The doors before the rows of this entity.
+  Doors(String)
 }
 
 ///|
@@ -198,9 +236,13 @@ pub(all) enum RootKey {
   Failed(String)
   LateCompleted(String)
   LateFailed(String)
+  /// All attempts are used up, and nothing is known of it: the row goes to `ProcessPlan::unknown`.
+  Unknown(String)
   /// The answer has no rules left that could be done.
   Nowhere(String)
   Due(String)
+  /// Rows a test puts there. It has no `RootPlan`.
+  Seed
 }
 
 ///|
@@ -223,4 +265,31 @@ pub(all) struct DoorPlan {
   key : Bool
   /// Between `Share` and `Change` or `Strong`.
   share : Bool
+}
+
+///|
+/// The places at which rows are held for this reason, over all the roots.
+pub fn Program::rows_for(self : Program, why : Why) -> Array[Spot] {
+  let out : Array[Spot] = []
+  for root in self.roots {
+    for i, line in root.rows {
+      if line.why == why {
+        out.push(Row(root.root, i))
+      }
+    }
+  }
+  out
+}
+
+///|
+pub fn Program::keys_for(self : Program, why : KeyWhy) -> Array[Spot] {
+  let out : Array[Spot] = []
+  for root in self.roots {
+    for i, line in root.keys {
+      if line.why == why {
+        out.push(Key(root.root, i))
+      }
+    }
+  }
+  out
 }

@@ -1,16 +1,7 @@
 ///|
-/// The one clock of the application. Rules, queries, due dates and leases all go by it.
-pub(open) trait Clock {
-  /// Milliseconds.
-  fn now(Self) -> Int64
-  /// Returns when that long has passed on this clock, or earlier. Whoever waits looks again.
-  async fn sleep(Self, Int64) -> Unit
-}
-
-///|
 /// Where large objects are kept.
 pub(open) trait BlobStore {
-  async fn put(Self, key~ : String, media~ : String, Bytes) -> Unit
+  async fn put(Self, String, Bytes) -> Unit
   async fn get(Self, String) -> Bytes?
   /// Taking away what is not there is no error.
   async fn delete(Self, String) -> Unit
@@ -22,11 +13,15 @@ pub struct Env {
   cap : @kernel.Cap
   driver : &@driver.DatabaseDriver
   program : @plan.Program
-  clock : &Clock
+  /// Milliseconds. The one clock: the moment of a dispatch, due dates, leases and credentials all go
+  /// by it, and none by that of the database.
+  clock : () -> Int64
+  /// The id of a new row, event or request. Only `trial` puts another in its place.
+  new_id : () -> String
   blobs : &BlobStore?
   settings : Map[String, @plan.Value]
   priv digest_keys : Map[String, Bytes]
-  /// What only warns in service stops a test.
+  /// The database is one for tests, and stamped so. What only warns in service stops a test.
   in_test : Bool
   /// Only `trial` sets it, and an application never sees an `Env`.
   probe : Probe?
@@ -38,7 +33,7 @@ pub fn Env::new(
   cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   program : @plan.Program,
-  clock~ : &Clock,
+  clock~ : () -> Int64,
   blobs~ : &BlobStore?,
   settings~ : Map[String, @plan.Value],
   digest_keys~ : Map[String, Bytes],
@@ -60,11 +55,15 @@ pub fn Env::digest(
 ///|
 /// Where a test stands beside a dispatch.
 pub(all) struct Probe {
-  /// Called at each of these points; the dispatch waits until it returns.
+  /// Called at each of these points; the dispatch waits until it returns. Where it raises `Again`,
+  /// this attempt is given up and the next begins, as after a deadlock.
   at : async (Point) -> Unit
-  /// This lock is left out. `Held` then does not have it either.
-  leaves_out : (@plan.Why) -> Bool
-  /// The check that every row written is held is left out, to see what the lock was for.
+  /// This place is left out of what is locked, and `Held` does not have it either. A row that
+  /// another place asks for too is still held, as strongly as that one asks.
+  leaves_out : (@plan.Spot) -> Bool
+  /// Both checks are left out: that every row written is held, and that no row is read after the
+  /// locks that is not. With either of them left on, a lock taken away would always end in `Broken`
+  /// and never show what it was for.
   unchecked : Bool
 }
 
@@ -73,12 +72,14 @@ pub(all) struct Probe {
 pub(all) enum Point {
   BeforeDoor(@plan.RowKey)
   AfterDoor(@plan.RowKey)
-  BeforeKey(String)
-  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  AfterKey(String)
+  BeforeKey(String, Array[@plan.Spot])
+  AfterKey(String, Array[@plan.Spot])
+  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
   /// All is held and read again; the decision comes next.
   Held
+  /// The moment was taken, each time it is.
+  Now(Int64)
   BeforeLanding
   AfterLanding
   BeforeCommit
@@ -95,4 +96,13 @@ pub fn Env::probed(self : Env, probe : Probe) -> Env raise Stop {
     raise Broken("only an application opened for a test can be probed")
   }
   { ..self, probe: Some(probe), }
+}
+
+///|
+/// Test support, and only that: new rows get their ids from here.
+pub fn Env::numbered(self : Env, new_id : () -> String) -> Env raise Stop {
+  if !self.in_test {
+    raise Broken("only an application opened for a test can be given its ids")
+  }
+  { ..self, new_id, }
 }

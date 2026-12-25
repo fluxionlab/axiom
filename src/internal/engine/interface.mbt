@@ -4,6 +4,8 @@ pub struct Engine {
   env : @run.Env
   tables : @land.Tables
   priv codes : @code.Codes
+  /// What the application does with a copy of every dispatch that has written something.
+  priv post_commit : Array[(String, async (@code.Told) -> Unit)]
 }
 
 ///|
@@ -11,6 +13,8 @@ pub struct Engine {
 pub async fn Engine::open(
   env : @run.Env,
   codes : @code.Codes,
+  post_commit~ : Array[(String, async (@code.Told) -> Unit)],
+  take_back~ : Bool,
 ) -> Engine raise @run.Stop {
   raise Broken("not written yet")
 }
@@ -23,6 +27,8 @@ pub struct Run {
   /// What the attempts before this one have found it needs.
   priv known : @hold.Wanted
   priv after : Array[async () -> Unit]
+  /// What `ask_in` has shown, to be written down even if the run comes to nothing.
+  priv looks : Array[@read.Look]
   /// Something in it has refused or broken: nothing more is done in it, and it does not commit.
   priv mut spent : Bool
   priv mut deciding : Bool
@@ -57,8 +63,13 @@ pub async fn dispatch(
 /// The outer layer for a transaction of the application: `f` may `step` several times. It is run
 /// again from its start when anything in it has to begin again, so it does nothing outside the
 /// database. It commits when `f` returns and the run is not spent, even where `f` has caught the
-/// error.
-pub async fn[T] together(engine : Engine, f : async (Run) -> T) -> T {
+/// error. An attempt that takes longer than `within`, in milliseconds, is rolled back, and `Broken`:
+/// what it holds nobody else can change.
+pub async fn[T] together(
+  engine : Engine,
+  within~ : Int64,
+  f : async (Run) -> T,
+) -> T {
   raise @run.Broken("not written yet")
 }
 
@@ -80,4 +91,38 @@ pub async fn Engine::changed(
   within~ : Int64,
 ) -> Unit {
   raise @run.Broken("not written yet")
+}
+
+///|
+/// Test support, and only that: the same application, the same database and connections, with
+/// somebody standing beside it. Each dispatch that is to be told apart gets one of its own.
+pub fn Engine::probed(
+  self : Engine,
+  probe : @run.Probe,
+) -> Engine raise @run.Stop {
+  { ..self, env: self.env.probed(probe), }
+}
+
+///|
+/// A query of the application within its transaction: what `Tx::ask` calls.
+pub async fn ask(
+  run : Run,
+  by : @plan.ByPlan,
+  query : @plan.QueryPlan,
+  args : @plan.Cells,
+) -> @read.Page raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Test support, and only that: one row, in whatever state, without a rule, a request or a record of
+/// a look. Its type, references, keys, checks and gates are made sure of all the same, computed
+/// columns are worked out, here and in the rows above, and it goes through `land` with an event
+/// whose cause is `Seed`.
+pub async fn seed(
+  engine : Engine,
+  row : @plan.RowKey,
+  cells : @plan.Cells,
+) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
 }

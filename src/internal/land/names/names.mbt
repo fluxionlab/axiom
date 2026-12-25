@@ -20,7 +20,8 @@ pub(all) enum KernelTable {
   Received
   Personal
   Erasing
-  /// Every large object: its body until the store has it, and whether anything still points at it.
+  /// Every large object: who handed it in, its size, type and digest, and whether it is to be taken
+  /// away. The content is in the store.
   Blob
   Access
   Trouble
