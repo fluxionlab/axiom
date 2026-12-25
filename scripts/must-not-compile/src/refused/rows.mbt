@@ -137,9 +137,9 @@ fn unsaid(i : @m.Asks[Use, User], u : Use) -> Unit {
   ignore(i.arg("s", @m.list(@m.id_of(slip.name)))) //! 4021
   ignore(i.arg("s", slip.name)) //! 4014
   ignore(i.arg("s", u.slip.ty)) //! 4091
-  // An answer of its own is for anybody's row: of one that has to be his, that it is not would be told.
-  ignore(i.arg_row("s", slip.name)) //! 4086
+  // Whose it is is named where it is said, so that it is not taken for the answer.
   ignore(i.arg_row("s", slip.name, @m.mine(held), missing=nope)) //! 4080
+  // An answer of its own is for anybody's row: of one that has to be his, that it is not would be told.
   ignore(i.arg_id("s", slip.name, @m.mine(held), missing=nope)) //! 4085
   // That it stands alone does not say whose it is.
   ignore(i.arg_id("s", slip.name, @m.on_its_own(why="a try"))) //! 4021

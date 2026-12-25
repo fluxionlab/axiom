@@ -405,6 +405,64 @@ let own_named : Array[Example] = [
       "  s: Slot, anyone's, not there: slot_gone", "slot_gone: Do.s: there is no such row",
     ],
   },
+  {
+    id: "his_row",
+    about: "a row of his own, read through",
+    modules: doing(person, i => {
+      i.arg_row("s", slot.name, whose=@m.mine(own_slot))
+    }),
+    refused: [],
+    listed: [
+      "Do <- person", "  s: Slot, his own, else not_found", "    by mine: owner = me.id",
+      "    locks: Slot key share", "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+    ],
+  },
+  {
+    id: "his_row_apart",
+    about: "a row of his own, read through, that stands alone",
+    modules: doing(person, i => {
+      i.arg_row(
+        "s",
+        slot.name,
+        whose=@m.mine(own_slot),
+        on_its_own="the only one",
+      )
+    }),
+    refused: [],
+    listed: [
+      "Do <- person", "  s: Slot, his own, else not_found, on its own because \"the only one\"",
+      "    by mine: owner = me.id", "    locks: Slot key share", "not_found: Do.s: there is no such row, or it is not his own; the answer is the same for both",
+    ],
+  },
+  {
+    id: "row_no_answer",
+    about: "anybody's row, and nobody says what to answer where there is none",
+    modules: doing(person, i => i.arg_row("s", slot.name)),
+    refused: [
+      "C30 Do.s: is read through, and nobody says what to answer when that Slot is not there: missing=..",
+    ],
+    listed: [],
+  },
+  {
+    id: "row_anyones_no_answer",
+    about: "the same with anyones written out",
+    modules: doing(person, i => i.arg_row("s", slot.name, whose=@m.anyones())),
+    refused: [
+      "C30 Do.s: is read through, and nobody says what to answer when that Slot is not there: missing=..",
+    ],
+    listed: [],
+  },
+  {
+    id: "his_row_answer",
+    about: "a row of his own, with an answer that is never given",
+    modules: doing(person, i => {
+      i.arg_row("s", slot.name, whose=@m.mine(own_slot), missing=slot_gone)
+    }),
+    refused: [
+      "C30 Do.s: missing=slot_gone is never the answer: whether the Slot is there is asked together with whose it is, and both are answered not_found. Leave missing= out; it is for anyones()",
+    ],
+    listed: [],
+  },
   // ---- two rows, and nobody with a row of his own
   {
     id: "two_unsaid",

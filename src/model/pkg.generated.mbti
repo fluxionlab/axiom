@@ -248,7 +248,7 @@ pub fn[I, U, T] Asks::arg(Self[I, U], String, Type[T], only_noted? : Bool) -> Fi
 pub fn[I, U, R, K] Asks::arg_id(Self[I, U], String, Name[R], Whose[I, R, U, K], seen? : Bool) -> Field[I, Id[R], K]
 pub fn[I, U, R, K] Asks::arg_id_opt(Self[I, U], String, Name[R], Whose[I, R, U, K]) -> Field[I, Id[R]?, K]
 pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K], may_repeat? : Bool) -> Field[I, Array[Id[R]], K]
-pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], missing~ : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
+pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], whose? : Whose[I, R, U, Told], missing? : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
 pub fn[I, U] Asks::digests(Self[I, U], DigestKey) -> Digests[I]
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]

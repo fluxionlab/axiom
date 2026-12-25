@@ -125,7 +125,7 @@ pub let rules : Array[Rule] = [
 
 ///|
 /// Mistakes that are seen while something is declared, for no plan can hold them.
-let unfit : Array[Rule] = ["C2", "C3"].map(code => {
+let unfit : Array[Rule] = ["C2", "C3", "C30"].map(code => {
   id: "\{code}.unfit",
   code,
   run: w => w.unfit.filter(u => u.0 == code).map(u => (u.1, u.2)),
