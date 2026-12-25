@@ -219,7 +219,8 @@ fn named_by(
 ) -> Bool {
   match value {
     Many(all) => all.iter().any(v => named_by(item, v, row))
-    One(cells) if item.inner is [_, ..] => named_in(item.inner, cells, row)
+    One(cells) if item.ty.innermost() is Record(record) =>
+      named_in(record.items, cells, row)
     // What a column is to become.
     One(cells) => cells.values().any(v => named_by(item, v, row))
     Text(id) => item.ty.points_to() == Some(row.entity) && id == row.id

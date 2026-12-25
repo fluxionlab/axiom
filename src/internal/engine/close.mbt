@@ -237,7 +237,9 @@ fn speaks_of_more(cond : @plan.Ast) -> Bool {
       | Held({ on: Event | Was | After, .. })
       | Mine(_)
       | MineId
-      | Claim(_, _) => out = true
+      | Claim(_, _)
+      | Answer(_, _)
+      | HowMany(_) => out = true
       _ => ()
     }
   })

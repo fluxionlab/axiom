@@ -25,6 +25,7 @@ fn beside(where_ : Ast) -> Ast {
   Beside({
     asked: There,
     entity: "Star",
+    used: None,
     number: 0,
     under: Some([policy("mine", Apply(Equal, [MineId, Now]))]),
     at: None,

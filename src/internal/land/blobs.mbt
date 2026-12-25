@@ -11,10 +11,10 @@ fn blobs_in(
       for v in all {
         blobs_in(t, v, out)
       }
-    (Record(cells), One(given)) =>
-      for cell in cells {
-        if given.get(cell.0) is Some(v) {
-          blobs_in(cell.1, v, out)
+    (Record(record), One(given)) =>
+      for item in record.items {
+        if given.get(item.name) is Some(v) {
+          blobs_in(item.ty, v, out)
         }
       }
     _ => ()

@@ -54,7 +54,7 @@ fn Index::new(program : @plan.Program) -> Index {
 
 ///|
 /// The node on whose rows this line hangs, be it by way of other lines. None where it hangs on what
-/// the decision asks for.
+/// the decision asks for, or on what `whose` finds.
 fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
   match self.rows[line].reach {
     Layer(_) | Item(_) | Cause | Received => Some(0)
@@ -63,7 +63,7 @@ fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
     | Row(node~)
     | Hosts(node~, rule=_) => Some(node)
     Along(line~, _) | Within(line~, _) => self.node_of(line)
-    Read(_) | ReadAnchor(_) => None
+    Read(_) | ReadAnchor(_) | Tied(_) => None
   }
 }
 
@@ -72,10 +72,13 @@ fn @plan.RootPlan::node_of(self : @plan.RootPlan, line : Int32) -> Int32? {
 fn thens_of(step : @plan.StepPlan) -> Array[@plan.ThenPlan] {
   let out = step.arms.map(a => a.then)
   match step.host {
-    At(ById(_, missing~)) | At(ByKey(key=_, _, missing~)) => out.push(missing)
+    At(ByKey(key=_, _, missing~)) => out.push(missing)
+    At(ById(_, missing=Some(then))) => out.push(then)
     At(ByMaybe(_, none~, missing~)) => {
       out.push(none)
-      out.push(missing)
+      if missing is Some(then) {
+        out.push(then)
+      }
     }
     _ => ()
   }

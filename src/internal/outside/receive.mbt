@@ -229,9 +229,9 @@ fn is_of(ty : @plan.TypePlan, value : @plan.Value) -> Bool {
       })
     (Vector(n), Floats(all)) => all.length() == n
     (List(ty), Many(all)) => all.all(v => is_of(ty, v))
-    (Record(types), One(cells)) =>
-      cells.length() == types.length() &&
-      types.all(t => cells.get(t.0) is Some(v) && is_of(t.1, v))
+    (Record(record), One(cells)) =>
+      cells.length() == record.items.length() &&
+      record.items.all(i => cells.get(i.name) is Some(v) && is_of(i.ty, v))
     _ => false
   }
 }
@@ -527,7 +527,7 @@ fn hides(ty : @plan.TypePlan) -> Bool {
   match ty {
     Secret(_) | Personal(_, _) => true
     NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
-    Record(items) => items.iter().any(i => hides(i.1))
+    Record(record) => record.items.iter().any(i => hides(i.ty))
     _ => false
   }
 }

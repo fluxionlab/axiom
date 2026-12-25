@@ -75,8 +75,9 @@ let calling : Array[Rule] = [
           used(e)
         }
       }
-      for i in w.interactions {
-        i.appends.each(used)
+      w.in_hand.each(x => used(x.1))
+      for p in w.places {
+        p.cond.walk(x => if x is Beside({ used: Some(e), .. }) { used(e) })
       }
       out
     },
@@ -84,15 +85,12 @@ let calling : Array[Rule] = [
   {
     id: "C2.column_of_other",
     code: "C2",
-    run: asked((_, u, of, path) => {
-      if path.from == of.name {
+    run: asked((_, of, _, path) => {
+      if path.from == of {
         None
       } else {
         Some(
-          (
-            u.name,
-            "\{path.from}.\{path.text()} is used on \{of.name}, and is not a column of it",
-          ),
+          "\{path.from}.\{path.text()} is used on \{of}, and is not a column of it",
         )
       }
     }),
@@ -100,15 +98,12 @@ let calling : Array[Rule] = [
   {
     id: "C2.asked_differs",
     code: "C2",
-    run: asked((w, u, of, path) => {
-      guard path.from == of.name else { None }
+    run: asked((w, of, before, path) => {
+      guard path.from == of else { None }
       w
-      .differs(of, path)
+      .differs(before, path)
       .map(where_ => {
-        (
-          u.name,
-          "\{where_} is not as declared in its module: the type, the marks or the owner differ",
-        )
+        "\{where_} is not as declared in its module: the type, the marks or the owner differ"
       })
     }),
   },
@@ -121,7 +116,7 @@ let calling : Array[Rule] = [
       for i in w.interactions {
         let there = i.who.layers().filter_map(l => l.of.map(e => e.name))
         for used in i.appends {
-          let e = w.by_name.get(used.name).unwrap_or(used)
+          guard w.by_name.get(used) is Some(e) else { continue }
           for c in e.columns {
             if c.how is Caller(kind) &&
               !c.ty.nullable() &&
@@ -165,26 +160,22 @@ let calling : Array[Rule] = [
     code: "C40",
     run: w => {
       let out = []
-      for u in w.used {
-        for t in u.terms() {
-          t.cond.walk(x => {
-            guard x is IsLive(other, _) else { return }
-            for layer in other.layers() {
-              for asked in layer.terms() {
-                asked.cond.walk(y => {
-                  if y is Claim(claim, _) {
-                    out.push(
-                      (
-                        other.name,
-                        "live= asks claim \{claim}, which cannot be asked for somebody else: is_live cannot be used",
-                      ),
-                    )
-                  }
-                })
+      for p in w.places {
+        p.cond.walk(x => {
+          guard x is IsLive(other, _) else { return }
+          for asked in other.counted_by() {
+            asked.cond.walk(y => {
+              if y is Claim(claim, _) {
+                out.push(
+                  (
+                    other.name,
+                    "live= asks claim \{claim}, which cannot be asked for somebody else: is_live cannot be used",
+                  ),
+                )
               }
-            }
-          })
-        }
+            })
+          }
+        })
       }
       out
     },
@@ -394,14 +385,12 @@ let calling : Array[Rule] = [
 /// Every claim asked anywhere, once for each type it is asked with.
 fn World::claims(self : World) -> Array[(String, @plan.TypePlan)] {
   let out = []
-  for u in self.used {
-    for t in u.terms() {
-      t.cond.walk(x => {
-        if x is Claim(name, ty) && !out.contains((name, ty)) {
-          out.push((name, ty))
-        }
-      })
-    }
+  for p in self.places {
+    p.cond.walk(x => {
+      if x is Claim(name, ty) && !out.contains((name, ty)) {
+        out.push((name, ty))
+      }
+    })
   }
   out
 }
@@ -449,29 +438,27 @@ fn waivers(
 }
 
 ///|
-/// What is told of each column that is asked of the caller's own row, or walked from it: the column
-/// `through` names too.
+/// What is told of each column a condition asks, and of the one `through` names: the entity whose
+/// column it has to be, the references walked before, and the column.
 fn asked(
-  told : (World, @plan.WhoPlan, @plan.EntityPlan, @plan.Path) -> (
-    String,
-    String,
-  )?,
+  told : (World, String, (String, Array[@plan.Hop]), @plan.Path) -> String?,
 ) -> (World) -> Array[(String, String)] {
   w => {
     let out = []
     for u in w.used {
-      guard u.of is Some(of) else { continue }
-      let look = (path : @plan.Path) => {
-        if told(w, u, of, path) is Some(found) {
-          out.push(found)
+      if u.layer is Some(l) &&
+        u.of is Some(of) &&
+        told(w, of.name, (of.name, []), l.through) is Some(what) {
+        out.push((u.name, what))
+      }
+    }
+    for p in w.places {
+      p.cond.look(line=p.line, me=p.me.of.map_or("", e => e.name), x => {
+        if x is Column(_, { path: Some(path), .. } as read) &&
+          told(w, read.of(), (read.from, read.before), path) is Some(what) {
+          out.push((p.at, what))
         }
-      }
-      if u.layer is Some(l) {
-        look(l.through)
-      }
-      for t in u.terms() {
-        t.cond.walk(x => if x is Mine(path) { look(path) })
-      }
+      })
     }
     out
   }
@@ -479,23 +466,27 @@ fn asked(
 
 ///|
 /// Where a path first meets a column that is not in the module as the author had it in hand.
+/// `before`: the entity it is walked to from, and how.
 fn World::differs(
   self : World,
-  from : @plan.EntityPlan,
+  before : (String, Array[@plan.Hop]),
   path : @plan.Path,
 ) -> String? {
   // That an entity is in no module is told by itself.
-  guard self.by_name.get(from.name) is Some(first) else { None }
+  guard self.by_name.get(before.0) is Some(first) else { None }
   let mut at = first
-  for hop in path.hops {
+  for hop in [..before.1, ..path.hops] {
     guard at.column(hop.via) is Some(c) && c.ty.points_to() == Some(hop.to) else {
       return Some("\{at.name}.\{hop.via}")
     }
     guard self.by_name.get(hop.to) is Some(next) else { return None }
     at = next
   }
+  // Along a reference that may be absent the value may be too, whatever the column says.
+  let absent = path.hops.iter().any(h => h.maybe)
   match at.column(path.column) {
-    Some(c) if c.ty == path.ty => None
+    Some(c) if c.ty == path.ty ||
+      (absent && @plan.TypePlan::Opt(c.ty) == path.ty) => None
     _ => Some("\{at.name}.\{path.column}")
   }
 }

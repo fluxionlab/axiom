@@ -1,0 +1,159 @@
+///|
+/// What rules and decisions write and read. A line without a number compiles; one with it stands next
+/// to it and differs in the one column that may not be there.
+pub struct Till {
+  shop : @m.Field[Till, @m.Id[Shop], @m.Link]
+  loose : @m.Field[Till, @m.Id[Shop], @m.Fixed]
+  no : @m.Field[Till, Int64, @m.Mutable]
+  fixed : @m.Field[Till, Int64, @m.Fixed]
+  sum : @m.Field[Till, Int64, @m.Derived]
+  now : @m.Field[Till, Int64, @m.WalkedNow]
+  open : @m.Field[Till, Bool, @m.Mutable]
+  at : @m.Field[Till, @m.Time, @m.Mutable]
+  last : @m.Field[Till, @m.Time, @m.Derived]
+}
+
+///|
+pub fn cells(t : Till, e : @m.Expr[Till, Order, Int64]) -> Unit {
+  let given : Array[@m.Cell[Till, Order, Till]] = [
+    t.no.to(1),
+    t.sum.to(1), //! 4018
+    t.no.from(e),
+    t.sum.from(e), //! 4018
+  ]
+  let found : Array[@m.Match[Till, Order, Till]] = [
+    t.no.matches(e),
+    t.sum.matches(e), //! 4018
+  ]
+  ignore(t.no.equal_to(1))
+  ignore(t.sum.equal_to(1)) //! 4018
+  ignore(given)
+  ignore(found)
+}
+
+///|
+pub fn decisions(
+  t : Till,
+  args : @m.Args[Till],
+  row : @m.Row[Till],
+  told : @m.Field[Till, Int64, @m.Told],
+  shop : @m.Id[Shop],
+) -> Unit raise {
+  ignore(args[told])
+  ignore(args[t.no]) //! 4018
+  ignore(row[t.sum])
+  ignore(row[t.now]) //! 4018
+  ignore(@m.without(t.shop, shop))
+  ignore(@m.without(t.loose, shop)) //! 4018
+  ignore(t.sum.as_read(why="it was"))
+  ignore(t.now.as_read(why="it was")) //! 4018
+}
+
+///|
+pub fn reads(asks : @m.Asks[Unit, User], till : @m.Entity[Till]) -> Unit {
+  ignore(asks.protects_set(till, within=t => t.shop, _ => []))
+  ignore(asks.protects_set(till, within=t => t.loose, _ => [])) //! 4018
+}
+
+///|
+pub struct Tilt {
+  state : @m.Field[Tilt, Tie, @m.Staged]
+}
+
+///|
+/// A choice that says nothing of where it goes on to is no state.
+pub fn outcomes(tilt : @m.Entity[Tilt]) -> Unit {
+  ignore(tilt.outcome(t => t.state)) //! 4018
+  ignore(tilt.outcome_or_number(t => t.state)) //! 4018
+  ignore(tilt.f.state.ignored()) //! 4018
+}
+
+///|
+pub fn pairs(
+  link : @m.Field[Till, @m.Id[User], @m.Link],
+  loose : @m.Field[Till, @m.Id[User], @m.Fixed],
+) -> Unit {
+  ignore(@m.pair_key(link, link, itself=Allowed, or_refuse=nope))
+  ignore(@m.pair_key(loose, link, itself=Allowed, or_refuse=nope)) //! 4018
+  ignore(@m.pair_key(link, loose, itself=Allowed, or_refuse=nope)) //! 4018
+}
+
+///|
+pub fn timers(till : @m.Entity[Till]) -> Unit {
+  let on = (t : @m.Host[Till, @m.Plain]) => t[till.f.open]
+  ignore(@m.timer("T", of=till, at=t => t.at, while_=on, does=[]))
+  ignore(@m.timer("T", of=till, at=t => t.no, while_=on, does=[])) //! 4018
+  ignore(@m.timer("T", of=till, at=t => t.last, while_=on, does=[])) //! 4018
+}
+
+///|
+pub fn rules(
+  t : Till,
+  h : @m.Host[Till, Till],
+  one : @m.Expr[Till, Till, Int64],
+  edit : @m.Expr[Till, Till, @m.Edit[Int64]],
+  then : @m.Then[Till, Till],
+) -> Unit {
+  ignore(h.set(t.no, one))
+  ignore(h.set(t.fixed, one)) //! 4018
+  ignore(h.set_if_given(t.no, edit))
+  ignore(h.set_if_given(t.fixed, edit)) //! 4018
+  let same = (a : Int64, b : Int64) => a == b
+  let open = @m.when(@m.lit(true), then)
+  ignore(open.when_judged("same", t.sum, t.no, same, then))
+  ignore(open.when_judged("same", t.now, t.no, same, then)) //! 4018
+  ignore(open.when_judged("same", t.sum, t.sum, same, then)) //! 4018
+  ignore(@m.when_judged("same", t.now, t.no, same, then)) //! 4018
+  ignore(@m.when_judged("same", t.sum, t.sum, same, then)) //! 4018
+}
+
+///|
+pub fn answers(t : Till, e : @m.Event[Till, @m.Answer[Till, Till]]) -> Unit {
+  ignore(e.answer(t.no))
+  ignore(e.answer(t.sum)) //! 4018
+}
+
+///|
+pub fn orders(t : Till) -> Unit {
+  ignore(t.no.rising())
+  ignore(t.open.rising()) //! 4018
+  ignore(t.sum.rising()) //! 4018
+  ignore(t.no.falling())
+  ignore(t.open.falling()) //! 4018
+  ignore(t.sum.falling()) //! 4018
+}
+
+///|
+pub fn sweeps(
+  till : @m.Entity[Till],
+  of_ : (@m.Event[Till, Order]) -> @m.Expr[Till, Order, @m.Id[Shop]],
+  then : @m.Then[Till, Order],
+) -> Unit {
+  let all = (t : @m.Raw[Till, Order], _ : @m.Event[Till, Order]) => t[till.f.open]
+  let cases = (_ : @m.Host[Till, Order], _ : @m.Event[Till, Order]) => {
+    @m.always(then)
+  }
+  let link = till.f.shop
+  let loose = till.f.loose
+  ignore(@m.each(till, within=link, of=of_, missing=nope, if_none=None, where_=all, cases))
+  ignore(@m.each(till, within=loose, of=of_, missing=nope, if_none=None, where_=all, cases)) //! 4018
+}
+
+///|
+pub fn formulas(till : @m.Entity[Till]) -> Unit {
+  let t = till.f
+  let no = (r : @m.Raw[Till, @m.Plain]) => r[t.no]
+  let open = (r : @m.Raw[Till, @m.Plain]) => r[t.open]
+  ignore(@m.count(till, by=t.shop))
+  ignore(@m.count(till, by=t.loose)) //! 4018
+  ignore(@m.sum(till, by=t.shop, value=t.no))
+  ignore(@m.sum(till, by=t.shop, value=t.open)) //! 4018
+  ignore(@m.sum(till, by=t.loose, value=t.no)) //! 4018
+  ignore(@m.sum(till, by=t.shop, value=t.sum)) //! 4018
+  ignore(@m.latest(till, by=t.shop, value=no, order=no))
+  ignore(@m.latest(till, by=t.shop, value=no, order=open)) //! 4018
+  ignore(@m.latest(till, by=t.loose, value=no, order=no)) //! 4018
+  ignore(@m.earliest(till, by=t.shop, value=no, order=no))
+  ignore(@m.earliest(till, by=t.shop, value=no, order=open)) //! 4018
+  ignore(@m.earliest(till, by=t.loose, value=no, order=no)) //! 4018
+}

@@ -31,7 +31,13 @@ fn sitting(
   let who = @m.callers("sitting", of=desk_row, live=me => {
     live(me).map(cond => (cond, nope))
   })
-  let sit : @m.Interaction[Unit, Desk] = @m.interaction("Sit", who~, _ => ())
+  let sit : @m.Interaction[Unit, Unit, Desk] = @m.interaction(
+    "Sit",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [desk_row.part(), sit.part()])]
 }
 
@@ -44,7 +50,13 @@ fn[T] claiming(ty : @m.Type[T]) -> Array[@m.Module] {
     me => me.claim(claim).is_none().negate(),
     or_refuse=nope,
   )
-  let show : @m.Interaction[Unit, User] = @m.interaction("Show", who~, _ => ())
+  let show : @m.Interaction[Unit, Unit, User] = @m.interaction(
+    "Show",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [show.part()])]
 }
 
@@ -68,7 +80,13 @@ fn always_holds(
 ///|
 /// This kind of caller, used by one interaction.
 fn[U] used_by(who : @m.Who[U], parts : Array[@m.Part]) -> Array[@m.Module] {
-  let act : @m.Interaction[Unit, U] = @m.interaction("Act", who~, _ => ())
+  let act : @m.Interaction[Unit, Unit, U] = @m.interaction(
+    "Act",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [..parts, act.part()])]
 }
 
@@ -134,8 +152,20 @@ fn[A, B] under_one_name(
     "through" | "below_only" | "below_waives" => "clerk"
     _ => "counter"
   }
-  let one : @m.Interaction[Unit, A] = @m.interaction("One", who=a, _ => ())
-  let two : @m.Interaction[Unit, B] = @m.interaction("Two", who=b, _ => ())
+  let one : @m.Interaction[Unit, Unit, A] = @m.interaction(
+    "One",
+    who=a,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
+  let two : @m.Interaction[Unit, Unit, B] = @m.interaction(
+    "Two",
+    who=b,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   {
     id: "same_name_\{differ}",
     about: "two kinds of caller that differ in this alone",
@@ -188,8 +218,152 @@ fn asks_of_clerk(aide : @m.Who[Place]) -> Array[@m.Module] {
 }
 
 ///|
+/// Somebody who may belong to a team, and somebody whose helper he is.
+priv struct Clerk {
+  team : @m.Field[Clerk, @m.Id[Team]?, @m.Link]
+}
+
+///|
+let clerk_row : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+  team: c.refers_opt("team_id", team.name),
+})
+
+///|
+priv struct Helper {
+  of : @m.Field[Helper, @m.Id[Clerk], @m.Link]
+}
+
+///|
+let helper_row : @m.Entity[Helper] = @m.entity(@m.name("Helper"), c => {
+  of: c.refers("of_id", clerk_row.name),
+})
+
+///|
+/// The same clerk by name, with another type for a column of his team.
+priv struct OddTeam {
+  life : @m.Field[OddTeam, Int64, @m.Fixed]
+}
+
+///|
+let odd_team : @m.Entity[OddTeam] = @m.entity(@m.name("Team"), c => {
+  life: c.col("life", @m.int),
+})
+
+///|
+priv struct OddClerk {
+  team : @m.Field[OddClerk, @m.Id[OddTeam]?, @m.Link]
+}
+
+///|
+let odd_clerk : @m.Entity[OddClerk] = @m.entity(@m.name("Clerk"), c => {
+  team: c.refers_opt("team_id", odd_team.name),
+})
+
+///|
+fn[U] calls(who : @m.Who[U]) -> Array[@m.Module] {
+  let act : @m.Interaction[Unit, Unit, U] = @m.interaction(
+    "Do",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
+  [@m.module_("m", [clerk_row.part(), helper_row.part(), act.part()])]
+}
+
+///|
 /// Written here: what the frozen read side has no example of, or cannot say.
 let own_callers : Array[Example] = [
+  // ---- a column that is always there, along a reference that may not be
+  {
+    id: "absent_in_live",
+    about: "whether his team, if he has one, still goes on",
+    modules: calls(
+      @m.callers("clerk", of=clerk_row, live=me => {
+        [
+          (
+            me[clerk_row.f.team.maybe_then(team.f.life)].known(
+              x => x.among([On]),
+              if_none=true,
+            ),
+            nope,
+          ),
+        ]
+      }),
+    ),
+    refused: [],
+    listed: [
+      "clerk of Clerk live: me.team_id.life in ('on') (if me.team_id, me.team_id.life none: yes) else nope",
+      "Helper.of_id id -> Clerk   [points at Clerk and is not stamped: see who fills it in]",
+      "Do <- clerk", "nope: clerk no longer counts",
+    ],
+  },
+  {
+    id: "absent_in_only",
+    about: "the same in only, one step further on",
+    modules: calls(
+      @m.callers(
+        "helper",
+        of=helper_row,
+        live=_ => [],
+        never_stops="a helper stays",
+      ).only(
+        "in_team",
+        me => {
+          me[helper_row.f.of.then(clerk_row.f.team.maybe_then(team.f.life))].known(
+            x => x.among([On]),
+            if_none=false,
+          )
+        },
+        or_refuse=nope,
+      ),
+    ),
+    refused: [],
+    listed: [
+      "helper of Helper", "  always counts, because \"a helper stays\"", "  in_team: me.of_id.team_id.life in ('on') (if me.of_id.team_id, me.of_id.team_id.life none: no) else nope",
+      "Do <- helper, only in_team", "nope: is helper, and not in_team",
+    ],
+  },
+  {
+    id: "absent_and_differs",
+    about: "along such a reference to a column of another type",
+    modules: calls(
+      @m.callers("clerk", of=odd_clerk, live=me => {
+        [
+          (
+            me[odd_clerk.f.team.maybe_then(odd_team.f.life)].known(
+              x => x.less(@m.lit(1L)),
+              if_none=true,
+            ),
+            nope,
+          ),
+        ]
+      }),
+    ),
+    refused: [
+      "C2 clerk: Team.life is not as declared in its module: the type, the marks or the owner differ",
+    ],
+    listed: [],
+  },
+  {
+    id: "only_twice",
+    about: "narrowed twice: both hold",
+    modules: calls(
+      person
+      .only("first", me => me[user.f.standing].among([Active]), or_refuse=nope)
+      .only(
+        "second",
+        me => me[user.f.name].equals(@m.lit("a")),
+        or_refuse=@m.refusal("not_a", status=403),
+      ),
+    ),
+    refused: [],
+    listed: [
+      "  first: me.standing in ('active') else nope", "  second: me.name = 'a' else not_a",
+      "Do <- person, only first, only second", "nope: is person, and not first",
+      "not_a: is person, and not second",
+    ],
+  },
   always_holds("holds_or", "one side of the or always holds", me => {
     me[desk_row.f.open] | @m.lit(true)
   }),
@@ -438,9 +612,13 @@ priv struct Makes {
 
 ///|
 fn row_made(row : @m.Entity[Count]) -> @m.Module {
-  let act : @m.Interaction[Makes, User] = @m.interaction("Act", who=person, asks => {
-    rows: asks.appends(row),
-  })
+  let act : @m.Interaction[Makes, Unit, User] = @m.interaction(
+    "Act",
+    who=person,
+    asks => { rows: asks.appends(row), },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   @m.module_("own", [act.part()])
 }
 
@@ -520,11 +698,13 @@ test "a kind that has not said when it stops is not said to count always" {
 ///|
 test "what is declared cannot be added to afterwards" {
   let cap = @kernel.Cap::mint()
-  let mut asks : @m.Asks[Unit]? = None
-  let act : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+  let mut asks : @m.Asks[Unit, @m.Anyone]? = None
+  let act : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
     "Act",
     who=@m.anyone,
     a => asks = Some(a),
+    outcome=@m.done(),
+    does=(_, _) => [],
   )
   let mut columns : @m.Columns[Firm]? = None
   let row : @m.Entity[Firm] = @m.entity(@m.name("Firm"), c => {

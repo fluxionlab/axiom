@@ -45,29 +45,60 @@ pub fn[H, V] Host::id(_self : Host[H, V]) -> Expr[H, V, Id[H]] {
 }
 
 ///|
-/// The moment it is done, the same everywhere in one dispatch.
-pub fn[H, V] Host::now(_self : Host[H, V]) -> Expr[H, V, Time] {
-  { ast: Now, }
+/// The moment it is done, the same everywhere in one dispatch. Where another system tells of what has
+/// happened, some time may have gone by since: there use `received`, or say with `even_late` why the
+/// moment it is done is the one that counts.
+pub fn[H, V] Host::now(
+  _self : Host[H, V],
+  even_late? : String,
+) -> Expr[H, V, Time] {
+  { ast: moment(even_late), }
+}
+
+///|
+fn moment(even_late : String?) -> @plan.Ast {
+  match even_late {
+    Some(why) => EvenLate(why)
+    None => Now
+  }
+}
+
+///|
+/// The moment what is being done was received. Where nothing was, it is `now`.
+pub fn[H, V] Host::received(_self : Host[H, V]) -> Expr[H, V, Time] {
+  { ast: Received, }
+}
+
+///|
+/// It was made in this very dispatch, as where `or_born` found none.
+pub fn[H, V] Host::newborn(_self : Host[H, V]) -> Expr[H, V, Bool] {
+  { ast: Newborn(Host), }
 }
 
 ///|
 /// The same row where many are filtered at once: only what is stored in it can be asked.
 pub struct Raw[H, V] {
-  priv unit : Unit
+  /// `Line`, or `Host` where the row is one that would come into a set.
+  priv row : @plan.Row
 }
 
 ///|
 #alias("_[_]")
 pub fn[H, V, T, K : Stored] Raw::at(
-  _self : Raw[H, V],
+  self : Raw[H, V],
   f : Field[H, T, K],
 ) -> Expr[H, V, T] {
-  { ast: Cell(Host, f.path()), }
+  { ast: Cell(self.row, f.path()), }
 }
 
 ///|
-pub fn[H, V] Raw::id(_self : Raw[H, V]) -> Expr[H, V, Id[H]] {
-  { ast: IdOf(Host), }
+pub fn[H, V] Raw::id(self : Raw[H, V]) -> Expr[H, V, Id[H]] {
+  { ast: IdOf(self.row), }
+}
+
+///|
+pub fn[H, V] Raw::holds(self : Raw[H, V], c : Condition[H]) -> Expr[H, V, Bool] {
+  { ast: c.on(self.row, []), }
 }
 
 ///|
@@ -97,6 +128,20 @@ pub fn[H, V, T, K : Settable] Event::was(
 ///|
 pub fn[H, V] Event::id(_self : Event[H, V]) -> Expr[H, V, Id[V]] {
   { ast: IdOf(Event), }
+}
+
+///|
+/// As `Host::now`.
+pub fn[H, V] Event::now(
+  _self : Event[H, V],
+  even_late? : String,
+) -> Expr[H, V, Time] {
+  { ast: moment(even_late), }
+}
+
+///|
+pub fn[H, V] Event::received(_self : Event[H, V]) -> Expr[H, V, Time] {
+  { ast: Received, }
 }
 
 ///|
@@ -138,6 +183,74 @@ pub fn[E, V] Line::id(_self : Line[E, V]) -> Expr[E, V, Id[E]] {
 ///|
 pub fn[E, V] Line::now(_self : Line[E, V]) -> Expr[E, V, Time] {
   { ast: Now, }
+}
+
+///|
+/// There is such a row in another table: `row.has(block, b => ..)`. Whether it is about this row is
+/// for the condition to say. `where_` may be called more than once.
+pub fn[E, V, R] Line::has(
+  _self : Line[E, V],
+  of : Entity[R],
+  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
+) -> Expr[E, V, Bool] {
+  { ast: beside(of.name.raw, Some(of.plan), row => where_({ row, }).ast), }
+}
+
+///|
+/// The number of the row has to differ from every one inside the condition, and those are not known
+/// before the condition is there: the first time round tells how many there are.
+fn beside(
+  of : String,
+  used : @plan.EntityPlan?,
+  where_ : (@plan.Row) -> @plan.Ast,
+) -> @plan.Ast {
+  let number = where_(Beside(0)).highest() + 1
+  Beside({
+    asked: There,
+    entity: of,
+    used,
+    number,
+    under: None,
+    at: None,
+    where_: where_(Beside(number)),
+  })
+}
+
+///|
+/// The row of another table that `has` looks for, or the one another item of the payload names.
+pub struct Other[E, V, R] {
+  priv row : @plan.Row
+}
+
+///|
+#alias("_[_]")
+pub fn[E, V, R, T, K : Readable] Other::at(
+  self : Other[E, V, R],
+  f : Field[R, T, K],
+) -> Expr[E, V, T] {
+  { ast: Cell(self.row, f.path()), }
+}
+
+///|
+pub fn[E, V, R] Other::id(self : Other[E, V, R]) -> Expr[E, V, Id[R]] {
+  { ast: IdOf(self.row), }
+}
+
+///|
+pub fn[E, V, R] Other::holds(
+  self : Other[E, V, R],
+  c : Condition[R],
+) -> Expr[E, V, Bool] {
+  { ast: c.on(self.row, []), }
+}
+
+///|
+pub fn[E, V, R, S, K : Anchor] Other::holds_at(
+  self : Other[E, V, R],
+  link : Field[R, Id[S], K],
+  c : Condition[S],
+) -> Expr[E, V, Bool] {
+  { ast: c.on(self.row, link.up()), }
 }
 
 ///|

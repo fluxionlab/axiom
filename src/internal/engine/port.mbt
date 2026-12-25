@@ -360,6 +360,17 @@ impl @code.Port for Asking with fn number(self, entity) {
 }
 
 ///|
+impl @code.Port for Asking with fn setting(self, name) {
+  self.sure(() => {
+    guard self.work.run.engine.env.settings.get(name) is Some(value) else {
+      raise @run.Stop::Broken("there is no setting \{name}")
+    }
+    self.work.settings[name] = value
+    value
+  })
+}
+
+///|
 impl @code.Port for Asking with fn random_code(self, length~, among~) {
   self.sure(() => {
     self.open()

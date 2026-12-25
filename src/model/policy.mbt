@@ -68,70 +68,6 @@ pub fn[E] Grant::plan(self : Grant[E], _cap : @kernel.Cap) -> @plan.PolicyPlan {
 }
 
 ///|
-/// A row of another table, inside the condition by which it is looked for.
-pub struct Other[E, V, R] {
-  priv number : Int32
-}
-
-///|
-#alias("_[_]")
-pub fn[E, V, R, T, K : Readable] Other::at(
-  self : Other[E, V, R],
-  f : Field[R, T, K],
-) -> Expr[E, V, T] {
-  { ast: Cell(Beside(self.number), f.path()), }
-}
-
-///|
-pub fn[E, V, R] Other::id(self : Other[E, V, R]) -> Expr[E, V, Id[R]] {
-  { ast: IdOf(Beside(self.number)), }
-}
-
-///|
-pub fn[E, V, R] Other::holds(
-  self : Other[E, V, R],
-  c : Condition[R],
-) -> Expr[E, V, Bool] {
-  { ast: c.on(Beside(self.number), []), }
-}
-
-///|
-fn[E, V, R] beside(
-  asked : @plan.Asked,
-  entity : String,
-  under : Array[Grant[R]]?,
-  at : @plan.Path?,
-  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
-) -> @plan.Ast {
-  // Asked once to see how deep it goes, so that no row in there has the number of this one.
-  let mut number = 0
-  where_({ number, }).ast.walk(x => {
-    if x is Beside(b) && b.number >= number {
-      number = b.number + 1
-    }
-  })
-  Beside({
-    asked,
-    entity,
-    number,
-    under: under.map(all => all.map(g => g.plan)),
-    at,
-    where_: where_({ number, }).ast,
-  })
-}
-
-///|
-/// Whether there is such a row in another table. Only a policy has it: it is itself the ground on
-/// which something is seen, so no other policy stands above what it reads.
-pub fn[E, R] Line::has(
-  _self : Line[E, Reader],
-  of : Entity[R],
-  where_ : (Other[E, Reader, R]) -> Expr[E, Reader, Bool],
-) -> Expr[E, Reader, Bool] {
-  { ast: beside(There, of.name.raw, None, None, where_), }
-}
-
-///|
 /// The entity all of these are about.
 fn[R] of_all(under : Array[Grant[R]]) -> String {
   match under {
@@ -141,13 +77,26 @@ fn[R] of_all(under : Array[Grant[R]]) -> String {
 }
 
 ///|
+/// Rows of another table, those alone he sees by one of these policies.
+fn[E, V, R] seen(
+  asked : @plan.Asked,
+  entity : String,
+  under : Array[Grant[R]],
+  at : @plan.Path?,
+  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
+) -> @plan.Ast {
+  guard beside(entity, None, row => where_({ row, }).ast) is Beside(b)
+  Beside({ ..b, asked, under: Some(under.map(g => g.plan)), at, })
+}
+
+///|
 /// Whether there is such a row in another table that the caller sees by one of these policies.
 pub fn[E, V, R] Line::has_visible(
   _self : Line[E, V],
   under : Array[Grant[R]],
   where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
 ) -> Expr[E, V, Bool] {
-  { ast: beside(There, of_all(under), Some(under), None, where_), }
+  { ast: seen(There, of_all(under), under, None, where_), }
 }
 
 ///|
@@ -157,7 +106,7 @@ pub fn[E, V, R] Line::count_visible(
   under : Array[Grant[R]],
   where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
 ) -> Expr[E, V, Int64] {
-  { ast: beside(HowMany, of_all(under), Some(under), None, where_), }
+  { ast: seen(HowMany, of_all(under), under, None, where_), }
 }
 
 ///|
@@ -174,5 +123,5 @@ pub fn[E, V, T : Refers, K : Readable, R] Line::visible_at(
   let same : (Other[E, V, R]) -> Expr[E, V, Bool] = x => {
     ast: Apply(Equal, [x.id().ast, Cell(Line, path)]),
   }
-  { ast: beside(There, entity, Some(under), Some(path), same), }
+  { ast: seen(There, entity, under, Some(path), same), }
 }

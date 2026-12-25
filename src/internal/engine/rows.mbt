@@ -96,6 +96,8 @@ async fn Work::row_of(
       continue
     }
     let value = match column.how {
+      // Told by the limits of the entity, and gone over above.
+      Sequence => continue
       Fixed | Link | Mutable | State(_) => {
         guard given.get(column.name) is Some(value) else {
           raise @run.Stop::Broken("\{at(column)} is not given")

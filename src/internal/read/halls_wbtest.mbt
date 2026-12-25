@@ -221,7 +221,13 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   booking.part(),
   pass.part(),
   card.part(),
-]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
+]).plan(cap).parts.filter_map(p => {
+  if p is Entity(e, _) {
+    Some(e)
+  } else {
+    None
+  }
+})
 
 ///|
 pub struct OneBooking {

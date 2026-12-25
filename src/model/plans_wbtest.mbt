@@ -28,12 +28,12 @@ let kiosk : Entity[Kiosk] = entity(kiosk_name, c => {
 
 ///|
 fn[T] value(name : String) -> Expr[Kiosk, Plain, T] {
-  { ast: at(name), }
+  { ast: column_at(name), }
 }
 
 ///|
 /// A part of an expression that is only known by its name.
-fn at(name : String) -> @plan.Ast {
+fn column_at(name : String) -> @plan.Ast {
   Cell(Host, { from: "Kiosk", hops: [], column: name, ty: Int, })
 }
 
@@ -43,7 +43,7 @@ fn open_at(hops : Array[@plan.Hop]) -> @plan.Path {
 }
 
 ///|
-fn step(via : String, maybe~ : Bool = false, now~ : Bool = false) -> @plan.Hop {
+fn hop(via : String, maybe~ : Bool = false, now~ : Bool = false) -> @plan.Hop {
   { via, to: "Kiosk", maybe, now, }
 }
 
@@ -95,86 +95,97 @@ test "what is reckoned" {
   let a : Expr[Kiosk, Plain, Int64] = value("a")
   let b : Expr[Kiosk, Plain, Int64] = value("b")
   let c : Expr[Kiosk, Plain, Int64] = value("c")
-  (a + b).planned(Apply(Add, [at("a"), at("b")]))
-  (a - b).planned(Apply(Sub, [at("a"), at("b")]))
-  a.times(b).planned(Apply(Times, [at("a"), at("b")]))
+  (a + b).planned(Apply(Add, [column_at("a"), column_at("b")]))
+  (a - b).planned(Apply(Sub, [column_at("a"), column_at("b")]))
+  a.times(b).planned(Apply(Times, [column_at("a"), column_at("b")]))
   a
   .over(b, round=Down, if_zero=c)
-  .planned(Apply(Over(Down), [at("a"), at("b"), at("c")]))
+  .planned(Apply(Over(Down), [column_at("a"), column_at("b"), column_at("c")]))
   a
   .over(b, round=Up, if_zero=c)
-  .planned(Apply(Over(Up), [at("a"), at("b"), at("c")]))
+  .planned(Apply(Over(Up), [column_at("a"), column_at("b"), column_at("c")]))
   let from : Expr[Kiosk, Plain, Time] = value("a")
   let until : Expr[Kiosk, Plain, Time] = value("b")
-  from.plus(value("c")).planned(Apply(Later, [at("a"), at("c")]))
+  from.plus(value("c")).planned(Apply(Later, [column_at("a"), column_at("c")]))
   // From the second to the first.
-  until.since(from).planned(Apply(Since, [at("b"), at("a")]))
+  until.since(from).planned(Apply(Since, [column_at("b"), column_at("a")]))
 }
 
 ///|
 test "what is compared" {
   let a : Expr[Kiosk, Plain, Int64] = value("a")
   let b : Expr[Kiosk, Plain, Int64] = value("b")
-  a.less(b).planned(Apply(Less, [at("a"), at("b")]))
-  a.more(b).planned(Apply(Less, [at("b"), at("a")]))
-  a.at_most(b).planned(Apply(AtMost, [at("a"), at("b")]))
-  a.at_least(b).planned(Apply(AtMost, [at("b"), at("a")]))
-  a.equals(b).planned(Apply(Equal, [at("a"), at("b")]))
+  a.less(b).planned(Apply(Less, [column_at("a"), column_at("b")]))
+  a.more(b).planned(Apply(Less, [column_at("b"), column_at("a")]))
+  a.at_most(b).planned(Apply(AtMost, [column_at("a"), column_at("b")]))
+  a.at_least(b).planned(Apply(AtMost, [column_at("b"), column_at("a")]))
+  a.equals(b).planned(Apply(Equal, [column_at("a"), column_at("b")]))
   let light : Expr[Kiosk, Plain, Light] = value("a")
-  light.same_choice(value("b")).planned(Apply(Equal, [at("a"), at("b")]))
+  light
+  .same_choice(value("b"))
+  .planned(Apply(Equal, [column_at("a"), column_at("b")]))
   light
   .among([Green, Red])
-  .planned(Apply(In, [at("a"), Lit(Choice("green")), Lit(Choice("red"))]))
+  .planned(
+    Apply(In, [column_at("a"), Lit(Choice("green")), Lit(Choice("red"))]),
+  )
   let text_ : Expr[Kiosk, Plain, String] = value("a")
-  text_.contains(value("b")).planned(Apply(Contains, [at("a"), at("b")]))
+  text_
+  .contains(value("b"))
+  .planned(Apply(Contains, [column_at("a"), column_at("b")]))
   let row : Expr[Kiosk, Plain, Id[Kiosk]] = value("a")
-  row.pointer().planned(at("a"))
-  row.pointer().points_at(value("b")).planned(Apply(Equal, [at("a"), at("b")]))
+  row.pointer().planned(column_at("a"))
+  row
+  .pointer()
+  .points_at(value("b"))
+  .planned(Apply(Equal, [column_at("a"), column_at("b")]))
 }
 
 ///|
 test "what holds" {
   let a : Expr[Kiosk, Plain, Bool] = value("a")
   let b : Expr[Kiosk, Plain, Bool] = value("b")
-  a.negate().planned(Apply(Not, [at("a")]))
-  (a & b).planned(Apply(And, [at("a"), at("b")]))
-  (a | b).planned(Apply(Or, [at("a"), at("b")]))
+  a.negate().planned(Apply(Not, [column_at("a")]))
+  (a & b).planned(Apply(And, [column_at("a"), column_at("b")]))
+  (a | b).planned(Apply(Or, [column_at("a"), column_at("b")]))
   let n : Expr[Kiosk, Plain, Int64] = value("n")
-  choose(a, n, value("m")).planned(Apply(If, [at("a"), at("n"), at("m")]))
+  choose(a, n, value("m")).planned(
+    Apply(If, [column_at("a"), column_at("n"), column_at("m")]),
+  )
 }
 
 ///|
 test "what is not there, and what was erased" {
   let maybe : Expr[Kiosk, Plain, Int64?] = value("a")
   let b : Expr[Kiosk, Plain, Int64] = value("b")
-  maybe.is_none().planned(Apply(IsNone, [at("a")]))
-  maybe.or(b).planned(Apply(OrElse, [at("a"), at("b")]))
+  maybe.is_none().planned(Apply(IsNone, [column_at("a")]))
+  maybe.or(b).planned(Apply(OrElse, [column_at("a"), column_at("b")]))
   for answer in [true, false] {
     maybe
     .known(x => x.less(b), if_none=answer)
     .planned(
       Apply(Known(answer), [
-        at("a"),
-        Apply(Less, [Apply(There, [at("a")]), at("b")]),
+        column_at("a"),
+        Apply(Less, [Apply(There, [column_at("a")]), column_at("b")]),
       ]),
     )
   }
   let his : Expr[Kiosk, Plain, Personal[Int64]] = value("a")
-  his.or_erased(b).planned(Apply(OrErased, [at("a"), at("b")]))
+  his.or_erased(b).planned(Apply(OrErased, [column_at("a"), column_at("b")]))
   for answer in [true, false] {
     his
     .unless_erased(x => x.less(b), if_erased=answer)
     .planned(
       Apply(UnlessErased(answer), [
-        at("a"),
-        Apply(Less, [Apply(Opened, [at("a")]), at("b")]),
+        column_at("a"),
+        Apply(Less, [Apply(Opened, [column_at("a")]), column_at("b")]),
       ]),
     )
   }
   let change : Expr[Kiosk, Plain, Edit[Int64]] = value("a")
-  change.or_keep(b).planned(Apply(OrKeep, [at("a"), at("b")]))
+  change.or_keep(b).planned(Apply(OrKeep, [column_at("a"), column_at("b")]))
   let phone : Expr[Kiosk, Plain, Personal[String]] = value("a")
-  phone.digest(digest_key("k")).planned(Apply(Digest("k"), [at("a")]))
+  phone.digest(digest_key("k")).planned(Apply(Digest("k"), [column_at("a")]))
 }
 
 ///|
@@ -185,9 +196,11 @@ test "each handle asks its own row" {
   host[f.open].planned(Cell(Host, here))
   host.id().planned(IdOf(Host))
   host.now().planned(Now)
-  let raw : Raw[Kiosk, Plain] = { unit: (), }
-  raw[f.open].planned(Cell(Host, here))
-  raw.id().planned(IdOf(Host))
+  let raw : Raw[Kiosk, Plain] = { row: Line, }
+  raw[f.open].planned(Cell(Line, here))
+  raw.id().planned(IdOf(Line))
+  let coming : Raw[Kiosk, Plain] = { row: Host, }
+  coming[f.open].planned(Cell(Host, here))
   let event : Event[Seat, Kiosk] = { unit: (), }
   event[f.open].planned(Cell(Event, here))
   event.was(f.open).planned(Cell(Was, here))
@@ -224,10 +237,10 @@ test "a condition with a name is said of the row and of the way it is asked for"
   let line : Line[Kiosk, Reader] = { unit: (), }
   host.holds(is_open).planned(held(Host, []))
   line.holds(is_open).planned(held(Line, []))
-  host.holds_at(f.owner, is_open).planned(held(Host, [step("owner")]))
+  host.holds_at(f.owner, is_open).planned(held(Host, [hop("owner")]))
   line
   .holds_at(f.owner.then(f.owner), is_open)
-  .planned(held(Line, [step("owner"), step("owner")]))
+  .planned(held(Line, [hop("owner"), hop("owner")]))
 }
 
 ///|
@@ -243,13 +256,13 @@ test "each way of walking keeps what it may meet" {
     f.owner.then(f.boss).written_once().path().hops,
   ]
   assert_eq(ways, [
-    [step("owner")],
-    [step("parent", maybe=true)],
-    [step("parent", maybe=true)],
-    [step("boss", maybe=true, now=true)],
-    [step("owner"), step("parent", maybe=true)],
-    [step("owner")],
-    [step("owner")],
+    [hop("owner")],
+    [hop("parent", maybe=true)],
+    [hop("parent", maybe=true)],
+    [hop("boss", maybe=true, now=true)],
+    [hop("owner"), hop("parent", maybe=true)],
+    [hop("owner")],
+    [hop("owner")],
   ])
   // Where a step may lead to nobody the value may be absent, and once at most.
   assert_eq(f.owner.then(f.open).path().ty, Bool)
@@ -329,5 +342,284 @@ test "a claim, and whether somebody else still counts" {
   shown.planned(Claim("shown", Int))
   let keeper = callers("keeper", of=kiosk, never_stops="a machine")
   let counts : Expr[Kiosk, Plain, Bool] = keeper.is_live(value("a"))
-  counts.planned(IsLive(keeper.plan, at("a")))
+  counts.planned(IsLive(keeper.plan, column_at("a")))
+}
+
+///|
+priv struct Pick {
+  one : Field[Pick, Id[Kiosk], Told]
+  other : Field[Pick, Id[Kiosk], Told]
+  code : Field[Pick, String, Told]
+}
+
+///|
+/// What an item of a payload is planned as, `whose` it has to be being asked of a kiosk.
+fn[K] picked(
+  whose : (Asks[Pick, Kiosk], Field[Pick, Id[Kiosk], Told]) -> Whose[
+    Pick,
+    Kiosk,
+    Kiosk,
+    K,
+  ],
+) -> @plan.WhosePlan raise {
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let other = i.arg_id("other", kiosk_name, anyones())
+  ignore(i.arg_id("one", kiosk_name, whose(i, other)))
+  guard i.takes is [_, { name: "one", whose: Some(whose), .. }] else {
+    fail("two items, each with whose it is")
+  }
+  whose
+}
+
+///|
+test "a row of another table has a number of its own" {
+  let f = kiosk.f
+  let line : Line[Kiosk, Reader] = { unit: (), }
+  let is_open = condition("is_open", of=kiosk, s => s[f.open])
+  let has = (row : Int32, cond : @plan.Ast) => {
+    @plan.Ast::Beside({
+      asked: There,
+      entity: "Kiosk",
+      used: Some(kiosk.plan),
+      number: row,
+      under: None,
+      at: None,
+      where_: cond,
+    })
+  }
+  let beside = (n : Int32) => @plan.Row::Beside(n)
+  line.has(kiosk, x => x[f.open]).planned(has(0, Cell(beside(0), open_at([]))))
+  line
+  .has(kiosk, x => x.id().equals(line.id()))
+  .planned(has(0, Apply(Equal, [IdOf(beside(0)), IdOf(Line)])))
+  let held = (at : Array[@plan.Hop]) => {
+    @plan.Ast::Held({
+      name: "is_open",
+      of: "Kiosk",
+      on: beside(0),
+      at,
+      body: Cell(Host, open_at([])),
+    })
+  }
+  line.has(kiosk, x => x.holds(is_open)).planned(has(0, held([])))
+  line
+  .has(kiosk, x => x.holds_at(f.owner, is_open))
+  .planned(has(0, held([hop("owner")])))
+  // One inside another: the outer one is not taken for the inner.
+  line
+  .has(kiosk, x => line.has(kiosk, y => y.id().equals(x.id())) & x[f.open])
+  .planned(
+    has(
+      1,
+      Apply(And, [
+        has(0, Apply(Equal, [IdOf(beside(0)), IdOf(beside(1))])),
+        Cell(beside(1), open_at([])),
+      ]),
+    ),
+  )
+  // Two next to each other may share a number: neither is in the other.
+  (line.has(kiosk, x => x[f.open]) & line.has(kiosk, x => x[f.open])).planned(
+    Apply(And, [
+      has(0, Cell(beside(0), open_at([]))),
+      has(0, Cell(beside(0), open_at([]))),
+    ]),
+  )
+}
+
+///|
+test "whose a row is, as it was chosen and in the order it was written" {
+  let f = kiosk.f
+  let his = (k : Line[Kiosk, Reader], me : Me[Reader, Kiosk]) => {
+    k[f.owner].equals(me.id())
+  }
+  let is_his = @plan.Ast::Apply(Equal, [Cell(Line, f.owner.path()), MineId])
+  let none : @plan.WhosePlan = {
+    to: "Kiosk",
+    by: Anyones,
+    also: [],
+    on_its_own: None,
+  }
+  assert_eq(picked((_, _) => anyones()), none)
+  assert_eq(picked((_, _) => mine(his)), {
+    ..none,
+    by: His([("mine", is_his)]),
+  })
+  let there = (row : Int32, how : @plan.Ast) => {
+    @plan.Ast::Beside({
+      asked: There,
+      entity: "Kiosk",
+      used: None,
+      number: row,
+      under: None,
+      at: None,
+      where_: Apply(And, [
+        Apply(Equal, [IdOf(Beside(row)), Arg("other", Id("Kiosk"))]),
+        how,
+      ]),
+    })
+  }
+  assert_eq(
+    picked((_, other) => {
+      anyones()
+      .fits(other, (k, x) => k[f.owner].equals(x.id()))
+      .never_mine(his)
+      .on_its_own(why="a try")
+    }),
+    {
+      ..none,
+      also: [
+        Fits(
+          "other",
+          there(0, Apply(Equal, [Cell(Line, f.owner.path()), IdOf(Beside(0))])),
+        ),
+        Never(is_his),
+      ],
+      on_its_own: Some("a try"),
+    },
+  )
+  // Inside `fits` another row can be asked for.
+  assert_eq(
+    picked((_, other) => {
+      anyones().fits(other, (k, x) => k.has(kiosk, y => y.id().equals(x.id())))
+    }).also,
+    [
+      Fits(
+        "other",
+        there(
+          1,
+          Beside({
+            asked: There,
+            entity: "Kiosk",
+            used: Some(kiosk.plan),
+            number: 0,
+            under: None,
+            at: None,
+            where_: Apply(Equal, [IdOf(Beside(0)), IdOf(Beside(1))]),
+          }),
+        ),
+      ),
+    ],
+  )
+}
+
+///|
+priv enum Tie {
+  Owned
+  Run
+}
+
+///|
+impl Choice for Tie with fn text(self) {
+  match self {
+    Owned => "owned"
+    Run => "run"
+  }
+}
+
+///|
+test "each item of a payload as it was declared" {
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let ways = () => {
+    mine_by([
+      (Tie::Owned, (k, me) => k[kiosk.f.owner].equals(me.id())),
+      (Run, (k, me) => k.id().equals(me.id())),
+    ])
+  }
+  let gone = refusal("gone", status=404)
+  let one = i.arg_id("one", kiosk_name, ways())
+  let maybe = i.arg_id_opt("maybe", kiosk_name, anyones())
+  let some = i.arg_ids("some", kiosk_name, anyones())
+  let again = i.arg_ids("again", kiosk_name, anyones(), may_repeat=true)
+  let row = i.arg_row("row", kiosk_name, missing=gone, on_its_own="a try")
+  let n = i.arg("n", int)
+  assert_eq(one.kept.unwrap().options.map(p => Choice::text(p)), [
+    "owned", "run",
+  ])
+  assert_eq(
+    [one.name, maybe.name, some.name, again.name, row.name, n.name],
+    i.takes.map(x => x.name),
+  )
+  let any : @plan.WhosePlan = {
+    to: "Kiosk",
+    by: Anyones,
+    also: [],
+    on_its_own: None,
+  }
+  let his : @plan.WhosePlan = {
+    ..any,
+    by: His([
+      ("owned", Apply(Equal, [Cell(Line, kiosk.f.owner.path()), MineId])),
+      ("run", Apply(Equal, [IdOf(Line), MineId])),
+    ]),
+  }
+  let item = (
+    name : String,
+    ty : @plan.TypePlan,
+    whose : @plan.WhosePlan?,
+    repeats : Bool,
+  ) => @plan.ItemPlan::{
+    name,
+    ty,
+    whose,
+    repeats,
+    missing: None,
+    seen: false,
+    only_noted: false,
+    owners: [],
+  }
+  assert_eq(i.takes, [
+    item("one", Id("Kiosk"), Some(his), false),
+    item("maybe", Opt(Id("Kiosk")), Some(any), false),
+    item("some", List(Id("Kiosk")), Some(any), false),
+    item("again", List(Id("Kiosk")), Some(any), true),
+    {
+      ..item(
+        "row",
+        Id("Kiosk"),
+        Some({ ..any, on_its_own: Some("a try"), }),
+        false,
+      ),
+      missing: Some(gone.plan),
+    },
+    item("n", Int, None, false),
+  ])
+}
+
+///|
+test "a code is a column of the row and an item of the payload" {
+  let tag : Field[Kiosk, String, Fixed] = {
+    of: "Kiosk",
+    hops: [],
+    name: "pin",
+    ty: not_personal(text(least=0, most=9), why="a tag"),
+    kept: None,
+    once: false,
+  }
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let code : Field[Pick, String, Told] = i.arg(
+    "code",
+    not_personal(text(least=0, most=9), why="a tag"),
+  )
+  let whose : Whose[Pick, Kiosk, Kiosk, Told] = by_code(tag, code)
+  assert_eq(whose.by, Code(tag.path(), "code", code.ty.plan))
+}
+
+///|
+test "a record is made and read as its items" {
+  let line : Record[Pick] = record(anyone, i => {
+    one: i.arg_id("one", kiosk_name, anyones()),
+    other: i.arg_id("other", kiosk_name, anyones()),
+    code: i.arg("code", not_personal(text(least=0, most=9), why="a tag")),
+  })
+  guard line.ty.plan is Record({ who, items, .. }) else { fail("a record") }
+  assert_eq(who, anyone.plan)
+  assert_eq(items.map(x => x.name), ["one", "other", "code"])
+  let value : @plan.Value = One(Map([("code", Text("x"))]))
+  assert_eq((line.ty.enc)((line.ty.dec)(value)), value)
+  let said = try (line.ty.dec)(Text("x")) catch {
+    BadValue(what) => what
+  } noraise {
+    _ => ""
+  }
+  assert_eq(said, "a record")
 }

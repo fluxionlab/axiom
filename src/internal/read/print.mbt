@@ -457,6 +457,8 @@ fn Print::show(
         Int(n) | Span(n) | Decimal(n, _) => self.whole(n)
         Bool(b) => if b { "TRUE" } else { "FALSE" }
         Forever => self.whole(FOREVER)
+        // Every one has a place of its own, for two may differ in no more than the value.
+        Of(ty, v) => self.bind("written \{self.binds.length()}", ty, v)
       }
     Cell(row, path) => self.plain(self.cell(s, row, path))
     IdOf(row) => {
@@ -474,7 +476,7 @@ fn Print::show(
       let said = self.by.claims.iter().find_first(c => c.0 == name && c.1 == ty)
       self.bind("claim \{name}", ty, said.map_or(Null, c => c.2))
     }
-    Now => self.bind("now", Time, Int(self.now))
+    Now | EvenLate(_) => self.bind("now", Time, Int(self.now))
     IsLive(who, id) => self.is_live(s, who, id)
     Held(h) => self.show(s.held(h), h.body)
     Arg(name, ty) =>
@@ -485,6 +487,9 @@ fn Print::show(
       )
     IfGiven(_, _) =>
       raise Broken("a condition on an argument that nobody has settled")
+    Setting(name, _) => raise not_yet("a read asks for the setting \{name}")
+    Received | Answer(_, _) | Newborn(_) | HowMany(_) =>
+      raise Broken("a read asks what only a dispatch knows")
     Beside(b) => self.beside(s, b)
     Apply(op, parts) => self.apply(s, op, parts)
   }

@@ -76,6 +76,12 @@ fn Work::reach(
       }
     }
     Received => ()
+    Tied(item) =>
+      for row in self.tied.get(item).unwrap_or([]) {
+        if row.entity == lock.entity {
+          out.push(row.id)
+        }
+      }
     Read(n) => out.append(self.asked(n, false))
     ReadAnchor(n) => out.append(self.asked(n, true))
     Row(node=_) =>

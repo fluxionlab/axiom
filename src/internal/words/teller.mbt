@@ -23,6 +23,13 @@ pub(all) enum Topic {
   IfNone
   /// What counts after it was erased.
   IfErased
+  /// A named row may be anybody's.
+  Anyones
+  /// A named row has to be his own.
+  HisOwn
+  /// A row looked up by some of its columns.
+  FoundBy
+  Locks
   Refusals
   Remark
 }

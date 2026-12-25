@@ -69,7 +69,7 @@ let slips : @plan.Program = {
         At(
           ById(
             cell(Event, "Mark", "slip", Id("Slip")),
-            missing=Refuse(refusal("not_found", status=404)),
+            missing=Some(Refuse(refusal("not_found", status=404))),
           ),
         ),
         [Set(put("note", cell(Event, "Mark", "n", Int)))],
@@ -123,7 +123,7 @@ let slips : @plan.Program = {
           step(
             "settles",
             "Slip",
-            At(ById(IdOf(Event), missing=Refuse(refusal("gone")))),
+            At(ById(IdOf(Event), missing=Some(Refuse(refusal("gone"))))),
             [
               Set(
                 put("note", plus(cell(Host, "Slip", "note", Int), number(1L))),
@@ -132,7 +132,7 @@ let slips : @plan.Program = {
                 column="state",
                 from=["New"],
                 to="Done",
-                or_refuse=refusal("not_new"),
+                or_refuse=Some(refusal("not_new")),
               ),
             ],
           ),

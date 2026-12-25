@@ -202,10 +202,10 @@ fn outgoing(ty : @plan.TypePlan, value : @plan.Value) -> Json raise @run.Stop {
       }
       Json::array(out)
     }
-    (Record(types), One(cells)) => {
+    (Record(record), One(cells)) => {
       let out : Map[String, Json] = Map([])
-      for one in types {
-        out[one.0] = outgoing(one.1, cells.get(one.0).unwrap_or(Null))
+      for item in record.items {
+        out[item.name] = outgoing(item.ty, cells.get(item.name).unwrap_or(Null))
       }
       Json::object(out)
     }
@@ -298,11 +298,11 @@ fn impersonal(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
     (Personal(_, _), _) => Gone
     (Opt(ty) | NotPersonal(ty, _), v) => impersonal(ty, v)
     (List(ty), Many(all)) => Many(all.map(v => impersonal(ty, v)))
-    (Record(types), One(cells)) => {
+    (Record(record), One(cells)) => {
       let out = cells.copy()
-      for one in types {
-        if cells.get(one.0) is Some(v) {
-          out[one.0] = impersonal(one.1, v)
+      for item in record.items {
+        if cells.get(item.name) is Some(v) {
+          out[item.name] = impersonal(item.ty, v)
         }
       }
       One(out)

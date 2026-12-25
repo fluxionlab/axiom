@@ -109,6 +109,7 @@ fn Work::new(
     handed_over: None,
     asked: None,
     decided_from: (0, 0),
+    tied: Map([]),
   }
 }
 
@@ -137,7 +138,7 @@ async fn asked(
   guard env.program.ask(interaction) is Some(ask) else {
     raise @run.Stop::Broken("there is no interaction \{interaction}")
   }
-  let cells = filled(ask.items.map(i => (i.name, i.ty)), cells)
+  let cells = filled(ask.items, cells)
   let root = plan_of(run, Asked(interaction))
   let at = match received {
     None => run.memory.since
@@ -234,14 +235,7 @@ async fn asked(
   let now = work.now.unwrap_or(at)
   // What was found before the locks may be so no longer.
   @read.admit(tx, env, tables, by, ask.who, now~)
-  for named in @read.whose(tx, env, tables, by, ask, cells, now~) {
-    work.ask(() => {
-      work.look(There(named.row))
-      for row in named.over {
-        work.look(There(row))
-      }
-    })
-  }
+  work.whose(ask, by, cells, now)
   for item, version in seen {
     let ids = []
     ids_in(One(cells), item.split(".").map(x => x.to_owned()).to_array(), ids)
@@ -284,6 +278,51 @@ async fn asked(
     fired: [],
     troubles: [],
   })
+}
+
+///|
+/// Every row the payload names is his, or whatever else is asked of it. A row that is found on the
+/// way by neither an id nor a reference is known only now: it is held, and then all is asked again.
+async fn Work::whose(
+  self : Work,
+  ask : @plan.AskPlan,
+  by : @plan.ByPlan,
+  cells : @plan.Cells,
+  now : Int64,
+) -> Unit {
+  let env = self.run.engine.env
+  for _ in 0..<most_rounds {
+    let all = @read.whose(
+      self.tx(),
+      env,
+      self.store.tables,
+      by,
+      ask,
+      cells,
+      now~,
+    )
+    self.tied.clear()
+    for named in all {
+      self.tied.get_or_init(named.at, () => []).append(named.over)
+    }
+    let wanted = self.ask(() => self.collect(_ => [], hint=false, only=on_reads))
+    if wanted.weight() > 0 {
+      self.hold(wanted)
+      if self.dry is None {
+        continue
+      }
+    }
+    self.ask(() => {
+      for named in all {
+        self.look(There(named.row))
+        for row in named.over {
+          self.look(There(row))
+        }
+      }
+    })
+    return
+  }
+  raise @run.Stop::Again("whose a row is went by another row each time")
 }
 
 ///|
@@ -330,10 +369,11 @@ async fn Work::needs(
       raise @run.Stop::Refused(plan, at~, about=None)
     }
   }
-  let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan) -> String? {
+  let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan?) -> String? {
     if id is Text(id) && self.ask(() => eyes.there({ entity, id, })) {
       Some(id)
     } else {
+      guard missing is Some(missing) else { raise not_there(at, entity) }
       otherwise(missing)
       None
     }

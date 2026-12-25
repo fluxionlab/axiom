@@ -111,11 +111,13 @@ pub fn[E, R, K : Anchor] Field::present(
 /// One of the columns of `E` itself, its type taken off.
 pub struct Col[E] {
   priv name : String
+  /// Why the value a decision has read is the one that is meant, whatever becomes of it.
+  priv as_read : String?
 }
 
 ///|
 pub fn[E, T, K : Own] Field::col(self : Field[E, T, K]) -> Col[E] {
-  { name: self.name, }
+  { name: self.name, as_read: None, }
 }
 
 ///|

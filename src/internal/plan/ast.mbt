@@ -14,6 +14,9 @@ pub(all) enum Lit {
   Choice(String)
   /// Later than any moment.
   Forever
+  /// A value no other of these can tell, and its type: a moment, an id, a list. A secret and personal
+  /// data are always told so, for the listing does not repeat them.
+  Of(TypePlan, Value)
 }
 
 ///|
@@ -68,6 +71,13 @@ pub(all) enum Op {
   If
   /// With the key of this name.
   Digest(String)
+  /// Of a moment and a time zone: the day it is there, the day of the week, the minute of that day.
+  /// Only the kernel works these out, never the database.
+  DateOf
+  WeekdayOf
+  MinuteOfDay
+  /// Of a day, a minute of it and a time zone: the moment it is there.
+  MomentOf
 }
 
 ///|
@@ -82,7 +92,7 @@ pub(all) enum Ast {
   MineId
   /// What the credentials say of him; none where they do not say it.
   Claim(String, TypePlan)
-  /// Whether the caller of this kind whose row has this id still counts.
+  /// Whether the caller of this kind whose row has this id still counts: all of `counted_by` holds.
   IsLive(WhoPlan, Ast)
   Lit(Lit)
   /// The moment it is done, one for the whole dispatch.
@@ -90,16 +100,30 @@ pub(all) enum Ast {
   Apply(Op, Array[Ast])
   /// A condition with a name, said of a row.
   Held(HeldPlan)
-  /// An argument of a query, by its name. Only the condition, the order and the shows of that query
-  /// have it: neither a policy nor anything on the side that writes.
+  /// An argument of a query, or an item of a payload, by its name. The condition, the order and the
+  /// shows of that query have it, and the check of whose row the payload names: neither a policy nor a
+  /// rule.
   Arg(String, TypePlan)
   /// A condition that goes by this argument, which may be left out. Where it is, the condition counts
   /// as not written, under `And`, `Or` and `Not` alike. Only a query has it.
   IfGiven(String, Ast)
-  /// What there is in another table. Only policies and queries have it. A rule, a limit, a named
-  /// condition and `live` cannot say it, for what it reads is not locked; whoever computes one of
-  /// those meets it only by an error of the kernel.
+  /// What there is in another table. Policies and queries have it, and the check of whose row a payload
+  /// names. A rule, a limit, a named condition and `live` cannot say it, for what it reads is not
+  /// locked; whoever computes one of those meets it only by an error of the kernel.
   Beside(BesidePlan)
+  /// The same as `Now`, where it is said to be meant however late it is done, and why.
+  EvenLate(String)
+  /// The moment what is being done was received: where another system tells of it, some time may have
+  /// gone by. `Now` where nothing was.
+  Received
+  /// A value the application was given when it was opened.
+  Setting(String, TypePlan)
+  /// A column of what the other side has answered.
+  Answer(String, TypePlan)
+  /// Whether the row was born in this dispatch.
+  Newborn(Row)
+  /// How many rows there are in the set, counted under the lock on its anchor.
+  HowMany(SetPlan)
 }
 
 ///|
@@ -117,6 +141,8 @@ pub(all) enum Asked {
 pub(all) struct BesidePlan {
   asked : Asked
   entity : String
+  /// The entity as the author had it in hand, where he had: it has to be the one that is declared.
+  used : EntityPlan?
   /// By which name `where_` speaks of a row there: `Row::Beside(number)`. The innermost is 0, and
   /// one around another has a greater number.
   number : Int32
@@ -143,16 +169,89 @@ pub(all) struct HeldPlan {
 }
 
 ///|
+/// The parts right under it. Every kind of node is written here, so that a new one cannot be passed
+/// over by what goes through an expression.
+pub fn Ast::parts(self : Ast) -> Array[Ast] {
+  match self {
+    Cell(_, _)
+    | IdOf(_)
+    | Mine(_)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | Arg(_, _)
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_) => []
+    IsLive(_, id) => [id]
+    Apply(_, parts) => parts
+    Held(h) => [h.body]
+    IfGiven(_, x) => [x]
+    Beside(b) => [b.where_]
+    HowMany(set) => [set.of, set.where_]
+  }
+}
+
+///|
 /// Visits it and every part of it, the conditions with a name included. What `is_live` asks of
 /// somebody is not a part of it, and neither is what the policies ask by which another table is seen.
 pub fn Ast::walk(self : Ast, visit : (Ast) -> Unit) -> Unit {
   visit(self)
-  match self {
-    Apply(_, parts) => parts.each(p => p.walk(visit))
-    Held(h) => h.body.walk(visit)
-    IsLive(_, id) => id.walk(visit)
-    IfGiven(_, x) => x.walk(visit)
-    Beside(b) => b.where_.walk(visit)
-    _ => ()
+  self.parts().each(p => p.walk(visit))
+}
+
+///|
+/// The highest number of a `Beside` in it; -1 where there is none.
+pub fn Ast::highest(self : Ast) -> Int32 {
+  let mut most = -1
+  self.walk(x => if x is Beside(b) && b.number > most { most = b.number })
+  most
+}
+
+///|
+/// The same, the rows of other tables numbered from 1 on in the order they are written: numbers that
+/// only keep one row apart from another say nothing to a reader.
+pub fn Ast::numbered(self : Ast) -> Ast {
+  let mut last = 0
+  fn go(x : Ast, now : Map[Int32, Int32]) -> Ast {
+    let row = (r : Row) => {
+      match r {
+        Beside(n) => Row::Beside(now.get(n).unwrap_or(n))
+        r => r
+      }
+    }
+    match x {
+      Cell(r, path) => Cell(row(r), path)
+      IdOf(r) => IdOf(row(r))
+      IsLive(who, id) => IsLive(who, go(id, now))
+      Apply(op, parts) => Apply(op, parts.map(p => go(p, now)))
+      Held(h) => Held({ ..h, on: row(h.on), })
+      IfGiven(name, y) => IfGiven(name, go(y, now))
+      Beside(b) => {
+        last += 1
+        let number = last
+        let now = now.copy()
+        now[b.number] = number
+        Beside({ ..b, number, where_: go(b.where_, now), })
+      }
+      Newborn(r) => Newborn(row(r))
+      HowMany(set) =>
+        HowMany({ ..set, of: go(set.of, now), where_: go(set.where_, now), })
+      Mine(_)
+      | MineId
+      | Claim(_, _)
+      | Lit(_)
+      | Now
+      | Arg(_, _)
+      | EvenLate(_)
+      | Received
+      | Setting(_, _)
+      | Answer(_, _) => x
+    }
   }
+
+  go(self, Map([]))
 }

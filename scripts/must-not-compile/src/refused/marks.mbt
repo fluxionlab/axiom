@@ -26,6 +26,7 @@ pub struct Marked {
   once : @m.Field[Marked, Int64, @m.Once]
   told : @m.Field[Marked, Int64, @m.Told]
   way : @m.Field[Marked, Int64, @m.Way[Unit]]
+  found : @m.Field[Marked, Int64, @m.Found]
 }
 
 ///|
@@ -58,6 +59,7 @@ pub fn marks_anchor(m : Marked) -> Unit {
   bound_anchor(m.once) //! 4018
   bound_anchor(m.told) //! 4018
   bound_anchor(m.way) //! 4018
+  bound_anchor(m.found)
 }
 
 ///|
@@ -90,6 +92,7 @@ pub fn marks_ties(m : Marked) -> Unit {
   bound_ties(m.once) //! 4018
   bound_ties(m.told) //! 4018
   bound_ties(m.way) //! 4018
+  bound_ties(m.found) //! 4018
 }
 
 ///|
@@ -122,6 +125,7 @@ pub fn marks_shares(m : Marked) -> Unit {
   bound_shares(m.once)
   bound_shares(m.told) //! 4018
   bound_shares(m.way) //! 4018
+  bound_shares(m.found) //! 4018
 }
 
 ///|
@@ -154,6 +158,40 @@ pub fn marks_groups(m : Marked) -> Unit {
   bound_groups(m.once) //! 4018
   bound_groups(m.told) //! 4018
   bound_groups(m.way) //! 4018
+  bound_groups(m.found) //! 4018
+}
+
+///|
+pub fn[E, T, K : @m.Behind] bound_behind(_f : @m.Field[E, T, K]) -> Unit {
+
+}
+
+///|
+pub fn marks_behind(m : Marked) -> Unit {
+  bound_behind(m.fixed) //! 4018
+  bound_behind(m.link)
+  bound_behind(m.mutable) //! 4018
+  bound_behind(m.kept) //! 4018
+  bound_behind(m.staged) //! 4018
+  bound_behind(m.stamped)
+  bound_behind(m.derived) //! 4018
+  bound_behind(m.past_fixed) //! 4018
+  bound_behind(m.past_link) //! 4018
+  bound_behind(m.past_mutable) //! 4018
+  bound_behind(m.past_kept) //! 4018
+  bound_behind(m.past_staged) //! 4018
+  bound_behind(m.past_stamped) //! 4018
+  bound_behind(m.past_derived) //! 4018
+  bound_behind(m.past_now) //! 4018
+  bound_behind(m.past_present) //! 4018
+  bound_behind(m.now) //! 4018
+  bound_behind(m.there_link) //! 4018
+  bound_behind(m.there_stamped) //! 4018
+  bound_behind(m.there_past) //! 4018
+  bound_behind(m.once) //! 4018
+  bound_behind(m.told) //! 4018
+  bound_behind(m.way) //! 4018
+  bound_behind(m.found) //! 4018
 }
 
 ///|
@@ -186,6 +224,7 @@ pub fn marks_at_birth(m : Marked) -> Unit {
   bound_at_birth(m.once) //! 4018
   bound_at_birth(m.told)
   bound_at_birth(m.way)
+  bound_at_birth(m.found)
 }
 
 ///|
@@ -218,6 +257,7 @@ pub fn marks_own(m : Marked) -> Unit {
   bound_own(m.once) //! 4018
   bound_own(m.told)
   bound_own(m.way)
+  bound_own(m.found)
 }
 
 ///|
@@ -250,6 +290,7 @@ pub fn marks_stored(m : Marked) -> Unit {
   bound_stored(m.once) //! 4018
   bound_stored(m.told) //! 4018
   bound_stored(m.way) //! 4018
+  bound_stored(m.found) //! 4018
 }
 
 ///|
@@ -282,6 +323,7 @@ pub fn marks_in_rule(m : Marked) -> Unit {
   bound_in_rule(m.once) //! 4018
   bound_in_rule(m.told)
   bound_in_rule(m.way)
+  bound_in_rule(m.found)
 }
 
 ///|
@@ -314,6 +356,7 @@ pub fn marks_in_event(m : Marked) -> Unit {
   bound_in_event(m.once) //! 4018
   bound_in_event(m.told)
   bound_in_event(m.way)
+  bound_in_event(m.found)
 }
 
 ///|
@@ -346,6 +389,7 @@ pub fn marks_readable(m : Marked) -> Unit {
   bound_readable(m.once) //! 4018
   bound_readable(m.told)
   bound_readable(m.way)
+  bound_readable(m.found)
 }
 
 ///|
@@ -378,6 +422,7 @@ pub fn marks_in_payload(m : Marked) -> Unit {
   bound_in_payload(m.once) //! 4018
   bound_in_payload(m.told)
   bound_in_payload(m.way)
+  bound_in_payload(m.found)
 }
 
 ///|
@@ -410,4 +455,5 @@ pub fn marks_settable(m : Marked) -> Unit {
   bound_settable(m.once) //! 4018
   bound_settable(m.told) //! 4018
   bound_settable(m.way) //! 4018
+  bound_settable(m.found) //! 4018
 }

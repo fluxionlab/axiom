@@ -68,8 +68,9 @@ pub(all) enum Why {
   /// The anchor of a sweep, and a row that comes into what is swept.
   Sweep
   SweepEnter
-  /// What a decision reads.
+  /// What a decision reads: one row, or one of a set.
   Read
+  ReadOf
   ReadAnchor
   ReadEnter
   Rewrite
@@ -131,6 +132,9 @@ pub(all) enum Reach {
   /// The rows the decision asks for by the read with this number, and for a set its anchor.
   Read(Int32)
   ReadAnchor(Int32)
+  /// What the item with this name has to go with or to be tied to by a row that is found by neither its
+  /// id nor a reference: the rows of this entity that `whose` has told the answer hangs on.
+  Tied(String)
   /// The rows of the node themselves.
   Row(node~ : Int32)
   /// The rows the rule with this name is about when a row of the node causes it: found as its

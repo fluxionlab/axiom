@@ -72,7 +72,7 @@ pub fn[U] callers(
 /// Somebody acting through a row that is his, as a member of a team does. `through` is the column of
 /// that row that points at him. Every layer below is asked too: who no longer counts himself does not
 /// count as anything else.
-pub fn[M, U, K : Groups] acting(
+pub fn[M, U, K : Behind] acting(
   name : String,
   of~ : Entity[M],
   through~ : Field[M, Id[U], K],

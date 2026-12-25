@@ -29,12 +29,12 @@ async fn Work::payload_holds(
       Other =>
         raise @run.Stop::Broken("\{name}.\{item.name} is not of its type")
     }
-    if !item.repeats && value is Many(_) && item.inner is [] {
+    if !item.repeats && value is Many(_) && item.whose is Some(_) {
       let ids = []
       ids_in(value, [], ids)
       let seen = Map([])
       for id in ids {
-        if item.ty.points_to() is Some(_) && seen.contains(id) {
+        if seen.contains(id) {
           raise @run.Stop::Refused(
             { code: "named_twice", status: 409, },
             at="\{name}.\{item.name}",
@@ -47,18 +47,15 @@ async fn Work::payload_holds(
   }
   self.checks_of_payload(name, checks, cells)
   for item in items {
-    if item.inner is [_, ..] {
-      let mut nth = 0
+    if item.ty.innermost() is Record(record) {
       for one in records_in(cells.get(item.name).unwrap_or(Null)) {
         self.payload_holds(
           "\{name}.\{item.name}",
-          item.inner,
-          item.inner_checks,
+          record.items,
+          record.checks,
           one,
         )
-        nth += 1
       }
-      ignore(nth)
     }
   }
 }
@@ -183,11 +180,11 @@ fn masked(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
       One(out)
     }
     (List(ty), Many(values)) => Many(values.map(v => masked(ty, v)))
-    (Record(items), One(cells)) => {
+    (Record(record), One(cells)) => {
       let out : @plan.Cells = Map([])
       for name, value in cells {
-        out[name] = match items.iter().find_first(i => i.0 == name) {
-          Some((_, ty)) => masked(ty, value)
+        out[name] = match record.items.iter().find_first(i => i.name == name) {
+          Some(item) => masked(item.ty, value)
           None => value
         }
       }
@@ -257,7 +254,7 @@ fn hides(ty : @plan.TypePlan) -> Bool {
   match ty {
     Secret(_) | Personal(_, _) => true
     NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
-    Record(items) => items.iter().any(i => hides(i.1))
+    Record(record) => record.items.iter().any(i => hides(i.ty))
     _ => false
   }
 }
@@ -281,10 +278,10 @@ fn blobs_in(
       for value in values {
         blobs_in(ty, value, out)
       }
-    (Record(items), One(cells)) =>
-      for item in items {
-        if cells.get(item.0) is Some(value) {
-          blobs_in(item.1, value, out)
+    (Record(record), One(cells)) =>
+      for item in record.items {
+        if cells.get(item.name) is Some(value) {
+          blobs_in(item.ty, value, out)
         }
       }
     _ => ()
@@ -322,15 +319,12 @@ async fn Work::blobs_hold(
 ///|
 /// An item that need not be given and is not is the same as one that is given as nothing, wherever
 /// it stands. Of one that says what a column is to become, not to speak of it is a thing of its own.
-fn filled(
-  items : Array[(String, @plan.TypePlan)],
-  cells : @plan.Cells,
-) -> @plan.Cells {
+fn filled(items : Array[@plan.ItemPlan], cells : @plan.Cells) -> @plan.Cells {
   let out = cells.copy()
   for item in items {
-    match out.get(item.0) {
-      Some(value) => out[item.0] = filled_value(item.1, value)
-      None => if may_miss(item.1) { out[item.0] = Null }
+    match out.get(item.name) {
+      Some(value) => out[item.name] = filled_value(item.ty, value)
+      None => if may_miss(item.ty) { out[item.name] = Null }
     }
   }
   out
@@ -353,7 +347,7 @@ fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
     (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>
       One({ "to": filled_value(ty, to) })
     (List(ty), Many(values)) => Many(values.map(v => filled_value(ty, v)))
-    (Record(items), One(cells)) => One(filled(items, cells))
+    (Record(record), One(cells)) => One(filled(record.items, cells))
     _ => value
   }
 }

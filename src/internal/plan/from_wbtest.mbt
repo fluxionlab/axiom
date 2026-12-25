@@ -18,7 +18,7 @@ let to_lit : EffectPlan = Moves(
   column="state",
   from=["Dark"],
   to="Lit",
-  or_refuse=refusal,
+  or_refuse=Some(refusal),
 )
 
 ///|
@@ -153,7 +153,7 @@ test "none and more than one are both an error, and no first one is taken" {
 
 ///|
 test "every branch has a name of its own, and one change the number of its first effect" {
-  let skip : ThenPlan = Skip("it is gone")
+  let skip : ThenPlan = Skip(Some("it is gone"))
   let arms : Array[ArmPlan] = [
     { if_: When(Lit(Bool(true))), then: Apply([new_star, set_size, to_lit]), },
     { if_: Otherwise, then: skip, },
@@ -162,8 +162,21 @@ test "every branch has a name of its own, and one change the number of its first
     star_step(At(find), arms).branches().map(b => b.0)
   }
   debug_inspect(
-    names(ByMaybe(Now, none=skip, missing=skip)),
+    names(ByMaybe(Now, none=skip, missing=Some(skip))),
     content="[Nobody, Missing, Arm(0), Arm(1)]",
+  )
+  // Where it is not said what is done without the row, there is no branch for it.
+  debug_inspect(
+    names(ByMaybe(Now, none=skip, missing=None)),
+    content=(
+      #|[Nobody, Arm(0), Arm(1)]
+    ),
+  )
+  debug_inspect(
+    names(ById(Now, missing=None)),
+    content=(
+      #|[Arm(0), Arm(1)]
+    ),
   )
   debug_inspect(
     names(OrBorn(key=0, [], rest=[])),

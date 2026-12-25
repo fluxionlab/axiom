@@ -136,14 +136,12 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
   {
     name,
     ty,
-    whose: Unasked,
+    whose: None,
     seen: false,
     missing: None,
     repeats: false,
     only_noted: false,
     owners: [],
-    inner: [],
-    inner_checks: [],
   }
 }
 

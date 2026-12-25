@@ -39,10 +39,10 @@ fn personal_in(
       for i, value in values {
         personal_in(ty, value, "\{at}.\{i}", out)
       }
-    (Record(items), One(cells)) =>
-      for item in items {
-        if cells.get(item.0) is Some(value) {
-          personal_in(item.1, value, "\{at}.\{item.0}", out)
+    (Record(record), One(cells)) =>
+      for item in record.items {
+        if cells.get(item.name) is Some(value) {
+          personal_in(item.ty, value, "\{at}.\{item.name}", out)
         }
       }
     _ => ()

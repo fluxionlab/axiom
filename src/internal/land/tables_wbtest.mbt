@@ -202,7 +202,7 @@ async test "postgres: a name that was cut is the same when it is read" {
 ///|
 /// No entity can be declared with a record yet, so the plan is written out.
 async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
-  let inner : @plan.TypePlan = Record([("n", Int), ("maybe", Opt(Text(0, 9)))])
+  let inner : @plan.TypePlan = record([("n", Int), ("maybe", Opt(Text(0, 9)))])
   let table : Table = {
     name: "Kept",
     columns: [

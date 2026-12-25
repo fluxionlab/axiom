@@ -25,11 +25,12 @@ fn Work::hosts(
     row: Row({ entity, id, }),
     newborn: false,
   }
-  let by_id = (id : @plan.Value, missing : @plan.ThenPlan) => {
+  let by_id = (id : @plan.Value, missing : @plan.ThenPlan?) => {
     if id is Text(id) && eyes.there({ entity, id, }) {
       ([row(id)], None)
     } else {
-      ([], Some((@plan.Missing, missing)))
+      // Where nothing is said of it the row is there for certain, and `apply` makes sure of that.
+      ([], missing.map(then => (@plan.Missing, then)))
     }
   }
   match step.host {

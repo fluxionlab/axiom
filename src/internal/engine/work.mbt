@@ -45,6 +45,8 @@ priv struct Work {
   /// What it decides by, and how many random codes and ids there were before it did.
   mut asked : Asked?
   mut decided_from : (Int32, Int32)
+  /// What `whose` told each named row to hang on, by the item that names it.
+  tied : Map[String, Array[@plan.RowKey]]
 }
 
 ///|
@@ -162,7 +164,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
     return true
   }
   match c.how {
-    Fixed | Link | Caller(_) => c.ty.holds_personal()
+    Fixed | Link | Caller(_) | Sequence => c.ty.holds_personal()
     Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
   }
 }

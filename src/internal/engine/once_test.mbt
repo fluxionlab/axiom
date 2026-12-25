@@ -29,7 +29,14 @@ fn memos(once : Array[String]) -> @plan.Program {
       item(
         "files",
         List(
-          Record([("file", NotPersonal(Blob, "a picture")), ("n", Opt(Int))]),
+          Record({
+            who: anybody,
+            items: [
+              item("file", NotPersonal(Blob, "a picture")),
+              item("n", Opt(Int)),
+            ],
+            checks: [],
+          }),
         ),
       ),
     ],
@@ -48,7 +55,7 @@ fn memos(once : Array[String]) -> @plan.Program {
       step(
         "leaves",
         "User",
-        At(ById(MineId, missing=Refuse(refusal("not_found", status=404)))),
+        At(ById(MineId, missing=Some(Refuse(refusal("not_found", status=404))))),
         [Set(put("standing", Lit(Choice("Stopped"))))],
       ),
     ],

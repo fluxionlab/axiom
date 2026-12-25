@@ -646,7 +646,13 @@ test "what is sent keeps every digit" {
   assert_eq(sent(Json, Text("{\"a\":[1]}")), "{\"a\":[1]}")
   assert_eq(
     sent(
-      List(Record([("price", Decimal(9, 1)), ("note", Opt(Text(0, 9)))])),
+      List(
+        Record({
+          who: who(Anyone, "anyone"),
+          items: [item("price", Decimal(9, 1)), item("note", Opt(Text(0, 9)))],
+          checks: [],
+        }),
+      ),
       Many([One({ "price": Int(15L) })]),
     ),
     "[{\"price\":\"1.5\",\"note\":null}]",

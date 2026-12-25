@@ -155,14 +155,14 @@ fn[T] visible(t : Type[T]) -> Type[Visible[T]] {
 
 ///|
 /// The arguments, in the condition and the order of a query.
-pub struct Args[E, Q] {
+pub struct QueryArgs[E, Q] {
   priv unit : Unit
 }
 
 ///|
 #alias("_[_]")
-pub fn[E, Q, T] Args::at(
-  _self : Args[E, Q],
+pub fn[E, Q, T] QueryArgs::at(
+  _self : QueryArgs[E, Q],
   f : Field[Q, T, Given],
 ) -> Expr[E, Q, T] {
   { ast: Arg(f.name, f.ty.plan), }
@@ -171,8 +171,8 @@ pub fn[E, Q, T] Args::at(
 ///|
 /// The condition where the argument is given. Where it is left out the condition counts as not
 /// written, be it under `&`, `|` or `negate`.
-pub fn[E, Q, T] Args::if_given(
-  _self : Args[E, Q],
+pub fn[E, Q, T] QueryArgs::if_given(
+  _self : QueryArgs[E, Q],
   f : Field[Q, T?, Given],
   then : (Expr[E, Q, T]) -> Expr[E, Q, Bool],
 ) -> Expr[E, Q, Bool] {
@@ -229,8 +229,8 @@ pub fn[E, V] sorted(by : Array[Sort[E, V]]) -> Order[E, V] {
 
 ///|
 /// The caller chooses among orders that are declared. `all` lists every value the argument can have.
-pub fn[E, Q, C : Choice] Args::choose(
-  _self : Args[E, Q],
+pub fn[E, Q, C : Choice] QueryArgs::choose(
+  _self : QueryArgs[E, Q],
   f : Field[Q, C, Given],
   all~ : Array[C],
   each : (C) -> Array[Sort[E, Q]],
@@ -266,15 +266,17 @@ pub fn[Q, E] query(
   under~ : Array[Grant[E]],
   at_most~ : Int32,
   wants : (Wants[Q, E]) -> Q,
-  where_~ : (Line[E, Q], Args[E, Q], Q) -> Expr[E, Q, Bool] = (_, _, _) => {
+  where_~ : (Line[E, Q], QueryArgs[E, Q], Q) -> Expr[E, Q, Bool] = (_, _, _) => {
     lit(true)
   },
-  order~ : (Line[E, Q], Args[E, Q], Q) -> Order[E, Q] = (_, _, _) => sorted([]),
+  order~ : (Line[E, Q], QueryArgs[E, Q], Q) -> Order[E, Q] = (_, _, _) => {
+    sorted([])
+  },
 ) -> Query[Q] {
   let w : Wants[Q, E] = { of: of.name.raw, query: name, args: [], shows: [], }
   let f = wants(w)
   let line : Line[E, Q] = { unit: (), }
-  let args : Args[E, Q] = { unit: (), }
+  let args : QueryArgs[E, Q] = { unit: (), }
   {
     name,
     f,

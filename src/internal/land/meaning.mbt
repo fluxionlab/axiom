@@ -17,8 +17,11 @@ fn meaning(ty : @plan.TypePlan) -> String {
     Blob => "large object"
     Vector(n) => "vector of \{n}"
     List(t) => "list of (\{meaning(t)})"
-    Record(cells) =>
-      "record of (\{cells.map(c => "\{c.0}: \{meaning(c.1)}").join(", ")})"
+    Record(record) =>
+      "record of (\{record.items.map(i => "\{i.name}: \{meaning(i.ty)}").join(", ")})"
+    // Compared as they are written down, so that nothing is read as what it is not.
+    Date => "day"
+    Zone => "time zone"
     Opt(_) | Edit(_) | Secret(_) | Personal(_, _) | NotPersonal(_, _) => ""
   }
   let secret = if ty.secret() { "secret " } else { "" }

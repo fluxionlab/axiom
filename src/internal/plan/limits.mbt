@@ -89,7 +89,9 @@ pub(all) struct DerivedPlan {
   entity : String
   column : String
   formula : FormulaPlan
-  /// The rows it is computed from: the entity, and its reference to the row with the column.
+  /// The rows it is computed from: the entity, and its reference to the row with the column. Each is
+  /// `Line` in the formula and in `where_`. Of a `Lookup`, the row the value stands in, and the first
+  /// reference on the way there.
   source : String
   by : String
   where_ : Ast

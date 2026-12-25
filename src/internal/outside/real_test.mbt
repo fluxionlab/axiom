@@ -53,14 +53,12 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
   {
     name,
     ty,
-    whose: Unasked,
+    whose: None,
     seen: false,
     missing: None,
     repeats: false,
     only_noted: false,
     owners: [],
-    inner: [],
-    inner_checks: [],
   }
 }
 
@@ -83,7 +81,7 @@ fn step(
 
 ///|
 fn moves(from : Array[String], to : String) -> @plan.EffectPlan {
-  Moves(column="state", from~, to~, or_refuse=refusal("gone_on"))
+  Moves(column="state", from~, to~, or_refuse=Some(refusal("gone_on")))
 }
 
 ///|
@@ -249,7 +247,7 @@ let deposited : @plan.AskPlan = {
       At(
         ById(
           cell(Event, "Deposited", "place", Id("Place")),
-          missing=Refuse(refusal("not_found", status=404)),
+          missing=Some(Refuse(refusal("not_found", status=404))),
         ),
       ),
       [moves(["Open"], "Taken")],

@@ -7,6 +7,8 @@ let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
 pub(all) struct Named {
   /// Where the id stands in the payload, the names joined by `.`, a place in a list as its number.
   item : String
+  /// The same as a plan has it, without the places in lists: `lines.slot_id`.
+  at : String
   row : @plan.RowKey
   /// None where the ways have no names.
   way : String?
@@ -21,6 +23,8 @@ pub(all) struct Named {
 ///|
 /// The rows of one entity that may be named by the same ways.
 priv struct Asked {
+  /// Whom `me` speaks of in it.
+  who : @plan.WhoPlan
   entity : String
   /// All that has to hold of the row, `Line`, for each way. The first that holds is the one told.
   ways : Array[(String, @plan.Ast)]
@@ -34,6 +38,7 @@ priv struct Asked {
 ///|
 priv struct NamedId {
   place : String
+  at : String
   id : String
 }
 
@@ -54,14 +59,14 @@ pub async fn whose(
   now~ : Int64,
 ) -> Array[Named] raise @run.Stop {
   let asked = []
-  named_in(env.program, ask.items, cells, "", ask.name, asked)
+  named_in(ask.who, ask.items, cells, "", "", ask.name, asked)
   let out = []
   for a in asked {
     let print = {
       ..Print::new(env, tables, by, now),
       may_compare_secret: a.by_secret,
     }
-    out.append(print.whose(tx, ask.name, ask.who, a))
+    out.append(print.whose(tx, ask.name, a))
   }
   out
 }
@@ -69,10 +74,11 @@ pub async fn whose(
 ///|
 /// Every id in these items that has to be somebody's in particular, those in records included.
 fn named_in(
-  program : @plan.Program,
+  who : @plan.WhoPlan,
   items : Array[@plan.ItemPlan],
   cells : @plan.Cells,
   before : String,
+  up : String,
   at : String,
   out : Array[Asked],
 ) -> Unit raise @run.Stop {
@@ -81,39 +87,56 @@ fn named_in(
       raise Broken("\{at}: the payload has no \{before}\{item.name}")
     }
     let place = "\{before}\{item.name}"
-    let entity = match item.ty.bare() {
-      List(t) => t.points_to()
-      _ => item.ty.points_to()
-    }
-    let ids = []
-    if entity is Some(_) {
-      ids_in(value, place, ids)
-    }
-    for i, id in ids {
-      if !item.repeats && ids[:i].iter().any(other => other.id == id.id) {
-        raise Refused(
-          { code: "bad_value", status: 400, },
-          at~,
-          about=Some({ field: place, rule: "no id twice", limit: None, }),
+    if item.whose is Some(whose) {
+      let ids = []
+      ids_in(value, place, "\{up}\{item.name}", ids)
+      for i, id in ids {
+        if !item.repeats && ids[:i].iter().any(other => other.id == id.id) {
+          raise Refused(
+            { code: "bad_value", status: 400, },
+            at~,
+            about=Some({ field: place, rule: "no id twice", limit: None, }),
+          )
+        }
+      }
+      if !ids.is_empty() && whose.looks() {
+        ask_for(
+          out,
+          who,
+          whose.to,
+          whose.ways(),
+          whose.by is Code(_, _, _),
+          cells,
+          ids,
         )
       }
     }
-    if !ids.is_empty() &&
-      ways_of(program, item, entity, place, at) is Some(ways) {
-      guard entity is Some(entity) else {
-        raise Broken("\{at}: \{place} is no id, and it is asked whose it is")
-      }
-      ask_for(out, entity, ways, item.whose is WhoKnows(..), cells, ids)
-    }
-    if !item.inner.is_empty() {
+    if item.ty.innermost() is Record(record) {
       match value {
-        One(inner) => named_in(program, item.inner, inner, "\{place}.", at, out)
+        One(inner) =>
+          named_in(
+            record.who,
+            record.items,
+            inner,
+            "\{place}.",
+            "\{up}\{item.name}.",
+            at,
+            out,
+          )
         Many(all) =>
           for i, one in all {
             guard one is One(inner) else {
               raise Broken("\{at}: \{place} is not a list of records")
             }
-            named_in(program, item.inner, inner, "\{place}.\{i}.", at, out)
+            named_in(
+              record.who,
+              record.items,
+              inner,
+              "\{place}.\{i}.",
+              "\{up}\{item.name}.",
+              at,
+              out,
+            )
           }
         Null => ()
         _ => raise Broken("\{at}: \{place} is not a record")
@@ -123,37 +146,11 @@ fn named_in(
 }
 
 ///|
-/// All that has to hold of the row this item names, for each way; none where nothing is asked.
-fn ways_of(
-  program : @plan.Program,
-  item : @plan.ItemPlan,
-  entity : String?,
-  place : String,
-  at : String,
-) -> Array[(String, @plan.Ast)]? raise @run.Stop {
-  match item.whose {
-    Anyones(_) | Unasked => None
-    Mine(ways) => Some(ways.map(w => (w.name, w.cond)))
-    NotMine(ways, _) =>
-      Some([("", Apply(Not, [Apply(Or, ways.map(w => w.cond))]))])
-    GoesWith(_, ..) => raise not_yet("\{at}: \{place} goes with another item")
-    WhoKnows(column~, item=code) => {
-      guard entity is Some(of) &&
-        program.entity(of) is Some(e) &&
-        e.column(column) is Some(c) else {
-        raise Broken("\{at}: \{place} is told by \{column}, and there is none")
-      }
-      let path : @plan.Path = { from: of, hops: [], column, ty: c.ty, }
-      Some([("code", Apply(Equal, [Cell(Line, path), Arg(code, c.ty)]))])
-    }
-  }
-}
-
-///|
 /// Puts the ids to those that are asked for in the same way: there is one statement for all of them,
 /// those in the records of a list included.
 fn ask_for(
   out : Array[Asked],
+  who : @plan.WhoPlan,
   entity : String,
   ways : Array[(String, @plan.Ast)],
   by_secret : Bool,
@@ -171,7 +168,10 @@ fn ask_for(
   let same = out
     .iter()
     .find_first(a => {
-      a.entity == entity && a.ways == ways && a.by_secret == by_secret
+      a.who == who &&
+      a.entity == entity &&
+      a.ways == ways &&
+      a.by_secret == by_secret
     })
   match same {
     Some(a) =>
@@ -179,7 +179,7 @@ fn ask_for(
         Some(b) => b.1.append(ids)
         None => a.beside.push((beside, ids))
       }
-    None => out.push({ entity, ways, by_secret, beside: [(beside, ids)], })
+    None => out.push({ who, entity, ways, by_secret, beside: [(beside, ids)], })
   }
 }
 
@@ -187,17 +187,21 @@ fn ask_for(
 fn ids_in(
   value : @plan.Value,
   place : String,
+  at : String,
   out : Array[NamedId],
 ) -> Unit raise @run.Stop {
   match value {
     Null => ()
-    Text(id) => out.push({ place, id, })
+    Text(id) => out.push({ place, at, id, })
     Many(all) =>
       for i, one in all {
-        ids_in(one, "\{place}.\{i}", out)
+        ids_in(one, "\{place}.\{i}", at, out)
       }
     // A change of a column: the id it is to become, where it is to change.
-    One(change) => if change.get("to") is Some(id) { ids_in(id, place, out) }
+    One(change) =>
+      if change.get("to") is Some(id) {
+        ids_in(id, place, at, out)
+      }
     _ => raise Broken("\{place} is not an id")
   }
 }
@@ -208,10 +212,9 @@ async fn Print::whose(
   self : Print,
   tx : &@driver.TransactionConn,
   at : String,
-  who : @plan.WhoPlan,
   asked : Asked,
 ) -> Array[Named] raise @run.Stop {
-  guard self.enter_as_admitted(who) is Some(me) else {
+  guard self.enter_as_admitted(asked.who) is Some(me) else {
     raise Refused(nobody_for(self.by), at~, about=None)
   }
   // The entities of the rows each way hangs on. They are the same for all the ids.
@@ -243,12 +246,9 @@ async fn Print::whose(
       let name = asked.ways[way - 1].0
       out.push({
         item: id.place,
+        at: id.at,
         row: { entity: asked.entity, id: id.id, },
-        way: if name == "" {
-          None
-        } else {
-          Some(name)
-        },
+        way: Some(name),
         over: hung_on(row, way, over),
       })
     }
