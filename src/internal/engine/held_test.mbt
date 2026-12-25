@@ -152,6 +152,65 @@ async test "what was read before a late lock and has changed since is read again
 }
 
 ///|
+/// The same, and to find whom else to hold it has to look at the order before that is held.
+let looked : @plan.Program = {
+  ..late,
+  roots: late.roots.map(root => {
+    if root.root is Asked(_) {
+      {
+        ..root,
+        rows: [
+          ..root.rows,
+          lock(
+            "User",
+            Told(
+              node=1,
+              cell(Event, "Payout", "owner", Id("User"), hops=[
+                { via: "order", to: "Order", maybe: false, now: false, },
+              ]),
+            ),
+            KeyShare,
+            Mine,
+            when=Node(1),
+          ),
+        ],
+      }
+    } else {
+      root
+    }
+  }),
+}
+
+///|
+async test "a row looked at on the way to another lock, and changed before it is held itself" {
+  at_once("looked", looked, payments_codes, async fn(bench) {
+    bench.seed(people)
+    let late : (@run.Point) -> Bool = point => {
+      point is BeforeRow({ entity: "Order", .. }, Change, _)
+    }
+    let first = @trial.Stops::new(late)
+    let mut a = ""
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        a = end_of(
+          bench.engine.probed(first.probe()),
+          paying("ann", "o1", 60L, "k1"),
+        )
+      })
+      ignore(first.reached())
+      assert_eq(end_of(bench.engine, paying("ann", "o1", 60L, "k2")), "done")
+      first.let_go()
+      // It begins again, and holds the order from the start.
+      ignore(first.reached())
+      first.let_go()
+    })
+    assert_eq(a, "more_than_there_is")
+    assert_eq(paid(bench), (Some(Int(60L)), 1))
+    assert_eq(first.seen().filter(p => p is Again(_)).length(), 1)
+  })
+}
+
+///|
 async test "the same thing asked twice at once is done once, and told twice" {
   let run = async fn(without : Array[@plan.Spot]) {
     let mut again = false

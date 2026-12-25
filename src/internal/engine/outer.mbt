@@ -166,7 +166,7 @@ async fn[T] attempt(
   let tx = driver.begin_transaction(ReadCommitted) catch {
     error => raise @run.stop_of(error)
   }
-  let run : Run = {
+  let mut run : Run = {
     engine,
     held: @hold.Held::none(tx),
     memory,
@@ -181,12 +181,13 @@ async fn[T] attempt(
   }
   let done = try {
     if tx.dialect() is Postgres {
-      ignore(
-        tx.query(
-          "SELECT set_config('jit', 'off', true), set_config('lock_timeout', $1, true)",
-          [Text("\{lock_timeout}ms")],
-        ),
+      let found = tx.query(
+        "SELECT set_config('jit', 'off', true), set_config('lock_timeout', $1, true), current_schema()",
+        [Text("\{lock_timeout}ms")],
       )
+      if found is [row] && row.get_at(2) is Some(Text(schema)) {
+        run = { ..run, held: @hold.Held::none(tx, schema~), }
+      }
     }
     engine.tables.still_current(engine.env, tx)
     let done = f(run)
