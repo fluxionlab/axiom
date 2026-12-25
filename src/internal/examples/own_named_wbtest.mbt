@@ -1009,8 +1009,15 @@ test "each thing about a named row is explained where it stands, and only there"
   let by_key = @app.listing([
     @m.module_("m", [n14_seat.part(), n14_actdo.part()]),
   ])
+  let fits = @app.listing(
+    two(@m.system, s => @m.anyones().fits(s, on_that_slot)),
+  )
+  let apart = @app.listing(
+    two(@m.system, _ => @m.anyones().on_its_own(why="a report on both")),
+  )
   for
     c in [
+      ("\nEvery line of a condition ", fits, apart),
       ("\nfound by: ", by_key, his),
       ("\nWhat stands in square brackets ", derived, his),
       ("\nhis own: ", his, anyones),
