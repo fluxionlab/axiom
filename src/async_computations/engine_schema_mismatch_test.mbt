@@ -508,51 +508,44 @@ async test "engine schema: an erasure reported as done leaves the holder in the 
   let all = EmWrong::new()
   let a = em_card_schema(true, fields=["holder"])
   let b = em_card_schema(false, fields=["holder"])
-  for
-    mode in [
-      @runtime.PiiErasureMode::Erase,
-      @runtime.PiiErasureMode::Pseudonymize("tok"),
-    ] {
-    all.both("", async fn(db, wrong) {
-      let first = em_installed(db, a)
-      first.send("make_card", [
-        ("id", em_t("c1")),
-        ("owner_id", em_t("p-1")),
-        ("holder", em_t("PLAIN-HOLDER")),
-      ])
-      let holds = async fn() {
-        first
-        .rows("_Outbox_", ["payload_json"])
-        .iter()
-        .any(p => p.contains("PLAIN-HOLDER"))
+  all.both("", async fn(db, wrong) {
+    let first = em_installed(db, a)
+    first.send("make_card", [
+      ("id", em_t("c1")),
+      ("owner_id", em_t("p-1")),
+      ("holder", em_t("PLAIN-HOLDER")),
+    ])
+    let holds = async fn() {
+      first
+      .rows("_Outbox_", ["payload_json"])
+      .iter()
+      .any(p => p.contains("PLAIN-HOLDER"))
+    }
+    guard holds() else { fail("the outbox never held the holder") }
+    let r = em_rig(db, a, outbox=b).joins()
+    let reported = try r.ctrl.erase_subject("Person", "p-1", Erase) catch {
+      err => {
+        let text = em_dbg(err)
+        wrong.unless(
+          text.contains("OutboxEngine") && text.contains("schema"),
+          "the error does not name the engine: \{text}",
+        )
+        false
       }
-      guard holds() else { fail("the outbox never held the holder") }
-      let r = em_rig(db, a, outbox=b).joins()
-      let how = em_dbg(mode)
-      let reported = try r.ctrl.erase_subject("Person", "p-1", mode) catch {
-        err => {
-          let text = em_dbg(err)
-          wrong.unless(
-            text.contains("OutboxEngine") && text.contains("schema"),
-            "\{how}: the error does not name the engine: \{text}",
-          )
-          false
-        }
-      } noraise {
-        _ => true
-      }
-      wrong.unless(
-        !(reported && holds()),
-        "\{how}: reported as done, and the outbox still holds the holder",
-      )
-      wrong.unless(!reported, "\{how}: not refused")
-      // Refused as a whole: the row of facts is as it was, and an engine of
-      // the controller's schema can still erase both.
-      wrong.rows(r, "Card", ["id", "holder"], ["c1 PLAIN-HOLDER"])
-      let _ = first.ctrl.erase_subject("Person", "p-1", mode)
-      wrong.unless(!holds(), "\{how}: the right engine left the holder")
-    })
-  }
+    } noraise {
+      _ => true
+    }
+    wrong.unless(
+      !(reported && holds()),
+      "reported as done, and the outbox still holds the holder",
+    )
+    wrong.unless(!reported, "not refused")
+    // Refused as a whole: the row of facts is as it was, and an engine of
+    // the controller's schema can still erase both.
+    wrong.rows(r, "Card", ["id", "holder"], ["c1 PLAIN-HOLDER"])
+    let _ = first.ctrl.erase_subject("Person", "p-1", Erase)
+    wrong.unless(!holds(), "the right engine left the holder")
+  })
   all.none()
 }
 

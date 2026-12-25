@@ -1885,13 +1885,13 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
     "u_42",
     @runtime.PiiErasureMode::Erase,
   )
-  let pseudonymized = ctrl.erase_subject(
+  let erased_next = ctrl.erase_subject(
     "User",
     "u_99",
-    @runtime.PiiErasureMode::Pseudonymize("anon_99"),
+    @runtime.PiiErasureMode::Erase,
   )
   assert_eq(erased.hook_rows_erased, 5)
-  assert_eq(pseudonymized.hook_rows_erased, 5)
+  assert_eq(erased_next.hook_rows_erased, 5)
   assert_eq(pii_outbox.calls.length(), 2)
   assert_eq(pii_triggers.calls.length(), 2)
   assert_eq(
@@ -1900,7 +1900,7 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
   )
   assert_eq(
     pii_triggers.calls[1],
-    ("User", "u_99", @runtime.PiiErasureMode::Pseudonymize("anon_99")),
+    ("User", "u_99", @runtime.PiiErasureMode::Erase),
   )
 
   @driver.DatabaseDriver::close(driver)
