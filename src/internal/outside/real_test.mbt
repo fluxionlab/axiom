@@ -115,6 +115,7 @@ let payout : @plan.EntityPlan = {
       ("Asking", ["Sent", "Refused", "Unclear"]),
       ("Unclear", ["Sent", "Refused"]),
       ("Refused", ["Sent"]),
+      ("Sent", ["Refused"]),
     ]),
     column("reference", Opt(words), Kept(Ok(Null))),
   ],
@@ -266,6 +267,11 @@ fn sent(from : Array[String]) -> @plan.StepPlan {
 }
 
 ///|
+let taken_back : @plan.StepPlan = step("taken_back", "Payout", At(OwnRow), [
+  moves(["Sent"], "Refused"),
+])
+
+///|
 let send_payout : @plan.ProcessPlan = {
   name: "SendPayout",
   entity: "Payout",
@@ -298,7 +304,7 @@ let send_payout : @plan.ProcessPlan = {
       moves(["Asking", "Unclear"], "Refused"),
     ]),
   ],
-  turned: Rules(completed=[sent(["Refused"])], failed=[]),
+  turned: Rules(completed=[sent(["Refused"])], failed=[taken_back]),
   late: OnlyRecorded("the example leaves it to somebody"),
 }
 
@@ -414,7 +420,7 @@ let roots : Array[@plan.RootPlan] = {
       ["state", "reference"],
       "Sent",
     ),
-    nothing_to_do(TurnedFailed("SendPayout")),
+    answer(TurnedFailed("SendPayout"), taken_back, ["state"], "Refused"),
     nothing_to_do(Nowhere("SendPayout")),
     own_row(Due("Lapse"), Due, "Place", lapse, ["state"], "Lapsed", Due),
     {
@@ -667,6 +673,67 @@ async test "real: the bank takes back that it has failed" {
     )
     assert_eq(state_of(bench, row), "Sent")
   })
+}
+
+///|
+/// Tells one answer after the other about the only payout, and where the row stands after each. Words
+/// that begin with "to" are somebody of the application who moves the row by hand.
+async fn tells(name : String, all : Array[String]) -> Array[String] {
+  let out = []
+  on_both(name, async fn(bench) {
+    out.clear()
+    let row = pays_out(bench, 1250L)
+    for one in all {
+      bench.clock.pass(1L)
+      if one is [.. "to ", .. state] {
+        sql(bench, "UPDATE \"Payout\" SET \"state\" = '\{state}'")
+        continue
+      }
+      let reply = if one is [.. "sent ", .. reference] {
+        done_with(reference.to_owned())
+      } else {
+        @code.Reply::Failed(code=one, message="")
+      }
+      let heard = @outside.receive(
+        bench.engine,
+        Answered(
+          process="SendPayout",
+          by=by_bank,
+          key=@outside.request_key("SendPayout", row),
+          reply,
+        ),
+      )
+      let word = match heard {
+        Done({ replayed: true, .. }) => "before"
+        Done(_) => "done"
+        Refused(why) => why.code
+        Waiting => "waiting"
+      }
+      out.push("\{word}, \{state_of(bench, row)}")
+    }
+    out.push(left(bench).join(", "))
+  })
+  out
+}
+
+///|
+async test "real: an answer goes by where somebody has moved the row meanwhile" {
+  assert_eq(tells("moved_1", ["no", "to Sent", "never"]), [
+    "done, Refused", "done, Refused", "SendPayout turned",
+  ])
+  assert_eq(tells("moved_2", ["sent a", "no", "to Sent", "never"]), [
+    "done, Sent", "done, Refused", "done, Refused", "SendPayout turned",
+  ])
+  assert_eq(tells("moved_3", ["sent a", "sent b"]), [
+    "done, Sent", "kept_for_review, Sent", "SendPayout differs",
+  ])
+  assert_eq(tells("moved_4", ["sent a", "to Refused", "sent b"]), [
+    "done, Sent", "done, Sent", "SendPayout turned",
+  ])
+  // Word for word the same is an old letter, wherever the row stands.
+  assert_eq(tells("moved_5", ["sent a", "to Refused", "sent a"]), [
+    "done, Sent", "before, Refused", "",
+  ])
 }
 
 ///|
