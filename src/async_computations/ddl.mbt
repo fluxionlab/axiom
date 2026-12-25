@@ -58,6 +58,10 @@ fn other_table_names(
   for name in @core.framework_table_names {
     add(name, "the framework table '" + name + "'")
   }
+  add(
+    @core.next_engine_table_name,
+    "the table '\{@core.next_engine_table_name}' of the engine that comes after this one",
+  )
   names
 }
 

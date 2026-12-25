@@ -2459,7 +2459,7 @@ pub async fn Controller::setup_on(
     Attach => false
     Default => self.setup_hooks.iter().any(hook => hook.installs())
   }
-  refuse_tables_further_on(driver, new~)
+  refuse_database_of_others(driver, new~)
   for hook in self.setup_hooks {
     hook.setup_begins(ignore_unsupported_index_methods~)
   }
@@ -2527,13 +2527,13 @@ pub async fn Controller::setup_on(
 }
 
 ///|
-/// `@own_schema.tables_further_on`, before anything is read or made.
-async fn refuse_tables_further_on(
+/// `@own_schema.refused`, before anything is read or made.
+async fn refuse_database_of_others(
   driver : &@driver.DatabaseDriver,
   new~ : Bool,
 ) -> Unit raise RuntimeError {
-  guard driver.dialect() is Postgres else { return }
-  let refused = @own_schema.tables_further_on(
+  let refused = @own_schema.refused(
+    driver.dialect(),
     (sql, params) => driver.query(sql, params),
     new~,
   ) catch {

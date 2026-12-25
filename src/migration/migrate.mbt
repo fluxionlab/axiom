@@ -434,7 +434,7 @@ async fn MigrationEngine::run_migrate(
   }
   let driver = controller.driver(@kernel.Cap::mint())
   // The lock makes its table.
-  refuse_tables_further_on(driver, new=false)
+  refuse_database_of_others(driver, new=false)
   let lock_guard = acquire_migration_lock(
     driver,
     lease_ttl_ms=options.lock_lease_ttl_ms,

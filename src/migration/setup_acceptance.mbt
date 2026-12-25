@@ -1026,7 +1026,7 @@ async fn MigrationEngine::run_create_baseline(
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
-  refuse_tables_further_on(controller.driver(@kernel.Cap::mint()), new=false)
+  refuse_database_of_others(controller.driver(@kernel.Cap::mint()), new=false)
   let declared = self.build_manifest(controller.schema)
   refuse_baseline_of_an_installation(controller.driver(@kernel.Cap::mint()))
   // Also here, as what the run has not done yet would be told as violations.
@@ -1310,13 +1310,13 @@ fn refuse_violations(
 }
 
 ///|
-/// `@own_schema.tables_further_on`, before anything is read or made.
-async fn refuse_tables_further_on(
+/// `@own_schema.refused`, before anything is read or made.
+async fn refuse_database_of_others(
   driver : &@driver.DatabaseDriver,
   new~ : Bool,
 ) -> Unit raise MigrationError {
-  guard driver.dialect() is Postgres else { return }
-  let refused = @own_schema.tables_further_on(
+  let refused = @own_schema.refused(
+    driver.dialect(),
     (sql, params) => driver.query(sql, params),
     new~,
   ) catch {
@@ -1341,7 +1341,7 @@ async fn accept_database(
   ignore_unsupported_index_methods~ : Bool,
   begins~ : Bool,
 ) -> (SetupManifestMode, String)? raise MigrationError {
-  refuse_tables_further_on(driver, new=options.install)
+  refuse_database_of_others(driver, new=options.install)
   guard load_migration_manifest(driver) is Some(stored) else {
     if options.install {
       // Before a table is made. The manifest is saved by the same rule at the end.

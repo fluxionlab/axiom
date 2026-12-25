@@ -110,13 +110,42 @@ fn is_by_name_of_user(path : String, own : String) -> Bool {
 }
 
 ///|
+/// Why nothing is to be made or read in this database, if anything speaks against it: it is of the
+/// engine that comes after this one, or, on PostgreSQL, `tables_further_on`. A database is of one engine.
+/// On PostgreSQL that goes for the own schema: another one may be of the other engine.
+pub async fn refused(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  new~ : Bool,
+) -> String? raise @driver.DriverError {
+  let name = @core.next_engine_table_name
+  let there = query(
+    match dialect {
+      Sqlite => "SELECT 1 FROM sqlite_master WHERE name = '\{name}'"
+      Postgres =>
+        "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = '\{name}'"
+    },
+    [],
+  )
+  if !there.is_empty() {
+    return Some(
+      "This database is of the engine that comes after this one: it has the table '\{name}'. Nothing was changed. A database is worked on by one engine: give this application a database of its own, or on PostgreSQL a schema of its own",
+    )
+  }
+  match dialect {
+    Sqlite => None
+    Postgres => tables_further_on(query, new~)
+  }
+}
+
+///|
 /// Why nothing is to be made or read in the own schema of these sessions, if anything speaks against
 /// it: it has no table of the framework, and one further on in the `search_path` has. That may be
 /// another application, and this one be `new`, or it may be this one, whose sessions have got another
 /// schema of their own: the default `search_path` begins with the name of the user, and it is enough
 /// that somebody makes a schema of that name. So one that is to be installed, a `new` one, is refused
 /// too if its schema is not written out in the `search_path`. Raises as `own_schema`.
-pub async fn tables_further_on(
+async fn tables_further_on(
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   new~ : Bool,
 ) -> String? raise @driver.DriverError {
