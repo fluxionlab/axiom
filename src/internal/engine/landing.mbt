@@ -32,6 +32,15 @@ fn Work::writes(self : Work) -> Array[@land.Write] {
 }
 
 ///|
+fn Work::births(self : Work) -> Map[@plan.RowKey, @plan.Cells] {
+  let out : Map[@plan.RowKey, @plan.Cells] = Map([])
+  for key, made in self.made {
+    out[key] = made.birth
+  }
+  out
+}
+
+///|
 /// What is to be sent to the other side: for each row that has come into a state in which it is, and
 /// is still in it. What is personal is not worked out here; whoever sends reads it then.
 async fn Work::requests(self : Work) -> Array[@land.Request] {

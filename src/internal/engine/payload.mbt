@@ -124,7 +124,9 @@ fn fault(ty : @plan.TypePlan, value : @plan.Value) -> Fault {
     (Int | Time | Span, Int(_))
     | (Bool, Bool(_))
     | (Json, _)
-    | (Blob | Id(_) | Points(_, _), Text(_)) => Fits
+    | (Id(_) | Points(_, _), Text(_)) => Fits
+    // What it is kept under, how long it is and what it is.
+    (Blob, Many([Text(_), Int(_), Text(_)])) => Fits
     (Decimal(digits, _), Int(n)) => {
       let mut left = digits
       let mut n = n
@@ -204,19 +206,22 @@ priv struct Same {
 }
 
 ///|
+/// Where something personal or secret goes into one of them, it is worked out with a key of the
+/// application: who has the table cannot try all numbers of a telephone.
 fn same_of(
+  env : @run.Env,
   ask : @plan.AskPlan,
   by : @plan.ByPlan,
   cells : @plan.Cells,
-) -> Same? {
+) -> Same? raise @run.Stop {
   guard ask.once is Some(once) else { return None }
   let of = (names : Array[String]) => {
     names.map(name => cells.get(name).unwrap_or(Null))
   }
-  let (key, left_out) = match once {
+  let (key, names, left_out) = match once {
     PerCaller(names) =>
-      ([@plan.Value::Text(by.name), Text(by.id), ..of(names)], [])
-    Reported(names, sent_as~) => (of(names), sent_as)
+      ([@plan.Value::Text(by.name), Text(by.id), ..of(names)], names, [])
+    Reported(names, sent_as~) => (of(names), names, sent_as)
   }
   let told : @plan.Cells = Map([])
   for name, value in cells {
@@ -224,8 +229,131 @@ fn same_of(
       told[name] = value
     }
   }
-  let digest = (values : Array[@plan.Value]) => {
-    @digest.sha256_hex(@names.spelled(Many([Text(ask.name), ..values])))
+  let digest = (values : Array[@plan.Value], names : Array[String]) => {
+    let text = @names.spelled(Many([Text(ask.name), ..values]))
+    let hidden = ask.items
+      .iter()
+      .any(i => names.contains(i.name) && hides(i.ty))
+    if hidden {
+      guard env.program.digest_keys is [name, ..] else {
+        raise @run.Stop::Broken(
+          "\{ask.name}: something personal or secret goes into the digest by which it is known again, and there is no digest key",
+        )
+      }
+      env.digest(name, text)
+    } else {
+      @digest.sha256_hex(text)
+    }
   }
-  Some({ key: digest(key), digest: digest([One(told)]), })
+  Some({
+    key: digest(key, names),
+    digest: digest([One(told)], told.keys().collect()),
+  })
+}
+
+///|
+/// Whether there is anything personal or secret in a value of this type, however deep.
+fn hides(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Secret(_) | Personal(_, _) => true
+    NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
+    Record(items) => items.iter().any(i => hides(i.1))
+    _ => false
+  }
+}
+
+///|
+/// The large objects a payload names.
+fn blobs_in(
+  ty : @plan.TypePlan,
+  value : @plan.Value,
+  out : Array[String],
+) -> Unit {
+  match (ty, value) {
+    (Blob, Many([Text(key), ..])) => out.push(key)
+    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+      blobs_in(ty, value, out)
+    (Edit(ty), One(cells)) =>
+      if cells.get("to") is Some(value) {
+        blobs_in(ty, value, out)
+      }
+    (List(ty), Many(values)) =>
+      for value in values {
+        blobs_in(ty, value, out)
+      }
+    (Record(items), One(cells)) =>
+      for item in items {
+        if cells.get(item.0) is Some(value) {
+          blobs_in(item.1, value, out)
+        }
+      }
+    _ => ()
+  }
+}
+
+///|
+/// He has handed in every large object he names himself: who has the key of one would have what is in
+/// it. One that is not there, or is to be taken away, is answered alike.
+async fn Work::blobs_hold(
+  self : Work,
+  name : String,
+  items : Array[@plan.ItemPlan],
+  cells : @plan.Cells,
+) -> Unit {
+  let by = match self.by {
+    Some({ layers: [first, ..], .. }) =>
+      Some(@land.Owner::{ kind: first.of, id: first.id, })
+    _ => None
+  }
+  for item in items {
+    let keys = []
+    blobs_in(item.ty, cells.get(item.name).unwrap_or(Null), keys)
+    if keys is [_, ..] &&
+      !@land.blobs_are_his(self.tx(), self.store.tables, by~, keys) {
+      raise @run.Stop::Refused(
+        bad_value,
+        at=name,
+        about=Some({ field: item.name, rule: "handed_in", limit: None, }),
+      )
+    }
+  }
+}
+
+///|
+/// An item that need not be given and is not is the same as one that is given as nothing, wherever
+/// it stands. Of one that says what a column is to become, not to speak of it is a thing of its own.
+fn filled(
+  items : Array[(String, @plan.TypePlan)],
+  cells : @plan.Cells,
+) -> @plan.Cells {
+  let out = cells.copy()
+  for item in items {
+    match out.get(item.0) {
+      Some(value) => out[item.0] = filled_value(item.1, value)
+      None => if may_miss(item.1) { out[item.0] = Null }
+    }
+  }
+  out
+}
+
+///|
+fn may_miss(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Opt(_) | Edit(_) => true
+    Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) => may_miss(ty)
+    _ => false
+  }
+}
+
+///|
+fn filled_value(ty : @plan.TypePlan, value : @plan.Value) -> @plan.Value {
+  match (ty, value) {
+    (Secret(ty) | Personal(ty, _) | NotPersonal(ty, _) | Opt(ty), _) =>
+      filled_value(ty, value)
+    (Edit(ty), One({ "to": to, .. } as cells)) if cells.length() == 1 =>
+      One({ "to": filled_value(ty, to) })
+    (List(ty), Many(values)) => Many(values.map(v => filled_value(ty, v)))
+    (Record(items), One(cells)) => One(filled(items, cells))
+    _ => value
+  }
 }

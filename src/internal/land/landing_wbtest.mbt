@@ -227,6 +227,7 @@ async fn landed(
   erased~ : Array[Owner] = [],
   troubles~ : Array[Trouble] = [],
   fired~ : Array[Fired] = [],
+  births~ : Map[@plan.RowKey, @plan.Cells] = Map([]),
   holds~ : Holds = every_lock,
   unchecked~ : Bool = false,
 ) -> Result[Landed, String] {
@@ -244,6 +245,7 @@ async fn landed(
           erased,
           troubles,
           fired,
+          births,
         },
         holds,
         unchecked,
@@ -1230,6 +1232,7 @@ async fn objects_come_and_go(driver : &@driver.DatabaseDriver) -> Unit {
           erased: [],
           troubles: [],
           fired: [],
+          births: Map([]),
         },
         every_lock,
         false,
@@ -1890,6 +1893,7 @@ async test "postgres: a row that is put aside does not keep others from pointing
           erased: [],
           troubles: [],
           fired: [],
+          births: Map([]),
         },
         every_lock,
         false,
@@ -1951,6 +1955,7 @@ async test "postgres: an object is not taken away while a row comes to have it" 
               erased: [],
               troubles: [],
               fired: [],
+              births: Map([]),
             },
             every_lock,
             false,
@@ -2225,6 +2230,7 @@ async fn a_refusal_writes_nothing(driver : &@driver.DatabaseDriver) -> Unit {
         erased: [],
         troubles: [],
         fired: [],
+        births: Map([]),
       }
       let told = try tables.land_in(tx, landing, every_lock, false) catch {
         @run.Stop::Refused(why, at~, ..) => "\{why.code} at \{at}"

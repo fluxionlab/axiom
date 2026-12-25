@@ -42,6 +42,9 @@ priv struct Work {
   ledger : Ledger
   /// What the decision has handed over. When all is done once more it is not run again.
   mut handed_over : (Array[@code.Given], Array[(String, String)])?
+  /// What it decides by, and how many random codes and ids there were before it did.
+  mut asked : Asked?
+  mut decided_from : (Int32, Int32)
 }
 
 ///|

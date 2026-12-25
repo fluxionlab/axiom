@@ -314,6 +314,9 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
+  /// What the rows that are born had in the first moment. A rule may have changed them since, and the
+  /// record tells both.
+  births : Map[@plan.RowKey, @plan.Cells]
   /// Of what was received only the owner is still to be filled in, and what is not here is dropped.
   personal : Array[PersonalItem]
   requests : Array[Request]
