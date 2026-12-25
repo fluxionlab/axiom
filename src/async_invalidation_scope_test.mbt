@@ -193,12 +193,16 @@ async fn ais_check(
 ) -> Unit raise Error {
   let actual : Array[String] = []
   let expected : Array[String] = []
-  for i, c in cases {
+  for c in cases {
     let (kind, outcome) = c
     let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
     actual.push("sqlite, " + kind + ": " + ais_run(sqlite, kind, act))
     sqlite.close()
     expected.push("sqlite, " + kind + ": " + outcome)
+  }
+  assert_eq(actual.join("\n"), expected.join("\n"))
+  for i, c in cases {
+    let (kind, outcome) = c
     actual.push(
       "postgres, " +
       kind +

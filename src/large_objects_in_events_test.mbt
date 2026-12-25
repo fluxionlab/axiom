@@ -109,6 +109,65 @@ async test "large objects: events past the number retained let go of theirs" {
 }
 
 ///|
+/// The database has no row for the entry yet: it is compared with its default, and a row is only made
+/// for a value that may be stored.
+async test "large objects: an entry of the dictionary that has no row yet refers to none" {
+  inspect(
+    rcl_on_both("lob_dictionary_unset", async fn(db) {
+      let store = LobStore::new()
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "lob_unset",
+          entities=[@core.Entity::new("Doc", properties=[lob_away("text")])],
+          dictionaries=[@core.RealDictionary::new("last", String)],
+        ),
+      ])
+      let ctrl = lob_app(schema, db, store)
+      ctrl.setup()
+      lob_write(ctrl, db, t => {
+        ignore(t.create("Doc", "d", { "text": Text(lob_long) }))
+      })
+      let kept = lob_text(ctrl, db, "Doc", "d")
+      let storage = ctrl.storage(@kernel.Cap::mint())
+      let told : Array[String] = []
+      for
+        value in [
+          kept,
+          kept.replace_all(old="/", new="\\/"),
+          "[\{kept}]",
+          "short",
+        ] {
+        let end = try {
+          let set = storage.atomic_compare_and_set_global(
+            @kernel.Cap::mint(),
+            db,
+            "last",
+            Text("x"),
+            Text(value),
+            default_value=Some(Text("x")),
+          )
+          if set {
+            "written"
+          } else {
+            "not as expected"
+          }
+        } catch {
+          @storage.StorageError::InvalidRecord(_) => "refused"
+          err => @debug.to_string(err)
+        }
+        let rows = db.query(
+          "SELECT 1 FROM \"_RealDictionary_\" WHERE \"key\" = 'last'",
+          [],
+        )
+        told.push("\{end}, \{rows.length()} rows")
+      }
+      told.join("; ")
+    }),
+    content="refused, 0 rows; refused, 0 rows; refused, 0 rows; written, 1 rows",
+  )
+}
+
+///|
 async test "large objects: an entry of the dictionary refers to none" {
   inspect(
     rcl_on_both("lob_dictionary", async fn(db) {

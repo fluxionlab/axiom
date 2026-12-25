@@ -825,6 +825,10 @@ async fn er_on_both(body : async (ErDb) -> Int32) -> Unit {
   let lite = @driver.SqliteDriver::open_memory()
   one("sqlite", lite)
   @driver.DatabaseDriver::close(lite)
+  // Told before PostgreSQL is asked, which need not be there.
+  if !all.is_empty() {
+    fail("\n" + all.join("\n"))
+  }
   @driver.with_isolated_pg_db("engine_reg", async fn(pg) { one("pg", pg) })
   if !all.is_empty() {
     fail("\n" + all.join("\n"))

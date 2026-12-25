@@ -298,7 +298,7 @@ fn parse_sqlite_check_constraints(
 ///|
 async fn introspect_catalog_with_query(
   dialect : @driver.Dialect,
-  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow],
+  run_query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
 ) -> DatabaseCatalog raise MigrationError {
   let tables : Map[String, CatalogTable] = Map([])
   let table_names : Array[String] = []
@@ -396,6 +396,12 @@ async fn introspect_catalog_with_query(
         [],
       ) catch {
         err => raise lift_catalog_error(err)
+      }
+      if tbl_rows.is_empty() {
+        // Without a schema of its own the database would look as if it were empty.
+        ignore(@own_schema.own_schema(run_query)) catch {
+          err => raise lift_catalog_error(err)
+        }
       }
       for row in tbl_rows {
         let tname = match row.get("table_name") {
@@ -584,7 +590,7 @@ fn lift_catalog_error(err : Error) -> MigrationError {
 pub async fn introspect_database_catalog(
   driver : &@driver.DatabaseDriver,
 ) -> DatabaseCatalog raise MigrationError {
-  introspect_catalog_with_query(driver.dialect(), async fn(sql, params) {
+  introspect_catalog_with_query(driver.dialect(), (sql, params) => {
     driver.query(sql, params)
   })
 }
@@ -594,7 +600,7 @@ pub async fn introspect_database_catalog(
 async fn introspect_database_catalog_in_tx(
   tx : &@driver.TransactionConn,
 ) -> DatabaseCatalog raise MigrationError {
-  introspect_catalog_with_query(tx.dialect(), async fn(sql, params) {
+  introspect_catalog_with_query(tx.dialect(), (sql, params) => {
     tx.query(sql, params)
   })
 }

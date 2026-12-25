@@ -35,7 +35,7 @@ fix-commit: 5afc1444
   | `ERStorage::setup` | 用 `@storage.framework_tables` |
   | 迁移的两条路 | 用 `framework_table_steps`，它读 `framework_tables_of`：上一行的名单，加上 schema 用到的队列表。已有的表缺了可以加的列，也补上 |
   | 迁移引擎安装 | 用 `framework_tables_of` |
-  | 附着与补基线时的检查 | 用 `framework_tables_of`；要的列从建表语句里读，不另列。按名字查得到的才算在，不限于 `public` |
+  | 附着与补基线时的检查 | 用 `framework_tables_of`；要的列从建表语句里读，不另列。应用自己的 schema 里有的才算在 |
   | 引擎的 `setup`（异步任务、发件箱、计时器） | 与 `framework_tables_of` 用同一组函数 |
   | 迁移自己的表（`_Migration…`） | 迁移引擎每次先建，不随模型变 |
   | `_InteractionEvent_` | 是一个实体的表，随清单走 |

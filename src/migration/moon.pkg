@@ -7,6 +7,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/manifest_json",
   "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/own_schema",
   "fluxionlab/axiom/internal/unclaimed_rows",
   "fluxionlab/axiom/internal/unfinished_run",
   "fluxionlab/axiom/internal/unfinished_work",

@@ -7,6 +7,7 @@ let installation_id : String = "installation"
 
 ///|
 /// Kept by a transaction on PostgreSQL that begins or ends an installation. SQLite has one writer.
+/// Of an application that is not in `public` it is another one, by `@own_schema.own_lock_key`.
 let installation_lock_key : Int64 = 6052718849316157L
 
 ///|
@@ -21,7 +22,11 @@ async fn lock_installations_in_tx(
   tx : &@driver.TransactionConn,
 ) -> Unit raise @driver.DriverError {
   if tx.dialect() is Postgres {
-    let _ = tx.query("SELECT pg_advisory_xact_lock(\{installation_lock_key})", [])
+    let key = @own_schema.own_lock_key(
+      (sql, params) => tx.query(sql, params),
+      installation_lock_key,
+    )
+    let _ = tx.query("SELECT pg_advisory_xact_lock(\{key})", [])
   }
 }
 

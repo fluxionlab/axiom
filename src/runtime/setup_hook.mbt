@@ -26,6 +26,10 @@ pub(all) enum SetupAction {
 /// declared read-compatibility engines. Registered via `Controller::register_setup_hook`
 /// without altering existing `RuntimeHook` or `Controller::setup` contracts.
 pub(open) trait SetupAcceptanceHook {
+  /// Whether a `setup` that does not say so is to install all the same, because the hook has been
+  /// told to. It makes a difference on PostgreSQL where the schema of the application has no table
+  /// and a later one in the `search_path` has: only an installation goes on there.
+  fn installs(Self) -> Bool = _
   async fn before_setup(
     Self,
     @core.Schema,
@@ -70,6 +74,11 @@ impl SetupAcceptanceHook with fn setup_begins(
 
 ///|
 impl SetupAcceptanceHook with fn reads_manifest(_self) {
+  false
+}
+
+///|
+impl SetupAcceptanceHook with fn installs(_self) {
   false
 }
 

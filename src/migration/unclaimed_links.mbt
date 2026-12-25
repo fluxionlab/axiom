@@ -1042,7 +1042,8 @@ async fn settle_links_in_tx(
 }
 
 ///|
-/// Takes a column away, with its indexes: SQLite keeps a column that has one.
+/// Takes a column away, with its indexes: SQLite keeps a column that has one. PostgreSQL takes them
+/// away itself, and a statement with their bare names could reach those of another application.
 async fn drop_column_in_tx(
   tx : &@driver.TransactionConn,
   catalog : DatabaseCatalog,
@@ -1051,7 +1052,7 @@ async fn drop_column_in_tx(
 ) -> Unit raise MigrationError {
   let q = name => tx.dialect().quote_identifier(name)
   let statements = []
-  if catalog.tables.get(table) is Some(there) {
+  if tx.dialect() is Sqlite && catalog.tables.get(table) is Some(there) {
     for name, index in there.indexes {
       if index.definition.contains(q(column)) {
         statements.push("DROP INDEX IF EXISTS \{q(name)}")

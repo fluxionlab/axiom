@@ -188,6 +188,7 @@ async test "batched integer aggregates notify and propagate once per host row" {
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let on_sqlite = batch_notice_run(sqlite)
   sqlite.close()
+  assert_eq("sqlite: " + on_sqlite, "sqlite: " + expected)
   let on_postgres = @driver.with_isolated_pg_db("batch_notice", async fn(pg) {
     let db : &@driver.DatabaseDriver = pg
     batch_notice_run(db)

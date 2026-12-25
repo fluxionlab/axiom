@@ -216,14 +216,38 @@ fn framework_tables_less(
 }
 
 ///|
-/// `framework_tables_less`, and the queues that are not noted in `_ExternalBlobPlace_`. Where the model
-/// has large objects, that is missing too: as long as it is, none of them is deleted.
+/// The sequence of PostgreSQL that the ids are counted in, which is not among the tables of a catalog.
+/// Without it they would be counted in that of another application, if the `search_path` goes on to one.
+async fn id_sequence_violations(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+) -> Array[SchemaSupersetViolation] raise MigrationError {
+  guard storage.dialect is Postgres else { return [] }
+  let there = live_object_kinds(Postgres, (sql, params) => {
+    driver.query(sql, params)
+  })
+  framework_tables_of(storage)
+  .filter(table => {
+    table.name == @storage.postgres_id_sequence_name &&
+    !there.contains(@core.table_name_key(table.name))
+  })
+  .map(table => {
+    ..SchemaSupersetViolation::missing_table(table.name, []),
+    reason: "missing sequence \"\{table.name}\". To make it: \{table.statements.iter().join("; ")}",
+  })
+}
+
+///|
+/// `framework_tables_less`, with the sequence of the ids, and the queues that are not noted in
+/// `_ExternalBlobPlace_`. Where the model has large objects, that is missing too: as long as it is,
+/// none of them is deleted.
 async fn framework_table_violations(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
   catalog : DatabaseCatalog,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
   let out = framework_tables_less(storage, catalog)
+  out.append(id_sequence_violations(storage, driver))
   let columns = catalog.tables
     .iter()
     .map(table => (table.0, table.1.columns.keys().collect()))

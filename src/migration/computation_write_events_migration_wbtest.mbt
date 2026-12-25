@@ -146,6 +146,7 @@ async fn cwem_on_both(
   let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let on_sqlite = cwem_run(sqlite, approve)
   sqlite.close()
+  assert_eq("sqlite: " + on_sqlite, "sqlite: " + expected)
   let on_postgres = @driver.with_isolated_pg_db(
     "cwem_" + label,
     max_connections=6,

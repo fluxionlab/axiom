@@ -1,0 +1,6 @@
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+}
+
+supported_targets = "native+js"

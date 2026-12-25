@@ -303,8 +303,9 @@ pub async fn ConditionCheckContext::find_page(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn ConditionCheckContext::read_external_blob(
   self : ConditionCheckContext,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -842,8 +843,9 @@ pub async fn ActionWriteContext::find_page(
 }
 
 ///|
-/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
-/// is taken out of an error that is raised afterwards, as the column itself is.
+/// What `Controller::read_external_blob` reads, and what this transaction has written and not yet
+/// committed, which that does not. If the descriptor is of a secret column, the content is taken out
+/// of an error that is raised afterwards, as the column itself is.
 pub async fn ActionWriteContext::read_external_blob(
   self : ActionWriteContext,
   descriptor : @storage.ExternalBlobDescriptor,
@@ -2452,6 +2454,12 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
+  let new = match mode {
+    Install => true
+    Attach => false
+    Default => self.setup_hooks.iter().any(hook => hook.installs())
+  }
+  refuse_tables_further_on(driver, new~)
   for hook in self.setup_hooks {
     hook.setup_begins(ignore_unsupported_index_methods~)
   }
@@ -2510,6 +2518,24 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// `@own_schema.tables_further_on`, before anything is read or made.
+async fn refuse_tables_further_on(
+  driver : &@driver.DatabaseDriver,
+  new~ : Bool,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  let refused = @own_schema.tables_further_on(
+    (sql, params) => driver.query(sql, params),
+    new~,
+  ) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise RuntimeError::Storage(Unsupported(message))
   }
 }
 

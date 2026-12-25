@@ -83,7 +83,9 @@ fn derive_advisory_lock_key(lock_ns : String) -> Int64 {
 }
 
 ///|
-/// Returns the effective 64-bit advisory lock key for trigger draining.
+/// Returns the effective 64-bit advisory lock key for trigger draining. On PostgreSQL a key that is
+/// not given as `trigger_advisory_lock_key` is that of an application in the schema `public`; one in
+/// another schema has a key made of this one and the name of its schema.
 pub fn ManagedWorkerConfig::resolved_trigger_lock_key(
   self : ManagedWorkerConfig,
 ) -> Int64 {
@@ -819,7 +821,16 @@ pub async fn ManagedWorker::poll_triggers_once(
   )
   let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
-  let lock_key = self.config.resolved_trigger_lock_key()
+  let mut lock_key = self.config.resolved_trigger_lock_key()
+  if driver.dialect() is Postgres &&
+    self.config.trigger_advisory_lock_key is None {
+    lock_key = @own_schema.own_lock_key(
+      (sql, params) => driver.query(sql, params),
+      lock_key,
+    ) catch {
+      err => raise AsyncError::Driver(err)
+    }
+  }
 
   let mut used_fallback = false
   let lock_handle : &@driver.AdvisoryLockHandle? = driver.try_acquire_advisory_lock(

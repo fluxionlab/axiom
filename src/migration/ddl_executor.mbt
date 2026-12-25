@@ -71,7 +71,9 @@ fn compile_migration_deferred_fk_sql(
   let cname = ddl_deferred_fk_name(table_name, column_name, ref_table)
   "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '" +
   cname +
-  "') THEN ALTER TABLE " +
+  "' AND conrelid = '" +
+  dialect.quote_identifier(table_name).replace_all(old="'", new="''") +
+  "'::regclass) THEN ALTER TABLE " +
   dialect.quote_identifier(table_name) +
   " ADD CONSTRAINT " +
   dialect.quote_identifier(cname) +
@@ -1191,6 +1193,28 @@ async fn apply_pre_recompute_ddl_in_tx(
 }
 
 ///|
+/// Drops the index `name` of the own schema, if it has one. On PostgreSQL a statement with the bare
+/// name would otherwise drop that of another application, in a schema further on in the `search_path`.
+async fn drop_own_index_in_tx(
+  tx : &@driver.TransactionConn,
+  name : String,
+) -> Unit raise MigrationError {
+  let d = tx.dialect()
+  let index = match d {
+    Sqlite => d.quote_identifier(name)
+    Postgres => {
+      let schema = @own_schema.own_schema((sql, params) => tx.query(sql, params)) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      "\{d.quote_identifier(schema)}.\{d.quote_identifier(name)}"
+    }
+  }
+  let _ = tx.execute("DROP INDEX IF EXISTS \{index}", []) catch {
+    err => raise MigrationError::Driver(err)
+  }
+}
+
+///|
 /// Drops removed or redefined managed constraints INSIDE the migration transaction BEFORE
 /// recomputation so relaxed/redefined constraints never block new recomputed writes.
 /// Removed CHECK constraints on tables scheduled for approved `EmptyFactRecordRemoval` (`DROP TABLE`)
@@ -1205,13 +1229,8 @@ async fn apply_pre_recompute_constraint_cleanup_in_tx(
     match ch.change_type {
       ChangeType::Removed | ChangeType::Changed =>
         match ch.object_type {
-          @storage.ManagedConstraintObjectType::Index => {
-            let sql = "DROP INDEX IF EXISTS " +
-              d.quote_identifier(ch.physical_name)
-            let _ = tx.execute(sql, []) catch {
-              err => raise MigrationError::Driver(err)
-            }
-          }
+          @storage.ManagedConstraintObjectType::Index =>
+            drop_own_index_in_tx(tx, ch.physical_name)
           @storage.ManagedConstraintObjectType::Check => {
             if ch.change_type == ChangeType::Removed &&
               dropped_tables.contains(ch.table_name) {
@@ -1440,11 +1459,7 @@ async fn reconcile_post_recompute_constraints_in_tx(
                 col_map,
                 actual_idx,
               ) {
-              let drop_sql = "DROP INDEX IF EXISTS " +
-                d.quote_identifier(spec.physical_name)
-              let _ = tx.execute(drop_sql, []) catch {
-                err => raise MigrationError::Driver(err)
-              }
+              drop_own_index_in_tx(tx, spec.physical_name)
               let create_sql = @storage.compile_managed_constraint_ddl(
                 storage.schema_dialect,
                 spec,
@@ -1636,11 +1651,7 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
             col_map,
             actual_idx,
           ) {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(spec.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
+          drop_own_index_in_tx(tx, spec.physical_name)
           let create_sql = compile_migration_managed_index_ddl(
             storage.schema_dialect,
             spec,
@@ -1669,13 +1680,8 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
     let key = prev_idx.table_name + "\u0000" + prev_idx.physical_name
     if !declared_keys.contains(key) && !structural_idx_keys.contains(key) {
       match catalog.tables.get(prev_idx.table_name) {
-        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) => {
-          let drop_sql = "DROP INDEX IF EXISTS " +
-            d.quote_identifier(prev_idx.physical_name)
-          let _ = tx.execute(drop_sql, []) catch {
-            err => raise MigrationError::Driver(err)
-          }
-        }
+        Some(cat_tbl) if cat_tbl.indexes.contains(prev_idx.physical_name) =>
+          drop_own_index_in_tx(tx, prev_idx.physical_name)
         _ => ()
       }
     }
