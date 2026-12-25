@@ -103,7 +103,10 @@ fn answer_root(
 ) -> (@plan.RootKey, Array[@plan.StepPlan]) {
   let waits = row is Some(row) &&
     row.cells.get(plan.column) is Some(Text(state)) &&
-    plan.starts.contains(state)
+    (
+      plan.starts.contains(state) ||
+      (state == plan.unknown && !(answer is Unknown))
+    )
   let name = plan.name
   match (answer, waits) {
     (Unknown, true) => (Unknown(name), [plan.lost()])
