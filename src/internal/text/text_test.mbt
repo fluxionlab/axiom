@@ -327,3 +327,28 @@ test "a number without its text may be rounded beyond 2^53" {
   assert_true(@text.may_be_rounded(9007199254740992.0, None))
   assert_true(@text.may_be_rounded(-9007199254740992.0, Some(" ")))
 }
+
+///|
+test "what is stored under the text of a number is found under the texts it had" {
+  for
+    one in [
+      (
+        "[5,0.1,1e+21,9007199254740992,\"9007199254740993\",{\"b\":true,\"a\":null}]",
+        [],
+      ),
+      ("[9007199254740993]", ["[9007199254740992]"]),
+      ("{\"b\":0.10000000000000000001,\"a\":0}", ["{\"b\":0.1,\"a\":0}"]),
+      ("[1152921504606846976]", ["[1152921504606847000]"]),
+      (
+        "[1152921504606846977]",
+        ["[1152921504606846976]", "[1152921504606847000]"],
+      ),
+      ("[1e400]", ["[\"Infinity\"]"]),
+    ] {
+    let (text, before) = one
+    assert_eq(
+      (text, @text.json_texts_of_earlier_versions(text)),
+      (text, before),
+    )
+  }
+}

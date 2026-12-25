@@ -331,7 +331,7 @@ fn sql_value_equals_json(
           }
         Some(@driver.SqlValue::Bytes(_)) =>
           match j_opt {
-            Some(j) => j == target
+            Some(j) => @text.is_same_json(j, target)
             None => false
           }
         None =>
@@ -339,7 +339,7 @@ fn sql_value_equals_json(
             None | Some(Null) => false
             Some(Number(_) as number) =>
               compare_json_numbers(number, target) == Some(0)
-            Some(j) => j == target
+            Some(j) => @text.is_same_json(j, target)
           }
       }
   }
