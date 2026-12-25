@@ -12,7 +12,6 @@ priv struct Column {
 
 ///|
 /// The table of an entity.
-#derive(Eq, Debug)
 priv struct Table {
   name : String
   columns : Array[Column]

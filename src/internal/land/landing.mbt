@@ -22,9 +22,8 @@ priv struct Turned {
 
 ///|
 /// One of its keys, before or after.
-priv struct Kept1 {
+priv struct HasKey {
   table : Table
-  place : Int32
   plan : @plan.KeyPlan
   cells : @plan.Cells
   lock : String
@@ -33,7 +32,7 @@ priv struct Kept1 {
 ///|
 /// The keys a row with these cells has: those that hold in its state and have a value in every
 /// column.
-fn keys_of(table : Table, cells : @plan.Cells) -> Array[Kept1] {
+fn keys_of(table : Table, cells : @plan.Cells) -> Array[HasKey] {
   let out = []
   for place, plan in table.keys {
     if plan.while_ is Some((column, those)) {
@@ -42,7 +41,7 @@ fn keys_of(table : Table, cells : @plan.Cells) -> Array[Kept1] {
       }
     }
     if @names.key_lock(table.name, place, plan, cells) is Some(lock) {
-      out.push({ table, place, plan, cells, lock, })
+      out.push({ table, plan, cells, lock, })
     }
   }
   out
@@ -153,7 +152,7 @@ fn all_held(rows : Array[Turned], holds : Holds) -> Unit raise @run.Stop {
     let before = r.was.map(c => keys_of(r.table, c)).unwrap_or([])
     let after = r.now.map(c => keys_of(r.table, c)).unwrap_or([])
     for one in [..before, ..after] {
-      let same = (k : Kept1) => k.lock == one.lock
+      let same = (k : HasKey) => k.lock == one.lock
       if !(before.iter().any(same) && after.iter().any(same)) &&
         !(holds.key)(one.lock) {
         missing.push(
@@ -213,7 +212,7 @@ async fn Writer::keys_free(
 /// The rows that have this key now.
 async fn Writer::with_key(
   self : Writer,
-  key : Kept1,
+  key : HasKey,
 ) -> Array[String] raise @run.Stop {
   let sent = []
   let marks = []
@@ -555,6 +554,9 @@ async fn Tables::land_in(
   let standing = writer.standing(rows)
   let blobs = writer.blobs_told(rows, landing.event.done_at)
   let wrote = writer.rows(rows, standing, landing.event.id)
+  if landing.event.cause is Seed {
+    writer.count_on(rows)
+  }
   writer.record(landing, rows, standing)
   if self.dialect is Postgres {
     let _ = writer.execute("SET CONSTRAINTS ALL IMMEDIATE", [])

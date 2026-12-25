@@ -58,6 +58,18 @@ fn uint32_to_hex8(v : UInt32) -> String {
 /// Computes standard FIPS 180-4 SHA-256 over the UTF-8 encoding of `input`,
 /// returning a 64-character lowercase hexadecimal digest. Pure MoonBit (zero FFI).
 pub fn sha256_hex(input : String) -> String {
+  digest(string_to_utf8_bytes(input))
+}
+
+///|
+/// The same of bytes as they are.
+pub fn sha256_hex_of(input : Bytes) -> String {
+  digest(input.to_array())
+}
+
+///|
+/// Appends to `msg`.
+fn digest(msg : Array[Byte]) -> String {
   let k : FixedArray[UInt32] = [
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U,
     0x923f82a4U, 0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
@@ -71,7 +83,6 @@ pub fn sha256_hex(input : String) -> String {
     0x5b9cca4fU, 0x682e6ff3U, 0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U,
     0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U,
   ]
-  let msg = string_to_utf8_bytes(input)
   let bit_len : UInt64 = msg.length().to_uint64() * 8UL
   msg.push(b'\x80')
   while msg.length() % 64 != 56 {

@@ -2,6 +2,7 @@
 // through which everything a dispatch has done goes into the database. It reads the plan of the
 // declarations and knows nothing of the engine that `runtime` is: not its tables, not its schema.
 import {
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/hold",
@@ -19,9 +20,5 @@ import {
   "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
 } for "wbtest"
-
-// Until the bodies are written.
-
-warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async-struct_never_constructed"
 
 supported_targets = "native+js"

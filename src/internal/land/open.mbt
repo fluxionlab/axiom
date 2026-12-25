@@ -46,14 +46,17 @@ async fn Tables::open_in(
   cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   take_back : Bool,
+  for_tests~ : Bool = false,
 ) -> Unit raise @run.Stop {
   let alike = self.names_alike()
   if !alike.is_empty() {
     raise Broken(alike.join("\n"))
   }
   @driver.with_transaction(cap, driver, async fn(tx) {
-    self.make_or_look(tx)
-    self.take_over(tx, take_back)
+    if self.make_or_look(tx) {
+      stamped_alike(tx, for_tests)
+    }
+    self.take_over(tx, take_back, for_tests)
   }) catch {
     NotOpened::NotOpened(why) => raise Broken(why)
     @driver.DriverError::RetryableConflict(..)
@@ -92,10 +95,12 @@ fn Tables::names_alike(self : Tables) -> Array[String] {
 }
 
 ///|
+/// Whether there were tables already. Those of this application are there afterwards, and nothing
+/// is changed where there were any.
 async fn Tables::make_or_look(
   self : Tables,
   tx : &@driver.TransactionConn,
-) -> Unit {
+) -> Bool {
   if self.dialect is Postgres {
     own_schema_alone(tx, self.tables)
   }
@@ -123,13 +128,40 @@ async fn Tables::make_or_look(
     for s in self.statements() {
       ignore(tx.execute(s.sql, []))
     }
-    return
+    return false
   }
   let found = differences(self.declared_lines(tx), live, ours)
   if !found.is_empty() {
     raise NotOpened(
       "the tables in the database are not those that are declared:\n\{found.join("\n")}",
     )
+  }
+  true
+}
+
+///|
+/// A test empties its database, and service does not work on one that a test has filled.
+async fn stamped_alike(tx : &@driver.TransactionConn, for_tests : Bool) -> Unit {
+  let rows = tx.query(
+    "SELECT \"for_tests\" FROM \{@names.kernel_table(Engine)}",
+    [],
+  )
+  let stamped = match rows {
+    [row, ..] => row.get_at(0)
+    [] => None
+  }
+  match (stamped, for_tests) {
+    (Some(Int(1L)), true) | (Some(Int(0L)), false) => ()
+    (Some(Int(1L)), false) =>
+      raise NotOpened(
+        "the database is one for tests: open it for a test, or give this application another",
+      )
+    (Some(Int(0L)), true) =>
+      raise NotOpened(
+        "the database is one in service: give the test one that is empty",
+      )
+    _ =>
+      raise NotOpened("the database does not tell whether it is one for tests")
   }
 }
 
@@ -139,6 +171,7 @@ async fn Tables::take_over(
   self : Tables,
   tx : &@driver.TransactionConn,
   take_back : Bool,
+  for_tests : Bool,
 ) -> Unit {
   let engine = @names.kernel_table(Engine)
   let mine = self.program.fingerprint
@@ -158,7 +191,7 @@ async fn Tables::take_over(
     [],
   )
   let _ = tx.execute(
-    "INSERT INTO \{engine} (\"fingerprint\", \"current\") VALUES (\{first}, 1) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\") VALUES (\{first}, 1, \{if for_tests { 1 } else { 0 }}) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
     [Text(mine)],
   )
 }

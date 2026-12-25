@@ -1,0 +1,271 @@
+// What is kept of an event and of something received, and how it is read again: personal data apart
+// from the rest, and put back into its place.
+
+///|
+/// The value without its personal data, each of which goes into `out` with the place it stood in.
+fn without_personal(
+  ty : @plan.TypePlan,
+  value : @plan.Value,
+  at : String,
+  out : Array[(String, @plan.Value)],
+) -> @plan.Value raise @run.Stop {
+  if value is (Null | Gone) {
+    return value
+  }
+  if is_secret(ty) {
+    raise Broken("a secret is not kept")
+  }
+  if ty.personal() {
+    out.push((at, value))
+    return Gone
+  }
+  match (ty.bare(), value) {
+    (List(t), Many(all)) => {
+      let kept = []
+      for i, v in all {
+        kept.push(without_personal(t, v, "\{at}.\{i}", out))
+      }
+      Many(kept)
+    }
+    (Record(cells), One(given)) => {
+      let kept : @plan.Cells = Map([])
+      for name, v in given {
+        guard cells.iter().find_first(c => c.0 == name) is Some(cell) else {
+          raise Broken("something is given at \{at} that was not declared")
+        }
+        kept[name] = without_personal(cell.1, v, "\{at}.\{name}", out)
+      }
+      One(kept)
+    }
+    _ => value
+  }
+}
+
+///|
+/// The value itself, and not merely something in it.
+fn is_secret(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Secret(_) => true
+    Opt(t) | Edit(t) | Personal(t, _) | NotPersonal(t, _) => is_secret(t)
+    _ => false
+  }
+}
+
+///|
+/// Puts a value back where it was taken out of `cells`.
+fn put_back(
+  cells : @plan.Cells,
+  item : String,
+  value : @plan.Value,
+) -> Unit raise @run.Stop {
+  let steps = item.split(".").map(s => s.to_owned()).collect()
+  guard cells.get(steps[0]) is Some(old) else { raise not_as_kept() }
+  cells[steps[0]] = with_back(old, steps, 1, value)
+}
+
+///|
+fn with_back(
+  old : @plan.Value,
+  steps : Array[String],
+  from : Int32,
+  value : @plan.Value,
+) -> @plan.Value raise @run.Stop {
+  if from == steps.length() {
+    guard old is Gone else { raise not_as_kept() }
+    return value
+  }
+  match old {
+    One(cells) => {
+      guard cells.get(steps[from]) is Some(inner) else { raise not_as_kept() }
+      cells[steps[from]] = with_back(inner, steps, from + 1, value)
+      old
+    }
+    Many(all) => {
+      let i = @string.parse_int(steps[from]) catch { _ => raise not_as_kept() }
+      guard i >= 0 && i < all.length() else { raise not_as_kept() }
+      all[i] = with_back(all[i], steps, from + 1, value)
+      old
+    }
+    _ => raise not_as_kept()
+  }
+}
+
+///|
+/// The items that come with it, and their types.
+fn Tables::items(
+  self : Tables,
+  cause : @plan.RootKey,
+) -> Map[String, @plan.TypePlan] raise @run.Stop {
+  let items = match cause {
+    Asked(name) =>
+      self.program.asks.iter().find_first(a => a.name == name).map(a => a.items)
+    Completed(name) | LateCompleted(name) =>
+      self.program.processes
+      .iter()
+      .find_first(p => p.name == name)
+      .map(p => p.receipt)
+    // The other side writes the message, and may write anybody's name there.
+    Failed(_) | LateFailed(_) =>
+      return { "code": Text(0, 0), "message": Personal(Text(0, 0), false) }
+    _ => None
+  }
+  guard items is Some(items) else {
+    raise Broken("nothing is received by that name")
+  }
+  Map::from_iter(items.iter().map(i => (i.name, i.ty)))
+}
+
+///|
+async fn Writer::keep(self : Writer, r : Received) -> Unit raise @run.Stop {
+  let items = self.tables.items(r.cause)
+  let personal = []
+  let cells : @plan.Cells = Map([])
+  for name, v in r.cells {
+    guard items.get(name) is Some(ty) else {
+      raise Broken("something is received that was not declared")
+    }
+    cells[name] = without_personal(ty, v, name, personal)
+  }
+  let (cause, name) = cause_words(r.cause)
+  let _ = self.add(Received, [
+    ("id", Text(r.id)),
+    ("cause", Text(cause)),
+    ("name", Text(name)),
+    ("host_entity", maybe(r.host.map(h => h.entity))),
+    ("host_id", maybe(r.host.map(h => h.id))),
+    ("their_key", maybe(r.their_key)),
+    ("at", Int(r.at)),
+    ("by", text_of(layers_json(r.by))),
+    ("cells", text_of(kept_cells(cells))),
+    ("tries", Int(0L)),
+    ("next_at", Int(r.at)),
+  ])
+  for one in personal {
+    let _ = self.add(Personal, [
+      ("of", Text("Received")),
+      ("of_id", Text(r.id)),
+      ("item", Text(one.0)),
+      ("value", text_of(kept(one.1))),
+      ("who", Text("")),
+      ("id", Text("")),
+    ])
+  }
+}
+
+///|
+/// Puts back what is still there of the personal data of this row.
+async fn Writer::with_personal(
+  self : Writer,
+  cells : @plan.Cells,
+  of : String,
+  of_id : String,
+) -> Unit raise @run.Stop {
+  let rows = self.query(
+    // An item that is of two people is there twice.
+    "SELECT DISTINCT \"item\", \"value\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = \{self.word(1)} AND \"of_id\" = \{self.word(2)}",
+    [Text(of), Text(of_id)],
+  )
+  for row in rows {
+    guard row.get_at(0) is Some(Text(item)) else { raise not_as_kept() }
+    put_back(cells, item, unkept(json_in(row.get_at(1))))
+  }
+}
+
+///|
+fn text_in(value : @driver.SqlValue?) -> String raise @run.Stop {
+  guard value is Some(Text(s)) else { raise not_as_kept() }
+  s
+}
+
+///|
+fn number_in(value : @driver.SqlValue?) -> Int64 raise @run.Stop {
+  guard value is Some(Int(n)) else { raise not_as_kept() }
+  n
+}
+
+///|
+fn maybe_in(value : @driver.SqlValue?) -> String? raise @run.Stop {
+  match value {
+    Some(Text(s)) => Some(s)
+    Some(Null) => None
+    _ => raise not_as_kept()
+  }
+}
+
+///|
+fn row_in(
+  entity : @driver.SqlValue?,
+  id : @driver.SqlValue?,
+) -> @plan.RowKey? raise @run.Stop {
+  match (maybe_in(entity), maybe_in(id)) {
+    (Some(entity), Some(id)) => Some({ entity, id, })
+    (None, None) => None
+    _ => raise not_as_kept()
+  }
+}
+
+///|
+async fn Writer::received(
+  self : Writer,
+  id : String,
+) -> Received? raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"cause\", \"name\", \"host_entity\", \"host_id\", \"their_key\", \"at\", \"by\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  guard rows is [row] else { return None }
+  let cells = unkept_cells(json_in(row.get_at(7)))
+  self.with_personal(cells, "Received", id)
+  Some({
+    id,
+    cause: cause_in(row.get_at(0), row.get_at(1)),
+    host: row_in(row.get_at(2), row.get_at(3)),
+    their_key: maybe_in(row.get_at(4)),
+    at: number_in(row.get_at(5)),
+    by: layers_in(json_in(row.get_at(6))),
+    cells,
+  })
+}
+
+///|
+async fn Writer::event_by_once(
+  self : Writer,
+  once_key : String,
+) -> PastEvent? raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"id\", \"cause\", \"name\", \"layers\", \"from\", \"received_at\", \"done_at\", \"payload\", \"received\", \"result_entity\", \"result_id\", \"result_state\", \"settings\", \"payload_digest\", \"born\" FROM \{@names.kernel_table(Event)} WHERE \"once_key\" = \{self.word(1)}",
+    [Text(once_key)],
+  )
+  guard rows is [row] else { return None }
+  let id = text_in(row.get_at(0))
+  let payload = unkept_cells(json_in(row.get_at(7)))
+  let received = maybe_in(row.get_at(8))
+  match received {
+    Some(r) => self.with_personal(payload, "Received", r)
+    None => self.with_personal(payload, "Event", id)
+  }
+  let born = []
+  for o in layers_in(json_in(row.get_at(14))) {
+    born.push(@plan.RowKey::{ entity: o.kind, id: o.id, })
+  }
+  Some({
+    row: {
+      id,
+      cause: cause_in(row.get_at(1), row.get_at(2)),
+      layers: layers_in(json_in(row.get_at(3))),
+      from: maybe_in(row.get_at(4)),
+      received_at: number_in(row.get_at(5)),
+      done_at: number_in(row.get_at(6)),
+      payload,
+      received,
+      result: match row_in(row.get_at(9), row.get_at(10)) {
+        Some(host) => Some((host, maybe_in(row.get_at(11))))
+        None => None
+      },
+      settings: unkept_cells(json_in(row.get_at(12))),
+      once_key: Some(once_key),
+      payload_digest: maybe_in(row.get_at(13)),
+    },
+    born,
+  })
+}

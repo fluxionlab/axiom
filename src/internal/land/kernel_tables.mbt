@@ -6,7 +6,6 @@
 priv enum Kept {
   Words
   Number
-  Body
 }
 
 ///|
@@ -46,6 +45,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("fingerprint", Words),
       // 1 for the one that may dispatch.
       must("current", Number),
+      // 1 where the database is one for tests; the same in every row.
+      must("for_tests", Number),
     ],
     primary: ["fingerprint"],
     indexes: [("current", true, ["current"], "\"current\" = 1")],
@@ -151,22 +152,24 @@ let kernel_plans : Array[KernelPlan] = [
     indexes: [],
   },
   {
+    // The content is in the store, and never here.
     table: Blob,
     columns: [
       must("key", Words),
+      // Who handed it in; nobody where the application itself did.
+      may("by_who", Words),
+      may("by_id", Words),
       must("media", Words),
       must("size", Number),
-      // Empty once the store has it.
-      may("body", Body),
+      must("digest", Words),
       must("made_at", Number),
       // When it is to be asked whether anything still points at it.
       may("ask_at", Number),
+      // 1 once nothing did: nobody can get it or use it any more.
+      must("taken", Number),
     ],
     primary: ["key"],
-    indexes: [
-      ("ask_at", false, ["ask_at"], "\"ask_at\" IS NOT NULL"),
-      ("made_at", false, ["made_at"], "\"body\" IS NOT NULL"),
-    ],
+    indexes: [("ask_at", false, ["ask_at"], "\"ask_at\" IS NOT NULL")],
   },
   {
     table: Access,
@@ -226,8 +229,6 @@ fn kernel_statements(
         (Words, _) => @storage.text_column_type(dialect)
         (Number, Postgres) => "bigint"
         (Number, Sqlite) => "INTEGER"
-        (Body, Postgres) => "bytea"
-        (Body, Sqlite) => "BLOB"
       }
       "\"\{c.name}\" \{ty}\{if c.must { " NOT NULL" } else { "" }}"
     })
