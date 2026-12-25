@@ -11,6 +11,8 @@ pub fn column(String) -> String
 
 pub fn erased_mark(String) -> String
 
+pub fn fired(String) -> String
+
 pub fn kernel_table(KernelTable) -> String
 
 pub fn key_index(String, Int32) -> String

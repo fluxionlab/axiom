@@ -16,7 +16,8 @@ pub struct Env {
   /// Milliseconds. The one clock: the moment of a dispatch, due dates, leases and credentials all go
   /// by it, and none by that of the database.
   clock : () -> Int64
-  /// The id of a new row, event or request. Only `trial` puts another in its place.
+  /// The id of a new row, event or request: 128 random bits, never counted on from what is there, so
+  /// that none is given twice. Only `trial` puts another in its place.
   new_id : () -> String
   blobs : &BlobStore?
   settings : Map[String, @plan.Value]
@@ -70,8 +71,9 @@ pub(all) struct Probe {
 ///|
 #derive(Eq, Debug)
 pub(all) enum Point {
-  /// The decision has been tried, and nothing it asked for is locked yet. Only where an interaction
-  /// has guarded reads.
+  /// The decision has been tried: the snapshot it was tried in is closed, and the transaction that
+  /// writes has not begun. Only on PostgreSQL, where an interaction has guarded reads, and not in a
+  /// transaction of the application.
   Rehearsed
   BeforeDoor(@plan.RowKey)
   AfterDoor(@plan.RowKey)

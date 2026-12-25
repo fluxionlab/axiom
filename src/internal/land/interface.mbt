@@ -202,6 +202,18 @@ pub(all) struct Trouble {
   /// The declaration it is about, and the row when there is one.
   at : String
   row : @plan.RowKey?
+  /// The moment that had come, for a timer: each is a trouble of its own.
+  due : Int64?
+}
+
+///|
+/// What the kernel keeps of a timer beside the row: for which moment it has gone off last, or none
+/// when the row has left what the timer goes by.
+#derive(Eq, Debug)
+pub(all) struct Fired {
+  row : @plan.RowKey
+  timer : String
+  at : Int64?
 }
 
 ///|
@@ -217,6 +229,9 @@ pub(all) struct Landing {
   /// Whom the dispatch erases. The rows with something of his are among the `writes` already.
   erased : Array[Owner]
   troubles : Array[Trouble]
+  /// Written in the statement of the row where it is among the `writes`, otherwise for this alone. The
+  /// row has to be held for a change.
+  fired : Array[Fired]
 }
 
 ///|
@@ -242,6 +257,12 @@ pub(all) struct Landed {
 /// Before the first statement that writes: no row stands twice; every row that is changed is held
 /// with `Change` at least, one that is removed with `Strong`; every key gained or given up is held.
 /// If not, `Broken`. A row that is born is held by nobody, its keys are.
+///
+/// A key one of whose columns goes from a value to `Gone` is not given up by this dispatch: it still
+/// counts as the row's, needs no lock, and the row is never put aside. Another row of the same
+/// dispatch that is to have it is refused by that key. From the commit on it is free.
+///
+/// Each row it has put there it tells to `Held::born`.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
@@ -372,6 +393,40 @@ pub async fn conclude(
   conclusion : Conclusion,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The answer to a request before this one: what it said, and how it has ended.
+#derive(Eq, Debug)
+pub(all) struct Standing {
+  received : String
+  completed : Bool
+  conclusion : Conclusion?
+}
+
+///|
+/// The last answer to the request of this row that was received before the one named and is not that
+/// one told again. Only one that is `Done` is something the next can say the opposite of; when it is
+/// not, somebody has to see to it first.
+pub async fn standing(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  process~ : String,
+  host~ : @plan.RowKey,
+  before~ : String,
+) -> Standing? raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// For which moment this timer has gone off last for the row. Asked again under the lock.
+pub async fn fired_at(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  timer~ : String,
+  row~ : @plan.RowKey,
+) -> Int64? raise @run.Stop {
   raise Broken("not written yet")
 }
 

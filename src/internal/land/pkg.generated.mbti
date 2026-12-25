@@ -22,6 +22,8 @@ pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
+pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : @plan.RowKey) -> Int64? raise @run.Stop
+
 pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
 pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Kept raise @run.Stop
@@ -39,6 +41,8 @@ pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? rai
 pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
 pub async fn settle(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
+
+pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
 
 pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble] raise @run.Stop
 
@@ -70,6 +74,13 @@ pub(all) struct EventRow {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Fired {
+  row : @plan.RowKey
+  timer : String
+  at : Int64?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Kept {
   New
   Same(String, Conclusion?)
@@ -90,6 +101,7 @@ pub(all) struct Landing {
   concludes : (String, Conclusion)?
   erased : Array[Owner]
   troubles : Array[Trouble]
+  fired : Array[Fired]
 }
 
 #derive(Eq, @debug.Debug)
@@ -134,6 +146,13 @@ pub(all) struct Request {
   content : Map[String, @plan.Value]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Standing {
+  received : String
+  completed : Bool
+  conclusion : Conclusion?
+}
+
 pub struct Tables {
   // private fields
 }
@@ -152,6 +171,7 @@ pub(all) struct Trouble {
   kind : String
   at : String
   row : @plan.RowKey?
+  due : Int64?
 }
 
 pub(all) enum Write {

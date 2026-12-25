@@ -507,6 +507,7 @@ pub(all) struct ProcessPlan {
   receipt : Array[ItemPlan]
   completed : Array[StepPlan]
   failed : Array[StepPlan]
+  turned : TurnedPlan
   late : LatePlan
 }
 
@@ -591,6 +592,8 @@ pub(all) enum RootKey {
   Failed(String)
   LateCompleted(String)
   LateFailed(String)
+  TurnedCompleted(String)
+  TurnedFailed(String)
   Unknown(String)
   Nowhere(String)
   Due(String)
@@ -765,6 +768,12 @@ pub(all) struct TimerPlan {
   at : String
   while_ : Ast
   steps : Array[StepPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TurnedPlan {
+  Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
+  OnlyRecorded(String)
 }
 
 #derive(Eq, @debug.Debug)

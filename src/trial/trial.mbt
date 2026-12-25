@@ -5,8 +5,18 @@
 /// An application open for a test. Keys, large objects and the other side of every process are made
 /// up in memory.
 pub struct Trial {
-  app : @app.App
-  door : @model.Door
+  priv app : @app.App
+  priv door : @model.Door
+}
+
+///|
+pub fn Trial::app(self : Trial) -> @app.App {
+  self.app
+}
+
+///|
+pub fn Trial::door(self : Trial) -> @model.Door {
+  self.door
 }
 
 ///|
