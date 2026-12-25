@@ -1,0 +1,299 @@
+// Each lock and each step of the locking is shown to be needed: the same two dispatches meet at the
+// same point, once as they are and once with that one thing left out, and then it goes wrong.
+
+///|
+/// On PostgreSQL, where two can be under way at once.
+async fn at_once(
+  name : String,
+  program : @plan.Program,
+  codes : @code.Codes,
+  f : async (@trial.Bench) -> Unit,
+) -> Unit {
+  @trial.on_postgres(name, async fn(url) {
+    let bench = @trial.Bench::postgres(
+      url~,
+      schema="axiom_test_bench",
+      program,
+      codes,
+    )
+    plainly(() => f(bench))
+    bench.close()
+  })
+}
+
+///|
+/// What came of a dispatch, in a word.
+async fn end_of(engine : @engine.Engine, cause : @run.Cause) -> String {
+  let done = @engine.dispatch(engine, cause) catch {
+    @run.Stop::Refused(plan, ..) => return plan.code
+    @run.Stop::Broken(why) => return "broken: \{why}"
+    error => raise error
+  }
+  if done.nowhere {
+    "nowhere"
+  } else if done.replayed {
+    "replayed"
+  } else {
+    "done"
+  }
+}
+
+///|
+/// The first stands at the point until the second is through, or waits for it. `without` is left out
+/// of both.
+async fn meet(
+  bench : @trial.Bench,
+  one : @run.Cause,
+  other : @run.Cause,
+  at : (@run.Point) -> Bool,
+  without~ : Array[@plan.Spot] = [],
+) -> (String, String, Array[@run.Point]) {
+  let mut met = false
+  let first = @trial.Stops::new(point => {
+    if !met && at(point) {
+      met = true
+      true
+    } else {
+      false
+    }
+  })
+  let second = @trial.Stops::new(_ => false)
+  let unchecked = without is [_, ..]
+  let mut a = ""
+  let mut b = ""
+  @async.with_task_group(async fn(group) {
+    group.spawn_bg(async fn() {
+      a = end_of(bench.engine.probed(first.probe(without~, unchecked~)), one)
+    })
+    ignore(first.reached())
+    group.spawn_bg(async fn() {
+      b = end_of(bench.engine.probed(second.probe(without~, unchecked~)), other)
+    })
+    // Long enough for the second to be through, or to stand before a lock.
+    for _ in 0..<40 {
+      if b != "" {
+        break
+      }
+      @async.sleep(10)
+    }
+    first.let_go()
+  })
+  (a, b, second.seen())
+}
+
+///|
+fn landing(point : @run.Point) -> Bool {
+  point is BeforeLanding
+}
+
+///|
+async fn paid(bench : @trial.Bench) -> (@plan.Value?, Int32) {
+  let order = bench.table("Order")[0]
+  (order.cells.get("paid_out"), bench.table("Payout").length())
+}
+
+///|
+async test "two at once pay out of one order, and it is not paid out twice" {
+  at_once("total", payments, payments_codes, async fn(bench) {
+    bench.seed(people)
+    let (a, b, _) = meet(
+      bench,
+      paying("ann", "o1", 60L, "k1"),
+      paying("ann", "o1", 60L, "k2"),
+      landing,
+    )
+    assert_eq((a, b), ("done", "more_than_there_is"))
+    assert_eq(paid(bench), (Some(Int(60L)), 1))
+  })
+  at_once("total_out", payments, payments_codes, async fn(bench) {
+    bench.seed(people)
+    let (a, b, _) = meet(
+      bench,
+      paying("ann", "o1", 60L, "k1"),
+      paying("ann", "o1", 60L, "k2"),
+      landing,
+      without=payments.rows_for(Total),
+    )
+    assert_eq((a, b), ("done", "done"))
+    assert_eq(paid(bench), (Some(Int(120L)), 2))
+  })
+}
+
+///|
+/// The plan without the guess that what is decided is about the order that was named: the lock is
+/// found out only when the row is born.
+let late : @plan.Program = {
+  ..payments,
+  roots: payments.roots.map(root => {
+    if root.root is Asked(_) {
+      {
+        ..root,
+        rows: root.rows.filter(l => !(l.why is Total && l.when is Round(_))),
+      }
+    } else {
+      root
+    }
+  }),
+}
+
+///|
+async test "what was read before a late lock and has changed since is read again" {
+  at_once("late", late, payments_codes, async fn(bench) {
+    bench.seed(people)
+    let (a, b, _) = meet(
+      bench,
+      paying("ann", "o1", 60L, "k1"),
+      paying("ann", "o1", 60L, "k2"),
+      point => point is Held,
+    )
+    assert_eq((a, b), ("more_than_there_is", "done"))
+    assert_eq(paid(bench), (Some(Int(60L)), 1))
+  })
+}
+
+///|
+async test "the same thing asked twice at once is done once, and told twice" {
+  let run = async fn(without : Array[@plan.Spot]) {
+    let mut again = false
+    at_once("once", payments, payments_codes, async fn(bench) {
+      bench.seed(people)
+      let (a, b, seen) = meet(
+        bench,
+        paying("ann", "o1", 10L, "k1"),
+        paying("ann", "o1", 10L, "k1"),
+        landing,
+        without~,
+      )
+      assert_eq((a, b), ("done", "replayed"))
+      assert_eq(paid(bench), (Some(Int(10L)), 1))
+      again = seen.iter().any(p => p is Again(_))
+    })
+    again
+  }
+  // Without the lock the database finds it out, and only at the very end.
+  assert_eq((run([]), run(payments.keys_for(Once))), (false, true))
+}
+
+///|
+async fn asking(
+  bench : @trial.Bench,
+  id : String,
+  amount : Int64,
+) -> (@plan.RowKey, @run.Cause) {
+  let done = @engine.dispatch(bench.engine, paying("ann", "o1", amount, id))
+  guard done.result is Some((row, _)) else { fail("nothing was asked") }
+  let env = bench.engine.env
+  let kept : @land.Received = {
+    id,
+    cause: Completed("SendPayout"),
+    host: Some(row),
+    their_key: None,
+    at: 1L,
+    by: [],
+    cells: Map([("reference", Text(id))]),
+  }
+  @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+    ignore(@land.keep(tx, bench.engine.tables, kept))
+  })
+  (
+    row,
+    Answered(
+      received=Some(id),
+      process="SendPayout",
+      host=row,
+      against=None,
+      Completed(kept.cells),
+    ),
+  )
+}
+
+///|
+async test "two answers at once add up on the order" {
+  let run = async fn(without : Array[@plan.Spot]) {
+    let mut sent = None
+    at_once("host", payments, payments_codes, async fn(bench) {
+      bench.seed(people)
+      let (_, one) = asking(bench, "r1", 10L)
+      let (_, other) = asking(bench, "r2", 20L)
+      let (a, b, _) = meet(bench, one, other, landing, without~)
+      assert_eq((a, b), ("done", "done"))
+      sent = bench.table("Order")[0].cells.get("sent")
+    })
+    sent
+  }
+  assert_eq(
+    (run([]), run(payments.rows_for(Host))),
+    (Some(Int(30L)), Some(Int(10L))),
+  )
+}
+
+///|
+async test "one answer told twice at once is done once" {
+  let run = async fn(without : Array[@plan.Spot]) {
+    let mut out = ("", 0)
+    at_once("answer", payments, payments_codes, async fn(bench) {
+      bench.seed(people)
+      let (row, one) = asking(bench, "r1", 10L)
+      let other = @run.Cause::Answered(
+        received=None,
+        process="SendPayout",
+        host=row,
+        against=None,
+        Completed(Map([("reference", Text("again"))])),
+      )
+      let (a, b, _) = meet(bench, one, other, landing, without~)
+      assert_eq(a, "done")
+      out = (b, bench.table("Entry").length())
+    })
+    out
+  }
+  assert_eq(run([]), ("nowhere", 1))
+  assert_eq(
+    run([..payments.rows_for(Answered), ..payments.rows_for(Host)]),
+    ("done", 2),
+  )
+}
+
+///|
+async test "whoever had to wait takes the time after he has waited" {
+  at_once("now", payments, payments_codes, async fn(bench) {
+    bench.seed(people)
+    let first = @trial.Stops::new(landing)
+    let second = @trial.Stops::new(_ => false)
+    @async.with_task_group(async fn(group) {
+      group.spawn_bg(async fn() {
+        ignore(
+          @engine.dispatch(
+            bench.engine.probed(first.probe()),
+            paying("ann", "o1", 10L, "k1"),
+          ),
+        )
+      })
+      ignore(first.reached())
+      group.spawn_bg(async fn() {
+        ignore(
+          @engine.dispatch(
+            bench.engine.probed(second.probe()),
+            paying("ann", "o1", 10L, "k2"),
+          ),
+        )
+      })
+      @async.sleep(300)
+      bench.clock.pass(5000L)
+      first.let_go()
+    })
+    let time = (stops : @trial.Stops) => {
+      let out = []
+      for point in stops.seen() {
+        if point is Now(now) {
+          out.push(now)
+        }
+      }
+      out
+    }
+    guard (time(first), time(second)) is ([one], [other]) else {
+      fail("each takes the time once")
+    }
+    assert_eq(other - one, 5000L)
+  })
+}
