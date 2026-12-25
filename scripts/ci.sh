@@ -111,10 +111,25 @@ run_suites() {
   moon test --target "$1" "${OTHER_PKGS[@]}"
 }
 
-echo "==> [5/6] Running MoonBit Native test suites (moon test --target native)..."
-run_suites native
+# At once the parts need some 50000 states and some hundreds of connections. Where either is not known
+# to be there, and with AXIOM_CI_IN_PARTS=0, the suites run one after the other.
+pg_max_connections() {
+  psql "$AXIOM_PG_URL" -tAc 'SHOW max_connections' 2>/dev/null | grep -E '^[0-9]+$' || echo 0
+}
 
-echo "==> [6/6] Running MoonBit JS test suites (moon test --target js)..."
-NODE_PATH="$ROOT_DIR/node_modules" run_suites js
+if [[ "${AXIOM_CI_IN_PARTS:-1}" != 0 && "$AXIOM_PF_STATES_MAX" -ge 70000 && "$(pg_max_connections)" -ge 800 ]]; then
+  echo "==> [5/6, 6/6] Running the MoonBit Native and JS test suites at once, in parts..."
+  PF_STATES_ALLOWED=$((AXIOM_PF_STATES_MAX - 60000))
+  wait_for_pf_states
+  # shellcheck source=scripts/test-in-parts.sh
+  source scripts/test-in-parts.sh
+  run_suites_in_parts
+else
+  echo "==> [5/6] Running MoonBit Native test suites (moon test --target native)..."
+  run_suites native
+
+  echo "==> [6/6] Running MoonBit JS test suites (moon test --target js)..."
+  NODE_PATH="$ROOT_DIR/node_modules" run_suites js
+fi
 
 echo "==> All axiom CI gates passed."
