@@ -200,7 +200,7 @@ let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
           )
         },
         (p, _) => {
-          @m.when(p.newborn(), @m.skip(why="it has only just been made")).otherwise(
+          @m.when(p.newborn(), @m.skip()).otherwise(
             @m.apply(p.set(pairing.f.at, p.received())),
           )
         },

@@ -32,20 +32,21 @@ pub fn[H, V, T, K : Settable] Host::set_if_given(
 }
 
 ///|
-/// Moves it to another state. Where it is in none of `from`, the answer is `or_refuse`.
+/// Moves it to another state. Where it is in none of `from`, the answer is `or_refuse`; that may be left
+/// out where a condition above has asked for one of them already.
 pub fn[H, V, S : State] Host::moves(
   _self : Host[H, V],
   f : Field[H, S, Staged],
   from~ : Array[S],
   to~ : S,
-  or_refuse~ : Refusal,
+  or_refuse? : Refusal,
 ) -> Effect[H, V] {
   {
     plan: Moves(
       column=f.name,
       from=from.map(s => Choice::text(s)),
       to=Choice::text(to),
-      or_refuse=or_refuse.plan,
+      or_refuse=or_refuse.map(r => r.plan),
     ),
     bag: Bag::empty(),
   }
@@ -101,7 +102,8 @@ pub fn[H, V] refuse(with_ : Refusal) -> Then[H, V] {
 }
 
 ///|
-pub fn[H, V] skip(why~ : String) -> Then[H, V] {
+/// Nothing has to be done.
+pub fn[H, V] skip(why? : String) -> Then[H, V] {
   { plan: Skip(why), bag: Bag::empty(), }
 }
 
@@ -208,11 +210,21 @@ pub struct Target[H, V] {
 }
 
 ///|
+/// `missing`: what is done where there is no such row. It may be left out where the row is there for
+/// certain: the one that caused this, who calls, one a reference leads to, or one whose id in the payload
+/// was looked for already.
 pub fn[H, V] by_id(
   id : Expr[H, V, Id[H]],
-  missing~ : Then[H, V],
+  missing? : Then[H, V],
 ) -> Target[H, V] {
-  { find: _ => (ById(id.ast, missing=missing.plan), missing.bag), }
+  {
+    find: _ => {
+      (
+        ById(id.ast, missing=missing.map(m => m.plan)),
+        missing.map_or(Bag::empty(), m => m.bag),
+      )
+    },
+  }
 }
 
 ///|
@@ -220,13 +232,13 @@ pub fn[H, V] by_id(
 pub fn[H, V] by_maybe(
   id : Expr[H, V, Id[H]?],
   none~ : Then[H, V],
-  missing~ : Then[H, V],
+  missing? : Then[H, V],
 ) -> Target[H, V] {
   {
     find: _ => {
       (
-        ByMaybe(id.ast, none=none.plan, missing=missing.plan),
-        Bag::all([none.bag, missing.bag]),
+        ByMaybe(id.ast, none=none.plan, missing=missing.map(m => m.plan)),
+        Bag::all([none.bag, missing.map_or(Bag::empty(), m => m.bag)]),
       )
     },
   }
@@ -317,8 +329,9 @@ pub struct Answer[E, P] {
 }
 
 ///|
-/// The row the answer or the timer is about.
-pub fn[E, P] own_row() -> Target[E, Answer[E, P]] {
+/// The row that caused this: the one the answer or the timer is about, or the one that was made or has
+/// come into a state.
+pub fn[H, V] own_row() -> Target[H, V] {
   { find: _ => (OwnRow, Bag::empty()), }
 }
 
@@ -449,6 +462,9 @@ pub fn[H, A] still_open(why~ : String) -> Shut[H, A] {
 /// then each row goes through the arms by itself; what one causes is done before the next is asked
 /// whether it still fits.
 ///
+/// `missing`: as with `by_id`, about the anchor. `if_none`: refused where no row fits; else nothing is
+/// done.
+///
 /// `order_by`, or `any_order` with the reason why it makes no difference: where one row has a bearing on
 /// the next; where both are said the order is kept. `take`: only the first so many. `rows`: whether those made in this dispatch count; where it
 /// is not said and there is one, the dispatch ends. `door`: whether others may come in later; where the
@@ -457,8 +473,8 @@ pub fn[H, V, A, K : Groups] each(
   entity : Entity[H],
   within~ : Field[H, Id[A], K],
   of~ : (Event[H, V]) -> Expr[H, V, Id[A]],
-  missing~ : Refusal,
-  if_none~ : Refusal?,
+  missing? : Refusal,
+  if_none~ : Refusal? = None,
   where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool],
   order_by~ : Array[Order[H]] = [],
   any_order? : String,
@@ -477,7 +493,7 @@ pub fn[H, V, A, K : Groups] each(
     within: within.name,
     anchor: within.ty.plan.points_to().unwrap_or(""),
     of: of(e).ast,
-    missing: missing.plan,
+    missing: missing.map(r => r.plan),
     if_none: if_none.map(r => r.plan),
     where_: where_({ row: Line, }, e).ast,
     order,

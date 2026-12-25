@@ -287,8 +287,6 @@ let close_slot : @m.Interaction[CloseSlot, Unit, User] = @m.interaction(
         booking,
         within=booking.f.slot,
         of=e => e[i.slot],
-        missing=no_slot,
-        if_none=None,
         where_=(b, _) => b[booking.f.state].among([Held]),
         door=@m.closed(
           (s, _) => s[slot.f.state].among([Closed]),

@@ -457,7 +457,6 @@ test "what a condition asks and nothing answers yet is refused too" {
       #|open Look.slot_id: this version of the framework cannot do this yet: the moment it is done, however late (even_late=)
       #|open Look.slot_id: this version of the framework cannot do this yet: a setting
       #|open few: this version of the framework cannot do this yet: a setting
-
     ),
   )
   // Nothing new in it: only the last word is left, that nothing can be dispatched yet.

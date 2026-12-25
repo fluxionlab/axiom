@@ -184,7 +184,7 @@ pub(all) struct EachPlan {
   within : String
   anchor : String
   of : Ast
-  missing : RefusalPlan
+  missing : RefusalPlan?
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
@@ -197,7 +197,7 @@ pub(all) struct EachPlan {
 pub(all) enum EffectPlan {
   Set(CellPlan)
   SetIfGiven(CellPlan)
-  Moves(column~ : String, from~ : Array[String], to~ : String, or_refuse~ : RefusalPlan)
+  Moves(column~ : String, from~ : Array[String], to~ : String, or_refuse~ : RefusalPlan?)
   Remove
   Born(entity~ : String, Array[CellPlan])
   Rewrite(Array[String])
@@ -213,8 +213,8 @@ pub fn EntityPlan::column(Self, String) -> ColumnPlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FindPlan {
-  ById(Ast, missing~ : ThenPlan)
-  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan)
+  ById(Ast, missing~ : ThenPlan?)
+  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan?)
   ByKey(key~ : Int32, Array[CellPlan], missing~ : ThenPlan)
   OrBorn(key~ : Int32, Array[CellPlan], rest~ : Array[CellPlan])
   OwnRow
@@ -870,7 +870,7 @@ pub(all) struct TermPlan {
 pub(all) enum ThenPlan {
   Apply(Array[EffectPlan])
   Refuse(RefusalPlan)
-  Skip(String)
+  Skip(String?)
 }
 pub fn ThenPlan::expressions(Self, (Ast) -> Unit) -> Unit
 

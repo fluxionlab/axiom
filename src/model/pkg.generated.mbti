@@ -34,13 +34,13 @@ pub fn[H, V, E] born(Entity[E], (After[H, V]) -> Array[Cell[H, V, E]]) -> Effect
 
 pub fn[I, R, U, T, K : Own, L : InPayload] by_code(Field[R, T, K], Field[I, T, L]) -> Whose[I, R, U, Told]
 
-pub fn[H, V] by_id(Expr[H, V, Id[H]], missing~ : Then[H, V]) -> Target[H, V]
+pub fn[H, V] by_id(Expr[H, V, Id[H]], missing? : Then[H, V]) -> Target[H, V]
 
 pub fn[H, V] by_key(Array[Match[H, V, H]], missing~ : Then[H, V]) -> Target[H, V]
 
 pub fn[H, V] by_key_while(Array[Match[H, V, H]], InStates[H], missing~ : Then[H, V]) -> Target[H, V]
 
-pub fn[H, V] by_maybe(Expr[H, V, Id[H]?], none~ : Then[H, V], missing~ : Then[H, V]) -> Target[H, V]
+pub fn[H, V] by_maybe(Expr[H, V, Id[H]?], none~ : Then[H, V], missing? : Then[H, V]) -> Target[H, V]
 
 pub fn[U] callers(String, of~ : Entity[U], live? : (Me[Plain, U]) -> Array[(Expr[Plain, Plain, Bool], Refusal)], never_stops? : String) -> Who[U]
 
@@ -64,7 +64,7 @@ pub fn digest_key(String) -> DigestKey
 
 pub fn done(ignoring? : Array[Ignored]) -> Outcome[Unit]
 
-pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing~ : Refusal, if_none~ : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], order_by? : Array[Order[H]], any_order? : String, take? : Int32, rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
+pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], order_by? : Array[Order[H]], any_order? : String, take? : Int32, rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
 pub fn[E, R, T, O : Ordered, K : Groups] earliest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
@@ -136,7 +136,7 @@ pub fn[H, V] or_born(Array[Match[H, V, H]], Array[Cell[H, V, H]]) -> Target[H, V
 
 pub fn outside(String) -> Who[Outside]
 
-pub fn[E, P] own_row() -> Target[E, Answer[E, P]]
+pub fn[H, V] own_row() -> Target[H, V]
 
 pub fn[E, X, K1 : Groups, K2 : Groups] pair_key(Field[E, Id[X], K1], Field[E, Id[X], K2], itself~ : Itself, while_? : InStates[E], replays? : Bool, gives_back? : Array[Col[E]], or_refuse~ : Refusal) -> Key[E]
 
@@ -162,7 +162,7 @@ pub fn[T] secret(Type[T]) -> Type[Secret[T]]
 
 pub fn[T] setting(String, Type[T]) -> Setting[T]
 
-pub fn[H, V] skip(why~ : String) -> Then[H, V]
+pub fn[H, V] skip(why? : String) -> Then[H, V]
 
 pub fn[H, V, T] some(Expr[H, V, T]) -> Expr[H, V, T?]
 
@@ -525,7 +525,7 @@ pub fn[H, V, T, K : InRule] Host::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T
 pub fn[H, V] Host::holds(Self[H, V], Condition[H]) -> Expr[H, V, Bool]
 pub fn[H, V, R, K : Anchor] Host::holds_at(Self[H, V], Field[H, Id[R], K], Condition[R]) -> Expr[H, V, Bool]
 pub fn[H, V] Host::id(Self[H, V]) -> Expr[H, V, Id[H]]
-pub fn[H, V, S : State] Host::moves(Self[H, V], Field[H, S, Staged], from~ : Array[S], to~ : S, or_refuse~ : Refusal) -> Effect[H, V]
+pub fn[H, V, S : State] Host::moves(Self[H, V], Field[H, S, Staged], from~ : Array[S], to~ : S, or_refuse? : Refusal) -> Effect[H, V]
 pub fn[H, V] Host::newborn(Self[H, V]) -> Expr[H, V, Bool]
 pub fn[H, V] Host::now(Self[H, V], even_late? : String) -> Expr[H, V, Time]
 pub fn[H, V] Host::received(Self[H, V]) -> Expr[H, V, Time]

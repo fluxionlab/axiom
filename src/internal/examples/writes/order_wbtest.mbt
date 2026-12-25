@@ -504,23 +504,19 @@ let orders : @m.Module = @m.module_(
     @m.unfinished_goes_to(staff).part(),
   ],
   wires=w => {
-    let refund_it : @m.Step[Receipt] = @m.at(
-      receipt,
-      e => @m.by_id(e.id(), missing=@m.refuse(no_order)),
-      (r, _) => {
-        @m.always(
-          @m.apply(
-            @m.born(refund, _ => {
-              [
-                refund.f.receipt.from(r.id()),
-                refund.f.amount.from(r[receipt.f.amount]),
-                refund.f.state.born(Asking),
-              ]
-            }),
-          ),
-        )
-      },
-    )
+    let refund_it : @m.Step[Receipt] = @m.at(receipt, _ => @m.own_row(), (r, _) => {
+      @m.always(
+        @m.apply(
+          @m.born(refund, _ => {
+            [
+              refund.f.receipt.from(r.id()),
+              refund.f.amount.from(r[receipt.f.amount]),
+              refund.f.state.born(Asking),
+            ]
+          }),
+        ),
+      )
+    })
     w.compute(
       order.f.received,
       @m.sum(receipt, by=receipt.f.order, value=receipt.f.amount, where_=r => {

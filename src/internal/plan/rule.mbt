@@ -13,8 +13,8 @@ pub(all) struct CellPlan {
 /// The row a rule is about.
 #derive(Eq, Debug)
 pub(all) enum FindPlan {
-  ById(Ast, missing~ : ThenPlan)
-  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan)
+  ById(Ast, missing~ : ThenPlan?)
+  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan?)
   /// `key` is the place in the keys of the entity; -1 where it has no such key, which is refused.
   ByKey(key~ : Int32, Array[CellPlan], missing~ : ThenPlan)
   /// The row with this key, or a new one.
@@ -52,7 +52,8 @@ pub(all) struct EachPlan {
   /// The entity of the anchor, and its id.
   anchor : String
   of : Ast
-  missing : RefusalPlan
+  /// Not said where the anchor is there for certain.
+  missing : RefusalPlan?
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
@@ -90,7 +91,7 @@ pub(all) enum EffectPlan {
     column~ : String,
     from~ : Array[String],
     to~ : String,
-    or_refuse~ : RefusalPlan,
+    or_refuse~ : RefusalPlan?,
   )
   Remove
   Born(entity~ : String, Array[CellPlan])
@@ -103,7 +104,7 @@ pub(all) enum EffectPlan {
 pub(all) enum ThenPlan {
   Apply(Array[EffectPlan])
   Refuse(RefusalPlan)
-  Skip(String)
+  Skip(String?)
 }
 
 ///|

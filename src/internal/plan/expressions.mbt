@@ -107,12 +107,16 @@ pub fn FindPlan::expressions(self : FindPlan, visit : (Ast) -> Unit) -> Unit {
   match self {
     ById(x, missing~) => {
       visit(x)
-      missing.expressions(visit)
+      if missing is Some(then) {
+        then.expressions(visit)
+      }
     }
     ByMaybe(x, none~, missing~) => {
       visit(x)
       none.expressions(visit)
-      missing.expressions(visit)
+      if missing is Some(then) {
+        then.expressions(visit)
+      }
     }
     ByKey(key=_, by, missing~) => {
       cells(by)
