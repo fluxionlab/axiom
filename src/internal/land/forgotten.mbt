@@ -45,7 +45,7 @@ async fn Writer::without_the_erased(
       !there.contains(row) &&
       (holds.row)(row) is None {
       raise Broken(
-        "writes \{one.row.entity}.\{one.column}, and does not hold \{row.entity} \{row.id}, whose it is",
+        "writes what is not held: \{row.entity} \{row.id}, whose \{one.row.entity}.\{one.column} is",
       )
     }
     asked[one.owner] = landing.erased.contains(one.owner)

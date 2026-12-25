@@ -53,14 +53,14 @@ pub fn touched(
       let after = added(derived, ty, now)
       match (before, after) {
         (Some((a, m)), Some((b, n))) if a == b => {
-          let by = minus(n, m)
+          let by = minus(derived, n, m)
           if by != 0L {
             out.push(touch(a, Add(Int(by))))
           }
         }
         _ => {
           if before is Some((host, n)) && n != 0L {
-            out.push(touch(host, Add(Int(minus(0L, n)))))
+            out.push(touch(host, Add(Int(minus(derived, 0L, n)))))
           }
           if after is Some((host, n)) && n != 0L {
             out.push(touch(host, Add(Int(n))))
@@ -187,11 +187,17 @@ fn goes_first(
 }
 
 ///|
-fn minus(a : Int64, b : Int64) -> Int64 raise @eval.Short {
+fn minus(
+  derived : @plan.DerivedPlan,
+  a : Int64,
+  b : Int64,
+) -> Int64 raise @eval.Short {
   let out = a - b
   // Only two of different signs can go beyond, and then the sign turns.
   if (a < 0L) != (b < 0L) && (out < 0L) != (a < 0L) {
-    raise Wrong("the result is beyond the largest number that can be kept")
+    raise Wrong(
+      "\{derived.entity}.\{derived.column}: the result is beyond the largest number that can be kept",
+    )
   }
   out
 }

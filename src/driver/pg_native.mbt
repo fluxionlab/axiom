@@ -379,6 +379,11 @@ async fn connect_pg_nonblocking(url : String) -> PgConnSlot raise DriverError {
   while true {
     let st = c_pg_connect_poll(slot.handle)
     if st == 0 {
+      // Most statements are over before the JIT would have made anything of them.
+      let set = run_pg_raw_native(slot, "SET jit = off", []) catch {
+        err => raise DriverError::ConnectionFailed(driver_error_summary(err))
+      }
+      c_pg_res_clear(set)
       return slot
     }
     if st < 0 {

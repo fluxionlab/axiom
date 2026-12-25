@@ -264,7 +264,10 @@ test "a sum is exact, and what is too large is told" {
   } noraise {
     _ => "moved"
   }
-  assert_eq(said, "the result is beyond the largest number that can be kept")
+  assert_eq(
+    said,
+    "\{plan.entity}.\{plan.column}: the result is beyond the largest number that can be kept",
+  )
 }
 
 ///|
