@@ -205,7 +205,7 @@ fn rea_cases() -> Array[ReaCase] {
     one(
       "n:n with a name, declared from the other end",
       Blocked,
-      "1 link in the column 'rel_Owns.target_id' to rows of the table 'Person' | rel_Owns.target_id 1",
+      "1 link in the column 'rel_Owns.source_id' to rows of the table 'Doc' | rel_Owns.source_id 1",
       rea_rel(Some("Owns"), d("owner"), p("docs"), ManyToMany),
       rea_rel(Some("Owns"), p("docs"), d("owner"), ManyToMany),
     ),
