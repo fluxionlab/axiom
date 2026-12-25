@@ -2,6 +2,7 @@
 package "fluxionlab/axiom/internal/outside"
 
 import {
+  "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
@@ -14,6 +15,8 @@ pub async fn close(@engine.Engine, by~ : @plan.ByPlan, String, why~ : String) ->
 pub async fn leftovers(@engine.Engine, by~ : @plan.ByPlan) -> Array[Leftover] raise @run.Stop
 
 pub async fn receive(@engine.Engine, Told) -> Heard raise @run.Stop
+
+pub fn request_key(String, @plan.RowKey) -> String
 
 pub async fn try_again(@engine.Engine, by~ : @plan.ByPlan, String) -> Heard raise @run.Stop
 
@@ -36,18 +39,9 @@ pub(all) struct Leftover {
   why : String
 }
 
-#derive(Eq, @debug.Debug)
-pub(all) enum Reply {
-  Completed(Map[String, @plan.Value])
-  Failed(code~ : String, message~ : String)
-  Accepted
-  Unknown
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum Told {
   Reported(interaction~ : String, by~ : @plan.ByPlan, cells~ : Map[String, @plan.Value])
-  Answered(process~ : String, host~ : @plan.RowKey, @run.Answer)
+  Answered(process~ : String, by~ : @plan.ByPlan, key~ : String, @code.Reply)
 }
 
 pub struct Worker {
@@ -58,13 +52,9 @@ pub struct Worker {
 pub async fn Worker::deliver_round(Self, @run.Halt) -> @run.Round raise @run.Stop
 pub async fn Worker::due_round(Self, @run.Halt) -> @run.Round raise @run.Stop
 pub async fn Worker::give_back(Self) -> Int32 raise @run.Stop
-pub fn Worker::new(@engine.Engine, name~ : String, Map[String, &Channel]) -> Self raise @run.Stop
+pub fn Worker::new(@engine.Engine, name~ : String, Array[@code.Handler]) -> Self raise @run.Stop
 pub async fn Worker::received_round(Self, @run.Halt) -> @run.Round raise @run.Stop
 
 // Type aliases
 
 // Traits
-pub(open) trait Channel {
-  async fn send(Self, key~ : String, Map[String, @plan.Value]) -> Reply
-  async fn look_up(Self, key~ : String) -> Reply
-}

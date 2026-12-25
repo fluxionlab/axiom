@@ -212,7 +212,7 @@ pub(all) enum GuardPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
-  All(entity~ : String, within~ : String, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
+  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
   Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
@@ -285,9 +285,8 @@ pub(all) struct ItemPlan {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct KeyLockPlan {
-  entity : String
-  key : Int32
-  cells : Array[CellPlan]
+  key : KeyedPlan
+  why : KeyWhy
   node : Int32
   when : When
   at : String
@@ -302,6 +301,21 @@ pub(all) struct KeyPlan {
   gives_back : Array[String]
   pair : Bool
   itself : RefusalPlan?
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum KeyWhy {
+  Gained
+  GivenUp
+  LookedFor
+  Once
+  Reported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyedPlan {
+  Of(entity~ : String, key~ : Int32, Array[CellPlan])
+  Once
 }
 
 #derive(Eq, @debug.Debug)
@@ -493,6 +507,7 @@ pub(all) struct ProcessPlan {
   receipt : Array[ItemPlan]
   completed : Array[StepPlan]
   failed : Array[StepPlan]
+  turned : TurnedPlan
   late : LatePlan
 }
 
@@ -520,10 +535,12 @@ pub(all) struct Program {
 pub fn Program::ask(Self, String) -> AskPlan?
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
+pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
+pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::timer(Self, String) -> TimerPlan?
 pub fn Program::wait(Self, String) -> WaitPlan?
 
@@ -549,7 +566,11 @@ pub(all) enum Reach {
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
   Along(line~ : Int32, Hop)
   Within(line~ : Int32, String)
+  Received
+  Read(Int32)
+  ReadAnchor(Int32)
   Row(node~ : Int32)
+  Hosts(node~ : Int32, rule~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -572,8 +593,12 @@ pub(all) enum RootKey {
   Failed(String)
   LateCompleted(String)
   LateFailed(String)
+  TurnedCompleted(String)
+  TurnedFailed(String)
+  Unknown(String)
   Nowhere(String)
   Due(String)
+  Seed
 }
 
 #derive(Eq, @debug.Debug)
@@ -634,7 +659,6 @@ pub(all) struct SetPlan {
 pub(all) struct SettingPlan {
   name : String
   ty : TypePlan
-  starts : Value?
 }
 
 #derive(Eq, @debug.Debug)
@@ -667,6 +691,13 @@ pub(all) struct SortPlan {
 pub(all) enum SourcePlan {
   Born(String)
   Enters(entity~ : String, column~ : String, state~ : String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Spot {
+  Row(RootKey, Int32)
+  Key(RootKey, Int32)
+  Doors(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -738,6 +769,12 @@ pub(all) struct TimerPlan {
   at : String
   while_ : Ast
   steps : Array[StepPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TurnedPlan {
+  Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
+  OnlyRecorded(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -820,6 +857,7 @@ pub(all) struct WayPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum When {
   Round(Int32)
+  Rehearsed
   Node(Int32)
 }
 

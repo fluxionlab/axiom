@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/random"
+
+// Values
+pub fn bytes(Int32) -> Bytes
+
+pub fn code(Int32, String) -> String?
+
+pub fn id() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

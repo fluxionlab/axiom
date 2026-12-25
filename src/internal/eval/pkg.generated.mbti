@@ -13,7 +13,13 @@ pub fn holds(@plan.Ast, &View) -> Bool raise Short
 
 pub fn needed(@plan.Ast) -> Array[(@plan.Row, Array[@plan.Hop])]
 
+pub fn needed_mine(@plan.Ast) -> Array[Array[@plan.Hop]]
+
+pub fn scale(@plan.Ast) -> Int32?
+
 pub fn value(@plan.Ast, &View) -> @plan.Value raise Short
+
+pub fn value_for(@plan.Ast, @plan.TypePlan, &View) -> @plan.Value raise Short
 
 // Errors
 #derive(Eq, @debug.Debug)

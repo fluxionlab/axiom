@@ -14,11 +14,15 @@ pub async fn admit(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPla
 
 pub async fn ask(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value], after~ : String?) -> Page raise @run.Stop
 
+pub async fn ask_in(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> (Page, Array[Look]) raise @run.Stop
+
 pub async fn content(@run.Env, @land.Tables, @plan.ByPlan, @plan.RowKey, String) -> Bytes raise @run.Stop
 
 pub async fn count(@run.Env, @land.Tables, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> Int32 raise @run.Stop
 
 pub async fn gives_now(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPlan, @plan.RowKey, Array[String], act~ : String, now~ : Int64) -> Now raise @run.Stop
+
+pub async fn keep_looks(&@driver.TransactionConn, @land.Tables, Array[Look]) -> Unit raise @run.Stop
 
 pub fn may_replay(@plan.Program, @plan.WhoPlan, String, Array[String]) -> Array[String]
 
@@ -29,12 +33,27 @@ pub async fn whose(&@driver.TransactionConn, @run.Env, @land.Tables, @plan.ByPla
 // Errors
 
 // Types and methods
+pub struct Bell {
+  // private fields
+}
+pub async fn Bell::wait(Self, within~ : Int64) -> Unit
+
 pub struct Bells {
   // private fields
 }
+pub fn Bells::hang(Self, Array[String]) -> Bell
 pub fn Bells::new() -> Self
 pub fn Bells::ring(Self, Array[String]) -> Unit
-pub fn Bells::waiting(Self) -> Int32
+pub fn Bells::take_down(Self, Bell) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Look {
+  by : Array[@land.Owner]
+  row : @plan.RowKey
+  columns : Array[String]
+  act : String
+  at : Int64
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Named {

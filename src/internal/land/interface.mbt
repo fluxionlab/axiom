@@ -3,6 +3,7 @@
 pub struct Tables {
   priv program : @plan.Program
   priv dialect : @driver.Dialect
+  priv tables : Array[Table]
 }
 
 ///|
@@ -10,13 +11,14 @@ pub fn Tables::new(
   program : @plan.Program,
   dialect : @driver.Dialect,
 ) -> Tables {
-  { program, dialect, }
+  { program, dialect, tables: tables_of(program), }
 }
 
 ///|
 /// Makes what is missing in an empty database, and makes sure of one that is not: it belongs to
 /// this engine; every table that is used, the kernel's too, is in `current_schema()` and not merely
-/// found along the `search_path`; its columns, keys, references and indexes are those declared.
+/// found along the `search_path`; its columns, keys, references and indexes are those declared; and
+/// it is stamped as a database for tests exactly when `env.in_test`, where only an empty one will do.
 /// Anything else is `Broken`, with all that is wrong. `App::open` calls it before anything else
 /// touches the database.
 ///
@@ -28,7 +30,7 @@ pub async fn Tables::open(
   env : @run.Env,
   take_back~ : Bool,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  self.open_in(env.cap, env.driver, take_back, for_tests=env.in_test)
 }
 
 ///|
@@ -40,7 +42,8 @@ pub async fn Tables::still_current(
   env : @run.Env,
   tx : &@driver.TransactionConn,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(env)
+  self.current_in(tx)
 }
 
 ///|
@@ -51,7 +54,19 @@ pub fn Tables::columns(
   entity : String,
   alias_ : String,
 ) -> String {
-  abort("not written yet")
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) else {
+    abort("there is no entity \{entity}")
+  }
+  let out = [@names.column("id")]
+  for c in t.columns {
+    out.push(@names.column(c.name))
+    if c.has_mark() {
+      out.push(@names.erased_mark(c.name))
+    }
+  }
+  out.push(@names.own(Version))
+  out.push(@names.own(LastEvent))
+  out.map(c => "\{alias_}.\{c}").join(", ")
 }
 
 ///|
@@ -61,43 +76,101 @@ pub fn Tables::read(
   entity : String,
   row : @driver.SqlRow,
 ) -> @plan.Stored raise @run.Stop {
-  raise Broken("not written yet")
+  self.table(entity).stored(row)
 }
 
 ///|
-/// A value as a parameter. A decimal goes as text and is cast by `parameter`.
+/// A value as a parameter. A decimal goes as the integer it is without its point, and is kept so:
+/// both databases then compare, order and add it up exactly, and nothing has to be cast.
 pub fn Tables::bind(
   self : Tables,
   ty : @plan.TypePlan,
   value : @plan.Value,
 ) -> @driver.SqlValue raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(self)
+  match value {
+    Null if ty.nullable() => Null
+    Gone if ty.personal() => Null
+    Null | Gone => raise Broken("no value where there has to be one")
+    _ =>
+      to_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
 }
 
 ///|
-/// How the parameter with this number stands in a statement: `$3`, or `$3::numeric(12,2)`.
+/// How the parameter with this number stands in a statement: `$3::bigint`, or `?3`. The number
+/// counts from 1, and may stand more than once and in any order. PostgreSQL is told the type, as it cannot always see it.
 pub fn Tables::parameter(
   self : Tables,
   ty : @plan.TypePlan,
   number : Int32,
 ) -> String {
-  abort("not written yet")
+  match self.dialect {
+    Postgres => "\{self.dialect.placeholder(number)}::\{cast_type(ty)}"
+    // A bare `?` would go by where it stands.
+    Sqlite => "?\{number}"
+  }
 }
 
 ///|
-/// One value from a column of a row.
+/// One value from a column of a row. Where a value has to be there and none is, it has been erased.
+/// Of a column with a mark none is told as `Null` here: whoever has to know asks the mark, or `read`.
 pub fn Tables::value(
   self : Tables,
   ty : @plan.TypePlan,
   value : @driver.SqlValue,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(self)
+  match value {
+    Null if ty.nullable() => Null
+    Null if ty.personal() => Gone
+    Null => raise Broken("no value where there has to be one")
+    _ =>
+      from_sql(ty, value) catch {
+        Unfit => raise Broken("a value that is not of its type")
+      }
+  }
+}
+
+///|
+/// Whether the column has `@names.erased_mark` beside it: personal data that may be absent.
+pub fn Tables::has_mark(
+  self : Tables,
+  entity : String,
+  column : String,
+) -> Bool {
+  self.tables
+  .iter()
+  .any(t => {
+    t.name == entity &&
+    t.columns.iter().any(c => c.name == column && c.has_mark())
+  })
+}
+
+///|
+/// The condition under which the key at this place holds of a row: it has not put its key aside, and
+/// is in one of the states of the key. Whoever looks a row up by the key writes it into the
+/// statement as it is given, or PostgreSQL does not use the index.
+pub fn Tables::key_holds(
+  self : Tables,
+  entity : String,
+  key : Int32,
+  alias_ : String,
+) -> String {
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) &&
+    t.keys.get(key) is Some(plan) else {
+    abort("there is no key \{key} of \{entity}")
+  }
+  key_holds(plan, "\{alias_}.")
 }
 
 ///|
 /// Which declaration a violation is of. The names are made here, so they are only taken apart here.
+/// The text of the database is not in it, as that may have a value in it.
 pub fn Tables::stop_of(self : Tables, error : @driver.DriverError) -> @run.Stop {
-  abort("not written yet")
+  stop_for(self, error)
 }
 
 ///|
@@ -201,6 +274,18 @@ pub(all) struct Trouble {
   /// The declaration it is about, and the row when there is one.
   at : String
   row : @plan.RowKey?
+  /// The moment that had come, for a timer: each is a trouble of its own.
+  due : Int64?
+}
+
+///|
+/// What the kernel keeps of a timer beside the row: for which moment it has gone off last, or none
+/// when the row has left what the timer goes by.
+#derive(Eq, Debug)
+pub(all) struct Fired {
+  row : @plan.RowKey
+  timer : String
+  at : Int64?
 }
 
 ///|
@@ -216,6 +301,9 @@ pub(all) struct Landing {
   /// Whom the dispatch erases. The rows with something of his are among the `writes` already.
   erased : Array[Owner]
   troubles : Array[Trouble]
+  /// Written in the statement of the row where it is among the `writes`, otherwise for this alone. The
+  /// row has to be held for a change.
+  fired : Array[Fired]
 }
 
 ///|
@@ -231,8 +319,7 @@ pub(all) struct Wrote {
 ///|
 pub(all) struct Landed {
   wrote : Array[Wrote]
-  /// A large object is to be handed to the store or taken away: after the commit a `blob_round` is
-  /// worth while.
+  /// A large object is to be taken away: after the commit a `blob_round` is worth while.
   blobs : Bool
 }
 
@@ -242,12 +329,24 @@ pub(all) struct Landed {
 /// Before the first statement that writes: no row stands twice; every row that is changed is held
 /// with `Change` at least, one that is removed with `Strong`; every key gained or given up is held.
 /// If not, `Broken`. A row that is born is held by nobody, its keys are.
+///
+/// A key one of whose columns goes from a value to `Gone` is not given up by this dispatch: it still
+/// counts as the row's, needs no lock, and the row is never put aside. Another row of the same
+/// dispatch that is to have it is refused by that key. From the commit on it is free.
+///
+/// Each row it has put there it tells to `Held::born`.
 pub async fn land(
   env : @run.Env,
   tables : Tables,
   landing : Landing,
 ) -> Landed raise @run.Stop {
-  raise Broken("not written yet")
+  let held = landing.held
+  tables.land_in(
+    held.tx(),
+    landing,
+    { row: k => held.row(k), key: name => held.key(name), },
+    env.probe is Some(probe) && probe.unchecked,
+  )
 }
 
 ///|
@@ -259,7 +358,7 @@ pub async fn rows_of(
   tables : Tables,
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.rows_of(owner)
 }
 
 ///|
@@ -269,13 +368,13 @@ pub async fn is_erased(
   tables : Tables,
   owner : Owner,
 ) -> Bool raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.erased(owner)
 }
 
 ///|
 /// The next number of the group. Each group has a count of its own that only goes up, so a number
-/// is never given twice, not even that of a row that was removed. The parent is held with `Change`;
-/// where nothing among `within` is a reference, the row of the count itself is locked here.
+/// is never given twice, not even that of a row that was removed. The parent is held with `Change`,
+/// so that nobody waits here for another out of turn; the row of the count itself is locked in any case.
 pub async fn next_number(
   held : @hold.Held,
   tables : Tables,
@@ -283,7 +382,7 @@ pub async fn next_number(
   column : String,
   within : @plan.Cells,
 ) -> Int64 raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx: held.tx(), }.next_number(entity, column, within)
 }
 
 ///|
@@ -300,7 +399,7 @@ pub async fn event_by_once(
   tables : Tables,
   once_key : String,
 ) -> PastEvent? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.event_by_once(once_key)
 }
 
 ///|
@@ -318,12 +417,38 @@ pub(all) struct Received {
 }
 
 ///|
+/// What has become of something that was to be kept.
+#derive(Eq, Debug)
+pub(all) enum Kept {
+  New
+  /// It is there already, under this id, with the same content; and how it has ended, if it has.
+  Same(String, Conclusion?)
+  /// The one with this id has the same key and another content. Both are kept, the new one
+  /// concluded as `Differs`.
+  Other(String)
+}
+
+///|
+/// Keeps it. Whether the content is the same is asked without the columns that `OncePlan` says are
+/// the letter's own, and of personal data only as far as they are still kept: a digest of them would
+/// give them away after they are erased. Of two at once only one is `New`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
-) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+) -> Kept raise @run.Stop {
+  { tables, tx, }.keep(received)
+}
+
+///|
+/// The earliest that has not ended and was received no later than this, but for those named.
+pub async fn earliest_open(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  until~ : Int64,
+  but~ : Array[String],
+) -> Received? raise @run.Stop {
+  { tables, tx, }.earliest_open(until, but)
 }
 
 ///|
@@ -333,12 +458,13 @@ pub async fn received(
   tables : Tables,
   id : String,
 ) -> Received? raise @run.Stop {
-  raise Broken("not written yet")
+  { tables, tx, }.received(id)
 }
 
 ///|
 /// Concludes it without a dispatch having done it: refused, given up, differing, closed. One that
-/// was done is concluded by `land`.
+/// was done is concluded by `land`. `Done` and `Closed` are the last word: personal data of which
+/// nobody knows whose they are go then. After the others somebody may still have it done, so they stay.
 pub async fn conclude(
   tx : &@driver.TransactionConn,
   tables : Tables,
@@ -346,50 +472,133 @@ pub async fn conclude(
   conclusion : Conclusion,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
+  { tables, tx, }.concluded(id, conclusion, at)
+}
+
+///|
+/// The answer to a request before this one: what it said, and how it has ended.
+#derive(Eq, Debug)
+pub(all) struct Standing {
+  received : String
+  completed : Bool
+  conclusion : Conclusion?
+}
+
+///|
+/// The last answer to the request of this row that was received before the one named and is not that
+/// one told again. One that somebody has `Closed` does not count: what comes after it is the first.
+/// Only one that is `Done` is something the next can say the opposite of; when it is not, somebody
+/// has to see to it first.
+pub async fn standing(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  process~ : String,
+  host~ : @plan.RowKey,
+  before~ : String,
+) -> Standing? raise @run.Stop {
   raise Broken("not written yet")
 }
 
 ///|
-/// Keeps a large object in the database, in a transaction of its own, and gives the value that goes
-/// into a payload. One that no row points at within a day is taken away again.
+/// For which moment this timer has gone off last for the row. Asked again under the lock.
+pub async fn fired_at(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  timer~ : String,
+  row~ : @plan.RowKey,
+) -> Int64? raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Puts something among the troubles without a dispatch. The same one that is still open is there
+/// once.
+pub async fn note(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  trouble : Trouble,
+  at~ : Int64,
+) -> Unit raise @run.Stop {
+  { tables, tx, }.note(trouble, at, None)
+}
+
+///|
+/// Those that are open, of this kind.
+pub async fn troubles(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  kind : String,
+) -> Array[Trouble] raise @run.Stop {
+  { tables, tx, }.troubles(kind)
+}
+
+///|
+/// It is no trouble any more.
+pub async fn settle(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  trouble : Trouble,
+  at~ : Int64,
+) -> Unit raise @run.Stop {
+  { tables, tx, }.settle(trouble, at)
+}
+
+///|
+/// Writes down that he has handed in a large object, then puts it into the store, and gives the value
+/// that goes into a payload. One that no row points at within a day is taken away again, also where
+/// it never came to be in the store.
 pub async fn put_blob(
   env : @run.Env,
   tables : Tables,
+  by~ : Owner?,
   media~ : String,
   body : Bytes,
 ) -> @plan.Value raise @run.Stop {
-  raise Broken("not written yet")
+  tables.put_blob(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    env.new_id,
+    by,
+    media,
+    body,
+  )
 }
 
 ///|
-/// The body, from the store or, where that does not have it yet, from the database.
+/// Whether he has handed in all of these himself. A payload that names another is refused with
+/// `bad_value`: who has the key would have the content.
+pub async fn blobs_are_his(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  by~ : Owner?,
+  keys : Array[String],
+) -> Bool raise @run.Stop {
+  { tables, tx, }.blobs_are_his(by, keys)
+}
+
+///|
+/// The content, or none from the moment it is to be taken away.
 pub async fn blob_body(
   env : @run.Env,
   tables : Tables,
   key : String,
 ) -> Bytes? raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_body(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    key,
+  )
 }
 
 ///|
-/// Hands bodies to the store and clears them here; takes away the objects nothing points at any
-/// more. Of each it asks again what is so, does it in the store, and only then writes that down:
-/// cut off in between, it is done again, which does no harm.
+/// Takes away the large objects nothing points at any more. Of each it asks again whether that is
+/// so, deletes it in the store, and only then its row here: cut off in between, it is done again,
+/// which does no harm.
 pub async fn blob_round(
   env : @run.Env,
   tables : Tables,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
-}
-
-///|
-/// Test support: puts rows there without a dispatch, keys and references still kept by the
-/// database. `Broken` unless the application was opened for a test.
-pub async fn plant(
-  env : @run.Env,
-  tables : Tables,
-  rows : Array[(@plan.RowKey, @plan.Cells)],
-) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  tables.blob_round(
+    { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
+    halt,
+  )
 }

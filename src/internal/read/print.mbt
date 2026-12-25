@@ -1,12 +1,9 @@
-// A query as one statement: who is calling and whether he counts, the rows that the policies let
-// through, and what he may see of each. All of it is read at one moment.
+// What is asked of the database, as text: rows, the ways between them, conditions. How a whole
+// statement is put together is in `statement.mbt`, who is calling in `caller.mbt`, what of a column
+// may be seen in `hidden.mbt`.
 //
-//   WITH _me AS (…),         one row always: whether he is admitted, whether each policy is for him
-//        _hit AS (…)         a branch for each policy, the rows it lets through in their order
-//   SELECT … FROM _me LEFT JOIN _hit … LEFT JOIN the rows themselves
-//
-// The names that stand here for something of the kernel begin with `_`, as no name of an application
-// does. Those of rows (`r`, `j1`, `x2`) only stand before a point.
+// The names that stand in a statement for something of the kernel begin with `_`, as no name of an
+// application does. Those of rows (`r`, `j1`, `x2`) only stand before a point.
 
 ///|
 /// A parameter in the text of a statement until all of it is there. No other text has this character.
@@ -14,48 +11,36 @@ const MARK : Char = '\u{1}'
 
 ///|
 /// The last moment there is, `Lit::Forever`. As `eval` has it.
-const FOREVER : String = "9223372036854775807"
+const FOREVER : Int64 = 9223372036854775807L
 
 ///|
-/// A statement that can be run.
-priv struct Statement {
-  text : String
-  binds : Array[@driver.SqlValue]
-  /// Whether he is who he says: the column `_admit` is 0, or one more than the place in here of why not.
-  admission : Array[@plan.RefusalPlan]
-  whys : Array[Why]
-  /// The policies that are for this kind of caller, each with its place in `whys`; none where it
-  /// asks nothing of him.
-  applied : Array[Int32?]
-  /// The entities it reads.
-  entities : Array[String]
-}
-
-///|
-/// Whether one kind of caller applies: the column `name` is 0, or one more than the place in
-/// `codes` of why not.
-priv struct Why {
-  name : String
-  who : @plan.WhoPlan
-  layer : Int32
-  codes : Array[@plan.RefusalPlan]
-}
-
-///|
+/// One statement in the making.
 priv struct Print {
+  tables : @land.Tables
   dialect : @driver.Dialect
   program : @plan.Program
   by : @plan.ByPlan
-  query : @plan.QueryPlan
-  args : @plan.Cells
   now : Int64
+  /// The policies of the query, for what stands in `visible_or`.
+  under : Array[@plan.PolicyPlan]
+  args : @plan.Cells
+  /// The name it was bound by, how it stands there, the value.
   binds : Array[(String, @plan.TypePlan, @driver.SqlValue)]
   whys : Array[Why]
-  /// Columns of the caller that are asked outside of `_me`: of which layer, which, and the name it
-  /// has in `_me`.
-  mine : Array[(Int32, @plan.Path, String)]
+  mine : Array[(Int32, OfMine, String)]
+  /// The entities it reads.
   entities : Array[String]
+  /// A secret is only compared where the payload brings it: whoever knows it may.
+  may_compare_secret : Bool
   mut names : Int32
+}
+
+///|
+/// What is asked of the caller outside of `_me`.
+#derive(Eq)
+priv enum OfMine {
+  Value(@plan.Path)
+  Erased(@plan.Path)
 }
 
 ///|
@@ -65,53 +50,75 @@ priv enum Caller {
   Nobody
   /// Outside of `_me`: this layer.
   Layer(Int32)
-  /// Where the row itself is at hand, by this name.
-  At(String)
+  /// Where the row itself is at hand.
+  At(Host)
+}
+
+///|
+/// A row at hand: what it is called, and its entity.
+priv struct Host {
+  at : String
+  entity : String
+}
+
+///|
+priv struct Join {
+  /// The way walked, from a name by a column.
+  way : String
+  name : String
+  entity : String
+  text : String
 }
 
 ///|
 /// What the rows an expression speaks of are called, in one `FROM`.
 priv struct Scope {
-  /// The way walked, the name of the row there, and the join.
-  joins : Array[(String, String, String)]
-  /// The row on the left may be missing, so every join is a `LEFT JOIN`.
+  joins : Array[Join]
+  /// The rows at hand may be missing, so every join is a `LEFT JOIN`.
   loose : Bool
   me : Caller
-  line : String
-  /// The row a named condition is said of.
-  host : (String, Array[@plan.Hop])?
-  beside : Array[(Int32, String)]
+  line : Host
+  /// The row a named condition is said of, and the way to it.
+  host : (Host, Array[@plan.Hop])?
+  beside : Array[(Int32, Host)]
 }
 
 ///|
-fn Scope::new(
-  me : Caller,
-  line~ : String = "r",
-  loose~ : Bool = false,
-) -> Scope {
+fn Scope::new(me : Caller, line : Host, loose~ : Bool = false) -> Scope {
   { joins: [], loose, me, line, host: None, beside: [], }
 }
 
 ///|
+/// The same rows, and nobody the condition could ask about. A query asks nothing of the caller.
+fn Scope::of_nobody(self : Scope) -> Scope {
+  { ..self, me: Nobody, }
+}
+
+///|
+let nothing : Host = { at: "", entity: "", }
+
+///|
 fn Print::new(
-  dialect : @driver.Dialect,
-  program : @plan.Program,
+  env : @run.Env,
+  tables : @land.Tables,
   by : @plan.ByPlan,
-  query : @plan.QueryPlan,
-  args : @plan.Cells,
   now : Int64,
+  under~ : Array[@plan.PolicyPlan] = [],
+  args~ : @plan.Cells = Map([]),
 ) -> Print {
   {
-    dialect,
-    program,
+    tables,
+    dialect: env.driver.dialect(),
+    program: env.program,
     by,
-    query,
-    args,
     now,
+    under,
+    args,
     binds: [],
     whys: [],
     mine: [],
     entities: [],
+    may_compare_secret: false,
     names: 0,
   }
 }
@@ -133,7 +140,12 @@ fn Print::from(self : Print, entity : String) -> String {
   if !self.entities.contains(entity) {
     self.entities.push(entity)
   }
-  table(entity)
+  @names.table(entity)
+}
+
+///|
+fn id_of(at : String) -> String {
+  "\{at}.\{@names.column("id")}"
 }
 
 ///|
@@ -147,7 +159,12 @@ fn Print::bind(
   let at = match self.binds.search_by(b => b.0 == name) {
     Some(i) => i
     None => {
-      self.binds.push((name, ty, bound(ty, value)))
+      let bound : @driver.SqlValue = if value is Null {
+        Null
+      } else {
+        self.tables.bind(ty, value)
+      }
+      self.binds.push((name, ty, bound))
       self.binds.length() - 1
     }
   }
@@ -155,45 +172,33 @@ fn Print::bind(
 }
 
 ///|
-/// The statement with its parameters in place: those that stand in it, in the order PostgreSQL wants
-/// them numbered. It refuses one it is given and that does not stand there.
+/// The statement with its parameters in place, numbered as they come. One that does not stand there
+/// is not sent: PostgreSQL could not tell its type and refuses the whole of it.
 fn Print::finished(
   self : Print,
   text : String,
 ) -> (String, Array[@driver.SqlValue]) {
   let out = StringBuilder()
   let used : Array[Int32] = []
-  let binds = []
   let mut at = 0
   for part in text.split(MARK.to_string()) {
-    // Between two marks stands the number of a parameter.
+    // Between two marks stands the place of a parameter.
     if at % 2 == 0 {
       out.write_view(part)
     } else {
       let i = @string.parse_int(part) catch { _ => abort("a torn parameter") }
-      let (_, ty, value) = self.binds[i]
-      let placeholder = match self.dialect {
-        Sqlite => {
-          binds.push(value)
-          "?"
-        }
-        Postgres => {
-          let number = match used.search(i) {
-            Some(n) => n + 1
-            None => {
-              used.push(i)
-              binds.push(value)
-              used.length()
-            }
-          }
-          "$\{number}"
+      let number = match used.search(i) {
+        Some(n) => n + 1
+        None => {
+          used.push(i)
+          used.length()
         }
       }
-      out.write_string(typed(self.dialect, ty, placeholder))
+      out.write_string(self.tables.parameter(self.binds[i].1, number))
     }
     at += 1
   }
-  (out.to_string(), binds)
+  (out.to_string(), used.map(i => self.binds[i].2))
 }
 
 ///|
@@ -207,257 +212,192 @@ fn Print::text(self : Print, s : String) -> String raise @run.Stop {
 }
 
 ///|
-/// The column at the end of a way from the row named `at`. Each way is joined once.
-fn Print::column(
-  self : Print,
-  s : Scope,
-  at : String,
-  path : @plan.Path,
-) -> String raise @run.Stop {
-  if path.ty.personal() {
-    raise not_yet("personal data in a query (\{path.text()})")
+/// A whole number. PostgreSQL takes a short one for a small one, and two small ones may not add up.
+fn Print::whole(self : Print, n : Int64) -> String {
+  match self.dialect {
+    Postgres => "(\{n})::bigint"
+    // In brackets, as two signs in a row begin a comment.
+    Sqlite => if n < 0L { "(\{n})" } else { n.to_string() }
   }
-  if path.ty.secret() {
-    raise not_yet("a secret in a query (\{path.text()})")
-  }
-  "\{self.walk(s, at, path.hops)}.\{column(path.column)}"
 }
 
 ///|
-/// The name of the row the hops lead to.
+/// A column where it is kept: the row, and the type it is declared with. That of a path may say
+/// besides that there may be no row to walk to.
+priv struct Place {
+  host : Host
+  column : String
+  ty : @plan.TypePlan
+  owners : Array[@plan.OwnerPlan]
+  /// There may be no such row.
+  maybe : Bool
+}
+
+///|
+fn Place::sql(self : Place) -> String {
+  "\{self.host.at}.\{@names.column(self.column)}"
+}
+
+///|
+/// The way from the row `host` to the column at the end of a path.
+fn Print::place(
+  self : Print,
+  s : Scope,
+  host : Host,
+  path : @plan.Path,
+) -> Place raise @run.Stop {
+  let (host, maybe) = self.walk(s, host, path.hops, s.loose)
+  self.at_home(s, host, path.column, maybe)
+}
+
+///|
+/// The row the hops lead to, and whether it may be missing. Each way is joined once.
 fn Print::walk(
   self : Print,
   s : Scope,
-  at : String,
+  host : Host,
   hops : Array[@plan.Hop],
-) -> String {
-  let mut at = at
-  let mut maybe = s.loose
+  maybe : Bool,
+) -> (Host, Bool) raise @run.Stop {
+  let mut host = host
+  let mut maybe = maybe
   for hop in hops {
-    maybe = maybe || hop.maybe
-    let way = "\{at}.\{hop.via}"
-    at = match s.joins.iter().find_first(j => j.0 == way) {
-      Some(j) => j.1
+    // The reference may itself be that of the row above.
+    let from = self.at_home(s, host, hop.via, maybe)
+    maybe = from.maybe || hop.maybe
+    let way = from.sql()
+    host = match s.joins.iter().find_first(j => j.way == way) {
+      Some(j) => { at: j.name, entity: j.entity, }
       None => {
-        let next = self.name("j")
+        let at = self.name("j")
         let join = if maybe { "LEFT JOIN" } else { "JOIN" }
-        s.joins.push(
-          (
-            way,
-            next,
-            "\{join} \{self.from(hop.to)} \{next} ON \{next}.\{column("id")} = \{at}.\{column(hop.via)}",
-          ),
-        )
-        next
+        s.joins.push({
+          way,
+          name: at,
+          entity: hop.to,
+          text: "\{join} \{self.from(hop.to)} \{at} ON \{id_of(at)} = \{way}",
+        })
+        { at, entity: hop.to, }
       }
     }
   }
-  at
+  (host, maybe)
 }
 
 ///|
-/// The name of a row an expression speaks of, and what is walked from there before its own way.
-fn Print::row(
-  _self : Print,
+/// The column of a row, or where it is kept: a `Lookup` is a column of the row above and is in no
+/// table of its own.
+fn Print::at_home(
+  self : Print,
   s : Scope,
+  host : Host,
+  column : String,
+  maybe : Bool,
+) -> Place raise @run.Stop {
+  if column == "id" {
+    return { host, column, ty: Id(host.entity), owners: [], maybe, }
+  }
+  let above = self.program.derived
+    .iter()
+    .find_first(d => d.entity == host.entity && d.column == column)
+  if above is Some({ formula: Lookup(path), .. }) {
+    let (host, maybe) = self.walk(s, host, path.hops, maybe)
+    return self.at_home(s, host, path.column, maybe)
+  }
+  guard self.program.entity(host.entity) is Some(e) &&
+    e.column(column) is Some(c) else {
+    raise Broken("a read asks \{host.entity}.\{column}, and there is none")
+  }
+  { host, column, ty: c.ty, owners: c.owners, maybe, }
+}
+
+///|
+/// The row an expression speaks of, and what is walked from there before its own way.
+fn Scope::row(
+  self : Scope,
   row : @plan.Row,
-) -> (String, Array[@plan.Hop]) raise @run.Stop {
+) -> (Host, Array[@plan.Hop]) raise @run.Stop {
   match row {
-    Line => (s.line, [])
-    Host if s.host is Some(host) => host
-    Beside(n) if s.beside.rev_iter().find_first(b => b.0 == n) is Some(b) =>
+    Line => (self.line, [])
+    Host if self.host is Some(host) => host
+    Beside(n) if self.beside.rev_iter().find_first(b => b.0 == n) is Some(b) =>
       (b.1, [])
     _ => raise Broken("a read speaks of a row it does not have")
   }
 }
 
 ///|
-/// The id of the layer. It is bound as it is: where he is not that row, he is not admitted.
-fn Print::caller(self : Print, layer : Int32) -> String raise @run.Stop {
-  let l = self.by.layers[layer]
-  self.bind("caller \{layer}", Id(l.of), Text(l.id))
-}
-
-///|
-/// A column of the caller. It is fetched once, by itself: to the database it is a constant then, and
-/// an index over whose rows they are serves, their order included.
-fn Print::my(
+fn Print::cell(
   self : Print,
   s : Scope,
+  row : @plan.Row,
   path : @plan.Path,
-) -> String raise @run.Stop {
-  match s.me {
-    Nobody => raise Broken("a read asks a caller nobody is")
-    At(name) => self.column({ ..s, loose: true, }, name, path)
-    Layer(layer) => {
-      let name = match
-        self.mine.iter().find_first(m => m.0 == layer && m.1 == path) {
-        Some(m) => m.2
-        None => {
-          let name = self.name("my")
-          self.mine.push((layer, path, name))
-          name
-        }
-      }
-      "(SELECT \{name} FROM _me)"
-    }
+) -> Place raise @run.Stop {
+  let (host, before) = s.row(row)
+  self.place(s, host, { ..path, hops: [..before, ..path.hops], })
+}
+
+///|
+/// A column as it stands, where a condition may ask it so.
+fn Print::plain(self : Print, place : Place) -> String raise @run.Stop {
+  if place.ty.personal() {
+    raise Broken(
+      "\{place.host.entity}.\{place.column} is personal, and it is not said what counts once it was erased",
+    )
   }
-}
-
-///|
-/// Whether this kind of caller is the one who calls. Then his layer, and the condition under which
-/// he applies, which is empty where nothing is asked of him.
-fn Print::enter(self : Print, who : @plan.WhoPlan) -> (String, Caller)? {
-  match who.kind {
-    Anyone => Some(("", Nobody))
-    Account => {
-      guard self.by.layers.search_by(l => {
-          l.name == who.name && who.of is Some(e) && l.of == e.name
-        })
-        is Some(layer) else {
-        None
-      }
-      // Below a layer that acts for somebody there is somebody; if not, it is not that layer.
-      if who.layers().length() > layer + 1 {
-        return None
-      }
-      Some(("(SELECT \{self.why(who, layer)} FROM _me) = 0", Layer(layer)))
-    }
-    System | Outside =>
-      if who.kind == self.by.kind && who.name == self.by.name {
-        Some(("", Nobody))
-      } else {
-        None
-      }
+  if place.ty.secret() && !self.may_compare_secret {
+    raise Broken(
+      "\{place.host.entity}.\{place.column} is secret, and nothing goes by it",
+    )
   }
+  place.sql()
 }
 
 ///|
-fn Print::why(self : Print, who : @plan.WhoPlan, layer : Int32) -> String {
-  if self.whys.iter().find_first(w => w.who == who) is Some(w) {
-    return w.name
-  }
-  let name = "_why\{self.whys.length() + 1}"
-  self.whys.push({ name, who, layer, codes: codes(who), })
-  name
-}
-
-///|
-let sign_in_required : @plan.RefusalPlan = {
-  code: "sign_in_required",
-  status: 401,
-}
-
-///|
-/// The answer where his row is not there or points at somebody else.
-fn gone(who : @plan.WhoPlan) -> @plan.RefusalPlan {
-  match who.live {
-    [first, ..] => first.or_refuse
-    [] => sign_in_required
-  }
-}
-
-///|
-/// What is asked of this layer, those let through all the same left aside.
-fn asked(who : @plan.WhoPlan) -> Array[@plan.TermPlan] {
-  let waived = who.waiver.map_or([], w => w.codes)
-  [
-    ..who.live.filter(t => !waived.contains(t.or_refuse.code)),
-    ..who.only.map(o => o.term),
-  ]
-}
-
-///|
-/// The answers of `Print::fails`, in the same order.
-fn codes(who : @plan.WhoPlan) -> Array[@plan.RefusalPlan] {
-  let out = [gone(who)]
-  if who.layer is Some(l) {
-    out.push(gone(who))
-    out.append(codes(l.as_))
-  }
-  out.append(asked(who).map(t => t.or_refuse))
-  out
-}
-
-///|
-/// What has to hold of him: his row is there, it points at the layer below, that one counts, and
-/// then what is asked of this one. Only inside of `_me`.
-fn Print::fails(
+/// The operation with both parts brought to the same number of digits after the point.
+fn Print::both(
   self : Print,
   s : Scope,
-  who : @plan.WhoPlan,
-  layer : Int32,
-) -> Array[String] raise @run.Stop {
-  let out = ["m\{layer}.\{column("id")} IS NOT NULL"]
-  if who.layer is Some(l) {
-    out.push(
-      "m\{layer}.\{column(l.through.column)} = m\{layer - 1}.\{column("id")}",
-    )
-    out.append(self.fails(s, l.as_, layer - 1))
-  }
-  for t in asked(who) {
-    out.push(self.show({ ..s, me: At("m\{layer}"), }, t.cond))
-  }
-  out
+  a : @plan.Ast,
+  b : @plan.Ast,
+) -> (String, String) raise @run.Stop {
+  let to = wider(@eval.scale(a), @eval.scale(b))
+  (self.at_scale(s, a, to), self.at_scale(s, b, to))
 }
 
 ///|
-/// Whether every layer he comes with is what it says. A policy that is for anybody does not ask
-/// whether he counts, and still nobody comes as somebody he is not.
-fn admission(by : @plan.ByPlan) -> Array[(String, @plan.RefusalPlan)] {
-  let out = []
-  for i, l in by.layers {
-    out.push(("m\{i}.\{column("id")} IS NOT NULL", l.gone))
-    if l.through is Some((via, name)) {
-      let fits = i > 0 && by.layers[i - 1].name == name
-      out.push(
-        (
-          if fits {
-            "m\{i}.\{column(via)} = m\{i - 1}.\{column("id")}"
-          } else {
-            "FALSE"
-          },
-          l.gone,
-        ),
-      )
-    }
+fn wider(a : Int32?, b : Int32?) -> Int32? {
+  match (a, b) {
+    (Some(x), Some(y)) => Some(if x < y { y } else { x })
+    (None, y) => y
+    (x, None) => x
   }
-  out
 }
 
 ///|
-/// The place of the first that does not hold, from 1, or 0. What is null does not hold either.
-fn first_failing(conds : Array[String]) -> String {
-  if conds.is_empty() {
-    return "0"
-  }
-  let arms = conds.mapi((i, c) => "WHEN (\{c}) IS NOT TRUE THEN \{i + 1}")
-  "CASE \{arms.join(" ")} ELSE 0 END"
+/// A decimal is kept as the number without its point, so one with fewer digits is made longer.
+fn Print::at_scale(
+  self : Print,
+  s : Scope,
+  x : @plan.Ast,
+  to : Int32?,
+) -> String raise @run.Stop {
+  self.longer(self.show(s, x), @eval.scale(x), to)
 }
 
 ///|
-/// The `_me` of the statement, once everything else of it is there: only then is it known what is
-/// asked of him. It starts from a row of its own, so there is one also where his is not.
-fn Print::me(self : Print) -> String raise @run.Stop {
-  let s = Scope::new(Nobody, loose=true)
-  let cols = ["\{first_failing(admission(self.by).map(a => a.0))} AS _admit"]
-  // What is asked in here may be about still another kind of caller, but never of this one.
-  for w in self.whys {
-    cols.push("\{first_failing(self.fails(s, w.who, w.layer))} AS \{w.name}")
+fn Print::longer(
+  self : Print,
+  shown : String,
+  has : Int32?,
+  to : Int32?,
+) -> String {
+  guard (has, to) is (Some(has), Some(to)) && has < to else { return shown }
+  let mut by = 1L
+  for _ in has..<to {
+    by *= 10L
   }
-  for m in self.mine {
-    cols.push("\{self.column(s, "m\{m.0}", m.1)} AS \{m.2}")
-  }
-  let from = ["(SELECT 1 AS one) one"]
-  for i, l in self.by.layers {
-    from.push(
-      "LEFT JOIN \{self.from(l.of)} m\{i} ON m\{i}.\{column("id")} = \{self.caller(i)}",
-    )
-  }
-  for j in s.joins {
-    from.push(j.2)
-  }
-  "_me AS (\n  SELECT \{cols.join(",\n         ")}\n    FROM \{from.join("\n    ")}\n)"
+  "(\{shown} * \{self.whole(by)})"
 }
 
 ///|
@@ -471,26 +411,21 @@ fn Print::show(
       match v {
         NoValue => "NULL"
         Text(t) | Choice(t) => self.text(t)
-        // In brackets, as two signs in a row begin a comment.
-        Int(n) | Span(n) => if n < 0L { "(\{n})" } else { n.to_string() }
+        Int(n) | Span(n) | Decimal(n, _) => self.whole(n)
         Bool(b) => if b { "TRUE" } else { "FALSE" }
-        Forever => FOREVER
-        Decimal(_, _) => raise not_yet("a number with a point in a query")
+        Forever => self.whole(FOREVER)
       }
-    Cell(row, path) => {
-      let (at, before) = self.row(s, row)
-      self.column(s, self.walk(s, at, before), path)
-    }
+    Cell(row, path) => self.plain(self.cell(s, row, path))
     IdOf(row) => {
-      let (at, before) = self.row(s, row)
-      "\{self.walk(s, at, before)}.\{column("id")}"
+      let (host, before) = s.row(row)
+      id_of(self.walk(s, host, before, s.loose).0.at)
     }
     Mine(path) => self.my(s, path)
     MineId =>
       match s.me {
         Nobody => self.bind("caller", Text(0, 0), Text(self.by.id))
         Layer(layer) => self.caller(layer)
-        At(name) => "\{name}.\{column("id")}"
+        At(host) => id_of(host.at)
       }
     Claim(name, ty) => {
       let said = self.by.claims.iter().find_first(c => c.0 == name && c.1 == ty)
@@ -498,10 +433,7 @@ fn Print::show(
     }
     Now => self.bind("now", Time, Int(self.now))
     IsLive(who, id) => self.is_live(s, who, id)
-    Held(h) => {
-      let (at, before) = self.row(s, h.on)
-      self.show({ ..s, host: Some((at, [..before, ..h.at])), }, h.body)
-    }
+    Held(h) => self.show(s.held(h), h.body)
     Arg(name, ty) =>
       self.bind("arg \{name}", ty, self.args.get(name).unwrap_or(Null))
     IfGiven(_, _) =>
@@ -512,72 +444,143 @@ fn Print::show(
 }
 
 ///|
+/// The rows a named condition speaks of.
+fn Scope::held(self : Scope, h : @plan.HeldPlan) -> Scope raise @run.Stop {
+  let (host, before) = self.row(h.on)
+  { ..self, host: Some((host, [..before, ..h.at])), }
+}
+
+///|
 fn Print::apply(
   self : Print,
   s : Scope,
   op : @plan.Op,
   parts : Array[@plan.Ast],
 ) -> String raise @run.Stop {
-  let said = []
-  for x in parts {
-    // What is asked of a column he may not see is looked at apart.
-    said.push(self.show(s, x))
-  }
-  match (op, said) {
-    (And, _) => "(\{said.join(" AND ")})"
-    (Or, _) => "(\{said.join(" OR ")})"
-    (Not, [a]) => "NOT (\{a})"
-    (Equal, [a, b]) => "\{a} = \{b}"
-    (Less, [a, b]) => "\{a} < \{b}"
-    (AtMost, [a, b]) => "\{a} <= \{b}"
-    (In, [a, list]) if parts[1] is Arg(_, ty) && ty.bare() is List(_) =>
+  match (op, parts) {
+    (And, _) => "(\{self.each(s, parts).join(" AND ")})"
+    (Or, _) => "(\{self.each(s, parts).join(" OR ")})"
+    (Not, [a]) => "NOT (\{self.show(s, a)})"
+    (Equal, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "\{a} = \{b}"
+    }
+    (Less, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "\{a} < \{b}"
+    }
+    (AtMost, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "\{a} <= \{b}"
+    }
+    (In, [a, Arg(_, ty) as list]) if ty.bare() is List(_) => {
+      let (a, list) = (self.show(s, a), self.show(s, list))
       match self.dialect {
         Sqlite => "\{a} IN (SELECT value FROM json_each(\{list}))"
         Postgres =>
           "\{a} = ANY (ARRAY(SELECT jsonb_array_elements_text(\{list}::jsonb)))"
       }
+    }
     (In, [_]) => "FALSE"
-    (In, [a, .. all]) => "\{a} IN (\{all.join(", ")})"
-    (Contains, [a, b]) =>
+    (In, [a, .. all]) => {
+      let to = all
+        .iter()
+        .fold(init=@eval.scale(a), (to, x) => wider(to, @eval.scale(x)))
+      let out = []
+      for x in all {
+        out.push(self.at_scale(s, x, to))
+      }
+      "\{self.at_scale(s, a, to)} IN (\{out.join(", ")})"
+    }
+    (Contains, [a, b]) => {
+      let (a, b) = (self.show(s, a), self.show(s, b))
       match self.dialect {
         Sqlite => "instr(lower(\{a}), lower(\{b})) > 0"
         // Only the letters A to Z are made small, whatever the language of the database.
         Postgres =>
           "strpos(lower(\{a} COLLATE \"C\"), lower(\{b} COLLATE \"C\")) > 0"
       }
-    (IsNone, [a]) => "\{a} IS NULL"
+    }
+    (IsNone, [a]) => "\{self.show(s, a)} IS NULL"
     // Both are asked, so what is null under them never comes out of it.
-    (Known(true), [a, b]) => "(\{a} IS NULL OR \{b})"
-    (Known(false), [a, b]) => "(\{a} IS NOT NULL AND \{b})"
-    (There, [a]) => a
-    (OrElse, [a, b]) => "COALESCE(\{a}, \{b})"
-    (If, [c, a, b]) => "CASE WHEN \{c} THEN \{a} ELSE \{b} END"
-    (OrHidden, [a, b]) =>
-      match parts[0] {
-        Cell(Line, path) =>
-          "CASE WHEN \{self.seen(s, path)} THEN \{a} ELSE \{b} END"
-        _ => raise Broken("only a column of the row can be hidden")
-      }
-    (Add, [a, b]) => "(\{a} + \{b})"
-    (Sub, [a, b]) => "(\{a} - \{b})"
-    (Times, [a, n]) => "(\{a} * \{n})"
-    (Over(round), [a, n, zero]) => over(a, n, zero, round)
+    (Known(true), [a, b]) =>
+      "(\{self.show(s, a)} IS NULL OR \{self.show(s, b)})"
+    (Known(false), [a, b]) =>
+      "(\{self.show(s, a)} IS NOT NULL AND \{self.show(s, b)})"
+    (UnlessErased(true), [a, b]) =>
+      "(\{self.erased(s, a)} OR \{self.show(s, b)})"
+    (UnlessErased(false), [a, b]) =>
+      "(NOT \{self.erased(s, a)} AND \{self.show(s, b)})"
+    (There, [a]) => self.show(s, a)
+    (Opened, [a]) => self.opened(s, a)
+    (OrElse, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "COALESCE(\{a}, \{b})"
+    }
+    (OrErased, [a, b]) => {
+      let to = wider(@eval.scale(a), @eval.scale(b))
+      let value = self.longer(self.opened(s, a), @eval.scale(a), to)
+      "CASE WHEN \{self.erased(s, a)} THEN \{self.at_scale(s, b, to)} ELSE \{value} END"
+    }
+    (If, [c, a, b]) => {
+      let c = self.show(s, c)
+      let (a, b) = self.both(s, a, b)
+      "CASE WHEN \{c} THEN \{a} ELSE \{b} END"
+    }
+    (OrHidden, [Cell(Line, path) as a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "CASE WHEN \{self.seen(s, path)} THEN \{a} ELSE \{b} END"
+    }
+    (Add, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "(\{a} + \{b})"
+    }
+    (Sub, [a, b]) => {
+      let (a, b) = self.both(s, a, b)
+      "(\{a} - \{b})"
+    }
+    (Times, [a, n]) => "(\{self.show(s, a)} * \{self.show(s, n)})"
+    (Over(round), [a, n, zero]) => {
+      let has = @eval.scale(a)
+      let to = wider(has, @eval.scale(zero))
+      let (a, n) = (self.show(s, a), self.show(s, n))
+      // It is rounded to the digits of what is divided, not to those of the other value.
+      let out = self.longer("(\{over(a, n, round)})", has, to)
+      "CASE WHEN \{n} = 0 THEN \{self.at_scale(s, zero, to)} ELSE \{out} END"
+    }
     // A moment later than the last one is the last one.
-    (Later, [a, b]) =>
-      "CASE WHEN \{a} = \{FOREVER} OR (\{b} > 0 AND \{a} > \{FOREVER} - \{b}) THEN \{FOREVER} ELSE \{a} + \{b} END"
-    (Since, [a, b]) =>
-      "CASE WHEN \{b} < 0 AND \{a} > \{FOREVER} + \{b} THEN \{FOREVER} ELSE \{a} - \{b} END"
-    (UnlessErased(_) | Opened | OrErased, _) =>
-      raise not_yet("personal data in a query")
+    (Later, [a, b]) => {
+      let (a, b) = (self.show(s, a), self.show(s, b))
+      let last = self.whole(FOREVER)
+      "CASE WHEN \{a} = \{last} OR (\{b} > 0 AND \{a} > \{last} - \{b}) THEN \{last} ELSE \{a} + \{b} END"
+    }
+    (Since, [a, b]) => {
+      let (a, b) = (self.show(s, a), self.show(s, b))
+      let last = self.whole(FOREVER)
+      "CASE WHEN \{b} < 0 AND \{a} > \{last} + \{b} THEN \{last} ELSE \{a} - \{b} END"
+    }
     (OrKeep | Digest(_), _) => raise Broken("an operation that no read has")
-    _ => raise Broken("an operation with the wrong number of parts")
+    _ => raise Broken("an operation with the wrong parts")
   }
+}
+
+///|
+fn Print::each(
+  self : Print,
+  s : Scope,
+  parts : Array[@plan.Ast],
+) -> Array[String] raise @run.Stop {
+  let out = []
+  for x in parts {
+    out.push(self.show(s, x))
+  }
+  out
 }
 
 ///|
 /// Both databases cut a division off towards zero and give the rest the sign of what is divided, so
 /// one text does for both. Not `round()`, which does not go to the even one from the middle.
-fn over(a : String, n : String, zero : String, round : @plan.Round) -> String {
+fn over(a : String, n : String, round : @plan.Round) -> String {
   let same = "(\{a} < 0) = (\{n} < 0)"
   let fix = match round {
     Down => " - CASE WHEN \{a} % \{n} <> 0 AND NOT (\{same}) THEN 1 ELSE 0 END"
@@ -588,75 +591,7 @@ fn over(a : String, n : String, zero : String, round : @plan.Round) -> String {
       " + CASE WHEN \{rest} > \{to_next} OR (\{rest} = \{to_next} AND (\{a} / \{n}) % 2 <> 0) THEN CASE WHEN \{same} THEN 1 ELSE -1 END ELSE 0 END"
     }
   }
-  "(CASE WHEN \{n} = 0 THEN \{zero} ELSE \{a} / \{n}\{fix} END)"
-}
-
-///|
-/// Whether somebody else counts: the same as is asked of him when he calls.
-fn Print::is_live(
-  self : Print,
-  s : Scope,
-  who : @plan.WhoPlan,
-  id : @plan.Ast,
-) -> String raise @run.Stop {
-  guard who.of is Some(of) else {
-    raise Broken("is_live of somebody who has no row")
-  }
-  let at = self.name("x")
-  let inner = Scope::new(At(at))
-  let conds = [
-    "\{at}.\{column("id")} = \{self.show(s, id)}",
-    ..self.counts(inner, who, at),
-  ]
-  self.exists(of.name, at, inner, conds)
-}
-
-///|
-/// What is asked of the caller of this kind whose row has the name `at`, and of the layers below.
-/// Nothing is let through here: that is for the one who calls.
-fn Print::counts(
-  self : Print,
-  s : Scope,
-  who : @plan.WhoPlan,
-  at : String,
-) -> Array[String] raise @run.Stop {
-  let out = []
-  for t in who.terms() {
-    out.push(self.show({ ..s, me: At(at), }, t.cond))
-  }
-  if who.layer is Some(l) {
-    let hop : @plan.Hop = {
-      via: l.through.column,
-      to: l.as_.of.map_or("", e => e.name),
-      maybe: false,
-      now: false,
-    }
-    out.append(self.counts(s, l.as_, self.walk(s, at, [hop])))
-  }
-  out
-}
-
-///|
-fn Print::exists(
-  self : Print,
-  entity : String,
-  at : String,
-  s : Scope,
-  conds : Array[String],
-) -> String {
-  "EXISTS (SELECT 1 \{self.those(entity, at, s, conds)})"
-}
-
-///|
-fn Print::those(
-  self : Print,
-  entity : String,
-  at : String,
-  s : Scope,
-  conds : Array[String],
-) -> String {
-  let joins = s.joins.map(j => " \{j.2}").join("")
-  "FROM \{self.from(entity)} \{at}\{joins} WHERE \{conds.join(" AND ")}"
+  "\{a} / \{n}\{fix}"
 }
 
 ///|
@@ -666,69 +601,59 @@ fn Print::beside(
   s : Scope,
   b : @plan.BesidePlan,
 ) -> String raise @run.Stop {
-  let at = self.name("x")
+  let (inner, conds) = self.those(s, b)
+  let found = inner.found(self.from(b.entity), b.number, conds)
+  match b.asked {
+    There => "EXISTS (SELECT 1 \{found})"
+    HowMany => "(SELECT COUNT(*) \{found})"
+  }
+}
+
+///|
+/// The rows of another table that are asked for, in a `FROM` of their own.
+fn Print::those(
+  self : Print,
+  s : Scope,
+  b : @plan.BesidePlan,
+) -> (Scope, Array[String]) raise @run.Stop {
+  let host = { at: self.name("x"), entity: b.entity, }
   let inner = {
     ..s,
     joins: [],
     loose: false,
-    beside: [..s.beside, (b.number, at)],
+    beside: [..s.beside, (b.number, host)],
   }
   let conds = [self.show(inner, b.where_)]
   if b.under is Some(under) {
-    conds.push(self.any_lets_through(inner.joins, under, at, loose=false))
+    conds.push(self.any_lets_through(inner.joins, under, host, loose=false))
   }
-  match b.asked {
-    There => self.exists(b.entity, at, inner, conds)
-    HowMany => "(SELECT COUNT(*) \{self.those(b.entity, at, inner, conds)})"
-  }
+  (inner, conds)
 }
 
 ///|
-/// One of these policies lets the row named `at` through. A policy speaks of that row and of the
-/// caller, and of nothing around it.
-fn Print::any_lets_through(
-  self : Print,
-  joins : Array[(String, String, String)],
-  under : Array[@plan.PolicyPlan],
+/// `FROM` and `WHERE` of the rows of the table beside with this number.
+fn Scope::found(
+  self : Scope,
+  table : String,
+  number : Int32,
+  conds : Array[String],
+) -> String {
+  let at = match self.beside.rev_iter().find_first(b => b.0 == number) {
+    Some(b) => b.1.at
+    None => abort("a table beside that was not entered")
+  }
+  from_where(table, at, self.joins, conds)
+}
+
+///|
+fn from_where(
+  table : String,
   at : String,
-  loose~ : Bool,
-) -> String raise @run.Stop {
-  let any = []
-  for p in under {
-    if self.enter(p.who) is Some((applies, me)) {
-      let own = self.show(
-        { ..Scope::new(me, line=at, loose~), joins, },
-        p.where_,
-      )
-      any.push(if applies == "" { own } else { "(\{applies} AND \{own})" })
-    }
-  }
-  if any.is_empty() {
-    "FALSE"
-  } else {
-    "(\{any.join(" OR ")})"
-  }
-}
-
-///|
-/// Whether one of the policies that show this column lets the row through.
-fn Print::seen(
-  self : Print,
-  s : Scope,
-  path : @plan.Path,
-) -> String raise @run.Stop {
-  let under = self.query.under.filter(p => {
-    p.shows.iter().any(c => same_column(c.path, path))
-  })
-  self.any_lets_through(s.joins, under, s.line, loose=s.loose)
-}
-
-///|
-/// The same column at the end of the same way.
-fn same_column(a : @plan.Path, b : @plan.Path) -> Bool {
-  a.column == b.column &&
-  a.hops.length() == b.hops.length() &&
-  a.hops.zip(b.hops).iter().all(h => h.0.via == h.1.via)
+  joins : Array[Join],
+  conds : Array[String],
+) -> String {
+  let joins = joins.map(j => " \{j.text}").join("")
+  "FROM \{table} \{at}\{joins} WHERE \{conds.join(" AND ")}"
 }
 
 ///|
