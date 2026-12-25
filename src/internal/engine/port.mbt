@@ -198,6 +198,13 @@ impl @code.Port for Asking with fn one_by(self, number, cells) {
     }
     let work = self.work
     let plan = work.ask(() => work.store.key_plan(entity, key))
+    for column in plan.columns {
+      guard cells.contains(column) else {
+        raise @run.Stop::Broken(
+          "\{self.ask.name}: read \{number} goes by a key of \{entity}, and is not told its \{column}",
+        )
+      }
+    }
     guard @names.key_lock(entity, key, plan, cells) is Some(name) else {
       return None
     }

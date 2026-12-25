@@ -140,7 +140,10 @@ fn Work::keys_at(
   stands : Array[Stand],
   hint : Bool,
 ) -> Array[String] raise @eval.Short {
-  guard line.key is Of(entity~, key~, cells) else { return [] }
+  // A key a decision asks for is known when it asks: see `one_by`.
+  guard line.key is Of(entity~, key~, cells) && !(line.when is Rehearsed) else {
+    return []
+  }
   let plan = self.store.key_plan(entity, key)
   let out = []
   let mut bad : @eval.Short? = None
