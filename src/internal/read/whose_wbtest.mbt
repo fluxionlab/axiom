@@ -21,7 +21,7 @@ fn item(
 }
 
 ///|
-fn ask(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
+fn asking(who : @plan.WhoPlan, items : Array[@plan.ItemPlan]) -> @plan.AskPlan {
   {
     name: "Cancel",
     who,
@@ -86,7 +86,7 @@ let while_guest_counts : @plan.WayPlan = way(
 )
 
 ///|
-let cancel : @plan.AskPlan = ask(plan_of(someone), [
+let cancel : @plan.AskPlan = asking(plan_of(someone), [
   item("booking", Id("Booking"), Mine([by_guest, by_member])),
 ])
 
@@ -96,9 +96,9 @@ async fn[U] Halls::named(
   by : @m.By[U],
   ask : @plan.AskPlan,
   cells : @plan.Cells,
-) -> Array[@read.Named] {
+) -> Array[Named] {
   self.within(tx => {
-    @read.whose(
+    whose(
       tx,
       self.env,
       self.tables,
@@ -181,7 +181,7 @@ async fn another_row_does_it(h : Halls) -> Unit {
 
 ///|
 async fn as_one_who_acts(h : Halls) -> Unit {
-  let turn_away = ask(plan_of(host), [
+  let turn_away = asking(plan_of(host), [
     item("booking", Id("Booking"), Mine([by_host])),
   ])
   @debug.assert_eq(h.named(member_as("ben", "m1"), turn_away, one("b1")), [
@@ -209,7 +209,9 @@ async fn walked_from_the_caller(h : Halls) -> Unit {
   let by_name = way("", of=booking, to=host, (_, me) => {
     me[of_hall.f.hall.then(hall.f.name)].equals(@m.lit("the old hall"))
   })
-  let ask = ask(plan_of(host), [item("booking", Id("Booking"), Mine([by_name]))])
+  let ask = asking(plan_of(host), [
+    item("booking", Id("Booking"), Mine([by_name])),
+  ])
   let ben = member_as("ben", "m1")
   @debug.assert_eq(h.named(ben, ask, one("b2"))[0].over, [key("Hall", "h1")])
   h.put("Hall", "h3", [("name", Text("the old hall"))])
@@ -219,7 +221,7 @@ async fn walked_from_the_caller(h : Halls) -> Unit {
 
 ///|
 async fn whether_somebody_counts(h : Halls) -> Unit {
-  let remind = ask(plan_of(someone), [
+  let remind = asking(plan_of(someone), [
     item("booking", Id("Booking"), Mine([while_guest_counts])),
   ])
   let cat = signed_in("cat")
@@ -242,7 +244,7 @@ async fn wherever_it_stands(h : Halls) -> Unit {
     item("booking", Id("Booking"), mine),
     item("note", Text(0, 9), Unasked),
   ]
-  let many = ask(plan_of(someone), [
+  let many = asking(plan_of(someone), [
     item("all", List(Id("Booking")), mine),
     item("maybe", Opt(Id("Booking")), mine),
     item("slot", Id("Slot"), Anyones("they are on the door")),
@@ -290,24 +292,138 @@ async fn wherever_it_stands(h : Halls) -> Unit {
 }
 
 ///|
-/// Until they are written they stop the dispatch, and let nobody through.
-async fn what_is_not_written(h : Halls) -> Unit {
-  let ann = signed_in("ann")
-  let told = (whose : @plan.WhosePlan) => {
-    let one_ = ask(plan_of(someone), [item("booking", Id("Booking"), whose)])
-    answer(() => h.named(ann, one_, one("b1")))
+async fn not_his_own(h : Halls) -> Unit {
+  let judge = asking(plan_of(someone), [
+    item(
+      "booking",
+      Id("Booking"),
+      NotMine([by_guest, by_member], { code: "own", status: 409, }),
+    ),
+  ])
+  let told = (who, id) => answer(() => h.named(signed_in(who), judge, one(id)))
+  // A guest of it, and one of the hall.
+  inspect(told("ann", "b1"), content="not_found 404")
+  inspect(told("ben", "b1"), content="not_found 404")
+  inspect(told("cat", "b1"), content="not refused")
+  inspect(told("cat", "b9"), content="not_found 404")
+  // The slot tells which hall it would be of, so it hangs on that.
+  @debug.assert_eq(h.named(signed_in("cat"), judge, one("b1")), [
+    {
+      item: "booking",
+      row: key("Booking", "b1"),
+      way: None,
+      over: [key("Slot", "s1")],
+    },
+  ])
+}
+
+///|
+/// Whoever has the code may, and need not say who he is.
+async fn who_knows_the_code(h : Halls) -> Unit {
+  let line = [
+    item("pass", Id("Pass"), WhoKnows(column="code", item="code")),
+    item("code", Text(0, 200), Unasked),
+  ]
+  let enter = asking(plan_of(@m.anyone), line)
+  let shown = (id : String, code : @plan.Value) => {
+    answer(() => {
+      h.named(@m.not_signed_in, enter, { "pass": Text(id), "code": code })
+    })
   }
-  inspect(
-    told(NotMine([by_guest], { code: "own", status: 409, })),
-    content="broken: Cancel: booking must not be his own: not written yet",
+  inspect(shown("p1", Text("one")), content="not refused")
+  inspect(shown("p1", Text("two")), content="not_found 404")
+  inspect(shown("p1", Null), content="not_found 404")
+  inspect(shown("p9", Text("one")), content="not_found 404")
+  // In a list of records each goes with the code beside it.
+  let all = asking(plan_of(@m.anyone), [
+    item("all", List(Record([])), Unasked, inner=line),
+  ])
+  let many = (each : Array[(String, String)]) => {
+    let cells : @plan.Cells = {
+      "all": Many(each.map(e => One({ "pass": Text(e.0), "code": Text(e.1) }))),
+    }
+    answer(() => {
+      let named = h.named(@m.not_signed_in, all, cells)
+      @debug.assert_eq(named.map(n => (n.item, n.row.id)), [
+        ("all.0.pass", "p1"),
+        ("all.1.pass", "p2"),
+      ])
+    })
+  }
+  inspect(many([("p1", "one"), ("p2", "two")]), content="not refused")
+  inspect(many([("p1", "two"), ("p2", "one")]), content="not_found 404")
+  inspect(many([("p1", "one"), ("p2", "one")]), content="not_found 404")
+  // The same pass twice, once with the right code and once not.
+  inspect(many([("p1", "one"), ("p1", "two")]), content="not_found 404")
+  inspect(many([("p1", "two"), ("p1", "one")]), content="not_found 404")
+}
+
+///|
+/// The rows of two items that go together: the booking is of the hall the other item names. Printed
+/// from what will be declared so.
+async fn what_goes_together(h : Halls) -> Unit {
+  let of_that_hall : @plan.Ast = Beside({
+    asked: There,
+    entity: "Hall",
+    number: 0,
+    under: None,
+    at: None,
+    where_: Apply(And, [
+      Apply(Equal, [IdOf(Beside(0)), Arg("hall", Id("Hall"))]),
+      way("", of=booking, to=someone, (b, _) => {
+        b.has(hall, x => b[booking.f.slot.then(slot.f.hall)].equals(x.id()))
+      }).cond
+      |> inside,
+    ]),
+  })
+  let told = (pairs : Array[(String, @plan.Value)]) => {
+    let out = []
+    for pair in pairs {
+      ask_for(out, "Booking", [("", of_that_hall)], false, { "hall": pair.1 }, [
+        { place: "booking", id: pair.0, },
+      ])
+    }
+    assert_eq(out.length(), 1)
+    h.within(tx => {
+      Print::new(h.env, h.tables, signed_in("cat").plan(cap), (h.env.clock)()).whose(
+        tx,
+        "Move",
+        plan_of(someone),
+        out[0],
+      )
+    })
+  }
+  @debug.assert_eq(
+    told([("b1", Text("h1")), ("b2", Text("h2"))]).map(n => n.over),
+    [
+      [key("Hall", "h1"), key("Slot", "s1")],
+      [key("Hall", "h2"), key("Slot", "s2")],
+    ],
   )
+  inspect(answer(() => told([("b1", Text("h2"))])), content="not_found 404")
   inspect(
-    told(GoesWith(item="slot", Lit(Bool(true)))),
+    answer(() => told([("b1", Text("h1")), ("b2", Text("h1"))])),
+    content="not_found 404",
+  )
+  inspect(answer(() => told([("b1", Null)])), content="not_found 404")
+}
+
+///|
+/// What is asked of the rows of the table beside.
+fn inside(x : @plan.Ast) -> @plan.Ast {
+  guard x is Beside(b) else { abort("nothing beside") }
+  b.where_
+}
+
+///|
+/// Until it is written it stops the dispatch, and lets nobody through.
+async fn what_is_not_written(h : Halls) -> Unit {
+  let ask = asking(plan_of(someone), [
+    item("booking", Id("Booking"), GoesWith(item="slot", Lit(Bool(true)))),
+  ])
+  inspect(
+    answer(() => h.named(signed_in("ann"), ask, one("b1"))),
     content="broken: Cancel: booking goes with another item: not written yet",
-  )
-  inspect(
-    told(WhoKnows(column="note", item="note")),
-    content="broken: Cancel: booking by what he knows: not written yet",
   )
 }
 
@@ -347,6 +463,21 @@ async test "every id in the payload is asked for" {
 }
 
 ///|
+async test "a row that must not be his own" {
+  halls(not_his_own)
+}
+
+///|
+async test "a row that is told by what somebody knows" {
+  halls(who_knows_the_code)
+}
+
+///|
+async test "a row that goes with that of another item" {
+  halls(what_goes_together)
+}
+
+///|
 async test "what is not written yet stops" {
   halls(what_is_not_written)
 }
@@ -359,5 +490,8 @@ async test "whose a row is, on PostgreSQL" {
   halls_on_postgres("acts", as_one_who_acts)
   halls_on_postgres("caller", walked_from_the_caller)
   halls_on_postgres("counts", whether_somebody_counts)
+  halls_on_postgres("not_own", not_his_own)
+  halls_on_postgres("code", who_knows_the_code)
+  halls_on_postgres("together", what_goes_together)
   halls_on_postgres("every", wherever_it_stands)
 }

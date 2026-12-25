@@ -14,7 +14,7 @@ async fn[U, V] Halls::admits(
 ) -> String {
   answer(() => {
     self.within(tx => {
-      @read.admit(
+      admit(
         tx,
         self.env,
         self.tables,

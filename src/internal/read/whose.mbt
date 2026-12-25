@@ -19,17 +19,28 @@ pub(all) struct Named {
 }
 
 ///|
-/// Ids of one item, and the ways by which each of them may be named.
+/// The rows of one entity that may be named by the same ways.
 priv struct Asked {
   entity : String
+  /// All that has to hold of the row, `Line`, for each way. The first that holds is the one told.
   ways : Array[(String, @plan.Ast)]
-  ids : Array[(String, String)]
+  /// One of them compares a secret with what the payload brings. Whoever knows it may.
+  by_secret : Bool
+  /// The ids, together as far as what stands next to them in the payload is the same where a way
+  /// asks for it.
+  beside : Array[(@plan.Cells, Array[NamedId])]
+}
+
+///|
+priv struct NamedId {
+  place : String
+  id : String
 }
 
 ///|
 /// Makes sure of every id in the payload what `ItemPlan` says of it: that it is his, is not, goes
-/// with another, or is told by whoever knows. Whether the row is there at all comes out the same
-/// as its not being his: `not_found`. Called twice, like `admit`.
+/// with another, or is told by whoever knows. Where that does not hold, the answer is the same as
+/// where there is no such row, `not_found`, whichever of them it was. Called twice, like `admit`.
 ///
 /// Of a row that may be anybody's nothing is made sure of here, not even that it is there, and it is
 /// not among what comes back.
@@ -43,13 +54,14 @@ pub async fn whose(
   now~ : Int64,
 ) -> Array[Named] raise @run.Stop {
   let asked = []
-  named_in(ask.items, cells, "", ask.name, asked)
+  named_in(env.program, ask.items, cells, "", ask.name, asked)
   let out = []
   for a in asked {
-    if !a.ids.is_empty() {
-      let print = Print::new(env, tables, by, now)
-      out.append(print.whose(tx, ask, a))
+    let print = {
+      ..Print::new(env, tables, by, now),
+      may_compare_secret: a.by_secret,
     }
+    out.append(print.whose(tx, ask.name, ask.who, a))
   }
   out
 }
@@ -57,6 +69,7 @@ pub async fn whose(
 ///|
 /// Every id in these items that has to be somebody's in particular, those in records included.
 fn named_in(
+  program : @plan.Program,
   items : Array[@plan.ItemPlan],
   cells : @plan.Cells,
   before : String,
@@ -68,49 +81,37 @@ fn named_in(
       raise Broken("\{at}: the payload has no \{before}\{item.name}")
     }
     let place = "\{before}\{item.name}"
-    let ways = match item.whose {
-      Anyones(_) | Unasked => None
-      Mine(ways) => Some(ways.map(w => (w.name, w.cond)))
-      NotMine(_, _) => raise not_yet("\{at}: \{place} must not be his own")
-      GoesWith(_, ..) => raise not_yet("\{at}: \{place} goes with another item")
-      WhoKnows(..) => raise not_yet("\{at}: \{place} by what he knows")
+    let ids = []
+    ids_in(value, place, ids)
+    for i, id in ids {
+      if !item.repeats && ids[:i].iter().any(other => other.id == id.id) {
+        raise Refused(
+          { code: "bad_value", status: 400, },
+          at~,
+          about=Some({ field: place, rule: "no id twice", limit: None, }),
+        )
+      }
     }
     let entity = match item.ty.bare() {
       List(t) => t.points_to()
       _ => item.ty.points_to()
     }
-    match (ways, entity) {
-      (Some(ways), Some(entity)) => {
-        let ids = []
-        ids_in(value, place, ids)
-        for i, id in ids {
-          if !item.repeats && ids[:i].iter().any(other => other.1 == id.1) {
-            raise Refused(
-              { code: "bad_value", status: 400, },
-              at~,
-              about=Some({ field: place, rule: "no id twice", limit: None, }),
-            )
-          }
-        }
-        // One statement for all the records of a list.
-        match out.iter().find_first(a => a.entity == entity && a.ways == ways) {
-          Some(a) => a.ids.append(ids)
-          None => out.push({ entity, ways, ids, })
-        }
-      }
-      (Some(_), None) =>
+    if !ids.is_empty() &&
+      ways_of(program, item, entity, place, at) is Some(ways) {
+      guard entity is Some(entity) else {
         raise Broken("\{at}: \{place} is no id, and it is asked whose it is")
-      (None, _) => ()
+      }
+      ask_for(out, entity, ways, item.whose is WhoKnows(..), cells, ids)
     }
     if !item.inner.is_empty() {
       match value {
-        One(inner) => named_in(item.inner, inner, "\{place}.", at, out)
+        One(inner) => named_in(program, item.inner, inner, "\{place}.", at, out)
         Many(all) =>
           for i, one in all {
             guard one is One(inner) else {
               raise Broken("\{at}: \{place} is not a list of records")
             }
-            named_in(item.inner, inner, "\{place}.\{i}.", at, out)
+            named_in(program, item.inner, inner, "\{place}.\{i}.", at, out)
           }
         Null => ()
         _ => raise Broken("\{at}: \{place} is not a record")
@@ -120,14 +121,75 @@ fn named_in(
 }
 
 ///|
+/// All that has to hold of the row this item names, for each way; none where nothing is asked.
+fn ways_of(
+  program : @plan.Program,
+  item : @plan.ItemPlan,
+  entity : String?,
+  place : String,
+  at : String,
+) -> Array[(String, @plan.Ast)]? raise @run.Stop {
+  match item.whose {
+    Anyones(_) | Unasked => None
+    Mine(ways) => Some(ways.map(w => (w.name, w.cond)))
+    NotMine(ways, _) =>
+      Some([("", Apply(Not, [Apply(Or, ways.map(w => w.cond))]))])
+    GoesWith(_, ..) => raise not_yet("\{at}: \{place} goes with another item")
+    WhoKnows(column~, item=code) => {
+      guard entity is Some(of) &&
+        program.entity(of) is Some(e) &&
+        e.column(column) is Some(c) else {
+        raise Broken("\{at}: \{place} is told by \{column}, and there is none")
+      }
+      let path : @plan.Path = { from: of, hops: [], column, ty: c.ty, }
+      Some([("code", Apply(Equal, [Cell(Line, path), Arg(code, c.ty)]))])
+    }
+  }
+}
+
+///|
+/// Puts the ids to those that are asked for in the same way: there is one statement for all of them,
+/// those in the records of a list included.
+fn ask_for(
+  out : Array[Asked],
+  entity : String,
+  ways : Array[(String, @plan.Ast)],
+  by_secret : Bool,
+  cells : @plan.Cells,
+  ids : Array[NamedId],
+) -> Unit {
+  let beside : @plan.Cells = Map([])
+  for way in ways {
+    way.1.walk(x => {
+      if x is Arg(name, _) {
+        beside[name] = cells.get(name).unwrap_or(Null)
+      }
+    })
+  }
+  let same = out
+    .iter()
+    .find_first(a => {
+      a.entity == entity && a.ways == ways && a.by_secret == by_secret
+    })
+  match same {
+    Some(a) =>
+      match a.beside.iter().find_first(b => b.0 == beside) {
+        Some(b) => b.1.append(ids)
+        None => a.beside.push((beside, ids))
+      }
+    None => out.push({ entity, ways, by_secret, beside: [(beside, ids)], })
+  }
+}
+
+///|
 fn ids_in(
   value : @plan.Value,
   place : String,
-  out : Array[(String, String)],
+  out : Array[NamedId],
 ) -> Unit raise @run.Stop {
   match value {
     Null => ()
-    Text(id) => out.push((place, id))
+    Text(id) => out.push({ place, id, })
     Many(all) =>
       for i, one in all {
         ids_in(one, "\{place}.\{i}", out)
@@ -143,23 +205,76 @@ fn ids_in(
 async fn Print::whose(
   self : Print,
   tx : &@driver.TransactionConn,
-  ask : @plan.AskPlan,
+  at : String,
+  who : @plan.WhoPlan,
   asked : Asked,
 ) -> Array[Named] raise @run.Stop {
-  guard self.enter_as_admitted(ask.who) is Some(me) else {
-    raise Refused(nobody_for(self.by), at=ask.name, about=None)
+  guard self.enter_as_admitted(who) is Some(me) else {
+    raise Refused(nobody_for(self.by), at~, about=None)
   }
-  let host = { at: "r", entity: asked.entity, }
+  // The entities of the rows each way hangs on. They are the same for all the ids.
+  let mut over = []
+  let parts = []
+  for i, beside in asked.beside {
+    let print = { ..self, args: beside.0, args_of: "\{i} ", }
+    let (text, hangs) = print.which_way(me, asked, i, beside.1)
+    parts.push(text)
+    over = hangs
+  }
+  let (sql, binds) = self.finished(
+    "WITH \{self.me()}\n\{parts.join("\nUNION ALL\n")}",
+  )
+  let rows = tx.query(sql, binds) catch { e => raise self.tables.stop_of(e) }
+  let out = []
+  for i, beside in asked.beside {
+    for id in beside.1 {
+      let mut found = None
+      for row in rows {
+        if row.get("_id") == Some(Text(id.id)) && place_of(row, "_beside") == i {
+          found = Some(row)
+        }
+      }
+      guard found is Some(row) && place_of(row, "_way") is way && way > 0 else {
+        // Which item it was is not said, nor whether there is such a row.
+        raise Refused(not_found, at~, about=None)
+      }
+      let name = asked.ways[way - 1].0
+      out.push({
+        item: id.place,
+        row: { entity: asked.entity, id: id.id, },
+        way: if name == "" {
+          None
+        } else {
+          Some(name)
+        },
+        over: hung_on(row, way, over),
+      })
+    }
+  }
+  out
+}
+
+///|
+/// The part of the statement for the ids that have the same beside them, and for each way the
+/// entities of the rows it hangs on, whose ids come back as `_over1` and on.
+fn Print::which_way(
+  self : Print,
+  me : Caller,
+  asked : Asked,
+  number : Int32,
+  ids : Array[NamedId],
+) -> (String, Array[Array[String]]) raise @run.Stop {
+  let host = { at: self.name("r"), entity: asked.entity, }
   let holds = []
   let joins = []
-  // The rows that each way hangs on: their entity, and the column they come back in.
-  let over : Array[Array[String]] = []
+  let over = []
   let cols = []
   for i, way in asked.ways {
     // Joins of its own, so that it can be told which rows a way has walked to. None of them takes
     // the row away from another way.
     let s = Scope::new(me, host, loose=true)
     holds.push("WHEN \{self.show(s, way.1)} THEN \{i + 1}")
+    self.walks(s, way.1)
     let rows = [..self.hangs_on(s, way.1), ..self.from_the_caller(me, way.1)]
     let mine = []
     for j in s.joins {
@@ -173,66 +288,55 @@ async fn Print::whose(
     }
     over.push(mine)
   }
-  let ids = []
-  for id in asked.ids {
-    ids.push(self.bind("id \{id.1}", Id(asked.entity), Text(id.1)))
+  let binds = []
+  for id in ids {
+    binds.push(self.bind("id \{id.id}", Id(asked.entity), Text(id.id)))
   }
   let shown = [
-    "\{id_of("r")} AS _id",
+    "\{number} AS _beside",
+    "\{id_of(host.at)} AS _id",
     "CASE \{holds.join(" ")} ELSE 0 END AS _way",
     ..cols,
   ]
   let text = [
-    "WITH \{self.me()}",
     "SELECT \{shown.join(",\n       ")}",
-    "  FROM \{self.from(asked.entity)} r",
+    "  FROM \{self.from(asked.entity)} \{host.at}",
     ..joins.map(j => "  \{j}"),
-    " WHERE \{id_of("r")} IN (\{ids.join(", ")})",
+    " WHERE \{id_of(host.at)} IN (\{binds.join(", ")})",
   ].join("\n")
-  let (sql, binds) = self.finished(text)
-  let rows = tx.query(sql, binds) catch { e => raise self.tables.stop_of(e) }
+  (text, over)
+}
+
+///|
+/// The rows this way hangs on, as they have come back.
+fn hung_on(
+  row : @driver.SqlRow,
+  way : Int32,
+  over : Array[Array[String]],
+) -> Array[@plan.RowKey] raise @run.Stop {
+  let before = over[:way - 1].iter().fold(init=0, (n, o) => n + o.length())
   let out = []
-  for id in asked.ids {
-    let row = rows.iter().find_first(r => r.get("_id") == Some(Text(id.1)))
-    guard row is Some(row) && place_of(row, "_way") is way && way > 0 else {
-      // Which item it was is not said, nor whether there is such a row.
-      raise Refused(not_found, at=ask.name, about=None)
-    }
-    let before = over[:way - 1].iter().fold(init=0, (n, o) => n + o.length())
-    let hangs = []
-    for i, entity in over[way - 1] {
-      match row.get("_over\{before + i + 1}") {
-        Some(Text(id)) => {
-          let key : @plan.RowKey = { entity, id, }
-          if !hangs.contains(key) {
-            hangs.push(key)
-          }
+  for i, entity in over[way - 1] {
+    match row.get("_over\{before + i + 1}") {
+      Some(Text(id)) => {
+        let key : @plan.RowKey = { entity, id, }
+        if !out.contains(key) {
+          out.push(key)
         }
-        Some(Null) => ()
-        _ => raise Broken("whose a row is has not come back whole")
       }
+      Some(Null) => ()
+      _ => raise Broken("whose a row is has not come back whole")
     }
-    hangs.sort_by((a, b) => {
-      if a.before(b) {
-        -1
-      } else if b.before(a) {
-        1
-      } else {
-        0
-      }
-    })
-    let name = asked.ways[way - 1].0
-    out.push({
-      item: id.0,
-      row: { entity: asked.entity, id: id.1, },
-      way: if name == "" {
-        None
-      } else {
-        Some(name)
-      },
-      over: hangs,
-    })
   }
+  out.sort_by((a, b) => {
+    if a.before(b) {
+      -1
+    } else if b.before(a) {
+      1
+    } else {
+      0
+    }
+  })
   out
 }
 
@@ -243,6 +347,29 @@ fn Print::enter_as_admitted(self : Print, who : @plan.WhoPlan) -> Caller? {
     layer_of(self.by, who).map(layer => Layer(layer))
   } else {
     self.enter(who).map(e => e.1)
+  }
+}
+
+///|
+/// Joins every row a condition walks to from the row it is about, those included that it only asks
+/// for inside of what another table has: where that has no such row, nothing else tells them.
+fn Print::walks(self : Print, s : Scope, x : @plan.Ast) -> Unit raise @run.Stop {
+  match x {
+    Cell(Line | Host as row, path) if row is Line || s.host is Some(_) =>
+      self.cell(s, row, path) |> ignore
+    Held(h) =>
+      if h.on is Line || (h.on is Host && s.host is Some(_)) {
+        self.walks(s.held(h), h.body)
+      } else {
+        self.walks({ ..s, host: None, }, h.body)
+      }
+    Beside(b) => self.walks(s, b.where_)
+    IsLive(_, x) | IfGiven(_, x) => self.walks(s, x)
+    Apply(_, parts) =>
+      for p in parts {
+        self.walks(s, p)
+      }
+    _ => ()
   }
 }
 

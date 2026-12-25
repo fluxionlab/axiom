@@ -93,6 +93,13 @@ pub struct Booking {
 }
 
 ///|
+/// Whoever has the code of a pass may use it.
+pub struct Pass {
+  slot : @m.Field[Pass, @m.Id[Slot], @m.Link]
+  code : @m.Field[Pass, @m.Secret[String], @m.Fixed]
+}
+
+///|
 let person_name : @m.Name[Person] = @m.name("Person")
 
 ///|
@@ -197,16 +204,61 @@ let as_host : @m.Grant[Booking] = @m.grant(
 )
 
 ///|
+let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+  slot: c.refers("slot", slot_name),
+  code: c.col("code", @m.secret(said())),
+})
+
+///|
 let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   person.part(),
   hall.part(),
   of_hall.part(),
   slot.part(),
   booking.part(),
+  pass.part(),
 ]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
 
 ///|
-let program : @plan.Program = { ..@plan.Program::empty(), entities, }
+pub struct OneBooking {
+  booking : @m.Field[OneBooking, @m.Id[Booking], @m.Given]
+  state : @m.Field[OneBooking, Booked, @m.Shown]
+  price : @m.Field[OneBooking, Int64, @m.Shown]
+  payout : @m.Field[OneBooking, @m.Visible[Int64], @m.Shown]
+  title : @m.Field[OneBooking, String, @m.Shown]
+}
+
+///|
+/// What the page of a payment asks.
+let one_booking : @m.Query[OneBooking] = @m.query(
+  "one_booking",
+  of=booking,
+  under=[as_guest, as_host],
+  at_most=1,
+  q => {
+    booking: q.arg_id("booking", booking.name),
+    state: q.shows("state", booking.f.state),
+    price: q.shows("price", booking.f.price),
+    payout: q.shows_if_visible("payout", booking.f.payout),
+    title: q.shows("title", booking.f.slot.then(slot.f.title)),
+  },
+  where_=(b, q, f) => b.id().equals(q[f.booking]),
+)
+
+///|
+let payment_done : @m.Wait[OneBooking] = @m.wait(
+  "payment_done",
+  on=one_booking,
+  until=b => b[one_booking.f.state].among([Held, Cancelled]),
+)
+
+///|
+let program : @plan.Program = {
+  ..@plan.Program::empty(),
+  entities,
+  queries: [one_booking.plan(cap)],
+  waits: [payment_done.plan(cap)],
+}
 
 ///|
 async fn halls(f : async (Halls) -> Unit) -> Unit {
@@ -219,6 +271,7 @@ async fn halls_on_postgres(name : String, f : async (Halls) -> Unit) -> Unit {
     let bench = @trial.Bench::postgres(
       url~,
       schema="axiom_test_halls",
+      max_connections=2,
       program,
       Map([]),
     )
@@ -228,18 +281,126 @@ async fn halls_on_postgres(name : String, f : async (Halls) -> Unit) -> Unit {
 }
 
 ///|
-struct Halls {
+priv struct Halls {
   bench : @trial.Bench
+  /// The same as that of the bench, over the driver that is watched.
   env : @run.Env
   tables : @land.Tables
+  driver : Watched
+  bells : Bells
+  pause : Pausing
+}
+
+///|
+/// Time that goes on only when somebody sleeps, by as long as he sleeps. It keeps what it was asked
+/// for; `on_sleep` is what happens in the meantime. The clock of the application goes with it.
+priv struct Pausing {
+  clock : @trial.Dial
+  mut ms : Int64
+  slept : Array[Int64]
+  mut on_sleep : async (Int32) -> Unit
+}
+
+///|
+fn Pausing::pause(self : Pausing) -> Pause {
+  {
+    now: () => self.ms,
+    sleep: ms => {
+      self.slept.push(ms)
+      (self.on_sleep)(self.slept.length())
+      self.ms += ms
+      self.clock.pass(ms)
+    },
+  }
+}
+
+///|
+/// A driver that tells which statement was refused, which the application is never told, and does
+/// `after_query` once a query has come back.
+priv struct Watched {
+  driver : &@driver.DatabaseDriver
+  asked : Array[String]
+  mut after_query : async (Int32) -> Unit
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn dialect(self) {
+  self.driver.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn capabilities(self) {
+  self.driver.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn query(self, sql, binds) {
+  errdefer println("refused: \{sql}")
+  let rows = self.driver.query(sql, binds)
+  self.asked.push(sql)
+  (self.after_query)(self.asked.length()) catch {
+    e => {
+      println("after a query: \{e}")
+      raise QueryFailed(sqlstate=None, message="a test has failed")
+    }
+  }
+  rows
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn execute(self, sql, binds) {
+  self.driver.execute(sql, binds)
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn begin_transaction(
+  self,
+  isolation,
+) {
+  self.driver.begin_transaction(isolation)
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn commit(self, tx) {
+  self.driver.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn rollback(self, tx) {
+  self.driver.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for Watched with fn close(self) {
+  self.driver.close()
 }
 
 ///|
 /// Ben is of the old hall and Dan of the new one. Ann has booked with the old hall, Ben with the new
 /// one, Cat with none.
 async fn opened(bench : @trial.Bench) -> Halls {
-  let env = bench.engine.env
-  let h : Halls = { bench, env, tables: bench.engine.tables, }
+  let driver : Watched = {
+    driver: bench.engine.env.driver,
+    asked: [],
+    after_query: _ => (),
+  }
+  let h : Halls = {
+    bench,
+    env: @run.Env::new(
+      cap,
+      driver,
+      bench.engine.env.program,
+      clock=bench.clock.clock(),
+      blobs=None,
+      settings=Map([]),
+      digest_keys=Map([]),
+      in_test=true,
+    ),
+    tables: bench.engine.tables,
+    driver,
+    bells: Bells::new(),
+    pause: { clock: bench.clock, ms: 0L, slept: [], on_sleep: _ => (), },
+  }
   for who in ["ann", "ben", "cat", "dan"] {
     h.put("Person", who, [("nick", Text(who)), ("standing", Text("active"))])
   }
@@ -259,6 +420,8 @@ async fn opened(bench : @trial.Bench) -> Halls {
   ])
   h.booking("b1", "s1", "ann")
   h.booking("b2", "s2", "ben")
+  h.put("Pass", "p1", [("slot", Text("s1")), ("code", Text("one"))])
+  h.put("Pass", "p2", [("slot", Text("s2")), ("code", Text("two"))])
   h
 }
 
