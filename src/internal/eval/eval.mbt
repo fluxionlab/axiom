@@ -39,6 +39,9 @@ pub(open) trait View {
 ///|
 /// What it comes to. A decimal is the number without its point, with as many digits after it as
 /// `scale` says; to write it into a column ask `value_for`.
+///
+/// `Arg`, `IfGiven`, `Beside` and `OrHidden` belong to queries and policies and are worked out by the
+/// database: here each is `Wrong`, which ends in `Broken`, and never a value.
 pub fn value(x : @plan.Ast, view : &View) -> @plan.Value raise Short {
   match x {
     Lit(v) => literal(v)
@@ -51,6 +54,7 @@ pub fn value(x : @plan.Ast, view : &View) -> @plan.Value raise Short {
     Now => Int(view.now())
     Held(h) => value(h.body, Told::{ view, on: h.on, at: h.at, })
     Apply(op, parts) => apply(op, parts, view)
+    Arg(_, _) | IfGiven(_, _) | Beside(_) => raise Wrong(of_a_query)
   }
 }
 
@@ -300,6 +304,7 @@ fn apply(
         Gone => raise Wrong("there is no digest of what has been erased")
         v => Text(view.digest(key, text(v)))
       }
+    (OrHidden, _) => raise Wrong(of_a_query)
     (
       Not
       | Equal
@@ -327,6 +332,9 @@ fn apply(
     ) => raise Wrong("an operation with the wrong number of parts")
   }
 }
+
+///|
+let of_a_query : String = "only the database works out what a query asks"
 
 ///|
 fn literal(v : @plan.Lit) -> @plan.Value {

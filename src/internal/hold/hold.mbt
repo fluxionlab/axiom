@@ -57,8 +57,8 @@ pub fn Held::tx(self : Held) -> &@driver.TransactionConn {
 ///|
 #derive(Eq, Debug)
 pub(all) enum Taken {
-  Row(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  Key(String)
+  Row(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  Key(String, Array[@plan.Spot])
 }
 
 ///|
@@ -84,12 +84,12 @@ pub fn Held::known(self : Held) -> Wanted {
 }
 
 ///|
-/// What is to be held: for each row all the reasons, and how strongly for each. The strongest is
-/// taken, at once.
+/// What is to be held. A row that several places ask for is taken once, as strongly as the
+/// strongest of them asks; which place asks for what is kept, so that one can be left out.
 pub struct Wanted {
-  priv rows : Map[@plan.RowKey, Map[@plan.Why, @plan.Strength]]
-  priv keys : Map[String, Unit]
-  priv firsts : Map[String, Unit]
+  priv rows : Map[@plan.RowKey, Map[@plan.Spot, @plan.Strength]]
+  priv keys : Map[String, Map[@plan.Spot, Unit]]
+  priv firsts : Map[String, Map[@plan.Spot, Unit]]
 }
 
 ///|
@@ -102,46 +102,44 @@ pub fn Wanted::row(
   self : Wanted,
   row : @plan.RowKey,
   strength : @plan.Strength,
-  why : @plan.Why,
+  spot : @plan.Spot,
 ) -> Unit {
-  let whys = match self.rows.get(row) {
-    Some(whys) => whys
-    None => {
-      let whys : Map[@plan.Why, @plan.Strength] = Map([])
-      self.rows[row] = whys
-      whys
-    }
-  }
-  whys[why] = match whys.get(why) {
+  let spots = self.rows.get_or_init(row, () => Map([]))
+  spots[spot] = match spots.get(spot) {
     Some(before) => before.stronger(strength)
     None => strength
   }
 }
 
 ///|
-pub fn Wanted::key(self : Wanted, name : String) -> Unit {
-  self.keys[name] = ()
+/// `name` as `@names.key_lock` gives it.
+pub fn Wanted::key(self : Wanted, name : String, spot : @plan.Spot) -> Unit {
+  self.keys.get_or_init(name, () => Map([]))[spot] = ()
 }
 
 ///|
 /// A key that is locked before everything else, the doors too: that of the same thing asked twice.
 /// Whether it was done already is known before any row is.
-pub fn Wanted::first(self : Wanted, name : String) -> Unit {
-  self.firsts[name] = ()
+pub fn Wanted::first(self : Wanted, name : String, spot : @plan.Spot) -> Unit {
+  self.firsts.get_or_init(name, () => Map([]))[spot] = ()
 }
 
 ///|
 /// Everything the other wants as well.
 pub fn Wanted::also(self : Wanted, other : Wanted) -> Unit {
-  for row, whys in other.rows {
-    for why, strength in whys {
-      self.row(row, strength, why)
+  for row, spots in other.rows {
+    for spot, strength in spots {
+      self.row(row, strength, spot)
     }
   }
-  for name, _ in other.keys {
-    self.key(name)
+  for name, spots in other.keys {
+    for spot, _ in spots {
+      self.key(name, spot)
+    }
   }
-  for name, _ in other.firsts {
-    self.first(name)
+  for name, spots in other.firsts {
+    for spot, _ in spots {
+      self.first(name, spot)
+    }
   }
 }

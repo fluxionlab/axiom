@@ -1,17 +1,4 @@
 ///|
-priv struct Still {}
-
-///|
-impl Clock for Still with fn now(_self) {
-  0L
-}
-
-///|
-impl Clock for Still with fn sleep(_self, _ms) {
-
-}
-
-///|
 fn opened(
   settings : Map[String, @plan.Value],
   keys : Map[String, Bytes],
@@ -22,13 +9,10 @@ fn opened(
     @driver.SqliteDriver::open_memory(),
     {
       ..@plan.Program::empty(),
-      settings: [
-        { name: "most", ty: Int, starts: None, },
-        { name: "least", ty: Int, starts: Some(Int(1L)), },
-      ],
+      settings: [{ name: "most", ty: Int, }],
       digest_keys: ["phones"],
     },
-    clock=Still::{ },
+    clock=() => 0L,
     blobs=None,
     settings~,
     digest_keys=keys,
@@ -55,7 +39,6 @@ test "everything declared is given, and nothing else" {
   let keys = Map([("phones", b"secret")])
   assert_eq(why(most, keys), "opened")
   let env = opened(most, keys)
-  @debug.assert_eq(env.settings.get("least"), Some(Int(1L)))
   @debug.assert_eq(env.settings.get("most"), Some(Int(9L)))
   assert_eq(why(Map([]), keys), "not given: setting most")
   assert_eq(why(most, Map([])), "not given: digest key phones")

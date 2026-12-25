@@ -11,6 +11,13 @@ import {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) struct ArgPlan {
+  name : String
+  ty : TypePlan
+  visible_by : Array[PolicyPlan]?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ArmPlan {
   if_ : GuardPlan
   then : ThenPlan
@@ -35,6 +42,12 @@ pub(all) struct AskPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Asked {
+  There
+  HowMany
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Ast {
   Cell(Row, Path)
   IdOf(Row)
@@ -46,9 +59,22 @@ pub(all) enum Ast {
   Now
   Apply(Op, Array[Ast])
   Held(HeldPlan)
+  Arg(String, TypePlan)
+  IfGiven(String, Ast)
+  Beside(BesidePlan)
 }
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
 pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BesidePlan {
+  asked : Asked
+  entity : String
+  number : Int32
+  under : Array[PolicyPlan]?
+  at : Path?
+  where_ : Ast
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ByPlan {
@@ -186,7 +212,7 @@ pub(all) enum GuardPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
-  All(entity~ : String, within~ : String, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
+  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
   Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
@@ -259,9 +285,8 @@ pub(all) struct ItemPlan {
 
 #derive(Eq, @debug.Debug)
 pub(all) struct KeyLockPlan {
-  entity : String
-  key : Int32
-  cells : Array[CellPlan]
+  key : KeyedPlan
+  why : KeyWhy
   node : Int32
   when : When
   at : String
@@ -276,6 +301,21 @@ pub(all) struct KeyPlan {
   gives_back : Array[String]
   pair : Bool
   itself : RefusalPlan?
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum KeyWhy {
+  Gained
+  GivenUp
+  LookedFor
+  Once
+  Reported
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyedPlan {
+  Of(entity~ : String, key~ : Int32, Array[CellPlan])
+  Once
 }
 
 #derive(Eq, @debug.Debug)
@@ -392,9 +432,17 @@ pub(all) enum Op {
   Opened
   OrElse
   OrErased
+  OrHidden
   OrKeep
   If
   Digest(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderPlan {
+  Sorted(Array[SortPlan])
+  Chosen(String, Array[(String, Array[SortPlan])])
+  Nearest(Ast, to~ : Ast, may_miss~ : Bool)
 }
 
 #derive(Eq, @debug.Debug)
@@ -440,9 +488,9 @@ pub(all) struct PolicyPlan {
   entity : String
   who : WhoPlan
   where_ : Ast
-  shows : Array[String]
-  hides : Bool
-  args : Array[ItemPlan]
+  shows : Array[SeePlan]
+  only_by : Array[Path]
+  only_to_exclude : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -473,6 +521,7 @@ pub(all) struct Program {
   timers : Array[TimerPlan]
   policies : Array[PolicyPlan]
   queries : Array[QueryPlan]
+  waits : Array[WaitPlan]
   settings : Array[SettingPlan]
   digest_keys : Array[String]
   contacts : Array[ContactPlan]
@@ -485,25 +534,26 @@ pub(all) struct Program {
 pub fn Program::ask(Self, String) -> AskPlan?
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
+pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
+pub fn Program::rows_for(Self, Why) -> Array[Spot]
 pub fn Program::timer(Self, String) -> TimerPlan?
+pub fn Program::wait(Self, String) -> WaitPlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QueryPlan {
   name : String
   entity : String
-  who : WhoPlan
-  under : Array[String]
-  args : Array[ItemPlan]
+  under : Array[PolicyPlan]
+  args : Array[ArgPlan]
   shows : Array[ShowPlan]
   where_ : Ast
-  order : Array[(Ast, Bool)]
+  order : OrderPlan
   at_most : Int32
-  on_record : String?
-  stale_ok : String?
+  on_record : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -515,6 +565,9 @@ pub(all) enum Reach {
   Keyed(node~ : Int32, key~ : Int32, Array[CellPlan])
   Along(line~ : Int32, Hop)
   Within(line~ : Int32, String)
+  Received
+  Read(Int32)
+  ReadAnchor(Int32)
   Row(node~ : Int32)
 }
 
@@ -538,8 +591,10 @@ pub(all) enum RootKey {
   Failed(String)
   LateCompleted(String)
   LateFailed(String)
+  Unknown(String)
   Nowhere(String)
   Due(String)
+  Seed
 }
 
 #derive(Eq, @debug.Debug)
@@ -564,6 +619,7 @@ pub(all) enum Row {
   Was
   After
   Line
+  Beside(Int32)
 }
 
 #derive(Eq, Hash, @debug.Debug)
@@ -572,6 +628,12 @@ pub(all) struct RowKey {
   id : String
 }
 pub fn RowKey::before(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SeePlan {
+  path : Path
+  even_if_hidden : String?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SentPlan {
@@ -593,14 +655,19 @@ pub(all) struct SetPlan {
 pub(all) struct SettingPlan {
   name : String
   ty : TypePlan
-  starts : Value?
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum ShowPlan {
-  Value(Path)
-  IfVisible(Path)
-  Tells(name~ : String, Ast)
+pub(all) struct ShowPlan {
+  name : String
+  what : ShowWhat
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ShowWhat {
+  Id
+  Column(Path, if_visible~ : Bool)
+  Told(Ast, TypePlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -611,9 +678,22 @@ pub(all) enum ShutPlan {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SortPlan {
+  by : Ast
+  desc : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum SourcePlan {
   Born(String)
   Enters(entity~ : String, column~ : String, state~ : String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Spot {
+  Row(RootKey, Int32)
+  Key(RootKey, Int32)
+  Doors(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -746,6 +826,13 @@ pub(all) enum Value {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct WaitPlan {
+  name : String
+  query : QueryPlan
+  until : Ast
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct WaiverPlan {
   codes : Array[String]
   why : String
@@ -760,6 +847,7 @@ pub(all) struct WayPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum When {
   Round(Int32)
+  Rehearsed
   Node(Int32)
 }
 

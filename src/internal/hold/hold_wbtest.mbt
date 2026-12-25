@@ -1,17 +1,4 @@
 ///|
-priv struct Still {}
-
-///|
-impl @run.Clock for Still with fn now(_self) {
-  0L
-}
-
-///|
-impl @run.Clock for Still with fn sleep(_self, _ms) {
-
-}
-
-///|
 let free : @run.Probe = {
   at: _ => (),
   leaves_out: _ => false,
@@ -31,13 +18,19 @@ fn env_of(
       ..@plan.Program::empty(),
       doors: [{ entity: "A", key: true, share: true, }],
     },
-    clock=Still::{ },
+    clock=() => 0L,
     blobs=None,
     settings=Map([]),
     digest_keys=Map([]),
     in_test=true,
   ).probed(probe)
 }
+
+///|
+let some : @plan.Spot = Row(Asked("DoIt"), 0)
+
+///|
+let other : @plan.Spot = Row(Asked("DoIt"), 1)
 
 ///|
 fn row(entity : String, id : String) -> @plan.RowKey {
@@ -52,10 +45,10 @@ fn wants(
 ) -> Wanted {
   let out = Wanted::new()
   for one in rows {
-    out.row(one.0, one.1, Host)
+    out.row(one.0, one.1, some)
   }
-  keys.each(k => out.key(k))
-  firsts.each(k => out.first(k))
+  keys.each(k => out.key(k, some))
+  firsts.each(k => out.first(k, some))
   out
 }
 
@@ -152,7 +145,7 @@ async test "postgres: everything is taken in one order, however it was asked" {
       at: point => {
         match point {
           BeforeDoor(row) => seen.push("door \{row.entity} \{row.id}")
-          BeforeKey(name) => seen.push("key \{name}")
+          BeforeKey(name, _) => seen.push("key \{name}")
           BeforeRow(row, _, _) => seen.push("row \{row.entity} \{row.id}")
           _ => ()
         }
@@ -372,27 +365,23 @@ async test "postgres: what is left out is not held either" {
     let env = env_of(driver, probe={
       ..free,
       at: point => if point is BeforeDoor(_) { doors.val += 1 },
-      leaves_out: lock => {
-        match lock {
-          Row(_, why) => why is Total
-          Key(name) => name == "k"
-          Door(row) => row.id == "2"
-        }
-      },
+      leaves_out: spot => spot == other || spot is Doors(_),
     })
     @driver.with_transaction(env.cap, driver, async fn(tx) {
       let held = Held::none(tx)
       let wanted = wants([(row("A", "1"), KeyShare), (row("A", "2"), Change)], keys=[
         "k", "l",
       ])
-      wanted.row(row("A", "1"), Strong, Total)
-      wanted.row(row("A", "3"), Strong, Total)
+      wanted.row(row("A", "1"), Strong, other)
+      wanted.key("k", other)
+      wanted.key("m", other)
+      wanted.row(row("A", "3"), Strong, other)
       take(env, held, wanted)
       assert_true(held.row(row("A", "1")) is Some(KeyShare))
       assert_true(held.row(row("A", "2")) is Some(Change))
       assert_true(held.row(row("A", "3")) is None)
-      assert_true(!held.key("k") && held.key("l"))
-      assert_eq(doors.val, 1)
+      assert_true(held.key("k") && held.key("l") && !held.key("m"))
+      assert_eq(doors.val, 0)
     })
   })
 }
@@ -412,11 +401,11 @@ async test "sqlite: nothing is locked, and what would be is written down" {
       ],
       keys=["k"],
     )
-    wanted.row(row("A", "1"), KeyShare, Total)
+    wanted.row(row("A", "1"), KeyShare, other)
     take(env, held, wanted)
     @debug.assert_eq(held.taken(), [
-      Key("k"),
-      Row(row("A", "1"), Change, [Host, Total]),
+      Key("k", [some]),
+      Row(row("A", "1"), Change, [some, other]),
     ])
     assert_true(held.missed(row("B", "gone")))
     // Somebody has put it there since.

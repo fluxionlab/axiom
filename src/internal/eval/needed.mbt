@@ -78,6 +78,8 @@ fn walk(x : @plan.Ast, here : Here, out : Array[Place]) -> Unit {
         walk(part, here, out)
       }
     IdOf(_) | MineId | Claim(_, _) | Lit(_) | Now => ()
+    // Of a query, and `value` raises on them.
+    Arg(_, _) | IfGiven(_, _) | Beside(_) => ()
   }
 }
 
@@ -113,7 +115,15 @@ fn pointed(id : @plan.Ast, here : Here, out : Array[Place]) -> Array[Place] {
     Apply(There | Opened, [a]) => pointed(a, here, out)
     Apply(OrElse | OrErased | OrKeep, [a, b]) | Apply(If, [_, a, b]) =>
       [..pointed(a, here, out), ..pointed(b, here, out)]
-    Apply(_, _) | Claim(_, _) | IsLive(_, _) | Lit(_) | Now | Held(_) => []
+    Apply(_, _)
+    | Claim(_, _)
+    | IsLive(_, _)
+    | Lit(_)
+    | Now
+    | Held(_)
+    | Arg(_, _)
+    | IfGiven(_, _)
+    | Beside(_) => []
   }
 }
 

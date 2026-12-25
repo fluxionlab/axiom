@@ -1,6 +1,5 @@
 // How tables, columns, indexes and constraints of the new engine are called in the database.
 // Whoever puts a statement together takes the names from here.
-// Free of FFI: native, js and wasm-gc.
 import {
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/plan",

@@ -15,18 +15,18 @@ pub async fn take(
   wanted : Wanted,
 ) -> Unit raise @run.Stop {
   held.asked.also(wanted)
-  let left_out = (lock : @run.Lock) => {
-    env.probe is Some(probe) && (probe.leaves_out)(lock)
+  let left_out = (spot : @plan.Spot) => {
+    env.probe is Some(probe) && (probe.leaves_out)(spot)
   }
   let rows = []
-  for row, whys in wanted.rows {
+  for row, spots in wanted.rows {
     let mut strength : @plan.Strength? = None
-    let reasons = []
-    for why, one in whys {
-      if left_out(Row(row, why)) {
+    let places = []
+    for spot, one in spots {
+      if left_out(spot) {
         continue
       }
-      reasons.push(why)
+      places.push(spot)
       strength = match strength {
         Some(before) => Some(before.stronger(one))
         None => Some(one)
@@ -34,7 +34,7 @@ pub async fn take(
     }
     if strength is Some(strength) &&
       !(held.rows.get(row) is Some(have) && have.at_least(strength)) {
-      rows.push((row, strength, reasons))
+      rows.push((row, strength, places))
     }
   }
   rows.sort_by((a, b) => {
@@ -53,8 +53,8 @@ pub async fn take(
   }
   take_keys(env, held, wanted.keys, n => Key(n), left_out)
   for one in rows {
-    let (row, strength, reasons) = one
-    passes(env, BeforeRow(row, strength, reasons))
+    let (row, strength, places) = one
+    passes(env, BeforeRow(row, strength, places))
     let place : Place = Row(row)
     let lock = if postgres {
       lock_of(strength) + (if held.may_wait(place) { "" } else { " NOWAIT" })
@@ -70,8 +70,8 @@ pub async fn take(
     held.missed.remove(row)
     held.rows[row] = strength
     held.reach(place)
-    held.taken.push(Row(row, strength, reasons))
-    passes(env, AfterRow(row, strength, reasons))
+    held.taken.push(Row(row, strength, places))
+    passes(env, AfterRow(row, strength, places))
   }
 }
 
@@ -104,24 +104,25 @@ fn Held::reach(self : Held, place : Place) -> Unit {
 async fn take_keys(
   env : @run.Env,
   held : Held,
-  names : Map[String, Unit],
+  names : Map[String, Map[@plan.Spot, Unit]],
   place : (Int64) -> Place,
-  left_out : (@run.Lock) -> Bool,
+  left_out : (@plan.Spot) -> Bool,
 ) -> Unit raise @run.Stop {
   let wanted = []
-  for name, _ in names {
+  for name, spots in names {
     let number = number_of(name)
-    if !held.keys.contains(number) && !left_out(Key(name)) {
-      wanted.push((number, name))
+    let places = spots.keys().filter(s => !left_out(s)).collect()
+    if !held.keys.contains(number) && places is [_, ..] {
+      wanted.push((number, name, places))
     }
   }
   wanted.sort_by((a, b) => a.0.compare(b.0))
   for one in wanted {
-    let (number, name) = one
+    let (number, name, places) = one
     if held.keys.contains(number) {
       continue
     }
-    passes(env, BeforeKey(name))
+    passes(env, BeforeKey(name, places))
     if held.tx.dialect() is Postgres {
       advisory(held, place(number), "the key \{name}", "", "$1::bigint", [
         Int(number),
@@ -129,8 +130,8 @@ async fn take_keys(
     }
     held.keys[number] = ()
     held.reach(place(number))
-    held.taken.push(Key(name))
-    passes(env, AfterKey(name))
+    held.taken.push(Key(name, places))
+    passes(env, AfterKey(name, places))
   }
 }
 
@@ -144,15 +145,15 @@ async fn take_keys(
 async fn take_doors(
   env : @run.Env,
   held : Held,
-  rows : Array[(@plan.RowKey, @plan.Strength, Array[@plan.Why])],
-  left_out : (@run.Lock) -> Bool,
+  rows : Array[(@plan.RowKey, @plan.Strength, Array[@plan.Spot])],
+  left_out : (@plan.Spot) -> Bool,
 ) -> Unit raise @run.Stop {
   let wanted : Map[(Int32, Int32), (Bool, @plan.RowKey)] = Map([])
   for one in rows {
     let (row, strength, _) = one
     guard env.program.doors.iter().find_first(d => d.entity == row.entity)
       is Some(plan) &&
-      !left_out(Door(row)) else {
+      !left_out(Doors(row.entity)) else {
       continue
     }
     let through = (which : String, alone : Bool) => {

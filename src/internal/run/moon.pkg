@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/random",
 }
 
 import {
