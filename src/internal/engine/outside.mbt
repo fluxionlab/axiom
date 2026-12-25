@@ -60,7 +60,12 @@ async fn answered(
     replayed: false,
     nowhere: true,
   }
-  guard row is Some(row) && !(root is Nowhere(_)) else { return nowhere }
+  guard row is Some(row) && !(root is Nowhere(_)) else {
+    if received is Some(received) {
+      work.came_too_late(received, plan, host, row is Some(_))
+    }
+    return nowhere
+  }
   let turned = root is (TurnedCompleted(_) | TurnedFailed(_))
   if turned {
     guard received is Some(received) &&
@@ -91,6 +96,35 @@ async fn answered(
       []
     },
   })
+}
+
+///|
+/// There is nothing to do for this answer, and that is its end: nobody waits for it, and what comes
+/// after it is done. Somebody is told, unless the process says that to have it on record is enough.
+async fn Work::came_too_late(
+  self : Work,
+  received : String,
+  plan : @plan.ProcessPlan,
+  host : @plan.RowKey,
+  there : Bool,
+) -> Unit {
+  let (tx, tables) = (self.tx(), self.run.engine.tables)
+  let open = tx.query(
+    "SELECT \"id\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{tables.parameter(Text(0, 0), 1)} AND \"conclusion\" IS NULL",
+    [Text(received)],
+  )
+  guard open is [_, ..] else { return }
+  self.take_now()
+  let at = self.now.unwrap_or(self.received)
+  @land.conclude(tx, tables, received, Done, at~)
+  if !(there && plan.late is OnlyRecorded(_)) {
+    @land.note(
+      tx,
+      tables,
+      { kind: "nowhere", at: plan.name, row: Some(host), due: None, },
+      at~,
+    )
+  }
 }
 
 ///|

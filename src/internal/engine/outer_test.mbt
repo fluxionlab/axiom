@@ -282,8 +282,8 @@ async test "a dispatch nobody waits for, two at once, and one after the end" {
       assert_true(late.has_prefix("broken: "))
       assert_eq(count(engine, "Payout"), 0)
     }
-    // Two at once: neither stays.
-    faulty.at = async fn(_) { @async.sleep(5) }
+    // Two at once: one after the other.
+    faulty.at = async fn(_) { @async.sleep(1) }
     let how = ends(async fn() {
       @engine.together(engine, within=60_000L, async fn(run) {
         let hows = @async.all([
@@ -291,20 +291,41 @@ async test "a dispatch nobody waits for, two at once, and one after the end" {
             ends(() => ignore(@engine.step(run, paying("ann", "o1", 1L, "k2"))))
           },
           () => {
-            ends(() => ignore(@engine.step(run, paying("ann", "o1", 1L, "k3"))))
+            ends(() => ignore(@engine.step(run, paying("ann", "o1", 2L, "k3"))))
           },
         ])
-        assert_eq(
-          hows.filter(h => h.has_prefix("broken: something else")).length(),
-          1,
-        )
+        assert_eq(hows, ["done", "done"])
       })
     })
-    assert_eq(
-      how, "broken: something else is asked of it while a dispatch is under way",
-    )
-    assert_eq(count(engine, "Payout"), 0)
+    assert_eq((how, count(engine, "Payout")), ("done", 2))
+    // Where one of the two is refused, the other is not told that it is there.
+    let how = ends(async fn() {
+      @engine.together(engine, within=60_000L, async fn(run) {
+        let hows = @async.all([
+          () => {
+            ends(() => ignore(@engine.step(run, paying("ann", "o1", 0L, "k4"))))
+          },
+          () => {
+            ends(() => ignore(@engine.step(run, paying("ann", "o1", 2L, "k5"))))
+          },
+        ])
+        assert_eq(hows.filter(h => h == "done").length(), 0)
+      })
+    })
     faulty.at = _ => ()
+    assert_eq(
+      how, "broken: a dispatch in this transaction was refused or broke, so none of it can stay",
+    )
+    assert_eq(count(engine, "Payout"), 2)
+    // The application itself is asked within its transaction, and waits for that very transaction.
+    if engine.env.driver.dialect() is Sqlite {
+      let how = ends(async fn() {
+        @engine.together(engine, within=60_000L, async fn(_) {
+          ignore(@engine.dispatch(engine, paying("ann", "o1", 1L, "k6")))
+        })
+      })
+      assert_true(how.contains("only the transaction may be asked"))
+    }
     // It is over.
     guard kept is Some(run) else { fail("it was not kept") }
     let over = "broken: the transaction of the application is over, and something still uses it"
@@ -317,7 +338,7 @@ async test "a dispatch nobody waits for, two at once, and one after the end" {
       over,
     )
     assert_eq(ends(() => run.after_commit(async fn() {  })), over)
-    assert_eq(count(engine, "Payout"), 0)
+    assert_eq(count(engine, "Payout"), 2)
   })
 }
 

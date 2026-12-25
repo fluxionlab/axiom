@@ -125,6 +125,44 @@ async fn payouts_once(bench : @trial.Bench) -> Unit {
   let late = @engine.dispatch(engine, answer)
   assert_eq((late.nowhere, late.event), (true, None))
   assert_eq(bench.table("Entry").length(), 1)
+  let how = async fn(id : String) {
+    let found = env.driver.query(
+      "SELECT id FROM \{@names.kernel_table(Received)} WHERE id = '\{id}' AND conclusion = 'done'",
+      [],
+    )
+    let troubles = @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+      @land.troubles(tx, engine.tables, "nowhere")
+    })
+    (found.length(), troubles.length())
+  }
+  assert_eq(how("r1"), (1, 0))
+  // One that has not been done finds nothing to do either. That is its end.
+  @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+    ignore(
+      @land.keep(tx, engine.tables, {
+        id: "r2",
+        cause: Completed("SendPayout"),
+        host: Some(row),
+        their_key: None,
+        at: 2L,
+        by: [],
+        cells: Map([("reference", Text("b8"))]),
+      }),
+    )
+  })
+  assert_eq(how("r2"), (0, 0))
+  let late = @engine.dispatch(
+    engine,
+    Answered(
+      received=Some("r2"),
+      process="SendPayout",
+      host=row,
+      against=None,
+      Completed(Map([("reference", Text("b8"))])),
+    ),
+  )
+  assert_eq((late.nowhere, late.event), (true, None))
+  assert_eq(how("r2"), (1, 0))
 }
 
 ///|

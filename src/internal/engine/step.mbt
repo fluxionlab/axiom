@@ -7,38 +7,15 @@
 /// `dispatch` that is `Again`. In `together`, and on SQLite, this function begins anew by itself in
 /// the same transaction, with that row known and every lock kept.
 ///
-/// `Broken` when the run is spent, when a decision of it is still going on, when there is no
-/// `RootPlan` for the cause, and for `Reported` in a run of `together`.
+/// One that is asked for while another is under way waits for its turn. `Broken` when the run is
+/// spent or over, when there is no `RootPlan` for the cause, and for `Reported` in a run of
+/// `together`.
 pub async fn step(
   run : Run,
   cause : @run.Cause,
 ) -> @run.Outcome raise @run.Stop {
-  run.open() catch {
-    error => {
-      run.fail(error)
-      raise error
-    }
-  }
-  if run.asking > 0 {
-    let error = @run.Stop::Broken(
-      "a dispatch is asked for while a query is under way",
-    )
-    run.fail(error)
-    raise error
-  }
-  run.under_way = true
-  defer {
-    run.under_way = false
-  }
-  // Also where somebody has given up waiting for it, which no `catch` sees.
-  errdefer run.fail(Broken("a dispatch in this transaction was cut off"))
-  one(run, copied_cause(cause)) catch {
-    error => {
-      let stop = @run.Stop::from(error, at="a dispatch")
-      run.fail(stop)
-      raise stop
-    }
-  }
+  let cause = copied_cause(cause)
+  run.does("a dispatch", () => one(run, cause))
 }
 
 ///|

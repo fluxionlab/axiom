@@ -159,7 +159,13 @@ async fn over(
     digest_keys=Map([]),
     in_test=true,
   )
-  let engine = @engine.Engine::open(env, codes, post_commit~, take_back=false)
+  let engine = @engine.Engine::open(
+    env,
+    codes,
+    post_commit~,
+    take_back=false,
+    connection_within=2_000,
+  )
   for row in people {
     let (entity, id, cells) = row
     @engine.seed(engine, { entity, id, }, cells)

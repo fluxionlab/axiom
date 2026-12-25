@@ -21,9 +21,10 @@ pub struct Run {
   /// The first thing that went wrong in it: nothing more is done in it, and it does not commit,
   /// whether the application has caught the error or not.
   priv mut failed : @run.Stop?
-  /// A dispatch is under way in it, and so many queries.
-  priv mut under_way : Bool
-  priv mut asking : Int32
+  /// One dispatch or query after the other, however they are begun.
+  priv turn : @async.Mutex
+  /// So many have been begun and are not through.
+  priv mut begun : Int32
   /// The transaction is over, one way or the other.
   priv mut over : Bool
 }
@@ -41,8 +42,35 @@ fn Run::open(self : Run) -> Unit raise @run.Stop {
       "a dispatch in this transaction was refused or broke, and nothing more is done in it",
     )
   }
-  if self.under_way {
-    raise Broken("something else is asked of it while a dispatch is under way")
+}
+
+///|
+/// One dispatch or query of it, when those begun before are through. What goes wrong is kept: also
+/// where somebody has given up waiting for it, which no `catch` sees.
+async fn[T] Run::does(
+  self : Run,
+  what : String,
+  f : async () -> T,
+) -> T raise @run.Stop {
+  self.begun += 1
+  defer {
+    self.begun -= 1
+  }
+  errdefer self.fail(Broken("\{what} in this transaction was cut off"))
+  self.turn.acquire()
+  defer self.turn.release()
+  self.open() catch {
+    stop => {
+      self.fail(stop)
+      raise stop
+    }
+  }
+  f() catch {
+    error => {
+      let stop = @run.Stop::from(error, at=what)
+      self.fail(stop)
+      raise stop
+    }
   }
 }
 
@@ -210,6 +238,24 @@ async fn[T] attempts(
 }
 
 ///|
+/// A connection, and a transaction on it. Whoever asks for one in the middle of another transaction
+/// of the application may wait for himself, so that this has an end.
+async fn begin(engine : Engine) -> &@driver.TransactionConn {
+  let driver = engine.env.driver
+  @async.with_timeout(
+    engine.connection_within,
+    () => {
+      driver.begin_transaction(ReadCommitted) catch {
+        error => raise @run.stop_of(error)
+      }
+    },
+    error=@run.Stop::Broken(
+      "no connection has come free in \{engine.connection_within} ms: most likely the application itself is asked for something within one of its transactions, where only the transaction may be asked",
+    ),
+  )
+}
+
+///|
 /// One transaction. Either all of it is committed, or this raises and nothing is; but for a
 /// connection lost while it commits, when nobody can tell: that is `Broken` and never `Again`, or it
 /// might be done twice.
@@ -220,10 +266,7 @@ async fn[T] attempt(
   f : async (Run) -> T,
 ) -> (Run, T) {
   let driver = engine.env.driver
-  let tx = driver.begin_transaction(ReadCommitted) catch {
-    error => raise @run.stop_of(error)
-  }
-  let begun = tx
+  let begun = begin(engine)
   let line = Line::over(begun)
   let tx : &@driver.TransactionConn = line
   // However it ends, be it that somebody has given up waiting: nothing stays open.
@@ -245,8 +288,8 @@ async fn[T] attempt(
     changed: Map([]),
     looks: [],
     failed: None,
-    under_way: false,
-    asking: 0,
+    turn: @async.Mutex(),
+    begun: 0,
     over: false,
   }
   defer {
@@ -269,7 +312,7 @@ async fn[T] attempt(
         "a dispatch in this transaction was refused or broke, so none of it can stay",
       )
     }
-    guard !run.under_way && run.asking == 0 else {
+    guard run.begun == 0 else {
       raise @run.Stop::Broken(
         "the transaction of the application ends while something in it is still under way: wait for all it has begun",
       )
