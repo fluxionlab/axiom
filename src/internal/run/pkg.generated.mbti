@@ -18,6 +18,7 @@ pub(all) suberror Stop {
   Broken(String)
   Outdated
 }
+pub fn Stop::from(Error, at~ : String) -> Self
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -64,6 +65,13 @@ pub fn Halt::asked(Self) -> Bool
 pub fn Halt::new() -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Lock {
+  Row(@plan.RowKey, @plan.Why)
+  Door(@plan.RowKey)
+  Key(String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Outcome {
   event : String?
   result : (@plan.RowKey, String?)?
@@ -90,7 +98,7 @@ pub(all) enum Point {
 
 pub(all) struct Probe {
   at : async (Point) -> Unit
-  leaves_out : (@plan.Why) -> Bool
+  leaves_out : (Lock) -> Bool
   unchecked : Bool
 }
 

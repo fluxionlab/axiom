@@ -44,7 +44,48 @@ pub fn Env::new(
   digest_keys~ : Map[String, Bytes],
   in_test~ : Bool,
 ) -> Env raise Stop {
-  raise Broken("not written yet")
+  let names = program.settings.map(s => s.name)
+  told_apart("setting", names, settings.keys().collect())
+  told_apart("digest key", program.digest_keys, digest_keys.keys().collect())
+  let all : Map[String, @plan.Value] = Map([])
+  let missing = []
+  for s in program.settings {
+    match (settings.get(s.name), s.starts) {
+      (Some(v), _) | (None, Some(v)) => all[s.name] = v
+      (None, None) => missing.push("setting \{s.name}")
+    }
+  }
+  for k in program.digest_keys {
+    match digest_keys.get(k) {
+      None => missing.push("digest key \{k}")
+      Some(bytes) =>
+        if bytes.length() == 0 {
+          missing.push("digest key \{k}, which is empty")
+        }
+    }
+  }
+  guard missing is [] else { raise Broken("not given: \{missing.join(", ")}") }
+  {
+    cap,
+    driver,
+    program,
+    clock,
+    blobs,
+    settings: all,
+    digest_keys: digest_keys.copy(),
+    in_test,
+    probe: None,
+  }
+}
+
+///|
+fn told_apart(
+  what : String,
+  declared : Array[String],
+  given : Array[String],
+) -> Unit raise Stop {
+  let more = given.filter(name => !declared.contains(name))
+  guard more is [] else { raise Broken("no such \{what}: \{more.join(", ")}") }
 }
 
 ///|
@@ -54,7 +95,10 @@ pub fn Env::digest(
   key : String,
   text : String,
 ) -> String raise Stop {
-  raise Broken("not written yet")
+  guard self.digest_keys.get(key) is Some(bytes) else {
+    raise Broken("there is no digest key \{key}")
+  }
+  @digest.hmac_sha256_hex(bytes, text)
 }
 
 ///|
@@ -63,9 +107,20 @@ pub(all) struct Probe {
   /// Called at each of these points; the dispatch waits until it returns.
   at : async (Point) -> Unit
   /// This lock is left out. `Held` then does not have it either.
-  leaves_out : (@plan.Why) -> Bool
+  leaves_out : (Lock) -> Bool
   /// The check that every row written is held is left out, to see what the lock was for.
   unchecked : Bool
+}
+
+///|
+/// One thing a dispatch takes, for a test to leave out.
+#derive(Eq, Debug)
+pub(all) enum Lock {
+  /// The row, as far as it is held for this reason.
+  Row(@plan.RowKey, @plan.Why)
+  Door(@plan.RowKey)
+  /// By its name.
+  Key(String)
 }
 
 ///|
