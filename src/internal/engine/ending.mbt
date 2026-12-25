@@ -225,7 +225,7 @@ async fn Work::audits(self : Work, told : @code.Told) -> Unit {
     guard self.run.engine.codes.get(Audit(entity)) is Some(Audit(make)) else {
       raise @run.Stop::Broken("the record in \{entity} is missing")
     }
-    let rows = make(told) catch {
+    let rows = make(copied_told(told)) catch {
       error => raise @run.Stop::from(error, at="the record in \{entity}")
     }
     for cells in rows {

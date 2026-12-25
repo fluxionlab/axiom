@@ -509,7 +509,7 @@ async fn Work::choose(
           guard self.run.engine.codes.get(key) is Some(Judge(judge)) else {
             raise @run.Stop::Broken("\{step.name}: its judgement is missing")
           }
-          judge(a, b) catch {
+          judge(copied(a), copied(b)) catch {
             error => raise @run.Stop::from(error, at=step.name)
           }
         })

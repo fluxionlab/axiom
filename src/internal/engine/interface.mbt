@@ -123,14 +123,17 @@ pub async fn ask(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> @read.Page raise @run.Stop {
-  if run.spent {
-    raise Broken(
-      "a dispatch in this transaction was refused or broke, and nothing more is done in it",
-    )
+  run.open() catch {
+    error => {
+      run.fail(error)
+      raise error
+    }
   }
-  if run.under_way {
-    raise Broken("a query is asked while a dispatch is under way")
+  run.asking += 1
+  defer {
+    run.asking -= 1
   }
+  errdefer run.fail(Broken("a query in this transaction was cut off"))
   let engine = run.engine
   let (page, looks) = @read.ask_in(
     run.held.tx(),
@@ -139,7 +142,12 @@ pub async fn ask(
     by,
     query,
     args,
-  )
+  ) catch {
+    error => {
+      run.fail(error)
+      raise error
+    }
+  }
   run.looks.append(looks)
   page
 }

@@ -18,10 +18,50 @@ pub struct Run {
   priv changed : Map[String, Unit]
   /// What queries in it have shown, written down in it.
   priv looks : Array[@read.Look]
-  /// Something in it has refused or broken: nothing more is done in it, and it does not commit.
-  priv mut spent : Bool
-  /// A dispatch is under way in it.
+  /// The first thing that went wrong in it: nothing more is done in it, and it does not commit,
+  /// whether the application has caught the error or not.
+  priv mut failed : @run.Stop?
+  /// A dispatch is under way in it, and so many queries.
   priv mut under_way : Bool
+  priv mut asking : Int32
+  /// The transaction is over, one way or the other.
+  priv mut over : Bool
+}
+
+///|
+/// Whether anything more can be done in it.
+fn Run::open(self : Run) -> Unit raise @run.Stop {
+  if self.over {
+    raise Broken(
+      "the transaction of the application is over, and something still uses it",
+    )
+  }
+  if self.failed is Some(_) {
+    raise Broken(
+      "a dispatch in this transaction was refused or broke, and nothing more is done in it",
+    )
+  }
+  if self.under_way {
+    raise Broken("something else is asked of it while a dispatch is under way")
+  }
+}
+
+///|
+fn Run::fail(self : Run, stop : @run.Stop) -> Unit {
+  if self.failed is None {
+    self.failed = Some(stop)
+  }
+}
+
+///|
+/// What has to be told of a run in which something went wrong before, whatever has come after. To
+/// begin again and an error are not for the application to pass over; a refusal it may answer with
+/// one of its own.
+fn Run::was(self : Run) -> @run.Stop? {
+  match self.failed {
+    Some(Refused(_, ..)) | None => None
+    stop => stop
+  }
 }
 
 ///|
@@ -60,7 +100,15 @@ let lock_timeout : Int32 = 5000
 /// is put among the troubles, and neither the others nor the answer hang on it. Dropped when the
 /// transaction begins again. Lost when the process ends in between: what must not be lost is a
 /// process.
-pub fn Run::after_commit(self : Run, f : async () -> Unit) -> Unit {
+pub fn Run::after_commit(
+  self : Run,
+  f : async () -> Unit,
+) -> Unit raise @run.Stop {
+  if self.over {
+    raise Broken(
+      "the transaction of the application is over, and something still uses it",
+    )
+  }
   self.after.push(f)
 }
 
@@ -72,6 +120,7 @@ pub async fn dispatch(
   engine : Engine,
   cause : @run.Cause,
 ) -> @run.Outcome raise @run.Stop {
+  let cause = copied_cause(cause)
   attempts(engine, alone=true, run => step(run, cause), before=memory => {
     rehearse(engine, cause, memory)
   }) catch {
@@ -122,7 +171,7 @@ async fn[T] attempts(
   }
   // Also where it raises in the end.
   let mut had : Array[@read.Look] = []
-  defer keep_lost(engine, memory, had)
+  defer @async.protect_from_cancel(() => keep_lost(engine, memory, had))
   let mut tried = 0
   let mut found = 0
   for ;; {
@@ -173,6 +222,12 @@ async fn[T] attempt(
   let tx = driver.begin_transaction(ReadCommitted) catch {
     error => raise @run.stop_of(error)
   }
+  // However it ends, be it that somebody has given up waiting: nothing stays open.
+  errdefer @async.protect_from_cancel(async fn() {
+    driver.rollback(tx) catch {
+      _ => ()
+    }
+  })
   let mut run : Run = {
     engine,
     held: @hold.Held::none(tx),
@@ -184,8 +239,13 @@ async fn[T] attempt(
     after: [],
     changed: Map([]),
     looks: [],
-    spent: false,
+    failed: None,
     under_way: false,
+    asking: 0,
+    over: false,
+  }
+  defer {
+    run.over = true
   }
   let done = try {
     if tx.dialect() is Postgres {
@@ -199,9 +259,14 @@ async fn[T] attempt(
     }
     engine.tables.still_current(engine.env, tx)
     let done = f(run)
-    if run.spent {
+    if run.failed is Some(_) {
       raise @run.Stop::Broken(
         "a dispatch in this transaction was refused or broke, so none of it can stay",
+      )
+    }
+    guard !run.under_way && run.asking == 0 else {
+      raise @run.Stop::Broken(
+        "the transaction of the application ends while something in it is still under way: wait for all it has begun",
       )
     }
     tell(engine.env, BeforeCommit)
@@ -210,12 +275,10 @@ async fn[T] attempt(
     error => {
       memory.known.also(run.held.known())
       memory.looks.append(run.looks)
-      // Whatever becomes of the connection, the reason is the first error.
-      @async.protect_from_cancel(async fn() {
-        driver.rollback(tx) catch {
-          _ => ()
-        }
-      })
+      match run.was() {
+        Some(stop) => raise stop
+        None => ()
+      }
       match error {
         @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
           raise @run.stop_of(RetryableConflict(sqlstate~, message~))
@@ -231,9 +294,6 @@ async fn[T] attempt(
     driver.commit(tx) catch {
       error => {
         memory.looks.append(run.looks)
-        driver.rollback(tx) catch {
-          _ => ()
-        }
         raise at_commit(error)
       }
     }
@@ -294,13 +354,11 @@ async fn keep_lost(
   }
   guard lost is [_, ..] else { return }
   let env = engine.env
-  @async.protect_from_cancel(async fn() {
-    @driver.with_transaction(env.cap, env.driver, async fn(tx) {
-      @read.keep_looks(tx, engine.tables, lost)
-    }) catch {
-      _ => trouble(engine, "looks", lost[0].act)
-    }
-  })
+  @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+    @read.keep_looks(tx, engine.tables, lost)
+  }) catch {
+    _ => trouble(engine, "looks", lost[0].act)
+  }
 }
 
 ///|

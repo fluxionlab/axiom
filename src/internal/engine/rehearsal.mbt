@@ -33,8 +33,10 @@ async fn rehearse(engine : Engine, cause : @run.Cause, memory : Memory) -> Unit 
     after: [],
     changed: Map([]),
     looks: [],
-    spent: false,
+    failed: None,
     under_way: false,
+    asking: 0,
+    over: false,
   }
   let mut lost = false
   try {
