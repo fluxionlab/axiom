@@ -658,7 +658,17 @@ async test "what is changed while it is being written down is kept as it was tol
 ///|
 async test "an answer that comes after somebody was erased is kept without what is his" {
   on_both("erased_by_then", async fn(bench) {
-    let desk = bench.process()
+    let given = []
+    let inner = bench.process()
+    let desk = {
+      ..inner,
+      dispatch: cause => {
+        if cause is Answered(host~, Completed(cells), ..) {
+          given.push((host.id, cells.get("by")))
+        }
+        (inner.dispatch)(cause)
+      },
+    }
     let kept = async fn() {
       bench.driver.query("SELECT \"item\" FROM \"_Personal_\"", []).length()
     }
@@ -672,10 +682,68 @@ async test "an answer that comes after somebody was erased is kept without what 
     )
     assert_eq(told(desk.receive(answered("b2", Completed(signed)))), "waiting")
     assert_eq(kept(), 1)
+    // The first stands before the second, so it is tried again.
+    assert_eq(given, [("b1", Some(Text("Ann"))), ("b1", Some(Text("Ann")))])
+    // What was put down before that does not go into a row any more either.
+    bench.run(
+      "INSERT INTO \"_Erasing_\" (\"who\", \"id\", \"event\") VALUES ('Firm', 'fb1', 'e')",
+    )
+    given.clear()
     // The rest of it is done.
     bench.ways.clear()
     assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()).did, 2)
     assert_eq(bench.did, ["b1 completed", "b2 completed"])
+    assert_eq(given, [("b1", Some(Gone)), ("b2", Some(Gone))])
+  })
+}
+
+///|
+async test "nobody can try out who was behind a report" {
+  on_both("no_guess", async fn(bench) {
+    let plain = bench.process()
+    let asks = plain.program.asks.map(ask => {
+      ..ask,
+      items: ask.items.map(i => {
+        if i.name == "number" {
+          { ..i, ty: Personal(i.ty, false), }
+        } else {
+          i
+        }
+      }),
+    })
+    let desk = {
+      ..plain,
+      program: { ..plain.program, asks, digest_keys: ["phones"], },
+      digest: (name, text) => @digest.sha256_hex("of \{name}: \{text}"),
+    }
+    // One is done, one is refused, one is still to be done.
+    bench.ways["b 5"] = Says("not_now")
+    bench.ways["c 5"] = NoTime
+    for number in ["a", "b", "c"] {
+      ignore(desk.receive(paid(number, 5L)))
+    }
+    let rows = bench.driver.query("SELECT \"their_key\" FROM \"_Received_\"", [])
+    assert_eq(rows.length(), 3)
+    for number in ["a", "b", "c"] {
+      guard paid(number, 5L) is Reported(cells~, ..) else { fail("no report") }
+      let tried = plain.report_key("Paid", cells)
+      assert_true(rows.iter().all(row => row.get_at(0) != Some(Text(tried))))
+      // And it is known again.
+      assert_true(
+        rows
+        .iter()
+        .any(row => {
+          row.get_at(0) == Some(Text(try! desk.report_key("Paid", cells)))
+        }),
+      )
+    }
+    let none = { ..desk, program: { ..desk.program, digest_keys: [], }, }
+    let mut broken = false
+    ignore(none.receive(paid("d", 5L))) catch {
+      @run.Stop::Broken(_) => broken = true
+      err => raise err
+    }
+    assert_true(broken)
   })
 }
 

@@ -308,6 +308,17 @@ async fn Desk::attempt(
   if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
     return self.end(it, Refused(told_otherwise), told_otherwise)
   }
+  // Somebody may have been erased since it was put down.
+  let it = match (it.cause, it.host) {
+    (Completed(process), Some(host)) =>
+      {
+        ..it,
+        cells: self.within(tx => {
+          self.but_of_the_erased(tx, process, host, it.cells)
+        }),
+      }
+    _ => it
+  }
   let mut looked : String? = None
   for _ in 0..<Attempts {
     let against = match self.before(it) {
@@ -482,21 +493,43 @@ fn Desk::cause_of(
 
 ///|
 /// By which a report is known: the columns `reported` names. Their digest, as they may be personal
-/// data and stay when those are erased.
+/// data; it is worked out with a key of the application then, or whoever has the table could try all
+/// numbers of a telephone.
 fn Desk::report_key(
   self : Desk,
   interaction : String,
   cells : @plan.Cells,
 ) -> String raise @run.Stop {
   guard self.program.ask(interaction)
-    is Some({ once: Some(Reported(columns, ..)), .. }) else {
+    is Some({ once: Some(Reported(columns, ..)), items, .. }) else {
     raise Broken("\{interaction} is not declared as something reported")
   }
   let all = []
   for column in columns {
     all.push(spelled(cells.get(column).unwrap_or(Null)))
   }
-  @digest.sha256_hex(all.join(""))
+  let text = all.join("")
+  if items.iter().any(i => columns.contains(i.name) && hides(i.ty)) {
+    guard self.program.digest_keys is [name, ..] else {
+      raise Broken(
+        "\{interaction} is known by something personal, and there is no digest key",
+      )
+    }
+    (self.digest)(name, text)
+  } else {
+    @digest.sha256_hex(text)
+  }
+}
+
+///|
+/// Whether there is anything personal or secret in a value of this type, however deep.
+fn hides(ty : @plan.TypePlan) -> Bool {
+  match ty {
+    Secret(_) | Personal(_, _) => true
+    NotPersonal(ty, _) | Opt(ty) | Edit(ty) | List(ty) => hides(ty)
+    Record(items) => items.iter().any(i => hides(i.1))
+    _ => false
+  }
 }
 
 ///|
