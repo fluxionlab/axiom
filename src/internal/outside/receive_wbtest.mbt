@@ -627,7 +627,7 @@ async test "what is changed while it is being written down is kept as it was tol
     guard paid("a", 5L) is Reported(interaction~, by~, cells~) else {
       fail("no report")
     }
-    hold.begins = Some(async fn() {
+    hold.begins = Some(fn() {
       cells["amount"] = Int(6L)
       cells["number"] = Text("b")
     })

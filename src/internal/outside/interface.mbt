@@ -99,6 +99,26 @@ pub async fn Worker::give_back(self : Worker) -> Int32 raise @run.Stop {
 }
 
 ///|
+/// All of these at once, and the large objects nothing points at any more, until `halt` is asked.
+/// Then each finishes the one thing it is at, what was taken and not sent is given back, and it
+/// returns; that takes as long as a handler may take, 50 seconds. `Outdated` when another version of
+/// the application has taken the database over.
+pub async fn Worker::run(
+  self : Worker,
+  halt : @run.Halt,
+) -> Unit raise @run.Stop {
+  let { engine, sender, failed, .. } = self
+  let loops : Loops = {
+    desk: desk_of(engine),
+    sender,
+    counts: failed,
+    blobs: halt => @land.blob_round(engine.env, engine.tables, halt),
+    idle: Idle,
+  }
+  loops.run(halt)
+}
+
+///|
 /// One thing that came to nothing.
 #derive(Eq, Debug)
 pub(all) struct Leftover {

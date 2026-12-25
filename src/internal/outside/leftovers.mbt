@@ -118,6 +118,7 @@ async fn Desk::troubles(
   tx : &@driver.TransactionConn,
   closed~ : Bool = false,
 ) -> Array[(@land.Trouble, Int64)] {
+  ignore(self)
   let rows = tx.query(
     "SELECT \"kind\", \"at\", \"row_entity\", \"row_id\", \"due\", \"since\" FROM \{@names.kernel_table(Trouble)} WHERE \"closed_at\" IS \{if closed { "NOT NULL" } else { "NULL" }}",
     [],

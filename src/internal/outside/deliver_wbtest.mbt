@@ -39,7 +39,7 @@ fn Other::handler(self : Other, look_up~ : Bool = true) -> @code.Handler {
       self.replies.remove(0)
     },
     look_up: if look_up {
-      Some(async fn(key) {
+      Some(key => {
         self.looked_up.push(key)
         if self.answers.is_empty() {
           raise Down
@@ -640,7 +640,7 @@ async test "what a handler raises is not written down, only that it did" {
     let other = Other::new()
     let handler = {
       ..other.handler(),
-      send: async fn(_) { raise Loud("password of Ann") },
+      send: _ => raise Loud("password of Ann"),
     }
     let one = Sender::new(bench.process(), "one", [handler], longest=10_000)
     bench.bill("n1")

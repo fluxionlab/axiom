@@ -359,7 +359,7 @@ async test "whoever is asked to stop finishes what he is at, and takes nothing m
     bench.sets("b2", "lapses", 2001L)
     bench.now = 3000L
     let halt = @run.Halt::new()
-    hold.landed = Some(async fn() { halt.ask() })
+    hold.landed = Some(fn() { halt.ask() })
     assert_eq(one.desk.due_round(one.counts, halt), {
       did: 1,
       more: true,

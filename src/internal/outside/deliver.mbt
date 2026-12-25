@@ -441,7 +441,7 @@ async fn Sender::deliver_round(
   }
   let did = Ref(0)
   let wrong : Ref[@run.Stop?] = Ref(None)
-  @async.with_task_group(async fn(group) {
+  @async.with_task_group(fn(group) {
     for lease in leases {
       group.spawn_bg(async fn() {
         if halt.asked() {

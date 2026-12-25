@@ -32,10 +32,10 @@ fn desk_of(engine : @engine.Engine) -> Desk {
     digest: (key, text) => env.digest(key, text),
     current: tx => engine.tables.still_current(env, tx),
     dispatch: cause => @engine.dispatch(engine, cause),
-    admit: async fn(_, _) {
-      raise @run.Broken(
-        "whether somebody may see what is left is not asked yet",
-      )
+    admit: (who, by) => {
+      @driver.with_transaction(env.cap, env.driver, tx => {
+        @read.admit(tx, env, engine.tables, by, who, now=(env.clock)())
+      })
     },
   }
 }

@@ -372,9 +372,9 @@ fn Bench::process(self : Bench, hold~ : Hold = Hold::none()) -> Desk {
     },
     settings: Map([]),
     digest: (_, text) => text,
-    current: async fn(_) { if self.older { raise @run.Outdated } },
+    current: _ => if self.older { raise @run.Outdated },
     dispatch: cause => self.dispatch(hold, cause),
-    admit: async fn(who, by) {
+    admit: (who, by) => {
       if who.name != by.name {
         raise @run.Refused(
           { code: "not_allowed", status: 403, },
