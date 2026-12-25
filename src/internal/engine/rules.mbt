@@ -139,7 +139,7 @@ async fn Work::step(
     step.from(node=event.node, step=place, branch=Arm(0), effect=0),
   )
   let entity = step.entity
-  let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan) {
+  let by_id = async fn(id : @plan.Value, missing : @plan.ThenPlan?) {
     if id is Text(id) && self.ask(() => none.there({ entity, id, })) {
       self.choose(
         step,
@@ -147,6 +147,7 @@ async fn Work::step(
         doing,
       )
     } else {
+      guard missing is Some(missing) else { raise not_there(step.name, entity) }
       self.act(missing, none, { ..doing, branch: Missing, }, entity)
     }
   }
@@ -218,13 +219,23 @@ async fn Work::step(
 }
 
 ///|
+/// It was not said what is done where there is no such row, for there always is one.
+fn not_there(rule : String, entity : String) -> @run.Stop {
+  Broken(
+    "\{rule}: there is no such \{entity}, and what is done then is not said",
+  )
+}
+
+///|
 fn asks_new(step : @plan.StepPlan) -> Bool {
   let mut out = false
-  let look = (ast : @plan.Ast) => ast.walk(x => if is_newborn(x) { out = true })
+  let look = (ast : @plan.Ast) => {
+    ast.walk(x => if x is Newborn(_) { out = true })
+  }
   for arm in step.arms {
     match arm.if_ {
       When(cond) => look(cond)
-      Judged(_, a, b) => {
+      Judged(_, a, b, called=_) => {
         look(a)
         look(b)
       }
@@ -296,7 +307,10 @@ async fn Work::sweep(
       none.there({ entity: each.anchor, id, })
     }) &&
     self.ask(() => @eval.value(each.of, none)) is Text(of) else {
-    raise refuse(each.missing)
+    raise match each.missing {
+      Some(missing) => refuse(missing)
+      None => not_there(step.name, each.anchor)
+    }
   }
   let row = (id : String) => {
     on(none, { row: Row({ entity, id, }), newborn: false, })
@@ -551,8 +565,14 @@ fn Work::always(self : Work, value : @plan.Ast, event : Kind) -> Bool {
   }
   let mut yes = true
   value.walk(x => {
-    if x is (Cell(_, _) | IdOf(_) | Mine(_) | IsLive(_, _) | Beside(_)) ||
-      is_newborn(x) {
+    if x
+      is (Cell(_, _)
+      | IdOf(_)
+      | Mine(_)
+      | IsLive(_, _)
+      | Beside(_)
+      | HowMany(_)
+      | Newborn(_)) {
       yes = false
     }
   })
@@ -649,6 +669,11 @@ async fn Work::act(
         })
         ledger.looked(places, true, "\{doing.rule}, before it moves it on")
         guard yes else {
+          guard or_refuse is Some(or_refuse) else {
+            raise @run.Stop::Broken(
+              "\{doing.rule}: \{column} is in none of the states it is moved from, and what is done then is not said",
+            )
+          }
           raise @run.Stop::Refused(or_refuse, at=doing.rule, about=None)
         }
         patch[column] = Text(to)
@@ -748,13 +773,6 @@ fn says_after(value : @plan.Ast) -> Bool {
 }
 
 ///|
-/// Until the expressions of the declarations have these: whether the row is new, how many there are
-/// in a set, what was answered.
-fn is_newborn(_x : @plan.Ast) -> Bool {
-  false
-}
-
-///|
 /// The columns that go by what is another each time, and says nothing of whether it is the same thing.
 fn another_each_time(
   cells : Array[@plan.CellPlan],
@@ -764,7 +782,7 @@ fn another_each_time(
   for cell in cells {
     let mut yes = false
     cell.value.walk(a => {
-      if a is Now || (new_event && a is IdOf(Event)) {
+      if a is (Now | EvenLate(_) | Received) || (new_event && a is IdOf(Event)) {
         yes = true
       }
     })

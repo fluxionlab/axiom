@@ -28,21 +28,23 @@ fn path(column : String, ty : @plan.TypePlan) -> @plan.Path {
 ///|
 test "arguments, and what another table has, in words" {
   let t = Teller::new()
+  let expr = (x : @plan.Ast) => t.expr(x.numbered())
   let slot = path("slot", Id("Slot"))
   let mine : @plan.Ast = Beside({
     asked: There,
     entity: "Star",
+    used: None,
     number: 0,
     under: Some([anyone("my_star"), anyone("shared")]),
     at: None,
     where_: Apply(Equal, [Cell(Beside(0), slot), IdOf(Line)]),
   })
   inspect(
-    t.expr(Apply(Not, [mine])),
-    content="not has(Star x under my_star, shared: x.slot = id)",
+    expr(Apply(Not, [mine])),
+    content="not has(Star x1 under my_star, shared: x1.slot = id)",
   )
   inspect(
-    t.expr(
+    expr(
       Apply(And, [
         IfGiven(
           "words",
@@ -57,10 +59,11 @@ test "arguments, and what another table has, in words" {
     content="(if given $words: title contains $words and id in ($ids))",
   )
   inspect(
-    t.expr(
+    expr(
       Beside({
         asked: HowMany,
         entity: "Star",
+        used: None,
         number: 1,
         under: None,
         at: None,
@@ -70,13 +73,14 @@ test "arguments, and what another table has, in words" {
         ]),
       }),
     ),
-    content="count(Star x1: (x1.slot = id and has(Star x under my_star, shared: x.slot = id)))",
+    content="count(Star x1: (x1.slot = id and has(Star x2 under my_star, shared: x2.slot = id)))",
   )
   inspect(
-    t.expr(
+    expr(
       Beside({
         asked: There,
         entity: "Slot",
+        used: None,
         number: 0,
         under: Some([anyone("open")]),
         at: Some(slot),
@@ -86,7 +90,7 @@ test "arguments, and what another table has, in words" {
     content="slot is visible under open",
   )
   inspect(
-    t.expr(Apply(OrHidden, [Cell(Line, path("price", Int)), Lit(Int(0L))])),
+    expr(Apply(OrHidden, [Cell(Line, path("price", Int)), Lit(Int(0L))])),
     content="price (if hidden: 0)",
   )
 }

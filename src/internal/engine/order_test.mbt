@@ -121,13 +121,13 @@ fn new_thing(
 ///|
 /// The box that was named.
 let named : @plan.HostPlan = At(
-  ById(the_box, missing=Refuse(refusal("not_found", status=404))),
+  ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
 )
 
 ///|
 /// The box of the thing that has caused it.
 let around : @plan.HostPlan = At(
-  ById(its_box, missing=Refuse(refusal("not_found", status=404))),
+  ById(its_box, missing=Some(Refuse(refusal("not_found", status=404)))),
 )
 
 ///|
@@ -142,7 +142,7 @@ fn things(
     within: "box",
     anchor: "Box",
     of,
-    missing: refusal("not_found", status=404),
+    missing: Some(refusal("not_found", status=404)),
     if_none: None,
     where_,
     order,
@@ -281,7 +281,7 @@ fn boxes(
     ..pay_out,
     name: "Go",
     items: [
-      { ..pay_out.items[0], name: "box", ty: Id("Box"), whose: Unasked, },
+      { ..pay_out.items[0], name: "box", ty: Id("Box"), whose: None, },
       item("x", Int),
       item("y", Int),
     ],
@@ -343,7 +343,7 @@ fn boxes(
     wires,
     fingerprint: "boxes",
   }
-  { ..program, roots: [held_all(program, Asked("Go"))], }
+  whole(program)
 }
 
 ///|
@@ -467,7 +467,12 @@ async test "two that make a total greater only together" {
   let begins = [
     step("e2", "Box", named, [new_thing(the_box, number(1L))]),
     step("e1", "Thing", things(first), [
-      Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+      Moves(
+        column="state",
+        from=["New"],
+        to="Done",
+        or_refuse=Some(refusal("done")),
+      ),
     ]),
   ]
   let a = step("a", "Thing", At(OwnRow), [Set(put("m", number(9L)))])
@@ -530,7 +535,14 @@ async test "one goes through a set the other adds to" {
     "a",
     "Thing",
     things(same(of_thing("m"), number(0L)), with_new=true),
-    [Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done"))],
+    [
+      Moves(
+        column="state",
+        from=["New"],
+        to="Done",
+        or_refuse=Some(refusal("done")),
+      ),
+    ],
   )
   let fills = step("f", "Thing", At(OwnRow), [Set(put("m", number(1L)))])
   stops_at(boxes([empty, adds], wires=[on_new([fills])]), "the other adds")
@@ -542,7 +554,14 @@ async test "one goes through a set the other brings a row into" {
     "a",
     "Thing",
     things(same(of_thing("m"), number(9L)), with_new=true),
-    [Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done"))],
+    [
+      Moves(
+        column="state",
+        from=["New"],
+        to="Done",
+        or_refuse=Some(refusal("done")),
+      ),
+    ],
   )
   let brings = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
     Set(put("m", number(9L))),
@@ -568,7 +587,14 @@ async test "one goes through a set the other brings a row into" {
     "a",
     "Thing",
     things(same(of_thing("m"), number(6L)), order=By([("n", true)]), take=1),
-    [Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done"))],
+    [
+      Moves(
+        column="state",
+        from=["New"],
+        to="Done",
+        or_refuse=Some(refusal("done")),
+      ),
+    ],
   )
   let same_as = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
     Set(put("m", number(6L))),
@@ -584,7 +610,12 @@ async test "one goes through a set the other brings a row into" {
 ///|
 async test "one goes through a set the other takes a row from" {
   let all = step("a", "Thing", things(yes), [
-    Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+    Moves(
+      column="state",
+      from=["New"],
+      to="Done",
+      or_refuse=Some(refusal("done")),
+    ),
   ])
   let takes = step("b", "Thing", things(same(of_thing("n"), number(5L))), [
     Remove,
@@ -595,7 +626,12 @@ async test "one goes through a set the other takes a row from" {
   ignore(goes_through(boxes([all, last(takes)])))
   // The one that is taken is of a kind it does not go through.
   let others = step("a", "Thing", things(same(of_thing("n"), number(6L))), [
-    Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+    Moves(
+      column="state",
+      from=["New"],
+      to="Done",
+      or_refuse=Some(refusal("done")),
+    ),
   ])
   ignore(goes_through(boxes([takes, others])))
 }
@@ -633,7 +669,7 @@ async test "two would make one row" {
         At(
           ById(
             cell(Event, "Tag", "box", Id("Box")),
-            missing=Refuse(refusal("not_found", status=404)),
+            missing=Some(Refuse(refusal("not_found", status=404))),
           ),
         ),
         [Set(put("sum", plus(of_box("sum"), number(1L))))],
@@ -672,7 +708,7 @@ async test "two put a row first in one line" {
           column="state",
           from=["New"],
           to="Done",
-          or_refuse=refusal("done"),
+          or_refuse=Some(refusal("done")),
         ),
       ]),
     )
@@ -749,7 +785,7 @@ async test "said to go in any order" {
     column="state",
     from=["New"],
     to="Done",
-    or_refuse=refusal("done"),
+    or_refuse=Some(refusal("done")),
   )
   let each = step(
     "each",
@@ -788,10 +824,20 @@ async test "said to go in any order" {
 ///|
 async test "one brings a row into a state, and another has just taken what that asks for" {
   let fills = step("fills", "Box", named, [
-    Moves(column="state", from=["Open"], to="Full", or_refuse=refusal("shut")),
+    Moves(
+      column="state",
+      from=["Open"],
+      to="Full",
+      or_refuse=Some(refusal("shut")),
+    ),
   ])
   let ends = step("ends", "Thing", things(yes), [
-    Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+    Moves(
+      column="state",
+      from=["New"],
+      to="Done",
+      or_refuse=Some(refusal("done")),
+    ),
   ])
   let gate : @plan.GatePlan = {
     column: "state",
@@ -807,10 +853,20 @@ async test "one brings a row into a state, and another has just taken what that 
 ///|
 async test "one brings a row into a state for which another has just taken the ground" {
   let shuts = step("shuts", "Box", named, [
-    Moves(column="state", from=["Open"], to="Shut", or_refuse=refusal("shut")),
+    Moves(
+      column="state",
+      from=["Open"],
+      to="Shut",
+      or_refuse=Some(refusal("shut")),
+    ),
   ])
   let ends = step("ends", "Thing", things(yes), [
-    Moves(column="state", from=["New"], to="Done", or_refuse=refusal("done")),
+    Moves(
+      column="state",
+      from=["New"],
+      to="Done",
+      or_refuse=Some(refusal("done")),
+    ),
   ])
   let gate : @plan.GatePlan = {
     column: "state",
@@ -939,7 +995,7 @@ async test "a decision numbers two rows as the next one" {
 async test "what is needed before, and is another afterwards" {
   let need = (as_read : String?) => @plan.NeedPlan::{
     entity: "Box",
-    find: ById(the_box, missing=Refuse(refusal("not_found", status=404))),
+    find: ById(the_box, missing=Some(Refuse(refusal("not_found", status=404)))),
     cond: Apply(AtMost, [told("x"), plus(number(2L), of_box("sum"))]),
     or_refuse: refusal("too_little"),
     as_read,

@@ -14,13 +14,17 @@ pub(all) enum TypePlan {
   Json
   Blob
   Vector(Int32)
+  /// A day of the calendar, told as the days since the first of 1970.
+  Date
+  /// The name of a time zone.
+  Zone
   OneOf(Array[String])
   /// The id of a row of this entity.
   Id(String)
   /// The id of a row of this entity, in a column that may change, and why it does.
   Points(String, String)
   List(TypePlan)
-  Record(Array[(String, TypePlan)])
+  Record(RecordPlan)
   Opt(TypePlan)
   Edit(TypePlan)
   Secret(TypePlan)
@@ -37,6 +41,24 @@ pub fn TypePlan::bare(self : TypePlan) -> TypePlan {
     Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) =>
       t.bare()
     t => t
+  }
+}
+
+///|
+/// The type in the lists around it, if any.
+pub fn TypePlan::innermost(self : TypePlan) -> TypePlan {
+  match self.bare() {
+    List(t) => t.innermost()
+    t => t
+  }
+}
+
+///|
+/// The record it is, or a list of.
+fn TypePlan::record(self : TypePlan) -> RecordPlan? {
+  match self.innermost() {
+    Record(r) => Some(r)
+    _ => None
   }
 }
 
@@ -74,7 +96,7 @@ pub fn TypePlan::secret(self : TypePlan) -> Bool {
   self.around(t => t is Secret(_)) ||
   (match self.bare() {
     List(t) => t.secret()
-    Record(cells) => cells.iter().any(c => c.1.secret())
+    Record(r) => r.items.iter().any(i => i.ty.secret())
     _ => false
   })
 }
@@ -95,7 +117,26 @@ pub fn TypePlan::optional_twice(self : TypePlan) -> Bool {
     Opt(t) => t.nullable() || t.optional_twice()
     Edit(t) | Secret(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
       t.optional_twice()
-    Record(cells) => cells.iter().any(c => c.1.optional_twice())
+    Record(r) => r.items.iter().any(i => i.ty.optional_twice())
+    _ => false
+  }
+}
+
+///|
+/// Personal data that may be absent, as a computed column has it of another row: where there is no row
+/// there is nothing to erase, and where there was one, that it is erased can be told apart.
+pub fn TypePlan::personal_apart(self : TypePlan) -> Bool {
+  self is Opt(Personal(t, _)) && !t.personal() && !t.personal_inside()
+}
+
+///|
+/// Something secret that may be empty under the word `secret`: a rule could not empty it.
+pub fn TypePlan::secret_of_none(self : TypePlan) -> Bool {
+  match self {
+    Secret(t) => t.nullable() || t.secret_of_none()
+    Opt(t) | Edit(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
+      t.secret_of_none()
+    Record(r) => r.items.iter().any(i => i.ty.secret_of_none())
     _ => false
   }
 }
@@ -107,7 +148,7 @@ pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
     Text(_, _) | Json | Blob => true
     Personal(_, _) | NotPersonal(_, _) => false
     Opt(t) | Edit(t) | Secret(t) | List(t) => t.unsaid()
-    Record(cells) => cells.iter().any(c => c.1.unsaid())
+    Record(r) => r.items.iter().any(i => i.ty.unsaid())
     _ => false
   }
 }
@@ -120,7 +161,7 @@ pub fn TypePlan::said_both(self : TypePlan) -> Bool {
     Personal(t, _) => t.denies() || t.said_both()
     NotPersonal(t, _) => t.personal() || t.said_both()
     Opt(t) | Edit(t) | Secret(t) | List(t) => t.said_both()
-    Record(cells) => cells.iter().any(c => c.1.said_both())
+    Record(r) => r.items.iter().any(i => i.ty.said_both())
     _ => false
   }
 }
@@ -143,7 +184,7 @@ pub fn TypePlan::personal_inside(self : TypePlan) -> Bool {
     Opt(t) | Secret(t) | List(t) | Personal(t, _) =>
       t.personal() || t.personal_inside()
     Edit(t) | NotPersonal(t, _) => t.personal_inside()
-    Record(cells) => cells.iter().any(c => c.1.personal_inside())
+    Record(r) => r.items.iter().any(i => i.ty.personal_inside())
     _ => false
   }
 }
@@ -156,8 +197,8 @@ pub fn TypePlan::holds_personal(self : TypePlan) -> Bool {
   }
   match self.bare() {
     List(t) => t.holds_personal()
-    Record(cells) =>
-      cells.iter().any(c => c.1.personal() || c.1.holds_personal())
+    Record(r) =>
+      r.items.iter().any(i => i.ty.personal() || i.ty.holds_personal())
     _ => false
   }
 }
@@ -169,7 +210,7 @@ pub fn TypePlan::reasons(self : TypePlan) -> Array[(String, String)] {
     NotPersonal(t, why) => [("not_personal", why), ..t.reasons()]
     Points(_, why) => [("points_to", why)]
     Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | List(t) => t.reasons()
-    Record(cells) => cells.map(c => c.1.reasons()).flatten()
+    Record(r) => r.items.map(i => i.ty.reasons()).flatten()
     _ => []
   }
 }
@@ -180,7 +221,7 @@ pub fn TypePlan::targets(self : TypePlan) -> Array[String] {
   match self.bare() {
     Id(to) | Points(to, _) => [to]
     List(t) => t.targets()
-    Record(cells) => cells.map(c => c.1.targets()).flatten()
+    Record(r) => r.items.map(i => i.ty.targets()).flatten()
     _ => []
   }
 }
@@ -196,7 +237,7 @@ pub fn TypePlan::walk(self : TypePlan, visit : (TypePlan) -> Unit) -> Unit {
     | Secret(t)
     | Personal(t, _)
     | NotPersonal(t, _) => t.walk(visit)
-    Record(cells) => cells.each(c => c.1.walk(visit))
+    Record(r) => r.items.each(i => i.ty.walk(visit))
     _ => ()
   }
 }

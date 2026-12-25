@@ -27,13 +27,13 @@ fn without_personal(
       }
       Many(kept)
     }
-    (Record(cells), One(given)) => {
+    (Record(record), One(given)) => {
       let kept : @plan.Cells = Map([])
       for name, v in given {
-        guard cells.iter().find_first(c => c.0 == name) is Some(cell) else {
+        guard record.items.iter().find_first(i => i.name == name) is Some(item) else {
           raise Broken("something is given at \{at} that was not declared")
         }
-        kept[name] = without_personal(cell.1, v, "\{at}.\{name}", out)
+        kept[name] = without_personal(item.ty, v, "\{at}.\{name}", out)
       }
       One(kept)
     }

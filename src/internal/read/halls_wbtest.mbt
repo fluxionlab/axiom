@@ -221,7 +221,14 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   booking.part(),
   pass.part(),
   card.part(),
-]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
+  desk.part(),
+]).plan(cap).parts.filter_map(p => {
+  if p is Entity(e, _) {
+    Some(owned(e, "Desk", "last", by="guest", to="Person"))
+  } else {
+    None
+  }
+})
 
 ///|
 pub struct OneBooking {
@@ -260,6 +267,10 @@ let payment_done : @m.Wait[OneBooking] = @m.wait(
 let program : @plan.Program = {
   ..@plan.Program::empty(),
   entities,
+  derived: [
+    looks_up(desk, "name", desk.f.card.maybe_then(card.f.name).see()),
+    looks_up(desk, "phone", desk.f.card.maybe_then(card.f.phone).see()),
+  ],
   queries: [one_booking.plan(cap), ..card_queries],
   waits: [payment_done.plan(cap)],
 }
@@ -497,28 +508,45 @@ async fn Halls::put(
   id : String,
   cells : Array[(String, @plan.Value)],
 ) -> Unit {
-  let plan = program.entity(entity).unwrap()
+  put_row(self.env, self.tables, entity, id, cells)
+}
+
+///|
+async fn put_row(
+  env : @run.Env,
+  tables : @land.Tables,
+  entity : String,
+  id : String,
+  cells : Array[(String, @plan.Value)],
+) -> Unit {
+  let plan = env.program.entity(entity).unwrap()
   let names = [@names.column("id"), @names.own(Version), @names.own(LastEvent)]
   let types : Array[@plan.TypePlan] = [Id(entity), Int, Text(0, 9)]
   let values : Array[@plan.Value] = [Text(id), Int(1L), Text("e1")]
   for cell in cells {
     names.push(@names.column(cell.0))
     types.push(plan.column(cell.0).unwrap().ty)
-    values.push(cell.1)
+    values.push(if cell.1 is Gone { Null } else { cell.1 })
   }
   for c in plan.columns {
-    if self.tables.has_mark(entity, c.name) {
+    if tables.has_mark(entity, c.name) {
       names.push(@names.erased_mark(c.name))
       types.push(Bool)
-      values.push(Bool(false))
+      values.push(Bool(cells.iter().any(x => x.0 == c.name && x.1 is Gone)))
     }
   }
   let binds = []
   for i, v in values {
-    binds.push(self.tables.bind(types[i], v))
+    binds.push(
+      if v is Null {
+        @driver.SqlValue::Null
+      } else {
+        tables.bind(types[i], v)
+      },
+    )
   }
-  let at = types.mapi((i, ty) => self.tables.parameter(ty, i + 1))
-  self.env.driver.execute(
+  let at = types.mapi((i, ty) => tables.parameter(ty, i + 1))
+  env.driver.execute(
     "INSERT INTO \{@names.table(entity)} (\{names.join(", ")}) VALUES (\{at.join(", ")})",
     binds,
   )

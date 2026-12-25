@@ -83,6 +83,17 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(
 }
 
 ///|
+/// The same where the column there is personal data that may be empty. No row and no value count as one;
+/// `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_personal_opt(
+  self : Field[E, Id[R]?, K],
+  next : Field[R, Personal[T?], L],
+) -> Field[E, Personal[T]?, Walked[L]] {
+  let (hops, ty) = self.walk(next, apart(next.ty), maybe=true, now=false)
+  { of: self.of, hops, name: next.name, ty, kept: None, once: false, }
+}
+
+///|
 /// The column of the row a changeable reference points at now. Empty when it points at none.
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(
   self : Field[E, Points[R]?, K],
@@ -111,11 +122,13 @@ pub fn[E, R, K : Anchor] Field::present(
 /// One of the columns of `E` itself, its type taken off.
 pub struct Col[E] {
   priv name : String
+  /// Why the value a decision has read is the one that is meant, whatever becomes of it.
+  priv as_read : String?
 }
 
 ///|
 pub fn[E, T, K : Own] Field::col(self : Field[E, T, K]) -> Col[E] {
-  { name: self.name, }
+  { name: self.name, as_read: None, }
 }
 
 ///|

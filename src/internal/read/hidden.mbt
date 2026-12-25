@@ -80,7 +80,58 @@ fn Print::opened(
         Layer(layer) => self.fetched(layer, Value(path))
         Nobody => raise Broken("a read asks a caller nobody is")
       }
+    Apply(There, [x]) => self.opened(s, x)
+    Apply(Inside, [_, x]) => self.show(s, x)
     _ => raise Broken("only a column that is personal can be erased")
+  }
+}
+
+///|
+/// Whether there is no value. Of personal data nothing is told by that but that there is no row it
+/// could be of: what was erased was there.
+fn Print::none(
+  self : Print,
+  s : Scope,
+  x : @plan.Ast,
+) -> String raise @run.Stop {
+  match x {
+    Cell(row, path) if path.ty.personal() =>
+      self.no_row(self.cell(s, row, path))
+    Mine(path) if path.ty.personal() =>
+      match s.me {
+        At(host) => self.no_row(self.place({ ..s, loose: true, }, host, path))
+        Layer(layer) => self.fetched(layer, NoRow(path))
+        Nobody => raise Broken("a read asks a caller nobody is")
+      }
+    _ => "\{self.show(s, x)} IS NULL"
+  }
+}
+
+///|
+/// Whether there is no row the personal data here could be of: none to walk to, or none that the
+/// column was computed from. It is never null.
+fn Print::no_row(self : Print, place : Place) -> String {
+  if place.ty is Opt(_) {
+    "(\{place.sql()} IS NULL AND NOT \{self.marked(place)})"
+  } else {
+    "\{id_of(place.host.at)} IS NULL"
+  }
+}
+
+///|
+/// Whether the column says of itself that what was there was erased. It is never null.
+fn Print::marked(self : Print, place : Place) -> String {
+  if self.tables.has_mark(place.host.entity, place.column) {
+    let mark = "\{place.host.at}.\{@names.erased_mark(place.column)}"
+    if place.maybe {
+      "COALESCE(\{mark}, FALSE)"
+    } else {
+      mark
+    }
+  } else if place.maybe {
+    "(\{id_of(place.host.at)} IS NOT NULL AND \{place.sql()} IS NULL)"
+  } else {
+    "\{place.sql()} IS NULL"
   }
 }
 
@@ -102,6 +153,7 @@ fn Print::erased(
         Layer(layer) => self.fetched(layer, Erased(path))
         Nobody => raise Broken("a read asks a caller nobody is")
       }
+    Apply(There | Inside, [x, ..]) => self.erased(s, x)
     _ => raise Broken("only a column that is personal can be erased")
   }
 }
@@ -117,19 +169,14 @@ fn Print::gone_from(
   if !place.ty.personal() {
     return "FALSE"
   }
-  let kept = if self.tables.has_mark(place.host.entity, place.column) {
-    let mark = "\{place.host.at}.\{@names.erased_mark(place.column)}"
-    if place.maybe {
-      "COALESCE(\{mark}, FALSE)"
-    } else {
-      mark
-    }
-  } else if place.maybe {
-    "(\{id_of(place.host.at)} IS NOT NULL AND \{place.sql()} IS NULL)"
+  let going = self.going(s, place)
+  // Where there was nothing, there is nothing to erase.
+  let going = if place.ty is Opt(_) {
+    "(\{place.sql()} IS NOT NULL AND \{going})"
   } else {
-    "\{place.sql()} IS NULL"
+    going
   }
-  "(\{kept} OR \{self.going(s, place)})"
+  "(\{self.marked(place)} OR \{going})"
 }
 
 ///|
@@ -212,7 +259,7 @@ fn Print::brings(
     let gone = [..may, gone].join(" AND ")
     out.push("(\{gone}) IS TRUE AS \{@names.column("\{name}!")}")
   }
-  if place.ty.on_record() {
+  if goes_on_record(self.program, path) {
     self.holder_and_owners(s, name, path, out)
   }
   out
@@ -234,12 +281,26 @@ fn Print::holder_and_owners(
     name,
     column: path.column,
     entity: holder.entity,
+    may_be_none: self.program
+    .entity(holder.entity)
+    .bind(e => e.column(path.column))
+    is Some({ ty: Opt(_), .. }),
     owners: place.owners,
   })
   for i, o in place.owners {
     out.push(
       "\{self.walk_from(s, place, o.path)} AS \{@names.column("\{name}@\{i + 1}")}",
     )
+  }
+}
+
+///|
+/// The same kind of caller, let through only where he counts on every layer.
+fn waiving_nothing(who : @plan.WhoPlan) -> @plan.WhoPlan {
+  {
+    ..who,
+    waiver: None,
+    layer: who.layer.map(l => { ..l, as_: waiving_nothing(l.as_), }),
   }
 }
 
@@ -257,7 +318,7 @@ fn Print::is_his(
     guard p.who.kind is Account && layer_of(self.by, p.who) is Some(layer) else {
       continue
     }
-    let why = self.applies(self.why({ ..p.who, waiver: None, }, layer))
+    let why = self.applies(self.why(waiving_nothing(p.who), layer))
     for i, l in self.by.layers[:layer + 1] {
       for o in place.owners {
         if o.to == l.of {

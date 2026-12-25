@@ -1,0 +1,152 @@
+///|
+/// Columns that no two rows of `E` have all the same.
+pub struct Key[E] {
+  priv plan : @plan.KeyPlan
+}
+
+///|
+/// Some of the states of an entity.
+pub struct InStates[E] {
+  priv column : String
+  priv states : Array[String]
+}
+
+///|
+pub fn[E, S : State] Field::in_(
+  self : Field[E, S, Staged],
+  states : Array[S],
+) -> InStates[E] {
+  { column: self.name, states: states.map(s => Choice::text(s)), }
+}
+
+///|
+fn[E] InStates::plan(self : InStates[E]) -> (String, Array[String]) {
+  (self.column, self.states)
+}
+
+///|
+/// Whoever would make the second row is answered with `or_refuse`.
+///
+/// `while_`: only among the rows in these states. `replays`: a row with the same key and the same
+/// content is the same thing told again, and the one that is there is handed back, by its id alone;
+/// `gives_back` names the columns that are handed back too, where the caller may see them and nothing
+/// was written. Another content is refused all the same.
+pub fn[E] key(
+  columns : Array[Col[E]],
+  while_? : InStates[E],
+  replays~ : Bool = false,
+  gives_back~ : Array[Col[E]] = [],
+  or_refuse~ : Refusal,
+) -> Key[E] {
+  {
+    plan: {
+      columns: columns.map(c => c.name),
+      while_: while_.map(w => w.plan()),
+      or_refuse: or_refuse.plan,
+      replays,
+      gives_back: gives_back.map(c => c.name),
+      pair: false,
+      itself: None,
+    },
+  }
+}
+
+///|
+/// Whether a row may be a pair with itself.
+pub(all) enum Itself {
+  Allowed
+  RefusedAs(Refusal)
+}
+
+///|
+/// At most one row for each two, whichever of them comes first: (a, b) and (b, a) are the same pair.
+pub fn[E, X, K1 : Groups, K2 : Groups] pair_key(
+  a : Field[E, Id[X], K1],
+  b : Field[E, Id[X], K2],
+  itself~ : Itself,
+  while_? : InStates[E],
+  replays~ : Bool = false,
+  gives_back~ : Array[Col[E]] = [],
+  or_refuse~ : Refusal,
+) -> Key[E] {
+  {
+    plan: {
+      columns: [a.name, b.name],
+      while_: while_.map(w => w.plan()),
+      or_refuse: or_refuse.plan,
+      replays,
+      gives_back: gives_back.map(c => c.name),
+      pair: true,
+      itself: if itself is RefusedAs(r) {
+        Some(r.plan)
+      } else {
+        None
+      },
+    },
+  }
+}
+
+///|
+/// What has to hold whenever a row comes into a state.
+pub struct Gate[E] {
+  priv plan : @plan.GatePlan
+}
+
+///|
+/// Whichever rule or decision brings a row into `state`, being born in it included, this holds when the
+/// dispatch is over, or all of it is undone. What becomes of it later is not asked.
+pub fn[E, S : State] gate(
+  column : Field[E, S, Staged],
+  state : S,
+  cond : (Host[E, Plain]) -> Expr[E, Plain, Bool],
+  or_refuse~ : Refusal,
+) -> Gate[E] {
+  {
+    plan: {
+      column: column.name,
+      state: Choice::text(state),
+      cond: cond({ unit: (), }).ast,
+      or_refuse: or_refuse.plan,
+    },
+  }
+}
+
+///|
+/// What holds among the columns of a row at any time, or among the items of a payload.
+pub struct Check[E] {
+  priv plan : @plan.CheckPlan
+}
+
+///|
+pub fn[E] check(
+  cond : (Host[E, Plain]) -> Expr[E, Plain, Bool],
+  or_refuse~ : Refusal,
+) -> Check[E] {
+  { plan: { cond: cond({ unit: (), }).ast, or_refuse: or_refuse.plan, }, }
+}
+
+///|
+/// Which of the keys has exactly these columns, in any order, and holds in the same states; -1 where
+/// none has.
+fn @plan.LimitsPlan::key_of(
+  self : @plan.LimitsPlan,
+  columns : Array[String],
+  while_ : (String, Array[String])?,
+) -> Int32 {
+  let same = (a : Array[String], b : Array[String]) => {
+    a.length() == b.length() &&
+    a.iter().all(x => b.contains(x)) &&
+    b.iter().all(x => a.contains(x))
+  }
+  for i, k in self.keys {
+    let states = match (k.while_, while_) {
+      (None, None) => true
+      (Some((c, xs)), Some((d, ys))) => c == d && same(xs, ys)
+      _ => false
+    }
+    if states && same(k.columns, columns) {
+      return i
+    }
+  }
+  -1
+}

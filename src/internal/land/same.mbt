@@ -20,13 +20,13 @@ fn same(ty : @plan.TypePlan, a : @plan.Value, b : @plan.Value) -> Bool {
     (List(t), Many(x), Many(y)) =>
       x.length() == y.length() &&
       x.iter().zip(y.iter()).all(p => same(t, p.0, p.1))
-    (Record(cells), One(x), One(y)) =>
+    (Record(record), One(x), One(y)) =>
       x.length() == y.length() &&
-      cells
+      record.items
       .iter()
-      .all(c => {
-        match (x.get(c.0), y.get(c.0)) {
-          (Some(v), Some(w)) => same(c.1, v, w)
+      .all(i => {
+        match (x.get(i.name), y.get(i.name)) {
+          (Some(v), Some(w)) => same(i.ty, v, w)
           (None, None) => true
           _ => false
         }

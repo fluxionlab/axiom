@@ -1,7 +1,6 @@
 // What an application calls once it is open. No type of a package under `internal/` is told here but
-// by a name of this one. Still to come, as they need words `model` does not have yet: `dispatch`,
-// `answered`, `ask`, `wait`, `content`, `post_commit`, the settings and handlers, and the arguments
-// of `App::open` that go with them.
+// by a name of this one. Still to come: `dispatch`, `answered`, `ask`, `wait`, `content`, and the
+// handlers of `run_loops`.
 
 ///|
 /// Which database, and how it is reached.
@@ -28,6 +27,24 @@ pub fn sqlite(path : String) -> Store {
 
 ///|
 pub using @run {trait BlobStore}
+
+///|
+/// Something to be done after each dispatch that has changed something.
+pub struct PostCommit {
+  priv name : String
+  priv run : async (@model.Dispatched) -> Unit
+}
+
+///|
+/// It is given a copy of what was done. What it raises is put down for somebody to look at and changes
+/// nothing; where the process ends before it has run it is not made up for. What has to happen is a
+/// `process`.
+pub fn post_commit(
+  name : String,
+  run : async (@model.Dispatched) -> Unit,
+) -> PostCommit {
+  { name, run, }
+}
 
 ///|
 /// Tells the loops to come to an end.

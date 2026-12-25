@@ -70,6 +70,7 @@ pub(all) struct Look {
 #derive(Eq, @debug.Debug)
 pub(all) struct Named {
   item : String
+  at : String
   row : @plan.RowKey
   way : String?
   over : Array[@plan.RowKey]

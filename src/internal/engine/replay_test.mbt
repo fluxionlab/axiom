@@ -69,7 +69,7 @@ let slips : @plan.Program = {
         At(
           ById(
             cell(Event, "Mark", "slip", Id("Slip")),
-            missing=Refuse(refusal("not_found", status=404)),
+            missing=Some(Refuse(refusal("not_found", status=404))),
           ),
         ),
         [Set(put("note", cell(Event, "Mark", "n", Int)))],
@@ -84,7 +84,7 @@ let slips : @plan.Program = {
     effect: 0,
   }
   let its_name = [put("name", cell(Event, "Slip", "name", words))]
-  {
+  whole({
     ..@plan.Program::empty(),
     entities: [user, slip],
     limits: [
@@ -123,7 +123,7 @@ let slips : @plan.Program = {
           step(
             "settles",
             "Slip",
-            At(ById(IdOf(Event), missing=Refuse(refusal("gone")))),
+            At(ById(IdOf(Event), missing=Some(Refuse(refusal("gone"))))),
             [
               Set(
                 put("note", plus(cell(Host, "Slip", "note", Int), number(1L))),
@@ -132,7 +132,7 @@ let slips : @plan.Program = {
                 column="state",
                 from=["New"],
                 to="Done",
-                or_refuse=refusal("not_new"),
+                or_refuse=Some(refusal("not_new")),
               ),
             ],
           ),
@@ -140,55 +140,8 @@ let slips : @plan.Program = {
         after: [],
       },
     ],
-    roots: [
-      {
-        root: Asked("PutDown"),
-        nodes: [
-          node("PutDown", Asked),
-          node("Slip", Born, from=born),
-          node("Slip", Enters(column="state", state="New"), from=born),
-          node("Slip", Changed(["note", "state"]), from=by(1, "settles")),
-          node(
-            "Slip",
-            Enters(column="state", state="Done"),
-            from=by(1, "settles", effect=1),
-          ),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock(
-            "Slip",
-            Keyed(node=1, key=0, its_name),
-            Share,
-            Again,
-            when=Node(1),
-          ),
-        ],
-        keys: [
-          {
-            key: Of(entity="Slip", key=0, its_name),
-            why: Gained,
-            node: 1,
-            when: Node(1),
-            at: "the test",
-          },
-        ],
-      },
-      {
-        root: Asked("Mark"),
-        nodes: [
-          node("Mark", Asked),
-          node("Slip", Changed(["note"]), from=by(0, "marks")),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Slip", Item("slip"), Change, Host),
-        ],
-        keys: [],
-      },
-    ],
     fingerprint: "slips",
-  }
+  })
 }
 
 ///|

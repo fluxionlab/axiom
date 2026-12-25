@@ -13,9 +13,9 @@ pub(all) struct CellPlan {
 /// The row a rule is about.
 #derive(Eq, Debug)
 pub(all) enum FindPlan {
-  ById(Ast, missing~ : ThenPlan)
-  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan)
-  /// `key` is the place in the keys of the entity.
+  ById(Ast, missing~ : ThenPlan?)
+  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan?)
+  /// `key` is the place in the keys of the entity; -1 where it has no such key, which is refused.
   ByKey(key~ : Int32, Array[CellPlan], missing~ : ThenPlan)
   /// The row with this key, or a new one.
   OrBorn(key~ : Int32, Array[CellPlan], rest~ : Array[CellPlan])
@@ -36,7 +36,7 @@ pub(all) enum OrderedPlan {
 ///|
 #derive(Eq, Debug)
 pub(all) enum ShutPlan {
-  /// No row for which this holds may come in after the sweep: `Host` is the row that comes in,
+  /// While this holds no row may come in after the sweep: `Host` is the row that comes in,
   /// `Event` the anchor.
   Closed(Ast, RefusalPlan)
   StillOpen(String)
@@ -52,7 +52,8 @@ pub(all) struct EachPlan {
   /// The entity of the anchor, and its id.
   anchor : String
   of : Ast
-  missing : RefusalPlan
+  /// Not said where the anchor is there for certain.
+  missing : RefusalPlan?
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
@@ -75,7 +76,8 @@ pub(all) enum GuardPlan {
   Always
   When(Ast)
   /// A function of the application judges two values. It is found among the code by `CodeKey`.
-  Judged(CodeKey, Ast, Ast)
+  /// `called`: the name it was given, for the listing.
+  Judged(CodeKey, Ast, Ast, called~ : String)
   Otherwise
 }
 
@@ -89,7 +91,7 @@ pub(all) enum EffectPlan {
     column~ : String,
     from~ : Array[String],
     to~ : String,
-    or_refuse~ : RefusalPlan,
+    or_refuse~ : RefusalPlan?,
   )
   Remove
   Born(entity~ : String, Array[CellPlan])
@@ -102,7 +104,7 @@ pub(all) enum EffectPlan {
 pub(all) enum ThenPlan {
   Apply(Array[EffectPlan])
   Refuse(RefusalPlan)
-  Skip(String)
+  Skip(String?)
 }
 
 ///|

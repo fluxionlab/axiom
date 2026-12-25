@@ -196,6 +196,7 @@ fn Print::me(self : Print) -> String raise @run.Stop {
     let asked = match m.1 {
       Value(path) => self.place(s, host, path).sql()
       Erased(path) => self.gone_from(s, self.place(s, host, path))
+      NoRow(path) => self.no_row(self.place(s, host, path))
     }
     cols.push("\{asked} AS \{m.2}")
   }

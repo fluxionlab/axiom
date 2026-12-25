@@ -74,11 +74,17 @@ pub fn Program::recorded(self : Program, entity : String) -> FromPlan? {
 pub fn StepPlan::branches(self : StepPlan) -> Array[(BranchPlan, ThenPlan)] {
   let out : Array[(BranchPlan, ThenPlan)] = []
   match self.host {
-    At(ById(_, missing~)) | At(ByKey(key=_, _, missing~)) =>
-      out.push((Missing, missing))
+    At(ByKey(key=_, _, missing~)) => out.push((Missing, missing))
+    // Where it is not said, the row is there for certain, and there is no such branch.
+    At(ById(_, missing~)) =>
+      if missing is Some(then) {
+        out.push((Missing, then))
+      }
     At(ByMaybe(_, none~, missing~)) => {
       out.push((Nobody, none))
-      out.push((Missing, missing))
+      if missing is Some(then) {
+        out.push((Missing, then))
+      }
     }
     At(OrBorn(key=_, cells, rest~)) =>
       out.push((Newborn, Apply([Born(entity=self.entity, [..cells, ..rest])])))
@@ -99,6 +105,16 @@ pub fn ThenPlan::change(self : ThenPlan) -> Int32? {
 }
 
 ///|
+/// A rule in the list it was written in: which list, and the place there. The rules a dispatch begins
+/// with are the list -1, the others go by the place in `Program::wires`.
+#derive(Debug)
+pub(all) struct ListedPlan {
+  list : Int32
+  nth : Int32
+  step : StepPlan
+}
+
+///|
 /// The rules a node causes, in the order in which `FromPlan::step` counts them. That says nothing of
 /// which is done first.
 pub fn Program::caused_by(
@@ -106,24 +122,43 @@ pub fn Program::caused_by(
   root : RootKey,
   node : NodePlan,
 ) -> Array[StepPlan] {
-  guard node.from is Some(from) else { return self.first_steps(root) }
+  self.listed(root, node).map(l => l.step)
+}
+
+///|
+/// The same, each with where it was written.
+pub fn Program::listed(
+  self : Program,
+  root : RootKey,
+  node : NodePlan,
+) -> Array[ListedPlan] {
+  guard node.from is Some(from) else {
+    return self.first_steps(root).mapi((nth, step) => { list: -1, nth, step, })
+  }
   // Nothing hangs on a record.
   if from.branch is Recorded {
     return []
   }
   let out = []
-  for wire in self.wires {
-    let hears = match (wire.on, node.happens) {
-      (Born(entity), Born) => entity == node.entity
-      (Enters(entity~, column~, state~), Enters(column=c, state=s)) =>
-        entity == node.entity && column == c && state == s
-      _ => false
-    }
-    if hears {
-      out.append(wire.steps)
+  for list, wire in self.wires {
+    if wire.on.is_(node) {
+      for nth, step in wire.steps {
+        out.push({ list, nth, step, })
+      }
     }
   }
   out
+}
+
+///|
+/// Whether it is this that has happened.
+pub fn SourcePlan::is_(self : SourcePlan, node : NodePlan) -> Bool {
+  match (self, node.happens) {
+    (Born(entity), Born) => entity == node.entity
+    (Enters(entity~, column~, state~), Enters(column=c, state=s)) =>
+      entity == node.entity && column == c && state == s
+    _ => false
+  }
 }
 
 ///|
@@ -166,10 +201,12 @@ pub fn ProcessPlan::lost(self : ProcessPlan) -> StepPlan {
       {
         if_: Always,
         then: Apply([
-          Moves(column=self.column, from=self.starts, to=self.unknown, or_refuse={
-            code: "not_waiting",
-            status: 409,
-          }),
+          Moves(
+            column=self.column,
+            from=self.starts,
+            to=self.unknown,
+            or_refuse=Some({ code: "not_waiting", status: 409, }),
+          ),
         ]),
       },
     ],

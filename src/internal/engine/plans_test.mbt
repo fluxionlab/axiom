@@ -108,6 +108,13 @@ let handed_over : @plan.FromPlan = {
 }
 
 ///|
+/// With what it holds, as the declarations tell it.
+fn whole(program : @plan.Program) -> @plan.Program {
+  let roots = @locks.roots(program)
+  { ..program, roots, doors: @locks.doors(roots), }
+}
+
+///|
 fn limits(
   entity : String,
   keys~ : Array[@plan.KeyPlan] = [],
@@ -226,19 +233,22 @@ let pay_out : @plan.AskPlan = {
     {
       name: "order",
       ty: Id("Order"),
-      whose: Mine([
-        {
-          name: "owner",
-          cond: Apply(Equal, [cell(Line, "Order", "owner", Id("User")), MineId]),
-        },
-      ]),
+      whose: Some({
+        to: "Order",
+        by: His([
+          (
+            "owner",
+            Apply(Equal, [cell(Line, "Order", "owner", Id("User")), MineId]),
+          ),
+        ]),
+        also: [],
+        on_its_own: None,
+      }),
       seen: false,
       missing: None,
       repeats: false,
       only_noted: false,
       owners: [],
-      inner: [],
-      inner_checks: [],
     },
     item("amount", Int),
     item("key", words),
@@ -266,14 +276,12 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
   {
     name,
     ty,
-    whose: Unasked,
+    whose: None,
     seen: false,
     missing: None,
     repeats: false,
     only_noted: false,
     owners: [],
-    inner: [],
-    inner_checks: [],
   }
 }
 
@@ -311,7 +319,7 @@ let send_payout : @plan.ProcessPlan = {
         column="state",
         from=["Asking", "Unclear"],
         to="Sent",
-        or_refuse=refusal("not_waiting"),
+        or_refuse=Some(refusal("not_waiting")),
       ),
       Set(put("reference", cell(Event, "SendPayout", "reference", words))),
     ]),
@@ -322,7 +330,7 @@ let send_payout : @plan.ProcessPlan = {
         column="state",
         from=["Asking", "Unclear"],
         to="Refused",
-        or_refuse=refusal("not_waiting"),
+        or_refuse=Some(refusal("not_waiting")),
       ),
     ]),
   ],
@@ -339,7 +347,7 @@ let note_sent : @plan.StepPlan = step(
   At(
     ById(
       cell(Event, "Payout", "order", Id("Order")),
-      missing=Refuse(refusal("not_found", status=404)),
+      missing=Some(Refuse(refusal("not_found", status=404))),
     ),
   ),
   [
@@ -413,7 +421,7 @@ fn nowhere_plan(root : @plan.RootKey) -> @plan.RootPlan {
 }
 
 ///|
-let payments : @plan.Program = {
+let payments : @plan.Program = whole({
   ..@plan.Program::empty(),
   entities: [user, order, payout, entry],
   limits: [
@@ -449,17 +457,8 @@ let payments : @plan.Program = {
     },
   ],
   processes: [send_payout],
-  roots: [
-    pay_out_root,
-    answer_plan(Completed("SendPayout"), "sent", "Sent", true),
-    answer_plan(Failed("SendPayout"), "refused", "Refused", false),
-    answer_plan(Unknown("SendPayout"), "SendPayout unknown", "Unclear", false),
-    nowhere_plan(Nowhere("SendPayout")),
-    nowhere_plan(TurnedCompleted("SendPayout")),
-    nowhere_plan(TurnedFailed("SendPayout")),
-  ],
   fingerprint: "payments",
-}
+})
 
 ///|
 let payments_codes : @code.Codes = Map::from_array([

@@ -75,8 +75,16 @@ async fn answered(
     guard received is Some(received) &&
       @land.standing(tx, tables, process~, host~, before=received)
       is Some(standing) &&
-      Some(standing.received) == against &&
-      standing.completed != (answer is Completed(_)) else {
+      Some(standing.received) == against else {
+      return nowhere
+    }
+    // It says the same in other words. Unless somebody has moved the row to where the opposite would
+    // have brought it, there is nothing to take back, and one of the two is wrong.
+    if standing.completed == (answer is Completed(_)) &&
+      !stands_against(plan, row, answer is Completed(_)) {
+      work.take_now()
+      let at = work.now.unwrap_or(work.received)
+      @land.conclude(tx, tables, received, Differs, at~)
       return nowhere
     }
   }
@@ -284,4 +292,42 @@ async fn due(
     },
     troubles: [],
   })
+}
+
+///|
+/// Whether the row stands where only an answer of the other kind brings it.
+fn stands_against(
+  plan : @plan.ProcessPlan,
+  row : @plan.Stored,
+  completed : Bool,
+) -> Bool {
+  guard row.cells.get(plan.column) is Some(Text(state)) else { return false }
+  let (own, other) = if completed {
+    (plan.completed, plan.failed)
+  } else {
+    (plan.failed, plan.completed)
+  }
+  brings_to(plan, other).contains(state) &&
+  !brings_to(plan, own).contains(state)
+}
+
+///|
+/// The states these steps bring the row to that has sent the request.
+fn brings_to(
+  plan : @plan.ProcessPlan,
+  steps : Array[@plan.StepPlan],
+) -> Array[String] {
+  let out = []
+  for step in steps {
+    guard step.host is At(OwnRow) else { continue }
+    for arm in step.arms {
+      guard arm.then is Apply(effects) else { continue }
+      for effect in effects {
+        if effect is Moves(column~, to~, ..) && column == plan.column {
+          out.push(to)
+        }
+      }
+    }
+  }
+  out
 }

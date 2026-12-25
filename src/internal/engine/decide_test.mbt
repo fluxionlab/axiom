@@ -38,50 +38,24 @@ let minded : @plan.Program = {
   ])
   let go = {
     ..program.asks[0],
+    // The box that is named is held from the start, so that its version can be made.
+    needs: [
+      {
+        entity: "Box",
+        find: ById(
+          the_box,
+          missing=Some(Refuse(refusal("not_found", status=404))),
+        ),
+        cond: Lit(Bool(true)),
+        or_refuse: refusal("never"),
+        as_read: None,
+      },
+    ],
     rewrites: [{ entity: "Box", columns: ["note"], blind: None, }],
     refuses: [refusal("declined")],
     digests: ["mine"],
   }
-  let from : @plan.FromPlan = {
-    node: 0,
-    rule: "Go",
-    step: 0,
-    branch: Decided,
-    effect: 0,
-  }
-  {
-    ..program,
-    asks: [go],
-    digest_keys: ["mine"],
-    roots: [
-      {
-        root: Asked("Go"),
-        nodes: [
-          node("Go", Asked),
-          node("Thing", Born, from~),
-          node("Thing", Enters(column="state", state="New"), from~),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("Box", Item("box"), Change, Total),
-          lock("Box", Read(0), Share, Read, when=Rehearsed),
-          lock("Box", ReadAnchor(1), Change, ReadAnchor, when=Rehearsed),
-          lock("Thing", Read(1), Share, Read, when=Rehearsed),
-          lock("Tag", Read(2), Share, Read, when=Rehearsed),
-        ],
-        keys: [
-          {
-            key: Of(entity="Tag", key=0, []),
-            why: LookedFor,
-            node: 0,
-            when: Rehearsed,
-            at: "the test",
-          },
-        ],
-      },
-    ],
-    fingerprint: "minded",
-  }
+  whole({ ..program, asks: [go], digest_keys: ["mine"], fingerprint: "minded", })
 }
 
 ///|

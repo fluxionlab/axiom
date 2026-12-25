@@ -197,3 +197,34 @@ test "a choice takes what it was declared with, and nothing added to the list la
   all.clear()
   assert_eq(reads(t, Text("green")), "yes")
 }
+
+///|
+test "personal data is changed where it is" {
+  let mut asked = 0
+  let longer = (s : String) => {
+    asked += 1
+    "\{s}!"
+  }
+  assert_true(Personal::of("a").inside(longer) == Known("a!"))
+  assert_true((Personal::Erased : Personal[String]).inside(longer) == Erased)
+  assert_eq(asked, 1)
+}
+
+///|
+test "no value, a value and an erased one are three things in a computed column" {
+  let ty = apart(on_record(opt(int)))
+  @debug.assert_eq(ty.plan, Opt(Personal(Int, true)))
+  for
+    given in [
+      ((None : Personal[Int64]?), @plan.Value::Null),
+      (Some(Known(3)), Int(3)),
+      (Some(Erased), Gone),
+    ] {
+    @debug.assert_eq((ty.enc)(given.0), given.1)
+    assert_true((ty.dec)(given.1) == given.0)
+    // The type a column is declared with reads it the same way.
+    let declared = opt(on_record(int))
+    @debug.assert_eq(declared.plan, ty.plan)
+    assert_true((declared.dec)(given.1) == given.0)
+  }
+}

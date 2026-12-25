@@ -47,15 +47,31 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
   {
     name,
     ty,
-    whose: Unasked,
+    whose: None,
     seen: false,
     missing: None,
     repeats: false,
     only_noted: false,
     owners: [],
-    inner: [],
-    inner_checks: [],
   }
+}
+
+///|
+fn record(items : Array[(String, @plan.TypePlan)]) -> @plan.TypePlan {
+  Record({
+    who: {
+      kind: Anyone,
+      name: "anyone",
+      of: None,
+      live: [],
+      never_stops: None,
+      layer: None,
+      only: [],
+      waiver: None,
+    },
+    items: items.map(i => item(i.0, i.1)),
+    checks: [],
+  })
 }
 
 ///|
@@ -121,7 +137,7 @@ fn club() -> @plan.Program {
         receipt: [
           item("number", Int),
           item("who", name),
-          item("lines", List(Record([("to", name), ("copies", Int)]))),
+          item("lines", List(record([("to", name), ("copies", Int)]))),
           item("scan", Opt(NotPersonal(Blob, "no"))),
           item("raw", Opt(NotPersonal(Json, "no"))),
         ],
@@ -1661,7 +1677,7 @@ fn all_personal() -> @plan.Program {
     ("near", Vector(2)),
     ("one", OneOf(["glad"])),
     ("all", List(Text(0, 9))),
-    ("record", Record([("a", Text(0, 9))])),
+    ("record", record([("a", Text(0, 9))])),
   ]
   // Each where it has to be there, and where it may be missing.
   for t in types.copy() {

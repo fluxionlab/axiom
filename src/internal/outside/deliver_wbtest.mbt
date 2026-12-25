@@ -646,7 +646,13 @@ test "what is sent keeps every digit" {
   assert_eq(sent(Json, Text("{\"a\":[1]}")), "{\"a\":[1]}")
   assert_eq(
     sent(
-      List(Record([("price", Decimal(9, 1)), ("note", Opt(Text(0, 9)))])),
+      List(
+        Record({
+          who: who(Anyone, "anyone"),
+          items: [item("price", Decimal(9, 1)), item("note", Opt(Text(0, 9)))],
+          checks: [],
+        }),
+      ),
       Many([One({ "price": Int(15L) })]),
     ),
     "[{\"price\":\"1.5\",\"note\":null}]",
@@ -719,5 +725,92 @@ async test "one request that goes wrong holds no other up, and is told" {
       }
     }
     assert_eq(told, 1)
+  })
+}
+
+///|
+async test "an answer that cannot be written down is asked for again under the same key" {
+  on_both("not_kept", async fn(bench) {
+    let other = Other::new(replies=[Completed(receipt), Completed(receipt)])
+    let hold = Hold::none()
+    let one = bench.sender(other, hold~)
+    bench.bill("n1")
+    // It has done it; then there is no connection.
+    other.held = Some(() => hold.busy = true)
+    let _ = one.once() catch { _ => 0 }
+    assert_eq(other.sent.length(), 1)
+    hold.busy = false
+    assert_eq(bench.did, [])
+    for _ in 0..<3 {
+      bench.now += 60_000L
+      let _ = one.once()
+    }
+    // It was sent once more, as the second attempt, and is one thing for the other side.
+    assert_eq(other.sent.map(s => s[:1].to_owned()), ["1", "2"])
+    assert_eq(other.keys.length(), 1)
+    assert_eq(bench.did, ["n1 completed"])
+    assert_eq(bench.stands("n1"), "Held, answered")
+  })
+}
+
+///|
+async test "whoever is stopped before any of his transactions, or right before its end, leaves it to the next" {
+  on_both("stopped", async fn(bench) {
+    let mut at = 0
+    let mut more = true
+    // Each time one transaction later, until nothing is left where he could be stopped.
+    while more {
+      at += 1
+      for ends in [false, true] {
+        let id = "n\{at}\{ends}"
+        let other = Other::new(replies=[Completed(receipt), Completed(receipt)])
+        let hold = Hold::none()
+        let one = bench.sender(other, hold~)
+        bench.bill(id)
+        let there = Ref(false)
+        let stand = async fn() {
+          there.val = true
+          @async.sleep(60_000)
+        }
+        fn wait(left : Int32) -> (async () -> Unit)? {
+          Some(async fn() {
+            if left == 1 {
+              stand()
+            } else if ends {
+              hold.kept = wait(left - 1)
+            } else {
+              hold.begins = wait(left - 1)
+            }
+          })
+        }
+
+        if ends {
+          hold.kept = wait(at)
+        } else {
+          hold.begins = wait(at)
+        }
+        @async.with_task_group(async fn(group) {
+          let task = group.spawn(() => one.once(), allow_failure=true)
+          while !there.val && task.try_wait() is None {
+            @async.sleep(1)
+          }
+          task.cancel()
+        })
+        more = there.val
+        let next = bench.sender(other, name="next")
+        for _ in 0..<3 {
+          bench.now += 60_000L
+          let _ = next.once()
+          let _ = next.desk.received_round(Counts::new(), @run.Halt::new())
+        }
+        assert_eq(bench.stands(id), "Held, answered")
+        assert_eq(
+          bench.did.iter().filter(d => d == "\{id} completed").count(),
+          1,
+        )
+        assert_eq(other.keys.length(), 1)
+      }
+    }
+    assert_true(at > 3)
   })
 }

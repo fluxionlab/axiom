@@ -10,6 +10,8 @@ pub(all) enum How {
   State(StatePlan)
   /// The caller of this kind that made the row.
   Caller(String)
+  /// Counted by the kernel; within what is said in `LimitsPlan::sequences`.
+  Sequence
   /// Computed; how is said apart from the entity.
   Derived
   /// The last characters of another column of the row.
@@ -102,8 +104,12 @@ pub fn EntityPlan::column(self : EntityPlan, name : String) -> ColumnPlan? {
 /// What a module holds.
 #derive(Debug)
 pub(all) enum PartPlan {
-  Entity(EntityPlan)
-  Interaction(InteractionPlan)
+  Entity(EntityPlan, LimitsPlan)
+  Interaction(AskPlan)
+  Process(ProcessPlan)
+  Timer(TimerPlan)
+  Setting(SettingPlan)
+  Unfinished(UnfinishedPlan)
 }
 
 ///|
@@ -111,4 +117,20 @@ pub(all) enum PartPlan {
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
+  wires : Array[WirePlan]
+  derived : Array[DerivedPlan]
+  /// The entities the record of every dispatch goes into.
+  audits : Array[String]
+  /// Every entity as an author had it in hand where he used it, with what he used it for: each has to
+  /// be the one that is declared.
+  used : Array[(String, EntityPlan)]
+  /// What could not be told in a plan because it is wrong already: the check, where, and what.
+  unfit : Array[(String, String, String)]
+}
+
+///|
+/// What it says of a row may be something else later. Of what stays as it was given, only what is
+/// personal: erasing clears it.
+pub fn ColumnPlan::varies(self : ColumnPlan) -> Bool {
+  !(self.how is (Fixed | Link | Caller(_) | Sequence)) || self.ty.personal()
 }

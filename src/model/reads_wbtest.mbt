@@ -36,7 +36,7 @@ test "a policy says who, which rows, which columns" {
   assert_eq(own.plan.shows, [
     { path: tag_at([]), even_if_hidden: None, },
     {
-      path: open_at([step("owner")]),
+      path: open_at([hop("owner")]),
       even_if_hidden: Some("it is on the door"),
     },
   ])
@@ -59,6 +59,7 @@ test "a row inside of another has a number of its own" {
     @plan.Ast::Beside({
       asked: There,
       entity: "Kiosk",
+      used: None,
       number: 0,
       under: None,
       at: None,
@@ -70,6 +71,7 @@ test "a row inside of another has a number of its own" {
     Beside({
       asked: There,
       entity: "Kiosk",
+      used: None,
       number: 1,
       under: None,
       at: None,
@@ -98,6 +100,7 @@ test "rows he sees by the policies that are named" {
     Beside({
       asked: HowMany,
       entity: "Kiosk",
+      used: None,
       number: 0,
       under: Some([own.plan]),
       at: None,
@@ -110,6 +113,7 @@ test "rows he sees by the policies that are named" {
     Beside({
       asked: There,
       entity: "Kiosk",
+      used: None,
       number: 0,
       under: Some([own.plan]),
       at: Some(kiosk.f.parent.path()),
@@ -171,7 +175,7 @@ test "a query says what it is given, what it hands over, and in which order" {
   assert_true(q.plan.args[0].ty.nullable())
   @debug.assert_eq(q.plan.shows, [
     { name: "id", what: Id, },
-    { name: "open", what: Column(open_at([step("owner")]), if_visible=false), },
+    { name: "open", what: Column(open_at([hop("owner")]), if_visible=false), },
     { name: "tag", what: Column(tag_at([]), if_visible=true), },
   ])
   let owner = @plan.Ast::Cell(Line, kiosk.f.owner.path())

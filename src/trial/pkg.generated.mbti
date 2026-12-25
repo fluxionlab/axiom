@@ -16,12 +16,18 @@ pub struct Holds[E] {
   // private fields
 }
 
+pub struct LooseEnds {
+  payload : Array[String]
+  unlocked : Array[String]
+}
+pub fn LooseEnds::none(Self) -> Bool
+
 pub struct Trial {
   // private fields
 }
 pub fn Trial::app(Self) -> @app.App
 pub fn Trial::door(Self) -> @model.Door
-pub async fn Trial::loose_ends(Self) -> Array[String]
+pub async fn Trial::loose_ends(Self) -> LooseEnds
 pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time) -> Self raise @app.Rejected
 pub async fn Trial::pass(Self, @model.Span) -> Unit
 pub async fn[E] Trial::seed(Self, @model.Entity[E], Array[Holds[E]]) -> @model.Id[E]

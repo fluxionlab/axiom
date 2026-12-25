@@ -98,6 +98,21 @@ pub fn WhoPlan::terms(self : WhoPlan) -> Array[TermPlan] {
 }
 
 ///|
+/// All that has to hold for him to count when somebody else is asked about him. What the layer below
+/// is declared to let through does not count against him, as it does not when he comes himself.
+pub fn WhoPlan::counted_by(self : WhoPlan) -> Array[TermPlan] {
+  let out = self.terms()
+  let mut at = self
+  while at.layer is Some(l) {
+    at = l.as_
+    let waived = at.waiver.map_or([], w => w.codes)
+    out.append(at.live.filter(t => !waived.contains(t.or_refuse.code)))
+    out.append(at.only.map(o => o.term))
+  }
+  out
+}
+
+///|
 /// Both are uses of one declaration. What a place adds is left aside, except on the layer below:
 /// there it is part of the declaration.
 pub fn WhoPlan::same_kind(self : WhoPlan, other : WhoPlan) -> Bool {
@@ -176,16 +191,6 @@ pub fn WhoPlan::counts(self : WhoPlan, at : Array[(String, String)]) -> Bool? {
 /// counts and a moment may be one, so until it is said every one of them is taken as a sign.
 pub fn EntityPlan::changing(self : EntityPlan) -> Array[ColumnPlan] {
   self.columns.filter(c => c.how is (Mutable | Kept(_) | State(_) | Derived))
-}
-
-///|
-/// What an interaction was declared with.
-#derive(Eq, Debug)
-pub(all) struct InteractionPlan {
-  name : String
-  who : WhoPlan
-  /// The entities its decision makes rows of.
-  appends : Array[EntityPlan]
 }
 
 ///|

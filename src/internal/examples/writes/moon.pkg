@@ -1,0 +1,18 @@
+// The three applications the write side was settled with, as declarations: every kind of declaration
+// stands in one of them or in `few_wbtest.mbt`.
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/locks",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+warnings = "-unused_field-unused_value-unused_constructor"
+
+supported_targets = "native+js"

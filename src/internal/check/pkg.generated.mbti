@@ -9,6 +9,8 @@ import {
 // Values
 pub fn findings(Array[@plan.ModulePlan], without? : Array[String]) -> Array[Finding]
 
+pub fn program(Array[@plan.ModulePlan]) -> @plan.Program
+
 pub let rules : Array[Rule]
 
 // Errors

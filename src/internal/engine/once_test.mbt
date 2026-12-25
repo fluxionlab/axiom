@@ -29,7 +29,14 @@ fn memos(once : Array[String]) -> @plan.Program {
       item(
         "files",
         List(
-          Record([("file", NotPersonal(Blob, "a picture")), ("n", Opt(Int))]),
+          Record({
+            who: anybody,
+            items: [
+              item("file", NotPersonal(Blob, "a picture")),
+              item("n", Opt(Int)),
+            ],
+            checks: [],
+          }),
         ),
       ),
     ],
@@ -48,7 +55,7 @@ fn memos(once : Array[String]) -> @plan.Program {
       step(
         "leaves",
         "User",
-        At(ById(MineId, missing=Refuse(refusal("not_found", status=404)))),
+        At(ById(MineId, missing=Some(Refuse(refusal("not_found", status=404))))),
         [Set(put("standing", Lit(Choice("Stopped"))))],
       ),
     ],
@@ -71,30 +78,14 @@ fn memos(once : Array[String]) -> @plan.Program {
     rows: [lock("User", Layer(0), Share, Caller)],
     keys: once,
   }
-  {
+  whole({
     ..@plan.Program::empty(),
     entities: [user, memo],
     limits: [limits("User"), limits("Memo")],
     asks: [write, { ..write, name: "WriteToo", }, leave],
     digest_keys: ["mine"],
-    roots: [
-      writes("Write"),
-      writes("WriteToo"),
-      {
-        root: Asked("Leave"),
-        nodes: [
-          node("Leave", Asked),
-          node("User", Changed(["standing"]), from=by(0, "leaves")),
-        ],
-        rows: [
-          lock("User", Layer(0), Share, Caller),
-          lock("User", Layer(0), Change, Host),
-        ],
-        keys: once,
-      },
-    ],
     fingerprint: "memos",
-  }
+  })
 }
 
 ///|

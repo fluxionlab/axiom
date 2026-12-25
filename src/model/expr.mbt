@@ -48,8 +48,21 @@ pub impl Literal for Decimal with fn literal(self) {
 }
 
 ///|
+/// What cannot be written as JSON is told when the application is opened.
+pub impl Literal for Json with fn literal(self) {
+  let value = (json.enc)(self) catch { BadValue(_) => Null }
+  Of(Json, value)
+}
+
+///|
 pub fn[H, V, T : Literal] lit(value : T) -> Expr[H, V, T] {
   { ast: Lit(value.literal()), }
+}
+
+///|
+/// The same as `lit`, for a number with digits after the point.
+pub fn[H, V] amount(value : Decimal) -> Expr[H, V, Decimal] {
+  lit(value)
 }
 
 ///|
@@ -73,6 +86,12 @@ pub fn[H, V, T] none() -> Expr[H, V, T?] {
 /// A value that is there, for a column that may be empty.
 pub fn[H, V, T] some(value : Expr[H, V, T]) -> Expr[H, V, T?] {
   { ast: value.ast, }
+}
+
+///|
+/// A list with nothing in it.
+pub fn[H, V, T] empty() -> Expr[H, V, Array[T]] {
+  { ast: Lit(Empty), }
 }
 
 ///|
@@ -269,6 +288,14 @@ pub fn[H, V, E] Expr::pointer(
 }
 
 ///|
+/// The same of an id that may be absent: where it is, the column is emptied.
+pub fn[H, V, E] Expr::pointer_opt(
+  self : Expr[H, V, Id[E]?],
+) -> Expr[H, V, Points[E]?] {
+  { ast: self.ast, }
+}
+
+///|
 /// Whether a changeable reference points at this row now.
 pub fn[H, V, E] Expr::points_at(
   self : Expr[H, V, Points[E]],
@@ -339,6 +366,26 @@ pub fn[H, V, T] Expr::or_erased(
 }
 
 ///|
+/// Changes personal data without taking it out: what is erased stays erased, and `change` is not asked.
+/// `r[mail].inside(m => some(m))` goes into a column that may be empty.
+pub fn[H, V, T, U] Expr::inside(
+  self : Expr[H, V, Personal[T]],
+  change : (Expr[H, V, T]) -> Expr[H, V, U],
+) -> Expr[H, V, Personal[U]] {
+  let inner = change({ ast: Apply(Opened, [self.ast]), })
+  { ast: Apply(Inside, [self.ast, inner.ast]), }
+}
+
+///|
+/// For a column of personal data, a value that is not anybody's: `none().as_personal()` empties it. What
+/// was somebody's before stays his, whatever it is called.
+pub fn[H, V, T] Expr::as_personal(
+  self : Expr[H, V, T],
+) -> Expr[H, V, Personal[T]] {
+  { ast: self.ast, }
+}
+
+///|
 /// What a payload says a column shall become, or `now` where it says nothing.
 pub fn[H, V, T] Expr::or_keep(
   self : Expr[H, V, Edit[T]],
@@ -357,11 +404,57 @@ pub fn[H, V, T] choose(
 }
 
 ///|
-/// A digest of personal data. It cannot be undone, may be kept in a plain column, and stays after
-/// the person is erased. Where the data is erased already there is none, and the dispatch ends.
-pub fn[H, V] Expr::digest(
-  self : Expr[H, V, Personal[String]],
+/// Text a digest can be made of: personal, secret or both.
+pub trait Digested {
+  /// The text as it is; erased where it is.
+  fn hidden(Self) -> Personal[String]
+}
+
+///|
+pub impl[T : Textual] Digested for Personal[T] with fn hidden(self) {
+  self.inside(x => x.letters())
+}
+
+///|
+pub impl[T : Textual] Digested for Secret[T] with fn hidden(self) {
+  Known(Textual::letters(self))
+}
+
+///|
+/// The same where there may be none.
+pub trait DigestedOpt {
+  /// The text as it is; erased where it is.
+  fn hidden_opt(Self) -> Personal[String?]
+}
+
+///|
+pub impl[T : TextualOpt] DigestedOpt for Personal[T] with fn hidden_opt(self) {
+  self.inside(x => x.letters_opt())
+}
+
+///|
+pub impl[T : Digested] DigestedOpt for T? with fn hidden_opt(self) {
+  match self {
+    Some(x) => x.hidden().inside(s => Some(s))
+    None => Known(None)
+  }
+}
+
+///|
+/// A digest of what is personal or secret. It cannot be undone, may be kept in a plain column, and stays
+/// after the person is erased. Where the data is erased already there is none, and the dispatch ends.
+pub fn[H, V, T : Digested] Expr::digest(
+  self : Expr[H, V, T],
   key : DigestKey,
 ) -> Expr[H, V, String] {
+  { ast: Apply(Digest(key.name), [self.ast]), }
+}
+
+///|
+/// The same of what may be absent. Of none there is none: it is not the digest of blank text.
+pub fn[H, V, T : DigestedOpt] Expr::digest_opt(
+  self : Expr[H, V, T],
+  key : DigestKey,
+) -> Expr[H, V, String?] {
   { ast: Apply(Digest(key.name), [self.ast]), }
 }
