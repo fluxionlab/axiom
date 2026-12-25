@@ -193,6 +193,21 @@ async fn nothing_of_the_erased(driver : &@driver.DatabaseDriver) -> Unit {
     outcome(landed(driver, tables, event("e7"), late, holds~)),
     "broken: writes what is not held: Human u3, whose Note.words is",
   )
+  // The rows a test begins with say nothing of whom they are of, and are not his words either.
+  assert_eq(
+    outcome(
+      landed(
+        driver,
+        tables,
+        { ..event("e8"), cause: Seed, },
+        [born("Note", "n5", a_note("u1", 6L, "Periwinkle", "to nobody"))],
+        holds~,
+      ),
+    ),
+    "done",
+  )
+  assert_eq(cells("Note", "n5")["words"], Gone)
+  assert_false(all_text(driver, tables).contains("Periwinkle"))
 }
 
 ///|
