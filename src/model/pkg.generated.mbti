@@ -263,7 +263,7 @@ pub fn[I, U, T] Asks::arg(Self[I, U], String, Type[T], only_noted? : Bool) -> Fi
 pub fn[I, U, R, K] Asks::arg_id(Self[I, U], String, Name[R], Whose[I, R, U, K], seen? : Bool) -> Field[I, Id[R], K]
 pub fn[I, U, R, K] Asks::arg_id_opt(Self[I, U], String, Name[R], Whose[I, R, U, K]) -> Field[I, Id[R]?, K]
 pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K], may_repeat? : Bool) -> Field[I, Array[Id[R]], K]
-pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], missing~ : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
+pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], whose? : Whose[I, R, U, Told], missing? : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
 pub fn[I, U] Asks::digests(Self[I, U], DigestKey) -> Digests[I]
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
 pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
@@ -283,6 +283,7 @@ pub struct Blob {
   media : String
   // private fields
 }
+pub fn Blob::of(@plan.Value, @kernel.Cap) -> Self raise BadValue
 
 pub struct By[U] {
   // private fields
@@ -512,6 +513,7 @@ pub fn[E, S : State] Field::enters(Self[E, S, Staged], S) -> Source[E]
 pub fn[E, T, K : Stored] Field::equal_to(Self[E, T, K], T) -> Match[Plain, Plain, E]
 pub fn[E, T : Ordered, K : Stored] Field::falling(Self[E, T, K]) -> RowOrder[E]
 pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cell[H, V, E]
+pub fn[E, T, K] Field::holding(Self[E, T, K], T, @kernel.Cap) -> (String, Result[@plan.Value, String])
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
@@ -522,6 +524,7 @@ pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, 
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
 pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> RowOrder[E]
 pub fn[E, T, K : Readable] Field::see(Self[E, T, K]) -> See[E]
+pub fn[Q, T] Field::shown(Self[Q, T, Shown], @kernel.Cap) -> String
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
@@ -599,6 +602,7 @@ pub struct Id[E] {
 }
 pub fn[E] Id::parse(String) -> Self[E]
 pub fn[E] Id::pointer(Self[E]) -> Points[E]
+pub fn[E] Id::text(Self[E], @kernel.Cap) -> String
 pub impl[R] Refers for Id[R]
 pub impl[E] Same for Id[E]
 pub impl[E] Eq for Id[E]

@@ -437,6 +437,52 @@ test "what is held where somebody acts for another, is erased, or gives up a key
 }
 
 ///|
+priv struct Extend {
+  loan : @m.Field[Extend, @m.Id[Loan], @m.Found]
+}
+
+///|
+/// A row of his own is read through as anybody's is, and it is still asked for as his.
+test "what is held where a row of his own is read through" {
+  let longer : @m.Interaction[Extend, Unit, Reader] = @m.interaction(
+    "Extend",
+    who=readers,
+    outcome=@m.done(),
+    i => {
+      loan: i.arg_row(
+        "loan_id",
+        loan.name,
+        whose=@m.mine((l, me) => l[loan.f.reader].equals(me.id())),
+      ),
+    },
+    does=(i, _) => {
+      [
+        @m.at(library, e => @m.by_id(e[i.loan.then(loan.f.library)]), (l, _) => {
+          @m.always(@m.apply(l.set(library.f.most, @m.lit(1))))
+        }),
+      ]
+    },
+  )
+  let modules = [libraries, @m.module_("more", [longer.part()])]
+  assert_eq(@app.check_all(modules).map(f => "\{f}"), [])
+  let roots = @check.program(plans(modules)).roots
+  inspect(
+    held(roots.iter().find_first(r => r.root == Asked("Extend")).unwrap()),
+    content=(
+      #|Asked("Extend")
+      #|  0 Extend Asked
+      #|  1 Library Changed(["most"]) <- 0 Extend#1 Arm(0) 0
+      #|  [0] Reader KeyShare Caller, Layer(0), round 0, Extend
+      #|  [1] Loan KeyShare Mine, Item("loan_id"), round 0, Extend.loan_id
+      #|  [2] Library Change Host, 0: hosts of Extend#1, round 0, Extend#1
+      #|  [3] Loan Share Up, 0: Event.loan_id, round 0, Extend#1
+      #|  [4] Library Share LimitUp, 1: the row, node 1, Extend#1
+      #|  [5] Loan Share LimitUp, all with library_id = [4], node 1, Extend#1
+    ),
+  )
+}
+
+///|
 /// Two of them no declaration comes to here. A total cannot be told from another total, so `TotalUp` is
 /// for plans only; `GateMove` differs from `GateBirth` in its name alone.
 test "each reason a row is held for has a case above" {
