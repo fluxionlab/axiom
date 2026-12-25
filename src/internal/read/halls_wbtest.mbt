@@ -93,6 +93,13 @@ pub struct Booking {
 }
 
 ///|
+/// Whoever has the code of a pass may use it.
+pub struct Pass {
+  slot : @m.Field[Pass, @m.Id[Slot], @m.Link]
+  code : @m.Field[Pass, @m.Secret[String], @m.Fixed]
+}
+
+///|
 let person_name : @m.Name[Person] = @m.name("Person")
 
 ///|
@@ -197,12 +204,19 @@ let as_host : @m.Grant[Booking] = @m.grant(
 )
 
 ///|
+let pass : @m.Entity[Pass] = @m.entity(@m.name("Pass"), c => {
+  slot: c.refers("slot", slot_name),
+  code: c.col("code", @m.secret(said())),
+})
+
+///|
 let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   person.part(),
   hall.part(),
   of_hall.part(),
   slot.part(),
   booking.part(),
+  pass.part(),
 ]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
 
 ///|
@@ -406,6 +420,8 @@ async fn opened(bench : @trial.Bench) -> Halls {
   ])
   h.booking("b1", "s1", "ann")
   h.booking("b2", "s2", "ben")
+  h.put("Pass", "p1", [("slot", Text("s1")), ("code", Text("one"))])
+  h.put("Pass", "p2", [("slot", Text("s2")), ("code", Text("two"))])
   h
 }
 

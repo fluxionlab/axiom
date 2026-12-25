@@ -24,6 +24,8 @@ priv struct Print {
   /// The policies of the query, for what stands in `visible_or`.
   under : Array[@plan.PolicyPlan]
   args : @plan.Cells
+  /// What tells them from others in the same statement.
+  args_of : String
   /// The name it was bound by, how it stands there, the value.
   binds : Array[(String, @plan.TypePlan, @driver.SqlValue)]
   whys : Array[Why]
@@ -32,7 +34,7 @@ priv struct Print {
   entities : Array[String]
   /// A secret is only compared where the payload brings it: whoever knows it may.
   may_compare_secret : Bool
-  mut names : Int32
+  names : Ref[Int32]
 }
 
 ///|
@@ -114,12 +116,13 @@ fn Print::new(
     now,
     under,
     args,
+    args_of: "",
     binds: [],
     whys: [],
     mine: [],
     entities: [],
     may_compare_secret: false,
-    names: 0,
+    names: Ref(0),
   }
 }
 
@@ -130,8 +133,8 @@ fn not_yet(what : String) -> @run.Stop {
 
 ///|
 fn Print::name(self : Print, start : String) -> String {
-  self.names += 1
-  "\{start}\{self.names}"
+  self.names.val += 1
+  "\{start}\{self.names.val}"
 }
 
 ///|
@@ -472,7 +475,11 @@ fn Print::show(
     IsLive(who, id) => self.is_live(s, who, id)
     Held(h) => self.show(s.held(h), h.body)
     Arg(name, ty) =>
-      self.bind("arg \{name}", ty, self.args.get(name).unwrap_or(Null))
+      self.bind(
+        "arg \{self.args_of}\{name}",
+        ty,
+        self.args.get(name).unwrap_or(Null),
+      )
     IfGiven(_, _) =>
       raise Broken("a condition on an argument that nobody has settled")
     Beside(b) => self.beside(s, b)
