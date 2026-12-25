@@ -111,3 +111,37 @@ test "a JSON literal is compared by the exact amount of its numbers" {
     )
   }
 }
+
+///|
+/// One custom type may be declared by several modules, if they all say the same of it.
+test "a custom type declared twice has the same numbers in its arguments" {
+  let compiles = (texts : Array[String]) => {
+    let modules = []
+    for i, text in texts {
+      modules.push(
+        @core.SchemaModule::new("m\{i}", custom_property_types=[
+          @core.CustomPropertyTypeDesc::new(
+            "Range",
+            sqlite_type="TEXT",
+            postgres_type="TEXT",
+            args=Some(
+              Json::object({
+                "max": Json::number(9007199254740992.0, repr=text),
+              }),
+            ),
+          ),
+        ]),
+      )
+    }
+    try {
+      let _ = @core.Schema::compile(modules)
+      true
+    } catch {
+      ConflictingDeclaration(kind="CustomPropertyType", name="Range", ..) =>
+        false
+      error => raise error
+    }
+  }
+  assert_true(compiles(["9007199254740993", "9007199254740993.0"]))
+  assert_false(compiles(["9007199254740992", "9007199254740993"]))
+}
