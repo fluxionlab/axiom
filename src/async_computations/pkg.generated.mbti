@@ -13,8 +13,6 @@ import {
 }
 
 // Values
-pub fn async_task_note_statements(@driver.Dialect, String) -> Array[String]
-
 pub fn async_task_setup_statements(@storage.SchemaDialect, @runtime.ComputationTarget, String) -> Array[String] raise @storage.StorageError
 
 pub fn bounded_async_index_name(@storage.SchemaDialect, String, String) -> String
@@ -32,6 +30,8 @@ pub fn outbox_setup_statements(@storage.SchemaDialect) -> Array[String]
 pub let outbox_table_name : String
 
 pub fn parse_external_process_command(@json.Json) -> ExternalProcessCommand raise AsyncError
+
+pub fn queue_note_statements(@driver.Dialect, String) -> Array[String]
 
 pub fn resolve_task_table_name(@runtime.ComputationTarget, @core.AsyncConfig) -> String
 

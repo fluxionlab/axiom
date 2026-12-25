@@ -115,10 +115,7 @@ async fn require_what_is_not_in_the_manifest(
   driver : &@driver.DatabaseDriver,
   model_hash : String,
 ) -> Unit raise MigrationError {
-  let violations = framework_table_violations(
-    storage,
-    columns_found_by_name(driver),
-  )
+  let violations = framework_table_violations(storage, driver)
   if driver.dialect() is Postgres {
     violations.append(
       text_collation_violations(storage, introspect_database_catalog(driver)),

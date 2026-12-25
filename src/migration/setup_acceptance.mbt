@@ -866,9 +866,7 @@ async fn find_catalog_superset_violations(
   let pg_type_cache : Map[String, String] = Map([])
 
   // 1. Verify the tables of the framework
-  violations.append(
-    framework_table_violations(storage, columns_found_by_name(driver)),
-  )
+  violations.append(framework_table_violations(storage, driver))
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1303,7 +1301,7 @@ async fn accept_database(
     let catalog = introspect_database_catalog(driver)
     find_constraint_reconciliation_violations(storage, catalog)
     ..append(relation_index_violations(storage, catalog))
-    ..append(framework_table_violations(storage, columns_found_by_name(driver)))
+    ..append(framework_table_violations(storage, driver))
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)

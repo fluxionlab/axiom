@@ -262,7 +262,7 @@ async test "in a queue: the queues of an earlier version" {
 
 ///|
 /// What is noted of a queue is not what its table is: the table lacks a column, as one of another
-/// version may, or it is gone, or it has got a column since it was noted.
+/// version may, or it is gone (nobody has said that it is for good), or it has got a column since it was noted.
 async test "in a queue: a table that is not as it is noted" {
   let told : Array[String] = []
   for
@@ -286,7 +286,7 @@ async test "in a queue: a table that is not as it is noted" {
     told.join("\n"),
     content=(
       #|2 in the store, not known: _Outbox_
-      #|1 in the store, not known: 
+      #|2 in the store, not known: _Outbox_
       #|2 in the store, not known: _Outbox_
     ),
   )
@@ -294,19 +294,28 @@ async test "in a queue: a table that is not as it is noted" {
 
 ///|
 /// A queue of the application, with `columns`, has one entry, `values`, for a letter that has gone:
-/// how many contents the store has, what the report says of the queue, and how many there are when the
-/// table is gone. `values` is given what the letter has in the place of its text.
+/// how many contents the store has, what the report says of the queue, how many there are when the
+/// queue is gone, and when it is no longer noted either, as the report asks for. `values` is given what
+/// the letter has in the place of its text. With `view` the entries are in another table, and the queue
+/// is a view of it.
 async fn lob_own_queue(
   db : &@driver.DatabaseDriver,
   columns : String,
   values : (String) -> String,
+  view~ : Bool = false,
 ) -> String {
+  let (table, made, dropped) = if view {
+    ("base", ["CREATE VIEW \"own\" AS SELECT * FROM \"base\""], "VIEW")
+  } else {
+    ("own", [], "TABLE")
+  }
   let store = LobStore::new()
   let ctrl = lob_app(lob_schema_without_queues(), db, store)
   ctrl.setup()
   for
     sql in [
-      "CREATE TABLE \"own\" (\{columns})",
+      "CREATE TABLE \"\{table}\" (\{columns})",
+      ..made,
       ..@axiom.external_blob_queue_statements(db.dialect(), "own", ["load"], finished=[
         "done",
       ]),
@@ -323,7 +332,7 @@ async fn lob_own_queue(
   let text = lob_text(ctrl, db, "Letter", "l")
   ignore(
     db.execute(
-      "INSERT INTO \"own\" (\"status\", \"load\") VALUES (\{values(text)})",
+      "INSERT INTO \"\{table}\" (\"status\", \"load\") VALUES (\{values(text)})",
       [],
     ),
   )
@@ -337,27 +346,39 @@ async fn lob_own_queue(
       }),
     )
   })
-  let mut told = ""
-  for _ in 0..<5 {
-    store.now += 10_000_000L
-    let report = ctrl.maintain_external_blobs(now_ms=Some(store.now))
-    guard report.errors.is_empty() else {
-      fail(@debug.to_string(report.errors))
+  let remedies : Array[String] = []
+  let rounds = async fn() {
+    let mut told = ""
+    for _ in 0..<5 {
+      store.now += 10_000_000L
+      let report = ctrl.maintain_external_blobs(now_ms=Some(store.now))
+      guard report.errors.is_empty() else {
+        fail(@debug.to_string(report.errors))
+      }
+      told = report.queues_not_known
+        .map(told => {
+          if told.split(", execute ").collect() is [_, remedy] {
+            remedies.push(remedy.to_owned())
+          }
+          if told.contains("'own' cannot be searched, its column 'load'") {
+            ", cannot be searched"
+          } else if told.contains("'own' is noted and cannot be read") {
+            ", cannot be read"
+          } else {
+            told
+          }
+        })
+        .join("")
     }
-    told = report.queues_not_known
-      .map(told => {
-        if told.contains("'own' cannot be searched, its column 'load'") {
-          "cannot be searched"
-        } else {
-          told
-        }
-      })
-      .join(", ")
+    "\{store.kept.length()}\{told}"
   }
-  let before = store.kept.length()
-  ignore(db.execute("DROP TABLE \"own\"", []))
-  lob_rounds(ctrl, store)
-  "\{before} in the store \{told}; without the table \{store.kept.length()}"
+  let before = rounds()
+  ignore(db.execute("DROP \{dropped} \"own\"", []))
+  let without = rounds()
+  if remedies is [.., remedy] {
+    ignore(db.execute(remedy, []))
+  }
+  "\{before}; dropped: \{without}; not noted: \{rounds()}"
 }
 
 ///|
@@ -369,14 +390,14 @@ async test "in a queue: an entry without a status" {
         "NULL, '\{text}'"
       })
     }),
-    content="2 in the store ; without the table 1",
+    content="2; dropped: 2, cannot be read; not noted: 1",
   )
 }
 
 ///|
 /// The entries of a queue are not text, or their status is not. Nothing is deleted that they may
 /// refer to, which is told, and the rest of the work is done: a text written since is given to the
-/// store. SQLite keeps bytes in a column that is declared as text, too.
+/// store. SQLite keeps bytes in a column that is declared as text, too, and finds a text in them.
 async test "in a queue: a table that cannot be searched" {
   let bytes = (text : String) => "'todo', CAST('\{text}' AS BLOB)"
   let shapes : Array[
@@ -401,9 +422,107 @@ async test "in a queue: a table that cannot be searched" {
         }
         lob_own_queue(db, columns, values)
       }),
-      content="3 in the store cannot be searched; without the table 1",
+      content=if i == 0 {
+        "3, cannot be searched; dropped: 3, cannot be read; not noted: 1"
+      } else {
+        "sqlite: 2; dropped: 2, cannot be read; not noted: 1; postgres: 3, cannot be searched; dropped: 3, cannot be read; not noted: 1"
+      },
     )
   }
+}
+
+///|
+/// Who writes the entries is not the framework, and may write a URI in another way than it does. An
+/// entry with another URI keeps nothing, however like it is.
+async test "in a queue: a URI that is written in another way" {
+  let ways : Array[(String, (String) -> String)] = [
+    ("\\/", uri => uri.replace_all(old="/", new="\\/")),
+    ("\\u002f", uri => uri.replace_all(old="/", new="\\u002f")),
+    (
+      "%2f",
+      uri => uri.replace_all(old=":", new="%3a").replace_all(old="/", new="%2f"),
+    ),
+    ("digits", uri => uri[uri.length() - 32:].to_owned()),
+    ("another", uri => uri[:uri.length() - 32].to_owned() + "0".repeat(32)),
+  ]
+  let told : Array[String] = []
+  for i, way in ways {
+    let (name, written) = way
+    let end = rcl_on_both("lob_known_way_\{i}", async fn(db) {
+      lob_own_queue(db, "\"status\" TEXT, \"load\" TEXT", text => {
+        let uri = @storage.external_blob_uris_in(text)[0]
+        "'todo', '\{text.replace_all(old=uri, new=written(uri))}'"
+      })
+    })
+    told.push("\{name}: \{end}")
+  }
+  inspect(
+    told.join("\n"),
+    content=(
+      #|\/: 2; dropped: 2, cannot be read; not noted: 1
+      #|\u002f: 2; dropped: 2, cannot be read; not noted: 1
+      #|%2f: 2; dropped: 2, cannot be read; not noted: 1
+      #|digits: 2; dropped: 2, cannot be read; not noted: 1
+      #|another: 1; dropped: 1; not noted: 1
+    ),
+  )
+}
+
+///|
+async test "in a queue: it is a view" {
+  inspect(
+    rcl_on_both("lob_known_view", async fn(db) {
+      lob_own_queue(
+        db,
+        "\"status\" TEXT, \"load\" TEXT",
+        text => "'todo', '\{text}'",
+        view=true,
+      )
+    }),
+    content="2; dropped: 2, cannot be read; not noted: 1",
+  )
+}
+
+///|
+/// The names given for a queue are wrong: that is told when it is noted, and it is not.
+async test "in a queue: it is noted with a name that is not there" {
+  inspect(
+    rcl_on_both("lob_known_misnamed", async fn(db) {
+      ignore(
+        db.execute("CREATE TABLE \"own\" (\"status\" TEXT, \"load\" TEXT)", []),
+      )
+      ignore(db.execute("CREATE TABLE \"bare\" (\"load\" TEXT)", []))
+      let told : Array[String] = []
+      for
+        queue in [
+          ("own", "load"),
+          ("owm", "load"),
+          ("own", "laod"),
+          ("bare", "load"),
+        ] {
+        let (table, column) = queue
+        let end = try {
+          for
+            sql in @axiom.external_blob_queue_statements(
+              db.dialect(),
+              table,
+              [column],
+              finished=["done"],
+            ) {
+            ignore(db.execute(sql, []))
+          }
+          "noted"
+        } catch {
+          QueryFailed(..) => "refused"
+          err => @debug.to_string(err)
+        }
+        told.push("\{table}.\{column} \{end}")
+      }
+      let rows = db.query("SELECT * FROM \"_ExternalBlobPlace_\"", [])
+      "\{told.join(", ")}; \{rows.length()} noted"
+    }),
+    content="own.load noted, owm.load refused, own.laod refused, bare.load refused; 1 noted",
+  )
 }
 
 ///|

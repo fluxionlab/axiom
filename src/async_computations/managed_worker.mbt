@@ -114,7 +114,8 @@ pub(all) struct ManagedWorkerTickReport {
   outbox_errors : Array[String]
   trigger_errors : Array[String]
   external_blobs : @storage.ExternalBlobReport
-  /// The errors of the round on them itself, not of the external store
+  /// The errors of the round on them itself, not of the external store, and why nothing that rows have
+  /// let go of is deleted (`ExternalBlobReport::queues_not_known`)
   external_blob_errors : Array[String]
 }
 
@@ -902,6 +903,7 @@ pub async fn ManagedWorker::tick_once(
       @storage.ExternalBlobReport::empty()
     }
   }
+  external_blob_errors.append(external_blobs.queues_not_known)
   {
     reclaimed_outbox_leases: outbox_rep.reclaimed_outbox_leases,
     outbox_claimed: outbox_rep.outbox_claimed,

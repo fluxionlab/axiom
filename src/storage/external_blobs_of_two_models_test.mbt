@@ -103,6 +103,12 @@ async test "external contents: a process of an older model leaves what only a ne
 /// the version of the process knows other statuses that end an entry.
 async test "a queue is noted once, and again when its statuses are others" {
   let run = async fn(driver : &@driver.DatabaseDriver) -> String {
+    ignore(
+      driver.execute(
+        "CREATE TABLE \"Bob's queue\" (\"status\" TEXT, \"args\" TEXT, \"result\" TEXT)",
+        [],
+      ),
+    )
     let told : Array[String] = []
     for finished in [["done"], ["done"], ["done", "it's off"]] {
       let mut written = 0L

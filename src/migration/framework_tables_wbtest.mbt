@@ -292,6 +292,7 @@ async test "tables of the framework: a database that lacks one is not attached t
     i, statement in [
       "DROP TABLE \"_ExternalBlob_\"", "DROP TABLE \"_ExternalBlobPlace_\"", "DROP TABLE \"_DispatchIdempotency_\"",
       "ALTER TABLE \"_RealDictionary_\" DROP COLUMN \"value_int\"", "DROP TABLE \"_Outbox_\"",
+      "DELETE FROM \"_ExternalBlobPlace_\"",
     ] {
     for by_hook in [false, true] {
       told.push(
@@ -306,14 +307,16 @@ async test "tables of the framework: a database that lacks one is not attached t
     content=(
       #|refused: missing table "_ExternalBlob_" (framework-internal table); then attached
       #|refused: missing table "_ExternalBlob_" (framework-internal table); then attached
-      #|refused: missing table "_ExternalBlobPlace_" (framework-internal table); then attached
-      #|refused: missing table "_ExternalBlobPlace_" (framework-internal table); then attached
+      #|refused: missing table "_ExternalBlobPlace_" (framework-internal table), missing note of the queue "_AsyncTask_seen" in "_ExternalBlobPlace_", missing note of the queue "_AsyncTask_tag" in "_ExternalBlobPlace_", missing note of the queue "_Outbox_" in "_ExternalBlobPlace_", missing note of the queue "_ScheduledTrigger_" in "_ExternalBlobPlace_"; then attached
+      #|refused: missing table "_ExternalBlobPlace_" (framework-internal table), missing note of the queue "_AsyncTask_seen" in "_ExternalBlobPlace_", missing note of the queue "_AsyncTask_tag" in "_ExternalBlobPlace_", missing note of the queue "_Outbox_" in "_ExternalBlobPlace_", missing note of the queue "_ScheduledTrigger_" in "_ExternalBlobPlace_"; then attached
       #|refused: missing table "_DispatchIdempotency_" (framework-internal table); then attached
       #|refused: missing table "_DispatchIdempotency_" (framework-internal table); then attached
       #|refused: missing column "_RealDictionary_"."value_int"; then attached
       #|refused: missing column "_RealDictionary_"."value_int"; then attached
       #|refused: missing table "_Outbox_" (framework-internal table); then attached
       #|refused: missing table "_Outbox_" (framework-internal table); then attached
+      #|refused: missing note of the queue "_AsyncTask_seen" in "_ExternalBlobPlace_", missing note of the queue "_AsyncTask_tag" in "_ExternalBlobPlace_", missing note of the queue "_Outbox_" in "_ExternalBlobPlace_", missing note of the queue "_ScheduledTrigger_" in "_ExternalBlobPlace_"; then attached
+      #|refused: missing note of the queue "_AsyncTask_seen" in "_ExternalBlobPlace_", missing note of the queue "_AsyncTask_tag" in "_ExternalBlobPlace_", missing note of the queue "_Outbox_" in "_ExternalBlobPlace_", missing note of the queue "_ScheduledTrigger_" in "_ExternalBlobPlace_"; then attached
     ),
   )
 }
@@ -415,5 +418,47 @@ async test "tables of the framework: large objects in a database of an earlier v
   inspect(
     told,
     content="accepted, Some(Exact); in the store 1, in a queue 1, then 0",
+  )
+}
+
+///|
+/// The queues are of a version that has not noted them, and the model from now on has none: the
+/// migration notes them all the same, as their entries are still there.
+async test "tables of the framework: a migration notes the queues the model no longer has" {
+  let told = mas_on_both("frt_left", async fn(driver) {
+    let engine = MigrationEngine::new()
+    ignore(
+      engine.setup(
+        frt_controller(driver, true),
+        options=SetupMigrationOptions::install(),
+      ),
+    )
+    ignore(driver.execute("DELETE FROM \"_ExternalBlobPlace_\"", []))
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new("frt", entities=[
+        @core.Entity::new("Doc", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("tag", nullable=true),
+          @core.Property::string(
+            "text",
+            nullable=true,
+            storage_mode=ExternalBlobRef(max_inline_bytes=8),
+          ),
+        ]),
+      ]),
+    ])
+    let migrated = between_migrate(between_controller(schema, driver))
+    let attached = @debug.to_string(
+      engine.setup(between_controller(schema, driver)).mode,
+    )
+    let noted = driver.query(
+      "SELECT DISTINCT \"table_name\" AS \"t\" FROM \"_ExternalBlobPlace_\" ORDER BY 1",
+      [],
+    )
+    "\{migrated}, \{attached}: \{noted.map(row => row.get("t").bind(@driver.SqlValue::as_text).unwrap_or("?")).join(" ")}"
+  })
+  inspect(
+    told,
+    content="accepted, Some(Exact): _AsyncTask_seen _AsyncTask_tag _Outbox_ _ScheduledTrigger_",
   )
 }

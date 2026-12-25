@@ -95,6 +95,8 @@ pub let postgres_id_sequence_name : String
 
 pub fn queue_reference_columns(String) -> ReadOnlyArray[String]
 
+pub fn queue_tables_among(Iter2[String, Array[String]]) -> Array[String]
+
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub let real_dictionary_table_name : String
@@ -376,6 +378,7 @@ pub fn ERStorage::needs_framework_table(Self, FrameworkTable) -> Bool
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
 pub async fn ERStorage::note_external_blobs_erased_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[String]) -> Unit raise StorageError
 pub fn ERStorage::physical_names(Self) -> PhysicalNames raise StorageError
+pub async fn ERStorage::queue_tables_not_noted(Self, &@driver.DatabaseDriver, Map[String, Array[String]]) -> Array[String] raise StorageError
 pub async fn ERStorage::read_external_blob(Self, &@driver.DatabaseDriver, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::read_external_blob_by(Self, @kernel.Cap, async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::refer_to_external_blob_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, ExternalBlobDescriptor) -> Unit raise StorageError

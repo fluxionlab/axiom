@@ -90,3 +90,61 @@ async test "large objects: what the store says is told without the content" {
     content="Unsupported: 403 for '[REDACTED]'",
   )
 }
+
+///|
+/// Why nothing is deleted is among the errors of the round of a worker, once for each queue, until
+/// the queue is noted.
+async test "large objects: a worker tells which queue is not known" {
+  inspect(
+    rcl_on_both("lob_report_queue", async fn(db) {
+      let store = LobStore::new()
+      let (ctrl, outbox) = lob_with_queues(db, store)
+      let worker = @async_computations.ManagedWorker::new(
+        ctrl,
+        outbox=Some(outbox),
+      )
+      worker.ignore_topic("docs")
+      worker.ignore_topic("parts")
+      ctrl.setup()
+      lob_write(ctrl, db, t => {
+        ignore(
+          t.create("Letter", "l", { "about": Text("p"), "text": Text(lob_long) }),
+        )
+      })
+      ignore(
+        db.execute(
+          "DELETE FROM \"_ExternalBlobPlace_\" WHERE \"table_name\" = '_Outbox_'",
+          [],
+        ),
+      )
+      lob_write(ctrl, db, t => t.delete("Letter", "l"))
+      let told : Array[String] = []
+      let rounds = async fn(what : String) {
+        let mut errors : Array[String] = []
+        for _ in 0..<3 {
+          store.now += 10_000_000L
+          errors = worker.tick_once(now_ms=Some(store.now)).external_blob_errors
+        }
+        let of_queue = errors.filter(error => {
+          error.contains("the queue in the table '_Outbox_'")
+        })
+        told.push(
+          "\{what}: \{store.kept.length()} in the store, \{errors.length()} told, \{of_queue.length()} of the queue",
+        )
+      }
+      rounds("not noted")
+      for
+        sql in @axiom.outbox_setup_statements(
+          @storage.SchemaDialect::from_dialect(db.dialect()),
+        ) {
+        ignore(db.execute(sql, []))
+      }
+      rounds("noted")
+      told.join("\n")
+    }),
+    content=(
+      #|not noted: 1 in the store, 1 told, 1 of the queue
+      #|noted: 0 in the store, 0 told, 0 of the queue
+    ),
+  )
+}

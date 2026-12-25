@@ -353,7 +353,7 @@ for sql in @axiom.scheduled_trigger_setup_statements(
   let _ = db.execute(sql, [])
 }
 // 库里已有发件箱、异步任务表的，再各执行一组：outbox_setup_statements(…)，
-// async_task_note_statements(db.dialect(), 任务表名)。用到大对象的不能省，见第 9 节
+// queue_note_statements(db.dialect(), 任务表名)。用到大对象的不能省，见第 9 节
 let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
 ```
 
@@ -1439,11 +1439,11 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 要做的：
 
 - **声明过 `ExternalBlobRef` 的库要迁移一次。** 清单现在记着哪些列会存到库外，旧清单里没有，所以 `setup` 报 `ManifestMismatch`。用 `generate_migration_diff` 与 `migrate` 迁移一次，没有要给的决定（0 个），数据不动。没有声明过的不受影响。
-- **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。`ManagedWorker` 每轮最多办 100 个，`external_blobs.left` 是还剩的；一次删了很多行的，要几轮才办完，等不及的自己多调用几次，或给 `batch_size`。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
-- **用 `MigrationEngine` 的，附着时现在查框架自己的表齐不齐。** 缺了表或列，`setup` 报 `SchemaSuperset`，写明要执行的建表语句，照着执行一次再附着；附着不替你建。以前不查，用到时才失败。会碰到的是由旧版本迁移出来的库：旧版本的迁移不建 `_DispatchIdempotency_`，建的 `_RealDictionary_` 只有三列。`_ExternalBlob_`、`_ExternalBlobPlace_` 只有声明了大对象、或给了大对象存储的才要求。schema 声明了异步计算的，它的任务表也要在（改了名的先改名，见第 1.4 节）。真正执行了改动的 `migrate` 会把这些补齐。
+- **要有人定时做后台那一步。** 用 `ManagedWorker` 的，`tick_once` 已经包括，报告在 `external_blobs` 与 `external_blob_errors` 里；有队列没有记过、查不成，因而一律不删时，原因也在 `external_blob_errors` 里。没有工人的，定时调用 `Controller::maintain_external_blobs()`，它返回上传了几个、删了几个、还剩几个、哪些没办成。`ManagedWorker` 每轮最多办 100 个，`external_blobs.left` 是还剩的；一次删了很多行的，要几轮才办完，等不及的自己多调用几次，或给 `batch_size`。不调用的：普通删行留下的内容一直不删，上传失败的内容一直留在库里。擦除不等后台：提交之后立刻删，删不掉的才留给后台。
+- **用 `MigrationEngine` 的，附着时现在查框架自己的表齐不齐。** 缺了表或列，`setup` 报 `SchemaSuperset`，写明要执行的建表语句，照着执行一次再附着；附着不替你建。以前不查，用到时才失败。会碰到的是由旧版本迁移出来的库：旧版本的迁移不建 `_DispatchIdempotency_`，建的 `_RealDictionary_` 只有三列。`_ExternalBlob_`、`_ExternalBlobPlace_` 只有声明了大对象、或给了大对象存储的才要求。schema 声明了异步计算的，它的任务表也要在（改了名的先改名，见第 1.4 节）。给了大对象存储的，库里已有而没有记过的队列表也算缺，错误里一并写明补记的语句，照着执行一次就补齐。补基线也这样查。真正执行了改动的 `migrate` 会把这些补齐。
 - **排队的条目里还有引用的，内容留着**，直到条目办完；死信也算，因为它还可能重发。发件箱、计时器、外部过程、异步计算的表，都在建表时记进库里：哪几列会有引用，哪些状态算办完。所以做后台那一步的控制器不必挂上这些引擎，它的 schema 不声明它们也一样，不会误删。
-- **自己另有队列、把引用存在里面的，要告诉框架**，否则条目没办完，内容就可能删了。队列是库里的一张表、状态在 `status` 列的，建表时一并执行 `external_blob_queue_statements(dialect, 表, 列, finished=办完的状态)`，此后哪个进程来删都查得到。状态列与存引用的列都要是文字（`TEXT`）：PostgreSQL 上的 `JSONB`、枚举，SQLite 上存成字节的，查不了，那时一律不删，`queues_not_known` 写明是哪张表、为什么，上传照常。状态为空的条目算没办完。别的队列，实现 `RuntimeHook::external_blobs_in_use`；它只在登记了这个钩子的控制器上算数，做后台那一步的控制器都要登记。
-- **旧库里的队列表要补记一次。** 旧版本建的表没有记过。后台那一步认得出它们（`_Outbox_`、`_ScheduledTrigger_`，以及列是异步任务表的那几列的表，不管叫什么），没有记过、少记了会有引用的列，或记的列与表对不上时，不再有行引用的内容一律不删，`ExternalBlobReport::queues_not_known` 写明是哪张表；上传与擦除照常。补法：挂着那种引擎 `setup()` 一次；用 `MigrationEngine` 附着到已有清单的库时 `setup` 不写库，要直接执行 `outbox_setup_statements`、`scheduled_trigger_setup_statements` 或 `async_task_note_statements`；真正执行了改动的 `migrate` 会顺带记下 schema 声明的队列表。表里缺了记下的列的，是别的版本建的表，`setup` 不会加列：条目办完之后删掉这张表，再 `setup`。
+- **自己另有队列、把引用存在里面的，要告诉框架**，否则条目没办完，内容就可能删了。队列是库里的一张表、状态在 `status` 列的，建表时一并执行 `external_blob_queue_statements(dialect, 表, 列, finished=办完的状态)`，此后哪个进程来删都查得到。视图也可以。其中一条语句读一次这张表的 `status` 与这几列，表名、列名写错的当场报错，什么也不记，所以要放在建表之后。查找只看地址末尾的 32 位十六进制数字，斜杠、前缀写成什么样都认得；数字本身要照原样写。记过的表后来不在了，不当成条目已办完：一律不删，`queues_not_known` 写明要执行的那条 `DELETE`，确认表不会回来再执行。状态列与存引用的列都要是文字（`TEXT`）：PostgreSQL 上的 `JSONB`、枚举，SQLite 上存成字节的，查不了，那时一律不删，`queues_not_known` 写明是哪张表、为什么，上传照常。状态为空的条目算没办完。别的队列，实现 `RuntimeHook::external_blobs_in_use`；它只在登记了这个钩子的控制器上算数，做后台那一步的控制器都要登记。
+- **旧库里的队列表要补记一次。** 旧版本建的表没有记过。后台那一步认得出它们（`_Outbox_`、`_ScheduledTrigger_`，以及列是异步任务表的那几列的表，不管叫什么），没有记过、少记了会有引用的列，或记的列与表对不上时，不再有行引用的内容一律不删，`ExternalBlobReport::queues_not_known` 写明是哪张表；上传与擦除照常。补法：挂着那种引擎 `setup()` 一次；用 `MigrationEngine` 附着到已有清单的库时 `setup` 不写库，没有记过的会以 `SchemaSuperset` 拒绝附着，照错误里的语句执行一次即可，也可以自己对那张表执行 `queue_note_statements(dialect, 表名)`；真正执行了改动的 `migrate` 会顺带记下库里所有的队列表，schema 不再声明的也记。表里缺了会有引用的列的，是别的版本建的表，`setup` 不会加列，到补记那一步当场报错：条目办完之后删掉这张表，再 `setup`。
 - **自己执行 `compile_outbox_ddl`、`compile_scheduled_trigger_ddl` 建表的**，改用 `outbox_setup_statements`、`scheduled_trigger_setup_statements`：同样的建表语句，加上把这张表记进库里的那一条。引擎的 `setup` 与迁移已经改了。
 - **死信要定时清理**：用 `OutboxEngine::cleanup_terminal_entries`（默认只清已确认的，死信要写明 `statuses=[DeadLetter]`）与 `ScheduledTriggerEngine::cleanup_terminal_triggers`。不清理的，它引用的内容一直留着。
 - **擦除不等排队的条目。** 擦除放开的内容，只要没有别的行引用就删，条目与死信里还有引用也删。处理函数到时用 `read_external_blob` 读，得到 `ExternalBlobReadError::NotFound`：内容已经删了，重试也不会有，照「已删除」处理并确认条目，不要当作空内容，也不要报错让它重试到底。

@@ -31,22 +31,53 @@ fn AsyncTaskStatus::is_finished(self : AsyncTaskStatus) -> Bool {
 }
 
 ///|
+/// What notes in the database where the entries of the queue in `table` refer to contents outside it:
+/// the outbox, the scheduled triggers, or else the tasks of an asynchronous computation.
+pub fn queue_note_statements(
+  dialect : @driver.Dialect,
+  table : String,
+) -> Array[String] {
+  let named = (name : String) => {
+    @core.table_name_key(table) == @core.table_name_key(name)
+  }
+  let finished = if named(outbox_table_name) {
+    let statuses : Array[OutboxStatus] = [Pending, Leased, Acked, DeadLetter]
+    statuses.filter(OutboxStatus::is_finished).map(OutboxStatus::to_db_string)
+  } else if named(scheduled_trigger_table_name) {
+    let statuses : Array[ScheduledTriggerStatus] = [
+      Pending,
+      Leased,
+      Fired,
+      Cancelled,
+      StaleFenceSkipped,
+      DeadLetter,
+    ]
+    statuses
+    .filter(ScheduledTriggerStatus::is_finished)
+    .map(ScheduledTriggerStatus::to_db_string)
+  } else {
+    let statuses : Array[AsyncTaskStatus] = [Pending, Success, Applied, Skipped]
+    statuses
+    .filter(AsyncTaskStatus::is_finished)
+    .map(AsyncTaskStatus::to_db_string)
+  }
+  @storage.external_blob_queue_statements(
+    dialect,
+    table,
+    @storage.queue_reference_columns(table),
+    finished~,
+  )
+}
+
+///|
 /// What makes the table of the outbox, and notes in the database where its entries refer to contents
 /// outside it.
 pub fn outbox_setup_statements(
   schema_dialect : @storage.SchemaDialect,
 ) -> Array[String] {
-  let statuses : Array[OutboxStatus] = [Pending, Leased, Acked, DeadLetter]
   [
     ..compile_outbox_ddl(schema_dialect),
-    ..@storage.external_blob_queue_statements(
-      schema_dialect.dialect,
-      outbox_table_name,
-      @storage.queue_reference_columns(outbox_table_name),
-      finished=statuses
-        .filter(OutboxStatus::is_finished)
-        .map(OutboxStatus::to_db_string),
-    ),
+    ..queue_note_statements(schema_dialect.dialect, outbox_table_name),
   ]
 }
 
@@ -55,23 +86,11 @@ pub fn outbox_setup_statements(
 pub fn scheduled_trigger_setup_statements(
   schema_dialect : @storage.SchemaDialect,
 ) -> Array[String] {
-  let statuses : Array[ScheduledTriggerStatus] = [
-    Pending,
-    Leased,
-    Fired,
-    Cancelled,
-    StaleFenceSkipped,
-    DeadLetter,
-  ]
   [
     ..compile_scheduled_trigger_ddl(schema_dialect),
-    ..@storage.external_blob_queue_statements(
+    ..queue_note_statements(
       schema_dialect.dialect,
       scheduled_trigger_table_name,
-      @storage.queue_reference_columns(scheduled_trigger_table_name),
-      finished=statuses
-        .filter(ScheduledTriggerStatus::is_finished)
-        .map(ScheduledTriggerStatus::to_db_string),
     ),
   ]
 }
@@ -85,26 +104,8 @@ pub fn async_task_setup_statements(
 ) -> Array[String] raise @storage.StorageError {
   [
     ..compile_async_task_ddl(schema_dialect, target, task_table_name),
-    ..async_task_note_statements(schema_dialect.dialect, task_table_name),
+    ..queue_note_statements(schema_dialect.dialect, task_table_name),
   ]
-}
-
-///|
-/// What notes in the database where the tasks in `task_table_name`, a table of an asynchronous
-/// computation, refer to contents outside it.
-pub fn async_task_note_statements(
-  dialect : @driver.Dialect,
-  task_table_name : String,
-) -> Array[String] {
-  let statuses : Array[AsyncTaskStatus] = [Pending, Success, Applied, Skipped]
-  @storage.external_blob_queue_statements(
-    dialect,
-    task_table_name,
-    @storage.queue_reference_columns(task_table_name),
-    finished=statuses
-      .filter(AsyncTaskStatus::is_finished)
-      .map(AsyncTaskStatus::to_db_string),
-  )
 }
 
 ///|

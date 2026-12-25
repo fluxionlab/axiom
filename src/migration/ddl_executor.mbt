@@ -797,6 +797,24 @@ fn framework_table_steps(
       )
     }
   }
+  // A queue that the model does not have is there with its entries all the same.
+  let made = framework_tables_of(storage).map(table => table.name)
+  let there = Map::from_iter(
+    catalog.tables
+    .iter()
+    .map(table => (table.0, table.1.columns.keys().collect())),
+  )
+  for name in @storage.queue_tables_among(there.iter2()) {
+    if !made.contains(name) {
+      for
+        i, sql in @async_computations.queue_note_statements(
+          storage.dialect,
+          name,
+        ) {
+        steps.push(("pre-ddl:framework-note:\{name}:\{i}", false, sql))
+      }
+    }
+  }
   steps
 }
 
@@ -834,13 +852,15 @@ async fn columns_found_by_name(
 }
 
 ///|
-/// What of the tables of the framework that the model of `storage` cannot do without is not among
-/// `found`, the columns of each table, and the statements that make it. A manifest does not tell of
-/// these tables.
-fn framework_table_violations(
+/// What of the tables of the framework that the model of `storage` cannot do without is not in the
+/// database, and the statements that make it. A manifest does not tell of these tables. Where the
+/// model has large objects, a queue that is not noted is missing too: as long as it is not, none of
+/// them is deleted.
+async fn framework_table_violations(
   storage : @storage.ERStorage,
-  found : Map[String, Array[String]],
+  driver : &@driver.DatabaseDriver,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
+  let found = columns_found_by_name(driver)
   let violations : Array[SchemaSupersetViolation] = []
   for table in framework_tables_of(storage) {
     let { name, statements, } = table
@@ -874,6 +894,24 @@ fn framework_table_violations(
         violations.push({ ..missing, reason: missing.reason + made, })
       }
     }
+  }
+  let not_noted = storage.queue_tables_not_noted(driver, found) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  for table in not_noted {
+    let statements = @async_computations.queue_note_statements(
+      storage.dialect,
+      table,
+    )
+    violations.push(
+      make_managed_index_violation(
+        "queue-not-noted",
+        table,
+        table,
+        table,
+        "missing note of the queue \"\{table}\" in \"_ExternalBlobPlace_\", which is made by: \{statements.join("; ")}",
+      ),
+    )
   }
   violations
 }

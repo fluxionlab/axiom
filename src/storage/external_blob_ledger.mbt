@@ -118,19 +118,24 @@ fn create_blob_place_table_sql(dialect : @driver.Dialect) -> String {
 /// in `columns`, until the "status" of an entry is one of `finished`. A content is not deleted while
 /// an entry refers to it, whatever process does the work, and whether or not it knows the queue. To
 /// be executed with what makes `table`, as often as that is. A queue of the application can be noted
-/// so too.
+/// so too: a table or a view, with these columns and a "status". One of the statements reads them, so
+/// that a name that is not there is refused, and nothing noted.
 pub fn external_blob_queue_statements(
   dialect : @driver.Dialect,
   table : String,
   columns : ArrayView[String],
   finished~ : ArrayView[String],
 ) -> Array[String] {
-  let text = (text : String) => "'\{text.replace_all(old="'", new="''")}'"
+  let text = sql_text_literal
+  let read = ["status", ..columns].map(column => {
+    "\"queue\".\{dialect.quote_identifier(column)}"
+  })
   let rows = columns.map(column => {
     "(\{text(table)}, \{text(column)}, 0, 0, \{text(finished.join(","))})"
   })
   [
     create_blob_place_table_sql(dialect),
+    "SELECT \{read.join(", ")} FROM \{dialect.quote_identifier(table)} AS \"queue\" WHERE 1 = 0",
     // Nothing is written, and no row locked, where it is noted already.
     "INSERT INTO \"\{external_blob_place_table_name}\" " +
     "(\"table_name\", \"column_name\", \"in_event\", \"in_bytes\", \"finished\") " +
@@ -139,6 +144,11 @@ pub fn external_blob_queue_statements(
     "AND \"old\".\"column_name\" = \"new\".\"column2\" AND \"old\".\"finished\" = \"new\".\"column5\") " +
     "ON CONFLICT (\"table_name\", \"column_name\") DO UPDATE SET \"finished\" = excluded.\"finished\"",
   ]
+}
+
+///|
+fn sql_text_literal(text : String) -> String {
+  "'\{text.replace_all(old="'", new="''")}'"
 }
 
 ///|
@@ -838,6 +848,73 @@ pub fn queue_reference_columns(table : String) -> ReadOnlyArray[String] {
 }
 
 ///|
+/// Whether `table`, which has `columns`, is a queue of the framework, whatever the model.
+fn is_queue_table(table : String, columns : Array[String]) -> Bool {
+  queue_table_names
+  .iter()
+  .any(name => @core.table_name_key(name) == @core.table_name_key(table)) ||
+  task_columns.iter().all(column => columns.contains(column))
+}
+
+///|
+/// Those of the tables in `found`, each with its columns, that are queues of the framework, whatever
+/// the model. One that lacks a column in which it may refer to external contents, as one of another
+/// version, is left out: it cannot be noted.
+pub fn queue_tables_among(
+  found : Iter2[String, Array[String]],
+) -> Array[String] {
+  let queues : Array[String] = []
+  for table, columns in found {
+    if is_queue_table(table, columns) &&
+      columns.contains("status") &&
+      queue_reference_columns(table)
+      .iter()
+      .all(column => columns.contains(column)) {
+      queues.push(table)
+    }
+  }
+  queues.sort_by((a, b) => a.lexical_compare(b))
+  queues
+}
+
+///|
+/// Those of `queue_tables_among(found)` of which it is not noted in the database where their entries
+/// refer to external contents; none if there is no store for these.
+pub async fn ERStorage::queue_tables_not_noted(
+  self : ERStorage,
+  driver : &@driver.DatabaseDriver,
+  found : Map[String, Array[String]],
+) -> Array[String] raise StorageError {
+  let queues = queue_tables_among(found.iter2())
+  if self.blob_store is None || queues.is_empty() {
+    return []
+  }
+  let rows = if found.contains(external_blob_place_table_name) {
+    driver.query(
+      "SELECT \"table_name\", \"column_name\" FROM \"\{external_blob_place_table_name}\" WHERE \"finished\" IS NOT NULL",
+      [],
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+  } else {
+    []
+  }
+  queues.filter(table => {
+    !queue_reference_columns(table)
+    .iter()
+    .all(column => {
+      rows
+      .iter()
+      .any(row => {
+        row.get("table_name") is Some(Text(noted)) &&
+        @core.table_name_key(noted) == @core.table_name_key(table) &&
+        row.get("column_name") == Some(Text(column))
+      })
+    })
+  })
+}
+
+///|
 /// Where the entries of the queues in the database may refer to external contents, and what is wrong
 /// with that: a queue that is not noted, as an earlier version has made it, or not as it is.
 async fn ERStorage::blob_queues_in_tx(
@@ -858,11 +935,11 @@ async fn ERStorage::blob_queues_in_tx(
         "SELECT \"m\".\"name\" AS \"t\", \"p\".\"name\" AS \"c\", upper(\"p\".\"type\") <> 'BLOB' AS \"text\" FROM \"sqlite_master\" AS \"m\", " +
         "pragma_table_info(\"m\".\"name\") AS \"p\" WHERE \"m\".\"type\" = 'table' AND \"p\".\"name\" IN (\{columns})"
       Postgres =>
-        "SELECT \"r\".\"relname\"::text AS \"t\", \"a\".\"attname\"::text AS \"c\", CASE WHEN \"y\".\"typcategory\" = 'S' THEN 1 ELSE 0 END AS \"text\" " +
+        "SELECT \"r\".\"relname\"::text AS \"t\", CASE WHEN \"r\".\"relkind\" IN ('r', 'p') THEN 1 ELSE 0 END AS \"table\", \"a\".\"attname\"::text AS \"c\", CASE WHEN \"y\".\"typcategory\" = 'S' THEN 1 ELSE 0 END AS \"text\" " +
         "FROM \"pg_catalog\".\"pg_class\" AS \"r\" " +
         "JOIN \"pg_catalog\".\"pg_attribute\" AS \"a\" ON \"a\".\"attrelid\" = \"r\".\"oid\" " +
         "JOIN \"pg_catalog\".\"pg_type\" AS \"y\" ON \"y\".\"oid\" = \"a\".\"atttypid\" " +
-        "WHERE \"r\".\"relkind\" IN ('r', 'p') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
+        "WHERE \"r\".\"relkind\" IN ('r', 'p', 'v', 'm', 'f') AND \"a\".\"attnum\" > 0 AND NOT \"a\".\"attisdropped\" " +
         "AND pg_table_is_visible(\"r\".\"oid\") AND \"a\".\"attname\"::text IN (\{columns})"
     },
     params,
@@ -871,11 +948,15 @@ async fn ERStorage::blob_queues_in_tx(
   }
   let there : Map[String, (String, Array[String])] = Map([])
   let not_text : Array[(String, String)] = []
+  let views : Array[String] = []
   for row in rows {
     if row.get("t") is Some(Text(table)) && row.get("c") is Some(Text(column)) {
       let key = @core.table_name_key(table)
       if row.get("text") == Some(Int(0L)) {
         not_text.push((key, column))
+      }
+      if row.get("table") == Some(Int(0L)) {
+        views.push(key)
       }
       match there.get(key) {
         Some((_, columns)) => columns.push(column)
@@ -886,20 +967,23 @@ async fn ERStorage::blob_queues_in_tx(
   let known : Array[BlobPlace] = []
   let wrong : Array[String] = []
   let remedy = (table : String) => {
-    let statements = if @core.table_name_key(table) ==
-      @core.table_name_key("_Outbox_") {
-      "outbox_setup_statements"
-    } else if @core.table_name_key(table) ==
-      @core.table_name_key("_ScheduledTrigger_") {
-      "scheduled_trigger_setup_statements"
-    } else {
-      "async_task_note_statements"
-    }
-    "nothing that rows have let go of is deleted before it is: set the database up once with the engine of this queue attached, or, where a migration engine only attaches to the database, execute what `\{statements}` gives"
+    "nothing that rows have let go of is deleted before it is: set the database up once with the engine of this queue attached, or, where a migration engine only attaches to the database, execute what `queue_note_statements` gives for '\{table}'"
   }
   for place in places {
-    // A table that is gone has no entries.
     guard there.get(@core.table_name_key(place.table)) is Some((_, columns)) else {
+      // It may be a view, of which the catalog of SQLite does not tell the columns alike.
+      let read = queue_question(
+        tx,
+        "SELECT \"queue\".\"status\", \"queue\".\{self.dialect.quote_identifier(place.column)} FROM \{self.dialect.quote_identifier(place.table)} AS \"queue\" WHERE 1 = 0",
+        [],
+      )
+      match read {
+        Ok(_) => known.push(place)
+        Err(why) =>
+          wrong.push(
+            "the queue in the table '\{place.table}' is noted and cannot be read: \{why}; nothing that rows have let go of is deleted as long as it is noted: if the table is gone for good, or its name was a wrong one, execute DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{sql_text_literal(place.table)}",
+          )
+      }
       continue
     }
     let key = @core.table_name_key(place.table)
@@ -917,11 +1001,9 @@ async fn ERStorage::blob_queues_in_tx(
       )
     }
   }
-  let names = queue_table_names.map(@core.table_name_key)
   for key, found in there {
     let (table, columns) = found
-    guard names.contains(key) ||
-      task_columns.iter().all(column => columns.contains(column)) else {
+    guard is_queue_table(table, columns) && !views.contains(key) else {
       continue
     }
     // What has noted it may be a version that had fewer columns.
@@ -954,6 +1036,67 @@ fn queue_not_searched(place : BlobPlace, why : String) -> String {
 let blob_queue_savepoint : String = "axiom_blob_queue"
 
 ///|
+/// The rows that `sql` gives, or why the database refuses it. The transaction goes on after that:
+/// PostgreSQL would end it.
+async fn queue_question(
+  tx : &@driver.TransactionConn,
+  sql : String,
+  params : Array[@driver.SqlValue],
+) -> Result[Array[@driver.SqlRow], String] raise StorageError {
+  try {
+    tx.savepoint(blob_queue_savepoint)
+    let rows = Ok(tx.query(sql, params)) catch {
+      QueryFailed(message~, ..) => {
+        tx.rollback_to_savepoint(blob_queue_savepoint)
+        Err(message)
+      }
+      err => raise err
+    }
+    tx.release_savepoint(blob_queue_savepoint)
+    rows
+  } catch {
+    err => raise StorageError::Driver(err)
+  }
+}
+
+///|
+/// Which of `uris` the texts in `column` of `table`, both quoted already, refer to whose "status" is
+/// not among `finished`: what to read, as "held", and its parameters.
+///
+/// The framework refuses to write an entry in which it would not find a URI again, but the queue may
+/// be written by others, who escape the slashes in it or write it in another way still. So the digits
+/// are looked for, wherever they are: a content that is kept for too long is a lesser harm than one
+/// that is gone. SQLite takes a while to look for each, so it does in those texts alone that have as
+/// many digits in a row, or a NUL, where `GLOB` ends.
+fn ERStorage::queued_uris_sql(
+  self : ERStorage,
+  table : String,
+  column : String,
+  uris : Array[String],
+  finished : Array[String],
+) -> (String, Array[@driver.SqlValue]) {
+  let params : Array[@driver.SqlValue] = []
+  let asked = uris
+    .map(uri => "(CAST(\{self.placeholders([uri], params)} AS TEXT))")
+    .join(", ")
+  let uri = "\"asked\".\"column1\""
+  let digits = "substr(\{uri}, \{external_blob_uri_prefix.length() + 1})"
+  let text = "\"queue\".\{column}"
+  let has = match self.dialect {
+    Postgres =>
+      "strpos(\{text}::text COLLATE \"C\", \{digits} COLLATE \"C\") > 0"
+    Sqlite => {
+      let some_digits = "'*\{"[0-9a-f]".repeat(blob_uri_digits)}*'"
+      "(instr(\{text}, char(0)) > 0 OR \{text} GLOB \{some_digits}) AND instr(\{text}, \{digits}) > 0"
+    }
+  }
+  let status = "\"queue\".\"status\""
+  let sql = "SELECT DISTINCT \{uri} AS \"held\" FROM \{table} AS \"queue\" CROSS JOIN (VALUES \{asked}) AS \"asked\" " +
+    "WHERE (\{status} IS NULL OR \{status} NOT IN (\{self.placeholders(finished, params)})) AND \{has}"
+  (sql, params)
+}
+
+///|
 /// Those of `uris` that an entry of a queue refers to which is not finished, and what is wrong with
 /// the queues: as long as anything is, there may be more. An entry with no status is not finished. A
 /// queue of the application may be a table that cannot be searched, as one whose entries are not text.
@@ -965,34 +1108,22 @@ async fn ERStorage::blobs_queued_in_tx(
   let (queues, wrong) = self.blob_queues_in_tx(tx)
   let found : Array[String] = []
   for place in queues {
-    let params : Array[@driver.SqlValue] = []
-    let table = self.dialect.quote_identifier(place.table)
     let ended = match place.finished {
       Some([..] as finished) if !finished.is_empty() => finished
       _ => [""]
     }
-    let sql = external_blob_uris_held_sql(
-        self.dialect,
-        table,
-        self.dialect.quote_identifier(place.column),
-        self.placeholders(uris, params),
-      ) +
-      " AND (\{table}.\"status\" IS NULL OR \{table}.\"status\" NOT IN (\{self.placeholders(ended, params)}))"
-    // PostgreSQL ends a transaction in which a statement has failed.
-    let rows = try {
-      tx.savepoint(blob_queue_savepoint)
-      let rows = tx.query(sql, params) catch {
-        QueryFailed(message~, ..) => {
-          tx.rollback_to_savepoint(blob_queue_savepoint)
-          wrong.push(queue_not_searched(place, message))
-          []
-        }
-        err => raise err
+    let (sql, params) = self.queued_uris_sql(
+      self.dialect.quote_identifier(place.table),
+      self.dialect.quote_identifier(place.column),
+      uris,
+      ended,
+    )
+    let rows = match queue_question(tx, sql, params) {
+      Ok(rows) => rows
+      Err(why) => {
+        wrong.push(queue_not_searched(place, why))
+        []
       }
-      tx.release_savepoint(blob_queue_savepoint)
-      rows
-    } catch {
-      err => raise StorageError::Driver(err)
     }
     for row in rows {
       if row.get("held") is Some(Text(uri)) && !found.contains(uri) {
