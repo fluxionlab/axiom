@@ -42,12 +42,12 @@ fix-commit: 28bb3a51
   | 10 种只给一个值的算子以整条记录为目标 | 9 种静默，`RealTime` 在 `setup` 失败 | covered（OOS-96） |
   | `RealDictionary` 的目标不是它点名的字典 | `setup` 失败 | covered（OOS-96） |
   | `Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | covered（OOS-96） |
-  | 没有人读的字典默认值 | 静默 | covered（OOS-96） |
+  | 没有人读的字典默认值 | 静默 | covered（OOS-96）；没有计算的字典后来改为读得到，见 `2026-12-25-the-default-of-a-dictionary-is-not-read.md` |
   | 交互与事件源的事件实体 | 派发失败，或静默存错 | covered，另立一条 |
   | 触发器与状态机的围栏列 | 静默 | covered，另立一条 |
   | 只有迁移用的默认值 | 静默 | covered，另立一条 |
   | 触发器、外部过程、状态机声明在视图上 | 做得成 | 不适用 |
-  | 默认值的字面量与列的类型不合，`NowMs` 给字符串列 | SQLite 上存成别的值，PostgreSQL 上失败 | debt：OOS-98，由写入模型第一步的新列类型关闭 |
+  | 默认值的字面量与列的类型不合，`NowMs` 给字符串列 | SQLite 上存成别的值，PostgreSQL 上失败 | debt：OOS-98，由写入模型第一步的新列类型关闭；字典的已拒绝（OOS-150） |
 
   - OOS-98 不在这里修：它不是「没有人执行」，是「值与类型不合」，同样的字面量还出现在补丁、初始状态、条件与检查约束里，要一起定一份判据。
   - OOS-67 的编译规则与运行时 `ensure_non_reenterable_host` 是同一个判据的两处实现：`src/computations/scoped_sequence_host_boundary_test.mbt` 在 20 种视图与合并的组合上核对两边答案相同。

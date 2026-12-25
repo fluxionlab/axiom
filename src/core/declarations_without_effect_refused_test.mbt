@@ -1391,40 +1391,127 @@ test "a computation follows records or events, not both" {
 }
 
 ///|
-test "the default of a dictionary is one something reads" {
+/// A dictionary with a default, computed by `spec`.
+fn dwe_default(
+  scalar_type : @core.ScalarType,
+  default_value : @core.DefaultValueSpec,
+  spec : @core.ComputationSpec?,
+  collection~ : Bool = false,
+) -> @core.SchemaModule {
+  dwe_module(
+    [dwe_a(), dwe_b()],
+    dictionaries=[
+      @core.RealDictionary::new(
+        "the_dict",
+        scalar_type,
+        collection~,
+        default_value=Some(default_value),
+      ),
+    ],
+    bindings=match spec {
+      Some(spec) => [dwe_binding(Global("the_dict"), spec)]
+      None => []
+    },
+  )
+}
+
+///|
+test "the default of a dictionary is one something reads, and a value of its type" {
   let cases = DweCases::new()
-  let made = fn(
-    default_value : @core.DefaultValueSpec,
-    spec : @core.ComputationSpec?,
-  ) {
-    dwe_module(
-      [dwe_a(), dwe_b()],
-      dictionaries=[
-        @core.RealDictionary::new(
-          "the_dict",
-          @core.ScalarType::Int,
-          default_value=Some(default_value),
-        ),
-      ],
-      bindings=match spec {
-        Some(spec) => [dwe_binding(Global("the_dict"), spec)]
-        None => []
-      },
-    )
-  }
   let zero = @core.DefaultValueSpec::literal(Json::number(0.0))
   let max = @core.ComputationSpec::Max(
     @core.MaxSpec::new(record_name="B", value_field="n"),
   )
-  cases.refused("nothing computes it", made(zero, None), [
-    "the_dict", "default_value",
-  ])
-  cases.refused("a count", made(zero, Some(dwe_count())), [
-    "the_dict", "default_value",
-  ])
-  cases.refused("a time", made(@core.DefaultValueSpec::NowMs, Some(max)), [
-    "the_dict", "default_value",
-  ])
-  cases.compiles("a maximum of no rows", made(zero, Some(max)))
+  let named = ["the_dict", "default"]
+  cases.compiles("nothing computes it", dwe_default(Int, zero, None))
+  cases.compiles("a maximum of no rows", dwe_default(Int, zero, Some(max)))
+  cases.refused("a count", dwe_default(Int, zero, Some(dwe_count())), named)
+  for spec in [None, Some(max)] {
+    cases.refused("a time", dwe_default(Timestamp, NowMs, spec), named)
+  }
+  let price = @core.ScalarType::Decimal(precision=5, scale=2)
+  let fitting : Array[(@core.ScalarType, Json)] = [
+    (String, "a"),
+    (Id, "rec_1"),
+    (Int, 7),
+    (Timestamp, 7),
+    (Float, 1.5),
+    (Boolean, false),
+    (Json, "a"),
+    (Json, []),
+    (price, "999.99"),
+    (price, "1.500"),
+    (price, 1.5),
+  ]
+  let unfitting : Array[(@core.ScalarType, Json)] = [
+    (String, true),
+    (String, 7),
+    (String, {}),
+    (Id, true),
+    (Id, 7),
+    (Int, "7"),
+    (Int, 1.5),
+    (Timestamp, 1.5),
+    (Int, true),
+    (Int, []),
+    (Timestamp, "2026-01-01"),
+    (Float, "1.5"),
+    (Boolean, 0),
+    (Boolean, "true"),
+    (price, "abc"),
+    (price, true),
+    // It would be cut to 1.50, and 1000 is out of its range.
+    (price, "1.505"),
+    (price, 1.505),
+    (price, "1000"),
+    (Bytes, "AA=="),
+  ]
+  for one in fitting {
+    let label = "\{one.0.as_str()} \{one.1.stringify()}"
+    let literal = @core.DefaultValueSpec::literal
+    cases.compiles(label, dwe_default(one.0, literal(one.1), None))
+    cases.compiles(
+      "\{label} in a list",
+      dwe_default(one.0, literal([one.1]), None, collection=true),
+    )
+    cases.refused(
+      "\{label} for a list",
+      dwe_default(one.0, literal({ "a": one.1 }), None, collection=true),
+      named,
+    )
+  }
+  for one in unfitting {
+    let label = "\{one.0.as_str()} \{one.1.stringify()}"
+    let literal = @core.DefaultValueSpec::literal
+    cases.refused(label, dwe_default(one.0, literal(one.1), None), named)
+    cases.refused(
+      "\{label}, computed",
+      dwe_default(one.0, literal(one.1), Some(max)),
+      named,
+    )
+    cases.refused(
+      "\{label} in a list",
+      dwe_default(one.0, literal([one.1]), None, collection=true),
+      named,
+    )
+  }
+  let types : Array[@core.ScalarType] = [
+    String,
+    Id,
+    Int,
+    Timestamp,
+    Float,
+    Boolean,
+    Json,
+    Bytes,
+    price,
+  ]
+  for scalar_type in types {
+    cases.refused(
+      "\{scalar_type.as_str()} null",
+      dwe_default(scalar_type, @core.DefaultValueSpec::literal(null), None),
+      named,
+    )
+  }
   cases.done()
 }

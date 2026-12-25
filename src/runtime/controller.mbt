@@ -952,7 +952,8 @@ fn ActionWriteContext::atomic_policy(
 
 ///|
 /// Adds `delta` to a record field or `_RealDictionary_` key inside the active dispatch transaction
-/// and gives the sum; a null, and a key that is not there, count as zero. The database adds, so
+/// and gives the sum; a null counts as zero, and so does a key that is not there, unless its
+/// dictionary declares a default, from which it goes. The database adds, so
 /// increments of transactions that run at the same time are all counted.
 ///
 /// A key holds a value of any type. An integer added to a float gives a float, as in a float
@@ -988,8 +989,9 @@ pub async fn ActionWriteContext::atomic_increment(
 
 ///|
 /// Gives a record field or `_RealDictionary_` key the value `next` inside the active dispatch
-/// transaction, if it has `expected` now, and says whether it did. A null, and a key that is not
-/// there, count as `default_value`. Of transactions that run at the same time and expect the same
+/// transaction, if it has `expected` now, and says whether it did. A null counts as
+/// `default_value`, and so does a key that is not there, unless its dictionary declares a default,
+/// which it has then. Of transactions that run at the same time and expect the same
 /// value, one sets.
 ///
 /// It is a write as `update_fact` is one. A target that a declaration owns is refused, as is a

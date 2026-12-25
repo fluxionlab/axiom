@@ -399,6 +399,8 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 已应用的异步任务又应用了一次（第 6 节）。
 - 补丁把放不下的数存成了别的数（第 5.7 节）。
 
+- 读一个没有写过的字典、而字典声明了 `default_value` 的计算，以前按空算（第 7.1 节）。
+
 用到的，看有关的计算是哪一种：
 
 | 计算 | 怎样改正 |
@@ -530,6 +532,8 @@ let _ = ctrl.dispatch("createItem", ctx)
 - **`ExternalBlobRef` 的列，比较设置现在会把长文本存到库外**，列里留下引用，与 `update_fact` 相同。再用原文去比较，得到 `false`；要用读回来的引用。
 - **全局键的增量看键里原来是什么。** 浮点数加整数，得浮点数；以前丢掉原值，4.5 加 4 得 4。存的是十进制数、文本、布尔值或字节的，报 `InvalidRecord`，以前会覆盖。自定义计算的 `atomic_increment_internal_state` 也一样。
 - **错误的类别变了几处。** SQLite 上十进制列的增量超出精度，现在报错，以前写进去。对不是数的列做增量，由 `InvalidRecord` 变为 `InvalidQuery`。用过滤视图的名字写，由 `UnknownEntity` 变为 `DerivedFieldWriteForbidden`。
+
+- **没有写过的字典，从它声明的 `default_value` 算起**（没有计算的字典，第 7.1 节）。缺省 5：增量 1 得 6，以前得 1；比较设置以 5 为预期才成立，以前以空为预期。变更事件的旧值是 5，种类是 `Update`；写的就是缺省值时，存下这一行，没有事件。比较设置的 `default_value` 参数只在没有值时才用，声明了缺省的字典不会没有值，参数对它只在存着 `Null` 时有用。`Decimal` 的值按数值比：读到 `1.50`，预期写 `1.5` 也成立，以前位数不同就不成立。
 
 因为不再合并，「先原子写、再用 `update_fact` 改同一行」的动作有两处变化：
 
@@ -718,7 +722,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
   - 自定义类型的列，默认值写成整数的，新建一行时编解码器的 `to_db` 收到的是 `Int`；以前是 `Float`，而迁移补给旧行的一直是 `Int`。
   - **计算与状态机的条件也按写下的数算**（`Count` 等聚合、`KeyedProjection`、序列、状态机的各种条件，列与 JSON 里的数都是），`Lookup` 的缺省值照写下的存。以前存下的结果不会自己改正：给计算一个新的 `version`，迁移时选 `Changed`。
   - `Lookup` 的缺省值给文本列、`Json` 列写成数的，存成 `7`，以前是 `7.0`。
-  - 字典写了 `default_value`、又由 `computation_bindings` 绑了 `Min`／`Max` 的，没有行可算时给出写下的数；文本与 `Json` 的字典以前给出的是浮点数。
+  - 字典写了 `default_value`、又由 `computation_bindings` 绑了 `Min`／`Max` 的，没有行可算时给出写下的数；`Json` 的字典以前给出的是浮点数，文本的字典写成数的不再编译（第 7.1 节）。`Json` 的字典，缺省写成字符串或布尔值的，给出 JSON 的写法（`"a"` 带引号，`true` 是文字），以前是 `a` 与布尔值。
   - 没有改的：异步任务新旧比较用的键、状态机按 JSON 里的数找目标行、重建处理器交回的 JSON 数、序列按 JSON 里的数分组，超过 2^53 的仍会舍入。写成字符串就没有这个问题。
   - 有两种条件编译得过，却从来不起作用，这次没有改，请不要用：交互的条件取载荷的 JSON 里面（`payload.doc.n`），`eq` 总不成立、`ne` 总成立；计时器与外部过程的条件取本行 `Json` 列的里面（`j.n`），写那一行时报 `UnknownRelation`。outbox 与计算的条件可以这样写。
   - **幂等键取自载荷 JSON 里的整数、又超过 2^53 的**：以前相邻的两个键会混同，后一个请求不执行。现在分得开。升级前用过的键本来就一律不再认，见第 3.3 节。
@@ -1043,11 +1047,22 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 | `ScopedSequence` 在过滤实体、过滤关系，或输入里有过滤视图的合并记录上 | `setup` 失败 | `InvalidComputation` | 声明在基表上，编号的条件用 `match_exp` |
 | 只给一个值的算子（`Count`、`Summation`、`WeightedSummation`、`Average`、`Every`、`Any`、`Min`、`Max`、`LatestBy`）的目标是整个实体或关系 | 照常建库、派发，什么都不写 | `InvalidComputation` | 目标写成一列或一个字典 |
 | `RealTime` 的目标是整个实体或关系；`RealDictionary` 的目标不是它自己 `dictionary_name` 的那个字典；`Custom` 同时有 `data_deps` 与 `event_deps` | `setup` 失败 | `InvalidComputation` | 目标写成一列或那个字典；`Custom` 只留一种依赖，或拆成两条 |
-| 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它，`get_global_value` 仍给空 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它，读的一方自己给缺省 |
+| 字典的 `default_value`，而它的计算不是 `Min`、`Max`、`LatestBy` | 没有人读它：计算总会给出值 | `ConflictingDeclaration(kind="RealDictionary")` | 去掉它 |
+| 字典的 `default_value` 不是这个类型的值：类型不同，`Decimal` 的位数放不下或带指数（`1e3`），`collection` 的不是数组，`null`，`NowMs`，`Bytes` 的任何字面量 | 编译通过，没有人读；`Min`、`Max`、`LatestBy` 没有行时照原样给出 | 同上 | 写成这个类型的值；`null` 去掉；随时间变的由动作写；`String`、`Id` 的写成字符串，例如 `"7"` |
 | 交互的 `event_entity_name` 指向装不下事件的实体：缺 `interaction_name`、`user_id`、`payload_json`、`created_at` 之一，类型不合，`user_id` 不能为空而这个交互是触发器的 `target_interaction`，另有必填而无默认值的列，是视图或合并实体，或行、列由计算写。只查事件会留下一行的：`Ephemeral` 不查；`TelemetryStream` 与不是 `TransactionalAudit` 的 `Get`，没有别的声明用到这个事件的也不查 | 派发时失败；类型不合的，SQLite 上不报错，存成别的值 | `InvalidInteraction` | 四列依次声明为字符串、字符串、字符串或 JSON、整数或时间戳；事件用自己的实体。`user_id` 可以声明为非空，没有用户的派发就报非空的错误，什么都不写；触发器的派发永远没有用户，它的目标要让 `user_id` 可空，或另用一个事件实体 |
 | `EventSource` 的事件实体是视图、合并实体，或行由计算产出；它有的事件列类型不合，或由别的声明写；`user_id` 不能为空而它是触发器的 `target_event_source`。同样只查事件会留下一行的 | 同上 | `InvalidEventSource` | 同上；事件源的实体可以没有这些列 |
 | 同一宿主上两个 `ExternalProcessSpec` 的 `state_property` 与 `trigger_state` 都相同，而其中一个的 `on_started` 或 `on_completed` 把这一列改成别的值，从声明上看得出有的行会让两个都开始 | 先办的一改状态，另一个就算了结，处理函数不会被调用，结果也写不进来，报告只写 `AlreadySettled`（第 6.2 节） | `InvalidExternalProcess`：`process` 是办不成的那个，`detail` 写明另一个、是它的哪个结果、改成什么 | 见下面「同一状态触发的几个外部过程」 |
 | `default_value=Some(DefaultValueSpec::NamedGenerator(名字))` | 只有迁移补旧行时用；新建的行悄悄存空 | 编译不过：这个变体已删 | `Property::string("code").backfilled_by(名字)`，函数照旧登记在 `MigrationHandlers.default_generators`。新建的行要有值的，另给 `default_value`，或由动作写 |
+
+**没有计算的字典，`default_value` 现在生效。** 以前没有人读它，没有写过的字典读到空。现在：
+
+- 条件、策略、动作、计算（`DictionaryDep` 与 `ComputationContext`）、回调、审计、业务事务、`Controller` 与只读副本，读到的都是缺省值。读的一方自己补缺省的，可以去掉；用「读到空」判断有没有写过的，要改，例如去掉缺省值。
+- 写从缺省值算起，见第 3.1 节。写过 `Null` 的读到 `Null`，不是缺省值。
+- 缺省值不存进库。改了它，没有写过的字典随之改变，写过的不变，哪怕当初写的就是旧的缺省值。迁移时，读它的计算会重算，见第 8 节。
+- 写过的值没有办法删掉，所以写过的字典回不到缺省值；要用新的缺省值，由动作写成它。
+- 从有计算改成没有计算的字典，留着最后算出的值，读不到缺省值。
+- **改了缺省值要跑迁移。** 只跑 `setup()`、不迁移时，不报错：没有写过的字典立刻读到新的缺省值，由它算出的值还是按旧的算的，两种值并存。
+- **升级本身不重算。** 声明没有变，迁移就看不出差别，原来按空算出的值还在库里，见第 1.6 节。
 
 **同一状态触发的几个外部过程。** 三种改法，任选一种，处理函数都会被调用（`src/two_processes_of_one_state_test.mbt`，两种库）：
 
@@ -1055,7 +1070,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - **串成先后**：后一个的 `trigger_state` 写成前一个办成之后的状态。
 - **用 `trigger_match` 分开**：两个的条件不能同时成立，例如一个写 `kind` 等于 `a`，另一个写等于 `b`。条件可以经关系，例如 `owner.kind`。
 
-只有从声明上看得出两个会一同开始的才拒绝，也就是在宿主自己的列上找得到一组值，让两个的条件都成立。看不出的编译通过：经关系的条件（哪怕只有一个过程带着它，或两个写得一样）、文字比大小、两列相比，以及条件用到的列由声明写（计算、外部过程、触发器），或宿主上有 `CheckConstraint` 管着（两种都不含状态那一列）。所以**一个过程等别的过程的结果、最后由它结束这个状态的，编译通过**：例如 `publish` 的 `trigger_match` 是另外两个的结果列都不为空，办成时才改状态，三个都办得成，与声明的先后无关。**这样通过的，若真有一行让两个条件同时成立，先办的一个改了状态，后办的一个就不会被调用**，它的结果列留空，发件箱里那一条照样算办完，不报错，只有那一轮的 `external_process_outcomes` 里有一条 `AlreadySettled`（OOS-153）；条件能不能同时成立，要自己核对。
+只有从声明上看得出两个会一同开始的才拒绝，也就是在宿主自己的列上找得到一组值，让两个的条件都成立。看不出的编译通过：经关系的条件（哪怕只有一个过程带着它，或两个写得一样）、文字比大小、两列相比，与绝对值超过 2^53 的数相比（即使两个条件写得一样；`Decimal` 的列把数写成字符串的看得出），以及条件用到的列由声明写（计算、外部过程、触发器），或宿主上有 `CheckConstraint` 管着（两种都不含状态那一列）。所以**一个过程等别的过程的结果、最后由它结束这个状态的，编译通过**：例如 `publish` 的 `trigger_match` 是另外两个的结果列都不为空，办成时才改状态，三个都办得成，与声明的先后无关。**这样通过的，若真有一行让两个条件同时成立，先办的一个改了状态，后办的一个就不会被调用**，它的结果列留空，发件箱里那一条照样算办完，不报错，只有那一轮的 `external_process_outcomes` 里有一条 `AlreadySettled`（OOS-153）；条件能不能同时成立，要自己核对。
 
 只在 `on_failed`、`on_expired`、`on_cancelled` 里改状态的，编译通过：都办成时两个都会被调用；先办的一个失败、过期或取消，后办的一个就不会被调用。
 
@@ -1273,6 +1288,9 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
 - 目标里有 `_isDeleted_` 的一组属性或 `RecordStateMachine`，重算时会删行，并列进待批准的删除；以前只标记、行还在的，下一次重算时会列出来。
 - 计算的 id 换到另一个目标，从空状态开始，应用用 `Application(name~)` 存的也清掉。删去一个计算，它名下的状态与计时器在那次迁移里一起清掉，以后同名的再声明就从空状态开始。旧版本上没有声明、现在才补上的计算，名下有状态的要裁定留还是清（第 1.5 节）；逐项匹配 `MigrationDecisionRequirement` 与 `MigrationDecision` 的代码要加 `UnclaimedComputationState`。目标没有换的重算，**不清**应用自己的状态、状态机的状态与序列的计数器；要清的自己处理。
+- 没有计算的字典，`default_value` 改了、新加或去掉，或带着缺省值改了类型，读它的计算都重算，再往下依赖的也是；以前报出字典有变化，计算不动。字典写没写过不看，写过的重算出来与原来相同。迁移重算不了的（异步的，由事件驱动的，`KeyedProjection`，目标是实体或关系的 `Custom`），与它依赖的别的东西变了时一样：没有相应的处理器，迁移报错，库不变。
+- 由 `Min`、`Max`、`LatestBy` 算的字典，`default_value` 改了、新加或去掉，这个计算与依赖它的都重算；以前报出字典有变化，没有行可算的字典留着旧的缺省值。
+- **迁移前后的声明按数的精确值比。** `1`、`1.0`、`1e0` 仍是同一个数，对象的键不分先后。以前按浮点数比，超过 2^53 的数改成相邻的一个，例如 `9007199254740992` 改成 `9007199254740993`，差异里没有，也不重算。列与字典的缺省值、视图的条件、二级索引的条件与自定义类型的参数都是这样。
 - 由数据产出行的 `Transform` 换了 id，旧行的删除要批准。由事件驱动的计算、`Custom`、`KeyedProjection` 或异步计算换成这种 `Transform`，要分两次迁移：先去掉前一个，再加新的。
 - 计算接管合并实体的一个输入时，待批准的行只列这个输入的，比以前短；以前的批准要重做。
 - 换了计算 id 或换了计算的列，前一个计算没有应用的异步任务会作废。

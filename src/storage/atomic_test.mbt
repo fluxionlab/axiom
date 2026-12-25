@@ -17,7 +17,22 @@ fn build_atomic_test_schema() -> @core.Schema raise @core.SchemaError {
       @core.Property::json("meta", nullable=true),
     ],
   )
-  @core.Schema::new(entities=[wallet])
+  let with_default = (name : String, type_ : @core.ScalarType, value : Json) => {
+    @core.RealDictionary::new(
+      name,
+      type_,
+      default_value=Some(@core.DefaultValueSpec::literal(value)),
+    )
+  }
+  @core.Schema::new(
+    entities=[wallet],
+    dictionaries=[
+      with_default("counter_from_100", Int, 100),
+      ..Array::makei(6, round => {
+        with_default("race_declared_\{round}", String, "init")
+      }),
+    ],
+  )
 }
 
 ///|
@@ -521,48 +536,52 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
       Some(@driver.SqlValue::Int((rounds * workers).to_int64())),
     )
 
-    // Race B: Concurrent GlobalKey atomic_increment starting from absent key (6 rounds x 6 workers = 36)
-    for round = 0; round < rounds; round = round + 1 {
-      let returned : Array[Int64] = []
-      @async.with_task_group(async fn(group) {
-        let tasks = []
-        for w = 0; w < workers; w = w + 1 {
-          let idx = w
-          tasks.push(
-            group.spawn(async fn() {
-              let v = if idx % 2 == 0 {
-                storage.atomic_increment_global(
-                  @kernel.Cap::mint(),
-                  pg_drv,
-                  "hot_global_counter",
-                  @driver.SqlValue::Int(1L),
-                )
-              } else {
-                storage2.atomic_increment_global(
-                  @kernel.Cap::mint(),
-                  pg2_drv,
-                  "hot_global_counter",
-                  @driver.SqlValue::Int(1L),
-                )
-              }
-              v.as_int().unwrap()
-            }),
-          )
+    // Race B: Concurrent GlobalKey atomic_increment starting from absent key (6 rounds x 6 workers = 36), which starts
+    // at zero or at the default that its dictionary declares
+    for one in [("hot_global_counter", 0L), ("counter_from_100", 100L)] {
+      let (key, start) = one
+      for round = 0; round < rounds; round = round + 1 {
+        let returned : Array[Int64] = []
+        @async.with_task_group(async fn(group) {
+          let tasks = []
+          for w = 0; w < workers; w = w + 1 {
+            let idx = w
+            tasks.push(
+              group.spawn(async fn() {
+                let v = if idx % 2 == 0 {
+                  storage.atomic_increment_global(
+                    @kernel.Cap::mint(),
+                    pg_drv,
+                    key,
+                    @driver.SqlValue::Int(1L),
+                  )
+                } else {
+                  storage2.atomic_increment_global(
+                    @kernel.Cap::mint(),
+                    pg2_drv,
+                    key,
+                    @driver.SqlValue::Int(1L),
+                  )
+                }
+                v.as_int().unwrap()
+              }),
+            )
+          }
+          for t in tasks {
+            returned.push(t.wait())
+          }
+        })
+        returned.sort()
+        let base = start + (round * workers).to_int64()
+        for i = 0; i < workers; i = i + 1 {
+          assert_eq(returned[i], base + (i + 1).to_int64())
         }
-        for t in tasks {
-          returned.push(t.wait())
-        }
-      })
-      returned.sort()
-      let base = (round * workers).to_int64()
-      for i = 0; i < workers; i = i + 1 {
-        assert_eq(returned[i], base + (i + 1).to_int64())
       }
+      assert_eq(
+        storage.get_global_value(pg_drv, key),
+        Some(@driver.SqlValue::Int(start + (rounds * workers).to_int64())),
+      )
     }
-    assert_eq(
-      storage.get_global_value(pg_drv, "hot_global_counter"),
-      Some(@driver.SqlValue::Int((rounds * workers).to_int64())),
-    )
 
     // Race C: Concurrent RecordField scalar CAS (6 rounds x 6 contenders -> strictly 1 winner per round)
     let cas_rec = storage.create(
@@ -671,54 +690,62 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
       assert_eq(winners, 1)
     }
 
-    // Race E: Concurrent GlobalKey absent-key atomic first-write CAS (6 rounds x 6 contenders -> strictly 1 winner)
-    for round = 0; round < rounds; round = round + 1 {
-      let key = "race_init_" + round.to_string()
-      let mut winners = 0
-      let mut winner_tag = ""
-      @async.with_task_group(async fn(group) {
-        let tasks = []
-        for w = 0; w < workers; w = w + 1 {
-          let tag = "w_" + w.to_string()
-          let idx = w
-          tasks.push(
-            group.spawn(async fn() {
-              let ok = if idx % 2 == 0 {
-                storage.atomic_compare_and_set_global(
-                  @kernel.Cap::mint(),
-                  pg_drv,
-                  key,
-                  @driver.SqlValue::Text("init"),
-                  @driver.SqlValue::Text(tag),
-                  default_value=Some(@driver.SqlValue::Text("init")),
-                )
-              } else {
-                storage2.atomic_compare_and_set_global(
-                  @kernel.Cap::mint(),
-                  pg2_drv,
-                  key,
-                  @driver.SqlValue::Text("init"),
-                  @driver.SqlValue::Text(tag),
-                  default_value=Some(@driver.SqlValue::Text("init")),
-                )
-              }
-              (ok, tag)
-            }),
-          )
-        }
-        for t in tasks {
-          let (ok, tag) = t.wait()
-          if ok {
-            winners = winners + 1
-            winner_tag = tag
+    // Race E: Concurrent GlobalKey absent-key atomic first-write CAS (6 rounds x 6 contenders -> strictly 1 winner): what counts for
+    // no row is what the caller says, or the default that the dictionary declares
+    for
+      one in [
+        ("race_init_", Some(@driver.SqlValue::Text("init"))),
+        ("race_declared_", None),
+      ] {
+      let (name, default_value) = one
+      for round = 0; round < rounds; round = round + 1 {
+        let key = name + round.to_string()
+        let mut winners = 0
+        let mut winner_tag = ""
+        @async.with_task_group(async fn(group) {
+          let tasks = []
+          for w = 0; w < workers; w = w + 1 {
+            let tag = "w_" + w.to_string()
+            let idx = w
+            tasks.push(
+              group.spawn(async fn() {
+                let ok = if idx % 2 == 0 {
+                  storage.atomic_compare_and_set_global(
+                    @kernel.Cap::mint(),
+                    pg_drv,
+                    key,
+                    @driver.SqlValue::Text("init"),
+                    @driver.SqlValue::Text(tag),
+                    default_value~,
+                  )
+                } else {
+                  storage2.atomic_compare_and_set_global(
+                    @kernel.Cap::mint(),
+                    pg2_drv,
+                    key,
+                    @driver.SqlValue::Text("init"),
+                    @driver.SqlValue::Text(tag),
+                    default_value~,
+                  )
+                }
+                (ok, tag)
+              }),
+            )
           }
-        }
-      })
-      assert_eq(winners, 1)
-      assert_eq(
-        storage.get_global_value(pg_drv, key),
-        Some(@driver.SqlValue::Text(winner_tag)),
-      )
+          for t in tasks {
+            let (ok, tag) = t.wait()
+            if ok {
+              winners = winners + 1
+              winner_tag = tag
+            }
+          }
+        })
+        assert_eq(winners, 1)
+        assert_eq(
+          storage.get_global_value(pg_drv, key),
+          Some(@driver.SqlValue::Text(winner_tag)),
+        )
+      }
     }
 
     // Race F: Concurrent GlobalKey existing-row FOR UPDATE CAS with explicit tx overlap (6 rounds x 4 contenders -> strictly 1 winner)
