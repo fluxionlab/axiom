@@ -3,7 +3,7 @@
 
 ///|
 /// How a column of the kernel is kept.
-priv enum Kept {
+priv enum KeptAs {
   Words
   Number
   Body
@@ -12,7 +12,7 @@ priv enum Kept {
 ///|
 priv struct KernelColumn {
   name : String
-  kept : Kept
+  kept : KeptAs
   must : Bool
 }
 
@@ -27,12 +27,12 @@ priv struct KernelPlan {
 }
 
 ///|
-fn must(name : String, kept : Kept) -> KernelColumn {
+fn must(name : String, kept : KeptAs) -> KernelColumn {
   { name, kept, must: true, }
 }
 
 ///|
-fn may(name : String, kept : Kept) -> KernelColumn {
+fn may(name : String, kept : KeptAs) -> KernelColumn {
   { name, kept, must: false, }
 }
 

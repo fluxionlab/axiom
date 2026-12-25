@@ -569,6 +569,7 @@ pub(all) enum Reach {
   Read(Int32)
   ReadAnchor(Int32)
   Row(node~ : Int32)
+  Hosts(node~ : Int32, rule~ : String)
 }
 
 #derive(Eq, @debug.Debug)
