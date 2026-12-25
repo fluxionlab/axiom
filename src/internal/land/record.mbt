@@ -276,6 +276,25 @@ async fn Writer::request(
   request : Request,
   event : EventRow,
 ) -> Unit raise @run.Stop {
+  // Nobody would find it here when he is erased. Whoever sends reads it from the row.
+  if self.tables.program.processes
+    .iter()
+    .find_first(p => p.name == request.process)
+    is Some(process) {
+    for sent in process.sends {
+      if request.content.contains(sent.name) &&
+        (
+          sent.ty.personal() ||
+          sent.ty.personal_inside() ||
+          sent.ty.holds_personal() ||
+          sent.ty.secret()
+        ) {
+        raise Broken(
+          "a request of \{process.name} would keep \{sent.name}, which is personal data or a secret",
+        )
+      }
+    }
+  }
   let _ = self.add(
     Request,
     [
@@ -450,6 +469,9 @@ async fn Writer::rows_of(
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
   let _ = self.tables.table(owner.kind)
+  if !self.tables.program.has_people(owner.kind) {
+    raise Broken("nothing is ever of a \{owner.kind}: there is nobody to erase")
+  }
   let found : Map[@plan.RowKey, Array[String]] = Map([])
   for e in self.tables.program.entities {
     for c in e.columns {
@@ -552,4 +574,38 @@ async fn Writer::count_on(
       )
     }
   }
+}
+
+///|
+/// Whether a row of this entity is somebody personal data can be of.
+fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
+  let his = (owners : Array[@plan.OwnerPlan]) => {
+    owners.iter().any(o => o.to == entity)
+  }
+  self.entities
+  .iter()
+  .any(e => {
+    e.columns
+    .iter()
+    .any(c => {
+      his(c.owners) ||
+      (
+        e.name == entity &&
+        c.how is State(plan) &&
+        plan.said_erases &&
+        !plan.erases.is_empty()
+      )
+    })
+  }) ||
+  self.asks.iter().any(a => a.items.iter().any(i => his(i.owners))) ||
+  self.processes.iter().any(p => p.receipt.iter().any(i => his(i.owners)))
+}
+
+///|
+/// `of_nobody_yet`.
+async fn Writer::of_nobody_yet(self : Writer) -> Array[String] raise @run.Stop {
+  self.ids(
+    "SELECT DISTINCT \"of_id\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"who\" = '' ORDER BY \"of_id\"",
+    [],
+  )
 }

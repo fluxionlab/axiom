@@ -376,6 +376,17 @@ pub async fn land(
 }
 
 ///|
+/// What was received, has personal data in it, and nobody has found out whose: it was refused, given
+/// up, does not agree with another, or is not done yet. Whoever says that somebody is erased says
+/// these, too, for one of them may be about him. It is empty once each is done or closed.
+pub async fn of_nobody_yet(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.of_nobody_yet()
+}
+
+///|
 /// The rows with something of his, and which of their columns are cleared: found along the
 /// references of `held_by`, read without a lock. Whoever erases locks them, asks again, and puts
 /// `Gone` into the columns.

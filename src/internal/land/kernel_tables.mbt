@@ -52,6 +52,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("current", Number),
       // 1 where the database is one for tests; the same in every row.
       must("for_tests", Number),
+      // What the values of each column mean, which the tables do not tell.
+      must("meanings", Words),
     ],
     primary: ["fingerprint"],
     indexes: [("current", true, ["current"], "\"current\" = 1")],

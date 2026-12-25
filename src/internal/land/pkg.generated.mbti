@@ -36,6 +36,8 @@ pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.V
 
 pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
 
+pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Array[String] raise @run.Stop
+
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
 pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop

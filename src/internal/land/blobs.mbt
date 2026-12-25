@@ -304,13 +304,25 @@ async fn Writer::take_blob(
   if row.get_at(0) is Some(Int(1L)) {
     return true
   }
-  let used = self.points_at_blob(key)
-  let set = if used { "\"ask_at\" = NULL" } else { "\"taken\" = 1" }
+  let set = match self.points_at_blob(key) {
+    // It is asked again when the row lets go of it.
+    Some(InRow) => "\"ask_at\" = NULL"
+    // Nobody says when a request, or what was received, is over.
+    Some(UnderWay) => "\"ask_at\" = \{now + Day}"
+    None => "\"taken\" = 1"
+  }
   let _ = self.execute(
     "UPDATE \{blob} SET \{set} WHERE \"key\" = \{self.word(1)}",
     [Text(key)],
   )
-  !used
+  set == "\"taken\" = 1"
+}
+
+///|
+/// What still points at a large object.
+priv enum Holder {
+  InRow
+  UnderWay
 }
 
 ///|
@@ -319,20 +331,22 @@ async fn Writer::take_blob(
 async fn Writer::points_at_blob(
   self : Writer,
   key : String,
-) -> Bool raise @run.Stop {
+) -> Holder? raise @run.Stop {
   let within = (column : String) => {
     match self.tables.dialect {
       Postgres => "strpos(\{column}, \{self.word(1)}) > 0"
       Sqlite => "instr(\{column}, \{self.word(1)}) > 0"
     }
   }
+  let still = under_way
   let received = @names.kernel_table(Received)
   let open = "(r.\"conclusion\" IS NULL OR r.\"conclusion\" NOT IN ('done', 'closed'))"
-  let places = [
-    "\{@names.kernel_table(Request)} WHERE \{within("\"content\"")} AND \{under_way}",
+  let under_way = [
+    "\{@names.kernel_table(Request)} WHERE \{within("\"content\"")} AND \{still}",
     "\{received} r WHERE \{open} AND \{within("r.\"cells\"")}",
     "\{received} r JOIN \{@names.kernel_table(Personal)} p ON p.\"of\" = 'Received' AND p.\"of_id\" = r.\"id\" WHERE \{open} AND \{within("p.\"value\"")}",
   ]
+  let places = []
   for t in self.tables.tables {
     for c in t.columns {
       let mut has = false
@@ -344,10 +358,12 @@ async fn Writer::points_at_blob(
       }
     }
   }
-  for place in places {
-    if !self.query("SELECT 1 FROM \{place} LIMIT 1", [Text(key)]).is_empty() {
-      return true
+  for one in [(places, InRow), (under_way, UnderWay)] {
+    for place in one.0 {
+      if !self.query("SELECT 1 FROM \{place} LIMIT 1", [Text(key)]).is_empty() {
+        return Some(one.1)
+      }
     }
   }
-  false
+  None
 }
