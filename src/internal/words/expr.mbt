@@ -131,6 +131,8 @@ fn Teller::apply(
       answered(self.expr(b), "erased", if_erased)
     }
     (There | Opened, [a]) => self.expr(a)
+    // What is erased stays so: that needs no word where the value goes into a column of the same person.
+    (Inside, [_, b]) => self.expr(b)
     (OrElse, [a, b]) => {
       self.note(IfNone)
       "\{self.expr(a)} (if none: \{self.expr(b)})"
@@ -259,6 +261,7 @@ fn lit(v : @plan.Lit) -> String {
     Bool(b) => b.to_string()
     Span(ms) => span(ms)
     Decimal(units, scale) => decimal(units, scale)
+    Empty => "[]"
     Forever => "forever"
     Of(ty, v) => {
       // Wherever in it such a thing stands, the listing repeats none of it.

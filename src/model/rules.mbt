@@ -409,7 +409,7 @@ fn[H, V] step(
 
 ///|
 /// Which of many rows comes first.
-pub struct Order[E] {
+pub struct RowOrder[E] {
   priv column : String
   priv up : Bool
 }
@@ -417,14 +417,14 @@ pub struct Order[E] {
 ///|
 pub fn[E, T : Ordered, K : Stored] Field::rising(
   self : Field[E, T, K],
-) -> Order[E] {
+) -> RowOrder[E] {
   { column: self.name, up: true, }
 }
 
 ///|
 pub fn[E, T : Ordered, K : Stored] Field::falling(
   self : Field[E, T, K],
-) -> Order[E] {
+) -> RowOrder[E] {
   { column: self.name, up: false, }
 }
 
@@ -476,7 +476,7 @@ pub fn[H, V, A, K : Groups] each(
   missing? : Refusal,
   if_none~ : Refusal? = None,
   where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool],
-  order_by~ : Array[Order[H]] = [],
+  order_by~ : Array[RowOrder[H]] = [],
   any_order? : String,
   take? : Int32,
   rows? : Rows,

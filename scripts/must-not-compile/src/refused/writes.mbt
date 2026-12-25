@@ -157,3 +157,48 @@ pub fn formulas(till : @m.Entity[Till]) -> Unit {
   ignore(@m.earliest(till, by=t.shop, value=no, order=open)) //! 4018
   ignore(@m.earliest(till, by=t.loose, value=no, order=no)) //! 4018
 }
+
+///|
+pub struct Tin {
+  name : @m.Field[Tin, @m.Personal[String], @m.Mutable]
+  maybe : @m.Field[Tin, @m.Personal[String?], @m.Mutable]
+  plain : @m.Field[Tin, String, @m.Mutable]
+  code : @m.Field[Tin, @m.Secret[String], @m.Mutable]
+  count : @m.Field[Tin, Int64, @m.Kept]
+  fixed : @m.Field[Tin, Int64, @m.Fixed]
+}
+
+///|
+/// What is somebody's or secret does not come out of its word by being changed or emptied.
+pub fn taken_out(
+  h : @m.Host[Tin, Tin],
+  t : Tin,
+  k : @m.DigestKey,
+) -> Array[@m.Effect[Tin, Tin]] {
+  [
+    h.set(t.maybe, h[t.name].inside(x => @m.some(x))),
+    h.set(t.plain, h[t.name].inside(x => x)), //! 4014
+    h.set(t.name, @m.lit("none").as_personal()),
+    h.set(t.name, h[t.name].as_personal()), //! 4014
+    h.set(t.code, @m.lit("1234")), //! 4014 4018
+    h.set(t.plain, h[t.code].digest(k)),
+    h.set(t.plain, h[t.plain].digest(k)), //! 4018
+    h.set(t.plain, h[t.maybe].digest(k)), //! 4018
+  ]
+}
+
+///|
+/// A new version is given what can change, and a row to be made what is given at birth.
+pub fn versions(
+  row : @m.Row[Tin],
+  new : @m.Rewrites[Tin, Tin],
+  makes : @m.Appends[Tin, Tin],
+  t : Tin,
+) -> Unit raise {
+  ignore(new.version(row, [t.count.becomes(1), t.plain.becomes("a")]))
+  ignore(new.version(row, [t.plain.to("a")])) //! 4014
+  ignore(new.version(row, [t.fixed.becomes(1)])) //! 4018
+  ignore(makes.row([t.plain.to("a"), t.fixed.to(1)]))
+  ignore(makes.row([t.plain.becomes("a")])) //! 4014
+  ignore(makes.row([t.count.to(1)])) //! 4018
+}

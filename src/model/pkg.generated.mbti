@@ -64,11 +64,17 @@ pub fn digest_key(String) -> DigestKey
 
 pub fn done(ignoring? : Array[Ignored]) -> Outcome[Unit]
 
-pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], order_by? : Array[Order[H]], any_order? : String, take? : Int32, rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
+pub fn[H, V, A, K : Groups] each(Entity[H], within~ : Field[H, Id[A], K], of~ : (Event[H, V]) -> Expr[H, V, Id[A]], missing? : Refusal, if_none? : Refusal?, where_~ : (Raw[H, V], Event[H, V]) -> Expr[H, V, Bool], order_by? : Array[RowOrder[H]], any_order? : String, take? : Int32, rows? : Rows, door? : Shut[H, A], (Host[H, V], Event[H, V]) -> Cases[H, V]) -> Step[V]
 
 pub fn[E, R, T, O : Ordered, K : Groups] earliest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
 
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
+
 pub fn[T] edit(Type[T]) -> Type[Edit[T]]
+
+pub fn[H, V, T] empty() -> Expr[H, V, Array[T]]
 
 pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]], gates? : (E) -> Array[Gate[E]], checks? : (E) -> Array[Check[E]]) -> Entity[E]
 
@@ -93,6 +99,10 @@ pub fn[E, P] late_does(completed~ : (P) -> Array[Step[Answer[E, P]]], failed~ : 
 pub fn[E, P] late_only_recorded(why~ : String) -> Late[E, P]
 
 pub fn[E, R, T, O : Ordered, K : Groups] latest(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+
+pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, T?, Derived]
+
+pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(Entity[R], by~ : Field[R, Id[E], K], value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]], order~ : (Raw[R, Plain]) -> Expr[R, Plain, O], where_? : (Raw[R, Plain]) -> Expr[R, Plain, Bool]) -> Formula[E, Personal[T]?, Derived]
 
 pub fn[T] list(Type[T]) -> Type[Array[T]]
 
@@ -241,7 +251,7 @@ pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K],
 pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], missing~ : Refusal, on_its_own? : String, seen? : Bool) -> Field[I, Id[R], Found]
 pub fn[I, U] Asks::digests(Self[I, U], DigestKey) -> Digests[I]
 pub fn[I, U, E] Asks::protects(Self[I, U], Entity[E], (E) -> Array[Col[E]], by? : (E) -> Array[Col[E]], while_? : (E) -> InStates[E]) -> Protects[I, E]
-pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[Order[E]], (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
+pub fn[I, U, E, A, K : Groups] Asks::protects_set(Self[I, U], Entity[E], within~ : (E) -> Field[E, Id[A], K], where_? : (Raw[E, I], Event[E, I]) -> Expr[E, I, Bool], may_leave_out? : (E) -> Array[Col[E]], order_by? : (E) -> Array[RowOrder[E]], (E) -> Array[Col[E]]) -> ProtectsSet[I, E, A]
 pub fn[I, U] Asks::refuses(Self[I, U], Refusal) -> Refuses[I]
 pub fn[I, U, E] Asks::rewrites(Self[I, U], Entity[E], (E) -> Array[Col[E]], blind? : String) -> Rewrites[I, E]
 
@@ -305,15 +315,15 @@ pub fn[E, U] Columns::caller(Self[E], String, Name[U]) -> Field[E, Id[U], Stampe
 pub fn[E, T] Columns::col(Self[E], String, Type[T]) -> Field[E, T, Fixed]
 pub fn[E, T] Columns::derived(Self[E], String, Type[T]) -> Field[E, T, Derived]
 pub fn[E, S : State] Columns::erases(Self[E], Field[E, S, Staged], on~ : Array[S]) -> Field[E, S, Staged]
-pub fn[E, T, K : Own, U, K2 : Ties] Columns::held_by(Self[E], Field[E, Personal[T], K], Field[E, Id[U], K2]) -> Field[E, Personal[T], K]
-pub fn[E, T, K : Own] Columns::held_by_itself(Self[E], Field[E, Personal[T], K]) -> Field[E, Personal[T], K]
+pub fn[E, T : OfSomebody, K : Own, U, K2 : Ties] Columns::held_by(Self[E], Field[E, T, K], Field[E, Id[U], K2]) -> Field[E, T, K]
+pub fn[E, T : OfSomebody, K : Own] Columns::held_by_itself(Self[E], Field[E, T, K]) -> Field[E, T, K]
 pub fn[E, T] Columns::kept(Self[E], String, Type[T], starts~ : T) -> Field[E, T, Kept]
 pub fn[E, U] Columns::may_caller(Self[E], String, Name[U]) -> Field[E, Id[U]?, Stamped]
 pub fn[E, T] Columns::mutable(Self[E], String, Type[T]) -> Field[E, T, Mutable]
 pub fn[E, R] Columns::refers(Self[E], String, Name[R], on_remove? : OnRemove) -> Field[E, Id[R], Link]
 pub fn[E, R] Columns::refers_opt(Self[E], String, Name[R], on_remove? : OnRemove) -> Field[E, Id[R]?, Link]
 pub fn[E] Columns::sequence(Self[E], String, within~ : Array[Col[E]]) -> Field[E, Int64, Stamped]
-pub fn[E, T, K : Own, U, K2 : Shares] Columns::shared_with(Self[E], Field[E, Personal[T], K], Field[E, Id[U], K2]) -> Field[E, Personal[T], K]
+pub fn[E, T : OfSomebody, K : Own, U, K2 : Shares] Columns::shared_with(Self[E], Field[E, T, K], Field[E, Id[U], K2]) -> Field[E, T, K]
 pub fn[E, S : State] Columns::state(Self[E], String, all~ : Array[S], born~ : Array[S]) -> Field[E, S, Staged]
 pub fn[E, T : Textual, K : Own] Columns::tail(Self[E], String, of~ : Field[E, Personal[T], K], keep~ : Int32) -> Field[E, Personal[String], Derived]
 pub fn[E, T : Textual, K : Own] Columns::tail_opt(Self[E], String, of~ : Field[E, Personal[T?], K], keep~ : Int32) -> Field[E, Personal[String?], Derived]
@@ -327,7 +337,8 @@ pub struct Ctx[I, U] {
 }
 pub async fn[I, U, E, A] Ctx::all(Self[I, U], ProtectsSet[I, E, A], Id[A], except? : Without[E]) -> Array[Row[E]]
 pub fn[I, U, V] Ctx::caller(Self[I, U], Who[V]) -> Id[V] raise
-pub fn[I, U] Ctx::digest(Self[I, U], Digests[I], Personal[String]) -> String raise
+pub fn[I, U, T : Digested] Ctx::digest(Self[I, U], Digests[I], T) -> String raise
+pub fn[I, U, T : DigestedOpt] Ctx::digest_opt(Self[I, U], Digests[I], T) -> String? raise
 pub async fn[I, U, E] Ctx::many(Self[I, U], Protects[I, E], Array[Id[E]]) -> Array[Row[E]?]
 pub fn[I, U] Ctx::me(Self[I, U]) -> Id[U] raise
 pub fn[I, U] Ctx::now(Self[I, U]) -> Time
@@ -429,11 +440,14 @@ pub struct Expr[H, V, T] {
   // private fields
 }
 pub fn[H, V, C : Choice] Expr::among(Self[H, V, C], Array[C]) -> Self[H, V, Bool]
+pub fn[H, V, T] Expr::as_personal(Self[H, V, T]) -> Self[H, V, Personal[T]]
 pub fn[H, V, T : Ordered] Expr::at_least(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::at_most(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
 pub fn[H, V] Expr::contains(Self[H, V, String], Self[H, V, String]) -> Self[H, V, Bool]
-pub fn[H, V] Expr::digest(Self[H, V, Personal[String]], DigestKey) -> Self[H, V, String]
+pub fn[H, V, T : Digested] Expr::digest(Self[H, V, T], DigestKey) -> Self[H, V, String]
+pub fn[H, V, T : DigestedOpt] Expr::digest_opt(Self[H, V, T], DigestKey) -> Self[H, V, String?]
 pub fn[H, V, T : Same] Expr::equals(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
+pub fn[H, V, T, U] Expr::inside(Self[H, V, Personal[T]], (Self[H, V, T]) -> Self[H, V, U]) -> Self[H, V, Personal[U]]
 pub fn[H, V, T] Expr::is_none(Self[H, V, T?]) -> Self[H, V, Bool]
 pub fn[H, V, T] Expr::known(Self[H, V, T?], (Self[H, V, T]) -> Self[H, V, Bool], if_none~ : Bool) -> Self[H, V, Bool]
 pub fn[H, V, T : Ordered] Expr::less(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
@@ -445,6 +459,7 @@ pub fn[H, V, T] Expr::or_keep(Self[H, V, Edit[T]], Self[H, V, T]) -> Self[H, V, 
 pub fn[H, V, T : Amount] Expr::over(Self[H, V, T], Self[H, V, Int64], round~ : Round, if_zero~ : Self[H, V, T]) -> Self[H, V, T]
 pub fn[H, V] Expr::plus(Self[H, V, Time], Self[H, V, Span]) -> Self[H, V, Time]
 pub fn[H, V, E] Expr::pointer(Self[H, V, Id[E]]) -> Self[H, V, Points[E]]
+pub fn[H, V, E] Expr::pointer_opt(Self[H, V, Id[E]?]) -> Self[H, V, Points[E]?]
 pub fn[H, V, E] Expr::points_at(Self[H, V, Points[E]], Self[H, V, Id[E]]) -> Self[H, V, Bool]
 pub fn[H, V, C : Choice] Expr::same_choice(Self[H, V, C], Self[H, V, C]) -> Self[H, V, Bool]
 pub fn[E, T] Expr::sent(Self[E, Plain, T], String, read_anew? : String) -> Sent[E]
@@ -465,20 +480,22 @@ pub struct Field[E, T, K] {
   // private fields
 }
 pub fn[E, T, K : Own] Field::as_read(Self[E, T, K], why~ : String) -> Col[E]
+pub fn[E, T, K : Settable] Field::becomes(Self[E, T, K], T) -> Rewritten[E]
 pub fn[H, V, E, S : State] Field::born(Self[E, S, Staged], S) -> Cell[H, V, E]
 pub fn[E, T, K : Own] Field::col(Self[E, T, K]) -> Col[E]
 pub fn[E, S : State] Field::enters(Self[E, S, Staged], S) -> Source[E]
 pub fn[E, T, K : Stored] Field::equal_to(Self[E, T, K], T) -> Match[Plain, Plain, E]
-pub fn[E, T : Ordered, K : Stored] Field::falling(Self[E, T, K]) -> Order[E]
+pub fn[E, T : Ordered, K : Stored] Field::falling(Self[E, T, K]) -> RowOrder[E]
 pub fn[H, V, E, T, K : AtBirth] Field::from(Self[E, T, K], Expr[H, V, T]) -> Cell[H, V, E]
 pub fn[E, S : State] Field::ignored(Self[E, S, Staged]) -> Ignored
 pub fn[E, S : State] Field::in_(Self[E, S, Staged], Array[S]) -> InStates[E]
 pub fn[H, V, E, T, K : Stored] Field::matches(Self[E, T, K], Expr[H, V, T]) -> Match[H, V, E]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Self[R, T, L]) -> Self[E, T?, Walked[L]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
+pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_personal_opt(Self[E, Id[R]?, K], Self[R, Personal[T?], L]) -> Self[E, Personal[T]?, Walked[L]]
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
-pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> Order[E]
+pub fn[E, T : Ordered, K : Stored] Field::rising(Self[E, T, K]) -> RowOrder[E]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
 pub fn[H, V, E, T, K : AtBirth] Field::to(Self[E, T, K], T) -> Cell[H, V, E]
 pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
@@ -554,7 +571,7 @@ pub struct InStates[E] {
 
 pub struct Interaction[I, S, U] {
   name : String
-  i : I
+  f : I
   // private fields
 }
 pub fn[I, S, U] Interaction::part(Self[I, S, U]) -> Part
@@ -693,10 +710,6 @@ pub(all) enum OrNumber[S] {
   OnlyNumber
 }
 
-pub struct Order[E] {
-  // private fields
-}
-
 pub struct Other[E, V, R] {
   // private fields
 }
@@ -723,7 +736,11 @@ pub enum Personal[T] {
   Known(T)
   Erased
 }
+pub fn[T, U] Personal::inside(Self[T], (T) -> U raise?) -> Self[U] raise?
 pub fn[T] Personal::of(T) -> Self[T]
+pub impl[T : Textual] Digested for Personal[T]
+pub impl[T : TextualOpt] DigestedOpt for Personal[T]
+pub impl[T] OfSomebody for Personal[T]
 pub impl[T] @debug.Debug for Personal[T]
 
 pub struct Plain {
@@ -799,7 +816,11 @@ pub struct Retry {
 pub struct Rewrites[I, E] {
   // private fields
 }
-pub fn[I, E] Rewrites::version(Self[I, E], Row[E], Array[Cell[Plain, Plain, E]]) -> NewRow[I] raise
+pub fn[I, E] Rewrites::version(Self[I, E], Row[E], Array[Rewritten[E]]) -> NewRow[I] raise
+
+pub struct Rewritten[E] {
+  // private fields
+}
 
 pub(all) enum Round {
   Down
@@ -814,6 +835,10 @@ pub struct Row[E] {
 pub fn[E, T, K : Own] Row::at(Self[E], Field[E, T, K]) -> T raise
 pub fn[E] Row::id(Self[E]) -> Id[E]
 
+pub struct RowOrder[E] {
+  // private fields
+}
+
 pub(all) enum Rows {
   OnlyOld
   WithNew
@@ -824,6 +849,7 @@ pub struct Secret[T] {
 }
 pub fn[T] Secret::expose(Self[T]) -> T
 pub fn[T] Secret::of(T) -> Self[T]
+pub impl[T : Textual] Digested for Secret[T]
 pub impl[T : Same] Same for Secret[T]
 pub impl[T : Textual] Textual for Secret[T]
 pub impl[T] Show for Secret[T]
@@ -1026,6 +1052,15 @@ pub(open) trait Choice {
   fn text(Self) -> String
 }
 
+pub trait Digested {
+  fn hidden(Self) -> Personal[String]
+}
+
+pub trait DigestedOpt {
+  fn hidden_opt(Self) -> Personal[String?]
+}
+pub impl[T : Digested] DigestedOpt for T?
+
 pub trait Groups {
 }
 
@@ -1044,10 +1079,15 @@ pub trait Literal {
 pub impl Literal for Bool
 pub impl Literal for Int64
 pub impl Literal for String
+pub impl Literal for @json.Json
 
 pub trait Moment {
 }
 pub impl[T : Moment] Moment for T?
+
+pub trait OfSomebody {
+}
+pub impl[T] OfSomebody for Personal[T]?
 
 pub trait Ordered {
 }
@@ -1083,8 +1123,14 @@ pub trait Stored {
 }
 
 pub trait Textual {
+  fn letters(Self) -> String
 }
 pub impl Textual for String
+
+pub trait TextualOpt {
+  fn letters_opt(Self) -> String?
+}
+pub impl[T : Textual] TextualOpt for T?
 
 pub trait Ties {
 }

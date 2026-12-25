@@ -82,8 +82,10 @@ test "without any one of the checks some example is not refused as it should be"
 }
 
 ///|
-test "nothing wrong is found, and the application still says that it cannot dispatch" {
-  let said = try @app.App::open([bookings]) catch {
+async test "nothing wrong is found, and the application still says that it cannot dispatch" {
+  let said = try
+    @app.App::open([bookings], store=@app.sqlite(":memory:"))
+  catch {
     Rejected(found) => found.map(f => "\{f}")
   } noraise {
     _ => []

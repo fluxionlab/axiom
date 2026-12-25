@@ -123,6 +123,25 @@ pub fn TypePlan::optional_twice(self : TypePlan) -> Bool {
 }
 
 ///|
+/// Personal data that may be absent, as a computed column has it of another row: where there is no row
+/// there is nothing to erase, and where there was one, that it is erased can be told apart.
+pub fn TypePlan::personal_apart(self : TypePlan) -> Bool {
+  self is Opt(Personal(t, _)) && !t.personal() && !t.personal_inside()
+}
+
+///|
+/// Something secret that may be empty under the word `secret`: a rule could not empty it.
+pub fn TypePlan::secret_of_none(self : TypePlan) -> Bool {
+  match self {
+    Secret(t) => t.nullable() || t.secret_of_none()
+    Opt(t) | Edit(t) | Personal(t, _) | NotPersonal(t, _) | List(t) =>
+      t.secret_of_none()
+    Record(r) => r.items.iter().any(i => i.ty.secret_of_none())
+    _ => false
+  }
+}
+
+///|
 /// Free text of which it is not said whether it is personal data.
 pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
   match self {

@@ -43,6 +43,8 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
             Some(t) => Some(t)
             None => of(b)
           }
+        (Inside, [a, b]) =>
+          of(b).map(t => Personal(t, of(a) is Some(Personal(_, true))))
         (OrErased, [a, b]) =>
           match of(a) {
             Some(Personal(t, _)) => Some(t)
@@ -56,7 +58,12 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
           }
         (OrHidden, [a, ..]) => of(a)
         (If, [_, a, b]) => if of(a) is Some(t) { Some(t) } else { of(b) }
-        (Digest(_), _) => Some(Text(0, 200))
+        (Digest(_), [a]) =>
+          if of(a) is Some(t) && t.nullable() {
+            Some(Opt(Text(0, 200)))
+          } else {
+            Some(Text(0, 200))
+          }
         (DateOf, _) => Some(Date)
         (WeekdayOf, _) =>
           Some(
@@ -74,11 +81,13 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
           | Over(_)
           | There
           | Opened
+          | Inside
           | OrElse
           | OrErased
           | OrKeep
           | OrHidden
-          | If,
+          | If
+          | Digest(_),
           _,
         ) => None
       }
@@ -88,7 +97,7 @@ pub fn Ast::type_of(self : Ast, entity : (Row) -> String) -> TypePlan? {
 ///|
 pub fn Lit::type_of(self : Lit) -> TypePlan? {
   match self {
-    NoValue => None
+    NoValue | Empty => None
     Text(s) => {
       let n = s.iter().count()
       Some(Text(n, n))

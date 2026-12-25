@@ -43,6 +43,28 @@ pub fn[H, V, E, T, K : AtBirth] Field::to(
 }
 
 ///|
+/// What one column of a new version of a row becomes. It is not a `Cell`, so that a row to be made cannot
+/// be given a column its birth fills in.
+pub struct Rewritten[E] {
+  priv cell : Cell[Plain, Plain, E]
+}
+
+///|
+/// In a new version: this value.
+pub fn[E, T, K : Settable] Field::becomes(
+  self : Field[E, T, K],
+  value : T,
+) -> Rewritten[E] {
+  let value = self.ty.told(value)
+  {
+    cell: {
+      plan: { column: self.name, value: Lit(NoValue), even_if: [], },
+      value: Some(value),
+    },
+  }
+}
+
+///|
 /// In a rule: what this comes to, from the host, from what caused it, or from the host after the
 /// change.
 pub fn[H, V, E, T, K : AtBirth] Field::from(

@@ -195,9 +195,9 @@ pub async fn[I, U, E] Ctx::old(
 pub fn[I, E] Rewrites::version(
   self : Rewrites[I, E],
   old : Row[E],
-  cells : Array[Cell[Plain, Plain, E]],
+  cells : Array[Rewritten[E]],
 ) -> NewRow[I] raise {
-  let values = values_of(self.entity, cells)
+  let values = values_of(self.entity, cells.map(c => c.cell))
   for column in self.columns {
     guard values.contains(column) else {
       raise @code.Misused(
@@ -242,15 +242,29 @@ pub fn[I, U] Ctx::refuse(_self : Ctx[I, U], with_ : Refuses[I]) -> Error {
 
 ///|
 /// The digest a rule makes of the same data with the same key.
-pub fn[I, U] Ctx::digest(
+pub fn[I, U, T : Digested] Ctx::digest(
   self : Ctx[I, U],
   key : Digests[I],
-  of : Personal[String],
+  of : T,
 ) -> String raise {
-  guard of is Known(text) else {
-    raise @code.Misused("a digest is asked of personal data that is erased")
-  }
+  guard of.hidden() is Known(text) else { raise erased_already() }
   self.port.digest(key.name, text)
+}
+
+///|
+/// The same of what may be absent. Of none there is none: it is not the digest of blank text.
+pub fn[I, U, T : DigestedOpt] Ctx::digest_opt(
+  self : Ctx[I, U],
+  key : Digests[I],
+  of : T,
+) -> String? raise {
+  guard of.hidden_opt() is Known(text) else { raise erased_already() }
+  text.map(text => self.port.digest(key.name, text))
+}
+
+///|
+fn erased_already() -> Error {
+  @code.Misused("a digest is asked of personal data that is erased")
 }
 
 ///|

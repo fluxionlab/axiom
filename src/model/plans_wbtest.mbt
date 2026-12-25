@@ -91,6 +91,18 @@ impl Choice for Light with fn text(self) {
 }
 
 ///|
+test "a list with nothing in it, and JSON" {
+  let none : Expr[Kiosk, Plain, Array[String]] = empty()
+  none.planned(Lit(Empty))
+  let fixed : Json = { "a": [1, null] }
+  let given : Expr[Kiosk, Plain, Json] = lit(fixed)
+  given.planned(Lit(Of(Json, Text("{\"a\":[1,null]}"))))
+  // Told when the application is opened.
+  let wrong : Expr[Kiosk, Plain, Json] = lit(Json::number(@double.not_a_number))
+  wrong.planned(Lit(Of(Json, Null)))
+}
+
+///|
 test "what is reckoned" {
   let a : Expr[Kiosk, Plain, Int64] = value("a")
   let b : Expr[Kiosk, Plain, Int64] = value("b")
@@ -185,7 +197,61 @@ test "what is not there, and what was erased" {
   let change : Expr[Kiosk, Plain, Edit[Int64]] = value("a")
   change.or_keep(b).planned(Apply(OrKeep, [column_at("a"), column_at("b")]))
   let phone : Expr[Kiosk, Plain, Personal[String]] = value("a")
-  phone.digest(digest_key("k")).planned(Apply(Digest("k"), [column_at("a")]))
+  let k = digest_key("k")
+  phone.digest(k).planned(Apply(Digest("k"), [column_at("a")]))
+  let code : Expr[Kiosk, Plain, Secret[String]?] = value("a")
+  code.digest_opt(k).planned(Apply(Digest("k"), [column_at("a")]))
+  // It is changed where it is, and what asks for it is told that it may be erased.
+  let opened : @plan.Ast = Apply(Opened, [column_at("a")])
+  his
+  .inside(x => x + b)
+  .planned(
+    Apply(Inside, [column_at("a"), Apply(Add, [opened, column_at("b")])]),
+  )
+  phone.inside(x => some(x)).planned(Apply(Inside, [column_at("a"), opened]))
+  let nobody : Expr[Kiosk, Plain, Personal[String?]] = none().as_personal()
+  nobody.planned(Lit(NoValue))
+  let id : Expr[Kiosk, Plain, Id[Kiosk]?] = value("a")
+  id.pointer_opt().planned(column_at("a"))
+}
+
+///|
+test "what a digest is made of" {
+  let text : (Personal[String]) -> String = p => {
+    match p {
+      Known(s) => s
+      Erased => "erased"
+    }
+  }
+  assert_eq(text(Digested::hidden(Personal::of("a"))), "a")
+  assert_eq(text(Digested::hidden(Secret::of("a"))), "a")
+  assert_eq(text(Digested::hidden(Personal::of(Secret::of("a")))), "a")
+  assert_eq(
+    text(Digested::hidden((Personal::Erased : Personal[String]))),
+    "erased",
+  )
+  let maybe : (Personal[String?]) -> String = p => {
+    match p {
+      Known(Some(s)) => s
+      Known(None) => "none"
+      Erased => "erased"
+    }
+  }
+  assert_eq(maybe(DigestedOpt::hidden_opt(Personal::of(Some("a")))), "a")
+  assert_eq(
+    maybe(DigestedOpt::hidden_opt(Personal::of((None : Secret[String]?)))),
+    "none",
+  )
+  assert_eq(
+    maybe(DigestedOpt::hidden_opt((Personal::Erased : Personal[String?]))),
+    "erased",
+  )
+  assert_eq(maybe(DigestedOpt::hidden_opt(Some(Secret::of("a")))), "a")
+  assert_eq(maybe(DigestedOpt::hidden_opt((None : Secret[String]?))), "none")
+  assert_eq(
+    maybe(DigestedOpt::hidden_opt(Some((Personal::Erased : Personal[String])))),
+    "erased",
+  )
 }
 
 ///|

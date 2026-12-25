@@ -12,6 +12,8 @@ pub(all) enum Lit {
   Decimal(Int64, Int32)
   /// One of the values of a choice or a state.
   Choice(String)
+  /// A list with nothing in it, of whatever the column holds.
+  Empty
   /// Later than any moment.
   Forever
   /// A value no other of these can tell, and its type: a moment, an id, a list. A secret and personal
@@ -59,8 +61,10 @@ pub(all) enum Op {
   UnlessErased(Bool)
   /// The value of an optional one, in the condition of `Known`.
   There
-  /// The value of personal data, in the condition of `UnlessErased`.
+  /// The value of personal data, in the second part of `UnlessErased` and of `Inside`.
   Opened
+  /// Of personal data and what its value becomes: that, and erased where it was erased.
+  Inside
   OrElse
   OrErased
   /// `[Cell(Line, _), other]`: a column that only some of the policies show, and what it counts as in
@@ -69,7 +73,7 @@ pub(all) enum Op {
   /// What a payload says a column shall become, or what it is now where the payload says nothing.
   OrKeep
   If
-  /// With the key of this name.
+  /// With the key of this name. Of none there is none; of what is erased there is no answer.
   Digest(String)
   /// Of a moment and a time zone: the day it is there, the day of the week, the minute of that day.
   /// Only the kernel works these out, never the database.
