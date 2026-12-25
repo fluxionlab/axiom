@@ -107,7 +107,8 @@ async fn Bench::dies(self : Bench) -> Unit {
       () => desk.received_round({ of: Map([]), }, @run.Halt::new()),
       allow_failure=true,
     )
-    while !there.val {
+    // Where it is not even begun with, it comes back by itself.
+    while !there.val && task.try_wait() is None {
       @async.sleep(5)
     }
     task.cancel()
@@ -197,7 +198,7 @@ async test "closing the wrong telling leaves the way free for the right one" {
     assert_eq(told(desk.receive(paid("a", 50L))), "kept_for_review")
     let right = desk.leftovers(clerk)[0].id
     // The first may be done at any moment.
-    assert_eq(told(desk.try_again(clerk, right)), "still_tried")
+    assert_eq(told(desk.try_again(clerk, right)), "kept_waiting")
     bench.now += 3_600_000L
     let wrong = desk.leftovers(clerk)[0]
     assert_eq(wrong.why, "still_tried")

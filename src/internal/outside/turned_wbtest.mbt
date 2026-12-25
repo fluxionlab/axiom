@@ -65,7 +65,7 @@ async test "an answer that takes back one not done waits for that one" {
     let desk = bench.process()
     bench.ways["b1 failed no"] = Says("too_late")
     assert_eq(bench.hears(desk, failed("no")), "too_late")
-    assert_eq(bench.hears(desk, Completed(receipt)), "earlier_not_done")
+    assert_eq(bench.hears(desk, Completed(receipt)), "kept_for_review")
     assert_eq(bench.did, [])
     assert_eq(left(desk), [
       ("Collect", "too_late"),
@@ -86,7 +86,7 @@ async test "an answer after one that was closed is the first" {
     let desk = bench.process()
     bench.ways["b1 failed no"] = Says("too_late")
     assert_eq(bench.hears(desk, failed("no")), "too_late")
-    assert_eq(bench.hears(desk, Completed(receipt)), "earlier_not_done")
+    assert_eq(bench.hears(desk, Completed(receipt)), "kept_for_review")
     desk.close(clerk, desk.leftovers(clerk)[0].id, "not true")
     assert_eq(bench.round(desk), 1)
     assert_eq(bench.did, ["b1 completed"])

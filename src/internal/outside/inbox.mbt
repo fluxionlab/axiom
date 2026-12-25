@@ -297,7 +297,7 @@ async fn Desk::choose(
   }
   // It may be done at this very moment. Whoever wants this one closes that one first.
   if open {
-    return Some(still_tried)
+    return Some(kept_waiting)
   }
   let _ = tx.execute(
     "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL, \"status\" = NULL WHERE \{self.same_key()} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"cause\" = \{self.parameter(4, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",

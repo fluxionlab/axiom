@@ -12,15 +12,16 @@ let already_closed : @plan.RefusalPlan = {
 let already_done : @plan.RefusalPlan = { code: "already_done", status: 409, }
 
 ///|
-/// The answer before this one has not been done, and this one says the opposite of it.
+/// Another telling of the same thing has not ended yet.
+let kept_waiting : @plan.RefusalPlan = { code: "kept_waiting", status: 202, }
+
+///|
+/// Why an answer is left: the one before it has not been done, and this one says the opposite. Only
+/// who looks through what is left reads it; the other side is told that it is kept.
 let earlier_not_done : @plan.RefusalPlan = {
   code: "earlier_not_done",
   status: 409,
 }
-
-///|
-/// Another telling of the same thing has not ended yet.
-let still_tried : @plan.RefusalPlan = { code: "still_tried", status: 409, }
 
 ///|
 let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
@@ -163,8 +164,7 @@ async fn Desk::attempt(
       Nothing => None
       Against(id) => Some(id)
       Alike => return self.end(it, Differs, for_review)
-      Unheard =>
-        return self.end(it, Refused(earlier_not_done), earlier_not_done)
+      Unheard => return self.end(it, Refused(earlier_not_done), for_review)
       Coming => break
     }
     let outcome = (self.dispatch)(self.cause_of(it, against)) catch {
@@ -267,6 +267,7 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
         nowhere: false,
       })
     }
+    ("refused", "earlier_not_done", _) => Refused(for_review)
     ("refused", code, status) => Refused({ code, status, })
     ("closed", _, _) => Refused(already_closed)
     ("gave_up" | "differs", _, _) => Refused(for_review)
