@@ -396,6 +396,7 @@ test "a sum of sums, by either of two references, while the state of the row let
   let parts : Map[String, @plan.Cells] = Map([])
   let kept : Map[(String, String), Int64] = Map([])
   let mut moved = 0
+  let mut gone = 0
   // What the dispatch does: a change goes up one layer, and from there on up.
   let post_changes = (id : String, was : @plan.Cells?, now : @plan.Cells?) => {
     match now {
@@ -440,6 +441,21 @@ test "a sum of sums, by either of two references, while the state of the row let
               "weight": Int(0L),
             }),
           )
+        // It goes, and its parts with it: what they come to is taken from both boards at once.
+        Some(was) if random(6) == 0 => {
+          for part in parts.to_array() {
+            if part.1["post"] == Text(id) {
+              parts.remove(part.0)
+            }
+          }
+          if was["board"] is Text(_) &&
+            was["beside"] is Text(_) &&
+            was["state"] == Text("open") &&
+            was["weight"] is Int(3L..<_) {
+            gone += 1
+          }
+          post_changes(id, Some(was), None)
+        }
         Some(was) => {
           let now = was.copy()
           match random(3) {
@@ -509,4 +525,5 @@ test "a sum of sums, by either of two references, while the state of the row let
     }
   }
   assert_true(moved > 1000)
+  assert_true(gone > 10)
 }
