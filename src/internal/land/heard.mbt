@@ -138,7 +138,7 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   let own = self.tables.own_items(r.cause)
   for one in self.with_their_key(r, first=false) {
     let (id, conclusion, text) = one
-    if self.same_content(id, unkept_cells(text), cells, personal, own) {
+    if self.same_content(id, unkept_cells(text), cells, personal, own, items) {
       return Same(id, conclusion)
     }
   }
@@ -245,10 +245,15 @@ async fn Writer::same_content(
   cells : @plan.Cells,
   personal : Array[(String, @plan.Value)],
   own : Array[String],
+  items : Map[String, @plan.TypePlan],
 ) -> Bool raise @run.Stop {
   for one in [old, cells] {
     for name, _ in one {
-      if !own.contains(name) && old.get(name) != cells.get(name) {
+      let alike = match (old.get(name), cells.get(name), items.get(name)) {
+        (Some(a), Some(b), Some(ty)) => same(ty, a, b)
+        _ => false
+      }
+      if !own.contains(name) && !alike {
         return false
       }
     }

@@ -92,7 +92,7 @@ fn Tables::looked_over(
     }
     let changed = match (was, now) {
       (Some(was), Some(now)) =>
-        table.columns.filter(c => was[c.name] != now[c.name])
+        table.columns.filter(c => !same(c.ty, was[c.name], now[c.name]))
       _ => table.columns
     }
     for name, by in adds {
