@@ -50,6 +50,14 @@ AUTH_TIMEOUT_SECONDS=600
 MAX_CONNECTIONS=1000
 MAX_LOCKS_PER_TRANSACTION=256
 
+# The data is in memory. Every test makes a database and drops it, and a drop waits for a checkpoint,
+# which there is one of at a time. On the disk of the container a checkpoint took 9 ms while few tests
+# ran, and mostly 5 to 8 seconds while `ci.sh` ran its parts at once; in three samples 64 to 108
+# server processes were in DROP DATABASE. A stop of the container loses the data, and its next start
+# makes an empty server. The size is a limit; nothing is reserved. A container that was made without
+# this keeps its data on disk, until a new one is made as said above.
+DATA_IN_MEMORY="/var/lib/postgresql:rw,size=16g"
+
 # For a container that was made without the setting. Only the dedicated test instance is changed.
 allow_slow_logins() {
   if [[ "$PG_HOST" != "127.0.0.1" || "$PG_PORT" != "55439" ]]; then
@@ -107,6 +115,7 @@ start_fresh_container() {
   docker run -d \
     --name "$CONTAINER_NAME" \
     -p "127.0.0.1:${PG_PORT}:5432" \
+    --tmpfs "$DATA_IN_MEMORY" \
     -e "POSTGRES_USER=${PG_USER}" \
     -e "POSTGRES_PASSWORD=${PG_PASSWORD}" \
     -e "POSTGRES_DB=${PG_DB}" \
