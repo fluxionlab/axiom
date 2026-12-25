@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Runs the native and the js suites at once, with the files of the two longest packages dealt out to
-# several processes: a test program runs its tests on one core. `ci.sh` sources this file.
+# Runs the native and the js suites, at once or one after the other, and tells how each part of them
+# ended. `ci.sh` sources this file.
 #
-# What a part has to run is taken from `moon test --outline` of the whole package. So a new file is in
-# some part without being named anywhere, and a part that ran more or fewer tests than its share fails.
+# A test program runs its tests on one core. So, when all runs at once, the files of the two longest
+# packages are dealt out to several processes.
+#
+# What there is to run is taken from `moon test --outline`, and compared with the tests that stand in
+# the source. So a new file is in some part without being named anywhere, and a part that did not run
+# its share fails, also when its process ended well.
 
 PART_NAMES=()
 PART_PIDS=()
@@ -46,11 +50,11 @@ start_part() { # name, number of tests, command...
 end_part() {
   local i=$1 status=0 ran
   wait "${PART_PIDS[$i]}" || status=$?
-  ran=$(awk '/^Total tests: / { n += $3 } END { print n + 0 }' "$PARTS_DIR/$i.log")
+  ran=$(awk '/^Total tests: / { n += $5 } END { print n + 0 }' "$PARTS_DIR/$i.log")
   if [[ $status -ne 0 ]]; then
     PART_STATES[$i]="FAILED, exit $status"
   elif [[ "${PART_TESTS[$i]}" != - && "$ran" -ne "${PART_TESTS[$i]}" ]]; then
-    PART_STATES[$i]="FAILED, ran $ran tests of ${PART_TESTS[$i]}"
+    PART_STATES[$i]="FAILED, $ran tests passed of ${PART_TESTS[$i]}"
   else
     PART_STATES[$i]=ok
   fi
@@ -60,13 +64,23 @@ end_part() {
 
 # Waits for all parts, so that one run shows all that is wrong. Fails if one of them did.
 await_parts() {
-  local i running=1 failed=0
+  local i running=1 failed=0 said=$SECONDS names
   while [[ $running -eq 1 ]]; do
     running=0
+    names=
     for ((i = 0; i < ${#PART_PIDS[@]}; i++)); do
       [[ "${PART_STATES[$i]}" == running ]] || continue
-      if kill -0 "${PART_PIDS[$i]}" 2>/dev/null; then running=1; else end_part "$i"; fi
+      if kill -0 "${PART_PIDS[$i]}" 2>/dev/null; then
+        running=1
+        names+="; ${PART_NAMES[$i]}"
+      else
+        end_part "$i"
+      fi
     done
+    if [[ $running -eq 1 && $((SECONDS - said)) -ge 60 ]]; then
+      echo "... after $((SECONDS - PARTS_STARTED)) s, still running: ${names#; }"
+      said=$SECONDS
+    fi
     sleep 0.5
   done
   for ((i = 0; i < ${#PART_PIDS[@]}; i++)); do
@@ -81,21 +95,102 @@ await_parts() {
   return "$failed"
 }
 
-# Reads the outline of one package and prints `part file tests` for each of its files. The slowest file
-# goes first, always to the part with the least to do.
-deal_out() { # package directory, number of parts
-  awk -v dir="$1" '
-    FILENAME != "-" { if ($1 !~ /^#/) seconds[$2] = $1; next }
-    $1 ~ /^[0-9]+\.$/ && $4 ~ /^index=/ { file = $3; sub(/:[0-9]+$/, "", file); tests[file]++; next }
-    NF { print "error: not understood in the outline of " dir ": " $0 > "/dev/stderr"; exit 1 }
+# Two targets in one directory would wait for each other's build.
+target_dir() { if [[ "$1" == js ]]; then echo _build/js-suites; else echo _build; fi; }
+
+# Writes the tests that moon lists for a target to `<target>.tests`, as `file:line name`. A list that is
+# empty, that does not count from one, or that is written otherwise than here expected, is an error.
+list_tests() { # target
+  moon test --target "$1" --target-dir "$(target_dir "$1")" --outline "${ALL_PKGS[@]}" >"$PARTS_DIR/$1.outline"
+  awk -v target="$1" '
+    $1 == (NR ".") && $3 ~ /:[0-9]+$/ && $4 ~ /^index=[0-9]+$/ && (NF == 4 || $5 ~ /^name="/) {
+      dir = $2
+      sub(/^[^\/]+\/[^\/]+/, "src", dir)
+      name = $0
+      if (NF == 4 || !sub(/^[^"]*"/, "", name)) name = ""
+      print dir "/" $3 " " name
+      next
+    }
+    { print "error: not understood in the tests that moon lists for " target ": " $0 > "/dev/stderr"; bad = 1; exit }
     END {
-      for (file in tests) {
-        path = dir "/" file
-        printf "%.1f %s %d\n", (path in seconds) ? seconds[path] : 0.2 * tests[file], path, tests[file]
-      }
-    }' scripts/slow-test-files.txt - |
-    sort -k1,1nr -k2,2 |
-    awk -v parts="$2" '{
+      if (!bad && NR == 0) { print "error: moon lists no tests for " target > "/dev/stderr"; bad = 1 }
+      exit bad
+    }' "$PARTS_DIR/$1.outline" >"$PARTS_DIR/$1.tests"
+}
+
+# Prints `file:line` of each test in the source, and behind it `skip` or `some` if a `#skip` or a `#cfg`
+# is put before it. The line is that of the first attribute, as moon counts. In documentation only what
+# stands within "```mbt check" is a test.
+tests_in_source() {
+  find src -name '*.mbt' -o -name '*.mbt.md' | LC_ALL=C sort | while IFS= read -r file; do
+    awk -v file="$file" '
+      BEGIN { markdown = file ~ /\.md$/ }
+      { line = $0; documentation = markdown }
+      !markdown && /^\/\/\/( |$)/ { documentation = 1; sub(/^\/\/\/ ?/, "", line) }
+      !documentation { checked = 0 }
+      documentation && line ~ /^```/ { checked = !checked && line ~ /^```(mbt|moonbit) check/; next }
+      documentation && !checked { attribute = 0; next }
+      line ~ /^#[a-z]/ { if (!attribute) { attribute = FNR; some = "" } if (line ~ /^#skip/) some = " skip"; else if (line ~ /^#cfg/ && !some) some = " some"; next }
+      line ~ /^(async )?test([ {"]|$)/ { print file ":" (attribute ? attribute : FNR) (attribute ? some : "") }
+      { attribute = 0 }' "$file"
+  done
+}
+
+# Whether a file is not for every target by what the `moon.pkg` next to it says.
+is_file_of_some_targets() { # file, target
+  local pkg
+  pkg=$(dirname "$1")/moon.pkg
+  grep -Fq "\"$(basename "$1")\": [" "$pkg" || { grep -q '^supported_targets' "$pkg" && ! grep '^supported_targets' "$pkg" | grep -q "$2"; }
+}
+
+# Every test in the source has to be in what moon lists for both targets, but for those that are declared
+# for some targets only: they have to be in one of the two. What `#skip` keeps from running is told.
+compare_with_source() {
+  local target test some missing=0
+  tests_in_source >"$PARTS_DIR/source"
+  for target in native js; do
+    cut -d' ' -f1 "$PARTS_DIR/$target.tests" >"$PARTS_DIR/$target.lines"
+  done
+  for target in native js; do
+    while read -r test some; do
+      if [[ "$some" == skip ]]; then
+        echo "note: #skip keeps the test at $test from running on $target"
+        continue
+      fi
+      if [[ "$some" == some ]] || is_file_of_some_targets "${test%:*}" "$target"; then
+        if grep -Fqx "$test" "$PARTS_DIR/native.lines" "$PARTS_DIR/js.lines"; then continue; fi
+      fi
+      echo "error: the test at $test is not among those that moon lists for $target" >&2
+      missing=$((missing + 1))
+    done < <(awk 'FILENAME == ARGV[1] { listed[$1]; next } !($1 in listed)' "$PARTS_DIR/$target.lines" "$PARTS_DIR/source")
+  done
+  [[ $missing -eq 0 ]]
+}
+
+# Prints `file tests` for the files of one package.
+files_of() { # target, package directory
+  sed 's/ .*//; s/:[0-9]*$//' "$PARTS_DIR/$1.tests" | LC_ALL=C sort | uniq -c |
+    awk -v dir="$2" '{ file = $2; of = $2; sub(/\/[^\/]*$/, "", of); if (of == dir) print file, $1 }'
+}
+
+start_packages() { # name, target, package directories...
+  local name=$1 target=$2 pkg tests=0 dirs=()
+  shift 2
+  for pkg in "$@"; do
+    dirs+=("./$pkg")
+    tests=$((tests + $(files_of "$target" "$pkg" | awk '{ n += $2 } END { print n + 0 }')))
+  done
+  start_part "$name" "$tests" moon test --target "$target" --target-dir "$(target_dir "$target")" "${dirs[@]}"
+}
+
+# Prints `part file tests` for each file of a package. The slowest file goes first, always to the part
+# with the least to do.
+deal_out() { # target, package directory, number of parts
+  files_of "$1" "$2" |
+    awk 'FILENAME == ARGV[1] { if ($1 !~ /^#/) seconds[$2] = $1; next }
+      { printf "%.1f %s %d\n", ($1 in seconds) ? seconds[$1] : 0.2 * $2, $1, $2 }' scripts/slow-test-files.txt - |
+    LC_ALL=C sort -k1,1nr -k2,2 |
+    awk -v parts="$3" '{
       least = 1
       for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
       load[least] += $1
@@ -103,39 +198,41 @@ deal_out() { # package directory, number of parts
     }'
 }
 
+# `src/README.mbt.md` is a link out of its package, which moon does not take as a file of it. So its
+# examples are chosen by their names, which have to begin with `readme: `, and those of no other test.
+check_names_of_readme() { # target
+  local wrong
+  wrong=$(awk '$1 ~ /^src\/[^\/]*$/ && ($1 ~ /^src\/README\.mbt\.md:/) != ($0 ~ /^[^ ]+ readme: /)' "$PARTS_DIR/$1.tests")
+  [[ -n "$wrong" ]] || return 0
+  echo "error: in ./src the examples of the README, and no other tests, have to be named 'readme: ...':" >&2
+  echo "$wrong" >&2
+  return 1
+}
+
 start_package_in_parts() { # target, package directory, number of parts
   local target=$1 pkg=$2 parts=$3 dealt n files tests part file count
-  local moon_test=(moon test --target "$target" --target-dir "$(target_dir "$target")")
-  dealt=$("${moon_test[@]}" --outline "./$pkg" | deal_out "$pkg" "$parts")
+  dealt=$(deal_out "$target" "$pkg" "$parts")
   for ((n = 1; n <= parts; n++)); do
     files=()
     tests=0
     while read -r part file count; do
       [[ "$part" -eq "$n" ]] || continue
-      # `src/README.mbt.md` is a link out of the package, which moon does not take as a file of it.
       if [[ "$file" == src/README.mbt.md ]]; then
-        start_part "$target $pkg, examples of the README" "$count" "${moon_test[@]}" ./src -f 'readme: *'
+        start_part "$target $pkg, examples of the README" "$count" \
+          moon test --target "$target" --target-dir "$(target_dir "$target")" "./$pkg" -f 'readme: *'
         continue
       fi
       files+=("$file")
       tests=$((tests + count))
     done <<<"$dealt"
     [[ ${#files[@]} -gt 0 ]] || continue
-    start_part "$target $pkg, part $n of $parts" "$tests" "${moon_test[@]}" "${files[@]}"
+    start_part "$target $pkg, part $n of $parts" "$tests" \
+      moon test --target "$target" --target-dir "$(target_dir "$target")" "${files[@]}"
   done
 }
 
-# Two targets in one directory would wait for each other's build.
-target_dir() { if [[ "$1" == js ]]; then echo _build/js-suites; else echo _build; fi; }
-
-start_packages() { # name, target, packages...
-  local name=$1 target=$2 tests
-  shift 2
-  tests=$(moon test --target "$target" --target-dir "$(target_dir "$target")" --outline "$@" | wc -l)
-  start_part "$name" "$((tests))" moon test --target "$target" --target-dir "$(target_dir "$target")" "$@"
-}
-
-run_suites_in_parts() {
+# Builds everything, and finds out what there is to run.
+prepare_suites() {
   local target
   PARTS_STARTED=$SECONDS
   PARTS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/axiom-ci-parts.XXXXXX")
@@ -145,15 +242,35 @@ run_suites_in_parts() {
   export NODE_PATH="$ROOT_DIR/node_modules"
 
   for target in native js; do
-    start_part "$target, build" - moon test --target "$target" --target-dir "$(target_dir "$target")" \
-      --build-only ./src ./src/migration "${OTHER_PKGS[@]}"
+    start_part "$target, build" - \
+      moon test --target "$target" --target-dir "$(target_dir "$target")" --build-only "${ALL_PKGS[@]}"
   done
   await_parts
+  list_tests native
+  list_tests js
+  compare_with_source
+  check_names_of_readme native
+  check_names_of_readme js
+}
 
+run_suites_at_once() {
+  local target
   for target in native js; do
     start_package_in_parts "$target" src/migration 4
     start_package_in_parts "$target" src 3
     start_packages "$target, the other packages" "$target" "${OTHER_PKGS[@]}"
   done
+  await_parts
+}
+
+run_suites_in_turn() { # target
+  wait_for_pf_states
+  start_packages "$1 src" "$1" src
+  await_parts
+  wait_for_pf_states
+  start_packages "$1 src/migration" "$1" src/migration
+  await_parts
+  wait_for_pf_states
+  start_packages "$1, the other packages" "$1" "${OTHER_PKGS[@]}"
   await_parts
 }
