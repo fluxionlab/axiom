@@ -39,11 +39,11 @@ async fn Desk::keep(
   cells : @plan.Cells,
 ) -> (String, @land.Kept) raise @run.Stop {
   self.of_any_version(async fn(tx) {
-    let cells = match (cause, host) {
-      (Completed(process), Some(host)) =>
-        self.but_of_the_erased(tx, process, host, cells)
-      _ => cells
+    let owners = match (cause, host) {
+      (Completed(process), Some(host)) => self.owners(tx, process, host, cells)
+      _ => []
     }
+    let cells = self.but_of_the_erased(tx, owners, cells)
     inbox_lock(tx, alone=false)
     let id = (self.new_id)()
     let kept = @land.keep(tx, self.tables, {
@@ -55,10 +55,22 @@ async fn Desk::keep(
       by: [{ kind: by.name, id: by.id, }],
       cells,
     })
-    if kept is New &&
-      cause is (Completed(process) | Failed(process)) &&
-      host is Some(host) {
-      self.answered(tx, process, host)
+    guard cause is (Completed(process) | Failed(process)) && host is Some(host) else {
+      return (id, kept)
+    }
+    if !(kept is Same(_)) {
+      self.owned(tx, id, owners)
+    }
+    match kept {
+      New => self.answered(tx, process, host)
+      // It says the same in other words. What that means hangs on where the row stands by now, and
+      // is told where the row is held.
+      Other(_) if @land.standing(tx, self.tables, process~, host~, before=id)
+        is Some({ conclusion: None | Some(Done), .. }) => {
+        self.open_again(tx, id, "'differs'")
+        return (id, New)
+      }
+      _ => ()
     }
     (id, kept)
   })
@@ -70,10 +82,11 @@ async fn Desk::keep(
 async fn Desk::first_open(
   self : Desk,
   until : Int64,
+  but : Array[String],
 ) -> @land.Received? raise @run.Stop {
   self.within(async fn(tx) {
     inbox_lock(tx, alone=true)
-    @land.earliest_open(tx, self.tables, until~, but=[])
+    @land.earliest_open(tx, self.tables, until~, but~)
   })
 }
 
@@ -100,6 +113,31 @@ async fn Desk::done_before(
 /// with the process, and what the process was doing when it ended is counted in the database.
 priv struct Counts {
   of : Map[String, (Int32, Int64)]
+  /// What went wrong too often, and it could not even be written down that it did: nothing waits for
+  /// it until then.
+  aside : Map[String, Int64]
+  /// What went wrong with it. The next round tells it.
+  owed : Ref[@run.Stop?]
+}
+
+///|
+fn Counts::new() -> Counts {
+  { of: Map([]), aside: Map([]), owed: Ref(None), }
+}
+
+///|
+/// It has ended, in whatever way.
+fn Counts::over(self : Counts, id : String) -> Unit {
+  self.of.remove(id)
+  self.aside.remove(id)
+}
+
+///|
+fn Counts::pay(self : Counts) -> Unit raise @run.Stop {
+  if self.owed.val is Some(err) {
+    self.owed.val = None
+    raise err
+  }
 }
 
 ///|
@@ -117,12 +155,8 @@ fn Counts::failed(
   } else {
     (before, last)
   }
-  if count >= patience.0 {
-    self.of.remove(id)
-    return true
-  }
   self.of[id] = (count, at)
-  false
+  count >= patience.0
 }
 
 ///|
@@ -195,10 +229,9 @@ async fn Desk::conclude(
     let at = (self.clock)()
     @land.conclude(tx, self.tables, it.id, conclusion, at~)
     if conclusion is (Refused(_) | GaveUp) &&
-      answers(it) is Some((process, host, completed)) &&
+      answers(it) is Some((process, host, _)) &&
       @land.standing(tx, self.tables, process~, host~, before=it.id)
-      is Some({ completed: before, conclusion: Some(Done), .. }) &&
-      before != completed {
+      is Some({ conclusion: Some(Done), .. }) {
       @land.note(tx, self.tables, turned_undone(process, host), at~)
     }
     true
@@ -290,7 +323,9 @@ async fn Desk::choose(
     let same = row.get_at(1) == mine.get_at(1)
     match row.get_at(2) {
       // What came after it has been done: it would undo that.
-      Some(Text("done")) => heard = passed || same
+      // One of which the steps could not be done may be tried once more, whatever it says.
+      Some(Text("done")) =>
+        heard = passed || (same && mine.get_at(2) == Some(Text("differs")))
       Some(Null) if same => open = true
       _ => ()
     }
@@ -387,7 +422,8 @@ async fn Desk::received_round(
   counts : Counts,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  let pass = Pass::new(Some(counts))
+  counts.pay()
+  let pass = Pass::new(Some(counts), now=(self.clock)())
   let mut did = 0
   while !halt.asked() {
     let next = self.first(pass, @int64.MAX_VALUE) catch {
@@ -396,9 +432,10 @@ async fn Desk::received_round(
     if next is Nothing {
       return { did, more: false, next_at: None, }
     }
-    let heard = self.do_next(pass, next) catch {
+    let heard = self.see_to(pass, next) catch {
       err => return did_before(err, did)
     }
+    guard heard is Some(heard) else { continue }
     if heard is Waiting {
       return {
         did,

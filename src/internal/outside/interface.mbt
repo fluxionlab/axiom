@@ -57,7 +57,7 @@ pub fn Worker::new(
     engine,
     name,
     sender: Sender::new(desk_of(engine), name, handlers, longest=50_000),
-    failed: { of: Map([]), },
+    failed: Counts::new(),
   }
 }
 

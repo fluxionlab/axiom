@@ -481,11 +481,23 @@ async fn Bench::dispatch(
         hold.asked = None
         f()
       }
-      if !(@land.standing(tx, self.tables, process~, host~, before=id)
-        is Some({ received, conclusion: Some(Done), .. }) &&
-        received == against) {
+      guard @land.standing(tx, self.tables, process~, host~, before=id)
+        is Some({ received, conclusion: Some(Done), completed: said, }) &&
+        received == against else {
         nowhere.val = true
         return false
+      }
+      // The same in other words, and the row still stands where that has brought it.
+      let completed = cause is Answered(Completed(_), ..)
+      let rows = tx.query(
+        "SELECT \"state\" FROM \"Bill\" WHERE \"id\" = '\{host.id}'",
+        [],
+      )
+      let other = if completed { "Off" } else { "Held" }
+      if said == completed && rows[0].get_at(0) != Some(Text(other)) {
+        @land.conclude(tx, self.tables, id, Differs, at=self.now)
+        nowhere.val = true
+        return true
       }
     }
     match self.ways.get(what) {

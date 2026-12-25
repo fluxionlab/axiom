@@ -31,14 +31,26 @@ priv struct Pass {
   counts : Counts?
   /// The timers that are not to be looked at again this time.
   skip : Map[String, Unit]
+  /// Nor what was received and is here.
+  but : Array[String]
   /// What was done last. If it comes first once more, it is not marked as done, and would be done
   /// for ever.
   mut last : String
 }
 
 ///|
-fn Pass::new(counts : Counts?) -> Pass {
-  { counts, skip: Map([]), last: "", }
+fn Pass::new(counts : Counts?, now~ : Int64) -> Pass {
+  let skip = Map([])
+  let but = []
+  if counts is Some(counts) {
+    for id, until in counts.aside {
+      if until > now {
+        skip[id] = ()
+        but.push(id)
+      }
+    }
+  }
+  { counts, skip, but, last: "", }
 }
 
 ///|
@@ -142,7 +154,11 @@ priv enum Clear {
 ///
 /// Both are asked in one statement: something may go from the one to the other at any time, and
 /// would be missed in between.
-async fn Desk::clear(self : Desk, due : Due) -> Clear raise @run.Stop {
+async fn Desk::clear(
+  self : Desk,
+  due : Due,
+  but : Array[String],
+) -> Clear raise @run.Stop {
   let received = @names.kernel_table(Received)
   let trouble = @names.kernel_table(Trouble)
   let word = (n : Int32) => self.parameter(n, Text(0, 0))
@@ -150,9 +166,21 @@ async fn Desk::clear(self : Desk, due : Due) -> Clear raise @run.Stop {
   let minded = self.program.unfinished is Some({ who: Some(_), .. })
   self.within(async fn(tx) {
     inbox_lock(tx, alone=true)
+    let without = if but.is_empty() {
+      ""
+    } else {
+      let marks = but.mapi((i, _) => self.parameter(5 + i, Text(0, 0)))
+      " AND \"id\" NOT IN (\{marks.join(", ")})"
+    }
     let rows = tx.query(
-      "SELECT o.\"id\", 1 FROM (SELECT \"id\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)} ORDER BY \"at\", \"id\" LIMIT 1) o UNION ALL SELECT r.\"id\", 0 FROM \{received} r WHERE r.\"conclusion\" IN ('refused', 'gave_up', 'differs') AND r.\"at\" <= \{self.parameter(2, Int)} AND (r.\"host_id\" IS NULL OR (r.\"host_entity\" = \{word(3)} AND r.\"host_id\" = \{word(4)})) AND (r.\"conclusion\" <> 'refused' OR r.\"reason\" IN ('\{earlier_not_done.code}', '\{told_otherwise.code}') OR EXISTS (SELECT 1 FROM \{trouble} x WHERE x.\"closed_at\" IS NULL AND x.\"kind\" = 'turned_undone' AND x.\"at\" = r.\"name\" AND x.\"row_entity\" = r.\"host_entity\" AND x.\"row_id\" = r.\"host_id\"))",
-      [Int(due.at), Int(due.at), Text(due.host.entity), Text(due.host.id)],
+      "SELECT o.\"id\", 1 FROM (SELECT \"id\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)}\{without} ORDER BY \"at\", \"id\" LIMIT 1) o UNION ALL SELECT r.\"id\", 0 FROM \{received} r WHERE r.\"conclusion\" IN ('refused', 'gave_up', 'differs') AND r.\"at\" <= \{self.parameter(2, Int)} AND (r.\"host_id\" IS NULL OR (r.\"host_entity\" = \{word(3)} AND r.\"host_id\" = \{word(4)})) AND (r.\"conclusion\" <> 'refused' OR r.\"reason\" IN ('\{earlier_not_done.code}', '\{told_otherwise.code}') OR EXISTS (SELECT 1 FROM \{trouble} x WHERE x.\"closed_at\" IS NULL AND x.\"kind\" = 'turned_undone' AND x.\"at\" = r.\"name\" AND x.\"row_entity\" = r.\"host_entity\" AND x.\"row_id\" = r.\"host_id\"))",
+      [
+        Int(due.at),
+        Int(due.at),
+        Text(due.host.entity),
+        Text(due.host.id),
+        ..but.map(id => @driver.SqlValue::Text(id)),
+      ],
     )
     let left = []
     for row in rows {
@@ -166,6 +194,11 @@ async fn Desk::clear(self : Desk, due : Due) -> Clear raise @run.Stop {
       left.push(it)
     }
     guard minded else { return Free }
+    for id in but {
+      if @land.received(tx, self.tables, id) is Some(it) && it.at <= due.at {
+        left.push(it)
+      }
+    }
     if left.iter().any(it => self.names(it, due.host)) {
       return Held
     }
@@ -247,7 +280,7 @@ async fn Desk::next_due(
       first
     })
     guard first is Some(due) else { return Nothing }
-    match self.clear(due) {
+    match self.clear(due, pass.but) {
       Free => return Timer(due)
       After(it) => return Fact(it)
       Held => pass.skip[due.key()] = ()
@@ -263,7 +296,7 @@ async fn Desk::first(
   pass : Pass,
   until : Int64,
 ) -> First raise @run.Stop {
-  guard self.first_open(until) is Some(fact) else { return Nothing }
+  guard self.first_open(until, pass.but) is Some(fact) else { return Nothing }
   match self.next_due(pass, fact.at - 1L) {
     Nothing => Fact(fact)
     earlier => earlier
@@ -294,6 +327,35 @@ async fn Desk::do_next(
 }
 
 ///|
+/// Does it in a round. None where it went wrong so often, and somebody could not even be told of it,
+/// that it is put aside for a while: it does not stop what comes after it.
+async fn Desk::see_to(
+  self : Desk,
+  pass : Pass,
+  first : First,
+) -> Heard? raise @run.Stop {
+  let heard = self.do_next(pass, first) catch {
+    Broken(_) as err if !@async.is_being_cancelled() => {
+      let now = (self.clock)()
+      guard pass.counts is Some(counts) else { raise err }
+      let id = pass.last
+      guard counts.aside.contains(id) || counts.failed(id, now, self.patience()) else {
+        raise err
+      }
+      counts.aside[id] = now + self.patience().1
+      counts.owed.val = Some(err)
+      pass.skip[id] = ()
+      if first is Fact(_) {
+        pass.but.push(id)
+      }
+      return None
+    }
+    err => raise err
+  }
+  Some(heard)
+}
+
+///|
 /// Dispatches it. Where a rule refuses, or it has failed too often, somebody is told, and nothing
 /// waits for it any more.
 async fn Desk::fire(
@@ -317,6 +379,7 @@ async fn Desk::fire(
           if pass.counts is Some(counts) &&
             counts.failed(key, (self.clock)(), self.patience()) {
             self.undone(due, "gave_up")
+            counts.over(key)
             return Refused(for_review)
           }
           return Waiting
@@ -324,7 +387,7 @@ async fn Desk::fire(
       }
   }
   if pass.counts is Some(counts) {
-    counts.of.remove(key)
+    counts.over(key)
   }
   // Somebody else was faster, or the row has gone on. That is no trouble: it is as if it had never
   // been due.
@@ -368,7 +431,8 @@ async fn Desk::due_round(
   counts : Counts,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  let pass = Pass::new(Some(counts))
+  counts.pay()
+  let pass = Pass::new(Some(counts), now=(self.clock)())
   let mut did = 0
   while !halt.asked() {
     let next = self.next_due(pass, (self.clock)()) catch {
@@ -377,9 +441,10 @@ async fn Desk::due_round(
     if next is Nothing {
       return { did, more: false, next_at: self.soonest(), }
     }
-    let heard = self.do_next(pass, next) catch {
+    let heard = self.see_to(pass, next) catch {
       err => return did_before(err, did)
     }
+    guard heard is Some(heard) else { continue }
     match heard {
       Waiting =>
         return {
@@ -460,7 +525,7 @@ async fn Desk::fire_again(
   if gone.rows_affected == 0L {
     return Refused(already_closed)
   }
-  let pass = Pass::new(None)
+  let pass = Pass::new(None, now=(self.clock)())
   for ;; {
     match self.next_due(pass, at) {
       Nothing =>
