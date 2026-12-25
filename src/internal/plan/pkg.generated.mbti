@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/plan"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Hop {
+  via : String
+  to : String
+  maybe : Bool
+  now : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Path {
+  hops : Array[Hop]
+  column : String
+}
+pub fn Path::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Row {
+  Host
+  Event
+  Was
+  After
+  Line
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Value {
+  Null
+  Text(String)
+  Int(Int64)
+  Real(Double)
+  Bool(Bool)
+  Many(Array[Value])
+  One(Map[String, Value])
+  Floats(Array[Double])
+  Gone
+}
+
+// Type aliases
+
+// Traits

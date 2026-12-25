@@ -1,0 +1,280 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/model"
+
+// Values
+pub let bool : Type[Bool]
+
+pub fn[E] condition(String, of~ : Entity[E], (Host[E, Plain]) -> Expr[E, Plain, Bool]) -> Condition[E]
+
+pub fn[E] entity(Name[E], (Columns[E]) -> E) -> Entity[E]
+
+pub fn[E] name(String) -> Name[E]
+
+pub fn[T] opt(Type[T]) -> Type[T?]
+
+pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
+
+pub let text : Type[String]
+
+// Errors
+pub suberror BadValue {
+  BadValue(String)
+}
+
+// Types and methods
+pub struct After[H, V] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[H, V, T, K : Stored] After::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
+
+pub struct Col[E] {
+  // private fields
+}
+
+pub struct Columns[E] {
+  // private fields
+}
+pub fn[E, T] Columns::col(Self[E], String, Type[T]) -> Field[E, T, Fixed]
+pub fn[E, T] Columns::mutable(Self[E], String, Type[T]) -> Field[E, T, Mutable]
+pub fn[E, R] Columns::refers(Self[E], String, Name[R]) -> Field[E, Id[R], Link]
+pub fn[E, R] Columns::refers_opt(Self[E], String, Name[R]) -> Field[E, Id[R]?, Link]
+
+pub struct Condition[E] {
+  // private fields
+}
+
+pub struct Derived {
+  // private fields
+}
+pub impl InRule for Derived
+pub impl Own for Derived
+pub impl Readable for Derived
+
+pub struct Entity[E] {
+  name : Name[E]
+  f : E
+}
+
+pub struct Event[H, V] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[H, V, T, K : InEvent] Event::at(Self[H, V], Field[V, T, K]) -> Expr[H, V, T]
+pub fn[H, V] Event::id(Self[H, V]) -> Expr[H, V, Id[V]]
+pub fn[H, V, T] Event::was(Self[H, V], Field[V, T, Mutable]) -> Expr[H, V, T]
+
+pub struct Expr[H, V, T] {
+  // private fields
+}
+pub fn[H, V, T : Same] Expr::equals(Self[H, V, T], Self[H, V, T]) -> Self[H, V, Bool]
+
+pub struct Field[E, T, K] {
+  // private fields
+}
+pub fn[E, T, K : Own] Field::col(Self[E, T, K]) -> Col[E]
+pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then(Self[E, Id[R]?, K], Self[R, T, L]) -> Self[E, T?, Walked[L]]
+pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K], Self[R, T?, L]) -> Self[E, T?, Walked[L]]
+pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
+pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
+pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
+
+pub struct Fixed {
+  // private fields
+}
+pub impl AtBirth for Fixed
+pub impl InEvent for Fixed
+pub impl InRule for Fixed
+pub impl Own for Fixed
+pub impl Readable for Fixed
+pub impl Stored for Fixed
+
+pub struct Host[H, V] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[H, V, T, K : InRule] Host::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
+pub fn[H, V] Host::holds(Self[H, V], Condition[H]) -> Expr[H, V, Bool]
+pub fn[H, V] Host::id(Self[H, V]) -> Expr[H, V, Id[H]]
+
+pub struct Id[E] {
+  // private fields
+}
+pub impl[E] Same for Id[E]
+pub impl[E] Eq for Id[E]
+
+pub struct Line[E, V] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[E, V, T, K : Readable] Line::at(Self[E, V], Field[E, T, K]) -> Expr[E, V, T]
+pub fn[E, V] Line::holds(Self[E, V], Condition[E]) -> Expr[E, V, Bool]
+pub fn[E, V] Line::id(Self[E, V]) -> Expr[E, V, Id[E]]
+
+pub struct Link {
+  // private fields
+}
+pub impl Anchor for Link
+pub impl AtBirth for Link
+pub impl Groups for Link
+pub impl InEvent for Link
+pub impl InRule for Link
+pub impl Own for Link
+pub impl Readable for Link
+pub impl Shares for Link
+pub impl Stored for Link
+pub impl Ties for Link
+
+pub struct Me[V, U] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[H, V, U, T, K : InRule] Me::at(Self[V, U], Field[U, T, K]) -> Expr[H, V, T]
+pub fn[H, V, U] Me::id(Self[V, U]) -> Expr[H, V, Id[U]]
+
+pub struct Mutable {
+  // private fields
+}
+pub impl AtBirth for Mutable
+pub impl InEvent for Mutable
+pub impl InRule for Mutable
+pub impl Own for Mutable
+pub impl Readable for Mutable
+pub impl Stored for Mutable
+
+pub struct Name[E] {
+  // private fields
+}
+
+pub struct Once {
+  // private fields
+}
+pub impl Shares for Once
+
+pub struct Plain {
+  // private fields
+}
+
+pub struct Points[R] {
+  // private fields
+}
+
+pub struct Present[K] {
+  // private fields
+}
+pub impl[K : Groups] Groups for Present[K]
+pub impl[K] Shares for Present[K]
+pub impl[K] Ties for Present[K]
+
+pub struct Raw[H, V] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[H, V, T, K : Stored] Raw::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
+pub fn[H, V] Raw::id(Self[H, V]) -> Expr[H, V, Id[H]]
+
+pub struct Reader {
+  // private fields
+}
+
+pub struct Staged {
+  // private fields
+}
+pub impl InEvent for Staged
+pub impl InRule for Staged
+pub impl Own for Staged
+pub impl Readable for Staged
+pub impl Stored for Staged
+
+pub struct Stamped {
+  // private fields
+}
+pub impl Anchor for Stamped
+pub impl Groups for Stamped
+pub impl InEvent for Stamped
+pub impl InRule for Stamped
+pub impl Own for Stamped
+pub impl Readable for Stamped
+pub impl Shares for Stamped
+pub impl Stored for Stamped
+pub impl Ties for Stamped
+
+pub struct Told {
+  // private fields
+}
+pub impl AtBirth for Told
+pub impl InEvent for Told
+pub impl InPayload for Told
+pub impl InRule for Told
+pub impl Own for Told
+pub impl Readable for Told
+
+pub struct Type[T] {
+  // private fields
+}
+
+pub struct Walked[L] {
+  // private fields
+}
+pub impl[L : Anchor] Anchor for Walked[L]
+pub impl[L : Stored] InEvent for Walked[L]
+pub impl[L : InRule] InRule for Walked[L]
+pub impl[L : Readable] Readable for Walked[L]
+pub impl[L : Anchor] Shares for Walked[L]
+pub impl[L : Anchor] Ties for Walked[L]
+
+pub struct WalkedNow {
+  // private fields
+}
+pub impl Readable for WalkedNow
+
+pub struct Way[P] {
+  // private fields
+}
+pub impl[P] AtBirth for Way[P]
+pub impl[P] InEvent for Way[P]
+pub impl[P] InPayload for Way[P]
+pub impl[P] InRule for Way[P]
+pub impl[P] Own for Way[P]
+pub impl[P] Readable for Way[P]
+
+// Type aliases
+
+// Traits
+pub trait Anchor {
+}
+
+pub trait AtBirth {
+}
+
+pub trait Groups {
+}
+
+pub trait InEvent {
+}
+
+pub trait InPayload {
+}
+
+pub trait InRule {
+}
+
+pub trait Own {
+}
+
+pub trait Readable {
+}
+
+pub trait Same {
+}
+pub impl Same for Bool
+pub impl Same for String
+
+pub trait Shares {
+}
+
+pub trait Stored {
+}
+
+pub trait Ties {
+}

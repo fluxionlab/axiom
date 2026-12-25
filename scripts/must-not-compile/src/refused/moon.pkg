@@ -1,0 +1,5 @@
+import {
+  "fluxionlab/axiom/model" @m,
+}
+
+warnings = "-a"
