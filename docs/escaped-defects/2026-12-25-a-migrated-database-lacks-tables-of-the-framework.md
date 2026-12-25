@@ -43,6 +43,6 @@ fix-commit: 5afc1444
 - 现在的做法：每张框架表的建表语句只有一份，建表与检查都读它。附着时缺了就当场报 `SchemaSuperset`，写明要执行的语句，不替人建：附着向来不写库。
 - 用弄坏代码的办法看测试会不会红：只在 `ERStorage::setup` 里多建一张表，别处不改，「迁移来的库与新建的库相同」失败，红在断言上（SQLite，js）。
 - 查不到的：列的类型不对、索引被人删了，附着时不报。
-- red-first 证明：`bash scripts/escape-proof.sh --target native|js src/migration 7ef73654 'tables of the framework:*'`，连着 SQLite 与 PostgreSQL。失败的是「迁移来的库与新建的库相同」「缺一张就不附着」「旧库里的大对象」三条；「不用大对象的照常附着」与「在另一个 schema 里找得到」以前就对，防的是这次改过头。
+- red-first 证明：`bash scripts/escape-proof.sh --target native|js src/migration 7ef73654 'tables of the framework:*'`，连着 SQLite 与 PostgreSQL，两个目标都是 `Total tests: 5, passed: 2, failed: 3.`、`ESCAPE-PROOF: red [test-failure]`。失败的是「迁移来的库与新建的库相同」「缺一张就不附着」「旧库里的大对象」三条；「不用大对象的照常附着」与「在另一个 schema 里找得到」以前就对，防的是这次改过头。
 - 最小 schema 复现（下游报告时必填）：不适用。
 - 依赖缺陷（仅 C2）：不适用。
