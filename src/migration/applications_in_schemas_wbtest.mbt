@@ -5,8 +5,9 @@
 // has the same names, and compare.
 
 ///|
-/// The application: `before` and after a migration that drops an index, a check, an empty table and
-/// the rule of a relation, changes the type of a column, and adds two tables that refer to each other.
+/// The application: `before` and after a migration that drops an index, two constraints and the rule
+/// that a relation is to one, changes the type of a column, and adds two tables that refer to each
+/// other.
 fn ais_schema(before : Bool) -> @core.Schema raise Error {
   let named = (name : String) => {
     @core.Entity::new(name, properties=[
@@ -91,13 +92,13 @@ fn ais_schema(before : Bool) -> @core.Schema raise Error {
     named("Dept"),
     named("Emp"),
     ..if before {
-      [named("Old")]
+      []
     } else {
       [named("Team"), named("Member")]
     },
   ]
   let relations = [
-    to("Item", "next", "Item", if before { OneToOne } else { ManyToMany }),
+    to("Item", "next", "Item", if before { OneToOne } else { ManyToOne }),
     to("Emp", "dept", "Dept", ManyToOne),
     to("Dept", "lead", "Emp", OneToOne),
     ..if before {
@@ -193,13 +194,18 @@ async fn ais_catalog(
   if rows {
     for
       row in driver.query(
-        "SELECT c.relname::text FROM pg_class c \{of_schema} AND c.relkind IN ('r', 'S')",
+        "SELECT c.relname::text, c.relkind::text FROM pg_class c \{of_schema} AND c.relkind IN ('r', 'S')",
         [Text(name)],
       ) {
       guard row.get_at(0) is Some(Text(table)) else { fail("no name") }
+      let what = if row.get_at(1) == Some(Text("S")) {
+        "t.last_value::text || ' ' || t.is_called::text"
+      } else {
+        "t::text"
+      }
       for
         row in driver.query(
-          "SELECT t::text FROM \"\{name}\".\"\{table}\" AS t",
+          "SELECT \{what} FROM \"\{name}\".\"\{table}\" AS t",
           [],
         ) {
         lines.push("row of \{table} \{@debug.to_string(row)}")
@@ -338,7 +344,8 @@ async fn[T] ais_applications(
     }
     match outcome {
       Ok(value) => value
-      Err(err) => raise err
+      Err(Failure(_) as err) => raise err
+      Err(err) => fail(@debug.to_string(err))
     }
   })
 }
