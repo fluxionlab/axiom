@@ -868,7 +868,7 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **处理函数经上下文读到的行，其中的机密写进错误时都会去掉**（OOS-154）。以前条件、策略、动作与业务事务用 `find_records`、`find_one`、`find_relations`、`find_page` 读到的行才算数；`after_dispatch`、审计回调、提交后处理函数与副作用读到的一概不算，错误里、触发器的失败里与 `post_commit_phase.failures` 里都是明文。现在这几处用同样的方法读到的行也都算。用 `aggregate` 读到的与按机密列排序的分页游标里的仍不算，见第 11 节。只影响错误的文字：读到的行、交回的上下文与存下的内容都没有变。
 
-**处理函数里读大对象，改用上下文的 `read_external_blob(descriptor)`**，不要用 `Controller::read_external_blob`。条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算与 `on_tasks_deleted` 的上下文都有，参数与报的错相同。描述符来自机密列的，内容写进错误时会去掉；经 `Controller` 读的认不出来，会原样带出。**超过 65536 字节的只认整段的文字**：把其中一项或一段写进错误的，或内容是二进制的，去不掉，不要这样写。读出的内容留在内存里，到派发或整个业务事务结束。
+**处理函数里读大对象，改用上下文的 `read_external_blob(descriptor)`**，不要用 `Controller::read_external_blob`。条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算与 `on_tasks_deleted` 的上下文都有，参数与报的错相同。描述符来自机密列的，内容写进错误时会去掉；经 `Controller` 读的认不出来，会原样带出。**超过 65536 字节的只认整段的文字**：把其中一项或一段写进错误的，或内容是二进制的，去不掉，不要这样写。schema 里有机密的，读出的内容不论机密与否都留在内存里，到派发或整个业务事务结束，同一个描述符只留一份；一次派发里要读许多大对象的，留意内存。
 
 `cleanup_async_tasks` 的 `on_tasks_deleted` 里读行，用上下文新加的 `find_one`、`find_records`、`find_relations`；仍用 `ctx.tx` 或 `ctx.storage` 读到的机密，写进错误会带出。`AsyncCleanupHookContext` 有了私有字段，不能再用字面量自己造一个（例如在测试里直接调用回调），改经 `cleanup_async_tasks` 调用。
 
