@@ -144,8 +144,11 @@ let booking : @m.Entity[Booking] = @m.entity(@m.name("Booking"), c => {
 })
 
 ///|
+let suspended : @m.Refusal = @m.refusal("suspended", status=403)
+
+///|
 let someone : @m.Who[Person] = @m.callers("someone", of=person, live=me => {
-  [(me[person.f.standing].among([Active]), @m.refusal("suspended", status=403))]
+  [(me[person.f.standing].among([Active]), suspended)]
 })
 
 ///|
@@ -217,6 +220,7 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   slot.part(),
   booking.part(),
   pass.part(),
+  card.part(),
 ]).plan(cap).parts.filter_map(p => if p is Entity(e) { Some(e) } else { None })
 
 ///|
@@ -256,7 +260,7 @@ let payment_done : @m.Wait[OneBooking] = @m.wait(
 let program : @plan.Program = {
   ..@plan.Program::empty(),
   entities,
-  queries: [one_booking.plan(cap)],
+  queries: [one_booking.plan(cap), ..card_queries],
   waits: [payment_done.plan(cap)],
 }
 
@@ -289,6 +293,28 @@ priv struct Halls {
   driver : Watched
   bells : Bells
   pause : Pausing
+  shelf : Shelf
+}
+
+///|
+/// Where the pictures are.
+priv struct Shelf {
+  there : Map[String, Bytes]
+}
+
+///|
+impl @run.BlobStore for Shelf with fn put(self, key, body) {
+  self.there[key] = body
+}
+
+///|
+impl @run.BlobStore for Shelf with fn get(self, key) {
+  self.there.get(key)
+}
+
+///|
+impl @run.BlobStore for Shelf with fn delete(self, key) {
+  self.there.remove(key)
 }
 
 ///|
@@ -320,6 +346,8 @@ fn Pausing::pause(self : Pausing) -> Pause {
 priv struct Watched {
   driver : &@driver.DatabaseDriver
   asked : Array[String]
+  /// The rows that have come back, outside of a transaction.
+  came : Array[@driver.SqlRow]
   mut after_query : async (Int32) -> Unit
 }
 
@@ -338,6 +366,7 @@ impl @driver.DatabaseDriver for Watched with fn query(self, sql, binds) {
   errdefer println("refused: \{sql}")
   let rows = self.driver.query(sql, binds)
   self.asked.push(sql)
+  self.came.append(rows)
   (self.after_query)(self.asked.length()) catch {
     e => {
       println("after a query: \{e}")
@@ -382,8 +411,10 @@ async fn opened(bench : @trial.Bench) -> Halls {
   let driver : Watched = {
     driver: bench.engine.env.driver,
     asked: [],
+    came: [],
     after_query: _ => (),
   }
+  let shelf : Shelf = { there: Map([]), }
   let h : Halls = {
     bench,
     env: @run.Env::new(
@@ -391,7 +422,7 @@ async fn opened(bench : @trial.Bench) -> Halls {
       driver,
       bench.engine.env.program,
       clock=bench.clock.clock(),
-      blobs=None,
+      blobs=Some(shelf),
       settings=Map([]),
       digest_keys=Map([]),
       in_test=true,
@@ -400,6 +431,7 @@ async fn opened(bench : @trial.Bench) -> Halls {
     driver,
     bells: Bells::new(),
     pause: { clock: bench.clock, ms: 0L, slept: [], on_sleep: _ => (), },
+    shelf,
   }
   for who in ["ann", "ben", "cat", "dan"] {
     h.put("Person", who, [("nick", Text(who)), ("standing", Text("active"))])
@@ -473,6 +505,13 @@ async fn Halls::put(
     names.push(@names.column(cell.0))
     types.push(plan.column(cell.0).unwrap().ty)
     values.push(cell.1)
+  }
+  for c in plan.columns {
+    if self.tables.has_mark(entity, c.name) {
+      names.push(@names.erased_mark(c.name))
+      types.push(Bool)
+      values.push(Bool(false))
+    }
   }
   let binds = []
   for i, v in values {

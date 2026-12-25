@@ -32,6 +32,8 @@ priv struct Print {
   mine : Array[(Int32, OfMine, String)]
   /// The entities it reads.
   entities : Array[String]
+  /// Of the columns it brings, those a look at which is kept on record.
+  kept : Array[Kept]
   /// A secret is only compared where the payload brings it: whoever knows it may.
   may_compare_secret : Bool
   names : Ref[Int32]
@@ -121,6 +123,7 @@ fn Print::new(
     whys: [],
     mine: [],
     entities: [],
+    kept: [],
     may_compare_secret: false,
     names: Ref(0),
   }
