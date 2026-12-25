@@ -297,10 +297,7 @@ fn Print::at_home(
   if column == "id" {
     return { host, column, ty: Id(host.entity), owners: [], maybe, }
   }
-  let above = self.program.derived
-    .iter()
-    .find_first(d => d.entity == host.entity && d.column == column)
-  if above is Some({ formula: Lookup(path), .. }) {
+  if self.looked_up(host.entity, column) is Some(path) {
     let (host, maybe) = self.walk(s, host, path.hops, maybe)
     return self.at_home(s, host, path.column, maybe)
   }
@@ -309,6 +306,46 @@ fn Print::at_home(
     raise Broken("a read asks \{host.entity}.\{column}, and there is none")
   }
   { host, column, ty: c.ty, owners: c.owners, maybe, }
+}
+
+///|
+/// Where a column of this name is found that is in no table of its own.
+fn Print::looked_up(
+  self : Print,
+  entity : String,
+  column : String,
+) -> @plan.Path? {
+  let above = self.program.derived
+    .iter()
+    .find_first(d => d.entity == entity && d.column == column)
+  match above {
+    Some({ formula: Lookup(path), .. }) => Some(path)
+    _ => None
+  }
+}
+
+///|
+/// Every step from a row to where the column at the end of a path is kept, and what it is called
+/// there.
+fn Print::steps(self : Print, path : @plan.Path) -> (Array[@plan.Hop], String) {
+  let steps = []
+  let mut entity = path.from
+  let home = (column : String) => {
+    match self.looked_up(entity, column) {
+      Some(above) => {
+        let (before, column) = self.steps(above)
+        steps.append(before)
+        column
+      }
+      None => column
+    }
+  }
+  for hop in path.hops {
+    steps.push({ ..hop, via: home(hop.via), })
+    entity = hop.to
+  }
+  let column = home(path.column)
+  (steps, column)
 }
 
 ///|

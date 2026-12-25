@@ -204,6 +204,20 @@ async fn as_one_who_acts(h : Halls) -> Unit {
 }
 
 ///|
+/// What is walked to from the caller, and not from the row, is told as well.
+async fn walked_from_the_caller(h : Halls) -> Unit {
+  let by_name = way("", of=booking, to=host, (_, me) => {
+    me[of_hall.f.hall.then(hall.f.name)].equals(@m.lit("the old hall"))
+  })
+  let ask = ask(plan_of(host), [item("booking", Id("Booking"), Mine([by_name]))])
+  let ben = member_as("ben", "m1")
+  @debug.assert_eq(h.named(ben, ask, one("b2"))[0].over, [key("Hall", "h1")])
+  h.put("Hall", "h3", [("name", Text("the old hall"))])
+  h.set("Member", "m1", "hall", Text("h3"))
+  @debug.assert_eq(h.named(ben, ask, one("b2"))[0].over, [key("Hall", "h3")])
+}
+
+///|
 async fn whether_somebody_counts(h : Halls) -> Unit {
   let remind = ask(plan_of(someone), [
     item("booking", Id("Booking"), Mine([while_guest_counts])),
@@ -318,6 +332,11 @@ async test "whose it is for one who acts for others" {
 }
 
 ///|
+async test "the rows walked to from the caller are told" {
+  halls(walked_from_the_caller)
+}
+
+///|
 async test "a row that may be named as long as somebody counts" {
   halls(whether_somebody_counts)
 }
@@ -338,6 +357,7 @@ async test "whose a row is, on PostgreSQL" {
   halls_on_postgres("not", whose_it_is_not)
   halls_on_postgres("another", another_row_does_it)
   halls_on_postgres("acts", as_one_who_acts)
+  halls_on_postgres("caller", walked_from_the_caller)
   halls_on_postgres("counts", whether_somebody_counts)
   halls_on_postgres("every", wherever_it_stands)
 }

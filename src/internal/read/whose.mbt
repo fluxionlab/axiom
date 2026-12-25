@@ -10,10 +10,11 @@ pub(all) struct Named {
   row : @plan.RowKey
   /// None where the ways have no names.
   way : String?
-  /// The rows the answer hangs on, itself apart: those walked to, those that were asked to be there,
-  /// those of whom it was asked whether they count. Under the locks they have to be the same as
-  /// before, or one that is not held has come in the place of another. What was asked not to be there
-  /// has no row, and is held by its anchor.
+  /// The rows the answer hangs on, itself apart: those walked to, from the row or from the caller,
+  /// those that were asked to be there, those of whom it was asked whether they count. Under the locks
+  /// they have to be the same as before, or one that is not held has come in the place of another. The
+  /// rows of the caller himself are not among them. What was asked not to be there has no row, and is
+  /// held by its anchor.
   over : Array[@plan.RowKey]
 }
 
@@ -159,7 +160,7 @@ async fn Print::whose(
     // the row away from another way.
     let s = Scope::new(me, host, loose=true)
     holds.push("WHEN \{self.show(s, way.1)} THEN \{i + 1}")
-    let rows = self.hangs_on(s, way.1)
+    let rows = [..self.hangs_on(s, way.1), ..self.from_the_caller(me, way.1)]
     let mine = []
     for j in s.joins {
       joins.push(j.text)
@@ -243,6 +244,33 @@ fn Print::enter_as_admitted(self : Print, who : @plan.WhoPlan) -> Caller? {
   } else {
     self.enter(who).map(e => e.1)
   }
+}
+
+///|
+/// The rows that a condition walks to from the caller: the entity of each, and what tells its id. His
+/// own are not among them, they are held as his.
+fn Print::from_the_caller(
+  self : Print,
+  me : Caller,
+  x : @plan.Ast,
+) -> Array[(String, String)] {
+  let out = []
+  guard me is Layer(layer) else { return out }
+  x.walk(x => {
+    if x is Mine(path) {
+      let (steps, _) = self.steps(path)
+      for i, step in steps {
+        let to : @plan.Path = {
+          from: path.from,
+          hops: steps[:i + 1].to_owned(),
+          column: "id",
+          ty: Id(step.to),
+        }
+        out.push((step.to, self.fetched(layer, Value(to))))
+      }
+    }
+  })
+  out
 }
 
 ///|
