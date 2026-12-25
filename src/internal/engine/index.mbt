@@ -63,7 +63,7 @@ fn @plan.RootPlan::child(
 ) -> Int32? {
   self.nodes.search_by(n => {
     n.entity == entity &&
-    n.from is Some((p, r)) &&
+    n.from is Some({ node: p, rule: r, .. }) &&
     p == parent &&
     r == rule &&
     is_it(n.happens)

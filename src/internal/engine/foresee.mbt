@@ -325,7 +325,7 @@ fn Work::foreseen(self : Work, start : Stand) -> Array[Array[Stand]] {
     // The parent stands before the child, so that all rows of this one are known by now.
     let done : Array[String] = []
     for child in self.root.nodes {
-      guard child.from is Some((parent, rule)) && parent == n else { continue }
+      guard child.from is Some({ node: parent, rule, .. }) && parent == n else { continue }
       guard !done.contains(rule) &&
         self.run.engine.index.steps.get(rule) is Some(step) else {
         continue
