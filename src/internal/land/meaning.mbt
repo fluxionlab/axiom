@@ -134,3 +134,45 @@ fn meant_otherwise(before : Json, now : Json) -> Array[String] {
   }
   out
 }
+
+///|
+/// The same for what is received or sent, by the names of its items.
+fn shape_of(items : Map[String, @plan.TypePlan]) -> Json {
+  Json::object(
+    Map::from_iter(items.iter().map(i => (i.0, Json::string(meaning(i.1))))),
+  )
+}
+
+///|
+/// The items that were something else when `shape` was put down than they are now, those that are gone,
+/// and those that have to be there now and were not known then.
+fn shaped_otherwise(
+  shape : Json,
+  items : Map[String, @plan.TypePlan],
+) -> Array[String] raise @run.Stop {
+  guard shape is Object(shape) else { raise not_as_kept() }
+  let out = []
+  for name, was in shape {
+    if !(items.get(name) is Some(ty) && was == Json::string(meaning(ty))) {
+      out.push(name)
+    }
+  }
+  for name, ty in items {
+    if !shape.contains(name) && !ty.nullable() {
+      out.push(name)
+    }
+  }
+  out
+}
+
+///|
+/// What is sent for this process, as it is declared now.
+fn Tables::sent_items(
+  self : Tables,
+  process : String,
+) -> Map[String, @plan.TypePlan] {
+  match self.program.processes.iter().find_first(p => p.name == process) {
+    Some(p) => Map::from_iter(p.sends.iter().map(s => (s.name, s.ty)))
+    None => Map([])
+  }
+}

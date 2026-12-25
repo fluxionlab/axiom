@@ -680,10 +680,17 @@ async fn numbers_that_are_nearly_one(driver : &@driver.DatabaseDriver) -> Unit {
     ),
     "done",
   )
-  let done = landed(driver, tables, event("e2"), [
+  let said : EventRow = {
+    ..event("e2"),
+    payload: { "raw": Text(other) },
+    once_key: Some("k"),
+  }
+  let done = landed(driver, tables, said, [
     changed("Raw", "a", cells(one, big), { "raw": Text(other) }),
   ])
   guard done is Ok(done) else { fail(outcome(done)) }
+  let back = within(driver, tx => event_by_once(tx, tables, "k"))
+  assert_eq(back.map(e => e.row.payload), Some(said.payload))
   assert_eq(done.wrote.length(), 1)
   assert_eq(stored_in(driver, tables, "Raw", "a").cells["raw"], Text(other))
   let rows = driver.query(
@@ -1300,4 +1307,424 @@ async test "sqlite: a request does not keep what is somebody's" {
     }
     assert_eq(ask("e1", { "nr": Int(1L) }), "done")
   })
+}
+
+///|
+/// Whatever makes a group, each has numbers of its own; and a group nobody has counted goes on after
+/// the rows that are there.
+async fn groups_are_counted_apart(driver : &@driver.DatabaseDriver) -> Unit {
+  let columns = [
+    col("a", Text(0, 9)),
+    col("b", Text(0, 9)),
+    col("may", Opt(Text(0, 9))),
+    col("big", Int),
+    col("raw", Json),
+    col("nr", Int),
+    col("by_may", Int),
+    col("by_big", Int),
+    col("by_raw", Int),
+    col("by_may_too", Int),
+  ]
+  let sequences = [
+    ("nr", ["a", "b"]),
+    ("by_may", ["may"]),
+    ("by_may_too", ["may"]),
+    ("by_big", ["big"]),
+    ("by_raw", ["raw"]),
+  ]
+  let tables = opened(driver, {
+    ..plain_program("counted", [("One", columns), ("Two", columns)]),
+    limits: ["One", "Two"].map(e => {
+      let out : @plan.LimitsPlan = { ..limits(e, []), sequences, }
+      out
+    }),
+  })
+  let next = async fn(entity : String, column : String, within_ : @plan.Cells) {
+    within(driver, tx => {
+      next_number(@hold.Held::none(tx), tables, entity, column, within_)
+    })
+  }
+  let two = (a : String, b : String) => {
+    let out : @plan.Cells = { "a": Text(a), "b": Text(b) }
+    out
+  }
+  // Where one value ends and the next begins.
+  assert_eq(next("One", "nr", two("a:b", "c")), 1L)
+  assert_eq(next("One", "nr", two("a", "b:c")), 1L)
+  assert_eq(next("One", "nr", two("a:b", "c")), 2L)
+  // The same group of another column, and of another entity.
+  let none : @plan.Cells = { "may": Null }
+  assert_eq(next("One", "by_may", none), 1L)
+  assert_eq(next("One", "by_may", none), 2L)
+  assert_eq(next("One", "by_may_too", none), 1L)
+  assert_eq(next("Two", "by_may", none), 1L)
+  // None is a group, and none of the words that say so.
+  for word in ["", "null", "n;"] {
+    assert_eq(next("One", "by_may", { "may": Text(word) }), 1L)
+  }
+  assert_eq(next("One", "by_may", none), 3L)
+  for n in [9007199254740992L, 9007199254740993L] {
+    assert_eq(next("One", "by_big", { "big": Int(n) }), 1L)
+    assert_eq(next("One", "by_raw", { "raw": Text("{\"n\":\{n}}") }), 1L)
+  }
+  // Rows that are there, and no count of them.
+  let row = (id : String, may : @plan.Value, n : Int64) => {
+    born("One", id, {
+      "a": Text("x"),
+      "b": Text("y"),
+      "may": may,
+      "big": Int(7L),
+      "raw": Text("[7]"),
+      "nr": Int(n),
+      "by_may": Int(n),
+      "by_big": Int(n),
+      "by_raw": Int(n),
+      "by_may_too": Int(n),
+    })
+  }
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        row("1", Null, 5L),
+        row("2", Text("m"), 9L),
+      ]),
+    ),
+    "done",
+  )
+  let _ = driver.execute("DELETE FROM \"_Number_\"", [])
+  assert_eq(next("One", "nr", two("x", "y")), 10L)
+  assert_eq(next("One", "nr", two("x", "y")), 11L)
+  assert_eq(next("One", "nr", two("x", "z")), 1L)
+  assert_eq(next("One", "by_may", none), 6L)
+  assert_eq(next("One", "by_may", { "may": Text("m") }), 10L)
+  assert_eq(next("One", "by_big", { "big": Int(7L) }), 10L)
+  assert_eq(next("One", "by_raw", { "raw": Text("[7]") }), 10L)
+  assert_eq(next("Two", "nr", two("x", "y")), 1L)
+}
+
+///|
+async test "sqlite: each group is counted by itself, and after the rows that are there" {
+  on_sqlite(groups_are_counted_apart)
+}
+
+///|
+async test "postgres: each group is counted by itself, and after the rows that are there" {
+  on_postgres(groups_are_counted_apart)
+}
+
+///|
+/// Two keys on the same column, among states that differ in the last digit of a large number.
+async fn keys_among_nearly_the_same(driver : &@driver.DatabaseDriver) -> Unit {
+  let (one, other) = ("9007199254740992", "9007199254740993")
+  let program = (first : String, second : String) => {
+    let state : @plan.How = State({
+      all: [one, other],
+      born: [one, other],
+      next: [],
+      erases: [],
+      said_erases: false,
+    })
+    let out : @plan.Program = {
+      ..plain_program("near", [
+        (
+          "Seat",
+          [col("mood", OneOf([one, other]), how=state), col("room", Text(0, 9))],
+        ),
+      ]),
+      limits: [
+        limits("Seat", [
+          key_of(["room"], "one_taken", while_=("mood", [first])),
+          key_of(["room"], "other_taken", while_=("mood", [second])),
+        ]),
+      ],
+    }
+    out
+  }
+  let tables = opened(driver, program(one, other))
+  let put_one = async fn(id : String, mood : String) {
+    outcome(
+      landed(driver, tables, event("e\{id}"), [
+        born("Seat", id, { "mood": Text(mood), "room": Text("r") }),
+      ]),
+    )
+  }
+  assert_eq(put_one("1", one), "done")
+  assert_eq(put_one("2", other), "done")
+  assert_eq(put_one("3", one), "one_taken at Seat.key(room)")
+  assert_eq(put_one("3", other), "other_taken at Seat.key(room)")
+  assert_eq(opening(driver, program(one, other)), "open")
+  let told = opening(driver, program(one, one))
+  assert_true(told.contains("\"Seat.key.1\""), msg=told)
+  assert_false(told.contains("\"Seat.key.0\""), msg=told)
+}
+
+///|
+async test "sqlite: two conditions that differ in one digit are two" {
+  on_sqlite(keys_among_nearly_the_same)
+}
+
+///|
+async test "postgres: two conditions that differ in one digit are two" {
+  on_postgres(keys_among_nearly_the_same)
+}
+
+///|
+/// The same group of columns in two tables: whoever is erased is found in both.
+async fn a_group_in_two_tables(driver : &@driver.DatabaseDriver) -> Unit {
+  let address = (entity : String) => {
+    ["address_street", "address_town"].map(name => @plan.ColumnPlan::{
+      ..col(name, Personal(Text(0, 9), false), owners=[
+        owned_by(entity, "by", "Human"),
+      ]),
+      group: Some(("address", "Address")),
+    })
+  }
+  let tables = opened(
+    driver,
+    plain_program("group", [
+      ("Human", []),
+      ("Order", [col("by", Id("Human"), how=Link), ..address("Order")]),
+      ("Invoice", [col("by", Id("Human"), how=Link), ..address("Invoice")]),
+    ]),
+  )
+  let cells = (who : String) => {
+    let out : @plan.Cells = {
+      "by": Text(who),
+      "address_street": Text("Elm \{who}"),
+      "address_town": Text("Rye \{who}"),
+    }
+    out
+  }
+  assert_eq(
+    outcome(
+      landed(driver, tables, event("e1"), [
+        born("Human", "u1", {}),
+        born("Human", "u2", {}),
+        born("Order", "o1", cells("u1")),
+        born("Order", "o2", cells("u2")),
+        born("Invoice", "i1", cells("u1")),
+      ]),
+    ),
+    "done",
+  )
+  let him : Owner = { kind: "Human", id: "u1", }
+  let found = within(driver, tx => rows_of(tx, tables, him))
+  let both = ["address_street", "address_town"]
+  assert_eq(found, [(key("Invoice", "i1"), both), (key("Order", "o1"), both)])
+  assert_eq(
+    outcome(
+      landed(
+        driver,
+        tables,
+        event("e2"),
+        found.map(f => {
+          changed(f.0.entity, f.0.id, cells("u1"), {
+            "address_street": Gone,
+            "address_town": Gone,
+          })
+        }),
+        erased=[him],
+      ),
+    ),
+    "done",
+  )
+  let all = all_text(driver, tables)
+  assert_false(all.contains("Elm u1") || all.contains("Rye u1"))
+  assert_true(all.contains("Elm u2") && all.contains("Rye u2"))
+}
+
+///|
+async test "sqlite: a group of columns in two tables goes from both" {
+  on_sqlite(a_group_in_two_tables)
+}
+
+///|
+async test "postgres: a group of columns in two tables goes from both" {
+  on_postgres(a_group_in_two_tables)
+}
+
+///|
+/// A shelf that will not let go of one of them.
+priv struct Stuck {
+  there : Map[String, Bytes]
+  stuck : String
+}
+
+///|
+impl @run.BlobStore for Stuck with fn put(self, key, body) {
+  self.there[key] = body
+}
+
+///|
+impl @run.BlobStore for Stuck with fn get(self, key) {
+  self.there.get(key)
+}
+
+///|
+impl @run.BlobStore for Stuck with fn delete(self, key) {
+  if key == self.stuck {
+    raise Failure("the shelf")
+  }
+  self.there.remove(key)
+}
+
+///|
+/// The version before this one still goes round, and does not know of a column that has an object.
+async fn the_old_one_cleans_up(driver : &@driver.DatabaseDriver) -> Unit {
+  let old_program = plain_program("v1", [("Thing", [])])
+  let new_program = plain_program("v2", [
+    ("Thing", []),
+    ("Album", [col("photo", Opt(Blob))]),
+  ])
+  let new = opened(driver, new_program)
+  let old = Tables::new(old_program, driver.dialect())
+  let shelf : Stuck = { there: {}, stuck: "number-2", }
+  let mut count = 0
+  let mut now = 0L
+  let keeping : Keeping = {
+    cap: @kernel.Cap::mint(),
+    driver,
+    blobs: Some(shelf),
+    clock: () => now,
+  }
+  let put_one = async fn() {
+    new.put_blob(
+      keeping,
+      () => {
+        count += 1
+        "number-\{count}"
+      },
+      None,
+      "text/plain",
+      b"abc",
+    )
+  }
+  let kept = put_one()
+  assert_eq(
+    outcome(
+      landed(driver, new, event("e1"), [born("Album", "a", { "photo": kept })]),
+    ),
+    "done",
+  )
+  now += Day
+  let told = try old.blob_round(keeping, @run.Halt::new()) catch {
+    @run.Stop::Outdated => "outdated"
+    err => raise err
+  } noraise {
+    _ => "went round"
+  }
+  assert_eq(told, "outdated")
+  assert_eq(new.blob_round(keeping, @run.Halt::new()).did, 0)
+  assert_eq(new.blob_body(keeping, "number-1"), Some(b"abc"))
+  // One the store will not let go of does not stop the others.
+  for _ in 0..<3 {
+    let _ = put_one()
+  }
+  now += Day
+  assert_eq(new.blob_round(keeping, @run.Halt::new()), {
+    did: 2,
+    more: false,
+    next_at: Some(now + Soon),
+  })
+  assert_eq(shelf.there.keys().collect(), ["number-1", "number-2"])
+}
+
+///|
+async test "sqlite: only the current version takes objects away, and one that stays stops no other" {
+  on_sqlite(the_old_one_cleans_up)
+}
+
+///|
+async test "postgres: only the current version takes objects away, and one that stays stops no other" {
+  on_postgres(the_old_one_cleans_up)
+}
+
+///|
+/// What was received or is to be sent under one version, and read by another.
+async fn read_by_another_version(driver : &@driver.DatabaseDriver) -> Unit {
+  let process = (name : String, items : Array[(String, @plan.TypePlan)]) => @plan.ProcessPlan::{
+    ..club().processes[0],
+    name,
+    receipt: items.map(i => item(i.0, i.1)),
+    sends: items.map(i => @plan.SentPlan::{
+      name: i.0,
+      ty: i.1,
+      value: Lit(NoValue),
+      anew: None,
+    }),
+  }
+  let version = (items : Array[(String, @plan.TypePlan)]) => {
+    Tables::new(
+      {
+        ..plain_program("v", [("Post", [])]),
+        processes: [process("Pay", items), process("Pay1", items)],
+      },
+      driver.dialect(),
+    )
+  }
+  let old = version([("sum", Decimal(12, 2)), ("note", Text(0, 9))])
+  old.open_in(@kernel.Cap::mint(), driver, false)
+  let told = (id : String, name : String, their_key : String, sum : Int64) => {
+    let out : Received = {
+      id,
+      cause: Completed(name),
+      host: None,
+      their_key: Some(their_key),
+      at: 1L,
+      by: [],
+      cells: { "sum": Int(sum), "note": Text("n") },
+    }
+    out
+  }
+  let keep_one = async fn(tables : Tables, r : Received) {
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(keep_one(old, told("r1", "Pay", "12", 150L)), New)
+  // Where the name ends and the key begins.
+  assert_eq(keep_one(old, told("r2", "Pay1", "2", 7L)), New)
+  assert_eq(keep_one(old, told("r3", "Pay", "12", 150L)), Same("r1", None))
+  assert_eq(
+    outcome(
+      landed(driver, old, event("e1"), [], requests=[
+        {
+          process: "Pay",
+          host: key("Post", "p1"),
+          entry: 1,
+          content: { "sum": Int(150L), "note": Text("n") },
+        },
+      ]),
+    ),
+    "done",
+  )
+  let rows = driver.query("SELECT \"shape\" FROM \"_Request_\"", [])
+  guard rows is [row] && row.get_at(0) is Some(Text(shape)) else {
+    fail("no request")
+  }
+  let versions : Array[(Array[(String, @plan.TypePlan)], Array[String])] = [
+    ([("sum", Decimal(12, 2)), ("note", Text(0, 9))], []),
+    // Wider, longer, or one more that may be missing, is read as before.
+    ([("sum", Decimal(18, 2)), ("note", Text(0, 99)), ("more", Opt(Int))], []),
+    ([("sum", Decimal(12, 0)), ("note", Text(0, 9))], ["sum"]),
+    ([("sum", Int), ("note", Personal(Text(0, 9), false))], ["sum", "note"]),
+    ([("sum", Decimal(12, 2))], ["note"]),
+    ([("sum", Decimal(12, 2)), ("words", Text(0, 9))], ["note", "words"]),
+  ]
+  for one in versions {
+    let tables = version(one.0)
+    assert_eq(within(driver, tx => told_otherwise(tx, tables, "r1")), one.1)
+    assert_eq(tables.request_otherwise("Pay", shape), one.1)
+  }
+  // A hundred and fifty is not one and a half.
+  let new = version([("sum", Decimal(12, 0)), ("note", Text(0, 9))])
+  assert_eq(keep_one(new, told("r4", "Pay", "12", 150L)), Other("r1"))
+}
+
+///|
+async test "sqlite: what was put down tells what it meant then" {
+  on_sqlite(read_by_another_version)
+}
+
+///|
+async test "postgres: what was put down tells what it meant then" {
+  on_postgres(read_by_another_version)
 }
