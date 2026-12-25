@@ -103,6 +103,7 @@ pub fn EntityPlan::column(self : EntityPlan, name : String) -> ColumnPlan? {
 #derive(Debug)
 pub(all) enum PartPlan {
   Entity(EntityPlan)
+  Interaction(InteractionPlan)
 }
 
 ///|

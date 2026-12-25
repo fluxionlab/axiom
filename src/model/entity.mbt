@@ -196,7 +196,7 @@ pub fn[E, T, K : Own] Columns::held_by_itself(
   what : Field[E, Personal[T], K],
 ) -> Field[E, Personal[T], K] {
   self.owned(what, {
-    path: { hops: [], column: "id", ty: Id(self.of), },
+    path: { from: self.of, hops: [], column: "id", ty: Id(self.of), },
     to: self.of,
     shared: false,
     once: false,

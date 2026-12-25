@@ -14,6 +14,8 @@ pub(all) struct Hop {
 /// A column as told from one row: first the references walked, then the column.
 #derive(Eq, Debug)
 pub(all) struct Path {
+  /// The entity it starts from.
+  from : String
   hops : Array[Hop]
   column : String
   /// The type of the column as the author had it in hand.

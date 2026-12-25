@@ -162,6 +162,17 @@ pub fn[H, V, U] Me::id(_self : Me[V, U]) -> Expr[H, V, Id[U]] {
 }
 
 ///|
+pub fn[H, V, U] Me::now(_self : Me[V, U]) -> Expr[H, V, Time] {
+  { ast: Now, }
+}
+
+///|
+/// What his credentials say of him; none where they do not say it.
+pub fn[H, V, U, T] Me::claim(_self : Me[V, U], c : Claim[T]) -> Expr[H, V, T?] {
+  { ast: Claim(c.name, c.ty.plan), }
+}
+
+///|
 /// A condition with a name, about one row and the rows it refers to. It is written once and used in
 /// rules, limits, policies and queries alike, so it does not ask what a changeable reference points at
 /// now. A filter over many rows may use it only when it asks stored columns; that is checked when the

@@ -9,13 +9,21 @@ import {
 }
 
 // Values
+pub fn[M, U, K : Groups] acting(String, of~ : Entity[M], through~ : Field[M, Id[U], K], as_~ : Who[U], live~ : (Me[Plain, M]) -> Array[(Expr[Plain, Plain, Bool], Refusal)]) -> Who[M]
+
+pub let anyone : Who[Anyone]
+
 pub fn at_ms(Int64) -> Time
 
 pub let blob : Type[Blob]
 
 pub let bool : Type[Bool]
 
+pub fn[U] callers(String, of~ : Entity[U], live? : (Me[Plain, U]) -> Array[(Expr[Plain, Plain, Bool], Refusal)], never_stops? : String) -> Who[U]
+
 pub fn[H, V, T] choose(Expr[H, V, Bool], Expr[H, V, T], Expr[H, V, T]) -> Expr[H, V, T]
+
+pub fn[T] claim(String, Type[T]) -> Claim[T]
 
 pub fn[E] condition(String, of~ : Entity[E], (Host[E, Named]) -> Expr[E, Named, Bool]) -> Condition[E]
 
@@ -35,6 +43,8 @@ pub fn hours(Int64) -> Span
 
 pub let int : Type[Int64]
 
+pub fn[I, U] interaction(String, who~ : Who[U], (Asks[I]) -> I) -> Interaction[I, U]
+
 pub let json : Type[@json.Json]
 
 pub fn[T] list(Type[T]) -> Type[Array[T]]
@@ -53,15 +63,21 @@ pub fn[H, V, T] none() -> Expr[H, V, T?]
 
 pub fn[T] not_personal(Type[T], why~ : String) -> Type[T]
 
+pub let not_signed_in : By[Anyone]
+
 pub fn[T] on_record(Type[T]) -> Type[Personal[T]]
 
 pub fn[C : Choice] one_of(Array[C]) -> Type[C]
 
 pub fn[T] opt(Type[T]) -> Type[T?]
 
+pub fn outside(String) -> Who[Outside]
+
 pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
 pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
+
+pub fn refusal(String, status~ : Int32) -> Refusal
 
 pub fn seconds(Int64) -> Span
 
@@ -70,6 +86,8 @@ pub fn[T] secret(Type[T]) -> Type[Secret[T]]
 pub fn[H, V, T] some(Expr[H, V, T]) -> Expr[H, V, T?]
 
 pub let span : Type[Span]
+
+pub let system : Who[System]
 
 pub fn text(least~ : Int32, most~ : Int32) -> Type[String]
 
@@ -91,10 +109,40 @@ pub struct After[H, V] {
 #alias("_[_]")
 pub fn[H, V, T, K : Stored] After::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
 
+pub struct Anyone {
+  // private fields
+}
+
+pub struct Appends[I, E] {
+  // private fields
+}
+
+pub struct Asks[I] {
+  // private fields
+}
+pub fn[I, E] Asks::appends(Self[I], Entity[E]) -> Appends[I, E]
+
 #derive(Eq, @debug.Debug)
 pub struct Blob {
   size : Int64
   media : String
+  // private fields
+}
+
+pub struct By[U] {
+  // private fields
+}
+pub fn[U, M] By::acting(Self[U], Who[M], Id[M]) -> Self[M]
+pub fn[U] By::came_through(Self[U], Door, @kernel.Cap) -> Bool
+pub fn[U] By::plan(Self[U], @kernel.Cap) -> @plan.ByPlan
+pub fn[U] By::widen(Self[U]) -> Self[Anyone]
+
+pub struct Claim[T] {
+  // private fields
+}
+pub fn[T] Claim::claimed(Self[T], T) -> Claimed raise BadValue
+
+pub struct Claimed {
   // private fields
 }
 
@@ -146,6 +194,15 @@ pub impl Readable for Derived
 pub struct DigestKey {
   // private fields
 }
+
+pub struct Door {
+  // private fields
+}
+pub fn Door::new(@kernel.Cap) -> Self
+pub fn Door::outside(Self, Who[Outside]) -> By[Outside]
+pub fn[U] Door::signed_in(Self, Who[U], Id[U], until~ : Time, claims? : Array[Claimed]) -> By[U]
+pub fn Door::system(Self, String) -> By[System]
+pub fn Door::visitor(Self, until~ : Time, claims~ : Array[Claimed]) -> By[Anyone]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Edit[T] {
@@ -233,10 +290,18 @@ pub fn[H, V] Host::now(Self[H, V]) -> Expr[H, V, Time]
 pub struct Id[E] {
   // private fields
 }
+pub fn[E] Id::parse(String) -> Self[E]
 pub fn[E] Id::pointer(Self[E]) -> Points[E]
 pub impl[R] Refers for Id[R]
 pub impl[E] Same for Id[E]
 pub impl[E] Eq for Id[E]
+
+pub struct Interaction[I, U] {
+  name : String
+  i : I
+  // private fields
+}
+pub fn[I, U] Interaction::part(Self[I, U]) -> Part
 
 pub struct Kept {
   // private fields
@@ -277,7 +342,9 @@ pub struct Me[V, U] {
 }
 #alias("_[_]")
 pub fn[H, V, U, T, K : InRule] Me::at(Self[V, U], Field[U, T, K]) -> Expr[H, V, T]
+pub fn[H, V, U, T] Me::claim(Self[V, U], Claim[T]) -> Expr[H, V, T?]
 pub fn[H, V, U] Me::id(Self[V, U]) -> Expr[H, V, Id[U]]
+pub fn[H, V, U] Me::now(Self[V, U]) -> Expr[H, V, Time]
 
 pub struct Module {
   // private fields
@@ -307,6 +374,10 @@ pub struct Once {
   // private fields
 }
 pub impl Shares for Once
+
+pub struct Outside {
+  // private fields
+}
 
 pub struct Part {
   // private fields
@@ -346,6 +417,10 @@ pub fn[H, V, T, K : Stored] Raw::at(Self[H, V], Field[H, T, K]) -> Expr[H, V, T]
 pub fn[H, V] Raw::id(Self[H, V]) -> Expr[H, V, Id[H]]
 
 pub struct Reader {
+  // private fields
+}
+
+pub struct Refusal {
   // private fields
 }
 
@@ -396,6 +471,10 @@ pub impl Readable for Stamped
 pub impl Shares for Stamped
 pub impl Stored for Stamped
 pub impl Ties for Stamped
+
+pub struct System {
+  // private fields
+}
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct Time {
@@ -449,6 +528,13 @@ pub impl[P] InPayload for Way[P]
 pub impl[P] InRule for Way[P]
 pub impl[P] Own for Way[P]
 pub impl[P] Readable for Way[P]
+
+pub struct Who[U] {
+  // private fields
+}
+pub fn[U] Who::even_if_not_live(Self[U], Array[Refusal], why~ : String) -> Self[U]
+pub fn[H, V, U] Who::is_live(Self[U], Expr[H, V, Id[U]]) -> Expr[H, V, Bool]
+pub fn[U] Who::only(Self[U], String, (Me[Plain, U]) -> Expr[Plain, Plain, Bool], or_refuse~ : Refusal) -> Self[U]
 
 // Type aliases
 

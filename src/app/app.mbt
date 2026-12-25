@@ -51,7 +51,12 @@ pub struct App {
 ///|
 /// Checks the declarations and opens the application. This version can declare and check, and cannot
 /// dispatch yet: what passes every check is still refused, and told so.
-pub fn App::open(modules : Array[@model.Module]) -> App raise Rejected {
+///
+/// The `Door` that comes with it lets callers in. Hand it to the code that signs people in and takes
+/// messages from other systems, and to nothing else.
+pub fn App::open(
+  modules : Array[@model.Module],
+) -> (App, @model.Door) raise Rejected {
   let found = check_all(modules)
   if found is [_, ..] {
     raise Rejected(found)

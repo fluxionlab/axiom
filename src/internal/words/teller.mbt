@@ -10,6 +10,20 @@ pub(all) enum Topic {
   Shared
   NotPersonal
   ErasedOn
+  /// A condition that asks the caller.
+  Condition
+  /// In which states somebody no longer counts.
+  Stops
+  AlwaysCounts
+  /// A narrower group of a kind of caller.
+  Only
+  /// Let through although he no longer counts.
+  Waived
+  /// What counts where there is no value.
+  IfNone
+  /// What counts after it was erased.
+  IfErased
+  Refusals
   Remark
 }
 

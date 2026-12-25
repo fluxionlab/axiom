@@ -11,6 +11,13 @@ pub impl[E] Eq for Id[E] with fn equal(a, b) {
 }
 
 ///|
+/// The id that came as text, in a message or in credentials. Whether there is such a row is asked of
+/// the database when it is used.
+pub fn[E] Id::parse(raw : String) -> Id[E] {
+  { raw, }
+}
+
+///|
 /// The id of a row of `R`, kept in a column that can change. It is a value only: it cannot be walked
 /// with `then`, and it does not say whose the row is.
 #derive(Debug)

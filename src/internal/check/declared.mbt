@@ -71,6 +71,14 @@ let declared : Array[Rule] = [
           by[name] = users
         }
       }
+      for who in w.used {
+        if who.of is Some(e) {
+          used(e.name, who.name)
+        }
+      }
+      for i in w.interactions {
+        i.appends.each(e => used(e.name, i.name))
+      }
       for e in w.entities {
         for c in e.columns {
           let user = "\{e.name}.\{c.name}"
@@ -164,7 +172,7 @@ let declared : Array[Rule] = [
     run: inside(t => {
       if t is Edit(_) {
         Some(
-          "edit(..) is what a payload says of a column: a column holds the value itself",
+          "edit(..) is what a payload says of a column: a column and a claim hold the value itself",
         )
       } else {
         None
@@ -196,24 +204,33 @@ let declared : Array[Rule] = [
   {
     id: "C2.choice_text",
     code: "C2",
-    run: columns((_, _, c) => {
-      let all = []
-      c.ty.walk(t => if t is OneOf(texts) { all.append(texts) })
-      if c.how is State(s) {
-        all.append(s.born)
-        for edge in s.next {
-          all.append(edge.1)
+    run: w => {
+      let out = []
+      let look = (at : String, ty : @plan.TypePlan, more : Array[String]) => {
+        let all = more.copy()
+        ty.walk(t => if t is OneOf(texts) { all.append(texts) })
+        for x in all {
+          let what = "a value of it is stored as \{@text.quoted(x)}: write text that is seen, in one line and without control characters"
+          if !@text.is_plain(x) && !out.contains((at, what)) {
+            out.push((at, what))
+          }
         }
       }
-      let out = []
-      for x in all {
-        let what = "a value of it is stored as \{@text.quoted(x)}: write text that is seen, in one line and without control characters"
-        if !@text.is_plain(x) && !out.contains(what) {
-          out.push(what)
+      for e in w.entities {
+        for c in e.columns {
+          let states = if c.how is State(s) {
+            [..s.born, ..s.next.map(edge => edge.1).flatten()]
+          } else {
+            []
+          }
+          look("\{e.name}.\{c.name}", c.ty, states)
         }
+      }
+      for c in w.claims() {
+        look("claim \{c.0}", c.1, [])
       }
       out
-    }),
+    },
   },
   {
     id: "C2.starts",
@@ -596,18 +613,28 @@ fn names(told : (String) -> String?) -> (World) -> Array[(String, String)] {
 }
 
 ///|
-/// What is told of the type of a column and of every type in it.
+/// What is told of the type of a column or a claim and of every type in it.
 fn inside(
   told : (@plan.TypePlan) -> String?,
 ) -> (World) -> Array[(String, String)] {
-  columns((_, _, c) => {
+  w => {
     let out = []
-    // The states are told by C1, and the type of a tail is not the author's.
-    if !(c.how is (State(_) | Tail(_, _))) {
-      c.ty.walk(t => if told(t) is Some(what) { out.push(what) })
+    let look = (at : String, ty : @plan.TypePlan) => {
+      ty.walk(t => if told(t) is Some(what) { out.push((at, what)) })
+    }
+    for e in w.entities {
+      for c in e.columns {
+        // The states are told by C1, and the type of a tail is not the author's.
+        if !(c.how is (State(_) | Tail(_, _))) {
+          look("\{e.name}.\{c.name}", c.ty)
+        }
+      }
+    }
+    for c in w.claims() {
+      look("claim \{c.0}", c.1)
     }
     out
-  })
+  }
 }
 
 ///|

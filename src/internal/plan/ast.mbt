@@ -76,6 +76,10 @@ pub(all) enum Ast {
   /// A column of the caller.
   Mine(Path)
   MineId
+  /// What the credentials say of him; none where they do not say it.
+  Claim(String, TypePlan)
+  /// Whether the caller of this kind whose row has this id still counts.
+  IsLive(WhoPlan, Ast)
   Lit(Lit)
   /// The moment it is done, one for the whole dispatch.
   Now
@@ -98,12 +102,14 @@ pub(all) struct HeldPlan {
 }
 
 ///|
-/// Visits it and every part of it, the conditions with a name included.
+/// Visits it and every part of it, the conditions with a name included. What `is_live` asks of
+/// somebody is not a part of it.
 pub fn Ast::walk(self : Ast, visit : (Ast) -> Unit) -> Unit {
   visit(self)
   match self {
     Apply(_, parts) => parts.each(p => p.walk(visit))
     Held(h) => h.body.walk(visit)
+    IsLive(_, id) => id.walk(visit)
     _ => ()
   }
 }

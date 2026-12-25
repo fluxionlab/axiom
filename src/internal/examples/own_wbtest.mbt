@@ -240,7 +240,7 @@ let own : Array[Example] = [
     "a change kept in a column",
     only(c => c.col("n", @m.edit(@m.int))),
     [
-      "C2 X.n: edit(..) is what a payload says of a column: a column holds the value itself",
+      "C2 X.n: edit(..) is what a payload says of a column: a column and a claim hold the value itself",
     ],
   ),
   refused(

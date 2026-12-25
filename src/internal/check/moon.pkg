@@ -3,4 +3,5 @@
 import {
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/words",
 }

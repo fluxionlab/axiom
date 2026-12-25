@@ -34,12 +34,12 @@ fn[T] value(name : String) -> Expr[Kiosk, Plain, T] {
 ///|
 /// A part of an expression that is only known by its name.
 fn at(name : String) -> @plan.Ast {
-  Cell(Host, { hops: [], column: name, ty: Int, })
+  Cell(Host, { from: "Kiosk", hops: [], column: name, ty: Int, })
 }
 
 ///|
 fn open_at(hops : Array[@plan.Hop]) -> @plan.Path {
-  { hops, column: "open", ty: Bool, }
+  { from: "Kiosk", hops, column: "open", ty: Bool, }
 }
 
 ///|
@@ -201,6 +201,8 @@ test "each handle asks its own row" {
   let me : Me[Plain, Kiosk] = { unit: (), }
   let mine : Expr[Seat, Plain, Bool] = me[f.open]
   mine.planned(Mine(here))
+  let my_now : Expr[Seat, Plain, Time] = me.now()
+  my_now.planned(Now)
   let my_id : Expr[Seat, Plain, Id[Kiosk]] = me.id()
   my_id.planned(MineId)
 }
@@ -294,7 +296,7 @@ test "each way to declare a column says how it gets its value" {
   ])
   assert_eq(owners[8], [
     {
-      path: { hops: [], column: "id", ty: Id("X"), },
+      path: { from: "X", hops: [], column: "id", ty: Id("X"), },
       to: "X",
       shared: false,
       once: false,
@@ -318,4 +320,14 @@ test "whose it is, who may see it too and whether that is written once are kept 
     ("by", "Kiosk", true, false),
     ("to", "Kiosk", true, true),
   ])
+}
+
+///|
+test "a claim, and whether somebody else still counts" {
+  let me : Me[Plain, Kiosk] = { unit: (), }
+  let shown : Expr[Kiosk, Plain, Int64?] = me.claim(claim("shown", int))
+  shown.planned(Claim("shown", Int))
+  let keeper = callers("keeper", of=kiosk, never_stops="a machine")
+  let counts : Expr[Kiosk, Plain, Bool] = keeper.is_live(value("a"))
+  counts.planned(IsLive(keeper.plan, at("a")))
 }

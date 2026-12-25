@@ -10,38 +10,56 @@ priv struct Example {
 }
 
 ///|
-fn all_examples() -> Array[Example] {
-  [..ported, ..own, ..limits]
+/// Each example with what it stands next to: those about callers have `desk` as well.
+fn placed() -> Array[(Example, Array[@m.Module])] {
+  [
+    ..[..ported, ..own, ..limits].map(x => (x, [bookings])),
+    ..[..callers, ..own_callers].map(x => (x, [bookings, desk])),
+  ]
 }
 
 ///|
 /// The listing without the lines at its head that tell how to read it.
-fn without_help(listing : String) -> String {
-  match listing.find("== columns") {
-    Some(at) => listing[at:].to_owned()
-    None => ""
+fn without_help(listing : String) -> Array[String] {
+  let lines = listing.split("\n").map(line => line.to_owned()).collect()
+  let mut from = 0
+  while from < lines.length() &&
+        (!lines[from].has_prefix("== ") || lines[from] == "== how to read this") {
+    from += 1
   }
+  lines[from:].to_owned()
+}
+
+///|
+/// In the order of the letters: which check is told first says nothing.
+fn in_order(said : Array[String]) -> Array[String] {
+  let out = said.copy()
+  out.sort()
+  out
 }
 
 ///|
 test "each example is opened, or refused with exactly these words" {
-  let before = without_help(@app.listing([bookings])).split("\n").collect()
-  for x in all_examples() {
-    let modules = [bookings, ..x.modules]
+  let wrong = []
+  for placed in placed() {
+    let (x, beside) = placed
+    let modules = [..beside, ..x.modules]
     let said = @app.check_all(modules).map(f => "\{f}")
-    if said != x.refused {
-      fail("\{x.id}, \{x.about}: refused with\n\{said.join("\n")}")
+    if in_order(said) != in_order(x.refused) {
+      wrong.push("\{x.id}, \{x.about}: refused with\n\{said.join("\n")}")
     }
     if x.refused is [] {
-      let more = without_help(@app.listing(modules))
-        .split("\n")
-        .filter(line => !before.contains(line))
-        .map(line => line.to_owned())
-        .collect()
+      let before = without_help(@app.listing(beside))
+      let more = without_help(@app.listing(modules)).filter(line => {
+        !before.contains(line)
+      })
       if more != x.listed {
-        fail("\{x.id}, \{x.about}: listed\n\{more.join("\n")}")
+        wrong.push("\{x.id}, \{x.about}: listed\n\{more.join("\n")}")
       }
     }
+  }
+  if wrong is [_, ..] {
+    fail(wrong.join("\n\n"))
   }
 }
 
@@ -79,9 +97,7 @@ test "a record with personal data in it is marked as a whole" {
 ///|
 test "without any one of the checks some example is not refused as it should be" {
   let cap = @kernel.Cap::mint()
-  let examples = all_examples().map(x => {
-    [bookings, ..x.modules].map(m => m.plan(cap))
-  })
+  let examples = placed().map(x => [..x.1, ..x.0.modules].map(m => m.plan(cap)))
   examples.push([unmarked_record])
   let not_needed = @check.rules
     .iter()

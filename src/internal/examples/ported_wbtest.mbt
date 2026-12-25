@@ -620,7 +620,7 @@ test "the listing of what the examples stand next to" {
       #|not personal: the author says that it is not personal data, with the reason in brackets.
       #|erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.
       #|What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.
-      #|Only what follows from the declarations and who is given what is told here. Not told are plain columns and references, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that.
+      #|Only what follows from the declarations and who is given what is told here. Not told are columns and references that nothing follows from, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that.
       #|== columns
       #|Appeal.by id -> User, stamped: who is calling
       #|Appeal.text text(0..200) not personal ("the words stay when their author leaves")

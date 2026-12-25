@@ -13,12 +13,18 @@ pub struct Finding {
 pub struct World {
   priv entities : Array[@plan.EntityPlan]
   priv by_name : Map[String, @plan.EntityPlan]
+  priv interactions : Array[@plan.InteractionPlan]
+  /// Every use of a kind of caller, the layers below and those `is_live` asks about included.
+  priv used : Array[@plan.WhoPlan]
+  /// The first use of each name.
+  priv kinds : Array[@plan.WhoPlan]
 }
 
 ///|
 fn World::new(modules : Array[@plan.ModulePlan]) -> World {
   let entities : Array[@plan.EntityPlan] = []
   let by_name : Map[String, @plan.EntityPlan] = Map([])
+  let interactions : Array[@plan.InteractionPlan] = []
   for m in modules {
     for p in m.parts {
       match p {
@@ -28,10 +34,18 @@ fn World::new(modules : Array[@plan.ModulePlan]) -> World {
             by_name[e.name] = e
           }
         }
+        Interaction(i) => interactions.push(i)
       }
     }
   }
-  { entities, by_name, }
+  let used = interactions.map(i => i.who.needed()).flatten()
+  let kinds : Array[@plan.WhoPlan] = []
+  for w in used {
+    if !kinds.iter().any(k => k.name == w.name) {
+      kinds.push(w)
+    }
+  }
+  { entities, by_name, interactions, used, kinds, }
 }
 
 ///|
@@ -44,7 +58,7 @@ pub struct Rule {
 
 ///|
 /// Every check there is.
-pub let rules : Array[Rule] = declared
+pub let rules : Array[Rule] = [..declared, ..calling]
 
 ///|
 /// What is wrong, each thing told once. `without` leaves rules out by their id: a test does so to

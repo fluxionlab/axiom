@@ -68,6 +68,18 @@ pub fn Teller::column(
 }
 
 ///|
+/// An entity with all its columns.
+pub fn Teller::entity(self : Teller, e : @plan.EntityPlan) -> String {
+  "\{e.name}(\{e.columns.map(c => self.column(c, e)).join("; ")})"
+}
+
+///|
+/// The type of a claim with its marks.
+pub fn Teller::typed(self : Teller, ty : @plan.TypePlan) -> String {
+  "\{self.value(ty)}\{self.marks(ty)}"
+}
+
+///|
 /// Which entity an id points at a row of.
 fn arrow(ty : @plan.TypePlan) -> String {
   ty.points_to().map_or("", to => " -> \{to}")

@@ -18,10 +18,16 @@ pub struct Teller {
   // private fields
 }
 pub fn Teller::column(Self, @plan.ColumnPlan, @plan.EntityPlan) -> String
+pub fn Teller::declared(Self, @plan.WhoPlan) -> String
+pub fn Teller::entity(Self, @plan.EntityPlan) -> String
+pub fn Teller::narrowed(Self, @plan.WhoPlan) -> Array[String]
 pub fn Teller::new() -> Self
 pub fn Teller::note(Self, Topic) -> Unit
 pub fn Teller::remark(Self, String) -> String
+pub fn Teller::stops(Self, @plan.WhoPlan, @plan.EntityPlan) -> Array[String]
 pub fn Teller::told_of(Self, Topic) -> Bool
+pub fn Teller::typed(Self, @plan.TypePlan) -> String
+pub fn Teller::used(Self, @plan.WhoPlan) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Topic {
@@ -32,6 +38,14 @@ pub(all) enum Topic {
   Shared
   NotPersonal
   ErasedOn
+  Condition
+  Stops
+  AlwaysCounts
+  Only
+  Waived
+  IfNone
+  IfErased
+  Refusals
   Remark
 }
 

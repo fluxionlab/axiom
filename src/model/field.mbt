@@ -29,7 +29,7 @@ pub struct Field[E, T, K] {
 
 ///|
 fn[E, T, K] Field::path(self : Field[E, T, K]) -> @plan.Path {
-  { hops: self.hops, column: self.name, ty: self.ty.plan, }
+  { from: self.of, hops: self.hops, column: self.name, ty: self.ty.plan, }
 }
 
 ///|

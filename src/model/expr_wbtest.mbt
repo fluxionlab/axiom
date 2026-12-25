@@ -24,7 +24,12 @@ let host : Host[Seat, Plain] = { unit: (), }
 let line : Line[Seat, Reader] = { unit: (), }
 
 ///|
-let row : @plan.Ast = Cell(Host, { hops: [], column: "row", ty: Int, })
+let row : @plan.Ast = Cell(Host, {
+  from: "Seat",
+  hops: [],
+  column: "row",
+  ty: Int,
+})
 
 ///|
 test "a division keeps how it is rounded and what a division by zero gives" {
@@ -44,7 +49,12 @@ test "more and at least are less and at most the other way round" {
 
 ///|
 test "a condition on an optional value says what counts without one" {
-  let due : @plan.Ast = Cell(Host, { hops: [], column: "due", ty: Opt(Time), })
+  let due : @plan.Ast = Cell(Host, {
+    from: "Seat",
+    hops: [],
+    column: "due",
+    ty: Opt(Time),
+  })
   assert_eq(
     host[seat.f.due].known(t => t.less(host.now()), if_none=true).ast,
     Apply(Known(true), [due, Apply(Less, [Apply(There, [due]), Now])]),

@@ -16,12 +16,25 @@ pub(all) enum Ast {
   IdOf(Row)
   Mine(Path)
   MineId
+  Claim(String, TypePlan)
+  IsLive(WhoPlan, Ast)
   Lit(Lit)
   Now
   Apply(Op, Array[Ast])
   Held(HeldPlan)
 }
+pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
 pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ByPlan {
+  kind : WhoKind
+  name : String
+  id : String
+  claims : Array[(String, TypePlan, Value)]
+  layers : Array[StandingPlan]
+  until : Int64?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ColumnPlan {
@@ -37,6 +50,7 @@ pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
 }
+pub fn EntityPlan::changing(Self) -> Array[ColumnPlan]
 pub fn EntityPlan::column(Self, String) -> ColumnPlan?
 
 #derive(Eq, @debug.Debug)
@@ -69,6 +83,19 @@ pub(all) enum How {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct InteractionPlan {
+  name : String
+  who : WhoPlan
+  appends : Array[EntityPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LayerPlan {
+  through : Path
+  as_ : WhoPlan
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Lit {
   NoValue
   Text(String)
@@ -84,6 +111,12 @@ pub(all) enum Lit {
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OnlyPlan {
+  name : String
+  term : TermPlan
 }
 
 #derive(Eq, @debug.Debug)
@@ -125,15 +158,23 @@ pub(all) struct OwnerPlan {
 #derive(@debug.Debug)
 pub(all) enum PartPlan {
   Entity(EntityPlan)
+  Interaction(InteractionPlan)
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Path {
+  from : String
   hops : Array[Hop]
   column : String
   ty : TypePlan
 }
 pub fn Path::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RefusalPlan {
+  code : String
+  status : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Round {
@@ -152,6 +193,16 @@ pub(all) enum Row {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct StandingPlan {
+  hung : Bool
+  name : String
+  of : String
+  id : String
+  through : (String, String)?
+  gone : RefusalPlan
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct StatePlan {
   all : Array[String]
   born : Array[String]
@@ -161,6 +212,12 @@ pub(all) struct StatePlan {
 }
 pub fn StatePlan::reachable(Self) -> Array[String]
 pub fn StatePlan::unlisted(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TermPlan {
+  cond : Ast
+  or_refuse : RefusalPlan
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TypePlan {
@@ -211,6 +268,39 @@ pub(all) enum Value {
   Floats(Array[Double])
   Gone
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WaiverPlan {
+  codes : Array[String]
+  why : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WhoKind {
+  Anyone
+  Account
+  System
+  Outside
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WhoPlan {
+  kind : WhoKind
+  name : String
+  of : EntityPlan?
+  live : Array[TermPlan]
+  never_stops : String?
+  layer : LayerPlan?
+  only : Array[OnlyPlan]
+  waiver : WaiverPlan?
+}
+pub fn WhoPlan::asks_own(Self, String) -> Bool
+pub fn WhoPlan::codes(Self) -> Array[String]
+pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
+pub fn WhoPlan::layers(Self) -> Array[Self]
+pub fn WhoPlan::needed(Self) -> Array[Self]
+pub fn WhoPlan::same_kind(Self, Self) -> Bool
+pub fn WhoPlan::terms(Self) -> Array[TermPlan]
 
 // Type aliases
 

@@ -20,7 +20,7 @@ pub suberror Rejected {
 pub struct App {
   // private fields
 }
-pub fn App::open(Array[@model.Module]) -> Self raise Rejected
+pub fn App::open(Array[@model.Module]) -> (Self, @model.Door) raise Rejected
 
 #derive(Eq, @debug.Debug)
 pub struct Finding {

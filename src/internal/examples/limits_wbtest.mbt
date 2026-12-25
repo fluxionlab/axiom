@@ -587,7 +587,7 @@ fn head(modules : Array[@m.Module]) -> Array[String] {
 }
 
 ///|
-let left_out = "Only what follows from the declarations and who is given what is told here. Not told are plain columns and references, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that."
+let left_out = "Only what follows from the declarations and who is given what is told here. Not told are columns and references that nothing follows from, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that."
 
 ///|
 test "the head explains what the listing tells of, whatever words an author uses" {
@@ -644,10 +644,8 @@ test "the lines go by their letters, not by their length" {
     ),
   ]
   let lines = without_help(@app.listing(modules))
-    .split("\n")
     .filter(line => line.contains(".by"))
-    .map(line => line.split(".").head().unwrap().to_owned())
-    .collect()
+    .map(line => line[:line.find(".").unwrap()].to_owned())
   assert_eq(lines, ["B_", "aaa_", "ab_", "b_"])
 }
 
