@@ -1,0 +1,21 @@
+///|
+test "the examples of the standard, and text that is not ASCII" {
+  inspect(
+    @digest.sha256_hex(""),
+    content="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  )
+  inspect(
+    @digest.sha256_hex("abc"),
+    content="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  inspect(
+    @digest.sha256_hex("a".repeat(1000)),
+    content="41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3",
+  )
+  inspect(
+    @digest.sha256_hex("\u{1F600}\u{4E2D}"),
+    content=(
+      #|43bdadb9794a24751883d1323a0d105f0d1f2e30ef072f5fc4e529aced7aca5c
+    ),
+  )
+}
