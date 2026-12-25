@@ -318,11 +318,37 @@ pub(all) struct Received {
 }
 
 ///|
+/// What has become of something that was to be kept.
+#derive(Eq, Debug)
+pub(all) enum Kept {
+  New
+  /// It is there already, under this id, with the same content; and how it has ended, if it has.
+  Same(String, Conclusion?)
+  /// The one with this id has the same key and another content. Both are kept, the new one
+  /// concluded as `Differs`.
+  Other(String)
+}
+
+///|
+/// Keeps it. Whether the content is the same is told by a digest of it, without the columns that
+/// `OncePlan` says are the letter's own. Whether it is new is asked and written so that of two at
+/// once only one is `New`.
 pub async fn keep(
   tx : &@driver.TransactionConn,
   tables : Tables,
   received : Received,
-) -> Unit raise @run.Stop {
+) -> Kept raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The earliest that has not ended and was received no later than this, but for those named.
+pub async fn earliest_open(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  until~ : Int64,
+  but~ : Array[String],
+) -> Received? raise @run.Stop {
   raise Broken("not written yet")
 }
 
@@ -344,6 +370,39 @@ pub async fn conclude(
   tables : Tables,
   id : String,
   conclusion : Conclusion,
+  at~ : Int64,
+) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Puts something among the troubles without a dispatch. The same one that is still open is there
+/// once.
+pub async fn note(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  trouble : Trouble,
+  at~ : Int64,
+) -> Unit raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// Those that are open, of this kind.
+pub async fn troubles(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  kind : String,
+) -> Array[Trouble] raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// It is no trouble any more.
+pub async fn settle(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  trouble : Trouble,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
   raise Broken("not written yet")

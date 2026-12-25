@@ -18,21 +18,29 @@ pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array
 
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
+pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
+
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
 
 pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
-pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Unit raise @run.Stop
+pub async fn keep(&@driver.TransactionConn, Tables, Received) -> Kept raise @run.Stop
 
 pub async fn land(@run.Env, Tables, Landing) -> Landed raise @run.Stop
 
 pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.Value]) -> Int64 raise @run.Stop
+
+pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
 pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop
 
 pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
+
+pub async fn settle(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
+
+pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble] raise @run.Stop
 
 // Errors
 
@@ -59,6 +67,13 @@ pub(all) struct EventRow {
   settings : Map[String, @plan.Value]
   once_key : String?
   payload_digest : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kept {
+  New
+  Same(String, Conclusion?)
+  Other(String)
 }
 
 pub(all) struct Landed {
