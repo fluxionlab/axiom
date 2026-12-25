@@ -72,3 +72,42 @@ test "a JSON literal says what it is and what it equals without giving anything 
   assert_false(literal.equals_json(compared))
   assert_eq(literal.to_json(), jlt_nested().0)
 }
+
+///|
+/// Two literals are the same where they stand for the same value, whatever a float makes of it.
+test "a JSON literal is compared by the exact amount of its numbers" {
+  let of = (text : String) => {
+    let number = Json::number(9007199254740992.0, repr=text)
+    let object = Json::object({ "a": [number], "b": null })
+    let turned = Json::object({ "b": null, "a": [number] })
+    (
+      @core.JsonLiteral::new(number),
+      @core.JsonLiteral::new(object),
+      turned,
+      @core.BoolExp::atom("n", @core.MatchOp::in_([1, number])),
+      @core.DefaultValueSpec::literal(number),
+    )
+  }
+  let one = of("9007199254740993")
+  for
+    other in [
+      ("9007199254740993", true),
+      ("9007199254740993.0", true),
+      ("9007199254740992", false),
+      ("9007199254740993.5", false),
+    ] {
+    let (text, is_same) = other
+    let it = of(text)
+    assert_eq(
+      [
+        one.0 == it.0,
+        one.1 == it.1,
+        one.1.equals_json(it.2),
+        one.3 == it.3,
+        one.4 == it.4,
+      ],
+      [is_same, is_same, is_same, is_same, is_same],
+      msg=text,
+    )
+  }
+}
