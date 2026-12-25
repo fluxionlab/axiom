@@ -2,4 +2,6 @@
 // Free of FFI: native, js and wasm-gc.
 import {
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/text",
+  "fluxionlab/axiom/internal/words",
 }

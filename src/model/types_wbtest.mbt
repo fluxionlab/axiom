@@ -1,7 +1,9 @@
 ///|
-/// What a value is stored as and read back, or why it is not taken.
+/// What a value is stored as and read back, or why it is not taken. Half of a surrogate pair is told
+/// by its number: `moon test` leaves out a test that fails with one in its message, and says that all
+/// have passed.
 fn[T] there_and_back(t : Type[T], value : T) -> String {
-  try {
+  let said = try {
     let stored = (t.enc)(value)
     let again = (t.enc)((t.dec)(stored))
     if again != stored {
@@ -12,6 +14,7 @@ fn[T] there_and_back(t : Type[T], value : T) -> String {
   } catch {
     BadValue(why) => "no: \{why}"
   }
+  @text.one_line(said)
 }
 
 ///|
@@ -31,7 +34,12 @@ test "text is taken by its length in characters" {
   assert_true(there_and_back(t, "\u{1F600}\u{1F600}").has_prefix("Text("))
   assert_eq(there_and_back(t, "abcd"), "no: text of at most 3 characters")
   assert_eq(there_and_back(t, ""), "no: text of at least 1 characters")
-  assert_eq(there_and_back(t, " \n "), "no: text of at least 1 characters")
+  for unseen in [" \n ", "\u{3000}", "\u{200B}"] {
+    assert_eq(
+      there_and_back(t, unseen),
+      "no: text with something in it that is seen",
+    )
+  }
   assert_eq(there_and_back(text(least=0, most=3), " "), "Text(\" \")")
 }
 
@@ -53,7 +61,10 @@ test "a decimal keeps its digits and its scale" {
   let t = decimal(4, 2)
   assert_eq(there_and_back(t, units(-1250L, scale=2)), "Int(-1250)")
   let wanted = "no: a number of 4 digits, 2 of them after the point"
+  assert_eq(there_and_back(t, units(9999L, scale=2)), "Int(9999)")
+  assert_eq(there_and_back(t, units(-9999L, scale=2)), "Int(-9999)")
   assert_eq(there_and_back(t, units(12500L, scale=2)), wanted)
+  assert_eq(there_and_back(t, units(10000L, scale=2)), wanted)
   assert_eq(there_and_back(t, units(1250L, scale=3)), wanted)
   assert_eq(reads(t, Int(12500L)), wanted)
   // The least integer has no opposite: its digits are still counted.
@@ -98,10 +109,91 @@ test "neither printing shows a secret or personal data" {
 }
 
 ///|
+/// What JSON text is read as and written again.
+fn again(text : String) -> String {
+  try (json.enc)((json.dec)(Text(text))) catch {
+    BadValue(why) => "no: \{why}"
+  } noraise {
+    Text(written) => written
+    _ => "no text"
+  }
+}
+
+///|
 test "json is kept as it is" {
   assert_eq(
     there_and_back(json, { "a": [1, null] }),
     "Text(\"{\\\"a\\\":[1,null]}\")",
   )
   assert_eq(reads(json, Text("{")), "no: JSON")
+  assert_eq(reads(json, Int(1L)), "no: JSON")
+  // No `Double` holds these.
+  for
+    text in [
+      "1152921504606846976", "9007199254740993", "0.10000000000000000555",
+    ] {
+    assert_eq(again(text), text)
+  }
+}
+
+///|
+test "half of a surrogate pair is refused in json, wherever it is" {
+  let half = String::from_array([(0xDC00).unsafe_to_char()])
+  let wanted = "no: JSON without half of a surrogate pair"
+  // Next to what is escaped `Json::stringify` ends the process.
+  assert_eq(there_and_back(json, Json::string(half + "\"")), wanted)
+  assert_eq(
+    there_and_back(json, [Json::object(Map([(half, Json::null())]))]),
+    wanted,
+  )
+  assert_eq(reads(json, Text("[\"" + half + "\"]")), wanted)
+  // Outside of a string `@json.parse` does.
+  assert_eq(reads(json, Text("[" + half + "]")), "no: JSON")
+}
+
+///|
+test "json has no NaN and no infinity" {
+  let wanted = "no: JSON without NaN and infinity"
+  let not_finite = [
+    @double.not_a_number, @double.infinity, @double.neg_infinity,
+  ]
+  for n in not_finite {
+    assert_eq(there_and_back(json, Json::number(n)), wanted)
+    assert_eq(there_and_back(json, { "a": [Json::number(n)] }), wanted)
+  }
+  // Text that looks like what they are printed as is text.
+  assert_eq(again("\"[NaN]\""), "\"[NaN]\"")
+  // More than a `Double` holds, and a number all the same.
+  assert_eq(again("1e400"), "1e400")
+}
+
+///|
+test "json is as deep as what is read back" {
+  let nested = (levels : Int32) => "[".repeat(levels) + "]".repeat(levels)
+  let most = @text.MAX_JSON_DEPTH
+  assert_eq(again(nested(most)), nested(most))
+  assert_eq(again(nested(most + 1)), "no: JSON of at most \{most} levels")
+}
+
+///|
+test "a moment, a length of time and a decimal tell what they hold" {
+  assert_eq(at_ms(5L).ms(), 5L)
+  assert_eq(hours(1L).ms(), 3_600_000L)
+  let price = units(1250L, scale=2)
+  assert_eq((price.units(), price.scale()), (1250L, 2))
+}
+
+///|
+test "what was erased is not stored as what is empty" {
+  let t = personal(opt(int))
+  assert_eq((t.enc)(Erased), Gone)
+  assert_eq((t.enc)(Known(None)), Null)
+}
+
+///|
+test "a choice takes what it was declared with, and nothing added to the list later" {
+  let all = [Red, Green]
+  let t = one_of(all)
+  all.clear()
+  assert_eq(reads(t, Text("green")), "yes")
 }

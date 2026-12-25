@@ -22,7 +22,11 @@ pub fn fields_to_tell(Map[String, @json.Json]) -> Map[String, @json.Json]
 
 pub fn has_half_pair(String) -> Bool
 
+pub fn is_blank(String) -> Bool
+
 pub fn is_half_pair_at(String, Int32) -> Bool
+
+pub fn is_plain(String) -> Bool
 
 pub fn json_has_half_pair(@json.Json) -> Bool
 
@@ -44,9 +48,13 @@ pub fn number_of_text(String) -> (Bool, String, Int64)?
 
 pub fn number_text(Double, String?) -> String
 
+pub fn one_line(String) -> String
+
 pub fn parse_json(String) -> @json.Json raise JsonTextError
 
 pub fn parse_json_of_any_depth(String) -> @json.Json raise JsonTextError
+
+pub fn quoted(String, quote? : Char) -> String
 
 pub fn similar_names(String, ArrayView[String]) -> Array[String]
 

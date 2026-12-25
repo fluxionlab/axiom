@@ -12,7 +12,7 @@ pub fn check_all(Array[@model.Module]) -> Array[Finding]
 pub fn listing(Array[@model.Module]) -> String
 
 // Errors
-pub(all) suberror Rejected {
+pub suberror Rejected {
   Rejected(Array[Finding])
 }
 
@@ -23,7 +23,7 @@ pub struct App {
 pub fn App::open(Array[@model.Module]) -> Self raise Rejected
 
 #derive(Eq, @debug.Debug)
-pub(all) struct Finding {
+pub struct Finding {
   check : String
   at : String
   what : String

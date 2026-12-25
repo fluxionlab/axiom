@@ -113,14 +113,26 @@ pub fn TypePlan::unsaid(self : TypePlan) -> Bool {
 }
 
 ///|
-/// Said to be personal data and said not to be.
+/// Said to be personal data and said not to be, of the same value or of what is in a list of it. An
+/// item of a record says it for itself: the record may stand where it is personal and where it is not.
 pub fn TypePlan::said_both(self : TypePlan) -> Bool {
-  (self.personal() && self.around(t => t is NotPersonal(_, _))) ||
-  (match self.bare() {
-    List(t) => t.said_both()
+  match self {
+    Personal(t, _) => t.denies() || t.said_both()
+    NotPersonal(t, _) => t.personal() || t.said_both()
+    Opt(t) | Edit(t) | Secret(t) | List(t) => t.said_both()
     Record(cells) => cells.iter().any(c => c.1.said_both())
     _ => false
-  })
+  }
+}
+
+///|
+/// It is said not to be personal, all of it or what is in a list of it.
+fn TypePlan::denies(self : TypePlan) -> Bool {
+  match self {
+    NotPersonal(_, _) => true
+    Opt(t) | Edit(t) | Secret(t) | Personal(t, _) | List(t) => t.denies()
+    _ => false
+  }
 }
 
 ///|

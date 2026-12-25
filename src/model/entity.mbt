@@ -58,7 +58,7 @@ pub fn[E, T] Columns::kept(
   ty : Type[T],
   starts~ : T,
 ) -> Field[E, T, Kept] {
-  let starts = Some((ty.enc)(starts)) catch { BadValue(_) => None }
+  let starts = Ok((ty.enc)(starts)) catch { BadValue(why) => Err(why) }
   self.add(name, ty, Kept(starts))
 }
 
@@ -238,6 +238,17 @@ pub fn[E, T : Textual, K : Own] Columns::tail(
 }
 
 ///|
+/// The same of a column that may be empty. Where it is, so is this one.
+pub fn[E, T : Textual, K : Own] Columns::tail_opt(
+  self : Columns[E],
+  name : String,
+  of~ : Field[E, Personal[T?], K],
+  keep~ : Int32,
+) -> Field[E, Personal[String?], Derived] {
+  self.add(name, personal(opt(text(least=0, most=keep))), Tail(of.name, keep))
+}
+
+///|
 /// A kind of row. `f` holds its columns.
 pub struct Entity[E] {
   name : Name[E]
@@ -249,7 +260,8 @@ pub struct Entity[E] {
 pub fn[E] entity(name : Name[E], columns : (Columns[E]) -> E) -> Entity[E] {
   let c : Columns[E] = { of: name.raw, columns: [], }
   let f = columns(c)
-  { name, f, plan: { name: name.raw, columns: c.columns, }, }
+  // A copy: whoever kept the `Columns` cannot change what was declared.
+  { name, f, plan: { name: name.raw, columns: c.columns.copy(), }, }
 }
 
 ///|

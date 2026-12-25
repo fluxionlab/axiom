@@ -1,7 +1,7 @@
 ///|
 /// Something in the declarations that cannot stand.
 #derive(Eq, Debug)
-pub(all) struct Finding {
+pub struct Finding {
   /// Which kind of mistake; the documents tell each by it.
   check : String
   at : String
@@ -60,7 +60,12 @@ pub fn findings(
       continue
     }
     for found in (rule.run)(world) {
-      let finding : Finding = { check: rule.code, at: found.0, what: found.1, }
+      // A name may break the line where it is not checked yet.
+      let finding : Finding = {
+        check: rule.code,
+        at: @text.one_line(found.0),
+        what: @text.one_line(found.1),
+      }
       if !out.contains(finding) {
         out.push(finding)
       }

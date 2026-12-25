@@ -55,6 +55,7 @@ pub struct Odd {
   owner : @m.Field[Shop, @m.Id[User], @m.Derived]
   taken : @m.Field[Shop, @m.Points[User]?, @m.Present[@m.Link]]
   once : @m.Field[User, @m.Id[Unit], @m.Once]
+  boss : @m.Field[User, @m.Points[User]?, @m.Mutable]
 }
 
 ///|
@@ -79,6 +80,8 @@ pub fn odd_walks(
   ignore(odd.taken.now_then(user.f.name)) //! 4018
   ignore(s.helper.now_then(odd.once)) //! 4018
   ignore(odd.taken.written_once()) //! 4018
+  // Only the last step is written once: one before it may still lead elsewhere.
+  ignore(s.helper.now_then(odd.boss).written_once()) //! 4018
   // Only a reference is written once.
   ignore(s.open.written_once()) //! 4018
   // The row that caused a rule has no computed column to ask, and `was` is for what changes.

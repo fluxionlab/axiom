@@ -11,7 +11,7 @@ priv struct Example {
 
 ///|
 fn all_examples() -> Array[Example] {
-  [..ported, ..own]
+  [..ported, ..own, ..limits]
 }
 
 ///|

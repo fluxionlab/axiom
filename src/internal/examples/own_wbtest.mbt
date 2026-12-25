@@ -134,13 +134,15 @@ let own : Array[Example] = [
     "stored_twice",
     "two states with one text",
     graph([on, off, off], [on]),
-    ["C1 X.state: two states are both stored as off"],
+    [
+      "C1 X.state: two states are both stored as off: give each a text of its own",
+    ],
   ),
   refused("no_birth", "no state to begin with", graph([on, off], []), [
-    "C1 X.state: no state to be born in",
+    "C1 X.state: there is no state to be born in: name at least one in born=",
   ]),
   refused("not_listed", "a state all= forgets", graph([on], [on]), [
-    "C1 X.state: state off is not listed in all=",
+    "C1 X.state: it can come to state off, which all= does not list",
   ]),
   refused(
     "not_reached",
@@ -168,7 +170,9 @@ let own : Array[Example] = [
     "unregistered",
     "a reference to an entity no module has",
     only(c => c.refers("to_id", (@m.name("Nowhere") : @m.Name[Bare]))),
-    ["C2 Nowhere: this entity is used, and is in no module"],
+    [
+      "C2 Nowhere: this entity is in no module, and is used by X.to_id: list its part in one",
+    ],
   ),
   refused("named_id", "a column called id", only(c => c.col("ID", @m.int)), [
     "C2 X.ID: every row has an id already: give the column another name",
@@ -183,13 +187,15 @@ let own : Array[Example] = [
       ignore(c.col("title", @m.int))
       c.col("Title", @m.int)
     }),
-    ["C2 X.Title: two columns with this name"],
+    ["C2 X.Title: two columns have this name, capitals aside: rename one"],
   ),
   refused(
     "optional_twice",
     "optional inside optional",
     only(c => c.col("n", @m.opt(@m.opt(@m.int)))),
-    ["C2 X.n: optional twice"],
+    [
+      "C2 X.n: is optional twice, and an empty value inside could not be told from none: write opt once",
+    ],
   ),
   refused(
     "no_text",
@@ -197,7 +203,9 @@ let own : Array[Example] = [
     only(c => {
       c.col("code", @m.not_personal(@m.text(least=9, most=2), why="a code"))
     }),
-    ["C2 X.code: no text has at least 9 and at most 2 characters"],
+    [
+      "C2 X.code: no text has at least 9 and at most 2 characters: least= is 0 or more, and most= is 1 or more and no less than least=",
+    ],
   ),
   refused(
     "no_decimal",
@@ -241,7 +249,9 @@ let own : Array[Example] = [
     only(c => {
       c.col("code", @m.not_personal(@m.text(least=0, most=0), why="a code"))
     }),
-    ["C2 X.code: no text has at least 0 and at most 0 characters"],
+    [
+      "C2 X.code: no text has at least 0 and at most 0 characters: least= is 0 or more, and most= is 1 or more and no less than least=",
+    ],
   ),
   refused(
     "less_than_no_text",
@@ -249,7 +259,9 @@ let own : Array[Example] = [
     only(c => {
       c.col("code", @m.not_personal(@m.text(least=-1, most=2), why="a code"))
     }),
-    ["C2 X.code: no text has at least -1 and at most 2 characters"],
+    [
+      "C2 X.code: no text has at least -1 and at most 2 characters: least= is 0 or more, and most= is 1 or more and no less than least=",
+    ],
   ),
   refused(
     "digits_after_the_point",
@@ -279,19 +291,23 @@ let own : Array[Example] = [
     "no_vector",
     "a vector without a dimension",
     only(c => c.col("near", @m.vector(0))),
-    ["C2 X.near: a vector of 0 numbers"],
+    ["C2 X.near: a vector of 0 numbers holds nothing: it takes at least 1"],
   ),
   refused(
     "no_choice",
     "a choice of nothing",
     only(c => c.col("kind", @m.one_of(([] : Array[Loose])))),
-    ["C2 X.kind: one of nothing"],
+    [
+      "C2 X.kind: there is nothing to choose from: one_of names at least one value",
+    ],
   ),
   refused(
     "same_choice",
     "two choices with one text",
     only(c => c.col("kind", @m.one_of([off, off]))),
-    ["C2 X.kind: two choices are both stored as off"],
+    [
+      "C2 X.kind: two choices are both stored as off: give each a text of its own",
+    ],
   ),
   refused(
     "starts",
@@ -303,7 +319,9 @@ let own : Array[Example] = [
         starts="abc",
       )
     }),
-    ["C2 X.code: starts= is a value the column does not take"],
+    [
+      "C2 X.code: starts= is a value the column does not take: it takes text of at most 2 characters",
+    ],
   ),
   refused(
     "tail_length",
@@ -326,7 +344,7 @@ let own : Array[Example] = [
       c.held_by_itself(c.tail("tail", of=phone, keep=4))
     }),
     [
-      "C18 X.tail: held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
+      "C18 X.tail: is his whose phone is, and is erased with it: take held_by away here",
     ],
   ),
   refused(
@@ -384,7 +402,7 @@ let own : Array[Example] = [
     refused: [],
     listed: [
       "Paper.by id -> User, stamped: who is calling", "Paper.text text(0..200) personal of User(by) shared with User(to)",
-      "Paper.to points? -> User, MUTABLE because told once",
+      "Paper.to points? -> User, MUTABLE because \"told once\"",
     ],
   },
 ]

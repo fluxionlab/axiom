@@ -1,0 +1,6 @@
+// How plans are told in words, in the listing and in what an application is refused with.
+// Free of FFI: native, js and wasm-gc.
+import {
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/text",
+}

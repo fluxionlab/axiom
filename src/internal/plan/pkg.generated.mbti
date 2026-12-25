@@ -61,7 +61,7 @@ pub(all) enum How {
   Fixed
   Link
   Mutable
-  Kept(Value?)
+  Kept(Result[Value, String])
   State(StatePlan)
   Caller(String)
   Derived
@@ -160,6 +160,7 @@ pub(all) struct StatePlan {
   said_erases : Bool
 }
 pub fn StatePlan::reachable(Self) -> Array[String]
+pub fn StatePlan::unlisted(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TypePlan {

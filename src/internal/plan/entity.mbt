@@ -5,8 +5,8 @@ pub(all) enum How {
   Fixed
   Link
   Mutable
-  /// Born with this value, whoever makes the row; `None` when the column does not take it.
-  Kept(Value?)
+  /// Born with this value, whoever makes the row; or, when the column does not take it, what it takes.
+  Kept(Result[Value, String])
   State(StatePlan)
   /// The caller of this kind that made the row.
   Caller(String)
@@ -53,6 +53,12 @@ pub fn StatePlan::reachable(self : StatePlan) -> Array[String] {
     i += 1
   }
   there
+}
+
+///|
+/// Those a row can come to be in that `all` leaves out.
+pub fn StatePlan::unlisted(self : StatePlan) -> Array[String] {
+  self.reachable().filter(s => !self.all.contains(s))
 }
 
 ///|

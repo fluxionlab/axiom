@@ -473,7 +473,7 @@ let ported : Array[Example] = [
     modules: [u34x_m_],
     refused: [],
     listed: [
-      "N2.body text(0..200) personal of User(to_id)", "N2.plain text(0..200) not personal (the example holds nothing about people)",
+      "N2.body text(0..200) personal of User(to_id)", "N2.plain text(0..200) not personal (\"the example holds nothing about people\")",
     ],
   },
   {
@@ -482,7 +482,7 @@ let ported : Array[Example] = [
     modules: [u44x_m_],
     refused: [],
     listed: [
-      "N2.body text(0..200) personal of User(to_id) shared with User(to_id)", "N2.plain text(0..200) not personal (the example holds nothing about people)",
+      "N2.body text(0..200) personal of User(to_id) shared with User(to_id)", "N2.plain text(0..200) not personal (\"the example holds nothing about people\")",
     ],
   },
   {
@@ -491,7 +491,7 @@ let ported : Array[Example] = [
     modules: [q04x_m_],
     refused: [],
     listed: [
-      "T4.a text(0..200) not personal (a number the system gives)", "T4.b text(0..200)? personal of User(who)",
+      "T4.a text(0..200) not personal (\"a number the system gives\")", "T4.b text(0..200)? personal of User(who)",
       "T4.k one of on|off",
     ],
   },
@@ -501,14 +501,16 @@ let ported : Array[Example] = [
     modules: [q72x_m_],
     refused: [],
     listed: [
-      "Memo.to_id points -> User, MUTABLE because a transfer leaves no trace",
+      "Memo.to_id points -> User, MUTABLE because \"a transfer leaves no trace\"",
     ],
   },
   {
     id: "r23",
     about: "an entity declared once more, with other marks",
     modules: [r23_m_],
-    refused: ["C2 User: two entities with this name"],
+    refused: [
+      "C2 User: two entities have this name, capitals aside: rename one",
+    ],
     listed: [],
   },
   {
@@ -618,36 +620,37 @@ test "the listing of what the examples stand next to" {
       #|not personal: the author says that it is not personal data, with the reason in brackets.
       #|erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.
       #|What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.
+      #|Only what follows from the declarations and who is given what is told here. Not told are plain columns and references, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that.
       #|== columns
       #|Appeal.by id -> User, stamped: who is calling
-      #|Appeal.text text(0..200) not personal (the words stay when their author leaves)
+      #|Appeal.text text(0..200) not personal ("the words stay when their author leaves")
       #|Block.by id -> User, stamped: who is calling
       #|Booking.door_code secret text(0..200) personal of User(guest)
       #|Booking.guest id -> User, stamped: who is calling
-      #|Booking.helper points? -> Staff, MUTABLE because who is on duty changes, and no trace of it is kept
-      #|Booking.note text(0..200)? not personal (only the occasion; the form says to write nothing about people)
+      #|Booking.helper points? -> Staff, MUTABLE because "who is on duty changes, and no trace of it is kept"
+      #|Booking.note text(0..200)? not personal ("only the occasion; the form says to write nothing about people")
       #|Booking.state state paying|held|cancelled
       #|Deal.buyer id -> User, stamped: who is calling
       #|Finish.by id? -> User, stamped: who is calling
       #|Membership.life state on|off
       #|Message.from id -> User, stamped: who is calling
       #|Message.life state on|off
-      #|Message.text text(0..200) not personal (the words stay when their author leaves)
-      #|Offer.about text(0..200) not personal (a description for everybody to see)
+      #|Message.text text(0..200) not personal ("the words stay when their author leaves")
+      #|Offer.about text(0..200) not personal ("a description for everybody to see")
       #|Offer.author id -> User, stamped: who is calling
       #|Offer.done int
-      #|Offer.extra json not personal (further details of what is offered)
+      #|Offer.extra json not personal ("further details of what is offered")
       #|Offer.life state on|off
-      #|Offer.photo blob not personal (a picture of what is offered)
-      #|Offer.title text(0..200) not personal (a title for everybody to see)
+      #|Offer.photo blob not personal ("a picture of what is offered")
+      #|Offer.title text(0..200) not personal ("a title for everybody to see")
       #|Slot.owner id -> User, stamped: who is calling
       #|Slot.state state draft|open|closed
-      #|Slot.title text(0..200) not personal (a title for everybody to see)
-      #|Staff.name text(0..200) not personal (the name they chose to show, kept to sign what they wrote)
-      #|Tag.label text(0..200) not personal (a label for everybody to see)
+      #|Slot.title text(0..200) not personal ("a title for everybody to see")
+      #|Staff.name text(0..200) not personal ("the name they chose to show, kept to sign what they wrote")
+      #|Tag.label text(0..200) not personal ("a label for everybody to see")
       #|Team.life state on|off
-      #|Team.name text(0..200) not personal (the name they chose to show, kept to sign what they wrote)
-      #|User.name text(0..200) not personal (the name they chose to show, kept to sign what they wrote)
+      #|Team.name text(0..200) not personal ("the name they chose to show, kept to sign what they wrote")
+      #|User.name text(0..200) not personal ("the name they chose to show, kept to sign what they wrote")
       #|User.phone text(0..200) personal, on_record of User(id)
       #|User.standing state active|suspended
       #|== erased on

@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/words"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn owners_of(@plan.ColumnPlan, @plan.EntityPlan) -> Array[@plan.OwnerPlan]
+
+pub fn told(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct Teller {
+  // private fields
+}
+pub fn Teller::column(Self, @plan.ColumnPlan, @plan.EntityPlan) -> String
+pub fn Teller::new() -> Self
+pub fn Teller::note(Self, Topic) -> Unit
+pub fn Teller::remark(Self, String) -> String
+pub fn Teller::told_of(Self, Topic) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Topic {
+  Personal
+  OnRecord
+  Secret
+  SecretShared
+  Shared
+  NotPersonal
+  ErasedOn
+  Remark
+}
+
+// Type aliases
+
+// Traits

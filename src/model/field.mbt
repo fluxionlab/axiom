@@ -133,8 +133,9 @@ pub impl[T : Refers] Refers for T?
 
 ///|
 /// A changeable reference that is written once: absent at birth, and every rule that writes it asks
-/// that it is still absent. When the application is opened this is checked.
-pub fn[E, T : Refers, K : Readable] Field::written_once(
+/// that it is still absent. When the application is opened this is checked. Only the last step is
+/// written once: those before it are fixed at birth.
+pub fn[E, T : Refers, K : InRule] Field::written_once(
   self : Field[E, T, K],
 ) -> Field[E, Id[Unit], Once] {
   {

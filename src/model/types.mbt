@@ -58,8 +58,11 @@ pub fn text(least~ : Int32, most~ : Int32) -> Type[String] {
     if n > most {
       raise BadValue("text of at most \{most} characters")
     }
-    if n < least || (least > 0 && s.trim().is_empty()) {
+    if n < least {
       raise BadValue("text of at least \{least} characters")
+    }
+    if least > 0 && @text.is_blank(s) {
+      raise BadValue("text with something in it that is seen")
     }
     s
   }
@@ -101,6 +104,16 @@ pub struct Span {
 ///|
 pub fn at_ms(ms : Int64) -> Time {
   { ms, }
+}
+
+///|
+pub fn Time::ms(self : Time) -> Int64 {
+  self.ms
+}
+
+///|
+pub fn Span::ms(self : Span) -> Int64 {
+  self.ms
 }
 
 ///|
@@ -171,6 +184,18 @@ pub fn units(n : Int64, scale~ : Int32) -> Decimal {
 }
 
 ///|
+/// The number without its point: 1250 of 12.50.
+pub fn Decimal::units(self : Decimal) -> Int64 {
+  self.units
+}
+
+///|
+/// How many digits are after the point.
+pub fn Decimal::scale(self : Decimal) -> Int32 {
+  self.scale
+}
+
+///|
 /// A number of `precision` digits, `scale` of them after the point.
 pub fn decimal(precision : Int32, scale : Int32) -> Type[Decimal] {
   let wanted = "a number of \{precision} digits, \{scale} of them after the point"
@@ -203,16 +228,37 @@ pub fn decimal(precision : Int32, scale : Int32) -> Type[Decimal] {
 /// JSON, kept and handed on as it is. No rule and no filter looks inside.
 pub let json : Type[Json] = {
   plan: Json,
-  enc: j => Text(j.stringify()),
+  enc: j => Text(@text.json_text(sound(j))),
   dec: v => {
-    if v is Text(s) {
-      @json.parse(s) catch {
-        _ => raise BadValue("JSON")
-      }
-    } else {
-      raise BadValue("JSON")
-    }
+    guard v is Text(s) else { raise BadValue("JSON") }
+    sound(@text.parse_json(s) catch { _ => raise BadValue("JSON") })
   },
+}
+
+///|
+/// JSON that can be written and reads back as it is.
+fn sound(j : Json) -> Json raise BadValue {
+  if @text.json_is_too_deep(j) {
+    raise BadValue("JSON of at most \{@text.MAX_JSON_DEPTH} levels")
+  }
+  if @text.json_has_half_pair(j) {
+    raise BadValue("JSON without half of a surrogate pair")
+  }
+  if has_nan_or_infinity(j) {
+    raise BadValue("JSON without NaN and infinity")
+  }
+  j
+}
+
+///|
+/// NaN or infinity. A number written with more than a `Double` holds is neither: its text is kept.
+fn has_nan_or_infinity(j : Json) -> Bool {
+  match j {
+    Number(n, repr~) => @text.number_text(n, repr).has_prefix("\"")
+    Array(all) => all.iter().any(has_nan_or_infinity)
+    Object(all) => all.values().any(has_nan_or_infinity)
+    _ => false
+  }
 }
 
 ///|
@@ -288,6 +334,8 @@ pub(open) trait State: Choice {
 
 ///|
 fn[C : Choice] choice(all : Array[C], plan : @plan.TypePlan) -> Type[C] {
+  // A copy: whoever wrote the list cannot change what was declared.
+  let all = all.copy()
   let wanted = "one of \{all.map(c => c.text()).join(", ")}"
   {
     plan,

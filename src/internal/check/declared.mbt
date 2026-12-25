@@ -6,7 +6,9 @@ let declared : Array[Rule] = [
     id: "C1.stored_twice",
     code: "C1",
     run: states((_, s) => {
-      again(s.all, names=false).map(x => "two states are both stored as \{x}")
+      again(s.all, names=false).map(x => {
+        "two states are both stored as \{told(x)}: give each a text of its own"
+      })
     }),
   },
   {
@@ -14,7 +16,7 @@ let declared : Array[Rule] = [
     code: "C1",
     run: states((_, s) => {
       if s.born is [] {
-        ["no state to be born in"]
+        ["there is no state to be born in: name at least one in born="]
       } else {
         []
       }
@@ -25,9 +27,8 @@ let declared : Array[Rule] = [
     code: "C1",
     run: states((_, s) => {
       s
-      .reachable()
-      .filter(x => !s.all.contains(x))
-      .map(x => "state \{x} is not listed in all=")
+      .unlisted()
+      .map(x => "it can come to state \{told(x)}, which all= does not list")
     }),
   },
   {
@@ -35,13 +36,14 @@ let declared : Array[Rule] = [
     code: "C1",
     run: states((_, s) => {
       let there = s.reachable()
-      // Without a first state none is reached; that is told once, not for each.
-      if s.born is [] {
+      // Without a first state none is reached, and where one that is not listed goes on to is not
+      // known. Either is told by itself.
+      if s.born is [] || !(s.unlisted() is []) {
         []
       } else {
         s.all
         .filter(x => !there.contains(x))
-        .map(x => "nothing leads to state \{x}")
+        .map(x => "nothing leads to state \{told(x)}")
       }
     }),
   },
@@ -51,7 +53,7 @@ let declared : Array[Rule] = [
     code: "C2",
     run: w => {
       again(w.entities.map(e => e.name), names=true).map(x => {
-        (x, "two entities with this name")
+        (x, "two entities have this name, capitals aside: rename one")
       })
     },
   },
@@ -59,22 +61,35 @@ let declared : Array[Rule] = [
     id: "C2.entity_unlisted",
     code: "C2",
     run: w => {
-      let out = []
-      let used = (name : String) => {
+      let by : Map[String, Array[String]] = Map([])
+      let used = (name : String, user : String) => {
         if !w.by_name.contains(name) {
-          out.push((name, "this entity is used, and is in no module"))
+          let users = by.get(name).unwrap_or([])
+          if !users.contains(user) {
+            users.push(user)
+          }
+          by[name] = users
         }
       }
       for e in w.entities {
         for c in e.columns {
-          c.ty.targets().each(used)
+          let user = "\{e.name}.\{c.name}"
+          c.ty.targets().each(to => used(to, user))
           for o in c.owners {
-            o.path.hops.each(h => used(h.to))
-            used(o.to)
+            o.path.hops.each(h => used(h.to, user))
+            used(o.to, user)
           }
         }
       }
-      out
+      by
+      .iter()
+      .map(u => {
+        (
+          u.0,
+          "this entity is in no module, and is used by \{u.1.join(", ")}: list its part in one",
+        )
+      })
+      .collect()
     },
   },
   {
@@ -121,7 +136,10 @@ let declared : Array[Rule] = [
       w.entities
       .map(e => {
         again(e.columns.map(c => c.name), names=true).map(x => {
-          ("\{e.name}.\{x}", "two columns with this name")
+          (
+            "\{e.name}.\{x}",
+            "two columns have this name, capitals aside: rename one",
+          )
         })
       })
       .flatten()
@@ -132,7 +150,9 @@ let declared : Array[Rule] = [
     code: "C2",
     run: columns((_, _, c) => {
       if c.ty.optional_twice() {
-        ["optional twice"]
+        [
+          "is optional twice, and an empty value inside could not be told from none: write opt once",
+        ]
       } else {
         []
       }
@@ -151,25 +171,22 @@ let declared : Array[Rule] = [
       }
     }),
   },
+  { id: "C2.no_text", code: "C2", run: inside(no_text), },
+  { id: "C2.no_decimal", code: "C2", run: inside(no_decimal), },
+  { id: "C2.no_vector", code: "C2", run: inside(no_vector), },
   {
-    id: "C2.no_text",
+    // The states of a column are told by C1.
+    id: "C2.no_choice",
     code: "C2",
-    run: inside(t => {
-      if t is Text(least, most) && (least < 0 || most < 1 || least > most) {
-        Some("no text has at least \{least} and at most \{most} characters")
-      } else {
-        None
-      }
-    }),
+    run: inside(no_choice),
   },
   {
-    id: "C2.no_decimal",
+    id: "C2.choice_twice",
     code: "C2",
     run: inside(t => {
-      if t is Decimal(precision, scale) &&
-        (precision < 1 || precision > 18 || scale < 0 || scale > precision) {
+      if t is OneOf(all) && again(all, names=false) is [x, ..] {
         Some(
-          "decimal(\{precision}, \{scale}) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+          "two choices are both stored as \{told(x)}: give each a text of its own",
         )
       } else {
         None
@@ -177,39 +194,34 @@ let declared : Array[Rule] = [
     }),
   },
   {
-    id: "C2.no_vector",
+    id: "C2.choice_text",
     code: "C2",
-    run: inside(t => {
-      if t is Vector(n) && n < 1 {
-        Some("a vector of \{n} numbers")
-      } else {
-        None
+    run: columns((_, _, c) => {
+      let all = []
+      c.ty.walk(t => if t is OneOf(texts) { all.append(texts) })
+      if c.how is State(s) {
+        all.append(s.born)
+        for edge in s.next {
+          all.append(edge.1)
+        }
       }
-    }),
-  },
-  {
-    // The states of a column are told by C1.
-    id: "C2.no_choice",
-    code: "C2",
-    run: inside(t => if t is OneOf([]) { Some("one of nothing") } else { None }),
-  },
-  {
-    id: "C2.choice_twice",
-    code: "C2",
-    run: inside(t => {
-      if t is OneOf(all) && again(all, names=false) is [x, ..] {
-        Some("two choices are both stored as \{x}")
-      } else {
-        None
+      let out = []
+      for x in all {
+        let what = "a value of it is stored as \{@text.quoted(x)}: write text that is seen, in one line and without control characters"
+        if !@text.is_plain(x) && !out.contains(what) {
+          out.push(what)
+        }
       }
+      out
     }),
   },
   {
     id: "C2.starts",
     code: "C2",
     run: columns((_, _, c) => {
-      if c.how is Kept(None) {
-        ["starts= is a value the column does not take"]
+      // Where no value fits, that is told by itself.
+      if c.how is Kept(Err(why)) && !takes_nothing(c.ty) {
+        ["starts= is a value the column does not take: it takes \{why}"]
       } else {
         []
       }
@@ -221,6 +233,20 @@ let declared : Array[Rule] = [
     run: columns((_, _, c) => {
       if c.how is Tail(_, keep) && (keep < 1 || keep > 4) {
         ["a tail column keeps 1 to 4 characters"]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C2.tail_of_tail",
+    code: "C2",
+    run: columns((_, e, c) => {
+      if c.how is Tail(of, _) &&
+        e.column(of) is Some({ how: Tail(from, _), .. }) {
+        [
+          "is the last characters of \{of}, which is only the last characters of \{from}: write of= the column \{from} itself",
+        ]
       } else {
         []
       }
@@ -245,7 +271,8 @@ let declared : Array[Rule] = [
     run: owners((w, e, _, o) => {
       w
       .steps(e, o)
-      .filter(s => !o.once && s.found is Some(c) && !settled(c))
+      // Where the last step is said to be written once, it may change; none before it may.
+      .filter(s => !(o.once && s.last) && s.found is Some(c) && !settled(c))
       .map(s => {
         "\{s.of}.\{s.name} is not as declared in its module: the type, the marks or the owner differ"
       })
@@ -267,9 +294,7 @@ let declared : Array[Rule] = [
     id: "C18.no_owner",
     code: "C18",
     run: columns((_, _, c) => {
-      if c.ty is Personal(_, _) &&
-        !(c.how is (Derived | Tail(_, _))) &&
-        c.owners.iter().all(o => o.shared) {
+      if unheld(c) {
         ["is personal: say whose it is (held_by), or erasing will not find it"]
       } else {
         []
@@ -293,12 +318,22 @@ let declared : Array[Rule] = [
     id: "C18.held_by_twice",
     code: "C18",
     run: columns((_, _, c) => {
-      // The last characters of a column are his whose the column is.
-      let already = if c.how is Tail(_, _) { 1 } else { 0 }
-      if already + c.owners.iter().filter(o => !o.shared).count() > 1 {
+      if !(c.how is Tail(_, _)) &&
+        c.owners.iter().filter(o => !o.shared).count() > 1 {
         [
           "held_by is written twice. It is of one person, and is erased with that person; for others who may see it write shared_with",
         ]
+      } else {
+        []
+      }
+    }),
+  },
+  {
+    id: "C18.tail_held",
+    code: "C18",
+    run: columns((_, _, c) => {
+      if c.how is Tail(of, _) && c.owners.iter().any(o => !o.shared) {
+        ["is his whose \{of} is, and is erased with it: take held_by away here"]
       } else {
         []
       }
@@ -313,7 +348,7 @@ let declared : Array[Rule] = [
       }
       w
       .steps(e, o)
-      .filter(s => s.found is Some({ how: Derived | Tail(_, _), .. }))
+      .filter(s => s.last && s.found is Some({ how: Derived | Tail(_, _), .. }))
       .map(s => {
         "shared_with goes by \{s.of}.\{s.name}, which is derived and changes along with other rows: several people in turn would see it, and none on record. Only one fixed at birth will do, or one written once (written_once)"
       })
@@ -328,7 +363,7 @@ let declared : Array[Rule] = [
       }
       w
       .steps(e, o)
-      .filter(s => s.found is Some({ how: Mutable | Kept(_), .. }))
+      .filter(s => s.last && s.found is Some({ how: Mutable | Kept(_), .. }))
       .map(s => {
         "is secret, so shared_with only takes a reference fixed at birth, and \{s.of}.\{s.name} may change"
       })
@@ -344,11 +379,12 @@ let declared : Array[Rule] = [
       w
       .steps(e, o)
       .filter(s => {
-        match s.found {
+        s.last &&
+        (match s.found {
           Some({ how: Mutable, ty, .. }) => !ty.nullable()
-          Some({ how: Kept(starts), .. }) => !(starts is Some(Null))
+          Some({ how: Kept(starts), .. }) => !(starts is Ok(Null))
           _ => false
-        }
+        })
       })
       .map(s => {
         "shared_with goes by \{s.of}.\{s.name}, which may change. Only one written once will do: optional, and none at birth"
@@ -373,11 +409,12 @@ let declared : Array[Rule] = [
     run: states((_, s) => {
       let there = s.reachable()
       let lost = s.erases.filter(x => !there.contains(x))
-      if lost is [] {
+      // Where a state that is not listed goes on to is not known; that is told by itself.
+      if lost is [] || !(s.unlisted() is []) {
         []
       } else {
         [
-          "erases on \{lost.join(", ")}, which is no state of it: write one that can be reached",
+          "erases on \{lost.map(told).join(", ")}, which is no state of it: write one that can be reached",
         ]
       }
     }),
@@ -391,7 +428,7 @@ let declared : Array[Rule] = [
         if s.erases.contains(edge.0) {
           for to in edge.1 {
             if !s.erases.contains(to) {
-              back.push("\{edge.0} -> \{to}")
+              back.push("\{told(edge.0)} -> \{told(to)}")
             }
           }
         }
@@ -409,7 +446,10 @@ let declared : Array[Rule] = [
     id: "C18.erases_nothing_held",
     code: "C18",
     run: states_in((w, e, s) => {
-      if s.erases is [] || w.holds_data(e.name) {
+      // Data that nobody holds yet may be his; that is told by itself.
+      if s.erases is [] ||
+        w.holds_data(e.name) ||
+        w.entities.iter().any(e => e.columns.iter().any(unheld)) {
         []
       } else {
         ["erases a \{e.name}, and nothing personal is held by one"]
@@ -511,7 +551,7 @@ fn owners(
 ///|
 fn blank(word : String) -> (World) -> Array[(String, String)] {
   columns((_, _, c) => {
-    if c.ty.reasons().iter().any(r => r.0 == word && r.1.trim().is_empty()) {
+    if c.ty.reasons().iter().any(r => r.0 == word && @text.is_blank(r.1)) {
       ["\{word} gives an empty reason: say why"]
     } else {
       []
@@ -561,7 +601,8 @@ fn inside(
 ) -> (World) -> Array[(String, String)] {
   columns((_, _, c) => {
     let out = []
-    if !(c.how is State(_)) {
+    // The states are told by C1, and the type of a tail is not the author's.
+    if !(c.how is (State(_) | Tail(_, _))) {
       c.ty.walk(t => if told(t) is Some(what) { out.push(what) })
     }
     out
@@ -576,6 +617,7 @@ priv struct Step {
   name : String
   found : @plan.ColumnPlan?
   to : String
+  last : Bool
 }
 
 ///|
@@ -593,6 +635,7 @@ fn World::steps(
       name: hop.via,
       found: at.column(hop.via),
       to: hop.to,
+      last: false,
     })
     // That it is in no module is told by itself.
     guard self.by_name.get(hop.to) is Some(next) else { return out }
@@ -601,9 +644,88 @@ fn World::steps(
   let last = owner.path.column
   // The row itself: every row has an id.
   if last != "id" {
-    out.push({ of: at.name, name: last, found: at.column(last), to: owner.to, })
+    out.push({
+      of: at.name,
+      name: last,
+      found: at.column(last),
+      to: owner.to,
+      last: true,
+    })
   }
   out
+}
+
+///|
+fn no_text(t : @plan.TypePlan) -> String? {
+  if t is Text(least, most) && (least < 0 || most < 1 || least > most) {
+    Some(
+      "no text has at least \{least} and at most \{most} characters: least= is 0 or more, and most= is 1 or more and no less than least=",
+    )
+  } else {
+    None
+  }
+}
+
+///|
+fn no_decimal(t : @plan.TypePlan) -> String? {
+  if t is Decimal(precision, scale) &&
+    (precision < 1 || precision > 18 || scale < 0 || scale > precision) {
+    Some(
+      "decimal(\{precision}, \{scale}) cannot be kept: 1 to 18 digits, and no more of them after the point than there are",
+    )
+  } else {
+    None
+  }
+}
+
+///|
+fn no_vector(t : @plan.TypePlan) -> String? {
+  if t is Vector(n) && n < 1 {
+    Some("a vector of \{n} numbers holds nothing: it takes at least 1")
+  } else {
+    None
+  }
+}
+
+///|
+fn no_choice(t : @plan.TypePlan) -> String? {
+  if t is OneOf([]) {
+    Some("there is nothing to choose from: one_of names at least one value")
+  } else {
+    None
+  }
+}
+
+///|
+/// A type in it that no value fits.
+fn takes_nothing(ty : @plan.TypePlan) -> Bool {
+  let mut nothing = false
+  ty.walk(t => {
+    for wrong in [no_text, no_decimal, no_vector, no_choice] {
+      if wrong(t) is Some(_) {
+        nothing = true
+      }
+    }
+  })
+  nothing
+}
+
+///|
+/// Personal data of which it is not said whose it is.
+fn unheld(c : @plan.ColumnPlan) -> Bool {
+  c.ty is Personal(_, _) &&
+  !(c.how is (Derived | Tail(_, _))) &&
+  c.owners.iter().all(o => o.shared)
+}
+
+///|
+/// A text the author chose, as it is where all of it is seen.
+fn told(text : String) -> String {
+  if @text.is_plain(text) {
+    text
+  } else {
+    @text.quoted(text)
+  }
 }
 
 ///|

@@ -15,7 +15,7 @@ pub let rules : Array[Rule]
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) struct Finding {
+pub struct Finding {
   check : String
   at : String
   what : String

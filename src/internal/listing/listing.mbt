@@ -1,32 +1,40 @@
 ///|
-/// Told at the head of the listing, each only where the words it explains are used.
-let how_to_read : Array[(Array[String], String)] = [
+/// What is told at the head of the listing, each only where the listing tells of it.
+let how_to_read : Array[(@words.Topic, String)] = [
   (
-    [" personal"],
+    Personal,
     "personal .. of somebody: his personal data, cleared when he is erased.",
   ),
   (
-    ["on_record", "ON RECORD"],
+    OnRecord,
     "personal, on_record: personal data too, erased with him in the same way; besides, every time somebody else sees it, that is put on record, and his own seeing it is not.",
   ),
-  (["secret", "SECRET"], "secret: handed to its owner only."),
+  (Secret, "secret: handed to its owner only."),
   (
-    ["shared with"],
+    SecretShared,
+    "secret: handed only to its owner and to those it is shared with.",
+  ),
+  (
+    Shared,
     "shared with somebody: he may see it too, and that is not put on record; erasing him does not clear it.",
   ),
   (
-    ["not personal"],
+    NotPersonal,
     "not personal: the author says that it is not personal data, with the reason in brackets.",
   ),
   (
-    ["erased on"],
+    ErasedOn,
     "erased on: which state of that person sets off the erasing. NEVER ERASED by a state: none does; if only his state changes, his name and phone are still shown.",
   ),
   (
-    ["   [", "    [", "  ["],
+    Remark,
     "What stands in square brackets is a remark of the kernel, not of the author: not always an error, but somebody should look at each one.",
   ),
 ]
+
+///|
+/// Said of every listing: whoever finds nothing about a column has to know why.
+let left_out : String = "Only what follows from the declarations and who is given what is told here. Not told are plain columns and references, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that."
 
 ///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
@@ -40,16 +48,23 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
       }
     }
   }
+  let teller = @words.Teller::new()
   let body = [
-    ..section("columns", columns(entities)),
-    ..section("erased on", erased_on(entities)),
+    ..section("columns", columns(entities, teller)),
+    ..section("erased on", erased_on(entities, teller)),
   ]
-  let text = body.join("\n")
   let how = how_to_read
-    .filter(h => h.0.iter().any(word => text.contains(word)))
+    // The one about secrets that nobody else sees would not be true of all.
+    .filter(h => {
+      teller.told_of(h.0) && !(h.0 is Secret && teller.told_of(SecretShared))
+    })
     .map(h => h.1)
-  let head = if how is [] { [] } else { ["== how to read this", ..how] }
-  [..head, ..body].map(line => line + "\n").join("")
+  let head = if entities is [] {
+    []
+  } else {
+    ["== how to read this", ..how, left_out]
+  }
+  [..head, ..body].map(line => "\{@text.one_line(line)}\n").join("")
 }
 
 ///|
@@ -79,43 +94,33 @@ fn by_letters(a : String, b : String) -> Int32 {
 ///|
 /// The columns somebody should look at: whose data they are, who fills them in, what can become of
 /// them. A plain number that no one computes is not told.
-fn columns(entities : Array[@plan.EntityPlan]) -> Array[String] {
+fn columns(
+  entities : Array[@plan.EntityPlan],
+  teller : @words.Teller,
+) -> Array[String] {
   let out = []
   for e in entities {
     for c in e.columns {
-      let owners = owners_of(c, e)
+      let owners = @words.owners_of(c, e)
       if c.ty.secret() ||
         c.ty.personal() ||
         !c.ty.reasons().is_empty() ||
         c.ty.bare() is OneOf(_) ||
         c.how is (State(_) | Caller(_) | Derived | Tail(_, _)) {
         let note = if c.ty.secret() && owners is [] {
-          "   [has no owner: nobody can see it]"
+          teller.remark("has no owner: nobody can see it")
         } else if owners
           .iter()
           .any(o => !o.shared && may_lack(entities, e, o.path)) {
-          "   [rows that point at nobody are out of reach of erasing]"
+          teller.remark("rows that point at nobody are out of reach of erasing")
         } else {
           ""
         }
-        out.push("\{e.name}.\{column(c, owners)}\{note}")
+        out.push("\{e.name}.\{teller.column(c, e)}\{note}")
       }
     }
   }
   out
-}
-
-///|
-/// The last characters of a column are his whose the column is.
-fn owners_of(
-  c : @plan.ColumnPlan,
-  e : @plan.EntityPlan,
-) -> Array[@plan.OwnerPlan] {
-  if c.how is Tail(of, _) && e.column(of) is Some(source) {
-    source.owners
-  } else {
-    c.owners
-  }
 }
 
 ///|
@@ -139,94 +144,11 @@ fn may_lack(
 }
 
 ///|
-fn column(c : @plan.ColumnPlan, owners : Array[@plan.OwnerPlan]) -> String {
-  let states = if c.how is State(s) { Some(s) } else { None }
-  let out = StringBuilder()
-  out.write_string(c.name)
-  out.write_string(" ")
-  out.write_string(
-    match states {
-      Some(s) => "state \{s.all.join("|")}"
-      None => value(c.ty)
-    },
-  )
-  out.write_string(marks(c.ty))
-  if states is Some({ erases: [_, ..] as erases, .. }) {
-    out.write_string(" erases on \{erases.join("|")}")
-  }
-  if c.ty.points_to() is Some(to) {
-    out.write_string(" -> \{to}")
-  }
-  if c.ty.bare() is Points(_, why) {
-    out.write_string(", MUTABLE because \{why}")
-  }
-  match c.how {
-    Caller(_) => out.write_string(", stamped: who is calling")
-    Tail(of, keep) => out.write_string(" = last \{keep} of \{of}")
-    _ => ()
-  }
-  for shared in [false, true] {
-    let them = owners
-      .filter(o => o.shared == shared)
-      .map(o => "\{o.to}(\{o.path.text()})")
-    if them is [_, ..] {
-      out.write_string(if shared { " shared with " } else { " of " })
-      out.write_string(them.join(" and "))
-    }
-  }
-  out.to_string()
-}
-
-///|
-/// The type as it is stored; `?` says that it may be absent.
-fn value(ty : @plan.TypePlan) -> String {
-  let absent = if ty.nullable() { "?" } else { "" }
-  let secret = if ty.secret() { "secret " } else { "" }
-  "\{secret}\{bare(ty)}\{absent}"
-}
-
-///|
-fn bare(ty : @plan.TypePlan) -> String {
-  match ty.bare() {
-    Text(least, most) => "text(\{least}..\{most})"
-    Int => "int"
-    Bool => "bool"
-    Time => "time"
-    Span => "span"
-    Decimal(precision, scale) => "decimal(\{precision}, \{scale})"
-    Json => "json"
-    Blob => "blob"
-    Vector(n) => "vector(\{n})"
-    OneOf(all) => "one of \{all.join("|")}"
-    Id(_) => "id"
-    Points(_, _) => "points"
-    List(t) => "list of \{bare(t)}\{if t.nullable() { "?" } else { "" }}"
-    Record(cells) =>
-      "record(\{cells.map(c => "\{c.0} \{value(c.1)}\{marks(c.1)}").join(", ")})"
-    Opt(_) | Edit(_) | Secret(_) | Personal(_, _) | NotPersonal(_, _) =>
-      abort("a type without the words around it")
-  }
-}
-
-///|
-fn marks(ty : @plan.TypePlan) -> String {
-  if ty.on_record() {
-    " personal, on_record"
-  } else if ty.personal() {
-    " personal"
-  } else {
-    let why = ty.reasons().filter(r => r.0 == "not_personal").map(r => r.1)
-    if why is [] {
-      ""
-    } else {
-      " not personal (\{why.join("; ")})"
-    }
-  }
-}
-
-///|
 /// Everybody personal data is held by, with the states that erase them.
-fn erased_on(entities : Array[@plan.EntityPlan]) -> Array[String] {
+fn erased_on(
+  entities : Array[@plan.EntityPlan],
+  teller : @words.Teller,
+) -> Array[String] {
   let people : Array[String] = []
   for e in entities {
     for c in e.columns {
@@ -237,19 +159,22 @@ fn erased_on(entities : Array[@plan.EntityPlan]) -> Array[String] {
       }
     }
   }
+  if people is [_, ..] {
+    teller.note(ErasedOn)
+  }
   people.map(name => {
     let on = []
     for e in entities {
       if e.name == name {
         for c in e.columns {
           if c.how is State(s) {
-            on.append(s.erases.map(x => "\{c.name} = \{x}"))
+            on.append(s.erases.map(x => "\{c.name} = \{@words.told(x)}"))
           }
         }
       }
     }
     if on is [] {
-      "\{name}: NEVER ERASED by a state   [no state of it erases him: that takes a call to erase]"
+      "\{name}: NEVER ERASED by a state\{teller.remark("no state of it erases him: that takes a call to erase")}"
     } else {
       "\{name}: \{on.join(", ")}"
     }

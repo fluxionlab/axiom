@@ -119,6 +119,7 @@ pub fn[E, R] Columns::refers_opt(Self[E], String, Name[R]) -> Field[E, Id[R]?, L
 pub fn[E, T, K : Own, U, K2 : Shares] Columns::shared_with(Self[E], Field[E, Personal[T], K], Field[E, Id[U], K2]) -> Field[E, Personal[T], K]
 pub fn[E, S : State] Columns::state(Self[E], String, all~ : Array[S], born~ : Array[S]) -> Field[E, S, Staged]
 pub fn[E, T : Textual, K : Own] Columns::tail(Self[E], String, of~ : Field[E, Personal[T], K], keep~ : Int32) -> Field[E, Personal[String], Derived]
+pub fn[E, T : Textual, K : Own] Columns::tail_opt(Self[E], String, of~ : Field[E, Personal[T?], K], keep~ : Int32) -> Field[E, Personal[String?], Derived]
 
 pub struct Condition[E] {
   // private fields
@@ -128,6 +129,8 @@ pub struct Condition[E] {
 pub struct Decimal {
   // private fields
 }
+pub fn Decimal::scale(Self) -> Int32
+pub fn Decimal::units(Self) -> Int64
 pub impl Amount for Decimal
 pub impl Literal for Decimal
 pub impl Ordered for Decimal
@@ -204,7 +207,7 @@ pub fn[E, R, T, K : Anchor, L : InRule] Field::maybe_then_opt(Self[E, Id[R]?, K]
 pub fn[E, R, T, K : Readable, L : Readable] Field::now_then(Self[E, Points[R]?, K], Self[R, T, L]) -> Self[E, T?, WalkedNow]
 pub fn[E, R, K : Anchor] Field::present(Self[E, Id[R]?, K]) -> Self[E, Id[R], Present[K]]
 pub fn[E, R, T, K : Anchor, L : InRule] Field::then(Self[E, Id[R], K], Self[R, T, L]) -> Self[E, T, Walked[L]]
-pub fn[E, T : Refers, K : Readable] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
+pub fn[E, T : Refers, K : InRule] Field::written_once(Self[E, T, K]) -> Self[E, Id[Unit], Once]
 
 pub struct Fixed {
   // private fields
@@ -366,6 +369,7 @@ pub impl[T] @debug.Debug for Secret[T]
 pub struct Span {
   // private fields
 }
+pub fn Span::ms(Self) -> Int64
 pub impl Amount for Span
 pub impl Literal for Span
 pub impl Ordered for Span
@@ -397,6 +401,7 @@ pub impl Ties for Stamped
 pub struct Time {
   // private fields
 }
+pub fn Time::ms(Self) -> Int64
 pub impl Ordered for Time
 pub impl Same for Time
 

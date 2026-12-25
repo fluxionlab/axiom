@@ -327,3 +327,40 @@ test "a number without its text may be rounded beyond 2^53" {
   assert_true(@text.may_be_rounded(9007199254740992.0, None))
   assert_true(@text.may_be_rounded(-9007199254740992.0, Some(" ")))
 }
+
+///|
+test "text nothing of which is seen is blank" {
+  for
+    text in [
+      "", " ", "\t\r\n", "\u{A0}\u{3000}", "\u{200B}", "\u{2800}", "\u{3164}\u{FEFF}",
+      "\u{200D}",
+    ] {
+    assert_eq((text, @text.is_blank(text)), (text, true))
+    assert_eq((text, @text.is_plain(text)), (text, false))
+  }
+  for
+    text in [
+      "a", " a ", "名", "0", "\u{1F600}", "\u{1F468}\u{200D}\u{1F469}", "\u{1F468}\u{200D}\u{1F469}",
+    ] {
+    assert_eq((text, @text.is_blank(text)), (text, false))
+    assert_eq((text, @text.is_plain(text)), (text, true))
+  }
+  // Seen, and more is in it than is seen.
+  for text in ["a\nb", "a\u{0}", "a\u{202E}b", text_of([0xDC00])] {
+    assert_eq(@text.is_plain(text), false)
+  }
+}
+
+///|
+test "quoted text stays in one line and shows all that is in it" {
+  inspect(@text.quoted("a \"b\" \\ c"), content="\"a \\\"b\\\" \\\\ c\"")
+  inspect(@text.quoted("one\n== two"), content="\"one\\n== two\"")
+  inspect(@text.quoted("it's", quote='\''), content="'it\\'s'")
+  inspect(
+    @text.quoted("a\u{0}\u{202E}\u{2028}b"),
+    content="\"a\\u{0}\\u{202e}\\u{2028}b\"",
+  )
+  inspect(@text.quoted("名\u{1F600}"), content="\"名\u{1F600}\"")
+  // Not `inspect`: `moon test` leaves out a test that fails with half a pair in its message.
+  assert_true(@text.quoted("a" + text_of([0xD83D]) + "b") == "\"a\\u{d83d}b\"")
+}

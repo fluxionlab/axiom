@@ -2,7 +2,7 @@
 /// Something in the declarations that cannot stand: which kind of mistake, where, and what to do
 /// about it.
 #derive(Eq, Debug)
-pub(all) struct Finding {
+pub struct Finding {
   check : String
   at : String
   what : String
@@ -15,7 +15,7 @@ pub impl Show for Finding with fn output(self, logger) {
 
 ///|
 /// The application cannot be opened. All reasons are told, not the first alone.
-pub(all) suberror Rejected {
+pub suberror Rejected {
   Rejected(Array[Finding])
 }
 

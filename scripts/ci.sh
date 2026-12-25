@@ -48,7 +48,7 @@ moon check --deny-warn --target js
 echo "==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)..."
 PURE_PKGS=()
 for d in src/core src/sql src/model src/internal/kernel src/internal/plan src/internal/text \
-  src/internal/check src/internal/listing; do
+  src/internal/check src/internal/listing src/internal/words; do
   if [[ -f "$d/moon.pkg" ]]; then
     PURE_PKGS+=("./$d")
   fi
@@ -64,6 +64,13 @@ else
     moon check --deny-warn --target wasm-gc ./src
     moon test --target wasm-gc ./src
   fi
+fi
+# JSON text is read and written by @text alone: @json.parse ends the process on half of a surrogate
+# pair, and Json::stringify writes some numbers as others.
+if grep -nE '@json\.parse|Json::stringify|\.stringify\(' src/{app,model}/*.mbt \
+  src/internal/{plan,check,listing,words,examples}/*.mbt | grep -vE '^[^:]+:[0-9]+: *//'; then
+  echo "error: read and write JSON with @text.parse_json and @text.json_text" >&2
+  exit 1
 fi
 bash scripts/must-not-compile.sh
 python3 scripts/every-bound-is-needed.py

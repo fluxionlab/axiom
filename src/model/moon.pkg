@@ -8,7 +8,6 @@ import {
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 import {
