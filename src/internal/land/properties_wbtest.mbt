@@ -159,6 +159,18 @@ async test "postgres: an index that was not finished is told" {
     let told = opening(driver, seats())
     assert_true(told.contains("\"Seat.key.1\""), msg=told)
     assert_true(told.contains("INVALID"), msg=told)
+    // A column that is in the order of a language.
+    let _ = driver.execute(
+      "ALTER TABLE \"Seat\" ALTER COLUMN \"other\" TYPE text COLLATE \"default\"",
+      [],
+    )
+    let told = opening(driver, seats())
+    assert_true(
+      told.contains(
+        "Seat: is in the database, and not declared: \"other\" text COLLATE \"default\"",
+      ),
+      msg=told,
+    )
   })
 }
 
@@ -1226,7 +1238,7 @@ async fn very_many_rows(driver : &@driver.DatabaseDriver) -> Unit {
       ("Low", [col("top", Id("Top"), how=Link)]),
     ]),
   )
-  let many = 40000
+  let many = 70000
   let numbers = match driver.dialect() {
     Sqlite =>
       "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \{many}) SELECT 'l' || i, 1, 'e0', 'a' FROM n"
@@ -1258,12 +1270,12 @@ async fn very_many_rows(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "sqlite: a row goes with forty thousand others" {
+async test "sqlite: a row goes with seventy thousand others" {
   on_sqlite(very_many_rows)
 }
 
 ///|
-async test "postgres: a row goes with forty thousand others" {
+async test "postgres: a row goes with seventy thousand others" {
   on_postgres(very_many_rows)
 }
 
@@ -1352,6 +1364,8 @@ async fn groups_are_counted_apart(driver : &@driver.DatabaseDriver) -> Unit {
   assert_eq(next("One", "nr", two("a:b", "c")), 1L)
   assert_eq(next("One", "nr", two("a", "b:c")), 1L)
   assert_eq(next("One", "nr", two("a:b", "c")), 2L)
+  // There may be personal data in it.
+  assert_false(all_text(driver, tables).contains("a:b"))
   // The same group of another column, and of another entity.
   let none : @plan.Cells = { "may": Null }
   assert_eq(next("One", "by_may", none), 1L)
