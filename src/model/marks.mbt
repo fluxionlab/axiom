@@ -312,7 +312,7 @@ pub impl Readable for Told
 pub impl[P] Readable for Way[P]
 
 ///|
-pub impl[L : Readable] Readable for Walked[L]
+pub impl[L : InRule] Readable for Walked[L]
 
 ///|
 pub impl Readable for WalkedNow

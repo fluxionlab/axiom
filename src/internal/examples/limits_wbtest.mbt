@@ -222,6 +222,16 @@ let limits : Array[Example] = [
     ["C1 X.a: it can come to state lost, which all= does not list"],
   ),
   refused(
+    "two_forgotten",
+    "a state that all= forgets, and the last one behind it",
+    with_(c => {
+      ignore(personal_column(c))
+      let state = c.state("a", all=[from_on], born=[from_on])
+      ignore(c.erases(state, on=[gone]))
+    }),
+    ["C1 X.a: it can come to state lost, which all= does not list"],
+  ),
+  refused(
     "erases_unreached",
     "erases on a state that is listed and that nothing leads to",
     with_(c => {
@@ -229,9 +239,7 @@ let limits : Array[Example] = [
       let state = c.state("a", all=[off, gone], born=[off])
       ignore(c.erases(state, on=[gone]))
     }),
-    [
-      "C1 X.a: nothing leads to state gone", "C18 X.a: erases on gone, which is no state of it: write one that can be reached",
-    ],
+    ["C1 X.a: nothing leads to state gone"],
   ),
   refused(
     "erases_unheld",

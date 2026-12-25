@@ -431,7 +431,7 @@ pub struct Walked[L] {
 pub impl[L : Anchor] Anchor for Walked[L]
 pub impl[L : Stored] InEvent for Walked[L]
 pub impl[L : InRule] InRule for Walked[L]
-pub impl[L : Readable] Readable for Walked[L]
+pub impl[L : InRule] Readable for Walked[L]
 pub impl[L : Anchor] Shares for Walked[L]
 pub impl[L : Anchor] Ties for Walked[L]
 

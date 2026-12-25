@@ -337,7 +337,7 @@ pub fn marks_readable(m : Marked) -> Unit {
   bound_readable(m.past_staged)
   bound_readable(m.past_stamped)
   bound_readable(m.past_derived)
-  bound_readable(m.past_now)
+  bound_readable(m.past_now) //! 4018
   bound_readable(m.past_present) //! 4018
   bound_readable(m.now)
   bound_readable(m.there_link) //! 4018

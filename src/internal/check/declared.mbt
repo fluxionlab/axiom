@@ -408,7 +408,8 @@ let declared : Array[Rule] = [
     code: "C18",
     run: states((_, s) => {
       let there = s.reachable()
-      let lost = s.erases.filter(x => !there.contains(x))
+      // One that is listed, and that nothing leads to, is told by C1.
+      let lost = s.erases.filter(x => !there.contains(x) && !s.all.contains(x))
       // Where a state that is not listed goes on to is not known; that is told by itself.
       if lost is [] || !(s.unlisted() is []) {
         []
