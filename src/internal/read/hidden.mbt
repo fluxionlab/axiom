@@ -36,10 +36,18 @@ fn Print::seen(
   s : Scope,
   path : @plan.Path,
 ) -> String raise @run.Stop {
-  let under = self.under.filter(p => {
-    p.shows.iter().any(c => same_column(c.path, path))
-  })
+  let under = self.under.filter(p => gives(p, path))
   self.any_lets_through(s.joins, under, s.line, loose=s.loose)
+}
+
+///|
+/// Whether a policy shows this column. One that shows none only counts rows: not even the id is told.
+fn gives(policy : @plan.PolicyPlan, path : @plan.Path) -> Bool {
+  if path.hops.is_empty() && path.column == "id" {
+    !policy.shows.is_empty()
+  } else {
+    policy.shows.iter().any(c => same_column(c.path, path))
+  }
 }
 
 ///|
@@ -164,4 +172,106 @@ fn Print::walk_from(
 ) -> String raise @run.Stop {
   let (host, maybe) = self.walk(s, place.host, path.hops, place.maybe)
   self.at_home(s, host, path.column, maybe).sql()
+}
+
+///|
+/// The columns that bring one column of the row, under this name and what follows it: `?` whether he
+/// may see it, `!` whether it was erased; where a look at it is kept on record, `#` the row it is in
+/// and `@1` and on whose it is.
+fn Print::brings(
+  self : Print,
+  s : Scope,
+  name : String,
+  path : @plan.Path,
+  if_visible : Bool,
+) -> Array[String] raise @run.Stop {
+  let place = self.cell(s, Line, path)
+  let gone = if place.ty.personal() {
+    Some(self.gone_from(s, place))
+  } else {
+    None
+  }
+  let may = if if_visible { [self.seen(s, path)] } else { [] }
+  if place.ty.secret() {
+    may.push(self.is_his(s, place))
+  }
+  let out = []
+  // What he may not see does not leave the database, nor what is only still there.
+  let when = [..may, ..gone.map_or([], gone => ["NOT \{gone}"])]
+  out.push(
+    if when.is_empty() {
+      "\{place.sql()} AS \{@names.column(name)}"
+    } else {
+      "CASE WHEN \{when.join(" AND ")} THEN \{place.sql()} END AS \{@names.column(name)}"
+    },
+  )
+  if !may.is_empty() {
+    out.push("(\{may.join(" AND ")}) IS TRUE AS \{@names.column("\{name}?")}")
+  }
+  if gone is Some(gone) {
+    let gone = [..may, gone].join(" AND ")
+    out.push("(\{gone}) IS TRUE AS \{@names.column("\{name}!")}")
+  }
+  if place.ty.on_record() {
+    self.holder_and_owners(s, name, path, out)
+  }
+  out
+}
+
+///|
+/// In which row a column is, as it is declared, and whose it is.
+fn Print::holder_and_owners(
+  self : Print,
+  s : Scope,
+  name : String,
+  path : @plan.Path,
+  out : Array[String],
+) -> Unit raise @run.Stop {
+  let (holder, _) = self.walk(s, s.line, path.hops, s.loose)
+  out.push("\{id_of(holder.at)} AS \{@names.column("\{name}#")}")
+  let place = self.cell(s, Line, path)
+  self.kept.push({
+    name,
+    column: path.column,
+    entity: holder.entity,
+    owners: place.owners,
+  })
+  for i, o in place.owners {
+    out.push(
+      "\{self.walk_from(s, place, o.path)} AS \{@names.column("\{name}@\{i + 1}")}",
+    )
+  }
+}
+
+///|
+/// Whether it is his own, or he is one of those it was shared with: one of his layers is that row,
+/// and each of those by which a policy here is for him counts. Whoever is let through although he
+/// does not count is shown no secret.
+fn Print::is_his(
+  self : Print,
+  s : Scope,
+  place : Place,
+) -> String raise @run.Stop {
+  let any = []
+  for p in self.under {
+    guard p.who.kind is Account && layer_of(self.by, p.who) is Some(layer) else {
+      continue
+    }
+    let why = self.applies(self.why({ ..p.who, waiver: None, }, layer))
+    for i, l in self.by.layers[:layer + 1] {
+      for o in place.owners {
+        if o.to == l.of {
+          let own = "(\{why} AND \{self.walk_from(s, place, o.path)} = \{self.caller(i)})"
+          if !any.contains(own) {
+            any.push(own)
+          }
+        }
+      }
+    }
+  }
+  if any.is_empty() {
+    "FALSE"
+  } else {
+    "(\{any.join(" OR ")})"
+  }
 }

@@ -1,11 +1,13 @@
 // Who is calling, whose a row is, and what he may see of it: asked by a dispatch and by a query.
 import {
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/text",
   "moonbitlang/core/async",
   "moonbitlang/core/async/cond_var",
   "moonbitlang/core/cmp",
