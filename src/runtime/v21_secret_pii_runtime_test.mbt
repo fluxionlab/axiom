@@ -290,35 +290,7 @@ async fn run_secret_pii_runtime_channels_and_erasure(
   assert_false(bmsg.contains(ssn_alice))
   assert_true(bmsg.contains("[REDACTED]"))
 
-  // 6. erase_subject Pseudonymize overwrites SecretPii columns in DB AND cleans _InteractionEvent_
-  let pseudo_report = ctrl.erase_subject(
-    "Customer",
-    "c_alice",
-    @runtime.PiiErasureMode::Pseudonymize("anon-token"),
-  )
-  assert_eq(pseudo_report.fact_rows_pseudonymized, 1)
-  let raw_after_pseudo = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "Customer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c_alice")),
-    )
-    .unwrap()
-  assert_eq(
-    raw_after_pseudo.get("display_name"),
-    Some(@driver.SqlValue::Text("Alice")),
-  )
-  assert_eq(
-    raw_after_pseudo.get("national_id"),
-    Some(@driver.SqlValue::Text("anon-token")),
-  )
-  assert_eq(
-    raw_after_pseudo.get("oauth_token"),
-    Some(@driver.SqlValue::Text("anon-token")),
-  )
-
-  // 7. erase_subject Erase deletes the SecretPii subject row
+  // 6. erase_subject deletes the SecretPii subject row
   let erase_report = ctrl.erase_subject(
     "Customer",
     "c_alice",

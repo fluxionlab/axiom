@@ -2263,8 +2263,8 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
 
-  // Re-enable -> enters trigger_match -> attempt 4 + active timeout, then test `Controller::erase_subject`
-  // pseudonymizes all `_Outbox_` commands for `u_pro` AND `delete_fact` cancels pending timeout!
+  // Re-enable -> enters trigger_match -> attempt 4 + active timeout, then `Controller::erase_subject`
+  // deletes all `_Outbox_` commands for `u_pro` AND cancels the pending timeout!
   let _ = controller
     .test_writer(@test_support.TestCap::mint())
     .update_fact(
@@ -2283,28 +2283,22 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     4,
   )
 
-  // Pseudonymize `u_pro`: all `_Outbox_` commands scrub `pro@example.com`!
   let _ = controller.erase_subject(
     "User",
     "u_pro",
-    @runtime.PiiErasureMode::Pseudonymize("anon-u-pro"),
+    @runtime.PiiErasureMode::Erase,
   )
-  let ob_after_pseudo = outbox_engine.list_entries(
-    driver,
-    topic=Some("webhook.deliver"),
+  assert_eq(
+    controller.count(
+      "WebhookJob",
+      match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
+    ),
+    0L,
   )
-  assert_true(ob_after_pseudo.length() >= 4)
-  for e in ob_after_pseudo {
+  for e in outbox_engine.list_entries(driver) {
+    assert_true(e.record_id != "wh_pro")
     assert_true(!e.payload.stringify().contains("pro@example.com"))
   }
-
-  // Delete `wh_pro`: pending attempt 4 timeout is cancelled atomically!
-  let _ = controller
-    .test_writer(@test_support.TestCap::mint())
-    .delete_fact(
-      "WebhookJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
-    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:deliver_webhook:wh_pro:4")

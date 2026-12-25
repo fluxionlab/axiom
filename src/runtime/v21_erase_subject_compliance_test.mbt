@@ -165,6 +165,12 @@ async fn verify_multi_subject_bucketing_isolation(
     ]),
   ])
   let ctrl = @runtime.Controller::new(schema, driver, @kernel.Cap::mint())
+  let ctx_hook : ContextAwarePiiHook = {
+    blob_store: @storage.InMemoryBlobStore::new(),
+    contexts: [],
+    blobs_alive_in_tx: [],
+  }
+  ctrl.register_pii_erasure_hook(ctx_hook)
   ctrl.setup()
 
   for uid in ["u_alice", "u_bob", "u_carol", "u_dave"] {
@@ -270,164 +276,7 @@ async fn verify_multi_subject_bucketing_isolation(
       ]),
     )
 
-  let rep = ctrl.erase_subject(
-    "MsUser",
-    "u_alice",
-    @runtime.PiiErasureMode::Pseudonymize("[ANON_ALICE]"),
-  )
-  assert_eq(rep.fact_rows_erased, 0)
-  // 3 transfer rows + 3 peer message links = 6 unique rows (self-referencing rows counted ONCE)
-  assert_eq(rep.fact_rows_pseudonymized, 6)
-
-  // t_a_to_b: ONLY sender_* pseudonymized; Bob's receiver_* MUST remain intact!
-  let ab = ctrl
-    .find_one(
-      "MsTransfer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_a_to_b")),
-    )
-    .unwrap()
-  assert_eq(
-    ab.get("sender_email"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    ab.get("receiver_email"),
-    Some(@driver.SqlValue::Text("bob@example.com")),
-  )
-  let ab_raw = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "MsTransfer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_a_to_b")),
-    )
-    .unwrap()
-  assert_eq(
-    ab_raw.get("sender_tax_id"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    ab_raw.get("receiver_tax_id"),
-    Some(@driver.SqlValue::Text("TAX-BOB-1")),
-  )
-
-  // t_b_to_a: ONLY receiver_* pseudonymized; Bob's sender_* MUST remain intact!
-  let ba_raw = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "MsTransfer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_b_to_a")),
-    )
-    .unwrap()
-  assert_eq(
-    ba_raw.get("sender_email"),
-    Some(@driver.SqlValue::Text("bob@example.com")),
-  )
-  assert_eq(
-    ba_raw.get("sender_tax_id"),
-    Some(@driver.SqlValue::Text("TAX-BOB-2")),
-  )
-  assert_eq(
-    ba_raw.get("receiver_email"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    ba_raw.get("receiver_tax_id"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-
-  // t_a_to_a: BOTH sender_* and receiver_* match u_alice -> all 4 pseudonymized!
-  let aa_raw = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "MsTransfer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_a_to_a")),
-    )
-    .unwrap()
-  assert_eq(
-    aa_raw.get("sender_email"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    aa_raw.get("sender_tax_id"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    aa_raw.get("receiver_email"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    aa_raw.get("receiver_tax_id"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-
-  // Bystander t_c_to_d completely untouched
-  let cd_raw = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "MsTransfer",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t_c_to_d")),
-    )
-    .unwrap()
-  assert_eq(
-    cd_raw.get("sender_email"),
-    Some(@driver.SqlValue::Text("carol@example.com")),
-  )
-  assert_eq(
-    cd_raw.get("receiver_email"),
-    Some(@driver.SqlValue::Text("dave@example.com")),
-  )
-
-  // Relation MsPeerMessage isolation checks
-  let m_ab = ctrl.find_relations(
-    "MsPeerMessage",
-    source_id=Some("u_alice"),
-    target_id=Some("u_bob"),
-  )
-  assert_eq(m_ab.length(), 1)
-  assert_eq(
-    m_ab[0].get("sender_note"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    m_ab[0].get("receiver_note"),
-    Some(@driver.SqlValue::Text("bob-private-reply")),
-  )
-
-  let m_ba = ctrl.find_relations(
-    "MsPeerMessage",
-    source_id=Some("u_bob"),
-    target_id=Some("u_alice"),
-  )
-  assert_eq(m_ba.length(), 1)
-  assert_eq(
-    m_ba[0].get("sender_note"),
-    Some(@driver.SqlValue::Text("bob-private-msg")),
-  )
-  assert_eq(
-    m_ba[0].get("receiver_note"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-
-  let m_aa = ctrl.find_relations(
-    "MsPeerMessage",
-    source_id=Some("u_alice"),
-    target_id=Some("u_alice"),
-  )
-  assert_eq(m_aa.length(), 1)
-  assert_eq(
-    m_aa[0].get("sender_note"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-  assert_eq(
-    m_aa[0].get("receiver_note"),
-    Some(@driver.SqlValue::Text("[ANON_ALICE]")),
-  )
-
-  // Erase mode on u_carol deletes t_c_to_d cleanly without touching u_alice/u_bob rows
+  // Erasing u_carol deletes t_c_to_d cleanly without touching u_alice/u_bob rows
   let erase_rep = ctrl.erase_subject(
     "MsUser",
     "u_carol",
@@ -441,7 +290,8 @@ async fn verify_multi_subject_bucketing_isolation(
     )
     is None,
   )
-  // Erase mode on u_alice deletes all 3 remaining transfer rows + 3 peer messages cleanly
+  // Erasing u_alice deletes all 3 remaining transfer rows + 3 peer messages (rows that name her
+  // twice are counted ONCE)
   let erase_alice = ctrl.erase_subject(
     "MsUser",
     "u_alice",
@@ -450,10 +300,22 @@ async fn verify_multi_subject_bucketing_isolation(
   assert_eq(erase_alice.fact_rows_erased, 6)
   assert_eq(ctrl.count("MsTransfer"), 0L)
   assert_eq(ctrl.find_relations("MsPeerMessage").length(), 0)
+  // Of a row with columns of two subjects, only hers are told as affected.
+  assert_eq(ctx_hook.contexts.length(), 2)
+  let affected = ctx_hook.contexts[1].before_snapshots.map(snapshot => {
+    let of = if snapshot.is_relation { "message" } else { snapshot.record_id }
+    of + ": " + snapshot.affected_columns.join(" ")
+  })
+  affected.sort_by((a, b) => a.lexical_compare(b))
+  assert_eq(affected, [
+    "message: receiver_note", "message: receiver_note sender_note", "message: sender_note",
+    "t_a_to_a: receiver_email receiver_tax_id sender_email sender_tax_id", "t_a_to_b: sender_email sender_tax_id",
+    "t_b_to_a: receiver_email receiver_tax_id",
+  ])
 }
 
 ///|
-async fn verify_pseudonymize_rsm_and_external_process_columns(
+async fn verify_erase_rsm_and_external_process_rows(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
   let user = @core.Entity::new("GovUser", properties=[
@@ -571,7 +433,7 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
   )
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
-      "v21_gov_pseudo",
+      "v21_gov_erase",
       entities=[user, job, trig],
       computation_bindings=[
         @core.ComputationBinding::new(
@@ -645,36 +507,11 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
   let rep = ctrl.erase_subject(
     "GovUser",
     "u_gov",
-    @runtime.PiiErasureMode::Pseudonymize("[ANON_GOV]"),
+    @runtime.PiiErasureMode::Erase,
   )
-  assert_eq(rep.fact_rows_pseudonymized, 1)
+  assert_eq(rep.fact_rows_erased, 1)
 
-  let raw_after = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
-      "GovJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_1")),
-    )
-    .unwrap()
-  assert_eq(
-    raw_after.get("rsm_actor_email"),
-    Some(@driver.SqlValue::Text("[ANON_GOV]")),
-  )
-  assert_eq(
-    raw_after.get("ep_result_contact"),
-    Some(@driver.SqlValue::Text("[ANON_GOV]")),
-  )
-  assert_eq(
-    raw_after.get("ep_secret_token"),
-    Some(@driver.SqlValue::Text("[ANON_GOV]")),
-  )
-  assert_eq(
-    raw_after.get("st_timeout_reason"),
-    Some(@driver.SqlValue::Text("[ANON_GOV]")),
-  )
-  assert_eq(raw_after.get("state"), Some(@driver.SqlValue::Text("done")))
-  assert_eq(raw_after.get("attempt_fence"), Some(@driver.SqlValue::Int(1L)))
+  assert_eq(ctrl.count("GovJob"), 0L)
 }
 
 ///|
@@ -887,7 +724,7 @@ async fn verify_external_blob_and_context_hook_contract(
     let _ = ctrl.erase_subject(
       "BlobUser",
       "u_b1",
-      @runtime.PiiErasureMode::Pseudonymize("[ANON]"),
+      @runtime.PiiErasureMode::Erase,
     )
   } catch {
     @runtime.RuntimeError::ActionFailed(..) => failed_on_hook = true
@@ -917,26 +754,23 @@ async fn verify_external_blob_and_context_hook_contract(
     Some(@driver.SqlValue::Text(u1_passport_desc.to_json_string())),
   )
 
-  // --- Sub-test 2: Successful Pseudonymize invokes BOTH legacy & context hooks and deletes blobs strictly post-commit ---
+  // --- Sub-test 2: A successful erasure invokes BOTH legacy & context hooks and deletes blobs strictly post-commit ---
   legacy_hook.should_fail = false
   legacy_hook.calls.clear()
   ctx_hook.contexts.clear()
   ctx_hook.blobs_alive_in_tx.clear()
 
-  let pseudo_rep = ctrl.erase_subject(
+  let both_rep = ctrl.erase_subject(
     "BlobUser",
     "u_b1",
-    @runtime.PiiErasureMode::Pseudonymize("[ANON]"),
+    @runtime.PiiErasureMode::Erase,
   )
-  assert_eq(pseudo_rep.fact_rows_pseudonymized, 2) // BlobSharedAttachment + BlobDoc
+  assert_eq(both_rep.fact_rows_erased, 2) // BlobSharedAttachment + BlobDoc
   // Legacy 5-arg hook invoked via default `on_erase_subject_with_context` forwarding
   assert_eq(legacy_hook.calls.length(), 1)
   assert_eq(legacy_hook.calls[0].0, "BlobUser")
   assert_eq(legacy_hook.calls[0].1, "u_b1")
-  assert_eq(
-    legacy_hook.calls[0].2,
-    @runtime.PiiErasureMode::Pseudonymize("[ANON]"),
-  )
+  assert_eq(legacy_hook.calls[0].2, @runtime.PiiErasureMode::Erase)
   // Context-aware hook received redacted pre-erasure snapshots & deduplicated external_blobs
   assert_eq(ctx_hook.contexts.length(), 1)
   let hctx = ctx_hook.contexts[0]
@@ -974,35 +808,24 @@ async fn verify_external_blob_and_context_hook_contract(
   assert_true(!ctx_uris.contains(u2_counterparty_desc.uri))
   // Proves blobs were STILL alive during Phase E inside tx (strict post-commit deletion!)
   assert_eq(ctx_hook.blobs_alive_in_tx, [true, true, true])
-  // Proves ALL 3 blobs were reclaimed AFTER COMMIT, while counterparty blob survived!
+  // Proves ALL 3 blobs were reclaimed AFTER COMMIT!
   assert_true(!blob_store.contains(u1_passport_desc.uri))
   assert_true(
     @storage.ExternalBlobStore::get(blob_store, u1_passport_desc.uri) is None,
   )
   assert_true(!blob_store.contains(u1_secret_key_desc.uri))
   assert_true(!blob_store.contains(u1_rel_desc.uri))
-  assert_true(blob_store.contains(u2_counterparty_desc.uri))
 
-  // Verify DB state: u_b1 columns pseudonymized, counterparty_scan untouched!
-  let d1_after = ctrl
-    .storage(@kernel.Cap::mint())
-    .find_one(
-      driver,
+  // Verify DB state: the row of u_b1 is gone
+  assert_true(
+    ctrl.find_one(
       "BlobDoc",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
     )
-    .unwrap()
-  assert_eq(
-    d1_after.get("passport_scan"),
-    Some(@driver.SqlValue::Text("[ANON]")),
-  )
-  assert_eq(d1_after.get("secret_key_file"), Some(@driver.SqlValue::Null))
-  assert_eq(
-    d1_after.get("counterparty_scan"),
-    Some(@driver.SqlValue::Text(u2_counterparty_desc.to_json_string())),
+    is None,
   )
 
-  // --- Sub-test 3: Erase mode collects & reclaims u_b3's blob strictly post-commit ---
+  // --- Sub-test 3: an erasure collects & reclaims u_b3's blob strictly post-commit ---
   ctx_hook.contexts.clear()
   ctx_hook.blobs_alive_in_tx.clear()
   let erase_rep = ctrl.erase_subject(
@@ -1200,16 +1023,16 @@ async test "erase_subject multi-subject (record_name, subject_key_path) bucketin
 }
 
 ///|
-async test "erase_subject Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (SQLite)" {
+async test "erase_subject deletes a row with RSM, ExternalProcess, and ScheduledTrigger governed columns (SQLite)" {
   let drv = @driver.SqliteDriver::open_memory()
-  verify_pseudonymize_rsm_and_external_process_columns(drv)
+  verify_erase_rsm_and_external_process_rows(drv)
   @driver.DatabaseDriver::close(drv)
 }
 
 ///|
-async test "erase_subject Pseudonymize overwrites RSM, ExternalProcess, and ScheduledTrigger governed columns (PostgreSQL)" {
-  @driver.with_isolated_pg_db("v21_gov_pseudo_pg", async fn(pg) {
-    verify_pseudonymize_rsm_and_external_process_columns(pg)
+async test "erase_subject deletes a row with RSM, ExternalProcess, and ScheduledTrigger governed columns (PostgreSQL)" {
+  @driver.with_isolated_pg_db("v21_gov_erase_pg", async fn(pg) {
+    verify_erase_rsm_and_external_process_rows(pg)
   })
 }
 

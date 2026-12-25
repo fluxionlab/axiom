@@ -284,7 +284,7 @@ async fn mcm_faults(
   if @debug.to_string(told).contains("hushhush") {
     faults.push("the outbox tells the secret")
   }
-  let _ = ctrl.erase_subject("User", "u1", Pseudonymize("gone"))
+  let _ = ctrl.erase_subject("User", "u1", Erase)
   let names = if marks is Input { ["One"] } else { ["One", "Two"] }
   for name in names {
     let rows = if relations {
@@ -292,8 +292,7 @@ async fn mcm_faults(
     } else {
       ctrl.find_records(name)
     }
-    assert_eq(rows.length(), 1)
-    if rows[0].get("mail") is Some(Text("u1@mail")) {
+    if !rows.is_empty() {
       faults.push("the erasure of the subject leaves the row of \{name}")
     }
   }

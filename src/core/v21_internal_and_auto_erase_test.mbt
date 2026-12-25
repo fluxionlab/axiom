@@ -108,32 +108,28 @@ test "Interaction.auto_erase_subject compile-time validation (positive and negat
       ),
     ),
   )
-  let pseudo_inter = @core.Interaction::internal(
-    name="AnonymizeAccount",
+  let close_inter = @core.Interaction::internal(
+    name="CloseAccount",
     action=@core.Action::new(
-      "AnonymizeAccount",
-      kind=@core.ActionKind::Custom("anonymize"),
+      "CloseAccount",
+      kind=@core.ActionKind::Custom("close"),
     ),
     auto_erase_subject=Some(
       @core.AutoEraseSubjectSpec::new(
         subject_kind="User",
         subject_id_path="payload.target_user_id",
-        mode=@core.AutoEraseMode::Pseudonymize("[ANON]"),
       ),
     ),
   )
   let schema = @core.Schema::compile([
     @core.SchemaModule::new("erase_mod", entities=[user], interactions=[
-      erase_inter, pseudo_inter,
+      erase_inter, close_inter,
     ]),
   ])
   let erase_plan = schema.plan().find_interaction_plan("DeleteAccount").unwrap()
   assert_false(erase_plan.skip_scheduler_wakeup)
-  let pseudo_plan = schema
-    .plan()
-    .find_interaction_plan("AnonymizeAccount")
-    .unwrap()
-  assert_false(pseudo_plan.skip_scheduler_wakeup)
+  let close_plan = schema.plan().find_interaction_plan("CloseAccount").unwrap()
+  assert_false(close_plan.skip_scheduler_wakeup)
 
   // Negative 1: ActionKind::Get cannot declare auto_erase_subject
   let bad_get = @core.Interaction::public(
@@ -211,33 +207,7 @@ test "Interaction.auto_erase_subject compile-time validation (positive and negat
   }
   assert_true(rejected_path)
 
-  // Negative 4: empty Pseudonymize token
-  let bad_tok = @core.Interaction::public(
-    name="BadPseudoToken",
-    action=@core.Action::new("BadPseudoToken", kind=@core.ActionKind::Update),
-    auto_erase_subject=Some(
-      @core.AutoEraseSubjectSpec::new(
-        subject_kind="User",
-        subject_id_path="user_id",
-        mode=@core.AutoEraseMode::Pseudonymize("   "),
-      ),
-    ),
-  )
-  let mut rejected_tok = false
-  try {
-    let _ = @core.Schema::compile([
-      @core.SchemaModule::new("m_tok", entities=[user], interactions=[bad_tok]),
-    ])
-  } catch {
-    @core.SchemaError::InvalidInteraction(interaction~, ..) => {
-      assert_eq(interaction, "BadPseudoToken")
-      rejected_tok = true
-    }
-    err => abort("unexpected error: " + Debug::to_repr(err).to_string())
-  }
-  assert_true(rejected_tok)
-
-  // Negative 5: unknown subject_kind entity when enforce_pii_subject_entities = true
+  // Negative 4: unknown subject_kind entity when enforce_pii_subject_entities = true
   let unknown_subj = @core.Interaction::public(
     name="UnknownSubject",
     action=@core.Action::new("UnknownSubject", kind=@core.ActionKind::Delete),

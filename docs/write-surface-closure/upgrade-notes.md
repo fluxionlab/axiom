@@ -1426,6 +1426,29 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 | `controller.blob_store()`、`storage.blob_store()`、`ensure_blob_store()` 之后自己读 | `Controller::read_external_blob(descriptor)` 或 `ERStorage::read_external_blob(descriptor)`；没有内容报 `ExternalBlobReadError::NotFound(uri~)`，存储自己报错为 `Store(err)`，内容的长度或 sha256 与描述不符为 `ContentMismatch(…)` |
 | `Controller::notify_pii_erasure_hooks_in_tx`、`notify_pii_erasure_hooks_with_context_in_tx` | 前者已删，后者带 `Cap`。用 `Controller::erase_subject`，动作里用 `schedule_erase_subject`；它们会通知全部擦除钩子 |
 
+### 9.1 假名化已删，只剩删行
+
+`PiiErasureMode::Pseudonymize(…)` 与 `AutoEraseMode::Pseudonymize(…)` 没有了，用到的地方编译不过。擦除一个人只有一种做法：`Erase`，主体的行整行删掉，连接、发件箱里他的消息、事件行与幂等记录一并删掉。计时器载荷里他的数据还会留着（OOS-42），以前假名化会换掉，换成 `Erase` 之后要自己处理。
+
+| 原来 | 现在 |
+|---|---|
+| `erase_subject(kind, id, Pseudonymize(token))`、`schedule_erase_subject` 同 | `erase_subject(kind, id, Erase)` |
+| `AutoEraseSubjectSpec::new(…, mode=AutoEraseMode::Pseudonymize(token))` | 不写 `mode`，默认就是 `Erase`。声明变了，清单也变，库要迁移一次；表不变 |
+| `SubjectErasureReport.fact_rows_pseudonymized` | 没有了，看 `fact_rows_erased` |
+| 擦除钩子里按 `mode` 分两支 | 只剩一支 |
+
+**换之前先看清要删掉什么。** 假名化留下行、只换掉标了 `Pii` 的列；`Erase` 删掉整行，没有标的列也一起没有：
+
+- 行要留着的（例如订单要对账），把个人数据挪到另一个实体里，留下的实体上不标 `Pii`。擦除时只删装个人数据的那一行。
+- **一行里有两个人的数据的**（例如一笔转账记着双方的邮箱），擦除其中一个，整行删掉，另一个人的也没有了。要分开的，每个人的数据各放一行。这样的行里，另一个人的大对象不随行删，仍在外存里，再也没有行指着它。
+- 由这些行算出的计数与合计会跟着减，以前假名化不减。
+
+订阅 `Update` 的 `OutboxSpec`，以前假名化时会给下游再发一条换过名的消息，看起来像一次业务更新；现在擦除不发消息。要让下游知道的，在擦除返回之后由应用自己通知。
+
+以前假名化过的行照旧留着，不用处理。要删的，再用 `Erase` 擦一次；当时连主体号那一列也标了 `Pii` 的，那一列已经是假名，要用那个假名作主体号。可空的自定义类型列（例如向量）里，假名化写进去的是文字，不是空（OOS-86），读它的代码会解不开，要改成空。
+
+### 9.2 大对象存储
+
 应用自己写的大对象存储，`put` 返回的描述里 `sha256` 要是内容的 SHA-256（十六进制），`byte_length` 要是 UTF-8 的字节数；不符的，存的时候就报 `InvalidRecord`，写入不成。以前不核对，算法不同也能用：这样存下的旧内容，升级后读出来报 `ContentMismatch`，要先按内容重算列里的描述。没有给大对象存储时自动用的 `InMemoryBlobStore` 只在进程里，重启之后内容就没有了；要留下内容的，构造时给自己的存储。
 
 ## 10. 新增、可以不管的

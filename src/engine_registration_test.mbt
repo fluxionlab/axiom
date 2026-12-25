@@ -503,7 +503,7 @@ async fn er_operate(ctrl : @runtime.Controller, operation : String) -> Unit {
       let _ = ctrl.erase_subject(
         "Person",
         "p-1",
-        @runtime.PiiErasureMode::Pseudonymize("tok"),
+        @runtime.PiiErasureMode::Erase,
       )
     }
   }
