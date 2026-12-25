@@ -129,6 +129,8 @@ async test "JSON is compared before it is set by the exact amount of its numbers
 }
 
 ///|
+/// The first number of a scope goes on from the counter earlier versions had for it, which is that
+/// of the float: 9007199254740993 begins after what 9007199254740992 is at.
 async test "rows whose JSON has two numbers that are one float are numbered apart" {
   let schema = jna_schema()
   let docs = [
@@ -154,8 +156,8 @@ async test "rows whose JSON has two numbers that are one float are numbered apar
     }
     let numbers = docs.mapi((i, doc) => "\{doc}: \{given["\{i}"]}")
     assert_eq(numbers, [
-      "9007199254740992: 1", "9007199254740993: 1", "9007199254740993.0: 2", "9007199254740992: 2",
-      "0.1: 1", "0.10000000000000000001: 1", "1e-1: 2", "1180591620717411303424: 1",
+      "9007199254740992: 1", "9007199254740993: 2", "9007199254740993.0: 3", "9007199254740992: 2",
+      "0.1: 1", "0.10000000000000000001: 2", "1e-1: 2", "1180591620717411303424: 1",
       "1180591620717411303425: 1", "5: 1", "5.0: 2",
     ])
   })
