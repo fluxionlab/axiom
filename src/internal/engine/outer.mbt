@@ -16,6 +16,8 @@ pub struct Run {
   priv after : Array[async () -> Unit]
   /// The entities it has changed.
   priv changed : Map[String, Unit]
+  /// What queries in it have shown, written down in it.
+  priv looks : Array[@read.Look]
   /// Something in it has refused or broken: nothing more is done in it, and it does not commit.
   priv mut spent : Bool
   /// A dispatch is under way in it.
@@ -33,7 +35,8 @@ priv struct Memory {
   ids : Array[String]
   /// It begins again only because more was found to be needed than was known.
   mut more : Bool
-  /// What `ask_in` has shown, to be written down even if the run comes to nothing.
+  /// What queries have shown the application in attempts that came to nothing: it has seen it all the
+  /// same, so that is written down in a transaction of its own.
   looks : Array[@read.Look]
   /// When it was asked for, however often it is tried.
   since : Int64
@@ -117,6 +120,9 @@ async fn[T] attempts(
     looks: [],
     since: (engine.env.clock)(),
   }
+  // Also where it raises in the end.
+  let mut had : Array[@read.Look] = []
+  defer keep_lost(engine, memory, had)
   let mut tried = 0
   let mut found = 0
   for ;; {
@@ -147,6 +153,7 @@ async fn[T] attempts(
       }
       error => raise error
     }
+    had = run.looks
     after(run)
     return done
   }
@@ -176,6 +183,7 @@ async fn[T] attempt(
     alone,
     after: [],
     changed: Map([]),
+    looks: [],
     spent: false,
     under_way: false,
   }
@@ -201,6 +209,7 @@ async fn[T] attempt(
   } catch {
     error => {
       memory.known.also(run.held.known())
+      memory.looks.append(run.looks)
       // Whatever becomes of the connection, the reason is the first error.
       @async.protect_from_cancel(async fn() {
         driver.rollback(tx) catch {
@@ -221,6 +230,7 @@ async fn[T] attempt(
   @async.protect_from_cancel(async fn() {
     driver.commit(tx) catch {
       error => {
+        memory.looks.append(run.looks)
         driver.rollback(tx) catch {
           _ => ()
         }
@@ -264,6 +274,33 @@ async fn after(run : Run) -> Unit {
       _ => trouble(engine, "after_commit", "\{i}")
     }
   }
+}
+
+///|
+/// Writes down what was shown in attempts that were rolled back, but for what the one that has
+/// committed has shown again and written down itself. Where it cannot be written, that is something
+/// for somebody to look at.
+async fn keep_lost(
+  engine : Engine,
+  memory : Memory,
+  had : Array[@read.Look],
+) -> Unit {
+  let lost = []
+  for look in memory.looks {
+    let same = (other : @read.Look) => { ..other, at: look.at, } == look
+    if !had.iter().any(same) && !lost.iter().any(same) {
+      lost.push(look)
+    }
+  }
+  guard lost is [_, ..] else { return }
+  let env = engine.env
+  @async.protect_from_cancel(async fn() {
+    @driver.with_transaction(env.cap, env.driver, async fn(tx) {
+      @read.keep_looks(tx, engine.tables, lost)
+    }) catch {
+      _ => trouble(engine, "looks", lost[0].act)
+    }
+  })
 }
 
 ///|

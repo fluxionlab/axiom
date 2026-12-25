@@ -123,7 +123,25 @@ pub async fn ask(
   query : @plan.QueryPlan,
   args : @plan.Cells,
 ) -> @read.Page raise @run.Stop {
-  raise Broken("not written yet")
+  if run.spent {
+    raise Broken(
+      "a dispatch in this transaction was refused or broke, and nothing more is done in it",
+    )
+  }
+  if run.under_way {
+    raise Broken("a query is asked while a dispatch is under way")
+  }
+  let engine = run.engine
+  let (page, looks) = @read.ask_in(
+    run.held.tx(),
+    engine.env,
+    engine.tables,
+    by,
+    query,
+    args,
+  )
+  run.looks.append(looks)
+  page
 }
 
 ///|

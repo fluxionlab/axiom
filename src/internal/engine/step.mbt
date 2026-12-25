@@ -468,13 +468,15 @@ async fn Work::finish(self : Work, ending : Ending) -> @run.Outcome {
     }
     run.changed[key.entity] = ()
   }
-  for one in run.engine.post_commit {
-    let (name, f) = one
-    run.after_commit(async fn() {
-      f(told) catch {
-        _ => trouble(run.engine, "post_commit", name)
-      }
-    })
+  if told.changes is [_, ..] {
+    for one in run.engine.post_commit {
+      let (name, f) = one
+      run.after_commit(async fn() {
+        f(told) catch {
+          _ => trouble(run.engine, "post_commit", name)
+        }
+      })
+    }
   }
   { ..outcome, event: Some(self.event), }
 }
