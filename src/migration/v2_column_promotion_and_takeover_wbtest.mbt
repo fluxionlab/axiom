@@ -1264,9 +1264,7 @@ async test "SQLite exact fixed-point shadow table rebuild (memory + file DB), In
   sq_mem.close()
 
   // 2. Real file-based SQLite DB full suite
-  let file_db_path = "/tmp/axiom_c02_02_shadow_" +
-    @driver.test_pg_wt_hash() +
-    ".db"
+  let file_db_path = test_sqlite_file("c02_02_shadow")
   lock_test_reset_sqlite_file_db(file_db_path)
   let sq_file : &@driver.DatabaseDriver = @driver.SqliteDriver::open(
     file_db_path,

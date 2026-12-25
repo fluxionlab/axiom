@@ -3121,7 +3121,7 @@ async fn run_v2_destructive_variant(
 ///|
 async test "migration_destructive_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, all 20 v1+v2 destructive/lossy/preserve-takeover/N-1/atomic-guard variants, approval necessity invariant, kill-resume & naive oracle) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
-  let sqlite_path = "/tmp/axiom_q07_f2_" + @driver.test_pg_wt_hash() + ".db"
+  let sqlite_path = test_sqlite_file("q07_f2")
 
   // 1. SQLite
   for seed = 1; seed <= seed_count; seed = seed + 1 {

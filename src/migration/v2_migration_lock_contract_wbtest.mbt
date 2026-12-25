@@ -427,7 +427,7 @@ async test "PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run by
 
 ///|
 async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity" {
-  let db_path = "/tmp/axiom_c01_06_lock_" + @driver.test_pg_wt_hash() + ".db"
+  let db_path = test_sqlite_file("c01_06_lock")
   lock_test_reset_sqlite_file_db(db_path)
 
   // It stands still all along, as the one of `Controller::new` does: the lease is by

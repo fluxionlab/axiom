@@ -166,6 +166,21 @@ fn mig_fuzz_sort_strings(xs : Array[String]) -> Array[String] {
 }
 
 ///|
+#cfg(target="native")
+const TEST_TARGET : String = "native"
+
+///|
+#cfg(target="js")
+const TEST_TARGET : String = "js"
+
+///|
+/// The SQLite file of one test. The two targets run at the same time, and so do
+/// several checkouts, so each has its own.
+fn test_sqlite_file(tag : String) -> String {
+  "/tmp/axiom_\{tag}_\{@driver.test_pg_wt_hash()}_\{TEST_TARGET}.db"
+}
+
+///|
 async fn mig_fuzz_reset_sqlite_file(db_path : String) -> Unit {
   let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open(db_path)
   let _ = drv.execute("PRAGMA foreign_keys = OFF", [])

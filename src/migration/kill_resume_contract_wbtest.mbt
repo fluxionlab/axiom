@@ -2148,7 +2148,7 @@ async fn run_k1_suite_on_backend(
 ///|
 async test "phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh Controller on SQLite and real PostgreSQL" {
   // 1. Real file-backed SQLite (closing and reopening fresh SqliteDriver + fresh Controller across crashes)
-  let sqlite_db_path = "/tmp/axiom_q07_k1_" + @driver.test_pg_wt_hash() + ".db"
+  let sqlite_db_path = test_sqlite_file("q07_k1")
   run_k1_suite_on_backend("sqlite-file", Some(sqlite_db_path), None) catch {
     err => fail("sqlite-file failed: " + @debug.to_string(err))
   }

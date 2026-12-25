@@ -1471,7 +1471,7 @@ async fn run_generative_fuzz_seed(
 ///|
 async test "migration_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, multi-entity/relation additive & constraint mutations, kill-resume, naive oracle & incremental smoke) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
-  let sqlite_path = "/tmp/axiom_q07_f1_" + @driver.test_pg_wt_hash() + ".db"
+  let sqlite_path = test_sqlite_file("q07_f1")
 
   // 1. SQLite (real file-backed DB with cross-instance reopen on kill-resume)
   for seed = 1; seed <= seed_count; seed = seed + 1 {
@@ -3682,9 +3682,7 @@ async fn run_v2_modular_generative_fuzz_seed(
 ///|
 async test "migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL" {
   let seed_count = mig_fuzz_seed_count()
-  let sqlite_path = "/tmp/axiom_v2_gen_fuzz_" +
-    @driver.test_pg_wt_hash() +
-    ".db"
+  let sqlite_path = test_sqlite_file("v2_gen_fuzz")
 
   // 1. SQLite
   for seed = 1; seed <= seed_count; seed = seed + 1 {
