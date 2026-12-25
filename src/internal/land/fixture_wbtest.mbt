@@ -231,15 +231,25 @@ async fn got(
 }
 
 ///|
-/// What opening these tables says; nothing when they are opened.
+fn on(driver : &@driver.DatabaseDriver, tables : Array[Table]) -> Tables {
+  { ..Tables::new(@plan.Program::empty(), driver.dialect()), tables, }
+}
+
+///|
+/// What opening these tables says, a line for each difference; nothing when they are opened.
 async fn said(
   driver : &@driver.DatabaseDriver,
   tables : Array[Table],
 ) -> Array[String] {
-  open_tables(driver, tables) catch {
-    NotOpened::Differs(lines) => return lines
-    NotOpened::OfTheOtherEngine(table~) => return ["other: \{table}"]
-    NotOpened::WhichSchema(why) => return ["schema: \{why}"]
+  on(driver, tables).open_in(@kernel.Cap::mint(), driver, false) catch {
+    Broken(why) => {
+      let lines = why.split("\n").map(l => l.to_owned()).collect()
+      return if lines[0].has_prefix("the tables in the database are not") {
+        lines[1:].to_owned()
+      } else {
+        lines
+      }
+    }
     err => raise err
   }
   []

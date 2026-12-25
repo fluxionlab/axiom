@@ -1,26 +1,7 @@
 ///|
 /// Why the tables of the application are not worked on in this database. Nothing was changed there.
 priv suberror NotOpened {
-  /// The tables are not those that are declared: what differs, a line for each.
-  Differs(Array[String])
-  /// It has the tables of the other engine. One database is of one engine, as neither knows what the
-  /// other writes.
-  OfTheOtherEngine(table~ : String)
-  /// PostgreSQL has no schema to make tables in, or it is not told which is meant.
-  WhichSchema(String)
-}
-
-///|
-impl Show for NotOpened with fn output(self, logger) {
-  logger.write_string(
-    match self {
-      Differs(lines) =>
-        "the tables in the database are not those that are declared:\n\{lines.join("\n")}"
-      OfTheOtherEngine(table~) =>
-        "the database has the table \{table} of the engine that was before this one: give this application a database of its own"
-      WhichSchema(why) => why
-    },
-  )
+  NotOpened(String)
 }
 
 ///|
@@ -30,43 +11,182 @@ let tables_of_the_other : Array[String] = [
 ]
 
 ///|
-/// Makes the tables in an empty database. In one that has them it looks whether they are as they are
-/// declared, and changes nothing: a difference raises `NotOpened`.
-async fn open_tables(
+/// What is taken for the time of a statement or two, by a number of its own and the schema.
+priv enum Turn {
+  /// Making the tables, or looking at them.
+  Making
+  /// The fingerprint: whoever dispatches shares it.
+  Fingerprint
+}
+
+///|
+async fn Turn::take(
+  self : Turn,
+  tx : &@driver.TransactionConn,
+  shared~ : Bool = false,
+) -> Unit raise @driver.DriverError {
+  // On SQLite one transaction that writes comes after the other anyway.
+  if tx.dialect() is Postgres {
+    let number = match self {
+      Making => 1635279213
+      Fingerprint => 1635279214
+    }
+    let kind = if shared { "_shared" } else { "" }
+    let _ = tx.query(
+      "SELECT pg_advisory_xact_lock\{kind}(\{number}, (SELECT oid FROM pg_namespace WHERE nspname = current_schema())::int)",
+      [],
+    )
+  }
+}
+
+///|
+/// `Tables::open`, without all that an application is opened with.
+async fn Tables::open_in(
+  self : Tables,
+  cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
-  tables : Array[Table],
-) -> Unit {
-  let cap = @kernel.Cap::mint()
-  let dialect = driver.dialect()
+  take_back : Bool,
+) -> Unit raise @run.Stop {
+  let alike = self.names_alike()
+  if !alike.is_empty() {
+    raise Broken(alike.join("\n"))
+  }
   @driver.with_transaction(cap, driver, async fn(tx) {
-    if dialect is Postgres {
-      own_schema_alone(tx, tables)
-    }
-    let live = live_lines(tx)
-    for name in tables_of_the_other {
-      if live.contains(name) {
-        raise OfTheOtherEngine(table=name)
+    self.make_or_look(tx)
+    self.take_over(tx, take_back)
+  }) catch {
+    NotOpened::NotOpened(why) => raise Broken(why)
+    @driver.DriverError::RetryableConflict(..)
+    | @driver.DriverError::ConnectionBusy(_)
+    | @driver.DriverError::ConnectionFailed(_)
+    | @driver.DriverError::Closed =>
+      raise Again("the database could not be opened")
+    // What the database says of a table has names in it and no values.
+    err => raise Broken("the database could not be opened: \{err}")
+  }
+}
+
+///|
+/// Names that differ only in small and capital letters. SQLite takes them for one, so an application
+/// that has them works on one database and not on the other.
+fn Tables::names_alike(self : Tables) -> Array[String] {
+  let out = []
+  let alike = (names : Array[String], of : String) => {
+    let seen : Map[String, String] = Map([])
+    for name in names {
+      let small = name.to_lower()
+      match seen.get(small) {
+        Some(other) =>
+          out.push(
+            "\{of} \{other} and \{name} differ only in small and capital letters, and SQLite takes them for one",
+          )
+        None => seen[small] = name
       }
     }
-    let ours = live
-      .iter()
-      .filter(x => {
-        tables.iter().any(t => t.name == x.0) ||
-        x.1.iter().any(l => l.has_prefix(@names.own(Version)))
-      })
-      .map(x => x.0)
-      .collect()
-    if ours.is_empty() {
-      for s in statements(tables, dialect) {
-        ignore(tx.execute(s.sql, []))
-      }
-      return
+  }
+  alike(self.tables.map(t => t.name), "the entities")
+  for t in self.tables {
+    alike(["id", ..t.columns.map(c => c.name)], "in \{t.name} the columns")
+  }
+  out
+}
+
+///|
+async fn Tables::make_or_look(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+) -> Unit {
+  if self.dialect is Postgres {
+    own_schema_alone(tx, self.tables)
+  }
+  let live = live_lines(tx)
+  for name in tables_of_the_other {
+    if live.contains(name) {
+      raise NotOpened(
+        "the database has the table \{name} of the engine that was before this one: give this application a database of its own",
+      )
     }
-    let found = differences(declared_lines(tx, tables), live, ours)
-    if !found.is_empty() {
-      raise NotOpened::Differs(found)
+  }
+  let known = [
+    ..kernel_plans.map(p => bare(@names.kernel_table(p.table))),
+    ..self.tables.map(t => t.name),
+  ]
+  let ours = live
+    .iter()
+    .filter(x => {
+      known.contains(x.0) ||
+      x.1.iter().any(l => l.has_prefix(@names.own(Version)))
+    })
+    .map(x => x.0)
+    .collect()
+  if ours.is_empty() {
+    for s in self.statements() {
+      ignore(tx.execute(s.sql, []))
     }
-  })
+    return
+  }
+  let found = differences(self.declared_lines(tx), live, ours)
+  if !found.is_empty() {
+    raise NotOpened(
+      "the tables in the database are not those that are declared:\n\{found.join("\n")}",
+    )
+  }
+}
+
+///|
+/// Makes this fingerprint the current one, unless another has already taken its place.
+async fn Tables::take_over(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+  take_back : Bool,
+) -> Unit {
+  let engine = @names.kernel_table(Engine)
+  let mine = self.program.fingerprint
+  let first = self.dialect.placeholder(1)
+  let there = tx.query(
+    "SELECT \"current\" FROM \{engine} WHERE \"fingerprint\" = \{first}",
+    [Text(mine)],
+  )
+  match there {
+    [row, ..] if row.get_at(0) is Some(Int(1L)) || !take_back => return
+    _ => ()
+  }
+  // The dispatches under way have it shared, so they are over then.
+  Turn::Fingerprint.take(tx)
+  let _ = tx.execute(
+    "UPDATE \{engine} SET \"current\" = 0 WHERE \"current\" = 1",
+    [],
+  )
+  let _ = tx.execute(
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\") VALUES (\{first}, 1) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
+    [Text(mine)],
+  )
+}
+
+///|
+/// `Tables::still_current`.
+async fn Tables::current_in(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+) -> Unit raise @run.Stop {
+  let current = try {
+    Turn::Fingerprint.take(tx, shared=true)
+    // A statement of its own, so that it sees what was written before the lock was given.
+    tx.query(
+      "SELECT \"fingerprint\" FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",
+      [],
+    )
+  } catch {
+    err => raise self.stop_of(err)
+  }
+  guard current is [row] && row.get_at(0) is Some(Text(now)) else {
+    raise Broken(
+      "the database does not tell which version of the application it is for",
+    )
+  }
+  if now != self.program.fingerprint {
+    raise Outdated
+  }
 }
 
 ///|
@@ -81,22 +201,15 @@ async fn own_schema_alone(
     [],
   )
   guard rows is [row] && row.get_at(1) is Some(Text(path)) else {
-    raise WhichSchema(
-      "the database does not tell which schema its sessions have",
-    )
+    raise NotOpened("the database does not tell which schema its sessions have")
   }
   guard row.get_at(0) is Some(Text(own)) else {
-    raise WhichSchema(
+    raise NotOpened(
       "none of the schemas of the search_path (\{path}) is there, or may be used by this user: make it, or set the search_path of all connections to one that is there",
     )
   }
   // Whoever waits here sees what the other has made.
-  ignore(
-    tx.query(
-      "SELECT pg_advisory_xact_lock(1635279213, (SELECT oid FROM pg_namespace WHERE nspname = current_schema())::int)",
-      [],
-    ),
-  )
+  Turn::Making.take(tx)
   // The default search_path begins with the name of the user: it is enough that somebody makes a
   // schema of that name, and the application would begin anew in it.
   if row.get_at(2).bind(v => v.as_bool()) is Some(true) && !tables.is_empty() {
@@ -108,7 +221,7 @@ async fn own_schema_alone(
     if elsewhere is [other, ..] &&
       other.get_at(0) is Some(Text(there)) &&
       there != own {
-      raise WhichSchema(
+      raise NotOpened(
         "the sessions have the schema \{own} for their own, as it is named like the user, and the tables are in \{there}: write the schema that is meant out in the search_path of all connections",
       )
     }
@@ -147,22 +260,21 @@ async fn live_lines(
 /// SQLite keeps the statements as they were written. PostgreSQL keeps what it made of them and writes
 /// that in words of its own, so there the tables are made a second time, as temporary ones, to have
 /// both in the same words. The transaction is taken back to where it was.
-async fn declared_lines(
+async fn Tables::declared_lines(
+  self : Tables,
   tx : &@driver.TransactionConn,
-  tables : Array[Table],
 ) -> Map[String, Array[String]] {
-  let dialect = tx.dialect()
-  match dialect {
+  match self.dialect {
     Sqlite => {
       let out : Map[String, Array[String]] = Map([])
-      for s in statements(tables, dialect) {
+      for s in self.statements() {
         out.set(s.table, [..out.get(s.table).unwrap_or([]), ..lines_of(s.sql)])
       }
       out
     }
     Postgres => {
       tx.savepoint("axiom_declared")
-      for s in statements(tables, dialect, temporary=true) {
+      for s in self.statements(temporary=true) {
         ignore(tx.execute(s.sql, []))
       }
       let out = catalog_lines(tx, "pg_my_temp_schema()")

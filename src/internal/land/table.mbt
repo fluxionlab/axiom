@@ -14,6 +14,9 @@ priv struct Column {
 priv struct Table {
   name : String
   columns : Array[Column]
+  keys : Array[@plan.KeyPlan]
+  /// The columns in which a timer waits for a moment.
+  due : Array[String]
 }
 
 ///|
@@ -39,7 +42,56 @@ fn tables_of(program : @plan.Program) -> Array[Table] {
         c.ty.points_to()
       },
     }),
+    keys: match program.limits_of(e.name) {
+      Some(l) => l.keys
+      None => []
+    },
+    due: {
+      let out = []
+      for t in program.timers {
+        if t.entity == e.name && !out.contains(t.at) {
+          out.push(t.at)
+        }
+      }
+      out
+    },
   })
+}
+
+///|
+/// Which rows a key holds of, as the index has it. PostgreSQL uses the index for a statement only
+/// when this stands in it word for word.
+fn key_holds(key : @plan.KeyPlan, before : String) -> String {
+  let mut out = "\{before}\{@names.own(Aside)} = 0"
+  if key.while_ is Some((state, those)) {
+    let listed = those.map(s => "'\{s.replace_all(old="'", new="''")}'")
+    out += " AND \{before}\{@names.column(state)} IN (\{listed.join(", ")})"
+  }
+  out
+}
+
+///|
+/// The index of a key. A row that has aside set has given up its key for the moment, and one without
+/// a value in every column has none.
+fn key_index(
+  t : Table,
+  place : Int32,
+  key : @plan.KeyPlan,
+  dialect : @driver.Dialect,
+) -> String {
+  let columns = key.columns.map(@names.column)
+  let mut where_ = key_holds(key, "")
+  let listed = if key.pair && columns is [a, b] {
+    // `LEAST` passes over a value that is not there, and `min` does not.
+    where_ += " AND \{a} IS NOT NULL AND \{b} IS NOT NULL"
+    match dialect {
+      Postgres => "LEAST(\{a}, \{b}), GREATEST(\{a}, \{b})"
+      Sqlite => "min(\{a}, \{b}), max(\{a}, \{b})"
+    }
+  } else {
+    columns.join(", ")
+  }
+  "CREATE UNIQUE INDEX \{@names.key_index(t.name, place)} ON \{@names.table(t.name)} (\{listed}) WHERE \{where_}"
 }
 
 ///|
@@ -107,12 +159,6 @@ fn statements(
     Postgres => ("bigint", "boolean", "false")
     Sqlite => ("INTEGER", "INTEGER", "0")
   }
-  // Without it SQLite makes a sum that is too large a floating point number, and keeps that.
-  let kind = match dialect {
-    Postgres => ""
-    Sqlite => " STRICT"
-  }
-  let make = if temporary { "CREATE TEMPORARY TABLE" } else { "CREATE TABLE" }
   let out = []
   let after = []
   for t in tables {
@@ -121,6 +167,9 @@ fn statements(
       "\{@names.own(Version)} \{whole} NOT NULL",
       "\{@names.own(LastEvent)} \{text} NOT NULL",
     ]
+    if !t.keys.is_empty() {
+      lines.push("\{@names.own(Aside)} \{whole} NOT NULL DEFAULT 0")
+    }
     let limits = [
       "CONSTRAINT \{@names.primary_key(t.name)} PRIMARY KEY (\{@names.column("id")})",
     ]
@@ -157,14 +206,30 @@ fn statements(
     }
     out.push({
       table: t.name,
-      sql: "\{make} \{@names.table(t.name)} (\n\{[..lines, ..limits].join(",\n")}\n)\{kind}",
+      sql: made(@names.table(t.name), [..lines, ..limits], dialect, temporary),
     })
+    for i, key in t.keys {
+      after.push({ table: t.name, sql: key_index(t, i, key, dialect), })
+    }
+    for at in t.due {
+      let column = @names.column(at)
+      after.push({
+        table: t.name,
+        sql: "CREATE INDEX \{@names.due_index(t.name, at)} ON \{@names.table(t.name)} (\{column}) WHERE \{column} IS NOT NULL",
+      })
+    }
   }
   [..out, ..after]
 }
 
 ///|
-/// What makes the tables in an empty database.
-fn ddl(tables : Array[Table], dialect : @driver.Dialect) -> Array[String] {
-  statements(tables, dialect).map(s => s.sql)
+/// What makes everything in an empty database.
+fn Tables::statements(
+  self : Tables,
+  temporary~ : Bool = false,
+) -> Array[Statement] {
+  [
+    ..kernel_statements(self.dialect, temporary~),
+    ..statements(self.tables, self.dialect, temporary~),
+  ]
 }

@@ -29,7 +29,7 @@ pub async fn Tables::open(
   env : @run.Env,
   take_back~ : Bool,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  self.open_in(env.cap, env.driver, take_back)
 }
 
 ///|
@@ -41,7 +41,8 @@ pub async fn Tables::still_current(
   env : @run.Env,
   tx : &@driver.TransactionConn,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  ignore(env)
+  self.current_in(tx)
 }
 
 ///|
@@ -146,9 +147,27 @@ pub fn Tables::has_mark(
 }
 
 ///|
+/// The condition under which the key at this place holds of a row: it has not put its key aside, and
+/// is in one of the states of the key. Whoever looks a row up by the key writes it into the
+/// statement as it is given, or PostgreSQL does not use the index.
+pub fn Tables::key_holds(
+  self : Tables,
+  entity : String,
+  key : Int32,
+  alias_ : String,
+) -> String {
+  guard self.tables.iter().find_first(t => t.name == entity) is Some(t) &&
+    t.keys.get(key) is Some(plan) else {
+    abort("there is no key \{key} of \{entity}")
+  }
+  key_holds(plan, "\{alias_}.")
+}
+
+///|
 /// Which declaration a violation is of. The names are made here, so they are only taken apart here.
+/// The text of the database is not in it, as that may have a value in it.
 pub fn Tables::stop_of(self : Tables, error : @driver.DriverError) -> @run.Stop {
-  abort("not written yet")
+  stop_for(self, error)
 }
 
 ///|

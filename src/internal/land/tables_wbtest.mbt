@@ -209,6 +209,8 @@ async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
       { name: "one", ty: inner, refers: None, },
       { name: "many", ty: List(inner), refers: None, },
     ],
+    keys: [],
+    due: [],
   }
   assert_eq(said(driver, [table]), [])
   let one : @plan.Value = One({ "n": Int(9007199254740993L), "maybe": Null })
@@ -378,7 +380,9 @@ async test "postgres: what somebody took away by hand is told" {
 async fn of_the_other(driver : &@driver.DatabaseDriver) -> Unit {
   let schema = @core.Schema::new(entities=[@core.Entity::new("Thing")])
   @runtime.Controller::new(schema, driver, @kernel.Cap::mint()).setup()
-  assert_eq(said(driver, alone(thing)), ["other: _InteractionEvent_"])
+  assert_eq(said(driver, alone(thing)), [
+    "the database has the table _InteractionEvent_ of the engine that was before this one: give this application a database of its own",
+  ])
 }
 
 ///|
@@ -413,7 +417,7 @@ async test "postgres: a schema that is named like the user does not hide the tab
     let user = driver.query("SELECT current_user::text", [])
     assert_eq(user[0].get_at(0), Some(Text("axiom")))
     assert_eq(said(driver, alone(thing)), [
-      "schema: the sessions have the schema axiom for their own, as it is named like the user, and the tables are in public: write the schema that is meant out in the search_path of all connections",
+      "the sessions have the schema axiom for their own, as it is named like the user, and the tables are in public: write the schema that is meant out in the search_path of all connections",
     ])
   })
 }
@@ -424,7 +428,7 @@ async test "postgres: a search_path that leads nowhere is told" {
     let told = within(driver, async fn(tx) {
       let _ = tx.execute("SET LOCAL search_path = nowhere", [])
       try own_schema_alone(tx, []) catch {
-        NotOpened::WhichSchema(why) => why
+        NotOpened::NotOpened(why) => why
         err => raise err
       } noraise {
         _ => "taken"
@@ -565,7 +569,9 @@ test "a value that does not fit is told by its column alone" {
 ///|
 test "what makes the tables on SQLite" {
   inspect(
-    ddl(tables_of(program_of([example])), Sqlite).join(";\n"),
+    statements(tables_of(program_of([example])), Sqlite)
+    .map(s => s.sql)
+    .join(";\n"),
     content=(
       #|CREATE TABLE "Person" (
       #|"id" TEXT NOT NULL,
@@ -642,7 +648,9 @@ test "what makes the tables on SQLite" {
 ///|
 test "what makes the tables on PostgreSQL" {
   inspect(
-    ddl(tables_of(program_of([example])), Postgres).join(";\n"),
+    statements(tables_of(program_of([example])), Postgres)
+    .map(s => s.sql)
+    .join(";\n"),
     content=(
       #|CREATE TABLE "Person" (
       #|"id" TEXT COLLATE "C" NOT NULL,

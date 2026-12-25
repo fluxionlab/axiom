@@ -9,6 +9,8 @@ import {
 // Values
 pub fn column(String) -> String
 
+pub fn due_index(String, String) -> String
+
 pub fn erased_check(String, String) -> String
 
 pub fn erased_mark(String) -> String
