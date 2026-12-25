@@ -331,7 +331,7 @@ async fn Bench::new(
     }
     // Sent long ago.
     let _ = driver.execute(
-      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', 'left', 1, 0, 1)",
+      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"shape\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{}', '\{sent_shape}', 'left', 1, 0, 1)",
       [],
     )
   }
@@ -346,6 +346,10 @@ async fn Bench::new(
     did: [],
   }
 }
+
+///|
+/// What the values that are sent are, as the landing part puts it down.
+let sent_shape = "{\"amount\":\"whole number\",\"payer\":\"personal text\",\"title\":\"text\"}"
 
 ///|
 /// A bill that is asked for, and the firm it is of.

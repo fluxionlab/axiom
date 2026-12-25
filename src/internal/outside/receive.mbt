@@ -34,6 +34,13 @@ let nothing_done : @run.Outcome = {
 }
 
 ///|
+/// 1.50 was kept as 150, and is not to be done as that.
+let told_otherwise : @plan.RefusalPlan = {
+  code: "told_otherwise",
+  status: 409,
+}
+
+///|
 let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
 
 ///|
@@ -296,6 +303,10 @@ async fn Desk::attempt(
     Go => ()
     TooOften => return self.end(it, GaveUp, for_review)
     Ended => return self.told_again(it.id)
+  }
+  // It was put down by a version to which its items meant something else.
+  if !self.within(tx => @land.told_otherwise(tx, self.tables, it.id)).is_empty() {
+    return self.end(it, Refused(told_otherwise), told_otherwise)
   }
   let mut last = ""
   for _ in 0..<Attempts {

@@ -41,6 +41,10 @@ async fn Desk::leftovers(
         _ => None
       }
       let why = match (row.get_at(5), row.get_at(6)) {
+        (Some(Text("refused")), Some(Text(code))) if code == told_otherwise.code => {
+          let items = @land.told_otherwise(tx, self.tables, id)
+          "\{code}: \{items.join(", ")}"
+        }
         (Some(Text("refused")), Some(Text(code))) => code
         (Some(Text(word)), _) => word
         _ => "still_tried"

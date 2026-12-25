@@ -468,3 +468,32 @@ async test "postgres: a moment that is put off while the timer goes for it" {
     assert_eq(one.due(), 1)
   })
 }
+
+///|
+async test "what was put down as something else is not done, and keeps the timers of its row waiting" {
+  on_both("otherwise", async fn(bench) {
+    let one = bench.runs()
+    bench.ways["a 5"] = NoTime
+    assert_eq(told(one.desk.receive(paid("a", 5L, bill="b1"))), "waiting")
+    // As a version put it down to which the amount had two digits after the point.
+    bench.run(
+      "UPDATE \"_Received_\" SET \"shape\" = REPLACE(\"shape\", 'whole number', 'number with 2 digits after the point')",
+    )
+    bench.ways.clear()
+    bench.sets("b1", "lapses", 2000L)
+    bench.sets("b2", "lapses", 2000L)
+    bench.now = 2000L
+    assert_eq(one.due(), 2)
+    assert_eq(bench.did, ["b2 Lapse"])
+    assert_eq(left(one.desk), [("Paid", "told_otherwise: amount")])
+    // It is not done by anybody's wish either, but the next version may read it.
+    let id = one.desk.leftovers(clerk)[0].id
+    assert_eq(told(one.desk.try_again(clerk, id)), "told_otherwise")
+    bench.run(
+      "UPDATE \"_Received_\" SET \"shape\" = REPLACE(\"shape\", 'number with 2 digits after the point', 'whole number')",
+    )
+    assert_eq(told(one.desk.try_again(clerk, id)), "done")
+    assert_eq(one.due(), 1)
+    assert_eq(bench.did, ["b2 Lapse", "a 5", "b1 Lapse"])
+  })
+}

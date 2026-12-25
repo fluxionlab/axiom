@@ -134,8 +134,8 @@ priv enum Next {
   Nothing
   Send(Int32, Json)
   LookUp
-  /// Never sent, and something it was to say has been erased.
-  Erased
+  /// Never sent, and never to be: what it was to say cannot be told any more, and why.
+  Lost(String)
   /// No attempt is left, or no time.
   Exhausted
   /// Nothing before this moment.
@@ -153,13 +153,14 @@ async fn Desk::next(
   self.within(async fn(tx) {
     let hold = if tx.dialect() is Postgres { " FOR NO KEY UPDATE" } else { "" }
     let rows = tx.query(
-      "SELECT \"step\", \"tries\", \"first_at\", \"content\" FROM \{request} WHERE \{self.this_one(1)} AND \{@land.under_way}\{hold}",
+      "SELECT \"step\", \"tries\", \"first_at\", \"content\", \"shape\" FROM \{request} WHERE \{self.this_one(1)} AND \{@land.under_way}\{hold}",
       lease.told(),
     )
     guard rows is [row] else { return Nothing }
     guard row.get_at(0) is Some(Text(step)) &&
       row.get_at(1) is Some(Int(tries)) &&
-      row.get_at(3) is Some(Text(content)) else {
+      row.get_at(3) is Some(Text(content)) &&
+      row.get_at(4) is Some(Text(shape)) else {
       raise @run.Broken("a request that is not whole")
     }
     let leave = async fn() {
@@ -190,10 +191,16 @@ async fn Desk::next(
     if step == "accepted" {
       return if asks { LookUp } else { Later(end) }
     }
-    guard self.filled(tx, process, host, self.tables.request_content(content))
+    // It was put down by a version to which its items meant something else.
+    let otherwise = !self.tables
+      .request_otherwise(process.name, shape)
+      .is_empty()
+    guard !otherwise &&
+      self.filled(tx, process, host, self.tables.request_content(content))
       is Some(content) else {
+      let why = if otherwise { "content_otherwise" } else { "content_erased" }
       if tries == 0L {
-        return Erased
+        return Lost(why)
       }
       if asks {
         return LookUp
@@ -201,12 +208,7 @@ async fn Desk::next(
       @land.note(
         tx,
         self.tables,
-        {
-          kind: "content_erased",
-          at: process.name,
-          row: Some(lease.host),
-          due: None,
-        },
+        { kind: why, at: process.name, row: Some(lease.host), due: None, },
         at=now,
       )
       return leave()
@@ -304,7 +306,7 @@ async fn Sender::deliver(self : Sender, lease : Lease) -> Unit raise @run.Stop {
     Nothing => return
     Later(at) => return desk.put_back(lease, at, None)
     Exhausted => return desk.unknown(lease, process)
-    Erased => (Ok(@code.Reply::Failed(code="content_erased", message="")), None)
+    Lost(why) => (Ok(@code.Reply::Failed(code=why, message="")), None)
     Send(attempt, content) =>
       (
         self.asked(() => (handler.send)({ key, attempt, content, }), process),

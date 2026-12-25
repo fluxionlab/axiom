@@ -70,7 +70,7 @@ async fn Bench::bill(self : Bench, id : String) -> Unit {
   for
     sql in [
       ..rows_of(id),
-      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{\"amount\":5}', 'to_send', 0, \{self.now}, 0)",
+      "INSERT INTO \"_Request_\" (\"process\", \"host_entity\", \"host_id\", \"entry\", \"event\", \"content\", \"shape\", \"step\", \"tries\", \"next_at\", \"fence\") VALUES ('Collect', 'Bill', '\{id}', 1, 'e', '{\"amount\":5}', '\{sent_shape}', 'to_send', 0, \{self.now}, 0)",
     ] {
     ignore(self.driver.execute(sql, []))
   }
@@ -264,6 +264,30 @@ async test "what was sent, is erased and is never asked for is left to somebody"
     assert_eq(other.sent.length(), 1)
     assert_eq(left(one.desk), [("Collect", "content_erased")])
     assert_eq(bench.stands("n1"), "Asking, left")
+  })
+}
+
+///|
+async test "a request put down as something else is not sent" {
+  on_both("request_otherwise", async fn(bench) {
+    let other = Other::new()
+    let one = bench.sender(other)
+    let older = async fn() {
+      bench.run(
+        "UPDATE \"_Request_\" SET \"shape\" = REPLACE(\"shape\", 'whole number', 'number with 2 digits after the point')",
+      )
+    }
+    bench.bill("n1")
+    older()
+    bench.bill("n2")
+    assert_eq(one.once(), 2)
+    assert_eq(bench.did, ["n1 failed content_otherwise"])
+    assert_eq(other.sent.length(), 1)
+    // The other may have arrived: it is only asked for.
+    older()
+    bench.now += 200_000L
+    assert_eq(one.once(), 1)
+    assert_eq((other.sent.length(), other.looked_up.length()), (1, 1))
   })
 }
 

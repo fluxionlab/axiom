@@ -151,7 +151,7 @@ async fn Desk::clear(self : Desk, due : Due) -> Clear raise @run.Stop {
   self.within(async fn(tx) {
     inbox_lock(tx, alone=true)
     let rows = tx.query(
-      "SELECT o.\"id\", 1 FROM (SELECT \"id\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)} ORDER BY \"at\", \"id\" LIMIT 1) o UNION ALL SELECT r.\"id\", 0 FROM \{received} r WHERE r.\"conclusion\" IN ('refused', 'gave_up', 'differs') AND r.\"at\" <= \{self.parameter(2, Int)} AND (r.\"host_id\" IS NULL OR (r.\"host_entity\" = \{word(3)} AND r.\"host_id\" = \{word(4)})) AND (r.\"conclusion\" <> 'refused' OR r.\"reason\" = '\{earlier_not_done.code}' OR EXISTS (SELECT 1 FROM \{trouble} x WHERE x.\"closed_at\" IS NULL AND x.\"kind\" = 'turned_undone' AND x.\"at\" = r.\"name\" AND x.\"row_entity\" = r.\"host_entity\" AND x.\"row_id\" = r.\"host_id\"))",
+      "SELECT o.\"id\", 1 FROM (SELECT \"id\" FROM \{received} WHERE \"conclusion\" IS NULL AND \"at\" <= \{self.parameter(1, Int)} ORDER BY \"at\", \"id\" LIMIT 1) o UNION ALL SELECT r.\"id\", 0 FROM \{received} r WHERE r.\"conclusion\" IN ('refused', 'gave_up', 'differs') AND r.\"at\" <= \{self.parameter(2, Int)} AND (r.\"host_id\" IS NULL OR (r.\"host_entity\" = \{word(3)} AND r.\"host_id\" = \{word(4)})) AND (r.\"conclusion\" <> 'refused' OR r.\"reason\" IN ('\{earlier_not_done.code}', '\{told_otherwise.code}') OR EXISTS (SELECT 1 FROM \{trouble} x WHERE x.\"closed_at\" IS NULL AND x.\"kind\" = 'turned_undone' AND x.\"at\" = r.\"name\" AND x.\"row_entity\" = r.\"host_entity\" AND x.\"row_id\" = r.\"host_id\"))",
       [Int(due.at), Int(due.at), Text(due.host.entity), Text(due.host.id)],
     )
     let left = []
