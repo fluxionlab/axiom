@@ -1,6 +1,5 @@
 ///|
 /// A column of a table, as the plan declares it.
-#derive(Eq, Debug)
 priv struct Column {
   name : String
   ty : @plan.TypePlan
