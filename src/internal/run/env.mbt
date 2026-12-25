@@ -72,6 +72,7 @@ pub(all) struct Probe {
 #derive(Eq, Debug)
 pub(all) enum Point {
   BeforeDoor(@plan.RowKey)
+  AfterDoor(@plan.RowKey)
   BeforeKey(String)
   BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])
   AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])

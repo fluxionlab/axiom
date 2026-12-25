@@ -3,7 +3,9 @@
 import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/derive",
   "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/eval",
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land",
