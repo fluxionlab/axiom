@@ -3,26 +3,7 @@
 // queue, or whose model does not declare it. So each table of a queue is noted there with it.
 
 ///|
-/// The framework may still give a finished entry to nobody. A dead letter is not finished: it may be
-/// sent again as long as it is there.
-fn OutboxStatus::is_finished(self : OutboxStatus) -> Bool {
-  match self {
-    Acked => true
-    Pending | Leased | DeadLetter => false
-  }
-}
-
-///|
-/// As `OutboxStatus::is_finished`.
-fn ScheduledTriggerStatus::is_finished(self : ScheduledTriggerStatus) -> Bool {
-  match self {
-    Fired | Cancelled | StaleFenceSkipped => true
-    Pending | Leased | DeadLetter => false
-  }
-}
-
-///|
-/// As `OutboxStatus::is_finished`. The result of a task that has one is still to be applied.
+/// The framework gives a finished task to nobody. The result of a task that has one is still to be applied.
 fn AsyncTaskStatus::is_finished(self : AsyncTaskStatus) -> Bool {
   match self {
     Applied | Skipped => true
@@ -41,20 +22,9 @@ pub fn queue_note_statements(
     @core.table_name_key(table) == @core.table_name_key(name)
   }
   let finished = if named(outbox_table_name) {
-    let statuses : Array[OutboxStatus] = [Pending, Leased, Acked, DeadLetter]
-    statuses.filter(OutboxStatus::is_finished).map(OutboxStatus::to_db_string)
+    [..@own_tables.finished_outbox_statuses]
   } else if named(scheduled_trigger_table_name) {
-    let statuses : Array[ScheduledTriggerStatus] = [
-      Pending,
-      Leased,
-      Fired,
-      Cancelled,
-      StaleFenceSkipped,
-      DeadLetter,
-    ]
-    statuses
-    .filter(ScheduledTriggerStatus::is_finished)
-    .map(ScheduledTriggerStatus::to_db_string)
+    [..@own_tables.finished_timer_statuses]
   } else {
     let statuses : Array[AsyncTaskStatus] = [Pending, Success, Applied, Skipped]
     statuses

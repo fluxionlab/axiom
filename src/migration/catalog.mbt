@@ -49,6 +49,8 @@ pub(all) struct DatabaseCatalog {
   dialect : @driver.Dialect
   tables : Map[String, CatalogTable]
   table_names : Array[String]
+  /// Whether a name without a table here may be found in another schema: `@own_schema.goes_on`.
+  priv goes_on : Bool
   /// The triggers and views of a SQLite database, oldest first.
   priv sqlite_dependents : Array[CatalogDependent]
 }
@@ -536,7 +538,14 @@ async fn introspect_catalog_with_query(
       }
     }
   }
-  { dialect, tables, table_names, sqlite_dependents, }
+  let goes_on = if dialect is Postgres {
+    @own_schema.goes_on(run_query) catch {
+      err => raise lift_catalog_error(err)
+    }
+  } else {
+    false
+  }
+  { dialect, tables, table_names, goes_on, sqlite_dependents, }
 }
 
 ///|

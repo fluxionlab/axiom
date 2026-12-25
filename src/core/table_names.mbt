@@ -11,6 +11,11 @@ pub let framework_table_names : ReadOnlyArray[String] = [
 ]
 
 ///|
+/// The table by which a database is known to be of the engine that comes after this one, and is not to
+/// be worked on by this one. Its installation makes it first, in one transaction with the others.
+pub let next_engine_table_name : String = "_Engine_"
+
+///|
 /// The beginnings of names no table of an application may have: those of the
 /// framework's own transient tables, and those SQLite refuses.
 let reserved_table_prefixes : ReadOnlyArray[String] = ["__axiom_", "sqlite_"]
@@ -148,6 +153,7 @@ fn validate_table_names(schema : Schema) -> Unit raise SchemaError {
   for name in framework_table_names {
     owners[table_name_key(name)] = "the framework's own table '\{name}'"
   }
+  owners[table_name_key(next_engine_table_name)] = "the engine that comes after this one"
   let claim = fn(
     kind : String,
     name : String,

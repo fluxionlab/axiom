@@ -426,15 +426,15 @@ async fn MigrationEngine::run_migrate(
     _ => ()
   }
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
+  let driver = controller.driver(@kernel.Cap::mint())
+  // Before the lock, which makes its table.
+  refuse_database_of_others(driver, new=false, phase="pre-run")
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }
   controller.require_registered(@kernel.Cap::mint(), "migrate", Rebuild) catch {
     err => raise MigrationError::Runtime(err)
   }
-  let driver = controller.driver(@kernel.Cap::mint())
-  // The lock makes its table.
-  refuse_tables_further_on(driver, new=false)
   let lock_guard = acquire_migration_lock(
     driver,
     lease_ttl_ms=options.lock_lease_ttl_ms,
@@ -462,6 +462,30 @@ async fn heartbeat_lock_opt(
 }
 
 ///|
+/// Refuses where a table that the version before has is gone from the own schema and one of its name is
+/// in another one: the rows would be taken from there. What the version before may not have is made.
+async fn refuse_to_migrate_tables_elsewhere(
+  driver : &@driver.DatabaseDriver,
+  previous : MigrationManifest,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let found = @own_schema.found_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    previous.storage.tables.map(table => table.table_name),
+  ) catch {
+    err =>
+      raise normalize_migration_error(MigrationError::Driver(err), "pre-run")
+  }
+  if !found.is_empty() {
+    raise MigrationError::Storage(
+      Unsupported(
+        "Cannot migrate: the schema of this application has not all the tables of the model it was set up with, and a schema further on in the search_path has some of the same name, which are another application's: \{found.map(t => "'\{t.0}' in '\{t.1}'").join(", ")}. Restore those that are gone",
+      ),
+    )
+  }
+}
+
+///|
 async fn MigrationEngine::migrate_with_lock(
   self : MigrationEngine,
   controller : @runtime.Controller,
@@ -476,6 +500,7 @@ async fn MigrationEngine::migrate_with_lock(
     Some(m) => m
     None => refuse_without_manifest(driver, "Cannot migrate")
   }
+  refuse_to_migrate_tables_elsewhere(driver, previous_manifest)
   let next_manifest = self.build_manifest(controller.schema)
 
   // Check for unfinished migration run BEFORE diff validation so target-model switch

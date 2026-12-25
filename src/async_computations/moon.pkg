@@ -6,6 +6,7 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/exact_int",
   "fluxionlab/axiom/internal/own_schema",
+  "fluxionlab/axiom/internal/own_tables",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/unfinished_work",
   "fluxionlab/axiom/runtime",

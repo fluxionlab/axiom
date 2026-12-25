@@ -5,9 +5,12 @@
 
 ///|
 /// The tables of the queues that the model of `storage` needs: of asynchronous computations, of the
-/// outbox and of the timers.
+/// outbox and of the timers. Beside others, where the `search_path` goes on to another schema, it
+/// needs the outbox and the timers whatever it declares: a worker looks into them, and would find
+/// those of the application there.
 fn queue_tables_of(
   storage : @storage.ERStorage,
+  beside_others : Bool,
 ) -> Array[@storage.FrameworkTable] raise MigrationError {
   let dialect = storage.schema_dialect
   let tables : Array[@storage.FrameworkTable] = []
@@ -20,7 +23,7 @@ fn queue_tables_of(
     }
     tables.push(@storage.FrameworkTable::new(name, statements))
   }
-  if schema_needs_outbox_table(storage.schema) {
+  if beside_others || schema_needs_outbox_table(storage.schema) {
     tables.push(
       @storage.FrameworkTable::new(
         @async_computations.outbox_table_name,
@@ -28,7 +31,7 @@ fn queue_tables_of(
       ),
     )
   }
-  if schema_needs_scheduled_trigger_table(storage.schema) {
+  if beside_others || schema_needs_scheduled_trigger_table(storage.schema) {
     tables.push(
       @storage.FrameworkTable::new(
         @async_computations.scheduled_trigger_table_name,
@@ -43,8 +46,11 @@ fn queue_tables_of(
 /// The tables of the framework for the model of `storage`, those of the queues included.
 fn framework_tables_of(
   storage : @storage.ERStorage,
+  beside_others~ : Bool = false,
 ) -> Array[@storage.FrameworkTable] raise MigrationError {
-  @storage.framework_tables(storage.dialect)..append(queue_tables_of(storage))
+  @storage.framework_tables(storage.dialect)..append(
+    queue_tables_of(storage, beside_others),
+  )
 }
 
 ///|
@@ -103,7 +109,8 @@ fn framework_table_steps(
   catalog : DatabaseCatalog,
 ) -> Array[(String, Bool, String)] raise MigrationError {
   let steps : Array[(String, Bool, String)] = []
-  for table in framework_tables_of(storage) {
+  let tables = framework_tables_of(storage, beside_others=catalog.goes_on)
+  for table in tables {
     let there = catalog.tables.get(table.name)
     if there is Some(there) {
       for column in columns_made_by(storage.dialect, table.statements[0]) {
@@ -129,7 +136,7 @@ fn framework_table_steps(
     }
   }
   // A queue that the model does not have is there with its entries all the same.
-  let made = framework_tables_of(storage).map(table => table.name)
+  let made = tables.map(table => table.name)
   let there = Map::from_iter(
     catalog.tables
     .iter()

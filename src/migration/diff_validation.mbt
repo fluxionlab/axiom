@@ -1658,6 +1658,7 @@ async fn MigrationEngine::run_validate_diff(
 ) -> DryRunPlan raise MigrationError {
   let approved_diff = approved_diff.map(d => d.handed_over())
   let driver = controller.driver(@kernel.Cap::mint())
+  refuse_database_of_others(driver, new=false, phase="pre-run")
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
     None => refuse_without_manifest(driver, "Cannot validate migration diff")

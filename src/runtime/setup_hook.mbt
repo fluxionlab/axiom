@@ -18,6 +18,8 @@ pub(all) enum SetupAction {
   /// Skip physical DDL and computation initialization; only build/attach the scheduler and run `after_setup`.
   SkipInit
   /// Hook completely handled setup; return immediately without running storage setup, initialization, or `after_setup`.
+  /// Here and after `SkipInit`, a database is still refused where a table of the application would be found in a later
+  /// schema of the `search_path` on PostgreSQL.
   Handled
 }
 

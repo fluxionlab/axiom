@@ -1470,16 +1470,19 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 状态机的状态列是机密时，迁移报的非法状态写成 `[REDACTED]`；处理器交回的坏 JSON 与坏小数，错误里不再引原文。
 
 - **PostgreSQL 上，应用自己的 schema 是连接的 `current_schema()`**，即 `search_path` 里第一个存在、有权用的（`2026-12-25-an-application-in-a-schema-of-its-own-is-looked-for-in-public.md`）。建表、查表、列、索引、约束、序列、排序规则都只认它。以前建表照 `search_path`，查却只查 `public`。用 `public` 的不受影响，什么也不用做。
-  - 几份应用可以放在同一个库里，各占一个 schema，各用各的表与锁（安装、迁移、计时器的锁都是），只有下面「缺一张表」的情形例外。迁移与计时器的锁在 `public` 里的键不变；别的 schema 的键由原来的键与 schema 的名字算出，所以**表不在 `public` 的应用，升级时新旧两个版本的进程不要同时迁移、同时跑计时器**：它们拿的不是同一把锁。自己给了 `trigger_advisory_lock_key` 的，照给的用，几份应用要给不同的。
-  - `search_path` 后面还列着别的 schema 的（例如 `app, public`），那里的同名表不当成自己的：不读来当清单，迁移不改、不删它，**前提是自己的 schema 里有这张表**。自定义类型与扩展（例如装在 `public` 的向量）仍照 `search_path` 找，所以要用它们的，`public` 照样列在后面。
-  - **例外：自己的 schema 里缺一张表，而 `search_path` 后面的 schema 里有同名的，读写会落到那一张上，那多半是别的应用的**（OOS-176，以前就这样，还没有修）。框架执行的语句只写表名，由数据库照 `search_path` 找。已知会碰到的：
-    - 没有声明计时器的应用没有 `_ScheduledTrigger_`，它的 `ManagedWorker` 会取走旁边那份应用到期的计时器，办不成，几轮之后那些计时器成了 `dead_letter`。没有声明发件箱的，会收下旁边的消息并标成已办。
-    - 模型比库里多一个实体就附着，或自己的一张表被删了，行会写进旁边的同名表。附着不一定会报。
-    - **避法：`search_path` 只写自己的 schema，不列别的应用的。** 扩展与自定义类型装在单独的 schema 里（例如 `app, extensions`），不要为了它们把 `public` 列在后面，除非 `public` 里没有应用。这样缺了表会报 `42P01`，碰不到别人的。
+  - 几份应用可以放在同一个库里，各占一个 schema，互不影响，包括安装、迁移与计时器的锁。迁移与计时器的锁在 `public` 里的键不变；别的 schema 的键由原来的键与 schema 的名字算出，所以**表不在 `public` 的应用，升级时新旧两个版本的进程不要同时迁移、同时跑计时器**：它们拿的不是同一把锁。自己给了 `trigger_advisory_lock_key` 的，照给的用，几份应用要给不同的。
+  - `search_path` 后面还列着别的 schema 的（例如 `app, public`），那里的同名表不当成自己的：不读来当清单，也不改、不删。自定义类型与扩展（例如装在 `public` 的向量）仍照 `search_path` 找，所以要用它们的，`public` 照样列在后面。
+  - **自己的 schema 里缺一张表、而 `search_path` 后面的 schema 里有同名的，附着、迁移报 `Storage(Unsupported(_))`**，列出是哪几张；框架的表还写出建它的语句（`2026-12-25-a-table-missing-in-the-own-schema-is-another-applications.md`）。以前不报，读写会落到后面那一张上：没有声明计时器的应用，`ManagedWorker` 会取走旁边那份应用到期的计时器，直到它们成了 `dead_letter`；没有挂引擎的发件箱会收下旁边的消息。后面没有同名的，照旧不多要求任何表。
+    - `search_path` 后面还有别的 schema 时，安装与迁移总会建 `_Outbox_` 与 `_ScheduledTrigger_`，不论模型声明没声明。后面没有别的 schema 的（只写自己的 schema，或只写 `public`），不多建。
+    - **旧版本装的库可能没有这两张表。** 旁边已有别的应用的，附着时会拒绝：照报错里的语句建，或迁移一次。旁边还没有的，附着照常；之后才在旁边装别的应用，或才把别的 schema 加进 `search_path`，正在跑的进程不会知道，所以装之前先补上这两张表。
+    - 用不着后面那些 schema 的，**`search_path` 只写自己的 schema 最稳妥**。扩展与自定义类型可以装在单独的 schema 里（例如 `app, extensions`），不必为了它们把别的应用所在的 `public` 列在后面。用这样的 `search_path` 装的库，模型没有声明的也没有那两张队列表；以后要在后面加上别的 schema，先照上一条补表。
+    - 自己实现 `AsyncTaskLifecycleHook`、另有任务表的，实现 `task_tables` 报出表名与建表语句，才会一并核对；不实现的，照旧。
+    - 自己实现 `SetupAcceptanceHook`、交回 `Handled` 或 `SkipInit` 的，附着时也核对。
   - **一个应用的所有连接要用同一个 `search_path`。** 设在连接地址里（`?options=-c%20search_path%3Dapp`）、角色上（`ALTER ROLE … SET`）或库上（`ALTER DATABASE … SET`）。只在一个会话里执行 `SET` 不算：连接池里别的连接、拿锁的连接看不到它。照前三种设的，语句超时、连接断了重连、`RESET`、`DISCARD ALL` 之后仍是同一个 schema，因为会话的缺省值就是它。只读副本的连接也要这样设，框架不核对它的 schema。
   - `search_path` 里一个存在的 schema 都没有时，迁移引擎与附着报 `QueryFailed`（`3F000`），写明是哪个 `search_path`；以前当成空库。框架不替你建 schema。没有挂迁移引擎的 `setup` 也一样，都在建表之前。
-  - **自己的 schema 里没有框架的表，而 `search_path` 后面的 schema 里有，附着、迁移、补基线、不写明安装的 `setup` 报 `Storage(Unsupported(_))`，什么都不建。** 常见的是默认的 `"$user", public`：表都在 `public` 里，后来有人建了一个与用户同名的 schema，「自己的」就变成了它。处理办法是把 `search_path` 写成 `public`。真要在旁边另装一份的，把自己的 schema 写在 `search_path` 最前面，用 `install=true`（写在迁移引擎的 `setup` 或 `as_setup_hook` 的选项里）或 `setup_with_mode(Install)`；自己实现 `SetupAcceptanceHook`、由钩子决定安装的，实现 `installs` 返回 `true`；自己的 schema 只是靠 `"$user"` 得来的，写明安装也不行。自己的 schema 与用户同名、已经写明在最前面，而后面又留着 `"$user"` 的（例如 `axiom, "$user", public`），写明安装现在也会被拒绝：去掉后面的 `"$user"` 就行。
+  - **自己的 schema 里没有框架的表，而 `search_path` 后面的 schema 里有，附着、迁移、补基线、不写明安装的 `setup` 报 `Storage(Unsupported(_))`，什么都不建。** 常见的是默认的 `"$user", public`：表都在 `public` 里，后来有人建了一个与用户同名的 schema，「自己的」就变成了它。处理办法是把 `search_path` 写成 `public`。真要在旁边另装一份的，把自己的 schema 写在 `search_path` 最前面，用 `install=true`（写在迁移引擎的 `setup` 或 `as_setup_hook` 的选项里）或 `setup_with_mode(Install)`；自己实现 `SetupAcceptanceHook`、由钩子决定安装的，实现 `installs` 返回 `true`；自己的 schema 只是靠 `"$user"` 得来的，写明安装也不行；已经写明在 `"$user"` 之前的（例如 `axiom, "$user", public`）可以。
   - 表不在 `public` 的库，以前用 `MigrationEngine` 附着时查到的是空的，或是 `public` 里别人的表；升级之后查到的是自己的，清单与表对不上的会照实报出来，照第 1.5 节补基线或迁移。不挂迁移钩子的 `setup` 也看得到那里的清单与没办完的事。
+- **一个库只归一种引擎。** 库里有名为 `_Engine_` 的表时，那是下一代引擎的库：`setup`（安装、附着，挂不挂迁移引擎都一样）、补基线、比较、迁移（`dry_run` 也是）都报 `Storage(Unsupported(_))`，什么都不写（`2026-12-25-a-database-of-the-next-engine-is-not-written.md`）。PostgreSQL 上只看自己的 schema，旁边的 schema 里有没有不影响。因此实体、关系不能再用 `_Engine_`（不分大小写）作表名，编译时报 `ConflictingDeclaration`。
 
 ## 9. 大对象与擦除
 

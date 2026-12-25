@@ -2459,7 +2459,7 @@ pub async fn Controller::setup_on(
     Attach => false
     Default => self.setup_hooks.iter().any(hook => hook.installs())
   }
-  refuse_tables_further_on(driver, new~)
+  refuse_database_of_others(driver, new~)
   for hook in self.setup_hooks {
     hook.setup_begins(ignore_unsupported_index_methods~)
   }
@@ -2472,6 +2472,7 @@ pub async fn Controller::setup_on(
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
+      self.refuse_tables_elsewhere(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
     } else {
@@ -2485,9 +2486,13 @@ pub async fn Controller::setup_on(
     ask_setup_hooks(self.setup_hooks, hook => {
       hook.before_setup(self.schema, self.storage, driver, mode)
     }) {
-    Handled => return
+    Handled => {
+      self.refuse_tables_elsewhere(driver)
+      return
+    }
     SkipInit => {
       refuse_between_two_versions(driver)
+      self.refuse_tables_elsewhere(driver)
       self.require_text_collation(driver)
       let _ = self.ensure_scheduler()
       for hook in self.setup_hooks {
@@ -2522,15 +2527,60 @@ pub async fn Controller::setup_on(
 }
 
 ///|
-/// `@own_schema.tables_further_on`, before anything is read or made.
-async fn refuse_tables_further_on(
+/// `@own_schema.refused`, before anything is read or made.
+async fn refuse_database_of_others(
   driver : &@driver.DatabaseDriver,
   new~ : Bool,
 ) -> Unit raise RuntimeError {
-  guard driver.dialect() is Postgres else { return }
-  let refused = @own_schema.tables_further_on(
+  let refused = @own_schema.refused(
+    driver.dialect(),
     (sql, params) => driver.query(sql, params),
     new~,
+  ) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise RuntimeError::Storage(Unsupported(message))
+  }
+}
+
+///|
+/// Makes the tables of the outbox and of the timers also for a model that declares nothing for them, if
+/// the `search_path` goes on to another schema: a worker looks into them, and would find those of the
+/// application there, now or once it is installed.
+async fn make_queues_beside_others(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  try {
+    if @own_schema.goes_on((sql, params) => driver.query(sql, params)) {
+      for table in @own_tables.queues(storage.schema_dialect) {
+        for sql in table.statements {
+          ignore(driver.execute(sql, []))
+        }
+      }
+    }
+  } catch {
+    err => raise RuntimeError::Driver(err)
+  }
+}
+
+///|
+/// Refuses to work on a database where one of the tables would be another application's.
+async fn Controller::refuse_tables_elsewhere(
+  self : Controller,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  let tasks = []
+  for hook in self.async_hooks {
+    tasks.append(hook.task_tables(self.storage))
+  }
+  let refused = @own_tables.refused_for_tables_elsewhere(
+    (sql, params) => driver.query(sql, params),
+    self.storage,
+    tasks~,
   ) catch {
     err => raise RuntimeError::Driver(err)
   }
@@ -2686,12 +2736,14 @@ async fn Controller::install_on(
   self.storage.setup(driver, ignore_unsupported_index_methods~) catch {
     err => raise RuntimeError::Storage(err)
   }
+  make_queues_beside_others(self.storage, driver)
   for hook in self.hooks {
     (hook.on_setup)(self.storage, driver)
   }
   for ahook in self.async_hooks {
     ahook.on_setup(self.storage, driver)
   }
+  self.refuse_tables_elsewhere(driver)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   self

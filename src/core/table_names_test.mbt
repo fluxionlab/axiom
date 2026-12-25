@@ -58,6 +58,11 @@ test "a schema in which two declarations would have one table is refused by name
     (["__axiom_shadow_Left"], None, ["__axiom_shadow_Left", "'__axiom_'"]),
     (["SQLite_probe"], None, ["SQLite_probe", "'sqlite_'"]),
     (["_outbox_"], None, ["Entity '_outbox_'", "'_Outbox_'"]),
+    (
+      ["_engine_"],
+      None,
+      ["Entity '_engine_'", "the engine that comes after this one"],
+    ),
     (["_interactionevent_"], None, ["'_InteractionEvent_'"]),
     ..[
       "_axiom_id_seq", "_RealDictionary_", "_DispatchIdempotency_", "_Outbox_", "_ScheduledTrigger_",

@@ -32,20 +32,128 @@ pub async fn own_schema(
 }
 
 ///|
+/// Whether the `search_path` goes on to another schema that is there. A name that the own schema has no
+/// table for may be found in it, now or when another application is installed there.
+pub async fn goes_on(
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+) -> Bool raise @driver.DriverError {
+  query(
+    "SELECT 1 FROM unnest(current_schemas(false)) AS s(name) WHERE s.name <> current_schema() LIMIT 1",
+    [],
+  )
+  is [_, ..]
+}
+
+///|
+/// Those of the tables `names` that a statement with the bare name would find in a schema that is not
+/// the own one, each with that schema. The database is asked what it finds: a view would do as well.
+pub async fn found_elsewhere(
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  names : Array[String],
+) -> Array[(String, String)] raise @driver.DriverError {
+  if names.is_empty() {
+    return []
+  }
+  let list = names
+    .map(name => "'\{name.replace_all(old="'", new="''")}'")
+    .join(", ")
+  query(
+    "SELECT t.name, n.nspname::text FROM unnest(ARRAY[\{list}]::text[]) WITH ORDINALITY AS t(name, nr) " +
+    "JOIN pg_class c ON c.oid = to_regclass(quote_ident(t.name)) AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') " +
+    "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname <> current_schema() ORDER BY t.nr",
+    [],
+  ).filter_map(row => {
+    if (row.get_at(0), row.get_at(1)) is (Some(Text(name)), Some(Text(schema))) {
+      Some((name, schema))
+    } else {
+      None
+    }
+  })
+}
+
+///|
+/// The names of a `search_path` as they are written there, without the quotes: one without quotes in
+/// lower case, as PostgreSQL takes it.
+fn names_of_path(path : String) -> Array[String] {
+  let names = []
+  let name = StringBuilder()
+  let mut quoted = false
+  let chars = path.to_array()
+  let mut i = 0
+  while i < chars.length() {
+    match chars[i] {
+      '"' if quoted && chars.get(i + 1) is Some('"') => {
+        name.write_char('"')
+        i += 1
+      }
+      '"' => quoted = !quoted
+      c if quoted => name.write_char(c)
+      ',' => {
+        names.push(name.to_string())
+        name.reset()
+      }
+      ' ' | '\t' | '\n' | '\r' => ()
+      c => name.write_string(c.to_string().to_lower())
+    }
+    i += 1
+  }
+  names.push(name.to_string())
+  names
+}
+
+///|
+/// Whether `own` is the own schema only since it has the name of the user: `$user` comes before it in
+/// `path`, or it is not written out there.
+fn is_by_name_of_user(path : String, own : String) -> Bool {
+  names_of_path(path).iter().find_first(name => name == own || name == "$user") ==
+  Some("$user")
+}
+
+///|
+/// Why nothing is to be made or read in this database, if anything speaks against it: it is of the
+/// engine that comes after this one, or, on PostgreSQL, `tables_further_on`. A database is of one engine.
+/// On PostgreSQL that goes for the own schema: another one may be of the other engine.
+pub async fn refused(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  new~ : Bool,
+) -> String? raise @driver.DriverError {
+  let name = @core.next_engine_table_name
+  let there = query(
+    match dialect {
+      Sqlite =>
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '\{name}'"
+      Postgres =>
+        "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = '\{name}' AND c.relkind IN ('r', 'p')"
+    },
+    [],
+  )
+  if !there.is_empty() {
+    return Some(
+      "This database is of the engine that comes after this one: it has the table '\{name}'. Nothing was changed. A database is worked on by one engine: give this application a database of its own, or on PostgreSQL a schema of its own",
+    )
+  }
+  match dialect {
+    Sqlite => None
+    Postgres => tables_further_on(query, new~)
+  }
+}
+
+///|
 /// Why nothing is to be made or read in the own schema of these sessions, if anything speaks against
 /// it: it has no table of the framework, and one further on in the `search_path` has. That may be
 /// another application, and this one be `new`, or it may be this one, whose sessions have got another
 /// schema of their own: the default `search_path` begins with the name of the user, and it is enough
 /// that somebody makes a schema of that name. So one that is to be installed, a `new` one, is refused
 /// too if its schema is not written out in the `search_path`. Raises as `own_schema`.
-pub async fn tables_further_on(
+async fn tables_further_on(
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   new~ : Bool,
 ) -> String? raise @driver.DriverError {
   let own = own_schema(query)
   let names = @core.framework_table_names.map(name => "'\{name}'").join(", ")
   let rows = query(
-    "SELECT s.name::text, current_setting('search_path'), CASE WHEN strpos(current_setting('search_path'), '$user') > 0 AND current_schema() = current_user THEN 1 ELSE 0 END " +
+    "SELECT s.name::text, current_setting('search_path'), CASE WHEN current_schema() = current_user THEN 1 ELSE 0 END " +
     "FROM unnest(current_schemas(false)) WITH ORDINALITY AS s(name, nr) " +
     "WHERE EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = s.name AND c.relkind IN ('r', 'p') AND c.relname IN (\{names})) " +
     "ORDER BY s.nr LIMIT 1",
@@ -55,7 +163,7 @@ pub async fn tables_further_on(
     row.get_at(0) is Some(Text(there)) &&
     row.get_at(1) is Some(Text(path)) &&
     there != own &&
-    (!new || row.get_at(2) == Some(Int(1L))) else {
+    (!new || (row.get_at(2) == Some(Int(1L)) && is_by_name_of_user(path, own))) else {
     return None
   }
   Some(

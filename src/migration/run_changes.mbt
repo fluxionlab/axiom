@@ -515,7 +515,6 @@ async fn[T] refuse_without_manifest(
   if unfinished_run_without_manifest(driver) is Some(run) {
     raise changed_by_run_error(run, refused)
   }
-  refuse_tables_further_on(driver, new=false)
   raise MigrationBaseline(
     message="\{refused}: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
   )

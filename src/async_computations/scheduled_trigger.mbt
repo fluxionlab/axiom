@@ -70,7 +70,7 @@ pub fn ScheduledTriggerKind::to_db_string(
 ) -> String {
   match self {
     Spec => "spec"
-    RealTime => "realtime"
+    RealTime => @own_tables.computation_timer_kind
     ExternalProcessTimeout => "external_process_timeout"
   }
 }
@@ -1039,11 +1039,7 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagati
 /// SQL that holds for the triggers of computations' timers whose key is of the
 /// older format, which does not say for certain whose timer it is.
 fn older_computation_timer_sql(d : @driver.Dialect) -> String {
-  d.quote_identifier("trigger_kind") +
-  " = '" +
-  ScheduledTriggerKind::RealTime.to_db_string() +
-  "' AND " +
-  @storage.not_computation_timer_sql(d.quote_identifier("trigger_key"))
+  @own_tables.older_computation_timer_sql(d)
 }
 
 ///|

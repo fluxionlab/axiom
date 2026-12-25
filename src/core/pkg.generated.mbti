@@ -32,6 +32,8 @@ pub fn is_valid_identifier(String) -> Bool
 
 pub fn is_valid_namespaced_identifier(String) -> Bool
 
+pub let next_engine_table_name : String
+
 pub fn readable_physical_identifier(String, String, max_bytes? : Int32) -> String
 
 pub fn reserved_table_prefix(String) -> String?
