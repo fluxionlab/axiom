@@ -6,7 +6,18 @@ import {
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/cond_var",
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
 }
+
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/trial",
+  "fluxionlab/axiom/model" @m,
+} for "wbtest"
 
 // Until the bodies are written.
 

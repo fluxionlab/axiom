@@ -7,6 +7,7 @@ import {
   "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -14,7 +15,13 @@ pub async fn on_both(String, @plan.Program, Map[@plan.CodeKey, @code.Code], asyn
 
 pub async fn on_postgres(String, async (String) -> Unit) -> Unit
 
+pub async fn on_sqlite(@plan.Program, Map[@plan.CodeKey, @code.Code], async (Bench) -> Unit) -> Unit
+
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror On {
+  On(@driver.Dialect, Error)
+}
 
 // Types and methods
 pub struct Bench {
@@ -25,9 +32,9 @@ pub struct Bench {
 }
 pub async fn Bench::clear(Self) -> Unit
 pub async fn Bench::close(Self) -> Unit
-pub async fn Bench::postgres(url~ : String, schema~ : String, max_connections? : Int32, @plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String) -> Self
+pub async fn Bench::postgres(url~ : String, schema~ : String, max_connections? : Int32, @plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String, settings? : Map[String, @plan.Value], digest_keys? : Map[String, Bytes]) -> Self
 pub async fn Bench::seed(Self, Array[(String, String, Map[String, @plan.Value])]) -> Unit
-pub async fn Bench::sqlite(@plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String) -> Self
+pub async fn Bench::sqlite(@plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String, settings? : Map[String, @plan.Value], digest_keys? : Map[String, Bytes]) -> Self
 pub async fn Bench::table(Self, String) -> Array[@plan.Stored]
 
 pub struct Dial {

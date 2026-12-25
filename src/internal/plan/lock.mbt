@@ -133,6 +133,9 @@ pub(all) enum Reach {
   ReadAnchor(Int32)
   /// The rows of the node themselves.
   Row(node~ : Int32)
+  /// The rows the rule with this name is about when a row of the node causes it: found as its
+  /// `HostPlan` says, only those of a sweep that its filter lets through.
+  Hosts(node~ : Int32, rule~ : String)
 }
 
 ///|
