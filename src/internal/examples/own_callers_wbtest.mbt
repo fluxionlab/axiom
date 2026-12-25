@@ -188,8 +188,146 @@ fn asks_of_clerk(aide : @m.Who[Place]) -> Array[@m.Module] {
 }
 
 ///|
+/// Somebody who may belong to a team, and somebody whose helper he is.
+priv struct Clerk {
+  team : @m.Field[Clerk, @m.Id[Team]?, @m.Link]
+}
+
+///|
+let clerk_row : @m.Entity[Clerk] = @m.entity(@m.name("Clerk"), c => {
+  team: c.refers_opt("team_id", team.name),
+})
+
+///|
+priv struct Helper {
+  of : @m.Field[Helper, @m.Id[Clerk], @m.Link]
+}
+
+///|
+let helper_row : @m.Entity[Helper] = @m.entity(@m.name("Helper"), c => {
+  of: c.refers("of_id", clerk_row.name),
+})
+
+///|
+/// The same clerk by name, with another type for a column of his team.
+priv struct OddTeam {
+  life : @m.Field[OddTeam, Int64, @m.Fixed]
+}
+
+///|
+let odd_team : @m.Entity[OddTeam] = @m.entity(@m.name("Team"), c => {
+  life: c.col("life", @m.int),
+})
+
+///|
+priv struct OddClerk {
+  team : @m.Field[OddClerk, @m.Id[OddTeam]?, @m.Link]
+}
+
+///|
+let odd_clerk : @m.Entity[OddClerk] = @m.entity(@m.name("Clerk"), c => {
+  team: c.refers_opt("team_id", odd_team.name),
+})
+
+///|
+fn[U] calls(who : @m.Who[U]) -> Array[@m.Module] {
+  let act : @m.Interaction[Unit, U] = @m.interaction("Do", who~, _ => ())
+  [@m.module_("m", [clerk_row.part(), helper_row.part(), act.part()])]
+}
+
+///|
 /// Written here: what the frozen read side has no example of, or cannot say.
 let own_callers : Array[Example] = [
+  // ---- a column that is always there, along a reference that may not be
+  {
+    id: "absent_in_live",
+    about: "whether his team, if he has one, still goes on",
+    modules: calls(
+      @m.callers("clerk", of=clerk_row, live=me => {
+        [
+          (
+            me[clerk_row.f.team.maybe_then(team.f.life)].known(
+              x => x.among([On]),
+              if_none=true,
+            ),
+            nope,
+          ),
+        ]
+      }),
+    ),
+    refused: [],
+    listed: [
+      "clerk of Clerk live: me.team_id.life in ('on') (if me.team_id, me.team_id.life none: yes) else nope",
+      "Helper.of_id id -> Clerk   [points at Clerk and is not stamped: see who fills it in]",
+      "Do <- clerk", "nope: clerk no longer counts",
+    ],
+  },
+  {
+    id: "absent_in_only",
+    about: "the same in only, one step further on",
+    modules: calls(
+      @m.callers(
+        "helper",
+        of=helper_row,
+        live=_ => [],
+        never_stops="a helper stays",
+      ).only(
+        "in_team",
+        me => {
+          me[helper_row.f.of.then(clerk_row.f.team.maybe_then(team.f.life))].known(
+            x => x.among([On]),
+            if_none=false,
+          )
+        },
+        or_refuse=nope,
+      ),
+    ),
+    refused: [],
+    listed: [
+      "helper of Helper", "  always counts, because \"a helper stays\"", "  in_team: me.of_id.team_id.life in ('on') (if me.of_id.team_id, me.of_id.team_id.life none: no) else nope",
+      "Do <- helper, only in_team", "nope: is helper, and not in_team",
+    ],
+  },
+  {
+    id: "absent_and_differs",
+    about: "along such a reference to a column of another type",
+    modules: calls(
+      @m.callers("clerk", of=odd_clerk, live=me => {
+        [
+          (
+            me[odd_clerk.f.team.maybe_then(odd_team.f.life)].known(
+              x => x.less(@m.lit(1L)),
+              if_none=true,
+            ),
+            nope,
+          ),
+        ]
+      }),
+    ),
+    refused: [
+      "C2 clerk: Team.life is not as declared in its module: the type, the marks or the owner differ",
+    ],
+    listed: [],
+  },
+  {
+    id: "only_twice",
+    about: "narrowed twice: both hold",
+    modules: calls(
+      person
+      .only("first", me => me[user.f.standing].among([Active]), or_refuse=nope)
+      .only(
+        "second",
+        me => me[user.f.name].equals(@m.lit("a")),
+        or_refuse=@m.refusal("not_a", status=403),
+      ),
+    ),
+    refused: [],
+    listed: [
+      "  first: me.standing in ('active') else nope", "  second: me.name = 'a' else not_a",
+      "Do <- person, only first, only second", "nope: is person, and not first",
+      "not_a: is person, and not second",
+    ],
+  },
   always_holds("holds_or", "one side of the or always holds", me => {
     me[desk_row.f.open] | @m.lit(true)
   }),

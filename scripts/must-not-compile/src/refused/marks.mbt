@@ -162,6 +162,39 @@ pub fn marks_groups(m : Marked) -> Unit {
 }
 
 ///|
+pub fn[E, T, K : @m.Behind] bound_behind(_f : @m.Field[E, T, K]) -> Unit {
+
+}
+
+///|
+pub fn marks_behind(m : Marked) -> Unit {
+  bound_behind(m.fixed) //! 4018
+  bound_behind(m.link)
+  bound_behind(m.mutable) //! 4018
+  bound_behind(m.kept) //! 4018
+  bound_behind(m.staged) //! 4018
+  bound_behind(m.stamped)
+  bound_behind(m.derived) //! 4018
+  bound_behind(m.past_fixed) //! 4018
+  bound_behind(m.past_link) //! 4018
+  bound_behind(m.past_mutable) //! 4018
+  bound_behind(m.past_kept) //! 4018
+  bound_behind(m.past_staged) //! 4018
+  bound_behind(m.past_stamped) //! 4018
+  bound_behind(m.past_derived) //! 4018
+  bound_behind(m.past_now) //! 4018
+  bound_behind(m.past_present) //! 4018
+  bound_behind(m.now) //! 4018
+  bound_behind(m.there_link) //! 4018
+  bound_behind(m.there_stamped) //! 4018
+  bound_behind(m.there_past) //! 4018
+  bound_behind(m.once) //! 4018
+  bound_behind(m.told) //! 4018
+  bound_behind(m.way) //! 4018
+  bound_behind(m.found) //! 4018
+}
+
+///|
 pub fn[E, T, K : @m.AtBirth] bound_at_birth(_f : @m.Field[E, T, K]) -> Unit {
 
 }

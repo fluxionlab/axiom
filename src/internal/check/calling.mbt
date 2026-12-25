@@ -484,8 +484,11 @@ fn World::differs(
     guard self.by_name.get(hop.to) is Some(next) else { return None }
     at = next
   }
+  // Along a reference that may be absent the value may be too, whatever the column says.
+  let absent = path.hops.iter().any(h => h.maybe)
   match at.column(path.column) {
-    Some(c) if c.ty == path.ty => None
+    Some(c) if c.ty == path.ty ||
+      (absent && @plan.TypePlan::Opt(c.ty) == path.ty) => None
     _ => Some("\{at.name}.\{path.column}")
   }
 }

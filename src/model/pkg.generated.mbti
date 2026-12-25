@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn[M, U, K : Groups] acting(String, of~ : Entity[M], through~ : Field[M, Id[U], K], as_~ : Who[U], live~ : (Me[Plain, M]) -> Array[(Expr[Plain, Plain, Bool], Refusal)]) -> Who[M]
+pub fn[M, U, K : Behind] acting(String, of~ : Entity[M], through~ : Field[M, Id[U], K], as_~ : Who[U], live~ : (Me[Plain, M]) -> Array[(Expr[Plain, Plain, Bool], Refusal)]) -> Who[M]
 
 pub let anyone : Who[Anyone]
 
@@ -365,6 +365,7 @@ pub struct Link {
 }
 pub impl Anchor for Link
 pub impl AtBirth for Link
+pub impl Behind for Link
 pub impl Groups for Link
 pub impl InEvent for Link
 pub impl InRule for Link
@@ -514,6 +515,7 @@ pub struct Stamped {
   // private fields
 }
 pub impl Anchor for Stamped
+pub impl Behind for Stamped
 pub impl Groups for Stamped
 pub impl InEvent for Stamped
 pub impl InRule for Stamped
@@ -605,6 +607,9 @@ pub trait Anchor {
 }
 
 pub trait AtBirth {
+}
+
+pub trait Behind {
 }
 
 pub(open) trait Choice {

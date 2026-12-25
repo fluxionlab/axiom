@@ -153,6 +153,16 @@ pub impl Groups for Stamped
 pub impl[K : Groups] Groups for Present[K]
 
 ///|
+/// Says as whom a row acts, for `acting`: a reference of the row itself that is always there.
+pub trait Behind {}
+
+///|
+pub impl Behind for Link
+
+///|
+pub impl Behind for Stamped
+
+///|
 /// Given by whoever makes the row.
 pub trait AtBirth {}
 
