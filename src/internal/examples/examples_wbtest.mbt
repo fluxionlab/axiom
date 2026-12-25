@@ -68,16 +68,14 @@ test "each example is opened, or refused with exactly these words" {
 ///|
 test "without any one of the checks some example is not refused as it should be" {
   let cap = @kernel.Cap::mint()
-  let examples = placed().map(x => [..x.1, ..x.0.modules].map(m => m.plan(cap)))
-  let not_needed = @check.rules
-    .iter()
-    .filter(rule => {
-      examples
-      .iter()
-      .all(x => @check.findings(x) == @check.findings(x, without=[rule.id]))
+  let needed = placed()
+    .map(x => {
+      @check.only_told_by_one([..x.1, ..x.0.modules].map(m => m.plan(cap)))
     })
+    .flatten()
+  let not_needed = @check.said_rules
     .map(rule => rule.id)
-    .collect()
+    .filter(id => !needed.contains(id))
   assert_eq(not_needed, [])
 }
 

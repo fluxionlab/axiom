@@ -762,8 +762,9 @@ fn takes_nothing(ty : @plan.TypePlan) -> Bool {
 ///|
 /// Personal data of which it is not said whose it is.
 fn unheld(c : @plan.ColumnPlan) -> Bool {
-  c.ty is Personal(_, _) &&
-  !(c.how is (Derived | Tail(_, _))) &&
+  // A computed one is somebody's as well, be it that there may be no row to compute it from.
+  (c.ty is Personal(_, _) || (c.how is Derived && c.ty.personal())) &&
+  !(c.how is Tail(_, _)) &&
   c.owners.iter().all(o => o.shared)
 }
 

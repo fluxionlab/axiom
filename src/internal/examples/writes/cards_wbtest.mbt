@@ -39,8 +39,8 @@ let card_name : @m.Name[Card] = @m.name("Card")
 let holder : @m.Entity[Holder] = @m.entity(holder_name, c => {
   tel: c.held_by_itself(c.mutable("tel", @m.personal(@m.opt(digits)))),
   live: c.mutable("live", @m.bool),
-  last: c.derived("last", @m.opt(@m.personal(digits))),
-  first: c.derived("first", @m.opt(@m.personal(digits))),
+  last: c.held_by_itself(c.derived("last", @m.opt(@m.personal(digits)))),
+  first: c.held_by_itself(c.derived("first", @m.opt(@m.personal(digits)))),
   ends: c.derived("ends", @m.opt(@m.time)),
 })
 
@@ -66,7 +66,7 @@ let card : @m.Entity[Card] = @m.entity(card_name, c => {
     marks: c.kept("marks", @m.list(@m.int), starts=[]),
     look: c.mutable("look", @m.not_personal(@m.json, why="colours")),
     ends: c.mutable("ends", @m.opt(@m.time)),
-    before: c.derived("before", @m.opt(@m.personal(digits))),
+    before: c.held_by(c.derived("before", @m.opt(@m.personal(digits))), holder),
   }
 })
 

@@ -228,7 +228,9 @@ let own : Array[Example] = [
     "personal_apart_twice",
     "computed personal data that is optional outside and inside",
     only(c => {
-      c.derived("tel", @m.opt(@m.personal(@m.opt(@m.text(least=1, most=9)))))
+      c.held_by_itself(
+        c.derived("tel", @m.opt(@m.personal(@m.opt(@m.text(least=1, most=9))))),
+      )
     }),
     [
       "C2 X.tel: is optional twice, and an empty value inside could not be told from none: write opt once",

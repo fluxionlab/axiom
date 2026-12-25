@@ -1011,6 +1011,7 @@ pub(all) enum Value {
   Floats(Array[Double])
   Gone
 }
+pub fn Value::copy(Self) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct WaitPlan {

@@ -126,6 +126,7 @@ pub fn agree_with(
       rows: i.appends(agreement),
     },
     outcome=@m.done(),
+    decide=(_, _, _) => [],
     does=(_, _) => [],
   )
 }
@@ -223,6 +224,7 @@ pub let note_all : @m.Interaction[NoteAll, Unit, User] = @m.interaction(
     rows: i.appends(visit_note),
   },
   outcome=@m.done(),
+  decide=(_, _, _) => [],
   does=(_, _) => [],
 )
 

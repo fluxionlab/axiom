@@ -2,6 +2,22 @@
 /// The whole application, as everything that runs reads it. Only for modules `findings` has nothing
 /// against: of two things with one name the first is found, whichever is meant.
 pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
+  // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
+  // sake; it is, because two kernels that hold other rows for the same declarations do not go together.
+  let program = declared_in(modules)
+  let roots = @locks.roots(program)
+  let program = {
+    ..program,
+    digest_keys: digest_keys(program),
+    roots,
+    doors: @locks.doors(roots),
+  }
+  { ..program, fingerprint: fingerprint(program), }
+}
+
+///|
+/// All that is declared, as it stands: the checks go by it too, so nothing is taken for granted here.
+fn declared_in(modules : Array[@plan.ModulePlan]) -> @plan.Program {
   let entities = []
   let limits = []
   let asks = []
@@ -28,7 +44,7 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
       }
     }
   }
-  let program : @plan.Program = {
+  {
     ..@plan.Program::empty(),
     entities,
     limits,
@@ -44,16 +60,6 @@ pub fn program(modules : Array[@plan.ModulePlan]) -> @plan.Program {
     unfinished,
     audits: modules.map(m => m.audits).flatten(),
   }
-  // What is held is worked out from the declarations, so it need not be in the fingerprint for its own
-  // sake; it is, because two kernels that hold other rows for the same declarations do not go together.
-  let roots = @locks.roots(program)
-  let program = {
-    ..program,
-    digest_keys: digest_keys(program),
-    roots,
-    doors: @locks.doors(roots),
-  }
-  { ..program, fingerprint: fingerprint(program), }
 }
 
 ///|

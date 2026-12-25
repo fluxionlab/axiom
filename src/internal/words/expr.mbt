@@ -1,6 +1,6 @@
 ///|
 /// A condition or a value, in words.
-fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
+pub fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
   match x {
     Cell(row, path) => "\{row_name(row)}\{path.text()}"
     IdOf(row) => "\{row_name(row)}id"

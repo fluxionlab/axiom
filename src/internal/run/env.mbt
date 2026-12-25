@@ -29,7 +29,8 @@ pub struct Env {
 }
 
 ///|
-/// Raises when a setting or a key that was declared is not given, or one that was not is.
+/// Raises when a setting or a key that was declared is not given, or one that was not is, or a column
+/// or a payload has large objects and there is nowhere to keep them.
 pub fn Env::new(
   cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
@@ -47,9 +48,13 @@ pub fn Env::new(
   let missing = []
   for s in program.settings {
     match settings.get(s.name) {
-      Some(v) => all[s.name] = v
+      // The one that was given can still be changed by whoever gave it.
+      Some(v) => all[s.name] = v.copy()
       None => missing.push("setting \{s.name}")
     }
+  }
+  if blobs is None && keeps_blobs(program) is Some(at) {
+    missing.push("where large objects are kept (blobs=), as in \{at}")
   }
   for k in program.digest_keys {
     match digest_keys.get(k) {
@@ -73,6 +78,38 @@ pub fn Env::new(
     in_test,
     probe: None,
   }
+}
+
+///|
+/// The first place that takes a large object.
+fn keeps_blobs(program : @plan.Program) -> String? {
+  let takes = (ty : @plan.TypePlan) => {
+    let mut found = false
+    ty.walk(t => found = found || t is Blob)
+    found
+  }
+  for e in program.entities {
+    for c in e.columns {
+      if takes(c.ty) {
+        return Some("\{e.name}.\{c.name}")
+      }
+    }
+  }
+  for a in program.asks {
+    for i in a.items {
+      if takes(i.ty) {
+        return Some("\{a.name}.\{i.name}")
+      }
+    }
+  }
+  for p in program.processes {
+    for i in p.receipt {
+      if takes(i.ty) {
+        return Some("\{p.name}.\{i.name}")
+      }
+    }
+  }
+  None
 }
 
 ///|
