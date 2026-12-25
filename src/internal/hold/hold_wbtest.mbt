@@ -140,11 +140,13 @@ async test "postgres: everything is taken in one order, however it was asked" {
     let driver : &@driver.DatabaseDriver = pg
     filled(driver)
     let seen : Array[String] = []
+    let passed = Ref(0)
     let probe : @run.Probe = {
       ..free,
       at: point => {
         match point {
           BeforeDoor(row) => seen.push("door \{row.entity} \{row.id}")
+          AfterDoor(_) => passed.val += 1
           BeforeKey(name, _) => seen.push("key \{name}")
           BeforeRow(row, _, _) => seen.push("row \{row.entity} \{row.id}")
           _ => ()
@@ -182,6 +184,7 @@ async test "postgres: everything is taken in one order, however it was asked" {
       orders.push(seen.copy())
     }
     @debug.assert_eq(orders[0], orders[1])
+    assert_eq(passed.val, 8)
     assert_eq(orders[0][0], "key once")
     assert_eq(
       orders[0].map(s => s[:4].to_owned()).join(""),
@@ -413,5 +416,28 @@ async test "sqlite: nothing is locked, and what would be is written down" {
     take(env, held, wanted)
     assert_true(held.row(row("B", "gone")) is Some(Change))
     assert_false(held.missed(row("B", "gone")))
+  })
+}
+
+///|
+async test "postgres: two applications in two schemas do not wait for each other" {
+  beside("schemas", async fn(env, begin) {
+    let there = async fn(schema : String?) -> Held {
+      let held = begin()
+      if schema is Some(schema) {
+        ignore(held.tx().execute("CREATE SCHEMA \"\{schema}\"", []))
+        ignore(held.tx().execute("SET LOCAL search_path = '\{schema}'", []))
+        ignore(
+          held.tx().execute("CREATE TABLE \"A\" (\"id\" TEXT PRIMARY KEY)", []),
+        )
+        ignore(held.tx().execute("INSERT INTO \"A\" VALUES ('1')", []))
+      }
+      held
+    }
+    let all = () => wants([(row("A", "1"), Strong)], keys=["k"], firsts=["o"])
+    take(env, there(None), all())
+    assert_true(got(env, there(Some("elsewhere")), all()) is Ok(_))
+    // In one schema they do wait.
+    assert_true(got(env, there(None), wants([], firsts=["o"])) is Err(_))
   })
 }

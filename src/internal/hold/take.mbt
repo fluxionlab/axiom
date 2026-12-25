@@ -47,6 +47,13 @@ pub async fn take(
     }
   })
   let postgres = held.tx.dialect() is Postgres
+  if postgres && held.schema is None {
+    let found = ask(held, "the schema", "SELECT current_schema()", [])
+    guard found is [row] && row.get_at(0) is Some(Text(schema)) else {
+      raise Broken("the session has no schema")
+    }
+    held.schema = Some(schema)
+  }
   take_keys(env, held, wanted.firsts, n => First(n), left_out)
   if postgres {
     take_doors(env, held, rows, left_out)
@@ -110,7 +117,7 @@ async fn take_keys(
 ) -> Unit raise @run.Stop {
   let wanted = []
   for name, spots in names {
-    let number = number_of(name)
+    let number = number_of(held.where_(), name)
     let places = spots.keys().filter(s => !left_out(s)).collect()
     if !held.keys.contains(number) && places is [_, ..] {
       wanted.push((number, name, places))
@@ -157,7 +164,10 @@ async fn take_doors(
       continue
     }
     let through = (which : String, alone : Bool) => {
-      let door = (small_number("\{which} \{row.entity}"), small_number(row.id))
+      let door = (
+        small_number("\{held.where_()} \{which} \{row.entity}"),
+        small_number(row.id),
+      )
       let before = wanted.get(door) is Some((true, _))
       wanted[door] = (alone || before, row)
     }
@@ -194,6 +204,7 @@ async fn take_doors(
     )
     held.doors[(which, number)] = alone
     held.reach(Door(which, number))
+    passes(env, AfterDoor(row))
   }
 }
 
