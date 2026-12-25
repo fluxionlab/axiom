@@ -250,14 +250,14 @@ async test "large objects: what is to be deleted is not read, even if the store 
 }
 
 ///|
-/// The work is broken off in the middle, as when the process ends. Another process then goes on.
+/// The work is broken off in the middle, as when the process ends: not after a time, but once it is
+/// where the store stops it. Another process then goes on.
 async test "large objects: work on one that is broken off is done by another process" {
   let told : Array[String] = []
-  let never : async () -> Unit = () => @async.sleep(3_600_000)
   let broken = async fn(
     name : String,
     deleted : Bool,
-    stop : (LobStore) -> Unit,
+    stop : (LobStore, async () -> Unit) -> Unit,
   ) {
     let end = rcl_on_both("lob_broken_\{told.length()}", async fn(db) {
       let store = LobStore::new()
@@ -269,15 +269,21 @@ async test "large objects: work on one that is broken off is done by another pro
         ignore(lob_end(ctrl, db, store))
         lob_write(ctrl, db, t => t.delete("Doc", "d"))
       }
-      stop(store)
+      let mut reached = false
+      stop(store, () => {
+        reached = true
+        @async.sleep(3_600_000)
+      })
       store.now += 1_000L
-      let ended = try {
-        @async.with_timeout(200, () => {
-          ignore(ctrl.maintain_external_blobs(now_ms=Some(store.now)))
-        })
-        "not broken off"
-      } catch {
-        _ => "broken off"
+      let ended = match
+        @async.with_timeout_opt(60_000, () => {
+          cck_cancelled_once(() => reached, () => {
+            ignore(ctrl.maintain_external_blobs(now_ms=Some(store.now)))
+          })
+        }) {
+        Some(None) => "broken off"
+        Some(Some(_)) => "not broken off"
+        None => "never got there"
       }
       let nothing : async () -> Unit = () => ()
       store.on_put = nothing
@@ -298,9 +304,9 @@ async test "large objects: work on one that is broken off is done by another pro
     })
     told.push("\{name}: \{end}")
   }
-  broken("half of it given", false, store => store.on_put = never)
-  broken("not deleted yet", true, store => store.on_delete = never)
-  broken("deleted, not noted", true, store => store.on_deleted = never)
+  broken("half of it given", false, (store, stay) => store.on_put = stay)
+  broken("not deleted yet", true, (store, stay) => store.on_delete = stay)
+  broken("deleted, not noted", true, (store, stay) => store.on_deleted = stay)
   inspect(
     told.join("\n"),
     content=(
