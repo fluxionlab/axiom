@@ -4556,17 +4556,25 @@ async fn enrich_diff_with_live_db(
   }
 
   // 1b. Links under names the next version does not have
+  let live = introspect_database_catalog(driver)
   let links_left = find_links_left(
     driver.dialect(),
     (sql, params) => driver.query(sql, params),
-    introspect_database_catalog(driver),
+    live,
     previous_manifest,
     next_manifest,
     controller.storage(@kernel.Cap::mint()),
   )
-  for misread in misread_links(previous_manifest, next_manifest) {
+  let misread = misread_links(
+    driver.dialect(),
+    (sql, params) => driver.query(sql, params),
+    live,
+    previous_manifest,
+    next_manifest,
+  )
+  for one in misread {
     // What else is told of it is about the same.
-    let (relation, store, blocking) = misread
+    let (relation, store, blocking) = one
     let own = { relation: relation.name, store, entries: 1L, }
     blocking_changes = blocking_changes.filter(b => {
       !is_about_links(b, own) &&
@@ -4576,6 +4584,10 @@ async fn enrich_diff_with_live_db(
     blocking_changes.push(blocking)
   }
   for left in links_left {
+    // Refused above, whatever is decided on them.
+    if misread.iter().any(one => one.0.name == left.relation) {
+      continue
+    }
     if left.entries > 0L {
       required_decisions.push(
         left.requirement(previous_manifest, next_manifest),

@@ -424,6 +424,13 @@ async fn rea_write(
 }
 
 ///|
+/// Whether both sides are rows of the tables they were, and only which is which is in doubt.
+fn ReaCase::is_turned(self : ReaCase) -> Bool {
+  !(self.label.contains("another target") ||
+  self.label.contains("another source"))
+}
+
+///|
 async test "links are not read as others where the ends of a relation are" {
   let wrong : Array[String] = []
   iskm_on_both("rea_ends", async fn(driver) {
@@ -462,10 +469,9 @@ async test "links are not read as others where the ends of a relation are" {
             let before = rea_controller(driver, of, false)
             let _ = MigrationEngine::new().setup(before)
             // The way out is told where the ends are the other way round, or on other sides.
-            let is_turned = !(of.label.contains("another target") ||
-              of.label.contains("another source"))
             if decided == undecided &&
-              undecided.contains("Declare it as it was: source") == is_turned &&
+              undecided.contains("Declare it as it was: source") ==
+              of.is_turned() &&
               rea_read(before, of, false) == read {
               None
             } else {
@@ -504,15 +510,21 @@ async test "links are not read as others where the ends of a relation are" {
           wrong.push("\{of.label}: \{told}")
         }
       }
-      if of.outcome is GivenUp {
-        // Without links nothing is asked for, and new ones go to the other record all the same.
+      if of.outcome is GivenUp || (of.outcome is Blocked && of.is_turned()) {
+        // Without links nothing is asked for, and new ones are of the relation there is now.
         rea_begin(driver, of, linked=false)
         let next = rea_controller(driver, of, true)
         let done = ucl_refused(() => {
           let _ = ucl_migrate(next, (_, _, _) => None)
           rea_write(next, of)
         })
-        if done != "ok" {
+        // Its column would be in the table of the other end, and none is moved to another table.
+        let moves = of.label == "1:1 with a name, declared from the other end"
+        if (if moves {
+            !done.contains("record physical table changed")
+          } else {
+            done != "ok"
+          }) {
           wrong.push("\{of.label}, without links: \{done}")
         }
       }
@@ -763,6 +775,150 @@ async test "a relation between the rows of one table tells which end is which" {
       ),
       msg=reasons[0],
     )
+  })
+}
+
+///|
+/// Another relation that is new does not make one that is there the other way round.
+async test "a new relation may have the name of an end that another gave up" {
+  iskm_on_both("rea_given_up", async fn(driver) {
+    let person = (a, b) => (("Person", a), ("Person", b))
+    let told : Array[String] = []
+    let wanted : Array[String] = []
+    for
+      cardinality in (
+        [ManyToMany, ManyToOne, OneToOne] : Array[@core.Cardinality]) {
+      let kin = person("parent", "child")
+      let now = person("parent", "kid")
+      let two = person("child", "of")
+      let of = {
+        label: "",
+        relations: new => {
+          if new {
+            [
+              rea_rel(Some("Kin"), now.0, now.1, cardinality),
+              rea_rel(Some("Two"), two.0, two.1, cardinality),
+            ]
+          } else {
+            [rea_rel(Some("Kin"), kin.0, kin.1, cardinality)]
+          }
+        },
+        outcome: Kept,
+        without: "",
+      }
+      rea_begin(driver, of)
+      let next = rea_controller(driver, of, true)
+      let done = ucl_refused(() => {
+        let _ = ucl_migrate(next, (_, _, _) => None)
+      })
+      told.push("\{done}, \{rea_read(next, of, true)}")
+      wanted.push("ok, Person2.kid=Person1 Person1.parent=Person2")
+    }
+    assert_eq(told, wanted)
+  })
+}
+
+///|
+/// The links that are there are refused with a way out, and it is one.
+async test "the place of a relation that is gone may be taken from the other side" {
+  iskm_on_both("rea_other_side", async fn(driver) {
+    for
+      cardinality in (
+        [ManyToMany, ManyToOne, OneToOne] : Array[@core.Cardinality]) {
+      let reviewer = rea_rel(
+        None,
+        ("Doc", "reviewer"),
+        ("Person", "reviews"),
+        cardinality,
+      )
+      let assessor = rea_rel(
+        None,
+        ("Person", "reviews"),
+        ("Doc", "assessor"),
+        cardinality,
+      )
+      let of = {
+        label: "",
+        relations: new => [if new { assessor } else { reviewer }],
+        outcome: Kept,
+        without: "",
+      }
+      let migrate = (of : ReaCase) => {
+        ucl_refused(() => {
+          let next = rea_controller(driver, of, true)
+          let _ = ucl_migrate(next, (_, _, entries) => Some(Discard(entries~)))
+        })
+      }
+      rea_begin(driver, of, linked=false)
+      assert_eq(migrate(of), "ok")
+      rea_write(rea_controller(driver, of, true), of)
+      assert_eq(
+        rea_read(rea_controller(driver, of, true), of, true),
+        "Person2.reviews=Doc1 Doc1.assessor=Person2",
+      )
+      rea_begin(driver, of)
+      let told = migrate(of)
+      assert_true(
+        told.contains("PhysicalLayoutChange") &&
+        told.contains("or migrate twice"),
+        msg=told,
+      )
+      let none = { ..of, relations: _ => [], }
+      assert_eq([migrate(none), migrate(of)], ["ok", "ok"])
+      assert_eq(rea_read(rea_controller(driver, of, true), of, true), "")
+    }
+  })
+}
+
+///|
+/// A link that the version before writes after the approval is not read from the wrong end either.
+async test "a link that comes after the approval is not read as another" {
+  iskm_on_both("rea_later", async fn(driver) {
+    for name in [Some("Kin"), None] {
+      for batch_size in ([None, Some(1)] : Array[Int32?]) {
+        let of = {
+          label: "",
+          relations: new => {
+            let (a, b) = (("Person", "parent"), ("Person", "child"))
+            [
+              if new {
+                rea_rel(name, b, a, ManyToMany)
+              } else {
+                rea_rel(name, a, b, ManyToMany)
+              },
+            ]
+          },
+          outcome: Kept,
+          without: "",
+        }
+        rea_begin(driver, of, linked=false)
+        let next = rea_controller(driver, of, true)
+        let engine = MigrationEngine::new()
+        let diff = engine.generate_migration_diff(next)
+        let approved = approve_migration_diff(
+          diff,
+          exec_test_build_decisions(diff),
+        )
+        let before = rea_controller(driver, of, false)
+        let _ = before
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation((of.relations)(false)[0].name, "Person1", "Person2")
+        let told = ucl_refused(() => {
+          let _ = engine.migrate(
+            next,
+            options=MigrationOptions::new(
+              approved_diff=Some(approved),
+              batch_size~,
+            ),
+          )
+        })
+        assert_true(told != "ok", msg=told)
+        assert_eq(
+          rea_read(before, of, false),
+          "Person2.child=Person1 Person1.parent=Person2",
+        )
+      }
+    }
   })
 }
 

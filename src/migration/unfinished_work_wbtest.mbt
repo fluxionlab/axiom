@@ -777,6 +777,61 @@ async test "what is handed over is the declaration's own, and takes no key from 
 }
 
 ///|
+/// The outcome of an attempt is kept under the name of the process and the record. Another
+/// application in the database may have a process of that name, on another entity.
+async test "the outcomes of another application's process stay under its name" {
+  iskm_on_both("unw_outcomes", async fn(driver) {
+    let prefix = @storage.external_process_settlement_prefix
+    let ctrl = unw_with_work(driver)
+    let outcome = async fn(key : String) {
+      let _ = driver.execute(
+        "INSERT INTO \"_RealDictionary_\" (\"key\", \"value_type\", \"value_text\") VALUES ('\{prefix}\{key}', 'text', '1:completed')",
+        [],
+      )
+    }
+    let _ = @async_computations.settle_external_process(
+      ctrl,
+      "old_pay",
+      "a",
+      1L,
+      Completed(Map([])),
+      now_ms=Some(3000L),
+    )
+    outcome("old_pay:ship-1")
+    outcome("old_pay:b:1")
+    let next = unw_controller(driver, unw_renamed)
+    let diff = MigrationEngine::new().generate_migration_diff(next)
+    assert_eq(
+      unw_migrate(
+        next,
+        unw_approve(diff, kind => {
+          Some(
+            if kind is ExternalProcess {
+              HandOver(to="new_pay")
+            } else {
+              Discard
+            },
+          )
+        }),
+      ),
+      "ok",
+    )
+    let keys = driver
+      .query(
+        "SELECT \"key\" AS \"k\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%pay:%'",
+        [],
+      )
+      .map(row => row.get("k").bind(@driver.SqlValue::as_text).unwrap_or(""))
+    keys.sort()
+    assert_eq(keys, [
+      prefix + "new_pay:a",
+      prefix + "old_pay:b:1",
+      prefix + "old_pay:ship-1",
+    ])
+  })
+}
+
+///|
 async test "a database without a manifest gets one, and then a migration that decides on the work" {
   iskm_on_both("unw_no_manifest", async fn(driver) {
     let _ = unw_installed(driver, unw_nothing)

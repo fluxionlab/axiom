@@ -683,14 +683,21 @@ async fn hand_over_work_in_tx(
       )
     }
   }
-  if kind is ExternalProcess && to != name {
-    let prefix = @storage.external_process_settlement_prefix
+  if kind is ExternalProcess &&
+    to != name &&
+    next.table_of(host_record) is Some(hosts) {
+    let from = @storage.external_process_settlement_prefix + name + ":"
+    // A marker does not say on which entity the process is. Those of another application's
+    // process of this name are of records that are not here.
     rename_keys_in_tx(
       tx,
       @storage.real_dictionary_table_name,
       "key",
-      prefix + name + ":",
-      prefix + to + ":",
+      from,
+      @storage.external_process_settlement_prefix + to + ":",
+      its=(of, _) => {
+        " AND substr(\{of}\"key\", \{from.char_length() + 1}) IN (SELECT CAST(h.\"id\" AS TEXT) FROM \{d.quote_identifier(hosts)} h)"
+      },
     )
   }
 }

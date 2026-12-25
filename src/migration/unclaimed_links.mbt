@@ -196,7 +196,8 @@ fn has_other_ends(
 
 ///|
 /// The relation of `next` that is `before` with its ends the other way round: an end has the
-/// name it had, and is on the other side. Each link would be read from the wrong one. `None`
+/// name it had, and is on the other side. Each link would be read from the wrong one. It is the
+/// one with the name of `before`, or a new one where there is none. `None`
 /// where the relation has no sides, before or now, and
 /// where the links are in a column that says itself which end it is of, and the relation is
 /// known by the name it had.
@@ -210,22 +211,40 @@ fn turned_round(
     previous.link_store(before.name) is Some(store) else {
     return None
   }
-  next.relations
-  .iter()
-  .find_first(now => {
-    (now.name == before.name || previous.relation(now.name) is None) &&
-    next.table_of(now.source) == previous.table_of(before.target) &&
-    next.table_of(now.target) == previous.table_of(before.source) &&
-    (
-      now.source_property == before.target_property ||
-      now.target_property == before.source_property
-    ) &&
-    now.filtered_json is None &&
-    !now.is_symmetric &&
-    !(now.name == before.name &&
-    store is Column(..) &&
-    next.link_store(now.name) == Some(store))
-  })
+  match next.relation(before.name) {
+    Some(now) =>
+      if is_the_other_way_round(previous, next, before, now) &&
+        !(store is Column(..) && next.link_store(now.name) == Some(store)) {
+        Some(now)
+      } else {
+        None
+      }
+    None =>
+      next.relations
+      .iter()
+      .find_first(now => {
+        previous.relation(now.name) is None &&
+        is_the_other_way_round(previous, next, before, now)
+      })
+  }
+}
+
+///|
+fn is_the_other_way_round(
+  previous : MigrationManifest,
+  next : MigrationManifest,
+  before : RelationManifest,
+  now : RelationManifest,
+) -> Bool {
+  next.table_of(now.source) == previous.table_of(before.target) &&
+  next.table_of(now.target) == previous.table_of(before.source) &&
+  (
+    now.source_property == before.target_property ||
+    now.target_property == before.source_property
+  ) &&
+  now.filtered_json is None &&
+  !before.is_symmetric &&
+  !now.is_symmetric
 }
 
 ///|
@@ -285,23 +304,60 @@ fn has_two_new_ends(
 }
 
 ///|
-/// The relations whose links stay where they are and would be read as something else, whatever
-/// is decided on them.
-fn misread_links(
+/// Whether links of `before` could be read as something else than they are.
+fn is_in_doubt(
   previous : MigrationManifest,
   next : MigrationManifest,
-) -> Array[(RelationManifest, LinkStore, StorageBlockingChange)] {
+  before : RelationManifest,
+) -> Bool {
+  turned_round(previous, next, before) is Some(_) ||
+  (
+    next.relation(before.name) is Some(now) &&
+    end_of_another(previous, now) is Some(_)
+  ) ||
+  has_two_new_ends(previous, next, before)
+}
+
+///|
+/// The relations whose links stay where they are and would be read as something else, whatever
+/// is decided on them. One without links is such a relation only where its table cannot be made
+/// for the records it goes between now.
+async fn misread_links(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  catalog : DatabaseCatalog,
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Array[(RelationManifest, LinkStore, StorageBlockingChange)] raise MigrationError {
   let out : Array[(RelationManifest, LinkStore, StorageBlockingChange)] = []
   for before in previous.relations {
     guard previous.link_store(before.name) is Some(store) else { continue }
     let as_it_was = "Declare it as it was: source '\{before.source}.\{before.source_property}', target '\{before.target}.\{before.target_property}'"
-    let reason = if turned_round(previous, next, before) is Some(now) {
-      "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. \{as_it_was}"
+    let in_doubt = if turned_round(previous, next, before) is Some(now) {
+      let twice = if now.name == before.name {
+        ""
+      } else {
+        ", or migrate twice: to a schema with neither of them first, which discards its links, and to one with '\{now.name}' after that"
+      }
+      Some(
+        "the ends of the relation '\{before.name}' are the other way round\{if now.name == before.name { "" } else { " in '\{now.name}'" }}: its links go from '\{before.source}.\{before.source_property}' to '\{before.target}.\{before.target_property}', and would be read from the wrong end. Which end is the source means nothing by itself. \{as_it_was}\{twice}",
+      )
     } else if next.relation(before.name) is Some(now) &&
       end_of_another(previous, now) is Some((record, property)) {
-      "the relation '\{before.name}' has the end '\{record}.\{property}' now, which was that of another relation: whether its links go with its name or with its ends, nothing tells. \{as_it_was}. For another name of the end, take one that no relation had, or first migrate to a schema in which '\{record}.\{property}' is gone"
+      Some(
+        "the relation '\{before.name}' has the end '\{record}.\{property}' now, which was that of another relation: whether its links go with its name or with its ends, nothing tells. \{as_it_was}. For another name of the end, take one that no relation had, or first migrate to a schema in which '\{record}.\{property}' is gone",
+      )
     } else if has_two_new_ends(previous, next, before) {
-      "the relation '\{before.name}' goes between rows of one table, and both its ends have other names: which is which, nothing tells, and its links may be read from the wrong end. \{as_it_was}. To give both another name, migrate twice, with one of them each time"
+      Some(
+        "the relation '\{before.name}' goes between rows of one table, and both its ends have other names: which is which, nothing tells, and its links may be read from the wrong end. \{as_it_was}. To give both another name, migrate twice, with one of them each time",
+      )
+    } else {
+      None
+    }
+    let has_links = in_doubt is Some(_) &&
+      count_links(dialect, query, catalog, before.name, store) > 0L
+    let reason = if in_doubt is Some(reason) && has_links {
+      reason
     } else if next.link_store(before.name) == Some(store) &&
       !(store is Column(..)) &&
       has_other_ends(previous, next, before) &&
@@ -394,7 +450,7 @@ fn MigrationManifest::read_as(
 ///|
 /// The relations of `previous` whose links `next` does not read where they are, or reads
 /// as those of another. Not the output of a computation, which its removal is refused for,
-/// nor a relation that others have an end on, nor what `misread_links` refuses.
+/// nor a relation that others have an end on. What `misread_links` refuses may be among them.
 fn retired_links(
   previous : MigrationManifest,
   next : MigrationManifest,
@@ -403,13 +459,6 @@ fn retired_links(
   for r in previous.relations {
     guard previous.link_store(r.name) is Some(store) else { continue }
     let there = next.link_store(r.name)
-    if turned_round(previous, next, r) is Some(_) ||
-      (
-        next.relation(r.name) is Some(now) &&
-        end_of_another(previous, now) is Some(_)
-      ) {
-      continue
-    }
     if there == Some(store) {
       if has_other_ends(previous, next, r) &&
         previous.can_give_up_links(next, r.name, store) {
@@ -456,6 +505,7 @@ fn links_can_go_to(
   for r in next.relations {
     if (previous.relation(r.name) is None || r.name == relation) &&
       before.same_links(r) &&
+      !is_the_other_way_round(previous, next, before, r) &&
       end_of_another(previous, { ..r, name: relation, }) is None &&
       !next.computes_relation(r.name) &&
       next.link_store(r.name) is Some(there) {
@@ -518,6 +568,41 @@ fn touched_by_links_of(
 }
 
 ///|
+/// How many links of `relation` there are in `store`.
+async fn count_links(
+  dialect : @driver.Dialect,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  catalog : DatabaseCatalog,
+  relation : String,
+  store : LinkStore,
+) -> Int64 raise MigrationError {
+  guard catalog.tables.get(store.table()) is Some(there) else { return 0L }
+  let table = dialect.quote_identifier(store.table())
+  let (sql, params) : (String, Array[@driver.SqlValue]) = match store {
+    Own(_) => ("SELECT COUNT(*) AS \"n\" FROM \{table}", [])
+    Column(column~, ..) =>
+      if there.columns.contains(column) {
+        (
+          "SELECT COUNT(\{dialect.quote_identifier(column)}) AS \"n\" FROM \{table}",
+          [],
+        )
+      } else {
+        return 0L
+      }
+    Input(_) =>
+      (
+        "SELECT COUNT(*) AS \"n\" FROM \{table} WHERE \{dialect.quote_identifier(@storage.merged_type_column_name)} = \{dialect.placeholder(1)}",
+        [Text(relation)],
+      )
+  }
+  let rows = query(sql, params) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  guard rows is [row, ..] && row.get("n") is Some(Int(n)) else { return 0L }
+  n
+}
+
+///|
 /// All links the next version does not read, also where there is none of a relation that is
 /// gone.
 async fn find_links_left(
@@ -531,26 +616,15 @@ async fn find_links_left(
   let out : Array[LinksLeft] = []
   for left in retired_links(previous, next) {
     let (relation, store) = left
-    let counted = match store {
-      Own(_) => "*"
-      Column(column~, ..) => dialect.quote_identifier(column)
-      // Counted below, with those of names that `previous` does not have either.
-      Input(_) => continue
+    // Counted below, with those of names that `previous` does not have either.
+    if store is Input(_) {
+      continue
     }
     guard catalog.tables.get(store.table()) is Some(there) else { continue }
     if store is Column(column~, ..) && !there.columns.contains(column) {
       continue
     }
-    let rows = query(
-      "SELECT COUNT(\{counted}) AS \"n\" FROM \{dialect.quote_identifier(store.table())}",
-      [],
-    ) catch {
-      err => raise MigrationError::Driver(err)
-    }
-    let entries = match rows {
-      [row, ..] if row.get("n") is Some(Int(n)) => n
-      _ => 0L
-    }
+    let entries = count_links(dialect, query, catalog, relation, store)
     out.push({ relation, store, entries, })
   }
   for rows in unclaimed_inputs(dialect, query, storage) {
@@ -719,8 +793,15 @@ async fn lock_links_in_tx(
 ) -> Unit raise @driver.DriverError {
   guard tx.dialect() is Postgres else { return }
   let tables : Array[String] = []
-  for left in retired_links(previous, next) {
-    let table = left.1.table()
+  let stores = retired_links(previous, next).map(left => left.1)
+  for r in previous.relations {
+    if previous.link_store(r.name) is Some(store) &&
+      is_in_doubt(previous, next, r) {
+      stores.push(store)
+    }
+  }
+  for store in stores {
+    let table = store.table()
     if catalog.tables.contains(table) && !tables.contains(table) {
       tables.push(table)
     }
@@ -756,6 +837,27 @@ async fn settle_links_in_tx(
     next,
     storage,
   )
+  // Links that have come since: the diff had none that would be misread.
+  let misread = misread_links(
+    d,
+    (sql, params) => tx.query(sql, params),
+    catalog,
+    previous,
+    next,
+  )
+  if misread is [(relation, store, blocking), ..] {
+    let entries = count_links(
+      d,
+      (sql, params) => tx.query(sql, params),
+      catalog,
+      relation.name,
+      store,
+    )
+    raise UnclaimedLinks(
+      found=[LinksLeft::{ relation: relation.name, store, entries, }.told()],
+      message="Cannot migrate: links have come since the diff was made. \{blocking.reason}",
+    )
+  }
   let decided : Map[String, UnclaimedLinksDecision] = Map([])
   for decision in approved_diff.decisions {
     if decision is UnclaimedLinks(relation~, decision~, ..) {
