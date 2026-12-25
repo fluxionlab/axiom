@@ -238,8 +238,9 @@ async fn id_sequence_violations(
 }
 
 ///|
-/// `framework_tables_less` with the sequence of the ids, and the queues that are not noted in `_ExternalBlobPlace_`. Where the model
-/// has large objects, that is missing too: as long as it is, none of them is deleted.
+/// `framework_tables_less`, with the sequence of the ids, and the queues that are not noted in
+/// `_ExternalBlobPlace_`. Where the model has large objects, that is missing too: as long as it is,
+/// none of them is deleted.
 async fn framework_table_violations(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
