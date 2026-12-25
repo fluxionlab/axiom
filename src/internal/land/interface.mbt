@@ -376,6 +376,17 @@ pub async fn land(
 }
 
 ///|
+/// What was received, has personal data in it, and nobody has found out whose: it was refused, given
+/// up, does not agree with another, or is not done yet. Whoever says that somebody is erased says
+/// these, too, for one of them may be about him. It is empty once each is done or closed.
+pub async fn of_nobody_yet(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.of_nobody_yet()
+}
+
+///|
 /// The rows with something of his, and which of their columns are cleared: found along the
 /// references of `held_by`, read without a lock. Whoever erases locks them, asks again, and puts
 /// `Gone` into the columns.
@@ -640,6 +651,28 @@ pub async fn blob_round(
     { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
     halt,
   )
+}
+
+///|
+/// The items of something received that meant something else when it was put down, or are not declared
+/// any more, or have to be there now: 1.50 was kept as 150, and is not to be read as that. It is
+/// empty when all can be read, and then `received` tells what was received.
+pub async fn told_otherwise(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.told_otherwise(id)
+}
+
+///|
+/// The same of a request, from the text in its column `shape`.
+pub fn Tables::request_otherwise(
+  self : Tables,
+  process : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
 }
 
 ///|

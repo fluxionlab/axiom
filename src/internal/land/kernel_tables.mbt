@@ -52,6 +52,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("current", Number),
       // 1 where the database is one for tests; the same in every row.
       must("for_tests", Number),
+      // What the values of each column mean, which the tables do not tell.
+      must("meanings", Words),
     ],
     primary: ["fingerprint"],
     indexes: [("current", true, ["current"], "\"current\" = 1")],
@@ -94,6 +96,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("entry", Number),
       must("event", Words),
       must("content", Words),
+      // What the values in it were when it was put down: another version may read them otherwise.
+      must("shape", Words),
       // `to_send`; `asked`, when it was sent and nobody knows what became of it; `accepted`, when the
       // other side has it and will tell later; `answered`; `left`, when it is not sent any more.
       must("step", Words),
@@ -122,6 +126,7 @@ let kernel_plans : Array[KernelPlan] = [
       must("at", Number),
       must("by", Words),
       must("cells", Words),
+      must("shape", Words),
       // How often somebody has begun with it and was cut off, and when that was counted last.
       must("tries", Number),
       may("counted_at", Number),

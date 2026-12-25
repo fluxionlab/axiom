@@ -276,6 +276,25 @@ async fn Writer::request(
   request : Request,
   event : EventRow,
 ) -> Unit raise @run.Stop {
+  // Nobody would find it here when he is erased. Whoever sends reads it from the row.
+  if self.tables.program.processes
+    .iter()
+    .find_first(p => p.name == request.process)
+    is Some(process) {
+    for sent in process.sends {
+      if request.content.contains(sent.name) &&
+        (
+          sent.ty.personal() ||
+          sent.ty.personal_inside() ||
+          sent.ty.holds_personal() ||
+          sent.ty.secret()
+        ) {
+        raise Broken(
+          "a request of \{process.name} would keep \{sent.name}, which is personal data or a secret",
+        )
+      }
+    }
+  }
   let _ = self.add(
     Request,
     [
@@ -285,6 +304,7 @@ async fn Writer::request(
       ("entry", Int(request.entry.to_int64())),
       ("event", Text(event.id)),
       ("content", text_of(kept_cells(request.content))),
+      ("shape", text_of(shape_of(self.tables.sent_items(request.process)))),
       ("step", Text("to_send")),
       ("tries", Int(0L)),
       ("next_at", Int(event.done_at)),
@@ -450,6 +470,9 @@ async fn Writer::rows_of(
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
   let _ = self.tables.table(owner.kind)
+  if !self.tables.program.has_people(owner.kind) {
+    raise Broken("nothing is ever of a \{owner.kind}: there is nobody to erase")
+  }
   let found : Map[@plan.RowKey, Array[String]] = Map([])
   for e in self.tables.program.entities {
     for c in e.columns {
@@ -502,7 +525,74 @@ async fn Writer::next_number(
   guard found is [row] && row.get_at(0) is Some(Int(n)) else {
     raise Broken("no number of \{entity}.\{column}")
   }
-  n
+  // The group is counted from now on. Rows may be there from a time when it was not, or when it was
+  // counted by other columns.
+  if n != 1L {
+    return n
+  }
+  guard self.highest(entity, column, within) is Some(highest) else { return n }
+  if highest == 9223372036854775807L {
+    raise Broken("there is no number after the last of \{entity}.\{column}")
+  }
+  let _ = self.execute(
+    "UPDATE \{number} SET \"last\" = \{self.whole(4)} WHERE \"entity\" = \{self.word(1)} AND \"column\" = \{self.word(2)} AND \"within\" = \{self.word(3)}",
+    [
+      Text(entity),
+      Text(column),
+      Text(self.group(entity, column, within)),
+      Int(highest + 1L),
+    ],
+  )
+  highest + 1L
+}
+
+///|
+/// The highest number a row of this group has, where that is one at all.
+async fn Writer::highest(
+  self : Writer,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64? raise @run.Stop {
+  let table = self.tables.table(entity)
+  let same = []
+  let sent = []
+  for name in self.counted_by(entity, column) {
+    guard table.column(name) is Some(c) && within.get(name) is Some(v) else {
+      raise Broken("the group of \{entity}.\{column} comes without \{name}")
+    }
+    if v is (Null | Gone) {
+      same.push("\{@names.column(name)} IS NULL")
+    } else {
+      sent.push(self.tables.bind(c.ty, v))
+      same.push(
+        "\{@names.column(name)} = \{self.tables.parameter(c.ty, sent.length())}",
+      )
+    }
+  }
+  let where_ = if same.is_empty() { "" } else { " WHERE \{same.join(" AND ")}" }
+  let rows = self.query(
+    "SELECT MAX(\{@names.column(column)}) FROM \{@names.table(entity)}\{where_}",
+    sent,
+  )
+  match rows {
+    [row] if row.get_at(0) is Some(Int(n)) && n >= 1L => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// The columns that make its group.
+fn Writer::counted_by(
+  self : Writer,
+  entity : String,
+  column : String,
+) -> Array[String] raise @run.Stop {
+  guard self.tables.program.limits_of(entity) is Some(l) &&
+    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
+    raise Broken("\{entity}.\{column} is not counted")
+  }
+  columns
 }
 
 ///|
@@ -513,12 +603,8 @@ fn Writer::group(
   column : String,
   within : @plan.Cells,
 ) -> String raise @run.Stop {
-  guard self.tables.program.limits_of(entity) is Some(l) &&
-    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
-    raise Broken("\{entity}.\{column} is not counted")
-  }
   let out = []
-  for c in columns {
+  for c in self.counted_by(entity, column) {
     guard within.get(c) is Some(v) else {
       raise Broken("the group of \{entity}.\{column} comes without \{c}")
     }
@@ -552,4 +638,38 @@ async fn Writer::count_on(
       )
     }
   }
+}
+
+///|
+/// Whether a row of this entity is somebody personal data can be of.
+fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
+  let his = (owners : Array[@plan.OwnerPlan]) => {
+    owners.iter().any(o => o.to == entity)
+  }
+  self.entities
+  .iter()
+  .any(e => {
+    e.columns
+    .iter()
+    .any(c => {
+      his(c.owners) ||
+      (
+        e.name == entity &&
+        c.how is State(plan) &&
+        plan.said_erases &&
+        !plan.erases.is_empty()
+      )
+    })
+  }) ||
+  self.asks.iter().any(a => a.items.iter().any(i => his(i.owners))) ||
+  self.processes.iter().any(p => p.receipt.iter().any(i => his(i.owners)))
+}
+
+///|
+/// `of_nobody_yet`.
+async fn Writer::of_nobody_yet(self : Writer) -> Array[String] raise @run.Stop {
+  self.ids(
+    "SELECT DISTINCT \"of_id\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"who\" = '' ORDER BY \"of_id\"",
+    [],
+  )
 }

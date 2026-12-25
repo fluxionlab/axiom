@@ -169,6 +169,12 @@ fn looks_up(program : @plan.Program, entity : String, column : String) -> Bool {
 }
 
 ///|
+/// Its name in the database, which is cut where it is too long.
+fn Table::called(self : Table) -> String {
+  bare(@names.table(self.name))
+}
+
+///|
 fn Table::column(self : Table, name : String) -> Column? {
   self.columns.iter().find_first(c => c.name == name)
 }
@@ -266,26 +272,26 @@ fn statements(
           Sqlite => limits.push(held)
           Postgres =>
             after.push({
-              table: t.name,
+              table: t.called(),
               sql: "ALTER TABLE \{@names.table(t.name)} ADD \{held}",
             })
         }
         after.push({
-          table: t.name,
+          table: t.called(),
           sql: "CREATE INDEX \{index} ON \{@names.table(t.name)} (\{name})",
         })
       }
     }
     out.push({
-      table: t.name,
+      table: t.called(),
       sql: made(@names.table(t.name), [..lines, ..limits], dialect, temporary),
     })
     for i, key in t.keys {
-      after.push({ table: t.name, sql: key_index(t, i, key, dialect), })
+      after.push({ table: t.called(), sql: key_index(t, i, key, dialect), })
     }
     for timer in t.timers {
       after.push({
-        table: t.name,
+        table: t.called(),
         sql: "CREATE INDEX \{@names.due_index(t.name, timer.name)} ON \{@names.table(t.name)} (\{@names.column(timer.at)}) WHERE \{timer.waits("")}",
       })
     }

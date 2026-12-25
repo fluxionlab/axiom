@@ -54,6 +54,7 @@ pub async fn Worker::due_round(Self, @run.Halt) -> @run.Round raise @run.Stop
 pub async fn Worker::give_back(Self) -> Int32 raise @run.Stop
 pub fn Worker::new(@engine.Engine, name~ : String, Array[@code.Handler]) -> Self raise @run.Stop
 pub async fn Worker::received_round(Self, @run.Halt) -> @run.Round raise @run.Stop
+pub async fn Worker::run(Self, @run.Halt) -> Unit raise @run.Stop
 
 // Type aliases
 

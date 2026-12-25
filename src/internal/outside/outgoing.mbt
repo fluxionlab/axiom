@@ -1,0 +1,235 @@
+///|
+/// A row and those it refers to, as they are at this moment.
+priv struct Sight {
+  desk : Desk
+  host : @plan.Stored
+  /// The rows referred to, by the columns that lead there.
+  there : Map[String, @plan.Stored?]
+  now : Int64
+}
+
+///|
+fn led_by(hops : ArrayView[@plan.Hop]) -> String {
+  hops.map(h => "\{h.via.length()}.\{h.via}").join("")
+}
+
+///|
+async fn Desk::row(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  key : @plan.RowKey,
+) -> @plan.Stored? {
+  let rows = tx.query(
+    "SELECT \{self.tables.columns(key.entity, "t")} FROM \{@names.table(key.entity)} t WHERE t.\"id\" = \{self.parameter(1, Text(0, 0))}",
+    [Text(key.id)],
+  )
+  match rows {
+    [row] => Some(self.tables.read(key.entity, row))
+    _ => None
+  }
+}
+
+///|
+/// Fetches every row that these expressions need, the nearer before the farther.
+async fn Sight::fetch(
+  self : Sight,
+  tx : &@driver.TransactionConn,
+  value : @plan.Ast,
+) -> Unit {
+  for one in @eval.needed(value) {
+    let hops = one.1
+    guard hops is [.. before, last] else { continue }
+    let by = led_by(hops)
+    if self.there.contains(by) {
+      continue
+    }
+    let from = if before.length() == 0 {
+      Some(self.host)
+    } else {
+      self.there.get(led_by(before)).unwrap_or(None)
+    }
+    self.there[by] = if from is Some(row) &&
+      row.cells.get(last.via) is Some(Text(id)) {
+      self.desk.row(tx, { entity: last.to, id, })
+    } else {
+      None
+    }
+  }
+}
+
+///|
+impl @eval.View for Sight with fn id(self, _) {
+  self.host.key.id
+}
+
+///|
+impl @eval.View for Sight with fn cell(self, _, path) {
+  let mut at = self.host
+  for i, hop in path.hops {
+    match at.cells.get(hop.via) {
+      Some(Text(_)) => ()
+      Some(Gone) => return Gone
+      _ => return Null
+    }
+    guard self.there.get(led_by(path.hops[:i + 1])) is Some(next) else {
+      raise NotRead(Host, path.hops)
+    }
+    // The row was removed since.
+    guard next is Some(next) else { return Gone }
+    at = next
+  }
+  if path.column == "id" {
+    return Text(at.key.id)
+  }
+  at.cells.get(path.column).unwrap_or(Null)
+}
+
+///|
+impl @eval.View for Sight with fn now(self) {
+  self.now
+}
+
+///|
+impl @eval.View for Sight with fn setting(self, name) {
+  guard self.desk.settings.get(name) is Some(value) else {
+    raise Wrong("there is no setting \{name}")
+  }
+  value
+}
+
+///|
+impl @eval.View for Sight with fn digest(self, key, text) {
+  (self.desk.digest)(key, text) catch {
+    _ => raise Wrong("there is no key \{key} to make a digest with")
+  }
+}
+
+///|
+/// The rest has no meaning without a dispatch.
+fn[T] nothing_there(what : String) -> T raise @eval.Short {
+  raise Wrong("it cannot be said here \{what}")
+}
+
+///|
+impl @eval.View for Sight with fn my_id(_) {
+  nothing_there("who calls")
+}
+
+///|
+impl @eval.View for Sight with fn mine(_, _) {
+  nothing_there("who calls")
+}
+
+///|
+impl @eval.View for Sight with fn claim(_, _) {
+  nothing_there("who calls")
+}
+
+///|
+impl @eval.View for Sight with fn is_live(_, _, _) {
+  nothing_there("who still counts")
+}
+
+///|
+impl @eval.View for Sight with fn received(_) {
+  nothing_there("when it was received")
+}
+
+///|
+impl @eval.View for Sight with fn answer(_, _) {
+  nothing_there("what was answered")
+}
+
+///|
+impl @eval.View for Sight with fn newborn(_, _) {
+  nothing_there("what is new")
+}
+
+///|
+impl @eval.View for Sight with fn how_many(_, _) {
+  nothing_there("how many there are")
+}
+
+///|
+/// All that is sent. None where something of it has been erased.
+async fn Desk::filled(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  process : @plan.ProcessPlan,
+  host : @plan.Stored,
+  kept : @plan.Cells,
+) -> Json? {
+  let eyes : Sight = { desk: self, host, there: Map([]), now: (self.clock)(), }
+  let out : Map[String, Json] = Map([])
+  for one in process.sends {
+    let value = match kept.get(one.name) {
+      Some(value) => value
+      None => {
+        eyes.fetch(tx, one.value)
+        @eval.value_for(one.value, one.ty, eyes) catch {
+          Wrong(why) =>
+            raise @run.Broken("\{process.name}, \{one.name}: \{why}")
+          NotRead(_, _) =>
+            raise @run.Broken(
+              "\{process.name}, \{one.name}: a row was not read",
+            )
+        }
+      }
+    }
+    guard value != Gone else { return None }
+    out[one.name] = outgoing(one.ty, value)
+  }
+  Some(Json::object(out))
+}
+
+///|
+/// As the other side reads it. A decimal number is a text with all its digits: many a reader of JSON
+/// would round it. A moment and a span are milliseconds.
+fn outgoing(ty : @plan.TypePlan, value : @plan.Value) -> Json raise @run.Stop {
+  match (ty, value) {
+    (_, Null) => Json::null()
+    (Opt(ty) | Edit(ty) | Secret(ty) | Personal(ty, _) | NotPersonal(ty, _), v) =>
+      outgoing(ty, v)
+    (Decimal(_, after), Int(n)) => Json::string(decimal(n, after))
+    (Json, Text(s)) =>
+      @text.parse_json(s) catch {
+        _ => raise Broken("a request with a JSON value that is none")
+      }
+    (List(ty), Many(all)) => {
+      let out = []
+      for v in all {
+        out.push(outgoing(ty, v))
+      }
+      Json::array(out)
+    }
+    (Record(types), One(cells)) => {
+      let out : Map[String, Json] = Map([])
+      for one in types {
+        out[one.0] = outgoing(one.1, cells.get(one.0).unwrap_or(Null))
+      }
+      Json::object(out)
+    }
+    (_, Text(s)) => Json::string(s)
+    (_, Int(n)) => @text.json_of_int(n)
+    (_, Bool(b)) => Json::boolean(b)
+    (_, Real(x)) => Json::number(x)
+    (_, Floats(all)) => Json::array(all.map(x => Json::number(x)))
+    _ => raise Broken("a request with a value that is not of its type")
+  }
+}
+
+///|
+fn decimal(n : Int64, after : Int32) -> String {
+  if after == 0 {
+    return n.to_string()
+  }
+  let text = n.to_string()
+  let (sign, digits) = if text is ['-', .. rest] {
+    ("-", rest.to_owned())
+  } else {
+    ("", text)
+  }
+  let digits = digits.pad_start(after + 1, '0')
+  let whole = digits.length() - after
+  "\{sign}\{digits[:whole]}.\{digits[whole:]}"
+}

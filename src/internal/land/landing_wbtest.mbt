@@ -1660,6 +1660,10 @@ fn all_personal() -> @plan.Program {
     ("all", List(Text(0, 9))),
     ("record", Record([("a", Text(0, 9))])),
   ]
+  // Each where it has to be there, and where it may be missing.
+  for t in types.copy() {
+    types.push(("maybe_\{t.0}", Opt(t.1)))
+  }
   let whose : @plan.OwnerPlan = {
     path: { from: "Human", hops: [], column: "id", ty: Id("Human"), },
     to: "Human",
@@ -1756,8 +1760,11 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     "one": Text("glad"),
     "all": Many([Text("a")]),
     "record": One({ "a": Text("b") }),
-    "shared": Text("s"),
   }
+  for name, value in human.copy() {
+    human["maybe_\{name}"] = value
+  }
+  human["shared"] = Text("s")
   assert_eq(
     outcome(
       landed(driver, tables, event("e1"), [
@@ -2321,6 +2328,17 @@ async fn a_key_with_a_name_in_it(driver : &@driver.DatabaseDriver) -> Unit {
     [Text("e7"), Null, Null],
     [Text("e8"), Text("key of e8"), Null],
   ])
+  // The same request once more is one nobody has heard of, and is done.
+  let known = async fn(id : String) {
+    within(driver, tx => event_by_once(tx, tables, "key of \{id}")) is Some(_)
+  }
+  assert_eq((known("e1"), known("e2")), (false, true))
+  assert_eq(
+    outcome(
+      landed(driver, tables, { ..event("e9"), once_key: Some("key of e1"), }, []),
+    ),
+    "done",
+  )
 }
 
 ///|
