@@ -3,11 +3,16 @@
 import {
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/code",
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/engine",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
+  "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/async",
+  "moonbitlang/core/int64",
 }
 
 // Until the bodies are written.

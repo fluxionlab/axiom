@@ -10,7 +10,7 @@ pub(all) enum Told {
 ///|
 /// By which the other side knows a request: the process and the row, and nothing else.
 pub fn request_key(process : String, host : @plan.RowKey) -> String {
-  abort("not written yet")
+  "\{process}/\{host.entity}/\{host.id}"
 }
 
 ///|
@@ -31,7 +31,7 @@ pub async fn receive(
   engine : @engine.Engine,
   told : Told,
 ) -> Heard raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).receive(told)
 }
 
 ///|
@@ -41,7 +41,7 @@ pub struct Worker {
   name : String
   priv handlers : Map[String, @code.Handler]
   /// How often what was received has failed in this process, and when last.
-  priv failed : Map[String, (Int32, Int64)]
+  priv failed : Counts
 }
 
 ///|
@@ -61,7 +61,7 @@ pub async fn Worker::received_round(
   self : Worker,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(self.engine).received_round(self.failed, halt)
 }
 
 ///|
@@ -108,7 +108,7 @@ pub async fn leftovers(
   engine : @engine.Engine,
   by~ : @plan.ByPlan,
 ) -> Array[Leftover] raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).leftovers(by)
 }
 
 ///|
@@ -117,7 +117,7 @@ pub async fn try_again(
   by~ : @plan.ByPlan,
   id : String,
 ) -> Heard raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).try_again(by, id)
 }
 
 ///|
@@ -127,5 +127,5 @@ pub async fn close(
   id : String,
   why~ : String,
 ) -> Unit raise @run.Stop {
-  raise Broken("not written yet")
+  desk_of(engine).close(by, id, why)
 }
