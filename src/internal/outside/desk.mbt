@@ -26,7 +26,9 @@ fn desk_of(engine : @engine.Engine) -> Desk {
     new_id: env.new_id,
     dispatch: cause => @engine.dispatch(engine, cause),
     admit: async fn(_, _) {
-      raise @run.Broken("whether somebody may see what is left is not asked yet")
+      raise @run.Broken(
+        "whether somebody may see what is left is not asked yet",
+      )
     },
   }
 }
@@ -58,15 +60,22 @@ async fn[T] Desk::within(
 /// way to ask whether it is one.
 fn driver_error(err : Error) -> @driver.DriverError? {
   match err {
-    @driver.DriverError::RetryableConflict(sqlstate~, message~) => Some(RetryableConflict(sqlstate~, message~))
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      Some(RetryableConflict(sqlstate~, message~))
     @driver.DriverError::ConnectionFailed(m) => Some(ConnectionFailed(m))
     @driver.DriverError::ConnectionBusy(m) => Some(ConnectionBusy(m))
-    @driver.DriverError::UniqueViolation(constraint~, message~) => Some(UniqueViolation(constraint~, message~))
-    @driver.DriverError::ForeignKeyViolation(message~) => Some(ForeignKeyViolation(message~))
-    @driver.DriverError::CheckViolation(constraint~, message~) => Some(CheckViolation(constraint~, message~))
-    @driver.DriverError::NotNullViolation(column~, message~) => Some(NotNullViolation(column~, message~))
-    @driver.DriverError::QueryFailed(sqlstate~, message~) => Some(QueryFailed(sqlstate~, message~))
-    @driver.DriverError::TransactionCapability(m) => Some(TransactionCapability(m))
+    @driver.DriverError::UniqueViolation(constraint~, message~) =>
+      Some(UniqueViolation(constraint~, message~))
+    @driver.DriverError::ForeignKeyViolation(message~) =>
+      Some(ForeignKeyViolation(message~))
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      Some(CheckViolation(constraint~, message~))
+    @driver.DriverError::NotNullViolation(column~, message~) =>
+      Some(NotNullViolation(column~, message~))
+    @driver.DriverError::QueryFailed(sqlstate~, message~) =>
+      Some(QueryFailed(sqlstate~, message~))
+    @driver.DriverError::TransactionCapability(m) =>
+      Some(TransactionCapability(m))
     @driver.DriverError::Unsupported(m) => Some(Unsupported(m))
     @driver.DriverError::Closed => Some(Closed)
     _ => None

@@ -212,17 +212,77 @@ async fn Desk::ending(
 }
 
 ///|
-/// Somebody wants it tried again, or the other side has sent it again: it stands among those that
-/// have not ended, at the time it was received. What was done or closed stays so.
+/// The other side has sent it again: it stands among those that have not ended, at the time it was
+/// received. Where somebody has decided about it meanwhile, that stands.
 async fn Desk::reopen(
   self : Desk,
   tx : &@driver.TransactionConn,
   id : String,
 ) -> Unit raise @driver.DriverError {
+  self.open_again(tx, id, "'refused', 'gave_up'")
+}
+
+///|
+async fn Desk::open_again(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  id : String,
+  ended : String,
+) -> Unit raise @driver.DriverError {
   let _ = tx.execute(
-    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"next_at\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up', 'differs')",
+    "UPDATE \{@names.kernel_table(Received)} SET \"conclusion\" = NULL, \"reason\" = NULL, \"status\" = NULL, \"concluded_at\" = NULL, \"tries\" = 0, \"next_at\" = 0 WHERE \"id\" = \{self.parameter(1, Text(0, 0))} AND \"conclusion\" IN (\{ended})",
     [Text(id)],
   )
+}
+
+///|
+/// Somebody has chosen this one of all that was told under its key. Only one of them can be done, so
+/// the one that counted until now is put with those that differ. None where this one may be tried.
+async fn Desk::choose(
+  self : Desk,
+  tx : &@driver.TransactionConn,
+  id : String,
+) -> @plan.RefusalPlan? raise @driver.DriverError {
+  let received = @names.kernel_table(Received)
+  let hold = if tx.dialect() is Postgres {
+    " ORDER BY \"id\" FOR NO KEY UPDATE"
+  } else {
+    ""
+  }
+  let same_key = "(\"id\" = \{self.parameter(1, Text(0, 0))} OR (\"name\", \"their_key\") = (SELECT \"name\", \"their_key\" FROM \{received} WHERE \"id\" = \{self.parameter(2, Text(0, 0))}))"
+  let rows = tx.query(
+    "SELECT \"id\", \"conclusion\" FROM \{received} WHERE \{same_key}\{hold}",
+    [Text(id), Text(id)],
+  )
+  let mut mine : @driver.SqlValue? = None
+  let mut done = false
+  let mut open = false
+  for row in rows {
+    let ending = row.get_at(1)
+    if row.get_at(0) == Some(Text(id)) {
+      mine = ending
+    } else if ending is Some(Null) {
+      open = true
+    }
+    if ending is Some(Text("done")) {
+      done = true
+    }
+  }
+  match mine {
+    None => return Some(not_found)
+    Some(Text("closed")) => return Some(already_closed)
+    _ if done => return Some(already_done)
+    Some(Null) => return None
+    // It may be done at this very moment. Whoever wants this one closes that one first.
+    _ if open => return Some(still_tried)
+    _ => ()
+  }
+  let _ = tx.execute(
+    "UPDATE \{received} SET \"conclusion\" = 'differs', \"reason\" = NULL, \"status\" = NULL WHERE \{same_key} AND \"id\" <> \{self.parameter(3, Text(0, 0))} AND \"conclusion\" IN ('refused', 'gave_up')",
+    [Text(id), Text(id), Text(id)],
+  )
+  self.open_again(tx, id, "'refused', 'gave_up', 'differs'")
+  None
 }
 
 ///|

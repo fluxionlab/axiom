@@ -15,6 +15,10 @@ import {
   "moonbitlang/core/int64",
 }
 
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"
+
 // Until the bodies are written.
 
 warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async-struct_never_constructed"

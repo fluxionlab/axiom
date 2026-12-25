@@ -14,7 +14,10 @@ async test "what is received is done once, however often it is sent" {
     assert_eq(told(desk.receive(paid("a", 5L))), "done")
     // The letter is another one, and what it says is the same.
     assert_eq(told(desk.receive(paid("a", 5L, letter="second"))), "done before")
-    assert_eq(told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))), "done")
+    assert_eq(
+      told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
+      "done",
+    )
     assert_eq(
       told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
       "done before",
@@ -126,10 +129,11 @@ async test "what ends the process three times is given up too" {
     assert_eq(bench.lines(), 0L)
     // Until then somebody might still be at it.
     bench.now += 60_000L
-    assert_eq(
-      desk.received_round({ of: Map([]), }, @run.Halt::new()),
-      { did: 1, more: false, next_at: None, },
-    )
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()), {
+      did: 1,
+      more: false,
+      next_at: None,
+    })
     assert_eq(bench.lines(), 0L)
     assert_eq(left(desk), [("Paid", "gave_up")])
   })
@@ -184,10 +188,36 @@ async test "another telling of the same thing is kept, and somebody chooses" {
 }
 
 ///|
+async test "closing the wrong telling leaves the way free for the right one" {
+  on_both("wrong", async fn(bench) {
+    let desk = bench.process()
+    bench.ways["a 5"] = Breaks
+    assert_eq(told(desk.receive(paid("a", 5L))), "waiting")
+    bench.now += 1L
+    assert_eq(told(desk.receive(paid("a", 50L))), "kept_for_review")
+    let right = desk.leftovers(clerk)[0].id
+    // The first may be done at any moment.
+    assert_eq(told(desk.try_again(clerk, right)), "still_tried")
+    bench.now += 3_600_000L
+    let wrong = desk.leftovers(clerk)[0]
+    assert_eq(wrong.why, "still_tried")
+    desk.close(clerk, wrong.id, "a slip")
+    assert_eq(told(desk.try_again(clerk, right)), "done")
+    assert_eq(told(desk.receive(paid("a", 5L))), "already_closed")
+    assert_eq(told(desk.receive(paid("a", 50L))), "done before")
+    assert_eq(bench.did, ["a 50"])
+    assert_eq(left(desk), [])
+  })
+}
+
+///|
 async test "first that it failed and then that it is done: somebody has to look" {
   on_both("opposite", async fn(bench) {
     let desk = bench.process()
-    assert_eq(told(desk.receive(answered("b1", Failed(code="no", message="No")))), "done")
+    assert_eq(
+      told(desk.receive(answered("b1", Failed(code="no", message="No")))),
+      "done",
+    )
     assert_eq(
       told(desk.receive(answered("b1", Completed({ "receipt": Text("x") })))),
       "kept_for_review",
@@ -206,7 +236,10 @@ async test "first that it failed and then that it is done: somebody has to look"
 async test "an answer under a key nobody has sent is not kept" {
   on_both("key", async fn(bench) {
     let desk = bench.process()
-    for key in ["", "Collect/", "Collect/Bill/", "Other/Bill/b1", "Collect/Other/b1"] {
+    for
+      key in [
+        "", "Collect/", "Collect/Bill/", "Other/Bill/b1", "Collect/Other/b1",
+      ] {
       let heard = desk.receive(
         Answered(
           process="Collect",
@@ -268,10 +301,11 @@ async test "what is still tried after an hour is told, and can be closed" {
     bench.now += 1L
     assert_eq(left(desk), [("Paid", "still_tried")])
     desk.close(clerk, desk.leftovers(clerk)[0].id, "it never works")
-    assert_eq(
-      desk.received_round({ of: Map([]), }, @run.Halt::new()),
-      { did: 0, more: false, next_at: None, },
-    )
+    assert_eq(desk.received_round({ of: Map([]), }, @run.Halt::new()), {
+      did: 0,
+      more: false,
+      next_at: None,
+    })
   })
 }
 
@@ -301,10 +335,11 @@ async test "a round takes up nothing more once it is told to stop" {
     bench.ways.clear()
     let halt = @run.Halt::new()
     halt.ask()
-    assert_eq(
-      desk.received_round({ of: Map([]), }, halt),
-      { did: 0, more: true, next_at: None, },
-    )
+    assert_eq(desk.received_round({ of: Map([]), }, halt), {
+      did: 0,
+      more: true,
+      next_at: None,
+    })
     assert_eq(bench.did, [])
   })
 }
@@ -422,10 +457,7 @@ async test "postgres: the last attempt is not given up while it is under way" {
         })
         bench.waits(1L)
       })
-      assert_eq(
-        one.received_round({ of: Map([]), }, @run.Halt::new()).did,
-        1,
-      )
+      assert_eq(one.received_round({ of: Map([]), }, @run.Halt::new()).did, 1)
     })
     assert_eq(bench.did, ["a 5"])
     assert_eq(left(desk), [])

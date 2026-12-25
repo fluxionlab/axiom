@@ -36,7 +36,8 @@ async fn Desk::leftovers(
         raise @run.Broken("something received that is not whole")
       }
       let host = match (row.get_at(2), row.get_at(3)) {
-        (Some(Text(entity)), Some(Text(id))) => Some(@plan.RowKey::{ entity, id, })
+        (Some(Text(entity)), Some(Text(id))) =>
+          Some(@plan.RowKey::{ entity, id, })
         _ => None
       }
       let why = match (row.get_at(5), row.get_at(6)) {
@@ -58,39 +59,11 @@ async fn Desk::try_again(
   id : String,
 ) -> Heard raise @run.Stop {
   self.minds(by)
-  let answer = self.within(async fn(tx) {
-    match self.ending(tx, id) {
-      None => return Some(not_found)
-      Some(Some("closed")) => return Some(already_closed)
-      Some(Some("done")) => return Some(already_done)
-      _ => ()
-    }
-    if self.other_is_done(tx, id) {
-      return Some(already_done)
-    }
-    self.reopen(tx, id)
-    None
-  })
+  let answer = self.within(tx => self.choose(tx, id))
   match answer {
     Some(why) => Refused(why)
     None => self.in_turn(id, None)
   }
-}
-
-///|
-/// Whether another telling of the same thing has been done.
-async fn Desk::other_is_done(
-  self : Desk,
-  tx : &@driver.TransactionConn,
-  id : String,
-) -> Bool raise @driver.DriverError {
-  let received = @names.kernel_table(Received)
-  !tx
-  .query(
-    "SELECT 1 FROM \{received} AS it JOIN \{received} AS other ON other.\"cause\" = it.\"cause\" AND other.\"name\" = it.\"name\" AND other.\"their_key\" = it.\"their_key\" WHERE it.\"id\" = \{self.parameter(1, Text(0, 0))} AND other.\"conclusion\" = 'done'",
-    [Text(id)],
-  )
-  .is_empty()
 }
 
 ///|
@@ -111,7 +84,6 @@ async fn Desk::close(
       Some(Some("done")) => return Some(already_done)
       _ => ()
     }
-    self.reopen(tx, id)
     @land.conclude(
       tx,
       self.tables,

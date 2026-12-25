@@ -3,10 +3,17 @@
 let for_review : @plan.RefusalPlan = { code: "kept_for_review", status: 409, }
 
 ///|
-let already_closed : @plan.RefusalPlan = { code: "already_closed", status: 409, }
+let already_closed : @plan.RefusalPlan = {
+  code: "already_closed",
+  status: 409,
+}
 
 ///|
 let already_done : @plan.RefusalPlan = { code: "already_done", status: 409, }
+
+///|
+/// Another telling of the same thing has not ended yet.
+let still_tried : @plan.RefusalPlan = { code: "still_tried", status: 409, }
 
 ///|
 let not_found : @plan.RefusalPlan = { code: "not_found", status: 404, }
@@ -72,10 +79,7 @@ async fn Desk::in_turn(
 }
 
 ///|
-async fn Desk::look(
-  self : Desk,
-  id : String,
-) -> @land.Received raise @run.Stop {
+async fn Desk::look(self : Desk, id : String) -> @land.Received raise @run.Stop {
   match self.within(tx => @land.received(tx, self.tables, id)) {
     Some(it) => it
     None => raise Broken("something received is gone")
@@ -143,15 +147,22 @@ async fn Desk::give_up(self : Desk, id : String) -> Heard raise @run.Stop {
 async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
   let ending = self.within(async fn(tx) {
     let rows = tx.query(
-      "SELECT \"conclusion\", \"reason\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
+      "SELECT \"conclusion\", \"reason\", \"status\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.parameter(1, Text(0, 0))}",
       [Text(id)],
     )
-    guard rows is [row] else { return ("", "") }
-    let word = (v : @driver.SqlValue?) => if v is Some(Text(s)) { s } else { "" }
-    (word(row.get_at(0)), word(row.get_at(1)))
+    guard rows is [row] else { return ("", "", 0) }
+    let word = (v : @driver.SqlValue?) => {
+      if v is Some(Text(s)) {
+        s
+      } else {
+        ""
+      }
+    }
+    let status = if row.get_at(2) is Some(Int(n)) { n.to_int() } else { 0 }
+    (word(row.get_at(0)), word(row.get_at(1)), status)
   })
   match ending {
-    ("done", _) => {
+    ("done", _, _) => {
       let it = self.look(id)
       if it.cause is Asked(_) {
         // The key of the report is that of its event: this only reads the first answer.
@@ -175,9 +186,9 @@ async fn Desk::told_again(self : Desk, id : String) -> Heard raise @run.Stop {
         nowhere: false,
       })
     }
-    ("refused", code) => Refused({ code, status: 409, })
-    ("closed", _) => Refused(already_closed)
-    ("gave_up" | "differs", _) => Refused(for_review)
+    ("refused", code, status) => Refused({ code, status, })
+    ("closed", _, _) => Refused(already_closed)
+    ("gave_up" | "differs", _, _) => Refused(for_review)
     _ => Waiting
   }
 }
@@ -237,7 +248,8 @@ fn Desk::report_key(
   interaction : String,
   cells : @plan.Cells,
 ) -> String raise @run.Stop {
-  guard self.program.ask(interaction) is Some({ once: Some(Reported(columns, ..)), .. }) else {
+  guard self.program.ask(interaction)
+    is Some({ once: Some(Reported(columns, ..)), .. }) else {
     raise Broken("\{interaction} is not declared as something reported")
   }
   let all = []
@@ -265,7 +277,8 @@ fn Desk::host_of(self : Desk, process : String, key : String) -> @plan.RowKey? {
   guard self.program.process(process) is Some(p) else { return None }
   let before = request_key(process, { entity: p.entity, id: "", })
   match key.strip_prefix(before) {
-    Some(id) if id.length() > 0 => Some({ entity: p.entity, id: id.to_owned(), })
+    Some(id) if id.length() > 0 =>
+      Some({ entity: p.entity, id: id.to_owned(), })
     _ => None
   }
 }

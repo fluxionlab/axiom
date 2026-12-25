@@ -65,7 +65,10 @@ impl @driver.DatabaseDriver for Paused with fn execute(self, sql, params) {
 }
 
 ///|
-impl @driver.DatabaseDriver for Paused with fn begin_transaction(self, isolation) {
+impl @driver.DatabaseDriver for Paused with fn begin_transaction(
+  self,
+  isolation,
+) {
   self.inner.begin_transaction(isolation)
 }
 
@@ -274,15 +277,13 @@ async fn Bench::dispatch(
       (id, "\{host.id} failed \{code}")
     _ => fail("not told by anybody")
   }
-  let answer = (replayed : Bool) => {
-    @run.Outcome::{
-      event: Some("of \{id}"),
-      result: None,
-      given: Map([]),
-      born: [],
-      replayed,
-      nowhere: false,
-    }
+  let answer = (replayed : Bool) => @run.Outcome::{
+    event: Some("of \{id}"),
+    result: None,
+    given: Map([]),
+    born: [],
+    replayed,
+    nowhere: false,
   }
   let cap = @kernel.Cap::mint()
   let d = self.driver.dialect()
@@ -340,19 +341,15 @@ async fn Bench::lines(self : Bench) -> Int64 {
 fn paid(
   number : String,
   amount : Int64,
-  payer? : String = "Ann",
-  letter? : String = "first",
+  payer~ : String = "Ann",
+  letter~ : String = "first",
 ) -> Told {
-  Reported(
-    interaction="Paid",
-    by=by(Outside, "bank"),
-    cells={
-      "number": Text(number),
-      "amount": Int(amount),
-      "payer": Text(payer),
-      "letter": Text(letter),
-    },
-  )
+  Reported(interaction="Paid", by=by(Outside, "bank"), cells={
+    "number": Text(number),
+    "amount": Int(amount),
+    "payer": Text(payer),
+    "letter": Text(letter),
+  })
 }
 
 ///|
@@ -376,23 +373,18 @@ fn told(heard : Heard) -> String {
 }
 
 ///|
-async fn on_both(
-  name : String,
-  f : async (Bench) -> Unit,
-) -> Unit {
+async fn on_both(name : String, f : async (Bench) -> Unit) -> Unit {
   let lite = @driver.SqliteDriver::open_memory()
   f(Bench::new(lite)) catch {
-    err => fail("on SQLite: \{err}")
+    @run.Stop::Broken(why) => fail("on SQLite: broken: \{why}")
+    err => fail("on SQLite: \{@debug.to_string(err)}")
   }
   @driver.DatabaseDriver::close(lite)
   on_postgres(name, f)
 }
 
 ///|
-async fn on_postgres(
-  name : String,
-  f : async (Bench) -> Unit,
-) -> Unit {
+async fn on_postgres(name : String, f : async (Bench) -> Unit) -> Unit {
   @driver.with_isolated_pg_db("outside_" + name, async fn(pg) {
     f(Bench::new(pg))
   })
