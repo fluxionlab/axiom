@@ -13,10 +13,10 @@ test "nothing is wrong with these declarations" {
 }
 
 ///|
-/// What an application with these modules is refused with, but for the last that is always told.
+/// What an application with these modules is refused with, but for the one sentence every one is.
 fn refused(modules : Array[@m.Module]) -> Array[String] {
   try @app.App::open(modules) catch {
-    Rejected(found) => found[:found.length() - 1].map(f => "\{f}")
+    Rejected(found) => found.filter(f => f.at != "App::open").map(f => "\{f}")
   } noraise {
     _ => ["opened"]
   }
@@ -404,4 +404,62 @@ async test "a decision that does what it may not ends with the reason" {
       #|misused: Pairing.hint is given a value that is not text of at most 200 characters
     ),
   )
+}
+
+///|
+/// Conditions that were there before may ask what is new as well.
+priv struct Look {
+  slot : @m.Field[Look, @m.Id[Slot], @m.Told]
+}
+
+///|
+test "what a condition asks and nothing answers yet is refused too" {
+  let asks = (
+    who : @m.Who[User],
+    cond : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool],
+  ) => {
+    let held = @m.condition("held", of=slot, cond)
+    let look : @m.Interaction[Look, Unit, User] = @m.interaction(
+      "Look",
+      who~,
+      outcome=@m.done(),
+      i => {
+        slot: i.arg_id(
+          "slot_id",
+          slot.name,
+          @m.mine((s, me) => is_owner(s, me) & s.holds(held)),
+        ),
+      },
+      does=(_, _) => [],
+    )
+    refused([
+      @m.module_("m", [user.part(), look.part()]),
+      @m.module_("n", [slot.part()]),
+    ])
+  }
+  let few = @m.callers("few", of=user, live=_ => {
+    [(@m.lit(1L).less(most_games.now()), too_late)]
+  })
+  let old : (@m.Host[Slot, @m.Named]) -> @m.Expr[Slot, @m.Named, Bool] = s => {
+    s[slot.f.capacity].less(@m.lit(5))
+  }
+  let said = [
+    ..asks(me, s => s.newborn()),
+    ..asks(me, s => s.received().less(s.now(even_late="so be it"))),
+    ..asks(me, s => s[slot.f.capacity].less(most_games.now())),
+    ..asks(few, old),
+  ]
+  inspect(
+    said.join("\n"),
+    content=(
+      #|open Look.slot_id: this version of the framework cannot do this yet: whether a row was made in this dispatch (newborn)
+      #|open Look.slot_id: this version of the framework cannot do this yet: when it was received (received)
+      #|open Look.slot_id: this version of the framework cannot do this yet: the moment it is done, however late (even_late=)
+      #|open Look.slot_id: this version of the framework cannot do this yet: a setting
+      #|open few: this version of the framework cannot do this yet: a setting
+
+    ),
+  )
+  // Nothing new in it: only the last word is left, that nothing can be dispatched yet.
+  @debug.assert_eq(asks(me, old), [])
 }

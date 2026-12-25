@@ -8,6 +8,8 @@ import {
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/int64",
   "moonbitlang/core/debug",
 }
 

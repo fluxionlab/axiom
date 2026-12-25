@@ -53,6 +53,12 @@ pub fn[H, V, T : Literal] lit(value : T) -> Expr[H, V, T] {
 }
 
 ///|
+/// The same as `lit`, for a number with digits after the point.
+pub fn[H, V] amount(value : Decimal) -> Expr[H, V, Decimal] {
+  lit(value)
+}
+
+///|
 /// One of the values of a choice.
 pub fn[H, V, C : Choice] named(value : C) -> Expr[H, V, C] {
   { ast: Lit(Choice(value.text())), }

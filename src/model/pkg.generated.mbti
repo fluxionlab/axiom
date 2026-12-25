@@ -14,6 +14,8 @@ pub fn[M, U, K : Behind] acting(String, of~ : Entity[M], through~ : Field[M, Id[
 
 pub fn[H, V] always(Then[H, V]) -> Cases[H, V]
 
+pub fn[H, V] amount(Decimal) -> Expr[H, V, Decimal]
+
 pub let anyone : Who[Anyone]
 
 pub fn[I, R, U] anyones() -> Whose[I, R, U, Told]
@@ -342,12 +344,18 @@ pub fn[I, U, T] Ctx::setting(Self[I, U], Setting[T]) -> T raise
 pub struct Decimal {
   // private fields
 }
+pub fn Decimal::minus(Self, Self) -> Self raise
+pub fn Decimal::over(Self, Int64, round~ : Round) -> Self raise
+pub fn Decimal::plus(Self, Self) -> Self raise
 pub fn Decimal::scale(Self) -> Int32
+pub fn Decimal::times(Self, Int64) -> Self raise
 pub fn Decimal::units(Self) -> Int64
 pub impl Amount for Decimal
 pub impl Literal for Decimal
 pub impl Ordered for Decimal
 pub impl Same for Decimal
+pub impl Compare for Decimal
+pub impl Eq for Decimal
 
 pub struct Derived {
   // private fields
@@ -908,6 +916,8 @@ pub struct Time {
   // private fields
 }
 pub fn Time::ms(Self) -> Int64
+pub fn Time::plus(Self, Span) -> Self raise
+pub fn Time::since(Self, Self) -> Span raise
 pub impl Moment for Time
 pub impl Ordered for Time
 pub impl Same for Time

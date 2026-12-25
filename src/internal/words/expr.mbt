@@ -260,10 +260,25 @@ fn lit(v : @plan.Lit) -> String {
     Span(ms) => span(ms)
     Decimal(units, scale) => decimal(units, scale)
     Forever => "forever"
-    Of(Secret(_), _) => "a secret written in the code"
-    Of(Personal(_, _), _) => "personal data written in the code"
-    Of(Time, Int(ms)) => "the moment \{ms}ms"
-    Of(_, v) => value(v)
+    Of(ty, v) => {
+      // Wherever in it such a thing stands, the listing repeats none of it.
+      let mut kept_back : String? = None
+      ty.walk(t => {
+        match t {
+          Secret(_) => kept_back = Some("a secret")
+          Personal(_, _) =>
+            if kept_back is None {
+              kept_back = Some("personal data")
+            }
+          _ => ()
+        }
+      })
+      match (kept_back, ty, v) {
+        (Some(what), _, _) => "\{what} written in the code"
+        (None, Time, Int(ms)) => "the moment \{ms}ms"
+        (None, _, v) => value(v)
+      }
+    }
   }
 }
 

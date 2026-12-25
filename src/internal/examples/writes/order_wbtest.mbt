@@ -308,7 +308,7 @@ let money_in : @m.Interaction[MoneyIn, ReceiptState, @m.System] = @m.interaction
   checks=i => {
     [
       @m.check(
-        x => x[i.amount].more(@m.lit(@m.units(0, scale=2))),
+        x => x[i.amount].more(@m.amount(@m.units(0, scale=2))),
         or_refuse=bad_amount,
       ),
     ]
@@ -478,7 +478,7 @@ fn told(
   let out : Array[String] = []
   for c in changes {
     for col, v in side(c) {
-      out.push("\{c.entity} \{c.row} \{col}=\{v.stringify()}")
+      out.push("\{c.entity} \{c.row} \{col}=\{@text.json_text(v)}")
     }
   }
   out.join("\n")

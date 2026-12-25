@@ -100,7 +100,7 @@ fn LimitsPlan::unbuilt(
 fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
   let {
     name,
-    who: _,
+    who,
     items: _,
     checks,
     needs,
@@ -115,7 +115,18 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
     decides,
   } = self
   let say = (yes : Bool, what : String) => if yes { out.push((name, what)) }
+  // Those a record is given by, and those `is_live` asks about, are asked too.
+  for w in [..who.needed(), ..self.needed()] {
+    for t in w.terms() {
+      t.cond.unbuilt(w.name, out)
+    }
+  }
   for p in self.placed() {
+    if p.item.whose is Some(whose) {
+      for way in whose.ways() {
+        way.1.unbuilt("\{name}.\{p.at}", out)
+      }
+    }
     let {
       name: _,
       ty,
@@ -148,4 +159,36 @@ fn AskPlan::unbuilt(self : AskPlan, out : Array[(String, String)]) -> Unit {
   say(digests is [_, ..], "digests its decision makes (digests)")
   say(decides, "a decision (decide=)")
   say(steps is [_, ..], "rules (does=)")
+}
+
+///|
+/// What a condition may ask that nothing answers yet. The parts of a condition with a name are among
+/// them.
+fn Ast::unbuilt(self : Ast, at : String, out : Array[(String, String)]) -> Unit {
+  self.walk(x => {
+    let what = match x {
+      Setting(_, _) => "a setting"
+      Received => "when it was received (received)"
+      EvenLate(_) => "the moment it is done, however late (even_late=)"
+      Newborn(_) => "whether a row was made in this dispatch (newborn)"
+      Answer(_, _) => "a column of an answer (answer)"
+      HowMany(_) => "how many rows there are"
+      Cell(_, _)
+      | IdOf(_)
+      | Mine(_)
+      | MineId
+      | Claim(_, _)
+      | IsLive(_, _)
+      | Lit(_)
+      | Now
+      | Held(_)
+      | Apply(_, _)
+      | Arg(_, _)
+      | IfGiven(_, _)
+      | Beside(_) => return
+    }
+    if !out.contains((at, what)) {
+      out.push((at, what))
+    }
+  })
 }
