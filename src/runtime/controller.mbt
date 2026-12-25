@@ -2440,6 +2440,7 @@ pub async fn Controller::setup_on(
   self.refuse_within("set up the database")
   self.require_registered(cap, "setup", Dispatch)
   self.require_keepers()
+  refuse_tables_further_on(driver, new=mode is Install)
   if self.setup_hooks.is_empty() {
     refuse_between_two_versions(driver)
     if mode == SetupMode::Attach {
@@ -2489,6 +2490,24 @@ pub async fn Controller::setup_on(
   }) catch {
     RuntimeError::_ as err => raise err
     err => raise lift_runtime_error("setup", err)
+  }
+}
+
+///|
+/// `@own_schema.tables_further_on`, before anything is read or made.
+async fn refuse_tables_further_on(
+  driver : &@driver.DatabaseDriver,
+  new~ : Bool,
+) -> Unit raise RuntimeError {
+  guard driver.dialect() is Postgres else { return }
+  let refused = @own_schema.tables_further_on(
+    (sql, params) => driver.query(sql, params),
+    new~,
+  ) catch {
+    err => raise RuntimeError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise RuntimeError::Storage(Unsupported(message))
   }
 }
 

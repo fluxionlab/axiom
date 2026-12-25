@@ -425,27 +425,126 @@ async test "applications in one database: what one lacks is not taken from the o
 }
 
 ///|
-/// A process that attaches to a database in which its tables are in another schema only is told that
-/// they are missing.
-async test "applications in one database: tables further on in the search_path are not one's own (PostgreSQL)" {
-  ais_applications(
+/// What becomes of each way to start with `app`, whose own schema has no table and a later one has:
+/// what it is told, or that it has been let.
+async fn AisApp::started(self : AisApp) -> Array[String] {
+  let engine = MigrationEngine::new()
+  let refused = (message : String) => {
+    if message.contains("has no table of the framework, and 'public'") {
+      "refused"
+    } else {
+      message
+    }
+  }
+  let told = []
+  let ways : Array[(String, async () -> Unit raise Error)] = [
+    ("attached", () => ignore(engine.setup(self.controller(true)))),
+    (
+      "by the hook",
+      () => {
+        let ctrl = self.controller(true)
+        ctrl.register_setup_hook(engine.as_setup_hook())
+        ctrl.setup()
+      },
+    ),
+    ("by the controller", () => self.controller(true).setup()),
+    (
+      "compared",
+      () => ignore(engine.generate_migration_diff(self.controller(false))),
+    ),
+    (
+      "migrated under the lock",
+      () => ignore(engine.migrate(self.controller(false))),
+    ),
+    (
+      "installed",
+      () => {
+        ignore(
+          engine.setup(
+            self.controller(true),
+            options=SetupMigrationOptions::install(),
+          ),
+        )
+      },
+    ),
+  ]
+  for way in ways {
+    let (name, start) = way
+    let end = try {
+      start()
+      "let"
+    } catch {
+      MigrationError::Storage(Unsupported(message)) => refused(message)
+      @runtime.RuntimeError::Storage(Unsupported(message)) => refused(message)
+      err => @debug.to_string(err)
+    }
+    told.push("\{name}: \{end}")
+  }
+  told
+}
+
+///|
+/// The own schema has no table, and `public`, further on in the `search_path`, has those of an
+/// application: it is not taken for a new database unless that is asked for.
+async test "applications in one database: an empty schema before another one is no new database (PostgreSQL)" {
+  let told = ais_applications(
     "ais_attach",
     [("app", "app,public"), ("public", "public")],
     async fn(admin, apps) {
       ignore(apps[1].first("other"))
       let was = ais_catalog(admin, "public", rows=true)
-      let outcome = @debug.to_string(
-        MigrationEngine::new().setup(apps[0].controller(true)).mode,
-      ) catch {
-        err => @debug.to_string(err)
-      }
-      assert_eq(outcome, "no manifest")
-      assert_eq(ais_catalog(admin, "app", rows=true), [])
+      let told = apps[0].started()
       assert_eq(
         frt_difference(was, ais_catalog(admin, "public", rows=true)),
         "the same",
       )
+      told.join("\n")
     },
+  )
+  inspect(
+    told,
+    content=(
+      #|attached: refused
+      #|by the hook: refused
+      #|by the controller: refused
+      #|compared: refused
+      #|migrated under the lock: refused
+      #|installed: let
+    ),
+  )
+}
+
+///|
+/// The default `search_path` begins with the name of the user. Somebody makes a schema of that name,
+/// and the sessions of an application whose tables are in `public` make tables there from then on.
+async test "applications in one database: a schema with the name of the user is made later (PostgreSQL)" {
+  let told = @driver.with_isolated_pg_db("ais_user", async fn(pg) {
+    let admin : &@driver.DatabaseDriver = pg
+    let app = AisApp::{
+      driver: admin,
+      schema: "public",
+      store: @storage.InMemoryBlobStore::new(),
+    }
+    ignore(app.first("own"))
+    guard admin.query("SELECT current_user::text", [])[0].get_at(0)
+      is Some(Text(user)) else {
+      fail("no user")
+    }
+    ignore(admin.execute("CREATE SCHEMA \"\{user}\"", []))
+    let told = app.started()
+    assert_eq(ais_catalog(admin, user, rows=true), [])
+    told.join("\n")
+  })
+  inspect(
+    told,
+    content=(
+      #|attached: refused
+      #|by the hook: refused
+      #|by the controller: refused
+      #|compared: refused
+      #|migrated under the lock: refused
+      #|installed: refused
+    ),
   )
 }
 
@@ -501,9 +600,9 @@ async test "applications in one database: they do not wait for each other (Postg
 }
 
 ///|
-/// None of the schemas of the `search_path` is there.
+/// None of the schemas of the `search_path` is there: that is told before anything else.
 async test "applications in one database: a session without a schema is told so (PostgreSQL)" {
-  let told = @driver.with_isolated_pg_db("ais_nowhere", async fn(pg) {
+  @driver.with_isolated_pg_db("ais_nowhere", async fn(pg) {
     let driver = @driver.PostgresDriver::open(
       "\{pg.url()}?options=-c%20search_path%3Dnowhere",
       max_connections=2,
@@ -514,23 +613,17 @@ async test "applications in one database: a session without a schema is told so 
       schema: "",
       store: @storage.InMemoryBlobStore::new(),
     }
-    let told = try {
-      ignore(
-        MigrationEngine::new().setup(
-          app.controller(true),
-          options=SetupMigrationOptions::install(),
-        ),
-      )
-      "set up"
-    } catch {
-      Driver(QueryFailed(sqlstate=Some("3F000"), message~)) => message
-      err => @debug.to_string(err)
-    }
+    let told = app.started()
     on.close()
-    told
+    for line in told {
+      assert_true(
+        line.contains(
+          "none of the schemas of the search_path (nowhere) is there",
+        ),
+        msg=line,
+      )
+      assert_true(line.contains("CREATE SCHEMA"), msg=line)
+    }
+    assert_eq(told.length(), 6)
   })
-  inspect(
-    told,
-    content="none of the schemas of the search_path (nowhere) is there, or may be used by this user",
-  )
 }

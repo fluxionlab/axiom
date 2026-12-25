@@ -1026,6 +1026,7 @@ async fn MigrationEngine::run_create_baseline(
   controller : @runtime.Controller,
 ) -> MigrationManifest raise MigrationError {
   require_distinct_physical_names(controller.storage(@kernel.Cap::mint()))
+  refuse_tables_further_on(controller.driver(@kernel.Cap::mint()), new=true)
   let declared = self.build_manifest(controller.schema)
   // Also here, as what the run has not done yet would be told as violations.
   refuse_manifest_beside_unfinished_run(controller.driver(@kernel.Cap::mint()))
@@ -1222,6 +1223,24 @@ fn refuse_violations(
 }
 
 ///|
+/// `@own_schema.tables_further_on`, before anything is read or made.
+async fn refuse_tables_further_on(
+  driver : &@driver.DatabaseDriver,
+  new~ : Bool,
+) -> Unit raise MigrationError {
+  guard driver.dialect() is Postgres else { return }
+  let refused = @own_schema.tables_further_on(
+    (sql, params) => driver.query(sql, params),
+    new~,
+  ) catch {
+    err => raise MigrationError::Driver(err)
+  }
+  if refused is Some(message) {
+    raise MigrationError::Storage(Unsupported(message))
+  }
+}
+
+///|
 /// How `declared` is attached to the model that `driver` has, and the hash of that
 /// one; or refuses it. `None`: there is none, and `declared` is to be installed.
 ///
@@ -1234,6 +1253,7 @@ async fn accept_database(
   acceptance : SetupAcceptance,
   ignore_unsupported_index_methods~ : Bool,
 ) -> (SetupManifestMode, String)? raise MigrationError {
+  refuse_tables_further_on(driver, new=options.install)
   guard load_migration_manifest(driver) is Some(stored) else {
     if options.install {
       // Before a table is made. The manifest is saved by the same rule at the end.

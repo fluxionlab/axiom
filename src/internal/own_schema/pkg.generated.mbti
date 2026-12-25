@@ -10,6 +10,8 @@ pub async fn own_lock_key(async (String, Array[@driver.SqlValue]) -> Array[@driv
 
 pub async fn own_schema(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError) -> String raise @driver.DriverError
 
+pub async fn tables_further_on(async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError, new~ : Bool) -> String? raise @driver.DriverError
+
 // Errors
 
 // Types and methods
