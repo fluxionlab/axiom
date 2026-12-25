@@ -59,7 +59,7 @@ fix-commit: ffe7c8d7
 | `schema_codec.mbt` 的 `encode_int64_to_json` | 应用选的写法 | 不改：超出 2^53 时写成字符串，或应用自己选了 `LossyNumber` |
 | `agg_common.mbt`、`transform.mbt`、`outbox.mbt` 的 `attempt`、`idempotency.mbt` 的序号与 `$scale`、`blob_store.mbt` 的 `byte_length`、各处的字节数组 | 框架的计数、序号、长度 | 不改：到不了 2^53 |
 | `extremum.mbt`、`idempotency.mbt` 的整数 | 应用的值 | 不需要改：本来就写成字符串 |
-| `scoped_sequence.mbt` 的 `Float` 作用域（收到 `Int` 的也是） | 计数器的键，存在库里 | 取值没有改，仍按浮点数。写法随 `json_text` 变了（`f9addfa9`）：2^53 与 2^65 之间、最短文本是另一个整数的，键与旧版本不同，升级后不改键就从起始值重新发号。不保留旧键；受影响的范围与改键的办法见升级说明第 1.3 节 |
+| `scoped_sequence.mbt` 的 `Float` 作用域（收到 `Int` 的也是） | 计数器的键，存在库里 | 取值没有改，仍按浮点数。写法随 `json_text` 变了（`f9addfa9`）：2^53 与 2^65 之间、最短文本是另一个整数的，键与旧版本不同，升级后不改键就从起始值重新发号。不保留旧键；受影响的范围与改键的办法见升级说明第 1.3 节。后来改成从旧键的计数器接着发，不用改键（`OOS-167`） |
 | `scoped_sequence.mbt` 的 `Json` 作用域 | 计数器的键，存在库里 | 写法的变化与上一行相同。取值没有改：先变成浮点数，过大的数会混同，登记行 `OOS-91`；后来修了（`OOS-167`） |
 | `storage/atomic.mbt` 比较 JSON | 只用来比较，不存 | 没有改，只读了码；过大的数会混同，登记行 `OOS-91`；后来修了（`OOS-166`） |
 | `src/migration/` 的 `initial_value`、`step` | 清单 | 没有改：造的是浮点数；超过 2^53 的，写出的文本随上面的规则变，见升级说明 |
