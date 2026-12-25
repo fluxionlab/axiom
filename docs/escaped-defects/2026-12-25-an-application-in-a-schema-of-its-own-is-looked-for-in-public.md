@@ -49,7 +49,7 @@ fix-commit: 9f4eba83
 
 - 修复分四步：`a8337d36` 改查表、删索引与锁，`7d75203e` 加上「自己没有、后面有」的拒绝，`66236ea4` 让带着安装选项的钩子照样能装，`9f4eba83` 并入「安装不用别人的表」那一批时，改了它带来的安装锁与去掉一列时的删索引。
 - 是不是新库：由 `tables_further_on` 判断，建库、附着、比较、迁移、补基线都先问它，那时一张表也还没有建。自己没有而后面有的，只有写明安装才放行；自己的 schema 是靠 `"$user"` 得来的，写明安装也不放行。
-- 没有修的，另记为 OOS-176：读写行的语句仍只写表名。自己的 schema 里缺一张表、`search_path` 后面又有同名的，就读写到别人那张上；`tables_further_on` 只在自己一张框架的表也没有时才拒绝。例外与避法写在升级说明第 8 节。
+- 读写行的语句仍只写表名。自己的 schema 里缺一张表时怎样，是 OOS-176，见 `2026-12-25-a-table-missing-in-the-own-schema-is-another-applications.md`。
 - 不管的：应用的 schema 不存在时框架不建，一开始就报 `3F000`，写明怎样设；一个应用的连接 `search_path` 不一致，框架看不出来，写在升级说明第 8 节。
 - red-first 证明：`scripts/escape-proof.sh`，修复之前的 `1e4fa899`，PostgreSQL，native 与 js 都是 `red [test-failure]`：`applications_in_schemas_wbtest.mbt` 其中 8 条全部失败（第 9 条「they are installed at the same time」查的锁那时还没有），`the_lock_of_the_triggers_test.mbt` 里另一份应用的那一条失败。删索引那一条（「an index that is gone meanwhile」）红在正处：旁边那份应用少了两个索引。其余几条在旧代码上，第二份应用多半连装都装不成，单看变红分不出是哪一处造成的，所以另在修好的代码上各改坏一处（PostgreSQL，js）：
   - `DROP INDEX` 只写名字：「an index that is gone meanwhile」失败，旁边那份应用少了两个索引；其余的通过。
