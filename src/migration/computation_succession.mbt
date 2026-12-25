@@ -97,7 +97,8 @@ async fn clear_leavings_of_earlier_targets_in_tx(
 /// computations of `next` that `previous` has on no target, each as what an
 /// operator has to decide on. An application kept it there under a name it
 /// chose, or an earlier migration left it when it removed the computation:
-/// which of the two, the database does not say.
+/// which of the two, the database does not say. What an unfinished migration has
+/// written there itself is not asked about.
 async fn find_unclaimed_state(
   driver : &@driver.DatabaseDriver,
   previous : MigrationManifest,
@@ -114,21 +115,23 @@ async fn find_unclaimed_state(
     }
     rows[0].get_at(0).map(sql_value_to_int64).unwrap_or(0L)
   }
+  let logged = match load_unfinished_migration_run(driver) {
+    Some(run) =>
+      op_keys_of_run(d, run.id, (sql, params) => driver.query(sql, params))
+    None => []
+  }
   let out : Array[MigrationDecisionRequirement] = []
   for c in next.computations {
-    if previous.computations.iter().any(earlier => earlier.id == c.id) {
+    if previous.computations.iter().any(earlier => earlier.id == c.id) ||
+      logged.contains(filled_state_op_prefix + c.id) {
       continue
     }
     let mut entries = 0L
     if catalog.tables.contains(@storage.real_dictionary_table_name) {
       for family in computation_state_families() {
-        let of_family = match d {
-          Postgres => "starts_with(\"key\", \{d.placeholder(1)})"
-          Sqlite => "instr(\"key\", \{d.placeholder(1)}) = 1"
-        }
         entries = entries +
           count(
-            "SELECT COUNT(*) FROM \"\{@storage.real_dictionary_table_name}\" WHERE \{of_family}",
+            "SELECT COUNT(*) FROM \"\{@storage.real_dictionary_table_name}\" WHERE \{key_begins_with(d)}",
             [Text(@storage.internal_state_namespace(family, c.id))],
           )
       }

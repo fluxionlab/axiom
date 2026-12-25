@@ -398,15 +398,25 @@ async test "computation write events: a write followed by Skip is propagated" {
 }
 
 ///|
-async test "computation write events: a write followed by an output the target ignores is propagated" {
-  cwe_on_both("value", cwe_one_row, async fn(driver) {
-    cwe_entity_run(
-      driver,
-      cwe_event_handlers(
-        @runtime.ComputationOutput::Value(cwe_int(1L)),
-        cwe_write_one,
-      ),
+async test "computation write events: a write followed by an output the target has no place for leaves nothing" {
+  cwe_on_both("value", "ComputationFailed, Out 0, Trig 0, _Outbox_ 0", async fn(
+    driver,
+  ) {
+    let handlers = cwe_event_handlers(
+      @runtime.ComputationOutput::Value(cwe_int(1L)),
+      cwe_write_one,
     )
+    let outcome = cwe_entity_run(driver, handlers) catch {
+      @runtime.RuntimeError::ComputationFailed(computation="out_writer", ..) =>
+        "ComputationFailed"
+      err => raise err
+    }
+    let found = [outcome]
+    for table in ["Out", "Trig", "_Outbox_"] {
+      let rows = driver.query("SELECT * FROM \"\{table}\"", [])
+      found.push("\{table} \{rows.length()}")
+    }
+    found.join(", ")
   })
 }
 
@@ -898,6 +908,46 @@ async test "computation write events: a property written through the context and
           }),
         ),
       )
+    },
+  )
+}
+
+///|
+async test "computation write events: a value that is there already is not written again and has no event" {
+  let events : Ref[Array[Int32]] = Ref([])
+  cwe_on_both(
+    "prop_there",
+    "Some(Int(10))/Some(Null) sum=Some(Float(10)) -> Some(Int(20))/Some(Null) sum=Some(Float(20))",
+    async fn(driver) {
+      events.val = []
+      let states = cwe_item_run(
+        driver,
+        false,
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some(async fn(
+            ctx,
+            hid,
+            _deps,
+          ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+            let id = hid.unwrap_or("")
+            let value = cwe_read_base(ctx, id) * 10L
+            for _ in 0..<2 {
+              let emitted : Array[@storage.RecordMutationEvent] = []
+              ctx.update_owned_property(
+                "Item",
+                id,
+                "derived",
+                cwe_int(value),
+                emitted,
+              )
+              events.val.push(emitted.length())
+            }
+            @runtime.ComputationOutput::Skip
+          }),
+        ),
+      )
+      assert_eq(events.val, [1, 0, 1, 0])
+      states
     },
   )
 }

@@ -630,3 +630,108 @@ async test "secrets in errors: a failure is noted where the row cannot be read" 
   })
   assert_eq(actual, "Pending, 1 failed, tells nothing")
 }
+
+///|
+/// The two databases and the two targets write a number each in its way, and an error has it in any
+/// of them.
+async test "a secret number is not told, as whoever writes it" {
+  css_on_both("sie_numbers", async fn(db) {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "sin",
+        entities=[
+          @core.Entity::new("Vault", properties=[
+            @core.Property::float("amount", nullable=true, sensitivity=Secret),
+            @core.Property::int("whole", nullable=true, sensitivity=Secret),
+            @core.Property::decimal(
+              "exact",
+              precision=18,
+              scale=4,
+              nullable=true,
+              sensitivity=Secret,
+            ),
+          ]),
+        ],
+        interactions=[
+          @core.Interaction::new(
+            name="Tell",
+            visibility=Public,
+            action=@core.Action::new("Tell"),
+          ),
+        ],
+      ),
+    ])
+    let managed = @axiom.new_managed_controller(schema, db)
+    let ctrl = managed.controller
+    let as_text = Ref("")
+    let column = Ref("")
+    ctrl.register_action("Tell", async fn(ctx, _given) {
+      guard ctx.find_one("Vault", All) is Some(vault) else { fail("no row") }
+      let as_read = match vault.get(column.val) {
+        Some(Float(amount) as value) =>
+          "\{amount}|\{@debug.to_string(value)}|\{Json::number(amount).stringify()}"
+        Some(Int(whole) as value) => "\{whole}|\{@debug.to_string(value)}"
+        Some(Decimal(exact) as value) =>
+          "\{exact.to_string()}|\{@debug.to_string(value)}"
+        _ => fail("no number")
+      }
+      fail("<\{as_text.val}|\{as_read}>")
+    })
+    managed.setup()
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    let left = []
+    let decimal = text => {
+      @driver.SqlValue::Decimal(@core.DecimalValue::from_string(text))
+    }
+    let floats = [
+      1.0e20,
+      1.0e-7,
+      1.5e300,
+      1234567.0e10,
+      0.1 + 0.2,
+      123456789.125,
+      1152921504606846976.0,
+      1.0e15,
+      1.0e16,
+      5.0e-324,
+      -2.5e-9,
+    ].map(value => ("amount", @driver.SqlValue::Float(value)))
+    let others = [
+      ("whole", @driver.SqlValue::Int(9223372036854775001L)),
+      ("whole", Int(-9007199254740993L)),
+      ("exact", decimal("12345678901234.1500")),
+      ("exact", decimal("10000000000000")),
+      ("exact", decimal("-0.0750")),
+    ]
+    for one in [..floats, ..others] {
+      let (name, value) = one
+      column.val = name
+      ignore(writer.delete_fact("Vault", All))
+      ignore(writer.create_fact("Vault", Map([(name, value)])))
+      as_text.val = match
+        db.query("SELECT CAST(\"\{name}\" AS TEXT) AS t FROM \"Vault\"", [])[0].values.get(
+          0,
+        ) {
+        Some(Text(text)) => text
+        other => fail("\{@debug.to_string(other)}")
+      }
+      let told = try {
+        ignore(ctrl.dispatch("Tell", @runtime.InteractionContext::new()))
+        "none"
+      } catch {
+        ActionFailed(message~, ..) => message
+        err => @debug.to_string(err)
+      }
+      let clean = told.replace_all(old="-[REDACTED]", new="[REDACTED]")
+      let debug = match value {
+        Float(_) => "Float([REDACTED])|[REDACTED]"
+        Int(_) => "Int([REDACTED])"
+        _ => "Decimal({ unscaled: [REDACTED], scale: 4 })"
+      }
+      if !clean.contains("<[REDACTED]|[REDACTED]|\{debug}>") {
+        left.push(told)
+      }
+    }
+    assert_eq(left.join("\n"), "")
+  })
+}

@@ -525,6 +525,7 @@ async test "mapping the states of a machine writes no column its target does not
                 [],
                 align_output~,
                 batch_size~,
+                after_batch=() => (),
               )
               assert_eq(mapped, 2)
             })

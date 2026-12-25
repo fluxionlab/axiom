@@ -177,8 +177,8 @@ async fn cgd_row_after(
   }
   let _ = old.test_writer(@test_support.TestCap::mint()).create_fact("Job", row)
   let new = cgd_controller(driver, after)
-  let diff = engine.generate_migration_diff(new)
   let answer = try {
+    let diff = engine.generate_migration_diff(new)
     let _ = engine.migrate(
       new,
       options=@migration.MigrationOptions::new(
@@ -187,8 +187,9 @@ async fn cgd_row_after(
     )
     "migrated"
   } catch {
-    @migration.MigrationError::Driver(NotNullViolation(column~, message~)) =>
-      "refused for \{column.unwrap_or("no column")}: \{message}"
+    @migration.MigrationError::RowsAgainstSchema(found~, ..) =>
+      "refused: " +
+      found.map(rows => "\{rows.rule}, not so in \{rows.row_count}").join("; ")
     err => @debug.to_string(err)
   }
   let fences = driver
@@ -204,7 +205,7 @@ async fn cgd_row_after(
 }
 
 ///|
-let cgd_null_kept_out = "refused for fence: Cannot tighten column 'Job.fence' to NOT NULL: 1 existing row(s) contain NULL; fence null"
+let cgd_null_kept_out = "refused: 'fence' is not null, not so in 1; fence null"
 
 ///|
 let cgd_row_cases : Array[(String, String, String)] = [

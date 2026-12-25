@@ -109,6 +109,7 @@ pub(all) struct MigrationSchemaPlan {
   text_collations : Array[TextCollationOp]
   column_promotions : Array[ColumnPromotionOp]
   constraint_changes : Array[MigrationConstraintChange]
+  relation_index_changes : Array[RelationIndexChange]
   blocking_changes : Array[StorageBlockingChange]
   fact_property_backfills : Array[FactPropertyBackfillPlan]
 }
@@ -2047,6 +2048,10 @@ fn plan_migration_schema(
     }
   })
 
+  let relation_index_changes = plan_relation_index_changes(
+    next_storage, previous_manifest, catalog,
+  )
+
   // 3. Safe lossless column promotions & storage blocking changes
   let column_promotions = collect_column_promotions(
     previous_manifest, next_manifest,
@@ -2145,6 +2150,7 @@ fn plan_migration_schema(
     text_collations: plan_text_collations(next_storage, catalog),
     column_promotions,
     constraint_changes,
+    relation_index_changes,
     blocking_changes,
     fact_property_backfills,
   }
@@ -2169,8 +2175,14 @@ fn classify_migration_compatibility(
   decisions : Array[MigrationDecision]?,
   fact_property_backfills : Array[FactPropertyBackfillPlan],
   column_promotions~ : Array[ColumnPromotionOp] = [],
+  relation_index_changes~ : Array[RelationIndexChange] = [],
 ) -> MigrationCompatibility {
   let reasons : Array[String] = []
+  for change in relation_index_changes {
+    if change.index.unique {
+      reasons.push("relation \"\{change.record_name}\": \{change.reason()}")
+    }
+  }
   for v in find_model_superset_violations(previous_manifest, next_manifest) {
     reasons.push(v.reason)
   }
@@ -3241,6 +3253,17 @@ fn build_migration_diff_pure(
     )
   }
 
+  for change in schema_plan.relation_index_changes {
+    changes.push(
+      MigrationChange::Storage(
+        id=change.index.name,
+        change_type=change.change_type,
+        data_context="relation:" + change.record_name,
+        reason=change.reason(),
+      ),
+    )
+  }
+
   // 6. Managed constraint changes & removal approval requirements
   for cc in schema_plan.constraint_changes {
     let dc = "constraint:" +
@@ -3539,6 +3562,7 @@ fn build_migration_diff_pure(
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
 }
 
@@ -3553,6 +3577,7 @@ fn finalize_diff_structure(
   constraint_changes : Array[MigrationConstraintChange],
   fact_property_backfills : Array[FactPropertyBackfillPlan],
   column_promotions~ : Array[ColumnPromotionOp] = [],
+  relation_index_changes~ : Array[RelationIndexChange] = [],
 ) -> MigrationDiff {
   // Deduplicate & sort changes deterministically by canonical key
   let change_map : Map[String, MigrationChange] = Map([])
@@ -3641,6 +3666,7 @@ fn finalize_diff_structure(
     None,
     fact_property_backfills,
     column_promotions~,
+    relation_index_changes~,
   )
 
   let draft : MigrationDiff = {
@@ -4203,10 +4229,7 @@ async fn MigrationEngine::run_generate_diff(
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
-    None =>
-      raise MigrationError::MigrationBaseline(
-        message="Cannot generate migration diff: database has no _MigrationManifest_ baseline. Run setup(install=true) or create_migration_baseline() first.",
-      )
+    None => refuse_without_manifest(driver, "Cannot generate migration diff")
   }
   let next_manifest = self.build_manifest(controller.schema)
   let catalog = introspect_database_catalog(driver)
@@ -4224,6 +4247,36 @@ async fn MigrationEngine::run_generate_diff(
     controller.storage(@kernel.Cap::mint()),
     catalog,
   )
+  // Which computations will write is not decided yet, nor which rows go. What is not
+  // asked for here is before the migration begins.
+  let written = written_by_rows_of(
+    controller.storage(@kernel.Cap::mint()),
+    next_manifest.computations.filter(c => c.writes_whole_rows()),
+    cascades=true,
+  )
+  require_relation_indexes_can_be_made(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan.relation_index_changes,
+    table => written.has_links(table),
+  )
+  let broken = rows_there_against_rules(
+    driver,
+    controller.storage(@kernel.Cap::mint()),
+    catalog,
+    schema_plan,
+    Map([]),
+    columns_written_by(
+      controller.storage(@kernel.Cap::mint()),
+      next_manifest.computations,
+      schema_plan.fact_property_backfills,
+      cascades=true,
+    ),
+  )
+  if !broken.is_empty() {
+    raise rows_against_schema(broken, computed=false)
+  }
   let previous_manifest = previous_manifest.with_live_managed_indexes(
     controller.storage(@kernel.Cap::mint()),
     catalog,
@@ -4611,5 +4664,6 @@ async fn enrich_diff_with_live_db(
     schema_plan.constraint_changes,
     schema_plan.fact_property_backfills,
     column_promotions=schema_plan.column_promotions,
+    relation_index_changes=schema_plan.relation_index_changes,
   )
 }

@@ -390,7 +390,6 @@ let _ = @migration.MigrationEngine::new().create_migration_baseline(controller)
 不补基线、直接迁移，要多做裁定，也容易丢东西：
 
 - 旧版本上没有声明的计算，对迁移来说是新的。库里它名下有状态或等着的计时器时，差异里会列出 `UnclaimedComputationState`，要逐项裁定 `Keep` 或 `Discard`，没有裁定就在动手之前拒绝；由数据产出行的 `Transform` 只能选 `Discard`。照差异推荐的批准，状态机的列会被清空；要留下现有的值或行，接管一项选 `takeover-preserve-existing`，计算一项选 `StateOnly`，实体与关系上的行也可以这样留下（由数据产出行的 `Transform` 除外；`KeyedProjection` 要同时选 `Keep`）。
-- 目标是几列的异步计算，差异里可能推荐 `Changed`。照选，没有应用的任务会被删掉，也不会重算出值来。
 
 **再迁移。** 另改了 schema，或有第 1.6 节要重算的，才有这一步。换上完整的 schema，用 `generate_migration_diff` 列出差异，逐项定下来，`approve_migration_diff` 之后交给 `migrate`。要留意：
 
@@ -419,6 +418,7 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 - 没有挂计时器引擎时设的计时器、引擎里没有定义的异步计算的任务，从来没有存下（第 5.4、6 节）。
 - 已应用的异步任务又应用了一次（第 6 节）。
 - 补丁把放不下的数存成了别的数（第 5.7 节）。
+- 迁移重算时，目标装不下的结果被丢掉，行上留着旧值（第 5.2 节）；目标是几列的异步计算照推荐选了 `Changed`，处理器交回的值没有写（第 8 节）。
 
 - 读一个没有写过的字典、而字典声明了 `default_value` 的计算，以前按空算（第 7.1 节）。
 
@@ -428,8 +428,7 @@ schema 里有任一计算时，迁移与经 `MigrationSetupHook` 的建库会多
 |---|---|
 | 目标是列或全局值、由数据得出的（计数、求和、平均、`Every`、`Any`、极值、`LatestBy`、`RealTime`、由数据算的 `Custom`），以及由数据产出行的 `Transform` | 给它一个新的 `version`（字典与列上是 `computation_version`），迁移时选 `Changed`。**`version` 不变就不会重算** |
 | 目标是列或全局值、由事件驱动的（状态机等） | 同上，还要给 `event_rebuild` 处理器，由它交回每一行的正确值；它交回 `None` 的行不动 |
-| 目标是一列的异步计算 | 同上，还要给 `async_completion` 处理器，由它交回每一行的值 |
-| 目标是几列的异步计算 | 迁移重算不了。经交互把来源行里它依赖的列改成另一个值，让它重新排任务；写回原来的值不算 |
+| 目标是一列或几列的异步计算 | 同上，还要给 `async_completion` 处理器，由它交回每一行的值；目标是几列的，交回一个 JSON 对象，写明各列的值，没有写到的列不动。没有应用的任务会作废 |
 | `KeyedProjection`，以及目标是实体或关系的 `Custom` | 迁移重算不了，`migrate` 报 `UnrebuildableComputation`，库不变。`KeyedProjection` 错了的行，经交互把来源行的值改成另一个，对应的投影行就会重新算出 |
 
 ### 1.7 试过什么
@@ -537,7 +536,7 @@ let _ = ctrl.dispatch("createItem", ctx)
   - 重建 `Transform` 等产出的行、而序列自己没有变的迁移，也会推进计数器，并给没有号的行发号。
   - 不符合序列 `match_exp` 的行，自带的号不算在内。
   - 迁移计划里的 `seeded_sequence_scopes` 只数这一次运行起算的作用域；中断后接着跑的，不重数以前的。
-  - 公开的结构 `RecomputeExecutionOutcome` 多一个同名的字段 `seeded_sequence_scopes : Int32`。自己构造它的要补上，没有起算过序列就写 0；逐项匹配它的也要加。
+  - 公开的结构 `RecomputeExecutionOutcome` 已删，没有替代：没有公开的函数收它或交回它。
 - **号用尽了报 `RuntimeError::SequenceExhausted(sequence~, scope~)`**，写明哪个序列、哪个作用域；以前是 `ComputationFailed`，`reserve_sequence_range` 也是。一行自带 9223372036854775807，同一个作用域里又有等着发号的行，`setup()` 与迁移就停在这里。
 - **SQLite 上给出过的 `rec_<n>` 不再给第二次**，记录删了、进程重启了都一样，与 PostgreSQL 相同。计数存在新的一张表 `_axiom_id_seq` 里，`setup` 时自动建，按现存的记录起算；升级之前就删掉的编号无从得知。逐个核对库里有哪些表的脚本要认得它。
 
@@ -644,7 +643,9 @@ let _ = ctrl.dispatch("createItem", ctx)
 - 不再交回事件：`ComputationOutput::Mutations`、`AsyncComputeOutcome::SyncMutations`、`AsyncReturnApplyResult::Mutations` 没有载荷；`StateMutationFn` 与 `ComputationCallbacks::register_state_mutation` 的回调返回 `Unit`；`ComputationHandle::compute_batch_incremental` 返回 `Bool`，`true` 表示这一批已经处理完，`false` 表示由调度器逐个再交。原来返回 `Some(events)` 的改成 `true`，`None` 改成 `false`。
 - 引起下游计算的，是存储层为实际写入记下的事件，与返回哪一种结果无关。经上下文写了行再返回 `Skip` 的，下游照样更新；用 `set_owned_global_value` 写全局值也会引起下游。值没有变就没有事件。
 - 结果里有别的声明的列，或不存在的列，报 `RuntimeError::ComputationFailed`，带计算 id。计算自己调上下文的方法越出目标，报 `DerivedFieldWriteForbidden`，异步的 `async_return` 里也是。
-- 只有目标里写明了 `_isDeleted_` 的计算，才能以它为真来删宿主行。
+- 目标装不下的结果报 `RuntimeError::ComputationFailed`，写明是哪个计算，运行时与迁移相同；以前有的丢掉不说。几列一组的目标交回 `Value`（只有一列的组照写），全局值交回 `RecordPatch`，实体或关系交回 `Value` 或 `RecordPatch`，`compute_full` 自己交回 `FullRecomputeFallback`，都在其中。目标是实体或关系的，经上下文写行，交回 `Mutations`。
+- 异步计算交回的 `Value` 照同一张表，写不下时报的也是 `ComputationFailed`，以前是 `Unsupported`。`update_owned_property` 写的值与行上的相同时，不写，也没有事件。
+- 只有目标里写明了 `_isDeleted_` 的计算，才能以它为真来删宿主行。公开函数 `is_hard_deletion_truthy` 与 `settle_deletion` 已删，没有替代：什么值算要求删行，由框架在写列的地方判断。
 - **触发器的 `on_due_patches`、外部过程各步的补丁把 `_isDeleted_` 写成真，也删这一行**，与计算写它相同（第 5.7 节）。以前只写这一列，行还在；现在在同一个事务里、守卫通过之后删行，连接、级联、下游计算都照删行处理。只想做标记、行要留下的，用另一个名字的列。触发器同时有 `target_interaction` 的，行删掉之前交互照常派发一次。以前留下的「这一列为真、行还在」的行不会自己消失，要删的由动作删。
   宿主是视图时也删：补丁同时把行移出了视图的，删的是基表里的那一行。
 - 序列（`ScopedSequence`）给的号，建行之后不能再改，也不能清空。
@@ -854,6 +855,12 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 **没有删掉的大对象，每个地址一条**：`name` 是 `"external_blob_delete"`，`message` 里写明地址与存储报的错。库里的行已经擦除，对象还在存储里，内核不会自己再删，要由应用按这个地址去删。
 
+**遥测送不出去的，也报出来。** `TelemetrySink::emit` 抛出的错误以前丢掉，现在写进这次派发的 `post_commit_phase.failures`，`name` 是 `"telemetry"`；计时器派发的，在 `DrainTriggerOutcome` 的 `post_commit_failures` 里。派发照样办成，提交后的步骤照常运行。
+
+- 只读的 `Get` 与什么都不存的事件源，`post_commit_phase.status` 以前总是 `NotRun`，现在遥测失败时是 `Failed`，数据照常返回。
+- **看到 `Failed` 就重跑提交后处理的（`rerun_post_commit`），先看 `failures` 的 `name`**：只有 `"telemetry"` 的不要重跑，处理函数已经做完了，重跑也不会补发遥测。
+- 业务事务里只读的 `Get`，遥测的错误仍然不报：业务事务的结果里没有它的位置。
+
 **提交之后任务才被取消的，没有报告。** 例如 `@async.with_timeout` 在提交与返回之间到时：调用方得不到结果，而库里已经提交；没有轮到的钩子收不到 `after_commit`，没有删掉的大对象也没有报出。超时之后不要当成没有做，要查库，或带着同一个幂等键再派发一次。
 
 要改的代码：
@@ -887,7 +894,13 @@ ctx.schedule_timer(host_id=Some(id), due_at_ms=0L, name=Some("expiry"), cancel=t
 
 它不再读宿主行，所以宿主行读不到时也记得下这次失败。以前在 PostgreSQL 上记不下来，这一条会一直重投，进不了死信。
 
-**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、小数、JSON 或字节的，也认得；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。
+**所有入口抛出的错误都去掉已知的机密值**，不再只是派发与业务事务：`erase_subject`、`maintain_entity_retention`、`handle_async_return`、`settle_external_process`、`recompute_time_dependent` 与测试写入，包括 `before_commit` 的拒绝。机密列是整数、浮点数、小数、JSON 或字节的，也认得；数按数值认，同一个数写成 `100000000000000000000`、`1e+20`、`1.0E20` 都去掉（OOS-158），四舍五入到不足 15 位的认不出；小数用 `@debug.to_string` 打出来的写法（`98765.40` 打成 `unscaled: 9876540`）也认得；计算用 `aggregate` 读到的机密列，分组的值与最大、最小、合计、平均也算见过的；载荷里实体的机密列也算。错误文字里原来能看到的这些值，现在是 `[REDACTED]`；测试若比较整段文字，照此改。**不到四位的整数认不准**：它单独成词时在文字里抹去，紧贴着字母（`x123`）的留着；在拒绝的 `params` 里作为 JSON 的数时也留着，不与正常的 `5` 混淆。
+
+**处理函数经上下文读到的行，其中的机密写进错误时都会去掉**（OOS-154）。以前条件、策略、动作与业务事务用 `find_records`、`find_one`、`find_relations`、`find_page` 读到的行才算数；`after_dispatch`、审计回调、提交后处理函数与副作用读到的一概不算，错误里、触发器的失败里与 `post_commit_phase.failures` 里都是明文。现在这几处用同样的方法读到的行也都算。用 `aggregate` 读到的与按机密列排序的分页游标里的仍不算，见第 11 节。只影响错误的文字：读到的行、交回的上下文与存下的内容都没有变。
+
+**处理函数里读大对象，改用上下文的 `read_external_blob(descriptor)`**，不要用 `Controller::read_external_blob`。条件、动作、`after_dispatch`、审计、业务事务、提交后处理函数、副作用、计算与 `on_tasks_deleted` 的上下文都有，参数与报的错相同。描述符来自机密列的，内容写进错误时会去掉；经 `Controller` 读的认不出来，会原样带出。**超过 65536 字节的只认整段的文字**：把其中一项或一段写进错误的，或内容是二进制的，去不掉，不要这样写。读出的内容留在内存里，到派发或整个业务事务结束。
+
+`cleanup_async_tasks` 的 `on_tasks_deleted` 里读行，用上下文新加的 `find_one`、`find_records`、`find_relations`；仍用 `ctx.tx` 或 `ctx.storage` 读到的机密，写进错误会带出。`AsyncCleanupHookContext` 有了私有字段，不能再用字面量自己造一个（例如在测试里直接调用回调），改经 `cleanup_async_tasks` 调用。
 
 ### 6.4 存下与交出的内容
 
@@ -1109,16 +1122,13 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 **已有的库里把一列交给声明。** 围栏列照上表交给外部过程或触发器之后，迁移会去掉它的 `NOT NULL`，与新建的库相同；以前不去掉，之后每次建行都失败（OOS-99）。列原来声明为非空的，这次迁移报「与上一版不兼容」，要先停下上一版的副本再迁；原来就可空的仍兼容。旧行里的值不动。
 
-反过来，把声明写的列交还给动作、又声明为非空的，迁移会加回 `NOT NULL`（以前漏掉）。旧行里还有空值时，迁移拒绝，报 `NotNullViolation`，写明哪一列、有几行，数据与列都不变。这次迁移还记着没有做完，所以换一个模型再迁会报 `MigrationRunConflict`。按下面的次序做（两库试过，`src/migration/not_null_again_wbtest.mbt`）：
+反过来，把声明写的列交还给动作、又声明为非空的，迁移会加回 `NOT NULL`（以前漏掉）。旧行里还有空值时，迁移在动手之前拒绝，报 `RowsAgainstSchema`（第 8 节），写明哪一列、有几行、是哪些行，数据与列都不变。按下面的次序做（两库试过，`src/migration/not_null_again_wbtest.mbt`）：
 
-1. 放弃它：`discard_unfinished_migration_run(driver, run_id)`。`run_id` 是 `MigrationRunConflict` 里的 `active_run_id`，也是 `_MigrationRunState_` 里那一行的 id。
-2. 把这一列声明为可空，迁移一次。
-3. 由动作把空值填上。
-4. 改回非空，再迁移一次。
+1. 把这一列声明为可空，迁移一次。
+2. 由动作把空值填上。
+3. 改回非空，再迁移一次。
 
-已经知道旧行里有空值的，直接从第 2 步开始。
-
-反方向的迁移（列交给声明、去掉 `NOT NULL`）做到一半就放弃的，列可能已经可空；旧版应用照常启动，动作漏写这一列时存空，不再报错。把它做完，不要放弃。
+两个方向的迁移都整个在一个事务里做（第 8 节），停在半路的，列与数据都还是原样。
 
 `backfilled_by` 只管加这一列的那次迁移里已有的行，先于 `default_value`。它存在 `Property` 与迁移清单的 `PropertyManifest` 新增的字段 `backfill_generator` 里；直接写这两个结构体的字面量的，要补上 `backfill_generator: None`，用 `Property::string(…)` 等函数或 `{ ..property, … }` 的不用改。由别的声明写的列、`identity` 的列用它，编译拒绝。迁移的清单里它单独一项 `backfill_generator`，待执行的补值里写作 `{"tag":"BackfillGenerator","name":名字}`。用过 `NamedGenerator` 的库，旧清单里那一列的默认值带 `NamedGenerator`，换成新写法之后第一次迁移会列出这一列的改动，不动数据。**这样的库若有一次没有做完的迁移，先用旧版本把它做完，再升级**：新版本里没有 `NamedGenerator`，目标模型不同，直接续跑会报 `MigrationRunConflict`。
 
@@ -1317,7 +1327,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 ## 8. 迁移
 
 - 重算的结果或状态映射里有别的声明的列时，迁移失败；以前照写。
-- 目标里有 `_isDeleted_` 的一组属性或 `RecordStateMachine`，重算时会删行，并列进待批准的删除；以前只标记、行还在的，下一次重算时会列出来。
+- 目标里有 `_isDeleted_` 的一组属性或 `RecordStateMachine`，重算时会删行，并列进待批准的删除；以前只标记、行还在的，下一次重算时会列出来。要删行的那次输出里，别的列给了类别不对的值（例如文字列给了字节串）的，现在报 `InvalidRecord`，整次迁移退回；以前照样删行，不看别的列。
 - 计算的 id 换到另一个目标，从空状态开始，应用用 `Application(name~)` 存的也清掉。删去一个计算，它名下的状态与计时器在那次迁移里一起清掉，以后同名的再声明就从空状态开始。旧版本上没有声明、现在才补上的计算，名下有状态的要裁定留还是清（第 1.5 节）；逐项匹配 `MigrationDecisionRequirement` 与 `MigrationDecision` 的代码要加 `UnclaimedComputationState`。目标没有换的重算，**不清**应用自己的状态、状态机的状态与序列的计数器；要清的自己处理。
 - 没有计算的字典，`default_value` 改了、新加或去掉，或带着缺省值改了类型，读它的计算都重算，再往下依赖的也是；以前报出字典有变化，计算不动。字典写没写过不看，写过的重算出来与原来相同。迁移重算不了的（异步的，由事件驱动的，`KeyedProjection`，目标是实体或关系的 `Custom`），与它依赖的别的东西变了时一样：没有相应的处理器，迁移报错，库不变。
 - 由 `Min`、`Max`、`LatestBy` 算的字典，`default_value` 改了、新加或去掉，这个计算与依赖它的都重算；以前报出字典有变化，没有行可算的字典留着旧的缺省值。
@@ -1326,6 +1336,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 计算接管合并实体的一个输入时，待批准的行只列这个输入的，比以前短；以前的批准要重做。
 - 换了计算 id 或换了计算的列，前一个计算没有应用的异步任务会作废。
 - 重算交回的值与行上的全都相同时，不再有更新事件。
+- 目标是几列的异步计算，重算时逐行问 `async_completion` 处理器；以前只问一次，交回的值也不写。目标是实体或关系的，处理器自己写行，交回 `None`；交回值的，迁移报 `InvalidApprovedDiff`，以前丢掉不说。
 - 由数据产出行的 `Transform`，重算时所有来源的行一起对齐：回调给的 id 在原有的行里有，就留下那一行，不管它原来属于哪个来源；两个来源对调产出的行或边，不再少一行。以前已经少了行的，给它一个新的 `version` 再迁移一次就会补上。三点要知道：
   - 目标有唯一约束，而换过来的值在中途会与还没有改的行相同时，仍报唯一冲突，迁移做不成。可以分两次迁移，第一次先换成谁都没有的值（这个办法没有试过）。
   - 回调没有给 id，或给的 id 原来没有，而这个来源在同一位置原来有一行时，就地改那一行，**沿用旧 id**，不换成回调给的。所以行的 id 可能与回调给的不同，与在空库上产出的也不同；只看 id 认内容的代码要核对。
@@ -1338,6 +1349,41 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 表里有 `AUTOINCREMENT`；定义里用表自己的名字限定列（`"Item".q`）；三个行号名字（`rowid`、`_rowid_`、`oid`）都被列占了；定义不是普通的 `CREATE TABLE`。这几种不管改的是哪一列都拒绝。
 - 要新建的表，库里已经有同名的表、视图或索引，而且不是上一次没有做完或放弃了的迁移建的，迁移在动手之前拒绝；以前直接用那张表，行混在一起。放弃了的迁移建的表，要与这一次会建的完全相同（列、类型、可空、默认值、约束、外键、索引、触发器），而且没有行，才接着用，否则拒绝，先把它删掉；放弃之后又手工改过的，多一列、少一条检查、多一个索引或触发器，都算不同，只有少了索引不算，迁移会补建。留着的表上要新加的列，库里已经有的，类型不同或不许空也拒绝，不管是谁加的；是放弃了的迁移加的，外键与索引还要相同，没有手工改过，而且列里没有值。要接管一张现成的表，用 `create_migration_baseline`。一个新实体也不能在同一次迁移里用上一版某个记录的表名。
 - 旧版本没有做完的迁移，用旧版本做完再升级。新版本认不出它建的表，会拒绝。
+- **迁移停在半路时，旧版应用什么时候接得上**（`2026-12-24-a-database-between-two-versions-is-taken-for-the-earlier-one.md`）。看的是迁移已经提交的东西里，有没有旧版会读会写的被改过。两种库相同。
+  - 没有改过的：旧版应用可以重新启动、接上、读写，迁移也可以放弃。只加了表、列、索引，或只填过新加的列、新的计算与新的全局值，都算没有改过。旧版接上过之后，再跑这次迁移时从头填起，因为旧版可能又写了行。
+  - 旧版已经声明、但原来没有值的全局值，被新的计算写了值，也是改过：旧版读得到它。
+  - 有一种，旧版读到的其实都没有变，也会拒绝：计算换了 `version`，它留的状态重写之后与原来完全相同。框架不逐条比：状态可以一行一条，要比就得在重写前后把整份各读一遍。
+  - PostgreSQL 上，整个在一个事务里做的迁移进行期间，旧版应用的 `setup` 会一直等到那个事务结束，然后按结果回答：做成了报清单不符，退回了就接上。
+  - 不管从哪里接上都一样查：`MigrationEngine::setup`、挂了迁移钩子的 `Controller::setup`、没有挂的，以及 `ManagedRuntime::setup`。后两种报新增的 `RuntimeError::UnfinishedMigration`；挂了钩子的，照旧报 `RuntimeError::Unsupported`，种类在 `last_error` 里。以前只有 `MigrationEngine::setup` 查。挂了钩子的，现在也同样核对关系的索引。
+  - **分批的迁移，从开始到做完，旧版应用要停着**（OOS-140，已知限度）。迁移进行当中或停下之后，旧版应用重新 `setup` 过的，会被发现：进行中的迁移在下一个事务就报 `MigrationRunConflict`，再跑时从头算。不分批的迁移也一样，在它的事务开始时查。一直开着、没有重新 `setup` 的发现不了：它在批与批之间或停下之后改了已经算过的行，新列留着按旧值算的，而迁移报成功。整个在一个事务里做的迁移（没有给 `batch_size` 的，与下面列出的那些）不受影响。
+  - **正在进行的迁移不能放弃**：`discard_unfinished_migration_run` 先拿迁移锁，拿不到就报 `MigrationError::MigrationLockBusy`。租约一律按机器的时间算，不用应用给的 `Clock`：以前按它算，而 `Controller::new` 默认的时钟停在 0，正在进行的迁移照样能被放弃，进程被杀之后 30 秒也接不了手。SQLite 上写明谁持有、租约什么时候到期；PostgreSQL 上写明是哪个服务器进程，那边没有期限，会话断开就释放。以前照样放弃并返回 `true`，迁移接着跑，也报成功，新加的列有空的。进程被杀之后，SQLite 上要等租约到期（默认从最后一次续期起 30 秒）才能放弃。
+  - 迁移停得太久、租约到期后被别人接管的（PostgreSQL 上是持锁的会话断了），它的下一个事务报 `MigrationLockBusy` 或 `MigrationRunConflict`，什么都不改。以前会接着写。迁移期间库换成了别的模型、运行记录没有了或已经由别人做完的，也报 `MigrationRunConflict`，写明是哪一种。
+  - 旧版应用 `setup` 时迁移恰好做完的，`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup` 报清单不符；以前报 `Exact`。没有挂迁移钩子的 `Controller::setup` 从来不看清单，仍然接得上，不要对正在迁移的库这样用。
+  - **有没做完的迁移时，除了迁移自己，谁也不能写清单**：`create_migration_baseline`、安装（`install=true`）与公开的 `save_migration_manifest` 都报 `MigrationError::UnfinishedMigration`，什么都不改。先把迁移做完，或放弃它。以前补基线会成功：表与列在迁移一开始就建好了，看上去已经是新版本，其实值还没有填完；新版应用接上、写过之后，再跑那次迁移或放弃它，会把整列清空，也报成功。
+  - 清单已经被别的办法换掉的（旧版框架补的基线、直接用 SQL 写的）：那次迁移不再接着做，报 `MigrationRunConflict`；在放弃它之前，哪个版本的 `setup` 都接不上，因为新加的列可能只填了一部分。放弃只删运行记录与日志，填过的值都留着，因为分不清哪些是应用后来写的；没填的，给那些计算新的 `version` 再迁移一次补上；带默认值或生成器的列没有计算，换 `version` 补不了，要自己用 SQL 填。那次迁移已经改过旧版读写的东西的，放弃也拒绝，只能恢复迁移之前的备份。
+    - 例外是旧版框架开始的迁移：日志里没有写它改过什么，新版本接上、放弃、续跑都拒绝。做法：用原来版本的框架，**先以迁移之前的模型执行 `create_migration_baseline`，再跑那次迁移**，做得完，应用写过的行也在；不要恢复备份，那会丢掉之后写的。**不要直接再跑**：清单已经是新模型，它会报成功而什么都不补，还没有填到的新列一直空着，之后新版本也接得上。做完之后查一遍带默认值或生成器的新列：迁移停下时那一步已经做过的，应用后来写的行里这一列仍是空的，要自己用 SQL 填。
+  - 清单没有了（那一行或整张表），而迁移没有做完的：什么都没改过的，放弃它，再补**迁移之前的模型**的基线，然后重新迁移（补成新模型的，新加的列全空而接得上）。补过新模型的基线、新模型的应用又写过，之后清单没有了的，放弃会把应用写进新列的值也清空，所以**放弃之前先把新列的值抄出来**。放弃只清空那次迁移已经填过的列，没填到的列里应用写的值留着，再迁移会被拒绝：新列里还有值的，用 SQL 置空，再迁移，最后把抄出来的值写回去。改过旧值的，续跑、补基线、安装、放弃与 `setup` 都拒绝，说的是同一句，出路有两条：恢复迁移之前的备份；或者把原来的清单行照原样写回去（报错里写明是哪个模型的），再跑一次迁移。以前三处互相指，没有一条走得通；整张表没了时，安装还会先建表、写值，最后才拒绝。
+  - 改过的：`setup` 与 `discard_unfinished_migration_run` 都报 `MigrationError::UnfinishedMigration`，`changed` 里逐样写明改了什么：哪个已有的计算重写过值，清掉了哪个计算留的状态或计时，删掉了哪些没有生效的异步任务，或清单已经换了。以前 `setup` 报 `Exact` 而读到错值。启动时调 `setup` 的代码要准备收到它。出路是再跑一次迁移把它做完，或恢复迁移之前的备份。
+  - 只有分批的迁移会停在「改过」的地方。不分批的整个在一个事务里，停下就是什么都没改。
+  - 分批的迁移停下之后，用当时的批准或重新生成的差异都能接着做。重新生成的差异，不再问这次迁移自己写下的状态归谁。
+  - 分批的迁移里有新加的序列，而旧版接上过：再跑时，编号从头给。以前有过同名的序列、它的计数器还在的，接着往后给，中间会空出几个号。
+  - 放弃之后，新加的表与列留在库里，是空的，列都可以为空，旧版用不到它们。下一次迁移要加的与它们相同就接着用，不同就拒绝并写明。
+  - 升级之前由旧版框架开始、没有做完的迁移，只要做过任何一步，`setup`、放弃与续跑都会拒绝。先用原来的版本再跑一次，做完再升级；清单已经被换成别的，要先补回迁移之前模型的基线再跑，见上面「例外」一条。第一步就失败、什么都没做成的（日志是空的），照没有改过的处理。
+- **下面这些迁移整个在一个事务里做，给了 `batch_size` 也不分批**：换列的类型或可空性，加、改、去掉约束，改关系的索引，重算有唯一约束、检查约束或唯一索引管着的列。以前换类型先单独提交。大表上这个事务会长，PostgreSQL 上被改的表从头锁到尾，别的连接读它也要等；安排在停机时做。重算仍按 `batch_size` 一批一批地读，每批算完就放掉，内存不随行数涨：10 万行只加一列计算，进程最多用 27 MB，分批做是 23 MB；以前每行约多占 1.4 KB，是 155 MB。例外是一次交回全部结果的计算（例如整个实体的 `compute_full`），它交回多少就占多少，分批做也一样。
+- **库里已有的行不合新规则时，迁移在动手之前报 `MigrationError::RowsAgainstSchema`**。生成差异、试跑与正式迁移都查，唯一约束、检查约束、非空、唯一索引，以及换类型时放不下的值。以前要到执行时才报 `Driver(UniqueViolation)`、`Driver(CheckViolation)`、`Driver(NotNullViolation)`、PostgreSQL 的 `22003` 或 SQLite 的 `overflow`，按这些判断的要改。
+  - 建在要换类型的列上的规则，按换算之后的值查。
+  - 同一次迁移还会删别的行（例如换了一个产出实体的计算）时一样查；坏行若正是这次迁移要删的，或随它们级联删掉的，不算。
+  - `found` 里逐条规则写出表、列、行数、前 20 行的 `id`，与查出这些行的语句，两种库都能直接执行。库没有变，旧版应用照常用：用它改掉，再用同一份批准迁移。
+  - 新规则管的列由这次迁移重算或回填的，动手之前看不出来，算完之后在同一个事务里查。不合的同样报 `RowsAgainstSchema`，只列 `id`，不给语句，因为算出来的值已经随事务退回；旧版应用照常用。改掉算它用的数，或改计算、改规则，再迁移。
+  - 整数换成 `Float`，绝对值超过 2^53 的行会拒绝：浮点数存不准。以前悄悄变成近旁的数。
+  - 核对之后、换算之前，别的连接又写进放不下的数的，在换算的那个事务里拒绝，整个退回。SQLite 上报 `RowsAgainstSchema`；PostgreSQL 上报 `Driver`，里面是数据库自己的错误。写进来的行不合新加的检查约束的，两种库都报 `Driver`，SQLite 上里面是 `CheckViolation`；库同样已经退回，旧版应用照常用。
+  - SQLite 上给要重算的列加检查约束，而重算之前的旧值不合的，重建表时就报 `MigrationError::Driver(CheckViolation(_))`，算完会合也不行；库退回原样。分两次迁移：先让值算对，再加约束。PostgreSQL 上只看算完的值。已知限度，不修（OOS-138）。
+- **关系的基数与对称，迁移之后与直接建的库一样有唯一索引守着**（`2026-12-24-a-migration-leaves-a-relation-without-its-rules.md`）。以前迁移新加的对称关系、合并关系，以及改了基数或对称的关系，索引会缺、会多或内容不对。
+  - 升级后，`setup` 会比较关系的索引，清单相同（`Exact`）时也比。以前的迁移留下的库缺了哪条，报 `SchemaSuperset`，写明是哪个关系的哪条规则。迁移到同一个 schema 就补上。库里手工建的唯一索引，若会拒绝 schema 允许的连接，`setup` 也报 `SchemaSuperset` 并写出名字，以前能启动：先把它删掉，或把关系声明成它所代表的基数。安装时索引的名字被别的东西占了，也这样报。
+  - 库里已有的连接违反新规则时，迁移在动手之前报 `MigrationError::DuplicateRelationLinks`，按规则列出是哪几条（每条规则最多列 20 组）；一端的行由这次迁移重算的，也在动手之前查。只有连接本身由这次迁移重算的，算完之后才在同一个事务里查，报同一种错误，库退回原样，旧版应用照常用。框架不挑留哪一条：用旧版应用删掉多余的，再迁移。直接用 SQL 删也行，但依赖这些连接的计算不会知道，要给它们新的 `version` 重算。
+  - 以前的迁移留下的库，缺了规则而且已经有重复的，升级后 `setup` 与迁移都会拒绝。最好在升级之前用应用删掉多余的；已经升级的，用 SQL 删。
+  - 框架在别的声明下建的、现在不要的索引，迁移会删，差异里逐条列出。手工建的唯一索引，若会拒绝 schema 允许的连接，迁移拒绝并写出名字；带条件的（`WHERE`）与不唯一的不管。
+  - 索引的名字被库里别的东西占了，迁移在动手之前拒绝；以前不建也不报。
 - SQLite 重建表用的影子表 `__axiom_shadow_<表>`，库里已经有的，迁移拒绝；以前把它删掉。
 - **处理器收到的 `controller` 只经这次迁移的事务读**，两种库相同（`2026-12-24-a-migration-handler-reads-beside-its-migration.md`）：
   - PostgreSQL 上，单事务的迁移里，处理器现在读得到这次迁移已写的内容，以前读不到；读被这次迁移锁住的表也不再一直等。读失败时，迁移的事务也跟着失败，不能接住错误接着做。
@@ -1345,7 +1391,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
   - 迁移的事务结束之后，留下来的 `controller` 不能再用。
 - **SQLite 上，迁移、`setup` 与别的任务轮流用这条连接**（`2026-12-24-another-task-comes-between-statements-that-are-one-whole.md`）。PostgreSQL 没有变。
   - 迁移的每条语句、每个事务之间，别的任务等着的语句与事务会插进来，包括分批迁移的批与批之间。不想让它们写，就在迁移时停掉它们。
-  - 中间不会插进来的：一个事务之内；重建一张表，从查有没有放不下的值到外键重新打开；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
+  - 中间不会插进来的：一个事务之内；要重建表的迁移，从关掉外键、开始事务到外键重新打开，重算也在里面；生成差异时的试算；要安装时的整个 `setup`，从核对清单、建表、钩子的 `on_setup`、算初始值到写下清单（`MigrationEngine::setup` 与挂了迁移钩子的 `Controller::setup`；接上已有的库时不占，没有挂钩子的 `Controller::setup` 也不占）。这几段占着连接，超过 5 秒时，别的任务会得到 `ConnectionBusy`。
   - 安装时，`RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup` 与 `SetupAcceptanceHook` 的 `after_setup` 要用传进来的 driver。用自己手里的那个 driver 或 `Controller`，等的就是这次安装自己，5 秒后报 `ConnectionBusy`，安装失败。传进来的 driver 也不要留着：安装结束之后用它会报错。
   - `SetupAcceptanceHook` 多了一个方法 `before_install`，有默认实现，可以不写。SQLite 上，占住连接之后、建第一张表之前问一次；要保证「看过之后没有别人动过」的检查，放在这里。PostgreSQL 上不调用。
   - 新增 `Controller::setup_on(cap, driver, mode)`，要 `Cap`：与 `setup_with_mode` 相同，只是语句经给它的 driver 执行，供已经占着连接的框架代码用。应用照旧用 `setup` 或 `setup_with_mode`。
@@ -1415,7 +1461,7 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 
 ## 10. 新增、可以不管的
 
-- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::UnknownHandlerName(kind~, name~, similar~)` 与 `RuntimeError::HandlersMissing(_)`（第 6.5 节）、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
+- 逐项匹配错误的代码要加：`IdempotencyErrorCode::PayloadMismatch`、`IdempotencyErrorCode::AlreadyDone`（第 3.3 节）、`ExternalBlobReadError::ContentMismatch(…)`、`RuntimeError::UnfinishedMigration(…)`（第 8 节）、`RuntimeError::InsufficientIsolation`、`RuntimeError::AfterCommitFailed(operation~, failures~)` 与 `RuntimeError::RetentionIncomplete(report~, error~)`（第 6.2 节）、`RuntimeError::KeeperMissing(computation~, work~)`、`RuntimeError::UnknownHandlerName(kind~, name~, similar~)` 与 `RuntimeError::HandlersMissing(_)`（第 6.5 节）、`RuntimeError::SequenceExhausted(sequence~, scope~)`、`StorageError::OlderInternalState(key~, message~)`、`DriverError::ConnectionBusy(_)`（第 3.2 节）。
 - 编译结果多了几个字段，供内核自己用：`InteractionExecutionPlan` 与 `EventSourceExecutionPlan` 的 `payload_secrets`，`CompiledSchemaPlan` 的 `secret_records`。逐个字段构造或匹配这三个类型的要加上；从 `Schema::compile` 取得的不用改。
 - 带幂等键的派发存下的结果，现在只去掉机密列（第 6.4 节）。旧行里 JSON 第 9 层以下与机密列同名的键，以前没有抹去；已经存下的不会改，介意的删掉这些行。
 - 十进制数放不下时，错误只写精度与列名，不再带出那个值：它可能由库里的机密值算出。
@@ -1468,13 +1514,14 @@ fn register_all(app : @axiom.ManagedRuntime) -> Unit raise {
 - 关系的一端声明为过滤实体时，那一端离开视图之后，读这条关系仍交回它的连接（OOS-105）。
 - **迁移给合并实体的 `common_properties` 加一个带默认值的属性，已有的行不补值，也不报错**（OOS-156）：读出来是空，声明为 `nullable=false` 的也一样；新建的行有默认值。改成把这个属性写在**每个输入**上，类型与默认值相同，已有的行就都有值；`common_properties` 上同时写着也可以。只写在一个输入上的，别的输入的行仍是空。见 `src/migration/default_on_each_input_wbtest.mbt`。以前也是这样。
 - **合并关系的输入改了名，原有的连接经它读不到，也不报错**（OOS-157）：行里记着的还是旧名字，迁移与 `setup()` 都不改它，也不拒绝。没有写 `name` 的关系，端点改名就是关系改名。改之前把旧名字写在 `name` 上，见第 7.6 节。以前也是这样。
-- 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。迁移给一对一关系建唯一索引时，这个名字已经被库里别的东西占了，索引不会建，也不报错（OOS-81）。
+- 用 `setup` 安装时，库里已经有同名的表，会直接用它，不核对是谁的；迁移会拒绝（OOS-84）。没有挂迁移钩子的 `Controller::setup` 也不核对关系的唯一索引建成了没有；挂了的会核对（第 8 节）。
 - 有些计算，迁移重算不了：`KeyedProjection`，以及目标是实体或关系的 `Custom`。换了它们的 `version`，`migrate` 报 `UnrebuildableComputation`，给了 `event_rebuild` 处理器也一样；库不变，但这次迁移整个做不成。所以不要给它们换 `version`。回调的写法要变时，迁移里选 `Unchanged` 或 `StateOnly`，已有的行不变，此后的事件按新写法算；已有的行也要变的，另声明一个目标不同的计算（OOS-31）。
 - SQLite 上，迁移重建一张表时，schema 之外的东西要么原样留下，要么在动手之前拒绝，见第 8 节。以前的版本已经丢掉的，要从备份取。
 - 运行时一个事件只重算一个来源。两个来源的 `Transform` 先后更新、各自换成对方的行时，会少一行；目标有 `identity` 而一个来源改了自然键时，报 `cannot mutate immutable identity property`（OOS-82）。给它一个新的 `version` 迁移一次会重新对齐。
-- SQLite 上，不要放弃（`discard_unfinished_migration_run`）一次已经开始、又要把列换成 `Decimal` 或改小数位数的迁移，把它做完。列里的数在第一阶段就换算了，放弃并不换回来：`7` 变成 `700`，旧版应用照常启动，读到的就是 `700`；之后按旧类型迁移也报成功。已经放弃的，从备份恢复（OOS-93）。
+- 以前的版本上，放弃过一次已经换了列类型的迁移的，库里的数可能已经是错的（SQLite 上换成 `Decimal` 时 `7` 成了 `700`），运行记录也没有了，框架认不出来，要从备份恢复（OOS-93，第 8 节）。
+- PostgreSQL 上标着 `INVALID` 的索引（例如 `CREATE INDEX CONCURRENTLY` 中途失败留下的），`setup` 与迁移都当作有。
 - 库迁移之后仍在运行的旧控制器不会被挡住（OOS-27）。
 - 同一进程对同一个文件只开一个 `SqliteDriver`。开两个时，一个有事务开着，另一个开始事务或写入会停住整个线程约 5 秒，然后报 `RetryableConflict`（OOS-72）。
-- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务与 `Controller` 的读方法用 `aggregate`、关系的列或分页游标读到，又写进错误的（OOS-40、OOS-44）；`after_dispatch` 与审计回调里用普通的 `find_records` 等读到，又写进错误的（OOS-154，下一个 PR 修）；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到、又写进错误的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
+- 机密值在下面几处仍会原样出现：条件、策略、动作、`after_dispatch`、审计、业务事务、提交后处理函数与副作用用 `aggregate` 读到的，与按机密列排序的分页游标里的，又写进错误的（OOS-40、OOS-44；读到的行，包括 `find_relations` 读到的关系自己的列，都会去掉，见第 6.3 节）；处理函数不经它收到的上下文、直接用 `Controller` 的读方法（`read_external_blob` 也是）读到，又写进错误的；动作或计算把它写进普通列、`after_dispatch` 换个名字交回的（OOS-41、OOS-87、OOS-129；第 6.4 节）；`before_commit` 钩子自己用事务连接读到的，`on_tasks_deleted` 用 `ctx.tx`、`ctx.storage` 读到的，又写进错误的；机密的大对象超过 65536 字节，只把其中一段写进错误的，或内容是二进制的；迁移的生成器与处理器自己写进错误的，以及数据库报给执行迁移的一方的错误。
 
 句末括注的 `OOS-` 编号见 [`write-surface-closure-review.md`](write-surface-closure-review.md)。

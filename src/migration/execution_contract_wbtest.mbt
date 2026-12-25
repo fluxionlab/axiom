@@ -1044,20 +1044,19 @@ async fn run_e1_suite_on_driver(
       clock~,
       callbacks=Some(relax_cbs),
     )
-    let tight_diff = engine.generate_migration_diff(rctrl_tight)
-    let tight_appr = approve_migration_diff(
-      tight_diff,
-      exec_test_build_decisions(tight_diff),
-    )
     let mut tighten_failed = false
     try {
+      let tight_diff = engine.generate_migration_diff(rctrl_tight)
+      let tight_appr = approve_migration_diff(
+        tight_diff,
+        exec_test_build_decisions(tight_diff),
+      )
       let _ = engine.migrate(
         rctrl_tight,
         options=MigrationOptions::new(approved_diff=Some(tight_appr)),
       )
     } catch {
-      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        tighten_failed = true
+      MigrationError::RowsAgainstSchema(..) => tighten_failed = true
       other =>
         fail(
           "expected UniqueViolation rollback on tightening constraint, got " +
@@ -1588,17 +1587,19 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
       clock~,
       callbacks=Some(relax_cbs),
     )
-    let tdiff = engine.generate_migration_diff(c_tight)
-    let tappr = approve_migration_diff(tdiff, exec_test_build_decisions(tdiff))
     let mut pg_tighten_failed = false
     try {
+      let tdiff = engine.generate_migration_diff(c_tight)
+      let tappr = approve_migration_diff(
+        tdiff,
+        exec_test_build_decisions(tdiff),
+      )
       let _ = engine.migrate(
         c_tight,
         options=MigrationOptions::new(approved_diff=Some(tappr)),
       )
     } catch {
-      MigrationError::Driver(@driver.DriverError::UniqueViolation(..)) =>
-        pg_tighten_failed = true
+      MigrationError::RowsAgainstSchema(..) => pg_tighten_failed = true
       other =>
         fail(
           "expected PG UniqueViolation rollback on tightening constraint, got " +

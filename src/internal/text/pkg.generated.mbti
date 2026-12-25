@@ -42,6 +42,8 @@ pub fn json_within_depth(@json.Json) -> @json.Json
 
 pub fn may_be_rounded(Double, String?) -> Bool
 
+pub fn number_of_text(String) -> (Bool, String, Int64)?
+
 pub fn number_text(Double, String?) -> String
 
 pub fn parse_json(String) -> @json.Json raise JsonTextError

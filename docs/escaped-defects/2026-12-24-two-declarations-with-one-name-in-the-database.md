@@ -49,7 +49,7 @@ fix-commit: 515f4dc2
   | 每张表的列、外键列 | 建库与迁移之前拒绝，covered |
   | 异步计算的任务表 | 原来就拒绝，covered；带保留前缀的现在也拒绝 |
   | 库里已有的表、视图、索引 | 迁移之前拒绝，covered；用 `setup` 安装时仍直接用同名的表，与修复前相同，登记为 OOS-84 |
-  | 迁移给一对一关系建的索引，名字被库里别的东西占了 | 索引不会建，不报错，与修复前相同，并入 OOS-81 |
+  | 迁移给一对一关系建的索引，名字被库里别的东西占了 | 当时索引不会建，不报错，并入 OOS-81；`df5384c2` 起在动手之前拒绝，covered |
 
 - 持久化的旧数据：已经共用一张表或一列的库，行分不出是谁的，框架不能替应用分开。升级之后这样的 schema 编译不过，要改名，再从旧表里把行挑出来。
 - red-first 证明：在提交 `515f4dc2` 的工作区里（脚本用工作区里的测试；以后的测试用到新的裁定类型，在修复前编译不过），对 `4d6d85e1` 跑 `bash scripts/escape-proof.sh`，都是 `ESCAPE-PROOF: red [test-failure]`：`src/core` 的 `'a schema in which two declarations*'`；`src/migration` 的 `'two things of a schema*'`、`'a migration does not take a table*'`、`'making a table anew does not drop*'`（native 与 js）、`'a new record does not take over the table of one that goes*'`、`'no entity can have the name of*'`（native）。修复后都是绿的，native 与 js。第一版的两处不足，在提交 `c6fa5f8a` 的工作区里对 `285d803d` 跑：`src/core` 与 `src/migration` 的 `'a declaration without a table*'`，`src/migration` 的 `'a table or a column a discarded*'`，都是 `red [test-failure]`，native 与 js。外键、索引与列里的值，在提交 `686e486e` 的工作区里对 `c6fa5f8a` 跑 `src/migration` 的 `'what a discarded migration made with other*'` 与 `'a new column that is there already takes*'` → `red [test-failure]`（native）。

@@ -1409,13 +1409,6 @@ fn boolean_value(val : @driver.SqlValue) -> Bool? {
 }
 
 ///|
-/// Whether a computation that gives `_isDeleted_` the value `val` deletes the row: it does with
-/// every value that is true once the column holds it.
-pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
-  boolean_value(val) is Some(true)
-}
-
-///|
 /// Whether `patch`, written to a row for a computation, deletes the row. A value that is no
 /// boolean is refused: SQLite would keep it, and nobody could say what it means.
 fn deletes_row(
@@ -1439,9 +1432,8 @@ fn deletes_row(
 ///|
 /// `deletes_row` for a patch that is written before the row is deleted, or because it does not
 /// delete it. The column is given the boolean the value is, as its kind writes one: PostgreSQL has
-/// no other way to store `2` in a boolean column or `'true'` in one of integers. The scheduler and
-/// a rebuild by the migration both ask here.
-pub fn settle_deletion(
+/// no other way to store `2` in a boolean column or `'true'` in one of integers.
+fn settle_deletion(
   storage : @storage.ERStorage,
   record_name : String,
   patch : Map[String, @driver.SqlValue],
@@ -1584,96 +1576,21 @@ async fn apply_record_patch_in_tx(
     Some(id) if id.length() > 0 => id
     _ => return
   }
-  let keys = given_columns(patch)
-  if keys.is_empty() {
-    return
-  }
   // Every key, the hard-deletion property included, must be a column of the
   // target: hard-deleting the host through a patch changes the host's
   // existence, which only a computation declaring that property owns.
-  authorize_output_write(
-    ctx,
-    computation,
-    RecordColumns(record=record_name, columns=keys),
-  )
-  let patch = patch.copy()
-  if settle_deletion(ctx.storage, record_name, patch) {
-    let _ = hard_delete_host_in_tx(
-      ctx.storage,
-      ctx.tx.conn,
-      record_name,
-      rid,
-      emitted_out,
-    )
-    return
-  }
-  if ctx.storage
-    .table_map(@kernel.Cap::mint())
-    .is_relation_or_relation_view(record_name) {
-    let existing = ctx.storage.find_relation_by_id_in_tx(
-      ctx.tx.conn,
-      record_name,
-      rid,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    match existing {
-      None => ()
-      Some(rec) => {
-        let effective : Map[String, @driver.SqlValue] = Map([])
-        for k in keys {
-          match patch.get(k) {
-            Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
-            _ => ()
-          }
-        }
-        if effective.length() > 0 {
-          let _ = ctx.storage.update_relation_by_id_in_tx(
-            @kernel.Cap::mint(),
-            ctx.tx.conn,
-            record_name,
-            rid,
-            effective,
-            emitted_out,
-          ) catch {
-            err => raise RuntimeError::Storage(err)
-          }
-        }
-      }
-    }
-  } else {
-    let existing = ctx.storage.find_one_in_tx(
-      ctx.tx.conn,
-      record_name,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    match existing {
-      None => ()
-      Some(rec) => {
-        let effective : Map[String, @driver.SqlValue] = Map([])
-        for k in keys {
-          match patch.get(k) {
-            Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
-            _ => ()
-          }
-        }
-        if effective.length() > 0 {
-          let _ = ctx.storage.update_in_tx(
-            @kernel.Cap::mint(),
-            ctx.tx.conn,
-            record_name,
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-            effective,
-            emitted_out,
-            old_record_policy=ctx.update_old_record_policy(record_name),
-          ) catch {
-            err => raise RuntimeError::Storage(err)
-          }
-        }
-      }
-    }
+  write_computation_columns_in_tx(
+    @kernel.Cap::mint(),
+    storage=ctx.storage,
+    tx=ctx.tx.conn,
+    owner=ctx.active_owner,
+    record=record_name,
+    id=rid,
+    patch~,
+    emitted=emitted_out,
+    old_record_policy=ctx.update_old_record_policy(record_name),
+  ) catch {
+    err => raise output_write_error(computation, err)
   }
 }
 
@@ -1717,9 +1634,9 @@ async fn apply_computation_output(
 ) -> Unit raise RuntimeError {
   let target = handle.target()
   emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
-  match output {
-    ComputationOutput::Skip => ()
-    ComputationOutput::FullRecomputeFallback(_) => ()
+  match output.for_target(handle.id(), target) {
+    // `for_target` lets no `FullRecomputeFallback` through.
+    ComputationOutput::Skip | ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
       require_one_task_keeper(hooks, async_hooks, handle.id(), target)
       tell_async_scheduled(handle, ctx, host_id, payload, hooks)
@@ -1762,11 +1679,8 @@ async fn apply_computation_output(
             patch,
             emitted_out,
           )
-        _ =>
-          raise RuntimeError::ComputationFailed(
-            computation=handle.id(),
-            message="ComputationOutput::RecordPatch is only valid for Properties or Property targets",
-          )
+        // `for_target` lets none of these through with a patch.
+        Global(_) | Entity(_) | Relation(_) => ()
       }
     }
     ComputationOutput::Value(new_val) => {
@@ -1796,32 +1710,8 @@ async fn apply_computation_output(
             emitted_out.push(event)
           }
         }
-        ComputationTarget::Property(entity~, property~) =>
-          apply_record_patch_in_tx(
-            handle.id(),
-            ctx,
-            entity,
-            host_id,
-            Map([(property, new_val)]),
-            emitted_out,
-          )
-        ComputationTarget::Properties(record~, properties~) =>
-          if properties.length() == 1 {
-            apply_record_patch_in_tx(
-              handle.id(),
-              ctx,
-              record,
-              host_id,
-              Map([(properties[0], new_val)]),
-              emitted_out,
-            )
-          } else {
-            raise RuntimeError::ComputationFailed(
-              computation=handle.id(),
-              message="ComputationTarget::Properties with multiple columns requires ComputationOutput::RecordPatch",
-            )
-          }
-        ComputationTarget::Entity(_) | ComputationTarget::Relation(_) => ()
+        // `for_target` has made a patch of the value of a column.
+        Property(..) | Properties(..) | Entity(_) | Relation(_) => ()
       }
     }
   }

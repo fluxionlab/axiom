@@ -372,6 +372,22 @@ fn dependents_on_converted_columns(
 }
 
 ///|
+/// What a column has in the table made anew, from what it has.
+fn sqlite_converted_value(
+  kind : ColumnEvolutionKind,
+  column : String,
+) -> String {
+  let factor = migration_scaling_factor(kind)
+  if kind is IntToFloat {
+    "CAST(\{column} AS REAL)"
+  } else if factor > 1L {
+    "\{column} * \{factor}"
+  } else {
+    column
+  }
+}
+
+///|
 fn migration_scaling_factor(kind : ColumnEvolutionKind) -> Int64 {
   match kind {
     IntToDecimal(scale~, ..) => migration_pow10_i64(scale)
@@ -520,19 +536,7 @@ fn plan_sqlite_rebuild(
       _ => ()
     }
     let column = quote(name)
-    let factor = migration_scaling_factor(op.evolution_kind)
-    copied.push(
-      (
-        column,
-        if op.evolution_kind is IntToFloat {
-          "CAST(\{column} AS REAL)"
-        } else if factor > 1L {
-          "\{column} * \{factor}"
-        } else {
-          column
-        },
-      ),
-    )
+    copied.push((column, sqlite_converted_value(op.evolution_kind, column)))
   }
   // A row keeps the number SQLite has given it; a full-text index, for one,
   // goes by that.

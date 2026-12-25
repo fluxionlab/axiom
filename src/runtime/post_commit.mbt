@@ -1,6 +1,7 @@
 ///|
 /// Completion status of Stage P (`post_commit` handlers, `RecordMutationSideEffect`s and
-/// `RuntimeHook::after_commit`).
+/// `RuntimeHook::after_commit`). It is `Failed` too when the telemetry of a dispatch was not taken,
+/// also of one that writes nothing and has no Stage P.
 #derive(Eq, Debug)
 pub(all) enum PostCommitPhaseStatus {
   Complete
@@ -36,6 +37,14 @@ pub fn PostCommitPhase::complete() -> PostCommitPhase {
 ///|
 pub fn PostCommitPhase::not_run() -> PostCommitPhase {
   { status: PostCommitPhaseStatus::NotRun, failures: [], }
+}
+
+///|
+/// Of a dispatch that has written nothing: nothing runs after it but its telemetry.
+fn PostCommitPhase::of_uncommitted(
+  failures : Array[PostCommitPhaseFailure],
+) -> PostCommitPhase {
+  { status: if failures.is_empty() { NotRun } else { Failed }, failures, }
 }
 
 ///|
@@ -92,8 +101,7 @@ pub(all) struct PostCommitRerunResult {
 /// Any error raised from an `after_dispatch` handler rolls back the active transaction
 /// (or `SAVEPOINT` inside a business transaction) and skips Stage P.
 pub struct AfterDispatchContext {
-  priv reader : ReadExecutor
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   priv current_ms : Int64
   priv isolation : @driver.IsolationLevel
   priv interaction_name : String
@@ -121,7 +129,7 @@ pub async fn AfterDispatchContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_records(self.storage, entity_name, match_exp~, query~)
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -131,7 +139,7 @@ pub async fn AfterDispatchContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.reader.find_one(self.storage, entity_name, match_exp, query~)
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -141,12 +149,7 @@ pub async fn AfterDispatchContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.find_relations(
-    self.storage,
-    relation_name,
-    source_id~,
-    target_id~,
-  )
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -154,7 +157,7 @@ pub async fn AfterDispatchContext::get_global_value(
   self : AfterDispatchContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.reader.get_global_value(self.storage, key)
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -163,7 +166,7 @@ pub async fn AfterDispatchContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.reader.count(self.storage, entity_name, match_exp~)
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -172,7 +175,7 @@ pub async fn AfterDispatchContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.reader.aggregate(self.storage, entity_name, request)
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -187,8 +190,7 @@ pub async fn AfterDispatchContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.reader.find_page(
-    self.storage,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -201,6 +203,16 @@ pub async fn AfterDispatchContext::find_page(
 }
 
 ///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn AfterDispatchContext::read_external_blob(
+  self : AfterDispatchContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
+}
+
+///|
 /// Batch-hydrates cross-entity equi-join lookups onto cloned `records` using constant
 /// $K$ parameterized SQL queries and automatic Pass 4 `@secret`/`@secretPii` redaction.
 pub async fn AfterDispatchContext::hydrate_lookups(
@@ -208,7 +220,7 @@ pub async fn AfterDispatchContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.reader.hydrate_lookups(self.storage, records, lookups)
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -239,8 +251,7 @@ pub let max_post_commit_dispatch_depth : Int32 = 16
 /// Borrows `controller` exclusively on the active invocation call stack so registered
 /// post-commit closures never capture `Controller` (strictly Perceus cycle-free).
 pub struct PostCommitContext {
-  priv driver : &@driver.DatabaseDriver
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   priv controller : Controller
   priv post_commit_depth : Int32
   priv current_ms : Int64
@@ -263,9 +274,7 @@ pub async fn PostCommitContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -275,9 +284,7 @@ pub async fn PostCommitContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -287,14 +294,7 @@ pub async fn PostCommitContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations(
-    self.driver,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -302,9 +302,7 @@ pub async fn PostCommitContext::get_global_value(
   self : PostCommitContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value(self.driver, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -313,9 +311,7 @@ pub async fn PostCommitContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.storage.count(self.driver, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -324,9 +320,7 @@ pub async fn PostCommitContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.storage.aggregate(self.driver, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -341,8 +335,7 @@ pub async fn PostCommitContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page(
-    self.driver,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -351,9 +344,17 @@ pub async fn PostCommitContext::find_page(
     include_total~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn PostCommitContext::read_external_blob(
+  self : PostCommitContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|
@@ -364,11 +365,7 @@ pub async fn PostCommitContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  ReadExecutor::Driver(self.driver).hydrate_lookups(
-    self.storage,
-    records,
-    lookups,
-  )
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -457,8 +454,7 @@ pub async fn PostCommitContext::erase_subject(
 ///|
 /// Non-transactional context passed to `RecordMutationSideEffect` handlers after `COMMIT`.
 pub struct SideEffectContext {
-  priv driver : &@driver.DatabaseDriver
-  priv storage : @storage.ERStorage
+  priv reads : HandlerReads
   priv current_ms : Int64
   side_effect_name : String
 }
@@ -475,9 +471,7 @@ pub async fn SideEffectContext::find_records(
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_records(entity_name, match_exp, query)
 }
 
 ///|
@@ -487,9 +481,7 @@ pub async fn SideEffectContext::find_one(
   match_exp : @storage.MatchExp,
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
 ) -> @storage.Record? raise RuntimeError {
-  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_one(entity_name, match_exp, query)
 }
 
 ///|
@@ -499,14 +491,7 @@ pub async fn SideEffectContext::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.storage.find_relations(
-    self.driver,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.find_relations(relation_name, source_id, target_id)
 }
 
 ///|
@@ -514,9 +499,7 @@ pub async fn SideEffectContext::get_global_value(
   self : SideEffectContext,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.storage.get_global_value(self.driver, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.get_global_value(key)
 }
 
 ///|
@@ -525,9 +508,7 @@ pub async fn SideEffectContext::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.storage.count(self.driver, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.count(entity_name, match_exp)
 }
 
 ///|
@@ -536,9 +517,7 @@ pub async fn SideEffectContext::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.storage.aggregate(self.driver, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.reads.aggregate(entity_name, request)
 }
 
 ///|
@@ -553,8 +532,7 @@ pub async fn SideEffectContext::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.storage.find_page(
-    self.driver,
+  self.reads.find_page(
     entity_name,
     match_exp~,
     query~,
@@ -563,9 +541,17 @@ pub async fn SideEffectContext::find_page(
     include_total~,
     include_distance_as~,
     iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
+}
+
+///|
+/// What `Controller::read_external_blob` reads. If the descriptor is of a secret column, the content
+/// is taken out of an error that is raised afterwards, as the column itself is.
+pub async fn SideEffectContext::read_external_blob(
+  self : SideEffectContext,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.reads.read_external_blob(descriptor)
 }
 
 ///|
@@ -576,11 +562,7 @@ pub async fn SideEffectContext::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  ReadExecutor::Driver(self.driver).hydrate_lookups(
-    self.storage,
-    records,
-    lookups,
-  )
+  self.reads.hydrate_lookups(records, lookups)
 }
 
 ///|
@@ -737,12 +719,16 @@ async fn Controller::run_post_commit_handlers(
   let entries = self.post_commit_handlers.get(interaction_name).unwrap_or([])
   let current_ms = self.clock.now_ms()
   let told_row = self.told_row()
+  let reads : HandlerReads = {
+    reader: Driver(self.driver),
+    storage: self.storage,
+    secret_values,
+  }
   for entry in entries {
     let outcome = try {
       let value = entry.handler.tell(
         {
-          driver: self.driver,
-          storage: self.storage,
+          reads,
           controller: self,
           post_commit_depth,
           current_ms,
@@ -800,6 +786,11 @@ async fn Controller::run_record_mutation_side_effects(
   }
   let current_ms = self.clock.now_ms()
   let told_row = self.told_row()
+  let reads : HandlerReads = {
+    reader: Driver(self.driver),
+    storage: self.storage,
+    secret_values,
+  }
   for event in events {
     for spec in specs {
       if spec.record_name != event.record_name() ||
@@ -814,12 +805,7 @@ async fn Controller::run_record_mutation_side_effects(
         Some(handler) =>
           try {
             let value = handler.tell_one(
-              {
-                driver: self.driver,
-                storage: self.storage,
-                current_ms,
-                side_effect_name: spec.name,
-              },
+              { reads, current_ms, side_effect_name: spec.name, },
               event,
               told_row,
             )
