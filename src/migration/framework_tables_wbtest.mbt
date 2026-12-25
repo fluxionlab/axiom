@@ -387,38 +387,92 @@ async test "tables of the framework: large objects in a database of an earlier v
     let attached = @debug.to_string(
       MigrationEngine::new().setup(controller).mode,
     )
-    let writer = controller.test_writer(@test_support.TestCap::mint())
-    ignore(
-      writer.create_fact(
-        "Doc",
-        Map([
-          ("id", Text("d")),
-          ("name", Text("a")),
-          ("text", Text("a text that is long")),
-        ]),
-      ),
-    )
-    let mut now_ms = 1000L
-    let rounds = async fn() {
-      for _ in 0..<4 {
-        now_ms += 10_000_000L
-        let report = controller.maintain_external_blobs(now_ms=Some(now_ms))
-        guard report.errors.is_empty() && report.queues_not_known.is_empty() else {
-          fail(@debug.to_string(report))
-        }
-      }
-      store.len()
-    }
-    let written = rounds()
-    ignore(writer.delete_fact("Doc", Eq("id", Text("d"))))
-    let queued = rounds()
-    ignore(driver.execute("UPDATE \"_Outbox_\" SET \"status\" = 'acked'", []))
-    "\{migrated}, \{attached}; in the store \{written}, in a queue \{queued}, then \{rounds()}"
+    "\{migrated}, \{attached}; \{frt_content(driver, controller, store)}"
   })
   inspect(
     told,
     content="accepted, Some(Exact); in the store 1, in a queue 1, then 0",
   )
+}
+
+///|
+/// The same for a database that has no manifest, as who sets it up without the migration engine
+/// leaves it, and gets one by a baseline: the queues are there, and not noted.
+async test "tables of the framework: a baseline of a database whose queues are not noted" {
+  let told = mas_on_both("frt_baseline", async fn(driver) {
+    let store = @storage.InMemoryBlobStore::new()
+    let app = () => {
+      frt_controller(driver, true, engines=true, blob_store=Some(store))
+    }
+    app().setup()
+    for table in ["_ExternalBlob_", "_ExternalBlobPlace_"] {
+      ignore(driver.execute("DROP TABLE \"\{table}\"", []))
+    }
+    let engine = MigrationEngine::new()
+    let refused = try {
+      ignore(engine.create_migration_baseline(app()))
+      "not refused"
+    } catch {
+      SchemaSuperset(violations~, ..) => {
+        for violation in violations {
+          guard violation.reason.split(", which is made by: ").collect()
+            is [_, statements] else {
+            fail(violation.reason)
+          }
+          for sql in statements.split("; ") {
+            ignore(driver.execute(sql.to_owned(), []))
+          }
+        }
+        "\{violations.length()} missing"
+      }
+      err => @debug.to_string(err)
+    }
+    ignore(engine.create_migration_baseline(app()))
+    let controller = app()
+    let attached = @debug.to_string(engine.setup(controller).mode)
+    "\{refused}, \{attached}; \{frt_content(driver, controller, store)}"
+  })
+  inspect(
+    told,
+    content="6 missing, Some(Exact); in the store 1, in a queue 1, then 0",
+  )
+}
+
+///|
+/// How many contents `store` has when one is written, when its row is deleted and an entry of the
+/// outbox refers to it, and when that entry is finished.
+async fn frt_content(
+  driver : &@driver.DatabaseDriver,
+  controller : @runtime.Controller,
+  store : @storage.InMemoryBlobStore,
+) -> String raise Error {
+  let writer = controller.test_writer(@test_support.TestCap::mint())
+  ignore(
+    writer.create_fact(
+      "Doc",
+      Map([
+        ("id", Text("d")),
+        ("name", Text("a")),
+        ("text", Text("a text that is long")),
+      ]),
+    ),
+  )
+  let mut now_ms = 1000L
+  let rounds = async fn() {
+    for _ in 0..<4 {
+      now_ms += 10_000_000L
+      let report = controller.maintain_external_blobs(now_ms=Some(now_ms))
+      guard report.errors.is_empty() && report.queues_not_known.is_empty() else {
+        fail(@debug.to_string(report))
+      }
+    }
+    store.len()
+  }
+  let written = rounds()
+  ignore(writer.delete_fact("Doc", Eq("id", Text("d"))))
+  let queued = rounds()
+  ignore(driver.execute("UPDATE \"_Outbox_\" SET \"status\" = 'acked'", []))
+  "in the store \{written}, in a queue \{queued}, then \{rounds()}"
 }
 
 ///|

@@ -216,9 +216,13 @@ async fn lob_queues_told(
       ctrl.maintain_external_blobs(now_ms=Some(store.now)),
     )
   }
-  let told = ["_Outbox_", "_ScheduledTrigger_"].filter(table => {
-    report.contains("the queue in the table '\{table}'")
-  })
+  let told : Array[String] = []
+  for table in ["_Outbox_", "_ScheduledTrigger_"] {
+    // As often as it is told of
+    for _ in 1..<report.split("the queue in the table '\{table}'").count() {
+      told.push(table)
+    }
+  }
   "\{store.kept.length()} in the store, not known: \{told.join(" ")}"
 }
 

@@ -966,6 +966,7 @@ async fn ERStorage::blob_queues_in_tx(
   }
   let known : Array[BlobPlace] = []
   let wrong : Array[String] = []
+  let gone : Array[String] = []
   let remedy = (table : String) => {
     "nothing that rows have let go of is deleted before it is: set the database up once with the engine of this queue attached, or, where a migration engine only attaches to the database, execute what `queue_note_statements` gives for '\{table}'"
   }
@@ -979,10 +980,14 @@ async fn ERStorage::blob_queues_in_tx(
       )
       match read {
         Ok(_) => known.push(place)
-        Err(why) =>
+        // A table is told of once, whatever the number of its columns.
+        Err(_) if gone.contains(place.table) => ()
+        Err(why) => {
+          gone.push(place.table)
           wrong.push(
             "the queue in the table '\{place.table}' is noted and cannot be read: \{why}; nothing that rows have let go of is deleted as long as it is noted: if the table is gone for good, or its name was a wrong one, execute DELETE FROM \"\{external_blob_place_table_name}\" WHERE \"table_name\" = \{sql_text_literal(place.table)}",
           )
+        }
       }
       continue
     }
@@ -1066,8 +1071,8 @@ async fn queue_question(
 /// The framework refuses to write an entry in which it would not find a URI again, but the queue may
 /// be written by others, who escape the slashes in it or write it in another way still. So the digits
 /// are looked for, wherever they are: a content that is kept for too long is a lesser harm than one
-/// that is gone. SQLite takes a while to look for each, so it does in those texts alone that have as
-/// many digits in a row, or a NUL, where `GLOB` ends.
+/// that is gone. To look for each takes a while, so it is done in those texts alone that have as many
+/// digits in a row. `GLOB` ends at a NUL, which SQLite may have in a text.
 fn ERStorage::queued_uris_sql(
   self : ERStorage,
   table : String,
@@ -1084,7 +1089,7 @@ fn ERStorage::queued_uris_sql(
   let text = "\"queue\".\{column}"
   let has = match self.dialect {
     Postgres =>
-      "strpos(\{text}::text COLLATE \"C\", \{digits} COLLATE \"C\") > 0"
+      "\{text}::text COLLATE \"C\" ~ '[0-9a-f]{\{blob_uri_digits}}' AND strpos(\{text}::text COLLATE \"C\", \{digits} COLLATE \"C\") > 0"
     Sqlite => {
       let some_digits = "'*\{"[0-9a-f]".repeat(blob_uri_digits)}*'"
       "(instr(\{text}, char(0)) > 0 OR \{text} GLOB \{some_digits}) AND instr(\{text}, \{digits}) > 0"
