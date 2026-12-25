@@ -1,9 +1,16 @@
 ///|
 /// What another system tells: a report, or the answer to a request.
-#derive(Eq, Debug)
 pub(all) enum Told {
   Reported(interaction~ : String, by~ : @plan.ByPlan, cells~ : @plan.Cells)
-  Answered(process~ : String, host~ : @plan.RowKey, @run.Answer)
+  /// `key` as it was sent. An `Accepted` changes nothing but when it is asked again. One that says
+  /// the opposite of an earlier answer is kept for somebody to look at, and nothing is done.
+  Answered(process~ : String, by~ : @plan.ByPlan, key~ : String, @code.Reply)
+}
+
+///|
+/// By which the other side knows a request: the process and the row, and nothing else.
+pub fn request_key(process : String, host : @plan.RowKey) -> String {
+  abort("not written yet")
 }
 
 ///|
@@ -28,39 +35,22 @@ pub async fn receive(
 }
 
 ///|
-/// The other side of a process, given by the application when it opens.
-pub(open) trait Channel {
-  /// `key` is the same at every attempt for one request.
-  async fn send(Self, key~ : String, @plan.Cells) -> Reply
-  async fn look_up(Self, key~ : String) -> Reply
-}
-
-///|
-#derive(Eq, Debug)
-pub(all) enum Reply {
-  Completed(@plan.Cells)
-  Failed(code~ : String, message~ : String)
-  /// It has it; the answer comes later through `receive`, or by looking it up.
-  Accepted
-  /// It has never heard of the key.
-  Unknown
-}
-
-///|
-/// The channels by the names of the processes. One worker holds leases under one name.
+/// Whoever works through what is due, received and to be sent. Its name is that of its leases.
 pub struct Worker {
   engine : @engine.Engine
   name : String
-  priv channels : Map[String, &Channel]
-  priv failed : Map[String, Int32]
+  priv handlers : Map[String, @code.Handler]
+  /// How often what was received has failed in this process, and when last.
+  priv failed : Map[String, (Int32, Int64)]
 }
 
 ///|
-/// `Broken` when a process has no channel or a channel no process.
+/// `Broken` when a process has no handler or a handler no process, and when one looks up although
+/// the process never does, or the other way round.
 pub fn Worker::new(
   engine : @engine.Engine,
   name~ : String,
-  channels : Map[String, &Channel],
+  handlers : Array[@code.Handler],
 ) -> Worker raise @run.Stop {
   raise Broken("not written yet")
 }

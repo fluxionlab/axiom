@@ -33,8 +33,8 @@ pub fn Held::tx(self : Held) -> &@driver.TransactionConn {
 ///|
 #derive(Eq, Debug)
 pub(all) enum Taken {
-  Row(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  Key(String)
+  Row(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  Key(String, Array[@plan.Spot])
 }
 
 ///|
@@ -44,10 +44,11 @@ pub fn Held::taken(self : Held) -> Array[Taken] {
 }
 
 ///|
-/// What is to be held: for each row the strongest of its needs, with all the reasons.
+/// What is to be held. A row that several places ask for is taken once, as strongly as the
+/// strongest of them asks; which place asks for what is kept, so that one can be left out.
 pub struct Wanted {
-  priv rows : Map[@plan.RowKey, (@plan.Strength, Array[@plan.Why])]
-  priv keys : Map[String, Unit]
+  priv rows : Map[@plan.RowKey, Array[(@plan.Strength, @plan.Spot)]]
+  priv keys : Map[String, Array[@plan.Spot]]
 }
 
 ///|
@@ -60,13 +61,13 @@ pub fn Wanted::row(
   self : Wanted,
   row : @plan.RowKey,
   strength : @plan.Strength,
-  why : @plan.Why,
+  spot : @plan.Spot,
 ) -> Unit {
   abort("not written yet")
 }
 
 ///|
-pub fn Wanted::key(self : Wanted, name : String) -> Unit {
+pub fn Wanted::key(self : Wanted, name : String, spot : @plan.Spot) -> Unit {
   abort("not written yet")
 }
 

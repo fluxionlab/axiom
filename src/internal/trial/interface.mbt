@@ -1,5 +1,6 @@
 ///|
-/// A clock that stands still until it is told to go on.
+/// A clock that stands still until it is told to go on. Nothing sleeps by it: a test does the rounds
+/// itself.
 pub struct Dial {
   priv mut ms : Int64
 }
@@ -10,57 +11,85 @@ pub fn Dial::at(ms : Int64) -> Dial {
 }
 
 ///|
-/// Goes on by so many milliseconds; whoever sleeps until then wakes.
 pub fn Dial::pass(self : Dial, ms : Int64) -> Unit {
   self.ms = self.ms + ms
 }
 
 ///|
-pub impl @run.Clock for Dial with fn now(self) {
-  self.ms
+/// What `Env::new` takes.
+pub fn Dial::clock(self : Dial) -> () -> Int64 {
+  () => self.ms
 }
 
 ///|
-pub impl @run.Clock for Dial with fn sleep(self, ms) {
-  raise @run.Broken("not written yet")
-}
-
-///|
-/// One application, open on a database of its own.
+/// One application, open on tables of its own.
 pub struct Bench {
   engine : @engine.Engine
   clock : Dial
   dialect : @driver.Dialect
+  /// The schema it has on PostgreSQL.
+  priv schema : String?
 }
 
 ///|
-/// Runs it on SQLite and on PostgreSQL, each time on an empty database that is dropped afterwards.
-/// An error says which of the two it was.
+/// Opens it in memory on SQLite.
+pub async fn Bench::sqlite(
+  program : @plan.Program,
+  codes : @code.Codes,
+  new_id? : () -> String,
+) -> Bench {
+  raise @run.Broken("not written yet")
+}
+
+///|
+/// Opens it in the database of this address, in a schema of this name that is made for it: many
+/// applications have room in one database. The address is one `on_postgres` has given, or that of
+/// the database for tests; the name begins with `axiom_test_`.
+pub async fn Bench::postgres(
+  url~ : String,
+  schema~ : String,
+  max_connections~ : Int32 = 4,
+  program : @plan.Program,
+  codes : @code.Codes,
+  new_id? : () -> String,
+) -> Bench {
+  raise @run.Broken("not written yet")
+}
+
+///|
+/// Takes all rows away, those of the kernel too, and leaves the tables. No dispatch may be under
+/// way. Much quicker than another schema.
+pub async fn Bench::clear(self : Bench) -> Unit {
+  raise @run.Broken("not written yet")
+}
+
+///|
+/// Closes the connections and drops the schema.
+pub async fn Bench::close(self : Bench) -> Unit {
+  raise @run.Broken("not written yet")
+}
+
+///|
+/// Runs it on SQLite and on PostgreSQL, each time on empty tables that are dropped afterwards. An
+/// error says which of the two it was.
 pub async fn on_both(
   name : String,
   program : @plan.Program,
   codes : @code.Codes,
-  probe? : @run.Probe,
   f : async (Bench) -> Unit,
 ) -> Unit {
   raise @run.Broken("not written yet")
 }
 
 ///|
-/// Several connections at once make sense on PostgreSQL only.
-pub async fn on_postgres(
-  name : String,
-  program : @plan.Program,
-  codes : @code.Codes,
-  probe? : @run.Probe,
-  f : async (Bench) -> Unit,
-) -> Unit {
+/// Makes a database `axiom_test_…` for the time `f` runs, and gives its address.
+pub async fn on_postgres(name : String, f : async (String) -> Unit) -> Unit {
   raise @run.Broken("not written yet")
 }
 
 ///|
-/// Puts rows there: `(entity, id, cells)`. Columns with a value of their own may be left out, and
-/// computed ones have to be: they are worked out here, by the same function as in a dispatch.
+/// Puts rows there, one after the other: `(entity, id, cells)`. Columns with a value of their own may
+/// be left out, and computed ones have to be.
 pub async fn Bench::seed(
   self : Bench,
   rows : Array[(String, String, @plan.Cells)],
@@ -75,7 +104,8 @@ pub async fn Bench::table(self : Bench, entity : String) -> Array[@plan.Stored] 
 }
 
 ///|
-/// Holds dispatches at chosen points until they are let go, and writes down what they held.
+/// Holds one dispatch at chosen points until it is let go, and writes down what it held. Each
+/// dispatch has its own: `engine.probed(stops.probe())`.
 pub struct Stops {
   priv hold : (@run.Point) -> Bool
   priv seen : Array[@run.Point]
@@ -104,10 +134,11 @@ pub fn Stops::seen(self : Stops) -> Array[@run.Point] {
 }
 
 ///|
-/// `without`: the locks left out; `unchecked`: the check of what is written is left out too.
+/// `without`: the places left out, as `Program::rows_for` and `keys_for` give them; `unchecked`: both
+/// checks are left out.
 pub fn Stops::probe(
   self : Stops,
-  without~ : Array[@plan.Why] = [],
+  without~ : Array[@plan.Spot] = [],
   unchecked~ : Bool = false,
 ) -> @run.Probe {
   abort("not written yet")

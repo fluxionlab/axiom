@@ -10,9 +10,9 @@ import {
 }
 
 // Values
-pub async fn on_both(String, @plan.Program, Map[@plan.CodeKey, @code.Code], probe? : @run.Probe, async (Bench) -> Unit) -> Unit
+pub async fn on_both(String, @plan.Program, Map[@plan.CodeKey, @code.Code], async (Bench) -> Unit) -> Unit
 
-pub async fn on_postgres(String, @plan.Program, Map[@plan.CodeKey, @code.Code], probe? : @run.Probe, async (Bench) -> Unit) -> Unit
+pub async fn on_postgres(String, async (String) -> Unit) -> Unit
 
 // Errors
 
@@ -21,23 +21,28 @@ pub struct Bench {
   engine : @engine.Engine
   clock : Dial
   dialect : @driver.Dialect
+  // private fields
 }
+pub async fn Bench::clear(Self) -> Unit
+pub async fn Bench::close(Self) -> Unit
+pub async fn Bench::postgres(url~ : String, schema~ : String, max_connections? : Int32, @plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String) -> Self
 pub async fn Bench::seed(Self, Array[(String, String, Map[String, @plan.Value])]) -> Unit
+pub async fn Bench::sqlite(@plan.Program, Map[@plan.CodeKey, @code.Code], new_id? : () -> String) -> Self
 pub async fn Bench::table(Self, String) -> Array[@plan.Stored]
 
 pub struct Dial {
   // private fields
 }
 pub fn Dial::at(Int64) -> Self
+pub fn Dial::clock(Self) -> () -> Int64
 pub fn Dial::pass(Self, Int64) -> Unit
-pub impl @run.Clock for Dial
 
 pub struct Stops {
   // private fields
 }
 pub fn Stops::let_go(Self) -> Unit
 pub fn Stops::new((@run.Point) -> Bool) -> Self
-pub fn Stops::probe(Self, without? : Array[@plan.Why], unchecked? : Bool) -> @run.Probe
+pub fn Stops::probe(Self, without? : Array[@plan.Spot], unchecked? : Bool) -> @run.Probe
 pub async fn Stops::reached(Self) -> @run.Point
 pub fn Stops::seen(Self) -> Array[@run.Point]
 

@@ -4,6 +4,7 @@ package "fluxionlab/axiom/internal/code"
 import {
   "fluxionlab/axiom/internal/plan",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -24,6 +25,25 @@ pub(all) enum Code {
 pub(all) enum Given {
   Append(entity~ : String, id~ : String?, Map[String, @plan.Value])
   Version(rewrite~ : Int32, id~ : String, version~ : Int32, Map[String, @plan.Value])
+}
+
+pub(all) struct Handler {
+  process : String
+  send : async (Sending) -> Reply
+  look_up : (async (String) -> Reply)?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Reply {
+  Completed(Map[String, @plan.Value])
+  Failed(code~ : String, message~ : String)
+  Accepted
+}
+
+pub(all) struct Sending {
+  key : String
+  attempt : Int32
+  content : @json.Json
 }
 
 #derive(Eq, @debug.Debug)
@@ -54,6 +74,7 @@ pub(open) trait Port {
   async fn peek(Self, Int32, String) -> @plan.Stored?
   async fn old(Self, Int32, String) -> @plan.Stored?
   fn caller(Self, String) -> String raise
+  fn took(Self, String) -> Unit
   fn now(Self) -> Int64
   fn received(Self) -> Int64
   fn digest(Self, String, String) -> String raise

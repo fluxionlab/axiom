@@ -92,6 +92,9 @@ pub(all) enum GuardedPlan {
   All(
     entity~ : String,
     within~ : String,
+    /// Only the rows for which this holds, told as in `EachPlan`: the others are neither locked nor
+    /// handed over.
+    where_~ : Ast?,
     may_leave_out~ : Array[String],
     order~ : Array[(String, Bool)],
     columns~ : Array[String],

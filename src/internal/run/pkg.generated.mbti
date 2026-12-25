@@ -45,7 +45,8 @@ pub struct Env {
   cap : @kernel.Cap
   driver : &@driver.DatabaseDriver
   program : @plan.Program
-  clock : &Clock
+  clock : () -> Int64
+  new_id : () -> String
   blobs : &BlobStore?
   settings : Map[String, @plan.Value]
   in_test : Bool
@@ -53,7 +54,8 @@ pub struct Env {
   // private fields
 }
 pub fn Env::digest(Self, String, String) -> String raise Stop
-pub fn Env::new(@kernel.Cap, &@driver.DatabaseDriver, @plan.Program, clock~ : &Clock, blobs~ : &BlobStore?, settings~ : Map[String, @plan.Value], digest_keys~ : Map[String, Bytes], in_test~ : Bool) -> Self raise Stop
+pub fn Env::new(@kernel.Cap, &@driver.DatabaseDriver, @plan.Program, clock~ : () -> Int64, blobs~ : &BlobStore?, settings~ : Map[String, @plan.Value], digest_keys~ : Map[String, Bytes], in_test~ : Bool) -> Self raise Stop
+pub fn Env::numbered(Self, () -> String) -> Self raise Stop
 pub fn Env::probed(Self, Probe) -> Self raise Stop
 
 pub struct Halt {
@@ -75,13 +77,15 @@ pub(all) struct Outcome {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Point {
+  Rehearsed
   BeforeDoor(@plan.RowKey)
   AfterDoor(@plan.RowKey)
-  BeforeKey(String)
-  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Why])
-  AfterKey(String)
+  BeforeKey(String, Array[@plan.Spot])
+  AfterKey(String, Array[@plan.Spot])
+  BeforeRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
+  AfterRow(@plan.RowKey, @plan.Strength, Array[@plan.Spot])
   Held
+  Now(Int64)
   BeforeLanding
   AfterLanding
   BeforeCommit
@@ -91,7 +95,7 @@ pub(all) enum Point {
 
 pub(all) struct Probe {
   at : async (Point) -> Unit
-  leaves_out : (@plan.Why) -> Bool
+  leaves_out : (@plan.Spot) -> Bool
   unchecked : Bool
 }
 
@@ -106,12 +110,7 @@ pub(all) struct Round {
 
 // Traits
 pub(open) trait BlobStore {
-  async fn put(Self, key~ : String, media~ : String, Bytes) -> Unit
+  async fn put(Self, String, Bytes) -> Unit
   async fn get(Self, String) -> Bytes?
   async fn delete(Self, String) -> Unit
-}
-
-pub(open) trait Clock {
-  fn now(Self) -> Int64
-  async fn sleep(Self, Int64) -> Unit
 }

@@ -17,7 +17,8 @@ pub fn Tables::new(
 ///|
 /// Makes what is missing in an empty database, and makes sure of one that is not: it belongs to
 /// this engine; every table that is used, the kernel's too, is in `current_schema()` and not merely
-/// found along the `search_path`; its columns, keys, references and indexes are those declared.
+/// found along the `search_path`; its columns, keys, references and indexes are those declared; and
+/// it is stamped as a database for tests exactly when `env.in_test`, where only an empty one will do.
 /// Anything else is `Broken`, with all that is wrong. `App::open` calls it before anything else
 /// touches the database.
 ///
@@ -301,8 +302,7 @@ pub(all) struct Wrote {
 ///|
 pub(all) struct Landed {
   wrote : Array[Wrote]
-  /// A large object is to be handed to the store or taken away: after the commit a `blob_round` is
-  /// worth while.
+  /// A large object is to be taken away: after the commit a `blob_round` is worth while.
   blobs : Bool
 }
 
@@ -426,11 +426,13 @@ pub async fn conclude(
 }
 
 ///|
-/// Keeps a large object in the database, in a transaction of its own, and gives the value that goes
-/// into a payload. One that no row points at within a day is taken away again.
+/// Writes down that he has handed in a large object, then puts it into the store, and gives the value
+/// that goes into a payload. One that no row points at within a day is taken away again, also where
+/// it never came to be in the store.
 pub async fn put_blob(
   env : @run.Env,
   tables : Tables,
+  by~ : Owner?,
   media~ : String,
   body : Bytes,
 ) -> @plan.Value raise @run.Stop {
@@ -438,7 +440,19 @@ pub async fn put_blob(
 }
 
 ///|
-/// The body, from the store or, where that does not have it yet, from the database.
+/// Whether he has handed in all of these himself. A payload that names another is refused with
+/// `bad_value`: who has the key would have the content.
+pub async fn blobs_are_his(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  by~ : Owner?,
+  keys : Array[String],
+) -> Bool raise @run.Stop {
+  raise Broken("not written yet")
+}
+
+///|
+/// The content, or none from the moment it is to be taken away.
 pub async fn blob_body(
   env : @run.Env,
   tables : Tables,
@@ -448,24 +462,13 @@ pub async fn blob_body(
 }
 
 ///|
-/// Hands bodies to the store and clears them here; takes away the objects nothing points at any
-/// more. Of each it asks again what is so, does it in the store, and only then writes that down:
-/// cut off in between, it is done again, which does no harm.
+/// Takes away the large objects nothing points at any more. Of each it asks again whether that is
+/// so, deletes it in the store, and only then its row here: cut off in between, it is done again,
+/// which does no harm.
 pub async fn blob_round(
   env : @run.Env,
   tables : Tables,
   halt : @run.Halt,
 ) -> @run.Round raise @run.Stop {
-  raise Broken("not written yet")
-}
-
-///|
-/// Test support: puts whole rows there without a dispatch, the computed columns among them; keys
-/// and references are still kept by the database. `Broken` unless the application was opened for a test.
-pub async fn plant(
-  env : @run.Env,
-  tables : Tables,
-  rows : Array[(@plan.RowKey, @plan.Cells)],
-) -> Unit raise @run.Stop {
   raise Broken("not written yet")
 }

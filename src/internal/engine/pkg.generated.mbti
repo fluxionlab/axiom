@@ -2,18 +2,27 @@
 package "fluxionlab/axiom/internal/engine"
 
 import {
+  "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/code",
   "fluxionlab/axiom/internal/land",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/read",
   "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/debug",
 }
 
 // Values
+pub async fn ask(Run, @plan.ByPlan, @plan.QueryPlan, Map[String, @plan.Value]) -> @read.Page raise @run.Stop
+
 pub async fn dispatch(Engine, @run.Cause) -> @run.Outcome raise @run.Stop
+
+pub async fn rehearse(Engine, &@driver.TransactionConn, @plan.ByPlan, @plan.AskPlan, Map[String, @plan.Value]) -> Array[Wish] raise @run.Stop
+
+pub async fn seed(Engine, @plan.RowKey, Map[String, @plan.Value]) -> Unit raise @run.Stop
 
 pub async fn step(Run, @run.Cause) -> @run.Outcome raise @run.Stop
 
-pub async fn[T] together(Engine, async (Run) -> T) -> T
+pub async fn[T] together(Engine, within~ : Int64, async (Run) -> T) -> T
 
 // Errors
 
@@ -21,15 +30,24 @@ pub async fn[T] together(Engine, async (Run) -> T) -> T
 pub struct Engine {
   env : @run.Env
   tables : @land.Tables
+  bells : @read.Bells
   // private fields
 }
-pub async fn Engine::changed(Self, Array[String], within~ : Int64) -> Unit
-pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code]) -> Self raise @run.Stop
+pub async fn Engine::open(@run.Env, Map[@plan.CodeKey, @code.Code], post_commit~ : Array[(String, async (@code.Told) -> Unit)], take_back~ : Bool) -> Self raise @run.Stop
+pub fn Engine::probed(Self, @run.Probe) -> Self raise @run.Stop
 
 pub struct Run {
   // private fields
 }
 pub fn Run::after_commit(Self, async () -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Wish {
+  One(read~ : Int32, id~ : String)
+  ByKey(read~ : Int32, Map[String, @plan.Value])
+  All(read~ : Int32, anchor~ : String)
+  Old(rewrite~ : Int32, id~ : String)
+}
 
 // Type aliases
 

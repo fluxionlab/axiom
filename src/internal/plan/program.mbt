@@ -4,8 +4,6 @@
 pub(all) struct SettingPlan {
   name : String
   ty : TypePlan
-  /// What it is when nobody gives it.
-  starts : Value?
 }
 
 ///|
@@ -20,8 +18,10 @@ pub(all) struct Program {
   wires : Array[WirePlan]
   processes : Array[ProcessPlan]
   timers : Array[TimerPlan]
+  /// Those the queries go by, each once, and those that these go by in turn.
   policies : Array[PolicyPlan]
   queries : Array[QueryPlan]
+  waits : Array[WaitPlan]
   settings : Array[SettingPlan]
   /// The names of the keys digests are made with.
   digest_keys : Array[String]
@@ -29,6 +29,8 @@ pub(all) struct Program {
   unfinished : UnfinishedPlan?
   /// The entities the record of every dispatch goes into.
   audits : Array[String]
+  /// What each kind of dispatch holds, and how strongly. Whoever runs one takes it from here and
+  /// from `doors`, and works none of it out again.
   roots : Array[RootPlan]
   doors : Array[DoorPlan]
   /// Two versions of an application may run on one database only when this is the same.
@@ -48,6 +50,7 @@ pub fn Program::empty() -> Program {
     timers: [],
     policies: [],
     queries: [],
+    waits: [],
     settings: [],
     digest_keys: [],
     contacts: [],
@@ -87,6 +90,11 @@ pub fn Program::timer(self : Program, name : String) -> TimerPlan? {
 ///|
 pub fn Program::query(self : Program, name : String) -> QueryPlan? {
   self.queries.iter().find_first(q => q.name == name)
+}
+
+///|
+pub fn Program::wait(self : Program, name : String) -> WaitPlan? {
+  self.waits.iter().find_first(w => w.name == name)
 }
 
 ///|
