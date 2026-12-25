@@ -9,6 +9,15 @@ pub struct Engine {
   priv index : Index
   /// What the application does with a copy of every dispatch that has written something.
   priv post_commit : Array[(String, async (@code.Told) -> Unit)]
+  /// How often something went wrong after a commit and could not even be put among the troubles.
+  priv unheard : Ref[Int32]
+}
+
+///|
+/// How often something went wrong after a commit and could not even be put among the troubles, since
+/// the application was opened. The dispatches went through all the same.
+pub fn Engine::unheard(self : Engine) -> Int32 {
+  self.unheard.val
 }
 
 ///|
@@ -31,7 +40,8 @@ pub async fn Engine::open(
     bells: @read.Bells::new(),
     codes,
     index: Index::new(env.program),
-    post_commit,
+    post_commit: post_commit.copy(),
+    unheard: Ref(0),
   }
 }
 

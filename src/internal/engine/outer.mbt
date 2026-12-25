@@ -203,7 +203,8 @@ async fn[T] attempts(
       error => raise error
     }
     had = run.looks
-    after(run)
+    // It has committed. Whoever gives up waiting now is told all the same what came of it.
+    @async.protect_from_cancel(() => after(run))
     return done
   }
 }
@@ -222,9 +223,13 @@ async fn[T] attempt(
   let tx = driver.begin_transaction(ReadCommitted) catch {
     error => raise @run.stop_of(error)
   }
+  let begun = tx
+  let line = Line::over(begun)
+  let tx : &@driver.TransactionConn = line
   // However it ends, be it that somebody has given up waiting: nothing stays open.
   errdefer @async.protect_from_cancel(async fn() {
-    driver.rollback(tx) catch {
+    line.end()
+    driver.rollback(begun) catch {
       _ => ()
     }
   })
@@ -291,7 +296,8 @@ async fn[T] attempt(
     }
   }
   @async.protect_from_cancel(async fn() {
-    driver.commit(tx) catch {
+    line.end()
+    driver.commit(begun) catch {
       error => {
         memory.looks.append(run.looks)
         raise at_commit(error)
@@ -320,7 +326,7 @@ fn at_commit(error : @driver.DriverError) -> @run.Stop {
 }
 
 ///|
-async fn after(run : Run) -> Unit {
+async fn after(run : Run) -> Unit noraise {
   let engine = run.engine
   if !run.changed.is_empty() {
     engine.bells.ring(run.changed.keys().collect())
@@ -363,7 +369,7 @@ async fn keep_lost(
 
 ///|
 /// Puts something among the troubles, in a transaction of its own. Nothing hangs on it.
-async fn trouble(engine : Engine, kind : String, at : String) -> Unit {
+async fn trouble(engine : Engine, kind : String, at : String) -> Unit noraise {
   let env = engine.env
   @driver.with_transaction(env.cap, env.driver, async fn(tx) {
     @land.note(
@@ -373,7 +379,7 @@ async fn trouble(engine : Engine, kind : String, at : String) -> Unit {
       at=(env.clock)(),
     )
   }) catch {
-    _ => ()
+    _ => engine.unheard.val += 1
   }
 }
 
