@@ -2349,7 +2349,7 @@ async test "postgres: of two that say the same against an earlier report only on
   on_postgres(async fn(driver) {
     let tables = opened(driver, club())
     let other = (id : String) => {
-      let r = report(id)
+      let r = { ..report(id), their_key: Some("their r1"), }
       r.cells["number"] = Int(77L)
       r
     }
