@@ -24,6 +24,9 @@ pub(all) enum LatePlan {
   /// An answer that comes when the row has gone on.
   Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
   OnlyRecorded(String)
+  /// Nothing was said, for nothing else should take the row away. If it comes to that, it has nowhere
+  /// to go and somebody is to look at it.
+  Unsaid
 }
 
 ///|

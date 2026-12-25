@@ -1,0 +1,233 @@
+// What the three applications have no use for.
+
+///|
+struct Pairing {
+  slot : @m.Field[Pairing, @m.Id[Slot], @m.Link]
+  a : @m.Field[Pairing, @m.Id[User], @m.Link]
+  b : @m.Field[Pairing, @m.Id[User], @m.Link]
+  no : @m.Field[Pairing, Int64, @m.Stamped]
+  hint : @m.Field[Pairing, String, @m.Fixed]
+  at : @m.Field[Pairing, @m.Time, @m.Mutable]
+  games : @m.Field[Pairing, Int64, @m.Kept]
+}
+
+///|
+let themselves : @m.Refusal = @m.refusal("nobody_plays_themselves", status=422)
+
+///|
+let paired : @m.Refusal = @m.refusal("already_paired", status=409)
+
+///|
+let too_late : @m.Refusal = @m.refusal("too_late", status=409)
+
+///|
+let not_paired : @m.Refusal = @m.refusal("pairing_not_found", status=404)
+
+///|
+let pairing : @m.Entity[Pairing] = @m.entity(
+  @m.name("Pairing"),
+  c => {
+    let slot = c.refers("slot_id", slot.name, on_remove=RemoveToo)
+    {
+      slot,
+      a: c.refers("a", user.name),
+      b: c.refers("b", user.name),
+      no: c.sequence("no", within=[slot.col()]),
+      hint: c.col("hint", public_(@m.text(least=0, most=200))),
+      at: c.mutable("at", @m.time),
+      games: c.kept("games", @m.int, starts=0),
+    }
+  },
+  keys=p => {
+    [
+      @m.key(
+        [p.slot.col(), p.hint.col()],
+        replays=true,
+        gives_back=[p.no.col()],
+        or_refuse=paired,
+      ),
+      @m.pair_key(p.a, p.b, itself=RefusedAs(themselves), or_refuse=paired),
+    ]
+  },
+  checks=p => {
+    [@m.check(x => x[p.games].at_least(@m.lit(0)), or_refuse=too_late)]
+  },
+)
+
+///|
+let hint_key : @m.DigestKey = @m.digest_key("hints")
+
+///|
+let most_games : @m.Setting[Int64] = @m.setting("most_games", @m.int)
+
+///|
+struct Leg {
+  minutes : @m.Field[Leg, Int64, @m.Told]
+}
+
+///|
+let leg : @m.Record[Leg] = @m.record(
+  @m.anyone,
+  i => { minutes: i.arg("minutes", @m.int), },
+  checks=l => [@m.check(x => x[l.minutes].more(@m.lit(0)), or_refuse=too_late)],
+)
+
+///|
+struct Pair {
+  slot : @m.Field[Pair, @m.Id[Slot], @m.Told]
+  other : @m.Field[Pair, @m.Id[User], @m.Told]
+  hint : @m.Field[Pair, @m.Personal[String], @m.Told]
+  screen : @m.Field[Pair, String, @m.Told]
+  leg : @m.Field[Pair, @m.Args[Leg], @m.Told]
+  slots : @m.Protects[Pair, Slot]
+  held : @m.Protects[Pair, Booking]
+  others : @m.ProtectsSet[Pair, Pairing, Slot]
+  pairings : @m.Appends[Pair, Pairing]
+  hints : @m.Digests[Pair]
+  too_late : @m.Refuses[Pair]
+}
+
+///|
+/// What the decision does, for the tests to set.
+priv enum Doing {
+  AsItShould
+  ReadsMore
+  GivesTwice
+  GivesTooLong
+}
+
+///|
+let doing : Ref[Doing] = { val: AsItShould, }
+
+///|
+/// With somebody else, unless there are too many pairings already.
+let pair : @m.Interaction[Pair, @m.OrNumber[SlotState], User] = @m.interaction(
+  "Pair",
+  who=me,
+  outcome=slot.outcome_or_number(s => s.state),
+  i => {
+    slot: i.arg_id("slot_id", slot.name, @m.anyones(), seen=true),
+    other: i.arg_id("other", user.name, @m.anyones()),
+    hint: i.arg("hint", @m.personal(@m.text(least=1, most=20))),
+    screen: i.arg("screen", @m.text(least=0, most=20), only_noted=true),
+    leg: i.arg("leg", leg.ty),
+    slots: i.protects(slot, s => [s.capacity.as_read(why="it never grows")]),
+    held: i.protects(
+      booking,
+      b => [b.state.col()],
+      by=b => [b.guest.col(), b.slot.col()],
+      while_=b => b.state.in_([Held]),
+    ),
+    others: i.protects_set(
+      pairing,
+      within=p => p.slot,
+      where_=(p, _) => p[pairing.f.games].less(@m.lit(3)),
+      may_leave_out=p => [p.a.col()],
+      order_by=p => [p.at.falling()],
+      p => [p.hint.col()],
+    ),
+    pairings: i.appends(pairing),
+    hints: i.digests(hint_key),
+    too_late: i.refuses(too_late),
+  },
+  needs=i => {
+    [
+      @m.need(
+        slot,
+        e => @m.by_id(e[i.slot], missing=@m.refuse(no_slot)),
+        (s, _) => s[slot.f.capacity].less(most_games.now()),
+        or_refuse=too_late,
+        as_read="only closing it matters",
+      ),
+    ]
+  },
+  decide=(ctx, args, i) => {
+    guard ctx.one(i.slots, args[i.slot]) is Some(on) else {
+      raise ctx.refuse(i.too_late)
+    }
+    let held = ctx.one_by(i.held, [
+      booking.f.slot.equal_to(args[i.slot]),
+      booking.f.guest.equal_to(ctx.me()),
+    ])
+    let others = ctx.all(
+      i.others,
+      args[i.slot],
+      except=@m.without(pairing.f.a, args[i.other]),
+    )
+    if held is None ||
+      others.length().to_int64() >= on[slot.f.capacity] ||
+      others.length().to_int64() >= ctx.setting(most_games) {
+      raise ctx.refuse(i.too_late)
+    }
+    if doing.val is ReadsMore {
+      ignore(on[slot.f.title])
+    }
+    let hint = ctx.digest(i.hints, args[i.hint])
+    let cells = [
+      pairing.f.slot.to(args[i.slot]),
+      pairing.f.a.to(ctx.me()),
+      pairing.f.b.to(args[i.other]),
+      pairing.f.hint.to(
+        if doing.val is GivesTooLong {
+          hint.repeat(300)
+        } else {
+          hint
+        },
+      ),
+      pairing.f.at.to(ctx.now()),
+    ]
+    if doing.val is GivesTwice {
+      cells.push(pairing.f.at.to(ctx.received()))
+    }
+    let row = ctx.numbered(i.pairings, cells)
+    [row.row()]
+  },
+  does=(i, me) => {
+    [
+      @m.at(
+        pairing,
+        e => {
+          @m.or_born(
+            [
+              pairing.f.slot.matches(e[i.slot]),
+              pairing.f.hint.matches(e[i.screen]),
+            ],
+            [
+              pairing.f.a.from(me.id()),
+              pairing.f.b.from(e[i.other]),
+              pairing.f.at.from(e.now()),
+            ],
+          )
+        },
+        (p, _) => {
+          @m.when(p.newborn(), @m.skip(why="it has only just been made")).otherwise(
+            @m.apply(p.set(pairing.f.at, p.received())),
+          )
+        },
+      ),
+      @m.at(
+        booking,
+        e => {
+          @m.by_key_while(
+            [
+              booking.f.slot.matches(e[i.slot]),
+              booking.f.guest.matches(me.id()),
+            ],
+            booking.f.state.in_([Held]),
+            missing=@m.refuse(no_booking),
+          )
+        },
+        (b, _) => @m.always(@m.apply(b.remove())),
+      )
+      .after_above()
+      .counts_all(why="those made here count too"),
+    ]
+  },
+)
+
+///|
+let pairings : @m.Module = @m.module_("pairings", [
+  pairing.part(),
+  pair.part(),
+  most_games.part(),
+])

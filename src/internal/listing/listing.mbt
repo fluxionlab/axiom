@@ -82,6 +82,20 @@ let how_to_read : Array[(@words.Topic, String)] = [
 let left_out : String = "Only what follows from the declarations and who is given what is told here. Not told are columns and references that nothing follows from, the value a column starts with, and which states a row can be born in and where each goes on to: the declarations say that."
 
 ///|
+fn unbuilt(modules : Array[@plan.ModulePlan]) -> Array[String] {
+  let out = []
+  for m in modules {
+    for one in m.unbuilt() {
+      let line = "\{@words.told(one.0)}: \{one.1}"
+      if !out.contains(line) {
+        out.push(line)
+      }
+    }
+  }
+  out
+}
+
+///|
 /// The whole listing. Its order goes by name, not by the order of the declarations or by how they
 /// are divided into modules.
 pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
@@ -96,6 +110,8 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
           limits.push(l)
         }
         Interaction(i) => interactions.push(i)
+        // Told of below, as what is not told yet.
+        Process(_) | Timer(_) | Setting(_) | Unfinished(_) => ()
       }
     }
   }
@@ -117,6 +133,10 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
       interactions.map(i => interaction(i, entities, limits, teller)),
     ),
     ..section("refusals", codes),
+    ..section(
+      "declared, and NOT TOLD HERE YET: the application cannot be opened with it",
+      unbuilt(modules).map(line => [line]),
+    ),
   ]
   let how = how_to_read
     // The one about secrets that nobody else sees would not be true of all.

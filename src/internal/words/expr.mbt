@@ -260,6 +260,31 @@ fn lit(v : @plan.Lit) -> String {
     Span(ms) => span(ms)
     Decimal(units, scale) => decimal(units, scale)
     Forever => "forever"
+    Of(Secret(_), _) => "a secret written in the code"
+    Of(Personal(_, _), _) => "personal data written in the code"
+    Of(Time, Int(ms)) => "the moment \{ms}ms"
+    Of(_, v) => value(v)
+  }
+}
+
+///|
+fn value(v : @plan.Value) -> String {
+  match v {
+    Null => "none"
+    Text(s) => @text.quoted(s, quote='\'')
+    Int(n) => n.to_string()
+    Real(n) => n.to_string()
+    Bool(b) => b.to_string()
+    Many(all) => "[\{all.map(value).join(", ")}]"
+    One(all) => {
+      let parts = all
+        .iter()
+        .map(x => "\{@text.quoted(x.0, quote='\'')}: \{value(x.1)}")
+        .collect()
+      "{\{parts.join(", ")}}"
+    }
+    Floats(all) => "\{all.length()} numbers"
+    Gone => "erased"
   }
 }
 

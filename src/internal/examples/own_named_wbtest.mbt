@@ -15,10 +15,16 @@ fn[U, K] doing(
   item : (@m.Asks[Item, U]) -> K,
   beside~ : Array[@m.Part] = [],
 ) -> Array[@m.Module] {
-  let act : @m.Interaction[Item, U] = @m.interaction("Do", who~, i => {
-    ignore(item(i))
-    { unit: (), }
-  })
+  let act : @m.Interaction[Item, Unit, U] = @m.interaction(
+    "Do",
+    who~,
+    i => {
+      ignore(item(i))
+      { unit: (), }
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("m", [..beside, act.part()])]
 }
 
@@ -101,10 +107,16 @@ fn[U] two(
     @m.Told,
   ],
 ) -> Array[@m.Module] {
-  let act : @m.Interaction[Two, U] = @m.interaction("Do", who~, i => {
-    let s = i.arg_id("slot", slot.name, @m.anyones())
-    { slot: s, booking: i.arg_id("booking", booking.name, whose(s)), }
-  })
+  let act : @m.Interaction[Two, Unit, U] = @m.interaction(
+    "Do",
+    who~,
+    i => {
+      let s = i.arg_id("slot", slot.name, @m.anyones())
+      { slot: s, booking: i.arg_id("booking", booking.name, whose(s)), }
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("m", [act.part()])]
 }
 
@@ -119,10 +131,16 @@ fn on_that_slot(
 ///|
 /// The handle of an item that is in another payload of the same type.
 fn elsewhere() -> @m.Field[Two, @m.Id[Slot], @m.Told] {
-  let other : @m.Interaction[Two, User] = @m.interaction("Other", who=person, i => {
-    slot: i.arg_id("other_slot", slot.name, @m.anyones()),
-    booking: i.arg_id("booking", booking.name, @m.anyones()),
-  })
+  let other : @m.Interaction[Two, Unit, User] = @m.interaction(
+    "Other",
+    who=person,
+    i => {
+      slot: i.arg_id("other_slot", slot.name, @m.anyones()),
+      booking: i.arg_id("booking", booking.name, @m.anyones()),
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   other.i.slot
 }
 
@@ -169,18 +187,24 @@ fn show(
   pin : String,
   code? : @m.Field[Show, @m.Secret[String], @m.Told],
   of~ : @m.Entity[Ticket] = ticket,
-) -> @m.Interaction[Show, @m.Anyone] {
-  @m.interaction("Do", who=@m.anyone, i => {
-    let given = i.arg(pin, @m.secret(@m.text(least=8, most=8)))
-    {
-      pin: given,
-      ticket: i.arg_id(
-        "ticket",
-        ticket.name,
-        @m.by_code(of.f.pin, code.unwrap_or(given)),
-      ),
-    }
-  })
+) -> @m.Interaction[Show, Unit, @m.Anyone] {
+  @m.interaction(
+    "Do",
+    who=@m.anyone,
+    i => {
+      let given = i.arg(pin, @m.secret(@m.text(least=8, most=8)))
+      {
+        pin: given,
+        ticket: i.arg_id(
+          "ticket",
+          ticket.name,
+          @m.by_code(of.f.pin, code.unwrap_or(given)),
+        ),
+      }
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
 }
 
 ///|
@@ -604,18 +628,24 @@ let own_named : Array[Example] = [
     id: "fits_of_other_kind",
     about: "fits an item that is here by name and names a row of something else",
     modules: {
-      let act : @m.Interaction[Two, User] = @m.interaction("Do", who=person, i => {
-        let s = elsewhere()
-        ignore(i.arg_id("other_slot", booking.name, @m.anyones()))
-        {
-          slot: s,
-          booking: i.arg_id(
-            "booking",
-            booking.name,
-            @m.anyones().fits(s, on_that_slot),
-          ),
-        }
-      })
+      let act : @m.Interaction[Two, Unit, User] = @m.interaction(
+        "Do",
+        who=person,
+        i => {
+          let s = elsewhere()
+          ignore(i.arg_id("other_slot", booking.name, @m.anyones()))
+          {
+            slot: s,
+            booking: i.arg_id(
+              "booking",
+              booking.name,
+              @m.anyones().fits(s, on_that_slot),
+            ),
+          }
+        },
+        outcome=@m.done(),
+        does=(_, _) => [],
+      )
       [@m.module_("m", [act.part()])]
     },
     refused: [
@@ -946,21 +976,33 @@ let own_named : Array[Example] = [
 ///|
 test "what a payload takes is settled once it is declared" {
   let mut kept : @m.Asks[Item, User]? = None
-  let act : @m.Interaction[Item, User] = @m.interaction("Do", who=person, i => {
-    kept = Some(i)
-    ignore(i.arg_id("s", slot.name, @m.anyones()))
-    { unit: (), }
-  })
+  let act : @m.Interaction[Item, Unit, User] = @m.interaction(
+    "Do",
+    who=person,
+    i => {
+      kept = Some(i)
+      ignore(i.arg_id("s", slot.name, @m.anyones()))
+      { unit: (), }
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   let mut inner : @m.Asks[Item, User]? = None
   let line : @m.Record[Item] = @m.record(person, i => {
     inner = Some(i)
     ignore(i.arg_id("s", slot.name, @m.anyones()))
     { unit: (), }
   })
-  let all : @m.Interaction[Item, User] = @m.interaction("All", who=person, i => {
-    ignore(i.arg("lines", @m.list(line.ty)))
-    { unit: (), }
-  })
+  let all : @m.Interaction[Item, Unit, User] = @m.interaction(
+    "All",
+    who=person,
+    i => {
+      ignore(i.arg("lines", @m.list(line.ty)))
+      { unit: (), }
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   let listing = () => @app.listing([@m.module_("m", [act.part(), all.part()])])
   let before = listing()
   assert_true(before.contains("lines.s: each Slot"))

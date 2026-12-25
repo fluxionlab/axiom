@@ -31,7 +31,13 @@ fn sitting(
   let who = @m.callers("sitting", of=desk_row, live=me => {
     live(me).map(cond => (cond, nope))
   })
-  let sit : @m.Interaction[Unit, Desk] = @m.interaction("Sit", who~, _ => ())
+  let sit : @m.Interaction[Unit, Unit, Desk] = @m.interaction(
+    "Sit",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [desk_row.part(), sit.part()])]
 }
 
@@ -44,7 +50,13 @@ fn[T] claiming(ty : @m.Type[T]) -> Array[@m.Module] {
     me => me.claim(claim).is_none().negate(),
     or_refuse=nope,
   )
-  let show : @m.Interaction[Unit, User] = @m.interaction("Show", who~, _ => ())
+  let show : @m.Interaction[Unit, Unit, User] = @m.interaction(
+    "Show",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [show.part()])]
 }
 
@@ -68,7 +80,13 @@ fn always_holds(
 ///|
 /// This kind of caller, used by one interaction.
 fn[U] used_by(who : @m.Who[U], parts : Array[@m.Part]) -> Array[@m.Module] {
-  let act : @m.Interaction[Unit, U] = @m.interaction("Act", who~, _ => ())
+  let act : @m.Interaction[Unit, Unit, U] = @m.interaction(
+    "Act",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("own", [..parts, act.part()])]
 }
 
@@ -134,8 +152,20 @@ fn[A, B] under_one_name(
     "through" | "below_only" | "below_waives" => "clerk"
     _ => "counter"
   }
-  let one : @m.Interaction[Unit, A] = @m.interaction("One", who=a, _ => ())
-  let two : @m.Interaction[Unit, B] = @m.interaction("Two", who=b, _ => ())
+  let one : @m.Interaction[Unit, Unit, A] = @m.interaction(
+    "One",
+    who=a,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
+  let two : @m.Interaction[Unit, Unit, B] = @m.interaction(
+    "Two",
+    who=b,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   {
     id: "same_name_\{differ}",
     about: "two kinds of caller that differ in this alone",
@@ -231,7 +261,13 @@ let odd_clerk : @m.Entity[OddClerk] = @m.entity(@m.name("Clerk"), c => {
 
 ///|
 fn[U] calls(who : @m.Who[U]) -> Array[@m.Module] {
-  let act : @m.Interaction[Unit, U] = @m.interaction("Do", who~, _ => ())
+  let act : @m.Interaction[Unit, Unit, U] = @m.interaction(
+    "Do",
+    who~,
+    _ => (),
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   [@m.module_("m", [clerk_row.part(), helper_row.part(), act.part()])]
 }
 
@@ -576,9 +612,13 @@ priv struct Makes {
 
 ///|
 fn row_made(row : @m.Entity[Count]) -> @m.Module {
-  let act : @m.Interaction[Makes, User] = @m.interaction("Act", who=person, asks => {
-    rows: asks.appends(row),
-  })
+  let act : @m.Interaction[Makes, Unit, User] = @m.interaction(
+    "Act",
+    who=person,
+    asks => { rows: asks.appends(row), },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
   @m.module_("own", [act.part()])
 }
 
@@ -659,10 +699,12 @@ test "a kind that has not said when it stops is not said to count always" {
 test "what is declared cannot be added to afterwards" {
   let cap = @kernel.Cap::mint()
   let mut asks : @m.Asks[Unit, @m.Anyone]? = None
-  let act : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+  let act : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
     "Act",
     who=@m.anyone,
     a => asks = Some(a),
+    outcome=@m.done(),
+    does=(_, _) => [],
   )
   let mut columns : @m.Columns[Firm]? = None
   let row : @m.Entity[Firm] = @m.entity(@m.name("Firm"), c => {

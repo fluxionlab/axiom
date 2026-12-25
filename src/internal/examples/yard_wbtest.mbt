@@ -117,21 +117,27 @@ pub struct Agree {
 pub fn agree_with(
   name : String,
   whose : @m.Whose[Agree, Visit, User, @m.Told],
-) -> @m.Interaction[Agree, User] {
-  @m.interaction(name, who=person, i => {
-    visit: i.arg_id("visit_id", visit.name, whose),
-    rows: i.appends(agreement),
-  })
+) -> @m.Interaction[Agree, Unit, User] {
+  @m.interaction(
+    name,
+    who=person,
+    i => {
+      visit: i.arg_id("visit_id", visit.name, whose),
+      rows: i.appends(agreement),
+    },
+    outcome=@m.done(),
+    does=(_, _) => [],
+  )
 }
 
 ///|
-pub let agree : @m.Interaction[Agree, User] = agree_with(
+pub let agree : @m.Interaction[Agree, Unit, User] = agree_with(
   "Agree",
   @m.mine(runs_it),
 )
 
 ///|
-pub let agree_open : @m.Interaction[Agree, User] = agree_with(
+pub let agree_open : @m.Interaction[Agree, Unit, User] = agree_with(
   "AgreeOpen",
   @m.anyones(),
 )
@@ -182,10 +188,12 @@ pub struct Drop {
 }
 
 ///|
-pub let drop_ : @m.Interaction[Drop, User] = @m.interaction(
+pub let drop_ : @m.Interaction[Drop, Unit, User] = @m.interaction(
   "Drop",
   who=person,
   i => { visit: i.arg_id("visit_id", visit.name, sides()), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -207,13 +215,15 @@ pub struct NoteAll {
 }
 
 ///|
-pub let note_all : @m.Interaction[NoteAll, User] = @m.interaction(
+pub let note_all : @m.Interaction[NoteAll, Unit, User] = @m.interaction(
   "NoteAll",
   who=person,
   i => {
     visits: i.arg_ids("visit_ids", visit.name, sides()),
     rows: i.appends(visit_note),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -252,7 +262,7 @@ pub struct Confirm {
 }
 
 ///|
-pub let confirm : @m.Interaction[Confirm, User] = @m.interaction(
+pub let confirm : @m.Interaction[Confirm, Unit, User] = @m.interaction(
   "Confirm",
   who=person,
   i => {
@@ -262,6 +272,8 @@ pub let confirm : @m.Interaction[Confirm, User] = @m.interaction(
       @m.mine(runs_it).never_mine((v, me) => v[visit.f.guest].equals(me.id())),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -271,7 +283,7 @@ pub struct UseSlip {
 }
 
 ///|
-pub let use_slip : @m.Interaction[UseSlip, User] = @m.interaction(
+pub let use_slip : @m.Interaction[UseSlip, Unit, User] = @m.interaction(
   "UseSlip",
   who=person,
   i => {
@@ -291,6 +303,8 @@ pub let use_slip : @m.Interaction[UseSlip, User] = @m.interaction(
       ),
     }
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -300,7 +314,7 @@ pub struct Accept {
 }
 
 ///|
-pub let accept : @m.Interaction[Accept, @m.Anyone] = @m.interaction(
+pub let accept : @m.Interaction[Accept, Unit, @m.Anyone] = @m.interaction(
   "Accept",
   who=@m.anyone,
   i => {
@@ -314,6 +328,8 @@ pub let accept : @m.Interaction[Accept, @m.Anyone] = @m.interaction(
       ),
     }
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -322,10 +338,12 @@ pub struct Sweep {
 }
 
 ///|
-pub let sweep : @m.Interaction[Sweep, @m.System] = @m.interaction(
+pub let sweep : @m.Interaction[Sweep, Unit, @m.System] = @m.interaction(
   "Sweep",
   who=@m.system,
   i => { visit: i.arg_id("visit_id", visit.name, @m.anyones()), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -335,7 +353,7 @@ pub struct Several {
 }
 
 ///|
-pub let several : @m.Interaction[Several, User] = @m.interaction(
+pub let several : @m.Interaction[Several, Unit, User] = @m.interaction(
   "Several",
   who=person,
   i => {
@@ -354,6 +372,8 @@ pub let several : @m.Interaction[Several, User] = @m.interaction(
       ),
     }
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -376,7 +396,7 @@ pub struct Again {
 }
 
 ///|
-pub let again : @m.Interaction[Again, User] = @m.interaction(
+pub let again : @m.Interaction[Again, Unit, User] = @m.interaction(
   "Again",
   who=person,
   i => {
@@ -395,6 +415,8 @@ pub let again : @m.Interaction[Again, User] = @m.interaction(
       }),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -421,7 +443,7 @@ pub struct Enter {
 }
 
 ///|
-pub let enter_ : @m.Interaction[Enter, User] = @m.interaction(
+pub let enter_ : @m.Interaction[Enter, Unit, User] = @m.interaction(
   "Enter",
   who=person,
   i => {
@@ -437,6 +459,8 @@ pub let enter_ : @m.Interaction[Enter, User] = @m.interaction(
       }),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|

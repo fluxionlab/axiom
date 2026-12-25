@@ -45,29 +45,60 @@ pub fn[H, V] Host::id(_self : Host[H, V]) -> Expr[H, V, Id[H]] {
 }
 
 ///|
-/// The moment it is done, the same everywhere in one dispatch.
-pub fn[H, V] Host::now(_self : Host[H, V]) -> Expr[H, V, Time] {
-  { ast: Now, }
+/// The moment it is done, the same everywhere in one dispatch. Where another system tells of what has
+/// happened, some time may have gone by since: there use `received`, or say with `even_late` why the
+/// moment it is done is the one that counts.
+pub fn[H, V] Host::now(
+  _self : Host[H, V],
+  even_late? : String,
+) -> Expr[H, V, Time] {
+  { ast: moment(even_late), }
+}
+
+///|
+fn moment(even_late : String?) -> @plan.Ast {
+  match even_late {
+    Some(why) => EvenLate(why)
+    None => Now
+  }
+}
+
+///|
+/// The moment what is being done was received. Where nothing was, it is `now`.
+pub fn[H, V] Host::received(_self : Host[H, V]) -> Expr[H, V, Time] {
+  { ast: Received, }
+}
+
+///|
+/// It was made in this very dispatch, as where `or_born` found none.
+pub fn[H, V] Host::newborn(_self : Host[H, V]) -> Expr[H, V, Bool] {
+  { ast: Newborn(Host), }
 }
 
 ///|
 /// The same row where many are filtered at once: only what is stored in it can be asked.
 pub struct Raw[H, V] {
-  priv unit : Unit
+  /// `Line`, or `Host` where the row is one that would come into a set.
+  priv row : @plan.Row
 }
 
 ///|
 #alias("_[_]")
 pub fn[H, V, T, K : Stored] Raw::at(
-  _self : Raw[H, V],
+  self : Raw[H, V],
   f : Field[H, T, K],
 ) -> Expr[H, V, T] {
-  { ast: Cell(Host, f.path()), }
+  { ast: Cell(self.row, f.path()), }
 }
 
 ///|
-pub fn[H, V] Raw::id(_self : Raw[H, V]) -> Expr[H, V, Id[H]] {
-  { ast: IdOf(Host), }
+pub fn[H, V] Raw::id(self : Raw[H, V]) -> Expr[H, V, Id[H]] {
+  { ast: IdOf(self.row), }
+}
+
+///|
+pub fn[H, V] Raw::holds(self : Raw[H, V], c : Condition[H]) -> Expr[H, V, Bool] {
+  { ast: c.on(self.row, []), }
 }
 
 ///|
@@ -97,6 +128,20 @@ pub fn[H, V, T, K : Settable] Event::was(
 ///|
 pub fn[H, V] Event::id(_self : Event[H, V]) -> Expr[H, V, Id[V]] {
   { ast: IdOf(Event), }
+}
+
+///|
+/// As `Host::now`.
+pub fn[H, V] Event::now(
+  _self : Event[H, V],
+  even_late? : String,
+) -> Expr[H, V, Time] {
+  { ast: moment(even_late), }
+}
+
+///|
+pub fn[H, V] Event::received(_self : Event[H, V]) -> Expr[H, V, Time] {
+  { ast: Received, }
 }
 
 ///|

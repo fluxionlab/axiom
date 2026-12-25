@@ -3,6 +3,33 @@
 pub struct Columns[E] {
   priv of : String
   priv columns : Array[@plan.ColumnPlan]
+  priv sequences : Array[(String, Array[String])]
+  priv on_remove : Map[String, @plan.OnRemove]
+}
+
+///|
+/// What becomes of a row when the one it refers to is removed.
+pub(all) enum OnRemove {
+  /// That one cannot be removed.
+  Refuse
+  /// It goes too.
+  RemoveToo
+}
+
+///|
+fn[E] Columns::gone(
+  self : Columns[E],
+  name : String,
+  on_remove : OnRemove,
+) -> Unit {
+  if on_remove is RemoveToo {
+    self.on_remove[name] = RemoveToo
+  }
+}
+
+///|
+fn[E] Columns::new(of : String) -> Columns[E] {
+  { of, columns: [], sequences: [], on_remove: Map([]), }
 }
 
 ///|
@@ -68,7 +95,9 @@ pub fn[E, R] Columns::refers(
   self : Columns[E],
   name : String,
   to : Name[R],
+  on_remove~ : OnRemove = Refuse,
 ) -> Field[E, Id[R], Link] {
+  self.gone(name, on_remove)
   self.add(name, id_type(to.raw), Link)
 }
 
@@ -79,7 +108,9 @@ pub fn[E, R] Columns::refers_opt(
   self : Columns[E],
   name : String,
   to : Name[R],
+  on_remove~ : OnRemove = Refuse,
 ) -> Field[E, Id[R]?, Link] {
+  self.gone(name, on_remove)
   self.add(name, opt(id_type(to.raw)), Link)
 }
 
@@ -102,6 +133,18 @@ pub fn[E, U] Columns::may_caller(
   who : Name[U],
 ) -> Field[E, Id[U]?, Stamped] {
   self.add(name, opt(id_type(who.raw)), Caller(who.raw))
+}
+
+///|
+/// Which one it is among the rows with the same values in `within`, from 1 on. No number is given
+/// twice; where a row is removed a gap stays, so it does not tell how many there are.
+pub fn[E] Columns::sequence(
+  self : Columns[E],
+  name : String,
+  within~ : Array[Col[E]],
+) -> Field[E, Int64, Stamped] {
+  self.sequences.push((name, within.map(c => c.name)))
+  self.add(name, int, Sequence)
 }
 
 ///|
@@ -258,15 +301,18 @@ pub struct Entity[E] {
 }
 
 ///|
-/// `keys`: what no two rows have the same.
+/// `keys`: what no two rows have the same. `gates`: what has to hold when a row comes into a state.
+/// `checks`: what holds among its columns at any time.
 pub fn[E] entity(
   name : Name[E],
   columns : (Columns[E]) -> E,
   keys~ : (E) -> Array[Key[E]] = _ => [],
+  gates~ : (E) -> Array[Gate[E]] = _ => [],
+  checks~ : (E) -> Array[Check[E]] = _ => [],
 ) -> Entity[E] {
-  let c : Columns[E] = { of: name.raw, columns: [], }
+  let c : Columns[E] = Columns::new(name.raw)
   let f = columns(c)
-  // A copy: whoever kept the `Columns` cannot change what was declared.
+  // Copies: whoever kept the `Columns` cannot change what was declared.
   {
     name,
     f,
@@ -274,33 +320,11 @@ pub fn[E] entity(
     limits: {
       entity: name.raw,
       keys: keys(f).map(k => k.plan),
-      gates: [],
-      checks: [],
+      gates: gates(f).map(g => g.plan),
+      checks: checks(f).map(c => c.plan),
       one_of: [],
-      on_remove: Map([]),
-      sequences: [],
-    },
-  }
-}
-
-///|
-/// Columns that no two rows of `E` have all the same.
-pub struct Key[E] {
-  priv plan : @plan.KeyPlan
-}
-
-///|
-/// Whoever would make the second row is answered with `or_refuse`.
-pub fn[E] key(columns : Array[Col[E]], or_refuse~ : Refusal) -> Key[E] {
-  {
-    plan: {
-      columns: columns.map(c => c.name),
-      while_: None,
-      or_refuse: or_refuse.plan,
-      replays: false,
-      gives_back: [],
-      pair: false,
-      itself: None,
+      on_remove: c.on_remove.copy(),
+      sequences: c.sequences.copy(),
     },
   }
 }
@@ -309,29 +333,60 @@ pub fn[E] key(columns : Array[Col[E]], or_refuse~ : Refusal) -> Key[E] {
 /// Something a module holds.
 pub struct Part {
   priv plan : @plan.PartPlan
-  /// The entities it was declared with, as its author had them in hand.
-  priv used : Array[(String, @plan.EntityPlan)]
+  priv gathered : Gathered
+}
+
+///|
+fn Part::of(plan : @plan.PartPlan, gathered : Gathered) -> Part {
+  { plan, gathered, }
 }
 
 ///|
 pub fn[E] Entity::part(self : Entity[E]) -> Part {
-  { plan: Entity(self.plan, self.limits), used: [], }
+  Part::of(Entity(self.plan, self.limits), Gathered::new())
 }
 
 ///|
 /// A part of an application. Everything it uses has to be in one of its modules.
 pub struct Module {
   priv plan : @plan.ModulePlan
+  priv codes : @code.Codes
 }
 
 ///|
-pub fn module_(name : String, parts : Array[Part]) -> Module {
+/// `wires`: which rules are done when something happens to a row, and how derived columns are
+/// computed.
+pub fn module_(
+  name : String,
+  parts : Array[Part],
+  wires~ : (Wiring) -> Unit = _ => (),
+) -> Module {
+  let w : Wiring = {
+    name,
+    wires: [],
+    derived: [],
+    audits: [],
+    gathered: Gathered::new(),
+  }
+  wires(w)
+  let all = [..parts.map(p => p.gathered), w.gathered]
+  let codes : @code.Codes = Map([])
+  for one in all {
+    for key, code in one.codes {
+      codes[key] = code
+    }
+  }
   {
     plan: {
       name,
       parts: parts.map(p => p.plan),
-      used: parts.map(p => p.used).flatten(),
+      wires: w.wires.copy(),
+      derived: w.derived.copy(),
+      audits: w.audits.copy(),
+      used: all.map(g => g.used).flatten(),
+      unfit: all.map(g => g.unfit).flatten(),
     },
+    codes,
   }
 }
 
@@ -339,4 +394,11 @@ pub fn module_(name : String, parts : Array[Part]) -> Module {
 /// What the module says, with the types taken off. Only a package of the framework can ask.
 pub fn Module::plan(self : Module, _cap : @kernel.Cap) -> @plan.ModulePlan {
   self.plan
+}
+
+///|
+/// The functions of the application in it, which no plan can hold. Only a package of the framework can
+/// ask.
+pub fn Module::codes(self : Module, _cap : @kernel.Cap) -> @code.Codes {
+  self.codes
 }

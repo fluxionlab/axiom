@@ -8,17 +8,23 @@ struct U18A {
 }
 
 ///|
-let u18_act : @m.Interaction[U18A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.state].among([Open])
-    }),
-  ),
-})
+let u18_act : @m.Interaction[U18A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.state].among([Open])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U19A {
@@ -26,17 +32,23 @@ struct U19A {
 }
 
 ///|
-let u19_act : @m.Interaction[U19A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.owner].equals(me.id()) | s[slot.f.state].among([Open])
-    }),
-  ),
-})
+let u19_act : @m.Interaction[U19A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.owner].equals(me.id()) | s[slot.f.state].among([Open])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U20A {
@@ -44,17 +56,23 @@ struct U20A {
 }
 
 ///|
-let u20_act : @m.Interaction[U20A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.title].equals(me[user.f.name])
-    }),
-  ),
-})
+let u20_act : @m.Interaction[U20A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.title].equals(me[user.f.name])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U21A {
@@ -62,7 +80,7 @@ struct U21A {
 }
 
 ///|
-let u21_act : @m.Interaction[U21A, @m.Anyone] = @m.interaction(
+let u21_act : @m.Interaction[U21A, Unit, @m.Anyone] = @m.interaction(
   "A",
   who=@m.anyone,
   c => {
@@ -76,6 +94,8 @@ let u21_act : @m.Interaction[U21A, @m.Anyone] = @m.interaction(
       }),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -84,7 +104,7 @@ struct U22A {
 }
 
 ///|
-let u22_act : @m.Interaction[U22A, @m.System] = @m.interaction(
+let u22_act : @m.Interaction[U22A, Unit, @m.System] = @m.interaction(
   "A",
   who=@m.system,
   c => {
@@ -98,6 +118,8 @@ let u22_act : @m.Interaction[U22A, @m.System] = @m.interaction(
       }),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -106,22 +128,28 @@ struct U23A {
 }
 
 ///|
-let u23_act : @m.Interaction[U23A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.owner].equals(me.id()) &
-      s
-      .has(block, x => {
-        x[block.f.by].equals(s[slot.f.owner]) & x[block.f.of].equals(me.id())
-      })
-      .negate()
-    }),
-  ),
-})
+let u23_act : @m.Interaction[U23A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.owner].equals(me.id()) &
+        s
+        .has(block, x => {
+          x[block.f.by].equals(s[slot.f.owner]) & x[block.f.of].equals(me.id())
+        })
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U23xA {
@@ -129,20 +157,26 @@ struct U23xA {
 }
 
 ///|
-let u23x_act : @m.Interaction[U23xA, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s.has(membership, m => {
-        m[membership.f.user].equals(me.id()) &
-        s[slot.f.owner].equals(m[membership.f.user])
-      })
-    }),
-  ),
-})
+let u23x_act : @m.Interaction[U23xA, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s.has(membership, m => {
+          m[membership.f.user].equals(me.id()) &
+          s[slot.f.owner].equals(m[membership.f.user])
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U24A {
@@ -150,17 +184,23 @@ struct U24A {
 }
 
 ///|
-let u24_act : @m.Interaction[U24A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s.has(membership, m => m[membership.f.user].equals(me.id()))
-    }),
-  ),
-})
+let u24_act : @m.Interaction[U24A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s.has(membership, m => m[membership.f.user].equals(me.id()))
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 enum U25Side {
@@ -190,26 +230,32 @@ struct U25A {
 }
 
 ///|
-let u25_act : @m.Interaction[U25A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine_by(
-      (
-        [] :
-        Array[
-          (
-            U25Side,
-            (@m.Line[Slot, @m.Reader], @m.Me[@m.Reader, User]) -> @m.Expr[
-              Slot,
-              @m.Reader,
-              Bool,
-            ],
-          ),
-        ]),
+let u25_act : @m.Interaction[U25A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine_by(
+        (
+          [] :
+          Array[
+            (
+              U25Side,
+              (@m.Line[Slot, @m.Reader], @m.Me[@m.Reader, User]) -> @m.Expr[
+                Slot,
+                @m.Reader,
+                Bool,
+              ],
+            ),
+          ]),
+      ),
     ),
-  ),
-})
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 enum U26Side {
@@ -239,19 +285,25 @@ struct U26A {
 }
 
 ///|
-let u26_act : @m.Interaction[U26A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine_by([
-      (U26Side::Guest, (b, me) => b[booking.f.guest].equals(me.id())),
-      (
-        U26Side::Guest,
-        (b, me) => b[booking.f.slot.then(slot.f.owner)].equals(me.id()),
-      ),
-    ]),
-  ),
-})
+let u26_act : @m.Interaction[U26A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine_by([
+        (U26Side::Guest, (b, me) => b[booking.f.guest].equals(me.id())),
+        (
+          U26Side::Guest,
+          (b, me) => b[booking.f.slot.then(slot.f.owner)].equals(me.id()),
+        ),
+      ]),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 enum U27xSide {
@@ -281,19 +333,25 @@ struct U27xA {
 }
 
 ///|
-let u27x_act : @m.Interaction[U27xA, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine_by([
-      (U27xSide::Guest, (b, me) => b[booking.f.guest].equals(me.id())),
-      (
-        U27xSide::Owner,
-        (b, me) => b[booking.f.slot.then(slot.f.owner)].equals(me.id()),
-      ),
-    ]),
-  ),
-})
+let u27x_act : @m.Interaction[U27xA, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine_by([
+        (U27xSide::Guest, (b, me) => b[booking.f.guest].equals(me.id())),
+        (
+          U27xSide::Owner,
+          (b, me) => b[booking.f.slot.then(slot.f.owner)].equals(me.id()),
+        ),
+      ]),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U29A {
@@ -301,9 +359,13 @@ struct U29A {
 }
 
 ///|
-let u29_act : @m.Interaction[U29A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id("s", slot.name, @m.anyones()),
-})
+let u29_act : @m.Interaction[U29A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => { s: c.arg_id("s", slot.name, @m.anyones()), },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U58A {
@@ -311,16 +373,22 @@ struct U58A {
 }
 
 ///|
-let u58_act : @m.Interaction[U58A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.anyones().never_mine((s, me) => {
-      ignore(me)
-      s[slot.f.state].among([Open])
-    }),
-  ),
-})
+let u58_act : @m.Interaction[U58A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.anyones().never_mine((s, me) => {
+        ignore(me)
+        s[slot.f.state].among([Open])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U58xA {
@@ -328,13 +396,19 @@ struct U58xA {
 }
 
 ///|
-let u58x_act : @m.Interaction[U58xA, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.anyones().never_mine((s, me) => s[slot.f.owner].equals(me.id())),
-  ),
-})
+let u58x_act : @m.Interaction[U58xA, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.anyones().never_mine((s, me) => s[slot.f.owner].equals(me.id())),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U59A {
@@ -342,7 +416,7 @@ struct U59A {
 }
 
 ///|
-let u59_act : @m.Interaction[U59A, @m.System] = @m.interaction(
+let u59_act : @m.Interaction[U59A, Unit, @m.System] = @m.interaction(
   "A",
   who=@m.system,
   c => {
@@ -356,6 +430,8 @@ let u59_act : @m.Interaction[U59A, @m.System] = @m.interaction(
       }),
     ),
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -365,17 +441,23 @@ struct U60A {
 }
 
 ///|
-let u60_act : @m.Interaction[U60A, User] = @m.interaction("A", who=person, c => {
-  let b = c.arg_id("b", booking.name, @m.anyones())
-  {
-    b,
-    s: c.arg_id(
-      "s",
-      slot.name,
-      @m.anyones().fits(b, (_, b) => b[booking.f.price].at_least(@m.lit(1))),
-    ),
-  }
-})
+let u60_act : @m.Interaction[U60A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    let b = c.arg_id("b", booking.name, @m.anyones())
+    {
+      b,
+      s: c.arg_id(
+        "s",
+        slot.name,
+        @m.anyones().fits(b, (_, b) => b[booking.f.price].at_least(@m.lit(1))),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U60xA {
@@ -384,17 +466,23 @@ struct U60xA {
 }
 
 ///|
-let u60x_act : @m.Interaction[U60xA, User] = @m.interaction("A", who=person, c => {
-  let b = c.arg_id("b", booking.name, @m.anyones())
-  {
-    b,
-    s: c.arg_id(
-      "s",
-      slot.name,
-      @m.anyones().fits(b, (s, b) => b[booking.f.slot].equals(s.id())),
-    ),
-  }
-})
+let u60x_act : @m.Interaction[U60xA, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    let b = c.arg_id("b", booking.name, @m.anyones())
+    {
+      b,
+      s: c.arg_id(
+        "s",
+        slot.name,
+        @m.anyones().fits(b, (s, b) => b[booking.f.slot].equals(s.id())),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U63A {
@@ -402,9 +490,13 @@ struct U63A {
 }
 
 ///|
-let u63_act : @m.Interaction[U63A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_ids("s", slot.name, @m.anyones()),
-})
+let u63_act : @m.Interaction[U63A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => { s: c.arg_ids("s", slot.name, @m.anyones()), },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U67A {
@@ -412,20 +504,26 @@ struct U67A {
 }
 
 ///|
-let u67_act : @m.Interaction[U67A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.owner].equals(me.id()) &
-      s
-      .has(block, x => x[block.f.by.then(user.f.name)].equals(s[slot.f.title]))
-      .negate()
-    }),
-  ),
-})
+let u67_act : @m.Interaction[U67A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.owner].equals(me.id()) &
+        s
+        .has(block, x => x[block.f.by.then(user.f.name)].equals(s[slot.f.title]))
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U68A {
@@ -433,23 +531,29 @@ struct U68A {
 }
 
 ///|
-let u68_act : @m.Interaction[U68A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.owner].equals(me.id()) &
-      s
-      .has(block, x => {
-        x[block.f.of].equals(me.id()) &
-        x[block.f.by.then(user.f.name)].equals(s[slot.f.title])
-      })
-      .negate()
-    }),
-  ),
-})
+let u68_act : @m.Interaction[U68A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.owner].equals(me.id()) &
+        s
+        .has(block, x => {
+          x[block.f.of].equals(me.id()) &
+          x[block.f.by.then(user.f.name)].equals(s[slot.f.title])
+        })
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct U69A {
@@ -457,23 +561,29 @@ struct U69A {
 }
 
 ///|
-let u69_act : @m.Interaction[U69A, User] = @m.interaction("A", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      ignore(s)
-      ignore(me)
-      s[slot.f.owner].equals(me.id()) &
-      s
-      .has(block, x => {
-        x[block.f.of].equals(me.id()) &
-        s.has(membership, m => m[membership.f.user].equals(x[block.f.by]))
-      })
-      .negate()
-    }),
-  ),
-})
+let u69_act : @m.Interaction[U69A, Unit, User] = @m.interaction(
+  "A",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        ignore(s)
+        ignore(me)
+        s[slot.f.owner].equals(me.id()) &
+        s
+        .has(block, x => {
+          x[block.f.of].equals(me.id()) &
+          s.has(membership, m => m[membership.f.user].equals(x[block.f.by]))
+        })
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct H10Addr {
@@ -631,10 +741,12 @@ struct Q69dDo1 {
 }
 
 ///|
-let q69d_do1 : @m.Interaction[Q69dDo1, User] = @m.interaction(
+let q69d_do1 : @m.Interaction[Q69dDo1, Unit, User] = @m.interaction(
   "Do1",
   who=person,
   c => { t: c.arg("t", @m.points_to(user.name, why="whoever it goes to")), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -643,10 +755,12 @@ struct Q69xDo1 {
 }
 
 ///|
-let q69x_do1 : @m.Interaction[Q69xDo1, User] = @m.interaction(
+let q69x_do1 : @m.Interaction[Q69xDo1, Unit, User] = @m.interaction(
   "Do1",
   who=person,
   c => { t: c.arg_ids("t", user.name, @m.anyones()), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -655,16 +769,22 @@ struct Nl1Do1 {
 }
 
 ///|
-let nl1_do1 : @m.Interaction[Nl1Do1, User] = @m.interaction("Do1", who=person, c => {
-  b: c.arg_id(
-    "b",
-    booking.name,
-    @m.mine((r, me) => {
-      r[booking.f.guest].equals(me.id()) &
-      person.is_live(r[booking.f.slot.then(slot.f.owner)])
-    }),
-  ),
-})
+let nl1_do1 : @m.Interaction[Nl1Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    b: c.arg_id(
+      "b",
+      booking.name,
+      @m.mine((r, me) => {
+        r[booking.f.guest].equals(me.id()) &
+        person.is_live(r[booking.f.slot.then(slot.f.owner)])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl2Do1 {
@@ -672,16 +792,22 @@ struct Nl2Do1 {
 }
 
 ///|
-let nl2_do1 : @m.Interaction[Nl2Do1, User] = @m.interaction("Do1", who=person, c => {
-  b: c.arg_id(
-    "b",
-    booking.name,
-    @m.mine((r, me) => {
-      r[booking.f.guest].equals(me.id()) &
-      r[booking.f.slot.then(slot.f.owner)].equals(me.id())
-    }),
-  ),
-})
+let nl2_do1 : @m.Interaction[Nl2Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    b: c.arg_id(
+      "b",
+      booking.name,
+      @m.mine((r, me) => {
+        r[booking.f.guest].equals(me.id()) &
+        r[booking.f.slot.then(slot.f.owner)].equals(me.id())
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl3Do1 {
@@ -689,15 +815,21 @@ struct Nl3Do1 {
 }
 
 ///|
-let nl3_do1 : @m.Interaction[Nl3Do1, User] = @m.interaction("Do1", who=person, c => {
-  b: c.arg_id(
-    "b",
-    booking.name,
-    @m.mine((r, me) => {
-      r[booking.f.guest].equals(me.id()) & person.is_live(r[booking.f.guest])
-    }),
-  ),
-})
+let nl3_do1 : @m.Interaction[Nl3Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    b: c.arg_id(
+      "b",
+      booking.name,
+      @m.mine((r, me) => {
+        r[booking.f.guest].equals(me.id()) & person.is_live(r[booking.f.guest])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl4Visit9 {
@@ -717,15 +849,21 @@ struct Nl4Do1 {
 }
 
 ///|
-let nl4_do1 : @m.Interaction[Nl4Do1, User] = @m.interaction("Do1", who=person, c => {
-  b: c.arg_id(
-    "b",
-    nl4_visit9.name,
-    @m.mine((r, me) => {
-      r[nl4_visit9.f.g].equals(me.id()) & teammate.is_live(r[nl4_visit9.f.m])
-    }),
-  ),
-})
+let nl4_do1 : @m.Interaction[Nl4Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    b: c.arg_id(
+      "b",
+      nl4_visit9.name,
+      @m.mine((r, me) => {
+        r[nl4_visit9.f.g].equals(me.id()) & teammate.is_live(r[nl4_visit9.f.m])
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl5Card {
@@ -752,23 +890,29 @@ struct Nl5Do1 {
 }
 
 ///|
-let nl5_do1 : @m.Interaction[Nl5Do1, User] = @m.interaction("Do1", who=person, c => {
-  let a = c.arg_id(
-    "a",
-    nl5_card.name,
-    @m.mine((r, me) => r[nl5_card.f.u].equals(me.id())),
-  )
-  {
-    a,
-    b: c.arg_id(
-      "b",
+let nl5_do1 : @m.Interaction[Nl5Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    let a = c.arg_id(
+      "a",
       nl5_card.name,
-      @m.mine((r, me) => r[nl5_card.f.u].equals(me.id())).fits(a, (r, o) => {
-        r[nl5_card.f.tel].equals(o[nl5_card.f.tel])
-      }),
-    ),
-  }
-})
+      @m.mine((r, me) => r[nl5_card.f.u].equals(me.id())),
+    )
+    {
+      a,
+      b: c.arg_id(
+        "b",
+        nl5_card.name,
+        @m.mine((r, me) => r[nl5_card.f.u].equals(me.id())).fits(a, (r, o) => {
+          r[nl5_card.f.tel].equals(o[nl5_card.f.tel])
+        }),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl6Card {
@@ -792,28 +936,34 @@ struct Nl6Do1 {
 }
 
 ///|
-let nl6_do1 : @m.Interaction[Nl6Do1, User] = @m.interaction("Do1", who=person, c => {
-  let a = c.arg_id(
-    "a",
-    nl6_card.name,
-    @m.mine((r, me) => r[nl6_card.f.u].equals(me.id())),
-  )
-  {
-    a,
-    b: c.arg_id(
-      "b",
+let nl6_do1 : @m.Interaction[Nl6Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    let a = c.arg_id(
+      "a",
       nl6_card.name,
-      @m.mine((r, me) => r[nl6_card.f.u].equals(me.id())).fits(a, (r, o) => {
-        r[nl6_card.f.tel].unless_erased(
-          t => {
-            o[nl6_card.f.tel].unless_erased(v => t.equals(v), if_erased=false)
-          },
-          if_erased=false,
-        )
-      }),
-    ),
-  }
-})
+      @m.mine((r, me) => r[nl6_card.f.u].equals(me.id())),
+    )
+    {
+      a,
+      b: c.arg_id(
+        "b",
+        nl6_card.name,
+        @m.mine((r, me) => r[nl6_card.f.u].equals(me.id())).fits(a, (r, o) => {
+          r[nl6_card.f.tel].unless_erased(
+            t => {
+              o[nl6_card.f.tel].unless_erased(v => t.equals(v), if_erased=false)
+            },
+            if_erased=false,
+          )
+        }),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nl7Do1 {
@@ -822,24 +972,30 @@ struct Nl7Do1 {
 }
 
 ///|
-let nl7_do1 : @m.Interaction[Nl7Do1, User] = @m.interaction("Do1", who=person, c => {
-  let a = c.arg_id(
-    "a",
-    slot.name,
-    @m.mine((r, me) => r[slot.f.owner].equals(me.id())),
-  )
-  {
-    a,
-    b: c.arg_id(
-      "b",
-      booking.name,
-      @m.mine((r, me) => r[booking.f.guest].equals(me.id())).fits(a, (r, o) => {
-        r[booking.f.slot].equals(o.id()) &
-        o[slot.f.state].among([SlotState::Open])
-      }),
-    ),
-  }
-})
+let nl7_do1 : @m.Interaction[Nl7Do1, Unit, User] = @m.interaction(
+  "Do1",
+  who=person,
+  c => {
+    let a = c.arg_id(
+      "a",
+      slot.name,
+      @m.mine((r, me) => r[slot.f.owner].equals(me.id())),
+    )
+    {
+      a,
+      b: c.arg_id(
+        "b",
+        booking.name,
+        @m.mine((r, me) => r[booking.f.guest].equals(me.id())).fits(a, (r, o) => {
+          r[booking.f.slot].equals(o.id()) &
+          o[slot.f.state].among([SlotState::Open])
+        }),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct Nc13xMemo {
@@ -880,10 +1036,12 @@ struct Nc13xDo2 {
 }
 
 ///|
-let nc13x_do2 : @m.Interaction[Nc13xDo2, User] = @m.interaction(
+let nc13x_do2 : @m.Interaction[Nc13xDo2, Unit, User] = @m.interaction(
   "Do2",
   who=person,
   i => { t: i.arg("t", nc13x_mx.ty), out: i.appends(nc13x_memo), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -925,10 +1083,12 @@ struct Nc14xDo2 {
 }
 
 ///|
-let nc14x_do2 : @m.Interaction[Nc14xDo2, User] = @m.interaction(
+let nc14x_do2 : @m.Interaction[Nc14xDo2, Unit, User] = @m.interaction(
   "Do2",
   who=person,
   i => { t: i.arg("t", nc14x_mx.ty), out: i.appends(nc14x_memo), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -970,10 +1130,12 @@ struct Nc15Do2 {
 }
 
 ///|
-let nc15_do2 : @m.Interaction[Nc15Do2, User] = @m.interaction(
+let nc15_do2 : @m.Interaction[Nc15Do2, Unit, User] = @m.interaction(
   "Do2",
   who=person,
   i => { t: i.arg("t", nc15_mx.ty), out: i.appends(nc15_memo), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -996,19 +1158,25 @@ struct E03A {
 }
 
 ///|
-let e03_actdo : @m.Interaction[E03A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b.has(e03_pass, p => {
-        p[e03_pass.f.on].equals(b.id()) &
-        p[e03_pass.f.to].equals(me.id()) &
-        p[e03_pass.f.until].more(b.now())
-      })
-    }),
-  ),
-})
+let e03_actdo : @m.Interaction[E03A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b.has(e03_pass, p => {
+          p[e03_pass.f.on].equals(b.id()) &
+          p[e03_pass.f.to].equals(me.id()) &
+          p[e03_pass.f.until].more(b.now())
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct E04Doc {
@@ -1040,19 +1208,25 @@ struct E04A {
 }
 
 ///|
-let e04_actdo : @m.Interaction[E04A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    e04_doc.name,
-    @m.mine((d, me) => {
-      d.has(e04_turn, t => {
-        t[e04_turn.f.of].equals(d.id()) &
-        t[e04_turn.f.who].equals(me.id()) &
-        t[e04_turn.f.at].equals(d[e04_doc.f.step])
-      })
-    }),
-  ),
-})
+let e04_actdo : @m.Interaction[E04A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      e04_doc.name,
+      @m.mine((d, me) => {
+        d.has(e04_turn, t => {
+          t[e04_turn.f.of].equals(d.id()) &
+          t[e04_turn.f.who].equals(me.id()) &
+          t[e04_turn.f.at].equals(d[e04_doc.f.step])
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 let u54_c_ : @m.Condition[Slot] = @m.condition("fresh", of=slot, s => {
@@ -1070,15 +1244,21 @@ struct U54A {
 }
 
 ///|
-let u54_actdo : @m.Interaction[U54A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s[slot.f.owner].equals(me.id()) & s.holds(u54_c_) & s.holds(u54_c2)
-    }),
-  ),
-})
+let u54_actdo : @m.Interaction[U54A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s[slot.f.owner].equals(me.id()) & s.holds(u54_c_) & s.holds(u54_c2)
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 let n01_c_ : @m.Condition[Slot] = @m.condition("fresh", of=slot, s => {
@@ -1091,17 +1271,23 @@ struct N01A {
 }
 
 ///|
-let n01_actdo : @m.Interaction[N01A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b[booking.f.guest].equals(me.id()) &
-      b.holds_at(booking.f.slot, n01_c_) &
-      b.has(slot, s => s[slot.f.owner].equals(me.id()) & s.holds(n01_c_))
-    }),
-  ),
-})
+let n01_actdo : @m.Interaction[N01A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b[booking.f.guest].equals(me.id()) &
+        b.holds_at(booking.f.slot, n01_c_) &
+        b.has(slot, s => s[slot.f.owner].equals(me.id()) & s.holds(n01_c_))
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 let n02_c_ : @m.Condition[Slot] = @m.condition("counts", of=slot, s => {
@@ -1114,13 +1300,19 @@ struct N02A {
 }
 
 ///|
-let n02_actdo : @m.Interaction[N02A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => s[slot.f.owner].equals(me.id()) & s.holds(n02_c_)),
-  ),
-})
+let n02_actdo : @m.Interaction[N02A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => s[slot.f.owner].equals(me.id()) & s.holds(n02_c_)),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N03A {
@@ -1128,14 +1320,20 @@ struct N03A {
 }
 
 ///|
-let n03_actdo : @m.Interaction[N03A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg(
-    "s",
-    @m.personal(
-      @m.not_personal(@m.text(least=0, most=200), why="made by the system"),
+let n03_actdo : @m.Interaction[N03A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg(
+      "s",
+      @m.personal(
+        @m.not_personal(@m.text(least=0, most=200), why="made by the system"),
+      ),
     ),
-  ),
-})
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N04A {
@@ -1143,9 +1341,13 @@ struct N04A {
 }
 
 ///|
-let n04_actdo : @m.Interaction[N04A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg("s", @m.not_personal(@m.text(least=0, most=200), why=" ")),
-})
+let n04_actdo : @m.Interaction[N04A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => { s: c.arg("s", @m.not_personal(@m.text(least=0, most=200), why=" ")), },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N05A {
@@ -1153,9 +1355,13 @@ struct N05A {
 }
 
 ///|
-let n05_actdo : @m.Interaction[N05A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg("s", @m.points_to(user.name, why="")),
-})
+let n05_actdo : @m.Interaction[N05A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => { s: c.arg("s", @m.points_to(user.name, why="")), },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N06Ticket {
@@ -1186,7 +1392,7 @@ struct N06A {
 }
 
 ///|
-let n06_actdo : @m.Interaction[N06A, @m.Anyone] = @m.interaction(
+let n06_actdo : @m.Interaction[N06A, Unit, @m.Anyone] = @m.interaction(
   "Do",
   who=@m.anyone,
   i => {
@@ -1196,6 +1402,8 @@ let n06_actdo : @m.Interaction[N06A, @m.Anyone] = @m.interaction(
       s: i.arg_id("s", n06_ticket.name, @m.by_code(n06_ticket.f.pin, code)),
     }
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1227,7 +1435,7 @@ struct N07A {
 }
 
 ///|
-let n07_actdo : @m.Interaction[N07A, @m.Anyone] = @m.interaction(
+let n07_actdo : @m.Interaction[N07A, Unit, @m.Anyone] = @m.interaction(
   "Do",
   who=@m.anyone,
   i => {
@@ -1240,6 +1448,8 @@ let n07_actdo : @m.Interaction[N07A, @m.Anyone] = @m.interaction(
       s: i.arg_id("s", n07_ticket.name, @m.by_code(n07_ticket.f.code, code)),
     }
   },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1271,19 +1481,25 @@ struct N08A {
 }
 
 ///|
-let n08_actdo : @m.Interaction[N08A, User] = @m.interaction("Do", who=person, i => {
-  let code = i.arg("code", @m.secret(@m.text(least=0, most=200)))
-  {
-    code,
-    s: i.arg_id(
-      "s",
-      n08_ticket.name,
-      @m.by_code(n08_ticket.f.pin, code).never_mine((t, me) => {
-        t[n08_ticket.f.on.then(slot.f.owner)].equals(me.id())
-      }),
-    ),
-  }
-})
+let n08_actdo : @m.Interaction[N08A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  i => {
+    let code = i.arg("code", @m.secret(@m.text(least=0, most=200)))
+    {
+      code,
+      s: i.arg_id(
+        "s",
+        n08_ticket.name,
+        @m.by_code(n08_ticket.f.pin, code).never_mine((t, me) => {
+          t[n08_ticket.f.on.then(slot.f.owner)].equals(me.id())
+        }),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N09Doc {
@@ -1303,15 +1519,21 @@ struct N09A {
 }
 
 ///|
-let n09_actdo : @m.Interaction[N09A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    n09_doc.name,
-    @m.mine((d, me) => {
-      d[n09_doc.f.by].known(x => x.equals(me.id()), if_none=false)
-    }),
-  ),
-})
+let n09_actdo : @m.Interaction[N09A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      n09_doc.name,
+      @m.mine((d, me) => {
+        d[n09_doc.f.by].known(x => x.equals(me.id()), if_none=false)
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N10Doc {
@@ -1331,15 +1553,21 @@ struct N10A {
 }
 
 ///|
-let n10_actdo : @m.Interaction[N10A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    n10_doc.name,
-    @m.mine((d, me) => {
-      d[n10_doc.f.by].known(x => x.equals(me.id()), if_none=true)
-    }),
-  ),
-})
+let n10_actdo : @m.Interaction[N10A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      n10_doc.name,
+      @m.mine((d, me) => {
+        d[n10_doc.f.by].known(x => x.equals(me.id()), if_none=true)
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N11Doc {
@@ -1359,17 +1587,23 @@ struct N11A {
 }
 
 ///|
-let n11_actdo : @m.Interaction[N11A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    n11_doc.name,
-    @m.mine((d, me) => {
-      d[n11_doc.f.by]
-      .known(x => x.equals(me.id()).negate(), if_none=true)
-      .negate()
-    }),
-  ),
-})
+let n11_actdo : @m.Interaction[N11A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      n11_doc.name,
+      @m.mine((d, me) => {
+        d[n11_doc.f.by]
+        .known(x => x.equals(me.id()).negate(), if_none=true)
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N12Doc {
@@ -1389,15 +1623,21 @@ struct N12A {
 }
 
 ///|
-let n12_actdo : @m.Interaction[N12A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    n12_doc.name,
-    @m.mine((d, me) => {
-      d[n12_doc.f.by].known(x => x.equals(me.id()), if_none=false).negate()
-    }),
-  ),
-})
+let n12_actdo : @m.Interaction[N12A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      n12_doc.name,
+      @m.mine((d, me) => {
+        d[n12_doc.f.by].known(x => x.equals(me.id()), if_none=false).negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N13A {
@@ -1405,16 +1645,22 @@ struct N13A {
 }
 
 ///|
-let n13_actdo : @m.Interaction[N13A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b[booking.f.guest].equals(me.id()) |
-      b[booking.f.slot.then(slot.f.owner)].equals(me.id())
-    }),
-  ),
-})
+let n13_actdo : @m.Interaction[N13A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b[booking.f.guest].equals(me.id()) |
+        b[booking.f.slot.then(slot.f.owner)].equals(me.id())
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N14Seat {
@@ -1440,19 +1686,25 @@ struct N14A {
 }
 
 ///|
-let n14_actdo : @m.Interaction[N14A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s.has(n14_seat, x => {
-        x[n14_seat.f.on].equals(s.id()) &
-        x[n14_seat.f.who].equals(me.id()) &
-        x[n14_seat.f.row].equals(@m.lit(3L))
-      })
-    }),
-  ),
-})
+let n14_actdo : @m.Interaction[N14A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s.has(n14_seat, x => {
+          x[n14_seat.f.on].equals(s.id()) &
+          x[n14_seat.f.who].equals(me.id()) &
+          x[n14_seat.f.row].equals(@m.lit(3L))
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N15Seat {
@@ -1478,17 +1730,23 @@ struct N15A {
 }
 
 ///|
-let n15_actdo : @m.Interaction[N15A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s.has(n15_seat, x => {
-        x[n15_seat.f.on].equals(s.id()) & x[n15_seat.f.who].equals(me.id())
-      })
-    }),
-  ),
-})
+let n15_actdo : @m.Interaction[N15A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s.has(n15_seat, x => {
+          x[n15_seat.f.on].equals(s.id()) & x[n15_seat.f.who].equals(me.id())
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N16Seat {
@@ -1514,17 +1772,23 @@ struct N16A {
 }
 
 ///|
-let n16_actdo : @m.Interaction[N16A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s.has(n16_seat, x => {
-        x[n16_seat.f.on].equals(s.id()) & x[n16_seat.f.who].equals(me.id())
-      })
-    }),
-  ),
-})
+let n16_actdo : @m.Interaction[N16A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s.has(n16_seat, x => {
+          x[n16_seat.f.on].equals(s.id()) & x[n16_seat.f.who].equals(me.id())
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N17A {
@@ -1532,17 +1796,23 @@ struct N17A {
 }
 
 ///|
-let n17_actdo : @m.Interaction[N17A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b.has(slot, s => {
-        s.id().equals(b[booking.f.slot]) & s[slot.f.owner].equals(me.id())
-      })
-    }),
-  ),
-})
+let n17_actdo : @m.Interaction[N17A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b.has(slot, s => {
+          s.id().equals(b[booking.f.slot]) & s[slot.f.owner].equals(me.id())
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N18A {
@@ -1550,20 +1820,27 @@ struct N18A {
 }
 
 ///|
-let n18_actdo : @m.Interaction[N18A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b.has(slot, s => {
-        s.id().equals(b[booking.f.slot]) &
-        b.has(block, x => {
-          x[block.f.by].equals(s[slot.f.owner]) & x[block.f.of].equals(me.id())
+let n18_actdo : @m.Interaction[N18A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b.has(slot, s => {
+          s.id().equals(b[booking.f.slot]) &
+          b.has(block, x => {
+            x[block.f.by].equals(s[slot.f.owner]) &
+            x[block.f.of].equals(me.id())
+          })
         })
-      })
-    }),
-  ),
-})
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N19A {
@@ -1571,19 +1848,25 @@ struct N19A {
 }
 
 ///|
-let n19_actdo : @m.Interaction[N19A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s.has(membership, x => x[membership.f.user].equals(s[slot.f.owner])) &
-      s.has(membership, x => {
-        x[membership.f.user].equals(me.id()) &
-        x[membership.f.user].equals(s[slot.f.owner])
-      })
-    }),
-  ),
-})
+let n19_actdo : @m.Interaction[N19A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s.has(membership, x => x[membership.f.user].equals(s[slot.f.owner])) &
+        s.has(membership, x => {
+          x[membership.f.user].equals(me.id()) &
+          x[membership.f.user].equals(s[slot.f.owner])
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N20Bar {
@@ -1613,20 +1896,26 @@ struct N20A {
 }
 
 ///|
-let n20_actdo : @m.Interaction[N20A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s[slot.f.owner].equals(me.id()) &
-      s
-      .has(n20_bar, x => {
-        x[n20_bar.f.by].equals(me.id()) & x[n20_bar.f.n].more(@m.lit(0L))
-      })
-      .negate()
-    }),
-  ),
-})
+let n20_actdo : @m.Interaction[N20A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s[slot.f.owner].equals(me.id()) &
+        s
+        .has(n20_bar, x => {
+          x[n20_bar.f.by].equals(me.id()) & x[n20_bar.f.n].more(@m.lit(0L))
+        })
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N21A {
@@ -1634,16 +1923,22 @@ struct N21A {
 }
 
 ///|
-let n21_actdo : @m.Interaction[N21A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s[slot.f.owner].equals(me.id()) &
-      s.has(block, x => x[block.f.of].equals(me.id())).equals(@m.lit(true))
-    }),
-  ),
-})
+let n21_actdo : @m.Interaction[N21A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s[slot.f.owner].equals(me.id()) &
+        s.has(block, x => x[block.f.of].equals(me.id())).equals(@m.lit(true))
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N22A {
@@ -1651,19 +1946,25 @@ struct N22A {
 }
 
 ///|
-let n22_actdo : @m.Interaction[N22A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.mine((s, me) => {
-      s
-      .has(block, x => {
-        x[block.f.of].equals(me.id()) & x[block.f.by].equals(s[slot.f.owner])
-      })
-      .negate()
-    }),
-  ),
-})
+let n22_actdo : @m.Interaction[N22A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.mine((s, me) => {
+        s
+        .has(block, x => {
+          x[block.f.of].equals(me.id()) & x[block.f.by].equals(s[slot.f.owner])
+        })
+        .negate()
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N23A {
@@ -1671,17 +1972,23 @@ struct N23A {
 }
 
 ///|
-let n23_actdo : @m.Interaction[N23A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    slot.name,
-    @m.anyones().never_mine((s, me) => {
-      s.has(block, x => {
-        x[block.f.of].equals(me.id()) & x[block.f.by].equals(s[slot.f.owner])
-      })
-    }),
-  ),
-})
+let n23_actdo : @m.Interaction[N23A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      slot.name,
+      @m.anyones().never_mine((s, me) => {
+        s.has(block, x => {
+          x[block.f.of].equals(me.id()) & x[block.f.by].equals(s[slot.f.owner])
+        })
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N24A {
@@ -1689,22 +1996,28 @@ struct N24A {
 }
 
 ///|
-let n24_actdo : @m.Interaction[N24A, User] = @m.interaction("Do", who=person, c => {
-  s: c.arg_id(
-    "s",
-    booking.name,
-    @m.mine((b, me) => {
-      b[booking.f.guest].equals(me.id()) &
-      (
-        b[booking.f.slot.then(slot.f.state)].among([Open]) |
+let n24_actdo : @m.Interaction[N24A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    s: c.arg_id(
+      "s",
+      booking.name,
+      @m.mine((b, me) => {
+        b[booking.f.guest].equals(me.id()) &
         (
-          b[booking.f.slot.then(slot.f.state)].among([Draft]) &
-          b[booking.f.price].at_least(@m.lit(1))
+          b[booking.f.slot.then(slot.f.state)].among([Open]) |
+          (
+            b[booking.f.slot.then(slot.f.state)].among([Draft]) &
+            b[booking.f.price].at_least(@m.lit(1))
+          )
         )
-      )
-    }),
-  ),
-})
+      }),
+    ),
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct N25A {
@@ -1713,20 +2026,26 @@ struct N25A {
 }
 
 ///|
-let n25_actdo : @m.Interaction[N25A, User] = @m.interaction("Do", who=person, c => {
-  let s = c.arg_id("s", slot.name, @m.anyones())
-  {
-    s,
-    b: c.arg_id_opt(
-      "b",
-      booking.name,
-      @m.mine((b, me) => b[booking.f.guest].equals(me.id())).fits(s, (b, s) => {
-        b[booking.f.slot].equals(s.id()) &
-        s[slot.f.owner].equals(b[booking.f.guest]).negate()
-      }),
-    ),
-  }
-})
+let n25_actdo : @m.Interaction[N25A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  c => {
+    let s = c.arg_id("s", slot.name, @m.anyones())
+    {
+      s,
+      b: c.arg_id_opt(
+        "b",
+        booking.name,
+        @m.mine((b, me) => b[booking.f.guest].equals(me.id())).fits(s, (b, s) => {
+          b[booking.f.slot].equals(s.id()) &
+          s[slot.f.owner].equals(b[booking.f.guest]).negate()
+        }),
+      ),
+    }
+  },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 let named : Array[Example] = [

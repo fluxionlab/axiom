@@ -45,45 +45,57 @@ pub let teammate : @m.Who[Membership] = @m.acting(
 )
 
 ///|
-pub let as_person : @m.Interaction[Unit, User] = @m.interaction(
+pub let as_person : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "AsPerson",
   who=person,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-pub let as_staff : @m.Interaction[Unit, Staff] = @m.interaction(
+pub let as_staff : @m.Interaction[Unit, Unit, Staff] = @m.interaction(
   "AsStaff",
   who=staff,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-pub let as_teammate : @m.Interaction[Unit, Membership] = @m.interaction(
+pub let as_teammate : @m.Interaction[Unit, Unit, Membership] = @m.interaction(
   "AsTeammate",
   who=teammate,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-pub let as_anyone : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+pub let as_anyone : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "AsAnyone",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-pub let as_system : @m.Interaction[Unit, @m.System] = @m.interaction(
+pub let as_system : @m.Interaction[Unit, Unit, @m.System] = @m.interaction(
   "AsSystem",
   who=@m.system,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-pub let as_bank : @m.Interaction[Unit, @m.Outside] = @m.interaction(
+pub let as_bank : @m.Interaction[Unit, Unit, @m.Outside] = @m.interaction(
   "AsBank",
   who=@m.outside("bank"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|

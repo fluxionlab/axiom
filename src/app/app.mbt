@@ -61,11 +61,22 @@ pub fn App::open(
   if found is [_, ..] {
     raise Rejected(found)
   }
-  raise Rejected([
-    {
+  let undone = plans(modules)
+    .map(m => m.unbuilt())
+    .flatten()
+    .map(one => {
       check: "open",
-      at: "App::open",
-      what: "nothing is wrong with the declarations, but this version of the framework cannot dispatch yet",
-    },
-  ])
+      at: one.0,
+      what: "this version of the framework cannot do this yet: \{one.1}",
+    })
+  raise Rejected(
+    [
+      ..undone,
+      {
+        check: "open",
+        at: "App::open",
+        what: "nothing is wrong with the declarations, but this version of the framework cannot dispatch yet",
+      },
+    ],
+  )
 }

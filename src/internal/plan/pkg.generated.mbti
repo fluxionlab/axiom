@@ -95,6 +95,7 @@ pub fn Ast::numbered(Self) -> Self
 pub fn Ast::parts(Self) -> Array[Self]
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
 pub fn Ast::ties(Self, Bool, Row) -> Bool
+pub fn Ast::type_of(Self, (Row) -> String) -> TypePlan?
 pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -218,6 +219,7 @@ pub(all) enum FindPlan {
   OrBorn(key~ : Int32, Array[CellPlan], rest~ : Array[CellPlan])
   OwnRow
 }
+pub fn FindPlan::expressions(Self, (Ast) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FormulaPlan {
@@ -240,7 +242,7 @@ pub(all) struct GatePlan {
 pub(all) enum GuardPlan {
   Always
   When(Ast)
-  Judged(CodeKey, Ast, Ast)
+  Judged(CodeKey, Ast, Ast, called~ : String)
   Otherwise
 }
 
@@ -301,6 +303,7 @@ pub(all) enum How {
   Kept(Result[Value, String])
   State(StatePlan)
   Caller(String)
+  Sequence
   Derived
   Tail(String, Int32)
 }
@@ -356,6 +359,7 @@ pub(all) enum KeyedPlan {
 pub(all) enum LatePlan {
   Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
   OnlyRecorded(String)
+  Unsaid
 }
 
 #derive(Eq, @debug.Debug)
@@ -385,7 +389,9 @@ pub(all) enum Lit {
   Decimal(Int64, Int32)
   Choice(String)
   Forever
+  Of(TypePlan, Value)
 }
+pub fn Lit::type_of(Self) -> TypePlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockPlan {
@@ -407,8 +413,13 @@ pub(all) enum LookUpPlan {
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
+  wires : Array[WirePlan]
+  derived : Array[DerivedPlan]
+  audits : Array[String]
   used : Array[(String, EntityPlan)]
+  unfit : Array[(String, String, String)]
 }
+pub fn ModulePlan::unbuilt(Self) -> Array[(String, String)]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NamedLock {
@@ -530,6 +541,10 @@ pub(all) struct OwnerPlan {
 pub(all) enum PartPlan {
   Entity(EntityPlan, LimitsPlan)
   Interaction(AskPlan)
+  Process(ProcessPlan)
+  Timer(TimerPlan)
+  Setting(SettingPlan)
+  Unfinished(UnfinishedPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -586,6 +601,7 @@ pub(all) struct ProcessPlan {
   turned : TurnedPlan
   late : LatePlan
 }
+pub fn ProcessPlan::steps(Self) -> Array[StepPlan]
 
 #derive(@debug.Debug)
 pub(all) struct Program {
@@ -611,12 +627,14 @@ pub(all) struct Program {
 pub fn Program::ask(Self, String) -> AskPlan?
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
+pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
+pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
 pub fn Program::timer(Self, String) -> TimerPlan?
 pub fn Program::wait(Self, String) -> WaitPlan?
 
@@ -822,6 +840,7 @@ pub(all) struct StepPlan {
   after_above : Bool
   counts_all : String?
 }
+pub fn StepPlan::expressions(Self, (Ast) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stored {
@@ -853,6 +872,7 @@ pub(all) enum ThenPlan {
   Refuse(RefusalPlan)
   Skip(String)
 }
+pub fn ThenPlan::expressions(Self, (Ast) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TimerPlan {

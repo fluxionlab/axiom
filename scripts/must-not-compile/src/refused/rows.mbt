@@ -82,7 +82,7 @@ pub struct Use {
 }
 
 ///|
-pub let use_ : @m.Interaction[Use, User] = @m.interaction("Use", who=person, i => {
+pub let use_ : @m.Interaction[Use, Unit, User] = @m.interaction("Use", who=person, i => {
   let shop_ = i.arg_id("shop_id", shop.name, @m.anyones())
   let code = i.arg("code", @m.secret(@m.text(least=8, most=8)))
   {
@@ -101,7 +101,7 @@ pub let use_ : @m.Interaction[Use, User] = @m.interaction("Use", who=person, i =
     code,
     by_code: i.arg_id("coded_id", slip.name, @m.by_code(slip.f.code, code)),
   }
-})
+}, outcome=@m.done(), does=(_, _) => [])
 
 ///|
 pub struct Line {
@@ -121,11 +121,10 @@ pub struct Lines {
 }
 
 ///|
-pub let use_all : @m.Interaction[Lines, User] = @m.interaction(
+pub let use_all : @m.Interaction[Lines, Unit, User] = @m.interaction(
   "UseAll",
   who=person,
-  i => { lines: i.arg("lines", @m.list(line.ty)), },
-)
+  i => { lines: i.arg("lines", @m.list(line.ty)), }, outcome=@m.done(), does=(_, _) => [])
 
 ///|
 /// Whose it is cannot be left out, and cannot be passed over.

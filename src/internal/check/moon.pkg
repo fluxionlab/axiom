@@ -1,7 +1,9 @@
 // The checks an application passes before it is opened: one table, one sentence each.
 // Free of FFI: native, js and wasm-gc.
 import {
+  "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/internal/words",
+  "moonbitlang/core/debug",
 }

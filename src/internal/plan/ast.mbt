@@ -14,6 +14,9 @@ pub(all) enum Lit {
   Choice(String)
   /// Later than any moment.
   Forever
+  /// A value no other of these can tell, and its type: a moment, an id, a list. A secret and personal
+  /// data are always told so, for the listing does not repeat them.
+  Of(TypePlan, Value)
 }
 
 ///|
