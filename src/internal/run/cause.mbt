@@ -16,8 +16,16 @@ pub(all) enum Cause {
     cells~ : @plan.Cells,
   )
   /// The other side has answered a request for this row; or, with nothing received, all attempts
-  /// are used up.
-  Answered(received~ : String?, process~ : String, host~ : @plan.RowKey, Answer)
+  /// are used up. `against`: the id of the earlier answer that was done and says the opposite. It is
+  /// asked again under the lock on the row; when it is no longer so, nothing is done, and it is
+  /// `nowhere`.
+  Answered(
+    received~ : String?,
+    process~ : String,
+    host~ : @plan.RowKey,
+    against~ : String?,
+    Answer,
+  )
   /// The moment in the column of this row has come.
   Due(timer~ : String, host~ : @plan.RowKey, at~ : Int64)
 }

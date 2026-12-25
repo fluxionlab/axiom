@@ -70,7 +70,13 @@ fn seats() -> @plan.Program {
         name: "Leave",
         entity: "Seat",
         at: "at",
-        while_: Lit(Bool(true)),
+        while_: Apply(And, [
+          Apply(Equal, [
+            Cell(Host, { from: "Seat", hops: [], column: "mood", ty: Bool, }),
+            Lit(Choice("glad")),
+          ]),
+          Lit(Bool(true)),
+        ]),
         steps: [],
       },
     ],
@@ -263,6 +269,56 @@ async test "postgres: a new version waits for the dispatches under way" {
 }
 
 ///|
+async test "postgres: what is due is found by the index of its timer" {
+  on_postgres(async fn(driver) {
+    let tables = Tables::new(seats(), Postgres)
+    tables.open_in(@kernel.Cap::mint(), driver, false)
+    let rows = within(driver, async fn(tx) {
+      let _ = tx.execute("SET LOCAL enable_seqscan = off", [])
+      tx.query(
+        "EXPLAIN SELECT s.\"id\" FROM \"Seat\" s WHERE \{tables.waits("Leave", "s")} AND s.\"at\" <= 5 ORDER BY s.\"at\"",
+        [],
+      )
+    })
+    let plan = rows.map(r => {
+      match r.get_at(0) {
+        Some(Text(line)) => line
+        _ => ""
+      }
+    })
+    assert_true(plan.join("\n").contains("Seat.Leave.due"), msg=plan.join("\n"))
+  })
+}
+
+///|
+async test "sqlite: what is looked for is found by the index made for it" {
+  on_sqlite(async fn(driver) {
+    let tables = Tables::new(seats(), Sqlite)
+    tables.open_in(@kernel.Cap::mint(), driver, false)
+    let by = async fn(where_ : String) {
+      let rows = driver.query(
+        "EXPLAIN QUERY PLAN SELECT s.\"room\" FROM \"Seat\" s WHERE \{where_}",
+        [],
+      )
+      rows
+      .map(r => {
+        match r.get("detail") {
+          Some(Text(line)) => line
+          _ => ""
+        }
+      })
+      .join("\n")
+    }
+    let due = by("\{tables.waits("Leave", "s")} AND s.\"at\" <= 5")
+    assert_true(due.contains("Seat.Leave.due"), msg=due)
+    let key = by(
+      "s.\"room\" = 'r' AND s.\"place\" = 1 AND \{tables.key_holds("Seat", 0, "s")}",
+    )
+    assert_true(key.contains("Seat.key.0"), msg=key)
+  })
+}
+
+///|
 async test "postgres: a table that only a neighbour has is not taken for ours" {
   on_postgres(async fn(driver) {
     let tables = Tables::new(seats(), Postgres)
@@ -384,4 +440,127 @@ test "no name in the database is there twice, nor longer than PostgreSQL takes" 
       }
     }
   }
+}
+
+///|
+async fn stamps_are_told_apart(driver : &@driver.DatabaseDriver) -> Unit {
+  let cap = @kernel.Cap::mint()
+  let tables = Tables::new(seats(), driver.dialect())
+  let ending_of = async fn(for_tests : Bool) {
+    try tables.open_in(cap, driver, false, for_tests~) catch {
+      Broken(why) => why
+      err => raise err
+    } noraise {
+      _ => "open"
+    }
+  }
+  assert_eq(ending_of(true), "open")
+  assert_eq(ending_of(true), "open")
+  assert_eq(
+    ending_of(false),
+    "the database is one for tests: open it for a test, or give this application another",
+  )
+  let _ = driver.execute("UPDATE \"_Engine_\" SET \"for_tests\" = 0", [])
+  assert_eq(ending_of(false), "open")
+  assert_eq(
+    ending_of(true),
+    "the database is one in service: give the test one that is empty",
+  )
+}
+
+///|
+async test "sqlite: a database for tests is told from one in service" {
+  on_sqlite(stamps_are_told_apart)
+}
+
+///|
+async test "postgres: a database for tests is told from one in service" {
+  on_postgres(stamps_are_told_apart)
+}
+
+///|
+/// The same column, that points at another entity than before.
+async fn a_reference_turned_elsewhere(driver : &@driver.DatabaseDriver) -> Unit {
+  let points_at = (to : String) => {
+    let entity = (name : String, columns : Array[@plan.ColumnPlan]) => @plan.EntityPlan::{
+      name,
+      columns,
+    }
+    Tables::new(
+      {
+        ..@plan.Program::empty(),
+        entities: [
+          entity("Cat", []),
+          entity("Dog", []),
+          entity("Leash", [
+            { name: "on", ty: Id(to), how: Link, owners: [], group: None, },
+          ]),
+        ],
+      },
+      driver.dialect(),
+    )
+  }
+  let cap = @kernel.Cap::mint()
+  points_at("Cat").open_in(cap, driver, false)
+  points_at("Cat").open_in(cap, driver, false)
+  let found = try points_at("Dog").open_in(cap, driver, false) catch {
+    Broken(why) => why
+    err => raise err
+  } noraise {
+    _ => "open"
+  }
+  assert_true(found.contains("Leash: is declared"), msg=found)
+  assert_true(found.contains("Dog"), msg=found)
+}
+
+///|
+async test "sqlite: a reference that points at another entity than before is told" {
+  on_sqlite(a_reference_turned_elsewhere)
+}
+
+///|
+async test "postgres: a reference that points at another entity than before is told" {
+  on_postgres(a_reference_turned_elsewhere)
+}
+
+///|
+async fn a_pair_with_itself(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, {
+    ..seats(),
+    limits: [
+      limits("Seat", [
+        {
+          ..key_of(["one", "other"], "pair_taken", pair=true),
+          itself: Some({ code: "same_twice", status: 422, }),
+        },
+      ]),
+    ],
+  })
+  let put_one = async fn(id : String, one : @plan.Value, other : @plan.Value) {
+    outcome(
+      landed(driver, tables, event("e\{id}"), [
+        born("Seat", id, a_seat(id, { "one": one, "other": other })),
+      ]),
+    )
+  }
+  assert_eq(
+    put_one("a", Text("x"), Text("x")),
+    "same_twice at Seat.key(one, other)",
+  )
+  assert_eq(put_one("b", Null, Null), "done")
+  assert_eq(put_one("c", Text("x"), Text("y")), "done")
+  assert_eq(
+    put_one("d", Text("y"), Text("x")),
+    "pair_taken at Seat.key(one, other)",
+  )
+}
+
+///|
+async test "sqlite: a pair of one with itself is refused" {
+  on_sqlite(a_pair_with_itself)
+}
+
+///|
+async test "postgres: a pair of one with itself is refused" {
+  on_postgres(a_pair_with_itself)
 }

@@ -210,7 +210,8 @@ async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
       { name: "many", ty: List(inner), refers: None, computed: false, },
     ],
     keys: [],
-    due: [],
+    timers: [],
+    born: false,
   }
   assert_eq(said(driver, [table]), [])
   let one : @plan.Value = One({ "n": Int(9007199254740993L), "maybe": Null })

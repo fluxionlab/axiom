@@ -43,8 +43,8 @@ pub async fn Bench::sqlite(
 
 ///|
 /// Opens it in the database of this address, in a schema of this name that is made for it: many
-/// applications have room in one database. The address is one `on_postgres` has given, or that of
-/// the database for tests; the name begins with `axiom_test_`.
+/// applications have room in one database. The address is one `on_postgres` has given and no other,
+/// for only those are of a database that may be dropped.
 pub async fn Bench::postgres(
   url~ : String,
   schema~ : String,

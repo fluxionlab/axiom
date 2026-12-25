@@ -16,11 +16,15 @@ pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.St
 
 pub async fn blobs_are_his(&@driver.TransactionConn, Tables, by~ : Owner?, Array[String]) -> Bool raise @run.Stop
 
+pub async fn born_at(&@driver.TransactionConn, Tables, @plan.RowKey) -> Int64? raise @run.Stop
+
 pub async fn conclude(&@driver.TransactionConn, Tables, String, Conclusion, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn earliest_open(&@driver.TransactionConn, Tables, until~ : Int64, but~ : Array[String]) -> Received? raise @run.Stop
 
 pub async fn event_by_once(&@driver.TransactionConn, Tables, String) -> PastEvent? raise @run.Stop
+
+pub async fn fired_at(&@driver.TransactionConn, Tables, timer~ : String, row~ : @plan.RowKey) -> Int64? raise @run.Stop
 
 pub async fn is_erased(&@driver.TransactionConn, Tables, Owner) -> Bool raise @run.Stop
 
@@ -39,6 +43,8 @@ pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? rai
 pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
 pub async fn settle(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
+
+pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
 
 pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble] raise @run.Stop
 
@@ -70,6 +76,13 @@ pub(all) struct EventRow {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Fired {
+  row : @plan.RowKey
+  timer : String
+  at : Int64?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Kept {
   New
   Same(String, Conclusion?)
@@ -90,6 +103,7 @@ pub(all) struct Landing {
   concludes : (String, Conclusion)?
   erased : Array[Owner]
   troubles : Array[Trouble]
+  fired : Array[Fired]
 }
 
 #derive(Eq, @debug.Debug)
@@ -134,6 +148,13 @@ pub(all) struct Request {
   content : Map[String, @plan.Value]
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Standing {
+  received : String
+  completed : Bool
+  conclusion : Conclusion?
+}
+
 pub struct Tables {
   // private fields
 }
@@ -148,12 +169,14 @@ pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Sto
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
+pub fn Tables::waits(Self, String, String) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Trouble {
   kind : String
   at : String
   row : @plan.RowKey?
+  due : Int64?
 }
 
 pub(all) enum Write {
