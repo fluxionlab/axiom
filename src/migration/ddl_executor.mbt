@@ -722,13 +722,6 @@ async fn execute_ddl_stmt(
 }
 
 ///|
-fn compile_id_sequence_sql(storage : @storage.ERStorage) -> String {
-  "CREATE SEQUENCE IF NOT EXISTS " +
-  storage.dialect.quote_identifier(@storage.postgres_id_sequence_name) +
-  " START WITH 1 INCREMENT BY 1"
-}
-
-///|
 async fn apply_pre_recompute_ddl_with_exec(
   storage : @storage.ERStorage,
   schema_plan : MigrationSchemaPlan,
@@ -840,14 +833,10 @@ async fn apply_pre_recompute_ddl_with_exec(
     }
   }
 
-  // 4. The framework's own tables, and the sequence of ids on PostgreSQL
-  for table in framework_tables(storage) {
-    for statement in table.statements {
-      execute_ddl_stmt(exec, statement)
-    }
-  }
-  if storage.dialect == @driver.Dialect::Postgres {
-    execute_ddl_stmt(exec, compile_id_sequence_sql(storage))
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (_, _, sql) = step
+    execute_ddl_stmt(exec, sql)
   }
 }
 
@@ -1176,22 +1165,10 @@ async fn apply_pre_recompute_ddl_with_op_log(
     }
   }
 
-  // 4. The framework's own tables, and the sequence of ids on PostgreSQL
-  for table in framework_tables(storage) {
-    for i, statement in table.statements {
-      run_logged_ddl(
-        "pre-ddl:framework:" + table.name + ":" + i.to_string(),
-        i == 0 && pre_catalog.tables.contains(table.name),
-        statement,
-      )
-    }
-  }
-  if storage.dialect == @driver.Dialect::Postgres {
-    run_logged_ddl(
-      "pre-ddl:pg-seq:" + @storage.postgres_id_sequence_name,
-      false,
-      compile_id_sequence_sql(storage),
-    )
+  // 4. The tables of the framework, those of the queues included
+  for step in framework_table_steps(storage, pre_catalog) {
+    let (op_key, there, sql) = step
+    run_logged_ddl(op_key, there, sql)
   }
 }
 
@@ -1346,6 +1323,7 @@ async fn ensure_entity_identity_indexes_in_tx(
 /// Re-verifies inside `tx` that every approved `EmptyFactRecordRemoval` target table still has
 /// 0 live rows and drops it (`DROP TABLE IF EXISTS`), rolling back if any row appeared.
 async fn assert_and_drop_empty_fact_tables_in_tx(
+  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   approved_diff : MigrationDiff,
 ) -> Array[String] raise MigrationError {
@@ -1403,6 +1381,13 @@ async fn assert_and_drop_empty_fact_tables_in_tx(
         let drop_sql = "DROP TABLE IF EXISTS " + d.quote_identifier(table_name)
         let _ = tx.execute(drop_sql, []) catch {
           err => raise MigrationError::Driver(err)
+        }
+        storage.forget_external_blob_places_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          table_name,
+        ) catch {
+          err => raise MigrationError::Storage(err)
         }
         dropped.push(table_name)
       }
@@ -1726,7 +1711,9 @@ async fn settle_schema_in_tx(
   approved_diff : MigrationDiff,
   ignore_unsupported_index_methods~ : Bool,
 ) -> Array[String] raise MigrationError {
-  let dropped = assert_and_drop_empty_fact_tables_in_tx(tx, approved_diff)
+  let dropped = assert_and_drop_empty_fact_tables_in_tx(
+    storage, tx, approved_diff,
+  )
   let broken = find_rows_against(
     rule_questions(storage, introspect_database_catalog_in_tx(tx), [], (_, _) => {
       false

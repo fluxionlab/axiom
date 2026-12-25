@@ -24,6 +24,8 @@ pub fn has_half_pair(String) -> Bool
 
 pub fn is_half_pair_at(String, Int32) -> Bool
 
+pub fn is_same_json(@json.Json, @json.Json) -> Bool
+
 pub fn json_has_half_pair(@json.Json) -> Bool
 
 pub fn json_is_too_deep(@json.Json, limit? : Int32) -> Bool
@@ -34,7 +36,11 @@ pub fn json_text(@json.Json) -> String
 
 pub fn json_text_is_too_deep(String, limit? : Int32) -> Bool
 
+pub fn json_texts_of_earlier_versions(String) -> Array[String]
+
 pub fn json_to_tell(@json.Json) -> @json.Json
+
+pub fn json_with_sorted_keys(@json.Json) -> @json.Json
 
 pub fn json_within_depth(@json.Json) -> @json.Json
 

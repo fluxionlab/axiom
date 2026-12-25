@@ -154,19 +154,37 @@ pub async fn HandlerReads::read_external_blob(
   self : HandlerReads,
   descriptor : @storage.ExternalBlobDescriptor,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  read_noted_blob(self.storage, descriptor, self.secret_values)
+  read_noted_blob(
+    self.storage,
+    (sql, params) => {
+      match self.reader {
+        Driver(driver) => driver.query(sql, params)
+        Tx(tx) => tx.query(sql, params)
+      }
+    },
+    descriptor,
+    self.secret_values,
+  )
 }
 
 ///|
 /// Whether the descriptor is of a secret column is known only when an error is told: the row it is
 /// in may be noted after this, as one that a dispatch has written is. So the content is kept until
 /// then, unless the schema has no secret at all.
+///
+/// `query` asks the database as the other reads of the context do: a content that the transaction
+/// itself has written is there for it alone.
 async fn read_noted_blob(
   storage : @storage.ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   descriptor : @storage.ExternalBlobDescriptor,
   out : @secret_values.SecretValues,
 ) -> Bytes raise @storage.ExternalBlobReadError {
-  let content = storage.read_external_blob(descriptor)
+  let content = storage.read_external_blob_by(
+    @kernel.Cap::mint(),
+    query,
+    descriptor,
+  )
   if !collect_all_schema_secret_keys(storage.schema).is_empty() {
     // A column of bytes has the descriptor as the bytes of its text, which is not looked into.
     out.add_kept_elsewhere(
@@ -175,6 +193,16 @@ async fn read_noted_blob(
     )
   }
   content
+}
+
+///|
+/// `err`, which kept a context from asking the database, as the error of a driver.
+fn as_driver_error(err : RuntimeError) -> @driver.DriverError {
+  match err {
+    Driver(err) => err
+    BusinessTransactionBoundary(message~, ..) => TransactionCapability(message)
+    err => TransactionCapability((err : Error).to_string())
+  }
 }
 
 ///|

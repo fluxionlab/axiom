@@ -544,6 +544,36 @@ async fn ErDb::soundly(
 }
 
 ///|
+/// What the setup of a controller leaves in an empty database, where an engine
+/// built from its schema is given to it alone and in the same ways.
+async fn ErDb::soundly_set_up(
+  self : ErDb,
+  engine : String,
+  other : Bool,
+  ways : Array[String],
+) -> Array[String] {
+  let key = [engine, er_side(other), ways.join("+"), "setup"].join(" | ")
+  if self.sound.get(key) is Some(rows) {
+    return rows
+  }
+  self.empty()
+  let ctrl = er_controller(self.db, self.schema(other))
+  let e = ErEngine::new(engine, self.schema(other))
+  for way in ways {
+    e.given_to(ctrl, way)
+  }
+  ctrl.setup()
+  let rows = self.rows()
+  self.sound.set(key, rows)
+  rows
+}
+
+///|
+fn er_ways_at(steps : ArrayView[ErStep], other : Bool) -> Array[String] {
+  steps.iter().filter(s => s.other == other).map(s => s.way).collect()
+}
+
+///|
 async fn er_error(call : async () -> Unit) -> String? {
   try call() catch {
     err => Some(err.to_string() + " " + er_dbg(err))
@@ -631,12 +661,30 @@ async fn ErDb::rig(
     own: er_controller(self.db, self.own),
     other: er_controller(self.db, self.other),
   }
+  if judged {
+    // They empty the database: before the history, not in it
+    for i in 0..<steps.length() {
+      for at_other in [false, true] {
+        let ways = er_ways_at(steps[:i + 1], at_other)
+        ignore(self.soundly_set_up(engine, at_other, ways))
+      }
+    }
+  }
   self.empty()
   let set_up = async fn(at_other : Bool, so_far : ArrayView[ErStep]) {
     let before = self.rows()
     let error = er_error(async fn() { rig.at(at_other).setup() })
     let after = self.rows()
     if judged {
+      // What is there already is not written again.
+      let sound = before.copy()
+      let ways = er_ways_at(so_far, at_other)
+      for row in self.soundly_set_up(engine, at_other, ways) {
+        if !sound.contains(row) {
+          sound.push(row)
+        }
+      }
+      sound.sort_by((a, b) => a.lexical_compare(b))
       self.judge(
         "\{rig.name}: setup of \{er_side(at_other)}",
         engine,
@@ -644,7 +692,7 @@ async fn ErDb::rig(
         error,
         before,
         after,
-        before,
+        sound,
       )
     }
   }
@@ -678,7 +726,7 @@ async fn ErDb::history(
 ) -> Unit {
   let _ = self.rig(engine, steps, setup, judged=true)
   for at_other in [false, true] {
-    let ways = steps.filter(s => s.other == at_other).map(s => s.way)
+    let ways = er_ways_at(steps, at_other)
     if ways.is_empty() {
       continue
     }
@@ -899,6 +947,44 @@ async test "engine registration: what an engine without a history leaves" {
       for gone in c.4 {
         if text.contains(gone) {
           d.wrong.push("\{what}: \{gone} in\n\{text}")
+        }
+      }
+    }
+    // A setup notes the queues that the engine writes to, whatever the ports are.
+    let queues = [
+      ("OutboxEngine", ["_Outbox_"]),
+      ("ScheduledTriggerEngine", ["_ScheduledTrigger_"]),
+      ("ExternalProcessEngine", ["_Outbox_", "_ScheduledTrigger_"]),
+    ]
+    for queue in queues {
+      let (engine, tables) = queue
+      let wanted : Array[String] = []
+      for table in tables {
+        for column in @storage.queue_reference_columns(table) {
+          wanted.push("\{table} \{column}")
+        }
+      }
+      wanted.sort_by((a, b) => a.lexical_compare(b))
+      for other in [false, true] {
+        for way in ["attach", "hook"] {
+          let rows = d.soundly_set_up(engine, other, [way])
+          let noted = wanted.filter(place => {
+            guard place.split(" ").collect() is [table, column] else {
+              return false
+            }
+            rows
+            .iter()
+            .any(row => {
+              row.has_prefix("_ExternalBlobPlace_ ") &&
+              row.contains("column_name=Text(\"\{column}\")") &&
+              row.contains("table_name=Text(\"\{table}\")")
+            })
+          })
+          if noted != wanted || rows.length() != wanted.length() {
+            d.wrong.push(
+              "\{engine}, \{er_side(other)}, \{way}: the setup leaves\n\{rows.join("\n")}",
+            )
+          }
         }
       }
     }

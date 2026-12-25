@@ -374,7 +374,7 @@ async test "json: a handler that answers with half a surrogate pair fails, and i
 struct HsjNoBlobs {}
 
 ///|
-impl @storage.ExternalBlobStore for HsjNoBlobs with fn put(_self, _bytes) {
+impl @storage.ExternalBlobStore for HsjNoBlobs with fn put(_self, _uri, _bytes) {
   raise @storage.StorageError::Unsupported("the store is away")
 }
 
@@ -429,7 +429,7 @@ async test "json: telemetry leaves out what it cannot write, and tells no secret
   let cases : Array[(String, &@storage.ExternalBlobStore, String, Json?, Json)] = [
     ("whole", kept(), large, None, Json::string(large)),
     ("half", kept(), large + hsj_units([0xD83D]), Some(omitted), omitted),
-    ("no store", HsjNoBlobs::{ }, large, Some(omitted), Json::string(large)),
+    ("no store", HsjNoBlobs::{ }, large, None, Json::string(large)),
     (
       "half, escaped",
       kept(),
@@ -466,7 +466,9 @@ async test "json: telemetry leaves out what it cannot write, and tells no secret
       } else if by_interaction is Some(_) {
         assert_eq((why, name, told), (why, name, by_interaction))
       } else {
-        assert_true(told is Some(Object({ "__axiom_blob_ref__": True, .. })))
+        assert_true(
+          told is Some(Object({ "__axiom_payload_large__": True, .. })),
+        )
       }
     }
   }

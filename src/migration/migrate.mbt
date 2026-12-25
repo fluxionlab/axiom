@@ -873,6 +873,12 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff_hash
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
+            refuse_references_left_behind_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              previous_manifest,
+              next_manifest,
+            )
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
             settle_what_discarded_runs_made_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(
@@ -1059,6 +1065,12 @@ async fn MigrationEngine::migrate_with_lock(
             approved_diff_hash
           if !is_migration_op_complete_in_tx(tx, run.id, manifest_op_key) {
             ensure_migration_manifest_table_in_tx(tx)
+            refuse_references_left_behind_in_tx(
+              controller.storage(@kernel.Cap::mint()),
+              tx,
+              previous_manifest,
+              next_manifest,
+            )
             save_migration_manifest_in_tx(tx, updated_manifest, next_ts())
             settle_what_discarded_runs_made_in_tx(tx, next_manifest)
             mark_migration_op_complete_in_tx(

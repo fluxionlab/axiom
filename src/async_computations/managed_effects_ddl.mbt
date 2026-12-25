@@ -330,7 +330,7 @@ async fn setup_outbox_table(
   schema_dialect : @storage.SchemaDialect,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise @runtime.RuntimeError {
-  execute_managed_ddl(driver, compile_outbox_ddl(schema_dialect))
+  execute_managed_ddl(driver, outbox_setup_statements(schema_dialect))
 }
 
 ///|
@@ -338,5 +338,8 @@ async fn setup_scheduled_trigger_table(
   schema_dialect : @storage.SchemaDialect,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise @runtime.RuntimeError {
-  execute_managed_ddl(driver, compile_scheduled_trigger_ddl(schema_dialect))
+  execute_managed_ddl(
+    driver,
+    scheduled_trigger_setup_statements(schema_dialect),
+  )
 }

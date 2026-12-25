@@ -14,18 +14,32 @@ async fn hrw_noted(
     ]),
   ])
   let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let store = @storage.InMemoryBlobStore::new()
   let storage = @storage.ERStorage::new(
     schema,
     db.dialect(),
-    blob_store=Some(@storage.InMemoryBlobStore::new()),
+    blob_store=Some(store),
   )
-  let paper = storage.put_external_blob(@kernel.Cap::mint(), b"the paper")
-  let memo = storage.put_external_blob(@kernel.Cap::mint(), b"the memo")
-  let noted = @secret_values.SecretValues::new()
-  for _ in 0..<3 {
-    ignore(read_noted_blob(storage, paper, noted))
+  let kept = async fn(digit : String, content : Bytes) {
+    let uri = @storage.external_blob_uri_prefix + digit.repeat(32)
+    @storage.ExternalBlobStore::put(store, uri, content)
+    @storage.ExternalBlobDescriptor::new(
+      uri~,
+      sha256=@storage.sha256_bytes_hex(content),
+      byte_length=content.length(),
+    )
   }
-  ignore(read_noted_blob(storage, memo, noted))
+  let paper = kept("1", b"the paper")
+  let memo = kept("2", b"the memo")
+  let noted = @secret_values.SecretValues::new()
+  // The database has neither: both are in the store.
+  let read = async fn(descriptor : @storage.ExternalBlobDescriptor) {
+    read_noted_blob(storage, (_, _) => [], descriptor, noted)
+  }
+  for _ in 0..<3 {
+    ignore(read(paper))
+  }
+  ignore(read(memo))
   let none = noted.is_empty()
   noted.add(Text(paper.to_json_string()))
   (none, noted.redact("the paper, the memo"))

@@ -1,153 +1,252 @@
-///|
-/// A table that is the framework's and no record's, by the statements that make it:
-/// its columns and indexes are read from them, so that what is looked for in a
-/// database is what is made in one.
-priv struct FrameworkTable {
-  name : String
-  /// Each `CREATE … IF NOT EXISTS`, the table's first.
-  statements : Array[String]
-  /// Of an asynchronous computation: its name follows from the declaration, and the
-  /// indexes of a table renamed to it keep the names they had.
-  is_task_table : Bool
-}
+// The framework's own tables. `@storage.framework_tables` has those of every database, and what is
+// here adds those of the queues, which follow from the model. Whoever installs, migrates or
+// attaches takes them from here, and what is looked for in a database is read from the statements
+// that make it.
 
 ///|
-/// The framework's tables that a database of `storage`'s schema has.
-fn framework_tables(
+/// The tables of the queues that the model of `storage` needs: of asynchronous computations, of the
+/// outbox and of the timers.
+fn queue_tables_of(
   storage : @storage.ERStorage,
-) -> Array[FrameworkTable] raise MigrationError {
-  let tables : Array[FrameworkTable] = [
-    {
-      name: @storage.real_dictionary_table_name,
-      statements: [@storage.compile_real_dictionary_ddl(storage.dialect)],
-      is_task_table: false,
-    },
-    {
-      name: @storage.dispatch_idempotency_table_name,
-      statements: [@storage.compile_dispatch_idempotency_ddl(storage.dialect)],
-      is_task_table: false,
-    },
-  ]
+) -> Array[@storage.FrameworkTable] raise MigrationError {
+  let dialect = storage.schema_dialect
+  let tables : Array[@storage.FrameworkTable] = []
   for pair in collect_schema_async_task_targets(storage.schema) {
     let (target, name) = pair
-    let statements = @async_computations.compile_async_task_table_ddl(
-      storage.schema_dialect,
-      target,
-      name,
+    let statements = @async_computations.async_task_setup_statements(
+      dialect, target, name,
     ) catch {
       err => raise MigrationError::Storage(err)
     }
-    tables.push({ name, statements, is_task_table: true, })
+    tables.push(@storage.FrameworkTable::new(name, statements))
   }
   if schema_needs_outbox_table(storage.schema) {
-    tables.push({
-      name: @async_computations.outbox_table_name,
-      statements: @async_computations.compile_outbox_ddl(storage.schema_dialect),
-      is_task_table: false,
-    })
+    tables.push(
+      @storage.FrameworkTable::new(
+        @async_computations.outbox_table_name,
+        @async_computations.outbox_setup_statements(dialect),
+      ),
+    )
   }
   if schema_needs_scheduled_trigger_table(storage.schema) {
-    tables.push({
-      name: @async_computations.scheduled_trigger_table_name,
-      statements: @async_computations.compile_scheduled_trigger_ddl(
-        storage.schema_dialect,
+    tables.push(
+      @storage.FrameworkTable::new(
+        @async_computations.scheduled_trigger_table_name,
+        @async_computations.scheduled_trigger_setup_statements(dialect),
       ),
-      is_task_table: false,
-    })
+    )
   }
   tables
 }
 
 ///|
-/// The names in the statement that makes the table, of its columns.
-fn FrameworkTable::columns(self : FrameworkTable) -> Array[String] {
-  guard sql_tokens(self.statements[0].to_array()) is Some(tokens) &&
-    tokens.search_by(token => token.kind is Symbol('(')) is Some(open) else {
+/// The tables of the framework for the model of `storage`, those of the queues included.
+fn framework_tables_of(
+  storage : @storage.ERStorage,
+) -> Array[@storage.FrameworkTable] raise MigrationError {
+  @storage.framework_tables(storage.dialect)..append(queue_tables_of(storage))
+}
+
+///|
+/// The columns that `statement`, which makes a table of the framework, gives it, each with what adds
+/// it to a table that is there. A column that needs a value in every row cannot be added.
+fn columns_made_by(
+  dialect : @driver.Dialect,
+  statement : String,
+) -> Array[(String, String?)] {
+  let chars = statement.to_array()
+  guard sql_tokens(chars, dialect~) is Some(tokens) &&
+    tokens.search_by(t => t.kind is Symbol('(')) is Some(open) &&
+    sql_group_end(tokens, open) is Some(end) else {
     return []
   }
-  // Every column is written in quotes, and no other part of the table begins so.
-  sql_split_at_commas(tokens[open + 1:tokens.length() - 1]).filter_map(part => {
-    if part[0].kind is Quoted(name) {
-      Some(name)
-    } else {
-      None
+  sql_table_parts(tokens[open + 1:end]).filter_map(part => {
+    guard part.column is Some(column) else { return None }
+    let has = (word : String) => {
+      part.tokens.iter().any(token => token.is_keyword([word]))
     }
+    let added = if has("PRIMARY") || (has("NULL") && !has("DEFAULT")) {
+      None
+    } else {
+      let last = part.tokens[part.tokens.length() - 1]
+      Some(sql_text(chars[part.tokens[0].start:last.end]))
+    }
+    Some((column, added))
   })
 }
 
 ///|
-/// The names of the indexes the other statements make, each with its statement.
-fn FrameworkTable::indexes(self : FrameworkTable) -> Array[(String, String)] {
-  let out = []
-  for statement in self.statements[1:] {
-    if sql_tokens(statement.to_array()) is Some(tokens) &&
-      tokens.iter().find_first(token => token.kind is Quoted(_)) is Some(token) &&
-      token.kind is Quoted(name) {
-      out.push((name, statement))
+/// The indexes that `table` has, each with the statement that makes it.
+fn indexes_made_by(table : @storage.FrameworkTable) -> Array[(String, String)] {
+  table.statements
+  .iter()
+  .filter_map(statement => {
+    if (
+        statement.has_prefix("CREATE INDEX ") ||
+        statement.has_prefix("CREATE UNIQUE INDEX ")
+      ) &&
+      statement.split("\"").collect() is [_, name, ..] {
+      Some((name.to_owned(), statement))
+    } else {
+      None
+    }
+  })
+  .collect()
+}
+
+///|
+/// What is to be done so that `catalog` has the tables of the framework for the model of `storage` as
+/// they are now: each statement with what it is known by in the log of a run, and whether what it
+/// makes is there already. An earlier version may have made a table that has got columns since.
+fn framework_table_steps(
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+) -> Array[(String, Bool, String)] raise MigrationError {
+  let steps : Array[(String, Bool, String)] = []
+  for table in framework_tables_of(storage) {
+    let there = catalog.tables.get(table.name)
+    if there is Some(there) {
+      for column in columns_made_by(storage.dialect, table.statements[0]) {
+        if column is (name, Some(definition)) && !there.columns.contains(name) {
+          steps.push(
+            (
+              "pre-ddl:framework-column:\{table.name}:\{name}",
+              false,
+              "ALTER TABLE \{storage.dialect.quote_identifier(table.name)} ADD COLUMN \{definition}",
+            ),
+          )
+        }
+      }
+    }
+    for i, sql in table.statements {
+      steps.push(
+        (
+          "pre-ddl:framework:\{table.name}:\{i}",
+          i == 0 && there is Some(_),
+          sql,
+        ),
+      )
+    }
+  }
+  // A queue that the model does not have is there with its entries all the same.
+  let made = framework_tables_of(storage).map(table => table.name)
+  let there = Map::from_iter(
+    catalog.tables
+    .iter()
+    .map(table => (table.0, table.1.columns.keys().collect())),
+  )
+  for name in @storage.queue_tables_among(there.iter2()) {
+    if !made.contains(name) {
+      for
+        i, sql in @async_computations.queue_note_statements(
+          storage.dialect,
+          name,
+        ) {
+        steps.push(("pre-ddl:framework-note:\{name}:\{i}", false, sql))
+      }
+    }
+  }
+  steps
+}
+
+///|
+/// What of the framework's tables the model of `storage` cannot do without and `catalog` has not,
+/// each with what makes it. A manifest does not tell of these tables. With `to_migrate`, only what a
+/// migration cannot make: a column that needs a value in every row.
+fn framework_tables_less(
+  storage : @storage.ERStorage,
+  catalog : DatabaseCatalog,
+  to_migrate~ : Bool = false,
+) -> Array[SchemaSupersetViolation] raise MigrationError {
+  let out : Array[SchemaSupersetViolation] = []
+  let task_tables = collect_schema_async_task_targets(storage.schema).map(t => {
+    t.1
+  })
+  for table in framework_tables_of(storage) {
+    let { name, statements, } = table
+    if !storage.needs_framework_table(table) {
+      continue
+    }
+    let all = statements.iter().join("; ")
+    guard catalog.tables.get(name) is Some(there) else {
+      if !to_migrate {
+        let missing = SchemaSupersetViolation::missing_table(name, [])
+        let how = if task_tables.contains(name) {
+          ". It holds the tasks of an asynchronous computation. If they are in a table of another name, as an earlier version gave it, rename that one; if there have been none, make it: "
+        } else {
+          ". To make it: "
+        }
+        out.push({ ..missing, reason: missing.reason + how + all, })
+      }
+      continue
+    }
+    for column in columns_made_by(storage.dialect, statements[0]) {
+      let (column, definition) = column
+      if there.columns.contains(column) || (to_migrate && definition is Some(_)) {
+        continue
+      }
+      let missing = SchemaSupersetViolation::missing_column(name, column)
+      let how = match definition {
+        Some(definition) =>
+          ". The table is the framework's. To add it: ALTER TABLE \{storage.dialect.quote_identifier(name)} ADD COLUMN \{definition}"
+        None =>
+          ". The table is the framework's, and this column cannot be added to a table with rows: when its entries are finished, drop the table. To make it then: \{all}"
+      }
+      out.push({ ..missing, reason: missing.reason + how, })
+    }
+    // The indexes of a table that has been renamed keep the names they had.
+    if !to_migrate && !task_tables.contains(name) {
+      for index in indexes_made_by(table) {
+        let (index, statement) = index
+        if !there.indexes.contains(index) {
+          out.push(
+            make_managed_index_violation(
+              "missing-framework-index",
+              name,
+              index,
+              name,
+              "the framework's table '\{name}' has no index '\{index}'. To make it: \{statement}",
+            ),
+          )
+        }
+      }
     }
   }
   out
 }
 
 ///|
-/// Where the framework's tables in the database are not those of `storage`'s schema.
-/// Those that are not there are told if `absent_too`: a migration makes them.
-fn framework_table_violations(
+/// `framework_tables_less`, and the queues that are not noted in `_ExternalBlobPlace_`. Where the model
+/// has large objects, that is missing too: as long as it is, none of them is deleted.
+async fn framework_table_violations(
   storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
   catalog : DatabaseCatalog,
-  absent_too~ : Bool,
 ) -> Array[SchemaSupersetViolation] raise MigrationError {
-  let out : Array[SchemaSupersetViolation] = []
-  for table in framework_tables(storage) {
-    let make = table.statements[0]
-    match catalog.tables.get(table.name) {
-      None =>
-        if absent_too {
-          let missing = SchemaSupersetViolation::missing_table(table.name, [])
-          let how = if table.is_task_table {
-            ". It holds the tasks of an asynchronous computation. If they are in a table of another name, as an earlier version gave it, rename that one; if there have been none, make it: "
-          } else {
-            ". To make it: "
-          }
-          // With its indexes, which would be asked for next.
-          out.push({
-            ..missing,
-            reason: missing.reason + how + table.statements.join("; "),
-          })
-        }
-      Some(there) => {
-        for column in table.columns() {
-          if !there.columns.contains(column) {
-            let missing = SchemaSupersetViolation::missing_column(
-              table.name,
-              column,
-            )
-            out.push({
-              ..missing,
-              reason: missing.reason +
-              ". The table is the framework's, which makes it by: " +
-              make,
-            })
-          }
-        }
-        if absent_too && !table.is_task_table {
-          for index in table.indexes() {
-            let (name, statement) = index
-            if !there.indexes.contains(name) {
-              out.push(
-                make_managed_index_violation(
-                  "missing-framework-index",
-                  table.name,
-                  name,
-                  table.name,
-                  "the framework's table '\{table.name}' has no index '\{name}'. To make it: \{statement}",
-                ),
-              )
-            }
-          }
-        }
-      }
-    }
+  let out = framework_tables_less(storage, catalog)
+  let columns = catalog.tables
+    .iter()
+    .map(table => (table.0, table.1.columns.keys().collect()))
+  let not_noted = storage.queue_tables_not_noted(
+    driver,
+    Map::from_iter(columns),
+  ) catch {
+    err => raise MigrationError::Storage(err)
+  }
+  for table in not_noted {
+    let statements = @async_computations.queue_note_statements(
+      storage.dialect,
+      table,
+    )
+    out.push(
+      make_managed_index_violation(
+        "queue-not-noted",
+        table,
+        table,
+        table,
+        "missing note of the queue \"\{table}\" in \"_ExternalBlobPlace_\". To make it: \{statements.join("; ")}",
+      ),
+    )
   }
   out
 }

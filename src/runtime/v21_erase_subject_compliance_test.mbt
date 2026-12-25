@@ -64,9 +64,10 @@ priv struct FailingDeleteBlobStore {
 ///|
 impl @storage.ExternalBlobStore for FailingDeleteBlobStore with fn put(
   self,
+  uri,
   data,
 ) {
-  @storage.ExternalBlobStore::put(self.inner, data)
+  @storage.ExternalBlobStore::put(self.inner, uri, data)
 }
 
 ///|
@@ -808,15 +809,15 @@ async fn verify_external_blob_and_context_hook_contract(
   assert_true(!ctx_uris.contains(u2_counterparty_desc.uri))
   // Proves blobs were STILL alive during Phase E inside tx (strict post-commit deletion!)
   assert_eq(ctx_hook.blobs_alive_in_tx, [true, true, true])
-  // Proves ALL 3 blobs were reclaimed AFTER COMMIT. The blob of the counterparty is still there,
-  // though its row is gone and no row names it any more.
+  // Proves ALL 3 blobs were reclaimed AFTER COMMIT. So is that of the counterparty: its row is gone,
+  // and no other row refers to it.
   assert_true(!blob_store.contains(u1_passport_desc.uri))
   assert_true(
     @storage.ExternalBlobStore::get(blob_store, u1_passport_desc.uri) is None,
   )
   assert_true(!blob_store.contains(u1_secret_key_desc.uri))
   assert_true(!blob_store.contains(u1_rel_desc.uri))
-  assert_true(blob_store.contains(u2_counterparty_desc.uri))
+  assert_true(!blob_store.contains(u2_counterparty_desc.uri))
 
   // Verify DB state: the row of u_b1 is gone
   assert_true(

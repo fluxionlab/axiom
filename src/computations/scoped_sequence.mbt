@@ -250,28 +250,6 @@ pub fn ScopedSequenceHandle::new(
 }
 
 ///|
-fn canonicalize_json_for_scope(val : Json) -> Json {
-  match val {
-    Object(map) => {
-      let keys : Array[String] = []
-      map.each(fn(k, _v) { keys.push(k) })
-      keys.sort()
-      let sorted : Map[String, Json] = Map([])
-      for k in keys {
-        match map.get(k) {
-          Some(v) => sorted.set(k, canonicalize_json_for_scope(v))
-          None => ()
-        }
-      }
-      Json::object(sorted)
-    }
-    Array(items) => Json::array(items.map(canonicalize_json_for_scope))
-    Number(n, ..) => if n == 0.0 { Json::number(0.0) } else { Json::number(n) }
-    other => other
-  }
-}
-
-///|
 fn hex_nibble(n : Int32) -> Char {
   match n {
     0 => '0'
@@ -644,7 +622,7 @@ fn encode_scope_item_value_json(
                           "' contains invalid JSON",
                       )
                   }
-                  let canonical = canonicalize_json_for_scope(parsed)
+                  let canonical = @text.json_with_sorted_keys(parsed)
                   Json::array([
                     Json::string(name),
                     Json::string("json"),
@@ -1022,7 +1000,7 @@ fn try_validate_canonical_scope_array(
                       Json::array([
                         Json::string(name),
                         Json::string("json"),
-                        canonicalize_json_for_scope(tuple[2]),
+                        @text.json_with_sorted_keys(tuple[2]),
                       ]),
                     )
                   @core.ScalarType::Bytes =>
@@ -1344,7 +1322,7 @@ fn encode_scope_item_from_json_value(
               Json::array([
                 Json::string(name),
                 Json::string("json"),
-                canonicalize_json_for_scope(other),
+                @text.json_with_sorted_keys(other),
               ])
           }
         @core.ScalarType::Bytes =>
@@ -1531,7 +1509,7 @@ fn encode_scope_item_from_raw_text(
           Json::array([
             Json::string(name),
             Json::string("json"),
-            canonicalize_json_for_scope(parsed),
+            @text.json_with_sorted_keys(parsed),
           ])
         }
         @core.ScalarType::Bytes =>
@@ -1707,7 +1685,7 @@ fn normalize_scope_key_for_spec(
                 Json::array([
                   Json::string(single_name),
                   Json::string("json"),
-                  canonicalize_json_for_scope(Json::object(obj)),
+                  @text.json_with_sorted_keys(Json::object(obj)),
                 ]),
               ]),
             )
@@ -2109,16 +2087,24 @@ async fn seed_of_new_scope(
   ctx : @runtime.ComputationContext,
   canonical_scope_json : String,
 ) -> Int64 raise @runtime.RuntimeError {
-  let before_first = spec.initial_value - spec.step
-  guard spec.initialize_from is Some(init) &&
+  let mut at = spec.initial_value - spec.step
+  if spec.initialize_from is Some(init) &&
     compute_seed_from_initializer_for_spec(
       handle_id, spec, ctx, init, canonical_scope_json,
     )
     is Some(max_existing) &&
-    max_existing > before_first else {
-    return before_first
+    max_existing > at {
+    at = max_existing
   }
-  max_existing
+  // The counter earlier versions had for this scope, under another text of its numbers, is there
+  // for other scopes too: they are left out some numbers, and none is given twice.
+  for scope_json in @text.json_texts_of_earlier_versions(canonical_scope_json) {
+    if ctx.get_internal_state(SequenceCounter(scope_json~)) is Some(Int(older)) &&
+      older > at {
+      at = older
+    }
+  }
+  at
 }
 
 ///|

@@ -75,8 +75,11 @@ async fn begin_installation(
       "the \{whose} \{table.record_names.map(r => "'\{r}'").join(", ")}",
     )
   })
-  for table in framework_tables(storage) {
-    wanted.push((table.name, "the framework"))
+  for table in framework_tables_of(storage) {
+    // What the ids are counted in tells of no installation, and is left where tables are dropped.
+    if table.name != @storage.postgres_id_sequence_name {
+      wanted.push((table.name, "the framework"))
+    }
   }
   with_migration_tx(driver, ReadCommitted, "installation", async fn(tx) {
     lock_installations_in_tx(tx)

@@ -2519,3 +2519,57 @@ test "RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index i
     )
   }
 }
+
+///|
+/// A reference to a content outside the database is copied as it is, so the copy has to be in a
+/// column that is declared for one.
+test "a Lookup copies an ExternalBlobRef property only into another one" {
+  let compiled = (kept : Bool) => {
+    let long = (name : String, mode : @core.StorageMode) => {
+      @core.Property::string(name, nullable=true, storage_mode=mode)
+    }
+    let outside = @core.StorageMode::ExternalBlobRef(max_inline_bytes=8)
+    try {
+      ignore(
+        @core.Schema::compile([
+          @core.SchemaModule::new(
+            "copies",
+            entities=[
+              @core.Entity::new("Source", properties=[long("text", outside)]),
+              @core.Entity::new("Host", properties=[
+                @core.Property::string("source_id", nullable=true),
+                long("copy", if kept { outside } else { Inline }),
+              ]),
+            ],
+            computation_bindings=[
+              @core.ComputationBinding::new(
+                target=Property(record="Host", property="copy"),
+                spec=Lookup(
+                  @core.LookupSpec::new(
+                    pointer_property="source_id",
+                    target_entity="Source",
+                    projections=[
+                      @core.LookupProjectionField::new(
+                        host_property="copy",
+                        target_property="text",
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ]),
+      )
+      "compiled"
+    } catch {
+      InvalidComputation(detail~, ..) => detail
+      _ => "another error"
+    }
+  }
+  inspect(compiled(true), content="compiled")
+  inspect(
+    compiled(false),
+    content="Lookup copies 'Source.text', which is declared ExternalBlobRef, into 'Host.copy', which is not",
+  )
+}

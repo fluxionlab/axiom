@@ -42,9 +42,9 @@ pub(all) enum DispatchIdempotencyClaimOutcome {
 }
 
 ///|
-/// The statement that makes the `_DispatchIdempotency_` ledger table if absent, with
-/// fixed-width `PRIMARY KEY ("namespace", "key_hash")`.
-pub fn compile_dispatch_idempotency_ddl(d : @driver.Dialect) -> String {
+/// What makes the `_DispatchIdempotency_` ledger table if it is absent, with fixed-width
+/// `PRIMARY KEY ("namespace", "key_hash")`.
+fn create_dispatch_idempotency_table_sql(d : @driver.Dialect) -> String {
   let ts_ty = match d {
     @driver.Dialect::Sqlite => "INTEGER"
     @driver.Dialect::Postgres => "BIGINT"
@@ -76,15 +76,6 @@ pub fn compile_dispatch_idempotency_ddl(d : @driver.Dialect) -> String {
   ", " +
   qhash +
   "))"
-}
-
-///|
-async fn setup_dispatch_idempotency_table(
-  driver : &@driver.DatabaseDriver,
-) -> Unit raise StorageError {
-  let _ = driver.execute(compile_dispatch_idempotency_ddl(driver.dialect()), []) catch {
-    err => raise StorageError::Driver(err)
-  }
 }
 
 ///|

@@ -4174,6 +4174,9 @@ pub fn Schema::compile(
   // 7d. No computation reads in an event what is not stored with it
   validate_payload_reads(cached_draft, idx, secrets)
 
+  // 7e. No declaration copies the reference to an external content where it is not looked for
+  validate_external_content_copies(cached_draft, idx)
+
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
   let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(
     cached_draft, idx, dep_graph, secrets,

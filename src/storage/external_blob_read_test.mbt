@@ -6,8 +6,12 @@ priv struct FailingGetBlobStore {
 }
 
 ///|
-impl @storage.ExternalBlobStore for FailingGetBlobStore with fn put(self, data) {
-  @storage.ExternalBlobStore::put(self.inner, data)
+impl @storage.ExternalBlobStore for FailingGetBlobStore with fn put(
+  self,
+  uri,
+  data,
+) {
+  @storage.ExternalBlobStore::put(self.inner, uri, data)
 }
 
 ///|
@@ -112,7 +116,10 @@ async fn verify_external_blob_read_entry(
   for pair in [("body", @storage.utf8_encode_string(body)), ("raw", raw)] {
     let (field, original) = pair
     let desc = external_blob_read_descriptor(stored, field)
-    let read = storage.read_external_blob(desc)
+    // Before the store has it, and after
+    assert_eq(storage.read_external_blob(driver, desc), original)
+    finish_blobs(storage, driver)
+    let read = storage.read_external_blob(driver, desc)
     assert_eq(read, original)
     assert_eq(read, @storage.ExternalBlobStore::get(store, desc.uri).unwrap())
     assert_eq(read.length(), desc.byte_length)
@@ -125,7 +132,7 @@ async fn verify_external_blob_read_entry(
     sha256=@core.sha256_hex("never stored"),
     byte_length=12,
   )
-  let absent_uri = try storage.read_external_blob(absent) catch {
+  let absent_uri = try storage.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::NotFound(uri~) => uri
     @storage.ExternalBlobReadError::Store(e) =>
       fail(
@@ -144,7 +151,7 @@ async fn verify_external_blob_read_entry(
   ])
   let unbound = @storage.ERStorage::new(plain_schema, d)
   assert_true(unbound.blob_store(@kernel.Cap::mint()) is None)
-  let unbound_uri = try unbound.read_external_blob(absent) catch {
+  let unbound_uri = try unbound.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::NotFound(uri~) => uri
     @storage.ExternalBlobReadError::Store(e) =>
       fail(
@@ -163,7 +170,7 @@ async fn verify_external_blob_read_entry(
     inner: @storage.InMemoryBlobStore::new(),
   }
   let failing = @storage.ERStorage::with_blob_store(schema, d, failing_store)
-  let carried = try failing.read_external_blob(absent) catch {
+  let carried = try failing.read_external_blob(driver, absent) catch {
     @storage.ExternalBlobReadError::Store(e) => e
     @storage.ExternalBlobReadError::NotFound(uri~) =>
       fail("unexpected NotFound \{uri}")
@@ -198,14 +205,21 @@ async test "ERStorage::read_external_blob tells what the store holds instead of 
     store,
   )
   let held = @storage.utf8_encode_string("what the store holds")
-  let put = storage.put_external_blob(@kernel.Cap::mint(), held)
-  assert_eq(storage.read_external_blob(put), held)
+  let db = @driver.SqliteDriver::open_memory()
+  storage.setup(db)
+  let put = @storage.ExternalBlobDescriptor::new(
+    uri="axiom-blob://held",
+    sha256=@storage.sha256_bytes_hex(held),
+    byte_length=held.length(),
+  )
+  @storage.ExternalBlobStore::put(store, put.uri, held)
+  assert_eq(storage.read_external_blob(db, put), held)
   for
     asked in [
       { ..put, sha256: @core.sha256_hex("something else"), },
       { ..put, byte_length: held.length() + 1, },
     ] {
-    try storage.read_external_blob(asked) catch {
+    try storage.read_external_blob(db, asked) catch {
       ContentMismatch(descriptor~, actual_sha256~, actual_byte_length~) => {
         assert_eq(descriptor, asked)
         assert_eq(actual_sha256, put.sha256)
@@ -216,4 +230,5 @@ async test "ERStorage::read_external_blob tells what the store holds instead of 
       _ => fail("handed out")
     }
   }
+  @driver.DatabaseDriver::close(db)
 }

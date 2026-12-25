@@ -46,6 +46,7 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @runtime.RuntimeError::Storage(err) => StoredFailure::of(schema, err)
     @runtime.RuntimeError::Driver(err) => StoredFailure::of(schema, err)
     @storage.StorageError::Driver(err) => StoredFailure::of(schema, err)
+    @storage.ExternalBlobReadError::Store(err) => StoredFailure::of(schema, err)
     AsyncError::UnknownComputation(_) => named("UnknownComputation")
     AsyncError::DuplicateComputation(_) => named("DuplicateComputation")
     AsyncError::InvalidConfiguration(_) => named("InvalidConfiguration")
@@ -158,6 +159,10 @@ pub fn StoredFailure::of(schema : @core.Schema, err : Error) -> StoredFailure {
     @storage.StorageError::InvalidRecord(_) => named("InvalidRecord")
     @storage.StorageError::InvalidQuery(_) => named("InvalidQuery")
     @storage.StorageError::Unsupported(_) => named("Unsupported")
+    @storage.ExternalBlobReadError::NotFound(..) =>
+      named("ExternalBlobNotFound")
+    @storage.ExternalBlobReadError::ContentMismatch(..) =>
+      named("ExternalBlobContentMismatch")
     @driver.DriverError::QueryFailed(sqlstate~, ..) =>
       { kind: "QueryFailed", code: sqlstate_of(sqlstate), }
     @driver.DriverError::RetryableConflict(sqlstate~, ..) =>

@@ -4112,7 +4112,7 @@ async fn run_mesh_loops_3_and_4(
     msg=label +
       ": ExternalBlobStore::get must dereference exact offloaded payload",
   )
-  // Content-addressed deduplication: identical oversized payload reuses same blob
+  // Another row with the same content has one of its own
   let _ = ctrl.dispatch(
     "SaveCanvasSnapshot",
     @axiom.InteractionContext::new(
@@ -4126,8 +4126,8 @@ async fn run_mesh_loops_3_and_4(
   )
   assert_eq(
     blob_store.len(),
-    1,
-    msg=label + ": identical oversized payload must deduplicate by SHA-256",
+    2,
+    msg=label + ": each row must have a content of its own",
   )
 
   // 4a-3. ScopedSequence automatic increment + explicit `reserve_sequence_range` + SQL window `EntityRetention::Cap`

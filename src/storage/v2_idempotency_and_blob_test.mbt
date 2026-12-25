@@ -1,4 +1,21 @@
 ///|
+/// What the runtime does after a commit: the external store gets what the rows refer to.
+async fn finish_blobs(
+  storage : @storage.ERStorage,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let report = storage.maintain_external_blobs(
+    @kernel.Cap::mint(),
+    driver,
+    0L,
+    100,
+    (_, _) => [],
+  )
+  assert_true(report.errors.is_empty())
+  assert_eq(report.left, 0L)
+}
+
+///|
 fn make_uncompressible_random_key(
   seed : UInt32,
   target_bytes : Int32,
@@ -405,6 +422,7 @@ async fn verify_external_blob_storage_contract(
   let def_desc = @storage.ExternalBlobDescriptor::parse(def_body_text).unwrap()
   assert_true(def_desc.uri.has_prefix(@storage.external_blob_uri_prefix))
   let def_store = default_storage.blob_store(@kernel.Cap::mint()).unwrap()
+  finish_blobs(default_storage, driver)
   let def_loaded = def_store.get(def_desc.uri)
   assert_blob_offload_oracle(def_body_text, big_default, 64, def_loaded)
 
@@ -463,6 +481,7 @@ async fn verify_external_blob_storage_contract(
     ]),
     evs,
   )
+  finish_blobs(storage, driver)
   assert_eq(store.len(), 3)
 
   // Verify raw persisted DB columns via direct SQL query
@@ -495,7 +514,7 @@ async fn verify_external_blob_storage_contract(
     raw_body,
     over_65_utf8,
     64,
-    @storage.ExternalBlobStore::get(store, body_desc.uri),
+    Some(storage.read_external_blob(driver, body_desc)),
   )
 
   let raw_meta = match raw_rows[0].get("meta") {
@@ -507,7 +526,7 @@ async fn verify_external_blob_storage_contract(
     raw_meta,
     large_json,
     48,
-    @storage.ExternalBlobStore::get(store, meta_desc.uri),
+    Some(storage.read_external_blob(driver, meta_desc)),
   )
 
   let raw_bin_val = match raw_rows[0].get("raw_bin") {
@@ -556,7 +575,7 @@ async fn verify_external_blob_storage_contract(
     upd_body,
     updated_big,
     64,
-    @storage.ExternalBlobStore::get(store, upd_desc.uri),
+    Some(storage.read_external_blob(driver, upd_desc)),
   )
 
   let cas_big = make_uncompressible_random_key(0xB106U, 96)
@@ -583,7 +602,7 @@ async fn verify_external_blob_storage_contract(
         b,
         cas_big,
         64,
-        @storage.ExternalBlobStore::get(store, desc.uri),
+        Some(storage.read_external_blob(driver, desc)),
       )
     }
     _ => fail("expected Applied CAS outcome")
@@ -614,7 +633,7 @@ async fn verify_external_blob_storage_contract(
         b,
         upsert_big,
         64,
-        @storage.ExternalBlobStore::get(store, desc.uri),
+        Some(storage.read_external_blob(driver, desc)),
       )
     }
     _ => fail("expected Inserted upsert outcome")
@@ -647,7 +666,7 @@ async fn verify_external_blob_storage_contract(
     link_notes,
     rel_big,
     40,
-    @storage.ExternalBlobStore::get(store, link_desc.uri),
+    Some(storage.read_external_blob(driver, link_desc)),
   )
 
   let rel_big2 = make_uncompressible_random_key(0xB109U, 85)
@@ -668,10 +687,11 @@ async fn verify_external_blob_storage_contract(
     link_notes2,
     rel_big2,
     40,
-    @storage.ExternalBlobStore::get(store, link_desc2.uri),
+    Some(storage.read_external_blob(driver, link_desc2)),
   )
 
   // 2f. BlobStore delete semantics
+  finish_blobs(storage, driver)
   assert_true(@storage.ExternalBlobStore::delete(store, link_desc2.uri))
   assert_eq(@storage.ExternalBlobStore::get(store, link_desc2.uri), None)
   assert_eq(@storage.ExternalBlobStore::delete(store, link_desc2.uri), false)

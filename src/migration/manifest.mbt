@@ -188,6 +188,8 @@ fn property_manifest_from_json(
     backfill_generator: opt_str(m, "backfill_generator", "PropertyManifest"),
     computed: req_bool(m, "computed", "PropertyManifest"),
     sensitivity_json: opt_json_field(m, "sensitivity"),
+    external_blob: m.contains("external_blob") &&
+    req_bool(m, "external_blob", "PropertyManifest"),
   }
 }
 

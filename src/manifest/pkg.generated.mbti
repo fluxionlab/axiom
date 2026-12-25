@@ -180,6 +180,7 @@ pub(all) struct PropertyManifest {
   default_value_json : @json.Json?
   backfill_generator : String?
   computed : Bool
+  external_blob : Bool
   sensitivity_json : @json.Json?
 }
 pub fn PropertyManifest::written(Self, @kernel.Cap) -> @json.Json

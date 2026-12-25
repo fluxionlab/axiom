@@ -5,7 +5,6 @@
 /// `Json` holds its arrays and objects in containers that can be changed in place. This type
 /// takes a copy of what it is given and gives a copy of what it holds, so nothing changes it
 /// after it was made.
-#derive(Eq)
 pub struct JsonLiteral {
   priv value : Json
 }
@@ -44,9 +43,17 @@ pub fn JsonLiteral::is_scalar(self : JsonLiteral) -> Bool {
 }
 
 ///|
-/// Whether it stands for this JSON. Compares in place, without a copy.
+/// Whether it stands for this JSON. Compares in place, without a copy, and numbers by their exact
+/// amount.
 pub fn JsonLiteral::equals_json(self : JsonLiteral, json : Json) -> Bool {
-  self.value == json
+  @text.is_same_json(self.value, json)
+}
+
+///|
+/// Whether both stand for the same JSON. What holds one, such as a condition, a default or the
+/// specification of a computation, is compared by this.
+pub impl Eq for JsonLiteral with fn equal(self, other) {
+  self.equals_json(other.value)
 }
 
 ///|

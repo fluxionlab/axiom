@@ -56,7 +56,7 @@ fix-commit: 2c09de22
 - 动作、业务事务与计算在自己的写之间读，读法不同，行用同一个函数 `note_rows_read` 登记。计算的上下文本来就登记 `aggregate` 的结果，没有动。
 - 登记的值只用来清洗错误的文字。读到的行、`after_dispatch` 交回的内容与存下的派发结果都没有变。
 
-**测试**：`src/secrets_read_by_a_handler_test.mbt`，四条，每条都写成在 SQLite 与 PostgreSQL 上跑：上表十七格各用七种读法，后两种是大对象的文字与字节；再各用四种错误（内核的、驱动的、`AsyncError` 包着的、`ExternalBlobReadError::Store`）。每一格都核对过那次读确实读到了机密。第三条是计算与 `on_tasks_deleted`，也核对普通列的内容仍在错误里。第四条的描述符不是读来的，是派发自己写的那一行的，动作与 `after_dispatch` 各一次。`src/internal/secret_values/content_elsewhere_test.mbt` 三条：描述符先后登记都认，上限两侧，超过上限的二进制内容。
+**测试**：`src/secrets_read_by_a_handler_test.mbt`，四条，每条都写成在 SQLite 与 PostgreSQL 上跑：上表十七格各用七种读法，后两种是大对象的文字与字节；再各用四种错误（内核的、驱动的、`AsyncError` 包着的、`ExternalBlobReadError::Store`）。每一格都核对过那次读确实读到了机密。第三条是计算与 `on_tasks_deleted`，也核对普通列的内容仍在错误里。第四条的描述符不是读来的，是派发自己写的那一行的，动作与 `after_dispatch` 各一次；业务事务的函数体也读得到它，那时内容还没有交给外部存储。`src/internal/secret_values/content_elsewhere_test.mbt` 三条：描述符先后登记都认，上限两侧，超过上限的二进制内容。
 
 `bb4bd9bd` 的两条：`src/runtime/handler_reads_wbtest.mbt`，没有机密的不登记，只有机密列的、只有机密载荷项的都登记，并从错误里去掉；`content_elsewhere_wbtest.mbt`，读 600 次、复制与合并之后都只有一份。前一条在修复前的代码上 js 与 native 都红；后一条用变体证红（每读一次留一份）。
 

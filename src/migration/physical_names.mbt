@@ -30,10 +30,13 @@ fn require_distinct_physical_names(
     for task in collect_schema_async_task_targets(schema) {
       task_of[task.1] = "the asynchronous computation on '\{task.0.source_key()}'"
     }
-    for table in framework_tables(storage) {
+    for table in queue_tables_of(storage) {
       // The tables that have a fixed name are claimed with the framework's.
-      let from = if table.is_task_table { 0 } else { 1 }
-      for sql in table.statements[from:] {
+      let made = indexes_made_by(table).map(index => index.1)
+      if task_of.contains(table.name) {
+        made.push(table.statements[0])
+      }
+      for sql in made {
         names.claim_statement(
           sql,
           task_of.get(table.name).unwrap_or("the framework's '\{table.name}'"),
@@ -41,7 +44,6 @@ fn require_distinct_physical_names(
       }
     }
   } catch {
-    MigrationError::Storage(_) as err => raise err
     @storage.StorageError::Unsupported(_) as err =>
       raise MigrationError::Storage(err)
     err => raise normalize_migration_error(err, "pre-run")

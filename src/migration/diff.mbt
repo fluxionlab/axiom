@@ -1810,9 +1810,9 @@ fn plan_migration_schema(
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
   require_distinct_physical_names(next_storage, previous=previous_manifest)
-  // Those that are not there are made; one that is there stays as it is.
+  // Those that are not there are made, and so are the columns that one lacks, if they can be.
   refuse_violations(
-    framework_table_violations(next_storage, catalog, absent_too=false),
+    framework_tables_less(next_storage, catalog, to_migrate=true),
     next_manifest.model_hash,
     previous_manifest.model_hash,
     Exact,
@@ -2854,6 +2854,9 @@ fn diff_property_lists(
           }
           if !is_same_json(old_p.sensitivity_json, p.sensitivity_json) {
             diffs.push("sensitivity")
+          }
+          if old_p.external_blob != p.external_blob {
+            diffs.push("storage mode")
           }
           changes_out.push(
             MigrationChange::Property(

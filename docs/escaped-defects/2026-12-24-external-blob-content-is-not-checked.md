@@ -27,6 +27,8 @@ fix-commit: a0c1643b
 - 读：内容的长度与摘要要与描述相同，不同就报 `ExternalBlobReadError::ContentMismatch`，带描述与实际的长度、摘要，不带内容。
 - 存：新的 `ERStorage::put_external_blob` 核对存储返回的描述，不符报 `InvalidRecord`，什么都不写。写列（两处）与存请求内容（一处）都用它。只在读时核对，会让一个摘要算错的存储把什么都存进去，之后一条也读不出来。
 
+- 之后存的那一头改了：描述由框架自己算，存储的 `put` 不再返回它，也就答不错。`put_external_blob` 与第二条测试随之删去；读的那一头不变。
+
 **测试**：`src/external_blob_content_test.mbt`；`src/storage/external_blob_read_test.mbt` 的 `…tells what the store holds instead of the content`。
 
 **red-first 证明**

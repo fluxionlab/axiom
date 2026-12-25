@@ -470,6 +470,7 @@ async fn run_create_batch_storage_contracts(
   assert_eq(created.length(), 2)
   assert_eq(created[0].get("qty"), Some(@driver.SqlValue::Int(1L)))
   assert_eq(created[1].get("qty"), Some(@driver.SqlValue::Int(12L)))
+  finish_blobs(storage, drv)
   assert_eq(blob_store.len(), 1)
   // 2 base Create events + 1 BigBatchItem view Create event (for c-2)
   assert_eq(ok_events.length(), 3)

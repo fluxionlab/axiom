@@ -866,9 +866,7 @@ async fn find_catalog_superset_violations(
   let pg_type_cache : Map[String, String] = Map([])
 
   // 1. The framework's own tables
-  violations.append(
-    framework_table_violations(storage, catalog, absent_too=true),
-  )
+  violations.append(framework_table_violations(storage, driver, catalog))
 
   // 2. Verify all declared physical tables, columns, and column types
   for tbl in declared_manifest.storage.tables {
@@ -1071,9 +1069,9 @@ async fn ensure_framework_tables(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise MigrationError {
-  for table in framework_tables(storage) {
+  for table in framework_tables_of(storage) {
     for sql in table.statements {
-      let _ = driver.execute(sql, []) catch {
+      ignore(driver.execute(sql, [])) catch {
         err => raise MigrationError::Driver(err)
       }
     }
@@ -1229,7 +1227,7 @@ async fn require_model_there(
   declared : MigrationManifest,
 ) -> Unit raise MigrationError {
   let catalog = introspect_database_catalog(driver)
-  let violations = framework_table_violations(storage, catalog, absent_too=true)
+  let violations = framework_table_violations(storage, driver, catalog)
   for table in declared.storage.tables {
     guard catalog.tables.get(table.table_name) is Some(there) else {
       violations.push(
@@ -1369,6 +1367,7 @@ async fn accept_database(
     let catalog = introspect_database_catalog(driver)
     find_constraint_reconciliation_violations(storage, catalog)
     ..append(relation_index_violations(storage, catalog))
+    ..append(framework_table_violations(storage, driver, catalog))
     ..append(text_collation_violations(storage, catalog))
   }
   refuse_violations(violations, declared.model_hash, stored.model_hash, mode)
