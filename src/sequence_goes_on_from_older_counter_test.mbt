@@ -104,6 +104,38 @@ async test "a scope whose text is another one now goes on from the counter it ha
 }
 
 ///|
+/// No row tells of numbers that were only reserved: the counter alone does.
+async test "a scope whose text is another one now goes on after the numbers reserved from its older counter" {
+  css_on_both("sgo_reserved", async fn(db) {
+    let schema = sgo_schema()
+    let ctrl = @computations.new_controller(schema, db)
+    ctrl.setup()
+    guard! schema.entities.search_by(entity => entity.name == "InJson")
+      is Some(at)
+    guard! schema.entities[at].properties.search_by(p => p.name == "no")
+      is Some(no)
+    guard! schema.entities[at].properties[no].computation
+      is Some(ScopedSequence(spec))
+    let handle = @computations.ScopedSequenceHandle::new(
+      "InJson.no",
+      Property(entity="InJson", property="no"),
+      spec,
+      schema=Some(schema),
+    )
+    let storage = @storage.ERStorage::new(schema, db.dialect())
+    let reserve = async fn(n : String, count : Int32) {
+      let scope = handle.encode_scope_key({ "of": Text(n) })
+      handle.reserve_sequence_range(storage, db, scope, count).values()
+    }
+    assert_eq(reserve("9007199254740992", 5), [1, 2, 3, 4, 5])
+    assert_eq(reserve("9007199254740993", 2), [6, 7])
+    assert_eq(sgo_next(ctrl, "InJson", Text("9007199254740993")), 8)
+    assert_eq(sgo_next(ctrl, "InJson", Text("9007199254740992.5")), 6)
+    assert_eq(reserve("9007199254740992", 1), [6])
+  })
+}
+
+///|
 async test "two that come first to a scope with an older counter are given two numbers (PostgreSQL)" {
   @driver.with_isolated_pg_db("sgo_two", max_connections=4, async fn(pg) {
     let db : &@driver.DatabaseDriver = pg

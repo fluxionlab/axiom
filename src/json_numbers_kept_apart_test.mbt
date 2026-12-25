@@ -28,6 +28,9 @@ fn jna_schema() -> @core.Schema raise Error {
       ],
       dictionaries=[
         ..Array::makei(7, i => @core.RealDictionary::new("set\{i}", Json)),
+        @core.RealDictionary::new("scalar", Json),
+        @core.RealDictionary::new("list", Int, collection=true),
+        @core.RealDictionary::new("words", String),
         @core.RealDictionary::new("amount", Float),
         @core.RealDictionary::new(
           "default",
@@ -81,6 +84,40 @@ async test "JSON is compared before it is set by the exact amount of its numbers
             is_same {
             wrong.push("\{stored}, expected \{expected}")
           }
+        }
+      }
+      // JSON that is no object and no list is JSON as well; a text is not.
+      let row = writer.create_fact("Row", { "j": Text("1.0") }).id().unwrap()
+      for key in ["scalar", "list", "words"] {
+        let stored : @driver.SqlValue = Text(
+          if key == "list" {
+            "[1.0]"
+          } else {
+            "1.0"
+          },
+        )
+        let _ = writer.atomic_compare_and_set(GlobalKey(key), Null, stored)
+      }
+      for
+        one in [
+          (
+            @storage.AtomicTarget::RecordField(
+              entity="Row",
+              record_id=row,
+              property="j",
+            ),
+            "1",
+            true,
+          ),
+          (GlobalKey("scalar"), "2", false),
+          (GlobalKey("scalar"), "1", true),
+          (GlobalKey("list"), "[1]", true),
+          (GlobalKey("words"), "1", false),
+        ] {
+        let (target, expected, is_same) = one
+        if writer.atomic_compare_and_set(target, Text(expected), Text(expected)) !=
+          is_same {
+          wrong.push("\{@debug.to_string(target)}, expected \{expected}")
         }
       }
       let of_default = (n : String) => @driver.SqlValue::Text("{\"n\":\{n}}")
