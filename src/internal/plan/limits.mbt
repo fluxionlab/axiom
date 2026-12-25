@@ -58,6 +58,19 @@ pub(all) struct LimitsPlan {
 }
 
 ///|
+/// The rows of an entity that point at one and for which something holds, asked about as a set:
+/// whether there is none, or how many.
+#derive(Eq, Debug)
+pub(all) struct SetPlan {
+  entity : String
+  within : String
+  /// The id they point at.
+  of : Ast
+  /// `Line` is the row of the set.
+  where_ : Ast
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) enum FormulaPlan {
   Count

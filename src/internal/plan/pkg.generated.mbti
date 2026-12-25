@@ -481,6 +481,7 @@ pub(all) struct Program {
   fingerprint : String
 }
 pub fn Program::ask(Self, String) -> AskPlan?
+pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
 pub fn Program::process(Self, String) -> ProcessPlan?
@@ -576,6 +577,14 @@ pub(all) struct SentPlan {
   ty : TypePlan
   value : Ast
   anew : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetPlan {
+  entity : String
+  within : String
+  of : Ast
+  where_ : Ast
 }
 
 #derive(Eq, @debug.Debug)

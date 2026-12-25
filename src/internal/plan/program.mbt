@@ -36,6 +36,30 @@ pub(all) struct Program {
 }
 
 ///|
+/// Nothing declared. A test puts in what it needs: `{ ..Program::empty(), entities: [...] }`.
+pub fn Program::empty() -> Program {
+  {
+    entities: [],
+    limits: [],
+    derived: [],
+    asks: [],
+    wires: [],
+    processes: [],
+    timers: [],
+    policies: [],
+    queries: [],
+    settings: [],
+    digest_keys: [],
+    contacts: [],
+    unfinished: None,
+    audits: [],
+    roots: [],
+    doors: [],
+    fingerprint: "",
+  }
+}
+
+///|
 pub fn Program::entity(self : Program, name : String) -> EntityPlan? {
   self.entities.iter().find_first(e => e.name == name)
 }
