@@ -59,6 +59,36 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
 }
 
 ///|
+/// An interaction, as far as `land` asks about it.
+fn asked(name : String, once : @plan.OncePlan) -> @plan.AskPlan {
+  {
+    name,
+    who: {
+      kind: Anyone,
+      name: "somebody",
+      of: None,
+      live: [],
+      never_stops: None,
+      layer: None,
+      only: [],
+      waiver: None,
+    },
+    items: [],
+    checks: [],
+    needs: [],
+    once: Some(once),
+    outcome: Done(ignoring=[]),
+    appends: [],
+    reads: [],
+    rewrites: [],
+    refuses: [],
+    digests: [],
+    steps: [],
+    decides: false,
+  }
+}
+
+///|
 fn club() -> @plan.Program {
   let program = program_of([
     @m.module_("club", [person.part(), pet.part(), board.part(), post.part()]),
@@ -72,6 +102,10 @@ fn club() -> @plan.Program {
         entity: "Person",
       },
       { ..limits("Post", []), sequences: [("nr", ["board"])], },
+    ],
+    asks: [
+      asked("Do", PerCaller(["number"])),
+      asked("Tell", Reported(["to", "at"], sent_as=[])),
     ],
     processes: [
       {
@@ -2210,4 +2244,102 @@ test "a number of JSON is what it says" {
     ] {
     assert_false(alike(pair.0, pair.1), msg=pair.0)
   }
+}
+
+///|
+async fn a_key_with_a_name_in_it(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let ann : Owner = { kind: "Person", id: "u1", }
+  let bob : Owner = { kind: "Person", id: "u2", }
+  let put_event = async fn(
+    id : String,
+    cause : @plan.RootKey,
+    item : String,
+    owner : Owner,
+  ) {
+    let e : EventRow = {
+      ..event(id),
+      cause,
+      once_key: Some("key of \{id}"),
+      payload_digest: Some("digest of \{id}"),
+    }
+    let personal : Array[PersonalItem] = [
+      { item, value: Text("a name"), owner, },
+    ]
+    assert_eq(outcome(landed(driver, tables, e, [], personal~)), "done")
+  }
+  put_event("e1", Asked("Tell"), "to.name", ann)
+  put_event("e2", Asked("Tell"), "topic", ann)
+  put_event("e3", Asked("Tell"), "to", bob)
+  put_event("e4", Asked("Do"), "to", ann)
+  // The key is of another version of the application: it goes, too.
+  put_event("e5", Asked("Gone by now"), "to", ann)
+  assert_eq(
+    outcome(landed(driver, tables, event("e6"), [], erased=[ann])),
+    "done",
+  )
+  // What comes after it is not kept in this way either.
+  put_event("e7", Asked("Tell"), "to", ann)
+  put_event("e8", Asked("Tell"), "why", ann)
+  let rows = driver.query(
+    "SELECT \"id\", \"once_key\", \"payload_digest\" FROM \"_Event_\" ORDER BY \"id\"",
+    [],
+  )
+  assert_eq(rows.map(r => r.values), [
+    [Text("e1"), Null, Null],
+    [Text("e2"), Text("key of e2"), Null],
+    [Text("e3"), Text("key of e3"), Text("digest of e3")],
+    [Text("e4"), Text("key of e4"), Null],
+    [Text("e5"), Null, Null],
+    [Text("e6"), Null, Null],
+    [Text("e7"), Null, Null],
+    [Text("e8"), Text("key of e8"), Null],
+  ])
+}
+
+///|
+async test "sqlite: a key with the name of somebody in it goes with him" {
+  on_sqlite(a_key_with_a_name_in_it)
+}
+
+///|
+async test "postgres: a key with the name of somebody in it goes with him" {
+  on_postgres(a_key_with_a_name_in_it)
+}
+
+///|
+async fn no_number_after_the_last(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let next = async fn() {
+    try
+      within(driver, tx => {
+        next_number(@hold.Held::none(tx), tables, "Post", "nr", {
+          "board": Text("b1"),
+        })
+      })
+    catch {
+      @run.Stop::Broken(_) => "broken"
+      err => raise err
+    } noraise {
+      n => n.to_string()
+    }
+  }
+  assert_eq(next(), "1")
+  let _ = driver.execute(
+    "UPDATE \"_Number_\" SET \"last\" = 9223372036854775806",
+    [],
+  )
+  assert_eq(next(), "9223372036854775807")
+  assert_eq(next(), "broken")
+  assert_eq(next(), "broken")
+}
+
+///|
+async test "sqlite: after the last number there is none" {
+  on_sqlite(no_number_after_the_last)
+}
+
+///|
+async test "postgres: after the last number there is none" {
+  on_postgres(no_number_after_the_last)
 }

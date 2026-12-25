@@ -126,6 +126,22 @@ async fn Writer::erase(
     raise Broken("there is no \{owner.kind} that could be erased")
   }
   let personal = @names.kernel_table(Personal)
+  let told = self.query(
+    "SELECT e.\"id\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND (e.\"once_key\" IS NOT NULL OR e.\"payload_digest\" IS NOT NULL) ORDER BY e.\"id\"",
+    [Text(owner.kind), Text(owner.id)],
+  )
+  let items : Map[(String, String), Array[String]] = Map([])
+  for row in told {
+    let event = (text_in(row.get_at(0)), text_in(row.get_at(1)))
+    let item = text_in(row.get_at(2))
+    match items.get(event) {
+      Some(all) => all.push(item)
+      None => items[event] = [item]
+    }
+  }
+  for event, items in items {
+    self.forget_once(event.0, event.1, items)
+  }
   let _ = self.execute(
     "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
     [Text(owner.kind), Text(owner.id)],
@@ -135,6 +151,46 @@ async fn Writer::erase(
     [("who", Text(owner.kind)), ("id", Text(owner.id)), ("event", Text(event))],
     or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
   )
+}
+
+///|
+/// Of an event these items are to be known no more. The digest of the payload is one of them too, and
+/// so is the key by which the same request is found again, where one of them is part of it: whoever
+/// has a digest of a telephone number has the number. A key without them stays, or the same request
+/// would be done a second time.
+async fn Writer::forget_once(
+  self : Writer,
+  event : String,
+  name : String,
+  items : Array[String],
+) -> Unit raise @run.Stop {
+  let key = if self.tables.in_once_key(name, items) {
+    "\"once_key\" = NULL, "
+  } else {
+    ""
+  }
+  let _ = self.execute(
+    "UPDATE \{@names.kernel_table(Event)} SET \{key}\"payload_digest\" = NULL WHERE \"id\" = \{self.word(1)}",
+    [Text(event)],
+  )
+}
+
+///|
+/// Whether one of these is part of what makes a request the same as another. Of an interaction that
+/// is not declared any more nobody can tell, so it is.
+fn Tables::in_once_key(
+  self : Tables,
+  name : String,
+  items : Array[String],
+) -> Bool {
+  guard self.program.asks.iter().find_first(a => a.name == name) is Some(ask) else {
+    return true
+  }
+  let by = match ask.once {
+    Some(PerCaller(by)) | Some(Reported(by, ..)) => by
+    None => return false
+  }
+  items.iter().any(i => by.iter().any(b => i == b || i.has_prefix("\{b}.")))
 }
 
 ///|
@@ -176,6 +232,10 @@ async fn Writer::personal(
     if gone[p.owner] {
       dropped[p.item] = ()
     }
+  }
+  if !dropped.is_empty() {
+    let (_, name) = cause_words(landing.event.cause)
+    self.forget_once(landing.event.id, name, dropped.keys().collect())
   }
   let kept_once : Map[(String, Owner), Unit] = Map([])
   for p in landing.personal {
