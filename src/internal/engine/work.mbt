@@ -29,15 +29,24 @@ priv struct Work {
   queue : Array[Happened]
   entered : Array[Entered]
   /// The rows it has put there, and those that were there already where it would have.
-  made : Map[@plan.RowKey, Unit]
+  made : Map[@plan.RowKey, Made]
   come_upon : Array[@plan.RowKey]
   origins : Map[@plan.RowKey, Array[@land.Origin]]
   /// The sets gone through: the rule, and the row they belong to.
   swept : Array[(String, String)]
   /// The versions of whole rows the decision has handed over, each to be written by one rule.
   versions : Array[Version]
-  mut turns : Int32
+  /// The rules of what it starts from.
+  mut first_steps : Array[@plan.StepPlan]
   mut deep : Int32
+  ledger : Ledger
+  /// What the decision has handed over. When all is done once more it is not run again.
+  mut handed_over : (Array[@code.Given], Array[(String, String)])?
+  /// What it decides by, and how many random codes and ids there were before it did.
+  mut asked : Asked?
+  mut decided_from : (Int32, Int32)
+  /// What `whose` told each named row to hang on, by the item that names it.
+  tied : Map[String, Array[@plan.RowKey]]
 }
 
 ///|
@@ -49,6 +58,9 @@ priv struct Happened {
   row : @plan.RowKey?
   /// The row as it was right then.
   cells : @plan.Cells
+  /// The turns without which it would not have happened, and the way to it.
+  causes : Array[Int32]
+  path : Array[Mark]
 }
 
 ///|
@@ -111,8 +123,10 @@ fn[T] Work::quietly(
   f : () -> T raise @eval.Short,
 ) -> T raise @eval.Short {
   self.quiet += 1
+  self.ledger.mute += 1
   defer {
     self.quiet -= 1
+    self.ledger.mute -= 1
   }
   f()
 }
@@ -121,7 +135,7 @@ fn[T] Work::quietly(
 /// Somebody goes by what stands here. In a test it has to be held, or another could change it before
 /// this commits; what never changes need not be.
 fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
-  guard self.settled && self.quiet == 0 else { return }
+  guard self.settled && self.quiet == 0 && !self.once_more() else { return }
   guard self.dry is None && self.run.engine.env.in_test else { return }
   guard !(self.run.engine.env.probe is Some({ unchecked: true, .. })) else {
     return
@@ -137,6 +151,12 @@ fn Work::look(self : Work, place : Place) -> Unit raise @eval.Short {
 }
 
 ///|
+/// It has all been done, under its locks, and is done once more to see whether it comes to the same.
+fn Work::once_more(self : Work) -> Bool {
+  self.ledger.second_look || self.ledger.other_way
+}
+
+///|
 /// Whether what stands in the column can become something else while the row is there.
 fn Work::varies(self : Work, entity : String, column : String) -> Bool {
   guard self.program().entity(entity) is Some(plan) &&
@@ -144,7 +164,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
     return true
   }
   match c.how {
-    Fixed | Link | Caller(_) => c.ty.holds_personal()
+    Fixed | Link | Caller(_) | Sequence => c.ty.holds_personal()
     Kept(_) | Mutable | State(_) | Tail(_, _) | Derived => true
   }
 }
@@ -153,6 +173,7 @@ fn Work::varies(self : Work, entity : String, column : String) -> Bool {
 /// The moment of the dispatch. It is taken once all is held, and again when more was: somebody with
 /// a later one may have been waited for. This is the only place that takes it.
 async fn Work::take_now(self : Work) -> Unit {
+  guard !self.once_more() else { return }
   let held = self.run.held.count()
   if self.now is Some(_) {
     guard held != self.now_with && self.tx().dialect() is Postgres else {
@@ -166,7 +187,9 @@ async fn Work::take_now(self : Work) -> Unit {
   let now = (env.clock)()
   self.now = Some(now)
   self.now_with = held
-  tell(env, Now(now))
+  if self.dry is None {
+    tell(env, Now(now))
+  }
 }
 
 ///|

@@ -630,7 +630,7 @@ async fn Trying::expressions(self : Trying, z : Rnd, count : Int32) -> Unit {
 let slip_program : @plan.Program = {
   ..@plan.Program::empty(),
   entities: @m.module_("slips", [user.part(), slip.part()]).plan(cap).parts.filter_map(p => {
-      if p is Entity(e) {
+      if p is Entity(e, _) {
         Some(e)
       } else {
         None

@@ -264,11 +264,15 @@ fn small_letters(s : String) -> String {
 fn Eye::value(self : Eye, x : @plan.Ast) -> @plan.Value raise Told {
   match x {
     Lit(NoValue) => Null
+    Lit(Empty) => Many([])
     Lit(Text(s) | Choice(s)) => Text(s)
     Lit(Int(n) | Span(n) | Decimal(n, _)) => Int(n)
     Lit(Bool(b)) => Bool(b)
     Lit(Forever) => Int(9223372036854775807L)
-    Now => Int(self.world.now)
+    Lit(Of(_, v)) => v
+    Now | EvenLate(_) => Int(self.world.now)
+    Setting(_, _) | Received | Answer(_, _) | Newborn(_) | HowMany(_) =>
+      abort("no read asks that")
     Cell(row, path) => self.world.walk(self.spot(row), path)
     IdOf(row) => self.world.cell(self.spot(row), "id")
     Mine(path) => self.world.walk(self.me, path)

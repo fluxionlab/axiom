@@ -156,7 +156,7 @@ fn program_of(modules : Array[@m.Module]) -> @plan.Program {
   let entities = []
   for m in modules {
     for part in m.plan(cap).parts {
-      if part is Entity(e) {
+      if part is Entity(e, _) {
         entities.push(e)
       }
     }

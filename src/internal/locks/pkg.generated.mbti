@@ -6,16 +6,70 @@ import {
 }
 
 // Values
+pub fn conjuncts(@plan.Ast) -> Array[@plan.Ast]
+
 pub fn doors(Array[@plan.RootPlan]) -> Array[@plan.DoorPlan]
 
 pub fn roots(@plan.Program) -> Array[@plan.RootPlan]
 
+pub fn sets(@plan.Program) -> Array[Batch]
+
+pub fn settled(@plan.Ast, Array[(@plan.Row, Map[String, @plan.Lit])]) -> Bool?
+
 pub fn strength(@plan.Why, changes~ : Bool, strong~ : Bool) -> @plan.Strength
+
+pub fn trees(@plan.Program) -> Array[Tree]
 
 // Errors
 
 // Types and methods
+pub struct Batch {
+  entity : String
+  within : String
+  anchor : String
+  enters : @plan.Why
+  each_row : Bool
+  where_ : @plan.Ast
+  row : @plan.Row
+  looks_at : Array[String]
+  shut : @plan.Ast?
+  at : String
+}
+
+pub struct Doing {
+  node : Int32
+  place : Int32
+  listed : @plan.ListedPlan
+  same_row : Bool
+  mut now : Array[Map[String, @plan.Lit]]
+  arms : Array[Int32]
+  path : Array[(Int32, @plan.BranchPlan)]
+  // private fields
+}
+pub fn Doing::step(Self) -> @plan.StepPlan
+
+pub struct Happening {
+  plan : @plan.NodePlan
+  ways : Array[Map[String, @plan.Lit]]
+  newborn : Bool
+  by : Int32
+  // private fields
+}
+
+pub struct Tree {
+  root : @plan.RootKey
+  nodes : Array[Happening]
+  doings : Array[Doing]
+  caused : Array[Array[Int32]]
+  endless : Array[Array[String]]
+  mut too_many : Bool
+  // private fields
+}
+pub fn Tree::is_sure(Self, Int32) -> Bool
+pub fn Tree::of(@plan.Program, @plan.RootKey) -> Self
+pub fn Tree::repeats(Self, Int32) -> Bool
 
 // Type aliases
+pub type Known = Map[String, @plan.Lit]
 
 // Traits

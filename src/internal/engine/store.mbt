@@ -68,6 +68,12 @@ fn Store::new(tables : @land.Tables, program : @plan.Program) -> Store {
 }
 
 ///|
+/// As the database has it, and nothing done yet. What is read is read for both.
+fn Store::anew(self : Store) -> Store {
+  { ..self, now: Map([]), }
+}
+
+///|
 /// The one reading after the locks: all that was read before them is forgotten, and whoever asks
 /// from now on is answered by statements that began after the last lock was given.
 fn Store::forget(self : Store) -> Unit {

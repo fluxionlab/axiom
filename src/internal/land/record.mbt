@@ -3,11 +3,13 @@
 
 ///|
 /// The record of what has changed, a line for each row: which rules did it, the event that changed
-/// the row before, and each column before and after. Of personal data and secrets only that they
+/// the row before, and each column before and after; of a new row one value, and two where it was born
+/// with another than it ended with. Of personal data and secrets only that they
 /// changed. Computed columns are not in it, as they follow from the rest.
 fn changes_json(
   rows : Array[Turned],
   standing : Map[@plan.RowKey, (Int64, String)],
+  births : Map[@plan.RowKey, @plan.Cells],
 ) -> Json raise @run.Stop {
   let out = []
   for r in rows {
@@ -47,7 +49,17 @@ fn changes_json(
         Json::boolean(true)
       } else {
         let both = []
-        for cells in [r.was, r.now] {
+        // Of a new row the value it was born with, where that is another.
+        let was = if r.was is None &&
+          r.now is Some(now) &&
+          births.get(r.key) is Some(birth) &&
+          birth.get(c.name) is Some(first) &&
+          !same(c.ty, first, now[c.name]) {
+          Some(birth)
+        } else {
+          r.was
+        }
+        for cells in [was, r.now] {
           if cells is Some(cells) {
             both.push(kept(cells[c.name]))
           }
@@ -98,7 +110,7 @@ async fn Writer::record(
     ("settings", text_of(kept_cells(event.settings))),
     ("fingerprint", Text(self.tables.program.fingerprint)),
     ("born", text_of(Json::array(born))),
-    ("changes", text_of(changes_json(rows, standing))),
+    ("changes", text_of(changes_json(rows, standing, landing.births))),
     ("once_key", maybe(event.once_key)),
     ("payload_digest", maybe(event.payload_digest)),
   ])
@@ -126,6 +138,26 @@ async fn Writer::erase(
     raise Broken("there is no \{owner.kind} that could be erased")
   }
   let personal = @names.kernel_table(Personal)
+  let told = self.query(
+    "SELECT e.\"id\", e.\"received\", e.\"name\", his.\"item\" FROM \{personal} his JOIN \{@names.kernel_table(Event)} e ON (his.\"of\" = 'Event' AND e.\"id\" = his.\"of_id\") OR (his.\"of\" = 'Received' AND e.\"received\" = his.\"of_id\") WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} ORDER BY e.\"id\"",
+    [Text(owner.kind), Text(owner.id)],
+  )
+  let items : Map[(String, String?, String), Array[String]] = Map([])
+  for row in told {
+    let event = (
+      text_in(row.get_at(0)),
+      maybe_in(row.get_at(1)),
+      text_in(row.get_at(2)),
+    )
+    let item = text_in(row.get_at(3))
+    match items.get(event) {
+      Some(all) => all.push(item)
+      None => items[event] = [item]
+    }
+  }
+  for event, items in items {
+    self.forget_once(event.0, event.1, event.2, items)
+  }
   let _ = self.execute(
     "DELETE FROM \{personal} AS p WHERE EXISTS (SELECT 1 FROM \{personal} AS his WHERE his.\"who\" = \{self.word(1)} AND his.\"id\" = \{self.word(2)} AND his.\"of\" = p.\"of\" AND his.\"of_id\" = p.\"of_id\" AND his.\"item\" = p.\"item\")",
     [Text(owner.kind), Text(owner.id)],
@@ -135,6 +167,52 @@ async fn Writer::erase(
     [("who", Text(owner.kind)), ("id", Text(owner.id)), ("event", Text(event))],
     or_else=" ON CONFLICT (\"who\", \"id\") DO NOTHING",
   )
+}
+
+///|
+/// Of an event these items are to be known no more. The digest of the payload is one of them too, and
+/// so is the key by which the same request is found again, where one of them is part of it: whoever
+/// has a digest of a telephone number has the number. A key without them stays, or the same request
+/// would be done a second time.
+async fn Writer::forget_once(
+  self : Writer,
+  event : String,
+  received : String?,
+  name : String,
+  items : Array[String],
+) -> Unit raise @run.Stop {
+  let in_key = self.tables.in_once_key(name, items)
+  // The key a report is found by is made of the same items. Others that came with it were not done,
+  // and have no event to tell whom they are about.
+  if in_key && received is Some(id) {
+    let _ = self.execute(
+      "UPDATE \{@names.kernel_table(Received)} SET \"their_key\" = NULL WHERE \"cause\" = 'Asked' AND \"name\" = \{self.word(1)} AND \"their_key\" = (SELECT \"their_key\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(2)} AND \"cause\" = 'Asked')",
+      [Text(name), Text(id)],
+    )
+  }
+  let key = if in_key { "\"once_key\" = NULL, " } else { "" }
+  let _ = self.execute(
+    "UPDATE \{@names.kernel_table(Event)} SET \{key}\"payload_digest\" = NULL WHERE \"id\" = \{self.word(1)}",
+    [Text(event)],
+  )
+}
+
+///|
+/// Whether one of these is part of what makes a request the same as another. Of an interaction that
+/// is not declared any more nobody can tell, so it is.
+fn Tables::in_once_key(
+  self : Tables,
+  name : String,
+  items : Array[String],
+) -> Bool {
+  guard self.program.asks.iter().find_first(a => a.name == name) is Some(ask) else {
+    return true
+  }
+  let by = match ask.once {
+    Some(PerCaller(by)) | Some(Reported(by, ..)) => by
+    None => return false
+  }
+  items.iter().any(i => by.iter().any(b => i == b || i.has_prefix("\{b}.")))
 }
 
 ///|
@@ -177,6 +255,15 @@ async fn Writer::personal(
       dropped[p.item] = ()
     }
   }
+  if !dropped.is_empty() {
+    let (_, name) = cause_words(landing.event.cause)
+    self.forget_once(
+      landing.event.id,
+      landing.event.received,
+      name,
+      dropped.keys().collect(),
+    )
+  }
   let kept_once : Map[(String, Owner), Unit] = Map([])
   for p in landing.personal {
     if dropped.contains(p.item) || kept_once.contains((p.item, p.owner)) {
@@ -201,6 +288,25 @@ async fn Writer::request(
   request : Request,
   event : EventRow,
 ) -> Unit raise @run.Stop {
+  // Nobody would find it here when he is erased. Whoever sends reads it from the row.
+  if self.tables.program.processes
+    .iter()
+    .find_first(p => p.name == request.process)
+    is Some(process) {
+    for sent in process.sends {
+      if request.content.contains(sent.name) &&
+        (
+          sent.ty.personal() ||
+          sent.ty.personal_inside() ||
+          sent.ty.holds_personal() ||
+          sent.ty.secret()
+        ) {
+        raise Broken(
+          "a request of \{process.name} would keep \{sent.name}, which is personal data or a secret",
+        )
+      }
+    }
+  }
   let _ = self.add(
     Request,
     [
@@ -210,6 +316,7 @@ async fn Writer::request(
       ("entry", Int(request.entry.to_int64())),
       ("event", Text(event.id)),
       ("content", text_of(kept_cells(request.content))),
+      ("shape", text_of(shape_of(self.tables.sent_items(request.process)))),
       ("step", Text("to_send")),
       ("tries", Int(0L)),
       ("next_at", Int(event.done_at)),
@@ -270,7 +377,7 @@ async fn Writer::note(
       ("since", Int(at)),
       ("event", maybe(event)),
     ],
-    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
+    or_else=" ON CONFLICT (\"kind\", \"at\", \"row_entity\", \"row_id\", \"due\") DO UPDATE SET \"since\" = excluded.\"since\", \"event\" = excluded.\"event\", \"closed_at\" = NULL, \"why\" = NULL WHERE \{@names.kernel_table(Trouble)}.\"closed_at\" IS NOT NULL",
   )
 }
 
@@ -326,13 +433,15 @@ async fn Writer::troubles(
 async fn Writer::settle(
   self : Writer,
   trouble : Trouble,
+  why : String?,
   at : Int64,
 ) -> Unit raise @run.Stop {
   let (entity, id) = trouble.row_words()
   let _ = self.execute(
-    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)} WHERE \"kind\" = \{self.word(2)} AND \"at\" = \{self.word(3)} AND \"row_entity\" = \{self.word(4)} AND \"row_id\" = \{self.word(5)} AND \"due\" = \{self.word(6)} AND \"closed_at\" IS NULL",
+    "UPDATE \{@names.kernel_table(Trouble)} SET \"closed_at\" = \{self.whole(1)}, \"why\" = \{self.word(2)} WHERE \"kind\" = \{self.word(3)} AND \"at\" = \{self.word(4)} AND \"row_entity\" = \{self.word(5)} AND \"row_id\" = \{self.word(6)} AND \"due\" = \{self.word(7)} AND \"closed_at\" IS NULL",
     [
       Int(at),
+      maybe(why),
       Text(trouble.kind),
       Text(trouble.at),
       Text(entity),
@@ -373,6 +482,9 @@ async fn Writer::rows_of(
   owner : Owner,
 ) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop {
   let _ = self.tables.table(owner.kind)
+  if !self.tables.program.has_people(owner.kind) {
+    raise Broken("nothing is ever of a \{owner.kind}: there is nobody to erase")
+  }
   let found : Map[@plan.RowKey, Array[String]] = Map([])
   for e in self.tables.program.entities {
     for c in e.columns {
@@ -425,7 +537,74 @@ async fn Writer::next_number(
   guard found is [row] && row.get_at(0) is Some(Int(n)) else {
     raise Broken("no number of \{entity}.\{column}")
   }
-  n
+  // The group is counted from now on. Rows may be there from a time when it was not, or when it was
+  // counted by other columns.
+  if n != 1L {
+    return n
+  }
+  guard self.highest(entity, column, within) is Some(highest) else { return n }
+  if highest == 9223372036854775807L {
+    raise Broken("there is no number after the last of \{entity}.\{column}")
+  }
+  let _ = self.execute(
+    "UPDATE \{number} SET \"last\" = \{self.whole(4)} WHERE \"entity\" = \{self.word(1)} AND \"column\" = \{self.word(2)} AND \"within\" = \{self.word(3)}",
+    [
+      Text(entity),
+      Text(column),
+      Text(self.group(entity, column, within)),
+      Int(highest + 1L),
+    ],
+  )
+  highest + 1L
+}
+
+///|
+/// The highest number a row of this group has, where that is one at all.
+async fn Writer::highest(
+  self : Writer,
+  entity : String,
+  column : String,
+  within : @plan.Cells,
+) -> Int64? raise @run.Stop {
+  let table = self.tables.table(entity)
+  let same = []
+  let sent = []
+  for name in self.counted_by(entity, column) {
+    guard table.column(name) is Some(c) && within.get(name) is Some(v) else {
+      raise Broken("the group of \{entity}.\{column} comes without \{name}")
+    }
+    if v is (Null | Gone) {
+      same.push("\{@names.column(name)} IS NULL")
+    } else {
+      sent.push(self.tables.bind(c.ty, v))
+      same.push(
+        "\{@names.column(name)} = \{self.tables.parameter(c.ty, sent.length())}",
+      )
+    }
+  }
+  let where_ = if same.is_empty() { "" } else { " WHERE \{same.join(" AND ")}" }
+  let rows = self.query(
+    "SELECT MAX(\{@names.column(column)}) FROM \{@names.table(entity)}\{where_}",
+    sent,
+  )
+  match rows {
+    [row] if row.get_at(0) is Some(Int(n)) && n >= 1L => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// The columns that make its group.
+fn Writer::counted_by(
+  self : Writer,
+  entity : String,
+  column : String,
+) -> Array[String] raise @run.Stop {
+  guard self.tables.program.limits_of(entity) is Some(l) &&
+    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
+    raise Broken("\{entity}.\{column} is not counted")
+  }
+  columns
 }
 
 ///|
@@ -436,12 +615,8 @@ fn Writer::group(
   column : String,
   within : @plan.Cells,
 ) -> String raise @run.Stop {
-  guard self.tables.program.limits_of(entity) is Some(l) &&
-    l.sequences.iter().find_first(s => s.0 == column) is Some((_, columns)) else {
-    raise Broken("\{entity}.\{column} is not counted")
-  }
   let out = []
-  for c in columns {
+  for c in self.counted_by(entity, column) {
     guard within.get(c) is Some(v) else {
       raise Broken("the group of \{entity}.\{column} comes without \{c}")
     }
@@ -475,4 +650,38 @@ async fn Writer::count_on(
       )
     }
   }
+}
+
+///|
+/// Whether a row of this entity is somebody personal data can be of.
+fn @plan.Program::has_people(self : @plan.Program, entity : String) -> Bool {
+  let his = (owners : Array[@plan.OwnerPlan]) => {
+    owners.iter().any(o => o.to == entity)
+  }
+  self.entities
+  .iter()
+  .any(e => {
+    e.columns
+    .iter()
+    .any(c => {
+      his(c.owners) ||
+      (
+        e.name == entity &&
+        c.how is State(plan) &&
+        plan.said_erases &&
+        !plan.erases.is_empty()
+      )
+    })
+  }) ||
+  self.asks.iter().any(a => a.items.iter().any(i => his(i.owners))) ||
+  self.processes.iter().any(p => p.receipt.iter().any(i => his(i.owners)))
+}
+
+///|
+/// `of_nobody_yet`.
+async fn Writer::of_nobody_yet(self : Writer) -> Array[String] raise @run.Stop {
+  self.ids(
+    "SELECT DISTINCT \"of_id\" FROM \{@names.kernel_table(Personal)} WHERE \"of\" = 'Received' AND \"who\" = '' ORDER BY \"of_id\"",
+    [],
+  )
 }

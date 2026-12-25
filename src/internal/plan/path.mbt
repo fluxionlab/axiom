@@ -29,7 +29,7 @@ pub fn Path::text(self : Path) -> String {
 
 ///|
 /// Which row a part of an expression speaks of.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum Row {
   /// The row the rule, the limit or the condition is about, read under its lock.
   Host

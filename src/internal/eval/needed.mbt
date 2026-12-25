@@ -77,7 +77,18 @@ fn walk(x : @plan.Ast, here : Here, out : Array[Place]) -> Unit {
       for part in parts {
         walk(part, here, out)
       }
-    IdOf(_) | MineId | Claim(_, _) | Lit(_) | Now => ()
+    // Who counts the rows of a set holds its anchor, and has them already.
+    HowMany(set) => walk(set.of, here, out)
+    IdOf(_)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_) => ()
     // Of a query, and `value` raises on them.
     Arg(_, _) | IfGiven(_, _) | Beside(_) => ()
   }
@@ -120,6 +131,12 @@ fn pointed(id : @plan.Ast, here : Here, out : Array[Place]) -> Array[Place] {
     | IsLive(_, _)
     | Lit(_)
     | Now
+    | EvenLate(_)
+    | Received
+    | Setting(_, _)
+    | Answer(_, _)
+    | Newborn(_)
+    | HowMany(_)
     | Held(_)
     | Arg(_, _)
     | IfGiven(_, _)

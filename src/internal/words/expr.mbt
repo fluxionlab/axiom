@@ -27,15 +27,35 @@ fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
     Held(h) => {
       let at = h.at.map(hop => hop.via).join(".")
       if at == "" {
-        "is <\{told(h.name)}>"
+        // Of a row of another table which one it is has to be told.
+        let row = row_name(h.on)
+        if h.on is Beside(_) {
+          "\{row[:row.length() - 1]} is <\{told(h.name)}>"
+        } else {
+          "is <\{told(h.name)}>"
+        }
       } else {
         "\{row_name(h.on)}\{at} is <\{told(h.name)}>"
       }
     }
     Apply(op, parts) => self.apply(x, op, parts)
-    Arg(name, _) => "$\{name}"
-    IfGiven(name, y) => "if given $\{name}: \{self.expr(y)}"
+    Arg(name, _) => {
+      self.note(Condition)
+      "$\{told(name)}"
+    }
+    IfGiven(name, y) => "if given $\{told(name)}: \{self.expr(y)}"
     Beside(b) => self.beside(b)
+    EvenLate(why) =>
+      "now (HOWEVER LATE IT IS DONE, because \{@text.quoted(why)})"
+    Received => "when it was received"
+    Setting(name, _) => "setting \{told(name)}"
+    Answer(name, _) => "answer.\{told(name)}"
+    Newborn(row) => {
+      let row = row_name(row)
+      "\{row[:row.length() - 1]} is newborn"
+    }
+    HowMany(set) =>
+      "how many \{set.entity} whose \{set.within} is \{self.expr(set.of)}: \{self.expr(set.where_)}"
   }
 }
 
@@ -51,8 +71,7 @@ fn Teller::beside(self : Teller, b : @plan.BesidePlan) -> String {
     HowMany => "count"
   }
   let under = if b.under is None { "" } else { " under \{by}" }
-  let name = row_name(Beside(b.number))
-  "\{what}(\{b.entity} \{name[:name.length() - 1]}\{under}: \{self.expr(b.where_)})"
+  "\{what}(\{b.entity} x\{b.number}\{under}: \{self.expr(b.where_)})"
 }
 
 ///|
@@ -112,6 +131,8 @@ fn Teller::apply(
       answered(self.expr(b), "erased", if_erased)
     }
     (There | Opened, [a]) => self.expr(a)
+    // What is erased stays so: that needs no word where the value goes into a column of the same person.
+    (Inside, [_, b]) => self.expr(b)
     (OrElse, [a, b]) => {
       self.note(IfNone)
       "\{self.expr(a)} (if none: \{self.expr(b)})"
@@ -121,6 +142,13 @@ fn Teller::apply(
     (OrKeep, [a, b]) => "\{self.expr(a)} (if not given: \{self.expr(b)})"
     (If, [c, a, b]) =>
       "(if \{self.expr(c)} then \{self.expr(a)} else \{self.expr(b)})"
+    (DateOf, [a, zone]) => "the date of \{self.expr(a)} in \{self.expr(zone)}"
+    (WeekdayOf, [a, zone]) =>
+      "the weekday of \{self.expr(a)} in \{self.expr(zone)}"
+    (MinuteOfDay, [a, zone]) =>
+      "the minute of day of \{self.expr(a)} in \{self.expr(zone)}"
+    (MomentOf, [day, minute, zone]) =>
+      "the moment \{self.expr(day)}, minute \{self.expr(minute)} in \{self.expr(zone)}"
     (Digest(key), [a]) => "digest of \{self.expr(a)} with key \{told(key)}"
     _ => abort("an operation with the wrong number of parts")
   }
@@ -144,7 +172,6 @@ fn row_name(row : @plan.Row) -> String {
     Was => "event.was."
     After => "after."
     Line => ""
-    Beside(0) => "x."
     Beside(n) => "x\{n}."
   }
 }
@@ -234,7 +261,48 @@ fn lit(v : @plan.Lit) -> String {
     Bool(b) => b.to_string()
     Span(ms) => span(ms)
     Decimal(units, scale) => decimal(units, scale)
+    Empty => "[]"
     Forever => "forever"
+    Of(ty, v) => {
+      // Wherever in it such a thing stands, the listing repeats none of it.
+      let mut kept_back : String? = None
+      ty.walk(t => {
+        match t {
+          Secret(_) => kept_back = Some("a secret")
+          Personal(_, _) =>
+            if kept_back is None {
+              kept_back = Some("personal data")
+            }
+          _ => ()
+        }
+      })
+      match (kept_back, ty, v) {
+        (Some(what), _, _) => "\{what} written in the code"
+        (None, Time, Int(ms)) => "the moment \{ms}ms"
+        (None, _, v) => value(v)
+      }
+    }
+  }
+}
+
+///|
+fn value(v : @plan.Value) -> String {
+  match v {
+    Null => "none"
+    Text(s) => @text.quoted(s, quote='\'')
+    Int(n) => n.to_string()
+    Real(n) => n.to_string()
+    Bool(b) => b.to_string()
+    Many(all) => "[\{all.map(value).join(", ")}]"
+    One(all) => {
+      let parts = all
+        .iter()
+        .map(x => "\{@text.quoted(x.0, quote='\'')}: \{value(x.1)}")
+        .collect()
+      "{\{parts.join(", ")}}"
+    }
+    Floats(all) => "\{all.length()} numbers"
+    Gone => "erased"
   }
 }
 

@@ -198,6 +198,43 @@ let own : Array[Example] = [
     ],
   ),
   refused(
+    "secret_of_none",
+    "a secret that may be empty, the other way round",
+    only(c => {
+      c.mutable(
+        "pin",
+        @m.secret(
+          @m.opt(@m.not_personal(@m.text(least=1, most=9), why="a code")),
+        ),
+      )
+    }),
+    [
+      "C2 X.pin: a secret that may be empty is written opt(secret(..)): of secret(opt(..)) no rule could empty it",
+    ],
+  ),
+  refused(
+    "personal_apart_and_kept",
+    "personal data inside optional, in a column that is kept",
+    only(c => {
+      c.held_by_itself(
+        c.mutable("tel", @m.opt(@m.personal(@m.text(least=1, most=9)))),
+      )
+    }),
+    [
+      "C18 X.tel: personal and on_record go on the outside, as in personal(opt(text))",
+    ],
+  ),
+  refused(
+    "personal_apart_twice",
+    "computed personal data that is optional outside and inside",
+    only(c => {
+      c.derived("tel", @m.opt(@m.personal(@m.opt(@m.text(least=1, most=9)))))
+    }),
+    [
+      "C2 X.tel: is optional twice, and an empty value inside could not be told from none: write opt once",
+    ],
+  ),
+  refused(
     "no_text",
     "a text that is longer than it may be",
     only(c => {

@@ -304,8 +304,7 @@ async fn seventy_thousand_ids(h : Halls) -> Unit {
   let list = item(
     "bookings",
     List(Id("Booking")),
-    Mine([by_guest]),
-    repeats=false,
+    whose_of("Booking", His([by_guest])),
   )
   let named = (ids : Array[String]) => {
     h.named(signed_in("ann"), asking(plan_of(someone), [list]), {

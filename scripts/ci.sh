@@ -69,7 +69,7 @@ fi
 # JSON text is read and written by @text alone: @json.parse ends the process on half of a surrogate
 # pair, and Json::stringify writes some numbers as others.
 if grep -nE '@json\.parse|Json::stringify|\.stringify\(' src/{app,model,trial}/*.mbt \
-  src/internal/{plan,check,listing,words,examples,locks,eval,code,derive,run,hold,land,land/names,read,engine,outside,trial}/*.mbt | grep -vE '^[^:]+:[0-9]+: *//'; then
+  src/internal/{plan,check,listing,words,examples,examples/writes,digest,locks,eval,code,derive,run,hold,land,land/names,read,engine,outside,trial}/*.mbt | grep -vE '^[^:]+:[0-9]+: *//'; then
   echo "error: read and write JSON with @text.parse_json and @text.json_text" >&2
   exit 1
 fi

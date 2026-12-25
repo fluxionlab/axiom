@@ -27,13 +27,13 @@ fn without_personal(
       }
       Many(kept)
     }
-    (Record(cells), One(given)) => {
+    (Record(record), One(given)) => {
       let kept : @plan.Cells = Map([])
       for name, v in given {
-        guard cells.iter().find_first(c => c.0 == name) is Some(cell) else {
+        guard record.items.iter().find_first(i => i.name == name) is Some(item) else {
           raise Broken("something is given at \{at} that was not declared")
         }
-        kept[name] = without_personal(cell.1, v, "\{at}.\{name}", out)
+        kept[name] = without_personal(item.ty, v, "\{at}.\{name}", out)
       }
       One(kept)
     }
@@ -116,7 +116,7 @@ fn Tables::items(
 }
 
 ///|
-/// `keep`.
+/// `keep`. Everything told of one thing is under one key, whatever it says of it.
 async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
   let items = self.tables.items(r.cause)
   let personal = []
@@ -127,36 +127,62 @@ async fn Writer::keep(self : Writer, r : Received) -> Kept raise @run.Stop {
     }
     cells[name] = without_personal(ty, v, name, personal)
   }
-  if self.put_received(r, cells, personal, None) {
+  guard r.their_key is Some(their_key) else {
+    self.put_received(r, cells, shape_of(items), personal, None)
     return New
   }
-  // The other is there, and committed. Whoever else comes with this key waits here.
-  let first = self.with_their_key(r, first=true)
-  guard first is [(first, _, _)] else {
-    raise Again("the same report was received just now")
+  let (cause, name) = cause_words(r.cause)
+  // One after the other: the next statement sees what whoever was here before has put down.
+  if self.tables.dialect is Postgres {
+    let _ = self.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ' ' || length(\{self.word(1)}) || ' ' || \{self.word(1)} || ' ' || \{self.word(2)}, 0))",
+      [Text(name), Text(their_key)],
+    )
   }
   let own = self.tables.own_items(r.cause)
-  for one in self.with_their_key(r, first=false) {
-    let (id, conclusion, text) = one
-    if self.same_content(id, unkept_cells(text), cells, personal, own, items) {
-      return Same(id, conclusion)
+  let told = self.with_their_key(name, their_key)
+  for one in told {
+    if one.cause == cause &&
+      self.same_content(
+        one.id,
+        unkept_cells(one.cells),
+        shaped_otherwise(one.shape, items),
+        cells,
+        personal,
+        own,
+        items,
+      ) {
+      return Same(one.id, one.conclusion)
     }
   }
-  guard self.put_received(r, cells, personal, Some(Differs)) else {
-    raise Again("the same report was received just now")
+  // What somebody has closed, or what was not done as it did not agree, is not what it is held
+  // against.
+  let last = told
+    .rev_iter()
+    .find_first(t => !(t.conclusion is Some(Differs | Closed(_))))
+  match last {
+    // It says something else of the same outcome: one of them is wrong, and nobody can tell which.
+    Some(last) if last.cause == cause => {
+      self.put_received(r, cells, shape_of(items), personal, Some(Differs))
+      Other(last.id)
+    }
+    // There is none, or it takes back what was said last.
+    _ => {
+      self.put_received(r, cells, shape_of(items), personal, None)
+      New
+    }
   }
-  Other(first)
 }
 
 ///|
-/// Whether it was put down: not when there is one with its key that counts.
 async fn Writer::put_received(
   self : Writer,
   r : Received,
   cells : @plan.Cells,
+  shape : Json,
   personal : Array[(String, @plan.Value)],
   conclusion : Conclusion?,
-) -> Bool raise @run.Stop {
+) -> Unit raise @run.Stop {
   let (cause, name) = cause_words(r.cause)
   let put : Array[(String, @driver.SqlValue)] = [
     ("id", Text(r.id)),
@@ -168,20 +194,14 @@ async fn Writer::put_received(
     ("at", Int(r.at)),
     ("by", text_of(layers_json(r.by))),
     ("cells", text_of(kept_cells(cells))),
+    ("shape", text_of(shape)),
     ("tries", Int(0L)),
   ]
   if conclusion is Some(c) {
     put.push(("conclusion", Text(c.words().0)))
     put.push(("concluded_at", Int(r.at)))
   }
-  let done = self.add(
-    Received,
-    put,
-    or_else=" ON CONFLICT (\"cause\", \"name\", \"their_key\") WHERE \{the_first} DO NOTHING",
-  )
-  if done == 0L {
-    return false
-  }
+  let _ = self.add(Received, put)
   for one in personal {
     let _ = self.add(Personal, [
       ("of", Text("Received")),
@@ -192,35 +212,38 @@ async fn Writer::put_received(
       ("id", Text("")),
     ])
   }
-  true
 }
 
 ///|
-/// Those with the key of this one: the first, which is locked, or all of them.
+/// One of those that were told of the same thing.
+priv struct Telling {
+  id : String
+  cause : String
+  conclusion : Conclusion?
+  cells : Json
+  shape : Json
+}
+
+///|
+/// All that was told under this key, the first first.
 async fn Writer::with_their_key(
   self : Writer,
-  r : Received,
-  first~ : Bool,
-) -> Array[(String, Conclusion?, Json)] raise @run.Stop {
-  let (cause, name) = cause_words(r.cause)
-  let which = if first { " AND \{the_first}" } else { "" }
-  let lock = match self.tables.dialect {
-    Postgres if first => " FOR UPDATE"
-    _ => ""
-  }
+  name : String,
+  their_key : String,
+) -> Array[Telling] raise @run.Stop {
   let rows = self.query(
-    "SELECT \"id\", \"conclusion\", \"reason\", \"status\", \"cells\" FROM \{@names.kernel_table(Received)} WHERE \"cause\" = \{self.word(1)} AND \"name\" = \{self.word(2)} AND \"their_key\" = \{self.word(3)}\{which} ORDER BY \"at\", \"id\"\{lock}",
-    [Text(cause), Text(name), maybe(r.their_key)],
+    "SELECT \"id\", \"cause\", \"conclusion\", \"reason\", \"status\", \"cells\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"name\" = \{self.word(1)} AND \"their_key\" = \{self.word(2)} ORDER BY \"at\", \"id\"",
+    [Text(name), Text(their_key)],
   )
   let out = []
   for row in rows {
-    out.push(
-      (
-        text_in(row.get_at(0)),
-        conclusion_in(row.get_at(1), row.get_at(2), row.get_at(3)),
-        json_in(row.get_at(4)),
-      ),
-    )
+    out.push(Telling::{
+      id: text_in(row.get_at(0)),
+      cause: text_in(row.get_at(1)),
+      conclusion: conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4)),
+      cells: json_in(row.get_at(5)),
+      shape: json_in(row.get_at(6)),
+    })
   }
   out
 }
@@ -242,11 +265,16 @@ async fn Writer::same_content(
   self : Writer,
   id : String,
   old : @plan.Cells,
+  // The items that meant something else then: 150 was 1.50.
+  otherwise : Array[String],
   cells : @plan.Cells,
   personal : Array[(String, @plan.Value)],
   own : Array[String],
   items : Map[String, @plan.TypePlan],
 ) -> Bool raise @run.Stop {
+  if otherwise.iter().any(n => old.contains(n) && !own.contains(n)) {
+    return false
+  }
   for one in [old, cells] {
     for name, _ in one {
       let alike = match (old.get(name), cells.get(name), items.get(name)) {
@@ -437,7 +465,7 @@ async fn Writer::standing_answer(
   )
   for row in rows {
     let conclusion = conclusion_in(row.get_at(2), row.get_at(3), row.get_at(4))
-    if conclusion is Some(Closed(_)) {
+    if conclusion is Some(Closed(_) | Differs) {
       continue
     }
     let id = text_in(row.get_at(0))
@@ -474,4 +502,19 @@ fn as_far_as_kept(old : @plan.Value, new : @plan.Value) -> Bool {
       a.iter().zip(b.iter()).all(p => as_far_as_kept(p.0, p.1))
     _ => old == new
   }
+}
+
+///|
+/// `Tables::told_otherwise`.
+async fn Writer::told_otherwise(
+  self : Writer,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  let rows = self.query(
+    "SELECT \"cause\", \"name\", \"shape\" FROM \{@names.kernel_table(Received)} WHERE \"id\" = \{self.word(1)}",
+    [Text(id)],
+  )
+  guard rows is [row] else { return [] }
+  let cause = cause_in(row.get_at(0), row.get_at(1))
+  shaped_otherwise(json_in(row.get_at(2)), self.tables.items(cause))
 }

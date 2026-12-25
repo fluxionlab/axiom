@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub async fn as_born(&@driver.TransactionConn, Tables, @plan.Stored, Array[String]) -> Map[String, @plan.Value] raise @run.Stop
+
 pub async fn blob_body(@run.Env, Tables, String) -> Bytes? raise @run.Stop
 
 pub async fn blob_round(@run.Env, Tables, @run.Halt) -> @run.Round raise @run.Stop
@@ -36,17 +38,23 @@ pub async fn next_number(@hold.Held, Tables, String, String, Map[String, @plan.V
 
 pub async fn note(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
 
+pub async fn of_nobody_yet(&@driver.TransactionConn, Tables) -> Array[String] raise @run.Stop
+
 pub async fn put_blob(@run.Env, Tables, by~ : Owner?, media~ : String, Bytes) -> @plan.Value raise @run.Stop
 
 pub async fn received(&@driver.TransactionConn, Tables, String) -> Received? raise @run.Stop
 
 pub async fn rows_of(&@driver.TransactionConn, Tables, Owner) -> Array[(@plan.RowKey, Array[String])] raise @run.Stop
 
-pub async fn settle(&@driver.TransactionConn, Tables, Trouble, at~ : Int64) -> Unit raise @run.Stop
+pub async fn settle(&@driver.TransactionConn, Tables, Trouble, why~ : String?, at~ : Int64) -> Unit raise @run.Stop
 
 pub async fn standing(&@driver.TransactionConn, Tables, process~ : String, host~ : @plan.RowKey, before~ : String) -> Standing? raise @run.Stop
 
+pub async fn told_otherwise(&@driver.TransactionConn, Tables, String) -> Array[String] raise @run.Stop
+
 pub async fn troubles(&@driver.TransactionConn, Tables, String) -> Array[Trouble] raise @run.Stop
+
+pub let under_way : String
 
 // Errors
 
@@ -98,6 +106,7 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
+  births : Map[@plan.RowKey, Map[String, @plan.Value]]
   personal : Array[PersonalItem]
   requests : Array[Request]
   concludes : (String, Conclusion)?
@@ -149,6 +158,15 @@ pub(all) struct Request {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Retold {
+  entity : String
+  now : Int64
+  decided : Array[String]
+  codes : Array[String]
+  times : Array[Int64]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Standing {
   received : String
   completed : Bool
@@ -166,8 +184,11 @@ pub fn Tables::new(@plan.Program, @driver.Dialect) -> Self
 pub async fn Tables::open(Self, @run.Env, take_back~ : Bool) -> Unit raise @run.Stop
 pub fn Tables::parameter(Self, @plan.TypePlan, Int32) -> String
 pub fn Tables::read(Self, String, @driver.SqlRow) -> @plan.Stored raise @run.Stop
+pub fn Tables::request_content(Self, String) -> Map[String, @plan.Value] raise @run.Stop
+pub fn Tables::request_otherwise(Self, String, String) -> Array[String] raise @run.Stop
 pub async fn Tables::still_current(Self, @run.Env, &@driver.TransactionConn) -> Unit raise @run.Stop
 pub fn Tables::stop_of(Self, @driver.DriverError) -> @run.Stop
+pub fn Tables::told_again(Self, Retold, old~ : Map[String, @plan.Value], born~ : Int64, new~ : Map[String, @plan.Value]) -> Bool raise @run.Stop
 pub fn Tables::value(Self, @plan.TypePlan, @driver.SqlValue) -> @plan.Value raise @run.Stop
 pub fn Tables::waits(Self, String, String) -> String raise @run.Stop
 

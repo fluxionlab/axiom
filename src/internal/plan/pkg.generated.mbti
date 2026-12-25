@@ -6,10 +6,21 @@ import {
 }
 
 // Values
+pub fn by_letters(String, String) -> Int32
 
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror Astray {
+  Astray(String)
+}
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AlsoPlan {
+  Never(Ast)
+  Fits(String, Ast)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct ArgPlan {
   name : String
@@ -40,11 +51,23 @@ pub(all) struct AskPlan {
   steps : Array[StepPlan]
   decides : Bool
 }
+pub fn AskPlan::decided(Self, String) -> FromPlan?
+pub fn AskPlan::named(Self) -> Array[NamedPlan]
+pub fn AskPlan::needed(Self) -> Array[WhoPlan]
+pub fn AskPlan::placed(Self) -> Array[PlacedPlan]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Asked {
   There
   HowMany
+}
+
+#derive(@debug.Debug)
+pub(all) enum Asking {
+  Column(Row?, ReadPlan)
+  Row(BesidePlan, Int32)
+  Live(WhoPlan, Ast)
+  Set(SetPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -62,18 +85,49 @@ pub(all) enum Ast {
   Arg(String, TypePlan)
   IfGiven(String, Ast)
   Beside(BesidePlan)
+  EvenLate(String)
+  Received
+  Setting(String, TypePlan)
+  Answer(String, TypePlan)
+  Newborn(Row)
+  HowMany(SetPlan)
 }
+pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (BesidePlan) -> T?) -> T?
+pub fn Ast::highest(Self) -> Int32
+pub fn Ast::look(Self, line~ : String, me~ : String, (Asking) -> Unit) -> Unit
+pub fn Ast::mentions(Self, Row) -> Bool
+pub fn Ast::numbered(Self) -> Self
+pub fn Ast::parts(Self) -> Array[Self]
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
+pub fn Ast::ties(Self, Bool, Row) -> Bool
+pub fn Ast::type_of(Self, (Row) -> String) -> TypePlan?
 pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BesidePlan {
   asked : Asked
   entity : String
+  used : EntityPlan?
   number : Int32
   under : Array[PolicyPlan]?
   at : Path?
   where_ : Ast
+}
+pub fn BesidePlan::batch(Self) -> (String, String)?
+pub fn BesidePlan::its_id(Self) -> Ast?
+pub fn BesidePlan::linked(Self, Row) -> Bool
+pub fn BesidePlan::own_only(Self) -> Bool
+pub fn BesidePlan::same_columns(Self) -> Array[String]
+pub fn BesidePlan::within(Self) -> (String, String, Ast)?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum BranchPlan {
+  Arm(Int32)
+  Missing
+  Nobody
+  Newborn
+  Decided
+  Recorded
 }
 
 #derive(Eq, @debug.Debug)
@@ -114,6 +168,7 @@ pub(all) struct ColumnPlan {
   owners : Array[OwnerPlan]
   group : (String, String)?
 }
+pub fn ColumnPlan::varies(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ContactPlan {
@@ -148,7 +203,7 @@ pub(all) struct EachPlan {
   within : String
   anchor : String
   of : Ast
-  missing : RefusalPlan
+  missing : RefusalPlan?
   if_none : RefusalPlan?
   where_ : Ast
   order : OrderedPlan
@@ -161,7 +216,7 @@ pub(all) struct EachPlan {
 pub(all) enum EffectPlan {
   Set(CellPlan)
   SetIfGiven(CellPlan)
-  Moves(column~ : String, from~ : Array[String], to~ : String, or_refuse~ : RefusalPlan)
+  Moves(column~ : String, from~ : Array[String], to~ : String, or_refuse~ : RefusalPlan?)
   Remove
   Born(entity~ : String, Array[CellPlan])
   Rewrite(Array[String])
@@ -177,12 +232,13 @@ pub fn EntityPlan::column(Self, String) -> ColumnPlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FindPlan {
-  ById(Ast, missing~ : ThenPlan)
-  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan)
+  ById(Ast, missing~ : ThenPlan?)
+  ByMaybe(Ast, none~ : ThenPlan, missing~ : ThenPlan?)
   ByKey(key~ : Int32, Array[CellPlan], missing~ : ThenPlan)
   OrBorn(key~ : Int32, Array[CellPlan], rest~ : Array[CellPlan])
   OwnRow
 }
+pub fn FindPlan::expressions(Self, (Ast) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FormulaPlan {
@@ -191,6 +247,15 @@ pub(all) enum FormulaPlan {
   Latest(value~ : Ast, by~ : Ast)
   Earliest(value~ : Ast, by~ : Ast)
   Lookup(Path)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct FromPlan {
+  node : Int32
+  rule : String
+  step : Int32
+  branch : BranchPlan
+  effect : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -205,7 +270,7 @@ pub(all) struct GatePlan {
 pub(all) enum GuardPlan {
   Always
   When(Ast)
-  Judged(CodeKey, Ast, Ast)
+  Judged(CodeKey, Ast, Ast, called~ : String)
   Otherwise
 }
 
@@ -214,6 +279,14 @@ pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
   All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
   Peek(entity~ : String, columns~ : Array[String], why~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GuardedSet {
+  of : String
+  within : String
+  anchor : String
+  looks_at : Array[(String, Bool)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -258,29 +331,21 @@ pub(all) enum How {
   Kept(Result[Value, String])
   State(StatePlan)
   Caller(String)
+  Sequence
   Derived
   Tail(String, Int32)
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) struct InteractionPlan {
-  name : String
-  who : WhoPlan
-  appends : Array[EntityPlan]
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) struct ItemPlan {
   name : String
   ty : TypePlan
-  whose : WhosePlan
-  seen : Bool
-  missing : RefusalPlan?
+  whose : WhosePlan?
   repeats : Bool
+  missing : RefusalPlan?
+  seen : Bool
   only_noted : Bool
   owners : Array[OwnerPlan]
-  inner : Array[ItemPlan]
-  inner_checks : Array[CheckPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -322,6 +387,7 @@ pub(all) enum KeyedPlan {
 pub(all) enum LatePlan {
   Rules(completed~ : Array[StepPlan], failed~ : Array[StepPlan])
   OnlyRecorded(String)
+  Unsaid
 }
 
 #derive(Eq, @debug.Debug)
@@ -341,6 +407,13 @@ pub(all) struct LimitsPlan {
   sequences : Array[(String, Array[String])]
 }
 
+#derive(@debug.Debug)
+pub(all) struct ListedPlan {
+  list : Int32
+  nth : Int32
+  step : StepPlan
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Lit {
   NoValue
@@ -350,8 +423,11 @@ pub(all) enum Lit {
   Span(Int64)
   Decimal(Int64, Int32)
   Choice(String)
+  Empty
   Forever
+  Of(TypePlan, Value)
 }
+pub fn Lit::type_of(Self) -> TypePlan?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LockPlan {
@@ -373,7 +449,33 @@ pub(all) enum LookUpPlan {
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
+  wires : Array[WirePlan]
+  derived : Array[DerivedPlan]
+  audits : Array[String]
+  used : Array[(String, EntityPlan)]
+  unfit : Array[(String, String, String)]
 }
+pub fn ModulePlan::unbuilt(Self) -> Array[(String, String)]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NamedLock {
+  Rows(String, Strength)
+  Found(String, Array[String])
+  OneOf(String)
+  NoneOf(GuardedSet)
+}
+
+#derive(@debug.Debug)
+pub(all) struct NamedPlan {
+  at : String
+  names : Array[String]
+  item : ItemPlan
+  whose : WhosePlan
+  who : WhoPlan
+  beside : Array[ItemPlan]
+  many : Bool
+}
+pub fn NamedPlan::locks(Self, (String) -> EntityPlan?, (String) -> Array[KeyPlan]) -> Array[NamedLock]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct NeedPlan {
@@ -388,7 +490,7 @@ pub(all) struct NeedPlan {
 pub(all) struct NodePlan {
   entity : String
   happens : HappensPlan
-  from : (Int32, String)?
+  from : FromPlan?
 }
 
 #derive(Eq, @debug.Debug)
@@ -430,12 +532,17 @@ pub(all) enum Op {
   UnlessErased(Bool)
   There
   Opened
+  Inside
   OrElse
   OrErased
   OrHidden
   OrKeep
   If
   Digest(String)
+  DateOf
+  WeekdayOf
+  MinuteOfDay
+  MomentOf
 }
 
 #derive(Eq, @debug.Debug)
@@ -469,8 +576,12 @@ pub(all) struct OwnerPlan {
 
 #derive(@debug.Debug)
 pub(all) enum PartPlan {
-  Entity(EntityPlan)
-  Interaction(InteractionPlan)
+  Entity(EntityPlan, LimitsPlan)
+  Interaction(AskPlan)
+  Process(ProcessPlan)
+  Timer(TimerPlan)
+  Setting(SettingPlan)
+  Unfinished(UnfinishedPlan)
 }
 
 #derive(Eq, @debug.Debug)
@@ -481,6 +592,30 @@ pub(all) struct Path {
   ty : TypePlan
 }
 pub fn Path::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PickPlan {
+  Anyones
+  His(Array[(String, Ast)])
+  Code(Path, String, TypePlan)
+}
+
+#derive(@debug.Debug)
+pub(all) struct PlacedPlan {
+  at : String
+  names : Array[String]
+  item : ItemPlan
+  who : WhoPlan
+  beside : Array[ItemPlan]
+  many : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Pointing {
+  entity : String
+  column : String
+  too : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct PolicyPlan {
@@ -510,6 +645,8 @@ pub(all) struct ProcessPlan {
   turned : TurnedPlan
   late : LatePlan
 }
+pub fn ProcessPlan::lost(Self) -> StepPlan
+pub fn ProcessPlan::steps(Self) -> Array[StepPlan]
 
 #derive(@debug.Debug)
 pub(all) struct Program {
@@ -533,14 +670,21 @@ pub(all) struct Program {
   fingerprint : String
 }
 pub fn Program::ask(Self, String) -> AskPlan?
+pub fn Program::caused_by(Self, RootKey, NodePlan) -> Array[StepPlan]
 pub fn Program::empty() -> Self
 pub fn Program::entity(Self, String) -> EntityPlan?
+pub fn Program::expressions(Self, (Ast) -> Unit) -> Unit
+pub fn Program::goes_along(Self, String) -> Array[String]
 pub fn Program::keys_for(Self, KeyWhy) -> Array[Spot]
 pub fn Program::limits_of(Self, String) -> LimitsPlan?
+pub fn Program::listed(Self, RootKey, NodePlan) -> Array[ListedPlan]
+pub fn Program::pointing_at(Self, String) -> Array[Pointing]
 pub fn Program::process(Self, String) -> ProcessPlan?
 pub fn Program::query(Self, String) -> QueryPlan?
+pub fn Program::recorded(Self, String) -> FromPlan?
 pub fn Program::root(Self, RootKey) -> RootPlan?
 pub fn Program::rows_for(Self, Why) -> Array[Spot]
+pub fn Program::steps(Self, (StepPlan) -> Unit) -> Unit
 pub fn Program::timer(Self, String) -> TimerPlan?
 pub fn Program::wait(Self, String) -> WaitPlan?
 
@@ -569,8 +713,25 @@ pub(all) enum Reach {
   Received
   Read(Int32)
   ReadAnchor(Int32)
+  Tied(String)
   Row(node~ : Int32)
   Hosts(node~ : Int32, rule~ : String)
+}
+
+#derive(@debug.Debug)
+pub(all) struct ReadPlan {
+  from : String
+  before : Array[Hop]
+  path : Path?
+}
+pub fn ReadPlan::hops(Self) -> Array[Hop]
+pub fn ReadPlan::of(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordPlan {
+  who : WhoPlan
+  items : Array[ItemPlan]
+  checks : Array[CheckPlan]
 }
 
 #derive(Eq, @debug.Debug)
@@ -608,6 +769,7 @@ pub(all) struct RootPlan {
   rows : Array[LockPlan]
   keys : Array[KeyLockPlan]
 }
+pub fn RootPlan::child(Self, FromPlan, String, HappensPlan) -> Int32 raise Astray
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Round {
@@ -616,7 +778,7 @@ pub(all) enum Round {
   HalfEven
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum Row {
   Host
   Event
@@ -692,6 +854,7 @@ pub(all) enum SourcePlan {
   Born(String)
   Enters(entity~ : String, column~ : String, state~ : String)
 }
+pub fn SourcePlan::is_(Self, NodePlan) -> Bool
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Spot {
@@ -730,6 +893,9 @@ pub(all) struct StepPlan {
   after_above : Bool
   counts_all : String?
 }
+pub fn StepPlan::branches(Self) -> Array[(BranchPlan, ThenPlan)]
+pub fn StepPlan::expressions(Self, (Ast) -> Unit) -> Unit
+pub fn StepPlan::from(Self, node~ : Int32, step~ : Int32, branch~ : BranchPlan, effect~ : Int32) -> FromPlan
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Stored {
@@ -759,8 +925,10 @@ pub(all) struct TermPlan {
 pub(all) enum ThenPlan {
   Apply(Array[EffectPlan])
   Refuse(RefusalPlan)
-  Skip(String)
+  Skip(String?)
 }
+pub fn ThenPlan::change(Self) -> Int32?
+pub fn ThenPlan::expressions(Self, (Ast) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TimerPlan {
@@ -788,11 +956,13 @@ pub(all) enum TypePlan {
   Json
   Blob
   Vector(Int32)
+  Date
+  Zone
   OneOf(Array[String])
   Id(String)
   Points(String, String)
   List(TypePlan)
-  Record(Array[(String, TypePlan)])
+  Record(RecordPlan)
   Opt(TypePlan)
   Edit(TypePlan)
   Secret(TypePlan)
@@ -801,15 +971,18 @@ pub(all) enum TypePlan {
 }
 pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::holds_personal(Self) -> Bool
+pub fn TypePlan::innermost(Self) -> Self
 pub fn TypePlan::nullable(Self) -> Bool
 pub fn TypePlan::on_record(Self) -> Bool
 pub fn TypePlan::optional_twice(Self) -> Bool
 pub fn TypePlan::personal(Self) -> Bool
+pub fn TypePlan::personal_apart(Self) -> Bool
 pub fn TypePlan::personal_inside(Self) -> Bool
 pub fn TypePlan::points_to(Self) -> String?
 pub fn TypePlan::reasons(Self) -> Array[(String, String)]
 pub fn TypePlan::said_both(Self) -> Bool
 pub fn TypePlan::secret(Self) -> Bool
+pub fn TypePlan::secret_of_none(Self) -> Bool
 pub fn TypePlan::targets(Self) -> Array[String]
 pub fn TypePlan::unsaid(Self) -> Bool
 pub fn TypePlan::walk(Self, (Self) -> Unit) -> Unit
@@ -849,12 +1022,6 @@ pub(all) struct WaiverPlan {
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) struct WayPlan {
-  name : String
-  cond : Ast
-}
-
-#derive(Eq, @debug.Debug)
 pub(all) enum When {
   Round(Int32)
   Rehearsed
@@ -882,6 +1049,7 @@ pub(all) struct WhoPlan {
 }
 pub fn WhoPlan::asks_own(Self, String) -> Bool
 pub fn WhoPlan::codes(Self) -> Array[String]
+pub fn WhoPlan::counted_by(Self) -> Array[TermPlan]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]
@@ -889,14 +1057,15 @@ pub fn WhoPlan::same_kind(Self, Self) -> Bool
 pub fn WhoPlan::terms(Self) -> Array[TermPlan]
 
 #derive(Eq, @debug.Debug)
-pub(all) enum WhosePlan {
-  Anyones(String)
-  Mine(Array[WayPlan])
-  NotMine(Array[WayPlan], RefusalPlan)
-  GoesWith(item~ : String, Ast)
-  WhoKnows(column~ : String, item~ : String)
-  Unasked
+pub(all) struct WhosePlan {
+  to : String
+  by : PickPlan
+  also : Array[AlsoPlan]
+  on_its_own : String?
 }
+pub fn WhosePlan::asks_his(Self) -> Bool
+pub fn WhosePlan::looks(Self) -> Bool
+pub fn WhosePlan::ways(Self) -> Array[(String, Ast)]
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum Why {
@@ -920,6 +1089,7 @@ pub(all) enum Why {
   Sweep
   SweepEnter
   Read
+  ReadOf
   ReadAnchor
   ReadEnter
   Rewrite

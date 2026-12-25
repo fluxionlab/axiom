@@ -613,7 +613,7 @@ pub struct Made {
 type L = @m.Line[Ware, Made]
 
 ///|
-type A = @m.Args[Ware, Made]
+type A = @m.QueryArgs[Ware, Made]
 
 ///|
 type B = @m.Expr[Ware, Made, Bool]

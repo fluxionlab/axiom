@@ -64,6 +64,9 @@ fn through() -> Unit {
   ignore(@m.acting("a", of=seat, through=far, as_=person, live=_ => [])) //! 4018
   ignore(@m.acting("a", of=seat, through=seat.f.now, as_=person, live=_ => [])) //! 4014 4018
   ignore(@m.acting("a", of=seat, through=seat.f.maybe, as_=person, live=_ => [])) //! 4014 4018
+  ignore(
+    @m.acting("a", of=seat, through=seat.f.maybe.present(), as_=person, live=_ => []), //! 4018
+  )
   ignore(@m.acting("a", of=seat, through=seat.f.shop, as_=person, live=_ => [])) //! 4014
   ignore(@m.acting("a", of=seat, through=shop.f.owner, as_=person, live=_ => [])) //! 4014 4018
 }

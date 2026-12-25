@@ -172,6 +172,7 @@ test "after every change the column is what it comes to from all the rows" {
       }
       let moves = touched(
         plan,
+        ty=Int,
         { entity: "Post", id, },
         was=seen(was),
         now=seen(now),
@@ -198,7 +199,7 @@ test "after every change the column is what it comes to from all the rows" {
               .to_array()
               .filter(r => r.1["board"] == Text(t.host.id))
               .map(r => (r.0, Row(r.1) as &@eval.View))
-            column.picked = match pick(plan, all) {
+            column.picked = match pick(plan, ty=Int, all) {
               Some((value, id)) => Some((value, rows[id]["at"], id))
               None => None
             }
@@ -248,6 +249,7 @@ test "a sum is exact, and what is too large is told" {
   let move_ = (was : Int64, now : Int64) => {
     touched(
       plan,
+      ty=Int,
       { entity: "Post", id: "p", },
       was=seen(Some(a_row(Text("b1"), Int(was), Null))),
       now=seen(Some(a_row(Text("b1"), Int(now), Null))),
@@ -305,4 +307,223 @@ test "a change of any other column touches nothing" {
     ["board", "shown", "amount", "at"],
   )
   assert_eq(watched(program, "Board"), [])
+}
+
+///|
+test "what is added up is told in the parts of the column" {
+  let amount : @plan.Ast = Cell(Line, {
+    from: "Post",
+    hops: [],
+    column: "amount",
+    ty: Decimal(9, 2),
+  })
+  let row = (n : Int64) => seen(Some(a_row(Text("b1"), Int(n), Int(1L))))
+  let told = (formula : @plan.FormulaPlan, ty : @plan.TypePlan, n : Int64) => {
+    touched(
+      derived(formula),
+      ty~,
+      { entity: "Post", id: "p", },
+      was=None,
+      now=row(n),
+      _ => None,
+    ).map(t => t.becomes) catch {
+      Wrong(_) => []
+      err => raise err
+    }
+  }
+  // 1.50 is 150 hundredths, 15000 of a column with four places, and 15 of one with one.
+  assert_eq(told(Sum(amount), Decimal(18, 2), 150L), [Add(Int(150L))])
+  assert_eq(told(Sum(amount), Decimal(18, 4), 150L), [Add(Int(15000L))])
+  assert_eq(told(Sum(amount), Decimal(18, 1), 150L), [Add(Int(15L))])
+  assert_eq(told(Sum(amount), Decimal(18, 1), 155L), [])
+  let last : @plan.FormulaPlan = Latest(value=amount, by=cell("at"))
+  assert_eq(told(last, Opt(Decimal(18, 4)), 150L), [
+    Put(value=Int(15000L), by=Int(1L), from="p"),
+  ])
+  let rows : Array[(String, &@eval.View)] = [
+    ("p", Row(a_row(Text("b1"), Int(150L), Int(1L)))),
+  ]
+  assert_eq(
+    pick(derived(last), ty=Opt(Decimal(18, 4)), rows),
+    Some((Int(15000L), "p")),
+  )
+}
+
+///|
+/// Three layers: the parts of a post, the posts of a board, and the board. A post belongs to one
+/// board and may be shown on another; it counts while it is open and has parts enough. So its column
+/// that is computed is what is added up above it, and is in the condition, too.
+test "a sum of sums, by either of two references, while the state of the row lets it count" {
+  let mut state = 2463534242UL
+  let random = (below : Int32) => {
+    state = state ^ (state << 13)
+    state = state ^ (state >> 7)
+    state = state ^ (state << 17)
+    (state % below.to_uint64()).to_int()
+  }
+  let of_post = (column : String, ty : @plan.TypePlan) => {
+    @plan.Ast::Cell(Line, { from: "Post", hops: [], column, ty, })
+  }
+  let weight : @plan.DerivedPlan = {
+    entity: "Post",
+    column: "weight",
+    formula: Sum(Cell(Line, { from: "Part", hops: [], column: "n", ty: Int, })),
+    source: "Part",
+    by: "post",
+    where_: Lit(Bool(true)),
+  }
+  let counts_now : @plan.Ast = Apply(And, [
+    Apply(Equal, [
+      of_post("state", OneOf(["draft", "open", "shut"])),
+      Lit(Choice("open")),
+    ]),
+    Apply(AtMost, [Lit(Int(3L)), of_post("weight", Int)]),
+  ])
+  let above = (column : String, by : String) => {
+    let plan : @plan.DerivedPlan = {
+      entity: "Board",
+      column,
+      formula: Sum(of_post("weight", Int)),
+      source: "Post",
+      by,
+      where_: counts_now,
+    }
+    plan
+  }
+  let on_board = [above("own", "board"), above("shown", "beside")]
+  let boards = ["b1", "b2"]
+  let posts : Map[String, @plan.Cells] = Map([])
+  let parts : Map[String, @plan.Cells] = Map([])
+  let kept : Map[(String, String), Int64] = Map([])
+  let mut moved = 0
+  let mut gone = 0
+  // What the dispatch does: a change goes up one layer, and from there on up.
+  let post_changes = (id : String, was : @plan.Cells?, now : @plan.Cells?) => {
+    match now {
+      Some(cells) => posts[id] = cells
+      None => posts.remove(id)
+    }
+    for plan in on_board {
+      for
+        t in touched(
+          plan,
+          ty=Int,
+          { entity: "Post", id, },
+          was=seen(was),
+          now=seen(now),
+          _ => None,
+        ) {
+        guard t.becomes is Add(Int(n)) else { fail("not a number") }
+        let at = (t.host.id, t.column)
+        kept[at] = kept.get_or_default(at, 0L) + n
+        moved += 1
+      }
+    }
+  }
+  let board = () => {
+    match random(3) {
+      0 => @plan.Value::Null
+      n => Text("b\{n}")
+    }
+  }
+  for _ in 0..<6000 {
+    if random(3) == 0 {
+      let id = "p\{random(4)}"
+      match posts.get(id) {
+        None =>
+          post_changes(
+            id,
+            None,
+            Some({
+              "board": board(),
+              "beside": board(),
+              "state": Text("draft"),
+              "weight": Int(0L),
+            }),
+          )
+        // It goes, and its parts with it: what they come to is taken from both boards at once.
+        Some(was) if random(6) == 0 => {
+          for part in parts.to_array() {
+            if part.1["post"] == Text(id) {
+              parts.remove(part.0)
+            }
+          }
+          if was["board"] is Text(_) &&
+            was["beside"] is Text(_) &&
+            was["state"] == Text("open") &&
+            was["weight"] is Int(3L..<_) {
+            gone += 1
+          }
+          post_changes(id, Some(was), None)
+        }
+        Some(was) => {
+          let now = was.copy()
+          match random(3) {
+            0 => now["board"] = board()
+            1 => now["beside"] = board()
+            _ => now["state"] = Text(["draft", "open", "shut"][random(3)])
+          }
+          post_changes(id, Some(was), Some(now))
+        }
+      }
+    } else {
+      let id = "n\{random(8)}"
+      let was = parts.get(id)
+      let there = posts.keys().collect()
+      let now : @plan.Cells? = if there.is_empty() ||
+        (was is Some(_) && random(4) == 0) {
+        None
+      } else {
+        Some({
+          "post": Text(there[random(there.length())]),
+          "n": Int(random(5).to_int64()),
+        })
+      }
+      match now {
+        Some(cells) => parts[id] = cells
+        None => parts.remove(id)
+      }
+      for
+        t in touched(
+          weight,
+          ty=Int,
+          { entity: "Part", id, },
+          was=seen(was),
+          now=seen(now),
+          _ => None,
+        ) {
+        guard t.becomes is Add(Int(n)) &&
+          posts.get(t.host.id) is Some(was) &&
+          was["weight"] is Int(old) else {
+          fail("no post")
+        }
+        let now = was.copy()
+        now["weight"] = Int(old + n)
+        post_changes(t.host.id, Some(was), Some(now))
+      }
+    }
+    // All of it once more, from the parts alone.
+    let weights : Map[String, Int64] = Map([])
+    for _, part in parts {
+      guard part["post"] is Text(post) && part["n"] is Int(n) else { fail("") }
+      weights[post] = weights.get_or_default(post, 0L) + n
+    }
+    for id, post in posts {
+      assert_eq(post["weight"], Int(weights.get_or_default(id, 0L)))
+    }
+    for b in boards {
+      for one in [("own", "board"), ("shown", "beside")] {
+        let mut sum = 0L
+        for id, post in posts {
+          let w = weights.get_or_default(id, 0L)
+          if post[one.1] == Text(b) && post["state"] == Text("open") && w >= 3L {
+            sum += w
+          }
+        }
+        assert_eq(kept.get_or_default((b, one.0), 0L), sum)
+      }
+    }
+  }
+  assert_true(moved > 1000)
+  assert_true(gone > 10)
 }

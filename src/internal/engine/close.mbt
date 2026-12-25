@@ -1,12 +1,34 @@
 ///|
 /// Whether the row was let into this state rightly: what the state asks of whoever comes into it has
 /// to hold when all is done, or when the row goes.
+///
+/// What another row is, and this very dispatch has just made it so, is no answer for the caller:
+/// one of the two rules has not looked at what the other does.
 async fn Work::gates_hold(self : Work, one : Entered) -> Unit {
   guard self.program().limits_of(one.row.entity) is Some(limits) else { return }
   for gate in limits.gates {
     guard gate.column == one.column && gate.state == one.state else { continue }
     let eyes = self.eyes(host=Row(one.row))
-    guard self.ask(() => @eval.holds(gate.cond, eyes)) else {
+    let (yes, places) = self.weigh(() => {
+      self.ask(() => @eval.holds(gate.cond, eyes))
+    })
+    self.ledger.looked(
+      places,
+      true,
+      "what \{one.row.entity}.\{one.column} asks of \{one.state}",
+    )
+    guard yes else {
+      if self.own_doing(
+          places.filter(at => !(at is Cell(row, _) && row == one.row)),
+        )
+        is Some((at, by)) {
+        let who = self.ledger.entered_by
+          .get((one.row, one.column, one.state))
+          .unwrap_or(one.rule)
+        raise @run.Stop::Broken(
+          "\{who} brings \{one.row.entity} \{one.row.id} into \{one.state}, and \{by} has just changed \{at.text()}, which that state asks for, in this very dispatch: one of the two must look at what the other does",
+        )
+      }
       raise @run.Stop::Refused(
         gate.or_refuse,
         at="\{one.row.entity}.\{one.state}",
@@ -14,6 +36,21 @@ async fn Work::gates_hold(self : Work, one : Entered) -> Unit {
       )
     }
   }
+}
+
+///|
+/// Of these the state this very dispatch has changed, and by which rule. A total is not among them:
+/// there it may truly be full.
+fn Work::own_doing(self : Work, places : Array[Place]) -> (Place, String)? {
+  for at in places {
+    if at is Cell(row, column) &&
+      self.ledger.moved_by.get(at) is Some(by) &&
+      self.program().entity(row.entity) is Some(entity) &&
+      entity.column(column) is Some({ how: State(_), .. }) {
+      return Some((at, by))
+    }
+  }
+  None
 }
 
 ///|
@@ -39,6 +76,9 @@ async fn Work::close(self : Work) -> Unit {
       self.limits_hold(key)
     }
   }
+  if !self.once_more() {
+    self.still_true()
+  }
   self.doors_are_shut()
 }
 
@@ -56,8 +96,16 @@ async fn Work::limits_hold(self : Work, key : @plan.RowKey) -> Unit {
   guard self.program().limits_of(key.entity) is Some(limits) else { return }
   let eyes = self.eyes(host=Row(key))
   for check in limits.checks {
-    guard self.ask(() => @eval.holds(check.cond, eyes)) else {
-      raise @run.Stop::Refused(check.or_refuse, at=key.entity, about=None)
+    for part in parts(check.cond) {
+      let (yes, places) = self.weigh(() => {
+        self.ask(() => @eval.holds(part, eyes))
+      })
+      if self.bounds(key.entity, part) {
+        self.ledger.looked(places, true, "a check of \{key.entity}")
+      }
+      guard yes else {
+        raise @run.Stop::Refused(check.or_refuse, at=key.entity, about=None)
+      }
     }
   }
   for group in limits.one_of {
@@ -189,7 +237,9 @@ fn speaks_of_more(cond : @plan.Ast) -> Bool {
       | Held({ on: Event | Was | After, .. })
       | Mine(_)
       | MineId
-      | Claim(_, _) => out = true
+      | Claim(_, _)
+      | Answer(_, _)
+      | HowMany(_) => out = true
       _ => ()
     }
   })
@@ -205,7 +255,6 @@ async fn Work::come_in(
   was : @plan.Cells?,
   doing : Doing,
 ) -> Unit {
-  ignore(doing)
   for door in self.run.engine.index.shut {
     guard door.entity == key.entity &&
       self.ask(() => self.store.get(key)) is Some(row) &&
@@ -231,7 +280,16 @@ async fn Work::come_in(
     }
     let anchor = At::Row({ entity: door.each.anchor, id: of, })
     let eyes = self.eyes(host=Row(key), event=anchor)
-    if self.ask(() => @eval.holds(door.closed, eyes)) {
+    let (closed, places) = self.weigh(() => {
+      self.ask(() => @eval.holds(door.closed, eyes))
+    })
+    self.ledger.looked(places, true, "the door \{door.rule} closes")
+    if closed {
+      if self.own_doing(places) is Some((at, by)) {
+        raise @run.Stop::Broken(
+          "\{doing.rule} brings \{key.entity} \{key.id} in behind the door \{door.rule} closes, and \{by} has just changed \{at.text()} in this very dispatch: let \{doing.rule} ask first whether it is open",
+        )
+      }
       raise @run.Stop::Refused(door.or_refuse, at=door.rule, about=None)
     }
   }
@@ -272,43 +330,4 @@ fn speaks_of_host(cond : @plan.Ast) -> Bool {
     }
   })
   out
-}
-
-///|
-/// A key says that the same thing told again gives back the row there is. That is so where what was
-/// given is the same; the same key with something else is refused.
-async fn Work::replayed(
-  self : Work,
-  entity : @plan.EntityPlan,
-  cells : @plan.Cells,
-) -> @plan.RowKey? {
-  guard self.program().limits_of(entity.name) is Some(limits) else {
-    return None
-  }
-  for i, key in limits.keys {
-    guard key.replays && key.holds_in(cells) else { continue }
-    match self.ask(() => self.store.with_key(entity.name, i, cells)) {
-      [] => ()
-      [id, ..] => {
-        let old : @plan.RowKey = { entity: entity.name, id, }
-        guard self.ask(() => self.store.get(old)) is Some(row) else { continue }
-        for column in entity.columns {
-          // What the kernel gives by itself is another each time.
-          if column.how is (Caller(_) | Derived | Tail(_, _)) ||
-            limits.sequences.iter().any(s => s.0 == column.name) {
-            continue
-          }
-          guard row.cells.get(column.name) == cells.get(column.name) else {
-            raise @run.Stop::Refused(
-              key.or_refuse,
-              at="\{entity.name}.key(\{key.columns.join(", ")})",
-              about=None,
-            )
-          }
-        }
-        return Some(old)
-      }
-    }
-  }
-  None
 }

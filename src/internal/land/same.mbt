@@ -20,13 +20,13 @@ fn same(ty : @plan.TypePlan, a : @plan.Value, b : @plan.Value) -> Bool {
     (List(t), Many(x), Many(y)) =>
       x.length() == y.length() &&
       x.iter().zip(y.iter()).all(p => same(t, p.0, p.1))
-    (Record(cells), One(x), One(y)) =>
+    (Record(record), One(x), One(y)) =>
       x.length() == y.length() &&
-      cells
+      record.items
       .iter()
-      .all(c => {
-        match (x.get(c.0), y.get(c.0)) {
-          (Some(v), Some(w)) => same(c.1, v, w)
+      .all(i => {
+        match (x.get(i.name), y.get(i.name)) {
+          (Some(v), Some(w)) => same(i.ty, v, w)
           (None, None) => true
           _ => false
         }
@@ -70,4 +70,46 @@ fn same_number(
     (Some(a), Some(b)) => a == b
     _ => a == b
   }
+}
+
+///|
+/// `Tables::told_again`.
+fn Tables::same_row(
+  self : Tables,
+  retold : Retold,
+  old : @plan.Cells,
+  born : Int64,
+  new : @plan.Cells,
+) -> Bool raise @run.Stop {
+  guard self.program.entities.iter().find_first(e => e.name == retold.entity)
+    is Some(entity) else {
+    raise Broken("there is no entity \{retold.entity}")
+  }
+  let numbered = match self.program.limits_of(retold.entity) {
+    Some(limits) => limits.sequences.map(s => s.0)
+    None => []
+  }
+  for c in entity.columns {
+    if c.how is (Caller(_) | Derived | Tail(_, _)) || numbered.contains(c.name) {
+      continue
+    }
+    let (was, now) = (old.get(c.name), new.get(c.name))
+    guard (was, now) is (Some(was), Some(now)) else {
+      raise Broken("\{retold.entity} comes without its column \{c.name}")
+    }
+    if same(c.ty, was, now) {
+      continue
+    }
+    guard retold.decided.contains(c.name) else { return false }
+    if retold.codes.contains(c.name) {
+      continue
+    }
+    guard c.ty.bare() is Time &&
+      (was, now) is (Int(was), Int(now)) &&
+      !retold.times.contains(now) &&
+      was - born == now - retold.now else {
+      return false
+    }
+  }
+  true
 }

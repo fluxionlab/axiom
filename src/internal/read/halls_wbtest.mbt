@@ -223,7 +223,7 @@ let entities : Array[@plan.EntityPlan] = @m.module_("halls", [
   card.part(),
   desk.part(),
 ]).plan(cap).parts.filter_map(p => {
-  if p is Entity(e) {
+  if p is Entity(e, _) {
     Some(owned(e, "Desk", "last", by="guest", to="Person"))
   } else {
     None

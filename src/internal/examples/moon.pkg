@@ -3,8 +3,8 @@ import {
   "fluxionlab/axiom/app",
   "fluxionlab/axiom/internal/check",
   "fluxionlab/axiom/internal/kernel",
-  "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/model" @m,
+  "moonbitlang/core/async",
   "moonbitlang/core/debug",
 } for "wbtest"
 

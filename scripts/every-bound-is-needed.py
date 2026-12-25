@@ -18,7 +18,7 @@ COPIES = 6
 def copy_to(where):
     os.makedirs(where)
     shutil.copy(f"{ROOT}/moon.mod", where)
-    for package in ("model", "internal/kernel", "internal/plan", "internal/text"):
+    for package in ("model", "internal/code", "internal/kernel", "internal/plan", "internal/text"):
         shutil.copytree(f"{ROOT}/src/{package}", f"{where}/src/{package}",
                         ignore=shutil.ignore_patterns("*test.mbt"))
     os.makedirs(f"{where}/scripts")

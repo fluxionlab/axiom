@@ -145,11 +145,11 @@ fn to_json(ty : @plan.TypePlan, value : @plan.Value) -> Json raise Unfit {
       }
       Json::array(out)
     }
-    (Record(cells), One(given)) => {
+    (Record(record), One(given)) => {
       let out : Map[String, Json] = Map([])
-      for cell in cells {
-        guard given.get(cell.0) is Some(v) else { raise Unfit }
-        out[cell.0] = to_json(cell.1, v)
+      for item in record.items {
+        guard given.get(item.name) is Some(v) else { raise Unfit }
+        out[item.name] = to_json(item.ty, v)
       }
       guard given.length() == out.length() else { raise Unfit }
       Json::object(out)
@@ -183,11 +183,11 @@ fn from_json(ty : @plan.TypePlan, json : Json) -> @plan.Value raise Unfit {
       }
       Many(out)
     }
-    (Record(cells), Object(all)) => {
+    (Record(record), Object(all)) => {
       let out : Map[String, @plan.Value] = Map([])
-      for cell in cells {
-        guard all.get(cell.0) is Some(x) else { raise Unfit }
-        out[cell.0] = from_json(cell.1, x)
+      for item in record.items {
+        guard all.get(item.name) is Some(x) else { raise Unfit }
+        out[item.name] = from_json(item.ty, x)
       }
       guard all.length() == out.length() else { raise Unfit }
       One(out)

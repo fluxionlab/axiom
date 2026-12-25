@@ -33,6 +33,8 @@ priv struct Kept {
   /// It is computed from rows there may be none of.
   may_be_none : Bool
   owners : Array[@plan.OwnerPlan]
+  /// For each of them who has no account, of which entity the one is that may turn out to be his.
+  accounts : Array[String?]
 }
 
 ///|
@@ -137,7 +139,12 @@ fn Looking::sees(
   let owners = []
   for i, o in kept.owners {
     if came(row, "\{kept.name}@\{i + 1}", self.act) is Text(id) {
-      let owner : @land.Owner = { kind: o.to, id, }
+      // Once it is known which account is his, it is of that.
+      let owner : @land.Owner = match kept.accounts[i] {
+        Some(kind) if came(row, "\{kept.name}=\{i + 1}", self.act) is Text(id) =>
+          { kind, id, }
+        _ => { kind: o.to, id, }
+      }
       if self.mine.contains(owner) {
         return
       }

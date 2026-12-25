@@ -22,7 +22,7 @@ pub fn Held::count(Self) -> Int32
 pub fn Held::key(Self, String) -> Bool
 pub fn Held::known(Self) -> Wanted
 pub fn Held::missed(Self, @plan.RowKey) -> Bool
-pub fn Held::none(&@driver.TransactionConn) -> Self
+pub fn Held::none(&@driver.TransactionConn, schema? : String) -> Self
 pub fn Held::row(Self, @plan.RowKey) -> @plan.Strength?
 pub fn Held::taken(Self) -> Array[Taken]
 pub fn Held::tx(Self) -> &@driver.TransactionConn

@@ -68,8 +68,9 @@ pub(all) enum Why {
   /// The anchor of a sweep, and a row that comes into what is swept.
   Sweep
   SweepEnter
-  /// What a decision reads.
+  /// What a decision reads: one row, or one of a set.
   Read
+  ReadOf
   ReadAnchor
   ReadEnter
   Rewrite
@@ -131,6 +132,9 @@ pub(all) enum Reach {
   /// The rows the decision asks for by the read with this number, and for a set its anchor.
   Read(Int32)
   ReadAnchor(Int32)
+  /// What the item with this name has to go with or to be tied to by a row that is found by neither its
+  /// id nor a reference: the rows of this entity that `whose` has told the answer hangs on.
+  Tied(String)
   /// The rows of the node themselves.
   Row(node~ : Int32)
   /// The rows the rule with this name is about when a row of the node causes it: found as its
@@ -227,13 +231,15 @@ pub(all) enum HappensPlan {
 
 ///|
 /// What can happen in a dispatch, and what brought it about. The checks, the locks and the listing
-/// go by this one tree; the parent comes before the child.
+/// go by this one tree; the parent comes before the child. Whether two nodes are one event is told
+/// by `from`, `entity` and `happens` together, and never by the entity, the state or a name alone:
+/// one branch can bring a new row into a state and move its own row into the same one.
 #derive(Eq, Debug)
 pub(all) struct NodePlan {
   entity : String
   happens : HappensPlan
-  /// The node that caused it and the rule that did it; none for the root.
-  from : (Int32, String)?
+  /// None for the root.
+  from : FromPlan?
 }
 
 ///|

@@ -55,6 +55,7 @@ async fn Tables::open_in(
   @driver.with_transaction(cap, driver, async fn(tx) {
     if self.make_or_look(tx) {
       stamped_alike(tx, for_tests)
+      self.meant_alike(tx)
     }
     self.take_over(tx, take_back, for_tests)
   }) catch {
@@ -65,6 +66,9 @@ async fn Tables::open_in(
     | @driver.DriverError::Closed =>
       raise Again("the database could not be opened")
     // What the database says of a table has names in it and no values.
+    @driver.DriverError::QueryFailed(message~, ..)
+    | @driver.DriverError::UniqueViolation(message~, ..) =>
+      raise Broken("the database could not be opened: \{message}")
     err => raise Broken("the database could not be opened: \{err}")
   }
 }
@@ -114,7 +118,7 @@ async fn Tables::make_or_look(
   }
   let known = [
     ..kernel_plans.map(p => bare(@names.kernel_table(p.table))),
-    ..self.tables.map(t => t.name),
+    ..self.tables.map(t => t.called()),
   ]
   let ours = live
     .iter()
@@ -166,6 +170,29 @@ async fn stamped_alike(tx : &@driver.TransactionConn, for_tests : Bool) -> Unit 
 }
 
 ///|
+/// Tables that look alike may have been written by a version that meant something else by a column.
+async fn Tables::meant_alike(
+  self : Tables,
+  tx : &@driver.TransactionConn,
+) -> Unit {
+  let rows = tx.query(
+    "SELECT \"meanings\" FROM \{@names.kernel_table(Engine)} WHERE \"current\" = 1",
+    [],
+  )
+  guard rows is [row] && row.get_at(0) is Some(Text(before)) else {
+    raise NotOpened(
+      "the database does not tell which version of the application it is for",
+    )
+  }
+  let otherwise = meant_otherwise(@text.parse_json(before), self.meanings())
+  if !otherwise.is_empty() {
+    raise NotOpened(
+      "the tables in the database are not those that are declared:\n\{otherwise.join("\n")}",
+    )
+  }
+}
+
+///|
 /// Makes this fingerprint the current one, unless another has already taken its place.
 async fn Tables::take_over(
   self : Tables,
@@ -191,8 +218,8 @@ async fn Tables::take_over(
     [],
   )
   let _ = tx.execute(
-    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\") VALUES (\{first}, 1, \{if for_tests { 1 } else { 0 }}) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
-    [Text(mine)],
+    "INSERT INTO \{engine} (\"fingerprint\", \"current\", \"for_tests\", \"meanings\") VALUES (\{first}, 1, \{if for_tests { 1 } else { 0 }}, \{self.dialect.placeholder(2)}) ON CONFLICT (\"fingerprint\") DO UPDATE SET \"current\" = 1",
+    [Text(mine), Text(@text.json_text(self.meanings()))],
   )
 }
 
@@ -246,7 +273,7 @@ async fn own_schema_alone(
   // The default search_path begins with the name of the user: it is enough that somebody makes a
   // schema of that name, and the application would begin anew in it.
   if row.get_at(2).bind(v => v.as_bool()) is Some(true) && !tables.is_empty() {
-    let names = tables.map(t => "'\{t.name}'").join(", ")
+    let names = tables.map(t => "'\{t.called()}'").join(", ")
     let elsewhere = tx.query(
       "SELECT n.nspname::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND c.relname IN (\{names}) AND n.nspname = ANY (current_schemas(false)) ORDER BY n.nspname = current_schema() DESC, n.nspname LIMIT 1",
       [],

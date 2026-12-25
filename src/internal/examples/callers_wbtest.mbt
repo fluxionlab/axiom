@@ -22,10 +22,12 @@ let r10_vip_mate : @m.Who[Membership] = @m.acting(
 )
 
 ///|
-let r10_actdo : @m.Interaction[Unit, Membership] = @m.interaction(
+let r10_actdo : @m.Interaction[Unit, Unit, Membership] = @m.interaction(
   "Do",
   who=r10_vip_mate,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -34,10 +36,12 @@ let r32_loose_who : @m.Who[User] = @m.callers("loose", of=user, live=me => {
 })
 
 ///|
-let r32_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let r32_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=r32_loose_who,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -46,9 +50,13 @@ let s04_w_ : @m.Who[User] = @m.callers("w", of=user, live=_ => {
 })
 
 ///|
-let s04_actdo : @m.Interaction[Unit, User] = @m.interaction("Do", who=s04_w_, _ => {
-  ()
-})
+let s04_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
+  "Do",
+  who=s04_w_,
+  _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 let r48_lvl : @m.Claim[Int64] = @m.claim("level", @m.int)
@@ -57,9 +65,13 @@ let r48_lvl : @m.Claim[Int64] = @m.claim("level", @m.int)
 let r48_lvl2 : @m.Claim[String] = @m.claim("level", @m.text(least=0, most=200))
 
 ///|
-let r48_actdo : @m.Interaction[Unit, User] = @m.interaction("Do", who=person, _ => {
-  ()
-})
+let r48_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct R05Seat {
@@ -89,10 +101,12 @@ let r05_seated : @m.Who[R05Seat] = @m.acting(
 )
 
 ///|
-let r05_actdo : @m.Interaction[Unit, R05Seat] = @m.interaction(
+let r05_actdo : @m.Interaction[Unit, Unit, R05Seat] = @m.interaction(
   "Do",
   who=r05_seated,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -117,10 +131,12 @@ let r06_person2 : @m.Who[R06Robot] = @m.callers("person", of=r06_robot, live=_ =
 })
 
 ///|
-let r06_actdo : @m.Interaction[Unit, R06Robot] = @m.interaction(
+let r06_actdo : @m.Interaction[Unit, Unit, R06Robot] = @m.interaction(
   "Do",
   who=r06_person2,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -143,10 +159,12 @@ let r58_seated : @m.Who[R58Seat] = @m.acting(
 )
 
 ///|
-let r58_actdo : @m.Interaction[Unit, R58Seat] = @m.interaction(
+let r58_actdo : @m.Interaction[Unit, Unit, R58Seat] = @m.interaction(
   "Do",
   who=r58_seated,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -167,10 +185,12 @@ struct U01A {
 }
 
 ///|
-let u01_actdo : @m.Interaction[U01A, @m.System] = @m.interaction(
+let u01_actdo : @m.Interaction[U01A, Unit, @m.System] = @m.interaction(
   "Do",
   who=@m.system,
   i => { rows: i.appends(u01_k_), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -193,10 +213,12 @@ let a01_seated : @m.Who[A01Seat] = @m.acting(
 )
 
 ///|
-let a01_actdo : @m.Interaction[Unit, A01Seat] = @m.interaction(
+let a01_actdo : @m.Interaction[Unit, Unit, A01Seat] = @m.interaction(
   "Do",
   who=a01_seated,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -219,17 +241,19 @@ let a04_seated : @m.Who[A04Seat] = @m.acting(
 )
 
 ///|
-let a04_actdo : @m.Interaction[Unit, A04Seat] = @m.interaction(
+let a04_actdo : @m.Interaction[Unit, Unit, A04Seat] = @m.interaction(
   "Do",
   who=a04_seated,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
 let q13_two : @m.Claim[Bool] = @m.claim("two", @m.bool)
 
 ///|
-let q13_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let q13_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person.only(
     "passed",
@@ -237,13 +261,15 @@ let q13_actdo : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
 let q13x_two : @m.Claim[Bool] = @m.claim("two", @m.bool)
 
 ///|
-let q13x_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let q13x_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person.only(
     "passed",
@@ -251,6 +277,8 @@ let q13x_actdo : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -269,10 +297,12 @@ let q55_acct : @m.Entity[Q55Acct] = @m.entity(@m.name("Acct"), c => {
 let q55_peep : @m.Who[Q55Acct] = @m.callers("peep", of=q55_acct)
 
 ///|
-let q55_actdo : @m.Interaction[Unit, Q55Acct] = @m.interaction(
+let q55_actdo : @m.Interaction[Unit, Unit, Q55Acct] = @m.interaction(
   "Do",
   who=q55_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -295,10 +325,12 @@ let q55b_peep : @m.Who[Q55bAcct] = @m.callers(
 )
 
 ///|
-let q55b_actdo : @m.Interaction[Unit, Q55bAcct] = @m.interaction(
+let q55b_actdo : @m.Interaction[Unit, Unit, Q55bAcct] = @m.interaction(
   "Do",
   who=q55b_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -322,10 +354,12 @@ let q55c_peep : @m.Who[Q55cAcct] = @m.callers(
 )
 
 ///|
-let q55c_actdo : @m.Interaction[Unit, Q55cAcct] = @m.interaction(
+let q55c_actdo : @m.Interaction[Unit, Unit, Q55cAcct] = @m.interaction(
   "Do",
   who=q55c_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -344,10 +378,12 @@ let q55d_peep : @m.Who[Q55dAcct] = @m.callers("peep", of=q55d_acct, live=_ => {
 })
 
 ///|
-let q55d_actdo : @m.Interaction[Unit, Q55dAcct] = @m.interaction(
+let q55d_actdo : @m.Interaction[Unit, Unit, Q55dAcct] = @m.interaction(
   "Do",
   who=q55d_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -364,10 +400,12 @@ let q55x_acct : @m.Entity[Q55xAcct] = @m.entity(@m.name("Acct"), c => {
 let q55x_peep : @m.Who[Q55xAcct] = @m.callers("peep", of=q55x_acct)
 
 ///|
-let q55x_actdo : @m.Interaction[Unit, Q55xAcct] = @m.interaction(
+let q55x_actdo : @m.Interaction[Unit, Unit, Q55xAcct] = @m.interaction(
   "Do",
   who=q55x_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -390,10 +428,12 @@ let q55y_peep : @m.Who[Q55yAcct] = @m.callers(
 )
 
 ///|
-let q55y_actdo : @m.Interaction[Unit, Q55yAcct] = @m.interaction(
+let q55y_actdo : @m.Interaction[Unit, Unit, Q55yAcct] = @m.interaction(
   "Do",
   who=q55y_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -430,17 +470,21 @@ let q56_peep : @m.Who[Q56Cust] = @m.callers("peep", of=q56_cust, live=me => {
 })
 
 ///|
-let q56_actdo : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let q56_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let q56_actdo1 : @m.Interaction[Unit, Q56Cust] = @m.interaction(
+let q56_actdo1 : @m.Interaction[Unit, Unit, Q56Cust] = @m.interaction(
   "Do1",
   who=q56_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -479,17 +523,21 @@ let q56b_peep : @m.Who[Q56bCust] = @m.callers(
 )
 
 ///|
-let q56b_actdo : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let q56b_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let q56b_actdo1 : @m.Interaction[Unit, Q56bCust] = @m.interaction(
+let q56b_actdo1 : @m.Interaction[Unit, Unit, Q56bCust] = @m.interaction(
   "Do1",
   who=q56b_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -526,24 +574,28 @@ let q56x_peep : @m.Who[Q56xCust] = @m.callers("peep", of=q56x_cust, live=me => {
 })
 
 ///|
-let q56x_actdo : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let q56x_actdo : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let q56x_actdo1 : @m.Interaction[Unit, Q56xCust] = @m.interaction(
+let q56x_actdo1 : @m.Interaction[Unit, Unit, Q56xCust] = @m.interaction(
   "Do1",
   who=q56x_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
 let q59_mail : @m.Claim[String] = @m.claim("mail", @m.text(least=0, most=200))
 
 ///|
-let q59_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let q59_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person.only(
     "has_mail",
@@ -551,6 +603,8 @@ let q59_actdo : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -560,7 +614,7 @@ let q59x_mail : @m.Claim[@m.Personal[String]] = @m.claim(
 )
 
 ///|
-let q59x_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let q59x_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person.only(
     "has_mail",
@@ -568,6 +622,8 @@ let q59x_actdo : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -580,7 +636,7 @@ let q59y_mail : @m.Claim[String] = @m.claim(
 )
 
 ///|
-let q59y_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let q59y_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person.only(
     "has_mail",
@@ -588,6 +644,8 @@ let q59y_actdo : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -614,10 +672,12 @@ let q66_mate : @m.Who[Q66Crew] = @m.acting(
 )
 
 ///|
-let q66_actdo : @m.Interaction[Unit, Q66Crew] = @m.interaction(
+let q66_actdo : @m.Interaction[Unit, Unit, Q66Crew] = @m.interaction(
   "Do",
   who=q66_mate,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -644,10 +704,12 @@ let q66x_mate : @m.Who[Q66xCrew] = @m.acting(
 )
 
 ///|
-let q66x_actdo : @m.Interaction[Unit, Q66xCrew] = @m.interaction(
+let q66x_actdo : @m.Interaction[Unit, Unit, Q66xCrew] = @m.interaction(
   "Do",
   who=q66x_mate,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -681,13 +743,15 @@ let q68_peep : @m.Who[Q68Acct] = @m.callers("peep", of=q68_acct, live=me => {
 })
 
 ///|
-let q68_actdo : @m.Interaction[Unit, Q68Acct] = @m.interaction(
+let q68_actdo : @m.Interaction[Unit, Unit, Q68Acct] = @m.interaction(
   "Do",
   who=q68_peep.even_if_not_live(
     [nope],
     why="one who is suspended has to see his own",
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -721,13 +785,15 @@ let q68b_peep : @m.Who[Q68bAcct] = @m.callers("peep", of=q68b_acct, live=me => {
 })
 
 ///|
-let q68b_actdo : @m.Interaction[Unit, Q68bAcct] = @m.interaction(
+let q68b_actdo : @m.Interaction[Unit, Unit, Q68bAcct] = @m.interaction(
   "Do",
   who=q68b_peep.even_if_not_live(
     [],
     why="one who is suspended has to see his own",
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -761,10 +827,12 @@ let q68c_peep : @m.Who[Q68cAcct] = @m.callers("peep", of=q68c_acct, live=me => {
 })
 
 ///|
-let q68c_actdo : @m.Interaction[Unit, Q68cAcct] = @m.interaction(
+let q68c_actdo : @m.Interaction[Unit, Unit, Q68cAcct] = @m.interaction(
   "Do",
   who=q68c_peep.even_if_not_live([q68c_paused_], why=" "),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -787,10 +855,12 @@ let q68d_sat : @m.Who[Q68dSeat8] = @m.acting(
 )
 
 ///|
-let q68d_actdo : @m.Interaction[Unit, Q68dSeat8] = @m.interaction(
+let q68d_actdo : @m.Interaction[Unit, Unit, Q68dSeat8] = @m.interaction(
   "Do",
   who=q68d_sat,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -824,13 +894,15 @@ let q68x_peep : @m.Who[Q68xAcct] = @m.callers("peep", of=q68x_acct, live=me => {
 })
 
 ///|
-let q68x_actdo : @m.Interaction[Unit, Q68xAcct] = @m.interaction(
+let q68x_actdo : @m.Interaction[Unit, Unit, Q68xAcct] = @m.interaction(
   "Do",
   who=q68x_peep.even_if_not_live(
     [q68x_paused_],
     why="one who is suspended has to see his own",
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -864,13 +936,15 @@ let q68y_peep : @m.Who[Q68yAcct] = @m.callers("peep", of=q68y_acct, live=me => {
 })
 
 ///|
-let q68y_actdo : @m.Interaction[Unit, Q68yAcct] = @m.interaction(
+let q68y_actdo : @m.Interaction[Unit, Unit, Q68yAcct] = @m.interaction(
   "Do",
   who=q68y_peep.even_if_not_live(
     [q68y_paused_, q68y_gone_],
     why="one who is suspended has to see his own",
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -892,10 +966,12 @@ let v01_acct : @m.Entity[V01Acct] = @m.entity(@m.name("Acct"), c => {
 let v01_peep : @m.Who[V01Acct] = @m.callers("peep", of=v01_acct, live=_ => [])
 
 ///|
-let v01_actdo : @m.Interaction[Unit, V01Acct] = @m.interaction(
+let v01_actdo : @m.Interaction[Unit, Unit, V01Acct] = @m.interaction(
   "Do",
   who=v01_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -919,10 +995,12 @@ let v02_peep : @m.Who[V02Acct] = @m.callers("peep", of=v02_acct, live=_ => {
 })
 
 ///|
-let v02_actdo : @m.Interaction[Unit, V02Acct] = @m.interaction(
+let v02_actdo : @m.Interaction[Unit, Unit, V02Acct] = @m.interaction(
   "Do",
   who=v02_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -946,10 +1024,12 @@ let v03_peep : @m.Who[V03Acct] = @m.callers("peep", of=v03_acct, live=me => {
 })
 
 ///|
-let v03_actdo : @m.Interaction[Unit, V03Acct] = @m.interaction(
+let v03_actdo : @m.Interaction[Unit, Unit, V03Acct] = @m.interaction(
   "Do",
   who=v03_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -973,10 +1053,12 @@ let v04_peep : @m.Who[V04Acct] = @m.callers("peep", of=v04_acct, live=me => {
 })
 
 ///|
-let v04_actdo : @m.Interaction[Unit, V04Acct] = @m.interaction(
+let v04_actdo : @m.Interaction[Unit, Unit, V04Acct] = @m.interaction(
   "Do",
   who=v04_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1000,10 +1082,12 @@ let v05_peep : @m.Who[V05Acct] = @m.callers("peep", of=v05_acct, live=me => {
 })
 
 ///|
-let v05_actdo : @m.Interaction[Unit, V05Acct] = @m.interaction(
+let v05_actdo : @m.Interaction[Unit, Unit, V05Acct] = @m.interaction(
   "Do",
   who=v05_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1028,17 +1112,21 @@ let v06b_sat : @m.Who[V06bSeat9] = @m.acting(
 )
 
 ///|
-let v06b_actdo : @m.Interaction[Unit, V06bSeat9] = @m.interaction(
+let v06b_actdo : @m.Interaction[Unit, Unit, V06bSeat9] = @m.interaction(
   "Do",
   who=v06b_sat,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let v06b_actdo1 : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let v06b_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do1",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1063,17 +1151,21 @@ let v07b_sat : @m.Who[V07bSeat9] = @m.acting(
 )
 
 ///|
-let v07b_actdo : @m.Interaction[Unit, V07bSeat9] = @m.interaction(
+let v07b_actdo : @m.Interaction[Unit, Unit, V07bSeat9] = @m.interaction(
   "Do",
   who=v07b_sat.even_if_not_live([nope], why="who left still sees earlier work"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let v07b_actdo1 : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let v07b_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do1",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1098,17 +1190,21 @@ let v07c_sat : @m.Who[V07cSeat9] = @m.acting(
 )
 
 ///|
-let v07c_actdo : @m.Interaction[Unit, V07cSeat9] = @m.interaction(
+let v07c_actdo : @m.Interaction[Unit, Unit, V07cSeat9] = @m.interaction(
   "Do",
   who=v07c_sat,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let v07c_actdo1 : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
+let v07c_actdo1 : @m.Interaction[Unit, Unit, @m.Anyone] = @m.interaction(
   "Do1",
   who=@m.anyone,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1127,10 +1223,12 @@ let w01_sitting : @m.Who[W01Desk] = @m.callers("sitting", of=w01_desk, live=me =
 })
 
 ///|
-let w01_actdo : @m.Interaction[Unit, W01Desk] = @m.interaction(
+let w01_actdo : @m.Interaction[Unit, Unit, W01Desk] = @m.interaction(
   "Do",
   who=w01_sitting,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1149,10 +1247,12 @@ let w02_sitting : @m.Who[W02Desk] = @m.callers("sitting", of=w02_desk, live=me =
 })
 
 ///|
-let w02_actdo : @m.Interaction[Unit, W02Desk] = @m.interaction(
+let w02_actdo : @m.Interaction[Unit, Unit, W02Desk] = @m.interaction(
   "Do",
   who=w02_sitting,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1169,10 +1269,12 @@ let w03_acct : @m.Entity[W03Acct] = @m.entity(@m.name("Acct"), c => {
 let w03_peep : @m.Who[W03Acct] = @m.callers("peep", of=w03_acct)
 
 ///|
-let w03_actdo : @m.Interaction[Unit, W03Acct] = @m.interaction(
+let w03_actdo : @m.Interaction[Unit, Unit, W03Acct] = @m.interaction(
   "Do",
   who=w03_peep.even_if_not_live([], why="they may appeal"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1189,14 +1291,16 @@ let w04_acct : @m.Entity[W04Acct] = @m.entity(@m.name("Acct"), c => {
 let w04_peep : @m.Who[W04Acct] = @m.callers("peep", of=w04_acct)
 
 ///|
-let w04_actdo : @m.Interaction[Unit, W04Acct] = @m.interaction(
+let w04_actdo : @m.Interaction[Unit, Unit, W04Acct] = @m.interaction(
   "Do",
   who=w04_peep.even_if_not_live([nope], why="they may appeal"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w05_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
+let w05_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do1",
   who=person.only(
     "few",
@@ -1204,10 +1308,12 @@ let w05_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w05_actdo2 : @m.Interaction[Unit, User] = @m.interaction(
+let w05_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do2",
   who=person.only(
     "few",
@@ -1215,10 +1321,12 @@ let w05_actdo2 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w06_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
+let w06_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do1",
   who=person.only(
     "few",
@@ -1226,10 +1334,12 @@ let w06_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w06_actdo2 : @m.Interaction[Unit, User] = @m.interaction(
+let w06_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do2",
   who=person.only(
     "few",
@@ -1237,6 +1347,8 @@ let w06_actdo2 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1246,7 +1358,7 @@ let w07_c0 : @m.Claim[Int64] = @m.claim("level", @m.int)
 let w07_c1 : @m.Claim[Bool] = @m.claim("level", @m.bool)
 
 ///|
-let w07_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
+let w07_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do0",
   who=person.only(
     "has0",
@@ -1254,10 +1366,12 @@ let w07_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w07_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
+let w07_actdo1 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do1",
   who=person.only(
     "has1",
@@ -1265,6 +1379,8 @@ let w07_actdo1 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1276,7 +1392,7 @@ let w08_c0 : @m.Claim[@m.Personal[String]] = @m.claim(
 )
 
 ///|
-let w08_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
+let w08_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do0",
   who=person.only(
     "has0",
@@ -1284,6 +1400,8 @@ let w08_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1293,7 +1411,7 @@ let w09_c0 : @m.Claim[Array[@m.Personal[String]]] = @m.claim(
 )
 
 ///|
-let w09_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
+let w09_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do0",
   who=person.only(
     "has0",
@@ -1301,6 +1419,8 @@ let w09_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1310,7 +1430,7 @@ let w10_c0 : @m.Claim[String] = @m.claim(
 )
 
 ///|
-let w10_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
+let w10_actdo0 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do0",
   who=person.only(
     "has0",
@@ -1318,18 +1438,26 @@ let w10_actdo0 : @m.Interaction[Unit, User] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w11_actdo : @m.Interaction[Unit, User] = @m.interaction("Do", who=person, _ => {
-  ()
-})
+let w11_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
-let w11_actagain : @m.Interaction[Unit, Staff] = @m.interaction(
+let w11_actagain : @m.Interaction[Unit, Unit, Staff] = @m.interaction(
   "Do",
   who=staff,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1346,10 +1474,12 @@ let w12_acct : @m.Entity[W12Acct] = @m.entity(@m.name("Acct"), c => {
 let w12_peep : @m.Who[W12Acct] = @m.callers("peep", of=w12_acct)
 
 ///|
-let w12_actdo : @m.Interaction[Unit, W12Acct] = @m.interaction(
+let w12_actdo : @m.Interaction[Unit, Unit, W12Acct] = @m.interaction(
   "Do",
   who=w12_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1373,10 +1503,12 @@ let w13_peep : @m.Who[W13Acct] = @m.callers("peep", of=w13_acct, live=me => {
 })
 
 ///|
-let w13_actdo : @m.Interaction[Unit, W13Acct] = @m.interaction(
+let w13_actdo : @m.Interaction[Unit, Unit, W13Acct] = @m.interaction(
   "Do",
   who=w13_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1397,10 +1529,12 @@ let w14_peep : @m.Who[W14Acct] = @m.callers("peep", of=w14_acct, live=me => {
 })
 
 ///|
-let w14_actdo : @m.Interaction[Unit, W14Acct] = @m.interaction(
+let w14_actdo : @m.Interaction[Unit, Unit, W14Acct] = @m.interaction(
   "Do",
   who=w14_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1419,9 +1553,13 @@ struct W15A {
 }
 
 ///|
-let w15_actdo : @m.Interaction[W15A, User] = @m.interaction("Do", who=person, i => {
-  rows: i.appends(w15_k_),
-})
+let w15_actdo : @m.Interaction[W15A, Unit, User] = @m.interaction(
+  "Do",
+  who=person,
+  i => { rows: i.appends(w15_k_), },
+  outcome=@m.done(),
+  does=(_, _) => [],
+)
 
 ///|
 struct W16K {
@@ -1439,10 +1577,12 @@ struct W16A {
 }
 
 ///|
-let w16_actdo : @m.Interaction[W16A, Membership] = @m.interaction(
+let w16_actdo : @m.Interaction[W16A, Unit, Membership] = @m.interaction(
   "Do",
   who=teammate,
   i => { rows: i.appends(w16_k_), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1461,10 +1601,12 @@ struct W17A {
 }
 
 ///|
-let w17_actdo : @m.Interaction[W17A, @m.System] = @m.interaction(
+let w17_actdo : @m.Interaction[W17A, Unit, @m.System] = @m.interaction(
   "Do",
   who=@m.system,
   i => { rows: i.appends(w17_k_), },
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1607,10 +1749,12 @@ let w18_peep : @m.Who[W18Acct] = @m.callers("peep", of=w18_acct, live=me => {
 })
 
 ///|
-let w18_actdo : @m.Interaction[Unit, W18Acct] = @m.interaction(
+let w18_actdo : @m.Interaction[Unit, Unit, W18Acct] = @m.interaction(
   "Do",
   who=w18_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1639,19 +1783,23 @@ let w19_peep : @m.Who[W19Other] = @m.callers("peep", of=w19_other, live=me => {
 })
 
 ///|
-let w19_actdo : @m.Interaction[Unit, W19Other] = @m.interaction(
+let w19_actdo : @m.Interaction[Unit, Unit, W19Other] = @m.interaction(
   "Do",
   who=w19_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w20_actdo : @m.Interaction[Unit, User] = @m.interaction(
+let w20_actdo : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do",
   who=person
     .only("few", me => me[user.f.name].equals(@m.lit("a")), or_refuse=nope)
     .even_if_not_live([suspended], why="they may appeal"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1690,10 +1838,12 @@ let w21_sitting : @m.Who[W21Desk] = @m.callers("sitting", of=w21_desk, live=me =
 })
 
 ///|
-let w21_actdo : @m.Interaction[Unit, W21Desk] = @m.interaction(
+let w21_actdo : @m.Interaction[Unit, Unit, W21Desk] = @m.interaction(
   "Do",
   who=w21_sitting,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1743,10 +1893,12 @@ let w22_sitting : @m.Who[W22Desk] = @m.callers("sitting", of=w22_desk, live=me =
 })
 
 ///|
-let w22_actdo : @m.Interaction[Unit, W22Desk] = @m.interaction(
+let w22_actdo : @m.Interaction[Unit, Unit, W22Desk] = @m.interaction(
   "Do",
   who=w22_sitting,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1792,10 +1944,12 @@ let w23_sitting : @m.Who[W23Desk] = @m.callers("sitting", of=w23_desk, live=me =
 })
 
 ///|
-let w23_actdo : @m.Interaction[Unit, W23Desk] = @m.interaction(
+let w23_actdo : @m.Interaction[Unit, Unit, W23Desk] = @m.interaction(
   "Do",
   who=w23_sitting,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1848,10 +2002,12 @@ let w24_peep : @m.Who[W24Acct] = @m.callers("peep", of=w24_acct, live=me => {
 })
 
 ///|
-let w24_actdo : @m.Interaction[Unit, W24Acct] = @m.interaction(
+let w24_actdo : @m.Interaction[Unit, Unit, W24Acct] = @m.interaction(
   "Do",
   who=w24_peep,
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
@@ -1876,7 +2032,7 @@ let w25_robot : @m.Who[W25Bot] = @m.callers(
 )
 
 ///|
-let w25_actdo1 : @m.Interaction[Unit, W25Bot] = @m.interaction(
+let w25_actdo1 : @m.Interaction[Unit, Unit, W25Bot] = @m.interaction(
   "Do1",
   who=w25_robot.only(
     "few",
@@ -1889,15 +2045,19 @@ let w25_actdo1 : @m.Interaction[Unit, W25Bot] = @m.interaction(
     or_refuse=nope,
   ),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|
-let w25_actdo2 : @m.Interaction[Unit, User] = @m.interaction(
+let w25_actdo2 : @m.Interaction[Unit, Unit, User] = @m.interaction(
   "Do2",
   who=person
     .only("some", me => me[user.f.name].equals(@m.lit("a")), or_refuse=nope)
     .even_if_not_live([suspended], why="they may appeal"),
   _ => (),
+  outcome=@m.done(),
+  does=(_, _) => [],
 )
 
 ///|

@@ -77,6 +77,12 @@ pub struct Told {
 }
 
 ///|
+/// The id of a row named by a payload, with the answer where there is none: from it one can walk on.
+pub struct Found {
+  priv unit : Unit
+}
+
+///|
 /// The id of a row named by a payload, with the way it was found to belong to the caller.
 pub struct Way[P] {
   priv options : Array[P]
@@ -91,6 +97,9 @@ pub impl Anchor for Link
 
 ///|
 pub impl Anchor for Stamped
+
+///|
+pub impl Anchor for Found
 
 ///|
 pub impl[L : Anchor] Anchor for Walked[L]
@@ -144,6 +153,16 @@ pub impl Groups for Stamped
 pub impl[K : Groups] Groups for Present[K]
 
 ///|
+/// Says as whom a row acts, for `acting`: a reference of the row itself that is always there.
+pub trait Behind {}
+
+///|
+pub impl Behind for Link
+
+///|
+pub impl Behind for Stamped
+
+///|
 /// Given by whoever makes the row.
 pub trait AtBirth {}
 
@@ -161,6 +180,9 @@ pub impl AtBirth for Told
 
 ///|
 pub impl[P] AtBirth for Way[P]
+
+///|
+pub impl AtBirth for Found
 
 ///|
 /// A column of the row itself, not one reached from it.
@@ -192,6 +214,9 @@ pub impl Own for Told
 
 ///|
 pub impl[P] Own for Way[P]
+
+///|
+pub impl Own for Found
 
 ///|
 /// Kept in the row as it was written, not computed. Filters over many rows ask only these.
@@ -247,6 +272,9 @@ pub impl InRule for Told
 pub impl[P] InRule for Way[P]
 
 ///|
+pub impl InRule for Found
+
+///|
 pub impl[L : InRule] InRule for Walked[L]
 
 ///|
@@ -276,6 +304,9 @@ pub impl InEvent for Told
 
 ///|
 pub impl[P] InEvent for Way[P]
+
+///|
+pub impl InEvent for Found
 
 ///|
 pub impl[L : Stored] InEvent for Walked[L]
@@ -312,6 +343,9 @@ pub impl Readable for Told
 pub impl[P] Readable for Way[P]
 
 ///|
+pub impl Readable for Found
+
+///|
 pub impl[L : InRule] Readable for Walked[L]
 
 ///|
@@ -326,6 +360,9 @@ pub impl InPayload for Told
 
 ///|
 pub impl[P] InPayload for Way[P]
+
+///|
+pub impl InPayload for Found
 
 ///|
 /// Changed by rules.

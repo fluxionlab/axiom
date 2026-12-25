@@ -4,20 +4,18 @@
 import {
   "fluxionlab/axiom/internal/digest",
   "fluxionlab/axiom/driver",
-  "fluxionlab/axiom/storage",
   "fluxionlab/axiom/internal/hold",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/land/names",
   "fluxionlab/axiom/internal/plan",
   "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/debug",
   "moonbitlang/core/string",
 }
 
 import {
-  "fluxionlab/axiom/core",
   "fluxionlab/axiom/model" @m,
-  "fluxionlab/axiom/runtime",
   "moonbitlang/core/async",
 } for "wbtest"
 

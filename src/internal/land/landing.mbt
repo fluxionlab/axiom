@@ -299,7 +299,9 @@ async fn Writer::references_hold(
   let born : Map[@plan.RowKey, Unit] = Map([])
   let written : Map[String, Array[Turned]] = Map([])
   let gone : Map[String, Array[String]] = Map([])
+  let looked_at : Map[@plan.RowKey, Unit] = Map([])
   for r in rows {
+    looked_at[r.key] = ()
     match written.get(r.table.name) {
       Some(all) => all.push(r)
       None => written[r.table.name] = [r]
@@ -350,7 +352,7 @@ async fn Writer::references_hold(
           part.1,
         )
         for id in pointing {
-          if !mine.iter().any(r => r.key.id == id) {
+          if !looked_at.contains({ entity: t.name, id, }) {
             raise still_referenced(t.name, c.name)
           }
         }

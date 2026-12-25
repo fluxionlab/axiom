@@ -38,11 +38,7 @@ fn may(name : String, kind : Kind) -> KernelColumn {
 ///|
 /// The requests somebody has still to do something about. Whoever looks for them writes it so, or
 /// the index is not used.
-let under_way : String = "\"step\" IN ('to_send', 'asked')"
-
-///|
-/// Of the reports with one key only the first counts; one that says something else is kept too.
-let the_first : String = "\"their_key\" IS NOT NULL AND (\"conclusion\" IS NULL OR \"conclusion\" <> 'differs')"
+pub let under_way : String = "\"step\" IN ('to_send', 'asked', 'accepted')"
 
 ///|
 /// Every table of the kernel, in the order they are made. `_Engine_` is the first: by it another
@@ -56,6 +52,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("current", Number),
       // 1 where the database is one for tests; the same in every row.
       must("for_tests", Number),
+      // What the values of each column mean, which the tables do not tell.
+      must("meanings", Words),
     ],
     primary: ["fingerprint"],
     indexes: [("current", true, ["current"], "\"current\" = 1")],
@@ -98,8 +96,10 @@ let kernel_plans : Array[KernelPlan] = [
       must("entry", Number),
       must("event", Words),
       must("content", Words),
-      // `to_send`; `asked`, when it was sent and nobody knows what became of it; `answered`; `left`,
-      // when it is not sent any more.
+      // What the values in it were when it was put down: another version may read them otherwise.
+      must("shape", Words),
+      // `to_send`; `asked`, when it was sent and nobody knows what became of it; `accepted`, when the
+      // other side has it and will tell later; `answered`; `left`, when it is not sent any more.
       must("step", Words),
       must("tries", Number),
       may("first_at", Number),
@@ -126,6 +126,7 @@ let kernel_plans : Array[KernelPlan] = [
       must("at", Number),
       must("by", Words),
       must("cells", Words),
+      must("shape", Words),
       // How often somebody has begun with it and was cut off, and when that was counted last.
       must("tries", Number),
       may("counted_at", Number),
@@ -136,7 +137,7 @@ let kernel_plans : Array[KernelPlan] = [
     ],
     primary: ["id"],
     indexes: [
-      ("their_key", true, ["cause", "name", "their_key"], the_first),
+      ("their_key", false, ["name", "their_key"], "\"their_key\" IS NOT NULL"),
       ("open", false, ["at", "id"], "\"conclusion\" IS NULL"),
     ],
   },
@@ -210,6 +211,8 @@ let kernel_plans : Array[KernelPlan] = [
       must("since", Number),
       may("event", Words),
       may("closed_at", Number),
+      // What somebody has said to it when it was settled.
+      may("why", Words),
     ],
     primary: ["kind", "at", "row_entity", "row_id", "due"],
     indexes: [("open", false, ["kind", "since"], "\"closed_at\" IS NULL")],
@@ -241,7 +244,7 @@ fn kernel_statements(
     let name = bare(quoted)
     let lines = plan.columns.map(c => {
       let ty = match (c.kind, dialect) {
-        (Words, _) => @storage.text_column_type(dialect)
+        (Words, _) => text_type(dialect)
         (Number, Postgres) => "bigint"
         (Number, Sqlite) => "INTEGER"
       }

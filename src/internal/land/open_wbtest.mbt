@@ -639,6 +639,7 @@ async test "postgres: a reference that broke in between is told in the dispatch"
         erased: [],
         troubles: [],
         fired: [],
+        births: Map([]),
       }
       told = try tables.land_in(tx, landing, every_lock, false) catch {
         @run.Stop::Again(_) => "again"

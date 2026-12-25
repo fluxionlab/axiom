@@ -47,14 +47,60 @@ fn item(name : String, ty : @plan.TypePlan) -> @plan.ItemPlan {
   {
     name,
     ty,
-    whose: Unasked,
+    whose: None,
     seen: false,
     missing: None,
     repeats: false,
     only_noted: false,
     owners: [],
-    inner: [],
-    inner_checks: [],
+  }
+}
+
+///|
+fn record(items : Array[(String, @plan.TypePlan)]) -> @plan.TypePlan {
+  Record({
+    who: {
+      kind: Anyone,
+      name: "anyone",
+      of: None,
+      live: [],
+      never_stops: None,
+      layer: None,
+      only: [],
+      waiver: None,
+    },
+    items: items.map(i => item(i.0, i.1)),
+    checks: [],
+  })
+}
+
+///|
+/// An interaction, as far as `land` asks about it.
+fn asked(name : String, once : @plan.OncePlan) -> @plan.AskPlan {
+  {
+    name,
+    who: {
+      kind: Anyone,
+      name: "somebody",
+      of: None,
+      live: [],
+      never_stops: None,
+      layer: None,
+      only: [],
+      waiver: None,
+    },
+    items: [],
+    checks: [],
+    needs: [],
+    once: Some(once),
+    outcome: Done(ignoring=[]),
+    appends: [],
+    reads: [],
+    rewrites: [],
+    refuses: [],
+    digests: [],
+    steps: [],
+    decides: false,
   }
 }
 
@@ -73,6 +119,10 @@ fn club() -> @plan.Program {
       },
       { ..limits("Post", []), sequences: [("nr", ["board"])], },
     ],
+    asks: [
+      asked("Do", PerCaller(["number"])),
+      asked("Tell", Reported(["to", "at"], sent_as=[])),
+    ],
     processes: [
       {
         name: "Print",
@@ -87,7 +137,7 @@ fn club() -> @plan.Program {
         receipt: [
           item("number", Int),
           item("who", name),
-          item("lines", List(Record([("to", name), ("copies", Int)]))),
+          item("lines", List(record([("to", name), ("copies", Int)]))),
           item("scan", Opt(NotPersonal(Blob, "no"))),
           item("raw", Opt(NotPersonal(Json, "no"))),
         ],
@@ -193,6 +243,7 @@ async fn landed(
   erased~ : Array[Owner] = [],
   troubles~ : Array[Trouble] = [],
   fired~ : Array[Fired] = [],
+  births~ : Map[@plan.RowKey, @plan.Cells] = Map([]),
   holds~ : Holds = every_lock,
   unchecked~ : Bool = false,
 ) -> Result[Landed, String] {
@@ -210,6 +261,7 @@ async fn landed(
           erased,
           troubles,
           fired,
+          births,
         },
         holds,
         unchecked,
@@ -1013,15 +1065,28 @@ async fn a_request_is_put_down(driver : &@driver.DatabaseDriver) -> Unit {
   let of_a_moment = { ..trouble, due: Some(-5L), }
   within(driver, tx => note(tx, tables, of_a_moment, at=7L))
   assert_eq(open(), [trouble, of_a_moment, with_row])
-  within(driver, tx => settle(tx, tables, of_a_moment, at=8L))
+  within(driver, tx => settle(tx, tables, of_a_moment, why=None, at=8L))
   assert_eq(open(), [trouble, with_row])
   within(driver, tx => note(tx, tables, trouble, at=8L))
   assert_eq(open().length(), 2)
-  within(driver, tx => settle(tx, tables, trouble, at=9L))
+  let said_to_it = async fn() {
+    driver
+    .query(
+      "SELECT \"why\" FROM \"_Trouble_\" WHERE \"row_id\" = '' AND \"due\" = ''",
+      [],
+    )
+    .map(r => r.get_at(0))
+  }
+  within(driver, tx => {
+    settle(tx, tables, trouble, why=Some("asked them by phone"), at=9L)
+  })
   assert_eq(open(), [with_row])
+  assert_eq(said_to_it(), [Some(Text("asked them by phone"))])
   assert_eq(within(driver, tx => troubles(tx, tables, "other")), [])
   within(driver, tx => note(tx, tables, trouble, at=9L))
   assert_eq(open(), [with_row, trouble])
+  // It has come up again, and nobody has said anything to that.
+  assert_eq(said_to_it(), [Some(Null)])
   let _ = driver.execute(
     "UPDATE \"_Request_\" SET \"step\" = 'left', \"tries\" = 3, \"holder\" = 'w', \"fault\" = 'x', \"first_at\" = 1, \"until\" = 2, \"fence\" = 4",
     [],
@@ -1183,6 +1248,7 @@ async fn objects_come_and_go(driver : &@driver.DatabaseDriver) -> Unit {
           erased: [],
           troubles: [],
           fired: [],
+          births: Map([]),
         },
         every_lock,
         false,
@@ -1299,6 +1365,19 @@ async fn objects_that_wait(driver : &@driver.DatabaseDriver) -> Unit {
   now = Day
   assert_eq(tables.blob_round(keeping, @run.Halt::new()).did, 0)
   assert_eq(shelf.there.length(), 2)
+  // The other side has said that it has it, and may ask for the object still.
+  let _ = driver.execute("UPDATE \"_Request_\" SET \"step\" = 'accepted'", [])
+  let _ = driver.execute("UPDATE \"_Blob_\" SET \"ask_at\" = 0", [])
+  assert_eq(tables.blob_round(keeping, @run.Halt::new()).did, 0)
+  let rows = driver.query("SELECT \"content\" FROM \"_Request_\"", [])
+  guard rows is [row] && row.get_at(0) is Some(Text(content)) else {
+    fail("no request")
+  }
+  assert_eq(tables.request_content(content), { "picture": sent })
+  // It is over: nobody will send it any more.
+  let _ = driver.execute("UPDATE \"_Request_\" SET \"step\" = 'left'", [])
+  let _ = driver.execute("UPDATE \"_Blob_\" SET \"ask_at\" = 0", [])
+  assert_eq(tables.blob_round(keeping, @run.Halt::new()).did, 1)
 }
 
 ///|
@@ -1598,8 +1677,12 @@ fn all_personal() -> @plan.Program {
     ("near", Vector(2)),
     ("one", OneOf(["glad"])),
     ("all", List(Text(0, 9))),
-    ("record", Record([("a", Text(0, 9))])),
+    ("record", record([("a", Text(0, 9))])),
   ]
+  // Each where it has to be there, and where it may be missing.
+  for t in types.copy() {
+    types.push(("maybe_\{t.0}", Opt(t.1)))
+  }
   let whose : @plan.OwnerPlan = {
     path: { from: "Human", hops: [], column: "id", ty: Id("Human"), },
     to: "Human",
@@ -1696,8 +1779,11 @@ async fn every_type_is_erased(driver : &@driver.DatabaseDriver) -> Unit {
     "one": Text("glad"),
     "all": Many([Text("a")]),
     "record": One({ "a": Text("b") }),
-    "shared": Text("s"),
   }
+  for name, value in human.copy() {
+    human["maybe_\{name}"] = value
+  }
+  human["shared"] = Text("s")
   assert_eq(
     outcome(
       landed(driver, tables, event("e1"), [
@@ -1823,6 +1909,7 @@ async test "postgres: a row that is put aside does not keep others from pointing
           erased: [],
           troubles: [],
           fired: [],
+          births: Map([]),
         },
         every_lock,
         false,
@@ -1884,6 +1971,7 @@ async test "postgres: an object is not taken away while a row comes to have it" 
               erased: [],
               troubles: [],
               fired: [],
+              births: Map([]),
             },
             every_lock,
             false,
@@ -2158,6 +2246,7 @@ async fn a_refusal_writes_nothing(driver : &@driver.DatabaseDriver) -> Unit {
         erased: [],
         troubles: [],
         fired: [],
+        births: Map([]),
       }
       let told = try tables.land_in(tx, landing, every_lock, false) catch {
         @run.Stop::Refused(why, at~, ..) => "\{why.code} at \{at}"
@@ -2210,4 +2299,400 @@ test "a number of JSON is what it says" {
     ] {
     assert_false(alike(pair.0, pair.1), msg=pair.0)
   }
+}
+
+///|
+async fn a_key_with_a_name_in_it(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let ann : Owner = { kind: "Person", id: "u1", }
+  let bob : Owner = { kind: "Person", id: "u2", }
+  let put_event = async fn(
+    id : String,
+    cause : @plan.RootKey,
+    item : String,
+    owner : Owner,
+  ) {
+    let e : EventRow = {
+      ..event(id),
+      cause,
+      once_key: Some("key of \{id}"),
+      payload_digest: Some("digest of \{id}"),
+    }
+    let personal : Array[PersonalItem] = [
+      { item, value: Text("a name"), owner, },
+    ]
+    assert_eq(outcome(landed(driver, tables, e, [], personal~)), "done")
+  }
+  put_event("e1", Asked("Tell"), "to.name", ann)
+  put_event("e2", Asked("Tell"), "topic", ann)
+  put_event("e3", Asked("Tell"), "to", bob)
+  put_event("e4", Asked("Do"), "to", ann)
+  // The key is of another version of the application: it goes, too.
+  put_event("e5", Asked("Gone by now"), "to", ann)
+  assert_eq(
+    outcome(landed(driver, tables, event("e6"), [], erased=[ann])),
+    "done",
+  )
+  // What comes after it is not kept in this way either.
+  put_event("e7", Asked("Tell"), "to", ann)
+  put_event("e8", Asked("Tell"), "why", ann)
+  let rows = driver.query(
+    "SELECT \"id\", \"once_key\", \"payload_digest\" FROM \"_Event_\" ORDER BY \"id\"",
+    [],
+  )
+  assert_eq(rows.map(r => r.values), [
+    [Text("e1"), Null, Null],
+    [Text("e2"), Text("key of e2"), Null],
+    [Text("e3"), Text("key of e3"), Text("digest of e3")],
+    [Text("e4"), Text("key of e4"), Null],
+    [Text("e5"), Null, Null],
+    [Text("e6"), Null, Null],
+    [Text("e7"), Null, Null],
+    [Text("e8"), Text("key of e8"), Null],
+  ])
+  // The same request once more is one nobody has heard of, and is done.
+  let known = async fn(id : String) {
+    within(driver, tx => event_by_once(tx, tables, "key of \{id}")) is Some(_)
+  }
+  assert_eq((known("e1"), known("e2")), (false, true))
+  assert_eq(
+    outcome(
+      landed(driver, tables, { ..event("e9"), once_key: Some("key of e1"), }, []),
+    ),
+    "done",
+  )
+}
+
+///|
+async test "sqlite: a key with the name of somebody in it goes with him" {
+  on_sqlite(a_key_with_a_name_in_it)
+}
+
+///|
+async test "postgres: a key with the name of somebody in it goes with him" {
+  on_postgres(a_key_with_a_name_in_it)
+}
+
+///|
+async fn no_number_after_the_last(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let next = async fn() {
+    try
+      within(driver, tx => {
+        next_number(@hold.Held::none(tx), tables, "Post", "nr", {
+          "board": Text("b1"),
+        })
+      })
+    catch {
+      @run.Stop::Broken(_) => "broken"
+      err => raise err
+    } noraise {
+      n => n.to_string()
+    }
+  }
+  assert_eq(next(), "1")
+  let _ = driver.execute(
+    "UPDATE \"_Number_\" SET \"last\" = 9223372036854775806",
+    [],
+  )
+  assert_eq(next(), "9223372036854775807")
+  assert_eq(next(), "broken")
+  assert_eq(next(), "broken")
+}
+
+///|
+async test "sqlite: after the last number there is none" {
+  on_sqlite(no_number_after_the_last)
+}
+
+///|
+async test "postgres: after the last number there is none" {
+  on_postgres(no_number_after_the_last)
+}
+
+///|
+async test "postgres: of two that say the same against an earlier report only one is kept" {
+  on_postgres(async fn(driver) {
+    let tables = opened(driver, club())
+    let other = (id : String) => {
+      let r = { ..report(id), their_key: Some("their r1"), }
+      r.cells["number"] = Int(77L)
+      r
+    }
+    assert_eq(within(driver, tx => keep(tx, tables, report("r1"))), New)
+    let said : Array[Kept] = []
+    @async.with_task_group(fn(group) {
+      let first : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+      group.spawn_bg(async fn() {
+        within(driver, async fn(tx) {
+          said.push(keep(tx, tables, other("r2")))
+          first.put(())
+          @async.sleep(300)
+        })
+      })
+      group.spawn_bg(async fn() {
+        first.get()
+        said.push(within(driver, tx => keep(tx, tables, other("r3"))))
+      })
+    })
+    assert_eq(said, [Other("r1"), Same("r2", Some(Differs))])
+    assert_eq(count_of(driver, "\"_Received_\""), 2L)
+  })
+}
+
+///|
+/// What is told of one thing, one after the other, and what becomes of it.
+async fn answers_that_turn(driver : &@driver.DatabaseDriver) -> Unit {
+  let tables = opened(driver, club())
+  let host = key("Post", "p1")
+  let mut at = 0L
+  let told = async fn(id : String, thing : String, says : String) {
+    at += 1L
+    let failed = says.has_prefix("no")
+    let r : Received = {
+      ..report(id),
+      cause: if failed {
+        Failed("Print")
+      } else {
+        Completed("Print")
+      },
+      their_key: Some(thing),
+      at,
+      cells: if failed {
+        { "code": Text(says), "message": Text("") }
+      } else {
+        with_cells(report(id).cells, { "number": Int(says.length().to_int64()) })
+      },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  let ends = async fn(id : String, conclusion : Conclusion) {
+    within(driver, tx => conclude(tx, tables, id, conclusion, at~))
+  }
+  let before = async fn(id : String) {
+    within(driver, tx => standing(tx, tables, process="Print", host~, before=id)).map(s => {
+        s.received
+      },
+    )
+  }
+  // No, yes, and no in other words: each takes back the one before.
+  assert_eq(told("a1", "A", "no"), New)
+  ends("a1", Done)
+  assert_eq(told("a2", "A", "yes"), New)
+  assert_eq(before("a2"), Some("a1"))
+  ends("a2", Done)
+  assert_eq(told("a3", "A", "no more"), New)
+  assert_eq(before("a3"), Some("a2"))
+  // The very same as one before it is that one, whatever was said since.
+  assert_eq(told("a4", "A", "no"), Same("a1", Some(Done)))
+  assert_eq(told("a5", "A", "yes"), Same("a2", Some(Done)))
+  assert_eq(told("a6", "A", "no more"), Same("a3", None))
+  // One that does not agree is held against the last that counts, and does not count itself.
+  assert_eq(told("a7", "A", "no way"), Other("a3"))
+  assert_eq(told("a8", "A", "no way"), Same("a7", Some(Differs)))
+  assert_eq(told("a9", "A", "yes, yes"), New)
+  assert_eq(before("a9"), Some("a3"))
+  // Closed, it is as if it had not been told, but for the very same.
+  let _ = driver.execute("DELETE FROM \"_Received_\"", [])
+  assert_eq(told("b1", "B", "yes"), New)
+  ends("b1", Closed("a mistake of theirs"))
+  assert_eq(
+    told("b2", "B", "yes"),
+    Same("b1", Some(Closed("a mistake of theirs"))),
+  )
+  assert_eq(told("b3", "B", "yes, all"), New)
+  assert_eq(before("b3"), None)
+  // Another thing is none of this.
+  assert_eq(told("c1", "C", "yes"), New)
+  // An answer may have in it what a failure has. Done and failed are not the same for that.
+  let program = club()
+  let echo : @plan.ProcessPlan = {
+    ..program.processes[0],
+    name: "Echo",
+    receipt: [
+      item("code", Text(0, 9)),
+      item("message", Personal(Text(0, 9), false)),
+    ],
+  }
+  let tables = Tables::new(
+    { ..program, processes: [..program.processes, echo], },
+    driver.dialect(),
+  )
+  let echoed = async fn(id : String, cause : @plan.RootKey) {
+    at += 1L
+    let r : Received = {
+      ..report(id),
+      cause,
+      their_key: Some("D"),
+      at,
+      cells: { "code": Text("x"), "message": Text("y") },
+    }
+    within(driver, tx => keep(tx, tables, r))
+  }
+  assert_eq(echoed("d1", Completed("Echo")), New)
+  assert_eq(echoed("d2", Failed("Echo")), New)
+  assert_eq(echoed("d3", Completed("Echo")), Same("d1", None))
+}
+
+///|
+async test "sqlite: an answer is taken back, told again, or does not agree" {
+  on_sqlite(answers_that_turn)
+}
+
+///|
+async test "postgres: an answer is taken back, told again, or does not agree" {
+  on_postgres(answers_that_turn)
+}
+
+///|
+async fn the_key_of_a_report(driver : &@driver.DatabaseDriver) -> Unit {
+  let program = club()
+  let tables = opened(driver, {
+    ..program,
+    asks: program.asks.map(a => {
+      if a.name == "Tell" {
+        { ..a, items: [item("nr", Int)], }
+      } else {
+        a
+      }
+    }),
+  })
+  let ann : Owner = { kind: "Person", id: "u1", }
+  let put_report = async fn(id : String, item : String) {
+    let r : Received = {
+      id,
+      cause: Asked("Tell"),
+      host: None,
+      their_key: Some("key of \{id}"),
+      at: 1L,
+      by: [],
+      cells: { "nr": Int(1L) },
+    }
+    assert_eq(within(driver, tx => keep(tx, tables, r)), New)
+    assert_eq(
+      outcome(
+        landed(
+          driver,
+          tables,
+          { ..event("of \{id}"), cause: Asked("Tell"), received: Some(id), },
+          [],
+          personal=[{ item, value: Text("Annabel"), owner: ann, }],
+          concludes=(id, Done),
+        ),
+      ),
+      "done",
+    )
+  }
+  put_report("r1", "to")
+  put_report("r2", "topic")
+  // Another with the key of the first, which was not done as it says something else.
+  let other : Received = {
+    id: "r1 again",
+    cause: Asked("Tell"),
+    host: None,
+    their_key: Some("key of r1"),
+    at: 2L,
+    by: [],
+    cells: { "nr": Int(2L) },
+  }
+  assert_eq(within(driver, tx => keep(tx, tables, other)), Other("r1"))
+  assert_eq(
+    outcome(landed(driver, tables, event("e"), [], erased=[ann])),
+    "done",
+  )
+  // One that is done only after she is gone.
+  put_report("r3", "to")
+  let rows = driver.query(
+    "SELECT \"id\", \"their_key\" FROM \"_Received_\" ORDER BY \"id\"",
+    [],
+  )
+  assert_eq(rows.map(r => r.values), [
+    [Text("r1"), Null],
+    [Text("r1 again"), Null],
+    [Text("r2"), Text("key of r2")],
+    [Text("r3"), Null],
+  ])
+}
+
+///|
+async test "sqlite: the key of a report goes with whom it tells of" {
+  on_sqlite(the_key_of_a_report)
+}
+
+///|
+async test "postgres: the key of a report goes with whom it tells of" {
+  on_postgres(the_key_of_a_report)
+}
+
+///|
+test "the same thing told again, with another code and another moment" {
+  let column = (name : String, ty : @plan.TypePlan, how : @plan.How) => @plan.ColumnPlan::{
+    name,
+    ty,
+    how,
+    owners: [],
+    group: None,
+  }
+  let tables = Tables::new(
+    {
+      ..@plan.Program::empty(),
+      entities: [
+        {
+          name: "Pass",
+          columns: [
+            column("code", Text(0, 9), Fixed),
+            column("until", Opt(Time), Fixed),
+            column("rest", Json, Fixed),
+            column("nr", Int, Fixed),
+            column("uses", Int, Derived),
+            column("by", Id("Person"), Caller("Person")),
+          ],
+        },
+      ],
+      limits: [{ ..limits("Pass", []), sequences: [("nr", [])], }],
+    },
+    Sqlite,
+  )
+  let row = (code : String, until : Int64, rest : String, given : Int64) => {
+    let out : @plan.Cells = {
+      "code": Text(code),
+      "until": Int(until),
+      "rest": Text(rest),
+      "nr": Int(given),
+      "uses": Int(given),
+      "by": Text("u\{given}"),
+    }
+    out
+  }
+  let old = row("abc", 1100L, "[1]", 1L)
+  let alike = (
+    new : @plan.Cells,
+    decided : Array[String],
+    codes : Array[String],
+    times : Array[Int64],
+  ) => {
+    tables.told_again(
+      { entity: "Pass", now: 5000L, decided, codes, times, },
+      old~,
+      born=1000L,
+      new~,
+    )
+  }
+  // Born at 1000 and good for 100; now it is 5000.
+  let again = row("xyz", 5100L, "[1.0]", 2L)
+  assert_true(alike(again, ["code", "until"], ["code"], []))
+  // A code that was asked for, and one a rule has made.
+  assert_false(alike(again, ["code", "until"], [], []))
+  assert_false(alike(again, ["until"], ["code"], []))
+  // A moment that a rule has worked out, or that was in the payload, is compared as it is.
+  assert_false(alike(again, ["code"], ["code"], []))
+  assert_false(alike(again, ["code", "until"], ["code"], [5100L]))
+  assert_true(alike(row("abc", 1100L, "[1]", 2L), ["until"], [], [1100L]))
+  // Another span, and another content.
+  assert_false(
+    alike(row("abc", 5101L, "[1]", 2L), ["code", "until"], ["code"], []),
+  )
+  assert_false(
+    alike(row("abc", 5100L, "[2]", 2L), ["code", "until", "rest"], ["code"], []),
+  )
 }

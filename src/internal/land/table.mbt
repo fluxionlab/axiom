@@ -169,6 +169,12 @@ fn looks_up(program : @plan.Program, entity : String, column : String) -> Bool {
 }
 
 ///|
+/// Its name in the database, which is cut where it is too long.
+fn Table::called(self : Table) -> String {
+  bare(@names.table(self.name))
+}
+
+///|
 fn Table::column(self : Table, name : String) -> Column? {
   self.columns.iter().find_first(c => c.name == name)
 }
@@ -186,7 +192,7 @@ fn sql_type(ty : @plan.TypePlan, dialect : @driver.Dialect) -> String {
     (Bool, Postgres) => "boolean"
     (Bool, Sqlite) => "INTEGER"
     (Vector(n), Postgres) => "vector(\{n})"
-    _ => @storage.text_column_type(dialect)
+    _ => text_type(dialect)
   }
 }
 
@@ -220,7 +226,7 @@ fn statements(
   dialect : @driver.Dialect,
   temporary~ : Bool = false,
 ) -> Array[Statement] {
-  let text = @storage.text_column_type(dialect)
+  let text = text_type(dialect)
   let (whole, flag, no) = match dialect {
     Postgres => ("bigint", "boolean", "false")
     Sqlite => ("INTEGER", "INTEGER", "0")
@@ -266,26 +272,26 @@ fn statements(
           Sqlite => limits.push(held)
           Postgres =>
             after.push({
-              table: t.name,
+              table: t.called(),
               sql: "ALTER TABLE \{@names.table(t.name)} ADD \{held}",
             })
         }
         after.push({
-          table: t.name,
+          table: t.called(),
           sql: "CREATE INDEX \{index} ON \{@names.table(t.name)} (\{name})",
         })
       }
     }
     out.push({
-      table: t.name,
+      table: t.called(),
       sql: made(@names.table(t.name), [..lines, ..limits], dialect, temporary),
     })
     for i, key in t.keys {
-      after.push({ table: t.name, sql: key_index(t, i, key, dialect), })
+      after.push({ table: t.called(), sql: key_index(t, i, key, dialect), })
     }
     for timer in t.timers {
       after.push({
-        table: t.name,
+        table: t.called(),
         sql: "CREATE INDEX \{@names.due_index(t.name, timer.name)} ON \{@names.table(t.name)} (\{@names.column(timer.at)}) WHERE \{timer.waits("")}",
       })
     }
@@ -311,4 +317,14 @@ fn keys_plan_of(
   entity : String,
 ) -> Array[@plan.KeyPlan] {
   program.limits.filter(l => l.entity == entity).map(l => l.keys).flatten()
+}
+
+///|
+/// The type of every column with text. On PostgreSQL it is ordered by its bytes, whatever the
+/// database does with a language: so does SQLite, and so do the rules that are worked out in memory.
+fn text_type(dialect : @driver.Dialect) -> String {
+  match dialect {
+    Sqlite => "TEXT"
+    Postgres => "TEXT COLLATE \"C\""
+  }
 }

@@ -1,0 +1,321 @@
+///|
+/// How a derived column of `E` is computed.
+pub struct Formula[E, T, K] {
+  priv formula : @plan.FormulaPlan
+  priv source : String
+  priv by : String
+  priv where_ : @plan.Ast
+  /// The entity of the rows it is computed from, as it was in hand.
+  priv used : Array[@plan.EntityPlan]
+}
+
+///|
+fn[E, R, T, K] formula(
+  of : Entity[R],
+  by : Field[R, Id[E], K],
+  where_ : (Raw[R, Plain]) -> Expr[R, Plain, Bool],
+  formula : @plan.FormulaPlan,
+) -> Formula[E, T, Derived] {
+  {
+    formula,
+    source: of.plan.name,
+    by: by.name,
+    where_: where_({ row: Line, }).ast,
+    used: [of.plan],
+  }
+}
+
+///|
+/// How many rows of `of` point at this one.
+pub fn[E, R, K : Groups] count(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, Int64, Derived] {
+  formula(of, by, where_, Count)
+}
+
+///|
+/// A column of the rows that point at this one, added up.
+pub fn[E, R, T : Amount, K : Groups, L : Stored] sum(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : Field[R, T, L],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T, Derived] {
+  formula(of, by, where_, Sum(Cell(Line, value.path())))
+}
+
+///|
+/// `value` of the row that points at this one and has the greatest `order`, the greatest id where two
+/// have the same; none where there is no row. With the same column in both it is the maximum.
+pub fn[E, R, T, O : Ordered, K : Groups] latest(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Latest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same of the row with the least `order`.
+pub fn[E, R, T, O : Ordered, K : Groups] earliest(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Earliest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same as `latest` of a value that may be absent. No row and no value count as one: to tell them apart, count
+/// the rows in another column.
+pub fn[E, R, T, O : Ordered, K : Groups] latest_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Latest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, O : Ordered, K : Groups] latest_personal_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, Personal[T]?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Latest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same as `earliest` of a value that may be absent. No row and no value count as one: to tell them apart, count
+/// the rows in another column.
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, T?],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, T?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Earliest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The same of personal data that may be absent. `Some(Erased)` is a value that was there and is erased.
+pub fn[E, R, T, O : Ordered, K : Groups] earliest_personal_opt(
+  of : Entity[R],
+  by~ : Field[R, Id[E], K],
+  value~ : (Raw[R, Plain]) -> Expr[R, Plain, Personal[T?]],
+  order~ : (Raw[R, Plain]) -> Expr[R, Plain, O],
+  where_~ : (Raw[R, Plain]) -> Expr[R, Plain, Bool] = _ => lit(true),
+) -> Formula[E, Personal[T]?, Derived] {
+  let r : Raw[R, Plain] = { row: Line, }
+  formula(of, by, where_, Earliest(value=value(r).ast, by=order(r).ast))
+}
+
+///|
+/// The column of a row further up. It is not kept: whoever asks for it reads it there.
+pub fn[E, T, L] lookup(from : Field[E, T, Walked[L]]) -> Formula[E, T, Derived] {
+  {
+    formula: Lookup(from.path()),
+    source: from.hops.last().map_or("", h => h.to),
+    by: from.hops.get(0).map_or("", h => h.via),
+    where_: Lit(Bool(true)),
+    used: [],
+  }
+}
+
+///|
+/// What causes rules. `V` is the row that does.
+pub struct Source[V] {
+  priv plan : @plan.SourcePlan
+}
+
+///|
+/// A row is made.
+pub fn[E] Entity::born(self : Entity[E]) -> Source[E] {
+  { plan: Born(self.plan.name), }
+}
+
+///|
+/// A row comes into this state, be it that it is born in it.
+pub fn[E, S : State] Field::enters(
+  self : Field[E, S, Staged],
+  state : S,
+) -> Source[E] {
+  { plan: Enters(entity=self.of, column=self.name, state=Choice::text(state)), }
+}
+
+///|
+/// The same with the type of the row taken off, for `after`.
+pub struct Cause {
+  priv plan : @plan.SourcePlan
+}
+
+///|
+pub fn[V] Source::cause(self : Source[V]) -> Cause {
+  { plan: self.plan, }
+}
+
+///|
+/// What was done in one dispatch. A secret and personal data have the name of their column here and no
+/// value.
+pub struct Dispatched {
+  /// The interaction, the process or the timer.
+  what : String
+  who : String
+  at : Time
+  changes : Array[Change]
+}
+
+///|
+/// One change of one row.
+pub struct Change {
+  /// The rule that made it.
+  by : String
+  entity : String
+  row : String
+  /// `born`, `changed` or `removed`.
+  what : String
+  before : Map[String, Json]
+  after : Map[String, Json]
+}
+
+///|
+/// Made from what the engine tells. Only a package of the framework can.
+pub fn Dispatched::of(told : @code.Told, _cap : @kernel.Cap) -> Dispatched {
+  dispatched(told)
+}
+
+///|
+fn dispatched(told : @code.Told) -> Dispatched {
+  let cells = (cells : @plan.Cells) => {
+    Map::from_iter(cells.iter().map(c => (c.0, as_json(c.1))))
+  }
+  {
+    what: told.what,
+    who: told.who,
+    at: at_ms(told.at),
+    changes: told.changes.map(c => {
+      by: c.by,
+      entity: c.row.entity,
+      row: c.row.id,
+      what: if c.before.is_empty() {
+        "born"
+      } else if c.after.is_empty() {
+        "removed"
+      } else {
+        "changed"
+      },
+      before: cells(c.before),
+      after: cells(c.after),
+    }),
+  }
+}
+
+///|
+/// A whole number keeps all its digits.
+fn as_json(v : @plan.Value) -> Json {
+  match v {
+    Null | Gone => Json::null()
+    Text(s) => Json::string(s)
+    Int(n) => Json::number(n.to_double(), repr=n.to_string())
+    Real(n) => Json::number(n)
+    Bool(b) => Json::boolean(b)
+    Many(all) => Json::array(all.map(as_json))
+    One(all) =>
+      Json::object(Map::from_iter(all.iter().map(x => (x.0, as_json(x.1)))))
+    Floats(all) => Json::array(all.map(n => Json::number(n)))
+  }
+}
+
+///|
+/// Says, while a module is declared, what causes which rules and how derived columns are computed.
+pub struct Wiring {
+  priv name : String
+  priv wires : Array[@plan.WirePlan]
+  priv derived : Array[@plan.DerivedPlan]
+  priv audits : Array[String]
+  priv gathered : Gathered
+}
+
+///|
+/// These rules are done whenever `source` happens. `after`: where these happen in the same place, what
+/// they cause is done first.
+pub fn[V] Wiring::on(
+  self : Wiring,
+  source : Source[V],
+  steps : Array[Step[V]],
+  after~ : Array[Cause] = [],
+) -> Unit {
+  let mut before = 0
+  for w in self.wires {
+    if w.on == source.plan {
+      before += w.steps.length()
+    }
+  }
+  let cause = match source.plan {
+    Born(entity) => "\{entity} born"
+    Enters(entity~, column~, state~) => "\{entity}.\{column} enters \{state}"
+  }
+  self.wires.push({
+    on: source.plan,
+    steps: self.gathered.steps("\{self.name}: \{cause}", steps, before~),
+    after: after.map(c => c.plan),
+  })
+}
+
+///|
+/// How a derived column is computed; each is told once.
+pub fn[E, T, K] Wiring::compute(
+  self : Wiring,
+  column : Field[E, T, K],
+  formula : Formula[E, T, K],
+) -> Unit {
+  self.gathered.add("\{column.of}.\{column.name}", {
+    used: formula.used,
+    unfit: [],
+  })
+  self.derived.push({
+    entity: column.of,
+    column: column.name,
+    formula: formula.formula,
+    source: formula.source,
+    by: formula.by,
+    where_: formula.where_,
+  })
+}
+
+///|
+/// Adds rows at the end of every dispatch, from all that was changed in it. It can read nothing and
+/// change nothing, and the entity is for this alone.
+pub fn[E] Wiring::each_dispatch(
+  self : Wiring,
+  into : Entity[E],
+  make : (Dispatched) -> Array[Array[Cell[Plain, Plain, E]]],
+) -> Unit {
+  let name = into.plan.name
+  self.gathered.used.push(("each_dispatch", into.plan))
+  self.audits.push(name)
+  self.gathered.codes[Audit(name)] = Audit(told => {
+    let out = []
+    for cells in make(dispatched(told)) {
+      out.push(values_of(name, cells))
+    }
+    out
+  })
+}

@@ -314,6 +314,9 @@ pub(all) struct Landing {
   held : @hold.Held
   event : EventRow
   writes : Array[Write]
+  /// What the rows that are born had in the first moment. A rule may have changed them since, and the
+  /// record tells both.
+  births : Map[@plan.RowKey, @plan.Cells]
   /// Of what was received only the owner is still to be filled in, and what is not here is dropped.
   personal : Array[PersonalItem]
   requests : Array[Request]
@@ -373,6 +376,17 @@ pub async fn land(
     }
   }
   done
+}
+
+///|
+/// What was received, has personal data in it, and nobody has found out whose: it was refused, given
+/// up, does not agree with another, or is not done yet. Whoever says that somebody is erased says
+/// these, too, for one of them may be about him. It is empty once each is done or closed.
+pub async fn of_nobody_yet(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.of_nobody_yet()
 }
 
 ///|
@@ -513,6 +527,7 @@ pub(all) struct Standing {
 ///|
 /// The last answer to the request of this row that was received before the one named and is not that
 /// one told again. One that somebody has `Closed` does not count: what comes after it is the first.
+/// Nor does one that `Differs`: nothing was done by it.
 /// Only one that is `Done` is something the next can say the opposite of; when it is not, somebody
 /// has to see to it first.
 pub async fn standing(
@@ -575,9 +590,10 @@ pub async fn settle(
   tx : &@driver.TransactionConn,
   tables : Tables,
   trouble : Trouble,
+  why~ : String?,
   at~ : Int64,
 ) -> Unit raise @run.Stop {
-  { tables, tx, }.settle(trouble, at)
+  { tables, tx, }.settle(trouble, why, at)
 }
 
 ///|
@@ -638,4 +654,64 @@ pub async fn blob_round(
     { cap: env.cap, driver: env.driver, blobs: env.blobs, clock: env.clock, },
     halt,
   )
+}
+
+///|
+/// The items of something received that meant something else when it was put down, or are not declared
+/// any more, or have to be there now: 1.50 was kept as 150, and is not to be read as that. It is
+/// empty when all can be read, and then `received` tells what was received.
+pub async fn told_otherwise(
+  tx : &@driver.TransactionConn,
+  tables : Tables,
+  id : String,
+) -> Array[String] raise @run.Stop {
+  { tables, tx, }.told_otherwise(id)
+}
+
+///|
+/// The same of a request, from the text in its column `shape`.
+pub fn Tables::request_otherwise(
+  self : Tables,
+  process : String,
+  shape : String,
+) -> Array[String] raise @run.Stop {
+  shaped_otherwise(json_in(Some(Text(shape))), self.sent_items(process))
+}
+
+///|
+/// What a request has kept of what is to be sent.
+pub fn Tables::request_content(
+  _self : Tables,
+  content : String,
+) -> @plan.Cells raise @run.Stop {
+  unkept_cells(json_in(Some(Text(content))))
+}
+
+///|
+/// What is said of a row that would be born, where a key that `replays` finds one that is there.
+#derive(Eq, Debug)
+pub(all) struct Retold {
+  entity : String
+  now : Int64
+  /// The columns the decision has given a value. What a rule works out is not among them.
+  decided : Array[String]
+  /// Those of them that are a random code and nothing else.
+  codes : Array[String]
+  /// Every moment in the payload.
+  times : Array[Int64]
+}
+
+///|
+/// Whether it is the same thing told again: the row there was, and when it was born, against the one
+/// that would be born now. What the kernel gives by itself is another each time and is left out. So
+/// is a random code the decision has given; and a moment it has given is the same when it is as far
+/// from now as the other was from then, unless it is a moment of the payload.
+pub fn Tables::told_again(
+  self : Tables,
+  retold : Retold,
+  old~ : @plan.Cells,
+  born~ : Int64,
+  new~ : @plan.Cells,
+) -> Bool raise @run.Stop {
+  self.same_row(retold, old, born, new)
 }

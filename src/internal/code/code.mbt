@@ -5,6 +5,13 @@ pub(all) suberror Declined {
 }
 
 ///|
+/// The code of the application does what it may not: a mistake in it, not an answer to who called. It
+/// tells the columns and never a value.
+pub(all) suberror Misused {
+  Misused(String)
+}
+
+///|
 /// What a decision may ask while it runs. The number is the place in `AskPlan::reads`. When it is run
 /// for good every row it can get is held already, but for `peek`; asked after the decision is over, each raises.
 pub(open) trait Port {
@@ -22,9 +29,12 @@ pub(open) trait Port {
   fn caller(Self, String) -> String raise
   /// It has looked at this item of the payload, for the loose ends. Counts only under the locks.
   fn took(Self, String) -> Unit
-  fn now(Self) -> Int64
-  fn received(Self) -> Int64
+  /// Like everything else here, only while the decision is under way.
+  fn now(Self) -> Int64 raise
+  fn received(Self) -> Int64 raise
   fn digest(Self, String, String) -> String raise
+  /// A value the application was given when it was opened.
+  fn setting(Self, String) -> @plan.Value raise
   /// The id a row that is still to be handed over will have.
   fn number(Self, String) -> String raise
   fn random_code(Self, length~ : Int32, among~ : String) -> String raise

@@ -76,8 +76,13 @@ let declared : Array[Rule] = [
           used(e.name, who.name)
         }
       }
-      for i in w.interactions {
-        i.appends.each(e => used(e.name, i.name))
+      w.in_hand.each(x => used(x.1.name, x.0))
+      for x in w.items {
+        let (act, p) = x
+        p.item.ty.targets().each(to => used(to, "\{act}.\{p.at}"))
+      }
+      for p in w.places {
+        p.cond.walk(x => if x is Beside(b) { used(b.entity, p.at) })
       }
       for e in w.entities {
         for c in e.columns {
@@ -169,10 +174,23 @@ let declared : Array[Rule] = [
   {
     id: "C2.edit_in_column",
     code: "C2",
-    run: inside(t => {
+    run: inside(payload=false, t => {
       if t is Edit(_) {
         Some(
           "edit(..) is what a payload says of a column: a column and a claim hold the value itself",
+        )
+      } else {
+        None
+      }
+    }),
+  },
+  {
+    id: "C2.secret_of_none",
+    code: "C2",
+    run: inside(t => {
+      if t is Secret(_) && t.secret_of_none() {
+        Some(
+          "a secret that may be empty is written opt(secret(..)): of secret(opt(..)) no rule could empty it",
         )
       } else {
         None
@@ -297,7 +315,7 @@ let declared : Array[Rule] = [
     id: "C18.marks_not_outermost",
     code: "C18",
     run: columns((_, _, c) => {
-      if c.ty.personal_inside() {
+      if c.ty.personal_inside() && !(c.how is Derived && c.ty.personal_apart()) {
         ["personal and on_record go on the outside, as in personal(opt(text))"]
       } else {
         []
@@ -610,9 +628,10 @@ fn names(told : (String) -> String?) -> (World) -> Array[(String, String)] {
 }
 
 ///|
-/// What is told of the type of a column or a claim and of every type in it.
+/// What is told of the type of a column, a claim or an item of a payload and of every type in it.
 fn inside(
   told : (@plan.TypePlan) -> String?,
+  payload~ : Bool = true,
 ) -> (World) -> Array[(String, String)] {
   w => {
     let out = []
@@ -629,6 +648,11 @@ fn inside(
     }
     for c in w.claims() {
       look("claim \{c.0}", c.1)
+    }
+    if payload {
+      for i in w.interactions {
+        i.items.each(item => look(parameter(i.name, item.name), item.ty))
+      }
     }
     out
   }

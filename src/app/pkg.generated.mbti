@@ -12,6 +12,8 @@ pub fn check_all(Array[@model.Module]) -> Array[Finding]
 
 pub fn listing(Array[@model.Module]) -> String
 
+pub fn post_commit(String, async (@model.Dispatched) -> Unit) -> PostCommit
+
 pub fn postgres(String, max_connections? : Int32) -> Store
 
 pub fn sqlite(String) -> Store
@@ -25,7 +27,7 @@ pub suberror Rejected {
 pub struct App {
   // private fields
 }
-pub fn App::open(Array[@model.Module]) -> (Self, @model.Door) raise Rejected
+pub async fn App::open(Array[@model.Module], store~ : Store, settings? : Array[@model.SetTo], post_commit? : Array[PostCommit], blobs? : &@run.BlobStore, digest_keys? : Array[(@model.DigestKey, Bytes)], clock? : () -> @model.Time, take_back? : Bool) -> (Self, @model.Door) raise Rejected
 pub async fn[U] App::put(Self, by~ : @model.By[U], Bytes, media_type~ : String) -> @model.Blob
 pub async fn App::run_loops(Self, name~ : String, halt~ : Halt) -> Unit raise Rejected
 pub async fn[U, T] App::transaction(Self, by~ : @model.By[U], within~ : @model.Span, async (Tx[U]) -> T) -> T
@@ -43,6 +45,10 @@ pub struct Halt {
 }
 pub fn Halt::ask(Self) -> Unit
 pub fn Halt::new() -> Self
+
+pub struct PostCommit {
+  // private fields
+}
 
 pub struct Store {
   // private fields

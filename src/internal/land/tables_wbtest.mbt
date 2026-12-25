@@ -202,7 +202,7 @@ async test "postgres: a name that was cut is the same when it is read" {
 ///|
 /// No entity can be declared with a record yet, so the plan is written out.
 async fn a_record_comes_back(driver : &@driver.DatabaseDriver) -> Unit {
-  let inner : @plan.TypePlan = Record([("n", Int), ("maybe", Opt(Text(0, 9)))])
+  let inner : @plan.TypePlan = record([("n", Int), ("maybe", Opt(Text(0, 9)))])
   let table : Table = {
     name: "Kept",
     columns: [
@@ -379,8 +379,11 @@ async test "postgres: what somebody took away by hand is told" {
 
 ///|
 async fn of_the_other(driver : &@driver.DatabaseDriver) -> Unit {
-  let schema = @core.Schema::new(entities=[@core.Entity::new("Thing")])
-  @runtime.Controller::new(schema, driver, @kernel.Cap::mint()).setup()
+  // As the other engine makes it, but for the columns nobody asks about.
+  let _ = driver.execute(
+    "CREATE TABLE \"_InteractionEvent_\" (\"id\" TEXT PRIMARY KEY, \"interactionName\" TEXT NOT NULL)",
+    [],
+  )
   assert_eq(said(driver, alone(thing)), [
     "the database has the table _InteractionEvent_ of the engine that was before this one: give this application a database of its own",
   ])

@@ -14,18 +14,28 @@ async fn Work::spread(
   let view = (cells : @plan.Cells?) => {
     match cells {
       Some(cells) => {
-        let eyes : &@eval.View = self.eyes(line=Kept(key, cells))
+        let eyes : &@eval.View = {
+          ..self.eyes(line=Kept(key, cells)),
+          whole: true,
+        }
         Some(eyes)
       }
       None => None
     }
   }
   for derived in all {
+    guard self.program().entities
+      .iter()
+      .find_first(e => e.name == derived.entity)
+      .bind(e => e.column(derived.column))
+      is Some({ ty, .. }) else {
+      raise @run.Stop::Broken("there is no \{derived.entity}.\{derived.column}")
+    }
     match derived.formula {
       Count | Sum(_) => {
         let touches = self.ask(() => {
           self.quietly(() => {
-            @derive.touched(derived, key, was=view(was), now=view(now), _ => {
+            @derive.touched(derived, ty~, key, was=view(was), now=view(now), _ => {
               None
             })
           })
@@ -59,6 +69,14 @@ async fn Work::spread(
           }
         }
         for id in hosts {
+          let at = Place::Cell({ entity: derived.entity, id, }, derived.column)
+          if !self.ledger.lines.contains((at, key)) {
+            self.ledger.lines[(at, key)] = match was {
+              Some(cells) if cells.get(derived.by) == Some(Text(id)) =>
+                self.unnoted(() => self.place_in_line(derived, Kept(key, cells)))
+              _ => None
+            }
+          }
           // All rows it could be taken from are read: which one is the last now cannot be told
           // from the change alone. They are held by the lock of the host.
           let value = self.ask(() => {
@@ -71,9 +89,9 @@ async fn Work::spread(
                   of: id,
                 }) {
                 let line = At::Row({ entity: derived.source, id: source, })
-                rows.push((source, self.eyes(line~)))
+                rows.push((source, { ..self.eyes(line~), whole: true, }))
               }
-              match @derive.pick(derived, rows) {
+              match @derive.pick(derived, ty~, rows) {
                 Some((value, _)) => value
                 None => Null
               }
@@ -98,8 +116,64 @@ async fn Work::comes_to(
   value : @plan.Value,
   by : @land.Origin,
 ) -> Unit {
-  guard host.cells.get(column) != Some(value) else { return }
+  guard host.cells.get(column) is Some(before) && before != value else {
+    return
+  }
+  let at = Place::Cell(host.key, column)
+  if !self.ledger.totals.contains(at) {
+    self.ledger.totals[at] = before
+  }
+  if self.root.root is Seed {
+    let wanted = @hold.Wanted::new()
+    self.want(wanted, host.key, Change, Row(Seed, 0))
+    self.hold(wanted)
+  }
   let cells = host.cells.copy()
   cells[column] = value
   self.write(host.key, host, cells, by)
+}
+
+///|
+/// A turn is over: the totals that are other than before were written by it.
+async fn Work::account(self : Work) -> Unit {
+  let ledger = self.ledger
+  let totals = ledger.totals.to_array()
+  let lines = ledger.lines.to_array()
+  ledger.totals.clear()
+  ledger.lines.clear()
+  guard ledger.turn is Some(turn) && !self.once_more() else { return }
+  for one in totals {
+    guard one.0 is Cell(row, column) &&
+      self.ask(() => self.store.get(row)) is Some(now) &&
+      now.cells.get(column) is Some(value) &&
+      value != one.1 else {
+      continue
+    }
+    self.crosses(turn, row, column, true)
+    ledger.put(
+      one.0,
+      if self.derived_at(one.0) is Some({ formula: Count | Sum(_), .. }) {
+        Adds
+      } else {
+        Worked(value, false)
+      },
+      grows=true,
+    )
+  }
+  for one in lines {
+    let ((at, source), before) = one
+    guard self.derived_at(at) is Some(derived) && at is Cell(row, column) else {
+      continue
+    }
+    let now = match self.ask(() => self.store.get(source)) {
+      Some(_) => self.unnoted(() => self.place_in_line(derived, Row(source)))
+      None => None
+    }
+    guard now != before else { continue }
+    if !turn.wrote.contains(at) {
+      turn.wrote[at] = Adds
+      self.crosses(turn, row, column, true)
+    }
+    turn.still.remove(at)
+  }
 }

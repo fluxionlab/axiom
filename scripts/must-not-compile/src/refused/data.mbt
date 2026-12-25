@@ -27,7 +27,7 @@ pub fn owners(
   // Only one who can see it may see it once: the owner is no matter of `written_once`.
   ignore(c.held_by(f.text, f.helper.written_once())) //! 4018
   // What is not marked as personal is nobody's.
-  ignore(c.held_by(f.code, f.by)) //! 4014 4018
+  ignore(c.held_by(f.code, f.by)) //! 4018
   // The whole text of a column of numbers has no last characters.
   let n = c.held_by(c.col("n", @m.personal(@m.int)), f.by)
   ignore(c.tail("t", of=n, keep=4)) //! 4018

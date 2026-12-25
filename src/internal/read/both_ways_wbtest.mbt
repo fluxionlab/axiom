@@ -13,7 +13,7 @@ fn made_up_program(z : Rnd, worlds : Int32) -> @plan.Program {
     tag.part(),
     block.part(),
   ]).plan(cap).parts.filter_map(p => {
-    if p is Entity(e) {
+    if p is Entity(e, _) {
       Some(owned(e, "Site", "last", by="owner", to="User"))
     } else {
       None
