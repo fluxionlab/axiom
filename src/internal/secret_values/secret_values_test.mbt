@@ -30,6 +30,23 @@ test "a number is taken out where it stands as one" {
 }
 
 ///|
+test "of two secrets that are nearly the same the one that stands in more places counts" {
+  // The first of them has so few digits that it is only taken out as a word.
+  let few = @driver.SqlValue::Float(0.3)
+  let many = @driver.SqlValue::Float(0.30000000000000004)
+  for secrets in [[few, many], [many, few], [many]] {
+    let secrets = sv_of(secrets)
+    for written in ["0.29999999999999999", "0.30000000000000004", "0.3000"] {
+      assert_eq(secrets.redact("x\{written} "), "x[REDACTED] ")
+    }
+    assert_eq(secrets.redact("x0.3 0.3"), "x0.3 [REDACTED]")
+    assert_true(secrets.is_number(0.3, None))
+  }
+  assert_true(!sv_of([few]).is_number(0.3, None))
+  assert_eq(sv_of([few]).redact("x0.3000 0.3000"), "x0.3000 [REDACTED]")
+}
+
+///|
 test "each text and each number inside a JSON value is taken out by itself" {
   let secrets = sv_of([
     Text(

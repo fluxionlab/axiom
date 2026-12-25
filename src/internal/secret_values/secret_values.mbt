@@ -22,8 +22,6 @@ priv enum Given {
   Value(@driver.SqlValue)
   InJson(Json)
   Listed(String)
-  /// What is kept elsewhere under one of these names. It is a secret if one of them is.
-  Elsewhere(Array[String], Bytes)
 }
 
 ///|
@@ -41,6 +39,8 @@ const LONGEST_DECIMAL : Int32 = 1024
 /// in a text.
 struct SecretValues {
   given : Array[Given]
+  /// What is kept elsewhere, by the names it has there. It is a secret if one of them is.
+  elsewhere : Map[Array[String], Bytes]
   /// The forms of what is given, made when they are first asked for.
   mut forms : Forms?
 }
@@ -62,13 +62,17 @@ const LONGEST_INDEXED : Int32 = 524288
 
 ///|
 pub fn SecretValues::new() -> SecretValues {
-  { given: [], forms: None, }
+  { given: [], elsewhere: Map([]), forms: None, }
 }
 
 ///|
 /// Of texts the application says are secret.
 pub fn SecretValues::listed(texts : ArrayView[String]) -> SecretValues {
-  { given: [..texts.map(text => Listed(text))], forms: None, }
+  {
+    given: [..texts.map(text => Listed(text))],
+    elsewhere: Map([]),
+    forms: None,
+  }
 }
 
 ///|
@@ -93,13 +97,17 @@ pub fn SecretValues::add_json(self : SecretValues, value : Json) -> Unit {
 
 ///|
 /// Adds `content`, which is kept elsewhere, for when a value given before or after this is or has in
-/// it one of `names`, by which it is found there.
+/// it one of `names`, by which it is found there. Under the same names is the same content, which is
+/// kept once however often it is read.
 pub fn SecretValues::add_kept_elsewhere(
   self : SecretValues,
   names : Array[String],
   content : Bytes,
 ) -> Unit {
-  self.give(Elsewhere(names, content))
+  if !self.elsewhere.contains(names) {
+    self.elsewhere[names.copy()] = content
+    self.forms = None
+  }
 }
 
 ///|
@@ -108,22 +116,30 @@ pub fn SecretValues::append(self : SecretValues, other : SecretValues) -> Unit {
     self.given.append(other.given.copy())
     self.forms = None
   }
+  for names, content in other.elsewhere {
+    self.add_kept_elsewhere(names, content)
+  }
 }
 
 ///|
 pub fn SecretValues::copy(self : SecretValues) -> SecretValues {
-  { given: self.given.copy(), forms: self.forms, }
+  {
+    given: self.given.copy(),
+    elsewhere: self.elsewhere.copy(),
+    forms: self.forms,
+  }
 }
 
 ///|
 pub fn SecretValues::clear(self : SecretValues) -> Unit {
   self.given.clear()
+  self.elsewhere.clear()
   self.forms = None
 }
 
 ///|
 pub fn SecretValues::is_empty(self : SecretValues) -> Bool {
-  self.given.is_empty()
+  self.given.is_empty() && self.elsewhere.is_empty()
 }
 
 ///|
@@ -297,16 +313,15 @@ fn SecretValues::forms(self : SecretValues) -> Forms {
       Value(value) => note_value(forms, value)
       InJson(value) => note_json(forms, value)
       Listed(text) => note_text(forms, text, Anywhere)
-      Elsewhere(_) => ()
     }
   }
-  let contents = self.given.filter_map(given => {
-    match given {
-      Elsewhere(names, content) if names.any(name => forms.texts.contains(name)) =>
-        Some(content)
-      _ => None
+  // Which of them are secrets is known before any is noted: what is in one is no name of another.
+  let contents = []
+  for names, content in self.elsewhere {
+    if names.any(name => forms.texts.contains(name)) {
+      contents.push(content)
     }
-  })
+  }
   for content in contents {
     note_content(forms, content)
   }

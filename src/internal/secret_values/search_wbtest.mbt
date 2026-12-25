@@ -85,7 +85,11 @@ test "all texts are found in one pass where each is found alone" {
       longest_indexed,
       steps,
     }
-    let known : SecretValues = { given: [Listed("")], forms: Some(forms), }
+    let known : SecretValues = {
+      given: [Listed("")],
+      elsewhere: Map([]),
+      forms: Some(forms),
+    }
     let error = text(letters, below(40))
     let plainly = sw_plainly(secrets, error)
     if known.redact(error) != plainly {
@@ -110,8 +114,8 @@ test "a number is found near one of many as it is near each, also next to none" 
   // So few that they are often the same but for their last digits. None is whole: of a whole number
   // every digit has to be the same.
   let number = () => {
-    let value = ["0.12345", "1250.75", "77777.5", "0.30000000000000004"][below(
-        4,
+    let value = ["0.12345", "1250.75", "77777.5", "0.30000000000000004", "0.3"][below(
+        5,
       )]
     value +
     ["", "0000000000001", "00000000000000001", "9999999999999"][below(4)] +
@@ -140,15 +144,21 @@ test "a number is found near one of many as it is near each, also next to none" 
       guard double_of(written) is Some(value) else {
         fail("\{written} is a number")
       }
-      let near = secrets.any(secret => {
+      let near = secrets.filter(secret => {
         (value - secret).abs() <= secret * AS_ONE_IN_FIFTEEN_DIGITS
       })
-      if (numbers.get(written) is Some(_)) != near {
+      // Of those near it the one that need not stand as a word counts.
+      let same = match numbers.get(written) {
+        None => near.is_empty()
+        Some(AsWord) => near.contains(0.3) && near.all(secret => secret == 0.3)
+        _ => near.any(secret => secret != 0.3)
+      }
+      if !same {
         fail(
-          "\{written} is near one of \{secrets.map(secret => secret.to_string()).join(", ")}: \{near}",
+          "\{written} is near one of \{secrets.map(secret => secret.to_string()).join(", ")}: \{near.length()}",
         )
       }
-      if near {
+      if !near.is_empty() {
         taken_out += 1
       }
     }
@@ -194,7 +204,11 @@ test "in a long text of many letters what is found is the same, too" {
       },
       steps,
     }
-    let known : SecretValues = { given: [Listed("")], forms: Some(forms), }
+    let known : SecretValues = {
+      given: [Listed("")],
+      elsewhere: Map([]),
+      forms: Some(forms),
+    }
     let plainly = sw_plainly(secrets, error)
     assert_true(known.redact(error) == plainly)
     // Fewer than two for each unit, or one if only so many secrets are looked for at once.
