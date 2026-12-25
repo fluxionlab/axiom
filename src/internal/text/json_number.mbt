@@ -292,3 +292,43 @@ pub fn may_be_rounded(value : Double, repr : String?) -> Bool {
   repr.map(text => text.trim().length() > 0) != Some(true) &&
   value.abs() > max_safe_integer.to_double()
 }
+
+///|
+/// Whether two pieces of JSON stand for the same value: numbers by their exact amount, however they
+/// are written, objects in whatever order their keys are, and the rest letter by letter. `Json`
+/// compares its numbers as floats, to which 9007199254740992 and 9007199254740993 are one. What is
+/// left to compare is kept in an array, not on the stack: JSON may be nested deeper than that is.
+pub fn is_same_json(a : Json, b : Json) -> Bool {
+  let rest = [(a, b)]
+  while rest.pop() is Some((a, b)) {
+    let is_same = match (a, b) {
+      (Null, Null) | (True, True) | (False, False) => true
+      (String(a), String(b)) => a == b
+      (Number(a, repr=written_a), Number(b, repr=written_b)) =>
+        number_text(a, written_a) == number_text(b, written_b)
+      (Array(a), Array(b)) => {
+        for i, item in a {
+          if b.get(i) is Some(other) {
+            rest.push((item, other))
+          }
+        }
+        a.length() == b.length()
+      }
+      (Object(a), Object(b)) => {
+        let mut found = 0
+        for key, field in a {
+          if b.get(key) is Some(other) {
+            rest.push((field, other))
+            found += 1
+          }
+        }
+        found == a.length() && found == b.length()
+      }
+      _ => false
+    }
+    if !is_same {
+      return false
+    }
+  }
+  true
+}
