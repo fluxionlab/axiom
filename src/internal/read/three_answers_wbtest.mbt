@@ -1243,6 +1243,8 @@ fn grid_said_by_both(op : @plan.Op) -> Bool {
     // What a payload changes and a digest are only worked out where something is written, and what a
     // policy hides only in a read.
     OrKeep | Digest(_) | OrHidden => false
+    // Of personal data, which this grid has none of that is changed; and what is not done yet.
+    Inside | DateOf | WeekdayOf | MinuteOfDay | MomentOf => false
     Add
     | Sub
     | Times
@@ -1292,6 +1294,13 @@ test "every way of writing a condition is among those compared" {
         Held(_) => kinds["a name"] = ()
         // Only a query has them, and `eval` raises on each.
         Arg(_, _) | IfGiven(_, _) | Beside(_) => abort("only of a query")
+        // Only a dispatch has them.
+        EvenLate(_)
+        | Received
+        | Setting(_, _)
+        | Answer(_, _)
+        | Newborn(_)
+        | HowMany(_) => abort("only of a dispatch")
       }
     })
   }
