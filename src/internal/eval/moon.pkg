@@ -4,6 +4,6 @@ import {
   "fluxionlab/axiom/internal/plan",
 }
 
-// Until the bodies are written.
-
-warnings = "-unused_value"
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"
