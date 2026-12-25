@@ -79,6 +79,13 @@ let declared : Array[Rule] = [
       for i in w.interactions {
         i.appends.each(e => used(e.name, i.name))
       }
+      for x in w.items {
+        let (act, p) = x
+        p.item.ty.targets().each(to => used(to, "\{act}.\{p.at}"))
+      }
+      for p in w.places {
+        p.cond.walk(x => if x is Has(h) { used(h.of, p.at) })
+      }
       for e in w.entities {
         for c in e.columns {
           let user = "\{e.name}.\{c.name}"
@@ -169,7 +176,7 @@ let declared : Array[Rule] = [
   {
     id: "C2.edit_in_column",
     code: "C2",
-    run: inside(t => {
+    run: inside(payload=false, t => {
       if t is Edit(_) {
         Some(
           "edit(..) is what a payload says of a column: a column and a claim hold the value itself",
@@ -610,9 +617,10 @@ fn names(told : (String) -> String?) -> (World) -> Array[(String, String)] {
 }
 
 ///|
-/// What is told of the type of a column or a claim and of every type in it.
+/// What is told of the type of a column, a claim or an item of a payload and of every type in it.
 fn inside(
   told : (@plan.TypePlan) -> String?,
+  payload~ : Bool = true,
 ) -> (World) -> Array[(String, String)] {
   w => {
     let out = []
@@ -629,6 +637,11 @@ fn inside(
     }
     for c in w.claims() {
       look("claim \{c.0}", c.1)
+    }
+    if payload {
+      for i in w.interactions {
+        i.takes.each(item => look(parameter(i.name, item.name), item.ty))
+      }
     }
     out
   }

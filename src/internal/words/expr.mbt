@@ -27,10 +27,24 @@ fn Teller::expr(self : Teller, x : @plan.Ast) -> String {
     Held(h) => {
       let at = h.at.map(hop => hop.via).join(".")
       if at == "" {
-        "is <\{told(h.name)}>"
+        // Of a row of another table which one it is has to be told.
+        let row = row_name(h.on)
+        if h.on is Beside(_) {
+          "\{row[:row.length() - 1]} is <\{told(h.name)}>"
+        } else {
+          "is <\{told(h.name)}>"
+        }
       } else {
         "\{row_name(h.on)}\{at} is <\{told(h.name)}>"
       }
+    }
+    Arg(name) => {
+      self.note(Condition)
+      "$\{told(name)}"
+    }
+    Has(h) => {
+      self.note(Condition)
+      "has(\{h.of} x\{h.row}: \{self.expr(h.cond)})"
     }
     Apply(op, parts) => self.apply(x, op, parts)
   }
@@ -124,6 +138,7 @@ fn row_name(row : @plan.Row) -> String {
     Was => "event.was."
     After => "after."
     Line => ""
+    Beside(n) => "x\{n}."
   }
 }
 

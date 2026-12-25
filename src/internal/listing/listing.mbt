@@ -37,6 +37,19 @@ let how_to_read : Array[(@words.Topic, String)] = [
     OnRecord,
     "personal, on_record: personal data too, erased with him in the same way; besides, every time somebody else sees it, that is put on record, and his own seeing it is not.",
   ),
+  (
+    Anyones,
+    "anyone's: any id is taken, whoever it belongs to. A query still only gives what he can see; in an interaction it is up to the rules that follow to stop him.",
+  ),
+  (
+    HisOwn,
+    "his own: if the row named is not his, the answer is not_found, the same as when there is no such row.",
+  ),
+  (FoundBy, "found by: looked up by these columns, not by id."),
+  (
+    Locks,
+    "locks: the rows locked while checking whether it is his own, held until the commit.",
+  ),
   (Secret, "secret: handed to its owner only."),
   (
     SecretShared,
@@ -84,17 +97,21 @@ pub fn listing(modules : Array[@plan.ModulePlan]) -> String {
   }
   let teller = @words.Teller::new()
   let callers = interactions.map(i => i.who.layers()).flatten()
-  let needed = interactions.map(i => i.who.needed()).flatten()
-  let codes = refusals(callers)
+  let needed = interactions.map(i => i.needed()).flatten()
+  let codes = refusals(callers, interactions)
   if codes is [_, ..] {
     teller.note(Refusals)
   }
   let body = [
     ..section("callers", kinds(needed, entities, teller)),
-    ..section("claims", claims(callers, teller)),
+    ..section("claims", claims(callers, interactions, teller)),
     ..section("columns", columns(entities, callers, teller)),
     ..section("erased on", erased_on(entities, teller)),
-    ..section("interactions", interactions.map(i => interaction(i, teller))),
+    ..section("anyone's rows, by who may name them", anyones(interactions)),
+    ..section(
+      "interactions",
+      interactions.map(i => interaction(i, entities, teller)),
+    ),
     ..section("refusals", codes),
   ]
   let how = how_to_read
@@ -119,14 +136,14 @@ fn section(title : String, entries : Array[Array[String]]) -> Array[String] {
     return []
   }
   let sorted = entries.copy()
-  sorted.sort_by((a, b) => by_letters(a[0], b[0]))
+  sorted.sort_by((a, b) => @plan.by_letters(a[0], b[0]))
   ["== \{title}", ..sorted.flatten()]
 }
 
 ///|
 fn sorted(lines : Array[String]) -> Array[String] {
   let out = lines.copy()
-  out.sort_by(by_letters)
+  out.sort_by(@plan.by_letters)
   out
 }
 
@@ -181,30 +198,59 @@ fn kinds(
 ///|
 fn claims(
   used : Array[@plan.WhoPlan],
+  interactions : Array[@plan.InteractionPlan],
   teller : @words.Teller,
 ) -> Array[Array[String]] {
   let out : Array[String] = []
+  let look = (x : @plan.Ast) => {
+    if x is Claim(name, ty) {
+      let line = "\{@words.told(name)} \{teller.typed(ty)}"
+      if !out.contains(line) {
+        out.push(line)
+      }
+    }
+  }
   for w in used {
-    for t in w.terms() {
-      t.cond.walk(x => {
-        if x is Claim(name, ty) {
-          let line = "\{@words.told(name)} \{teller.typed(ty)}"
-          if !out.contains(line) {
-            out.push(line)
-          }
-        }
-      })
+    w.terms().each(t => t.cond.walk(look))
+  }
+  for i in interactions {
+    for n in i.named() {
+      n.whose.ways().each(way => way.1.walk(look))
     }
   }
   out.map(line => [line])
 }
 
 ///|
+/// The items that take anybody's row, together under who may give them.
+fn anyones(interactions : Array[@plan.InteractionPlan]) -> Array[Array[String]] {
+  let by : Map[String, Array[String]] = Map([])
+  for i in interactions {
+    for n in i.named() {
+      if n.whose.by is Anyones && i.who.kind is Account {
+        let lines = by.get(i.who.name).unwrap_or([])
+        lines.push(
+          "  \{@words.told(i.name)}.\{@words.item(n.at)}: \{n.whose.to}",
+        )
+        by[i.who.name] = lines
+      }
+    }
+  }
+  by.iter().map(kv => ["\{@words.told(kv.0)}:", ..sorted(kv.1)]).collect()
+}
+
+///|
 fn interaction(
   i : @plan.InteractionPlan,
+  entities : Array[@plan.EntityPlan],
   teller : @words.Teller,
 ) -> Array[String] {
   let out = ["\{@words.told(i.name)} <- \{teller.used(i.who)}"]
+  for n in i.named() {
+    out.append(
+      teller.named(n, name => entities.iter().find_first(e => e.name == name)),
+    )
+  }
   if i.appends is [_, ..] {
     out.push("  appends: \{sorted(i.appends.map(e => e.name)).join(", ")}")
   }
@@ -212,8 +258,11 @@ fn interaction(
 }
 
 ///|
-/// Every code an application answers with, and when. So far these are the ones of its callers.
-fn refusals(used : Array[@plan.WhoPlan]) -> Array[Array[String]] {
+/// Every code an application answers with, and when.
+fn refusals(
+  used : Array[@plan.WhoPlan],
+  interactions : Array[@plan.InteractionPlan],
+) -> Array[Array[String]] {
   let when : Map[String, Array[String]] = Map([])
   let add = (code : String, what : String) => {
     let all = when.get(code).unwrap_or([])
@@ -233,6 +282,25 @@ fn refusals(used : Array[@plan.WhoPlan]) -> Array[Array[String]] {
       )
     }
   }
+  for i in interactions {
+    for n in i.named() {
+      let at = "\{@words.told(i.name)}.\{@words.item(n.at)}"
+      if n.whose.looks() {
+        let not_so = match n.whose.by {
+          Anyones => "it does not meet what is asked of a named row"
+          His(_) => "it is not his own"
+          Code(_, _) => "the code is wrong"
+        }
+        add(
+          "not_found",
+          "\{at}: there is no such row, or \{not_so}; the answer is the same for both",
+        )
+      }
+      if n.item.missing is Some(r) {
+        add(r.code, "\{at}: there is no such row")
+      }
+    }
+  }
   when
   .iter()
   .map(kv => {
@@ -242,20 +310,6 @@ fn refusals(used : Array[@plan.WhoPlan]) -> Array[Array[String]] {
     }
   })
   .collect()
-}
-
-///|
-/// `String` compares by length first; a reader looks for a name by its letters.
-fn by_letters(a : String, b : String) -> Int32 {
-  let mut i = 0
-  while i < a.length() && i < b.length() {
-    let order = a.code_unit_at(i).compare(b.code_unit_at(i))
-    if order != 0 {
-      return order
-    }
-    i += 1
-  }
-  a.length().compare(b.length())
 }
 
 ///|

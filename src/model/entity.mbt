@@ -257,11 +257,36 @@ pub struct Entity[E] {
 }
 
 ///|
-pub fn[E] entity(name : Name[E], columns : (Columns[E]) -> E) -> Entity[E] {
+/// `keys`: what no two rows have the same.
+pub fn[E] entity(
+  name : Name[E],
+  columns : (Columns[E]) -> E,
+  keys~ : (E) -> Array[Key[E]] = _ => [],
+) -> Entity[E] {
   let c : Columns[E] = { of: name.raw, columns: [], }
   let f = columns(c)
   // A copy: whoever kept the `Columns` cannot change what was declared.
-  { name, f, plan: { name: name.raw, columns: c.columns.copy(), }, }
+  {
+    name,
+    f,
+    plan: {
+      name: name.raw,
+      columns: c.columns.copy(),
+      keys: keys(f).map(k => k.plan),
+    },
+  }
+}
+
+///|
+/// Columns that no two rows of `E` have all the same.
+pub struct Key[E] {
+  priv plan : @plan.KeyPlan
+}
+
+///|
+/// Whoever would make the second row is answered with `or_refuse`.
+pub fn[E] key(columns : Array[Col[E]], or_refuse~ : Refusal) -> Key[E] {
+  { plan: { columns: columns.map(c => c.name), or_refuse: or_refuse.plan, }, }
 }
 
 ///|

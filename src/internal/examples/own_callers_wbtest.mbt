@@ -520,7 +520,7 @@ test "a kind that has not said when it stops is not said to count always" {
 ///|
 test "what is declared cannot be added to afterwards" {
   let cap = @kernel.Cap::mint()
-  let mut asks : @m.Asks[Unit]? = None
+  let mut asks : @m.Asks[Unit, @m.Anyone]? = None
   let act : @m.Interaction[Unit, @m.Anyone] = @m.interaction(
     "Act",
     who=@m.anyone,

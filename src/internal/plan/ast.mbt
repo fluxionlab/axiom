@@ -78,7 +78,7 @@ pub(all) enum Ast {
   MineId
   /// What the credentials say of him; none where they do not say it.
   Claim(String, TypePlan)
-  /// Whether the caller of this kind whose row has this id still counts.
+  /// Whether the caller of this kind whose row has this id still counts: all of `counted_by` holds.
   IsLive(WhoPlan, Ast)
   Lit(Lit)
   /// The moment it is done, one for the whole dispatch.
@@ -86,6 +86,22 @@ pub(all) enum Ast {
   Apply(Op, Array[Ast])
   /// A condition with a name, said of a row.
   Held(HeldPlan)
+  /// What the payload gives for this item.
+  Arg(String)
+  /// There is such a row in another table.
+  Has(HasPlan)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct HasPlan {
+  /// The entity the row is of.
+  of : String
+  /// The same as it was declared, where the author had it in hand.
+  used : EntityPlan?
+  /// `Beside` of this number is the row, in `cond` only. Every `Has` inside has a lower one.
+  row : Int32
+  cond : Ast
 }
 
 ///|
@@ -102,14 +118,69 @@ pub(all) struct HeldPlan {
 }
 
 ///|
+/// The parts right under it. Every kind of node is written here, so that a new one cannot be passed
+/// over by what goes through an expression.
+pub fn Ast::parts(self : Ast) -> Array[Ast] {
+  match self {
+    Cell(_, _)
+    | IdOf(_)
+    | Mine(_)
+    | MineId
+    | Claim(_, _)
+    | Lit(_)
+    | Now
+    | Arg(_) => []
+    IsLive(_, id) => [id]
+    Apply(_, parts) => parts
+    Held(h) => [h.body]
+    Has(h) => [h.cond]
+  }
+}
+
+///|
 /// Visits it and every part of it, the conditions with a name included. What `is_live` asks of
 /// somebody is not a part of it.
 pub fn Ast::walk(self : Ast, visit : (Ast) -> Unit) -> Unit {
   visit(self)
-  match self {
-    Apply(_, parts) => parts.each(p => p.walk(visit))
-    Held(h) => h.body.walk(visit)
-    IsLive(_, id) => id.walk(visit)
-    _ => ()
+  self.parts().each(p => p.walk(visit))
+}
+
+///|
+/// The highest number of a `Has` in it; 0 where there is none.
+pub fn Ast::highest(self : Ast) -> Int32 {
+  let mut most = 0
+  self.walk(x => if x is Has(h) && h.row > most { most = h.row })
+  most
+}
+
+///|
+/// The same, the rows of other tables numbered in the order they are written: numbers that only keep
+/// one row apart from another say nothing to a reader.
+pub fn Ast::numbered(self : Ast) -> Ast {
+  let mut last = 0
+  fn go(x : Ast, now : Map[Int32, Int32]) -> Ast {
+    let row = (r : Row) => {
+      match r {
+        Beside(n) => Beside(now.get(n).unwrap_or(n))
+        r => r
+      }
+    }
+    match x {
+      Cell(r, path) => Cell(row(r), path)
+      IdOf(r) => IdOf(row(r))
+      IsLive(who, id) => IsLive(who, go(id, now))
+      Apply(op, parts) => Apply(op, parts.map(p => go(p, now)))
+      Held(h) => Held({ ..h, on: row(h.on), })
+      Has(h) => {
+        last += 1
+        let number = last
+        let now = now.copy()
+        now[h.row] = number
+        Has({ ..h, row: number, cond: go(h.cond, now), })
+      }
+      Mine(_) | MineId | Claim(_, _) | Lit(_) | Now | Arg(_) => x
+    }
   }
+
+  go(self, Map([]))
 }

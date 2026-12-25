@@ -29,7 +29,7 @@ pub fn Path::text(self : Path) -> String {
 
 ///|
 /// Which row a part of an expression speaks of.
-#derive(Eq, Debug)
+#derive(Eq, Hash, Debug)
 pub(all) enum Row {
   /// The row the rule, the limit or the condition is about, read under its lock.
   Host
@@ -41,4 +41,6 @@ pub(all) enum Row {
   After
   /// A row read by a policy, a query, or by the check of whose row a payload names.
   Line
+  /// A row of another table that is looked for, by the number of its `Has`.
+  Beside(Int32)
 }

@@ -117,9 +117,9 @@ fn Teller::bare(self : Teller, ty : @plan.TypePlan) -> String {
       let absent = if t.nullable() { "?" } else { "" }
       "list of \{self.bare(t)}\{absent}\{arrow(t)}"
     }
-    Record(cells) => {
-      let cells = cells.map(c => {
-        "\{c.0} \{self.value(c.1)}\{self.marks(c.1)}\{arrow(c.1)}"
+    Record(r) => {
+      let cells = r.items.map(i => {
+        "\{i.name} \{self.value(i.ty)}\{self.marks(i.ty)}\{arrow(i.ty)}"
       })
       "record(\{cells.join(", ")})"
     }

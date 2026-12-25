@@ -6,10 +6,24 @@ import {
 }
 
 // Values
+pub fn by_letters(String, String) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AlsoPlan {
+  Never(Ast)
+  Fits(String, Ast)
+}
+
+#derive(@debug.Debug)
+pub(all) enum Asked {
+  Column(Row?, ReadPlan)
+  Row(HasPlan, Int32)
+  Live(WhoPlan, Ast)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Ast {
   Cell(Row, Path)
@@ -22,8 +36,17 @@ pub(all) enum Ast {
   Now
   Apply(Op, Array[Ast])
   Held(HeldPlan)
+  Arg(String)
+  Has(HasPlan)
 }
+pub fn[T] Ast::forces(Self, Bool, (Self, Self) -> T?, (T, T) -> T?, beside? : (HasPlan) -> T?) -> T?
+pub fn Ast::highest(Self) -> Int32
+pub fn Ast::look(Self, line~ : String, me~ : String, (Asked) -> Unit) -> Unit
+pub fn Ast::mentions(Self, Row) -> Bool
+pub fn Ast::numbered(Self) -> Self
+pub fn Ast::parts(Self) -> Array[Self]
 pub fn Ast::settled(Self, (Self) -> Lit?) -> Lit?
+pub fn Ast::ties(Self, Bool, Row) -> Bool
 pub fn Ast::walk(Self, (Self) -> Unit) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -49,9 +72,21 @@ pub(all) struct ColumnPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
+  keys : Array[KeyPlan]
 }
 pub fn EntityPlan::changing(Self) -> Array[ColumnPlan]
 pub fn EntityPlan::column(Self, String) -> ColumnPlan?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HasPlan {
+  of : String
+  used : EntityPlan?
+  row : Int32
+  cond : Ast
+}
+pub fn HasPlan::batch(Self) -> (String, String)?
+pub fn HasPlan::linked(Self, Row) -> Bool
+pub fn HasPlan::own_only(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct HeldPlan {
@@ -86,7 +121,26 @@ pub(all) enum How {
 pub(all) struct InteractionPlan {
   name : String
   who : WhoPlan
+  takes : Array[ItemPlan]
   appends : Array[EntityPlan]
+}
+pub fn InteractionPlan::items(Self) -> Array[PlacedPlan]
+pub fn InteractionPlan::named(Self) -> Array[NamedPlan]
+pub fn InteractionPlan::needed(Self) -> Array[WhoPlan]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ItemPlan {
+  name : String
+  ty : TypePlan
+  whose : WhosePlan?
+  repeats : Bool
+  missing : RefusalPlan?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyPlan {
+  columns : Array[String]
+  or_refuse : RefusalPlan
 }
 
 #derive(Eq, @debug.Debug)
@@ -107,11 +161,30 @@ pub(all) enum Lit {
   Forever
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum LockPlan {
+  Rows(String, Strength)
+  Found(String, Array[String])
+  OneOf(String)
+  NoneOf(SetPlan)
+}
+
 #derive(@debug.Debug)
 pub(all) struct ModulePlan {
   name : String
   parts : Array[PartPlan]
 }
+
+#derive(@debug.Debug)
+pub(all) struct NamedPlan {
+  at : String
+  item : ItemPlan
+  whose : WhosePlan
+  who : WhoPlan
+  beside : Array[ItemPlan]
+  many : Bool
+}
+pub fn NamedPlan::locks(Self, (String) -> EntityPlan?) -> Array[LockPlan]
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OnlyPlan {
@@ -171,6 +244,37 @@ pub(all) struct Path {
 pub fn Path::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
+pub(all) enum PickPlan {
+  Anyones
+  His(Array[(String, Ast)])
+  Code(Path, String)
+}
+
+#derive(@debug.Debug)
+pub(all) struct PlacedPlan {
+  at : String
+  item : ItemPlan
+  who : WhoPlan
+  beside : Array[ItemPlan]
+  many : Bool
+}
+
+#derive(@debug.Debug)
+pub(all) struct ReadPlan {
+  from : String
+  before : Array[Hop]
+  path : Path?
+}
+pub fn ReadPlan::hops(Self) -> Array[Hop]
+pub fn ReadPlan::of(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordPlan {
+  who : WhoPlan
+  items : Array[ItemPlan]
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct RefusalPlan {
   code : String
   status : Int32
@@ -183,13 +287,22 @@ pub(all) enum Round {
   HalfEven
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, Hash, @debug.Debug)
 pub(all) enum Row {
   Host
   Event
   Was
   After
   Line
+  Beside(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetPlan {
+  of : String
+  within : String
+  anchor : String
+  looks_at : Array[(String, Bool)]
 }
 
 #derive(Eq, @debug.Debug)
@@ -214,6 +327,12 @@ pub fn StatePlan::reachable(Self) -> Array[String]
 pub fn StatePlan::unlisted(Self) -> Array[String]
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Strength {
+  KeyShare
+  Share
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct TermPlan {
   cond : Ast
   or_refuse : RefusalPlan
@@ -234,7 +353,7 @@ pub(all) enum TypePlan {
   Id(String)
   Points(String, String)
   List(TypePlan)
-  Record(Array[(String, TypePlan)])
+  Record(RecordPlan)
   Opt(TypePlan)
   Edit(TypePlan)
   Secret(TypePlan)
@@ -243,6 +362,7 @@ pub(all) enum TypePlan {
 }
 pub fn TypePlan::bare(Self) -> Self
 pub fn TypePlan::holds_personal(Self) -> Bool
+pub fn TypePlan::innermost(Self) -> Self
 pub fn TypePlan::nullable(Self) -> Bool
 pub fn TypePlan::on_record(Self) -> Bool
 pub fn TypePlan::optional_twice(Self) -> Bool
@@ -296,11 +416,23 @@ pub(all) struct WhoPlan {
 }
 pub fn WhoPlan::asks_own(Self, String) -> Bool
 pub fn WhoPlan::codes(Self) -> Array[String]
+pub fn WhoPlan::counted_by(Self) -> Array[TermPlan]
 pub fn WhoPlan::counts(Self, Array[(String, String)]) -> Bool?
 pub fn WhoPlan::layers(Self) -> Array[Self]
 pub fn WhoPlan::needed(Self) -> Array[Self]
 pub fn WhoPlan::same_kind(Self, Self) -> Bool
 pub fn WhoPlan::terms(Self) -> Array[TermPlan]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WhosePlan {
+  to : String
+  by : PickPlan
+  also : Array[AlsoPlan]
+  on_its_own : String?
+}
+pub fn WhosePlan::asks_his(Self) -> Bool
+pub fn WhosePlan::looks(Self) -> Bool
+pub fn WhosePlan::ways(Self) -> Array[(String, Ast)]
 
 // Type aliases
 

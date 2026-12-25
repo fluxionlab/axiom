@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn item(String) -> String
+
 pub fn owners_of(@plan.ColumnPlan, @plan.EntityPlan) -> Array[@plan.OwnerPlan]
 
 pub fn told(String) -> String
@@ -20,6 +22,7 @@ pub struct Teller {
 pub fn Teller::column(Self, @plan.ColumnPlan, @plan.EntityPlan) -> String
 pub fn Teller::declared(Self, @plan.WhoPlan) -> String
 pub fn Teller::entity(Self, @plan.EntityPlan) -> String
+pub fn Teller::named(Self, @plan.NamedPlan, (String) -> @plan.EntityPlan?) -> Array[String]
 pub fn Teller::narrowed(Self, @plan.WhoPlan) -> Array[String]
 pub fn Teller::new() -> Self
 pub fn Teller::note(Self, Topic) -> Unit
@@ -45,6 +48,10 @@ pub(all) enum Topic {
   Waived
   IfNone
   IfErased
+  Anyones
+  HisOwn
+  FoundBy
+  Locks
   Refusals
   Remark
 }

@@ -13,11 +13,15 @@ pub fn[M, U, K : Groups] acting(String, of~ : Entity[M], through~ : Field[M, Id[
 
 pub let anyone : Who[Anyone]
 
+pub fn[I, R, U] anyones() -> Whose[I, R, U, Told]
+
 pub fn at_ms(Int64) -> Time
 
 pub let blob : Type[Blob]
 
 pub let bool : Type[Bool]
+
+pub fn[I, R, U, T, K : Own, L : InPayload] by_code(Field[R, T, K], Field[I, T, L]) -> Whose[I, R, U, Told]
 
 pub fn[U] callers(String, of~ : Entity[U], live? : (Me[Plain, U]) -> Array[(Expr[Plain, Plain, Bool], Refusal)], never_stops? : String) -> Who[U]
 
@@ -35,7 +39,7 @@ pub fn digest_key(String) -> DigestKey
 
 pub fn[T] edit(Type[T]) -> Type[Edit[T]]
 
-pub fn[E] entity(Name[E], (Columns[E]) -> E) -> Entity[E]
+pub fn[E] entity(Name[E], (Columns[E]) -> E, keys? : (E) -> Array[Key[E]]) -> Entity[E]
 
 pub fn[H, V] forever() -> Expr[H, V, Time]
 
@@ -43,13 +47,19 @@ pub fn hours(Int64) -> Span
 
 pub let int : Type[Int64]
 
-pub fn[I, U] interaction(String, who~ : Who[U], (Asks[I]) -> I) -> Interaction[I, U]
+pub fn[I, U] interaction(String, who~ : Who[U], (Asks[I, U]) -> I) -> Interaction[I, U]
 
 pub let json : Type[@json.Json]
+
+pub fn[E] key(Array[Col[E]], or_refuse~ : Refusal) -> Key[E]
 
 pub fn[T] list(Type[T]) -> Type[Array[T]]
 
 pub fn[H, V, T : Literal] lit(T) -> Expr[H, V, T]
+
+pub fn[I, R, U] mine((Line[R, Reader], Me[Reader, U]) -> Expr[R, Reader, Bool]) -> Whose[I, R, U, Told]
+
+pub fn[I, R, U, P : Choice] mine_by(Array[(P, (Line[R, Reader], Me[Reader, U]) -> Expr[R, Reader, Bool])]) -> Whose[I, R, U, Way[P]]
 
 pub fn minutes(Int64) -> Span
 
@@ -76,6 +86,8 @@ pub fn outside(String) -> Who[Outside]
 pub fn[T] personal(Type[T]) -> Type[Personal[T]]
 
 pub fn[R] points_to(Name[R], why~ : String) -> Type[Points[R]]
+
+pub fn[L, U] record(Who[U], (Asks[L, U]) -> L) -> Record[L]
 
 pub fn refusal(String, status~ : Int32) -> Refusal
 
@@ -117,10 +129,19 @@ pub struct Appends[I, E] {
   // private fields
 }
 
-pub struct Asks[I] {
+pub struct Args[L] {
   // private fields
 }
-pub fn[I, E] Asks::appends(Self[I], Entity[E]) -> Appends[I, E]
+
+pub struct Asks[I, U] {
+  // private fields
+}
+pub fn[I, U, E] Asks::appends(Self[I, U], Entity[E]) -> Appends[I, E]
+pub fn[I, U, T] Asks::arg(Self[I, U], String, Type[T]) -> Field[I, T, Told]
+pub fn[I, U, R, K] Asks::arg_id(Self[I, U], String, Name[R], Whose[I, R, U, K]) -> Field[I, Id[R], K]
+pub fn[I, U, R, K] Asks::arg_id_opt(Self[I, U], String, Name[R], Whose[I, R, U, K]) -> Field[I, Id[R]?, K]
+pub fn[I, U, R, K] Asks::arg_ids(Self[I, U], String, Name[R], Whose[I, R, U, K], may_repeat? : Bool) -> Field[I, Array[Id[R]], K]
+pub fn[I, U, R] Asks::arg_row(Self[I, U], String, Name[R], missing~ : Refusal, on_its_own? : String) -> Field[I, Id[R], Found]
 
 #derive(Eq, @debug.Debug)
 pub struct Blob {
@@ -276,6 +297,17 @@ pub impl Own for Fixed
 pub impl Readable for Fixed
 pub impl Stored for Fixed
 
+pub struct Found {
+  // private fields
+}
+pub impl Anchor for Found
+pub impl AtBirth for Found
+pub impl InEvent for Found
+pub impl InPayload for Found
+pub impl InRule for Found
+pub impl Own for Found
+pub impl Readable for Found
+
 pub struct Host[H, V] {
   // private fields
 }
@@ -313,11 +345,16 @@ pub impl Readable for Kept
 pub impl Settable for Kept
 pub impl Stored for Kept
 
+pub struct Key[E] {
+  // private fields
+}
+
 pub struct Line[E, V] {
   // private fields
 }
 #alias("_[_]")
 pub fn[E, V, T, K : Readable] Line::at(Self[E, V], Field[E, T, K]) -> Expr[E, V, T]
+pub fn[E, V, R] Line::has(Self[E, V], Entity[R], (Other[E, V, R]) -> Expr[E, V, Bool]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::holds(Self[E, V], Condition[E]) -> Expr[E, V, Bool]
 pub fn[E, V, R, K : Anchor] Line::holds_at(Self[E, V], Field[E, Id[R], K], Condition[R]) -> Expr[E, V, Bool]
 pub fn[E, V] Line::id(Self[E, V]) -> Expr[E, V, Id[E]]
@@ -375,6 +412,15 @@ pub struct Once {
 }
 pub impl Shares for Once
 
+pub struct Other[E, V, R] {
+  // private fields
+}
+#alias("_[_]")
+pub fn[E, V, R, T, K : Readable] Other::at(Self[E, V, R], Field[R, T, K]) -> Expr[E, V, T]
+pub fn[E, V, R] Other::holds(Self[E, V, R], Condition[R]) -> Expr[E, V, Bool]
+pub fn[E, V, R, S, K : Anchor] Other::holds_at(Self[E, V, R], Field[R, Id[S], K], Condition[S]) -> Expr[E, V, Bool]
+pub fn[E, V, R] Other::id(Self[E, V, R]) -> Expr[E, V, Id[R]]
+
 pub struct Outside {
   // private fields
 }
@@ -418,6 +464,11 @@ pub fn[H, V] Raw::id(Self[H, V]) -> Expr[H, V, Id[H]]
 
 pub struct Reader {
   // private fields
+}
+
+pub struct Record[L] {
+  f : L
+  ty : Type[Args[L]]
 }
 
 pub struct Refusal {
@@ -535,6 +586,13 @@ pub struct Who[U] {
 pub fn[U] Who::even_if_not_live(Self[U], Array[Refusal], why~ : String) -> Self[U]
 pub fn[H, V, U] Who::is_live(Self[U], Expr[H, V, Id[U]]) -> Expr[H, V, Bool]
 pub fn[U] Who::only(Self[U], String, (Me[Plain, U]) -> Expr[Plain, Plain, Bool], or_refuse~ : Refusal) -> Self[U]
+
+pub struct Whose[I, R, U, K] {
+  // private fields
+}
+pub fn[I, R, U, K, S, L : InPayload] Whose::fits(Self[I, R, U, K], Field[I, Id[S], L], (Line[R, Reader], Other[R, Reader, S]) -> Expr[R, Reader, Bool]) -> Self[I, R, U, K]
+pub fn[I, R, U, K] Whose::never_mine(Self[I, R, U, K], (Line[R, Reader], Me[Reader, U]) -> Expr[R, Reader, Bool]) -> Self[I, R, U, K]
+pub fn[I, R, U, K] Whose::on_its_own(Self[I, R, U, K], why~ : String) -> Self[I, R, U, K]
 
 // Type aliases
 

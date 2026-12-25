@@ -141,6 +141,66 @@ pub fn[E, V] Line::now(_self : Line[E, V]) -> Expr[E, V, Time] {
 }
 
 ///|
+/// There is such a row in another table: `row.has(block, b => ..)`. Whether it is about this row is
+/// for the condition to say. `where_` may be called more than once.
+pub fn[E, V, R] Line::has(
+  _self : Line[E, V],
+  of : Entity[R],
+  where_ : (Other[E, V, R]) -> Expr[E, V, Bool],
+) -> Expr[E, V, Bool] {
+  { ast: beside(of.name.raw, Some(of.plan), row => where_({ row, }).ast), }
+}
+
+///|
+/// The number of the row has to differ from every one inside the condition, and those are not known
+/// before the condition is there: the first time round tells how many there are.
+fn beside(
+  of : String,
+  used : @plan.EntityPlan?,
+  where_ : (@plan.Row) -> @plan.Ast,
+) -> @plan.Ast {
+  let row = where_(Beside(0)).highest() + 1
+  Has({ of, used, row, cond: where_(Beside(row)), })
+}
+
+///|
+/// The row of another table that `has` looks for, or the one another item of the payload names.
+pub struct Other[E, V, R] {
+  priv row : @plan.Row
+}
+
+///|
+#alias("_[_]")
+pub fn[E, V, R, T, K : Readable] Other::at(
+  self : Other[E, V, R],
+  f : Field[R, T, K],
+) -> Expr[E, V, T] {
+  { ast: Cell(self.row, f.path()), }
+}
+
+///|
+pub fn[E, V, R] Other::id(self : Other[E, V, R]) -> Expr[E, V, Id[R]] {
+  { ast: IdOf(self.row), }
+}
+
+///|
+pub fn[E, V, R] Other::holds(
+  self : Other[E, V, R],
+  c : Condition[R],
+) -> Expr[E, V, Bool] {
+  { ast: c.on(self.row, []), }
+}
+
+///|
+pub fn[E, V, R, S, K : Anchor] Other::holds_at(
+  self : Other[E, V, R],
+  link : Field[R, Id[S], K],
+  c : Condition[S],
+) -> Expr[E, V, Bool] {
+  { ast: c.on(self.row, link.up()), }
+}
+
+///|
 /// The caller: a row of `U`. The same type in a rule, a policy and in when he still counts, so it
 /// never asks what a changeable reference points at now.
 pub struct Me[V, U] {

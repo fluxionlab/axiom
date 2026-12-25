@@ -10,11 +10,13 @@ priv struct Example {
 }
 
 ///|
-/// Each example with what it stands next to: those about callers have `desk` as well.
+/// Each example with what it stands next to: those about callers and named rows have `desk` as well.
 fn placed() -> Array[(Example, Array[@m.Module])] {
   [
     ..[..ported, ..own, ..limits].map(x => (x, [bookings])),
-    ..[..callers, ..own_callers].map(x => (x, [bookings, desk])),
+    ..[..callers, ..own_callers, ..named, ..own_named].map(x => {
+      (x, [bookings, desk])
+    }),
   ]
 }
 
@@ -64,41 +66,9 @@ test "each example is opened, or refused with exactly these words" {
 }
 
 ///|
-/// Personal data in a record that is not marked as a whole. Records come with the payloads of
-/// interactions; until then this one is made by hand.
-let unmarked_record : @plan.ModulePlan = {
-  name: "m",
-  parts: [
-    Entity({
-      name: "B9",
-      columns: [
-        {
-          name: "a",
-          ty: Record([("tel", Personal(Text(0, 200), false))]),
-          how: Fixed,
-          owners: [],
-          group: None,
-        },
-      ],
-    }),
-  ],
-}
-
-///|
-test "a record with personal data in it is marked as a whole" {
-  inspect(
-    @check.findings([unmarked_record])
-    .map(f => "\{f.check} \{f.at}: \{f.what}")
-    .join("\n"),
-    content="C18 B9.a: holds personal data inside, and the column as a whole is not marked: write personal(the whole type), and say whose it is with held_by",
-  )
-}
-
-///|
 test "without any one of the checks some example is not refused as it should be" {
   let cap = @kernel.Cap::mint()
   let examples = placed().map(x => [..x.1, ..x.0.modules].map(m => m.plan(cap)))
-  examples.push([unmarked_record])
   let not_needed = @check.rules
     .iter()
     .filter(rule => {

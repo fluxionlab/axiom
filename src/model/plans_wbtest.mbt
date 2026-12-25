@@ -331,3 +331,256 @@ test "a claim, and whether somebody else still counts" {
   let counts : Expr[Kiosk, Plain, Bool] = keeper.is_live(value("a"))
   counts.planned(IsLive(keeper.plan, at("a")))
 }
+
+///|
+priv struct Pick {
+  one : Field[Pick, Id[Kiosk], Told]
+  other : Field[Pick, Id[Kiosk], Told]
+  code : Field[Pick, String, Told]
+}
+
+///|
+/// What an item of a payload is planned as, `whose` it has to be being asked of a kiosk.
+fn[K] picked(
+  whose : (Asks[Pick, Kiosk], Field[Pick, Id[Kiosk], Told]) -> Whose[
+    Pick,
+    Kiosk,
+    Kiosk,
+    K,
+  ],
+) -> @plan.WhosePlan raise {
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let other = i.arg_id("other", kiosk_name, anyones())
+  ignore(i.arg_id("one", kiosk_name, whose(i, other)))
+  guard i.takes is [_, { name: "one", whose: Some(whose), .. }] else {
+    fail("two items, each with whose it is")
+  }
+  whose
+}
+
+///|
+test "a row of another table has a number of its own" {
+  let f = kiosk.f
+  let line : Line[Kiosk, Reader] = { unit: (), }
+  let is_open = condition("is_open", of=kiosk, s => s[f.open])
+  let has = (row : Int32, cond : @plan.Ast) => {
+    @plan.Ast::Has({ of: "Kiosk", used: Some(kiosk.plan), row, cond, })
+  }
+  let beside = (n : Int32) => @plan.Row::Beside(n)
+  line.has(kiosk, x => x[f.open]).planned(has(1, Cell(beside(1), open_at([]))))
+  line
+  .has(kiosk, x => x.id().equals(line.id()))
+  .planned(has(1, Apply(Equal, [IdOf(beside(1)), IdOf(Line)])))
+  let held = (at : Array[@plan.Hop]) => {
+    @plan.Ast::Held({
+      name: "is_open",
+      of: "Kiosk",
+      on: beside(1),
+      at,
+      body: Cell(Host, open_at([])),
+    })
+  }
+  line.has(kiosk, x => x.holds(is_open)).planned(has(1, held([])))
+  line
+  .has(kiosk, x => x.holds_at(f.owner, is_open))
+  .planned(has(1, held([step("owner")])))
+  // One inside another: the outer one is not taken for the inner.
+  line
+  .has(kiosk, x => line.has(kiosk, y => y.id().equals(x.id())) & x[f.open])
+  .planned(
+    has(
+      2,
+      Apply(And, [
+        has(1, Apply(Equal, [IdOf(beside(1)), IdOf(beside(2))])),
+        Cell(beside(2), open_at([])),
+      ]),
+    ),
+  )
+  // Two next to each other may share a number: neither is in the other.
+  (line.has(kiosk, x => x[f.open]) & line.has(kiosk, x => x[f.open])).planned(
+    Apply(And, [
+      has(1, Cell(beside(1), open_at([]))),
+      has(1, Cell(beside(1), open_at([]))),
+    ]),
+  )
+}
+
+///|
+test "whose a row is, as it was chosen and in the order it was written" {
+  let f = kiosk.f
+  let his = (k : Line[Kiosk, Reader], me : Me[Reader, Kiosk]) => {
+    k[f.owner].equals(me.id())
+  }
+  let is_his = @plan.Ast::Apply(Equal, [Cell(Line, f.owner.path()), MineId])
+  let none : @plan.WhosePlan = {
+    to: "Kiosk",
+    by: Anyones,
+    also: [],
+    on_its_own: None,
+  }
+  assert_eq(picked((_, _) => anyones()), none)
+  assert_eq(picked((_, _) => mine(his)), {
+    ..none,
+    by: His([("mine", is_his)]),
+  })
+  let there = (row : Int32, how : @plan.Ast) => {
+    @plan.Ast::Has({
+      of: "Kiosk",
+      used: None,
+      row,
+      cond: Apply(And, [Apply(Equal, [IdOf(Beside(row)), Arg("other")]), how]),
+    })
+  }
+  assert_eq(
+    picked((_, other) => {
+      anyones()
+      .fits(other, (k, x) => k[f.owner].equals(x.id()))
+      .never_mine(his)
+      .on_its_own(why="a try")
+    }),
+    {
+      ..none,
+      also: [
+        Fits(
+          "other",
+          there(1, Apply(Equal, [Cell(Line, f.owner.path()), IdOf(Beside(1))])),
+        ),
+        Never(is_his),
+      ],
+      on_its_own: Some("a try"),
+    },
+  )
+  // Inside `fits` another row can be asked for.
+  assert_eq(
+    picked((_, other) => {
+      anyones().fits(other, (k, x) => k.has(kiosk, y => y.id().equals(x.id())))
+    }).also,
+    [
+      Fits(
+        "other",
+        there(
+          2,
+          Has({
+            of: "Kiosk",
+            used: Some(kiosk.plan),
+            row: 1,
+            cond: Apply(Equal, [IdOf(Beside(1)), IdOf(Beside(2))]),
+          }),
+        ),
+      ),
+    ],
+  )
+}
+
+///|
+priv enum Tie {
+  Owned
+  Run
+}
+
+///|
+impl Choice for Tie with fn text(self) {
+  match self {
+    Owned => "owned"
+    Run => "run"
+  }
+}
+
+///|
+test "each item of a payload as it was declared" {
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let ways = () => {
+    mine_by([
+      (Tie::Owned, (k, me) => k[kiosk.f.owner].equals(me.id())),
+      (Run, (k, me) => k.id().equals(me.id())),
+    ])
+  }
+  let gone = refusal("gone", status=404)
+  let one = i.arg_id("one", kiosk_name, ways())
+  let maybe = i.arg_id_opt("maybe", kiosk_name, anyones())
+  let some = i.arg_ids("some", kiosk_name, anyones())
+  let again = i.arg_ids("again", kiosk_name, anyones(), may_repeat=true)
+  let row = i.arg_row("row", kiosk_name, missing=gone, on_its_own="a try")
+  let n = i.arg("n", int)
+  assert_eq(one.kept.unwrap().options.map(p => Choice::text(p)), [
+    "owned", "run",
+  ])
+  assert_eq(
+    [one.name, maybe.name, some.name, again.name, row.name, n.name],
+    i.takes.map(x => x.name),
+  )
+  let any : @plan.WhosePlan = {
+    to: "Kiosk",
+    by: Anyones,
+    also: [],
+    on_its_own: None,
+  }
+  let his : @plan.WhosePlan = {
+    ..any,
+    by: His([
+      ("owned", Apply(Equal, [Cell(Line, kiosk.f.owner.path()), MineId])),
+      ("run", Apply(Equal, [IdOf(Line), MineId])),
+    ]),
+  }
+  let item = (
+    name : String,
+    ty : @plan.TypePlan,
+    whose : @plan.WhosePlan?,
+    repeats : Bool,
+  ) => @plan.ItemPlan::{ name, ty, whose, repeats, missing: None, }
+  assert_eq(i.takes, [
+    item("one", Id("Kiosk"), Some(his), false),
+    item("maybe", Opt(Id("Kiosk")), Some(any), false),
+    item("some", List(Id("Kiosk")), Some(any), false),
+    item("again", List(Id("Kiosk")), Some(any), true),
+    {
+      ..item(
+        "row",
+        Id("Kiosk"),
+        Some({ ..any, on_its_own: Some("a try"), }),
+        false,
+      ),
+      missing: Some(gone.plan),
+    },
+    item("n", Int, None, false),
+  ])
+}
+
+///|
+test "a code is a column of the row and an item of the payload" {
+  let tag : Field[Kiosk, String, Fixed] = {
+    of: "Kiosk",
+    hops: [],
+    name: "pin",
+    ty: not_personal(text(least=0, most=9), why="a tag"),
+    kept: None,
+    once: false,
+  }
+  let i : Asks[Pick, Kiosk] = Asks::new("Pick")
+  let code : Field[Pick, String, Told] = i.arg(
+    "code",
+    not_personal(text(least=0, most=9), why="a tag"),
+  )
+  let whose : Whose[Pick, Kiosk, Kiosk, Told] = by_code(tag, code)
+  assert_eq(whose.by, Code(tag.path(), "code"))
+}
+
+///|
+test "a record is made and read as its items" {
+  let line : Record[Pick] = record(anyone, i => {
+    one: i.arg_id("one", kiosk_name, anyones()),
+    other: i.arg_id("other", kiosk_name, anyones()),
+    code: i.arg("code", not_personal(text(least=0, most=9), why="a tag")),
+  })
+  guard line.ty.plan is Record({ who, items, }) else { fail("a record") }
+  assert_eq(who, anyone.plan)
+  assert_eq(items.map(x => x.name), ["one", "other", "code"])
+  let value : @plan.Value = One(Map([("code", Text("x"))]))
+  assert_eq((line.ty.enc)((line.ty.dec)(value)), value)
+  let said = try (line.ty.dec)(Text("x")) catch {
+    BadValue(what) => what
+  } noraise {
+    _ => ""
+  }
+  assert_eq(said, "a record")
+}

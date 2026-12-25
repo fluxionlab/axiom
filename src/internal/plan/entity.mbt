@@ -91,6 +91,16 @@ pub(all) struct ColumnPlan {
 pub(all) struct EntityPlan {
   name : String
   columns : Array[ColumnPlan]
+  keys : Array[KeyPlan]
+}
+
+///|
+/// No two rows have the same in all of these columns.
+#derive(Eq, Debug)
+pub(all) struct KeyPlan {
+  columns : Array[String]
+  /// The answer to whoever would make the second one.
+  or_refuse : RefusalPlan
 }
 
 ///|

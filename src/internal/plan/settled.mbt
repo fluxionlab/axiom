@@ -16,7 +16,10 @@ pub fn Ast::settled(self : Ast, known : (Ast) -> Lit?) -> Lit? {
     | MineId
     | Claim(_, _)
     | IsLive(_, _)
-    | Now => None
+    | Now
+    | Arg(_)
+    // What is known of the rows at hand says nothing of whether there is another.
+    | Has(_) => None
     Apply(And, [a, b]) => either(sub(a), sub(b), false)
     Apply(Or, [a, b]) => either(sub(a), sub(b), true)
     Apply(Not, [a]) =>
