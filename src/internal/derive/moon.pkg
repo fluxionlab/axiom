@@ -1,0 +1,10 @@
+// How a change of one row moves the columns computed from it. It reads nothing itself.
+// Free of FFI: native, js and wasm-gc.
+import {
+  "fluxionlab/axiom/internal/eval",
+  "fluxionlab/axiom/internal/plan",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value"

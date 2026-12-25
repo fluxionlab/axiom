@@ -1,0 +1,50 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/land/names"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn column(String) -> String
+
+pub fn erased(String) -> String
+
+pub fn key_index(String, Int32) -> String
+
+pub fn key_lock(String, Int32, @plan.KeyPlan, Map[String, @plan.Value]) -> String?
+
+pub fn own(Own) -> String
+
+pub fn reference(String, String) -> String
+
+pub fn table(Table) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Own {
+  Aside
+  Version
+  Event
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Table {
+  Of(String)
+  Event
+  Request
+  Received
+  Personal
+  Erasing
+  LetGo
+  Access
+  Trouble
+  Engine
+}
+
+// Type aliases
+
+// Traits

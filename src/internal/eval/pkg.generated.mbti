@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/eval"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn compare(@plan.Value, @plan.Value) -> Int32 raise Short
+
+pub fn holds(@plan.Ast, &View) -> Bool raise Short
+
+pub fn needed(@plan.Ast) -> Array[(@plan.Row, Array[@plan.Hop])]
+
+pub fn value(@plan.Ast, &View) -> @plan.Value raise Short
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror Short {
+  NotRead(@plan.Row, Array[@plan.Hop])
+  Wrong(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits
+pub(open) trait View {
+  fn id(Self, @plan.Row) -> String raise Short
+  fn cell(Self, @plan.Row, @plan.Path) -> @plan.Value raise Short
+  fn my_id(Self) -> String raise Short
+  fn mine(Self, @plan.Path) -> @plan.Value raise Short
+  fn claim(Self, String) -> @plan.Value raise Short
+  fn is_live(Self, @plan.WhoPlan, String) -> Bool raise Short
+  fn now(Self) -> Int64 raise Short
+  fn digest(Self, String, String) -> String raise Short
+  fn received(Self) -> Int64 raise Short
+  fn setting(Self, String) -> @plan.Value raise Short
+  fn answer(Self, String) -> @plan.Value raise Short
+  fn newborn(Self, @plan.Row) -> Bool raise Short
+  fn how_many(Self, @plan.SetPlan) -> Int64 raise Short
+}

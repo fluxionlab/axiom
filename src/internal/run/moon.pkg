@@ -1,0 +1,13 @@
+// The words the parts of the engine have in common: how something stops, what an application was
+// opened with, what a dispatch starts from and what comes of it.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/plan",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value-unused_field-struct_never_constructed"
+
+supported_targets = "native+js"

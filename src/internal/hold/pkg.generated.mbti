@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/hold"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub async fn take(@run.Env, Held, Wanted) -> Unit raise @run.Stop
+
+// Errors
+
+// Types and methods
+pub struct Held {
+  // private fields
+}
+pub fn Held::key(Self, String) -> Bool
+pub fn Held::known(Self) -> Wanted
+pub fn Held::none(&@driver.TransactionConn) -> Self
+pub fn Held::row(Self, @plan.RowKey) -> @plan.Strength?
+pub fn Held::taken(Self) -> Array[Taken]
+pub fn Held::tx(Self) -> &@driver.TransactionConn
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Taken {
+  Row(@plan.RowKey, @plan.Strength, Array[@plan.Why])
+  Key(String)
+}
+
+pub struct Wanted {
+  // private fields
+}
+pub fn Wanted::key(Self, String) -> Unit
+pub fn Wanted::new() -> Self
+pub fn Wanted::row(Self, @plan.RowKey, @plan.Strength, @plan.Why) -> Unit
+
+// Type aliases
+
+// Traits

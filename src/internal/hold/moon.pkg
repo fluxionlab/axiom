@@ -1,0 +1,14 @@
+// Takes locks, and knows which are held. Nothing outside can say that a row is held: only what
+// takes the lock writes it down.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/land/names",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
+}
+
+// Until the bodies are written.
+
+warnings = "-unused_value-unused_field-unused_constructor-unused_package-unused_async"
+
+supported_targets = "native+js"

@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/locks"
+
+import {
+  "fluxionlab/axiom/internal/plan",
+}
+
+// Values
+pub fn doors(Array[@plan.RootPlan]) -> Array[@plan.DoorPlan]
+
+pub fn roots(@plan.Program) -> Array[@plan.RootPlan]
+
+pub fn strength(@plan.Why, changes~ : Bool, strong~ : Bool) -> @plan.Strength
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
