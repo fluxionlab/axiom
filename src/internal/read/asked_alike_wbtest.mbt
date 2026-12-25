@@ -244,7 +244,8 @@ async fn a_condition_compared(postgres~ : Bool) -> Array[String] {
       lamps_where(lamp, allows=c => c[f.open].equals(c[f.note].is_none()), _ => {
         @m.lit(true)
       }),
-      "c, 1",
+      // `d` is not open, and it has a note.
+      "c d, 2",
       postgres~,
     ),
   ]

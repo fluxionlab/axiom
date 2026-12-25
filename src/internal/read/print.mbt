@@ -426,10 +426,11 @@ fn Print::at_scale(
   x : @plan.Ast,
   to : Int32?,
 ) -> String raise @run.Stop {
-  match x {
+  let shown = match x {
     Apply(Add | Sub | Times, _) => self.exact(self.sum(s, x, to))
     _ => self.longer(self.show(s, x), @eval.scale(x), to, self.most(x, to))
   }
+  closed(shown)
 }
 
 ///|
@@ -619,7 +620,17 @@ fn Print::to_make_longer(self : Print, has : Int32?, to : Int32?) -> String? {
 }
 
 ///|
+/// An expression as it can stand in any other.
 fn Print::show(
+  self : Print,
+  s : Scope,
+  x : @plan.Ast,
+) -> String raise @run.Stop {
+  closed(self.bare(s, x))
+}
+
+///|
+fn Print::bare(
   self : Print,
   s : Scope,
   x : @plan.Ast,
@@ -631,7 +642,7 @@ fn Print::show(
         Empty => raise Broken("a read asks for a list with nothing in it")
         Text(t) | Choice(t) => self.text(t)
         Int(n) | Span(n) | Decimal(n, _) => self.whole(n)
-        Bool(b) => if b { "TRUE" } else { "FALSE" }
+        Bool(b) => self.truth(b)
         Forever => self.whole(FOREVER)
         // Every one has a place of its own, for two may differ in no more than the value.
         Of(ty, v) => self.bind("written \{self.binds.length()}", ty, v)
@@ -687,9 +698,9 @@ fn Print::apply(
 ) -> String raise @run.Stop {
   let x : @plan.Ast = Apply(op, parts)
   match (op, parts) {
-    (And, _) => "(\{self.each(s, parts).join(" AND ")})"
-    (Or, _) => "(\{self.each(s, parts).join(" OR ")})"
-    (Not, [a]) => "NOT (\{self.show(s, a)})"
+    (And, _) => self.all(self.each(s, parts_under(op, parts)))
+    (Or, _) => self.any(self.each(s, parts_under(op, parts)))
+    (Not, [a]) => negated(self.show(s, a))
     (Equal, [a, b]) => {
       let (a, b) = self.both(s, a, b)
       "\{a} = \{b}"
@@ -704,7 +715,7 @@ fn Print::apply(
     }
     (In, [a, Arg(_, ty) as list]) if ty.bare() is List(_) =>
       self.in_list(self.show(s, a), self.show(s, list))
-    (In, [_]) => "FALSE"
+    (In, [_]) => self.truth(false)
     (In, [a, .. all]) if all.iter().all(x => @eval.scale(x) == @eval.scale(a)) =>
       "\{self.show(s, a)} IN (\{self.each(s, all.to_owned()).join(", ")})"
     // Each has to be brought to as many digits as the first, and may be too large for that.
@@ -720,13 +731,13 @@ fn Print::apply(
     }
     (IsNone, [a]) => self.none(s, a)
     // Both are asked, so what is null under them never comes out of it.
-    (Known(true), [a, b]) => "(\{self.none(s, a)} OR \{self.show(s, b)})"
+    (Known(true), [a, b]) => self.any([self.none(s, a), self.show(s, b)])
     (Known(false), [a, b]) =>
-      "(NOT (\{self.none(s, a)}) AND \{self.show(s, b)})"
+      self.all([negated(self.none(s, a)), self.show(s, b)])
     (UnlessErased(true), [a, b]) =>
-      "(\{self.erased(s, a)} OR \{self.show(s, b)})"
+      self.any([self.erased(s, a), self.show(s, b)])
     (UnlessErased(false), [a, b]) =>
-      "(NOT \{self.erased(s, a)} AND \{self.show(s, b)})"
+      self.all([negated(self.erased(s, a)), self.show(s, b)])
     (There, [a]) => self.show(s, a)
     (Opened, [a]) => self.opened(s, a)
     (OrElse, [a, b]) => {
@@ -872,7 +883,8 @@ fn from_where(
   conds : Array[String],
 ) -> String {
   let joins = joins.map(j => " \{j.text}").join("")
-  "FROM \{table} \{at}\{joins} WHERE \{conds.join(" AND ")}"
+  let conds = conds.map(closed).join(" AND ")
+  "FROM \{table} \{at}\{joins} WHERE \{conds}"
 }
 
 ///|
@@ -888,7 +900,7 @@ fn settle(x : @plan.Ast, args : @plan.Cells) -> @plan.Ast? {
       }
     Apply(Not, [a]) => settle(a, args).map(a => Apply(Not, [a]))
     Apply(And | Or as op, parts) =>
-      match parts.filter_map(p => settle(p, args)) {
+      match parts_under(op, parts).filter_map(p => settle(p, args)) {
         [] => None
         [one] => Some(one)
         some => Some(Apply(op, some))
@@ -910,9 +922,5 @@ fn settled(x : @plan.Ast, args : @plan.Cells) -> @plan.Ast {
 ///|
 /// The parts that all have to hold.
 fn conjuncts(x : @plan.Ast) -> Array[@plan.Ast] {
-  match x {
-    Lit(Bool(true)) => []
-    Apply(And, parts) => parts.map(conjuncts).flatten()
-    _ => [x]
-  }
+  parts_of(And, x).filter(x => !(x is Lit(Bool(true))))
 }

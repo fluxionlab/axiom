@@ -16,6 +16,34 @@ fn one_of_many(
 }
 
 ///|
+/// The same as one after the other is added at the front.
+fn one_of_many_the_other_way(
+  c : @m.Line[Lamp, Lamps],
+  f : Lamp,
+  count : Int32,
+) -> @m.Expr[Lamp, Lamps, Bool] {
+  let mut out = c[f.n].equals(@m.lit(3L))
+  for i in 1..<count {
+    out = c[f.n].equals(@m.lit(3L + i.to_int64())) | out
+  }
+  out
+}
+
+///|
+/// `n` is none of `count` numbers from 4 on: every one of the parts has to hold.
+fn none_of_many(
+  c : @m.Line[Lamp, Lamps],
+  f : Lamp,
+  count : Int32,
+) -> @m.Expr[Lamp, Lamps, Bool] {
+  let mut out = c[f.n].more(@m.lit(2L))
+  for i in 1..<count {
+    out = out & c[f.n].equals(@m.lit(3L + i.to_int64())).negate()
+  }
+  out
+}
+
+///|
 /// The same turned around so many times.
 fn turned(
   c : @m.Line[Lamp, Lamps],
@@ -46,6 +74,58 @@ async fn very_long(postgres~ : Bool) -> Array[String] {
     }
   }
   out
+}
+
+///|
+/// More of them than SQLite goes deep.
+async fn five_thousand(postgres~ : Bool) -> Array[String] {
+  let lamp = lamp_with("yes")
+  let f = lamp.f
+  let count = 5000
+  let out = []
+  for
+    one in [
+      ("or", lamps_where(lamp, c => one_of_many(c, f, count)), "b d, 2"),
+      (
+        "or, the other way",
+        lamps_where(lamp, c => one_of_many_the_other_way(c, f, count)),
+        "b d, 2",
+      ),
+      ("and", lamps_where(lamp, c => none_of_many(c, f, count)), "a b d, 3"),
+      (
+        "and, by a policy",
+        lamps_where(
+          lamp,
+          allows=c => {
+            let mut out = c[f.n].more(@m.lit(2L))
+            for i in 1..<count {
+              out = out & c[f.n].equals(@m.lit(3L + i.to_int64())).negate()
+            }
+            out
+          },
+          _ => @m.lit(true),
+        ),
+        "a b d, 3",
+      ),
+      (
+        "or, and it is not so",
+        lamps_where(lamp, c => one_of_many(c, f, count).negate()),
+        "a c, 2",
+      ),
+    ] {
+    out.append(lamps_say(one.0, lamp, one.1, one.2, postgres~))
+  }
+  out
+}
+
+///|
+async test "sqlite: a condition of five thousand parts is answered" {
+  assert_eq(five_thousand(postgres=false), [])
+}
+
+///|
+async test "postgres: a condition of five thousand parts is answered" {
+  assert_eq(five_thousand(postgres=true), [])
 }
 
 ///|

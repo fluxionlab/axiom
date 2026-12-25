@@ -337,7 +337,7 @@ fn asked_if_given(
     }
     // It asks itself whether he sees the column.
     Apply(OrHidden, [_, b]) => go(b)
-    Apply(_, parts) => parts.each(go)
+    Apply(op, parts) => parts_under(op, parts).each(go)
     Beside(b) => go(b.where_)
     IsLive(_, id) => go(id)
     _ => ()
