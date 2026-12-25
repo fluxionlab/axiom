@@ -432,6 +432,44 @@ async test "applications in one database: what one lacks is not taken from the o
 }
 
 ///|
+/// An index that is there when the migration is planned can be gone when it is dropped. The plan is
+/// that of the application in `public`; it is carried out where the own schema has the table without
+/// its indexes, and the `search_path` goes on to `public`.
+async test "applications in one database: an index that is gone meanwhile is not dropped elsewhere (PostgreSQL)" {
+  ais_applications("ais_gone", [("public", "public"), ("app", "app,public")], async fn(
+    admin,
+    apps,
+  ) {
+    ignore(apps[0].first("own"))
+    let next = apps[0].controller(false)
+    let engine = MigrationEngine::new()
+    let diff = engine.generate_migration_diff(next)
+    let plan = engine.validate_approved_diff(
+        next,
+        Some(approve_migration_diff(diff, exec_test_build_decisions(diff))),
+      ).schema_plan
+    ignore(
+      admin.execute(
+        "CREATE TABLE \"app\".\"Item\" (LIKE \"public\".\"Item\")",
+        [],
+      ),
+    )
+    let was = ais_catalog(admin, "public", rows=false)
+    let driver = apps[1].driver
+    let tx = driver.begin_transaction(ReadCommitted)
+    drop_relation_indexes_in_tx(tx, plan.relation_index_changes)
+    apply_pre_recompute_constraint_cleanup_in_tx(tx, plan)
+    driver.commit(tx)
+    assert_true(!plan.relation_index_changes.is_empty())
+    assert_true(!plan.constraint_changes.is_empty())
+    assert_eq(
+      frt_difference(was, ais_catalog(admin, "public", rows=false)),
+      "the same",
+    )
+  })
+}
+
+///|
 /// What becomes of each way to start with `app`, whose own schema has no table and a later one has:
 /// what it is told, or that it has been let.
 async fn AisApp::started(self : AisApp) -> Array[String] {
