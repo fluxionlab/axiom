@@ -181,8 +181,8 @@ pub async fn content(
 ///|
 /// Wakes whoever waits in this process. One of them for an engine.
 pub struct Bells {
-  priv hung : Map[Int, Bell]
-  priv mut next : Int
+  priv hung : Map[Int32, Bell]
+  priv mut next : Int32
 }
 
 ///|

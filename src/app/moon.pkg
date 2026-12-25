@@ -1,12 +1,16 @@
 // Opens what was declared: checks it, says what it does, and refuses it with every reason at once.
 import {
   "fluxionlab/axiom/internal/check",
+  "fluxionlab/axiom/internal/engine",
   "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/internal/listing",
   "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/run",
   "fluxionlab/axiom/model",
 }
 
-// Nothing makes an `App` until it can dispatch.
+// Nothing makes an `App` until it can dispatch, and the bodies of `surface.mbt` are not written.
 
-warnings = "-struct_never_constructed-unused_field"
+warnings = "-struct_never_constructed-unused_field-unused_value-unused_constructor-unused_async"
+
+supported_targets = "native+js"

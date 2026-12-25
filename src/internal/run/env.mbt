@@ -70,6 +70,9 @@ pub(all) struct Probe {
 ///|
 #derive(Eq, Debug)
 pub(all) enum Point {
+  /// The decision has been tried, and nothing it asked for is locked yet. Only where an interaction
+  /// has guarded reads.
+  Rehearsed
   BeforeDoor(@plan.RowKey)
   AfterDoor(@plan.RowKey)
   BeforeKey(String, Array[@plan.Spot])

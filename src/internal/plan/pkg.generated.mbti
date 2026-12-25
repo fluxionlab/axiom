@@ -212,7 +212,7 @@ pub(all) enum GuardPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum GuardedPlan {
   One(entity~ : String, key~ : Int32?, columns~ : Array[String], as_read~ : Array[(String, String)])
-  All(entity~ : String, within~ : String, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
+  All(entity~ : String, within~ : String, where_~ : Ast?, may_leave_out~ : Array[String], order~ : Array[(String, Bool)], columns~ : Array[String], as_read~ : Array[(String, String)])
   Peek(entity~ : String, columns~ : Array[String], why~ : String)
 }
 
@@ -566,6 +566,8 @@ pub(all) enum Reach {
   Along(line~ : Int32, Hop)
   Within(line~ : Int32, String)
   Received
+  Read(Int32)
+  ReadAnchor(Int32)
   Row(node~ : Int32)
 }
 
@@ -845,6 +847,7 @@ pub(all) struct WayPlan {
 #derive(Eq, @debug.Debug)
 pub(all) enum When {
   Round(Int32)
+  Rehearsed
   Node(Int32)
 }
 

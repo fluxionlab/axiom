@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/trial"
+
+import {
+  "fluxionlab/axiom/app",
+  "fluxionlab/axiom/model",
+}
+
+// Values
+pub fn[E, T, K : @model.Stored] holds(@model.Field[E, T, K], T) -> Holds[E]
+
+// Errors
+
+// Types and methods
+pub struct Holds[E] {
+  // private fields
+}
+
+pub struct Trial {
+  app : @app.App
+  door : @model.Door
+}
+pub async fn Trial::loose_ends(Self) -> Array[String]
+pub async fn Trial::open(Array[@model.Module], store~ : @app.Store, starts_at~ : @model.Time) -> Self raise @app.Rejected
+pub async fn Trial::pass(Self, @model.Span) -> Unit
+pub async fn[E] Trial::seed(Self, @model.Entity[E], Array[Holds[E]]) -> @model.Id[E]
+
+// Type aliases
+
+// Traits

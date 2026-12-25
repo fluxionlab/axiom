@@ -77,6 +77,7 @@ pub(all) struct Outcome {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Point {
+  Rehearsed
   BeforeDoor(@plan.RowKey)
   AfterDoor(@plan.RowKey)
   BeforeKey(String, Array[@plan.Spot])

@@ -128,6 +128,9 @@ pub(all) enum Reach {
   Within(line~ : Int32, String)
   /// What was received and is being done: a row of the kernel's own table, not of an entity.
   Received
+  /// The rows the decision asks for by the read with this number, and for a set its anchor.
+  Read(Int32)
+  ReadAnchor(Int32)
   /// The rows of the node themselves.
   Row(node~ : Int32)
 }
@@ -139,6 +142,8 @@ pub(all) enum When {
   /// Before anything is locked, in this round of reading: everything that is asked in one round
   /// hangs only on what the rounds before have brought.
   Round(Int32)
+  /// Before anything is locked too, but only once the decision has been tried without locks.
+  Rehearsed
   /// Not until the row of this node is born or found in the course of the dispatch.
   Node(Int32)
 }

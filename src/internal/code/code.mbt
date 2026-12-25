@@ -5,8 +5,8 @@ pub(all) suberror Declined {
 }
 
 ///|
-/// What a decision may ask while it runs. The number is the place in `AskPlan::reads`. Every row
-/// it can get is held already, but for `peek`; asked after the decision is over, each raises.
+/// What a decision may ask while it runs. The number is the place in `AskPlan::reads`. When it is run
+/// for good every row it can get is held already, but for `peek`; asked after the decision is over, each raises.
 pub(open) trait Port {
   async fn one(Self, Int32, String) -> @plan.Stored?
   async fn one_by(Self, Int32, @plan.Cells) -> @plan.Stored?
@@ -20,6 +20,8 @@ pub(open) trait Port {
   async fn old(Self, Int32, String) -> @plan.Stored?
   /// The layer of the caller that is of this entity.
   fn caller(Self, String) -> String raise
+  /// It has looked at this item of the payload, for the loose ends. Counts only under the locks.
+  fn took(Self, String) -> Unit
   fn now(Self) -> Int64
   fn received(Self) -> Int64
   fn digest(Self, String, String) -> String raise
@@ -60,7 +62,9 @@ pub(all) struct Told {
 
 ///|
 pub(all) enum Code {
-  /// The payload in full. It may be run several times.
+  /// The payload in full. It is run several times, and each time is given its own way to read: tried
+  /// first without locks where it has guarded reads, then under them, twice in a test. It keeps
+  /// nothing from one time to the next.
   Decide(async (&Port, @plan.Cells) -> Array[Given])
   Judge((@plan.Value, @plan.Value) -> Bool raise)
   Audit((Told) -> Array[@plan.Cells] raise)
