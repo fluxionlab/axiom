@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/land"
+
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn column(String) -> String
+
+pub fn ddl(Array[Table], @driver.Dialect) -> Array[String]
+
+pub fn erased_mark(String) -> String
+
+pub async fn open_tables(&@driver.DatabaseDriver, Array[Table]) -> Unit
+
+pub fn own(Own) -> String
+
+pub fn table(String) -> String
+
+pub fn tables(Array[@plan.ModulePlan]) -> Array[Table]
+
+// Errors
+pub(all) suberror Misfit {
+  Misfit(table~ : String, column~ : String)
+}
+pub impl Show for Misfit
+
+pub(all) suberror NotOpened {
+  Differs(Array[String])
+  OfTheOtherEngine(table~ : String)
+  WhichSchema(String)
+}
+pub impl Show for NotOpened
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Column {
+  name : String
+  ty : @plan.TypePlan
+  refers : String?
+}
+pub fn Column::has_mark(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Own {
+  Version
+  LastEvent
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Table {
+  name : String
+  columns : Array[Column]
+}
+pub fn Table::column(Self, String) -> Column?
+pub fn Table::read(Self, Column, @driver.SqlRow) -> @plan.Value raise Misfit
+pub fn Table::written(Self, Column, @plan.Value) -> Array[(String, @driver.SqlValue)] raise Misfit
+
+// Type aliases
+
+// Traits

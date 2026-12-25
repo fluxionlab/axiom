@@ -1,0 +1,19 @@
+// The tables an application has in its database, and what goes into them. It reads the plan of the
+// declarations and knows nothing of the engine that `runtime` is: not its tables, not its schema.
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/plan",
+  "fluxionlab/axiom/internal/text",
+  "moonbitlang/core/string",
+}
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/model" @m,
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+supported_targets = "native+js"
